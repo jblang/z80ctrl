@@ -71,7 +71,7 @@ uint8_t get_clkdiv(void)
  */
 void clk_run(void)
 {
-    timer_pwm_start((clkdiv - 1), (clkdiv - 1) >> 1);
+    (void)timer_pwm_start_ticks(clkdiv, (clkdiv + 1) / 2);
 }
 
 /**

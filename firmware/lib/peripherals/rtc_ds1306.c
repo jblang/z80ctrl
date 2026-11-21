@@ -31,19 +31,20 @@
 #include "rtc.h"
 #include "rtc_ds1306.h"
 #include "avr_spi.h"
+#include "chipsel.h"
 
 void rtc_begin()
 {
-    SPI_SLOW;
-    SPI_PHASE1;
-    RTC_SEL;
+    spi_speed(SPI_SLOW);
+    spi_phase(SPI_PHASE1);
+    cs_activate(CS_RTC);
 }
 
 void rtc_end()
 {
-    RTC_DESEL;
-    SPI_PHASE0;
-    SPI_FAST;
+    cs_activate(CS_IDLE);
+    spi_phase(SPI_PHASE0);
+    spi_speed(SPI_FAST);
 }
 
 void rtc_read_burst(uint8_t start, uint8_t end, uint8_t values[])

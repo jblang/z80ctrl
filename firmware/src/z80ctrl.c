@@ -25,6 +25,7 @@
 #include "term.h"
 #include "ffwrap.h"
 #include "harvard.h"
+#include <avr/interrupt.h>
 #ifdef TMS_BASE
 #include "tms9918.h"
 #endif
@@ -72,6 +73,7 @@ const char z80ctrl_copyright[] PROGMEM =
 int main(void)
 {
     term_init();
+    sei(); /* UART output below is interrupt-driven and exceeds its FIFO. */
     printf_P(z80ctrl_banner);
     bus_init();
     iorq_init();

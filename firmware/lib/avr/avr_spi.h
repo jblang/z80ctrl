@@ -21,7 +21,7 @@
  */
 
 /**
- * @file spi.h SPI chip select pin definitions
+ * @file avr_spi.h Low-level AVR SPI interface
  */
 
 #ifndef AVR_SPI_H
@@ -29,36 +29,40 @@
 
 #include <stdint.h>
 
-// Chip select addresses
 typedef enum {
-    CS_IOX = 0,
-    CS_MMC = 1,
-    CS_RTC = 2,
-    CS_IDLE = 3
-} spi_cs_t;
-
-typedef enum {
+    /* At 20 MHz: classic /128 = 156 kHz; DB /64 = 312 kHz. */
     SPI_SLOW,
+    /* At 20 MHz: classic /4 = 5 MHz; DB /2 = 10 MHz. */
     SPI_FAST
 } spi_speed_t;
+
+/* CPOL is the high bit and CPHA the low bit, as in the hardware encodings. */
+typedef enum {
+    SPI_MODE0 = 0,
+    SPI_MODE1 = 1,
+    SPI_MODE2 = 2,
+    SPI_MODE3 = 3
+} spi_mode_t;
 
 typedef enum {
     SPI_PHASE0,
     SPI_PHASE1
 } spi_phase_t;
 
-void spi_init();
-void spi_cs(spi_cs_t chip);
+void spi_init(void);
 void spi_speed(spi_speed_t speed);
+void spi_mode(spi_mode_t mode);
+/* Legacy helper: change CPHA only, preserving CPOL. */
 void spi_phase(spi_phase_t phase);
 
+/* Blocking, 8-bit MSB-first exchanges. Buffer lengths may be zero or odd. */
 uint8_t spi_exchange(uint8_t value);
 void spi_send_buf(const uint8_t *buf, uint16_t len);
 void spi_receive_buf(uint8_t *buf, uint16_t len);
 
-void miso_multiplex_begin();
-void miso_multiplex_end();
-uint8_t miso_multiplex_in();
+void miso_multiplex_begin(void);
+void miso_multiplex_end(void);
+uint8_t miso_multiplex_in(void);
 void miso_multiplex_out(uint8_t value);
 
 #endif

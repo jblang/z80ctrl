@@ -11,233 +11,317 @@
 / * Redistributions of source code must retain the above copyright notice.
 */
 
-/**
- * @file uart.c Interrupt-driven buffered UART driver
- */
+/** @file avr_uart.c Interrupt-driven buffered UART driver */
 
 #include <avr/interrupt.h>
 #include <avr/io.h>
 #include <stdint.h>
-#include <stdio.h>
 
 #include "avr_uart.h"
 
-uint8_t watch_flag;
-uint8_t watch_key;
+volatile uint8_t watch_flag;
+volatile uint8_t watch_key;
 
 #define UART_BUFF 64
+#define BAUD_TOL_PCT 2
+
+_Static_assert(F_CPU > 0 && F_CPU <= UINT32_MAX / 20,
+               "UART setup requires a 32-bit clock calculation");
 
 typedef struct
 {
-    uint16_t wi, ri, ct;
+    uint8_t wi, ri, ct;
     uint8_t buff[UART_BUFF];
 } FIFO;
 
 static volatile FIFO TxFifo[2], RxFifo[2];
+/* TXC is undefined until a frame has been submitted. */
+static volatile uint8_t tx_pending[2];
 
-#if __AVR_ARCH__ < 100 // Classic AVRs
+#if defined(__AVR_ATmega1284P__)
 
-volatile uint8_t *const CTRLA[] = {&UCSR0A, &UCSR1A};
-volatile uint8_t *const CTRLB[] = {&UCSR0B, &UCSR1B};
-volatile uint8_t *const CTRLC[] = {&UCSR0C, &UCSR1C};
-volatile uint8_t *const BAUDL[] = {&UBRR0L, &UBRR1L};
-volatile uint8_t *const BAUDH[] = {&UBRR0H, &UBRR1H};
-volatile uint8_t *const DATA[] = {&UDR0, &UDR1};
+static volatile uint8_t *const CTRLA[] = {&UCSR0A, &UCSR1A};
+static volatile uint8_t *const CTRLB[] = {&UCSR0B, &UCSR1B};
+static volatile uint8_t *const BAUDL[] = {&UBRR0L, &UBRR1L};
+static volatile uint8_t *const BAUDH[] = {&UBRR0H, &UBRR1H};
+static volatile uint8_t *const DATA[] = {&UDR0, &UDR1};
 
-#define UART_ENABLE_RXTX(n) *CTRLB[n] |= ((1 << RXEN0) | (1 << TXEN0))
-#define UART_DISABLE_RXTX(n) *CTRLB[n] &= ~((1 << RXEN0) | (1 << TXEN0))
-#define UART_ENABLE_RXINT(n) *CTRLB[n] |= (1 << RXCIE0)
-#define UART_DISABLE_RXINT(n) *CTRLB[n] &= ~(1 << RXCIE0)
-#define UART_ENABLE_TXINT(n) *CTRLB[n] |= (1 << UDRIE0)
-#define UART_DISABLE_TXINT(n) *CTRLB[n] &= ~(1 << UDRIE0)
-#define UART_WAIT(n) loop_until_bit_is_set(*CTRLA[n], UDRE0);
-#define UART_TX(n, d) *DATA[n] = d
-#define UART_RX(n) *DATA[n]
+#define UART_ENABLE_RXTX(n) (*CTRLB[n] |= (1 << RXEN0) | (1 << TXEN0))
+#define UART_DISABLE_RXTX(n) (*CTRLB[n] &= ~((1 << RXEN0) | (1 << TXEN0)))
+#define UART_ENABLE_RXINT(n) (*CTRLB[n] |= (1 << RXCIE0))
+#define UART_DISABLE_RXINT(n) (*CTRLB[n] &= ~(1 << RXCIE0))
+#define UART_ENABLE_TXINT(n) (*CTRLB[n] |= (1 << UDRIE0))
+#define UART_DISABLE_TXINT(n) (*CTRLB[n] &= ~(1 << UDRIE0))
+#define UART_CLEAR_TXC(n) (*CTRLA[n] |= (1 << TXC0))
+#define UART_TXC(n) (*CTRLA[n] & (1 << TXC0))
+#define UART_TX(n, d) (*DATA[n] = (d))
+#define UART_RX(n) (*DATA[n])
 
-#define BAUD_TOL 2
-void uart_set_baud(uint8_t n, uint32_t baud)
+#define UART_RX0_VECTOR USART0_RX_vect
+#define UART_TX0_VECTOR USART0_UDRE_vect
+#define UART_RX1_VECTOR USART1_RX_vect
+#define UART_TX1_VECTOR USART1_UDRE_vect
+
+typedef struct {
+    uint16_t register_value;
+    uint8_t double_speed;
+} baud_config_t;
+
+static uint8_t classic_baud_candidate(uint32_t baud, uint8_t factor,
+                                      uint16_t *value, uint32_t *error_ppm)
 {
-    uint16_t ubrr = ((F_CPU + 8UL * baud) / (16UL * baud) - 1UL);
-    uint32_t tol = ((16 * (ubrr + 1)) * (100 * baud + baud * (BAUD_TOL)));
-    if (100 * F_CPU > tol || 100 * F_CPU < tol) {
+    if (baud > 2UL * F_CPU / factor)
+        return 0;
+    uint32_t scaled_baud = baud * factor;
+    uint32_t divisor = (F_CPU + scaled_baud / 2) / scaled_baud;
+    if (divisor < 1 || divisor > 4096)
+        return 0;
+
+    uint32_t target_clock = scaled_baud * divisor;
+    uint32_t difference = target_clock > F_CPU ? target_clock - F_CPU : F_CPU - target_clock;
+    if (difference > target_clock / (100 / BAUD_TOL_PCT))
+        return 0;
+
+    *value = divisor - 1;
+    uint32_t clock_thousands = target_clock / 1000UL;
+    *error_ppm = difference * 1000UL / (clock_thousands ? clock_thousands : 1);
+    return 1;
+}
+
+static uint8_t uart_baud_config(uint32_t baud, baud_config_t *config)
+{
+    uint16_t normal = 0, fast = 0;
+    uint32_t normal_error = 0, fast_error = 0;
+    uint8_t normal_ok, fast_ok;
+    if (baud == 0)
+        return 0;
+
+    normal_ok = classic_baud_candidate(baud, 16, &normal, &normal_error);
+    fast_ok = classic_baud_candidate(baud, 8, &fast, &fast_error);
+    if (!normal_ok && !fast_ok)
+        return 0;
+
+    config->double_speed = fast_ok && (!normal_ok || fast_error < normal_error);
+    config->register_value = config->double_speed ? fast : normal;
+    return 1;
+}
+
+static void uart_apply_baud(uint8_t n, const baud_config_t *config)
+{
+    if (config->double_speed)
         *CTRLA[n] |= (1 << U2X0);
-        ubrr = ((F_CPU + 4UL * baud) / (8UL * baud) - 1UL);
-    } else {
+    else
         *CTRLA[n] &= ~(1 << U2X0);
-    }
-    *BAUDL[n] = ubrr;
-    *BAUDH[n] = ubrr >> 8;
+    *BAUDH[n] = config->register_value >> 8;
+    *BAUDL[n] = config->register_value;
 }
 
-#else // Modern AVRs (xmega register architecture)
+static void uart_configure_pins(uint8_t n) { (void)n; }
 
-volatile USART_t *const USART[] = {&USART2, &USART1};
-#define UART_ENABLE_RXTX(n) USART[n]->CTRLB |= USART_RXEN_bm | USART_TXEN_bm
-#define UART_DISABLE_RXTX(n) USART[n]->CTRLB &= ~(USART_RXEN_bm | USART_TXEN_bm)
-#define UART_ENABLE_RXINT(n) USART[n]->CTRLA |= USART_RXCIE_bm
-#define UART_DISABLE_RXINT(n) USART[n]->CTRLA &= ~USART_RXCIE_bm
-#define UART_ENABLE_TXINT(n) USART[n]->CTRLA |= USART_DREIE_bm
-#define UART_DISABLE_TXINT(n) USART[n]->CTRLA &= ~USART_DREIE_bm
-#define UART_WAIT(n) loop_until_bit_is_set(USART[n]->STATUS, USART_DREIF_bp);
-#define UART_TX(n, d) USART[n]->TXDATAL = d
-#define UART_RX(n) USART[n]->RXDATAL
+#elif defined(__AVR_AVR128DB64__)
 
-void uart_set_baud(uint8_t n, uint32_t baud)
-{
-    USART[n]->BAUD = ((uint16_t)((float)(64 * F_CPU / (16 * (float)(baud))) + 0.5));
-}
-
+/* Logical channel 0 is USART2; logical channel 1 is USART1. The defaults
+ * select the documented PORTMUX routes (PF0/PF1 and PC0/PC1). A board using
+ * alternate routing must override both its route and TX port/pin macros. */
+#ifndef AVR_UART0_ROUTE
+#define AVR_UART0_ROUTE PORTMUX_USART2_DEFAULT_gc
+#endif
+#ifndef AVR_UART0_TX_PORT
+#define AVR_UART0_TX_PORT PORTF
+#endif
+#ifndef AVR_UART0_TX_PIN
+#define AVR_UART0_TX_PIN 0
+#endif
+#ifndef AVR_UART1_ROUTE
+#define AVR_UART1_ROUTE PORTMUX_USART1_DEFAULT_gc
+#endif
+#ifndef AVR_UART1_TX_PORT
+#define AVR_UART1_TX_PORT PORTC
+#endif
+#ifndef AVR_UART1_TX_PIN
+#define AVR_UART1_TX_PIN 0
 #endif
 
-/* Initialize UART */
+static volatile USART_t *const USART[] = {&USART2, &USART1};
+#define UART_ENABLE_RXTX(n) (USART[n]->CTRLB |= USART_RXEN_bm | USART_TXEN_bm)
+#define UART_DISABLE_RXTX(n) (USART[n]->CTRLB &= ~(USART_RXEN_bm | USART_TXEN_bm))
+#define UART_ENABLE_RXINT(n) (USART[n]->CTRLA |= USART_RXCIE_bm)
+#define UART_DISABLE_RXINT(n) (USART[n]->CTRLA &= ~USART_RXCIE_bm)
+#define UART_ENABLE_TXINT(n) (USART[n]->CTRLA |= USART_DREIE_bm)
+#define UART_DISABLE_TXINT(n) (USART[n]->CTRLA &= ~USART_DREIE_bm)
+#define UART_CLEAR_TXC(n) (USART[n]->STATUS = USART_TXCIF_bm)
+#define UART_TXC(n) (USART[n]->STATUS & USART_TXCIF_bm)
+#define UART_TX(n, d) (USART[n]->TXDATAL = (d))
+#define UART_RX(n) (USART[n]->RXDATAL)
 
-void uart_init(uint8_t uart, uint32_t baud)
+#define UART_RX0_VECTOR USART2_RXC_vect
+#define UART_TX0_VECTOR USART2_DRE_vect
+#define UART_RX1_VECTOR USART1_RXC_vect
+#define UART_TX1_VECTOR USART1_DRE_vect
+
+typedef uint16_t baud_config_t;
+
+static uint8_t uart_baud_config(uint32_t baud, baud_config_t *config)
 {
-    uart &= 1;
+    if (baud == 0 || baud > F_CPU / 8UL)
+        return 0;
 
-    UART_DISABLE_RXTX(uart);
-
-    RxFifo[uart].ct = 0;
-    RxFifo[uart].ri = 0;
-    RxFifo[uart].wi = 0;
-    TxFifo[uart].ct = 0;
-    TxFifo[uart].ri = 0;
-    TxFifo[uart].wi = 0;
-
-    uart_set_baud(uart, baud);
-    UART_ENABLE_RXINT(uart);
-    UART_ENABLE_RXTX(uart);
+    /* BAUD = 64 * F_CPU / (16 * baud), rounded to nearest. */
+    uint32_t scaled = 4UL * F_CPU;
+    uint32_t value = (scaled + baud / 2) / baud;
+    if (value == 0 || value > UINT16_MAX)
+        return 0;
+    uint32_t target_clock = baud * value;
+    uint32_t difference = target_clock > scaled ? target_clock - scaled : scaled - target_clock;
+    if (difference > target_clock / (100 / BAUD_TOL_PCT))
+        return 0;
+    *config = value;
+    return 1;
 }
 
-/* Get a received character */
+static void uart_apply_baud(uint8_t n, const baud_config_t *config)
+{
+    USART[n]->BAUD = *config;
+}
+
+static void uart_configure_pins(uint8_t n)
+{
+    if (n == 0) {
+        PORTMUX.USARTROUTEA = (PORTMUX.USARTROUTEA & ~PORTMUX_USART2_gm) | AVR_UART0_ROUTE;
+        AVR_UART0_TX_PORT.DIRSET = (1 << AVR_UART0_TX_PIN);
+    } else {
+        PORTMUX.USARTROUTEA = (PORTMUX.USARTROUTEA & ~PORTMUX_USART1_gm) | AVR_UART1_ROUTE;
+        AVR_UART1_TX_PORT.DIRSET = (1 << AVR_UART1_TX_PIN);
+    }
+}
+
+#else
+#error "UART backend supports ATmega1284P and AVR128DB64 only"
+#endif
+
+/* Invalid baud rates leave the current UART configuration and FIFO intact. */
+uint8_t uart_init(uint8_t uart, uint32_t baud)
+{
+    baud_config_t config;
+    uart &= 1;
+    if (!uart_baud_config(baud, &config))
+        return 0;
+
+    uint8_t saved_sreg = SREG;
+    cli();
+    UART_DISABLE_RXINT(uart);
+    UART_DISABLE_TXINT(uart);
+    UART_DISABLE_RXTX(uart);
+
+    RxFifo[uart].ct = RxFifo[uart].ri = RxFifo[uart].wi = 0;
+    TxFifo[uart].ct = TxFifo[uart].ri = TxFifo[uart].wi = 0;
+    tx_pending[uart] = 0;
+
+    uart_configure_pins(uart);
+    uart_apply_baud(uart, &config);
+    UART_ENABLE_RXINT(uart);
+    UART_ENABLE_RXTX(uart);
+    SREG = saved_sreg;
+    return 1;
+}
 
 uint16_t uart_testrx(uint8_t uart)
 {
-    uart &= 1;
-    return RxFifo[uart].ct;
+    return RxFifo[uart & 1].ct;
 }
 
 uint8_t uart_getc(uint8_t uart)
 {
-    uint8_t d, i;
     uart &= 1;
-
-    // Non-blocking
     if (RxFifo[uart].ct == 0)
         return 0;
 
-    i = RxFifo[uart].ri;
-    d = RxFifo[uart].buff[i];
+    uint8_t i = RxFifo[uart].ri;
+    uint8_t d = RxFifo[uart].buff[i];
+    uint8_t saved_sreg = SREG;
     cli();
     RxFifo[uart].ct--;
-    sei();
-    RxFifo[uart].ri = (i + 1) % sizeof RxFifo[uart].buff;
-
+    RxFifo[uart].ri = (i + 1) & (UART_BUFF - 1);
+    SREG = saved_sreg;
     return d;
 }
 
 uint8_t uart_peek(uint8_t uart)
 {
-    uint8_t d, i;
     uart &= 1;
-
-    // Non-blocking
     if (RxFifo[uart].ct == 0)
         return 0;
-
-    i = RxFifo[uart].ri;
-    d = RxFifo[uart].buff[i];
-
-    return d;
+    return RxFifo[uart].buff[RxFifo[uart].ri];
 }
-
-/* Put a character to transmit */
 
 uint16_t uart_testtx(uint8_t uart)
 {
-    uart &= 1;
-    return TxFifo[uart].ct;
+    return TxFifo[uart & 1].ct;
 }
 
-/* Flush the transmit buffers */
+/* Wait for the final stop bit on both channels. Requires interrupts enabled
+ * while queued data remains, as uart_putc uses interrupt-driven output. */
 void uart_flush(void)
 {
-    while (uart_testtx(0) || uart_testtx(1))
-        ;
-    UART_WAIT(0);
-    UART_WAIT(1);
+    for (uint8_t n = 0; n < 2; n++) {
+        while (TxFifo[n].ct)
+            ;
+        if (tx_pending[n]) {
+            while (!UART_TXC(n))
+                ;
+            tx_pending[n] = 0;
+        }
+    }
 }
 
 void uart_putc(uint8_t uart, uint8_t d)
 {
-    uint8_t i;
     uart &= 1;
-
-    while (TxFifo[uart].ct >= sizeof TxFifo[uart].buff)
+    while (TxFifo[uart].ct >= UART_BUFF)
         ;
 
-    i = TxFifo[uart].wi;
+    uint8_t i = TxFifo[uart].wi;
     TxFifo[uart].buff[i] = d;
+    uint8_t saved_sreg = SREG;
     cli();
     TxFifo[uart].ct++;
+    TxFifo[uart].wi = (i + 1) & (UART_BUFF - 1);
     UART_ENABLE_TXINT(uart);
-    sei();
-    TxFifo[uart].wi = (i + 1) % sizeof TxFifo[uart].buff;
+    SREG = saved_sreg;
 }
 
-/* UART RXC interrupt */
-
-void uart_rx_next(uint8_t uart)
+static void uart_rx_next(uint8_t uart)
 {
-    uint8_t d, n, i;
-    uart &= 1;
-
-    d = UART_RX(uart);
-    n = RxFifo[uart].ct;
+    uint8_t d = UART_RX(uart);
+    uint8_t n = RxFifo[uart].ct;
     if (watch_key && d == watch_key)
         watch_flag = 1;
-    if (n < sizeof RxFifo[uart].buff) {
-        RxFifo[uart].ct = ++n;
-        i = RxFifo[uart].wi;
+    if (n < UART_BUFF) {
+        uint8_t i = RxFifo[uart].wi;
         RxFifo[uart].buff[i] = d;
-        RxFifo[uart].wi = (i + 1) % sizeof RxFifo[uart].buff;
+        RxFifo[uart].wi = (i + 1) & (UART_BUFF - 1);
+        RxFifo[uart].ct = n + 1;
     }
 }
 
-ISR(USART0_RX_vect)
+ISR(UART_RX0_VECTOR) { uart_rx_next(0); }
+ISR(UART_RX1_VECTOR) { uart_rx_next(1); }
+
+static void uart_tx_next(uint8_t uart)
 {
-    uart_rx_next(0);
-}
-
-ISR(USART1_RX_vect)
-{
-    uart_rx_next(1);
-}
-
-/* UART UDRE interrupt */
-
-void uart_tx_next(uint8_t uart)
-{
-    uint8_t n, i;
-    uart &= 1;
-
-    n = TxFifo[uart].ct;
+    uint8_t n = TxFifo[uart].ct;
     if (n) {
+        uint8_t i = TxFifo[uart].ri;
+        uint8_t d = TxFifo[uart].buff[i];
+        TxFifo[uart].ri = (i + 1) & (UART_BUFF - 1);
         TxFifo[uart].ct = --n;
-        i = TxFifo[uart].ri;
-        UART_TX(uart, TxFifo[uart].buff[i]);
-        TxFifo[uart].ri = (i + 1) % sizeof TxFifo[uart].buff;
+        UART_CLEAR_TXC(uart);
+        tx_pending[uart] = 1;
+        UART_TX(uart, d);
     }
     if (n == 0)
-        UART_DISABLE_TXINT(n);
+        UART_DISABLE_TXINT(uart);
 }
 
-ISR(USART0_UDRE_vect)
-{
-    uart_tx_next(0);
-}
-
-ISR(USART1_UDRE_vect)
-{
-    uart_tx_next(1);
-}
+ISR(UART_TX0_VECTOR) { uart_tx_next(0); }
+ISR(UART_TX1_VECTOR) { uart_tx_next(1); }

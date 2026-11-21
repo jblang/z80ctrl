@@ -33,15 +33,17 @@
 #define DEFAULT_BAUD 115200
 #endif
 
-extern uint8_t watch_flag;
-extern uint8_t watch_key;
+extern volatile uint8_t watch_flag;
+extern volatile uint8_t watch_key;
 
-void uart_init(uint8_t uart, uint32_t baud); /* Perform UART startup initialization. */
+/* Returns 1 on success. Invalid/unrepresentable baud rates return 0 and leave
+ * the UART and queued data unchanged. A valid reinit discards queued data. */
+uint8_t uart_init(uint8_t uart, uint32_t baud);
 uint16_t uart_testrx(uint8_t uart); /* Check number of bytes in UART Rx FIFO */
-uint16_t uart_testtx(uint8_t uart); /* Check number of bytes in UART Rx FIFO */
+uint16_t uart_testtx(uint8_t uart); /* Check number of bytes in UART Tx FIFO */
 uint8_t uart_peek(uint8_t uart);
 uint8_t uart_getc(uint8_t uart); /* Get a byte from UART Rx FIFO */
 void uart_putc(uint8_t uart, uint8_t d); /* Put a byte into UART Tx FIFO */
-void uart_flush(void); /* flush uart transmit buffers */
+void uart_flush(void); /* Wait for queued bytes and final stop bits. */
 
 #endif

@@ -21,7 +21,7 @@
  */
 
 /**
- * @file avr_gpio.h lightweight GPIO abstraction for classic and modern AVRs
+ * @file avr_gpio.h GPIO interface for ATmega1284P and AVR128DB
  */
 
 #ifndef AVR_GPIO_H
@@ -48,8 +48,11 @@ https://gcc.gnu.org/onlinedocs/gcc-13.2.0/cpp/Argument-Prescan.html#Argument-Pre
 #define GPIO_DDR_P(P) DDR##P
 #define GPIO_PIN_P(P) PIN##P
 #define GPIO_PORT_P(P) PORT##P
+#define GPIO_VPORT_P(P) VPORT##P
 
-#if __AVR_ARCH__ < 100 /* Classic AVR */
+#if defined(__AVR_ATmega1284P__)
+
+/* The output latch also controls input pull-ups. */
 
 #define GPIO_OUTPUT(P, V) GPIO_DDR_P(P) |= (V)
 #define GPIO_INPUT(P, V) GPIO_DDR_P(P) &= ~(V)
@@ -58,28 +61,36 @@ https://gcc.gnu.org/onlinedocs/gcc-13.2.0/cpp/Argument-Prescan.html#Argument-Pre
 #define GPIO_CLEAR(P, V) GPIO_PORT_P(P) &= ~(V)
 #define GPIO_TOGGLE(P, V) GPIO_PIN_P(P) = (V)
 #define GPIO_READ(P) GPIO_PIN_P(P)
+#define GPIO_LATCH_READ(P) GPIO_PORT_P(P)
 #define GPIO_PULLUP_ON(P, V) GPIO_PORT_P(P) |= (V)
 #define GPIO_PULLUP_OFF(P, V) GPIO_PORT_P(P) &= ~(V)
 
-#else /* Modern AVR (xmega registers) */
+#elif defined(__AVR_AVR128DB64__)
+
+/* AVR128DB has atomic port writes and a low-I/O VPORT mirror. */
 
 #define GPIO_OUTPUT(P, V) GPIO_PORT_P(P).DIRSET = (V)
 #define GPIO_INPUT(P, V) GPIO_PORT_P(P).DIRCLR = (V)
-#define GPIO_WRITE(P, V) GPIO_PORT_P(P).OUT = (V)
+#define GPIO_WRITE(P, V) GPIO_VPORT_P(P).OUT = (V)
 #define GPIO_SET(P, V) GPIO_PORT_P(P).OUTSET = (V)
 #define GPIO_CLEAR(P, V) GPIO_PORT_P(P).OUTCLR = (V)
 #define GPIO_TOGGLE(P, V) GPIO_PORT_P(P).OUTTGL = (V)
-#define GPIO_READ(P) (GPIO_PORT_P(P).IN)
-#define GPIO_PULLUP_ON(P, V)                              \
-    do {                                                  \
-        GPIO_PORT_P(P).PINCONFIG = GPIO_PORT_PULLUPEN_bm; \
-        GPIO_PORT_P(P).PINCTRLSET = (V);                  \
-    } while (0);
-#define GPIO_PULLUP_OFF(P, V)                             \
-    do {                                                  \
-        GPIO_PORT_P(P).PINCONFIG = GPIO_PORT_PULLUPEN_bm; \
-        GPIO_PORT_P(P).PINCTRLCLR = (V);                  \
-    } while (0);
+#define GPIO_READ(P) (GPIO_VPORT_P(P).IN)
+#define GPIO_LATCH_READ(P) (GPIO_VPORT_P(P).OUT)
+
+#define GPIO_PULLUP_ON(P, V)                         \
+    do {                                             \
+        GPIO_PORT_P(P).PINCONFIG = PORT_PULLUPEN_bm; \
+        GPIO_PORT_P(P).PINCTRLSET = (V);             \
+    } while (0)
+#define GPIO_PULLUP_OFF(P, V)                        \
+    do {                                             \
+        GPIO_PORT_P(P).PINCONFIG = PORT_PULLUPEN_bm; \
+        GPIO_PORT_P(P).PINCTRLCLR = (V);             \
+    } while (0)
+
+#else
+#error "GPIO supports ATmega1284P and AVR128DB64 only"
 
 #endif
 

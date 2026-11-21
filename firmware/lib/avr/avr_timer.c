@@ -19,31 +19,62 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
-
-/**
- * @file timer.c AVR timer functions
- */
-
 #include <avr/interrupt.h>
 #include <avr/io.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <string.h>
 
 #include "avr_timer.h"
 
-#if __AVR_ARCH__ < 100 // Classic AVRs
+/* Timer0/TCA0 owns the periodic callback; Timer2/TCB0 owns the Z80 clock. */
+static timer_callback_t timer_callback;
 
-timer_callback_t timer_callback;
+_Static_assert(F_CPU <= UINT32_MAX / 3, "timer setup requires a 32-bit clock calculation");
 
-void timer_callback_start(uint32_t hz, timer_callback_t callback)
+static uint8_t timer_rate_close(uint32_t denominator, uint32_t ticks)
 {
-    OCR0A = F_CPU / 1024 / hz - 1;
-    TCCR0A = (1 << WGM01);
-    TCCR0B = 0b101;
-    TIMSK0 = (1 << OCIE0A);
+    uint32_t requested_clock = denominator * ticks;
+    uint32_t difference = requested_clock > F_CPU ? requested_clock - F_CPU
+                                                   : F_CPU - requested_clock;
+    return difference <= requested_clock / 50; /* Within two percent. */
+}
+
+#if defined(__AVR_ATmega1284P__)
+
+uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
+{
+    if (!hz || !callback)
+        return 0;
+
+    static const uint16_t prescalers[] = {1, 8, 64, 256, 1024};
+    static const uint8_t selects[] = {1, 2, 3, 4, 5};
+    uint8_t chosen = 0, top = 0;
+    for (uint8_t i = 0; i < 5; ++i) {
+        if (hz > 2UL * F_CPU / prescalers[i])
+            continue;
+        uint32_t denominator = prescalers[i] * hz;
+        uint32_t ticks = (F_CPU + denominator / 2) / denominator;
+        if (ticks >= 1 && ticks <= 256 && timer_rate_close(denominator, ticks)) {
+            chosen = selects[i];
+            top = (uint8_t)(ticks - 1);
+            break;
+        }
+    }
+    if (!chosen)
+        return 0;
+
+    uint8_t saved_sreg = SREG;
+    cli();
+    TIMSK0 &= (uint8_t)~(1 << OCIE0A);
+    TCCR0B = 0;
     timer_callback = callback;
-    sei();
+    TCNT0 = 0;
+    OCR0A = top;
+    TCCR0A = (1 << WGM01);
+    TIFR0 = (1 << OCF0A);
+    TIMSK0 |= (1 << OCIE0A);
+    TCCR0B = chosen;
+    SREG = saved_sreg;
+    return 1;
 }
 
 ISR(TIMER0_COMPA_vect)
@@ -51,35 +82,128 @@ ISR(TIMER0_COMPA_vect)
     timer_callback();
 }
 
-void timer_pwm_start(uint8_t oca, uint8_t ocb)
+uint8_t timer_pwm_start_ticks(uint16_t period_ticks, uint16_t high_ticks)
 {
-    // Fast PWM mode with adjustable top and no prescaler
-    TCCR2A |= (1 << COM2B1) | (1 << WGM21) | (1 << WGM20);
-    TCCR2B |= (1 << WGM22) | (1 << CS20);
-    OCR2A = oca;
-    OCR2B = ocb;
+    if (period_ticks < 2 || period_ticks > 256 ||
+        high_ticks == 0 || high_ticks >= period_ticks)
+        return 0;
+
+    PORTD &= (uint8_t)~(1 << PD6);
+    TCCR2B = 0;
+    TCCR2A = 0;
+    OCR2A = (uint8_t)(period_ticks - 1);
+    OCR2B = (uint8_t)(high_ticks - 1);
+    TCNT2 = 0;
+    TCCR2A = (1 << COM2B1) | (1 << WGM21) | (1 << WGM20);
+    TCCR2B = (1 << WGM22) | (1 << CS20);
+    return 1;
 }
 
 void timer_pwm_stop(void)
 {
-    TCCR2A = 0;
+    PORTD &= (uint8_t)~(1 << PD6);
     TCCR2B = 0;
+    TCCR2A = 0;
     OCR2A = 0;
     OCR2B = 0;
 }
 
-#else // Modern AVRs (xmega register architecture)
+#elif defined(__AVR_AVR128DB64__)
 
-void timer_callback_init(uint32_t hz, timer_callback_t callback)
+/* Default TCB0 WO routing is PA2; a board may override all three together. */
+#ifndef AVR_TIMER_CLOCK_PORT
+#define AVR_TIMER_CLOCK_PORT PORTA
+#endif
+#ifndef AVR_TIMER_CLOCK_PIN_bm
+#define AVR_TIMER_CLOCK_PIN_bm PIN2_bm
+#endif
+#ifndef AVR_TIMER_CLOCK_ROUTE
+#define AVR_TIMER_CLOCK_ROUTE PORTMUX_TCB0_DEFAULT_gc
+#endif
+
+uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
 {
+    if (!hz || !callback)
+        return 0;
+
+    static const uint16_t prescalers[] = {1, 2, 4, 8, 16, 64, 256, 1024};
+    static const uint8_t selects[] = {
+        TCA_SINGLE_CLKSEL_DIV1_gc, TCA_SINGLE_CLKSEL_DIV2_gc,
+        TCA_SINGLE_CLKSEL_DIV4_gc, TCA_SINGLE_CLKSEL_DIV8_gc,
+        TCA_SINGLE_CLKSEL_DIV16_gc, TCA_SINGLE_CLKSEL_DIV64_gc,
+        TCA_SINGLE_CLKSEL_DIV256_gc, TCA_SINGLE_CLKSEL_DIV1024_gc
+    };
+    uint8_t chosen = 0xff;
+    uint16_t top = 0;
+    for (uint8_t i = 0; i < 8; ++i) {
+        if (hz > 2UL * F_CPU / prescalers[i])
+            continue;
+        uint32_t denominator = prescalers[i] * hz;
+        uint32_t ticks = (F_CPU + denominator / 2) / denominator;
+        if (ticks >= 1 && ticks <= 65536 && timer_rate_close(denominator, ticks)) {
+            chosen = selects[i];
+            top = (uint16_t)(ticks - 1);
+            break;
+        }
+    }
+    if (chosen == 0xff)
+        return 0;
+
+    uint8_t saved_sreg = SREG;
+    cli();
+    TCA0.SINGLE.INTCTRL &= (uint8_t)~TCA_SINGLE_OVF_bm;
+    TCA0.SINGLE.CTRLA = 0;
+    timer_callback = callback;
+    TCA0.SINGLE.CTRLD = 0;
+    TCA0.SINGLE.CTRLB = TCA_SINGLE_WGMODE_NORMAL_gc;
+    TCA0.SINGLE.CNT = 0;
+    TCA0.SINGLE.PER = top;
+    TCA0.SINGLE.INTFLAGS = TCA_SINGLE_OVF_bm;
+    TCA0.SINGLE.INTCTRL = TCA_SINGLE_OVF_bm;
+    TCA0.SINGLE.CTRLA = chosen | TCA_SINGLE_ENABLE_bm;
+    SREG = saved_sreg;
+    return 1;
 }
+
+ISR(TCA0_OVF_vect)
+{
+    TCA0.SINGLE.INTFLAGS = TCA_SINGLE_OVF_bm;
+    timer_callback();
+}
+
+uint8_t timer_pwm_start_ticks(uint16_t period_ticks, uint16_t high_ticks)
+{
+    if (period_ticks < 2 || period_ticks > 256 ||
+        high_ticks == 0 || high_ticks >= period_ticks || high_ticks > 255)
+        return 0;
+
+    AVR_TIMER_CLOCK_PORT.OUTCLR = AVR_TIMER_CLOCK_PIN_bm;
+    TCB0.CTRLA = 0;
+    TCB0.CTRLB = 0;
+    PORTMUX.TCBROUTEA = (PORTMUX.TCBROUTEA & (uint8_t)~PORTMUX_TCB0_bm) |
+                        AVR_TIMER_CLOCK_ROUTE;
+    AVR_TIMER_CLOCK_PORT.DIRSET = AVR_TIMER_CLOCK_PIN_bm;
+    TCB0.CCMPL = (uint8_t)(period_ticks - 1);
+    TCB0.CCMPH = (uint8_t)high_ticks;
+    TCB0.CNT = 0;
+    TCB0.CTRLB = TCB_CNTMODE_PWM8_gc | TCB_CCMPEN_bm;
+    TCB0.CTRLA = TCB_CLKSEL_DIV1_gc | TCB_ENABLE_bm;
+    return 1;
+}
+
+void timer_pwm_stop(void)
+{
+    AVR_TIMER_CLOCK_PORT.OUTCLR = AVR_TIMER_CLOCK_PIN_bm;
+    TCB0.CTRLA = 0;
+    TCB0.CTRLB = 0;
+    TCB0.CNT = 0;
+}
+
+#else
+#error "Timer backend supports ATmega1284P and AVR128DB64 only"
+#endif
 
 void timer_pwm_start(uint8_t oca, uint8_t ocb)
 {
+    (void)timer_pwm_start_ticks((uint16_t)oca + 1, (uint16_t)ocb + 1);
 }
-
-void timer_pwm_stop()
-{
-}
-
-#endif

@@ -46,8 +46,13 @@ void cli_baud(int argc, char* argv[])
     }
     uint8_t uart = strtoul(argv[1], NULL, 10) & 1;
     uint32_t baud = strtoul(argv[2], NULL, 10);
+    if (baud == 0) {
+        printf_P(PSTR("invalid baud rate\n"));
+        return;
+    }
     uart_flush();
-    uart_init(uart, baud);
+    if (!uart_init(uart, baud))
+        printf_P(PSTR("invalid baud rate\n"));
 }
 
 #ifdef USE_RTC

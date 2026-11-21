@@ -30,7 +30,15 @@
 #include "avr_spi.h"
 #include "avr_gpio.h"
 
-#if __AVR_ARCH__ < 100
+#if defined(__AVR_ATmega1284P__)
+#define AVR_SPI_CLASSIC 1
+#elif defined(__AVR_AVR128DB64__)
+#define AVR_SPI_CLASSIC 0
+#else
+#error "SPI backend supports ATmega1284P and AVR128DB64 only"
+#endif
+
+#if AVR_SPI_CLASSIC
 // Classic AVR (ATmega1284P)
 
 // SPI control macros
@@ -52,16 +60,9 @@
 #define MISO_PIN GPIO_PIN6
 #define MOSI_PIN GPIO_PIN5
 
-// Chip select pin macros
-#define CS_ADDRPOS 3
-#define CS_ADDRMASK (0b11 << CS_ADDRPOS)
-#define CS_OUTPUT GPIO_OUTPUT(B, CS_ADDRMASK)
-#define CS_READ (GPIO_READ(B))
-#define CS_WRITE(V) GPIO_WRITE(B, (V))
-
 #else
 
-// Modern AVR (AVR128DB28/64)
+// Modern AVR (AVR128DB64)
 
 // SPI control macros
 #define SPI_INST SPI0
@@ -69,7 +70,7 @@
 #define SPI_DISABLE SPI_INST.CTRLA &= ~SPI_ENABLE_bm
 #define SPI_MASTER SPI_INST.CTRLA = SPI_MASTER_bm
 #define SPI_DATA SPI_INST.DATA
-#define SPI_READY (SPI_INST.INTFLAGS & SPI_RXCIF_bm)
+#define SPI_READY (SPI_INST.INTFLAGS & SPI_IF_bm)
 
 // SPI pin macros
 #define SPI_OUTPUT(V) GPIO_OUTPUT(A, (V))
@@ -82,24 +83,6 @@
 #define MISO_PIN GPIO_PIN5
 #define MOSI_PIN GPIO_PIN4
 #define SCK_PIN GPIO_PIN6
-
-// Chip select pin macros
-#define IOX_CS_OUTPUT GPIO_OUTPUT(D, GPIO_PIN7)
-#define IOX_CS_LO GPIO_CLEAR(D, GPIO_PIN7)
-#define IOX_CS_HI GPIO_SET(D, GPIO_PIN7)
-
-#define MMC_CS_OUTPUT GPIO_OUTPUT(A, GPIO_PIN7)
-#define MMC_CS_LO GPIO_CLEAR(A, GPIO_PIN7)
-#define MMC_CS_HI GPIO_SET(A, GPIO_PIN7)
-
-#define RTC_CS_OUTPUT GPIO_OUTPUT(D, GPIO_PIN6)
-#define RTC_CS_LO GPIO_CLEAR(D, GPIO_PIN6)
-#define RTC_CS_HI GPIO_SET(D, GPIO_PIN6)
-
-#define CS_OUTPUT  \
-    IOX_CS_OUTPUT; \
-    MMC_CS_OUTPUT; \
-    RTC_CS_OUTPUT;
 
 #endif
 
@@ -119,48 +102,28 @@
 
 #define SPI_WAIT while (!SPI_READY)
 
-void spi_cs(spi_cs_t chip)
-{
-#if BOARD_REV <= 6
-    CS_WRITE((CS_READ & ~CS_ADDRMASK) | (chip << CS_ADDRPOS));
-#else
-    switch (chip)
-    {
-    case CS_IOX:
-        IOX_CS_LO;
-        break;
-    case CS_MMC:
-        MMC_CS_LO;
-        break;
-    case CS_RTC:
-        RTC_CS_LO;
-        break;
-    case CS_IDLE:
-    default:
-        IOX_CS_HI;
-        MMC_CS_HI;
-        RTC_CS_HI;
-    }
-#endif
-}
-
 void spi_init(void)
 {
-    spi_cs(CS_IDLE);
-    CS_OUTPUT;
     MISO_PULLUP;
     MISO_INPUT;
     MOSI_OUTPUT;
     SCK_OUTPUT;
     SPI_MASTER;
+#if !AVR_SPI_CLASSIC
+    // Keep the host peripheral independent of its hardware SS input.
+    // Poll completion in unbuffered mode.
+    SPI_INST.CTRLB = SPI_SSD_bm;
+    SPI_INST.INTCTRL = 0;
+#endif
     spi_speed(SPI_FAST);
-    spi_phase(SPI_PHASE0);
+    spi_mode(SPI_MODE0);
     SPI_ENABLE;
 }
 
 void spi_speed(spi_speed_t speed)
 {
-#if __AVR_ARCH__ < 100 // Classic AVR
+#if AVR_SPI_CLASSIC
+    SPSR &= ~(1 << SPI2X);
     if (speed == SPI_SLOW)
         SPCR |= ((1 << SPR1) | (1 << SPR0));
     else
@@ -173,18 +136,29 @@ void spi_speed(spi_speed_t speed)
 #endif
 }
 
+void spi_mode(spi_mode_t mode)
+{
+#if AVR_SPI_CLASSIC
+    SPCR = (SPCR & ~((1 << CPOL) | (1 << CPHA))) |
+           ((mode & SPI_MODE2) ? (1 << CPOL) : 0) |
+           ((mode & SPI_MODE1) ? (1 << CPHA) : 0);
+#else
+    SPI_INST.CTRLB = (SPI_INST.CTRLB & ~SPI_MODE_gm) | (mode & SPI_MODE_gm);
+#endif
+}
+
 void spi_phase(spi_phase_t phase)
 {
-#if __AVR_ARCH__ < 100 // Classic AVR
+#if AVR_SPI_CLASSIC
     if (phase == SPI_PHASE0)
         SPCR &= ~(1 << CPHA);
     else
         SPCR |= (1 << CPHA);
-#else // Modern AVR
+#else
     if (phase == SPI_PHASE0)
-        SPI_INST.CTRLB = (SPI_INST.CTRLB & ~SPI_MODE_gm) | SPI_MODE_0_gc;
+        SPI_INST.CTRLB &= ~SPI_MODE0_bm;
     else
-        SPI_INST.CTRLB = (SPI_INST.CTRLB & ~SPI_MODE_gm) | SPI_MODE_1_gc;
+        SPI_INST.CTRLB |= SPI_MODE0_bm;
 #endif
 }
 
@@ -197,26 +171,37 @@ uint8_t spi_exchange(uint8_t data)
 
 void spi_receive_buf(uint8_t *buf, uint16_t len)
 {
-    do
-    {
+    if (len & 1) {
+        SPI_DATA = 0xff;
+        SPI_WAIT;
+        *buf++ = SPI_DATA;
+        --len;
+    }
+    if (len) do {
         SPI_DATA = 0xff;
         SPI_WAIT;
         *buf++ = SPI_DATA;
         SPI_DATA = 0xff;
         SPI_WAIT;
         *buf++ = SPI_DATA;
-    } while (len -= 2);
+        len -= 2;
+    } while (len);
 }
 
 void spi_send_buf(const uint8_t *buf, uint16_t len)
 {
-    do
-    {
+    if (len & 1) {
+        SPI_DATA = *buf++;
+        SPI_WAIT;
+        --len;
+    }
+    if (len) do {
         SPI_DATA = *buf++;
         SPI_WAIT;
         SPI_DATA = *buf++;
         SPI_WAIT;
-    } while (len -= 2);
+        len -= 2;
+    } while (len);
 }
 
 void miso_multiplex_begin()

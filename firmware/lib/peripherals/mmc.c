@@ -24,6 +24,7 @@
 #endif
 #include "avr_timer.h"
 #include "avr_spi.h"
+#include "chipsel.h"
 
 #if (BOARD_REV == 3 || BOARD_REV == 4)
 #include "mcp23s17.h"
@@ -35,8 +36,8 @@
 #endif
 
 /* Peripheral controls (Platform dependent) */
-#define CS_LOW() spi_cs(CS_MMC) /* Set MMC_CS = low */
-#define CS_HIGH() spi_cs(CS_IDLE) /* Set MMC_CS = high */
+#define CS_LOW() cs_activate(CS_MMC) /* Set MMC_CS = low */
+#define CS_HIGH() cs_activate(CS_IDLE) /* Set MMC_CS = high */
 #define MMC_CD 1 /* Test if card detected.   yes:true, no:false, default:true */
 #define MMC_WP 0 /* Test if write protected. yes:true, no:false, default:false */
 #define FCLK_SLOW() spi_speed(SPI_SLOW) /* Set SPI clock for initialization (100-400kHz) */
@@ -120,6 +121,7 @@ static void init_cden()
     iox0_set(SD_GPIO, SDEN);
     iox0_clear(SD_IODIR, SDEN);
 #else
+    cs_init();
     spi_init();
 #endif
 }

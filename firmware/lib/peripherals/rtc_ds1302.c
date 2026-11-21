@@ -33,6 +33,7 @@
 #include "rtc.h"
 #include "rtc_ds1302.h"
 #include "avr_spi.h"
+#include "chipsel.h"
 #include "avr_gpio.h"
 
 /* z80ctrl (https://github.com/jblang/z80ctrl)
@@ -58,7 +59,7 @@
  */
 
 /**
- * @file avr_spi.h SPI chip select pin definitions
+ * @file rtc_ds1302.c DS1302 real-time clock interface
  */
 
 #include <avr/io.h>
@@ -91,13 +92,13 @@
 void rtc_begin()
 {
     miso_multiplex_begin();
-    spi_cs(CS_RTC);
+    cs_activate(CS_RTC);
     _delay_us(4);
 }
 
 void rtc_end()
 {
-    spi_cs(CS_IDLE);
+    cs_activate(CS_IDLE);
     miso_multiplex_end();
 }
 
