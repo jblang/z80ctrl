@@ -32,7 +32,7 @@
 
 #include "harvard.h"
 
-#define endswith(str, suf) (strcmp_P((str) + strlen(str) - strlen_P(suf), (suf)) == 0)
+uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_P suffix);
 const char* skip_strings(const char* str, uint32_t count);
 
 #endif

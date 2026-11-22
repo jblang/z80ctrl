@@ -31,6 +31,23 @@
 #include "strutil.h"
 #include "harvard.h"
 
+/* The suffix lives in program memory on AVR. */
+uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_P suffix)
+{
+    size_t len = strlen(name);
+    size_t suffix_len = strlen_P(suffix);
+    if (len >= suffix_len && strcasecmp_P(name + len - suffix_len, suffix) == 0)
+        suffix_len = 0;
+    if (len >= capacity || suffix_len >= capacity - len)
+        return 0;
+
+    memcpy(dest, name, len);
+    if (suffix_len != 0)
+        memcpy_P(dest + len, suffix, suffix_len);
+    dest[len + suffix_len] = '\0';
+    return 1;
+}
+
 /**
  * Look up a text string by index from a NULL-separated PROGMEM array
  */

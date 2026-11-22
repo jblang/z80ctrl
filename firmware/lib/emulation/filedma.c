@@ -335,14 +335,26 @@ void file_dma_command(uint8_t data)
 
 uint8_t clibuf[256];
 
-void file_dma_save_cli(int argc, char* argv[])
+uint8_t file_dma_save_cli(int argc, char* argv[])
 {
-    memset(clibuf, 0, 256);
-    clibuf[0] = argc;
-    uint8_t* next = clibuf + 1;
+    if (argc < 0 || argc > UINT8_MAX)
+        return 0;
 
+    size_t used = 1; // Reserve the argument count.
     for (int i = 0; i < argc; i++) {
-        strcpy(next, argv[i]);
-        next += strlen(argv[i]) + 1;
+        size_t len = strlen(argv[i]);
+        if (len >= sizeof clibuf - used)
+            return 0;
+        used += len + 1;
     }
+
+    clibuf[0] = argc;
+    char* next = (char*)clibuf + 1;
+    for (int i = 0; i < argc; i++) {
+        size_t len = strlen(argv[i]) + 1;
+        memcpy(next, argv[i], len);
+        next += len;
+    }
+    memset(next, 0, sizeof clibuf - used);
+    return 1;
 }

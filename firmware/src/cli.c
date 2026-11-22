@@ -24,8 +24,6 @@
  * @file cli.c Command-line interface
  */
 
-#include <avr/interrupt.h>
-#include <ctype.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,7 +38,6 @@
 #include "harvard.h"
 #include "strutil.h"
 
-#include "z80ctrl.h"
 #include "z80ctrl.h"
 
 /**
@@ -275,13 +272,14 @@ void cli_help(int argc, char* argv[])
  */
 uint8_t cli_runprg(int argc, char* argv[])
 {
-    char filename[256];
-    FILINFO fno;
-    strcpy(filename, argv[0]);
-    if (!endswith(filename, PSTR(".prg")))
-        strcat_P(filename, PSTR(".prg"));
+    char filename[MAXBUF];
+    if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".prg")))
+        return 0;
     if (f_stat(filename, NULL) == FR_OK) {
-        file_dma_save_cli(argc, argv);
+        if (!file_dma_save_cli(argc, argv)) {
+            printf_P(PSTR("PRG command line is too long\n"));
+            return 1;
+        }
         uint16_t start = mem_loadbin(mem_write_banked, filename, -1, 0, 0);
         z80_reset(start);
         z80_run();
@@ -298,7 +296,7 @@ cli_command_t cli_find_command(const char* commands, const char* name)
     cmd.next = commands;
     for (int i = 0; cmd.next != NULL; i++) {
         cmd = cli_parse_command(cmd.next);
-        if (strcmp_P(name, cmd.name) == 0) {
+        if (strcasecmp_P(name, cmd.name) == 0) {
             cmd.ord = i;
             return cmd;
         }
@@ -317,26 +315,50 @@ cli_command_t cli_find_command(const char* commands, const char* name)
 void cli_dispatch(char* buf)
 {
     char* argv[MAXARGS];
-    int argc;
-    for (int i = 0; i < strlen(buf); i++)
-        buf[i] = tolower(buf[i]);
-    if ((argv[0] = strtok(buf, WHITESPACE)) == NULL)
-        return; // empty command
+    int argc = 0;
+    for (char* arg = strtok(buf, WHITESPACE); arg != NULL; arg = strtok(NULL, WHITESPACE)) {
+        if (argc == MAXARGS - 1) {
+            printf_P(PSTR("too many command arguments\n"));
+            return;
+        }
+        argv[argc++] = arg;
+    }
+    if (argc == 0)
+        return;
+    argv[argc] = NULL;
+
     cli_command_t cmd = cli_find_command(cli_commands, argv[0]);
     if (cmd.name != NULL) {
-        // printf_P(PSTR("command found at %d: %S %S: %S\n"), cmd.ord, cmd.name, cmd.args, cmd.desc);
-        void (*cmd_func)(int, char*[]);
-        cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]);
-        for (argc = 1; argc < MAXARGS; argc++) {
-            if ((argv[argc] = strtok(NULL, WHITESPACE)) == NULL)
-                break;
-        }
+        strcpy_P(argv[0], cmd.name);
+        void (*cmd_func)(int, char*[]) = pgm_read_ptr(&cli_functions[cmd.ord]);
         cmd_func(argc, argv);
     } else if (!cli_runcom(argc, argv)) {
         if (!cli_runprg(argc, argv)) {
             printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
         }
     }
+}
+
+int cli_readline(FILE* stream, char* buf, size_t capacity)
+{
+    if (capacity < 2 || fgets(buf, capacity, stream) == NULL)
+        return 0;
+    size_t len = strlen(buf);
+    if (len < capacity - 1 || buf[len - 1] == '\n')
+        return 1;
+
+    // A full buffer can still be followed immediately by the line ending.
+    int c = fgetc(stream);
+    if (c == '\r')
+        c = fgetc(stream);
+    if (c == '\n' || (c == EOF && feof(stream)))
+        return 1;
+    if (c == EOF)
+        return 0;
+    while (c != '\n' && c != EOF)
+        c = fgetc(stream);
+    printf_P(PSTR("command line is too long\n"));
+    return -1;
 }
 
 /**
@@ -351,7 +373,7 @@ void cli_loop(void)
         if (fr)
             buf[0] = '\0';
         printf_P(PSTR("z80ctrl:%s>"), buf);
-        if (fgets(buf, sizeof buf - 1, stdin) != NULL)
+        if (cli_readline(stdin, buf, sizeof buf) > 0)
             cli_dispatch(buf);
     }
 }

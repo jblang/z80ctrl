@@ -26,6 +26,7 @@
 
 #ifndef EMULATION_FILEDMA_H
 #define EMULATION_FILEDMA_H
+#include <stdint.h>
 
 #ifndef FILE_DMA
 #define FILE_DMA 0xB
@@ -34,7 +35,7 @@
 uint8_t file_dma_reset();
 void file_dma_command(uint8_t data);
 void file_dma_execute();
-void file_dma_save_cli(int argc, char* argv[]);
+uint8_t file_dma_save_cli(int argc, char* argv[]);
 
 extern uint8_t clibuf[256];
 

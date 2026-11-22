@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdio.h>
+#include <strings.h>
 
 #define _FDEV_ERR (-1)
 #define _FDEV_EOF (-2)

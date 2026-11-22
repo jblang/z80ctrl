@@ -289,7 +289,7 @@ void iorq_list()
 uint8_t iorq_deviceid(char* name)
 {
     for (uint8_t i = 0; i < DEV_INVALID; i++) {
-        if (strcmp_P(name, skip_strings(device_name, i)) == 0)
+        if (strcasecmp_P(name, skip_strings(device_name, i)) == 0)
             return i;
     }
     return DEV_INVALID;

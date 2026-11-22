@@ -1,0 +1,325 @@
+#include <assert.h>
+#include <stdbool.h>
+#include <string.h>
+
+#include "bdos.h"
+#include "disk.h"
+#include "ff.h"
+#include "filedma.h"
+#include "memory.h"
+#include "sio.h"
+#include "strutil.h"
+#include "tms9918.h"
+#include "z80.h"
+#include "z80ctrl.h"
+
+uint32_t base_addr;
+uint8_t screenwidth = 80;
+uint8_t screenheight = 24;
+const char z80ctrl_banner[] = "test";
+const char z80ctrl_copyright[] = "test";
+
+static bool com_present, prg_present;
+static unsigned probes, launches, loads, reads, writes;
+static unsigned builtins, builtin_argc;
+static uint32_t reset_address;
+static uint8_t memory[512];
+static char paths[4][MAXBUF];
+static char loaded[MAXBUF], builtin_arg[MAXBUF];
+static const char* last_message;
+
+static void reset(void)
+{
+    com_present = prg_present = false;
+    probes = launches = loads = reads = writes = 0;
+    builtins = builtin_argc = 0;
+    base_addr = reset_address = 0;
+    last_message = NULL;
+}
+
+FRESULT f_stat(const TCHAR* path, FILINFO* info)
+{
+    assert(probes < sizeof paths / sizeof paths[0]);
+    assert(strlen(path) < sizeof paths[0]);
+    strcpy(paths[probes++], path);
+    if (com_present && (strcasecmp(path, "Demo.com") == 0 || strcmp(path, "bdos.bin") == 0))
+        return FR_OK;
+    if (prg_present && strcasecmp(path, "Demo.prg") == 0)
+        return FR_OK;
+    return FR_NO_FILE;
+}
+
+uint32_t mem_loadbin(mem_writefunc_t write, char* name, int32_t start, uint32_t offset, uint32_t len)
+{
+    assert(write == mem_write_banked);
+    assert(strlen(name) < sizeof loaded);
+    strcpy(loaded, name);
+    loads++;
+    return start >= 0 ? (uint32_t)start : 0x1234;
+}
+
+void mem_write(uint32_t addr, const void* buf, uint32_t len)
+{
+    assert(addr + len <= sizeof memory);
+    memcpy(memory + addr, buf, len);
+    writes += len;
+}
+
+void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
+{
+    mem_write(addr + base_addr, buf, len);
+}
+
+void mem_read_banked(uint32_t addr, void* buf, uint32_t len)
+{
+    assert(addr + len <= sizeof memory);
+    memcpy(buf, memory + addr, len);
+    reads += len;
+}
+
+int printf_P(const char* format, ...)
+{
+    last_message = format;
+    return 0;
+}
+
+void z80_reset(uint32_t addr) { reset_address = addr; }
+void z80_run(void) { launches++; }
+void drive_mount(uint8_t drive, char* name) {}
+void drive_unmount(uint8_t drive) {}
+int drive_bootload(void) { return 0; }
+void sio_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
+void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
+void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
+
+void cli_ascii(int argc, char* argv[])
+{
+    builtins++;
+    builtin_argc = argc;
+    assert(strcmp(argv[0], "ascii") == 0 && argv[argc] == NULL);
+    if (argc >= 2)
+        strcpy(builtin_arg, argv[1]);
+}
+
+/* The dispatch table also references monitor features outside these tests. */
+#define UNUSED_COMMAND(name) void cli_##name(int argc, char* argv[]) { assert(0); }
+UNUSED_COMMAND(assign)
+UNUSED_COMMAND(baud)
+UNUSED_COMMAND(breakwatch)
+UNUSED_COMMAND(bus)
+UNUSED_COMMAND(chdir)
+UNUSED_COMMAND(clkdiv)
+UNUSED_COMMAND(cls)
+UNUSED_COMMAND(coleco)
+UNUSED_COMMAND(copy)
+UNUSED_COMMAND(debug)
+UNUSED_COMMAND(del)
+UNUSED_COMMAND(dir)
+UNUSED_COMMAND(disasm)
+UNUSED_COMMAND(do)
+UNUSED_COMMAND(esc)
+UNUSED_COMMAND(halt)
+UNUSED_COMMAND(haltkey)
+UNUSED_COMMAND(in)
+UNUSED_COMMAND(ioxread)
+UNUSED_COMMAND(ioxwrite)
+UNUSED_COMMAND(loadbin)
+UNUSED_COMMAND(loadhex)
+UNUSED_COMMAND(mkdir)
+UNUSED_COMMAND(out)
+UNUSED_COMMAND(ren)
+UNUSED_COMMAND(reset)
+UNUSED_COMMAND(run)
+UNUSED_COMMAND(savebin)
+UNUSED_COMMAND(savehex)
+UNUSED_COMMAND(screen)
+UNUSED_COMMAND(step)
+UNUSED_COMMAND(tmsreg)
+UNUSED_COMMAND(xmrx)
+UNUSED_COMMAND(xmtx)
+
+static void dispatch(const char* text)
+{
+    char line[MAXBUF];
+    assert(strlen(text) < sizeof line);
+    strcpy(line, text);
+    cli_dispatch(line);
+}
+
+static void check_dispatch(void)
+{
+    reset();
+    dispatch("");
+    dispatch("  \t\r\n");
+    assert(probes == 0 && builtins == 0 && last_message == NULL);
+    dispatch("AsCiI MiXeD");
+    assert(probes == 0 && builtins == 1 && builtin_argc == 2);
+    assert(strcmp(builtin_arg, "MiXeD") == 0);
+    dispatch("x");
+    assert(probes == 2 && loads == 0 && writes == 0);
+    assert(strcmp(paths[0], "x.com") == 0);
+    assert(strcmp(paths[1], "x.prg") == 0);
+    assert(strncmp(last_message, "unknown command", 15) == 0);
+
+    reset();
+    char line[2 * MAXARGS + 8] = "ascii";
+    char* end = line + strlen(line);
+    for (int i = 1; i < MAXARGS - 1; i++) {
+        *end++ = ' ';
+        *end++ = 'z';
+    }
+    *end = '\0';
+    char full[sizeof line];
+    strcpy(full, line);
+    strcat(full, " z");
+    cli_dispatch(line);
+    assert(builtins == 1 && builtin_argc == MAXARGS - 1);
+    cli_dispatch(full);
+    assert(builtins == 1 && probes == 0);
+    assert(strcmp(last_message, "too many command arguments\n") == 0);
+}
+
+static void check_programs(void)
+{
+    reset();
+    com_present = prg_present = true;
+    dispatch("DeMo A:Foo.TxT MiXeD");
+    assert(launches == 1 && probes == 2 && loads == 2 && reset_address == 0x1234);
+    assert(strcmp(paths[0], "DeMo.com") == 0 && strcmp(loaded, "DeMo.com") == 0);
+    assert(memory[0x5c] == 1 && memcmp(memory + 0x5d, "FOO     TXT", 11) == 0);
+    const char tail[] = "A:Foo.TxT MiXeD ";
+    assert(memory[0x80] == sizeof tail - 1);
+    assert(memcmp(memory + 0x81, tail, sizeof tail - 1) == 0);
+
+    reset();
+    com_present = true;
+    dispatch("dEmO.CoM");
+    assert(launches == 1 && strcmp(paths[0], "dEmO.CoM") == 0 && memory[0x80] == 0);
+
+    reset();
+    prg_present = true;
+    dispatch("DeMo MiXeD Second");
+    static const char encoded[] = "\3DeMo\0MiXeD\0Second";
+    assert(launches == 1 && probes == 2 && loads == 1 && writes == 0);
+    assert(strcmp(paths[0], "DeMo.com") == 0 && strcmp(loaded, "DeMo.prg") == 0);
+    assert(memcmp(clibuf, encoded, sizeof encoded) == 0);
+    assert(clibuf[sizeof encoded] == 0);
+}
+
+static void check_limits(void)
+{
+    char line[MAXBUF], arg[MAXBUF];
+    reset();
+    com_present = true;
+    memset(arg, 'X', 126);
+    arg[126] = '\0';
+    snprintf(line, sizeof line, "demo %s", arg);
+    dispatch(line);
+    assert(launches == 1 && memory[0x80] == 127);
+    assert(memcmp(memory + 0x81, arg, 126) == 0 && memory[0xff] == ' ');
+
+    reset();
+    com_present = true;
+    arg[126] = 'X';
+    arg[127] = '\0';
+    snprintf(line, sizeof line, "demo %s", arg);
+    dispatch(line);
+    assert(launches == 0 && loads == 0 && writes == 0 && probes == 1);
+    assert(strcmp(last_message, "CP/M command tail is too long\n") == 0);
+
+    reset();
+    prg_present = true;
+    memset(arg, 'Y', 245);
+    arg[245] = '\0';
+    snprintf(line, sizeof line, "DeMo.PrG %s", arg);
+    dispatch(line);
+    assert(launches == 1 && strcmp(loaded, "DeMo.PrG") == 0);
+    assert(clibuf[0] == 2 && strcmp((char*)clibuf + 1, "DeMo.PrG") == 0);
+    assert(memcmp(clibuf + 10, arg, 246) == 0);
+
+    reset();
+    prg_present = true;
+    arg[245] = 'Z';
+    arg[246] = '\0';
+    snprintf(line, sizeof line, "DeMo.PrG %s", arg);
+    dispatch(line);
+    assert(launches == 0 && loads == 0 && writes == 0);
+    assert(strcmp(last_message, "PRG command line is too long\n") == 0);
+    assert(clibuf[254] == 'Y' && clibuf[255] == '\0');
+
+    reset();
+    memset(arg, 'x', 251);
+    arg[251] = '\0';
+    assert(filename_with_suffix(line, sizeof line, arg, ".com"));
+    assert(strlen(line) == 255 && strcmp(line + 251, ".com") == 0);
+    arg[251] = 'x';
+    arg[252] = '\0';
+    assert(!filename_with_suffix(line, sizeof line, arg, ".com"));
+    dispatch(arg);
+    assert(probes == 0 && launches == 0 && writes == 0);
+}
+
+static void check_memory_arguments(void)
+{
+    reset();
+    dispatch("poke");
+    dispatch("poke 20 12 100");
+    dispatch("poke fffff 1 2");
+    dispatch("poke -0 ab");
+    dispatch("fill 20 21 aaJunk");
+    dispatch("fill 100000 100001 12");
+    assert(reads == 0 && writes == 0);
+
+    dispatch("pOKe 20 0xAB 00");
+    assert(writes == 2 && memory[0x20] == 0xab && memory[0x21] == 0);
+    dispatch("FiLL 20 21 AsC");
+    assert(writes == 4 && memory[0x20] == 0 && memory[0x21] == 1);
+
+    reset();
+    base_addr = 1; // Validation must use the proposed address.
+    dispatch("bAsE 0x20000");
+    assert(base_addr == 0x20000);
+    const char* invalid[] = {
+        "base 0x", "base junk", "base 10000g", "base -10000",
+        "base 20001", "base 100000", "base 100000000000000000000",
+    };
+    for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        dispatch(invalid[i]);
+        assert(base_addr == 0x20000);
+    }
+    dispatch("base +F0000");
+    assert(base_addr == 0xf0000 && writes == 0);
+}
+
+static void check_line_input(void)
+{
+    reset();
+    FILE* stream = tmpfile();
+    assert(stream != NULL);
+    for (int i = 0; i < MAXBUF - 1; i++)
+        fputc('x', stream);
+    fputs("\r\npoke 20 44", stream);
+    for (int i = 0; i < MAXBUF; i++)
+        fputc(' ', stream);
+    fputs(" 55\npoke 30 77", stream);
+    rewind(stream);
+
+    char line[MAXBUF];
+    assert(cli_readline(stream, line, sizeof line) == 1 && strlen(line) == MAXBUF - 1);
+    assert(cli_readline(stream, line, sizeof line) == -1 && writes == 0);
+    assert(cli_readline(stream, line, sizeof line) == 1);
+    cli_dispatch(line);
+    assert(writes == 1 && memory[0x30] == 0x77);
+    assert(cli_readline(stream, line, sizeof line) == 0);
+    fclose(stream);
+}
+
+int main(void)
+{
+    check_dispatch();
+    check_programs();
+    check_limits();
+    check_memory_arguments();
+    check_line_input();
+    return 0;
+}

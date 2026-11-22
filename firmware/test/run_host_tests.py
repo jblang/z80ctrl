@@ -14,8 +14,8 @@ SANITIZER_FLAGS = (
 )
 
 
-def run_memory_transfer_test(clang, build_dir):
-    executable = Path(build_dir) / "memory-transfer"
+def run_rev6_mock(clang, build_dir, name, sources):
+    executable = Path(build_dir) / name
     mock = "test/memory_transfer_mock"
     # Link only the production functions reached by this test and its mocks.
     strip_unused = "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"
@@ -26,11 +26,9 @@ def run_memory_transfer_test(clang, build_dir):
         f"-I{mock}", "-Iinclude", "-Ilib/bus", "-Ilib/fatfs",
         "-Ilib/avr", "-Ilib/emulation", "-Ilib/iox", "-Ilib/peripherals", "-Ilib/util",
         "-include", f"{mock}/stdio_compat.h",
-        f"{mock}_test.c", "lib/bus/memory.c", "lib/emulation/filedma.c",
-        "lib/emulation/disk.c", "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c",
-        "src/memory.c", "src/file.c", "-o", str(executable),
+        *sources, "-o", str(executable),
     ]
-    print("rev6 memory transfer and FatFs mocks", flush=True)
+    print(f"rev6 {name} mock", flush=True)
     subprocess.run(command, cwd=ROOT, check=True)
     subprocess.run([executable], check=True)
 
@@ -60,7 +58,15 @@ def main():
                     subprocess.run(command, cwd=ROOT, check=True)
                     subprocess.run([executable], check=True)
 
-            run_memory_transfer_test(clang, build_dir)
+            run_rev6_mock(clang, build_dir, "memory-transfer", (
+                "test/memory_transfer_mock_test.c", "lib/bus/memory.c",
+                "lib/emulation/filedma.c", "lib/emulation/disk.c", "lib/util/ffwrap.c",
+                "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
+            ))
+            run_rev6_mock(clang, build_dir, "cli", (
+                "test/cli_mock_test.c", "src/cli.c", "src/cpm.c", "src/memory.c",
+                "lib/emulation/bdos.c", "lib/emulation/filedma.c", "lib/util/strutil.c",
+            ))
 
             for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):
                 print(script, flush=True)

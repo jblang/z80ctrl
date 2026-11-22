@@ -130,13 +130,13 @@ void cli_bus(int argc, char* argv[])
 void cli_halt(int argc, char* argv[])
 {
     if (argc == 2) {
-        if (strcmp_P(argv[1], PSTR("on")) == 0 || strcmp_P(argv[1], PSTR("both")) == 0)
+        if (strcasecmp_P(argv[1], PSTR("on")) == 0 || strcasecmp_P(argv[1], PSTR("both")) == 0)
             set_haltmask(RESET | HALT);
-        else if (strcmp_P(argv[1], PSTR("off")) == 0 || strcmp_P(argv[1], PSTR("reset")) == 0)
+        else if (strcasecmp_P(argv[1], PSTR("off")) == 0 || strcasecmp_P(argv[1], PSTR("reset")) == 0)
             set_haltmask(RESET);
-        else if (strcmp_P(argv[1], PSTR("halt")) == 0)
+        else if (strcasecmp_P(argv[1], PSTR("halt")) == 0)
             set_haltmask(HALT);
-        else if (strcmp_P(argv[1], PSTR("none")) == 0)
+        else if (strcasecmp_P(argv[1], PSTR("none")) == 0)
             set_haltmask(0);
     }
     printf_P(PSTR("halt on reset signal is %S\n"), get_haltmask() & RESET ? PSTR("enabled") : PSTR("disabled"));
@@ -170,7 +170,7 @@ void cli_breakwatch(int argc, char* argv[])
         printf_P(PSTR("\t%s off to disable all\n"), argv[0]);
         return;
     }
-    if (strcmp_P(argv[1], PSTR("off")) == 0) {
+    if (strcasecmp_P(argv[1], PSTR("off")) == 0) {
         // turn off all ranges
         for (uint8_t i = 0; i < DEBUGCNT; i++) {
             ranges[i].start = 0xffff;
@@ -180,7 +180,7 @@ void cli_breakwatch(int argc, char* argv[])
     } else {
         // find the debugging type that the user specified
         for (type = 0; type < DEBUGCNT; type++)
-            if (strcmp_P(argv[1], skip_strings(debug_names, type)) == 0)
+            if (strcasecmp_P(argv[1], skip_strings(debug_names, type)) == 0)
                 break;
         if (type == DEBUGCNT) {
             printf_P(PSTR("error: unknown type\n"));
@@ -191,7 +191,7 @@ void cli_breakwatch(int argc, char* argv[])
             ranges[type].start = 0;
             ranges[type].end = 0xffff;
         } else if (argc >= 3) {
-            if (strcmp_P(argv[2], PSTR("off")) == 0) {
+            if (strcasecmp_P(argv[2], PSTR("off")) == 0) {
                 ranges[type].start = 0xffff;
                 ranges[type].end = 0;
             } else {

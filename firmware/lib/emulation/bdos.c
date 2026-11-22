@@ -738,13 +738,30 @@ void bdos_dma_execute()
 }
 
 /**
- * Initialize default FCB and command tail
+ * Build the command tail for the CP/M buffer at 0x80.
  */
-void bdos_init(int argc, char* argv[])
+uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_TAIL_SIZE])
 {
-    char comtail[256];
-    fcb_t deffcb;
+    size_t used = 1; // Reserve the length byte.
+    for (int i = 1; i < argc; i++) {
+        size_t len = strlen(argv[i]);
+        if (len >= BDOS_COMMAND_TAIL_SIZE - used)
+            return 0;
+        memcpy(tail + used, argv[i], len);
+        used += len;
+        tail[used++] = ' ';
+    }
+    tail[0] = used - 1;
+    memset(tail + used, ' ', BDOS_COMMAND_TAIL_SIZE - used);
+    return 1;
+}
 
+/**
+ * Initialize the default FCB and copy the prepared command tail to guest RAM.
+ */
+void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE])
+{
+    fcb_t deffcb;
     // Set up default FCB with filenames on command line
     memset(&deffcb, 0, sizeof(fcb_t));
     if (argc >= 2)
@@ -756,17 +773,7 @@ void bdos_init(int argc, char* argv[])
     else
         memset(deffcb.al + 1, ' ', 11);
     mem_write(DEFFCB, &deffcb, sizeof(fcb_t));
-    memset(comtail, ' ', 256);
-
-    // Save the entire command line tail to DMA buffer
-    char* next = comtail + 1;
-    for (int i = 1; i < argc; i++) {
-        strcpy(next, argv[i]);
-        next += strlen(argv[i]);
-        *next++ = ' ';
-    }
-    comtail[0] = (uint8_t)(next - comtail - 1);
-    mem_write(DEFDMA, comtail, RECSIZ);
+    mem_write(DEFDMA, tail, BDOS_COMMAND_TAIL_SIZE);
 }
 
 /**

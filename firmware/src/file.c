@@ -326,10 +326,15 @@ void cli_exec(char* filename)
     FILE file;
     FRESULT fr;
     char buf[MAXBUF];
-    if (strcmp_P(filename, PSTR(AUTOEXEC)) == 0 && f_stat(filename, NULL) == FR_NO_FILE)
+    if (strcasecmp_P(filename, PSTR(AUTOEXEC)) == 0 && f_stat(filename, NULL) == FR_NO_FILE)
         return;
     if ((fr = ffw_open(&fil, &file, filename, FA_READ)) == FR_OK) {
-        while (fgets(buf, sizeof buf - 1, &file) != NULL && strlen(buf) != 0) {
+        int result;
+        while ((result = cli_readline(&file, buf, sizeof buf)) != 0) {
+            if (result < 0)
+                continue;
+            if (buf[0] == '\0')
+                break;
             printf_P(PSTR("%s>%s"), filename, buf);
             cli_dispatch(buf);
         }

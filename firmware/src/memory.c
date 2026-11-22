@@ -24,6 +24,8 @@
  * @file memory.c memory-related commands
  */
 
+#include <ctype.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +39,28 @@
 
 #include "z80ctrl.h"
 
+#define MAX_MEMORY_ADDRESS 0xfffffUL
+
+static uint8_t parse_hex(const char* text, uint32_t max, uint32_t* result)
+{
+    while (isspace((unsigned char)*text))
+        text++;
+    if (*text == '+')
+        text++;
+    if (!isxdigit((unsigned char)*text))
+        return 0;
+
+    char* end;
+    errno = 0;
+    unsigned long value = strtoul(text, &end, 16);
+    while (isspace((unsigned char)*end))
+        end++;
+    if (*end != '\0' || errno == ERANGE || value > max)
+        return 0;
+    *result = value;
+    return 1;
+}
+
 #if defined(BANK_PORT) || defined(BANK_BASE)
 /**
  * Set the base address in memory
@@ -44,10 +68,13 @@
 void cli_base(int argc, char* argv[])
 {
     if (argc == 2) {
-        if (base_addr & 0xFFFF != 0)
-            printf_P(PSTR("base address must be a multiple of 0x10000"));
+        uint32_t addr;
+        if (!parse_hex(argv[1], MAX_MEMORY_ADDRESS, &addr))
+            printf_P(PSTR("base address must be hexadecimal and within 00000-FFFFF\n"));
+        else if ((addr & 0xffff) != 0)
+            printf_P(PSTR("base address must be a multiple of 0x10000\n"));
         else
-            base_addr = strtoul(argv[1], NULL, 16) & 0xF0000;
+            base_addr = addr;
     } else {
         printf_P(PSTR("current base address is %05lX\n"), base_addr);
     }
@@ -127,8 +154,12 @@ void cli_fill(int argc, char* argv[])
         printf_P(PSTR("usage: fill <start> <end> <value>\n"));
         return;
     }
-    uint32_t start = strtoul(argv[1], NULL, 16) & 0xfffff;
-    uint32_t end = strtoul(argv[2], NULL, 16) & 0xfffff;
+    uint32_t start, end;
+    if (!parse_hex(argv[1], MAX_MEMORY_ADDRESS, &start) ||
+        !parse_hex(argv[2], MAX_MEMORY_ADDRESS, &end)) {
+        printf_P(PSTR("invalid fill address\n"));
+        return;
+    }
     if (end < start) {
         printf_P(PSTR("end address is before start address\n"));
         return;
@@ -137,16 +168,19 @@ void cli_fill(int argc, char* argv[])
     uint8_t tms = (strcmp_P(argv[0], PSTR("tmsfill")) == 0);
 #endif
     uint8_t buf[256];
-    if (strcmp_P(argv[3], PSTR("asc")) == 0) {
+    if (strcasecmp_P(argv[3], PSTR("asc")) == 0) {
         for (uint16_t i = 0; i < 256; i++)
             buf[i] = i;
-    } else if (strcmp_P(argv[3], PSTR("desc")) == 0) {
+    } else if (strcasecmp_P(argv[3], PSTR("desc")) == 0) {
         for (uint16_t i = 0; i < 256; i++)
             buf[i] = 255 - i;
     } else {
-        uint8_t value = strtoul(argv[3], NULL, 16) & 0xff;
-        for (uint16_t i = 0; i < 256; i++)
-            buf[i] = value;
+        uint32_t value;
+        if (!parse_hex(argv[3], UINT8_MAX, &value)) {
+            printf_P(PSTR("invalid fill byte\n"));
+            return;
+        }
+        memset(buf, value, sizeof buf);
     }
 
     uint32_t remaining = end - start + 1;
@@ -168,38 +202,45 @@ void cli_fill(int argc, char* argv[])
  */
 void cli_poke(int argc, char* argv[])
 {
-    uint8_t value;
-    if (argc < 2)
+    if (argc < 2 || argc > MAXARGS) {
         printf_P(PSTR("usage: poke <start> [value...]\n"));
-    uint32_t addr = strtoul(argv[1], NULL, 16);
+        return;
+    }
+    uint32_t addr;
+    if (!parse_hex(argv[1], MAX_MEMORY_ADDRESS, &addr) ||
+        (argc >= 3 && (uint32_t)(argc - 3) > MAX_MEMORY_ADDRESS - addr)) {
+        printf_P(PSTR("invalid poke address range\n"));
+        return;
+    }
     if (argc >= 3) {
-        for (uint8_t i = 2; i < argc; i++) {
-            value = strtoul(argv[i], NULL, 16) & 0xff;
-            mem_write_banked(addr, &value, 1);
-            addr++;
+        uint8_t bytes[MAXARGS - 2];
+        for (int i = 2; i < argc; i++) {
+            uint32_t value;
+            if (!parse_hex(argv[i], UINT8_MAX, &value)) {
+                printf_P(PSTR("invalid poke byte\n"));
+                return;
+            }
+            bytes[i - 2] = value;
         }
+        for (int i = 2; i < argc; i++, addr++)
+            mem_write_banked(addr, &bytes[i - 2], 1);
         return;
     }
     printf_P(PSTR("enter valid hex to replace; blank to leave unchanged; 'x' to exit.\n"));
-    for (;;) {
+    for (; addr <= MAX_MEMORY_ADDRESS; addr++) {
         char buf[16];
+        uint8_t value;
         mem_read_banked(addr, &value, 1);
         printf_P(PSTR("%05lX=%02X : "), addr + base_addr, value);
-        if (fgets(buf, sizeof buf - 1, stdin) == NULL) {
+        if (cli_readline(stdin, buf, sizeof buf) <= 0)
             break;
-        } else {
-            char* end;
-            value = strtoul(buf, &end, 16);
-            if (*buf == '\n' || *buf == '\r' || *buf == '\0') {
-                addr++;
-                continue;
-            } else if (end == buf) {
-                break;
-            } else {
-                mem_write_banked(addr, &value, 1);
-                addr++;
-            }
-        }
+        if (*buf == '\n' || *buf == '\r' || *buf == '\0')
+            continue;
+        uint32_t parsed;
+        if (!parse_hex(buf, UINT8_MAX, &parsed))
+            break;
+        value = parsed;
+        mem_write_banked(addr, &value, 1);
     }
 }
 
@@ -214,7 +255,7 @@ void cli_erase(int argc, char* argv[])
         return;
     }
     uint32_t addr;
-    if (strcmp_P(argv[1], PSTR("all")) == 0)
+    if (strcasecmp_P(argv[1], PSTR("all")) == 0)
         addr = 0x80000;
     else
         addr = strtoul(argv[1], NULL, 16);

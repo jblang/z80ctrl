@@ -27,6 +27,7 @@
 #ifndef CLI_H
 #define CLI_H
 #include <stdint.h>
+#include <stdio.h>
 
 #define WHITESPACE " \t\r\n"
 #define MAXBUF 256
@@ -38,6 +39,8 @@ void cli_bench(int argc, char* argv[]);
 
 /* cli.c */
 void cli_dispatch(char* buf);
+/* Return 1 for a line, 0 at EOF or on a read error, and -1 for an overlong line. */
+int cli_readline(FILE* stream, char* buf, size_t capacity);
 void cli_about(int argc, char *argv[]);
 void cli_help(int argc, char *argv[]);
 void cli_start(void);

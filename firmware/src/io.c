@@ -38,18 +38,18 @@
  */
 void cli_assign(int argc, char* argv[])
 {
-    if (argc < 3) {
+    if (argc < 4) {
         iorq_list();
         printf_P(PSTR("\n\nusage: %s <port> <r|w|rw> <device>\n"), argv[0]);
         return;
     }
     uint8_t port = strtoul(argv[1], NULL, 16) & 0xff;
     uint8_t mode;
-    if (strcmp_P(argv[2], PSTR("r")) == 0)
+    if (strcasecmp_P(argv[2], PSTR("r")) == 0)
         mode = IORQ_READ;
-    else if (strcmp_P(argv[2], PSTR("w")) == 0)
+    else if (strcasecmp_P(argv[2], PSTR("w")) == 0)
         mode = IORQ_WRITE;
-    else if (strcmp_P(argv[2], PSTR("rw")) == 0)
+    else if (strcasecmp_P(argv[2], PSTR("rw")) == 0)
         mode = IORQ_RW;
     else {
         printf_P(PSTR("usage: %s <port> <r|w|rw> <device>\n"), argv[0]);

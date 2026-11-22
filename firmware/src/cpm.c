@@ -70,15 +70,15 @@ void cli_attach(int argc, char* argv[])
         printf_P(PSTR("usage: attach [0|1] [read|write] [uart0|uart1|filename]\n"));
         return;
     }
-    if (strcmp_P(argv[2], PSTR("read")) == 0)
+    if (strcasecmp_P(argv[2], PSTR("read")) == 0)
         dir = SIO_INPUT;
     else
         dir = SIO_OUTPUT;
 
     uint8_t virtual = strtoul(argv[1], NULL, 10) & 1;
-    if (strcmp_P(argv[3], PSTR("uart0")) == 0)
+    if (strcasecmp_P(argv[3], PSTR("uart0")) == 0)
         mode = SIO_UART0;
-    else if (strcmp_P(argv[3], PSTR("uart1")) == 0)
+    else if (strcasecmp_P(argv[3], PSTR("uart1")) == 0)
         mode = SIO_UART1;
     else {
         mode = SIO_FILE;
@@ -120,9 +120,9 @@ void cli_unmount(int argc, char* argv[])
 void cli_bdosdbg(int argc, char* argv[])
 {
     if (argc == 2) {
-        if (strcmp_P(argv[1], PSTR("on")) == 0)
+        if (strcasecmp_P(argv[1], PSTR("on")) == 0)
             bdos_debug = 1;
-        else if (strcmp_P(argv[1], PSTR("off")) == 0)
+        else if (strcasecmp_P(argv[1], PSTR("off")) == 0)
             bdos_debug = 0;
     }
     if (bdos_debug)
@@ -136,11 +136,15 @@ void cli_bdosdbg(int argc, char* argv[])
  */
 uint8_t cli_runcom(int argc, char* argv[])
 {
-    char filename[256];
-    strcpy(filename, argv[0]);
-    if (!endswith(filename, PSTR(".com")))
-        strcat_P(filename, PSTR(".com"));
+    char filename[MAXBUF];
+    if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".com")))
+        return 0;
     if (f_stat(filename, NULL) == FR_OK) {
+        char tail[BDOS_COMMAND_TAIL_SIZE];
+        if (!bdos_build_command_tail(argc, argv, tail)) {
+            printf_P(PSTR("CP/M command tail is too long\n"));
+            return 1;
+        }
         // Look for BDOS runtime file in current directory then root directory
         uint16_t start;
         if (f_stat("bdos.bin", NULL) == FR_OK) {
@@ -152,7 +156,7 @@ uint8_t cli_runcom(int argc, char* argv[])
             printf_P(PSTR("warning: bdos.bin not found in current or root directory.\n"));
             start = 0x100;
         }
-        bdos_init(argc, argv);
+        bdos_init(argc, argv, tail);
         mem_loadbin(mem_write_banked, filename, 0x100, 0, 0);
         z80_reset(start);
         z80_run();

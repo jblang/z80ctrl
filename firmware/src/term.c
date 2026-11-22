@@ -92,7 +92,7 @@ void cli_ascii(int argc, char* argv[])
 void cli_haltkey(int argc, char* argv[])
 {
     if (argc == 2) {
-        if (strcmp_P(argv[1], PSTR("off")) == 0)
+        if (strcasecmp_P(argv[1], PSTR("off")) == 0)
             watch_key = 0;
         else if (argv[1][0] == '^' && argv[1][1] <= '_' && argv[1][1] >= '@')
             watch_key = argv[1][1] - 64;
