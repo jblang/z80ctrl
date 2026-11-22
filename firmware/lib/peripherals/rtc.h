@@ -25,6 +25,7 @@
  */
 #ifndef HARDWARE_RTC_H
 #define HARDWARE_RTC_H
+#include <stdint.h>
 #include <time.h>
 
 void rtc_read_burst(uint8_t start, uint8_t end, uint8_t values[]);

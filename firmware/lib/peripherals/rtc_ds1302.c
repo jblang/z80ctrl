@@ -125,7 +125,7 @@ void rtc_write_burst(uint8_t addr, uint8_t len, uint8_t* values)
 {
     rtc_begin();
     rtc_byte_out(addr & ~RTC_READ);
-    for (uint8_t i = 0; i <= len; i++)
+    for (uint8_t i = 0; i < len; i++)
         rtc_byte_out(*values++);
     rtc_end();
 }
@@ -152,7 +152,7 @@ void rtc_write(uint8_t reg, uint8_t value)
 
 void rtc_get_date(struct tm* date)
 {
-    uint8_t data[8];
+    uint8_t data[RTC_CLKSIZE];
 
     rtc_read_burst(RTC_CLKBURST, RTC_CLKSIZE, data);
     date->tm_year = frombcd(data[6]);
@@ -176,8 +176,9 @@ void rtc_get_date(struct tm* date)
 
 void rtc_set_date(struct tm* date)
 {
-    uint8_t data[8];
+    uint8_t data[RTC_CLKSIZE];
 
+    data[7] = 0; // Keep write protection off after setting the clock.
     data[6] = tobcd(date->tm_year);
     data[5] = date->tm_wday;
     data[4] = tobcd(date->tm_mon);

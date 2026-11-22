@@ -25,8 +25,6 @@
  */
 
 #include <stdint.h>
-#include <string.h>
-
 #include "memory.h"
 
 #include "harvard.h"
@@ -63,7 +61,7 @@ enum ihex_rc {
 const char ihex_rc_text[] PROGMEM = 
     "ok\0"                      // IHEX_OK
     "invalid record format\0"   // IHEX_FORMAT
-    "insufficient bytes\0"      // IHEX_COUNT
+    "byte count mismatch\0"     // IHEX_COUNT
     "checksum mismatch\0"       // IHEX_CKSUM
     "unsupported record type";  // IHEX_RECTYPE
 
@@ -76,6 +74,9 @@ typedef struct {
     uint8_t type;
     uint8_t rc;
 } ihex_rec;
+
+#define IHEX_RECORD_OVERHEAD 11
+#define IHEX_MAX_LINE (IHEX_RECORD_OVERHEAD + 2 * UINT8_MAX + 2) // Includes CRLF.
 
 /**
  * Convert from a hex digit to a binary nybble
@@ -97,7 +98,7 @@ uint8_t fromhex(char hex)
  */
 uint8_t tohex(uint8_t nyb)
 {
-    if (0 <= nyb && nyb <= 9)
+    if (nyb <= 9)
         return '0' + nyb;
     else if (0xa <= nyb && nyb <= 0xf)
         return 'A' + nyb - 10;
@@ -105,51 +106,71 @@ uint8_t tohex(uint8_t nyb)
         return 0;
 }
 
+static uint8_t hex_byte(const char* digits)
+{
+    return fromhex(digits[0]) << 4 | fromhex(digits[1]);
+}
+
 /**
  * Parse a single Intel HEX record and convert it to binary
  */
-ihex_rec ihex_to_bin(char* ihex, uint8_t* bin)
+static ihex_rec ihex_to_bin(const char* ihex, size_t len, uint8_t* bin)
 {
-    ihex_rec record;
-    int i;
+    ihex_rec record = { .rc = IHEX_FORMAT };
+    if (len > 0 && ihex[len - 1] == '\n') {
+        len--;
+        if (len > 0 && ihex[len - 1] == '\r')
+            len--;
+    }
+    if (len < IHEX_RECORD_OVERHEAD || ihex[0] != ':')
+        return record;
 
-    if (strlen(ihex) < 11) {
-        record.rc = IHEX_FORMAT;
-        return record;
-    }
-    if (ihex[0] != ':') {
-        record.rc = IHEX_FORMAT;
-        return record;
-    }
-    for (i = 1; i < strlen(ihex); i++) {
-        if (fromhex(ihex[i]) > 0xf && ihex[i] != '\r' && ihex[i] != '\n') {
-            record.rc = IHEX_FORMAT;
+    for (size_t i = 1; i < len; i++)
+        if (fromhex(ihex[i]) > 0xf)
             return record;
-        }
-    }
-    record.count = fromhex(ihex[1]) << 4 | fromhex(ihex[2]);
-    if (strlen(ihex) < 11 + record.count) {
+
+    record.count = hex_byte(ihex + 1);
+    if (len != IHEX_RECORD_OVERHEAD + 2u * record.count) {
         record.rc = IHEX_COUNT;
         return record;
     }
-    record.addr = fromhex(ihex[3]) << 12 | fromhex(ihex[4]) << 8 | fromhex(ihex[5]) << 4 | fromhex(ihex[6]);
-    record.type = fromhex(ihex[7]) << 4 | fromhex(ihex[8]);
-    uint8_t check1 = record.count + (record.addr >> 8) + (record.addr & 0xff) + record.type;
-    for (i = 0; i < record.count; i++) {
-        bin[i] = fromhex(ihex[i * 2 + 9]) << 4 | fromhex(ihex[i * 2 + 10]);
-        check1 += bin[i];
+    record.addr = (uint16_t)hex_byte(ihex + 3) << 8 | hex_byte(ihex + 5);
+    record.type = hex_byte(ihex + 7);
+    uint8_t sum = record.count + (record.addr >> 8) + (record.addr & 0xff) + record.type;
+    for (uint8_t i = 0; i < record.count; i++) {
+        bin[i] = hex_byte(ihex + 9 + 2u * i);
+        sum += bin[i];
     }
-    check1 = ~check1 + 1;
-    uint8_t check2 = fromhex(ihex[record.count * 2 + 9]) << 4 | fromhex(ihex[record.count * 2 + 10]);
-    if (check1 != check2) {
+    sum += hex_byte(ihex + len - 2);
+    if (sum != 0) {
         record.rc = IHEX_CKSUM;
         return record;
     }
-    if (record.type == IHEX_DATA || record.type == IHEX_EOF)
-        record.rc = IHEX_OK;
-    else
+
+    if (record.type == IHEX_DATA) {
+        if ((uint32_t)record.addr + record.count <= 0x10000UL)
+            record.rc = IHEX_OK;
+    } else if (record.type == IHEX_EOF) {
+        if (record.count == 0 && record.addr == 0)
+            record.rc = IHEX_OK;
+    } else {
         record.rc = IHEX_RECTYPE;
+    }
     return record;
+}
+
+static size_t read_ihex_line(FILE* file, char line[IHEX_MAX_LINE])
+{
+    size_t len = 0;
+    int c;
+    // Consume the whole line even if it is too long to fit in the buffer.
+    while ((c = fgetc(file)) != EOF) {
+        if (len < IHEX_MAX_LINE)
+            line[len++] = c;
+        if (c == '\n')
+            break;
+    }
+    return len;
 }
 
 /**
@@ -157,35 +178,37 @@ ihex_rec ihex_to_bin(char* ihex, uint8_t* bin)
  */
 ihex_res load_ihex(FILE* file)
 {
-    char ihex[524];
-    uint8_t bin[256];
+    char ihex[IHEX_MAX_LINE];
+    uint8_t bin[UINT8_MAX];
     uint16_t line = 0;
-    ihex_rec record;
     ihex_res result;
     result.min = 0xffff;
     result.max = 0;
     result.total = 0;
     result.errors = 0;
     for (;;) {
-        if (fgets(ihex, 524, file) == NULL)
-            break;
-        if (strlen(ihex) == 0)
+        size_t len = read_ihex_line(file, ihex);
+        if (len == 0)
             break;
         line++;
-        record = ihex_to_bin(ihex, bin);
-        if (record.rc == IHEX_OK && record.type == IHEX_DATA && record.count > 0) {
-            mem_write_banked(record.addr, bin, record.count);
-            result.total += record.count;
-            if (record.addr < result.min)
-                result.min = record.addr;
-            if (record.addr + record.count - 1 > result.max)
-                result.max = record.addr + record.count - 1;
-        } else if (record.rc == IHEX_OK && record.count == 0) {
-            break;
-        } else {
+        ihex_rec record = ihex_to_bin(ihex, len, bin);
+        if (record.rc != IHEX_OK) {
             printf_P(PSTR("error: %S on line %d\n"), skip_strings(ihex_rc_text, record.rc), line);
             result.errors++;
+            continue;
         }
+        if (record.type == IHEX_EOF)
+            break;
+        if (record.count == 0)
+            continue;
+
+        mem_write_banked(record.addr, bin, record.count);
+        result.total += record.count;
+        if (record.addr < result.min)
+            result.min = record.addr;
+        uint16_t end = record.addr + (record.count - 1);
+        if (end > result.max)
+            result.max = end;
     }
     return result;
 }
@@ -231,9 +254,8 @@ void bin_to_ihex(uint8_t* bin, char* ihex, uint16_t addr, uint8_t count)
 int save_ihex(uint32_t start, uint16_t end, FILE* file)
 {
     uint8_t count;
-    char bin[BYTESPERLINE];
+    uint8_t bin[BYTESPERLINE];
     char ihex[BYTESPERLINE * 2 + 12];
-    uint16_t i;
     for (;;) {
         if (end - start + 1 > BYTESPERLINE)
             count = BYTESPERLINE;

@@ -86,6 +86,15 @@ def main():
             run_rev6_mock(clang, build_dir, "file-dma", (
                 "test/filedma_mock_test.c",
             ), ("-Werror=return-type", "-Werror=undef"))
+            run_rev6_mock(clang, build_dir, "ihex", (
+                "test/ihex_mock_test.c", "lib/util/ihex.c", "lib/util/strutil.c",
+            ), ("-Dfprintf_P=fprintf",))
+            run_rev6_mock(clang, build_dir, "rtc-ds1302", (
+                "test/rtc_ds1302_mock_test.c", "lib/peripherals/rtc_ds1302.c",
+            ), ("-DDS1302_RTC",))
+            run_rev6_mock(clang, build_dir, "tms-multicolor", (
+                "test/tms_multicolor_mock_test.c", "lib/peripherals/tms9918.c",
+            ))
 
             for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):
                 print(script, flush=True)

@@ -277,7 +277,7 @@ void tms_bitmap_name()
 void tms_multicolor_name()
 {
     uint8_t buf[768];
-    uint8_t i = 0;
+    uint16_t i = 0;
     for (uint8_t s = 0; s < 6; s++)
         for (uint8_t l = 0; l < 4; l++)
             for (uint8_t b = 0; b < 32; b++)
