@@ -40,176 +40,21 @@
 
 #include "z80ctrl.h"
 
-/**
- * Lookup table of monitor commands
- */
-const char cli_commands[] PROGMEM =
-//  Name          Args                                     Description
-    "about\0"     "\0"                                     "z80ctrl copyrights and licenses\0"
-    "ascii\0"     "<char>\0"                               "\0"
-    "assign\0"    "[port] [r|w|rw] [device]\0"             "assign a device to a port\0"
-    "attach\0"    "<port> <r|w> <uart|file> <name>\0"      "attach virtual uart\0"
-#if defined(BANK_PORT) || defined(BANK_BASE)
-    "base\0"      "<addr>\0"                               "set the base memory address\0"
-#endif
-    "baud\0"      "<baud>\0"                               "configure UART baud rate\0"
-    "bdosdbg\0"   "[on|off]\0"                             "\0"
-#ifdef BENCHMARK
-    "bench\0"     "\0"                                     "\0"
-#endif
-    "boot\0"      "[filename]\0"                           "boot from specified disk image\0"
-    "bus\0"       "\0"                                     "display low-level bus status\0"
-    "break\0"     "[type] [from] [to]\0"                   "set breakpoints\0"
-    "c\0"         "[addr]\0"                               "\0"
-    "cd\0"        "<path>\0"                               "change directory\0"
-    "chdir\0"     "<path>\0"                               "\0"
-    "clkdiv\0"    "[divisor]\0"                            "set Z80 clock divider\0"
-    "cls\0"       "\0"                                     "clear screen\0"
-    "coleco\0"    "<rom> [bios]\0"                         "run a colecovision game\0"
-    "copy\0"      "<from> <to>\0"                          "copy a file (alias cp)\0"
-    "cp\0"        "<from> <to>\0"                          "\0"
-#ifdef USE_RTC
-    "date\0"      "[yy-mm-dd] [hh:mm:ss] [wd]\0"           "display or set the date on the rtc\0"
-#endif
-    "debug\0"     "[addr]\0"                               "debug code at address (alias c)\0"
-    "del\0"       "<filename>\0"                           "erase a file (alias era, rm)\0"
-    "dir\0"       "[path]\0"                               "shows directory listing in long format\0"
-    "disasm\0"    "[addr]\0"                               "disassembles memory location\0"
-    "do\0"        "[script]\0"                             "execute a batch file\0"
-    "dump\0"      "[addr]\0"                               "dump memory in hex and ascii (alias d)\0"
-    "d\0"         "[addr]\0"                               "\0"
-    "era\0"       "<filename>\0"                           "\0"
-#ifdef SST_FLASH
-    "erase\0"     "[addr|all]\0"                           "erase flash ROM\0"
-#endif
-    "esc\0"       "<codes>+\0"                             "\0"
-    "fill\0"      "<from>x<to>x<value>\0"                  "fill memory with byte\0"
-#ifdef SST_FLASH
-    "flash\0"     "<from>s<filename>x[offset]d[length]\0"  "flash file to ROM\0"
-#endif
-    "haltsig\0"  "[none|all|reset|halt]\0"                 "configure signals to halt execution\0"
-    "haltkey\0"  "<ascii|key>\0"                           "enable halt via keyboard shortcut\0"
-    "help\0"     "\0"                                      "list available commands\0"
-    "in\0"       "<addr>\0"                                "read a value from a port\0"
-    "ioxrd\0"    "<addr> <reg>\0"                          "\0"
-    "ioxwr\0"    "<addr> <reg> <value>\0"                  "\0"
-    "loadbin\0"  "<from> <filename> [offset] [length]\0"   "load binary file to memory\0"
-    "loadhex\0"  "<filename>\0"                            "load intel hex file to memory\0"
-    "ls\0"       "<path>\0"                                "shows directory listing in wide format\0"
-    "md\0"       "<path>\0"                                "\0"
-    "mkdir\0"    "<path>\0"                                "create a subdirectory (alias md)\0"
-    "mount\0"    "<drive> <filename>\0"                    "mount a disk image\0"
-    "move\0"     "<from> <to>\0"                           "\0"
-    "mv\0"       "<from> <to>\0"                           "\0"
-    "out\0"      "<addr> <value>+\0"                       "write a value to a port\0"
-    "poke\0"     "<addr> [values]+\0"                      "poke values into memory\0"
-    "rd\0"       "<path>\0"                                "\0"
-    "ren\0"      "<from> <to>\0"                           "rename/move a file or directory (alias mv)\0"
-    "rm\0"       "<path>\0"                                "\0"
-    "rmdir\0"    "<path>\0"                                "\0"
-    "run\0"      "[addr]\0"                                "execute code at address\0"
-    "reset\0"    "[addr]\0"                                "\0"
-    "savebin\0"  "<from> <to> <file>\0"                    "save binary file from memory\0"
-    "savehex\0"  "<from> <to> <file>\0"                    "save intel hex file from memory\0"
-    "screen\0"   "[width] [height]\0"                      "set screen size\0"
-    "s\0"        "\0"                                      "\0"
-    "step\0"     "\0"                                      "step processor N cycles (alias s)\0"
-#ifdef TMS_BASE
-    "tmsreg\0"   "\0"                                      "report tms registers\0"
-    "tmsdump\0"  "[from] [to]\0"                           "dump tms memory in hex and ascii\0"
-    "tmsfill\0"  "<from> <to> <value>\0"                   "fill tms memory with byte\0"
-    "tmslbin\0"  "<from> <filename> [offset] [length]\0"   "load binary file to tms memory\0"
-#endif
-    "unmount\0"  "<drive>\0"                               "unmount a disk image\0"
-    "watch\0"    "[type] [from] [to]\0"                    "set watch points\0"
-    "xmrx\0"     "[filename]\0"                            "receive file(s) via x/ymodem\0"
-    "xmtx\0"     "<filename>...\0"                         "send file(s) via x/ymodem\0";
-
 void cli_help(int argc, char* argv[]);
 
-/**
- * Lookup table of function pointers for monitor commands
- */
-void* const cli_functions[] PROGMEM = {
-    &cli_about,
-    &cli_ascii,
-    &cli_assign,
-    &cli_attach,
-#if defined(BANK_PORT) || defined(BANK_BASE)
-    &cli_base,
-#endif
-    &cli_baud,
-    &cli_bdosdbg,
-#ifdef BENCHMARK
-    &cli_bench,
-#endif
-    &cli_boot,
-    &cli_bus,
-    &cli_breakwatch,
-    &cli_debug, // c
-    &cli_chdir, // cd
-    &cli_chdir,
-    &cli_clkdiv,
-    &cli_cls,
-    &cli_coleco,
-    &cli_copy, // copy
-    &cli_copy, // cp
-#ifdef USE_RTC
-    &cli_date,
-#endif
-    &cli_debug,
-    &cli_del, // del
-    &cli_dir,
-    &cli_disasm,
-    &cli_do,
-    &cli_dump,
-    &cli_dump, // d
-    &cli_del, // era
-#ifdef SST_FLASH
-    &cli_erase,
-#endif
-    &cli_esc, // esc
-    &cli_fill,
-#ifdef SST_FLASH
-    &cli_loadbin, // flash
-#endif
-    &cli_halt,
-    &cli_haltkey,
-    &cli_help,
-    &cli_in,
-    &cli_ioxread,
-    &cli_ioxwrite,
-    &cli_loadbin,
-    &cli_loadhex,
-    &cli_dir, // ls
-    &cli_mkdir, // md
-    &cli_mkdir,
-    &cli_mount,
-    &cli_ren, // move
-    &cli_ren, // mv
-    &cli_out,
-    &cli_poke,
-    &cli_del, // rd
-    &cli_ren,
-    &cli_del, // rm
-    &cli_del, // rmdir
-    &cli_run,
-    &cli_reset,
-    &cli_savebin,
-    &cli_savehex,
-    &cli_screen,
-    &cli_step, // s
-    &cli_step,
-#ifdef TMS_BASE
-    &cli_tmsreg, // tmsreg
-    &cli_dump, // tmsdump
-    &cli_fill, // tmsfill
-    &cli_loadbin, // tmslbin
-#endif
-    &cli_unmount,
-    &cli_breakwatch,
-    &cli_xmrx,
-    &cli_xmtx
+typedef void (*cli_handler_t)(int argc, char* argv[]);
+
+// Define commands in cli_commands.h, which supplies both tables.
+static const char cli_commands[] PROGMEM = {
+#define CMD(name, usage, help, handler) name "\0" usage "\0" help "\0"
+#include "cli_commands.h"
+#undef CMD
+};
+
+static cli_handler_t const cli_functions[] PROGMEM = {
+#define CMD(name, usage, help, handler) handler,
+#include "cli_commands.h"
+#undef CMD
 };
 
 /**
@@ -330,7 +175,7 @@ void cli_dispatch(char* buf)
     cli_command_t cmd = cli_find_command(cli_commands, argv[0]);
     if (cmd.name != NULL) {
         strcpy_P(argv[0], cmd.name);
-        void (*cmd_func)(int, char*[]) = pgm_read_ptr(&cli_functions[cmd.ord]);
+        cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]);
         cmd_func(argc, argv);
     } else if (!cli_runcom(argc, argv)) {
         if (!cli_runprg(argc, argv)) {

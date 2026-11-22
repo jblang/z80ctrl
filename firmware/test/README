@@ -1,7 +1,8 @@
 # Firmware review verification
 
-The review fixes in Stages 1–10 and the diagnostics and documentation in
-Stage 12 are covered below. Stage 11 is deferred.
+The review fixes in Stages 1–10, the Stage 11 command table change, and the
+diagnostics and documentation in Stage 12 are covered below. The rest of
+Stage 11 is deferred.
 
 ## Commands and results
 
@@ -32,6 +33,11 @@ pointer-type diagnostics as errors. No vendor warning suppression was needed.
 The warning fixes produced the same reported sizes as Stage 10. Static RAM
 figures exclude runtime stack use.
 
+The Stage 11 command list produces a byte-for-byte identical rev6 firmware
+image. AVR object comparisons matched the packed strings and handler references
+exactly for rev6, with optional features disabled, with benchmark and flash
+commands enabled, and with `BANK_BASE` defined.
+
 ## Findings and fixes
 
 | Stage | Finding and code that fixes it |
@@ -45,6 +51,7 @@ figures exclude runtime stack use.
 | 8 | BDOS cached failed or incompatible opens, misreported extent sizes, and returned incomplete metadata. `fcb_openfil`, `close_cached_file`, `bdos_search`, `extent_records`, `bdos_size`, and `bdos_dma_execute` track valid state and return results. `bdos_readwrite` handles record bounds, clipped seeks, and zero-filled gaps. `bdos_attributes`, `bdos_terminate`, and `write_allocation_vector` support the rebuilt guest stub. `load_cpm_image` checks COM/runtime memory ranges, and `bdos_build_command_tail` supplies the terminator used by ZDE. |
 | 9 | File DMA could pass unterminated strings to FatFs and leave `F_STAT` metadata unwritten. `read_dma_string` and `file_dma_execute` check each input string, preserve the search pattern across `FINDNEXT`, and copy successful stat results. The dispatcher uses the bundled FatFs feature guards. `F_UTIME` reads the supplied timestamp, and `F_GETCWD` reserves room for the terminator. |
 | 10 | HEX records could be decoded from truncated or extra input. `read_ihex_line`, `ihex_to_bin`, and `load_ihex` enforce record lengths, hexadecimal digits, checksums, and EOF fields. `rtc_write_burst` clocks the requested length and `rtc_set_date` sets all eight bytes. `tms_multicolor_name` fills all 768 entries. |
+| 11 | `src/cli_commands.h` defines each command's strings and handler once. `cli_dispatch` reads the generated handler table. Argument validation stays in the handlers. |
 | 12 | Enabling `-Wall` first exposed eleven warnings. `literal` separates the table index from the token length, `operand` combines the immediate word as unsigned, and `disasm` returns the written length. `cli_mkdir` and `mem_loadbin` check results directly. `cli_xmtx`, `mem_savebin`, `cli_date`, `sio_unattach`, and `sio_status` drop unused locals. |
 
 ## Compatibility and hardware coverage
