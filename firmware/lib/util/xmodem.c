@@ -32,9 +32,9 @@
  * @file xmodem.c X and Y modem transmit and receive functions
  */
 
+#include <limits.h>
+#include <stdbool.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <util/crc16.h>
 #include <util/delay.h>
@@ -42,8 +42,6 @@
 #include "ffwrap.h"
 
 #include "avr_uart.h"
-
-#include "harvard.h"
 
 #define SOH 0x01
 #define STX 0x02
@@ -54,11 +52,11 @@
 #define CTRLZ 0x1A
 
 #define MAXRETRANS 25
+#define MAX_SYNC_RETRIES 16
 #define TRANSMIT_XMODEM_1K
 
 int inbyte(uint16_t timeout) // msec timeout
 {
-    uint16_t c;
     while (uart_testrx(0) == 0) {
         _delay_ms(1);
         if (timeout) {
@@ -87,7 +85,7 @@ static int check(int crc, const uint8_t* buf, int sz)
 {
     if (crc) {
         uint16_t crc = crc16(buf, sz);
-        uint16_t tcrc = (buf[sz] << 8) + buf[sz + 1];
+        uint16_t tcrc = ((uint16_t)buf[sz] << 8) | buf[sz + 1];
         if (crc == tcrc)
             return 1;
     } else {
@@ -154,156 +152,264 @@ Reference: http://pauillac.inria.fr/~doligez/zmodem/ymodem.txt
                                                    ACK
  */
 
+typedef enum {
+    RX_INITIAL,
+    RX_XMODEM_DATA,
+    RX_YMODEM_FIRST_DATA,
+    RX_YMODEM_DATA,
+    RX_YMODEM_EOT,
+    RX_YMODEM_NEXT,
+} receive_state;
+
+static bool receive_packet(uint8_t* packet, int size, bool crc)
+{
+    int length = 2 + size + (crc ? 2 : 1);
+    for (int i = 0; i < length; i++) {
+        int c = inbyte(1000);
+        if (c < 0)
+            return false;
+        packet[i] = c;
+    }
+    return (packet[0] ^ packet[1]) == UINT8_MAX && check(crc, packet + 2, size);
+}
+
+static bool parse_ymodem_header(const uint8_t* payload, size_t length,
+                                bool* size_known, FSIZE_t* size)
+{
+    const uint8_t* end = payload + length;
+    const uint8_t* name_end = memchr(payload, 0, length);
+    if (!name_end)
+        return false;
+
+    *size_known = false;
+    *size = 0;
+    const uint8_t* field = name_end + 1;
+    if (field == end || *field == 0)
+        return true;
+    const uint8_t* field_end = memchr(field, 0, end - field);
+    if (!field_end)
+        return false;
+
+    while (*field == ' ')
+        field++;
+    if (field == field_end)
+        return true;
+    if (*field < '0' || *field > '9')
+        return false;
+
+    FSIZE_t value = 0;
+    do {
+        uint8_t digit = *field++ - '0';
+        if (value > ((FSIZE_t)-1 - digit) / 10)
+            return false;
+        value = 10 * value + digit;
+    } while (*field >= '0' && *field <= '9');
+
+    if (*field != 0 && *field != ' ')
+        return false;
+    *size = value;
+    *size_known = true;
+    return true;
+}
+
+static bool open_receive_file(FIL* file, const char* name, int argc, char* argv[], int* next_arg)
+{
+    if (*next_arg < argc)
+        name = argv[(*next_arg)++];
+    return f_open(file, name, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK;
+}
+
+static FRESULT finish_receive_file(FIL* file, bool size_known, FSIZE_t size)
+{
+    FRESULT fr = FR_OK;
+    if (size_known && f_tell(file) != size) {
+        if (f_tell(file) < size) {
+            fr = FR_INT_ERR;
+        } else {
+            fr = f_lseek(file, size);
+            if (fr == FR_OK)
+                fr = f_truncate(file);
+        }
+    }
+    FRESULT close_result = f_close(file);
+    return fr == FR_OK ? close_result : fr;
+}
+
+static int add_transfer_bytes(int total, UINT bytes)
+{
+    if (bytes > (UINT)(INT_MAX - total))
+        return INT_MAX;
+    return total + bytes;
+}
+
 int xm_receive(int argc, char* argv[])
 {
-    uint8_t xbuff[1030]; /* 1024 for XModem 1k + 3 head chars + 2 crc + nul */
-    uint8_t* p;
-    int bufsz, crc = 0;
-    uint8_t trychar = 'C';
-    uint8_t packetno = 1;
-    int i, c, len = 0;
-    int retry, retrans = MAXRETRANS;
+    uint8_t packet[2 + 1024 + 2];
+    const uint8_t* payload = packet + 2;
+    receive_state state = RX_INITIAL;
+    uint8_t request = 'C';
+    uint8_t expected = 1;
+    bool crc = true;
+    int timeouts = 0, retries = MAXRETRANS;
+    int total = 0, next_arg = 0;
+    int result;
 
-    FIL fil;
-    FRESULT fr;
-    UINT bw;
-    int curfile = 0;
-    char filename[255] = "NONAME";
-    int size = 0;
-    uint32_t mtime = 0;
-    uint8_t ymodem = 0;
+    FIL file;
+    bool file_open = false;
+    bool size_known = false;
+    FSIZE_t size = 0;
 
     flushinput();
     for (;;) {
-        for (retry = 0; retry < 16; ++retry) {
-            if (trychar)
-                outbyte(trychar);
-            if ((c = inbyte(10000)) >= 0) {
-                switch (c) {
-                case SOH:
-                    bufsz = 128;
-                    goto start_recv;
-                case STX:
-                    bufsz = 1024;
-                    goto start_recv;
-                case EOT:
-                    // done with current file
-                    if (f_error(&fil) == FR_OK) {
-                        // ymodem size was specified, remove extra bytes
-                        if (size > 0) {
-                            f_lseek(&fil, size);
-                            f_truncate(&fil);
-                        }
-                        f_close(&fil);
-                    }
-                    if (ymodem == 0) {
-                        // xmodem EOT; ack and return
-                        flushinput();
-                        outbyte(ACK);
-                        return len;
-                    } else if (ymodem == 1) {
-                        // ymodem first EOT; nak and prepare to ack second EOT
-                        outbyte(NAK);
-                        ymodem = 2;
-                        retry = 0;
-                        continue;
-                    } else if (ymodem == 2) {
-                        // ymodem second EOT; ack and wait for next file
-                        outbyte(ACK);
-                        trychar = 'C';
-                        ymodem = 0;
-                        packetno = 1;
-                        retry = 0;
-                        continue;
-                    }
-                    break;
-                case CAN:
-                    if ((c = inbyte(1000)) == CAN) {
-                        flushinput();
-                        outbyte(ACK);
-                        return -1; /* canceled by remote */
-                    }
-                    break;
-                default:
-                    flushinput();
-                    break;
-                }
-            }
-        }
-        if (trychar == 'C') {
-            trychar = NAK;
-            continue;
-        }
-        cancel();
-        return -2; /* sync error */
-
-    start_recv:
-        if (trychar == 'C')
-            crc = 1;
-        trychar = 0;
-        p = xbuff;
-        *p++ = c;
-        for (i = 0; i < (bufsz + (crc ? 1 : 0) + 3); ++i) {
-            if ((c = inbyte(1000)) < 0)
-                goto reject;
-            *p++ = c;
-        }
-
-        if (xbuff[1] == (uint8_t)(~xbuff[2]) && (xbuff[1] == packetno || xbuff[1] == (uint8_t)packetno - 1) && check(crc, &xbuff[3], bufsz)) {
-            if (xbuff[1] == 0) {
-                // ymodem metadata packet
-                if (xbuff[3] == 0) {
-                    // empty filename; ymodem session complete
-                    flushinput();
-                    outbyte(ACK);
-                    return len;
-                }
-                // SOH 00 FF filename NUL size space mtime NUL[...] CRC CRC
-                strncpy(filename, &xbuff[3], sizeof(filename));
-                i = strlen(filename) + 4;
-                i = sscanf_P(&xbuff[i], PSTR("%d %o"), &size, &mtime);
-                if (i == 0)
-                    size = 0;
-                if (i < 2)
-                    mtime = 0;
-                // get ready for data packet
-                outbyte(ACK);
-                trychar = 'C';
-                ymodem = 1;
+        if (request)
+            outbyte(request);
+        int c = inbyte(10000);
+        if (c < 0) {
+            if (++timeouts < MAX_SYNC_RETRIES)
+                continue;
+            if (request == 'C' && state == RX_INITIAL) {
+                request = NAK;
+                crc = false;
+                timeouts = 0;
                 continue;
             }
-            if (xbuff[1] == packetno) {
-                if (packetno == 1) {
-                    // first data packet; open new file
-                    if (curfile < argc) // override filename if given locally
-                        strncpy(filename, argv[curfile], 255);
-                    curfile++;
-                    if (f_open(&fil, filename, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
-                        cancel();
-                        return -4;
-                    }
-                }
-                if (ffw_write_exact(&fil, &xbuff[3], bufsz, &bw) != FR_OK) {
-                    f_close(&fil);
-                    cancel();
-                    return -4;
-                }
-                len += bw;
-                ++packetno;
-                retrans = MAXRETRANS + 1;
+            result = -2; // Synchronization failure.
+            break;
+        }
+
+        timeouts = 0;
+        if (c == CAN) {
+            c = inbyte(1000);
+            if (c == CAN) {
+                result = -1; // Remote cancellation.
+                break;
             }
-            if (--retrans <= 0) {
-                flushinput();
-                cancel();
-                return -3; // too many retry error
+        }
+
+        if (c == EOT) {
+            request = 0;
+            if (state == RX_YMODEM_FIRST_DATA || state == RX_YMODEM_DATA) {
+                state = RX_YMODEM_EOT;
+                outbyte(NAK);
+                continue;
             }
+            if (state == RX_YMODEM_NEXT) {
+                // The sender missed the previous EOT acknowledgment.
+                outbyte(ACK);
+                request = crc ? 'C' : NAK;
+                continue;
+            }
+            if (state == RX_INITIAL) {
+                if (!open_receive_file(&file, "NONAME", argc, argv, &next_arg)) {
+                    result = -4;
+                    break;
+                }
+                file_open = true;
+            }
+            FRESULT fr = finish_receive_file(&file, size_known, size);
+            file_open = false;
+            if (fr != FR_OK) {
+                result = -4;
+                break;
+            }
+            if (state == RX_YMODEM_EOT) {
+                outbyte(ACK);
+                state = RX_YMODEM_NEXT;
+                retries = MAXRETRANS;
+                request = crc ? 'C' : NAK;
+                continue;
+            }
+            flushinput();
             outbyte(ACK);
+            return total;
+        }
+
+        int block_size = c == SOH ? 128 : c == STX ? 1024 : 0;
+        if (block_size == 0)
+            goto reject;
+        request = 0;
+        if (!receive_packet(packet, block_size, crc))
+            goto reject;
+
+        uint8_t number = packet[0];
+        if ((state == RX_INITIAL || state == RX_YMODEM_NEXT) && number == 0) {
+            if (payload[0] == 0) {
+                flushinput();
+                outbyte(ACK);
+                return total;
+            }
+            if (!parse_ymodem_header(payload, block_size, &size_known, &size))
+                goto reject;
+            if (!open_receive_file(&file, (const char*)payload, argc, argv, &next_arg)) {
+                result = -4;
+                break;
+            }
+            file_open = true;
+            state = RX_YMODEM_FIRST_DATA;
+            expected = 1;
+            retries = MAXRETRANS;
+            outbyte(ACK);
+            request = crc ? 'C' : NAK;
             continue;
         }
+
+        uint8_t previous = (uint8_t)(expected - 1);
+        if ((state == RX_YMODEM_FIRST_DATA || state == RX_YMODEM_DATA ||
+             state == RX_XMODEM_DATA) && number == previous) {
+            if (--retries == 0) {
+                result = -3;
+                break;
+            }
+            outbyte(ACK);
+            if (state == RX_YMODEM_FIRST_DATA)
+                request = crc ? 'C' : NAK;
+            continue;
+        }
+
+        if (number != expected || state == RX_YMODEM_EOT || state == RX_YMODEM_NEXT)
+            goto reject;
+
+        if (state == RX_INITIAL) {
+            if (!open_receive_file(&file, "NONAME", argc, argv, &next_arg)) {
+                result = -4;
+                break;
+            }
+            file_open = true;
+            state = RX_XMODEM_DATA;
+        } else if (state == RX_YMODEM_FIRST_DATA) {
+            state = RX_YMODEM_DATA;
+        }
+
+        UINT written;
+        if (ffw_write_exact(&file, payload, block_size, &written) != FR_OK) {
+            result = -4;
+            break;
+        }
+        total = add_transfer_bytes(total, written);
+        expected++;
+        retries = MAXRETRANS;
+        outbyte(ACK);
+        continue;
+
     reject:
+        if (--retries == 0) {
+            result = -3;
+            break;
+        }
         flushinput();
-        outbyte(NAK);
+        if (!request)
+            outbyte(NAK);
     }
+
+    if (file_open)
+        f_close(&file);
+    if (result == -1) {
+        flushinput();
+        outbyte(ACK);
+    } else {
+        cancel();
+    }
+    return result;
 }
 
 int xm_transmit(FIL* file)
@@ -355,12 +461,14 @@ int xm_transmit(FIL* file)
             xbuff[1] = packetno;
             xbuff[2] = ~packetno;
             memset(&xbuff[3], 0, bufsz);
-            f_read(file, &xbuff[3], bufsz, &c);
-            if (c > bufsz)
-                c = bufsz;
-            if (c > 0) {
-                if (c < bufsz)
-                    xbuff[3 + c] = CTRLZ;
+            UINT read;
+            if (f_read(file, &xbuff[3], bufsz, &read) != FR_OK) {
+                cancel();
+                return -4;
+            }
+            if (read > 0) {
+                if (read < (UINT)bufsz)
+                    xbuff[3 + read] = CTRLZ;
                 if (crc) {
                     uint16_t ccrc = crc16(&xbuff[3], bufsz);
                     xbuff[bufsz + 3] = (ccrc >> 8) & 0xFF;
@@ -380,7 +488,7 @@ int xm_transmit(FIL* file)
                         switch (c) {
                         case ACK:
                             ++packetno;
-                            len += bufsz;
+                            len = add_transfer_bytes(len, bufsz);
                             goto start_trans;
                         case CAN:
                             if ((c = inbyte(1000)) == CAN) {

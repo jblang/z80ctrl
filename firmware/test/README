@@ -9,8 +9,8 @@ Use Python 3 and Clang with AddressSanitizer, UndefinedBehaviorSanitizer, and
 AVR target support for ATmega1284P and AVR128DB64. The runner compiles and
 executes the UART, SPI, and timer mocks for both devices and the rev6 memory,
 file DMA, CLI transfer, FatFs stdio, and incomplete-write tests. It also
-runs the monitor command, guest launch, device callback, and disk buffer
-tests, plus both AVR header checks.
+runs the monitor command, guest launch, device callback, disk buffer, and
+XMODEM/YMODEM tests, plus both AVR header checks.
 It removes its temporary executables on exit and returns a nonzero status
 on failure.
 
