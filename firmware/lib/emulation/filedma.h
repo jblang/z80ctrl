@@ -32,7 +32,7 @@
 #define FILE_DMA 0xB
 #endif
 
-uint8_t file_dma_reset();
+uint8_t file_dma_reset(void);
 void file_dma_command(uint8_t data);
 void file_dma_execute();
 uint8_t file_dma_save_cli(int argc, char* argv[]);

@@ -203,7 +203,7 @@ void drive_select(uint8_t newdrv)
 /**
  * Get the current drive's status
  */
-uint8_t drive_status()
+uint8_t drive_status(void)
 {
     if (selected) {
         return ~selected->status;

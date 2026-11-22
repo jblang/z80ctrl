@@ -112,7 +112,7 @@ typedef struct {
 /**
  * Reset the DMA parameter address
  */
-uint8_t file_dma_reset()
+uint8_t file_dma_reset(void)
 {
     dma_status = DMA_MAILBOX_UNSET;
     dma_mailbox = 0;

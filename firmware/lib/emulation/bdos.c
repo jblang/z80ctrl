@@ -779,7 +779,7 @@ void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE])
 /**
  * Reset the DMA parameter address
  */
-uint8_t bdos_dma_reset()
+uint8_t bdos_dma_reset(void)
 {
     dma_function = NULL;
     dma_status = DMA_MAILBOX_UNSET;

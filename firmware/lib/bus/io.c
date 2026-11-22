@@ -60,6 +60,9 @@ void (*dma_function)(void) = NULL;
 static uint8_t write_port[256];
 static uint8_t read_port[256];
 
+/* A port with no responding device reads high through the data bus pull-ups. */
+#define UNASSIGNED_PORT_VALUE 0xff
+
 /**
  * Device name for assign command
  */
@@ -150,103 +153,72 @@ const char device_description[] PROGMEM =
 
     "Invalid device\0";
 
-void z8c_setdev(uint8_t dev);
-uint8_t z8c_getdev();
-void z8c_setreg(uint8_t reg);
-uint8_t z8c_getreg();
-void z8c_setlo(uint8_t data);
-uint8_t z8c_getlo();
-void z8c_sethi(uint8_t data);
-uint8_t z8c_gethi();
+static void z8c_setdev(uint8_t dev);
+static uint8_t z8c_getdev(void);
+static void z8c_setreg(uint8_t reg);
+static uint8_t z8c_getreg(void);
+static void z8c_setlo(uint8_t data);
+static uint8_t z8c_getlo(void);
+static void z8c_sethi(uint8_t data);
+static uint8_t z8c_gethi(void);
 
-/**
- * Device read functions
- */
-void* const device_read[] PROGMEM = {
-    NULL, // DEV_UNASSIGNED
+typedef uint8_t (*device_read_fn)(void);
+typedef void (*device_write_fn)(uint8_t);
+typedef void (*device_observe_fn)(uint8_t);
 
-    &sio0_status,   // EMU_ACIA_STATUS
-    &sio0_read,     // EMU_ACIA_DATA
-    &sio1_status,   // EMU_ACIA_STATUS
-    &sio1_read,     // EMU_ACIA_DATA
+/* Internal devices supply the byte to put on the data bus. */
+static device_read_fn const device_read[EXT_UNKNOWN] PROGMEM = {
+    [EMU_ACIA0_STATUS] = sio0_status,
+    [EMU_ACIA0_DATA] = sio0_read,
+    [EMU_ACIA1_STATUS] = sio1_status,
+    [EMU_ACIA1_DATA] = sio1_read,
 
-    &drive_status,  // EMU_88DSK_STATUS
-    &drive_sector,  // EMU_88DSK_CONTROL
-    &drive_read,    // EMU_88DSK_DATA
+    [EMU_88DSK_STATUS] = drive_status,
+    [EMU_88DSK_CONTROL] = drive_sector,
+    [EMU_88DSK_DATA] = drive_read,
 
 #ifdef MSX_KEY_BASE
-    &msx_scanrow,   // EMU_MSX_KEY_COL
-    NULL,           // EMU_MSX_KEY_ROW
+    [EMU_MSXKEY_COL] = msx_scanrow,
 #endif
 
-    &z8c_getdev,    // Z80CTRL_DEV
-    &z8c_getreg,    // Z80CTRL_REG
-    &z8c_setlo,     // Z80CTRL_LO
-    &z8c_sethi,     // Z80CTRL_HI
-    &file_dma_reset, // Z80CTRL_FATFS_DMA
-    &bdos_dma_reset, // Z80CTRL_BDOS_EMU
-
-    NULL,           // EXT_UNKNOWN
-
-#ifdef BANK_BASE
-    NULL,           // EXT_WBW_RAM
-#endif
-
-#ifdef TMS_BASE
-    NULL,           // EXT_TMS_RAM
-    &tms_save_status, // EXT_TMS_REG
-#endif
-
-#ifdef SN76489_PORT
-    NULL,           // EXT_SN76489
-#endif
-
-    NULL // DEV_INVALID
+    [Z80CTRL_DEV] = z8c_getdev,
+    [Z80CTRL_REG] = z8c_getreg,
+    [Z80CTRL_LO] = z8c_getlo,
+    [Z80CTRL_HI] = z8c_gethi,
+    [Z80CTRL_FATFS_DMA] = file_dma_reset,
+    [Z80CTRL_BDOS_EMU] = bdos_dma_reset,
 };
 
-/**
- * Device write functions
- */
-void* const device_write[] PROGMEM = {
-    NULL,           // DEV_UNASSIGNED
+/* External read observers see the byte already on the data bus. */
+static device_observe_fn const device_observe[DEV_INVALID - EXT_UNKNOWN + 1] PROGMEM = {
+    NULL, // EXT_UNKNOWN
+#ifdef TMS_BASE
+    [EXT_TMS_REG - EXT_UNKNOWN] = tms_save_status,
+#endif
+};
 
-    NULL,           // EMU_ACIA_STATUS
-    &sio0_write,    // EMU_ACIA_DATA
-    NULL,           // EMU_ACIA_STATUS
-    &sio1_write,    // EMU_ACIA_DATA
+static device_write_fn const device_write[DEV_INVALID + 1] PROGMEM = {
+    [EMU_ACIA0_DATA] = sio0_write,
+    [EMU_ACIA1_DATA] = sio1_write,
 
-    &drive_select,  // EMU_88DSK_STATUS
-    &drive_control, // EMU_88DSK_CONTROL
-    &drive_write,   // EMU_88DSK_DATA
+    [EMU_88DSK_STATUS] = drive_select,
+    [EMU_88DSK_CONTROL] = drive_control,
+    [EMU_88DSK_DATA] = drive_write,
 
 #ifdef MSX_KEY_BASE
-    NULL,           // EMU_MSX_KEY_COL
-    &msx_setrow,    // EMU_MSX_KEY_ROW
+    [EMU_MSXKEY_ROW] = msx_setrow,
 #endif
 
-    &z8c_setdev,    // Z80CTRL_DEV
-    &z8c_setreg,    // Z80CTRL_REG
-    &z8c_getlo,     // Z80CTRL_LO
-    &z8c_gethi,     // Z80CTRL_HI
-    &file_dma_command, // Z80CTRL_FATFS_DMA
-    &bdos_dma_command, // Z80CTRL_BDOS_EMU
-
-    NULL,           // EXT_UNKNOWN
-
-#ifdef BANK_BASE
-    NULL,           // EXT_WBW_RAM
-#endif
+    [Z80CTRL_DEV] = z8c_setdev,
+    [Z80CTRL_REG] = z8c_setreg,
+    [Z80CTRL_LO] = z8c_setlo,
+    [Z80CTRL_HI] = z8c_sethi,
+    [Z80CTRL_FATFS_DMA] = file_dma_command,
+    [Z80CTRL_BDOS_EMU] = bdos_dma_command,
 
 #ifdef TMS_BASE
-    NULL,           // EXT_TMS_RAM
-    &tms_save_reg,  // EXT_TMS_REG
+    [EXT_TMS_REG] = tms_save_reg,
 #endif
-
-#ifdef SN76489_PORT
-    NULL,           // EXT_SN76489
-#endif
-
-    NULL            // DEV_INVALID
 };
 
 /**
@@ -356,7 +328,7 @@ void iorq_init()
     // Search for external devices
     clk_run();
     DATA_INPUT;
-    DATA_WRITE(0xFF); // set pullups
+    DATA_WRITE(UNASSIGNED_PORT_VALUE); // set pullups
     IORQ_LO;
     for (uint16_t i = 0; i <= 0xff; i++) {
         ADDRLO_WRITE(i);
@@ -364,7 +336,7 @@ void iorq_init()
         _delay_us(10);
         // if no device responds, pullups will force data bus to 0xff
         // so if the data bus is not 0xff, we know a device is there
-        if (DATA_READ != 0xFF) {
+        if (DATA_READ != UNASSIGNED_PORT_VALUE) {
             read_port[i] = EXT_UNKNOWN;
             write_port[i] = EXT_UNKNOWN;
         } else {
@@ -405,24 +377,24 @@ uint8_t iorq_dispatch()
 {
     if (!GET_RD) {
         // set pullups in case no device is present
-        DATA_WRITE(0xFF);
+        DATA_WRITE(UNASSIGNED_PORT_VALUE);
         uint8_t devid = read_port[ADDRLO_READ];
         if (devid < EXT_UNKNOWN) {
             // output data from internal device
-            uint8_t (*read_func)() = pgm_read_ptr(&device_read[devid]);
+            device_read_fn read_func = pgm_read_ptr(&device_read[devid]);
             if (read_func != NULL) {
                 DATA_WRITE(read_func());
                 DATA_OUTPUT;
             }
         } else {
             // capture data from external device
-            void (*save_func)(uint8_t data) = pgm_read_ptr(&device_read[devid]);
-            if (save_func != NULL)
-                save_func(DATA_READ);
+            device_observe_fn observe_func = pgm_read_ptr(&device_observe[devid - EXT_UNKNOWN]);
+            if (observe_func != NULL)
+                observe_func(DATA_READ);
         }
     } else if (!GET_WR) {
         uint8_t devid = write_port[ADDRLO_READ];
-        void (*write_func)(uint8_t data) = pgm_read_ptr(&device_write[devid]);
+        device_write_fn write_func = pgm_read_ptr(&device_write[devid]);
         if (write_func != NULL) {
             write_func(DATA_READ);
         }
@@ -499,27 +471,27 @@ uint8_t io_in(uint8_t addr)
 static uint8_t z8c_dev = 0;
 static uint8_t z8c_reg = 0;
 
-void z8c_setdev(uint8_t dev)
+static void z8c_setdev(uint8_t dev)
 {
     z8c_dev = dev;
 }
 
-uint8_t z8c_getdev()
+static uint8_t z8c_getdev(void)
 {
     return z8c_dev;
 }
 
-void z8c_setreg(uint8_t reg)
+static void z8c_setreg(uint8_t reg)
 {
     z8c_reg = reg;
 }
 
-uint8_t z8c_getreg()
+static uint8_t z8c_getreg(void)
 {
     return z8c_reg;
 }
 
-void z8c_setlo(uint8_t data)
+static void z8c_setlo(uint8_t data)
 {
     if (z8c_dev == Z8C_RTC) {
 #ifdef USE_RTC
@@ -530,11 +502,12 @@ void z8c_setlo(uint8_t data)
     }
 }
 
-void z8c_sethi(uint8_t data)
+static void z8c_sethi(uint8_t data)
 {
+    (void)data;
 }
 
-uint8_t z8c_getlo()
+static uint8_t z8c_getlo(void)
 {
     if (z8c_dev == Z8C_RTC) {
 #ifdef USE_RTC
@@ -543,8 +516,10 @@ uint8_t z8c_getlo()
     } else if (z8c_dev >= Z8C_GPIO_MIN && z8c_dev <= Z8C_GPIO_MAX) {
         return iox_read(z8c_dev, z8c_reg);
     }
+    return UNASSIGNED_PORT_VALUE;
 }
 
-uint8_t z8c_gethi()
+static uint8_t z8c_gethi(void)
 {
+    return UNASSIGNED_PORT_VALUE;
 }

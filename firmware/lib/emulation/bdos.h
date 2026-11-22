@@ -33,7 +33,7 @@
 #endif
 #define BDOS_COMMAND_TAIL_SIZE 128
 
-uint8_t bdos_dma_reset();
+uint8_t bdos_dma_reset(void);
 void bdos_dma_command(uint8_t data);
 void bdos_dma_execute();
 uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_TAIL_SIZE]);

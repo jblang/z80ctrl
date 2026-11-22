@@ -14,7 +14,7 @@ SANITIZER_FLAGS = (
 )
 
 
-def run_rev6_mock(clang, build_dir, name, sources):
+def run_rev6_mock(clang, build_dir, name, sources, extra_flags=()):
     executable = Path(build_dir) / name
     mock = "test/memory_transfer_mock"
     # Link only the production functions reached by this test and its mocks.
@@ -23,6 +23,7 @@ def run_rev6_mock(clang, build_dir, name, sources):
         clang, "-std=gnu11", *SANITIZER_FLAGS,
         "-ffunction-sections", "-fdata-sections", strip_unused,
         "-DBOARD_REV=6", "-DBANK_PORT=0x78", "-DTMS_BASE=0xBE",
+        *extra_flags,
         f"-I{mock}", "-Iinclude", "-Ilib/bus", "-Ilib/fatfs",
         "-Ilib/avr", "-Ilib/emulation", "-Ilib/iox", "-Ilib/peripherals", "-Ilib/util",
         "-include", f"{mock}/stdio_compat.h",
@@ -67,6 +68,11 @@ def main():
                 "test/cli_mock_test.c", "src/cli.c", "src/cpm.c", "src/memory.c",
                 "lib/emulation/bdos.c", "lib/emulation/filedma.c", "lib/util/strutil.c",
             ))
+            io_sources = ("test/io_mock_test.c", "lib/bus/io.c")
+            io_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF",
+                        "-Werror=incompatible-function-pointer-types", "-Werror=return-type")
+            run_rev6_mock(clang, build_dir, "io", io_sources, io_flags)
+            run_rev6_mock(clang, build_dir, "io-rtc", io_sources, (*io_flags, "-DUSE_RTC"))
 
             for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):
                 print(script, flush=True)

@@ -37,7 +37,7 @@ int drive_bootload();
 void drive_unmount(uint8_t drv);
 void drive_mount(uint8_t drv, char* filename);
 void drive_select(uint8_t newdrv);
-uint8_t drive_status();
+uint8_t drive_status(void);
 void drive_control(uint8_t cmd);
 uint8_t drive_sector(void);
 void drive_write(uint8_t data);

@@ -55,8 +55,9 @@ static void reset(void)
     memory_requested = false;
 }
 
-void mock_gpio_direction(uint8_t port, uint8_t mask)
+void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
 {
+    (void)output;
     assert(port == C && mask == GPIO_ALL);
     calls.bus++;
 }

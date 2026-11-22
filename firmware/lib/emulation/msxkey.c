@@ -99,7 +99,7 @@ uint8_t msx_scanrow(void)
     return NO_KEY;
 }
 
-uint8_t msx_setrow(uint8_t row)
+void msx_setrow(uint8_t row)
 {
     current_row = row & 0xF;
 }

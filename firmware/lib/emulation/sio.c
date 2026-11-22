@@ -119,11 +119,11 @@ uint8_t sio_read(uint8_t port)
     }
     return 0;
 }
-uint8_t sio0_read()
+uint8_t sio0_read(void)
 {
     return sio_read(0);
 }
-uint8_t sio1_read()
+uint8_t sio1_read(void)
 {
     return sio_read(1);
 }
@@ -180,12 +180,12 @@ uint8_t sio_status(uint8_t port)
         status |= (uart_testrx(sio_readmode[port]) > 0);
     return status;
 }
-uint8_t sio0_status()
+uint8_t sio0_status(void)
 {
     return sio_status(0);
 }
 
-uint8_t sio1_status()
+uint8_t sio1_status(void)
 {
     return sio_status(1);
 }
