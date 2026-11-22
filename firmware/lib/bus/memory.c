@@ -124,13 +124,14 @@ void mem_iterate(uint16_t start, uint16_t end, pagefunc_t pagefunc, void* buf)
     uint8_t endlo = end & 0xff;
     MREQ_LO;
     ADDRHI_WRITE(starthi);
-    if (starthi == endhi) {
+    if (starthi == endhi && startlo <= endlo) {
         pagefunc(startlo, endlo, buf);
     } else {
         pagefunc(startlo, 0xff, buf);
         buf += 0x100 - startlo;
         starthi++;
-        while (starthi < endhi) {
+        // The page index wraps with the 16-bit guest address.
+        while (starthi != endhi) {
             ADDRHI_WRITE(starthi++);
             pagefunc(0, 0xff, buf);
             buf += 0x100;
@@ -147,44 +148,57 @@ void mem_iterate_banked(uint32_t start, uint32_t end, pagefunc_t pagefunc, void*
         return;
     start += base_addr;
     end += base_addr;
-    mem_bank_addr(start);
-    if ((start & 0x10000) == (end & 0x10000)) {
-        mem_iterate(start & 0xffff, end & 0xffff, pagefunc, buf);
-    } else {
-        mem_iterate(start & 0xffff, 0xffff, pagefunc, buf);
-        buf += 0x10000 - start;
-        mem_bank_addr(end);
-        mem_iterate(0, end & 0xffff, pagefunc, buf);
+    uint8_t* bytebuf = buf;
+    while ((start >> 16) != (end >> 16)) {
+        mem_bank_addr(start);
+        mem_iterate(start, UINT16_MAX, pagefunc, bytebuf);
+        uint32_t count = 0x10000UL - (uint16_t)start;
+        bytebuf += count;
+        start += count;
     }
+    mem_bank_addr(start);
+    mem_iterate(start, end, pagefunc, bytebuf);
 }
 
 void mem_read(uint32_t addr, void* buf, uint32_t len)
 {
+    if (len == 0)
+        return;
     return mem_iterate(addr, (addr + (len - 1)), mem_read_page, buf);
 }
 
 void mem_write(uint32_t addr, const void* buf, uint32_t len)
 {
+    if (len == 0)
+        return;
     return mem_iterate(addr, (addr + (len - 1)), mem_write_page, (void*)buf);
 }
 
 void mem_write_P(uint32_t addr, const void* buf, uint32_t len)
 {
+    if (len == 0)
+        return;
     return mem_iterate(addr, (addr + (len - 1)), mem_write_page_P, (void*)buf);
 }
 
 void mem_read_banked(uint32_t addr, void* buf, uint32_t len)
 {
+    if (len == 0)
+        return;
     return mem_iterate_banked(addr, (addr + (len - 1)), mem_read_page, buf);
 }
 
 void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 {
+    if (len == 0)
+        return;
     return mem_iterate_banked(addr, (addr + (len - 1)), mem_write_page, (void*)buf);
 }
 
 void mem_write_banked_P(uint32_t addr, const void* buf, uint32_t len)
 {
+    if (len == 0)
+        return;
     return mem_iterate_banked(addr, (addr + (len - 1)), mem_write_page_P, (void*)buf);
 }
 

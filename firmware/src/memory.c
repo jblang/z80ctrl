@@ -27,6 +27,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "io.h"
 #include "memory.h"
@@ -126,9 +127,15 @@ void cli_fill(int argc, char* argv[])
         printf_P(PSTR("usage: fill <start> <end> <value>\n"));
         return;
     }
-    uint8_t tms = (strcmp_P(argv[0], PSTR("tmsfill")) == 0);
     uint32_t start = strtoul(argv[1], NULL, 16) & 0xfffff;
     uint32_t end = strtoul(argv[2], NULL, 16) & 0xfffff;
+    if (end < start) {
+        printf_P(PSTR("end address is before start address\n"));
+        return;
+    }
+#ifdef TMS_BASE
+    uint8_t tms = (strcmp_P(argv[0], PSTR("tmsfill")) == 0);
+#endif
     uint8_t buf[256];
     if (strcmp_P(argv[3], PSTR("asc")) == 0) {
         for (uint16_t i = 0; i < 256; i++)
@@ -142,24 +149,17 @@ void cli_fill(int argc, char* argv[])
             buf[i] = value;
     }
 
-    for (;;) {
-        if (end - start > 256) {
+    uint32_t remaining = end - start + 1;
+    while (remaining > 0) {
+        uint16_t chunk = remaining < sizeof buf ? remaining : sizeof buf;
 #ifdef TMS_BASE
-            if (tms)
-                tms_write(start, buf, 256);
-            else
+        if (tms)
+            tms_write(start, buf, chunk);
+        else
 #endif
-                mem_write_banked(start, buf, 256);
-            start += 256;
-        } else {
-#ifdef TMS_BASE
-            if (tms)
-                tms_write(start, buf, end - start + 1);
-            else
-#endif
-                mem_write_banked(start, buf, end - start + 1);
-            break;
-        }
+            mem_write_banked(start, buf, chunk);
+        start += chunk;
+        remaining -= chunk;
     }
 }
 

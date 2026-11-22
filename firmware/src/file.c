@@ -210,6 +210,14 @@ void cli_savehex(int argc, char* argv[])
     }
     uint32_t start = strtoul(argv[1], NULL, 16) & 0xfffff;
     uint32_t end = strtoul(argv[2], NULL, 16) & 0xfffff;
+    if (end < start) {
+        printf_P(PSTR("end address is before start address\n"));
+        return;
+    }
+    if (end > UINT16_MAX) {
+        printf_P(PSTR("savehex addresses must be within 0000-FFFF\n"));
+        return;
+    }
     if (argc == 4) {
         if ((fr = ffw_open(&fil, &file, argv[3], FA_WRITE | FA_CREATE_ALWAYS)) != FR_OK)
             return;
@@ -271,6 +279,10 @@ void cli_savebin(int argc, char* argv[])
     }
     uint32_t start = strtoul(argv[1], NULL, 16) & 0xfffff;
     uint32_t end = strtoul(argv[2], NULL, 16) & 0xfffff;
+    if (end < start) {
+        printf_P(PSTR("end address is before start address\n"));
+        return;
+    }
     uint32_t len = end - start + 1;
     char* filename = argv[3];
     mem_savebin(mem_read_banked, filename, start, len);

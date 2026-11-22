@@ -128,9 +128,11 @@ FRESULT file_to_mem(FIL* fp, uint16_t base, UINT btr, UINT* br)
     UINT btr1, br1;
 
     *br = 0;
+    if (btr == 0)
+        return FR_OK;
     do {
         btr1 = btr < BUFSIZE ? btr : BUFSIZE;
-        if ((fr = f_read(fp, buf, btr1, &br1)) != FR_OK)
+        if ((fr = f_read(fp, buf, btr1, &br1)) != FR_OK || br1 == 0)
             break;
         mem_write(base, buf, br1);
         *br += br1;
@@ -147,6 +149,8 @@ FRESULT mem_to_file(FIL* fp, uint16_t base, UINT btw, UINT* bw)
     UINT btw1, bw1;
 
     *bw = 0;
+    if (btw == 0)
+        return FR_OK;
     do {
         btw1 = btw < BUFSIZE ? btw : BUFSIZE;
         mem_read(base, buf, btw1);
@@ -174,6 +178,8 @@ void file_dma_execute()
     uint8_t buf[256];
     uint8_t* bufp;
     uint16_t buflen;
+    // FatFs uses UINT, while the guest mailbox stores a 16-bit count.
+    UINT transferred;
 
     mem_read(dma_mailbox, &params, sizeof(dma_mailbox_t));
     mem_read(params.fpaddr, &obj.dp, objsize);
@@ -190,10 +196,12 @@ void file_dma_execute()
         params.fr = f_close(&obj.fp);
         break;
     case F_READ:
-        params.fr = file_to_mem(&obj.fp, params.outaddr, params.maxlen, &params.retlen);
+        params.fr = file_to_mem(&obj.fp, params.outaddr, params.maxlen, &transferred);
+        params.retlen = transferred;
         break;
     case F_WRITE:
-        params.fr = mem_to_file(&obj.fp, params.inaddr, params.maxlen, &params.retlen);
+        params.fr = mem_to_file(&obj.fp, params.inaddr, params.maxlen, &transferred);
+        params.retlen = transferred;
         break;
     case F_LSEEK:
         params.fr = f_lseek(&obj.fp, params.ofs);
