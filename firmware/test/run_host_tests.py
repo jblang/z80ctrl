@@ -83,6 +83,9 @@ def main():
             run_rev6_mock(clang, build_dir, "bdos", (
                 "test/bdos_mock_test.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
+            run_rev6_mock(clang, build_dir, "file-dma", (
+                "test/filedma_mock_test.c",
+            ), ("-Werror=return-type", "-Werror=undef"))
 
             for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):
                 print(script, flush=True)

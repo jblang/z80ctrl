@@ -24,6 +24,7 @@
  * @file filedma.c FatFS File DMA interface
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -97,7 +98,7 @@ static uint16_t dma_mailbox = 0;
 static uint8_t dma_command = 0;
 static dma_status_t dma_status = DMA_MAILBOX_UNSET;
 
-typedef struct {
+typedef struct __attribute__((packed)) {
     uint16_t fpaddr;
     uint16_t inaddr;
     uint16_t outaddr;
@@ -108,6 +109,8 @@ typedef struct {
     uint8_t mask;
     uint8_t fr;
 } dma_mailbox_t;
+
+_Static_assert(sizeof(dma_mailbox_t) == 17, "File DMA mailbox layout");
 
 /**
  * Reset the DMA parameter address
@@ -164,33 +167,71 @@ FRESULT mem_to_file(FIL* fp, uint16_t base, UINT btw, UINT* bw)
     return fr;
 }
 
+static uint8_t input_strings(void)
+{
+    switch (dma_command) {
+    case F_OPEN: case F_OPENDIR: case F_STAT: case F_UNLINK: case F_MKDIR:
+    case F_CHMOD: case F_UTIME: case F_CHDIR: case F_CHDRIVE:
+        return 1;
+    case F_RENAME: case F_FINDFIRST:
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+static char* read_dma_string(char* buf, uint16_t addr, uint16_t len)
+{
+    if (len == 0)
+        return NULL;
+    mem_read(addr, buf, len);
+    return memchr(buf, '\0', len);
+}
+
+#if FF_USE_FIND && FF_FS_MINIMIZE <= 1
+// FatFs uses fn for path lookup. Directory iteration leaves it unused, so its
+// last byte can carry the validated pattern length in the existing DIR layout.
+#define PATTERN_LENGTH(dir) ((dir).fn[sizeof (dir).fn - 1])
+#endif
+
 /*
  * Execute queued DMA command
  */
-void file_dma_execute()
+void file_dma_execute(void)
 {
     dma_mailbox_t params;
-    FILINFO fno;
+    FILINFO fno = {0};
     union {
         FIL fp;
         DIR dp;
     } obj;
-    const size_t objsize = sizeof(FIL) >= sizeof(DIR) ? sizeof(FIL) : sizeof(DIR);
-    uint8_t buf[256];
-    uint8_t* bufp;
-    uint16_t buflen;
+    char buf[256];
+    char* second = NULL;
+    char* second_end = NULL;
     // FatFs uses UINT, while the guest mailbox stores a 16-bit count.
     UINT transferred;
 
-    mem_read(dma_mailbox, &params, sizeof(dma_mailbox_t));
-    mem_read(params.fpaddr, &obj.dp, objsize);
-    buflen = params.maxlen < 256 ? params.maxlen : 256;
+    mem_read(dma_mailbox, &params, sizeof params);
+    uint16_t buflen = params.maxlen < sizeof buf ? params.maxlen : sizeof buf;
+    uint8_t strings = input_strings();
+    if (strings != 0) {
+        char* end = read_dma_string(buf, params.inaddr, buflen);
+        if (!end)
+            goto invalid;
+        if (strings == 2) {
+            second = end + 1;
+            second_end = memchr(second, '\0', buflen - (second - buf));
+            if (!second_end)
+                goto invalid;
+        }
+    }
 
-    // printf("executing dma: cmd %02x, inaddr %04x, outaddr %04x, length %04x\n", params.cmd, params.inaddr, params.outaddr, params.maxlen);
+    bool uses_object = dma_command <= F_ERROR || (dma_command >= F_OPENDIR && dma_command <= F_FINDNEXT);
+    if (uses_object)
+        mem_read(params.fpaddr, &obj, sizeof obj);
 
     switch (dma_command) {
     case F_OPEN:
-        mem_read(params.inaddr, buf, buflen);
         params.fr = f_open(&obj.fp, buf, params.mode);
         break;
     case F_CLOSE:
@@ -213,7 +254,7 @@ void file_dma_execute()
     case F_SYNC:
         params.fr = f_sync(&obj.fp);
         break;
-#if F_USE_EXPAND && !F_FS_READONLY
+#if FF_USE_EXPAND && !FF_FS_READONLY
     case F_EXPAND:
         params.fr = f_expand(&obj.fp, params.ofs, params.mode);
         break;
@@ -232,9 +273,13 @@ void file_dma_execute()
     case F_ERROR:
         params.fr = f_error(&obj.fp);
         break;
+#if FF_FS_MINIMIZE <= 1
     case F_OPENDIR:
-        mem_read(params.inaddr, buf, buflen);
         params.fr = f_opendir(&obj.dp, buf);
+#if FF_USE_FIND
+        obj.dp.pat = NULL;
+        PATTERN_LENGTH(obj.dp) = 0;
+#endif
         break;
     case F_CLOSEDIR:
         params.fr = f_closedir(&obj.dp);
@@ -243,69 +288,90 @@ void file_dma_execute()
         if ((params.fr = f_readdir(&obj.dp, &fno)) == FR_OK)
             mem_write(params.outaddr, &fno, sizeof fno);
         break;
+#if FF_USE_FIND
     case F_FINDFIRST:
-        mem_read(params.inaddr, buf, buflen);
-        bufp = strchr(buf, 0) + 1;
-        if ((params.fr = f_findfirst(&obj.dp, &fno, buf, bufp)) == FR_OK)
+        if ((params.fr = f_findfirst(&obj.dp, &fno, buf, second)) == FR_OK)
             mem_write(params.outaddr, &fno, sizeof fno);
+        // Store the guest address so FINDNEXT can re-read this pattern on demand.
+        obj.dp.pat = (const char*)(uintptr_t)(uint16_t)(params.inaddr + (second - buf));
+        PATTERN_LENGTH(obj.dp) = second_end - second + 1;
         break;
-    case F_FINDNEXT:
+    case F_FINDNEXT: {
+        const char* guest_pattern = obj.dp.pat;
+        if (!read_dma_string(buf, (uint16_t)(uintptr_t)guest_pattern, PATTERN_LENGTH(obj.dp)))
+            goto invalid;
+        obj.dp.pat = buf;
         if ((params.fr = f_findnext(&obj.dp, &fno)) == FR_OK)
             mem_write(params.outaddr, &fno, sizeof fno);
+        obj.dp.pat = guest_pattern;
         break;
+    }
+#endif
+#endif
+#if FF_FS_MINIMIZE == 0
     case F_STAT:
-        mem_read(params.inaddr, buf, buflen);
-        params.fr = f_stat(buf, &fno);
+        if ((params.fr = f_stat(buf, &fno)) == FR_OK)
+            mem_write(params.outaddr, &fno, sizeof fno);
         break;
+#if !FF_FS_READONLY
     case F_UNLINK:
-        mem_read(params.inaddr, buf, buflen);
         params.fr = f_unlink(buf);
         break;
     case F_RENAME:
-        mem_read(params.inaddr, buf, buflen);
-        bufp = strchr(buf, 0) + 1;
-        params.fr = f_rename(buf, bufp);
+        params.fr = f_rename(buf, second);
         break;
-#if F_USE_CHMOD && !F_FS_READONLY
+    case F_MKDIR:
+        params.fr = f_mkdir(buf);
+        break;
+#endif
+#endif
+#if FF_USE_CHMOD && !FF_FS_READONLY
     case F_CHMOD:
-        mem_read(params.inaddr, buf, buflen);
         params.fr = f_chmod(buf, params.mode, params.mask);
         break;
     case F_UTIME:
-        mem_read(params.inaddr, buf, buflen);
-        if ((params.fr = f_utime(buf, &fno)) == FR_OK)
-            mem_write(params.outaddr, &fno, sizeof fno);
+        // The secondary buffer supplies the FILINFO fields f_utime consumes.
+        mem_read(params.outaddr, &fno, sizeof fno);
+        params.fr = f_utime(buf, &fno);
         break;
 #endif
-    case F_MKDIR:
-        mem_read(params.inaddr, buf, buflen);
-        params.fr = f_mkdir(buf);
-        break;
+#if FF_FS_RPATH >= 1
     case F_CHDIR:
-        mem_read(params.inaddr, buf, buflen);
         params.fr = f_chdir(buf);
         break;
-#if F_VOLUMES >= 2
+#if FF_VOLUMES >= 2
     case F_CHDRIVE:
-        mem_read(params.inaddr, buf, buflen);
         params.fr = f_chdrive(buf);
         break;
 #endif
+#endif
+#if FF_FS_RPATH >= 2
     case F_GETCWD:
-        if ((params.fr = f_getcwd(buf, buflen)) == FR_OK)
+        if (buflen < 2)
+            goto invalid;
+        // FatFs can consume its entire length for the path before adding the NUL.
+        if ((params.fr = f_getcwd(buf, buflen - 1)) == FR_OK) {
+            size_t used = strlen(buf) + 1;
+            memset(buf + used, 0, buflen - used);
             mem_write(params.outaddr, buf, buflen);
+        }
         break;
+#endif
     case F_GET_CLIBUF:
         mem_write(params.outaddr, clibuf, buflen);
         params.fr = FR_OK;
         break;
     default:
-        params.fr = FR_INVALID_PARAMETER;
-        break;
+        goto invalid;
     }
-    // printf("completed with status %02x\n", params.fr);
-    mem_write(dma_mailbox, &params, sizeof(dma_mailbox_t));
-    mem_write(params.fpaddr, &obj.dp, objsize);
+    mem_write(dma_mailbox, &params, sizeof params);
+    if (uses_object)
+        mem_write(params.fpaddr, &obj, sizeof obj);
+    return;
+
+invalid:
+    params.fr = FR_INVALID_PARAMETER;
+    mem_write(dma_mailbox + offsetof(dma_mailbox_t, fr), &params.fr, sizeof params.fr);
 }
 
 /**
@@ -319,7 +385,7 @@ void file_dma_command(uint8_t data)
         dma_status = DMA_MAILBOX_HALFSET;
         break;
     case DMA_MAILBOX_HALFSET:
-        dma_mailbox |= (data << 8);
+        dma_mailbox |= (uint16_t)data << 8;
         dma_status = DMA_MAILBOX_SET;
         // printf("mailbox base set to %04x\n", dma_mailbox);
         break;
