@@ -73,6 +73,10 @@ def main():
                         "-Werror=incompatible-function-pointer-types", "-Werror=return-type")
             run_rev6_mock(clang, build_dir, "io", io_sources, io_flags)
             run_rev6_mock(clang, build_dir, "io-rtc", io_sources, (*io_flags, "-DUSE_RTC"))
+            run_rev6_mock(clang, build_dir, "disk", (
+                "test/disk_mock_test.c", "lib/emulation/disk.c",
+                "lib/util/ffwrap.c", "lib/util/strutil.c",
+            ))
 
             for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):
                 print(script, flush=True)

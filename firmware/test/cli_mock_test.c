@@ -19,8 +19,8 @@ uint8_t screenheight = 24;
 const char z80ctrl_banner[] = "test";
 const char z80ctrl_copyright[] = "test";
 
-static bool com_present, prg_present;
-static unsigned probes, launches, loads, reads, writes;
+static bool com_present, prg_present, mount_ok;
+static unsigned probes, launches, loads, reads, writes, bootloads;
 static unsigned builtins, builtin_argc;
 static uint32_t reset_address;
 static uint8_t memory[512];
@@ -31,7 +31,8 @@ static const char* last_message;
 static void reset(void)
 {
     com_present = prg_present = false;
-    probes = launches = loads = reads = writes = 0;
+    mount_ok = true;
+    probes = launches = loads = reads = writes = bootloads = 0;
     builtins = builtin_argc = 0;
     base_addr = reset_address = 0;
     last_message = NULL;
@@ -85,9 +86,9 @@ int printf_P(const char* format, ...)
 
 void z80_reset(uint32_t addr) { reset_address = addr; }
 void z80_run(void) { launches++; }
-void drive_mount(uint8_t drive, char* name) {}
+uint8_t drive_mount(uint8_t drive, char* name) { return mount_ok; }
 void drive_unmount(uint8_t drive) {}
-int drive_bootload(void) { return 0; }
+int drive_bootload(void) { bootloads++; return 0; }
 void sio_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
@@ -181,6 +182,14 @@ static void check_dispatch(void)
 
 static void check_programs(void)
 {
+    reset();
+    mount_ok = false;
+    dispatch("boot replacement.dsk");
+    assert(bootloads == 0 && launches == 0);
+    mount_ok = true;
+    dispatch("boot replacement.dsk");
+    assert(bootloads == 1);
+
     reset();
     com_present = prg_present = true;
     dispatch("DeMo A:Foo.TxT MiXeD");

@@ -49,9 +49,8 @@
  */
 void cli_boot(int argc, char* argv[])
 {
-    if (argc == 2) {
-        drive_mount(0, argv[1]);
-    }
+    if (argc == 2 && !drive_mount(0, argv[1]))
+        return;
     if (drive_bootload()) {
         z80_reset(0);
         z80_run();

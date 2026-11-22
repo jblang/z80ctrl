@@ -1,0 +1,316 @@
+#include <assert.h>
+#include <string.h>
+
+#include "disk.h"
+#include "ffwrap.h"
+
+enum {
+    SECTOR_SIZE = 137,
+    SECTORS_PER_TRACK = 32,
+    IMAGE_SIZE = 5 * SECTORS_PER_TRACK * SECTOR_SIZE,
+    STEP_IN = 0x01,
+    STEP_OUT = 0x02,
+    LOAD_HEAD = 0x04,
+    WRITE_SECTOR = 0x80,
+    WRITE_NOT_READY = 0x01,
+    IMAGE_NOT_MOUNTED = 0x10,
+    NOT_TRACK_ZERO = 0x40,
+};
+
+typedef struct {
+    uint8_t bytes[IMAGE_SIZE];
+    size_t length;
+} disk_image;
+
+static disk_image images[3];
+static FRESULT seek_result, write_result, close_result;
+static UINT write_limit;
+static struct {
+    unsigned opens, closes, seeks, reads, writes;
+    disk_image* written_image;
+    FSIZE_t written_offset;
+    UINT written_size;
+} calls;
+
+static disk_image* get_image(FIL* file)
+{
+    assert(file->obj.sclust > 0 && file->obj.sclust <= 3);
+    return &images[file->obj.sclust - 1];
+}
+
+FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
+{
+    assert(mode == (FA_READ | FA_WRITE | FA_OPEN_ALWAYS));
+    const char* names[] = { "first.dsk", "second.dsk", "replacement.dsk" };
+    for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) {
+        if (strcmp(name, names[i]) == 0) {
+            calls.opens++;
+            file->obj.sclust = i + 1;
+            file->fptr = 0;
+            return FR_OK;
+        }
+    }
+    return FR_NO_FILE;
+}
+
+FRESULT f_close(FIL* file)
+{
+    get_image(file);
+    calls.closes++;
+    if (close_result == FR_OK)
+        file->obj.sclust = 0;
+    return close_result;
+}
+
+FRESULT f_lseek(FIL* file, FSIZE_t offset)
+{
+    get_image(file);
+    calls.seeks++;
+    if (seek_result == FR_OK)
+        file->fptr = offset;
+    return seek_result;
+}
+
+FRESULT f_read(FIL* file, void* buf, UINT len, UINT* br)
+{
+    disk_image* image = get_image(file);
+    calls.reads++;
+    size_t remaining = file->fptr < image->length ? image->length - file->fptr : 0;
+    *br = len < remaining ? len : remaining;
+    if (*br > 0)
+        memcpy(buf, image->bytes + file->fptr, *br);
+    file->fptr += *br;
+    return FR_OK;
+}
+
+FRESULT f_write(FIL* file, const void* data, UINT len, UINT* bw)
+{
+    disk_image* image = get_image(file);
+    calls.writes++;
+    calls.written_image = image;
+    calls.written_offset = file->fptr;
+    calls.written_size = len;
+    *bw = 0;
+    if (write_result != FR_OK)
+        return write_result;
+    *bw = len < write_limit ? len : write_limit;
+    assert(file->fptr + *bw <= sizeof image->bytes);
+    memcpy(image->bytes + file->fptr, data, *bw);
+    file->fptr += *bw;
+    return FR_OK;
+}
+
+int printf_P(const char* format, ...) { return 0; }
+
+void fdev_setup_stream(FILE* stream, int (*put)(char, FILE*), int (*get)(FILE*), int mode)
+{
+    assert(0);
+}
+
+void fdev_set_udata(FILE* stream, void* data) { assert(0); }
+void* fdev_get_udata(FILE* stream) { assert(0); return NULL; }
+
+static void clear_failures(void)
+{
+    seek_result = write_result = close_result = FR_OK;
+    write_limit = SECTOR_SIZE;
+}
+
+static void reset(void)
+{
+    clear_failures();
+    drive_select(0xff);
+    drive_unmount(0);
+    drive_unmount(1);
+    memset(&calls, 0, sizeof calls);
+    for (unsigned i = 0; i < sizeof images / sizeof images[0]; i++) {
+        memset(images[i].bytes, 0x5c + i, IMAGE_SIZE);
+        images[i].length = IMAGE_SIZE;
+    }
+}
+
+static unsigned offset(uint8_t track, uint8_t sector)
+{
+    return (track * SECTORS_PER_TRACK + sector) * SECTOR_SIZE;
+}
+
+static void position_drive(uint8_t drv, uint8_t track, uint8_t sector)
+{
+    drive_select(drv);
+    drive_control(LOAD_HEAD);
+    for (unsigned tries = 0; drive_status() & NOT_TRACK_ZERO; tries++) {
+        assert(tries < 5);
+        drive_control(STEP_OUT);
+    }
+    for (unsigned t = 0; t < track; t++)
+        drive_control(STEP_IN);
+    for (unsigned s = 0; s <= sector; s++)
+        assert(drive_sector() == s * 2);
+}
+
+static void write_partial(void)
+{
+    drive_control(WRITE_SECTOR);
+    assert(!(drive_status() & WRITE_NOT_READY));
+    drive_write(0xab);
+    drive_write(0xcd);
+}
+
+static void check_saved_sector(disk_image* image, uint8_t track, uint8_t sector)
+{
+    unsigned start = offset(track, sector);
+    assert(calls.written_image == image && calls.written_offset == start);
+    assert(calls.written_size == SECTOR_SIZE);
+    assert(image->bytes[start] == 0xab && image->bytes[start + 1] == 0xcd);
+    for (unsigned i = 2; i < SECTOR_SIZE; i++)
+        assert(image->bytes[start + i] == 0);
+    assert(image->bytes[start - 1] == 0x5c && image->bytes[start + SECTOR_SIZE] == 0x5c);
+}
+
+static void check_step(uint8_t command)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk"));
+    position_drive(0, 3, 2);
+    write_partial();
+    drive_control(command);
+    assert(calls.writes == 1);
+    check_saved_sector(&images[0], 3, 2);
+    assert(drive_sector() == 0);
+}
+
+static void check_drive_switch(void)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk") && drive_mount(1, "second.dsk"));
+    position_drive(0, 3, 2);
+    write_partial();
+    drive_select(1);
+    assert(calls.writes == 1 && calls.closes == 0);
+    check_saved_sector(&images[0], 3, 2);
+    drive_control(LOAD_HEAD);
+    assert(drive_sector() == 0 && drive_read() == 0x5d);
+}
+
+static void check_unmount(void)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk"));
+    position_drive(0, 3, 2);
+    write_partial();
+    drive_unmount(0);
+    assert(calls.writes == 1 && calls.closes == 1);
+    assert(drive_status() & IMAGE_NOT_MOUNTED);
+    check_saved_sector(&images[0], 3, 2);
+    drive_unmount(0);
+    drive_write(0x42);
+    assert(calls.writes == 1 && calls.closes == 1);
+}
+
+static void check_image_replacement(void)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk"));
+    position_drive(0, 3, 2);
+    write_partial();
+
+    seek_result = FR_DISK_ERR;
+    drive_unmount(0);
+    assert(calls.closes == 0 && !(drive_status() & IMAGE_NOT_MOUNTED));
+    assert(!drive_mount(0, "replacement.dsk"));
+    assert(calls.opens == 1 && calls.closes == 0 && calls.writes == 0);
+
+    clear_failures();
+    close_result = FR_DISK_ERR;
+    assert(!drive_mount(0, "replacement.dsk"));
+    assert(calls.opens == 1 && calls.writes == 1 && calls.closes == 1);
+    assert(!(drive_status() & IMAGE_NOT_MOUNTED));
+    check_saved_sector(&images[0], 3, 2);
+
+    clear_failures();
+    assert(drive_mount(0, "replacement.dsk"));
+    assert(calls.opens == 2 && calls.writes == 1 && calls.closes == 2);
+    assert(drive_sector() == 0 && drive_read() == 0x5e);
+}
+
+static void check_failed_flush(FRESULT seek, FRESULT write, UINT limit)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk") && drive_mount(1, "second.dsk"));
+    position_drive(0, 3, 2);
+    write_partial();
+
+    seek_result = seek;
+    write_result = write;
+    write_limit = limit;
+    unsigned reads_before = calls.reads;
+    drive_control(STEP_IN);
+    assert(!(drive_status() & WRITE_NOT_READY));
+    drive_select(1);
+    assert(!(drive_status() & WRITE_NOT_READY));
+    assert(drive_sector() == 0xff);
+    assert(drive_read() == 0xff && calls.reads == reads_before);
+    assert(calls.writes == (seek == FR_OK ? 4u : 0u));
+
+    clear_failures();
+    assert(drive_sector() == 6); // Still drive 0, track 3, now sector 3.
+    check_saved_sector(&images[0], 3, 2);
+    assert(drive_status() & WRITE_NOT_READY);
+}
+
+static void check_write_sequence(void)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk"));
+    drive_select(0);
+    drive_write(0x42);
+    drive_control(WRITE_SECTOR);
+    drive_write(0x42);
+    assert(calls.writes == 0 && calls.seeks == 0);
+
+    drive_control(LOAD_HEAD);
+    assert(drive_sector() == 0);
+    drive_write(0x42);
+    assert(drive_read() == 0x5c);
+    drive_write(0x42);
+    assert(calls.writes == 0);
+    drive_control(WRITE_SECTOR);
+    for (unsigned i = 0; i < SECTOR_SIZE; i++)
+        drive_write(i);
+    assert(calls.writes == 0 && !(drive_status() & WRITE_NOT_READY));
+    drive_write(0xee); // Completion byte belongs to the protocol, not the image.
+    assert(calls.writes == 1 && (drive_status() & WRITE_NOT_READY));
+    drive_write(0xaa);
+    assert(calls.writes == 1 && images[0].bytes[SECTOR_SIZE] == 0x5c);
+    for (unsigned i = 0; i < SECTOR_SIZE; i++)
+        assert(images[0].bytes[i] == i);
+}
+
+static void check_short_sector_read(void)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk"));
+    position_drive(0, 0, 0);
+    assert(drive_read() == 0x5c);
+    assert(drive_sector() == 2);
+    images[0].length = SECTOR_SIZE + 1;
+    images[0].bytes[SECTOR_SIZE] = 0x28;
+    assert(drive_read() == 0x28);
+    assert(drive_read() == 0);
+}
+
+int main(void)
+{
+    check_write_sequence();
+    check_step(STEP_IN);
+    check_step(STEP_OUT);
+    check_drive_switch();
+    check_unmount();
+    check_image_replacement();
+    check_failed_flush(FR_DISK_ERR, FR_OK, SECTOR_SIZE);
+    check_failed_flush(FR_OK, FR_DISK_ERR, SECTOR_SIZE);
+    check_failed_flush(FR_OK, FR_OK, 1);
+    check_short_sector_read();
+    reset();
+    return 0;
+}
