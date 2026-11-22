@@ -1,11 +1,33 @@
+Host regression suite
+=====================
 
-This directory is intended for PIO Unit Testing and project tests.
+Run the suite from the firmware directory.
 
-Unit Testing is a software testing method by which individual units of
-source code, sets of one or more MCU program modules together with associated
-control data, usage procedures, and operating procedures, are tested to
-determine whether they are fit for use. Unit testing finds problems early
-in the development cycle.
+    python3 test/run_host_tests.py
 
-More information about PIO Unit Testing:
-- https://docs.platformio.org/page/plus/unit-testing.html
+Use Python 3 and Clang with AddressSanitizer, UndefinedBehaviorSanitizer, and
+AVR target support for ATmega1284P and AVR128DB64. The runner compiles and
+executes the UART, SPI, and timer mocks for both devices, then runs both AVR
+header checks. It removes its temporary executables on exit and returns a
+nonzero status on failure.
+
+The header checks default to
+~/.platformio/packages/toolchain-atmelavr/avr/include. Set AVR_INCLUDE_DIR to
+the AVR include directory if the headers are installed elsewhere.
+
+Rev6 build baseline
+===================
+
+    pio run -e rev6
+
+The review baseline passed all six mocks and both header checks with Clang
+22.1.8. The test sandbox required ASAN_OPTIONS=detect_leaks=0 because
+LeakSanitizer could not inspect the process. AddressSanitizer and
+UndefinedBehaviorSanitizer were both active.
+
+The rev6 build used PlatformIO Core 6.2.0, Atmel AVR platform 5.3.0, and AVR
+GCC 7.3.0. The configured build emitted zero warnings with -Wall disabled
+in platformio.ini.
+
+    Flash       67470 / 131072 bytes (51.5%)
+    Static RAM   3311 /  16384 bytes (20.2%)

@@ -17,7 +17,7 @@ INCLUDE = Path(
     )
 )
 CLANG = shutil.which("clang")
-TARGETS = (("ATmega1284P", 5), ("AVR128DB64", 104))
+TARGETS = ("ATmega1284P", "AVR128DB64")
 SOURCES = ("lib/avr/avr_timer.c", "lib/avr/avr_uart.c",
            "lib/avr/avr_spi.c", "lib/peripherals/chipsel.c")
 
@@ -28,17 +28,17 @@ def main():
         return 2
 
     failed = False
-    for device, architecture in TARGETS:
+    for device in TARGETS:
         for source in SOURCES:
             command = [
-                CLANG, "-fsyntax-only", "-O1", "-std=gnu11",
+                CLANG, "--target=avr", f"-mmcu={device.lower()}",
+                "-ffreestanding", "-fsyntax-only", "-O1", "-std=gnu11",
                 "-Wall", "-Wextra", "-Werror",
-                "-Wno-asm-operand-widths", "-Wno-unknown-attributes",
-                "-Wno-macro-redefined", "-Wno-sometimes-uninitialized",
-                f"-I{INCLUDE}", f"-I{ROOT / 'lib/avr'}",
+                "-Wno-unknown-attributes",
+                "-isystem", str(INCLUDE),
+                f"-I{ROOT / 'lib/avr'}",
                 f"-I{ROOT / 'lib/peripherals'}",
-                "-DF_CPU=20000000UL", f"-D__AVR_{device}__",
-                f"-D__AVR_ARCH__={architecture}",
+                "-DF_CPU=20000000UL",
                 str(ROOT / source),
             ]
             result = subprocess.run(command, text=True, capture_output=True)
