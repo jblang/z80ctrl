@@ -42,7 +42,9 @@ char* ffw_splitpath(const char* path);
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode);
 FRESULT ffw_close(FIL* fil);
 FRESULT ffw_read(FIL* fil, void* buff, UINT btr, UINT* br);
-FRESULT ffw_write(FIL* fil, void* buff, UINT btw, UINT* bw);
+/* Preserve FatFs' byte count and report a successful short write as FR_DENIED. */
+FRESULT ffw_write_exact(FIL* fil, const void* buff, UINT btw, UINT* bw);
+FRESULT ffw_write(FIL* fil, const void* buff, UINT btw, UINT* bw);
 FRESULT ffw_seek(FIL* fil, FSIZE_t ofs);
 FRESULT ffw_delete(const TCHAR* path, const TCHAR* dummy);
 FRESULT ffw_rename(const TCHAR* path_old, const TCHAR* path_new);

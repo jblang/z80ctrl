@@ -149,23 +149,26 @@ void drive_mount(uint8_t drv, char* filename)
 /**
  * Write the current sector to SD card
  */
-void write_sector(void)
+static FRESULT write_sector(void)
 {
     FRESULT fr;
     UINT bw;
     uint8_t i;
 
     if (!selected)
-        return;
+        return FR_INVALID_OBJECT;
 
     for (i = selected->byte; i < SECTORSIZE; i++)
         sectorbuf[i] = 0;
 
-    if ((fr = ffw_seek(&selected->fp, OFFSET(selected->track, selected->sector))) == FR_OK)
-        ffw_write(&selected->fp, sectorbuf, SECTORSIZE, &bw);
+    if ((fr = ffw_seek(&selected->fp, OFFSET(selected->track, selected->sector))) != FR_OK)
+        return fr;
+    if ((fr = ffw_write(&selected->fp, sectorbuf, SECTORSIZE, &bw)) != FR_OK)
+        return fr;
     selected->status &= ~(1 << S_WRITERDY);
     selected->byte = 0xff;
     dirtysector = 0;
+    return FR_OK;
 }
 
 /**
@@ -173,8 +176,8 @@ void write_sector(void)
  */
 void drive_select(uint8_t newdrv)
 {
-    if (dirtysector)
-        write_sector();
+    if (dirtysector && write_sector() != FR_OK)
+        return;
     if (selected) {
         selected->status &= (1 << S_MOUNTED);
         selected->sector = 0xff;
@@ -220,12 +223,13 @@ void drive_control(uint8_t cmd)
         return;
     }
 
+    if (dirtysector && write_sector() != FR_OK)
+        return;
+
     if (cmd & (1 << C_STEPIN)) {
         if (selected->track < NUMTRACKS - 1)
             selected->track++;
         selected->status &= ~(1 << S_TRACK0);
-        if (dirtysector)
-            write_sector();
         selected->sector = 0xff;
         selected->byte = 0xff;
     }
@@ -235,14 +239,9 @@ void drive_control(uint8_t cmd)
             selected->track--;
         if (selected->track == 0)
             selected->status |= (1 << S_TRACK0);
-        if (dirtysector)
-            write_sector();
         selected->sector = 0xff;
         selected->byte = 0xff;
     }
-
-    if (dirtysector)
-        write_sector();
 
     if (cmd & (1 << C_LOAD)) {
         selected->status |= (1 << S_HEADLOAD) | (1 << S_READRDY);
@@ -269,8 +268,8 @@ uint8_t drive_sector(void)
         printf_P(PSTR("drive sector error: no drive selected\n"));
         return 0;
     }
-    if (dirtysector)
-        write_sector();
+    if (dirtysector && write_sector() != FR_OK)
+        return 0xff;
     if (selected->status & (1 << S_HEADLOAD)) {
         selected->sector++;
         if (selected->sector >= NUMSECTORS) {

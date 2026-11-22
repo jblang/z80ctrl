@@ -604,7 +604,7 @@ uint8_t bdos_readwrite()
         mem_write(params.dmaaddr, buf, RECSIZ);
     } else {
         mem_read(params.dmaaddr, buf, RECSIZ);
-        if ((fr = f_write(&curfil, buf, RECSIZ, &br)) != FR_OK)
+        if ((fr = ffw_write_exact(&curfil, buf, RECSIZ, &br)) != FR_OK)
             return bdos_error(fr);
     }
     // Automatically increment record if in sequential mode

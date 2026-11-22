@@ -24,12 +24,13 @@ def run_memory_transfer_test(clang, build_dir):
         "-ffunction-sections", "-fdata-sections", strip_unused,
         "-DBOARD_REV=6", "-DBANK_PORT=0x78", "-DTMS_BASE=0xBE",
         f"-I{mock}", "-Iinclude", "-Ilib/bus", "-Ilib/fatfs",
-        "-Ilib/iox", "-Ilib/peripherals", "-Ilib/util",
+        "-Ilib/avr", "-Ilib/emulation", "-Ilib/iox", "-Ilib/peripherals", "-Ilib/util",
         "-include", f"{mock}/stdio_compat.h",
         f"{mock}_test.c", "lib/bus/memory.c", "lib/emulation/filedma.c",
+        "lib/emulation/disk.c", "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c",
         "src/memory.c", "src/file.c", "-o", str(executable),
     ]
-    print("rev6 memory transfer mock", flush=True)
+    print("rev6 memory transfer and FatFs mocks", flush=True)
     subprocess.run(command, cwd=ROOT, check=True)
     subprocess.run([executable], check=True)
 

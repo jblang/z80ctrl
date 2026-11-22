@@ -29,7 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "ff.h"
+#include "ffwrap.h"
 
 #include "bus.h"
 #include "io.h"
@@ -154,12 +154,13 @@ FRESULT mem_to_file(FIL* fp, uint16_t base, UINT btw, UINT* bw)
     do {
         btw1 = btw < BUFSIZE ? btw : BUFSIZE;
         mem_read(base, buf, btw1);
-        if ((fr = f_write(fp, buf, btw1, &bw1)) != FR_OK)
-            break;
+        fr = ffw_write_exact(fp, buf, btw1, &bw1);
         *bw += bw1;
+        if (fr != FR_OK)
+            break;
         btw -= bw1;
         base += bw1;
-    } while (btw > 0 && bw1 == btw1);
+    } while (btw > 0);
     return fr;
 }
 

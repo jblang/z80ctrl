@@ -59,24 +59,23 @@ FRESULT f_copy(
 
     /* Create destination file on the drive 0 */
     fr = f_open(&fdst, dst, FA_WRITE | FA_CREATE_NEW);
-    if (fr)
-        return fr;
+    if (fr == FR_OK) {
+        for (;;) {
+            fr = f_read(&fsrc, buffer, sizeof buffer, &br);
+            if (fr != FR_OK || br == 0)
+                break;
+            fr = ffw_write_exact(&fdst, buffer, br, &bw);
+            if (fr != FR_OK)
+                break;
+        }
 
-    /* Copy source to destination */
-    for (;;) {
-        fr = f_read(&fsrc, buffer, sizeof buffer, &br); /* Read a chunk of source file */
-        if (fr || br == 0)
-            break; /* error or eof */
-        fr = f_write(&fdst, buffer, br, &bw); /* Write it to the destination file */
-        if (fr || bw < br)
-            break; /* error or disk full */
+        FRESULT close_result = f_close(&fdst);
+        if (fr == FR_OK)
+            fr = close_result;
     }
 
-    /* Close open files */
-    f_close(&fsrc);
-    f_close(&fdst);
-
-    return fr;
+    FRESULT close_result = f_close(&fsrc);
+    return fr == FR_OK ? close_result : fr;
 }
 
 char* ffw_splitpath(const char* path)
@@ -98,11 +97,9 @@ char* ffw_splitpath(const char* path)
  */
 int fatfs_putchar(char c, FILE* stream)
 {
-    FIL* fil = stream->udata;
-    if (f_write(fil, &c, 1, NULL) != FR_OK)
-        return EOF;
-    else
-        return 0;
+    FIL* fil = fdev_get_udata(stream);
+    UINT bw;
+    return ffw_write_exact(fil, &c, 1, &bw) == FR_OK ? 0 : _FDEV_ERR;
 }
 
 /**
@@ -110,13 +107,13 @@ int fatfs_putchar(char c, FILE* stream)
  */
 int fatfs_getchar(FILE* stream)
 {
-    FIL* fil = stream->udata;
-    char c;
+    FIL* fil = fdev_get_udata(stream);
+    uint8_t c;
+    UINT br;
 
-    if (f_read(fil, &c, 1, NULL) == FR_OK)
-        return c;
-    else
-        return EOF;
+    if (f_read(fil, &c, 1, &br) != FR_OK)
+        return _FDEV_ERR;
+    return br == 0 ? _FDEV_EOF : c;
 }
 
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
@@ -148,10 +145,16 @@ FRESULT ffw_read(FIL* fil, void* buff, UINT btr, UINT* br)
     return fr;
 }
 
-FRESULT ffw_write(FIL* fil, void* buff, UINT btw, UINT* bw)
+FRESULT ffw_write_exact(FIL* fil, const void* buff, UINT btw, UINT* bw)
+{
+    FRESULT fr = f_write(fil, buff, btw, bw);
+    return fr == FR_OK && *bw != btw ? FR_DENIED : fr;
+}
+
+FRESULT ffw_write(FIL* fil, const void* buff, UINT btw, UINT* bw)
 {
     FRESULT fr;
-    if ((fr = f_write(fil, buff, btw, bw)) != FR_OK)
+    if ((fr = ffw_write_exact(fil, buff, btw, bw)) != FR_OK)
         printf_P(PSTR("error writing file: %S\n"), ffw_error(fr));
     return fr;
 }

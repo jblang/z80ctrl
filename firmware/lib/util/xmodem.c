@@ -39,7 +39,7 @@
 #include <util/crc16.h>
 #include <util/delay.h>
 
-#include "ff.h"
+#include "ffwrap.h"
 
 #include "avr_uart.h"
 
@@ -283,7 +283,8 @@ int xm_receive(int argc, char* argv[])
                         return -4;
                     }
                 }
-                if (f_write(&fil, &xbuff[3], bufsz, &bw) != FR_OK) {
+                if (ffw_write_exact(&fil, &xbuff[3], bufsz, &bw) != FR_OK) {
+                    f_close(&fil);
                     cancel();
                     return -4;
                 }

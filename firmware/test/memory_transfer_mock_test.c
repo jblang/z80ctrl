@@ -3,11 +3,14 @@
 #include <string.h>
 
 #include "ffwrap.h"
+#include "avr_uart.h"
 #include "bus.h"
+#include "disk.h"
 #include "ihex.h"
 #include "io.h"
 #include "memory.h"
 #include "tms9918.h"
+#include "xmodem.h"
 #include "z80ctrl.h"
 
 FRESULT file_to_mem(FIL* fp, uint16_t base, UINT btr, UINT* br);
@@ -16,7 +19,17 @@ FRESULT mem_to_file(FIL* fp, uint16_t base, UINT btw, UINT* bw);
 static uint8_t ram[0x100000];
 static uint8_t vram[512];
 static uint8_t file_data[1024];
-static size_t file_size, file_position;
+static size_t file_size, read_position, file_position, write_limit;
+static FRESULT read_result, write_result, open_write_result;
+static FRESULT close_read_result, close_write_result;
+static FILE* device_stream;
+static void* stream_data;
+static int (*stream_put)(char, FILE*);
+static int (*stream_get)(FILE*);
+static uint8_t uart_packet[3 + 128 + 2];
+static uint8_t uart_reply[8];
+static size_t uart_packet_pos, uart_reply_size;
+static bool send_uart_packet;
 static uint32_t bank;
 static uint8_t addr_hi, addr_lo, data_out;
 static bool memory_requested;
@@ -25,6 +38,7 @@ uint32_t base_addr;
 static struct {
     unsigned bus, mem_reads, mem_writes, video_writes;
     unsigned opens, closes, file_reads, file_writes, hex_saves;
+    unsigned closed_modes, write_errors;
 } calls;
 
 static void reset(void)
@@ -33,7 +47,11 @@ static void reset(void)
     base_addr = 0;
     bank = 0;
     file_size = 0;
+    read_position = 0;
     file_position = 0;
+    write_limit = sizeof file_data;
+    read_result = write_result = open_write_result = FR_OK;
+    close_read_result = close_write_result = FR_OK;
     memory_requested = false;
 }
 
@@ -114,37 +132,95 @@ void tms_write(uint32_t addr, const void* buf, uint32_t len)
 FRESULT f_read(FIL* fp, void* buf, UINT len, UINT* read)
 {
     calls.file_reads++;
-    *read = file_size - file_position < len ? file_size - file_position : len;
-    memcpy(buf, file_data + file_position, *read);
-    file_position += *read;
+    *read = 0;
+    if (read_result != FR_OK)
+        return read_result;
+    size_t remaining = read_position < file_size ? file_size - read_position : 0;
+    *read = remaining < len ? remaining : len;
+    if (*read > 0)
+        memcpy(buf, file_data + read_position, *read);
+    read_position += *read;
     return FR_OK;
 }
 
 FRESULT f_write(FIL* fp, const void* buf, UINT len, UINT* written)
 {
     calls.file_writes++;
-    assert(file_position + len <= sizeof file_data);
-    memcpy(file_data + file_position, buf, len);
-    *written = len;
-    file_position += len;
-    return FR_OK;
+    size_t remaining = file_position < write_limit ? write_limit - file_position : 0;
+    *written = remaining < len ? remaining : len;
+    if (*written > 0)
+        memcpy(file_data + file_position, buf, *written);
+    file_position += *written;
+    return write_result;
 }
 
-FRESULT ffw_open(FIL* fp, FILE* stream, const TCHAR* name, BYTE mode)
+FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)
 {
     calls.opens++;
+    if ((mode & FA_WRITE) && open_write_result != FR_OK)
+        return open_write_result;
+    fp->flag = mode;
     return FR_OK;
 }
 
-FRESULT ffw_write(FIL* fp, void* buf, UINT len, UINT* written)
-{
-    return f_write(fp, buf, len, written);
-}
-
-FRESULT ffw_close(FIL* fp)
+FRESULT f_close(FIL* fp)
 {
     calls.closes++;
+    calls.closed_modes |= fp->flag & (FA_READ | FA_WRITE);
+    return fp->flag & FA_WRITE ? close_write_result : close_read_result;
+}
+
+FRESULT f_lseek(FIL* fp, FSIZE_t offset)
+{
+    read_position = file_position = offset;
+    fp->fptr = offset;
     return FR_OK;
+}
+
+FRESULT f_truncate(FIL* fp)
+{
+    return FR_OK;
+}
+
+void fdev_setup_stream(FILE* stream, int (*put)(char, FILE*), int (*get)(FILE*), int mode)
+{
+    assert(mode == _FDEV_SETUP_RW);
+    device_stream = stream;
+    stream_data = NULL;
+    stream_put = put;
+    stream_get = get;
+}
+
+void fdev_set_udata(FILE* stream, void* data)
+{
+    assert(stream == device_stream);
+    stream_data = data;
+}
+
+void* fdev_get_udata(FILE* stream)
+{
+    assert(stream == device_stream);
+    return stream_data;
+}
+
+uint16_t uart_testrx(uint8_t uart)
+{
+    assert(uart == 0);
+    return send_uart_packet ? sizeof uart_packet - uart_packet_pos : 0;
+}
+
+uint8_t uart_getc(uint8_t uart)
+{
+    assert(uart_testrx(uart) > 0);
+    return uart_packet[uart_packet_pos++];
+}
+
+void uart_putc(uint8_t uart, uint8_t data)
+{
+    assert(uart == 0 && uart_reply_size < sizeof uart_reply);
+    if (uart_reply_size == 0 && data == 'C')
+        send_uart_packet = true;
+    uart_reply[uart_reply_size++] = data;
 }
 
 int save_ihex(uint32_t start, uint16_t end, FILE* stream)
@@ -156,6 +232,8 @@ int save_ihex(uint32_t start, uint16_t end, FILE* stream)
 
 int printf_P(const char* format, ...)
 {
+    if (strcmp(format, "error writing file: %S\n") == 0)
+        calls.write_errors++;
     return 0;
 }
 
@@ -270,8 +348,158 @@ static void check_save_ranges(void)
     assert(calls.opens == 2 && calls.closes == 2 && calls.hex_saves == 1);
 }
 
+static void check_stdio(void)
+{
+    FIL file;
+    reset();
+    assert(ffw_open(&file, stdout, "data.bin", FA_READ | FA_WRITE) == FR_OK);
+    assert(stream_get(stdout) == _FDEV_EOF);
+    file_data[0] = 'x';
+    file_data[1] = 0xff;
+    file_size = 2;
+    assert(stream_get(stdout) == 'x');
+    assert(stream_get(stdout) == 255);
+    assert(stream_get(stdout) == _FDEV_EOF);
+    read_result = FR_DISK_ERR;
+    assert(stream_get(stdout) == _FDEV_ERR);
+
+    assert(stream_put((char)0xff, stdout) == 0);
+    assert(file_position == 1 && file_data[0] == 0xff);
+    write_limit = file_position;
+    assert(stream_put('x', stdout) == _FDEV_ERR);
+    write_result = FR_DISK_ERR;
+    assert(stream_put('x', stdout) == _FDEV_ERR);
+    assert(ffw_close(&file) == FR_OK);
+}
+
+static void check_copy(FRESULT result, unsigned closed_modes, unsigned closes)
+{
+    assert(ffw_copy("source.bin", "dest.bin") == result);
+    assert(calls.opens == 2 && calls.closes == closes);
+    assert(calls.closed_modes == closed_modes);
+}
+
+static void check_copies(void)
+{
+    reset();
+    check_copy(FR_OK, FA_READ | FA_WRITE, 2);
+    assert(calls.file_writes == 0); // Empty source.
+
+    reset();
+    file_size = 513;
+    check_copy(FR_OK, FA_READ | FA_WRITE, 2);
+    assert(calls.file_writes == 2 && file_position == file_size);
+
+    reset();
+    open_write_result = FR_EXIST;
+    close_read_result = FR_DISK_ERR;
+    check_copy(FR_EXIST, FA_READ, 1);
+
+    reset();
+    file_size = 4;
+    write_limit = 2;
+    close_write_result = FR_DISK_ERR;
+    check_copy(FR_DENIED, FA_READ | FA_WRITE, 2);
+    assert(calls.file_writes == 1 && file_position == 2);
+
+    reset();
+    read_result = FR_INT_ERR;
+    close_write_result = FR_DISK_ERR;
+    check_copy(FR_INT_ERR, FA_READ | FA_WRITE, 2);
+    assert(calls.file_writes == 0);
+
+    reset();
+    close_write_result = FR_DISK_ERR;
+    check_copy(FR_DISK_ERR, FA_READ | FA_WRITE, 2);
+
+    reset();
+    close_read_result = FR_INVALID_OBJECT;
+    check_copy(FR_INVALID_OBJECT, FA_READ | FA_WRITE, 2);
+}
+
+static void check_short_binary_save(void)
+{
+    char* args[] = { "savebin", "0", "100", "test.bin" };
+    reset();
+    write_limit = 127;
+    cli_savebin(4, args);
+    assert(calls.mem_reads == 256 && file_position == write_limit);
+    assert(calls.file_writes == 1 && calls.write_errors == 1 && calls.closes == 1);
+}
+
+static void check_short_dma_write(void)
+{
+    FIL file;
+    UINT transferred;
+    reset();
+    write_limit = 600;
+    assert(mem_to_file(&file, 0, 1024, &transferred) == FR_DENIED);
+    assert(transferred == 600 && calls.file_writes == 2);
+
+    reset();
+    write_limit = 1;
+    write_result = FR_DISK_ERR;
+    assert(mem_to_file(&file, 0, 512, &transferred) == FR_DISK_ERR);
+    assert(transferred == 1 && calls.file_writes == 1);
+}
+
+static void check_short_disk_write(void)
+{
+    reset();
+    file_size = 3;
+    memset(file_data, 0, file_size);
+    drive_mount(0, "disk.img");
+    drive_select(0);
+    drive_control(0x04); // Load the head.
+    assert(drive_sector() == 0);
+    drive_control(0x80); // Start writing.
+    for (unsigned i = 0; i < 137; i++)
+        drive_write(i);
+
+    write_limit = 80;
+    drive_write(0xff); // The extra byte triggers the sector write.
+    assert(calls.file_writes == 1 && calls.write_errors == 1);
+    assert(drive_sector() == 0xff);
+
+    write_limit = sizeof file_data;
+    assert(drive_sector() == 2);
+    assert(calls.file_writes == 3 && file_position == 137);
+    for (unsigned i = 0; i < 137; i++)
+        assert(file_data[i] == i);
+    drive_unmount(0);
+    drive_select(8);
+}
+
+static void check_short_xmodem_write(void)
+{
+    reset();
+    write_limit = 64;
+    char* args[] = { "recv.bin" };
+    uart_packet_pos = uart_reply_size = 0;
+    send_uart_packet = false;
+    uart_packet[0] = 0x01; // SOH
+    uart_packet[1] = 0x01;
+    uart_packet[2] = 0xfe;
+    memset(uart_packet + 3, 0x5a, 128);
+    uart_packet[131] = 0xa5; // CRC-16/XMODEM of the payload is A541.
+    uart_packet[132] = 0x41;
+    assert(xm_receive(1, args) == -4);
+    assert(calls.opens == 1 && calls.closes == 1);
+    assert(calls.file_writes == 1 && file_position == write_limit);
+    const uint8_t expected[] = { 'C', 0x18, 0x18, 0x18 };
+    assert(uart_reply_size == sizeof expected);
+    assert(memcmp(uart_reply, expected, sizeof expected) == 0);
+}
+
 int main(void)
 {
+    check_stdio();
+    check_copies();
+    check_short_binary_save();
+    check_short_dma_write();
+    check_short_disk_write();
+    check_short_xmodem_write();
+
     // Hexadecimal "fill 0 100 aa" requests 257 bytes.
     check_fill("fill", 0, 257);
 
