@@ -49,7 +49,6 @@ static uint8_t sio_readmode[2] = { SIO_UART0, SIO_UART1 };
 
 void sio_unattach(uint8_t port, uint8_t dir)
 {
-    FRESULT fr;
     if (port > 1) {
         printf_P(PSTR("error: valid port numbers are 0-1\n"));
         return;
@@ -162,8 +161,6 @@ void sio1_write(uint8_t data)
  */
 uint8_t sio_status(uint8_t port)
 {
-    UINT bw;
-    FRESULT fr;
     uint8_t status = 0;
     if (port > 1) {
         printf_P(PSTR("error: valid port numbers are 0-1\n"));

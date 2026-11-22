@@ -95,6 +95,9 @@ def main():
             run_rev6_mock(clang, build_dir, "tms-multicolor", (
                 "test/tms_multicolor_mock_test.c", "lib/peripherals/tms9918.c",
             ))
+            run_rev6_mock(clang, build_dir, "disasm", (
+                "test/disasm_mock_test.c", "lib/util/disasm.c",
+            ), ("-Dsprintf_P=sprintf", "-Werror=return-type", "-Werror=unsequenced"))
 
             for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):
                 print(script, flush=True)

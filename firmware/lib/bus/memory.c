@@ -217,7 +217,7 @@ uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t star
         if (start < 0) {
             // if starting address is not specified, get it from
             // the first two bytes of file a la C64 PRG files
-            if (fr = ffw_read(&fil, &load, 2, &br) != FR_OK) {
+            if (ffw_read(&fil, &load, 2, &br) != FR_OK) {
                 ffw_close(&fil);
                 return 0;
             }
@@ -244,7 +244,6 @@ uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t star
 void mem_savebin(mem_readfunc_t mem_readfunc, char* filename, uint32_t start, uint32_t len)
 {
     FRESULT fr;
-    FILE file;
     FIL fil;
     UINT bw;
     uint8_t buf[256];

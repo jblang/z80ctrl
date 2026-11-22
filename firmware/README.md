@@ -1,38 +1,53 @@
-..  Copyright 2019-present PlatformIO <contact@platformio.org>
-    Licensed under the Apache License, Version 2.0 (the "License");
-    you may not use this file except in compliance with the License.
-    You may obtain a copy of the License at
-       http://www.apache.org/licenses/LICENSE-2.0
-    Unless required by applicable law or agreed to in writing, software
-    distributed under the License is distributed on an "AS IS" BASIS,
-    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-    See the License for the specific language governing permissions and
-    limitations under the License.
+# z80ctrl firmware
 
-How to build PlatformIO based project
-=====================================
+The configured PlatformIO target is `rev6`, the classic z80ctrl Rev 6 with an
+ATmega1284P running at 20 MHz. Both ATmega1284P and AVR128DB64 have GPIO, UART,
+SPI, and timer backend tests. The AVR128DB64 next-generation board definition
+is still disabled in PlatformIO.
 
-1. [Install PlatformIO Core](https://docs.platformio.org/page/core.html)
-2. Download [development platform with examples](https://github.com/platformio/platform-atmelmegaavr/archive/develop.zip)
-3. Extract ZIP archive
-4. Run these commands:
+## Build
 
-```shell
-# Change directory to example
-$ cd platform-atmelmegaavr/examples/native-blink
+With PlatformIO Core installed, run the build from the `firmware` directory.
 
-# Build project
-$ pio run
-
-# Upload firmware
-$ pio run --target upload
-
-# Build specific environment
-$ pio run -e uno_wifi_rev2
-
-# Upload firmware for the specific environment
-$ pio run -e uno_wifi_rev2 --target upload
-
-# Clean build files
-$ pio run --target clean
+```sh
+pio run -e rev6
 ```
+
+The default output is `.pio/build/rev6/firmware.hex`. `platformio.ini` selects
+the board, clock, and peripherals. Rev 6 uses the Arduino upload protocol at
+115200 baud. Choose the serial port for your board when uploading or opening
+the monitor.
+
+The build enables `-Wall`. Missing returns, uninitialized values, and
+incompatible pointer types are errors.
+
+## Run the host tests
+
+Use Python 3 and Clang with AddressSanitizer, UndefinedBehaviorSanitizer, and
+AVR target support. Build `rev6` first to install the AVR headers, or set
+`AVR_INCLUDE_DIR` to the include directory containing `avr/io.h`.
+
+```sh
+python3 test/run_host_tests.py
+```
+
+The runner exercises the firmware against mocked devices and guest memory. It
+also syntax-checks the GPIO, UART, SPI, timer, and chip-select interfaces against
+both MCU header sets. The verification report records individual commands,
+build sizes, and review coverage. The backend notes cover pin routes and clock
+configuration. [Test report](test/README) · [AVR backend notes](lib/avr/README.md)
+
+## CP/M and hardware verification
+
+Use the checked-in `examples/bdos.bin` from this repository on the SD card for
+direct `.COM` launches. The monitor checks the current directory and then the
+SD card root. The FAT-backed BDOS maps the current directory to `A:`, user 0.
+Use disk-image boot for software that needs raw CP/M sectors. Rebuild the guest
+stub with SjASM after changing `examples/bdos.asm`, then rename `bdos.out` to
+`bdos.bin`. [Guest stub and binary](../examples)
+
+Before publishing a build, check the rev6 console and memory banking, SD file
+I/O, CP/M program and disk-image startup, and serial file transfers. Exercise
+RTC and video functions on hardware with those peripherals fitted. Board bring-up
+also needs UART pin-route, timer waveform, and Z80 bus timing checks. The test
+report records the checks performed for this review. [Test report](test/README)

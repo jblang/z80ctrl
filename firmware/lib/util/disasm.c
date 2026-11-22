@@ -211,8 +211,9 @@ uint8_t literal(uint8_t token, char* output)
     if (token >= NONLIT)
         return 0;
     const char* literals[] = { lit1, lit2, lit3, lit4 };
-    uint8_t len = token >> 6;
-    const char* input = literals[len] + (token & 077) * ++len;
+    uint8_t group = token >> 6;
+    uint8_t len = group + 1;
+    const char* input = literals[group] + (token & 077) * len;
     uint8_t i = len;
     while (i--)
         *output++ = pgm_read_byte(input++);
@@ -244,7 +245,7 @@ uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(), char* output)
         output += sprintf_P(output, PSTR("%02xh"), imm);
     } else if (op == WORD || op == WORDI) {
         uint16_t imm = input();
-        imm |= input() << 8;
+        imm |= (uint16_t)input() << 8;
         if (imm >= 0xa000)
             *output++ = '0';
         output += sprintf_P(output, PSTR("%04xh"), imm);
@@ -302,6 +303,7 @@ const uint8_t regsub(uint8_t reg, uint8_t submode)
 // Disassemble an instruction
 uint8_t disasm(uint8_t (*input)(), char* output)
 {
+    const char* start = output;
     // Consume any number of 0xDD and 0xFD prefix bytes and set
     // IX/IY substituion mode according to last byte encountered
     uint8_t opcode = 0;
@@ -426,6 +428,7 @@ uint8_t disasm(uint8_t (*input)(), char* output)
         *output++ = ',';
     output += operand(op2, offset, input, output);
     *output = '\0';
+    return output - start;
 }
 
 static uint8_t disasm_index = 0; /**< index of next byte within 256 byte buffer */

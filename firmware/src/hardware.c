@@ -62,7 +62,6 @@ void cli_baud(int argc, char* argv[])
 void cli_date(int argc, char* argv[])
 {
     struct tm date;
-    char datestr[30];
     if (argc < 8) {
         rtc_get_date(&date);
         printf_P(PSTR("The time is %d:%02d:%02d on %d/%d/%02d\n"), date.tm_hour, date.tm_min, date.tm_sec, date.tm_mon, date.tm_mday, date.tm_year);

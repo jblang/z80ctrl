@@ -63,15 +63,14 @@ void cli_chdir(int argc, char* argv[])
  */
 void cli_mkdir(int argc, char* argv[])
 {
-    FRESULT fr;
-
     if (argc < 2) {
         printf_P(PSTR("usage: mkdir <dir>\n"));
         return;
     }
 
     for (uint8_t i = 1; i < argc; i++) {
-        if (fr = f_mkdir(argv[i]))
+        FRESULT fr = f_mkdir(argv[i]);
+        if (fr != FR_OK)
             printf_P(PSTR("error making directory %s: %S\n"), argv[i], ffw_error(fr));
     }
 }
@@ -303,9 +302,7 @@ void cli_xmrx(int argc, char* argv[])
 void cli_xmtx(int argc, char* argv[])
 {
     FIL fil;
-    FILE file;
     FRESULT fr;
-    UINT br;
     if (argc < 2) {
         printf_P(PSTR("usage: %s <file>\n"), argv[0]);
         return;

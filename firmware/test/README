@@ -1,46 +1,71 @@
-Host regression suite
-=====================
+# Firmware review verification
 
-Run the suite from the firmware directory.
+The review fixes in Stages 1–10 and the diagnostics and documentation in
+Stage 12 are covered below. Stage 11 is deferred.
 
-    python3 test/run_host_tests.py
+## Commands and results
 
-Use Python 3 and Clang with AddressSanitizer, UndefinedBehaviorSanitizer, and
-AVR target support for ATmega1284P and AVR128DB64. The runner compiles and
-executes the UART, SPI, and timer mocks for both devices and the rev6 memory,
-file DMA, CLI transfer, FatFs stdio, and incomplete-write tests. It also
-runs the monitor command, guest launch, device callback, disk buffer,
-XMODEM/YMODEM, and BDOS tests, plus both AVR header checks.
-It removes its temporary executables on exit and returns a nonzero status
-on failure.
+Run from `firmware` with Python 3, Clang with sanitizer and AVR target support,
+and PlatformIO Core. Set `AVR_INCLUDE_DIR` if the AVR headers are outside
+`~/.platformio/packages/toolchain-atmelavr/avr/include`.
 
-The header checks default to
-~/.platformio/packages/toolchain-atmelavr/avr/include. Set AVR_INCLUDE_DIR to
-the AVR include directory if the headers are installed elsewhere.
+| Command | Result |
+| --- | --- |
+| `ASAN_OPTIONS=detect_leaks=0 python3 test/run_host_tests.py` | Passed six AVR peripheral mocks, twelve rev6 suites, and both header checks |
+| `python3 test/avr/check_gpio_headers.py` | Passed ATmega1284P and AVR128DB64 |
+| `python3 test/avr/check_peripheral_headers.py` | Passed UART, SPI, timer, and chip-select syntax checks for both MCUs |
+| `pio run -e rev6 -v` | Clean compile and link with `-Wall` and zero warnings |
+| `git -c core.whitespace=cr-at-eol diff --check` | Passed with the existing CRLF assembly files |
 
-CP/M guest BDOS
-===============
+Verification used Python 3.14.10, Clang 22.1.8, PlatformIO Core 6.2.0, the
+Atmel AVR platform 5.3.0, and AVR GCC 7.3.0. LeakSanitizer was disabled in the
+sandbox. AddressSanitizer and UndefinedBehaviorSanitizer both ran. AVR GCC
+treats return-type, uninitialized, possibly uninitialized, and incompatible
+pointer-type diagnostics as errors. No vendor warning suppression was needed.
 
-Assemble examples/bdos.asm from the repository's examples directory with
-SjASM. Rename bdos.out to bdos.bin for use by the monitor's COM launcher.
-The current stub supplies disk reset, write protection, and a logical
-allocation vector for the FAT-backed drive A in user area 0. The allocation
-vector describes the current FAT directory. Direct BIOS sector commands
-require the separate disk-image boot path.
+| rev6 image | Flash | Static RAM |
+| --- | ---: | ---: |
+| Review baseline (`3d8fb54`) | 67,470 / 131,072 bytes (51.5%) | 3,311 / 16,384 bytes (20.2%) |
+| Stage 12 | 72,432 / 131,072 bytes (55.3%) | 3,084 / 16,384 bytes (18.8%) |
+| Change from baseline | +4,962 bytes | −227 bytes |
 
-Rev6 build baseline
-===================
+The warning fixes produced the same reported sizes as Stage 10. Static RAM
+figures exclude runtime stack use.
 
-    pio run -e rev6
+## Findings and fixes
 
-The review baseline passed all six mocks and both header checks with Clang
-22.1.8. The test sandbox required ASAN_OPTIONS=detect_leaks=0 because
-LeakSanitizer could not inspect the process. AddressSanitizer and
-UndefinedBehaviorSanitizer were both active.
+| Stage | Finding and code that fixes it |
+| --- | --- |
+| 2 | Zero-length transfers and range errors. `mem_read`, `mem_write`, `mem_write_P`, their banked variants, `mem_iterate` and `mem_iterate_banked`, and `file_to_mem`/`mem_to_file` handle empty transfers and page and bank boundaries. `cli_fill`, `cli_savehex`, and `cli_savebin` check inclusive ranges before transferring. |
+| 3 | FatFs stdio confused EOF with data, and short writes could report success. `fatfs_getchar` and `fatfs_putchar` check the byte counts. `f_copy` preserves the first error and closes both files. `ffw_write_exact` and `ffw_write` propagate short writes through `mem_savebin`, File DMA, `bdos_readwrite`, `write_sector`, and `xm_receive`. |
+| 4 | Incomplete argument parsing and unchecked input. `cli_dispatch` and `cli_readline` bound arguments and lines. `parse_hex`, `cli_base`, `cli_poke`, and `cli_fill` validate memory arguments. `filename_with_suffix`, `cli_runcom`, `cli_runprg`, `file_dma_save_cli`, and `bdos_build_command_tail` bound guest launches. `cli_assign` checks all operands, and `cli_halt`, `cli_haltkey`, and `cli_breakwatch` match their keywords case-insensitively. |
+| 5 | Read and write callbacks were reversed for the z80ctrl data ports. `iorq_dispatch` separates internal read replies, external observers, and writes. `z8c_getlo`/`z8c_gethi` and `z8c_setlo`/`z8c_sethi` handle their respective directions. Unassigned reads return `0xff`. |
+| 6 | Dirty sectors could be written at the drive’s new position. `write_sector` flushes to the cached drive, track, and sector. `drive_select`, `drive_control`, `drive_sector`, and `unmount_image` preserve dirty data when a flush fails. `drive_write` checks sector state and bounds. `cli_boot` checks that a requested image mounted. |
+| 7 | XMODEM rollover could reopen a receive file or duplicate data. `xm_receive` tracks protocol state independently of packet numbers. `receive_packet`, `parse_ymodem_header`, `open_receive_file`, and `finish_receive_file` check packet integrity, bounds, and file lifetime. |
+| 8 | BDOS cached failed or incompatible opens, misreported extent sizes, and returned incomplete metadata. `fcb_openfil`, `close_cached_file`, `bdos_search`, `extent_records`, `bdos_size`, and `bdos_dma_execute` track valid state and return results. `bdos_readwrite` handles record bounds, clipped seeks, and zero-filled gaps. `bdos_attributes`, `bdos_terminate`, and `write_allocation_vector` support the rebuilt guest stub. `load_cpm_image` checks COM/runtime memory ranges, and `bdos_build_command_tail` supplies the terminator used by ZDE. |
+| 9 | File DMA could pass unterminated strings to FatFs and leave `F_STAT` metadata unwritten. `read_dma_string` and `file_dma_execute` check each input string, preserve the search pattern across `FINDNEXT`, and copy successful stat results. The dispatcher uses the bundled FatFs feature guards. `F_UTIME` reads the supplied timestamp, and `F_GETCWD` reserves room for the terminator. |
+| 10 | HEX records could be decoded from truncated or extra input. `read_ihex_line`, `ihex_to_bin`, and `load_ihex` enforce record lengths, hexadecimal digits, checksums, and EOF fields. `rtc_write_burst` clocks the requested length and `rtc_set_date` sets all eight bytes. `tms_multicolor_name` fills all 768 entries. |
+| 12 | Enabling `-Wall` first exposed eleven warnings. `literal` separates the table index from the token length, `operand` combines the immediate word as unsigned, and `disasm` returns the written length. `cli_mkdir` and `mem_loadbin` check results directly. `cli_xmtx`, `mem_savebin`, `cli_date`, `sio_unattach`, and `sio_status` drop unused locals. |
 
-The rev6 build used PlatformIO Core 6.2.0, Atmel AVR platform 5.3.0, and AVR
-GCC 7.3.0. The configured build emitted zero warnings with -Wall disabled
-in platformio.ini.
+## Compatibility and hardware coverage
 
-    Flash       67470 / 131072 bytes (51.5%)
-    Static RAM   3311 /  16384 bytes (20.2%)
+- The default I/O port assignments and DMA command numbers match the review
+  baseline. The published File DMA mailbox is 17 bytes and the shipped CP/M
+  stub mailbox is 12 bytes. The previous firmware-side BDOS layout included an
+  extra byte. The current firmware matches the guest. File DMA still exchanges
+  native FatFs objects, so clients depend on the target's object layout and
+  FatFs configuration. Rebuilt `bdos.bin` supplies the new disk reset, write
+  protection, and allocation-vector behavior. [Guest sources](../../examples)
+- FAT16 round-trips exercised BDOS I/O and File DMA metadata, timestamps, and
+  interleaved searches using the bundled FatFs. ZDE 1.7 startup was also tested
+  in a Z80 simulator. Rev6 device checks confirmed ZDE command-line loading,
+  File DMA (`dmacheck` v2), and HEX loading (correct payload and a
+  sentinel unchanged across deliberately malformed records).
+- The final warning-enabled image still needs a rev6 smoke test. Hardware
+  checks include serial file transfers across rollover, committing dirty sectors
+  and booting a disk image, and memory transfers across a bank boundary. Verify
+  DS1302 date set/read and TMS multicolor output where those peripherals are
+  fitted. The host AVR128DB64 checks cover the peripheral backends. Complete
+  next-generation board bring-up and timing checks remain open.
+- The review preserved the existing editor configuration and the local
+  PlatformIO upload port, monitor port, baud rate, line ending, and raw mode.
