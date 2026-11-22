@@ -24,6 +24,7 @@
  * @file cpm.c CP/M-related commands
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -130,6 +131,41 @@ void cli_bdosdbg(int argc, char* argv[])
         printf("bdos debug is disabled\n");
 }
 
+static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_t end_address, bool address_header)
+{
+    FIL file;
+    if (f_open(&file, name, FA_READ) != FR_OK)
+        return UINT32_MAX;
+
+    uint8_t buf[128];
+    UINT bytes;
+    uint32_t start = first_address;
+    uint32_t length = f_size(&file);
+    bool valid = true;
+    if (address_header) {
+        valid = length > 2 && f_read(&file, buf, 2, &bytes) == FR_OK && bytes == 2;
+        if (valid) {
+            start = buf[0] | ((uint16_t)buf[1] << 8);
+            length -= 2;
+        }
+    }
+    valid = valid && start >= first_address && start < end_address &&
+        length > 0 && length <= end_address - start;
+
+    uint32_t addr = start;
+    while (valid && length > 0) {
+        UINT chunk = length < sizeof buf ? length : sizeof buf;
+        valid = f_read(&file, buf, chunk, &bytes) == FR_OK && bytes == chunk;
+        if (valid) {
+            mem_write_banked(addr, buf, bytes);
+            addr += bytes;
+            length -= bytes;
+        }
+    }
+    FRESULT closed = f_close(&file);
+    return valid && closed == FR_OK ? start : UINT32_MAX;
+}
+
 /**
  * Run a CP/M .COM file
  */
@@ -138,25 +174,41 @@ uint8_t cli_runcom(int argc, char* argv[])
     char filename[MAXBUF];
     if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".com")))
         return 0;
-    if (f_stat(filename, NULL) == FR_OK) {
+    FILINFO program;
+    if (f_stat(filename, &program) == FR_OK && !(program.fattrib & AM_DIR)) {
         char tail[BDOS_COMMAND_TAIL_SIZE];
         if (!bdos_build_command_tail(argc, argv, tail)) {
             printf_P(PSTR("CP/M command tail is too long\n"));
             return 1;
         }
+        if (program.fsize == 0 || program.fsize > 0xff00UL) {
+            printf_P(PSTR("COM file has an invalid size\n"));
+            return 1;
+        }
         // Look for BDOS runtime file in current directory then root directory
-        uint16_t start;
+        const char* runtime = NULL;
         if (f_stat("bdos.bin", NULL) == FR_OK) {
-            start = mem_loadbin(mem_write_banked, "bdos.bin", -1, 0, 0);
+            runtime = "bdos.bin";
         } else if (f_stat("/bdos.bin", NULL) == FR_OK) {
-            start = mem_loadbin(mem_write_banked, "/bdos.bin", -1, 0, 0);
+            runtime = "/bdos.bin";
+        }
+        uint32_t start = 0x100;
+        uint32_t program_end = 0x10000UL;
+        if (runtime != NULL) {
+            start = load_cpm_image(runtime, 0x100 + program.fsize, program_end, true);
+            if (start == UINT32_MAX) {
+                printf_P(PSTR("BDOS runtime is unreadable or outside its memory range\n"));
+                return 1;
+            }
+            program_end = start;
         } else {
-            // Last resort: warn and try to run the program without bdos loaded
             printf_P(PSTR("warning: bdos.bin not found in current or root directory.\n"));
-            start = 0x100;
+        }
+        if (load_cpm_image(filename, 0x100, program_end, false) == UINT32_MAX) {
+            printf_P(PSTR("cannot load COM program\n"));
+            return 1;
         }
         bdos_init(argc, argv, tail);
-        mem_loadbin(mem_write_banked, filename, 0x100, 0, 0);
         z80_reset(start);
         z80_run();
         putchar('\n');

@@ -23,7 +23,10 @@ static bool com_present, prg_present, mount_ok;
 static unsigned probes, launches, loads, reads, writes, bootloads;
 static unsigned builtins, builtin_argc;
 static uint32_t reset_address;
-static uint8_t memory[512];
+static uint32_t program_size, runtime_size, image_bytes;
+static uint16_t runtime_address;
+static bool runtime_open, image_open, fail_runtime_load, fail_program_load;
+static uint8_t memory[65536];
 static char paths[4][MAXBUF];
 static char loaded[MAXBUF], builtin_arg[MAXBUF];
 static const char* last_message;
@@ -35,6 +38,11 @@ static void reset(void)
     probes = launches = loads = reads = writes = bootloads = 0;
     builtins = builtin_argc = 0;
     base_addr = reset_address = 0;
+    program_size = 32;
+    runtime_size = 8;
+    runtime_address = 0x1234;
+    image_bytes = 0;
+    runtime_open = image_open = fail_runtime_load = fail_program_load = false;
     last_message = NULL;
 }
 
@@ -43,19 +51,61 @@ FRESULT f_stat(const TCHAR* path, FILINFO* info)
     assert(probes < sizeof paths / sizeof paths[0]);
     assert(strlen(path) < sizeof paths[0]);
     strcpy(paths[probes++], path);
-    if (com_present && (strcasecmp(path, "Demo.com") == 0 || strcmp(path, "bdos.bin") == 0))
+    if (com_present && (strcasecmp(path, "Demo.com") == 0 || strcmp(path, "bdos.bin") == 0)) {
+        if (info != NULL)
+            *info = (FILINFO){ .fsize = program_size };
         return FR_OK;
+    }
     if (prg_present && strcasecmp(path, "Demo.prg") == 0)
         return FR_OK;
     return FR_NO_FILE;
 }
 
-uint32_t mem_loadbin(mem_writefunc_t write, char* name, int32_t start, uint32_t offset, uint32_t len)
+static void record_load(const char* name)
 {
-    assert(write == mem_write_banked);
     assert(strlen(name) < sizeof loaded);
     strcpy(loaded, name);
     loads++;
+}
+
+FRESULT f_open(FIL* file, const TCHAR* path, BYTE mode)
+{
+    assert(mode == FA_READ && !image_open);
+    record_load(path);
+    runtime_open = strcmp(path, "bdos.bin") == 0;
+    assert(runtime_open || strcasecmp(path, "demo.com") == 0);
+    *file = (FIL){ .obj.objsize = runtime_open ? runtime_size : program_size };
+    image_open = true;
+    return FR_OK;
+}
+
+FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
+{
+    assert(image_open && len <= f_size(file) - f_tell(file));
+    if (runtime_open && f_tell(file) == 0) {
+        assert(len == 2);
+        ((uint8_t*)data)[0] = runtime_address & 0xff;
+        ((uint8_t*)data)[1] = runtime_address >> 8;
+        *read = len;
+    } else {
+        memset(data, 0x42, len);
+        *read = (runtime_open ? fail_runtime_load : fail_program_load) ? len - 1 : len;
+    }
+    file->fptr += *read;
+    return FR_OK;
+}
+
+FRESULT f_close(FIL* file)
+{
+    assert(image_open);
+    image_open = false;
+    return FR_OK;
+}
+
+uint32_t mem_loadbin(mem_writefunc_t write, char* name, int32_t start, uint32_t offset, uint32_t len)
+{
+    assert(write == mem_write_banked);
+    record_load(name);
     return start >= 0 ? (uint32_t)start : 0x1234;
 }
 
@@ -68,7 +118,13 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
 
 void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 {
-    mem_write(addr + base_addr, buf, len);
+    if (image_open) {
+        assert(addr + base_addr + len <= sizeof memory);
+        memcpy(memory + addr + base_addr, buf, len);
+        image_bytes += len;
+    } else {
+        mem_write(addr + base_addr, buf, len);
+    }
 }
 
 void mem_read_banked(uint32_t addr, void* buf, uint32_t len)
@@ -194,16 +250,24 @@ static void check_programs(void)
     com_present = prg_present = true;
     dispatch("DeMo A:Foo.TxT MiXeD");
     assert(launches == 1 && probes == 2 && loads == 2 && reset_address == 0x1234);
+    assert(image_bytes == runtime_size - 2 + program_size && memory[0x1234] == 0x42 && memory[0x100] == 0x42);
     assert(strcmp(paths[0], "DeMo.com") == 0 && strcmp(loaded, "DeMo.com") == 0);
     assert(memory[0x5c] == 1 && memcmp(memory + 0x5d, "FOO     TXT", 11) == 0);
-    const char tail[] = "A:Foo.TxT MiXeD ";
+    const char tail[] = " A:Foo.TxT MiXeD";
     assert(memory[0x80] == sizeof tail - 1);
-    assert(memcmp(memory + 0x81, tail, sizeof tail - 1) == 0);
+    assert(memcmp(memory + 0x81, tail, sizeof tail) == 0);
+
+    reset();
+    com_present = true;
+    dispatch("demo notes.txt");
+    assert(launches == 1 && memory[0x80] == 10);
+    assert(memcmp(memory + 0x81, " notes.txt", 11) == 0);
 
     reset();
     com_present = true;
     dispatch("dEmO.CoM");
-    assert(launches == 1 && strcmp(paths[0], "dEmO.CoM") == 0 && memory[0x80] == 0);
+    assert(launches == 1 && strcmp(paths[0], "dEmO.CoM") == 0);
+    assert(memory[0x80] == 0 && memory[0x81] == 0);
 
     reset();
     prg_present = true;
@@ -213,6 +277,42 @@ static void check_programs(void)
     assert(strcmp(paths[0], "DeMo.com") == 0 && strcmp(loaded, "DeMo.prg") == 0);
     assert(memcmp(clibuf, encoded, sizeof encoded) == 0);
     assert(clibuf[sizeof encoded] == 0);
+
+    reset();
+    com_present = true;
+    program_size = 0;
+    dispatch("demo");
+    assert(launches == 0 && loads == 0 && writes == 0);
+
+    reset();
+    com_present = true;
+    program_size = 0x2000;
+    dispatch("demo");
+    assert(launches == 0 && loads == 1 && writes == 0 && image_bytes == 0);
+
+    reset();
+    com_present = true;
+    runtime_address = 0xfffc;
+    dispatch("demo");
+    assert(launches == 0 && loads == 1 && image_bytes == 0 && !image_open);
+
+    reset();
+    com_present = true;
+    runtime_size = 2;
+    dispatch("demo");
+    assert(launches == 0 && loads == 1 && image_bytes == 0 && !image_open);
+
+    reset();
+    com_present = true;
+    fail_runtime_load = true;
+    dispatch("demo");
+    assert(launches == 0 && loads == 1 && writes == 0 && image_bytes == 0 && !image_open);
+
+    reset();
+    com_present = true;
+    fail_program_load = true;
+    dispatch("demo");
+    assert(launches == 0 && loads == 2 && writes == 0);
 }
 
 static void check_limits(void)
@@ -220,17 +320,17 @@ static void check_limits(void)
     char line[MAXBUF], arg[MAXBUF];
     reset();
     com_present = true;
-    memset(arg, 'X', 126);
-    arg[126] = '\0';
+    memset(arg, 'X', 125);
+    arg[125] = '\0';
     snprintf(line, sizeof line, "demo %s", arg);
     dispatch(line);
-    assert(launches == 1 && memory[0x80] == 127);
-    assert(memcmp(memory + 0x81, arg, 126) == 0 && memory[0xff] == ' ');
+    assert(launches == 1 && memory[0x80] == 126 && memory[0x81] == ' ');
+    assert(memcmp(memory + 0x82, arg, 125) == 0 && memory[0xff] == 0);
 
     reset();
     com_present = true;
-    arg[126] = 'X';
-    arg[127] = '\0';
+    arg[125] = 'X';
+    arg[126] = '\0';
     snprintf(line, sizeof line, "demo %s", arg);
     dispatch(line);
     assert(launches == 0 && loads == 0 && writes == 0 && probes == 1);

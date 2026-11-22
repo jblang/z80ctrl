@@ -35,7 +35,7 @@
 
 uint8_t bdos_dma_reset(void);
 void bdos_dma_command(uint8_t data);
-void bdos_dma_execute();
+void bdos_dma_execute(void);
 uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_TAIL_SIZE]);
 void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE]);
 

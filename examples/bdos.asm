@@ -532,9 +532,13 @@ func6:				;direct console i/o - read if 0ffh
 	inc	a
 	jp	z,dirinp	;0ffh => 00h, means input mode
 	inc	a
-	jp	z,constf	;0feH in C for status
+	jr	z,dirstat	;0feH in C for status
 				;direct output function
 	jp	conoutf
+
+dirstat:
+	call	constf
+	jp	sta_ret
 
 dirinp:	call	constf		;status check
 	or	a
@@ -633,17 +637,22 @@ func12:				;return version number
 	jp	sta_ret		;lret = dvers (high = 00)
 
 func13:				;reset disk system - initialize to disk 0
-	;ld	hl,0
-	;ld	(rodsk),hl
-	;ld	(dlog),hl
+	ld	hl,0
+	ld	(rodsk),hl
 	xor	a
 	ld	(curdsk),a	;note that usrcode remains unchanged
 	ld	hl,tbuff
 	ld	(dmaad),hl	;dmaad = tbuff
-	ret
+	ld	a,13
+	jp	bdosemu		; close cached file and directory
 
-func14:				;select disk info
+func14:				;select the FAT-backed drive A
 	ld	a,e
+	or	a
+	jr	z,selecta
+	ld	a,0ffh
+	jp	sta_ret
+selecta:
 	ld	(curdsk),a
 	ret
 
@@ -670,11 +679,18 @@ func26:				;set the dma address
 	ld	(dmaad),hl	;dmaad = info
 	ret
 
-func27:				;return the login vector address
+func27:				;refresh and return the allocation vector
+	ld	hl,alvec
+	ld	(info),hl
+	ld	a,27
+	call	bdosemu
 	ld	hl,alvec
 	jp	sthl_ret
 
-func28:	ret			;write protect current disk
+func28:				;write protect drive A until reset
+	ld	hl,1
+	ld	(rodsk),hl
+	ret
 
 func29:				;return r/o bit vector
 	ld	hl,(rodsk)
@@ -697,7 +713,7 @@ func32:				;set user code
 	jp	sta_ret		;lret=usrcode
 
 setusrcode:
-	and	1fh
+	and	0fh
 	ld	(usrcode),a
 	ret
 
@@ -705,7 +721,13 @@ func33	equ	bdosemu		;random disk read operation
 func34	equ	bdosemu		;random disk write operation
 func35	equ	bdosemu		;return file size (0-65536)
 func36	equ	bdosemu		;set random record
-func37	equ	func_ret	;reset drive
+func37:				;reset drives selected in DE
+	bit	0,e
+	ret	z
+	ld	hl,0
+	ld	(rodsk),hl
+	ld	a,37
+	jp	bdosemu
 func38	equ	func_ret	;unimplemented
 func39	equ	func_ret	;unimplemented
 func40	equ	bdosemu		;random disk write with zero fill of unallocated block
@@ -724,13 +746,13 @@ wboote:	jp	wboot
 	jp	list
 	jp	punch
 	jp	reader
-	jp	noop
-	jp	noop
-	jp	noop
-	jp	noop
-	jp	noop
-	jp	noop
-	jp	noop
+	jp	noop		;home
+	jp	nodisk		;select raw disk
+	jp	noop		;set track
+	jp	noop		;set sector
+	jp	noop		;set DMA address
+	jp	nosector		;read raw sector
+	jp	nosector		;write raw sector
 	jp	prstat
 	jp	noop
 
@@ -817,6 +839,8 @@ cboot:
 	ld	(curdsk),a
 	ld	hl,tbuff	; set default DMA address 80h
 	ld	(dmaad),hl
+	ld	a,13		; synchronize the FAT bridge at cold boot
+	out	(bdosp),a
 
 	call	100h		; start program
 
@@ -826,7 +850,15 @@ wboot:
 	out (bdosp),a
 	halt			; return to z80ctrl
 
-; unimplemented bios functions
+; The FAT bridge has no raw BIOS disk or sectors.
+nodisk:
+	ld	hl,0
+	ret
+nosector:
+	ld	a,1
+	ret
+
+; BIOS functions without a backing operation
 noop:
 	ret
 
@@ -847,14 +879,14 @@ dlog:	defw	1		;logged-in disk vector
 ; disk parameter block
 dpblk:
 	defw	64  		; SPT - sectors per track
-	defb	5       	; BSH - block shift factor from BLS
-	defb	01fh      	; BLM - block mask from BLS
-	defb	1       	; EXM - Extent mask
-	defw	07ffh		; DSM - Storage size (blocks - 1)
+	defb	4		; BSH - 16 records per block
+	defb	00fh		; BLM - block mask
+	defb	0		; EXM - one logical extent per entry
+	defw	0fffh		; DSM - 4096 blocks of 2 KiB
 	defw	03ffh		; DRM - Number of directory entries - 1
 	defb	0ffh     	; AL0 - 1 bit set per directory block (ALLOC0)
-	defb	0   		; AL1 - 1 bit set per directory block (ALLOC0)
+	defb	0ffh		; AL1 - reserve directory blocks 8 through 15
 	defw	0       	; CKS - DIR check vector size (DRM+1)/4 (0=fixed disk) (ALLOC1)
 	defw	2       	; OFF - Reserved tracks offset
 
-alvec:	defw	0		;disk allocation vector
+alvec:	ds	512,0ffh	;disk allocation vector

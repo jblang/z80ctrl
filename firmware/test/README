@@ -9,14 +9,24 @@ Use Python 3 and Clang with AddressSanitizer, UndefinedBehaviorSanitizer, and
 AVR target support for ATmega1284P and AVR128DB64. The runner compiles and
 executes the UART, SPI, and timer mocks for both devices and the rev6 memory,
 file DMA, CLI transfer, FatFs stdio, and incomplete-write tests. It also
-runs the monitor command, guest launch, device callback, disk buffer, and
-XMODEM/YMODEM tests, plus both AVR header checks.
+runs the monitor command, guest launch, device callback, disk buffer,
+XMODEM/YMODEM, and BDOS tests, plus both AVR header checks.
 It removes its temporary executables on exit and returns a nonzero status
 on failure.
 
 The header checks default to
 ~/.platformio/packages/toolchain-atmelavr/avr/include. Set AVR_INCLUDE_DIR to
 the AVR include directory if the headers are installed elsewhere.
+
+CP/M guest BDOS
+===============
+
+Assemble examples/bdos.asm from the repository's examples directory with
+SjASM. Rename bdos.out to bdos.bin for use by the monitor's COM launcher.
+The current stub supplies disk reset, write protection, and a logical
+allocation vector for the FAT-backed drive A in user area 0. The allocation
+vector describes the current FAT directory. Direct BIOS sector commands
+require the separate disk-image boot path.
 
 Rev6 build baseline
 ===================

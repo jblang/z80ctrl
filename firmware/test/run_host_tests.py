@@ -80,6 +80,9 @@ def main():
             run_rev6_mock(clang, build_dir, "xmodem", (
                 "test/xmodem_mock_test.c", "lib/util/xmodem.c", "lib/util/ffwrap.c",
             ))
+            run_rev6_mock(clang, build_dir, "bdos", (
+                "test/bdos_mock_test.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+            ), ("-Werror=return-type",))
 
             for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):
                 print(script, flush=True)
