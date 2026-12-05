@@ -27,6 +27,7 @@
  * in http://www.z80.info/decoding.htm.
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -34,6 +35,7 @@
 #include "memory.h"
 
 #include "harvard.h"
+#include "strutil.h"
 
 #include "disasm.h"
 
@@ -221,7 +223,7 @@ uint8_t literal(uint8_t token, char* output)
 }
 
 // Output an operand in the correct format
-uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(), char* output)
+static uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(void*), void* ctx, char* output)
 {
     char* start = output;
 
@@ -239,19 +241,19 @@ uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(), char* output)
 
     if (op == BYTE || op == BYTEI) {
         // Retrieve and output immediate operand if specified
-        uint8_t imm = input();
+        uint8_t imm = input(ctx);
         if (imm >= 0xa0)
             *output++ = '0';
         output += sprintf_P(output, PSTR("%02xh"), imm);
     } else if (op == WORD || op == WORDI) {
-        uint16_t imm = input();
-        imm |= (uint16_t)input() << 8;
+        uint16_t imm = input(ctx);
+        imm |= (uint16_t)input(ctx) << 8;
         if (imm >= 0xa000)
             *output++ = '0';
         output += sprintf_P(output, PSTR("%04xh"), imm);
     } else if (op == REL) {
         // Output relative jump in signed decimal
-        int8_t imm = input();
+        int8_t imm = input(ctx);
         output += sprintf_P(output, PSTR("%d"), imm);
     } else if (op == IXI || op == IYI) {
         // Indirect IX or IY with offset
@@ -274,42 +276,37 @@ uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(), char* output)
 }
 
 // Substitute IX or IY for HL as appropriate
-const uint8_t regsub(uint8_t reg, uint8_t submode)
+static uint8_t regsub(uint8_t r, uint8_t submode)
 {
-    if (submode == IX) {
-        if (reg == HL)
-            reg = IX;
-        else if (reg == HLI)
-            reg = IXI;
-        else if (reg == H)
-            reg = IXH;
-        else if (reg == L)
-            reg = IXL;
-    } else if (submode == IY) {
-        if (reg == HL)
-            reg = IY;
-        else if (reg == HLI)
-            reg = IYI;
-        else if (reg == H)
-            reg = IYH;
-        else if (reg == L)
-            reg = IYL;
+    if (submode != IX && submode != IY)
+        return r;
+    bool iy = submode == IY;
+    switch (r) {
+    case HL:
+        return iy ? IY : IX;
+    case HLI:
+        return iy ? IYI : IXI;
+    case H:
+        return iy ? IYH : IXH;
+    case L:
+        return iy ? IYL : IXL;
+    default:
+        return r;
     }
-    return reg;
 }
 
 #define LOOKUP(table, index) pgm_read_byte(&table[index])
 
 // Disassemble an instruction
-uint8_t disasm(uint8_t (*input)(), char* output)
+uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
 {
     const char* start = output;
     // Consume any number of 0xDD and 0xFD prefix bytes and set
-    // IX/IY substituion mode according to last byte encountered
+    // IX/IY substitution mode according to last byte encountered
     uint8_t opcode = 0;
     uint8_t submode = HL;
     for (;;) {
-        opcode = input();
+        opcode = input(ctx);
         if (opcode == 0xDD)
             submode = IX;
         else if (opcode == 0xFD)
@@ -324,13 +321,13 @@ uint8_t disasm(uint8_t (*input)(), char* output)
     if (opcode == 0xED) {
         prefix = 0xED;
         submode = HL; // Address register for 0xED prefix is always HL
-        opcode = input();
+        opcode = input(ctx);
     } else if (opcode == 0xCB) {
         prefix = 0xCB;
         // 0xDDCB and 0xFDCB instructions have a displacement byte before the opcode
         if (submode != HL)
-            offset = input();
-        opcode = input();
+            offset = input(ctx);
+        opcode = input(ctx);
     }
 
     // Slice the opcode into xxyyyzzz (see http://www.z80.info/decoding.htm)
@@ -406,7 +403,7 @@ uint8_t disasm(uint8_t (*input)(), char* output)
 
     // Handle IX/IY register substitution
     if (prefix == 0 && submode != HL && instr != JP && (op1 == HLI || op2 == HLI))
-        offset = input();
+        offset = input(ctx);
     if (op2 != HLI)
         op1 = regsub(op1, submode);
     if (op1 != IXI && op1 != IYI)
@@ -423,31 +420,45 @@ uint8_t disasm(uint8_t (*input)(), char* output)
 
     // Output instruction mnemonic
     output += literal(instr, output);
-    output += operand(op1, offset, input, output);
+    output += operand(op1, offset, input, ctx, output);
     if (op1 != _ && op2 != _)
         *output++ = ',';
-    output += operand(op2, offset, input, output);
+    output += operand(op2, offset, input, ctx, output);
     *output = '\0';
     return output - start;
 }
 
-static uint8_t disasm_index = 0; /**< index of next byte within 256 byte buffer */
-static uint32_t disasm_addr = 0; /**< address of next chunk to read from external RAM */
-static uint8_t* disasm_buf; /**< pointer to disassembly buffer */
+static uint8_t disasm_plain_input(void* ctx)
+{
+    uint8_t (*const* fn)(void) = ctx;
+    return (*fn)();
+}
 
-static uint8_t instr_bytes[8]; /**< bytes contained in the current instruction */
-static uint8_t instr_length = 0; /**< length of the current construction */
+uint8_t disasm(uint8_t (*input)(void), char* output)
+{
+    return disasm_ctx(disasm_plain_input, &input, output);
+}
+
+typedef struct {
+    uint8_t buf[256];
+    uint8_t instr_bytes[8];
+    uint32_t addr;
+    uint8_t index;
+    uint8_t instr_len;
+} disasm_state_t;
 
 /**
  * Return next byte for instruction from memory
  */
-uint8_t disasm_next_byte()
+static uint8_t disasm_next_byte(void* ctx)
 {
-    if (disasm_index == 0)
-        mem_read(disasm_addr, disasm_buf, 256);
-    disasm_addr++;
-    instr_bytes[instr_length] = disasm_buf[disasm_index++];
-    return instr_bytes[instr_length++];
+    disasm_state_t* s = ctx;
+    if (s->index == 0)
+        mem_read(s->addr, s->buf, sizeof s->buf);
+    s->addr++;
+    uint8_t b = s->buf[s->index++];
+    s->instr_bytes[s->instr_len++] = b;
+    return b;
 }
 
 /**
@@ -456,31 +467,19 @@ uint8_t disasm_next_byte()
 void disasm_mem(uint32_t start, uint32_t end)
 {
     char mnemonic[64];
-    uint8_t buf[256];
-    uint8_t i;
+    disasm_state_t state = { .addr = start };
 
-    disasm_addr = start;
-    disasm_index = 0;
-    disasm_buf = buf;
-
-    while (start <= disasm_addr && disasm_addr <= end) {
-        instr_length = 0;
-        printf_P(PSTR("%05lx "), disasm_addr);
-        disasm(disasm_next_byte, mnemonic);
-        for (i = 0; i < instr_length; i++) {
-            printf_P(PSTR("%02x "), instr_bytes[i]);
-        }
-        i = 4 - instr_length;
-        while (i--)
+    while (start <= state.addr && state.addr <= end) {
+        state.instr_len = 0;
+        printf_P(PSTR("%05lx "), state.addr);
+        disasm_ctx(disasm_next_byte, &state, mnemonic);
+        for (uint8_t i = 0; i < state.instr_len; i++)
+            printf_P(PSTR("%02x "), state.instr_bytes[i]);
+        for (uint8_t i = state.instr_len; i < 4; i++)
             printf_P(PSTR("   "));
-        for (i = 0; i < instr_length; i++) {
-            if (0x20 <= instr_bytes[i] && instr_bytes[i] <= 0x7e)
-                printf_P(PSTR("%c"), instr_bytes[i]);
-            else
-                printf_P(PSTR("."));
-        }
-        i = 4 - instr_length;
-        while (i--)
+        for (uint8_t i = 0; i < state.instr_len; i++)
+            printf_P(PSTR("%c"), printable_char(state.instr_bytes[i], '.'));
+        for (uint8_t i = state.instr_len; i < 4; i++)
             printf_P(PSTR(" "));
         printf_P(PSTR(" %s\n"), mnemonic);
     }

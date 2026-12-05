@@ -25,6 +25,7 @@
  */
 
 #include <avr/cpufunc.h>
+#include <stdbool.h>
 #include <stdlib.h>
 
 #include "ffwrap.h"
@@ -33,6 +34,7 @@
 #include "bus.h"
 #include "io.h"
 #include "memory.h"
+#include "memstream.h"
 
 /**
  * Bank in the page at the specified address
@@ -82,35 +84,26 @@ void mem_read_page(uint8_t start, uint8_t end, void* buf)
     RD_HI;
 }
 
-void mem_write_page(uint8_t start, uint8_t end, void* buf)
-{
-    if (GET_BUSACK)
-        return;
-    uint8_t* bytebuf = buf;
-    DATA_OUTPUT;
-    do {
-        ADDRLO_WRITE(start++);
-        DATA_WRITE(*bytebuf++);
-        WR_LO;
-        WR_HI;
-    } while (start <= end && start != 0);
-    DATA_INPUT;
-}
+#define DEFINE_MEM_WRITE_PAGE(name, read_byte)             \
+    void name(uint8_t start, uint8_t end, void* buf)       \
+    {                                                      \
+        if (GET_BUSACK)                                    \
+            return;                                        \
+        const uint8_t* bytebuf = buf;                      \
+        DATA_OUTPUT;                                       \
+        do {                                               \
+            ADDRLO_WRITE(start++);                         \
+            DATA_WRITE(read_byte(bytebuf++));              \
+            WR_LO;                                         \
+            WR_HI;                                         \
+        } while (start <= end && start != 0);              \
+        DATA_INPUT;                                        \
+    }
 
-void mem_write_page_P(uint8_t start, uint8_t end, void* buf)
-{
-    if (GET_BUSACK)
-        return;
-    uint8_t* bytebuf = buf;
-    DATA_OUTPUT;
-    do {
-        ADDRLO_WRITE(start++);
-        DATA_WRITE(pgm_read_byte(bytebuf++));
-        WR_LO;
-        WR_HI;
-    } while (start <= end && start != 0);
-    DATA_INPUT;
-}
+#define MEM_READ_RAM(p) (*(p))
+
+DEFINE_MEM_WRITE_PAGE(mem_write_page, MEM_READ_RAM)
+DEFINE_MEM_WRITE_PAGE(mem_write_page_P, pgm_read_byte)
 
 typedef void (*pagefunc_t)(uint8_t, uint8_t, void*);
 
@@ -118,6 +111,7 @@ void mem_iterate(uint16_t start, uint16_t end, pagefunc_t pagefunc, void* buf)
 {
     if (GET_BUSACK)
         return;
+    uint8_t* bytebuf = buf;
     uint8_t starthi = start >> 8;
     uint8_t startlo = start & 0xff;
     uint8_t endhi = end >> 8;
@@ -125,19 +119,19 @@ void mem_iterate(uint16_t start, uint16_t end, pagefunc_t pagefunc, void* buf)
     MREQ_LO;
     ADDRHI_WRITE(starthi);
     if (starthi == endhi && startlo <= endlo) {
-        pagefunc(startlo, endlo, buf);
+        pagefunc(startlo, endlo, bytebuf);
     } else {
-        pagefunc(startlo, 0xff, buf);
-        buf += 0x100 - startlo;
+        pagefunc(startlo, 0xff, bytebuf);
+        bytebuf += 0x100 - startlo;
         starthi++;
         // The page index wraps with the 16-bit guest address.
         while (starthi != endhi) {
             ADDRHI_WRITE(starthi++);
-            pagefunc(0, 0xff, buf);
-            buf += 0x100;
+            pagefunc(0, 0xff, bytebuf);
+            bytebuf += 0x100;
         }
         ADDRHI_WRITE(starthi);
-        pagefunc(0, endlo, buf);
+        pagefunc(0, endlo, bytebuf);
     }
     MREQ_HI;
 }
@@ -160,60 +154,57 @@ void mem_iterate_banked(uint32_t start, uint32_t end, pagefunc_t pagefunc, void*
     mem_iterate(start, end, pagefunc, bytebuf);
 }
 
-void mem_read(uint32_t addr, void* buf, uint32_t len)
+static void mem_transfer(uint32_t addr, void* buf, uint32_t len, pagefunc_t pagefunc, bool banked)
 {
     if (len == 0)
         return;
-    return mem_iterate(addr, (addr + (len - 1)), mem_read_page, buf);
+    if (banked)
+        mem_iterate_banked(addr, addr + len - 1, pagefunc, buf);
+    else
+        mem_iterate(addr, addr + len - 1, pagefunc, buf);
+}
+
+void mem_read(uint32_t addr, void* buf, uint32_t len)
+{
+    mem_transfer(addr, buf, len, mem_read_page, false);
 }
 
 void mem_write(uint32_t addr, const void* buf, uint32_t len)
 {
-    if (len == 0)
-        return;
-    return mem_iterate(addr, (addr + (len - 1)), mem_write_page, (void*)buf);
+    mem_transfer(addr, (void*)buf, len, mem_write_page, false);
 }
 
 void mem_write_P(uint32_t addr, const void* buf, uint32_t len)
 {
-    if (len == 0)
-        return;
-    return mem_iterate(addr, (addr + (len - 1)), mem_write_page_P, (void*)buf);
+    mem_transfer(addr, (void*)buf, len, mem_write_page_P, false);
 }
 
 void mem_read_banked(uint32_t addr, void* buf, uint32_t len)
 {
-    if (len == 0)
-        return;
-    return mem_iterate_banked(addr, (addr + (len - 1)), mem_read_page, buf);
+    mem_transfer(addr, buf, len, mem_read_page, true);
 }
 
 void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 {
-    if (len == 0)
-        return;
-    return mem_iterate_banked(addr, (addr + (len - 1)), mem_write_page, (void*)buf);
+    mem_transfer(addr, (void*)buf, len, mem_write_page, true);
 }
 
 void mem_write_banked_P(uint32_t addr, const void* buf, uint32_t len)
 {
-    if (len == 0)
-        return;
-    return mem_iterate_banked(addr, (addr + (len - 1)), mem_write_page_P, (void*)buf);
+    mem_transfer(addr, (void*)buf, len, mem_write_page_P, true);
 }
 
 uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t start, uint32_t offset, uint32_t len)
 {
     FIL fil;
-    FRESULT fr;
     UINT br;
     uint8_t buf[512];
     uint16_t load = start;
     if (len == 0)
         len = 0x100000;
-    if ((fr = ffw_open(&fil, NULL, filename, FA_READ)) != FR_OK)
+    if (ffw_open(&fil, NULL, filename, FA_READ) != FR_OK)
         return -1;
-    if ((fr = ffw_seek(&fil, offset)) == FR_OK) {
+    if (ffw_seek(&fil, offset) == FR_OK) {
         if (start < 0) {
             // if starting address is not specified, get it from
             // the first two bytes of file a la C64 PRG files
@@ -223,41 +214,21 @@ uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t star
             }
             start = load;
         }
-        while ((fr = ffw_read(&fil, buf, sizeof buf, &br)) == FR_OK) {
-            if (br > len)
-                br = len;
-            if (br > 0)
-                mem_writefunc(start, buf, br);
-            if (br < sizeof buf)
-                break;
-            start += br;
-            len -= br;
-        }
+        mem_stream_from_file(&fil, mem_writefunc, start, len, buf, sizeof buf, false, true, NULL);
     }
     ffw_close(&fil);
     return load;
 }
 
 /**
- * Save an region of memory to a binary file on disk
+ * Save a region of memory to a binary file on disk
  */
 void mem_savebin(mem_readfunc_t mem_readfunc, char* filename, uint32_t start, uint32_t len)
 {
-    FRESULT fr;
     FIL fil;
-    UINT bw;
     uint8_t buf[256];
-    uint32_t end = start + len - 1;
-    len = sizeof buf;
-    if ((fr = ffw_open(&fil, NULL, filename, FA_WRITE | FA_CREATE_ALWAYS)) == FR_OK) {
-        while (start <= end) {
-            if (end - start + 1 < len)
-                len = end - start + 1;
-            mem_readfunc(start, buf, len);
-            if ((fr = ffw_write(&fil, buf, len, &bw)) != FR_OK)
-                break;
-            start += len;
-        }
+    if (ffw_open(&fil, NULL, filename, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+        mem_stream_to_file(&fil, mem_readfunc, start, len, buf, sizeof buf, true, NULL);
         ffw_close(&fil);
     }
 }

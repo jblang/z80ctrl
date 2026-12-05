@@ -32,6 +32,7 @@
 #define WHITESPACE " \t\r\n"
 #define MAXBUF 256
 #define MAXARGS 256
+#define CLI_ANY 0x0f
 #define AUTOEXEC "autoexec.z8c"
 
 /* bench.c */
@@ -68,6 +69,8 @@ void cli_del(int argc, char* argv[]);
 void cli_loadhex(int argc, char* argv[]);
 void cli_savehex(int argc, char* argv[]);
 void cli_loadbin(int argc, char* argv[]);
+void cli_flash(int argc, char* argv[]);
+void cli_tmslbin(int argc, char* argv[]);
 void cli_savebin(int argc, char* argv[]);
 void cli_xmrx(int argc, char* argv[]);
 void cli_xmtx(int argc, char* argv[]);
@@ -89,7 +92,9 @@ void cli_ioxwrite(int argc, char* argv[]);
 /* memory.c */
 void cli_base(int argc, char* argv[]);
 void cli_dump(int argc, char* argv[]);
+void cli_tmsdump(int argc, char* argv[]);
 void cli_fill(int argc, char* argv[]);
+void cli_tmsfill(int argc, char* argv[]);
 void cli_poke(int argc, char* argv[]);
 void cli_erase(int argc, char* argv[]);
 
@@ -112,7 +117,8 @@ void cli_debug(int argc, char* argv[]);
 void cli_step(int argc, char* argv[]);
 void cli_bus(int argc, char* argv[]);
 void cli_halt(int argc, char* argv[]);
-void cli_breakwatch(int argc, char* argv[]);
+void cli_break(int argc, char* argv[]);
+void cli_watch(int argc, char* argv[]);
 
 extern const char z80ctrl_banner[];
 extern const char z80ctrl_copyright[];

@@ -70,25 +70,22 @@ typedef struct _drive {
 // Drive deselect bit
 #define DESELECT 7
 
-// Disk status bits
-#define S_READRDY 7
-#define S_TRACK0 6
-#define S_INTENABLE 5
-#define S_MOUNTED 4
-#define S_ENABLED 3
-#define S_HEADLOAD 2
-#define S_HEADMOVE 1
-#define S_WRITERDY 0
+// Disk status bitmasks
+#define S_READRDY_BM (1 << 7)
+#define S_TRACK0_BM (1 << 6)
+#define S_INTENABLE_BM (1 << 5)
+#define S_MOUNTED_BM (1 << 4)
+#define S_ENABLED_BM (1 << 3)
+#define S_HEADLOAD_BM (1 << 2)
+#define S_HEADMOVE_BM (1 << 1)
+#define S_WRITERDY_BM (1 << 0)
 
-// Disk command bits
-#define C_WRITE 7
-#define C_LOWER 6
-#define C_INTENABLE 5
-#define C_INTDISABLE 4
-#define C_UNLOAD 3
-#define C_LOAD 2
-#define C_STEPOUT 1
-#define C_STEPIN 0
+// Disk command bitmasks
+#define C_WRITE_BM (1 << 7)
+#define C_UNLOAD_BM (1 << 3)
+#define C_LOAD_BM (1 << 2)
+#define C_STEPOUT_BM (1 << 1)
+#define C_STEPIN_BM (1 << 0)
 
 // Number of emulated disk drives
 #define NUMDRIVES 8
@@ -116,9 +113,31 @@ static uint8_t cache_matches(const drive* disk)
 static void discard_sector(drive* disk)
 {
     // The cached owner has been flushed before invalidating its position.
-    disk->status &= ~(1 << S_WRITERDY);
+    disk->status &= ~S_WRITERDY_BM;
     if (cache.owner == disk)
         cache.owner = NULL;
+}
+
+static void invalidate_sector(drive* disk)
+{
+    disk->sector = 0xff;
+    discard_sector(disk);
+}
+
+static drive* require_selected(PGM_P op)
+{
+    if (!selected)
+        printf_P(PSTR("drive %S error: no drive selected\n"), op);
+    return selected;
+}
+
+static drive* require_drive(uint8_t drv)
+{
+    if (drv >= NUMDRIVES) {
+        printf_P(PSTR("error: valid drive numbers are 0-%d\n"), NUMDRIVES - 1);
+        return NULL;
+    }
+    return &drives[drv];
 }
 
 static FRESULT write_sector(void)
@@ -144,7 +163,7 @@ static FRESULT write_sector(void)
 
 static FRESULT unmount_image(drive* disk)
 {
-    if (!(disk->status & (1 << S_MOUNTED)))
+    if (!(disk->status & S_MOUNTED_BM))
         return FR_OK;
 
     if (cache.owner == disk) {
@@ -156,9 +175,8 @@ static FRESULT unmount_image(drive* disk)
     if (fr != FR_OK)
         return fr;
 
-    discard_sector(disk);
-    disk->sector = 0xff;
-    disk->status &= ~(1 << S_MOUNTED);
+    invalidate_sector(disk);
+    disk->status &= ~S_MOUNTED_BM;
     return FR_OK;
 }
 
@@ -167,11 +185,9 @@ static FRESULT unmount_image(drive* disk)
  */
 void drive_unmount(uint8_t drv)
 {
-    if (drv >= NUMDRIVES) {
-        printf_P(PSTR("error: valid drive numbers are 0-%d\n"), NUMDRIVES - 1);
-        return;
-    }
-    unmount_image(&drives[drv]);
+    drive* disk = require_drive(drv);
+    if (disk)
+        unmount_image(disk);
 }
 
 /**
@@ -179,17 +195,13 @@ void drive_unmount(uint8_t drv)
  */
 uint8_t drive_mount(uint8_t drv, char* filename)
 {
-    if (drv >= NUMDRIVES) {
-        printf_P(PSTR("error: valid drive numbers are 0-%d\n"), NUMDRIVES - 1);
-        return 0;
-    }
-    drive* disk = &drives[drv];
-    if (unmount_image(disk) != FR_OK)
+    drive* disk = require_drive(drv);
+    if (!disk || unmount_image(disk) != FR_OK)
         return 0;
     if (ffw_open(&disk->fp, NULL, filename, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
         return 0;
 
-    disk->status |= 1 << S_MOUNTED;
+    disk->status |= S_MOUNTED_BM;
     UINT br;
     uint8_t buf[3] = { 0 };
     if (ffw_read(&disk->fp, buf, sizeof buf, &br) != FR_OK) {
@@ -212,7 +224,7 @@ uint8_t drive_mount(uint8_t drv, char* filename)
 
 static uint8_t has_sector(const drive* disk)
 {
-    return (disk->status & (1 << S_MOUNTED)) && disk->sector < NUMSECTORS;
+    return (disk->status & S_MOUNTED_BM) && disk->sector < NUMSECTORS;
 }
 
 /**
@@ -223,21 +235,19 @@ void drive_select(uint8_t newdrv)
     if (write_sector() != FR_OK)
         return;
     if (selected) {
-        discard_sector(selected);
-        selected->status &= (1 << S_MOUNTED);
-        selected->sector = 0xff;
+        invalidate_sector(selected);
+        selected->status &= S_MOUNTED_BM;
     }
     if (newdrv >= NUMDRIVES) {
         selected = NULL;
     } else {
         selected = &drives[newdrv];
-        if ((selected->status) & (1 << S_MOUNTED)) {
-            selected->status |= (1 << S_HEADMOVE) | (1 << S_ENABLED);
-            if (selected->track == 0) {
-                selected->status |= (1 << S_TRACK0);
-            }
+        if (selected->status & S_MOUNTED_BM) {
+            selected->status |= S_HEADMOVE_BM | S_ENABLED_BM;
+            if (selected->track == 0)
+                selected->status |= S_TRACK0_BM;
         } else {
-            selected->status &= (1 << S_MOUNTED);
+            selected->status &= S_MOUNTED_BM;
         }
         selected->sector = 0xff;
     }
@@ -248,12 +258,8 @@ void drive_select(uint8_t newdrv)
  */
 uint8_t drive_status(void)
 {
-    if (selected) {
-        return ~selected->status;
-    } else {
-        printf_P(PSTR("drive status error: no drive selected\n"));
-        return 0xFF;
-    }
+    drive* disk = require_selected(PSTR("status"));
+    return disk ? ~disk->status : 0xFF;
 }
 
 /**
@@ -261,44 +267,36 @@ uint8_t drive_status(void)
  */
 void drive_control(uint8_t cmd)
 {
-    if (!selected) {
-        printf_P(PSTR("drive control error: no drive selected\n"));
-        return;
-    }
-
-    if (write_sector() != FR_OK)
+    drive* disk = require_selected(PSTR("control"));
+    if (!disk || write_sector() != FR_OK)
         return;
 
-    if (cmd & (1 << C_STEPIN)) {
-        if (selected->track < NUMTRACKS - 1)
-            selected->track++;
-        selected->status &= ~(1 << S_TRACK0);
-        selected->sector = 0xff;
-        discard_sector(selected);
+    if (cmd & C_STEPIN_BM) {
+        if (disk->track < NUMTRACKS - 1)
+            disk->track++;
+        disk->status &= ~S_TRACK0_BM;
+        invalidate_sector(disk);
     }
 
-    if (cmd & (1 << C_STEPOUT)) {
-        if (selected->track > 0)
-            selected->track--;
-        if (selected->track == 0)
-            selected->status |= (1 << S_TRACK0);
-        selected->sector = 0xff;
-        discard_sector(selected);
+    if (cmd & C_STEPOUT_BM) {
+        if (disk->track > 0)
+            disk->track--;
+        if (disk->track == 0)
+            disk->status |= S_TRACK0_BM;
+        invalidate_sector(disk);
     }
 
-    if (cmd & (1 << C_LOAD)) {
-        selected->status |= (1 << S_HEADLOAD) | (1 << S_READRDY);
+    if (cmd & C_LOAD_BM)
+        disk->status |= S_HEADLOAD_BM | S_READRDY_BM;
+
+    if (cmd & C_UNLOAD_BM) {
+        disk->status &= ~(S_HEADLOAD_BM | S_READRDY_BM);
+        invalidate_sector(disk);
     }
 
-    if (cmd & (1 << C_UNLOAD)) {
-        selected->status &= ~((1 << S_HEADLOAD) | (1 << S_READRDY));
-        selected->sector = 0xff;
-        discard_sector(selected);
-    }
-
-    if ((cmd & (1 << C_WRITE)) && has_sector(selected)) {
-        cache = (sector_cache){ .owner = selected, .track = selected->track, .sector = selected->sector };
-        selected->status |= (1 << S_WRITERDY);
+    if ((cmd & C_WRITE_BM) && has_sector(disk)) {
+        cache = (sector_cache){ .owner = disk, .track = disk->track, .sector = disk->sector };
+        disk->status |= S_WRITERDY_BM;
     }
 }
 
@@ -307,19 +305,17 @@ void drive_control(uint8_t cmd)
  */
 uint8_t drive_sector(void)
 {
-    if (!selected) {
-        printf_P(PSTR("drive sector error: no drive selected\n"));
+    drive* disk = require_selected(PSTR("sector"));
+    if (!disk)
         return 0;
-    }
     if (write_sector() != FR_OK)
         return 0xff;
-    if ((selected->status & (1 << S_MOUNTED)) && (selected->status & (1 << S_HEADLOAD))) {
-        discard_sector(selected);
-        selected->sector = selected->sector >= NUMSECTORS - 1 ? 0 : selected->sector + 1;
-        return (selected->sector << 1);
-    } else {
-        return 0;
+    if ((disk->status & (S_MOUNTED_BM | S_HEADLOAD_BM)) == (S_MOUNTED_BM | S_HEADLOAD_BM)) {
+        discard_sector(disk);
+        disk->sector = disk->sector >= NUMSECTORS - 1 ? 0 : disk->sector + 1;
+        return disk->sector << 1;
     }
+    return 0;
 }
 
 /**
@@ -327,12 +323,8 @@ uint8_t drive_sector(void)
  */
 void drive_write(uint8_t data)
 {
-    if (!selected) {
-        printf_P(PSTR("drive write error: no drive selected\n"));
-        return;
-    }
-
-    if (!(selected->status & (1 << S_WRITERDY)) || !cache_matches(selected))
+    drive* disk = require_selected(PSTR("write"));
+    if (!disk || !(disk->status & S_WRITERDY_BM) || !cache_matches(disk))
         return;
 
     if (cache.length < sizeof sectorbuf) {
@@ -349,24 +341,23 @@ void drive_write(uint8_t data)
  */
 uint8_t drive_read(void)
 {
-    if (!selected) {
-        printf_P(PSTR("drive read error: no drive selected\n"));
+    drive* disk = require_selected(PSTR("read"));
+    if (!disk)
         return 0;
-    }
 
-    if (!has_sector(selected) || (cache.dirty && write_sector() != FR_OK))
+    if (!has_sector(disk) || (cache.dirty && write_sector() != FR_OK))
         return 0xff;
 
-    if ((selected->status & (1 << S_WRITERDY)) || !cache_matches(selected) ||
+    if ((disk->status & S_WRITERDY_BM) || !cache_matches(disk) ||
         cache.next_read >= sizeof sectorbuf) {
-        discard_sector(selected);
-        if (ffw_seek(&selected->fp, OFFSET(selected->track, selected->sector)) != FR_OK)
+        discard_sector(disk);
+        if (ffw_seek(&disk->fp, OFFSET(disk->track, disk->sector)) != FR_OK)
             return 0xff;
         UINT br;
-        if (ffw_read(&selected->fp, sectorbuf, sizeof sectorbuf, &br) != FR_OK)
+        if (ffw_read(&disk->fp, sectorbuf, sizeof sectorbuf, &br) != FR_OK)
             return 0xff;
         cache = (sector_cache){
-            .owner = selected, .track = selected->track, .sector = selected->sector, .length = br
+            .owner = disk, .track = disk->track, .sector = disk->sector, .length = br
         };
     }
     uint8_t i = cache.next_read++;
@@ -381,7 +372,7 @@ int drive_bootload()
     FRESULT fr;
     UINT read;
     uint8_t buf[SECTORSIZE + 1];
-    if (drives[0].status & (1 << S_MOUNTED)) {
+    if (drives[0].status & S_MOUNTED_BM) {
         if (cache.owner == &drives[0] && write_sector() != FR_OK)
             return 0;
         // SIMH BIOS expects the bootloader to be there even though we don't use it

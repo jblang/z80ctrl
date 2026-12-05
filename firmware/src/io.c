@@ -32,6 +32,7 @@
 #include "tms9918.h"
 
 #include "harvard.h"
+#include "strutil.h"
 
 /**
  * Assign a device to a port
@@ -43,18 +44,13 @@ void cli_assign(int argc, char* argv[])
         printf_P(PSTR("\n\nusage: %s <port> <r|w|rw> <device>\n"), argv[0]);
         return;
     }
-    uint8_t port = strtoul(argv[1], NULL, 16) & 0xff;
-    uint8_t mode;
-    if (strcasecmp_P(argv[2], PSTR("r")) == 0)
-        mode = IORQ_READ;
-    else if (strcasecmp_P(argv[2], PSTR("w")) == 0)
-        mode = IORQ_WRITE;
-    else if (strcasecmp_P(argv[2], PSTR("rw")) == 0)
-        mode = IORQ_RW;
-    else {
+    uint32_t port;
+    int8_t mode_idx = find_pgm_string(argv[2], PSTR("r\0w\0rw\0"), 3);
+    if (!parse_hex(argv[1], UINT8_MAX, &port) || mode_idx < 0) {
         printf_P(PSTR("usage: %s <port> <r|w|rw> <device>\n"), argv[0]);
         return;
     }
+    uint8_t mode = mode_idx + 1;
     uint8_t device = iorq_deviceid(argv[3]);
     if (device == DEV_INVALID) {
         printf_P(PSTR("error: invalid device name\n"));
@@ -70,13 +66,12 @@ void cli_assign(int argc, char* argv[])
  */
 void cli_out(int argc, char* argv[])
 {
-    if (argc < 2) {
-        printf_P(PSTR("usage: out <addr> <value> [value...]\n"));
+    uint32_t addr, value;
+    if (!parse_hex_err(argv[1], UINT8_MAX, &addr))
         return;
-    }
-    uint8_t addr = strtoul(argv[1], NULL, 16) & 0xff;
     for (uint8_t i = 2; i < argc; i++) {
-        uint8_t value = strtoul(argv[i], NULL, 16) & 0xff;
+        if (!parse_hex_err(argv[i], UINT8_MAX, &value))
+            return;
         io_out(addr, value);
     }
 }
@@ -86,12 +81,11 @@ void cli_out(int argc, char* argv[])
  */
 void cli_in(int argc, char* argv[])
 {
-    if (argc < 2) {
-        printf_P(PSTR("usage: in <addr>\n"));
+    (void)argc;
+    uint32_t addr;
+    if (!parse_hex_err(argv[1], UINT8_MAX, &addr))
         return;
-    }
-    uint8_t addr = strtoul(argv[1], NULL, 16) & 0xff;
-    printf_P(PSTR("Read %02x from %02x\n"), io_in(addr), addr);
+    printf_P(PSTR("Read %02x from %02x\n"), io_in(addr), (uint8_t)addr);
 }
 
 /**
@@ -100,6 +94,8 @@ void cli_in(int argc, char* argv[])
 #ifdef TMS_BASE
 void cli_tmsreg(int argc, char* argv[])
 {
+    (void)argc;
+    (void)argv;
     tms_report();
 }
 #endif

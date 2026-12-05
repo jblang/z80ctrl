@@ -27,49 +27,17 @@
 #ifndef HARDWARE_IO_H
 #define HARDWARE_IO_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "bus.h"
 
 typedef enum {
-    DEV_UNASSIGNED,
-
-    EMU_ACIA0_STATUS,
-    EMU_ACIA0_DATA,
-    EMU_ACIA1_STATUS,
-    EMU_ACIA1_DATA,
-
-    EMU_88DSK_STATUS,
-    EMU_88DSK_CONTROL,
-    EMU_88DSK_DATA,
-
-#ifdef MSX_KEY_BASE
-    EMU_MSXKEY_COL,
-    EMU_MSXKEY_ROW,
-#endif
-
-    Z80CTRL_DEV,
-    Z80CTRL_REG,
-    Z80CTRL_LO,
-    Z80CTRL_HI,
-    Z80CTRL_FATFS_DMA,
-    Z80CTRL_BDOS_EMU,
-
-    EXT_UNKNOWN,
-
-#ifdef BANK_BASE
-    EXT_WBW_RAM,
-#endif
-
-#ifdef TMS_BASE
-    EXT_TMS_RAM,
-    EXT_TMS_REG,
-#endif
-
-#ifdef SN76489_PORT
-    EXT_SN76489,
-#endif
-
+#define IO_INT(id, name, desc, read_fn, write_fn) id,
+#define IO_EXT(id, name, desc, observe_fn, write_fn) id,
+#include "io_devices.h"
+#undef IO_INT
+#undef IO_EXT
     DEV_INVALID
 } device_type;
 
@@ -95,5 +63,38 @@ typedef enum {
 } dma_status_t;
 
 extern void (*dma_function)(void);
+
+typedef struct {
+    uint16_t addr;
+    uint8_t command;
+    dma_status_t status;
+} dma_mailbox_state_t;
+
+static inline void dma_mailbox_reset(dma_mailbox_state_t* mb)
+{
+    dma_function = NULL;
+    mb->status = DMA_MAILBOX_UNSET;
+    mb->addr = 0;
+}
+
+static inline void dma_mailbox_command(dma_mailbox_state_t* mb, uint8_t data, void (*handler)(void))
+{
+    switch (mb->status) {
+    case DMA_MAILBOX_UNSET:
+        mb->addr = data;
+        mb->status = DMA_MAILBOX_HALFSET;
+        break;
+    case DMA_MAILBOX_HALFSET:
+        mb->addr |= (uint16_t)data << 8;
+        mb->status = DMA_MAILBOX_SET;
+        break;
+    case DMA_MAILBOX_SET:
+        mb->command = data;
+        dma_function = handler;
+        break;
+    default:
+        dma_function = NULL;
+    }
+}
 
 #endif

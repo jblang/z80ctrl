@@ -23,6 +23,7 @@
 #include <avr/io.h>
 #include <stdint.h>
 
+#include "avr_atomic.h"
 #include "avr_timer.h"
 
 /* Timer0/TCA0 owns the periodic callback; Timer2/TCB0 owns the Z80 clock. */
@@ -38,6 +39,25 @@ static uint8_t timer_rate_close(uint32_t denominator, uint32_t ticks)
     return difference <= requested_clock / 50; /* Within two percent. */
 }
 
+static uint8_t select_prescaler(uint32_t hz, const uint16_t* prescalers,
+                                const uint8_t* selects, uint8_t count,
+                                uint32_t max_ticks, uint8_t* out_select,
+                                uint16_t* out_top)
+{
+    for (uint8_t i = 0; i < count; ++i) {
+        if (hz > 2UL * F_CPU / prescalers[i])
+            continue;
+        uint32_t denominator = prescalers[i] * hz;
+        uint32_t ticks = (F_CPU + denominator / 2) / denominator;
+        if (ticks >= 1 && ticks <= max_ticks && timer_rate_close(denominator, ticks)) {
+            *out_select = selects[i];
+            *out_top = (uint16_t)(ticks - 1);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 #if defined(__AVR_ATmega1284P__)
 
 uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
@@ -47,33 +67,22 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
 
     static const uint16_t prescalers[] = {1, 8, 64, 256, 1024};
     static const uint8_t selects[] = {1, 2, 3, 4, 5};
-    uint8_t chosen = 0, top = 0;
-    for (uint8_t i = 0; i < 5; ++i) {
-        if (hz > 2UL * F_CPU / prescalers[i])
-            continue;
-        uint32_t denominator = prescalers[i] * hz;
-        uint32_t ticks = (F_CPU + denominator / 2) / denominator;
-        if (ticks >= 1 && ticks <= 256 && timer_rate_close(denominator, ticks)) {
-            chosen = selects[i];
-            top = (uint8_t)(ticks - 1);
-            break;
-        }
-    }
-    if (!chosen)
+    uint8_t chosen = 0;
+    uint16_t top = 0;
+    if (!select_prescaler(hz, prescalers, selects, 5, 256, &chosen, &top))
         return 0;
 
-    uint8_t saved_sreg = SREG;
-    cli();
-    TIMSK0 &= (uint8_t)~(1 << OCIE0A);
-    TCCR0B = 0;
-    timer_callback = callback;
-    TCNT0 = 0;
-    OCR0A = top;
-    TCCR0A = (1 << WGM01);
-    TIFR0 = (1 << OCF0A);
-    TIMSK0 |= (1 << OCIE0A);
-    TCCR0B = chosen;
-    SREG = saved_sreg;
+    AVR_ATOMIC_BLOCK {
+        TIMSK0 &= (uint8_t)~(1 << OCIE0A);
+        TCCR0B = 0;
+        timer_callback = callback;
+        TCNT0 = 0;
+        OCR0A = (uint8_t)top;
+        TCCR0A = (1 << WGM01);
+        TIFR0 = (1 << OCF0A);
+        TIMSK0 |= (1 << OCIE0A);
+        TCCR0B = chosen;
+    }
     return 1;
 }
 
@@ -133,35 +142,23 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
         TCA_SINGLE_CLKSEL_DIV16_gc, TCA_SINGLE_CLKSEL_DIV64_gc,
         TCA_SINGLE_CLKSEL_DIV256_gc, TCA_SINGLE_CLKSEL_DIV1024_gc
     };
-    uint8_t chosen = 0xff;
+    uint8_t chosen = 0;
     uint16_t top = 0;
-    for (uint8_t i = 0; i < 8; ++i) {
-        if (hz > 2UL * F_CPU / prescalers[i])
-            continue;
-        uint32_t denominator = prescalers[i] * hz;
-        uint32_t ticks = (F_CPU + denominator / 2) / denominator;
-        if (ticks >= 1 && ticks <= 65536 && timer_rate_close(denominator, ticks)) {
-            chosen = selects[i];
-            top = (uint16_t)(ticks - 1);
-            break;
-        }
-    }
-    if (chosen == 0xff)
+    if (!select_prescaler(hz, prescalers, selects, 8, 65536, &chosen, &top))
         return 0;
 
-    uint8_t saved_sreg = SREG;
-    cli();
-    TCA0.SINGLE.INTCTRL &= (uint8_t)~TCA_SINGLE_OVF_bm;
-    TCA0.SINGLE.CTRLA = 0;
-    timer_callback = callback;
-    TCA0.SINGLE.CTRLD = 0;
-    TCA0.SINGLE.CTRLB = TCA_SINGLE_WGMODE_NORMAL_gc;
-    TCA0.SINGLE.CNT = 0;
-    TCA0.SINGLE.PER = top;
-    TCA0.SINGLE.INTFLAGS = TCA_SINGLE_OVF_bm;
-    TCA0.SINGLE.INTCTRL = TCA_SINGLE_OVF_bm;
-    TCA0.SINGLE.CTRLA = chosen | TCA_SINGLE_ENABLE_bm;
-    SREG = saved_sreg;
+    AVR_ATOMIC_BLOCK {
+        TCA0.SINGLE.INTCTRL &= (uint8_t)~TCA_SINGLE_OVF_bm;
+        TCA0.SINGLE.CTRLA = 0;
+        timer_callback = callback;
+        TCA0.SINGLE.CTRLD = 0;
+        TCA0.SINGLE.CTRLB = TCA_SINGLE_WGMODE_NORMAL_gc;
+        TCA0.SINGLE.CNT = 0;
+        TCA0.SINGLE.PER = top;
+        TCA0.SINGLE.INTFLAGS = TCA_SINGLE_OVF_bm;
+        TCA0.SINGLE.INTCTRL = TCA_SINGLE_OVF_bm;
+        TCA0.SINGLE.CTRLA = chosen | TCA_SINGLE_ENABLE_bm;
+    }
     return 1;
 }
 

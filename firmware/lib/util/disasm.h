@@ -30,7 +30,8 @@
 #include <stdint.h>
 
 /* Return the length of the formatted instruction, excluding the terminator. */
-uint8_t disasm(uint8_t (*input)(), char* output);
+uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output);
+uint8_t disasm(uint8_t (*input)(void), char* output);
 void disasm_mem(uint32_t start, uint32_t end);
 
 #endif

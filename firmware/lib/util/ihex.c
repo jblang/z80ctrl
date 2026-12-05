@@ -44,26 +44,29 @@ enum ihex_rectype {
     IHEX_SLA
 };
 
-/**
- * Result codes from parsing a single Intel HEX record
- */
+#define IHEX_RESULTS(X)                                  \
+    X(IHEX_OK, "ok")                                     \
+    X(IHEX_FORMAT, "invalid record format")              \
+    X(IHEX_COUNT, "byte count mismatch")                 \
+    X(IHEX_CKSUM, "checksum mismatch")                   \
+    X(IHEX_RECTYPE, "unsupported record type")
+
 enum ihex_rc {
-    IHEX_OK = 0,
-    IHEX_FORMAT,
-    IHEX_COUNT,
-    IHEX_CKSUM,
-    IHEX_RECTYPE
+#define IHEX_RC_ENUM(id, text) id,
+    IHEX_RESULTS(IHEX_RC_ENUM)
+#undef IHEX_RC_ENUM
+    IHEX_RC_COUNT
 };
 
 /**
  * Error text corresponding to result codes
  */
-const char ihex_rc_text[] PROGMEM = 
-    "ok\0"                      // IHEX_OK
-    "invalid record format\0"   // IHEX_FORMAT
-    "byte count mismatch\0"     // IHEX_COUNT
-    "checksum mismatch\0"       // IHEX_CKSUM
-    "unsupported record type";  // IHEX_RECTYPE
+const char ihex_rc_text[] PROGMEM =
+#define IHEX_RC_TEXT(id, text) text "\0"
+    IHEX_RESULTS(IHEX_RC_TEXT)
+#undef IHEX_RC_TEXT
+    ;
+_Static_assert(IHEX_RECTYPE + 1 == IHEX_RC_COUNT, "ihex_rc enum");
 
 /**
  * Decoded Intel HEX record

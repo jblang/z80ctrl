@@ -1,0 +1,78 @@
+#include <assert.h>
+#include <string.h>
+
+#include "strutil.h"
+
+static unsigned errors;
+
+int printf_P(const char* format, ...)
+{
+    (void)format;
+    errors++;
+    return 0;
+}
+
+static void check_parse_uint(void)
+{
+    uint32_t value = 0xdeadbeefUL;
+
+    assert(parse_hex("0", 0xff, &value) && value == 0);
+    assert(parse_hex("  +0xAB ", 0xff, &value) && value == 0xab);
+    assert(parse_hex("fffff", 0xfffffUL, &value) && value == 0xfffffUL);
+    assert(!parse_hex("", 0xff, &value));
+    assert(!parse_hex("   ", 0xff, &value));
+    assert(!parse_hex("0x", 0xff, &value));
+    assert(!parse_hex("-0", 0xff, &value));
+    assert(!parse_hex("-1", 0xff, &value));
+    assert(!parse_hex("12g", 0xff, &value));
+    assert(!parse_hex("100", 0xff, &value));
+    assert(!parse_hex("100000000000000000000", 0xfffffUL, &value));
+
+    assert(parse_dec(" 42 ", 100, &value) && value == 42);
+    assert(parse_dec("+0", 10, &value) && value == 0);
+    assert(!parse_dec("0x10", 100, &value));
+    assert(!parse_dec("101", 100, &value));
+    assert(!parse_dec("12a", 100, &value));
+    assert(parse_hex_err("7f", 0xff, &value) && value == 0x7f && errors == 0);
+    assert(!parse_dec_err("bad", 100, &value) && errors == 1);
+    assert(value == 0x7f);
+}
+
+static void check_pgm_strings(void)
+{
+    static const char words[] PROGMEM = "alpha\0beta\0gamma\0";
+    assert(strcmp(skip_strings(words, 0), "alpha") == 0);
+    assert(strcmp(skip_strings(words, 1), "beta") == 0);
+    assert(strcmp(skip_strings(words, 2), "gamma") == 0);
+
+    assert(find_pgm_string("alpha", words, 3) == 0);
+    assert(find_pgm_string("BETA", words, 3) == 1);
+    assert(find_pgm_string("GaMmA", words, 3) == 2);
+    assert(find_pgm_string("delta", words, 3) == -1);
+    assert(find_pgm_string("", words, 3) == -1);
+    assert(find_pgm_string("gamma", words, 2) == -1);
+}
+
+static void check_misc(void)
+{
+    char buf[16];
+    assert(printable_char(0x1f, '.') == '.');
+    assert(printable_char(0x20, '.') == ' ');
+    assert(printable_char('Z', '.') == 'Z');
+    assert(printable_char(0x7e, '.') == '~');
+    assert(printable_char(0x7f, '.') == '.');
+
+    assert(filename_with_suffix(buf, sizeof buf, "demo", ".com"));
+    assert(strcmp(buf, "demo.com") == 0);
+    assert(filename_with_suffix(buf, sizeof buf, "DEMO.COM", ".com"));
+    assert(strcmp(buf, "DEMO.COM") == 0);
+    assert(!filename_with_suffix(buf, 8, "demo", ".com"));
+}
+
+int main(void)
+{
+    check_parse_uint();
+    check_pgm_strings();
+    check_misc();
+    return 0;
+}

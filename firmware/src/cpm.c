@@ -37,6 +37,7 @@
 #include "sio.h"
 
 #include "memory.h"
+#include "memstream.h"
 #include "z80.h"
 
 #include "ffwrap.h"
@@ -63,28 +64,17 @@ void cli_boot(int argc, char* argv[])
  */
 void cli_attach(int argc, char* argv[])
 {
-    uint8_t dir;
-    uint8_t mode = SIO_UNATTACHED;
-    char* filename = NULL;
-    if (argc != 4) {
+    (void)argc;
+    uint32_t port;
+    int8_t dir = find_pgm_string(argv[2], PSTR("write\0read\0"), 2);
+    if (!parse_dec(argv[1], 1, &port) || dir < 0) {
         printf_P(PSTR("usage: attach [0|1] [read|write] [uart0|uart1|filename]\n"));
         return;
     }
-    if (strcasecmp_P(argv[2], PSTR("read")) == 0)
-        dir = SIO_INPUT;
-    else
-        dir = SIO_OUTPUT;
-
-    uint8_t virtual = strtoul(argv[1], NULL, 10) & 1;
-    if (strcasecmp_P(argv[3], PSTR("uart0")) == 0)
-        mode = SIO_UART0;
-    else if (strcasecmp_P(argv[3], PSTR("uart1")) == 0)
-        mode = SIO_UART1;
-    else {
-        mode = SIO_FILE;
-        filename = argv[3];
-    }
-    sio_attach(virtual, dir, mode, filename);
+    int8_t uart_idx = find_pgm_string(argv[3], PSTR("uart0\0uart1\0"), 2);
+    uint8_t mode = uart_idx >= 0 ? (uint8_t)uart_idx : SIO_FILE;
+    char* filename = uart_idx >= 0 ? NULL : argv[3];
+    sio_attach(port, dir, mode, filename);
 }
 
 /**
@@ -92,13 +82,11 @@ void cli_attach(int argc, char* argv[])
  */
 void cli_mount(int argc, char* argv[])
 {
-    if (argc != 3) {
-        printf_P(PSTR("usage: mount <drive #> <filename>\n"));
+    (void)argc;
+    uint32_t drv;
+    if (!parse_dec_err(argv[1], UINT8_MAX, &drv))
         return;
-    }
-    uint8_t drv = strtoul(argv[1], NULL, 10);
-    char* filename = argv[2];
-    drive_mount(drv, filename);
+    drive_mount(drv, argv[2]);
 }
 
 /**
@@ -106,11 +94,10 @@ void cli_mount(int argc, char* argv[])
  */
 void cli_unmount(int argc, char* argv[])
 {
-    if (argc != 2) {
-        printf_P(PSTR("usage: unmount <drive #>\n"));
+    (void)argc;
+    uint32_t drv;
+    if (!parse_dec_err(argv[1], UINT8_MAX, &drv))
         return;
-    }
-    uint8_t drv = strtoul(argv[1], NULL, 10);
     drive_unmount(drv);
 }
 
@@ -120,15 +107,11 @@ void cli_unmount(int argc, char* argv[])
 void cli_bdosdbg(int argc, char* argv[])
 {
     if (argc == 2) {
-        if (strcasecmp_P(argv[1], PSTR("on")) == 0)
-            bdos_debug = 1;
-        else if (strcasecmp_P(argv[1], PSTR("off")) == 0)
-            bdos_debug = 0;
+        int8_t mode = find_pgm_string(argv[1], PSTR("off\0on\0"), 2);
+        if (mode >= 0)
+            bdos_debug = mode;
     }
-    if (bdos_debug)
-        printf("bdos debug is enabled\n");
-    else
-        printf("bdos debug is disabled\n");
+    printf_P(PSTR("bdos debug is %S\n"), bdos_debug ? PSTR("enabled") : PSTR("disabled"));
 }
 
 static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_t end_address, bool address_header)
@@ -152,16 +135,8 @@ static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_
     valid = valid && start >= first_address && start < end_address &&
         length > 0 && length <= end_address - start;
 
-    uint32_t addr = start;
-    while (valid && length > 0) {
-        UINT chunk = length < sizeof buf ? length : sizeof buf;
-        valid = f_read(&file, buf, chunk, &bytes) == FR_OK && bytes == chunk;
-        if (valid) {
-            mem_write_banked(addr, buf, bytes);
-            addr += bytes;
-            length -= bytes;
-        }
-    }
+    if (valid)
+        valid = mem_stream_from_file(&file, mem_write_banked, start, length, buf, sizeof buf, true, false, NULL) == FR_OK;
     FRESULT closed = f_close(&file);
     return valid && closed == FR_OK ? start : UINT32_MAX;
 }

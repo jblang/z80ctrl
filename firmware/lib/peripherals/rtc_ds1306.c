@@ -29,6 +29,7 @@
 #include <time.h>
 
 #include "rtc.h"
+#include "rtc_bcd.h"
 #include "rtc_ds1306.h"
 #include "avr_spi.h"
 #include "chipsel.h"
@@ -77,43 +78,23 @@ void rtc_write(uint8_t reg, uint8_t value)
     rtc_write_burst(reg, reg, &value);
 }
 
-#define frombcd(value) (((value) >> 4) * 10 + ((value) & 0xF))
+static const rtc_reg_map_t ds1306_map = {
+    .sec = RTC_SEC, .min = RTC_MIN, .hour = RTC_HOUR,
+    .mday = RTC_DAY, .mon = RTC_MONTH, .wday = RTC_WEEKDAY, .year = RTC_YEAR,
+    .bit_1224 = 1 << RTC_1224, .bit_ampm = 1 << RTC_AMPM, .sec_mask = 0xff
+};
 
 void rtc_get_date(struct tm* date)
 {
     uint8_t data[7];
-
     rtc_read_burst(RTC_SEC, RTC_YEAR, data);
-    date->tm_year = frombcd(data[RTC_YEAR]);
-    date->tm_mon = frombcd(data[RTC_MONTH]);
-    date->tm_mday = frombcd(data[RTC_DAY]);
-    date->tm_wday = data[RTC_WEEKDAY];
-    if ((data[RTC_HOUR] & (1 << RTC_1224))) {
-        // 12-hour mode
-        date->tm_hour = frombcd(data[RTC_HOUR] & 0x1F);
-        if ((data[RTC_HOUR] & (1 << RTC_AMPM))) // PM
-            date->tm_hour += 12;
-    } else {
-        // 24-hour mode
-        date->tm_hour = frombcd(data[RTC_HOUR]);
-    }
-    date->tm_min = frombcd(data[RTC_MIN]);
-    date->tm_sec = frombcd(data[RTC_SEC]);
+    rtc_unpack_tm(data, &ds1306_map, date);
 }
-
-#define tobcd(value) (((value / 10) << 4) | (value % 10))
 
 void rtc_set_date(struct tm* date)
 {
     uint8_t data[7];
-
-    data[RTC_YEAR] = tobcd(date->tm_year);
-    data[RTC_MONTH] = tobcd(date->tm_mon);
-    data[RTC_DAY] = tobcd(date->tm_mday);
-    data[RTC_WEEKDAY] = date->tm_wday;
-    data[RTC_HOUR] = tobcd(date->tm_hour);
-    data[RTC_MIN] = tobcd(date->tm_min);
-    data[RTC_SEC] = tobcd(date->tm_sec);
+    rtc_pack_tm(date, &ds1306_map, data);
     rtc_write_burst(RTC_SEC, RTC_YEAR, data);
 }
 

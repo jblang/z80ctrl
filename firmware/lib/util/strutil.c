@@ -25,6 +25,7 @@
  */
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -59,4 +60,57 @@ const char* skip_strings(const char* str, uint32_t count)
         while (pgm_read_byte(p++))
             ;
     return p;
+}
+
+bool parse_uint(const char* text, uint8_t base, uint32_t max, uint32_t* out)
+{
+    while (isspace((unsigned char)*text))
+        text++;
+    if (*text == '+')
+        text++;
+    if (base == 16 ? !isxdigit((unsigned char)*text) : !isdigit((unsigned char)*text))
+        return false;
+
+    char* end;
+    errno = 0;
+    unsigned long value = strtoul(text, &end, base);
+    while (isspace((unsigned char)*end))
+        end++;
+    if (*end != '\0' || errno == ERANGE || value > max)
+        return false;
+    *out = value;
+    return true;
+}
+
+bool parse_uint_err(const char* text, uint8_t base, uint32_t max, uint32_t* out)
+{
+    if (!parse_uint(text, base, max, out)) {
+        printf_P(PSTR("invalid argument\n"));
+        return false;
+    }
+    return true;
+}
+
+bool parse_addr_range(const char* s1, const char* s2, uint32_t max, uint32_t* start, uint32_t* end)
+{
+    if (!parse_hex(s1, max, start) || !parse_hex(s2, max, end)) {
+        printf_P(PSTR("invalid address\n"));
+        return false;
+    }
+    if (*end < *start) {
+        printf_P(PSTR("end address is before start address\n"));
+        return false;
+    }
+    return true;
+}
+
+int8_t find_pgm_string(const char* text, PGM_P packed_list, uint8_t count)
+{
+    PGM_P p = packed_list;
+    for (uint8_t i = 0; i < count; i++) {
+        if (strcasecmp_P(text, p) == 0)
+            return (int8_t)i;
+        p += strlen_P(p) + 1;
+    }
+    return -1;
 }

@@ -65,93 +65,74 @@
 #define DEFFCB 0x5c // Default FCB location
 #define DEFDMA 0x80 // Default DMA buffer
 
-// BDOS function calls
+// BDOS function call metadata flags
 enum {
-    P_TERMCPM = 0,
-    C_READ = 1,
-    C_WRITE = 2,
-    A_READ = 3,
-    A_WRITE = 4,
-    L_WRITE = 5,
-    C_RAWIO = 6,
-    C_GETIOB = 7,
-    C_SETIOB = 8,
-    C_WRITESTR = 9,
-    C_READSTR = 10,
-    C_STAT = 11,
-    S_BDOSVER = 12,
-    DRV_ALLRESET = 13,
-    DRV_SET = 14,
-    F_OPEN = 15,
-    F_CLOSE = 16,
-    F_SFIRST = 17,
-    F_SNEXT = 18,
-    F_DELETE = 19,
-    F_READ = 20,
-    F_WRITE = 21,
-    F_MAKE = 22,
-    F_RENAME = 23,
-    DRV_LOGINVEC = 24,
-    DRV_GET = 25,
-    F_DMAOFF = 26,
-    DRV_ALLOCVEC = 27,
-    DRV_SETRO = 28,
-    DRV_ROVEC = 29,
-    F_ATTRIB = 30,
-    DRV_DPB = 31,
-    F_USERNUM = 32,
-    F_READRAND = 33,
-    F_WRITERAND = 34,
-    F_SIZE = 35,
-    F_RANDREC = 36,
-    DRV_RESET = 37,
-    DRV_ACCESS = 38,
-    DRV_FREE = 39,
-    F_WRITEZF = 40
+    BDOS_F_FCB = 1 << 0,
+    BDOS_F_WRITE = 1 << 1,
+    BDOS_F_RAND = 1 << 2
+};
+
+#define BDOS_COMMANDS(X)                                          \
+    X(P_TERMCPM,    0)                                            \
+    X(C_READ,       0)                                            \
+    X(C_WRITE,      0)                                            \
+    X(A_READ,       0)                                            \
+    X(A_WRITE,      0)                                            \
+    X(L_WRITE,      0)                                            \
+    X(C_RAWIO,      0)                                            \
+    X(C_GETIOB,     0)                                            \
+    X(C_SETIOB,     0)                                            \
+    X(C_WRITESTR,   0)                                            \
+    X(C_READSTR,    0)                                            \
+    X(C_STAT,       0)                                            \
+    X(S_BDOSVER,    0)                                            \
+    X(DRV_ALLRESET, 0)                                            \
+    X(DRV_SET,      0)                                            \
+    X(F_OPEN,       BDOS_F_FCB)                                   \
+    X(F_CLOSE,      BDOS_F_FCB)                                   \
+    X(F_SFIRST,     BDOS_F_FCB)                                   \
+    X(F_SNEXT,      0)                                            \
+    X(F_DELETE,     BDOS_F_FCB | BDOS_F_WRITE)                    \
+    X(F_READ,       BDOS_F_FCB)                                   \
+    X(F_WRITE,      BDOS_F_FCB | BDOS_F_WRITE)                    \
+    X(F_MAKE,       BDOS_F_FCB | BDOS_F_WRITE)                    \
+    X(F_RENAME,     BDOS_F_FCB | BDOS_F_WRITE)                    \
+    X(DRV_LOGINVEC, 0)                                            \
+    X(DRV_GET,      0)                                            \
+    X(F_DMAOFF,     0)                                            \
+    X(DRV_ALLOCVEC, 0)                                            \
+    X(DRV_SETRO,    0)                                            \
+    X(DRV_ROVEC,    0)                                            \
+    X(F_ATTRIB,     BDOS_F_FCB | BDOS_F_WRITE)                    \
+    X(DRV_DPB,      0)                                            \
+    X(F_USERNUM,    0)                                            \
+    X(F_READRAND,   BDOS_F_FCB | BDOS_F_RAND)                     \
+    X(F_WRITERAND,  BDOS_F_FCB | BDOS_F_WRITE | BDOS_F_RAND)      \
+    X(F_SIZE,       BDOS_F_FCB)                                   \
+    X(F_RANDREC,    BDOS_F_FCB)                                   \
+    X(DRV_RESET,    0)                                            \
+    X(DRV_ACCESS,   0)                                            \
+    X(DRV_FREE,     0)                                            \
+    X(F_WRITEZF,    BDOS_F_FCB | BDOS_F_WRITE | BDOS_F_RAND)
+
+enum {
+#define BDOS_ENUM(op, flags) op,
+    BDOS_COMMANDS(BDOS_ENUM)
+#undef BDOS_ENUM
 };
 
 const char bdos_names[] PROGMEM =
-    "P_TERMCPM\0"
-    "C_READ\0"
-    "C_WRITE\0"
-    "A_READ\0"
-    "A_WRITE\0"
-    "L_WRITE\0"
-    "C_RAWIO\0"
-    "C_GETIOB\0"
-    "C_SETIOB\0"
-    "C_WRITESTR\0"
-    "C_READSTR\0"
-    "C_STAT\0"
-    "S_BDOSVER\0"
-    "DRV_ALLRESET\0"
-    "DRV_SET\0"
-    "F_OPEN\0"
-    "F_CLOSE\0"
-    "F_SFIRST\0"
-    "F_SNEXT\0"
-    "F_DELETE\0"
-    "F_READ\0"
-    "F_WRITE\0"
-    "F_MAKE\0"
-    "F_RENAME\0"
-    "DRV_LOGINVEC\0"
-    "DRV_GET\0"
-    "F_DMAOFF\0"
-    "DRV_ALLOCVEC\0"
-    "DRV_SETRO\0"
-    "DRV_ROVEC\0"
-    "F_ATTRIB\0"
-    "DRV_DPB\0"
-    "F_USERNUM\0"
-    "F_READRAND\0"
-    "F_WRITERAND\0"
-    "F_SIZE\0"
-    "F_RANDREC\0"
-    "DRV_RESET\0"
-    "DRV_ACCESS\0"
-    "DRV_FREE\0"
-    "F_WRITEZF\0";
+#define BDOS_NAME(op, flags) #op "\0"
+    BDOS_COMMANDS(BDOS_NAME)
+#undef BDOS_NAME
+    ;
+
+static const uint8_t bdos_flags[] PROGMEM = {
+#define BDOS_FLAG(op, flags) (flags),
+    BDOS_COMMANDS(BDOS_FLAG)
+#undef BDOS_FLAG
+};
+_Static_assert(sizeof bdos_flags == F_WRITEZF + 1, "BDOS flag table");
 
 // BDOS return codes
 enum {
@@ -201,9 +182,7 @@ _Static_assert(sizeof(bdos_mailbox_t) == 12 && offsetof(bdos_mailbox_t, dmaaddr)
     offsetof(bdos_mailbox_t, rodsk) == 8, "CP/M mailbox layout");
 _Static_assert(sizeof(fcb_t) == 36 && sizeof(dir_t) == 32, "CP/M FCB and directory layouts");
 
-static uint16_t dma_mailbox = 0;
-static uint8_t dma_command = 0;
-static dma_status_t dma_status = DMA_MAILBOX_UNSET;
+static dma_mailbox_state_t dma_state;
 static bdos_mailbox_t params;
 static bool updated_stub;
 static bool reset_session;
@@ -354,28 +333,7 @@ static void fcb_printfn(uint8_t* fn)
     for (uint8_t i = 0; i < 11; i++) {
         if (i == 8)
             putchar(' ');
-        if (0x20 <= (fn[i] & 0x7f) && (fn[i] & 0x7f) <= 0x7e)
-            putchar(fn[i] & 0x7f);
-        else
-            putchar(' ');
-    }
-}
-
-/**
- * Print the FAT filename from an FCB
- */
-void fcb_printfatfn(uint8_t* fn)
-{
-    for (uint8_t i = 0; i < 12; i++) {
-        if (fn[i] == 0) {
-            while (i++ < 12)
-                putchar(' ');
-            break;
-        }
-        if (fn[i] >= 20)
-            putchar(fn[i]);
-        else
-            putchar(' ');
+        putchar(printable_char(fn[i] & 0x7f, ' '));
     }
 }
 
@@ -412,10 +370,10 @@ static void dir_dump(dir_t* d)
  */
 void bdos_log(const char* message)
 {
-    const char* name = dma_command <= F_WRITEZF ? skip_strings(bdos_names, dma_command) : PSTR("unknown");
+    const char* name = dma_state.command <= F_WRITEZF ? skip_strings(bdos_names, dma_state.command) : PSTR("unknown");
     printf_P(PSTR("\n%S: BDOS %d %S   fcb %04xh   dma %04xh   ret %02x\n"),
-        message, dma_command, name, params.fcbaddr, params.dmaaddr, params.ret);
-    if (dma_command != F_SNEXT && dma_command != P_TERMCPM)
+        message, dma_state.command, name, params.fcbaddr, params.dmaaddr, params.ret);
+    if (dma_state.command != F_SNEXT && dma_state.command != P_TERMCPM)
         fcb_dump(&curfcb);
 }
 
@@ -517,7 +475,7 @@ static void file_attributes(uint8_t* name, BYTE attr)
 static FRESULT bdos_search(void)
 {
     FRESULT fr;
-    if (dma_command == F_SFIRST) {
+    if (dma_state.command == F_SFIRST) {
         fr = close_search();
         if (fr != FR_OK && fr != FR_INVALID_OBJECT)
             return fr;
@@ -651,7 +609,7 @@ static void update_fcb_extent(void)
 static uint8_t bdos_open(void)
 {
     uint8_t mode = FA_READ | FA_WRITE;
-    if (dma_command == F_OPEN) {
+    if (dma_state.command == F_OPEN) {
         // Search for first existing file to match any wildcards
         FRESULT fr = lookup_file();
         if (fr != FR_OK)
@@ -675,7 +633,7 @@ static uint8_t bdos_open(void)
         return bdos_error(fr);
 
     // Write back FCB except for random fields
-    if (dma_command == F_OPEN)
+    if (dma_state.command == F_OPEN)
         file_attributes(curfcb.fn, curfno.fattrib);
     update_fcb_extent();
     mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
@@ -713,8 +671,8 @@ static uint8_t bdos_readwrite(void)
     FRESULT fr;
     UINT br;
 
-    bool reading = dma_command == F_READ || dma_command == F_READRAND;
-    bool sequential = dma_command == F_READ || dma_command == F_WRITE;
+    bool reading = dma_state.command == F_READ || dma_state.command == F_READRAND;
+    bool sequential = dma_state.command == F_READ || dma_state.command == F_WRITE;
     offset = sequential ? fcb_seqoffset(&curfcb) : fcb_randoffset(&curfcb);
     if (offset >= FILE_LIMIT)
         return sequential ? (reading ? BDOS_EOF : BDOS_DISK_FULL) : BDOS_RECORD_RANGE;
@@ -923,34 +881,10 @@ static FRESULT write_allocation_vector(void)
     return fr;
 }
 
-static bool uses_fcb(void)
-{
-    switch (dma_command) {
-    case F_OPEN: case F_CLOSE: case F_SFIRST: case F_DELETE:
-    case F_READ: case F_WRITE: case F_MAKE: case F_RENAME:
-    case F_ATTRIB: case F_READRAND: case F_WRITERAND: case F_SIZE:
-    case F_RANDREC: case F_WRITEZF:
-        return true;
-    default:
-        return false;
-    }
-}
-
-static bool writes_file(void)
-{
-    switch (dma_command) {
-    case F_DELETE: case F_WRITE: case F_MAKE: case F_RENAME:
-    case F_ATTRIB: case F_WRITERAND: case F_WRITEZF:
-        return true;
-    default:
-        return false;
-    }
-}
-
 static bool supported_drive(void)
 {
     // The FAT bridge maps the monitor's current directory to drive A, user 0.
-    if (dma_command == F_SFIRST && curfcb.dr == '?')
+    if (dma_state.command == F_SFIRST && curfcb.dr == '?')
         return true; // The guest requested a directory scan across all users.
     return params.usernum == 0 &&
         (curfcb.dr == 1 || (curfcb.dr == 0 && params.curdrv == 0));
@@ -962,13 +896,13 @@ static bool supported_drive(void)
 void bdos_dma_execute(void)
 {
     // Get DMA parameters
-    mem_read(dma_mailbox, &params, sizeof(bdos_mailbox_t));
+    mem_read(dma_state.addr, &params, sizeof(bdos_mailbox_t));
     params.ret = BDOS_ERROR;
 
-    bool has_fcb = uses_fcb();
+    uint8_t flags = dma_state.command <= F_WRITEZF ? pgm_read_byte(&bdos_flags[dma_state.command]) : 0;
+    bool has_fcb = flags & BDOS_F_FCB;
     if (has_fcb) {
-        bool random_record = dma_command == F_READRAND || dma_command == F_WRITERAND ||
-            dma_command == F_WRITEZF;
+        bool random_record = flags & BDOS_F_RAND;
         mem_read(params.fcbaddr, &curfcb, random_record ? sizeof(fcb_t) : FCB_SEQ_SIZE);
         if (!random_record)
             curfcb.r0 = curfcb.r1 = curfcb.r2 = 0;
@@ -986,7 +920,7 @@ void bdos_dma_execute(void)
         params.ret = BDOS_ERROR;
     }
 
-    if (dma_command == F_SFIRST) {
+    if (dma_state.command == F_SFIRST) {
         // A rejected search cannot leave the previous search available to Search Next.
         if (!supported_drive() || (curfcb.ex != '?' && curfcb.ex >= EXTCNT)) {
             close_search();
@@ -995,12 +929,12 @@ void bdos_dma_execute(void)
     }
     if (has_fcb && !supported_drive())
         goto reply;
-    if ((params.rodsk & 1) && writes_file()) {
+    if ((params.rodsk & 1) && (flags & BDOS_F_WRITE)) {
         params.ret = bdos_error(FR_WRITE_PROTECTED);
         goto reply;
     }
 
-    switch (dma_command) {
+    switch (dma_state.command) {
     case DRV_ALLRESET:
         // The shipped stub sends this during cold boot. Older stubs use 4 KiB blocks.
         updated_stub = true;
@@ -1054,7 +988,7 @@ reply:
         bdos_log(PSTR("After"));
 
     uint16_t ret = params.ret;
-    mem_write(dma_mailbox + offsetof(bdos_mailbox_t, ret), &ret, sizeof ret);
+    mem_write(dma_state.addr + offsetof(bdos_mailbox_t, ret), &ret, sizeof ret);
 }
 
 /**
@@ -1102,9 +1036,7 @@ void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE])
  */
 uint8_t bdos_dma_reset(void)
 {
-    dma_function = NULL;
-    dma_status = DMA_MAILBOX_UNSET;
-    dma_mailbox = 0;
+    dma_mailbox_reset(&dma_state);
     updated_stub = false;
     reset_session = true;
     return 0xa5;
@@ -1115,20 +1047,5 @@ uint8_t bdos_dma_reset(void)
  */
 void bdos_dma_command(uint8_t data)
 {
-    switch (dma_status) {
-    case DMA_MAILBOX_UNSET:
-        dma_mailbox = data;
-        dma_status = DMA_MAILBOX_HALFSET;
-        break;
-    case DMA_MAILBOX_HALFSET:
-        dma_mailbox |= (uint16_t)data << 8;
-        dma_status = DMA_MAILBOX_SET;
-        break;
-    case DMA_MAILBOX_SET:
-        dma_command = data;
-        dma_function = bdos_dma_execute;
-        break;
-    default:
-        dma_function = NULL;
-    }
+    dma_mailbox_command(&dma_state, data, bdos_dma_execute);
 }

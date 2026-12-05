@@ -1,4 +1,7 @@
 #include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "bdos.h"
 #include "disk.h"
@@ -70,7 +73,43 @@ void clk_run(void) {}
 void clk_stop(void) {}
 uint8_t bus_request(void) { assert(0); return 0; }
 uint8_t bus_release(void) { assert(0); return 0; }
-int printf_P(const char* format, ...) { return 0; }
+static char list_buf[1024];
+static size_t list_len;
+
+static void mock_reset_list(void)
+{
+    list_len = 0;
+    list_buf[0] = '\0';
+}
+
+int printf_P(const char* format, ...)
+{
+    char fmt[128];
+    size_t j = 0;
+    for (size_t i = 0; format[i] != '\0' && j + 1 < sizeof fmt; i++) {
+        if (format[i] == '%' && format[i + 1] == 'S') {
+            fmt[j++] = '%';
+            fmt[j++] = 's';
+            i++;
+        } else if (format[i] == '%' && format[i + 1] == '-' &&
+                   format[i + 2] == '8' && format[i + 3] == 'S') {
+            memcpy(fmt + j, "%-8s", 4);
+            j += 4;
+            i += 3;
+        } else {
+            fmt[j++] = format[i];
+        }
+    }
+    fmt[j] = '\0';
+
+    va_list args;
+    va_start(args, format);
+    int n = vsnprintf(list_buf + list_len, sizeof list_buf - list_len, fmt, args);
+    va_end(args);
+    if (n > 0 && list_len + (size_t)n < sizeof list_buf)
+        list_len += (size_t)n;
+    return 0;
+}
 
 uint8_t iox_read(uint8_t dev, uint8_t reg)
 {
@@ -203,11 +242,37 @@ static void check_other_ports(void)
     assert(msx_row == 0x04 && bus_outputs == 0);
 }
 
+static void check_device_lookup_and_listing(void)
+{
+    assert(iorq_deviceid("none") == DEV_UNASSIGNED);
+    assert(iorq_deviceid("UART0D") == EMU_ACIA0_DATA);
+    assert(iorq_deviceid("msxrow") == EMU_MSXKEY_ROW);
+    assert(iorq_deviceid("tmsreg") == EXT_TMS_REG);
+    assert(iorq_deviceid("sn76489") == EXT_SN76489);
+    assert(iorq_deviceid("unknown_dev") == DEV_INVALID);
+
+    iorq_assign(0x60, IORQ_READ, EMU_ACIA0_STATUS);
+    iorq_assign(0x61, IORQ_WRITE, EMU_ACIA0_DATA);
+    iorq_assign(0x62, IORQ_READ, EMU_ACIA1_STATUS);
+    iorq_assign(0x62, IORQ_WRITE, EMU_ACIA1_DATA);
+    iorq_assign(0xfe, IORQ_RW, EXT_SN76489);
+    iorq_assign(0xff, IORQ_RW, EXT_SN76489);
+
+    mock_reset_list();
+    iorq_list();
+    assert(strstr(list_buf, "   60 R  uart0s") != NULL);
+    assert(strstr(list_buf, "   61  W uart0d") != NULL);
+    assert(strstr(list_buf, "   62 R  uart1s") != NULL);
+    assert(strstr(list_buf, "   62  W uart1d") != NULL);
+    assert(strstr(list_buf, "FE-FF RW sn76489") != NULL);
+}
+
 int main(void)
 {
     bus_in = 0xff;
     iorq_init();
     check_device_registers();
     check_other_ports();
+    check_device_lookup_and_listing();
     return 0;
 }

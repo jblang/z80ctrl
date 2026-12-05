@@ -42,22 +42,13 @@ void sn76489_mute()
     DATA_OUTPUT;
     ADDRLO_WRITE(SN76489_PORT);
     IORQ_LO;
-    DATA_WRITE(0x9F);
-    WR_LO;
-    _delay_us(10);
-    WR_HI;
-    DATA_WRITE(0xBF);
-    WR_LO;
-    _delay_us(10);
-    WR_HI;
-    DATA_WRITE(0xDF);
-    WR_LO;
-    _delay_us(10);
-    WR_HI;
-    DATA_WRITE(0xFF);
-    WR_LO;
-    _delay_us(10);
-    WR_HI;
+    static const uint8_t mute_cmds[] = { 0x9F, 0xBF, 0xDF, 0xFF };
+    for (uint8_t i = 0; i < sizeof mute_cmds; i++) {
+        DATA_WRITE(mute_cmds[i]);
+        WR_LO;
+        _delay_us(10);
+        WR_HI;
+    }
     IORQ_HI;
     clk_stop();
     set_clkdiv(oldclkdiv);

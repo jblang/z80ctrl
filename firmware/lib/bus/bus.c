@@ -168,7 +168,7 @@ void bus_log(bus_stat status)
         PSTR("\t%04x %02x %c    %s %s    %s %s %s %s %s %s %s %s\n"),
         status.addr,
         status.data,
-        0x20 <= status.data && status.data <= 0x7e ? status.data : ' ',
+        printable_char(status.data, ' '),
         !MREQ_STATUS ? "mreq" : !IORQ_STATUS ? "iorq "
                                              : "    ",
         !RD_STATUS ? "rd  " : !WR_STATUS ? "wr  "

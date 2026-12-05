@@ -25,6 +25,7 @@
  */
 #ifdef TMS_BASE
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -73,25 +74,33 @@ enum {
     TMS_SPRITE_MAG = 0x100
 };
 
-void _tms_write(uint16_t addr, const void* buf, uint16_t len, uint8_t pgmspace)
+static void tms_set_addr(uint16_t addr, bool write)
 {
-    const uint8_t* bytebuf = buf;
     addr &= 0x3fff;
-    addr |= 0x4000;
-    DATA_OUTPUT;
+    if (write)
+        addr |= 0x4000;
     io_out(tms_base + 1, addr & 0xff);
     _delay_us(2);
     io_out(tms_base + 1, addr >> 8);
     _delay_us(2);
+}
+
+static void tms_vram_delay(void)
+{
+    if (control_bits & 0x40)
+        _delay_us(8);
+    else
+        _delay_us(2);
+}
+
+void _tms_write(uint16_t addr, const void* buf, uint16_t len, uint8_t pgmspace)
+{
+    const uint8_t* bytebuf = buf;
+    DATA_OUTPUT;
+    tms_set_addr(addr, true);
     for (uint16_t i = 0; i < len; i++) {
-        if (pgmspace)
-            io_out(tms_base, pgm_read_byte(&bytebuf[i]));
-        else
-            io_out(tms_base, bytebuf[i]);
-        if (control_bits & 0x40)
-            _delay_us(8);
-        else
-            _delay_us(2);
+        io_out(tms_base, pgmspace ? pgm_read_byte(&bytebuf[i]) : bytebuf[i]);
+        tms_vram_delay();
     }
 }
 
@@ -109,18 +118,11 @@ void tms_read(uint32_t addr, void* buf, uint32_t len)
 {
     uint8_t* bytebuf = buf;
     DATA_OUTPUT;
-    addr &= 0x3fff;
-    io_out(tms_base + 1, addr & 0xff);
-    _delay_us(2);
-    io_out(tms_base + 1, addr >> 8);
-    _delay_us(2);
+    tms_set_addr(addr, false);
     DATA_INPUT;
     for (uint16_t i = 0; i < len; i++) {
         bytebuf[i] = io_in(tms_base);
-        if (control_bits & 0x40)
-            _delay_us(8);
-        else
-            _delay_us(2);
+        tms_vram_delay();
     }
 }
 
@@ -224,43 +226,49 @@ void tms_save_status(uint8_t data)
 
 void tms_report()
 {
+    static const char flag_names[] PROGMEM =
+        "External video\0"
+        "16K enabled\0"
+        "Display enabled\0"
+        "Interrupt enabled\0"
+        "Large sprites\0"
+        "Sprite magnification\0";
+    static const uint16_t flag_bits[] PROGMEM = {
+        TMS_EXT_VIDEO, TMS_16K, TMS_DISPLAY_ENABLE,
+        TMS_INT_ENABLE, TMS_SPRITE_32X32, TMS_SPRITE_MAG
+    };
+    static const char table_names[] PROGMEM =
+        "Name\0Color\0Pattern\0Sprite attribute\0Sprite pattern\0";
+    const uint16_t* const tables[] = {
+        &name_table, &color_table, &pattern_table,
+        &sprite_attribute_table, &sprite_pattern_table
+    };
+
     printf_P(PSTR("Control bits: %04x\n"), control_bits);
-    printf_P(PSTR("External video: %c\n"), control_bits & TMS_EXT_VIDEO ? 'Y' : 'N');
-    printf_P(PSTR("16K enabled: %c\n"), control_bits & TMS_16K ? 'Y' : 'N');
-    printf_P(PSTR("Display enabled: %c\n"), control_bits & TMS_DISPLAY_ENABLE ? 'Y' : 'N');
-    printf_P(PSTR("Interrupt enabled: %c\n"), control_bits & TMS_INT_ENABLE ? 'Y' : 'N');
-    printf_P(PSTR("Large sprites: %c\n"), control_bits & TMS_SPRITE_32X32 ? 'Y' : 'N');
-    printf_P(PSTR("Sprite magnification: %c\n"), control_bits & TMS_SPRITE_MAG ? 'Y' : 'N');
-    printf_P(PSTR("Video mode: "));
-    if (control_bits & TMS_M1)
-        printf_P(PSTR("Text\n"));
-    else if (control_bits & TMS_M2)
-        printf_P(PSTR("Multicolor\n"));
-    else if (control_bits & TMS_M3)
-        printf_P(PSTR("Graphics II\n"));
-    else
-        printf_P(PSTR("Graphics I\n"));
-    printf_P(PSTR("Name table: %04x\n"), name_table);
-    printf_P(PSTR("Color table: %04x\n"), color_table);
-    printf_P(PSTR("Pattern table: %04x\n"), pattern_table);
-    printf_P(PSTR("Sprite attribute table: %04x\n"), sprite_attribute_table);
-    printf_P(PSTR("Sprite pattern table: %04x\n"), sprite_pattern_table);
+    PGM_P name = flag_names;
+    for (uint8_t i = 0; i < sizeof flag_bits / sizeof flag_bits[0]; i++) {
+        uint16_t bit = pgm_read_word(&flag_bits[i]);
+        printf_P(PSTR("%S: %c\n"), name, control_bits & bit ? 'Y' : 'N');
+        name += strlen_P(name) + 1;
+    }
+    PGM_P mode = control_bits & TMS_M1 ? PSTR("Text")
+               : control_bits & TMS_M2 ? PSTR("Multicolor")
+               : control_bits & TMS_M3 ? PSTR("Graphics II")
+                                       : PSTR("Graphics I");
+    printf_P(PSTR("Video mode: %S\n"), mode);
+    name = table_names;
+    for (uint8_t i = 0; i < sizeof tables / sizeof tables[0]; i++) {
+        printf_P(PSTR("%S table: %04x\n"), name, *tables[i]);
+        name += strlen_P(name) + 1;
+    }
 }
 
 void tms_fill(uint16_t addr, uint8_t val, uint16_t len)
 {
-    addr &= 0x3fff;
-    addr |= 0x4000;
-    io_out(tms_base + 1, addr & 0xff);
-    _delay_us(2);
-    io_out(tms_base + 1, addr >> 8);
-    _delay_us(2);
+    tms_set_addr(addr, true);
     for (uint16_t i = 0; i < len; i++) {
         io_out(tms_base, val);
-        if (control_bits & 0x40)
-            _delay_us(8);
-        else
-            _delay_us(2);
+        tms_vram_delay();
     }
 }
 

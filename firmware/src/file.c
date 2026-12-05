@@ -37,6 +37,7 @@
 #include "ffwrap.h"
 #include "ihex.h"
 #include "harvard.h"
+#include "strutil.h"
 #include "xmodem.h"
 
 #include "z80ctrl.h"
@@ -46,14 +47,8 @@
  */
 void cli_chdir(int argc, char* argv[])
 {
-    FRESULT fr;
-
-    if (argc < 2) {
-        printf_P(PSTR("usage: cd <directory>\n"));
-        return;
-    }
-
-    fr = f_chdir(argv[1]);
+    (void)argc;
+    FRESULT fr = f_chdir(argv[1]);
     if (fr)
         printf_P(PSTR("error changing directory: %S\n"), ffw_error(fr));
 }
@@ -63,11 +58,6 @@ void cli_chdir(int argc, char* argv[])
  */
 void cli_mkdir(int argc, char* argv[])
 {
-    if (argc < 2) {
-        printf_P(PSTR("usage: mkdir <dir>\n"));
-        return;
-    }
-
     for (uint8_t i = 1; i < argc; i++) {
         FRESULT fr = f_mkdir(argv[i]);
         if (fr != FR_OK)
@@ -145,28 +135,16 @@ void cli_dir(int argc, char* argv[])
 
 void cli_copy(int argc, char* argv[])
 {
-    if (argc < 3) {
-        printf_P(PSTR("usage: %s <src>... <dest>\n"), argv[0]);
-        return;
-    }
     ffw_iterate(ffw_copy, argc - 2, &argv[1], argv[argc - 1]);
 }
 
 void cli_ren(int argc, char* argv[])
 {
-    if (argc < 3) {
-        printf_P(PSTR("usage: %s <src>... <dest>\n"), argv[0]);
-        return;
-    }
     ffw_iterate(ffw_rename, argc - 2, &argv[1], argv[argc - 1]);
 }
 
 void cli_del(int argc, char* argv[])
 {
-    if (argc < 2) {
-        printf_P(PSTR("usage: %s <file>...\n"), argv[0]);
-        return;
-    }
     ffw_iterate(ffw_delete, argc - 1, &argv[1], NULL);
 }
 
@@ -203,20 +181,9 @@ void cli_savehex(int argc, char* argv[])
     FRESULT fr;
     FILE file;
     FIL fil;
-    if (argc < 3) {
-        printf_P(PSTR("usage: savehex <start> <end> [file]\n"));
+    uint32_t start, end;
+    if (!parse_addr_range(argv[1], argv[2], UINT16_MAX, &start, &end))
         return;
-    }
-    uint32_t start = strtoul(argv[1], NULL, 16) & 0xfffff;
-    uint32_t end = strtoul(argv[2], NULL, 16) & 0xfffff;
-    if (end < start) {
-        printf_P(PSTR("end address is before start address\n"));
-        return;
-    }
-    if (end > UINT16_MAX) {
-        printf_P(PSTR("savehex addresses must be within 0000-FFFF\n"));
-        return;
-    }
     if (argc == 4) {
         if ((fr = ffw_open(&fil, &file, argv[3], FA_WRITE | FA_CREATE_ALWAYS)) != FR_OK)
             return;
@@ -229,62 +196,45 @@ void cli_savehex(int argc, char* argv[])
     }
 }
 
-/**
- * Load a binary file to specifie address from disk with optional offset and length
- */
-void cli_loadbin(int argc, char* argv[])
+static void loadbin_to(int argc, char* argv[], mem_writefunc_t mem_writefunc)
 {
-    if (argc < 3) {
-        printf_P(PSTR("usage: %s <start addr> <filename> [offset] [length]\n"), argv[0]);
+    uint32_t start, offset = 0, len = 0;
+    if (!parse_hex_err(argv[1], 0xfffffUL, &start) ||
+        (argc >= 4 && !parse_hex_err(argv[3], UINT32_MAX, &offset)) ||
+        (argc >= 5 && !parse_hex_err(argv[4], UINT32_MAX, &len)))
         return;
-    }
-    mem_writefunc_t mem_writefunc;
-    if (strcmp_P(argv[0], PSTR("loadbin")) == 0) {
-        mem_writefunc = mem_write_banked;
-    }
-#ifdef SST_FLASH
-    else if (strcmp_P(argv[0], PSTR("flash")) == 0) {
-        mem_writefunc = sst_write;
-    }
-#endif
-#ifdef TMS_BASE
-    else if (strcmp_P(argv[0], PSTR("tmslbin")) == 0) {
-        mem_writefunc = tms_write;
-    }
-#endif
-    else {
-        printf_P(PSTR("unknown command %s\n"), argv[0]);
-        return;
-    }
-    uint32_t start = strtoul(argv[1], NULL, 16);
-    char* filename = argv[2];
-    uint32_t offset = 0;
-    uint32_t len = 0;
-    if (argc >= 4)
-        offset = strtoul(argv[3], NULL, 16);
-    if (argc >= 5)
-        len = strtoul(argv[4], NULL, 16);
-    mem_loadbin(mem_writefunc, filename, start, offset, len);
+    mem_loadbin(mem_writefunc, argv[2], start, offset, len);
 }
 
+void cli_loadbin(int argc, char* argv[])
+{
+    loadbin_to(argc, argv, mem_write_banked);
+}
+
+#ifdef SST_FLASH
+void cli_flash(int argc, char* argv[])
+{
+    loadbin_to(argc, argv, sst_write);
+}
+#endif
+
+#ifdef TMS_BASE
+void cli_tmslbin(int argc, char* argv[])
+{
+    loadbin_to(argc, argv, tms_write);
+}
+#endif
+
 /**
- * Save an region of memory to a binary file on disk
+ * Save a region of memory to a binary file on disk
  */
 void cli_savebin(int argc, char* argv[])
 {
-    if (argc < 4) {
-        printf_P(PSTR("usage: savebin <start> <end> <file>\n"));
+    (void)argc;
+    uint32_t start, end;
+    if (!parse_addr_range(argv[1], argv[2], 0xfffffUL, &start, &end))
         return;
-    }
-    uint32_t start = strtoul(argv[1], NULL, 16) & 0xfffff;
-    uint32_t end = strtoul(argv[2], NULL, 16) & 0xfffff;
-    if (end < start) {
-        printf_P(PSTR("end address is before start address\n"));
-        return;
-    }
-    uint32_t len = end - start + 1;
-    char* filename = argv[3];
-    mem_savebin(mem_read_banked, filename, start, len);
+    mem_savebin(mem_read_banked, argv[3], start, end - start + 1);
 }
 
 /**
@@ -301,13 +251,9 @@ void cli_xmrx(int argc, char* argv[])
  */
 void cli_xmtx(int argc, char* argv[])
 {
+    (void)argc;
     FIL fil;
-    FRESULT fr;
-    if (argc < 2) {
-        printf_P(PSTR("usage: %s <file>\n"), argv[0]);
-        return;
-    }
-    if ((fr = ffw_open(&fil, NULL, argv[1], FA_READ)) == FR_OK) {
+    if (ffw_open(&fil, NULL, argv[1], FA_READ) == FR_OK) {
         printf_P(PSTR("beginning transmission; press ^X twice to cancel\n"));
         xm_transmit(&fil);
         ffw_close(&fil);
@@ -321,11 +267,10 @@ void cli_exec(char* filename)
 {
     FIL fil;
     FILE file;
-    FRESULT fr;
     char buf[MAXBUF];
     if (strcasecmp_P(filename, PSTR(AUTOEXEC)) == 0 && f_stat(filename, NULL) == FR_NO_FILE)
         return;
-    if ((fr = ffw_open(&fil, &file, filename, FA_READ)) == FR_OK) {
+    if (ffw_open(&fil, &file, filename, FA_READ) == FR_OK) {
         int result;
         while ((result = cli_readline(&file, buf, sizeof buf)) != 0) {
             if (result < 0)
@@ -344,9 +289,6 @@ void cli_exec(char* filename)
  */
 void cli_do(int argc, char* argv[])
 {
-    if (argc < 2) {
-        printf_P(PSTR("usage: do <filename>\n"));
-        return;
-    }
+    (void)argc;
     cli_exec(argv[1]);
 }

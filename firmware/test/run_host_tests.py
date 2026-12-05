@@ -68,7 +68,7 @@ def main():
                 "test/cli_mock_test.c", "src/cli.c", "src/cpm.c", "src/memory.c",
                 "lib/emulation/bdos.c", "lib/emulation/filedma.c", "lib/util/strutil.c",
             ))
-            io_sources = ("test/io_mock_test.c", "lib/bus/io.c")
+            io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/util/strutil.c")
             io_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF",
                         "-Werror=incompatible-function-pointer-types", "-Werror=return-type")
             run_rev6_mock(clang, build_dir, "io", io_sources, io_flags)
@@ -92,12 +92,18 @@ def main():
             run_rev6_mock(clang, build_dir, "rtc-ds1302", (
                 "test/rtc_ds1302_mock_test.c", "lib/peripherals/rtc_ds1302.c",
             ), ("-DDS1302_RTC",))
+            run_rev6_mock(clang, build_dir, "rtc-ds1306", (
+                "test/rtc_ds1306_mock_test.c", "lib/peripherals/rtc_ds1306.c",
+            ), ("-DDS1306_RTC",))
             run_rev6_mock(clang, build_dir, "tms-multicolor", (
                 "test/tms_multicolor_mock_test.c", "lib/peripherals/tms9918.c",
             ))
             run_rev6_mock(clang, build_dir, "disasm", (
                 "test/disasm_mock_test.c", "lib/util/disasm.c",
             ), ("-Dsprintf_P=sprintf", "-Werror=return-type", "-Werror=unsequenced"))
+            run_rev6_mock(clang, build_dir, "strutil", (
+                "test/strutil_mock_test.c", "lib/util/strutil.c",
+            ), ("-Werror=return-type",))
 
             for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):
                 print(script, flush=True)

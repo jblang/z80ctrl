@@ -66,92 +66,24 @@ static uint8_t read_port[256];
 /**
  * Device name for assign command
  */
-const char device_name[] PROGMEM = 
-    "none\0"
-
-    "uart0s\0"
-    "uart0d\0"
-    "uart1s\0"
-    "uart1d\0"
-
-    "dskstat\0"
-    "dskctrl\0"
-    "dskdata\0"
-
-#ifdef MSX_KEY_BASE
-    "msxcol\0"
-    "msxrow\0"
-#endif
-
-    "z8cdev\0"
-    "z8creg\0"
-    "z8cdlo\0"
-    "z8cdhi\0"
-
-    "fatfs\0"
-    "bdos\0"
-
-    "extern\0"
-
-#ifdef BANK_BASE
-    "wbwbank\0"
-#endif
-
-#ifdef TMS_BASE
-    "tmsram\0"
-    "tmsreg\0"
-#endif
-
-#ifdef SN76489_PORT
-    "sn76489\0"
-#endif
-
-    "invalid\0";
+const char device_name[] PROGMEM =
+#define IO_INT(id, name, desc, read_fn, write_fn) name "\0"
+#define IO_EXT(id, name, desc, observe_fn, write_fn) name "\0"
+#include "io_devices.h"
+#undef IO_INT
+#undef IO_EXT
+    "invalid";
 
 /**
  * Device descriptions shown during listing
  */
-const char device_description[] PROGMEM = 
-    "Unassigned\0"
-
-    "UART 0 status\0"
-    "UART 0 data\0"
-    "UART 1 status\0"
-    "UART 1 data\0"
-
-    "88-DSK status\0"
-    "88-DSK control\0"
-    "88-DSK data\0"
-
-#ifdef MSX_KEY_BASE
-    "MSX keyboard column\0"
-    "MSX keyboard row\0"
-#endif
-
-    "z80ctrl device select\0"
-    "z80ctrl register/command select\0"
-    "z80ctrl data (lo)\0"
-    "z80ctrl data (hi)\0"
-
-    "FatFS DMA control\0"
-    "BDOS DMA control\0"
-
-    "External device\0"
-
-#ifdef BANK_BASE
-    "512K ROM/RAM bank\0"
-#endif
-
-#ifdef TMS_BASE
-    "TMS9918A RAM\0"
-    "TMS9918A register\0"
-#endif
-
-#ifdef SN76489_PORT
-    "SN76489\0"
-#endif
-
-    "Invalid device\0";
+const char device_description[] PROGMEM =
+#define IO_INT(id, name, desc, read_fn, write_fn) desc "\0"
+#define IO_EXT(id, name, desc, observe_fn, write_fn) desc "\0"
+#include "io_devices.h"
+#undef IO_INT
+#undef IO_EXT
+    "Invalid device";
 
 static void z8c_setdev(uint8_t dev);
 static uint8_t z8c_getdev(void);
@@ -167,88 +99,65 @@ typedef void (*device_write_fn)(uint8_t);
 typedef void (*device_observe_fn)(uint8_t);
 
 /* Internal devices supply the byte to put on the data bus. */
-static device_read_fn const device_read[EXT_UNKNOWN] PROGMEM = {
-    [EMU_ACIA0_STATUS] = sio0_status,
-    [EMU_ACIA0_DATA] = sio0_read,
-    [EMU_ACIA1_STATUS] = sio1_status,
-    [EMU_ACIA1_DATA] = sio1_read,
-
-    [EMU_88DSK_STATUS] = drive_status,
-    [EMU_88DSK_CONTROL] = drive_sector,
-    [EMU_88DSK_DATA] = drive_read,
-
-#ifdef MSX_KEY_BASE
-    [EMU_MSXKEY_COL] = msx_scanrow,
-#endif
-
-    [Z80CTRL_DEV] = z8c_getdev,
-    [Z80CTRL_REG] = z8c_getreg,
-    [Z80CTRL_LO] = z8c_getlo,
-    [Z80CTRL_HI] = z8c_gethi,
-    [Z80CTRL_FATFS_DMA] = file_dma_reset,
-    [Z80CTRL_BDOS_EMU] = bdos_dma_reset,
+static device_read_fn const device_read[] PROGMEM = {
+#define IO_INT(id, name, desc, read_fn, write_fn) read_fn,
+#define IO_EXT(id, name, desc, observe_fn, write_fn)
+#include "io_devices.h"
+#undef IO_INT
+#undef IO_EXT
 };
+_Static_assert(sizeof device_read / sizeof device_read[0] == EXT_UNKNOWN, "device_read count");
 
 /* External read observers see the byte already on the data bus. */
-static device_observe_fn const device_observe[DEV_INVALID - EXT_UNKNOWN + 1] PROGMEM = {
-    NULL, // EXT_UNKNOWN
-#ifdef TMS_BASE
-    [EXT_TMS_REG - EXT_UNKNOWN] = tms_save_status,
-#endif
+static device_observe_fn const device_observe[] PROGMEM = {
+#define IO_INT(id, name, desc, read_fn, write_fn)
+#define IO_EXT(id, name, desc, observe_fn, write_fn) observe_fn,
+#include "io_devices.h"
+#undef IO_INT
+#undef IO_EXT
+    NULL
 };
+_Static_assert(sizeof device_observe / sizeof device_observe[0] == DEV_INVALID - EXT_UNKNOWN + 1, "device_observe count");
 
-static device_write_fn const device_write[DEV_INVALID + 1] PROGMEM = {
-    [EMU_ACIA0_DATA] = sio0_write,
-    [EMU_ACIA1_DATA] = sio1_write,
-
-    [EMU_88DSK_STATUS] = drive_select,
-    [EMU_88DSK_CONTROL] = drive_control,
-    [EMU_88DSK_DATA] = drive_write,
-
-#ifdef MSX_KEY_BASE
-    [EMU_MSXKEY_ROW] = msx_setrow,
-#endif
-
-    [Z80CTRL_DEV] = z8c_setdev,
-    [Z80CTRL_REG] = z8c_setreg,
-    [Z80CTRL_LO] = z8c_setlo,
-    [Z80CTRL_HI] = z8c_sethi,
-    [Z80CTRL_FATFS_DMA] = file_dma_command,
-    [Z80CTRL_BDOS_EMU] = bdos_dma_command,
-
-#ifdef TMS_BASE
-    [EXT_TMS_REG] = tms_save_reg,
-#endif
+static device_write_fn const device_write[] PROGMEM = {
+#define IO_INT(id, name, desc, read_fn, write_fn) write_fn,
+#define IO_EXT(id, name, desc, observe_fn, write_fn) write_fn,
+#include "io_devices.h"
+#undef IO_INT
+#undef IO_EXT
+    NULL
 };
+_Static_assert(sizeof device_write / sizeof device_write[0] == DEV_INVALID + 1, "device_write count");
+
+static void print_port_line(uint16_t start, uint16_t end, PGM_P mode, uint8_t devid)
+{
+    if (start != end)
+        printf_P(PSTR("%02X-"), start);
+    else
+        printf_P(PSTR("   "));
+    printf_P(PSTR("%02X %S %-8S %S\n"), end, mode,
+        skip_strings(device_name, devid),
+        skip_strings(device_description, devid));
+}
 
 /**
  * Lists devices assigned to each port
  */
 void iorq_list()
 {
-    uint16_t start;
+    uint16_t start = 0;
     for (uint16_t i = 0; i <= 0xff; i++) {
         if (i == 0 || write_port[start] != write_port[i] || read_port[start] != read_port[i])
             start = i;
         if (write_port[i] != DEV_UNASSIGNED || read_port[i] != DEV_UNASSIGNED) {
-            if (start == 255 || write_port[i + 1] != write_port[i] || read_port[i + 1] != read_port[i]) {
-                if (start != i)
-                    printf_P(PSTR("%02X-"), start);
-                else
-                    printf_P(PSTR("   "));
+            if (i == 255 || write_port[i + 1] != write_port[i] || read_port[i + 1] != read_port[i]) {
                 if (read_port[i] == write_port[i]) {
-                    printf_P(PSTR("%02X RW %-8S %S\n"), i,
-                        skip_strings(device_name, read_port[i]),
-                        skip_strings(device_description, read_port[i]));
+                    print_port_line(start, i, PSTR("RW"), read_port[i]);
                 } else {
                     if (read_port[i] != DEV_UNASSIGNED)
-                        printf_P(PSTR("%02X R  %-8S %S\n"), i,
-                            skip_strings(device_name, read_port[i]),
-                            skip_strings(device_description, read_port[i]));
+                        print_port_line(start, i, PSTR("R "), read_port[i]);
                     if (write_port[i] != DEV_UNASSIGNED)
-                        printf_P(PSTR("%02X  W %-8S %S\n"), i,
-                            skip_strings(device_name, read_port[i]),
-                            skip_strings(device_description, read_port[i]));
+                        print_port_line(start, i, PSTR(" W"), write_port[i]);
                 }
             }
         }
@@ -260,11 +169,8 @@ void iorq_list()
  */
 uint8_t iorq_deviceid(char* name)
 {
-    for (uint8_t i = 0; i < DEV_INVALID; i++) {
-        if (strcasecmp_P(name, skip_strings(device_name, i)) == 0)
-            return i;
-    }
-    return DEV_INVALID;
+    int8_t id = find_pgm_string(name, device_name, DEV_INVALID);
+    return id < 0 ? DEV_INVALID : (uint8_t)id;
 }
 
 /**

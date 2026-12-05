@@ -17,6 +17,7 @@
 #include <avr/io.h>
 #include <stdint.h>
 
+#include "avr_atomic.h"
 #include "avr_uart.h"
 
 volatile uint8_t watch_flag;
@@ -37,6 +38,33 @@ typedef struct
 static volatile FIFO TxFifo[2], RxFifo[2];
 /* TXC is undefined until a frame has been submitted. */
 static volatile uint8_t tx_pending[2];
+
+static inline void fifo_reset(volatile FIFO* f)
+{
+    f->ct = f->ri = f->wi = 0;
+}
+
+static inline void fifo_push(volatile FIFO* f, uint8_t d)
+{
+    uint8_t i = f->wi;
+    f->buff[i] = d;
+    f->wi = (i + 1) & (UART_BUFF - 1);
+    f->ct++;
+}
+
+static inline uint8_t fifo_pop(volatile FIFO* f)
+{
+    uint8_t i = f->ri;
+    uint8_t d = f->buff[i];
+    f->ri = (i + 1) & (UART_BUFF - 1);
+    f->ct--;
+    return d;
+}
+
+static inline uint8_t fifo_peek(const volatile FIFO* f)
+{
+    return f->buff[f->ri];
+}
 
 #if defined(__AVR_ATmega1284P__)
 
@@ -207,21 +235,20 @@ uint8_t uart_init(uint8_t uart, uint32_t baud)
     if (!uart_baud_config(baud, &config))
         return 0;
 
-    uint8_t saved_sreg = SREG;
-    cli();
-    UART_DISABLE_RXINT(uart);
-    UART_DISABLE_TXINT(uart);
-    UART_DISABLE_RXTX(uart);
+    AVR_ATOMIC_BLOCK {
+        UART_DISABLE_RXINT(uart);
+        UART_DISABLE_TXINT(uart);
+        UART_DISABLE_RXTX(uart);
 
-    RxFifo[uart].ct = RxFifo[uart].ri = RxFifo[uart].wi = 0;
-    TxFifo[uart].ct = TxFifo[uart].ri = TxFifo[uart].wi = 0;
-    tx_pending[uart] = 0;
+        fifo_reset(&RxFifo[uart]);
+        fifo_reset(&TxFifo[uart]);
+        tx_pending[uart] = 0;
 
-    uart_configure_pins(uart);
-    uart_apply_baud(uart, &config);
-    UART_ENABLE_RXINT(uart);
-    UART_ENABLE_RXTX(uart);
-    SREG = saved_sreg;
+        uart_configure_pins(uart);
+        uart_apply_baud(uart, &config);
+        UART_ENABLE_RXINT(uart);
+        UART_ENABLE_RXTX(uart);
+    }
     return 1;
 }
 
@@ -236,13 +263,10 @@ uint8_t uart_getc(uint8_t uart)
     if (RxFifo[uart].ct == 0)
         return 0;
 
-    uint8_t i = RxFifo[uart].ri;
-    uint8_t d = RxFifo[uart].buff[i];
-    uint8_t saved_sreg = SREG;
-    cli();
-    RxFifo[uart].ct--;
-    RxFifo[uart].ri = (i + 1) & (UART_BUFF - 1);
-    SREG = saved_sreg;
+    uint8_t d;
+    AVR_ATOMIC_BLOCK {
+        d = fifo_pop(&RxFifo[uart]);
+    }
     return d;
 }
 
@@ -251,7 +275,7 @@ uint8_t uart_peek(uint8_t uart)
     uart &= 1;
     if (RxFifo[uart].ct == 0)
         return 0;
-    return RxFifo[uart].buff[RxFifo[uart].ri];
+    return fifo_peek(&RxFifo[uart]);
 }
 
 uint16_t uart_testtx(uint8_t uart)
@@ -280,28 +304,19 @@ void uart_putc(uint8_t uart, uint8_t d)
     while (TxFifo[uart].ct >= UART_BUFF)
         ;
 
-    uint8_t i = TxFifo[uart].wi;
-    TxFifo[uart].buff[i] = d;
-    uint8_t saved_sreg = SREG;
-    cli();
-    TxFifo[uart].ct++;
-    TxFifo[uart].wi = (i + 1) & (UART_BUFF - 1);
-    UART_ENABLE_TXINT(uart);
-    SREG = saved_sreg;
+    AVR_ATOMIC_BLOCK {
+        fifo_push(&TxFifo[uart], d);
+        UART_ENABLE_TXINT(uart);
+    }
 }
 
 static void uart_rx_next(uint8_t uart)
 {
     uint8_t d = UART_RX(uart);
-    uint8_t n = RxFifo[uart].ct;
     if (watch_key && d == watch_key)
         watch_flag = 1;
-    if (n < UART_BUFF) {
-        uint8_t i = RxFifo[uart].wi;
-        RxFifo[uart].buff[i] = d;
-        RxFifo[uart].wi = (i + 1) & (UART_BUFF - 1);
-        RxFifo[uart].ct = n + 1;
-    }
+    if (RxFifo[uart].ct < UART_BUFF)
+        fifo_push(&RxFifo[uart], d);
 }
 
 ISR(UART_RX0_VECTOR) { uart_rx_next(0); }
@@ -309,17 +324,13 @@ ISR(UART_RX1_VECTOR) { uart_rx_next(1); }
 
 static void uart_tx_next(uint8_t uart)
 {
-    uint8_t n = TxFifo[uart].ct;
-    if (n) {
-        uint8_t i = TxFifo[uart].ri;
-        uint8_t d = TxFifo[uart].buff[i];
-        TxFifo[uart].ri = (i + 1) & (UART_BUFF - 1);
-        TxFifo[uart].ct = --n;
+    if (TxFifo[uart].ct) {
+        uint8_t d = fifo_pop(&TxFifo[uart]);
         UART_CLEAR_TXC(uart);
         tx_pending[uart] = 1;
         UART_TX(uart, d);
     }
-    if (n == 0)
+    if (TxFifo[uart].ct == 0)
         UART_DISABLE_TXINT(uart);
 }
 

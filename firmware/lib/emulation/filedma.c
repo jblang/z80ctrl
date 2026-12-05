@@ -35,6 +35,7 @@
 #include "bus.h"
 #include "io.h"
 #include "memory.h"
+#include "memstream.h"
 
 #include "strutil.h"
 
@@ -94,9 +95,7 @@ typedef enum {
     F_GET_CLIBUF = 64
 } dma_command_t;
 
-static uint16_t dma_mailbox = 0;
-static uint8_t dma_command = 0;
-static dma_status_t dma_status = DMA_MAILBOX_UNSET;
+static dma_mailbox_state_t dma_state;
 
 typedef struct __attribute__((packed)) {
     uint16_t fpaddr;
@@ -117,9 +116,7 @@ _Static_assert(sizeof(dma_mailbox_t) == 17, "File DMA mailbox layout");
  */
 uint8_t file_dma_reset(void)
 {
-    dma_status = DMA_MAILBOX_UNSET;
-    dma_mailbox = 0;
-    dma_function = NULL;
+    dma_mailbox_reset(&dma_state);
     return 0xff;
 }
 
@@ -127,49 +124,24 @@ uint8_t file_dma_reset(void)
 FRESULT file_to_mem(FIL* fp, uint16_t base, UINT btr, UINT* br)
 {
     uint8_t buf[BUFSIZE];
-    FRESULT fr;
-    UINT btr1, br1;
-
-    *br = 0;
-    if (btr == 0)
-        return FR_OK;
-    do {
-        btr1 = btr < BUFSIZE ? btr : BUFSIZE;
-        if ((fr = f_read(fp, buf, btr1, &br1)) != FR_OK || br1 == 0)
-            break;
-        mem_write(base, buf, br1);
-        *br += br1;
-        btr -= br1;
-        base += br1;
-    } while (btr > 0 && br1 == btr1);
+    uint32_t total = 0;
+    FRESULT fr = mem_stream_from_file(fp, mem_write, base, btr, buf, sizeof buf, false, false, &total);
+    *br = total;
     return fr;
 }
 
 FRESULT mem_to_file(FIL* fp, uint16_t base, UINT btw, UINT* bw)
 {
     uint8_t buf[BUFSIZE];
-    FRESULT fr;
-    UINT btw1, bw1;
-
-    *bw = 0;
-    if (btw == 0)
-        return FR_OK;
-    do {
-        btw1 = btw < BUFSIZE ? btw : BUFSIZE;
-        mem_read(base, buf, btw1);
-        fr = ffw_write_exact(fp, buf, btw1, &bw1);
-        *bw += bw1;
-        if (fr != FR_OK)
-            break;
-        btw -= bw1;
-        base += bw1;
-    } while (btw > 0);
+    uint32_t total = 0;
+    FRESULT fr = mem_stream_to_file(fp, mem_read, base, btw, buf, sizeof buf, false, &total);
+    *bw = total;
     return fr;
 }
 
 static uint8_t input_strings(void)
 {
-    switch (dma_command) {
+    switch (dma_state.command) {
     case F_OPEN: case F_OPENDIR: case F_STAT: case F_UNLINK: case F_MKDIR:
     case F_CHMOD: case F_UTIME: case F_CHDIR: case F_CHDRIVE:
         return 1;
@@ -211,7 +183,7 @@ void file_dma_execute(void)
     // FatFs uses UINT, while the guest mailbox stores a 16-bit count.
     UINT transferred;
 
-    mem_read(dma_mailbox, &params, sizeof params);
+    mem_read(dma_state.addr, &params, sizeof params);
     uint16_t buflen = params.maxlen < sizeof buf ? params.maxlen : sizeof buf;
     uint8_t strings = input_strings();
     if (strings != 0) {
@@ -226,11 +198,12 @@ void file_dma_execute(void)
         }
     }
 
-    bool uses_object = dma_command <= F_ERROR || (dma_command >= F_OPENDIR && dma_command <= F_FINDNEXT);
+    bool uses_object = dma_state.command <= F_ERROR ||
+        (dma_state.command >= F_OPENDIR && dma_state.command <= F_FINDNEXT);
     if (uses_object)
         mem_read(params.fpaddr, &obj, sizeof obj);
 
-    switch (dma_command) {
+    switch (dma_state.command) {
     case F_OPEN:
         params.fr = f_open(&obj.fp, buf, params.mode);
         break;
@@ -364,14 +337,14 @@ void file_dma_execute(void)
     default:
         goto invalid;
     }
-    mem_write(dma_mailbox, &params, sizeof params);
+    mem_write(dma_state.addr, &params, sizeof params);
     if (uses_object)
         mem_write(params.fpaddr, &obj, sizeof obj);
     return;
 
 invalid:
     params.fr = FR_INVALID_PARAMETER;
-    mem_write(dma_mailbox + offsetof(dma_mailbox_t, fr), &params.fr, sizeof params.fr);
+    mem_write(dma_state.addr + offsetof(dma_mailbox_t, fr), &params.fr, sizeof params.fr);
 }
 
 /**
@@ -379,24 +352,7 @@ invalid:
  */
 void file_dma_command(uint8_t data)
 {
-    switch (dma_status) {
-    case DMA_MAILBOX_UNSET:
-        dma_mailbox = data;
-        dma_status = DMA_MAILBOX_HALFSET;
-        break;
-    case DMA_MAILBOX_HALFSET:
-        dma_mailbox |= (uint16_t)data << 8;
-        dma_status = DMA_MAILBOX_SET;
-        // printf("mailbox base set to %04x\n", dma_mailbox);
-        break;
-    case DMA_MAILBOX_SET:
-        dma_command = data;
-        dma_function = file_dma_execute;
-        // printf("received dma request on mailbox %02x\n", dma_command);
-        break;
-    default:
-        dma_function = NULL;
-    }
+    dma_mailbox_command(&dma_state, data, file_dma_execute);
 }
 
 uint8_t clibuf[256];

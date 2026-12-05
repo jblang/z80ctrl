@@ -24,11 +24,13 @@
  * @file z80.c Z80 run loop and debugger
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
 #include "disasm.h"
 #include "harvard.h"
+#include "strutil.h"
 
 #include "bus.h"
 #include "io.h"
@@ -44,13 +46,23 @@
 /**
  * Breakpoints and watch names
  */
-const char debug_names[] PROGMEM = "memrd\0memwr\0iord\0iowr\0opfetch\0bus";
+const char debug_names[] PROGMEM =
+#define DEBUG_NAME(id, name) name "\0"
+    DEBUG_TYPES(DEBUG_NAME)
+#undef DEBUG_NAME
+    ;
 
 /**
  * Breakpoint and watch ranges
  */
-range breaks[] = { { 0xffff, 0 }, { 0xffff, 0 }, { 0xffff, 0 }, { 0xffff, 0 }, { 0xffff, 0 }, { 0xffff, 0 } };
-range watches[] = { { 0xffff, 0 }, { 0xffff, 0 }, { 0xffff, 0 }, { 0xffff, 0 }, { 0xffff, 0 }, { 0xffff, 0 } };
+range breaks[DEBUGCNT] = {
+    RANGE_DISABLED, RANGE_DISABLED, RANGE_DISABLED,
+    RANGE_DISABLED, RANGE_DISABLED, RANGE_DISABLED
+};
+range watches[DEBUGCNT] = {
+    RANGE_DISABLED, RANGE_DISABLED, RANGE_DISABLED,
+    RANGE_DISABLED, RANGE_DISABLED, RANGE_DISABLED
+};
 
 /**
  * Whether to stop when the halt signal occurs
@@ -140,6 +152,19 @@ void z80_run(void)
 
 #define MULTIBYTE(op) ((op) == 0xCB || (op) == 0xDD || (op) == 0xED || (op) == 0xFD);
 
+static bool debug_hit(uint8_t type, uint16_t addr, bus_stat status, uint32_t* cycles)
+{
+    if (range_contains(&watches[type], addr)) {
+        bus_log(status);
+        uart_flush();
+    }
+    if (range_contains(&breaks[type], addr) && (*cycles)-- == 0) {
+        printf_P(PSTR("%S break at %04x\n"), skip_strings(debug_names, type), status.addr);
+        return true;
+    }
+    return false;
+}
+
 /**
  * Run the Z80 with watches and breakpoints for a specified number of instructions
  */
@@ -165,65 +190,35 @@ void z80_debug(uint32_t cycles)
                 break;
             if (!IORQ_STATUS) {
                 status.data = iorq_dispatch();
-                if (!RD_STATUS) {
-                    if (INRANGE(watches, IORD, status.addr & 0xff)) {
-                        bus_log(status);
-                        uart_flush();
-                    }
-                    if (INRANGE(breaks, IORD, status.addr & 0xff) && cycles-- == 0) {
-                        printf_P(PSTR("iord break at %04x\n"), status.addr);
-                        break;
-                    }
-                } else { // IORQ WR
-                    if (INRANGE(watches, IOWR, status.addr & 0xff)) {
-                        bus_log(status);
-                        uart_flush();
-                    }
-                    if (INRANGE(breaks, IOWR, status.addr & 0xff) && cycles-- == 0) {
-                        printf_P(PSTR("iowr break at %04x\n"), status.addr);
-                        break;
-                    }
-                }
-            } else { // MREQ
-                if (!RD_STATUS) {
-                    if (INRANGE(watches, MEMRD, status.addr)) {
-                        bus_log(status);
-                        uart_flush();
-                    }
-                    if (!M1_STATUS) {
-                        if (!ignore_m1) {
-                            if (INRANGE(watches, OPFETCH, status.addr)) {
-                                if (bus_request()) {
-                                    disasm_mem(status.addr, status.addr);
-                                } else {
-                                    printf_P(PSTR("bus request timed out"));
-                                }
-                                uart_flush();
-                            }
-                            if (INRANGE(breaks, OPFETCH, status.addr) && cycles-- == 0) {
-                                printf_P(PSTR("opfetch break at %04x\n"), status.addr);
-                                ignore_m1 = MULTIBYTE(status.data);
-                                break;
-                            }
-                            if (INRANGE(watches, OPFETCH, status.addr))
-                                bus_release();
+                uint8_t type = !RD_STATUS ? IORD : IOWR;
+                if (debug_hit(type, status.addr & 0xff, status, &cycles))
+                    break;
+            } else if (!RD_STATUS) {
+                if (!M1_STATUS) {
+                    if (!ignore_m1) {
+                        bool watch_op = range_contains(&watches[OPFETCH], status.addr);
+                        if (watch_op) {
+                            if (bus_request())
+                                disasm_mem(status.addr, status.addr);
+                            else
+                                printf_P(PSTR("bus request timed out"));
+                            uart_flush();
                         }
-                        ignore_m1 = MULTIBYTE(status.data);
+                        if (range_contains(&breaks[OPFETCH], status.addr) && cycles-- == 0) {
+                            printf_P(PSTR("opfetch break at %04x\n"), status.addr);
+                            ignore_m1 = MULTIBYTE(status.data);
+                            break;
+                        }
+                        if (watch_op)
+                            bus_release();
                     }
-                    if (INRANGE(breaks, MEMRD, status.addr) && cycles-- == 0) {
-                        printf_P(PSTR("memrd break at %04x\n"), status.addr);
-                        break;
-                    }
-                } else { // MREQ WR
-                    if (INRANGE(watches, MEMWR, status.addr)) {
-                        bus_log(status);
-                        uart_flush();
-                    }
-                    if (INRANGE(breaks, MEMWR, status.addr) && cycles-- == 0) {
-                        printf_P(PSTR("memwr break at %04x\n"), status.addr);
-                        break;
-                    }
+                    ignore_m1 = MULTIBYTE(status.data);
                 }
+                if (debug_hit(MEMRD, status.addr, status, &cycles))
+                    break;
+            } else {
+                if (debug_hit(MEMWR, status.addr, status, &cycles))
+                    break;
             }
         }
     }

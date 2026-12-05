@@ -24,6 +24,7 @@
  * @file ffwrap.c Wrapper functions for FatFS
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -116,12 +117,23 @@ int fatfs_getchar(FILE* stream)
     return br == 0 ? _FDEV_EOF : c;
 }
 
+static FRESULT ffw_check(FRESULT fr, PGM_P fmt, const char* arg1, const char* arg2)
+{
+    if (fr != FR_OK) {
+        if (arg1 == NULL)
+            printf_P(fmt, ffw_error(fr));
+        else if (arg2 == NULL)
+            printf_P(fmt, arg1, ffw_error(fr));
+        else
+            printf_P(fmt, arg1, arg2, ffw_error(fr));
+    }
+    return fr;
+}
+
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
 {
-    FRESULT fr;
-    if ((fr = f_open(fil, filename, mode)) != FR_OK) {
-        printf_P(PSTR("error opening '%s': %S\n"), filename, ffw_error(fr));
-    } else if (file != NULL) {
+    FRESULT fr = ffw_check(f_open(fil, filename, mode), PSTR("error opening '%s': %S\n"), filename, NULL);
+    if (fr == FR_OK && file != NULL) {
         fdev_setup_stream(file, fatfs_putchar, fatfs_getchar, _FDEV_SETUP_RW);
         fdev_set_udata(file, fil);
     }
@@ -130,19 +142,12 @@ FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
 
 FRESULT ffw_close(FIL* fil)
 {
-    FRESULT fr;
-    if ((fr = f_close(fil)) != FR_OK) {
-        printf_P(PSTR("error closing file: %S\n"), ffw_error(fr));
-    }
-    return fr;
+    return ffw_check(f_close(fil), PSTR("error closing file: %S\n"), NULL, NULL);
 }
 
 FRESULT ffw_read(FIL* fil, void* buff, UINT btr, UINT* br)
 {
-    FRESULT fr;
-    if ((fr = f_read(fil, buff, btr, br)) != FR_OK)
-        printf_P(PSTR("error reading file: %S\n"), ffw_error(fr));
-    return fr;
+    return ffw_check(f_read(fil, buff, btr, br), PSTR("error reading file: %S\n"), NULL, NULL);
 }
 
 FRESULT ffw_write_exact(FIL* fil, const void* buff, UINT btw, UINT* bw)
@@ -153,47 +158,50 @@ FRESULT ffw_write_exact(FIL* fil, const void* buff, UINT btw, UINT* bw)
 
 FRESULT ffw_write(FIL* fil, const void* buff, UINT btw, UINT* bw)
 {
-    FRESULT fr;
-    if ((fr = ffw_write_exact(fil, buff, btw, bw)) != FR_OK)
-        printf_P(PSTR("error writing file: %S\n"), ffw_error(fr));
-    return fr;
+    return ffw_check(ffw_write_exact(fil, buff, btw, bw), PSTR("error writing file: %S\n"), NULL, NULL);
 }
 
 FRESULT ffw_seek(FIL* fil, FSIZE_t ofs)
 {
-    FRESULT fr;
-    if ((fr = f_lseek(fil, ofs)) != FR_OK)
-        printf_P(PSTR("error seeking file: %S\n"), ffw_error(fr));
-    return fr;
+    return ffw_check(f_lseek(fil, ofs), PSTR("error seeking file: %S\n"), NULL, NULL);
 }
 
 FRESULT ffw_delete(const TCHAR* path, const TCHAR* dummy)
 {
-    FRESULT fr;
-    if ((fr = f_unlink(path)) != FR_OK)
-        printf_P(PSTR("error deleting '%s': %S\n"), path, ffw_error(fr));
-    return fr;
+    (void)dummy;
+    return ffw_check(f_unlink(path), PSTR("error deleting '%s': %S\n"), path, NULL);
 }
 
 FRESULT ffw_rename(const TCHAR* path_old, const TCHAR* path_new)
 {
-    FRESULT fr;
-    if ((fr = f_rename(path_old, path_new)) != FR_OK)
-        printf_P(PSTR("error renaming '%s' to '%s': %S\n"), path_old, path_new, ffw_error(fr));
-    return fr;
+    return ffw_check(f_rename(path_old, path_new), PSTR("error renaming '%s' to '%s': %S\n"), path_old, path_new);
 }
 
 FRESULT ffw_copy(const TCHAR* path_old, const TCHAR* path_new)
 {
-    FRESULT fr;
-    if ((fr = f_copy(path_old, path_new)) != FR_OK)
-        printf_P(PSTR("error copying '%s' to '%s': %S\n"), path_old, path_new, ffw_error(fr));
-    return fr;
+    return ffw_check(f_copy(path_old, path_new), PSTR("error copying '%s' to '%s': %S\n"), path_old, path_new);
+}
+
+static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
+{
+    size_t dlen = dir ? strlen(dir) : 0;
+    size_t nlen = strlen(name);
+    size_t needed = (dir ? dlen + 1 : 0) + nlen + 1;
+    if (needed > cap)
+        return false;
+    if (dir) {
+        memcpy(dst, dir, dlen);
+        dst[dlen] = '/';
+        memcpy(dst + dlen + 1, name, nlen + 1);
+    } else {
+        memcpy(dst, name, nlen + 1);
+    }
+    return true;
 }
 
 void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
 {
-    FRESULT fr;
+    FRESULT fr = FR_OK;
     DIR dir;
     FILINFO fno;
     char srcpath[128], destpath[128];
@@ -208,24 +216,18 @@ void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
             fr = f_findfirst(&dir, &fno, path1, path2);
 
         while (fr == FR_OK && fno.fname[0] != 0) {
-            if (path2 != NULL) {
-                strcpy(srcpath, path1);
-                strcat_P(srcpath, PSTR("/"));
-                strcat(srcpath, fno.fname);
-            } else {
-                strcpy(srcpath, fno.fname);
-            }
-            if (dest != NULL) {
-                strcpy(destpath, dest);
-                if (dest_is_dir) {
-                    strcat_P(destpath, PSTR("/"));
-                    strcat(destpath, fno.fname);
-                }
+            if (!join_path(srcpath, sizeof srcpath, path2 ? path1 : NULL, fno.fname) ||
+                (dest != NULL && !join_path(destpath, sizeof destpath, dest_is_dir ? dest : NULL,
+                                            dest_is_dir ? fno.fname : dest))) {
+                fr = FR_INVALID_NAME;
+                break;
             }
             operation(srcpath, destpath);
             fr = f_findnext(&dir, &fno);
         }
-        fr = f_closedir(&dir);
+        FRESULT closed = f_closedir(&dir);
+        if (fr == FR_OK)
+            fr = closed;
     }
     if (fr != FR_OK)
         printf_P(PSTR("error enumerating files: %S\n"), ffw_error(fr));

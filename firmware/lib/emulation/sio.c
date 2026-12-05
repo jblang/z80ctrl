@@ -39,32 +39,35 @@
  * Physical to virtual UART mapping.
  */
 
-static FIL sio_writefile[2];
-static FIL sio_readfile[2];
+typedef struct {
+    FIL file;
+    uint8_t mode;
+} sio_endpoint_t;
 
-static uint8_t sio_writemode[2] = { SIO_UART0, SIO_UART1 };
-static uint8_t sio_readmode[2] = { SIO_UART0, SIO_UART1 };
+static sio_endpoint_t sio[2][2] = {
+    [0] = { [SIO_OUTPUT] = { .mode = SIO_UART0 }, [SIO_INPUT] = { .mode = SIO_UART0 } },
+    [1] = { [SIO_OUTPUT] = { .mode = SIO_UART1 }, [SIO_INPUT] = { .mode = SIO_UART1 } },
+};
 
 #define SIO_EOF 0x1A
 
-void sio_unattach(uint8_t port, uint8_t dir)
+static sio_endpoint_t* sio_get(uint8_t port, uint8_t dir)
 {
     if (port > 1) {
         printf_P(PSTR("error: valid port numbers are 0-1\n"));
+        return NULL;
+    }
+    return &sio[port][dir];
+}
+
+void sio_unattach(uint8_t port, uint8_t dir)
+{
+    sio_endpoint_t* ep = sio_get(port, dir);
+    if (!ep)
         return;
-    }
-
-    uint8_t* sio_mode = sio_readmode;
-    FIL* sio_file = sio_readfile;
-
-    if (dir == SIO_OUTPUT) {
-        sio_mode = sio_writemode;
-        sio_file = sio_writefile;
-    }
-
-    if (sio_mode[port] == SIO_FILE)
-        ffw_close(&sio_file[port]);
-    sio_mode[port] = SIO_UNATTACHED;
+    if (ep->mode == SIO_FILE)
+        ffw_close(&ep->file);
+    ep->mode = SIO_UNATTACHED;
 }
 
 /**
@@ -72,26 +75,16 @@ void sio_unattach(uint8_t port, uint8_t dir)
  */
 void sio_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename)
 {
-    if (port > 1) {
-        printf_P(PSTR("error: valid port numbers are 0-1\n"));
+    sio_endpoint_t* ep = sio_get(port, dir);
+    if (!ep)
         return;
-    }
-    uint8_t* sio_mode = sio_readmode;
-    FIL* sio_file = sio_readfile;
-
-    if (dir == SIO_OUTPUT) {
-        sio_mode = sio_writemode;
-        sio_file = sio_writefile;
-    }
-
-    if (sio_mode[port] == SIO_FILE)
+    if (ep->mode == SIO_FILE)
         sio_unattach(port, dir);
 
-    FRESULT fr;
-    sio_mode[port] = mode;
+    ep->mode = mode;
     if (mode == SIO_FILE) {
-        if ((fr = ffw_open(&sio_file[port], NULL, filename, (dir == SIO_INPUT ? FA_READ : FA_WRITE) | FA_OPEN_ALWAYS)) != FR_OK)
-            sio_mode[port] = SIO_UNATTACHED;
+        if (ffw_open(&ep->file, NULL, filename, (dir == SIO_INPUT ? FA_READ : FA_WRITE) | FA_OPEN_ALWAYS) != FR_OK)
+            ep->mode = SIO_UNATTACHED;
     }
 }
 
@@ -100,31 +93,19 @@ void sio_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename)
  */
 uint8_t sio_read(uint8_t port)
 {
-    UINT br;
-    FRESULT fr;
-    uint8_t data;
-    if (port > 1) {
-        printf_P(PSTR("error: valid port numbers are 0-1\n"));
+    sio_endpoint_t* ep = sio_get(port, SIO_INPUT);
+    if (!ep)
         return 0;
-    }
-    if (sio_readmode[port] == SIO_FILE) {
-        if ((fr = ffw_read(&sio_readfile[port], &data, 1, &br)) != FR_OK)
+    if (ep->mode == SIO_FILE) {
+        UINT br;
+        uint8_t data;
+        if (ffw_read(&ep->file, &data, 1, &br) != FR_OK)
             return 0;
-        if (br == 0)
-            return SIO_EOF;
-        return data;
-    } else if (sio_readmode[port] != SIO_UNATTACHED) {
-        return uart_getc(sio_readmode[port]);
+        return br == 0 ? SIO_EOF : data;
     }
+    if (ep->mode != SIO_UNATTACHED)
+        return uart_getc(ep->mode);
     return 0;
-}
-uint8_t sio0_read(void)
-{
-    return sio_read(0);
-}
-uint8_t sio1_read(void)
-{
-    return sio_read(1);
 }
 
 /**
@@ -132,28 +113,15 @@ uint8_t sio1_read(void)
  */
 void sio_write(uint8_t port, uint8_t data)
 {
-    UINT bw;
-    FRESULT fr;
-    if (port > 1) {
-        printf_P(PSTR("error: valid port numbers are 0-1\n"));
+    sio_endpoint_t* ep = sio_get(port, SIO_OUTPUT);
+    if (!ep)
         return;
+    if (ep->mode == SIO_FILE) {
+        UINT bw;
+        ffw_write(&ep->file, &data, 1, &bw);
+    } else if (ep->mode != SIO_UNATTACHED) {
+        uart_putc(ep->mode, data);
     }
-    if (sio_writemode[port] == SIO_FILE) {
-        if ((fr = ffw_write(&sio_writefile[port], &data, 1, &bw)) != FR_OK)
-            return;
-    } else if (sio_writemode[port] != SIO_UNATTACHED) {
-        uart_putc(sio_writemode[port], data);
-    }
-}
-
-void sio0_write(uint8_t data)
-{
-    sio_write(0, data);
-}
-
-void sio1_write(uint8_t data)
-{
-    sio_write(1, data);
 }
 
 /**
@@ -161,28 +129,28 @@ void sio1_write(uint8_t data)
  */
 uint8_t sio_status(uint8_t port)
 {
-    uint8_t status = 0;
-    if (port > 1) {
-        printf_P(PSTR("error: valid port numbers are 0-1\n"));
+    sio_endpoint_t* in = sio_get(port, SIO_INPUT);
+    sio_endpoint_t* out = sio_get(port, SIO_OUTPUT);
+    if (!in || !out)
         return 0;
-    }
-    if (sio_writemode[port] == SIO_FILE)
-        status |= (1 << 1);
-    else if (sio_writemode[port] != SIO_UNATTACHED)
-        status |= ((uart_testtx(sio_writemode[port]) == 0)) << 1;
 
-    if (sio_readmode[port] == SIO_FILE)
+    uint8_t status = 0;
+    if (out->mode == SIO_FILE)
+        status |= (1 << 1);
+    else if (out->mode != SIO_UNATTACHED)
+        status |= (uart_testtx(out->mode) == 0) << 1;
+
+    if (in->mode == SIO_FILE)
         status |= 1;
-    else if (sio_readmode[port] != SIO_UNATTACHED)
-        status |= (uart_testrx(sio_readmode[port]) > 0);
+    else if (in->mode != SIO_UNATTACHED)
+        status |= (uart_testrx(in->mode) > 0);
     return status;
 }
-uint8_t sio0_status(void)
-{
-    return sio_status(0);
-}
 
-uint8_t sio1_status(void)
-{
-    return sio_status(1);
-}
+#define DEFINE_SIO_PORT(n)                        \
+    uint8_t sio##n##_read(void) { return sio_read(n); } \
+    void sio##n##_write(uint8_t data) { sio_write(n, data); } \
+    uint8_t sio##n##_status(void) { return sio_status(n); }
+
+DEFINE_SIO_PORT(0)
+DEFINE_SIO_PORT(1)

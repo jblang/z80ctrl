@@ -44,15 +44,22 @@ void cli_help(int argc, char* argv[]);
 
 typedef void (*cli_handler_t)(int argc, char* argv[]);
 
-// Define commands in cli_commands.h, which supplies both tables.
+// Define commands in cli_commands.h, which supplies the packed tables.
 static const char cli_commands[] PROGMEM = {
-#define CMD(name, usage, help, handler) name "\0" usage "\0" help "\0"
+#define CMD(name, min_args, max_args, usage, help, handler) name "\0" usage "\0" help "\0"
 #include "cli_commands.h"
 #undef CMD
 };
 
 static cli_handler_t const cli_functions[] PROGMEM = {
-#define CMD(name, usage, help, handler) handler,
+#define CMD(name, min_args, max_args, usage, help, handler) handler,
+#include "cli_commands.h"
+#undef CMD
+};
+
+static const uint8_t cli_arity[] PROGMEM = {
+#define CMD(name, min_args, max_args, usage, help, handler) \
+    ((uint8_t)(((min_args) << 4) | (max_args))),
 #include "cli_commands.h"
 #undef CMD
 };
@@ -174,6 +181,14 @@ void cli_dispatch(char* buf)
 
     cli_command_t cmd = cli_find_command(cli_commands, argv[0]);
     if (cmd.name != NULL) {
+        uint8_t arity = pgm_read_byte(&cli_arity[cmd.ord]);
+        uint8_t min = arity >> 4;
+        uint8_t max = arity & 0x0f;
+        int nargs = argc - 1;
+        if (nargs < min || (max != CLI_ANY && nargs > max)) {
+            printf_P(PSTR("usage: %S %S\n"), cmd.name, cmd.args);
+            return;
+        }
         strcpy_P(argv[0], cmd.name);
         cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]);
         cmd_func(argc, argv);

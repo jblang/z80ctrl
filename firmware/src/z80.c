@@ -41,15 +41,12 @@
 void cli_disasm(int argc, char* argv[])
 {
     uint32_t start, end;
-    if (argc < 2) {
-        printf_P(PSTR("usage: disasm <start> [end]\n"));
+    if (!parse_hex_err(argv[1], UINT16_MAX, &start))
         return;
-    }
-    start = strtoul(argv[1], NULL, 16) & 0xffff;
     if (argc < 3)
         end = start + 0xf;
-    else
-        end = strtoul(argv[2], NULL, 16) & 0xffff;
+    else if (!parse_hex_err(argv[2], UINT16_MAX, &end))
+        return;
     disasm_mem(start, end);
 }
 
@@ -58,13 +55,13 @@ void cli_disasm(int argc, char* argv[])
  */
 void cli_clkdiv(int argc, char* argv[])
 {
-    uint8_t tmp = 0;
-    if (argc >= 2)
-        tmp = strtoul(argv[1], NULL, 10);
-    if (tmp > 1)
-        set_clkdiv(tmp);
-    else
-        printf_P(PSTR("usage: clkdiv <divider>; minimum divider is 2\n"));
+    uint32_t tmp;
+    if (argc >= 2) {
+        if (parse_dec(argv[1], UINT8_MAX, &tmp) && tmp >= 2)
+            set_clkdiv(tmp);
+        else
+            printf_P(PSTR("usage: clkdiv <divider>; minimum divider is 2\n"));
+    }
     uint16_t freq = F_CPU / get_clkdiv() / 1000;
     printf_P(PSTR("current speed is %u.%03u MHz (clkdiv=%d)\n"), freq / 1000, freq - (freq / 1000) * 1000, get_clkdiv());
 }
@@ -75,9 +72,8 @@ void cli_clkdiv(int argc, char* argv[])
 void cli_reset(int argc, char* argv[])
 {
     uint32_t addr = 0;
-    if (argc >= 2) {
-        addr = strtoul(argv[1], NULL, 16) & 0xfffff;
-    }
+    if (argc >= 2 && !parse_hex_err(argv[1], 0xfffffUL, &addr))
+        return;
     z80_reset(addr);
 }
 
@@ -87,7 +83,9 @@ void cli_reset(int argc, char* argv[])
 void cli_run(int argc, char* argv[])
 {
     if (argc >= 2) {
-        uint32_t addr = strtoul(argv[1], NULL, 16) & 0xfffff;
+        uint32_t addr;
+        if (!parse_hex_err(argv[1], 0xfffffUL, &addr))
+            return;
         z80_reset(addr);
     }
     z80_run();
@@ -99,7 +97,9 @@ void cli_run(int argc, char* argv[])
 void cli_debug(int argc, char* argv[])
 {
     if (argc >= 2) {
-        uint32_t addr = strtoul(argv[1], NULL, 16) & 0xfffff;
+        uint32_t addr;
+        if (!parse_hex_err(argv[1], 0xfffffUL, &addr))
+            return;
         z80_reset(addr);
     }
     z80_debug(1);
@@ -111,8 +111,8 @@ void cli_debug(int argc, char* argv[])
 void cli_step(int argc, char* argv[])
 {
     uint32_t cycles = 1;
-    if (argc >= 2)
-        cycles = strtoul(argv[1], NULL, 10);
+    if (argc >= 2 && !parse_dec_err(argv[1], UINT32_MAX, &cycles))
+        return;
     z80_debug(cycles);
 }
 
@@ -121,6 +121,8 @@ void cli_step(int argc, char* argv[])
  */
 void cli_bus(int argc, char* argv[])
 {
+    (void)argc;
+    (void)argv;
     bus_log(bus_status());
 }
 
@@ -129,15 +131,16 @@ void cli_bus(int argc, char* argv[])
  */
 void cli_halt(int argc, char* argv[])
 {
+    static const char halt_modes[] PROGMEM = "on\0both\0off\0reset\0halt\0none\0";
+    static const uint8_t halt_masks[] PROGMEM = {
+        RESET | HALT, RESET | HALT, RESET, RESET, HALT, 0
+    };
     if (argc == 2) {
-        if (strcasecmp_P(argv[1], PSTR("on")) == 0 || strcasecmp_P(argv[1], PSTR("both")) == 0)
-            set_haltmask(RESET | HALT);
-        else if (strcasecmp_P(argv[1], PSTR("off")) == 0 || strcasecmp_P(argv[1], PSTR("reset")) == 0)
-            set_haltmask(RESET);
-        else if (strcasecmp_P(argv[1], PSTR("halt")) == 0)
-            set_haltmask(HALT);
-        else if (strcasecmp_P(argv[1], PSTR("none")) == 0)
-            set_haltmask(0);
+        int8_t idx = find_pgm_string(argv[1], halt_modes, 6);
+        if (idx >= 0)
+            set_haltmask(pgm_read_byte(&halt_masks[idx]));
+        else
+            printf_P(PSTR("unknown halt mode: %s\n"), argv[1]);
     }
     printf_P(PSTR("halt on reset signal is %S\n"), get_haltmask() & RESET ? PSTR("enabled") : PSTR("disabled"));
     printf_P(PSTR("halt on halt signal is %S\n"), get_haltmask() & HALT ? PSTR("enabled") : PSTR("disabled"));
@@ -146,17 +149,8 @@ void cli_halt(int argc, char* argv[])
 /**
  * Interrogate or set breakpoint and watch ranges
  */
-void cli_breakwatch(int argc, char* argv[])
+static void breakwatch(int argc, char* argv[], range* ranges)
 {
-    range* ranges;
-    uint8_t type;
-
-    if (strcmp_P(argv[0], PSTR("break")) == 0)
-        ranges = breaks;
-    else
-        ranges = watches;
-
-    // If no parameters given, show current status
     if (argc == 1) {
         printf_P(PSTR("%s status:\n"), argv[0]);
         for (uint8_t i = 0; i < DEBUGCNT; i++) {
@@ -171,39 +165,44 @@ void cli_breakwatch(int argc, char* argv[])
         return;
     }
     if (strcasecmp_P(argv[1], PSTR("off")) == 0) {
-        // turn off all ranges
         for (uint8_t i = 0; i < DEBUGCNT; i++) {
             ranges[i].start = 0xffff;
             ranges[i].end = 0;
         }
         return;
-    } else {
-        // find the debugging type that the user specified
-        for (type = 0; type < DEBUGCNT; type++)
-            if (strcasecmp_P(argv[1], skip_strings(debug_names, type)) == 0)
-                break;
-        if (type == DEBUGCNT) {
-            printf_P(PSTR("error: unknown type\n"));
-            return;
-        }
-        if (argc == 2) {
-            // no range specified, enable for 0x0000-0xffff
-            ranges[type].start = 0;
-            ranges[type].end = 0xffff;
-        } else if (argc >= 3) {
-            if (strcasecmp_P(argv[2], PSTR("off")) == 0) {
-                ranges[type].start = 0xffff;
-                ranges[type].end = 0;
-            } else {
-                // get starting address
-                ranges[type].start = strtoul(argv[2], NULL, 16);
-                if (argc >= 4)
-                    // get ending address if specified
-                    ranges[type].end = strtoul(argv[3], NULL, 16);
-                else
-                    // if no ending address, start and end are the same
-                    ranges[type].end = ranges[type].start;
-            }
-        }
     }
+    int8_t type = find_pgm_string(argv[1], debug_names, DEBUGCNT);
+    if (type < 0) {
+        printf_P(PSTR("error: unknown type\n"));
+        return;
+    }
+    if (argc == 2) {
+        ranges[type].start = 0;
+        ranges[type].end = 0xffff;
+    } else if (strcasecmp_P(argv[2], PSTR("off")) == 0) {
+        ranges[type].start = 0xffff;
+        ranges[type].end = 0;
+    } else {
+        uint32_t start, end;
+        if (!parse_hex_err(argv[2], UINT16_MAX, &start))
+            return;
+        if (argc >= 4) {
+            if (!parse_hex_err(argv[3], UINT16_MAX, &end))
+                return;
+        } else {
+            end = start;
+        }
+        ranges[type].start = start;
+        ranges[type].end = end;
+    }
+}
+
+void cli_break(int argc, char* argv[])
+{
+    breakwatch(argc, argv, breaks);
+}
+
+void cli_watch(int argc, char* argv[])
+{
+    breakwatch(argc, argv, watches);
 }

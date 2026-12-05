@@ -59,12 +59,12 @@
     do {              \
         ADDRLO_INPUT; \
         ADDRHI_INPUT; \
-    } while (0);
+    } while (0)
 #define ADDR_OUTPUT    \
     do {               \
         ADDRLO_OUTPUT; \
         ADDRHI_OUTPUT; \
-    } while (0);
+    } while (0)
 #define ADDR_READ (ADDRLO_READ | (ADDRHI_READ << 8))
 #define ADDR_WRITE(addr) (ADDRLO_WRITE((addr) & 0xFF), ADDRHI_WRITE((addr) >> 8))
 

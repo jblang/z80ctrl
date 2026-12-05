@@ -249,7 +249,7 @@ static void check_fill(const char* command, uint32_t start, unsigned len)
 
     reset();
     memset(memory + start, 0, len + 1);
-    cli_fill(4, args);
+    (video ? cli_tmsfill : cli_fill)(4, args);
     assert(calls.mem_writes == (video ? 0 : len));
     assert(calls.video_writes == (video ? len : 0));
     for (unsigned i = 0; i < len; i++)
@@ -528,7 +528,7 @@ int main(void)
     char* reversed_video[] = { "tmsfill", "100", "ff", "aa" };
     reset();
     cli_fill(4, reversed_fill);
-    cli_fill(4, reversed_video);
+    cli_tmsfill(4, reversed_video);
     assert(calls.bus == 0 && calls.video_writes == 0);
     check_save_ranges();
     return 0;

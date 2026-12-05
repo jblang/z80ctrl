@@ -24,8 +24,6 @@
  * @file memory.c memory-related commands
  */
 
-#include <ctype.h>
-#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,33 +31,17 @@
 
 #include "io.h"
 #include "memory.h"
+#ifdef SST_FLASH
+#include "sst39sf0x0.h"
+#endif
 #include "tms9918.h"
 
 #include "harvard.h"
+#include "strutil.h"
 
 #include "z80ctrl.h"
 
 #define MAX_MEMORY_ADDRESS 0xfffffUL
-
-static uint8_t parse_hex(const char* text, uint32_t max, uint32_t* result)
-{
-    while (isspace((unsigned char)*text))
-        text++;
-    if (*text == '+')
-        text++;
-    if (!isxdigit((unsigned char)*text))
-        return 0;
-
-    char* end;
-    errno = 0;
-    unsigned long value = strtoul(text, &end, 16);
-    while (isspace((unsigned char)*end))
-        end++;
-    if (*end != '\0' || errno == ERANGE || value > max)
-        return 0;
-    *result = value;
-    return 1;
-}
 
 #if defined(BANK_PORT) || defined(BANK_BASE)
 /**
@@ -81,28 +63,20 @@ void cli_base(int argc, char* argv[])
 }
 #endif
 
-/**
- * Generate a hex dump from memory
- */
-void cli_dump(int argc, char* argv[])
+static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
 {
-    uint8_t tms = (strcmp_P(argv[0], PSTR("tmsdump")) == 0);
-    if (argc < 2) {
+    if (argc < 2)
         printf_P(PSTR("usage: %s [start] [end]\n"), argv[0]);
-    }
 
     static uint32_t start = 0;
     uint32_t end = 0;
-    if (argc >= 2)
-        start = strtoul(argv[1], NULL, 16);
-    if (argc >= 3)
-        end = strtoul(argv[2], NULL, 16);
+    if (argc >= 2 && !parse_hex_err(argv[1], MAX_MEMORY_ADDRESS, &start))
+        return;
+    if (argc >= 3 && !parse_hex_err(argv[2], MAX_MEMORY_ADDRESS, &end))
+        return;
 
     uint8_t buf[16];
-
-    uint8_t buflen = 16;
-    if (screenwidth < 80)
-        buflen = 8;
+    uint8_t buflen = screenwidth < 80 ? 8 : 16;
 
     if (end == 0)
         end = start + (screenheight - 3) * buflen;
@@ -121,12 +95,7 @@ void cli_dump(int argc, char* argv[])
 
     for (uint32_t i = start; i <= end;) {
         printf_P(PSTR("%05lX  "), base_addr + i);
-#ifdef TMS_BASE
-        if (tms)
-            tms_read(i, buf, buflen);
-        else
-#endif
-            mem_read_banked(i, buf, buflen);
+        reader(i, buf, buflen);
         for (uint8_t j = 0; j < buflen; j++) {
             printf_P(PSTR("%02X "), buf[j]);
             if (j % 4 == 3 && screenwidth > 41)
@@ -134,39 +103,32 @@ void cli_dump(int argc, char* argv[])
         }
         if (screenwidth > 40)
             printf_P(PSTR(" "));
-        for (uint8_t j = 0; j < buflen; j++, i++) {
-            if (0x20 <= buf[j] && buf[j] <= 0x7e)
-                printf_P(PSTR("%c"), buf[j]);
-            else
-                printf_P(PSTR("."));
-        }
+        for (uint8_t j = 0; j < buflen; j++, i++)
+            printf_P(PSTR("%c"), printable_char(buf[j], '.'));
         printf_P(PSTR("\n"));
     }
     start = end + buflen;
 }
 
-/**
- * Fill memory with a specified byte for a specified range
- */
-void cli_fill(int argc, char* argv[])
+void cli_dump(int argc, char* argv[])
 {
-    if (argc != 4) {
-        printf_P(PSTR("usage: fill <start> <end> <value>\n"));
-        return;
-    }
-    uint32_t start, end;
-    if (!parse_hex(argv[1], MAX_MEMORY_ADDRESS, &start) ||
-        !parse_hex(argv[2], MAX_MEMORY_ADDRESS, &end)) {
-        printf_P(PSTR("invalid fill address\n"));
-        return;
-    }
-    if (end < start) {
-        printf_P(PSTR("end address is before start address\n"));
-        return;
-    }
+    dump_mem(argc, argv, mem_read_banked);
+}
+
 #ifdef TMS_BASE
-    uint8_t tms = (strcmp_P(argv[0], PSTR("tmsfill")) == 0);
+void cli_tmsdump(int argc, char* argv[])
+{
+    dump_mem(argc, argv, tms_read);
+}
 #endif
+
+static void fill_mem(int argc, char* argv[], mem_writefunc_t writer)
+{
+    (void)argc;
+    uint32_t start, end;
+    if (!parse_addr_range(argv[1], argv[2], MAX_MEMORY_ADDRESS, &start, &end))
+        return;
+
     uint8_t buf[256];
     if (strcasecmp_P(argv[3], PSTR("asc")) == 0) {
         for (uint16_t i = 0; i < 256; i++)
@@ -176,33 +138,38 @@ void cli_fill(int argc, char* argv[])
             buf[i] = 255 - i;
     } else {
         uint32_t value;
-        if (!parse_hex(argv[3], UINT8_MAX, &value)) {
-            printf_P(PSTR("invalid fill byte\n"));
+        if (!parse_hex_err(argv[3], UINT8_MAX, &value))
             return;
-        }
         memset(buf, value, sizeof buf);
     }
 
     uint32_t remaining = end - start + 1;
     while (remaining > 0) {
         uint16_t chunk = remaining < sizeof buf ? remaining : sizeof buf;
-#ifdef TMS_BASE
-        if (tms)
-            tms_write(start, buf, chunk);
-        else
-#endif
-            mem_write_banked(start, buf, chunk);
+        writer(start, buf, chunk);
         start += chunk;
         remaining -= chunk;
     }
 }
+
+void cli_fill(int argc, char* argv[])
+{
+    fill_mem(argc, argv, mem_write_banked);
+}
+
+#ifdef TMS_BASE
+void cli_tmsfill(int argc, char* argv[])
+{
+    fill_mem(argc, argv, tms_write);
+}
+#endif
 
 /**
  * Poke values into memory
  */
 void cli_poke(int argc, char* argv[])
 {
-    if (argc < 2 || argc > MAXARGS) {
+    if (argc > MAXARGS) {
         printf_P(PSTR("usage: poke <start> [value...]\n"));
         return;
     }
@@ -250,15 +217,12 @@ void cli_poke(int argc, char* argv[])
  */
 void cli_erase(int argc, char* argv[])
 {
-    if (argc < 2) {
-        printf_P(PSTR("usage: erase <addr> | erase all\n"));
-        return;
-    }
+    (void)argc;
     uint32_t addr;
     if (strcasecmp_P(argv[1], PSTR("all")) == 0)
         addr = 0x80000;
-    else
-        addr = strtoul(argv[1], NULL, 16);
+    else if (!parse_hex_err(argv[1], MAX_MEMORY_ADDRESS, &addr))
+        return;
     sst_erase(addr);
 }
 #endif

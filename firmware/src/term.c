@@ -30,6 +30,7 @@
 #include "avr_uart.h"
 
 #include "harvard.h"
+#include "strutil.h"
 
 uint8_t screenwidth = 80;
 uint8_t screenheight = 24;
@@ -39,14 +40,10 @@ uint8_t screenheight = 24;
  */
 void cli_screen(int argc, char* argv[])
 {
-    uint8_t tmpwidth = 0, tmpheight = 0;
-    if (argc >= 2)
-        tmpwidth = strtoul(argv[1], NULL, 10);
-    if (argc >= 3)
-        tmpheight = strtoul(argv[2], NULL, 10);
-    if (tmpwidth >= 40)
+    uint32_t tmpwidth = 0, tmpheight = 0;
+    if (argc >= 2 && parse_dec(argv[1], UINT8_MAX, &tmpwidth) && tmpwidth >= 40)
         screenwidth = tmpwidth;
-    if (tmpheight >= 24)
+    if (argc >= 3 && parse_dec(argv[2], UINT8_MAX, &tmpheight) && tmpheight >= 24)
         screenheight = tmpheight;
     printf_P(PSTR("usage: screen <width> <height>\n"));
     printf_P(PSTR("current screen size is %dx%d\n"), screenwidth, screenheight);
@@ -57,6 +54,8 @@ void cli_screen(int argc, char* argv[])
  */
 void cli_cls(int argc, char* argv[])
 {
+    (void)argc;
+    (void)argv;
     printf_P(PSTR("\e[0m\e[;H\e[2J"));
 }
 
@@ -65,9 +64,6 @@ void cli_cls(int argc, char* argv[])
  */
 void cli_esc(int argc, char* argv[])
 {
-    if (argc < 2) {
-        printf_P(PSTR("usage: %s <sequence>...\n"), argv[0]);
-    }
     for (uint8_t i = 1; i < argc; i++)
         printf_P(PSTR("\e%s"), argv[i]); // undocumented feature to send escape code
 }
@@ -77,12 +73,11 @@ void cli_esc(int argc, char* argv[])
  */
 void cli_ascii(int argc, char* argv[])
 {
-    if (argc < 2) {
-        printf_P(PSTR("usage: %s <hex code>...\n"), argv[0]);
-    }
     for (uint8_t i = 1; i < argc; i++) {
-        char c = strtoul(argv[i], NULL, 16);
-        printf_P(PSTR("%c"), c);
+        uint32_t c;
+        if (!parse_hex_err(argv[i], UINT8_MAX, &c))
+            return;
+        printf_P(PSTR("%c"), (char)c);
     }
 }
 
@@ -92,14 +87,15 @@ void cli_ascii(int argc, char* argv[])
 void cli_haltkey(int argc, char* argv[])
 {
     if (argc == 2) {
+        uint32_t key;
         if (strcasecmp_P(argv[1], PSTR("off")) == 0)
             watch_key = 0;
         else if (argv[1][0] == '^' && argv[1][1] <= '_' && argv[1][1] >= '@')
             watch_key = argv[1][1] - 64;
         else if (argv[1][0] == '^' && argv[1][1] <= 'z' && argv[1][1] >= 'a')
             watch_key = argv[1][1] - 96;
-        else
-            watch_key = strtoul(argv[1], NULL, 16) & 0xff;
+        else if (parse_hex_err(argv[1], UINT8_MAX, &key))
+            watch_key = key;
     }
     if (watch_key == 0)
         printf_P(PSTR("halt key is disabled\n"));

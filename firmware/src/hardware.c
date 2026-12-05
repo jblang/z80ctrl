@@ -24,6 +24,7 @@
  * @file hardware.c commands for interacting with hardware
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,19 +35,16 @@
 #include "avr_uart.h"
 
 #include "harvard.h"
+#include "strutil.h"
 
 /**
  * Set the baud rate for the UART
  */
 void cli_baud(int argc, char* argv[])
 {
-    if (argc != 3) {
-        printf_P(PSTR("usage: baud <uart> <baud>\n"));
-        return;
-    }
-    uint8_t uart = strtoul(argv[1], NULL, 10) & 1;
-    uint32_t baud = strtoul(argv[2], NULL, 10);
-    if (baud == 0) {
+    (void)argc;
+    uint32_t uart, baud;
+    if (!parse_dec(argv[1], 1, &uart) || !parse_dec(argv[2], UINT32_MAX, &baud) || baud == 0) {
         printf_P(PSTR("invalid baud rate\n"));
         return;
     }
@@ -69,45 +67,53 @@ void cli_date(int argc, char* argv[])
         return;
     }
 
-    date.tm_year = strtoul(argv[1], NULL, 10);
-    date.tm_mon = strtoul(argv[2], NULL, 10);
-    date.tm_mday = strtoul(argv[3], NULL, 10);
-    date.tm_wday = strtoul(argv[4], NULL, 10);
-    date.tm_hour = strtoul(argv[5], NULL, 10);
-    date.tm_min = strtoul(argv[6], NULL, 10);
-    date.tm_sec = strtoul(argv[7], NULL, 10);
+    uint32_t fields[7];
+    static const uint8_t max_fields[7] PROGMEM = { 99, 12, 31, 7, 23, 59, 59 };
+    for (uint8_t i = 0; i < 7; i++) {
+        if (!parse_dec_err(argv[i + 1], pgm_read_byte(&max_fields[i]), &fields[i]))
+            return;
+    }
+    date.tm_year = fields[0];
+    date.tm_mon = fields[1];
+    date.tm_mday = fields[2];
+    date.tm_wday = fields[3];
+    date.tm_hour = fields[4];
+    date.tm_min = fields[5];
+    date.tm_sec = fields[6];
     rtc_set_date(&date);
 }
 #endif
 
+static bool parse_iox_args(char* argv[], uint8_t* addr, uint8_t* reg)
+{
+    uint32_t a, r;
+    if (!parse_hex(argv[1], 7, &a) || a < 1) {
+        printf_P(PSTR("invalid address. must be between 1 and 7\n"));
+        return false;
+    }
+    if (!parse_hex_err(argv[2], 0x1F, &r))
+        return false;
+    *addr = a;
+    *reg = r;
+    return true;
+}
+
 void cli_ioxread(int argc, char* argv[])
 {
-    if (argc != 3) {
-        printf_P(PSTR("usage: ioxread <addr> <reg>\n"));
+    (void)argc;
+    uint8_t addr, reg;
+    if (!parse_iox_args(argv, &addr, &reg))
         return;
-    }
-    uint8_t addr = strtoul(argv[1], NULL, 16) & 0x7;
-    if (addr < 1 || addr > 7) {
-        printf_P(PSTR("invalid address. must be between 1 and 7\n"));
-        return;
-    }
-    uint8_t reg = strtoul(argv[2], NULL, 16) & 0x1F;
     uint8_t value = iox_read(addr, reg);
     printf_P(PSTR("Read %02x from io expander %x register %02x\n"), value, addr, reg);
 }
 
 void cli_ioxwrite(int argc, char* argv[])
 {
-    if (argc != 4) {
-        printf_P(PSTR("usage: ioxwrite <addr> <reg> <value>\n"));
+    (void)argc;
+    uint8_t addr, reg;
+    uint32_t value;
+    if (!parse_iox_args(argv, &addr, &reg) || !parse_hex_err(argv[3], UINT8_MAX, &value))
         return;
-    }
-    uint8_t addr = strtoul(argv[1], NULL, 16) & 0x7;
-    if (addr < 1 || addr > 7) {
-        printf_P(PSTR("invalid address. must be between 1 and 7\n"));
-        return;
-    }
-    uint8_t reg = strtoul(argv[2], NULL, 16) & 0x1F;
-    uint8_t value = strtoul(argv[3], NULL, 16);
     iox_write(addr, reg, value);
 }

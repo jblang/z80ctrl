@@ -27,6 +27,7 @@
 #ifndef UTIL_STRING_H
 #define UTIL_STRING_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -34,5 +35,34 @@
 
 uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_P suffix);
 const char* skip_strings(const char* str, uint32_t count);
+bool parse_uint(const char* text, uint8_t base, uint32_t max, uint32_t* out);
+bool parse_uint_err(const char* text, uint8_t base, uint32_t max, uint32_t* out);
+bool parse_addr_range(const char* s1, const char* s2, uint32_t max, uint32_t* start, uint32_t* end);
+int8_t find_pgm_string(const char* text, PGM_P packed_list, uint8_t count);
+
+static inline bool parse_hex(const char* text, uint32_t max, uint32_t* out)
+{
+    return parse_uint(text, 16, max, out);
+}
+
+static inline bool parse_dec(const char* text, uint32_t max, uint32_t* out)
+{
+    return parse_uint(text, 10, max, out);
+}
+
+static inline bool parse_hex_err(const char* text, uint32_t max, uint32_t* out)
+{
+    return parse_uint_err(text, 16, max, out);
+}
+
+static inline bool parse_dec_err(const char* text, uint32_t max, uint32_t* out)
+{
+    return parse_uint_err(text, 10, max, out);
+}
+
+static inline char printable_char(uint8_t c, char fallback)
+{
+    return (0x20 <= c && c <= 0x7e) ? (char)c : fallback;
+}
 
 #endif

@@ -29,6 +29,7 @@
 #include <util/delay.h>
 
 #include "bus.h"
+#include "memory.h"
 #include "sst39sf0x0.h"
 
 // Reference: http://ww1.microchip.com/downloads/en/DeviceDoc/20005022C.pdf
@@ -47,9 +48,9 @@ static void sst_cmd_prefix(void)
 
 void sst_write(uint32_t addr, const void* buf, uint32_t len)
 {
-    const uint8_t* bytebuf;
+    const uint8_t* bytebuf = buf;
     if (GET_BUSACK)
-        return 0;
+        return;
     // first two banks must be physical pages 0 and 1
     mem_bank(0, 0);
     mem_bank(1, 1);
@@ -92,7 +93,7 @@ void sst_write(uint32_t addr, const void* buf, uint32_t len)
 void sst_erase(uint32_t addr)
 {
     if (GET_BUSACK)
-        return 0;
+        return;
     // first two banks must be physical pages 0 and 1
     mem_bank(0, 0);
     mem_bank(1, 1);

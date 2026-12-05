@@ -162,7 +162,7 @@ void cli_ascii(int argc, char* argv[])
 #define UNUSED_COMMAND(name) void cli_##name(int argc, char* argv[]) { assert(0); }
 UNUSED_COMMAND(assign)
 UNUSED_COMMAND(baud)
-UNUSED_COMMAND(breakwatch)
+UNUSED_COMMAND(break)
 UNUSED_COMMAND(bus)
 UNUSED_COMMAND(chdir)
 UNUSED_COMMAND(clkdiv)
@@ -192,6 +192,8 @@ UNUSED_COMMAND(savehex)
 UNUSED_COMMAND(screen)
 UNUSED_COMMAND(step)
 UNUSED_COMMAND(tmsreg)
+UNUSED_COMMAND(tmslbin)
+UNUSED_COMMAND(watch)
 UNUSED_COMMAND(xmrx)
 UNUSED_COMMAND(xmtx)
 
@@ -212,6 +214,10 @@ static void check_dispatch(void)
     dispatch("AsCiI MiXeD");
     assert(probes == 0 && builtins == 1 && builtin_argc == 2);
     assert(strcmp(builtin_arg, "MiXeD") == 0);
+    dispatch("ascii");
+    assert(builtins == 1 && strncmp(last_message, "usage:", 6) == 0);
+    dispatch("base 0 1");
+    assert(base_addr == 0 && strncmp(last_message, "usage:", 6) == 0);
     dispatch("x");
     assert(probes == 2 && loads == 0 && writes == 0);
     assert(strcmp(paths[0], "x.com") == 0);

@@ -27,27 +27,48 @@
 #ifndef HARDWARE_Z80_H
 #define HARDWARE_Z80_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
-enum { MEMRD,
-    MEMWR,
-    IORD,
-    IOWR,
-    OPFETCH,
-    BUS,
-    DEBUGCNT };
+#define DEBUG_TYPES(X) \
+    X(MEMRD, "memrd")  \
+    X(MEMWR, "memwr")  \
+    X(IORD, "iord")    \
+    X(IOWR, "iowr")    \
+    X(OPFETCH, "opfetch") \
+    X(BUS, "bus")
+
+enum {
+#define DEBUG_ENUM(id, name) id,
+    DEBUG_TYPES(DEBUG_ENUM)
+#undef DEBUG_ENUM
+    DEBUGCNT
+};
 
 typedef struct {
     uint16_t start;
     uint16_t end;
 } range;
 
+#define RANGE_DISABLED { 0xffff, 0 }
+#define RANGE_ALL { 0, 0xffff }
+
 extern range breaks[];
 extern range watches[];
 extern const char debug_names[];
 
-#define INRANGE(ranges, type, addr) ((ranges)[(type)].start <= (addr) && (addr) <= (ranges)[type].end)
-#define ENABLED(ranges, type) ((ranges)[(type)].start <= (ranges)[(type)].end)
+static inline bool range_contains(const range* r, uint16_t addr)
+{
+    return r->start <= addr && addr <= r->end;
+}
+
+static inline bool range_enabled(const range* r)
+{
+    return r->start <= r->end;
+}
+
+#define INRANGE(ranges, type, addr) range_contains(&(ranges)[(type)], (addr))
+#define ENABLED(ranges, type) range_enabled(&(ranges)[(type)])
 
 void set_haltmask(uint8_t mask);
 uint8_t get_haltmask(void);
