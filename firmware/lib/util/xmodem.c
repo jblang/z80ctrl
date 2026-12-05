@@ -81,24 +81,22 @@ uint16_t crc16(const uint8_t* buf, int len)
     return crc;
 }
 
+static uint8_t checksum(const uint8_t* buf, int sz)
+{
+    uint8_t cks = 0;
+    for (int i = 0; i < sz; ++i)
+        cks += buf[i];
+    return cks;
+}
+
 static int check(int crc, const uint8_t* buf, int sz)
 {
     if (crc) {
-        uint16_t crc = crc16(buf, sz);
+        uint16_t calc = crc16(buf, sz);
         uint16_t tcrc = ((uint16_t)buf[sz] << 8) | buf[sz + 1];
-        if (crc == tcrc)
-            return 1;
-    } else {
-        int i;
-        uint8_t cks = 0;
-        for (i = 0; i < sz; ++i) {
-            cks += buf[i];
-        }
-        if (cks == buf[sz])
-            return 1;
+        return calc == tcrc;
     }
-
-    return 0;
+    return checksum(buf, sz) == buf[sz];
 }
 
 static void flushinput(void)
@@ -412,111 +410,99 @@ int xm_receive(int argc, char* argv[])
     return result;
 }
 
+static int wait_for_sync(bool* crc)
+{
+    for (int retry = 0; retry < MAX_SYNC_RETRIES; ++retry) {
+        int c = inbyte(10000);
+        if (c == 'C') {
+            *crc = true;
+            return 0;
+        }
+        if (c == NAK) {
+            *crc = false;
+            return 0;
+        }
+        if (c == CAN && inbyte(1000) == CAN) {
+            outbyte(ACK);
+            flushinput();
+            return -1; /* canceled by remote */
+        }
+    }
+    cancel();
+    return -2; /* no sync */
+}
+
+static int send_packet(const uint8_t* xbuff, int pkt_len)
+{
+    for (int retry = 0; retry < MAXRETRANS; ++retry) {
+        for (int i = 0; i < pkt_len; ++i)
+            outbyte(xbuff[i]);
+        int c = inbyte(1000);
+        if (c == ACK)
+            return 1;
+        if (c == CAN && inbyte(1000) == CAN) {
+            outbyte(ACK);
+            flushinput();
+            return -1; /* canceled by remote */
+        }
+    }
+    cancel();
+    return -4; /* xmit error */
+}
+
 int xm_transmit(FIL* file)
 {
-    uint8_t
-        xbuff[1030]; /* 1024 for XModem 1k + 3 head chars + 2 crc + nul */
-    int bufsz, crc = -1;
+    uint8_t xbuff[1030]; /* 1024 for XModem 1k + 3 head chars + 2 crc + nul */
+    bool crc = false;
+    int sync = wait_for_sync(&crc);
+    if (sync < 0)
+        return sync;
+
+#ifdef TRANSMIT_XMODEM_1K
+    const uint8_t header = STX;
+    const int bufsz = 1024;
+#else
+    const uint8_t header = SOH;
+    const int bufsz = 128;
+#endif
+    const int pkt_len = bufsz + 4 + (crc ? 1 : 0);
     uint8_t packetno = 1;
-    int i, c, len = 0;
-    int retry;
+    int len = 0;
 
     for (;;) {
-        for (retry = 0; retry < 16; ++retry) {
-            if ((c = inbyte(10000)) >= 0) {
-                switch (c) {
-                case 'C':
-                    crc = 1;
-                    goto start_trans;
-                case NAK:
-                    crc = 0;
-                    goto start_trans;
-                case CAN:
-                    if ((c = inbyte(1000)) == CAN) {
-                        outbyte(ACK);
-                        flushinput();
-                        return -1; /* canceled by remote */
-                    }
-                    break;
-                default:
-                    break;
-                }
-            }
+        xbuff[0] = header;
+        xbuff[1] = packetno;
+        xbuff[2] = ~packetno;
+        memset(&xbuff[3], 0, bufsz);
+        UINT read;
+        if (f_read(file, &xbuff[3], bufsz, &read) != FR_OK) {
+            cancel();
+            return -4;
         }
-        outbyte(CAN);
-        outbyte(CAN);
-        outbyte(CAN);
-        flushinput();
-        return -2; /* no sync */
+        if (read == 0) {
+            int c = -1;
+            for (int retry = 0; retry < 10; ++retry) {
+                outbyte(EOT);
+                if ((c = inbyte(2000)) == ACK)
+                    break;
+            }
+            flushinput();
+            return (c == ACK) ? len : -5;
+        }
+        if (read < (UINT)bufsz)
+            xbuff[3 + read] = CTRLZ;
+        if (crc) {
+            uint16_t ccrc = crc16(&xbuff[3], bufsz);
+            xbuff[bufsz + 3] = (ccrc >> 8) & 0xFF;
+            xbuff[bufsz + 4] = ccrc & 0xFF;
+        } else {
+            xbuff[bufsz + 3] = checksum(&xbuff[3], bufsz);
+        }
 
-        for (;;) {
-        start_trans:
-#ifdef TRANSMIT_XMODEM_1K
-            xbuff[0] = STX;
-            bufsz = 1024;
-#else
-            xbuff[0] = SOH;
-            bufsz = 128;
-#endif
-            xbuff[1] = packetno;
-            xbuff[2] = ~packetno;
-            memset(&xbuff[3], 0, bufsz);
-            UINT read;
-            if (f_read(file, &xbuff[3], bufsz, &read) != FR_OK) {
-                cancel();
-                return -4;
-            }
-            if (read > 0) {
-                if (read < (UINT)bufsz)
-                    xbuff[3 + read] = CTRLZ;
-                if (crc) {
-                    uint16_t ccrc = crc16(&xbuff[3], bufsz);
-                    xbuff[bufsz + 3] = (ccrc >> 8) & 0xFF;
-                    xbuff[bufsz + 4] = ccrc & 0xFF;
-                } else {
-                    uint8_t ccks = 0;
-                    for (i = 3; i < bufsz + 3; ++i) {
-                        ccks += xbuff[i];
-                    }
-                    xbuff[bufsz + 3] = ccks;
-                }
-                for (retry = 0; retry < MAXRETRANS; ++retry) {
-                    for (i = 0; i < bufsz + 4 + (crc ? 1 : 0); ++i) {
-                        outbyte(xbuff[i]);
-                    }
-                    if ((c = inbyte(1000)) >= 0) {
-                        switch (c) {
-                        case ACK:
-                            ++packetno;
-                            len = add_transfer_bytes(len, bufsz);
-                            goto start_trans;
-                        case CAN:
-                            if ((c = inbyte(1000)) == CAN) {
-                                outbyte(ACK);
-                                flushinput();
-                                return -1; /* canceled by remote */
-                            }
-                            break;
-                        case NAK:
-                        default:
-                            break;
-                        }
-                    }
-                }
-                outbyte(CAN);
-                outbyte(CAN);
-                outbyte(CAN);
-                flushinput();
-                return -4; /* xmit error */
-            } else {
-                for (retry = 0; retry < 10; ++retry) {
-                    outbyte(EOT);
-                    if ((c = inbyte((1000) << 1)) == ACK)
-                        break;
-                }
-                flushinput();
-                return (c == ACK) ? len : -5;
-            }
-        }
+        int sent = send_packet(xbuff, pkt_len);
+        if (sent < 0)
+            return sent;
+        ++packetno;
+        len = add_transfer_bytes(len, bufsz);
     }
 }

@@ -32,6 +32,14 @@ int term_putchar(char c, FILE* stream)
     return 0;
 }
 
+static void term_erase_char(FILE* stream, char** cp)
+{
+    term_putchar('\b', stream);
+    term_putchar(' ', stream);
+    term_putchar('\b', stream);
+    (*cp)--;
+}
+
 /*
  * Receive a character from the UART Rx.
  *
@@ -105,12 +113,8 @@ int term_getchar(FILE* stream)
 
             case '\b':
             case '\x7f':
-                if (cp > b) {
-                    term_putchar('\b', stream);
-                    term_putchar(' ', stream);
-                    term_putchar('\b', stream);
-                    cp--;
-                }
+                if (cp > b)
+                    term_erase_char(stream, &cp);
                 break;
 
             case 'r' & 0x1f:
@@ -120,21 +124,13 @@ int term_getchar(FILE* stream)
                 break;
 
             case 'u' & 0x1f:
-                while (cp > b) {
-                    term_putchar('\b', stream);
-                    term_putchar(' ', stream);
-                    term_putchar('\b', stream);
-                    cp--;
-                }
+                while (cp > b)
+                    term_erase_char(stream, &cp);
                 break;
 
             case 'w' & 0x1f:
-                while (cp > b && cp[-1] != ' ') {
-                    term_putchar('\b', stream);
-                    term_putchar(' ', stream);
-                    term_putchar('\b', stream);
-                    cp--;
-                }
+                while (cp > b && cp[-1] != ' ')
+                    term_erase_char(stream, &cp);
                 break;
             }
         }

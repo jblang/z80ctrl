@@ -276,21 +276,24 @@ void tms_fill(uint16_t addr, uint8_t val, uint16_t len)
 
 void tms_bitmap_name()
 {
-    uint8_t buf[768];
-    for (uint16_t i = 0; i < 768; i++)
-        buf[i] = i & 0xff;
-    tms_write(name_table, buf, 768);
+    DATA_OUTPUT;
+    tms_set_addr(name_table, true);
+    for (uint16_t i = 0; i < 768; i++) {
+        io_out(tms_base, i & 0xff);
+        tms_vram_delay();
+    }
 }
 
 void tms_multicolor_name()
 {
-    uint8_t buf[768];
-    uint16_t i = 0;
+    DATA_OUTPUT;
+    tms_set_addr(name_table, true);
     for (uint8_t s = 0; s < 6; s++)
         for (uint8_t l = 0; l < 4; l++)
-            for (uint8_t b = 0; b < 32; b++)
-                buf[i++] = 32 * s + b;
-    tms_write(name_table, buf, 768);
+            for (uint8_t b = 0; b < 32; b++) {
+                io_out(tms_base, 32 * s + b);
+                tms_vram_delay();
+            }
 }
 
 void tms_init(uint16_t mode)

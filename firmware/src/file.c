@@ -73,60 +73,38 @@ void cli_dir(int argc, char* argv[])
     FRESULT fr;
     FILINFO finfo;
     DIR dir;
-    UINT cnt;
-    char* dirname;
-    char* glob;
     char buf[14];
-
-    if (argc == 1) {
-        dirname = ".";
-        glob = NULL;
-    } else {
-        dirname = argv[1];
-        glob = ffw_splitpath(dirname);
-    }
+    char* dirname = argc == 1 ? "." : argv[1];
+    char* glob = argc == 1 ? "*" : ffw_splitpath(dirname);
 
     if (glob == NULL) {
-        fr = f_opendir(&dir, dirname);
-        if (fr == FR_NO_PATH || fr == FR_INVALID_NAME) {
-            glob = dirname;
-            dirname = ".";
-        } else if (fr != FR_OK) {
-            printf_P(PSTR("error opening directory: %S\n"), ffw_error(fr));
-            return;
-        }
-    }
-
-    if (glob == NULL) {
-        fr = f_readdir(&dir, &finfo);
+        fr = f_findfirst(&dir, &finfo, dirname, "*");
+        if (fr == FR_NO_PATH || fr == FR_INVALID_NAME)
+            fr = f_findfirst(&dir, &finfo, ".", dirname);
     } else {
         fr = f_findfirst(&dir, &finfo, dirname, glob);
     }
+    if (fr != FR_OK) {
+        printf_P(PSTR("error opening directory: %S\n"), ffw_error(fr));
+        return;
+    }
 
     uint8_t maxcnt = screenwidth / 13;
-
-    cnt = 0;
-    for (;;) {
-        if (fr != FR_OK) {
-            printf_P(PSTR("error reading directory: %S\n"), ffw_error(fr));
-            break;
-        }
-        if ((cnt % maxcnt == 0 && cnt != 0) || !finfo.fname[0])
+    UINT cnt = 0;
+    while (fr == FR_OK && finfo.fname[0]) {
+        if (cnt % maxcnt == 0 && cnt != 0)
             printf_P(PSTR("\n"));
-        if (!finfo.fname[0])
-            break;
         strcpy(buf, finfo.fname);
         if (finfo.fattrib & AM_DIR)
             strcat(buf, "/");
         printf_P(PSTR("%-13s"), buf);
         cnt++;
-        if (glob == NULL)
-            fr = f_readdir(&dir, &finfo);
-        else
-            fr = f_findnext(&dir, &finfo);
+        fr = f_findnext(&dir, &finfo);
     }
-    if (cnt)
-        printf_P(PSTR("%u item(s)\n"), cnt);
+    if (fr != FR_OK)
+        printf_P(PSTR("\nerror reading directory: %S\n"), ffw_error(fr));
+    else if (cnt)
+        printf_P(PSTR("\n%u item(s)\n"), cnt);
     else
         printf_P(PSTR("file not found\n"));
 
@@ -155,14 +133,13 @@ void cli_loadhex(int argc, char* argv[])
 {
     FIL fil;
     FILE file;
-    FRESULT fr;
     ihex_res result;
     if (argc < 2) {
         printf_P(PSTR("loading from console; enter blank line to cancel\n"));
         result = load_ihex(stdin);
     } else {
         printf_P(PSTR("loading from %s\n"), argv[1]);
-        if ((fr = ffw_open(&fil, &file, argv[1], FA_READ)) != FR_OK)
+        if (ffw_open(&fil, &file, argv[1], FA_READ) != FR_OK)
             return;
         result = load_ihex(&file);
         ffw_close(&fil);
@@ -178,14 +155,13 @@ void cli_loadhex(int argc, char* argv[])
  */
 void cli_savehex(int argc, char* argv[])
 {
-    FRESULT fr;
     FILE file;
     FIL fil;
     uint32_t start, end;
     if (!parse_addr_range(argv[1], argv[2], UINT16_MAX, &start, &end))
         return;
     if (argc == 4) {
-        if ((fr = ffw_open(&fil, &file, argv[3], FA_WRITE | FA_CREATE_ALWAYS)) != FR_OK)
+        if (ffw_open(&fil, &file, argv[3], FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
             return;
         if (save_ihex(start, end, &file) == EOF)
             printf_P(PSTR("error writing file"));

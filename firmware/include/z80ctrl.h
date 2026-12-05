@@ -31,7 +31,7 @@
 
 #define WHITESPACE " \t\r\n"
 #define MAXBUF 256
-#define MAXARGS 256
+#define MAXARGS 128
 #define CLI_ANY 0x0f
 #define AUTOEXEC "autoexec.z8c"
 

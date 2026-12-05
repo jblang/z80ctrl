@@ -1,0 +1,137 @@
+/* z80ctrl (https://github.com/jblang/z80ctrl)
+ * Copyright 2018-2023 J.B. Langston
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the "Software"),
+ * to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ * and/or sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+/**
+ * @file fcb.c CP/M FCB and directory entry formatting/matching helpers
+ */
+
+#include <ctype.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "harvard.h"
+#include "strutil.h"
+
+#include "fcb.h"
+
+bool fcb_fatname(char* fatname, const uint8_t* fcbname)
+{
+    char* next = fatname;
+    for (uint8_t field = 0; field < 2; field++) {
+        bool padding = false;
+        uint8_t start = field == 0 ? 0 : 8;
+        uint8_t end = field == 0 ? 8 : 11;
+        for (uint8_t i = start; i < end; i++) {
+            uint8_t c = fcbname[i] & 0x7f;
+            if (c == ' ') {
+                padding = true;
+                continue;
+            }
+            if (padding || c <= ' ' || c == 0x7f || strchr(".:/\\*?\"<>|+,;=[]", c))
+                return false;
+            if (i == 8)
+                *next++ = '.';
+            *next++ = toupper(c);
+        }
+        if (next == fatname)
+            return false;
+    }
+    *next = '\0';
+    return true;
+}
+
+void fcb_setname(uint8_t* fcbname, const char* fatname)
+{
+    uint8_t i = 0, j = 0;
+    while (i < 8)
+        if (fatname[j] == '.' || fatname[j] == 0)
+            fcbname[i++] = ' ';
+        else if (fatname[j] == '*')
+            fcbname[i++] = '?';
+        else
+            fcbname[i++] = toupper(fatname[j++] & 0x7f);
+    while (fatname[j] == '*' || fatname[j] == '.')
+        j++;
+    while (i < 11)
+        if (fatname[j] == 0)
+            fcbname[i++] = ' ';
+        else if (fatname[j] == '*')
+            fcbname[i++] = '?';
+        else
+            fcbname[i++] = toupper(fatname[j++] & 0x7f);
+}
+
+void fcb_setdrivename(uint8_t* drive, uint8_t* filename, char* arg)
+{
+    if (arg[0] != '\0' && arg[1] == ':') {
+        if (arg[0] >= 'a' && arg[0] <= 'p')
+            *drive = arg[0] - 'a' + 1;
+        else if (arg[0] >= 'A' && arg[0] <= 'P')
+            *drive = arg[0] - 'A' + 1;
+        else
+            *drive = 0;
+        fcb_setname(filename, arg + 2);
+    } else {
+        fcb_setname(filename, arg);
+    }
+}
+
+uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname)
+{
+    for (uint8_t i = 0; i < 11; i++) {
+        uint8_t c = mask[i] & 0x7f;
+        if (c != '?' && toupper(c) != toupper(fcbname[i] & 0x7f))
+            return 0;
+    }
+    return 1;
+}
+
+static void fcb_printfn(const uint8_t* fn)
+{
+    for (uint8_t i = 0; i < 11; i++) {
+        if (i == 8)
+            putchar(' ');
+        putchar(printable_char(fn[i] & 0x7f, ' '));
+    }
+}
+
+void fcb_dump(const fcb_t* f)
+{
+    printf_P(PSTR("dr filename ext   cr ex s2   r0 r1 r2   rc s1\n"));
+    printf_P(PSTR("%02x "), f->dr);
+    fcb_printfn(f->fn);
+    printf_P(PSTR("   %02x %02x %02x"), f->cr, f->ex, f->s2);
+    printf_P(PSTR("   %02x %02x %02x"), f->r0, f->r1, f->r2);
+    printf_P(PSTR("   %02x %02x\n"), f->rc, f->s1);
+}
+
+void dir_dump(const dir_t* d)
+{
+    printf_P(PSTR("uu filename ext   ex s2   rc s1   alloc\n"));
+    printf_P(PSTR("%02x "), d->uu);
+    fcb_printfn(d->fn);
+    printf_P(PSTR("   %02x %02x"), d->ex, d->s2);
+    printf_P(PSTR("   %02x %02x   "), d->rc, d->s1);
+    for (uint8_t i = 0; i < 8; i++)
+        printf_P(PSTR("%04x "), d->al[i]);
+    putchar('\n');
+}

@@ -32,6 +32,14 @@
 #include "avr_gpio.h"
 #include "mcp23s17.h"
 
+#if (BOARD_REV == 3 || BOARD_REV == 4)
+#include "bus_rev34.h"
+#elif (BOARD_REV == 5 || BOARD_REV == 6)
+#include "bus_rev56.h"
+#else
+#error "Unsupported board revision. Set BOARD_REV in your Makefile to match your board revision."
+#endif
+
 /**
  * Address Bus
  */
@@ -41,14 +49,6 @@
 #define ADDRLO_OUTPUT GPIO_OUTPUT(ADDRLO_GPIO_PORT, GPIO_ALL)
 #define ADDRLO_READ GPIO_READ(ADDRLO_GPIO_PORT)
 #define ADDRLO_WRITE(V) GPIO_WRITE(ADDRLO_GPIO_PORT, (V))
-
-#if (BOARD_REV == 3 || BOARD_REV == 4)
-#define ADDRHI_PORT A
-#elif (BOARD_REV == 5 || BOARD_REV == 6)
-#define ADDRHI_PORT B
-#else
-#error "Unsupported board revision. Set BOARD_REV in your Makefile to match your board revision."
-#endif
 
 #define ADDRHI_INPUT iox0_write(IOX_IODIR(ADDRHI_PORT), 0xFF)
 #define ADDRHI_OUTPUT iox0_write(IOX_IODIR(ADDRHI_PORT), 0x00)
@@ -99,40 +99,6 @@
 #define CTRL1_MASK 0x0F
 #define CTRL1_OUTPUT_INIT CTRL1_OUTPUT(BUSRQ)
 
-#if (BOARD_REV == 3 || BOARD_REV == 4)
-#define IORQ (1 << 1)
-#define MREQ (1 << 2)
-
-#define GET_MREQ (CTRL1_READ & MREQ)
-#define MREQ_STATUS (status.flags & MREQ)
-#define MREQ_HI CTRL1_SET(MREQ)
-#define MREQ_LO CTRL1_CLEAR(MREQ)
-
-#define GET_IORQ (CTRL1_READ & IORQ)
-#define IORQ_STATUS (status.flags & IORQ)
-#define IORQ_HI CTRL1_SET(IORQ)
-#define IORQ_LO CTRL1_CLEAR(IORQ)
-
-#define IOMR_HI CTRL1_SET((IORQ | MREQ))
-#define IOMR_OUTPUT CTRL1_OUTPUT(IORQ | MREQ)
-#define IOMR_INPUT CTRL1_INPUT(IORQ | MREQ)
-
-#define GET_WAIT (GET_IORQ || !GET_BUSRQ)
-#define WAIT_STATUS (IORQ_STATUS || !BUSRQ_STATUS)
-
-#define GET_IOXINT 0
-#define IOXINT_STATUS 0
-#elif (BOARD_REV == 5 || BOARD_REV == 6)
-#define WAIT (1 << 1)
-#define IOXINT (1 << 2)
-
-#define GET_WAIT (CTRL1_READ & WAIT)
-#define WAIT_STATUS (status.flags & WAIT)
-
-#define GET_IOXINT (CTRL1_READ & IOXINT)
-#define IOXINT_STATUS (status.flags & IOXINT)
-#endif
-
 /**
  * Second group of control signals
  */
@@ -180,31 +146,6 @@
  * Third group of control signals
  */
 
-// Port and pin definitions
-#if (BOARD_REV == 3 || BOARD_REV == 4)
-
-#define CTRLX_PORT B
-#define RFSH (1 << 1)
-#define RESET (1 << 2)
-#define INTERRUPT (1 << 3)
-#define M1 (1 << 4)
-#define HALT (1 << 5)
-#define NMI (1 << 7)
-
-#elif (BOARD_REV == 5 || BOARD_REV == 6)
-
-#define CTRLX_PORT A
-#define M1 (1 << 0)
-#define RESET (1 << 1)
-#define INTERRUPT (1 << 2)
-#define IORQ (1 << 3)
-#define NMI (1 << 4)
-#define HALT (1 << 5)
-#define MREQ (1 << 6)
-#define MWAIT (1 << 7)
-
-#endif
-
 // Convenience macros
 #define CTRLX_INPUT(V) iox0_set(IOX_IODIR(CTRLX_PORT), (V))
 #define CTRLX_OUTPUT(V) iox0_clear(IOX_IODIR(CTRLX_PORT), (V))
@@ -237,42 +178,6 @@
 #define NMI_STATUS (status.xflags & NMI)
 #define NMI_OUTPUT CTRLX_OUTPUT(NMI)
 #define NMI_INPUT CTRLX_INPUT(NMI)
-
-// Revision dependent signals
-#if (BOARD_REV == 3 || BOARD_REV == 4)
-
-#define CTRLX_OUTPUT_INIT // No-op
-
-#define GET_RFSH (CTRLX_READ & RFSH)
-#define RFSH_STATUS (status.xflags & RFSH)
-
-#elif (BOARD_REV == 5 || BOARD_REV == 6)
-
-#define CTRLX_OUTPUT_INIT CTRLX_OUTPUT(MWAIT)
-
-#define GET_MWAIT (CTRLX_READ & MWAIT)
-#define MWAIT_STATUS (status.xflags & MWAIT)
-#define MWAIT_LO CTRLX_CLEAR(MWAIT)
-#define MWAIT_HI CTRLX_SET(MWAIT)
-
-#define GET_MREQ (CTRLX_READ & MREQ)
-#define MREQ_STATUS (status.xflags & MREQ)
-#define MREQ_LO CTRLX_CLEAR(MREQ)
-#define MREQ_HI CTRLX_SET(MREQ)
-
-#define GET_IORQ (CTRLX_READ & IORQ)
-#define IORQ_STATUS (status.xflags & IORQ)
-#define IORQ_LO CTRLX_CLEAR(IORQ)
-#define IORQ_HI CTRLX_SET(IORQ)
-
-#define IOMR_INPUT CTRLX_INPUT(IORQ | MREQ)
-#define IOMR_OUTPUT CTRLX_OUTPUT(IORQ | MREQ)
-#define IOMR_HI CTRLX_SET(IORQ | MREQ)
-
-#define GET_RFSH (GET_MREQ || !(GET_RD && GET_WR))
-#define RFSH_STATUS (MREQ_STATUS || !(RD_STATUS && WR_STATUS))
-
-#endif
 
 /**
  * Complete bus status all in one place

@@ -37,6 +37,7 @@
 #include "memory.h"
 #include "memstream.h"
 
+#include "harvard.h"
 #include "strutil.h"
 
 #include "filedma.h"
@@ -139,18 +140,45 @@ FRESULT mem_to_file(FIL* fp, uint16_t base, UINT btw, UINT* bw)
     return fr;
 }
 
-static uint8_t input_strings(void)
-{
-    switch (dma_state.command) {
-    case F_OPEN: case F_OPENDIR: case F_STAT: case F_UNLINK: case F_MKDIR:
-    case F_CHMOD: case F_UTIME: case F_CHDIR: case F_CHDRIVE:
-        return 1;
-    case F_RENAME: case F_FINDFIRST:
-        return 2;
-    default:
-        return 0;
-    }
-}
+enum {
+    FDMA_STR1 = 1 << 0,
+    FDMA_STR2 = 1 << 1,
+    FDMA_OBJ = 1 << 2,
+    FDMA_OUT_FNO = 1 << 3
+};
+
+static const uint8_t fdma_flags[F_GET_FATTIME + 1] PROGMEM = {
+    [F_OPEN]      = FDMA_STR1 | FDMA_OBJ,
+    [F_CLOSE]     = FDMA_OBJ,
+    [F_READ]      = FDMA_OBJ,
+    [F_WRITE]     = FDMA_OBJ,
+    [F_LSEEK]     = FDMA_OBJ,
+    [F_TRUNCATE]  = FDMA_OBJ,
+    [F_SYNC]      = FDMA_OBJ,
+    [F_FORWARD]   = FDMA_OBJ,
+    [F_EXPAND]    = FDMA_OBJ,
+    [F_GETS]      = FDMA_OBJ,
+    [F_PUTC]      = FDMA_OBJ,
+    [F_PUTS]      = FDMA_OBJ,
+    [F_PRINTF]    = FDMA_OBJ,
+    [F_TELL]      = FDMA_OBJ,
+    [F_EOF]       = FDMA_OBJ,
+    [F_SIZE]      = FDMA_OBJ,
+    [F_ERROR]     = FDMA_OBJ,
+    [F_OPENDIR]   = FDMA_STR1 | FDMA_OBJ,
+    [F_CLOSEDIR]  = FDMA_OBJ,
+    [F_READDIR]   = FDMA_OBJ | FDMA_OUT_FNO,
+    [F_FINDFIRST] = FDMA_STR1 | FDMA_STR2 | FDMA_OBJ | FDMA_OUT_FNO,
+    [F_FINDNEXT]  = FDMA_OBJ | FDMA_OUT_FNO,
+    [F_STAT]      = FDMA_STR1 | FDMA_OUT_FNO,
+    [F_UNLINK]    = FDMA_STR1,
+    [F_RENAME]    = FDMA_STR1 | FDMA_STR2,
+    [F_CHMOD]     = FDMA_STR1,
+    [F_UTIME]     = FDMA_STR1,
+    [F_MKDIR]     = FDMA_STR1,
+    [F_CHDIR]     = FDMA_STR1,
+    [F_CHDRIVE]   = FDMA_STR1,
+};
 
 static char* read_dma_string(char* buf, uint16_t addr, uint16_t len)
 {
@@ -185,12 +213,14 @@ void file_dma_execute(void)
 
     mem_read(dma_state.addr, &params, sizeof params);
     uint16_t buflen = params.maxlen < sizeof buf ? params.maxlen : sizeof buf;
-    uint8_t strings = input_strings();
-    if (strings != 0) {
+    uint8_t flags = dma_state.command < sizeof fdma_flags
+        ? pgm_read_byte(&fdma_flags[dma_state.command]) : 0;
+
+    if (flags & FDMA_STR1) {
         char* end = read_dma_string(buf, params.inaddr, buflen);
         if (!end)
             goto invalid;
-        if (strings == 2) {
+        if (flags & FDMA_STR2) {
             second = end + 1;
             second_end = memchr(second, '\0', buflen - (second - buf));
             if (!second_end)
@@ -198,9 +228,7 @@ void file_dma_execute(void)
         }
     }
 
-    bool uses_object = dma_state.command <= F_ERROR ||
-        (dma_state.command >= F_OPENDIR && dma_state.command <= F_FINDNEXT);
-    if (uses_object)
+    if (flags & FDMA_OBJ)
         mem_read(params.fpaddr, &obj, sizeof obj);
 
     switch (dma_state.command) {
@@ -258,13 +286,11 @@ void file_dma_execute(void)
         params.fr = f_closedir(&obj.dp);
         break;
     case F_READDIR:
-        if ((params.fr = f_readdir(&obj.dp, &fno)) == FR_OK)
-            mem_write(params.outaddr, &fno, sizeof fno);
+        params.fr = f_readdir(&obj.dp, &fno);
         break;
 #if FF_USE_FIND
     case F_FINDFIRST:
-        if ((params.fr = f_findfirst(&obj.dp, &fno, buf, second)) == FR_OK)
-            mem_write(params.outaddr, &fno, sizeof fno);
+        params.fr = f_findfirst(&obj.dp, &fno, buf, second);
         // Store the guest address so FINDNEXT can re-read this pattern on demand.
         obj.dp.pat = (const char*)(uintptr_t)(uint16_t)(params.inaddr + (second - buf));
         PATTERN_LENGTH(obj.dp) = second_end - second + 1;
@@ -274,8 +300,7 @@ void file_dma_execute(void)
         if (!read_dma_string(buf, (uint16_t)(uintptr_t)guest_pattern, PATTERN_LENGTH(obj.dp)))
             goto invalid;
         obj.dp.pat = buf;
-        if ((params.fr = f_findnext(&obj.dp, &fno)) == FR_OK)
-            mem_write(params.outaddr, &fno, sizeof fno);
+        params.fr = f_findnext(&obj.dp, &fno);
         obj.dp.pat = guest_pattern;
         break;
     }
@@ -283,8 +308,7 @@ void file_dma_execute(void)
 #endif
 #if FF_FS_MINIMIZE == 0
     case F_STAT:
-        if ((params.fr = f_stat(buf, &fno)) == FR_OK)
-            mem_write(params.outaddr, &fno, sizeof fno);
+        params.fr = f_stat(buf, &fno);
         break;
 #if !FF_FS_READONLY
     case F_UNLINK:
@@ -337,8 +361,10 @@ void file_dma_execute(void)
     default:
         goto invalid;
     }
+    if ((flags & FDMA_OUT_FNO) && params.fr == FR_OK)
+        mem_write(params.outaddr, &fno, sizeof fno);
     mem_write(dma_state.addr, &params, sizeof params);
-    if (uses_object)
+    if (flags & FDMA_OBJ)
         mem_write(params.fpaddr, &obj, sizeof obj);
     return;
 

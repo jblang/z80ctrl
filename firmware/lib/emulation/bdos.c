@@ -48,20 +48,8 @@
 #include "strutil.h"
 
 #include "bdos.h"
+#include "fcb.h"
 
-// CP/M constants
-#define RECSIZ 128L // # of bytes in a record (rc)
-#define RECCNT 128L // Max # of records in an extent
-#define EXTSIZ (RECSIZ * RECCNT) // # of bytes in an extent (ex)
-#define EXTCNT 32L // Max # of extents in a module
-#define MODSIZ (EXTSIZ * EXTCNT) // # of bytes in a module (s2)
-#define MODCNT 16L // Max # of modules in a file
-#define FILE_LIMIT (MODSIZ * MODCNT)
-#define ALLOC_BLOCK_SIZE (16 * RECSIZ) // The guest DPB uses 2 KiB blocks.
-#define DIRECTORY_BLOCKS 16
-#define ALLOC_BLOCKS (FILE_LIMIT / ALLOC_BLOCK_SIZE)
-#define ALLOC_VECTOR_BYTES (ALLOC_BLOCKS / 8)
-#define FCB_SEQ_SIZE offsetof(fcb_t, r0)
 #define DEFFCB 0x5c // Default FCB location
 #define DEFDMA 0x80 // Default DMA buffer
 
@@ -144,29 +132,6 @@ enum {
     BDOS_ERROR = 0xff
 };
 
-// FCB layout
-typedef struct {
-    uint8_t dr;
-    uint8_t fn[11];
-    uint8_t ex;
-    uint8_t s1;
-    uint8_t s2;
-    uint8_t rc;
-    uint8_t al[16];
-    uint8_t cr;
-    uint8_t r0, r1, r2;
-} fcb_t;
-
-typedef struct {
-    uint8_t uu;
-    uint8_t fn[11];
-    uint8_t ex;
-    uint8_t s1;
-    uint8_t s2;
-    uint8_t rc;
-    uint16_t al[8];
-} dir_t;
-
 // Byte layout shared with the guest BDOS stub in examples/bdos.asm.
 typedef struct __attribute__((packed)) {
     uint16_t fcbaddr;
@@ -180,7 +145,6 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(bdos_mailbox_t) == 12 && offsetof(bdos_mailbox_t, dmaaddr) == 5 &&
     offsetof(bdos_mailbox_t, rodsk) == 8, "CP/M mailbox layout");
-_Static_assert(sizeof(fcb_t) == 36 && sizeof(dir_t) == 32, "CP/M FCB and directory layouts");
 
 static dma_mailbox_state_t dma_state;
 static bdos_mailbox_t params;
@@ -199,171 +163,6 @@ static struct {
 } cached_file;
 
 uint8_t bdos_debug = 0;
-
-/**
- * Get null-terminated filename.ext from fixed length FCB field
- */
-static bool fcb_fatname(char* fatname, const uint8_t* fcbname)
-{
-    char* next = fatname;
-    for (uint8_t field = 0; field < 2; field++) {
-        bool padding = false;
-        uint8_t start = field == 0 ? 0 : 8;
-        uint8_t end = field == 0 ? 8 : 11;
-        for (uint8_t i = start; i < end; i++) {
-            uint8_t c = fcbname[i] & 0x7f;
-            if (c == ' ') {
-                padding = true;
-                continue;
-            }
-            if (padding || c <= ' ' || c == 0x7f || strchr(".:/\\*?\"<>|+,;=[]", c))
-                return false;
-            if (i == 8)
-                *next++ = '.';
-            *next++ = toupper(c);
-        }
-        if (next == fatname)
-            return false;
-    }
-    *next = '\0';
-    return true;
-}
-
-/**
- * Set fixed-length FCB field from null-terminated filename.ext
- */
-static void fcb_setname(uint8_t* fcbname, const char* fatname)
-{
-    uint8_t i = 0, j = 0;
-    while (i < 8)
-        if (fatname[j] == '.' || fatname[j] == 0)
-            fcbname[i++] = ' ';
-        else if (fatname[j] == '*')
-            fcbname[i++] = '?';
-        else
-            fcbname[i++] = toupper(fatname[j++] & 0x7f);
-    while (fatname[j] == '*' || fatname[j] == '.')
-        j++;
-    while (i < 11)
-        if (fatname[j] == 0)
-            fcbname[i++] = ' ';
-        else if (fatname[j] == '*')
-            fcbname[i++] = '?';
-        else
-            fcbname[i++] = toupper(fatname[j++] & 0x7f);
-}
-
-/**
- * Parse d:filename.ext argument and set FCB fields
- */
-void fcb_setdrivename(uint8_t* drive, uint8_t* filename, char* arg)
-{
-    if (arg[0] != '\0' && arg[1] == ':') {
-        if (arg[0] >= 'a' && arg[0] <= 'p')
-            *drive = arg[0] - 'a' + 1;
-        else if (arg[0] >= 'A' && arg[0] <= 'P')
-            *drive = arg[0] - 'A' + 1;
-        else
-            *drive = 0;
-        fcb_setname(filename, arg + 2);
-    } else {
-        fcb_setname(filename, arg);
-    }
-}
-
-/**
- * Calculate a 32-bit offset from random fields in FCB
- */
-uint32_t fcb_randoffset(fcb_t* f)
-{
-    return (((uint32_t)f->r2 << 16) | ((uint32_t)f->r1 << 8) | f->r0) * RECSIZ;
-}
-
-/**
- * Calculate a 32-bit offset from sequential fields in FCB
- */
-uint32_t fcb_seqoffset(fcb_t* f)
-{
-    return (f->s2 & 0x3f) * MODSIZ + (f->ex & 0x1f) * EXTSIZ + f->cr * RECSIZ;
-}
-
-/**
- * Set sequential fields in FCB from 32-bit offset
- */
-void fcb_setseq(fcb_t* f, uint32_t offset)
-{
-    f->cr = (offset / RECSIZ) % RECCNT;
-    f->ex = (offset / EXTSIZ) % EXTCNT;
-    f->s2 = offset / MODSIZ;
-}
-
-/**
- * Set random fields in FCB from 32-bit offset
- */
-static void fcb_setrand(fcb_t* f, uint32_t record)
-{
-    f->r0 = record & 0xff;
-    f->r1 = (record >> 8) & 0xff;
-    f->r2 = (record >> 16) & 0xff;
-}
-
-static uint32_t record_count(uint32_t bytes)
-{
-    return bytes / RECSIZ + (bytes % RECSIZ != 0);
-}
-
-/**
- * Check whether file matches mask using CP/M wildcard rules
- */
-uint8_t fcb_match(uint8_t* mask, uint8_t* fcbname)
-{
-    for (uint8_t i = 0; i < 11; i++) {
-        uint8_t c = mask[i] & 0x7f;
-        if (c != '?' && toupper(c) != toupper(fcbname[i] & 0x7f))
-            return 0;
-    }
-    return 1;
-}
-
-/**
- * Print the filename from an FCB
- */
-static void fcb_printfn(uint8_t* fn)
-{
-    for (uint8_t i = 0; i < 11; i++) {
-        if (i == 8)
-            putchar(' ');
-        putchar(printable_char(fn[i] & 0x7f, ' '));
-    }
-}
-
-/**
- * Dump the contents of an FCB
- */
-static void fcb_dump(fcb_t* f)
-{
-    printf_P(PSTR("dr filename ext   cr ex s2   r0 r1 r2   rc s1\n"));
-    printf_P(PSTR("%02x "), f->dr);
-    fcb_printfn(f->fn);
-    printf_P(PSTR("   %02x %02x %02x"), f->cr, f->ex, f->s2);
-    printf_P(PSTR("   %02x %02x %02x"), f->r0, f->r1, f->r2);
-    printf_P(PSTR("   %02x %02x\n"), f->rc, f->s1);
-}
-
-/**
- * Dump the contents of a directory entry
- */
-static void dir_dump(dir_t* d)
-{
-    printf_P(PSTR("uu filename ext   ex s2   rc s1   alloc\n"));
-    printf_P(PSTR("%02x "), d->uu);
-    fcb_printfn(d->fn);
-    printf_P(PSTR("   %02x %02x"), d->ex, d->s2);
-    printf_P(PSTR("   %02x %02x   "), d->rc, d->s1);
-    for (uint8_t i = 0; i < 8; i++)
-        printf_P(PSTR("%04x "), d->al[i]);
-    putchar('\n');
-}
 
 /**
  * Log the current command and parameters

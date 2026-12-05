@@ -44,109 +44,80 @@
 
 #include "harvard.h"
 
+#define BENCH_OP(idx, stmt) \
+    do {                    \
+        TCNT1 = 0;          \
+        stmt;               \
+        times[idx] = TCNT1; \
+    } while (0)
+
 /**
  * Run a benchmark
  */
 void cli_bench(int argc, char* argv[])
 {
+    static const char labels[] PROGMEM =
+        "get_rd\0"
+        "get_m1\0"
+        "get_addrlo\0"
+        "get_addrhi\0"
+        "bus_status\0"
+        "bus_status_fast\0"
+        "bus_release\0"
+        "bus_request\0"
+        "mem_read_banked (1KB)\0"
+        "mem_read_banked (32 bytes)\0"
+        "mem_read_banked (32 bytes, cross-page)\0"
+        "mem_read_banked\0"
+        "f_open\0"
+        "f_read\0"
+        "f_lseek\0"
+        "f_close\0";
+
     uint32_t count = 1;
     if (argc == 2)
         count = strtoul(argv[1], NULL, 16);
     for (uint32_t i = 0; i < count; i++) {
+        uint16_t times[16];
+        uint8_t buf[1024];
+        FIL fp;
+        UINT br;
+        volatile uint8_t rd, m1, addrlo, addrhi;
+        volatile bus_stat bus, busfast;
+
         uint8_t sreg = SREG;
         cli();
         config_timer(1, CLKDIV1);
 
-        TCNT1 = 0;
-        uint8_t rd = GET_RD;
-        uint16_t rdt = TCNT1;
-
-        TCNT1 = 0;
-        uint8_t m1 = GET_M1;
-        uint16_t m1t = TCNT1;
-
-        TCNT1 = 0;
-        uint8_t addrlo = ADDRLO_READ;
-        uint16_t addrlot = TCNT1;
-
-        TCNT1 = 0;
-        uint8_t addrhi = ADDRHI_READ;
-        uint16_t addrhit = TCNT1;
-
-        TCNT1 = 0;
-        bus_stat bus = bus_status();
-        uint16_t bust = TCNT1;
-
-        TCNT1 = 0;
-        bus_stat busfast = bus_status_fast();
-        uint16_t busfastt = TCNT1;
-
-        TCNT1 = 0;
-        bus_release();
-        uint16_t busreleaset = TCNT1;
-
-        TCNT1 = 0;
-        bus_request();
-        uint16_t busrequestt = TCNT1;
-
-        uint8_t buf[1024];
-
-        TCNT1 = 0;
-        mem_read_banked(0, buf, 1024);
-        uint16_t memreadbare1kt = TCNT1;
-
-        TCNT1 = 0;
-        mem_read_banked(0, buf, 32);
-        uint16_t memreadbare32t = TCNT1;
-
-        TCNT1 = 0;
-        mem_read_banked(0xf0, buf, 32);
-        uint16_t memreadbare32ct = TCNT1;
-
-        TCNT1 = 0;
-        mem_read_banked(0, buf, 256);
-        uint16_t memreadt = TCNT1;
-
-        FIL fp;
-        UINT br;
-        TCNT1 = 0;
-        f_open(&fp, "/cpm2.dsk", FA_READ);
-        uint16_t fopent = TCNT1;
-
-        TCNT1 = 0;
-        f_read(&fp, buf, 256, &br);
-        uint16_t freadt = TCNT1;
-
-        TCNT1 = 0;
-        f_lseek(&fp, 4096);
-        uint16_t fseekt = TCNT1;
-
-        TCNT1 = 0;
-        f_close(&fp);
-        uint16_t fcloset = TCNT1;
+        BENCH_OP(0, rd = GET_RD);
+        BENCH_OP(1, m1 = GET_M1);
+        BENCH_OP(2, addrlo = ADDRLO_READ);
+        BENCH_OP(3, addrhi = ADDRHI_READ);
+        BENCH_OP(4, bus = bus_status());
+        BENCH_OP(5, busfast = bus_status_fast());
+        BENCH_OP(6, bus_release());
+        BENCH_OP(7, bus_request());
+        BENCH_OP(8, mem_read_banked(0, buf, 1024));
+        BENCH_OP(9, mem_read_banked(0, buf, 32));
+        BENCH_OP(10, mem_read_banked(0xf0, buf, 32));
+        BENCH_OP(11, mem_read_banked(0, buf, 256));
+        BENCH_OP(12, f_open(&fp, "/cpm2.dsk", FA_READ));
+        BENCH_OP(13, f_read(&fp, buf, 256, &br));
+        BENCH_OP(14, f_lseek(&fp, 4096));
+        BENCH_OP(15, f_close(&fp));
+        (void)rd; (void)m1; (void)addrlo; (void)addrhi; (void)bus; (void)busfast;
 
         config_timer(1, CLKOFF);
         SREG = sreg;
 
         printf_P(PSTR("Operation Times:\n"));
-        printf_P(PSTR("\tget_rd %d us\n"), TCNT_TO_US(rdt, F_CPU));
-        printf_P(PSTR("\tget_m1 %d us\n"), TCNT_TO_US(m1t, F_CPU));
-        printf_P(PSTR("\tget_addrlo %d us\n"), TCNT_TO_US(addrlot, F_CPU));
-        printf_P(PSTR("\tget_addrhi %d us\n"), TCNT_TO_US(addrhit, F_CPU));
-        printf_P(PSTR("\tbus_status %d us\n"), TCNT_TO_US(bust, F_CPU));
-        printf_P(PSTR("\tbus_status_fast %d us\n"), TCNT_TO_US(busfastt, F_CPU));
-        printf_P(PSTR("\tbus_request %d us\n"), TCNT_TO_US(busrequestt, F_CPU));
-        printf_P(PSTR("\tbus_release %d us\n"), TCNT_TO_US(busreleaset, F_CPU));
-        printf_P(PSTR("\tmem_read_banked %d us (1KB)\n"), TCNT_TO_US(memreadbare1kt, F_CPU));
-        printf_P(PSTR("\tmem_read_banked %d us (32 bytes)\n"), TCNT_TO_US(memreadbare32t, F_CPU));
-        printf_P(PSTR("\tmem_read_banked %d us (32 bytes, cross-page)\n"), TCNT_TO_US(memreadbare32ct, F_CPU));
-        printf_P(PSTR("\tmem_read_banked %d us\n"), TCNT_TO_US(memreadt, F_CPU));
-        printf_P(PSTR("\tf_open %d us\n"), TCNT_TO_US(fopent, F_CPU));
-        printf_P(PSTR("\tf_read %d us\n"), TCNT_TO_US(freadt, F_CPU));
-        printf_P(PSTR("\tf_lseek %d us\n"), TCNT_TO_US(fseekt, F_CPU));
-        printf_P(PSTR("\tf_close %d us\n\n"), TCNT_TO_US(fcloset, F_CPU));
+        PGM_P label = labels;
+        for (uint8_t j = 0; j < 16; j++) {
+            printf_P(PSTR("\t%S %d us\n"), label, TCNT_TO_US(times[j], F_CPU));
+            label += strlen_P(label) + 1;
+        }
 
-        printf_P(PSTR("Data Structure Sizes:\n"));
+        printf_P(PSTR("\nData Structure Sizes:\n"));
         printf_P(PSTR("\tFIL: %d bytes\n"), sizeof(FIL));
         printf_P(PSTR("\tDIR: %d bytes\n"), sizeof(DIR));
         printf_P(PSTR("\tFILINFO: %d bytes\n"), sizeof(FILINFO));

@@ -24,6 +24,7 @@
  * @file mcp23s17.c MCP23S17 convenience functions
  */
 
+#include <stdbool.h>
 #include <stdio.h>
 
 #include "harvard.h"
@@ -81,13 +82,18 @@ void iox_init(void)
     iox0_set(IOCONA, SEQOP);
 }
 
-void iox_begin(uint8_t chip, uint8_t mode, uint8_t reg)
+static void iox_select(uint8_t chip, uint8_t mode, uint8_t reg, bool bank1)
 {
     cs_activate(CS_IOX);
-    if (iox_banks & (1 << chip))
+    if (bank1)
         reg = pgm_read_byte(&iox_bank1[reg]);
     spi_exchange(IOX_SIGNATURE | (chip << 1) | mode);
     spi_exchange(reg);
+}
+
+void iox_begin(uint8_t chip, uint8_t mode, uint8_t reg)
+{
+    iox_select(chip, mode, reg, (iox_banks & (1 << chip)) != 0);
 }
 
 uint8_t iox_read(uint8_t chip, uint8_t reg)
@@ -120,11 +126,7 @@ void iox0_begin(uint8_t mode, uint8_t reg)
 {
     if (reg == IOCONB)
         reg = IOCONA;
-    if (iox0_registers[IOCONA] & BANK)
-        reg = pgm_read_byte(&iox_bank1[reg]);
-    cs_activate(CS_IOX);
-    spi_exchange(IOX_SIGNATURE | mode);
-    spi_exchange(reg);
+    iox_select(0, mode, reg, (iox0_registers[IOCONA] & BANK) != 0);
 }
 
 uint8_t iox0_read(uint8_t reg)

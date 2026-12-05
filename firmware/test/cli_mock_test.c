@@ -328,7 +328,7 @@ static void check_limits(void)
     com_present = true;
     memset(arg, 'X', 125);
     arg[125] = '\0';
-    snprintf(line, sizeof line, "demo %s", arg);
+    snprintf(line, sizeof line, "demo %.126s", arg);
     dispatch(line);
     assert(launches == 1 && memory[0x80] == 126 && memory[0x81] == ' ');
     assert(memcmp(memory + 0x82, arg, 125) == 0 && memory[0xff] == 0);
@@ -337,7 +337,7 @@ static void check_limits(void)
     com_present = true;
     arg[125] = 'X';
     arg[126] = '\0';
-    snprintf(line, sizeof line, "demo %s", arg);
+    snprintf(line, sizeof line, "demo %.126s", arg);
     dispatch(line);
     assert(launches == 0 && loads == 0 && writes == 0 && probes == 1);
     assert(strcmp(last_message, "CP/M command tail is too long\n") == 0);
@@ -346,7 +346,7 @@ static void check_limits(void)
     prg_present = true;
     memset(arg, 'Y', 245);
     arg[245] = '\0';
-    snprintf(line, sizeof line, "DeMo.PrG %s", arg);
+    snprintf(line, sizeof line, "DeMo.PrG %.246s", arg);
     dispatch(line);
     assert(launches == 1 && strcmp(loaded, "DeMo.PrG") == 0);
     assert(clibuf[0] == 2 && strcmp((char*)clibuf + 1, "DeMo.PrG") == 0);
@@ -356,7 +356,7 @@ static void check_limits(void)
     prg_present = true;
     arg[245] = 'Z';
     arg[246] = '\0';
-    snprintf(line, sizeof line, "DeMo.PrG %s", arg);
+    snprintf(line, sizeof line, "DeMo.PrG %.246s", arg);
     dispatch(line);
     assert(launches == 0 && loads == 0 && writes == 0);
     assert(strcmp(last_message, "PRG command line is too long\n") == 0);
