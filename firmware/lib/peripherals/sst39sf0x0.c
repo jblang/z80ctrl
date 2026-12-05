@@ -34,16 +34,18 @@
 
 // Reference: http://ww1.microchip.com/downloads/en/DeviceDoc/20005022C.pdf
 
+static void sst_write_cycle(uint16_t addr, uint8_t data)
+{
+    ADDR_WRITE(addr);
+    DATA_WRITE(data);
+    WR_LO;
+    WR_HI;
+}
+
 static void sst_cmd_prefix(void)
 {
-    ADDR_WRITE(0x5555);
-    DATA_WRITE(0xAA);
-    WR_LO;
-    WR_HI;
-    ADDR_WRITE(0x2AAA);
-    DATA_WRITE(0x55);
-    WR_LO;
-    WR_HI;
+    sst_write_cycle(0x5555, 0xAA);
+    sst_write_cycle(0x2AAA, 0x55);
 }
 
 void sst_write(uint32_t addr, const void* buf, uint32_t len)
@@ -60,10 +62,7 @@ void sst_write(uint32_t addr, const void* buf, uint32_t len)
     for (uint32_t i = 0; i < len; i++) {
         // Send byte program command sequence
         sst_cmd_prefix();
-        ADDR_WRITE(0x5555);
-        DATA_WRITE(0xA0);
-        WR_LO;
-        WR_HI;
+        sst_write_cycle(0x5555, 0xA0);
 
         // Write byte
         if ((addr & 0x3fff) == 0) {
@@ -73,11 +72,7 @@ void sst_write(uint32_t addr, const void* buf, uint32_t len)
             DATA_OUTPUT;
             MREQ_LO;
         }
-        ADDR_WRITE((addr & 0x3fff) + 0x8000);
-        DATA_WRITE(bytebuf[i]);
-        DATA_OUTPUT;
-        WR_LO;
-        WR_HI;
+        sst_write_cycle((addr & 0x3fff) + 0x8000, bytebuf[i]);
 
         // Wait for write to finish
         _delay_us(20);
@@ -101,17 +96,11 @@ void sst_erase(uint32_t addr)
     MREQ_LO;
     // Send erase command sequence
     sst_cmd_prefix();
-    ADDR_WRITE(0x5555);
-    DATA_WRITE(0x80);
-    WR_LO;
-    WR_HI;
+    sst_write_cycle(0x5555, 0x80);
     sst_cmd_prefix();
     if (addr > 0x7FFFF) {
         // Erase entire chip
-        ADDR_WRITE(0x5555);
-        DATA_WRITE(0x10);
-        WR_LO;
-        WR_HI;
+        sst_write_cycle(0x5555, 0x10);
         _delay_ms(100);
     } else {
         // Erase 4KB sector
@@ -119,11 +108,7 @@ void sst_erase(uint32_t addr)
         mem_bank(0, addr >> 14);
         DATA_OUTPUT;
         MREQ_LO;
-        ADDR_WRITE(addr & 0x3000);
-        DATA_WRITE(0x30);
-        DATA_OUTPUT;
-        WR_LO;
-        WR_HI;
+        sst_write_cycle(addr & 0x3000, 0x30);
         _delay_ms(100);
     }
     MREQ_HI;

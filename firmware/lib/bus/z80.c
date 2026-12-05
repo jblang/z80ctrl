@@ -96,11 +96,7 @@ void z80_reset(uint32_t addr)
         mem_write_banked(0x0000, reset_vect, 3);
     }
     bus_release();
-    RESET_OUTPUT;
-    clk_cycle(3);
-    RESET_INPUT;
-    if (!bus_request())
-        printf_P(PSTR("bus request timed out"));
+    bus_reset();
 #if defined(BANK_PORT) || defined(BANK_BASE)
     mem_bank_addr(base_addr);
 #endif
@@ -150,7 +146,7 @@ void z80_run(void)
         ;
 }
 
-#define MULTIBYTE(op) ((op) == 0xCB || (op) == 0xDD || (op) == 0xED || (op) == 0xFD);
+#define MULTIBYTE(op) ((op) == 0xCB || (op) == 0xDD || (op) == 0xED || (op) == 0xFD)
 
 static bool debug_hit(uint8_t type, uint16_t addr, bus_stat status, uint32_t* cycles)
 {

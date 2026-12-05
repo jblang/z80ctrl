@@ -5,7 +5,7 @@
 #include "disasm.h"
 
 static const uint8_t bytes[] = { 0x00, 0x01, 0x34, 0xaf, 0x3e, 0xa0, 0xed, 0xb0,
-    0xdd, 0xcb, 0x05, 0x46, 0xc9 };
+    0xdd, 0xcb, 0x05, 0x46, 0xdd, 0xdd, 0xdd, 0xdd, 0x00, 0xc9 };
 static size_t position;
 
 static uint8_t next_byte(void)
@@ -32,6 +32,8 @@ int main(void)
     check_instruction("ld a, 0a0h", 2);
     check_instruction("ldir", 2);
     check_instruction("bit 0, (ix+5)", 4);
+    check_instruction("nop", 4);
+    check_instruction("nop", 1);
     check_instruction("ret", 1);
     assert(position == sizeof bytes);
     return 0;

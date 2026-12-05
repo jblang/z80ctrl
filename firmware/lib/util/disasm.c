@@ -212,10 +212,10 @@ uint8_t literal(uint8_t token, char* output)
 {
     if (token >= NONLIT)
         return 0;
-    const char* literals[] = { lit1, lit2, lit3, lit4 };
+    static const char* const literals[] PROGMEM = { lit1, lit2, lit3, lit4 };
     uint8_t group = token >> 6;
     uint8_t len = group + 1;
-    const char* input = literals[group] + (token & 077) * len;
+    const char* input = (const char*)pgm_read_ptr(&literals[group]) + (token & 077) * len;
     uint8_t i = len;
     while (i--)
         *output++ = pgm_read_byte(input++);
@@ -297,15 +297,22 @@ static uint8_t regsub(uint8_t r, uint8_t submode)
 
 #define LOOKUP(table, index) pgm_read_byte(&table[index])
 
+static void decode_triple(const uint8_t* table, uint8_t index, uint8_t* instr, uint8_t* op1, uint8_t* op2)
+{
+    *instr = LOOKUP(table, index);
+    *op1 = LOOKUP(table, index + 1);
+    *op2 = LOOKUP(table, index + 2);
+}
+
 // Disassemble an instruction
 uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
 {
     const char* start = output;
-    // Consume any number of 0xDD and 0xFD prefix bytes and set
-    // IX/IY substitution mode according to last byte encountered
+    // Consume up to 4 0xDD/0xFD prefix bytes and set IX/IY substitution
+    // mode according to the last byte encountered.
     uint8_t opcode = 0;
     uint8_t submode = HL;
-    for (;;) {
+    for (uint8_t n = 0; n < 4; n++) {
         opcode = input(ctx);
         if (opcode == 0xDD)
             submode = IX;
@@ -313,6 +320,11 @@ uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
             submode = IY;
         else
             break;
+    }
+    if (opcode == 0xDD || opcode == 0xFD) {
+        output += literal(NOP, output);
+        *output = '\0';
+        return output - start;
     }
 
     // Handle 0xED/0xCB prefix
@@ -358,10 +370,7 @@ uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
         // ED-prefixed opcodes
         if (x == 1) {
             // misc instructions
-            uint8_t opindex = (opcode - 0x40) * 3;
-            instr = LOOKUP(edx1ops, opindex);
-            op1 = LOOKUP(edx1ops, opindex + 1);
-            op2 = LOOKUP(edx1ops, opindex + 2);
+            decode_triple(edx1ops, (opcode - 0x40) * 3, &instr, &op1, &op2);
         } else if (x == 2 && z <= 3 && y >= 4) {
             // block operations
             instr = LOOKUP(blockops, z + (y - 4) * 4);
@@ -373,10 +382,7 @@ uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
         // un-prefixed opcodes
         if (x == 0) {
             // misc instructions
-            uint8_t opindex = opcode * 3;
-            instr = LOOKUP(x0ops, opindex);
-            op1 = LOOKUP(x0ops, opindex + 1);
-            op2 = LOOKUP(x0ops, opindex + 2);
+            decode_triple(x0ops, opcode * 3, &instr, &op1, &op2);
         } else if (x == 1) {
             // ld reg, reg instructions
             if (opcode == 0x76) {
@@ -394,10 +400,7 @@ uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
             op2 = rz;
         } else if (x == 3) {
             // misc instructions
-            uint8_t opindex = (opcode - 0xC0) * 3;
-            instr = LOOKUP(x3ops, opindex);
-            op1 = LOOKUP(x3ops, opindex + 1);
-            op2 = LOOKUP(x3ops, opindex + 2);
+            decode_triple(x3ops, (opcode - 0xC0) * 3, &instr, &op1, &op2);
         }
     }
 
@@ -457,7 +460,8 @@ static uint8_t disasm_next_byte(void* ctx)
         mem_read(s->addr, s->buf, sizeof s->buf);
     s->addr++;
     uint8_t b = s->buf[s->index++];
-    s->instr_bytes[s->instr_len++] = b;
+    if (s->instr_len < sizeof s->instr_bytes)
+        s->instr_bytes[s->instr_len++] = b;
     return b;
 }
 

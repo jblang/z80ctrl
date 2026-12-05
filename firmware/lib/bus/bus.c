@@ -164,24 +164,60 @@ bus_stat bus_status_fast(void)
  */
 void bus_log(bus_stat status)
 {
+    static const char sig_names[] PROGMEM =
+        "m1\0busrq\0busack\0wait\0halt\0int\0nmi\0reset\0";
+    uint8_t active = 0;
+    if (!M1_STATUS)
+        active |= 1 << 0;
+    if (!BUSRQ_STATUS)
+        active |= 1 << 1;
+    if (!BUSACK_STATUS)
+        active |= 1 << 2;
+    if (!WAIT_STATUS)
+        active |= 1 << 3;
+    if (!HALT_STATUS)
+        active |= 1 << 4;
+    if (!INT_STATUS)
+        active |= 1 << 5;
+    if (!NMI_STATUS)
+        active |= 1 << 6;
+    if (!RESET_STATUS)
+        active |= 1 << 7;
+
     printf_P(
-        PSTR("\t%04x %02x %c    %s %s    %s %s %s %s %s %s %s %s\n"),
+        PSTR("\t%04x %02x %c    %S %S   "),
         status.addr,
         status.data,
         printable_char(status.data, ' '),
-        !MREQ_STATUS ? "mreq" : !IORQ_STATUS ? "iorq "
-                                             : "    ",
-        !RD_STATUS ? "rd  " : !WR_STATUS ? "wr  "
-            : !RFSH_STATUS               ? "rfsh"
-                                         : "    ",
-        !M1_STATUS ? "m1" : "  ",
-        !BUSRQ_STATUS ? "busrq" : "     ",
-        !BUSACK_STATUS ? "busack" : "      ",
-        !WAIT_STATUS ? "wait" : "    ",
-        !HALT_STATUS ? "halt" : "    ",
-        !INT_STATUS ? "int" : "   ",
-        !NMI_STATUS ? "nmi" : "   ",
-        !RESET_STATUS ? "reset" : "     ");
+        !MREQ_STATUS ? PSTR("mreq") : !IORQ_STATUS ? PSTR("iorq ")
+                                                   : PSTR("    "),
+        !RD_STATUS ? PSTR("rd  ") : !WR_STATUS ? PSTR("wr  ")
+            : !RFSH_STATUS                     ? PSTR("rfsh")
+                                               : PSTR("    "));
+    PGM_P name = sig_names;
+    for (uint8_t bit = 1; bit != 0; bit <<= 1) {
+        putchar(' ');
+        if (active & bit) {
+            printf_P(PSTR("%S"), name);
+        } else {
+            for (uint8_t s = strlen_P(name); s > 0; s--)
+                putchar(' ');
+        }
+        name += strlen_P(name) + 1;
+    }
+    putchar('\n');
+}
+
+/**
+ * Reset the Z80 and acquire the bus
+ */
+void bus_reset(void)
+{
+    RESET_OUTPUT;
+    clk_cycle(3);
+    RESET_INPUT;
+    if (!bus_request())
+        printf_P(PSTR("bus request timed out"));
 }
 
 /**
@@ -200,11 +236,5 @@ void bus_init(void)
 
     // Reset the processor
     BUSRQ_HI;
-    RESET_OUTPUT;
-    clk_cycle(3);
-    RESET_INPUT;
-
-    // Start out in control of the bus
-    if (!bus_request())
-        printf_P(PSTR("bus request timed out"));
+    bus_reset();
 }

@@ -101,7 +101,7 @@ void cli_haltkey(int argc, char* argv[])
         printf_P(PSTR("halt key is disabled\n"));
     else {
         printf_P(PSTR("halt key is %02x "), watch_key);
-        if (watch_key <= 74)
+        if (watch_key <= 0x1f)
             printf_P(PSTR("(^%c)\n"), watch_key + 64);
         else if (watch_key >= 33 && watch_key <= 126)
             printf_P(PSTR("(%c)\n"), watch_key);

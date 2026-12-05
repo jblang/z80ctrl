@@ -346,8 +346,6 @@ uint8_t io_out(uint8_t addr, uint8_t value)
     return 1;
 }
 
-uint32_t base_addr = 0;
-
 /**
  * Input value from an IO register
  */
@@ -372,7 +370,6 @@ uint8_t io_in(uint8_t addr)
 #define Z8C_RTC 0x00
 #define Z8C_GPIO_MIN 0x01
 #define Z8C_GPIO_MAX 0x07
-#define Z8C_BDOS_EMU 0x08
 
 static uint8_t z8c_dev = 0;
 static uint8_t z8c_reg = 0;

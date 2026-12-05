@@ -33,7 +33,6 @@ static bool send_uart_packet;
 static uint32_t bank;
 static uint8_t addr_hi, addr_lo, data_out;
 static bool memory_requested;
-uint32_t base_addr;
 
 static struct {
     unsigned bus, mem_reads, mem_writes, video_writes;

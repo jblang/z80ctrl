@@ -8,6 +8,12 @@
 static uint8_t ram[0x10000];
 static unsigned writes;
 
+void mem_read_banked(uint32_t addr, void* buf, uint32_t len)
+{
+    assert(addr + len <= sizeof ram);
+    memcpy(buf, ram + addr, len);
+}
+
 void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 {
     assert(addr + len <= sizeof ram);
@@ -100,10 +106,26 @@ static void check_end_of_file(void)
     assert(load(no_line_ending, sizeof no_line_ending - 1).errors == 0 && writes == 1);
 }
 
+static void check_save_ihex(void)
+{
+    static const uint8_t data[] = { 0x12, 0xab, 0xcd };
+    memcpy(ram + 0x1234, data, sizeof data);
+    FILE* stream = tmpfile();
+    assert(stream != NULL);
+    assert(save_ihex(0x1234, 0x1236, stream) == 0);
+    rewind(stream);
+    char out[64] = { 0 };
+    size_t n = fread(out, 1, sizeof out - 1, stream);
+    assert(fclose(stream) == 0);
+    assert(n == strlen(":0312340012ABCD2D\n:00000001FF\n"));
+    assert(strcmp(out, ":0312340012ABCD2D\n:00000001FF\n") == 0);
+}
+
 int main(void)
 {
     check_max_record();
     check_invalid_records();
     check_end_of_file();
+    check_save_ihex();
     return 0;
 }

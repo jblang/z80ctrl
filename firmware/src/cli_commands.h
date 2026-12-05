@@ -5,7 +5,7 @@
 CMD("about", 0, 0, "", "z80ctrl copyrights and licenses", cli_about)
 CMD("ascii", 1, CLI_ANY, "<char>", "", cli_ascii)
 CMD("assign", 0, 3, "[port] [r|w|rw] [device]", "assign a device to a port", cli_assign)
-CMD("attach", 3, 3, "<port> <r|w> <uart|file> <name>", "attach virtual uart", cli_attach)
+CMD("attach", 3, 3, "<port> <read|write> <uart0|uart1|file>", "attach virtual uart", cli_attach)
 #if defined(BANK_PORT) || defined(BANK_BASE)
 CMD("base", 0, 1, "<addr>", "set the base memory address", cli_base)
 #endif

@@ -43,16 +43,8 @@ void cli_coleco(int argc, char* argv[])
 {
     uint8_t prevdiv = get_clkdiv();
     uint8_t prevmask = get_haltmask();
-    char* coleco_rom = "coleco.rom";
-    char* game_rom;
-    if (argc > 2)
-        coleco_rom = argv[2];
-    if (argc > 1) {
-        game_rom = argv[1];
-    } else {
-        printf_P(PSTR("usage: coleco game.rom [coleco.rom]\n"));
-        return;
-    }
+    char* game_rom = argv[1];
+    char* coleco_rom = argc > 2 ? argv[2] : "coleco.rom";
     if (f_stat(game_rom, NULL) != FR_OK) {
         printf_P(PSTR("file not found: %s\n"), game_rom);
         return;

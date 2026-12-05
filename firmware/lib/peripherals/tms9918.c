@@ -87,7 +87,7 @@ static void tms_set_addr(uint16_t addr, bool write)
 
 static void tms_vram_delay(void)
 {
-    if (control_bits & 0x40)
+    if (control_bits & TMS_DISPLAY_ENABLE)
         _delay_us(8);
     else
         _delay_us(2);

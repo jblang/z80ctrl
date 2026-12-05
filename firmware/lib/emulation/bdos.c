@@ -357,9 +357,14 @@ static bool cache_in_current_directory(void)
         cached_file.directory == fs->cdir;
 }
 
+static bool is_cached_file(const char* name)
+{
+    return cache_in_current_directory() && strcasecmp(cached_file.name, name) == 0;
+}
+
 static FRESULT close_named_file(const char* name)
 {
-    if (cache_in_current_directory() && strcasecmp(cached_file.name, name) == 0)
+    if (is_cached_file(name))
         return close_cached_file();
     return FR_OK;
 }
@@ -373,8 +378,8 @@ static FRESULT fcb_openfil(const fcb_t* fcb, uint8_t mode)
     if (!fcb_fatname(fatfn, fcb->fn))
         return FR_INVALID_NAME;
     uint8_t access = mode & (FA_READ | FA_WRITE);
-    if (cache_in_current_directory() && mode == access && (cached_file.access & access) == access &&
-        f_error(&cached_file.file) == FR_OK && strcmp(cached_file.name, fatfn) == 0)
+    if (is_cached_file(fatfn) && mode == access && (cached_file.access & access) == access &&
+        f_error(&cached_file.file) == FR_OK)
         return FR_OK;
 
     FRESULT fr = close_cached_file();
@@ -448,7 +453,7 @@ static uint8_t bdos_close(void)
     if (!fcb_fatname(fatfn, curfcb.fn))
         return bdos_error(FR_INVALID_NAME);
     FRESULT fr;
-    if (cache_in_current_directory() && strcmp(cached_file.name, fatfn) == 0) {
+    if (is_cached_file(fatfn)) {
         fr = close_cached_file();
     } else {
         fr = stat_file(fatfn);
@@ -458,6 +463,36 @@ static uint8_t bdos_close(void)
     // Write back FCB except for random fields
     mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
     return BDOS_SUCCESS;
+}
+
+static FRESULT seek_file(FIL* file, uint32_t offset, bool extend, uint8_t buf[RECSIZ])
+{
+    FRESULT fr;
+    // FAT files have no sparse records. Initialize any gap before extending a file.
+    if (extend && offset > f_size(file)) {
+        uint32_t eof = f_size(file);
+        if (f_tell(file) != eof && (fr = f_lseek(file, eof)) != FR_OK)
+            return fr;
+        if (f_tell(file) != eof)
+            return FR_INT_ERR;
+        memset(buf, 0, RECSIZ);
+        uint32_t remaining = offset - eof;
+        while (remaining > 0) {
+            UINT br;
+            UINT chunk = remaining < RECSIZ ? remaining : RECSIZ;
+            if ((fr = ffw_write_exact(file, buf, chunk, &br)) != FR_OK)
+                return fr;
+            remaining -= chunk;
+        }
+    }
+    if (offset != f_tell(file)) {
+        fr = f_lseek(file, offset);
+        if (fr != FR_OK)
+            return fr;
+        if (f_tell(file) != offset)
+            return FR_INT_ERR;
+    }
+    return FR_OK;
 }
 
 /**
@@ -483,29 +518,8 @@ static uint8_t bdos_readwrite(void)
         return !sequential && offset / EXTSIZ > (f_size(file) ? (f_size(file) - 1) / EXTSIZ : 0)
             ? BDOS_UNWRITTEN_EXTENT : BDOS_EOF;
 
-    // FAT files have no sparse records. Initialize any gap before extending a file.
-    if (!reading && offset > f_size(file)) {
-        uint32_t eof = f_size(file);
-        if (f_tell(file) != eof && (fr = f_lseek(file, eof)) != FR_OK)
-            return bdos_error(fr);
-        if (f_tell(file) != eof)
-            return bdos_error(FR_INT_ERR);
-        memset(buf, 0, sizeof buf);
-        uint32_t remaining = offset - eof;
-        while (remaining > 0) {
-            UINT chunk = remaining < sizeof buf ? remaining : sizeof buf;
-            if ((fr = ffw_write_exact(file, buf, chunk, &br)) != FR_OK)
-                return bdos_error(fr);
-            remaining -= chunk;
-        }
-    }
-    if (offset != f_tell(file)) {
-        fr = f_lseek(file, offset);
-        if (fr != FR_OK)
-            return bdos_error(fr);
-        if (f_tell(file) != offset)
-            return bdos_error(FR_INT_ERR);
-    }
+    if ((fr = seek_file(file, offset, !reading, buf)) != FR_OK)
+        return bdos_error(fr);
     // Do the read or write operation
     if (reading) {
         if ((fr = f_read(file, buf, RECSIZ, &br)) != FR_OK)
@@ -611,8 +625,7 @@ static uint8_t bdos_size(void)
     char name[13];
     if (!fcb_fatname(name, curfcb.fn))
         return bdos_error(FR_INVALID_NAME);
-    if (cache_in_current_directory() && strcmp(name, cached_file.name) == 0 &&
-        f_error(&cached_file.file) == FR_OK) {
+    if (is_cached_file(name) && f_error(&cached_file.file) == FR_OK) {
         FRESULT fr = f_sync(&cached_file.file);
         if (fr != FR_OK)
             return bdos_error(fr);

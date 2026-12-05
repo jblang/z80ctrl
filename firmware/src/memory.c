@@ -83,7 +83,7 @@ static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
 
     printf_P(PSTR("ADDR   "));
     for (uint8_t j = 0; j < buflen; j++) {
-        printf("+%X ", j);
+        printf_P(PSTR("+%X "), j);
         if (j % 4 == 3 && screenwidth > 41)
             printf_P(PSTR(" "));
     }

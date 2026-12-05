@@ -36,6 +36,8 @@
 #include "memory.h"
 #include "memstream.h"
 
+uint32_t base_addr = 0;
+
 /**
  * Bank in the page at the specified address
  */

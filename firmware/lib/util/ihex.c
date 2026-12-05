@@ -218,37 +218,33 @@ ihex_res load_ihex(FILE* file)
 
 #define BYTESPERLINE 16
 
+static char* put_hex_byte(char* dst, uint8_t val)
+{
+    *dst++ = tohex(val >> 4);
+    *dst++ = tohex(val & 0xf);
+    return dst;
+}
+
 /**
  * Encode a byte array to a single Intel HEX record
  */
 void bin_to_ihex(uint8_t* bin, char* ihex, uint16_t addr, uint8_t count)
 {
-    uint8_t check = count + (addr >> 8) + (addr & 0xff);
-    int i;
+    uint8_t type = count > 0 ? IHEX_DATA : IHEX_EOF;
+    uint8_t check = count + (addr >> 8) + (addr & 0xff) + type;
+    char* p = ihex;
 
-    ihex[0] = ':';
-    ihex[1] = tohex(count >> 4);
-    ihex[2] = tohex(count & 0xf);
-    ihex[3] = tohex((addr >> 12) & 0xf);
-    ihex[4] = tohex((addr >> 8) & 0xf);
-    ihex[5] = tohex((addr >> 4) & 0xf);
-    ihex[6] = tohex(addr & 0xf);
-    ihex[7] = '0';
-    if (count > 0) {
-        ihex[8] = '0';
-    } else {
-        check += 1;
-        ihex[8] = '1';
-    }
-    for (i = 0; i < count; i++) {
-        ihex[i * 2 + 9] = tohex(bin[i] >> 4);
-        ihex[i * 2 + 10] = tohex(bin[i] & 0xf);
+    *p++ = ':';
+    p = put_hex_byte(p, count);
+    p = put_hex_byte(p, addr >> 8);
+    p = put_hex_byte(p, addr & 0xff);
+    p = put_hex_byte(p, type);
+    for (uint8_t i = 0; i < count; i++) {
+        p = put_hex_byte(p, bin[i]);
         check += bin[i];
     }
-    check = ~check + 1;
-    ihex[count * 2 + 9] = tohex(check >> 4);
-    ihex[count * 2 + 10] = tohex(check & 0xf);
-    ihex[count * 2 + 11] = '\0';
+    p = put_hex_byte(p, ~check + 1);
+    *p = '\0';
 }
 
 /**

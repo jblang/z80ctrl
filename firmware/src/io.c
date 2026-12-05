@@ -21,7 +21,7 @@
  */
 
 /**
- * @file cpm.c I/O-related commands
+ * @file io.c I/O-related commands
  */
 
 #include <stdint.h>

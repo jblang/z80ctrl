@@ -199,6 +199,7 @@ void clk_stop(void);
 
 uint8_t bus_request(void);
 uint8_t bus_release(void);
+void bus_reset(void);
 void bus_init(void);
 
 bus_stat bus_status(void);

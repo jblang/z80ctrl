@@ -77,18 +77,24 @@ void cli_reset(int argc, char* argv[])
     z80_reset(addr);
 }
 
+static bool parse_optional_reset(int argc, char* argv[])
+{
+    if (argc >= 2) {
+        uint32_t addr;
+        if (!parse_hex_err(argv[1], 0xfffffUL, &addr))
+            return false;
+        z80_reset(addr);
+    }
+    return true;
+}
+
 /**
  * Run the processor at full speed from an optional starting address
  */
 void cli_run(int argc, char* argv[])
 {
-    if (argc >= 2) {
-        uint32_t addr;
-        if (!parse_hex_err(argv[1], 0xfffffUL, &addr))
-            return;
-        z80_reset(addr);
-    }
-    z80_run();
+    if (parse_optional_reset(argc, argv))
+        z80_run();
 }
 
 /**
@@ -96,13 +102,8 @@ void cli_run(int argc, char* argv[])
  */
 void cli_debug(int argc, char* argv[])
 {
-    if (argc >= 2) {
-        uint32_t addr;
-        if (!parse_hex_err(argv[1], 0xfffffUL, &addr))
-            return;
-        z80_reset(addr);
-    }
-    z80_debug(1);
+    if (parse_optional_reset(argc, argv))
+        z80_debug(1);
 }
 
 /**
@@ -131,12 +132,12 @@ void cli_bus(int argc, char* argv[])
  */
 void cli_halt(int argc, char* argv[])
 {
-    static const char halt_modes[] PROGMEM = "on\0both\0off\0reset\0halt\0none\0";
+    static const char halt_modes[] PROGMEM = "on\0both\0all\0off\0reset\0halt\0none\0";
     static const uint8_t halt_masks[] PROGMEM = {
-        RESET | HALT, RESET | HALT, RESET, RESET, HALT, 0
+        RESET | HALT, RESET | HALT, RESET | HALT, RESET, RESET, HALT, 0
     };
     if (argc == 2) {
-        int8_t idx = find_pgm_string(argv[1], halt_modes, 6);
+        int8_t idx = find_pgm_string(argv[1], halt_modes, 7);
         if (idx >= 0)
             set_haltmask(pgm_read_byte(&halt_masks[idx]));
         else
