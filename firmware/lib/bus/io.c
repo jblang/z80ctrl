@@ -30,6 +30,7 @@
 #include "bdos.h"
 #include "disk.h"
 #include "filedma.h"
+#include "hdisk.h"
 #ifdef MSX_KEY_BASE
 #include "msxkey.h"
 #endif
@@ -208,6 +209,7 @@ const uint8_t default_ports[] PROGMEM = {
     0x40, EMU_ACIA1_STATUS,
     0x41, EMU_ACIA1_DATA,
 
+    0x07, Z80CTRL_HDISK_DMA,
     0x08, EMU_88DSK_STATUS,
     0x09, EMU_88DSK_CONTROL,
     0x0A, EMU_88DSK_DATA,

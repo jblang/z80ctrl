@@ -42,30 +42,21 @@
 #include "harvard.h"
 
 #include "disk.h"
+#include "diskimg.h"
 #include "simhboot.h"
 
-#define DISK_FORMAT_UNKNOWN 0
-#define DISK_FORMAT_SIMH 1
-#define DISK_FORMAT_ALTAIR 2
-
 typedef struct _drive {
-    FIL fp;
     uint8_t status;
     uint8_t track;
     uint8_t sector;
-    uint8_t format;
-    uint16_t bootstart;
-    uint16_t bootend;
 } drive;
 
-#define NUMTRACKS 254ul // Altair disk has 77 but SIMH allows disk images with more
-#define NUMSECTORS 32ul
-#define SECTORSIZE 137ul
+#define NUMTRACKS DISKIMG_RAW137_TRACKS // Altair disk has 77 but SIMH allows disk images with more
+#define NUMSECTORS DISKIMG_RAW137_SPT
+#define SECTORSIZE DISKIMG_RAW137_SIZE
 #define TRACKSIZE NUMSECTORS* SECTORSIZE
 #define DPBSIZE 17
 #define SKEWSIZE 32
-
-#define OFFSET(track, sector) (((track) * NUMSECTORS * SECTORSIZE) + ((sector) * SECTORSIZE))
 
 // Drive deselect bit
 #define DESELECT 7
@@ -88,7 +79,7 @@ typedef struct _drive {
 #define C_STEPIN_BM (1 << 0)
 
 // Number of emulated disk drives
-#define NUMDRIVES 8
+#define NUMDRIVES DISKIMG_NUM_DRIVES
 
 static drive drives[NUMDRIVES];
 static drive* selected;
@@ -140,27 +131,14 @@ static drive* require_drive(uint8_t drv)
     return &drives[drv];
 }
 
-static FRESULT seek_sector(drive* disk, uint8_t track, uint8_t sector)
+static uint8_t drive_index(const drive* disk)
 {
-    FIL* fp = &disk->fp;
-    if (f_error(fp) == FR_DISK_ERR) {
-        // FatFs latches I/O errors and may leave the file cursor between clusters.
-        // Rewind so the retry walks from the first cluster of the same open image.
-        fp->err = FR_OK;
-        FRESULT fr = ffw_seek(fp, 0);
-        if (fr != FR_OK) {
-            fp->err = FR_DISK_ERR;
-            return fr;
-        }
-    }
+    return (uint8_t)(disk - drives);
+}
 
-    FSIZE_t offset = OFFSET(track, sector);
-    FRESULT fr = ffw_seek(fp, offset);
-    if (fr == FR_OK && f_tell(fp) != offset) {
-        printf_P(PSTR("disk image seek did not reach requested sector\n"));
-        return FR_DENIED;
-    }
-    return fr;
+static uint8_t is_mounted(const drive* disk)
+{
+    return diskimg_is_mounted(drive_index(disk));
 }
 
 static FRESULT write_sector(void)
@@ -169,13 +147,9 @@ static FRESULT write_sector(void)
         return FR_OK;
 
     drive* disk = cache.owner;
-    FRESULT fr = seek_sector(disk, cache.track, cache.sector);
-    if (fr != FR_OK)
-        return fr;
-
     UINT written;
     memset(sectorbuf + cache.length, 0, sizeof sectorbuf - cache.length);
-    fr = ffw_write(&disk->fp, sectorbuf, sizeof sectorbuf, &written);
+    FRESULT fr = diskimg_write_raw137(drive_index(disk), cache.track, cache.sector, sectorbuf, &written);
     if (fr != FR_OK)
         return fr;
 
@@ -184,22 +158,16 @@ static FRESULT write_sector(void)
     return FR_OK;
 }
 
-static FRESULT unmount_image(drive* disk)
+static FRESULT disk_flush_unit(uint8_t unit)
 {
-    if (!(disk->status & S_MOUNTED_BM))
+    if (unit >= NUMDRIVES)
         return FR_OK;
-
+    drive* disk = &drives[unit];
     if (cache.owner == disk) {
-        FRESULT fr = write_sector();
-        if (fr != FR_OK)
-            return fr;
+        if (cache.dirty)
+            return write_sector();
+        discard_sector(disk);
     }
-    FRESULT fr = ffw_close(&disk->fp);
-    if (fr != FR_OK)
-        return fr;
-
-    invalidate_sector(disk);
-    disk->status &= ~S_MOUNTED_BM;
     return FR_OK;
 }
 
@@ -209,8 +177,11 @@ static FRESULT unmount_image(drive* disk)
 void drive_unmount(uint8_t drv)
 {
     drive* disk = require_drive(drv);
-    if (disk)
-        unmount_image(disk);
+    if (!disk)
+        return;
+    diskimg_set_flush_hook(disk_flush_unit);
+    if (diskimg_unmount(drv) == FR_OK)
+        invalidate_sector(disk);
 }
 
 /**
@@ -219,35 +190,18 @@ void drive_unmount(uint8_t drv)
 uint8_t drive_mount(uint8_t drv, char* filename)
 {
     drive* disk = require_drive(drv);
-    if (!disk || unmount_image(disk) != FR_OK)
+    if (!disk)
         return 0;
-    if (ffw_open(&disk->fp, NULL, filename, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
+    diskimg_set_flush_hook(disk_flush_unit);
+    if (!diskimg_mount(drv, filename, DISKIMG_MNT_CREATE))
         return 0;
-
-    disk->status |= S_MOUNTED_BM;
-    UINT br;
-    uint8_t buf[3] = { 0 };
-    if (ffw_read(&disk->fp, buf, sizeof buf, &br) != FR_OK) {
-        disk->format = DISK_FORMAT_UNKNOWN;
-        disk->bootstart = 0;
-        disk->bootend = 0;
-    } else if (br == sizeof buf && buf[0] == 0xE5 && buf[1] == 0xE5 && buf[2] == 0xE5) {
-        // SIMH disks
-        disk->format = DISK_FORMAT_SIMH;
-        disk->bootstart = 8;
-        disk->bootend = 0x5c00;
-    } else {
-        // Altair disks
-        disk->format = DISK_FORMAT_ALTAIR;
-        disk->bootstart = 0;
-        disk->bootend = buf[1] | ((uint16_t)buf[2] << 8);
-    }
+    invalidate_sector(disk);
     return 1;
 }
 
 static uint8_t has_sector(const drive* disk)
 {
-    return (disk->status & S_MOUNTED_BM) && disk->sector < NUMSECTORS;
+    return is_mounted(disk) && disk->sector < NUMSECTORS;
 }
 
 /**
@@ -255,22 +209,23 @@ static uint8_t has_sector(const drive* disk)
  */
 void drive_select(uint8_t newdrv)
 {
+    diskimg_set_flush_hook(disk_flush_unit);
     if (write_sector() != FR_OK)
         return;
     if (selected) {
         invalidate_sector(selected);
-        selected->status &= S_MOUNTED_BM;
+        selected->status = 0;
     }
     if (newdrv >= NUMDRIVES) {
         selected = NULL;
     } else {
         selected = &drives[newdrv];
-        if (selected->status & S_MOUNTED_BM) {
-            selected->status |= S_HEADMOVE_BM | S_ENABLED_BM;
+        if (is_mounted(selected)) {
+            selected->status = S_HEADMOVE_BM | S_ENABLED_BM;
             if (selected->track == 0)
                 selected->status |= S_TRACK0_BM;
         } else {
-            selected->status &= S_MOUNTED_BM;
+            selected->status = 0;
         }
         selected->sector = 0xff;
     }
@@ -282,7 +237,12 @@ void drive_select(uint8_t newdrv)
 uint8_t drive_status(void)
 {
     drive* disk = require_selected(PSTR("status"));
-    return disk ? ~disk->status : 0xFF;
+    if (!disk)
+        return 0xFF;
+    uint8_t status = disk->status & ~S_MOUNTED_BM;
+    if (is_mounted(disk))
+        status |= S_MOUNTED_BM;
+    return ~status;
 }
 
 /**
@@ -333,7 +293,7 @@ uint8_t drive_sector(void)
         return 0;
     if (write_sector() != FR_OK)
         return 0xff;
-    if ((disk->status & (S_MOUNTED_BM | S_HEADLOAD_BM)) == (S_MOUNTED_BM | S_HEADLOAD_BM)) {
+    if (is_mounted(disk) && (disk->status & S_HEADLOAD_BM)) {
         discard_sector(disk);
         disk->sector = disk->sector >= NUMSECTORS - 1 ? 0 : disk->sector + 1;
         return disk->sector << 1;
@@ -374,10 +334,8 @@ uint8_t drive_read(void)
     if ((disk->status & S_WRITERDY_BM) || !cache_matches(disk) ||
         cache.next_read >= sizeof sectorbuf) {
         discard_sector(disk);
-        if (seek_sector(disk, disk->track, disk->sector) != FR_OK)
-            return 0xff;
         UINT br;
-        if (ffw_read(&disk->fp, sectorbuf, sizeof sectorbuf, &br) != FR_OK)
+        if (diskimg_read_raw137(drive_index(disk), disk->track, disk->sector, sectorbuf, &br) != FR_OK)
             return 0xff;
         cache = (sector_cache){
             .owner = disk, .track = disk->track, .sector = disk->sector, .length = br
@@ -394,18 +352,17 @@ int drive_bootload()
 {
     UINT read;
     uint8_t buf[SECTORSIZE + 1];
-    if (drives[0].status & S_MOUNTED_BM) {
+    const diskimg_slot_t* slot = diskimg_get(0);
+    if (slot && slot->mounted) {
         if (cache.owner == &drives[0] && write_sector() != FR_OK)
             return 0;
         // SIMH BIOS expects the bootloader to be there even though we don't use it
-        if (drives[0].format == DISK_FORMAT_SIMH)
+        if (slot->format == DISKIMG_FMT_SIMH)
             mem_write_banked_P(0xff00, simhboot_bin, simhboot_bin_len);
         uint8_t track = 0;
-        uint8_t sector = drives[0].bootstart;
+        uint8_t sector = (uint8_t)slot->bootstart;
         for (uint16_t addr = 0; addr < 0x5c00; addr += 0x80) {
-            if (seek_sector(&drives[0], track, sector) != FR_OK)
-                return 0;
-            if (ffw_read(&drives[0].fp, buf, SECTORSIZE, &read) != FR_OK)
+            if (diskimg_read_raw137(0, track, sector, buf, &read) != FR_OK)
                 return 0;
             mem_write_banked(addr, buf + 3, 0x80);
             sector += 2;

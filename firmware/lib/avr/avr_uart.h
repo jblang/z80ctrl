@@ -41,6 +41,7 @@ extern volatile uint8_t watch_key;
 uint8_t uart_init(uint8_t uart, uint32_t baud);
 uint16_t uart_testrx(uint8_t uart); /* Check number of bytes in UART Rx FIFO */
 uint16_t uart_testtx(uint8_t uart); /* Check number of bytes in UART Tx FIFO */
+uint16_t uart_txfree(uint8_t uart); /* Check free space in UART Tx FIFO */
 uint8_t uart_peek(uint8_t uart);
 uint8_t uart_getc(uint8_t uart); /* Get a byte from UART Rx FIFO */
 void uart_putc(uint8_t uart, uint8_t d); /* Put a byte into UART Tx FIFO */

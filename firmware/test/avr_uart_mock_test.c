@@ -33,10 +33,12 @@ int main(void)
     assert(PORTF.DIRSET == 1 && PORTC.DIRSET == 1);
 #endif
 
+    assert(uart_txfree(0) == UART_TX_BUFF && uart_txfree(1) == UART_TX_BUFF);
     uart_putc(0, 'A');
     uart_putc(1, 'B');
     assert(SREG == 0);
     assert(uart_testtx(0) == 1 && uart_testtx(1) == 1);
+    assert(uart_txfree(0) == UART_TX_BUFF - 1 && uart_txfree(1) == UART_TX_BUFF - 1);
     #if defined(__AVR_ATmega1284P__)
     mock_usart1_udre();
     assert(UDR1 == 'B');
@@ -49,6 +51,7 @@ int main(void)
     assert(USART2.CTRLA & USART_DREIE_bm);
     #endif
     assert(uart_testtx(0) == 1 && uart_testtx(1) == 0);
+    assert(uart_txfree(1) == UART_TX_BUFF);
     #if defined(__AVR_ATmega1284P__)
     mock_usart0_udre();
     assert(UDR0 == 'A' && uart_testtx(0) == 0);
@@ -63,6 +66,26 @@ int main(void)
     uart_flush();
     assert(!tx_pending[0] && !tx_pending[1]);
 
+    for (uint8_t i = 0; i < UART_TX_BUFF; i++)
+        uart_putc(0, (uint8_t)('0' + (i & 0x0F)));
+    assert(uart_testtx(0) == UART_TX_BUFF && uart_txfree(0) == 0);
+    for (uint8_t i = 0; i < UART_TX_BUFF; i++) {
+        #if defined(__AVR_ATmega1284P__)
+        mock_usart0_udre();
+        assert(UDR0 == (uint8_t)('0' + (i & 0x0F)));
+        #else
+        mock_usart2_dre();
+        assert(USART2.TXDATAL == (uint8_t)('0' + (i & 0x0F)));
+        #endif
+    }
+    assert(uart_testtx(0) == 0 && uart_txfree(0) == UART_TX_BUFF);
+    #if defined(__AVR_ATmega1284P__)
+    UCSR0A |= (1 << TXC0);
+    #else
+    USART2.STATUS = USART_TXCIF_bm;
+    #endif
+    uart_flush();
+
     watch_key = 'x';
     #if defined(__AVR_ATmega1284P__)
     UDR0 = 'x';
@@ -74,6 +97,21 @@ int main(void)
     assert(watch_flag && uart_testrx(0) == 1);
     assert(uart_peek(0) == 'x');
     assert(uart_getc(0) == 'x');
+    assert(uart_testrx(0) == 0);
+
+    for (uint16_t i = 0; i < UART_RX_BUFF + 1; i++) {
+        uint8_t b = (uint8_t)(i & 0xFF);
+        #if defined(__AVR_ATmega1284P__)
+        UDR0 = b;
+        mock_usart0_rx();
+        #else
+        USART2.RXDATAL = b;
+        mock_usart2_rxc();
+        #endif
+    }
+    assert(uart_testrx(0) == UART_RX_BUFF);
+    for (uint16_t i = 0; i < UART_RX_BUFF; i++)
+        assert(uart_getc(0) == (uint8_t)(i & 0xFF));
     assert(uart_testrx(0) == 0);
 
     SREG = 0x80;

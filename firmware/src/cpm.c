@@ -60,6 +60,19 @@ void cli_boot(int argc, char* argv[])
 }
 
 /**
+ * Load and run a RomWBW ROM image
+ */
+void cli_romwbw(int argc, char* argv[])
+{
+    char default_rom[] = "/romwbw/romwbw.rom";
+    char* rom = argc >= 2 ? argv[1] : default_rom;
+    if (mem_loadbin(mem_write_banked, rom, 0, 0, 0) != UINT32_MAX) {
+        z80_reset(0);
+        z80_run();
+    }
+}
+
+/**
  * Attach a virtual UART to a physical one
  */
 void cli_attach(int argc, char* argv[])

@@ -6,6 +6,7 @@
 #include "bdos.h"
 #include "disk.h"
 #include "filedma.h"
+#include "hdisk.h"
 #include "io.h"
 #include "msxkey.h"
 #include "rtc.h"
@@ -17,7 +18,7 @@ static bool driving;
 static unsigned bus_outputs;
 static unsigned gpio_reads, gpio_writes;
 static unsigned rtc_reads, rtc_writes;
-static unsigned status_reads, reg_writes;
+static unsigned status_reads, reg_writes, sio0_ctrls, hdisk_resets, hdisk_cmds;
 static uint8_t last_dev, last_reg, last_data, msx_row;
 
 void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
@@ -165,6 +166,8 @@ uint8_t sio0_status(void) { assert(0); return 0; }
 uint8_t sio1_status(void) { assert(0); return 0; }
 void sio0_write(uint8_t data) { assert(0); }
 void sio1_write(uint8_t data) { assert(0); }
+void sio0_control(uint8_t data) { sio0_ctrls++; last_data = data; }
+void sio1_control(uint8_t data) { assert(0); }
 uint8_t drive_status(void) { assert(0); return 0; }
 uint8_t drive_sector(void) { assert(0); return 0; }
 uint8_t drive_read(void) { assert(0); return 0; }
@@ -175,6 +178,8 @@ uint8_t file_dma_reset(void) { assert(0); return 0; }
 void file_dma_command(uint8_t data) { assert(0); }
 uint8_t bdos_dma_reset(void) { assert(0); return 0; }
 void bdos_dma_command(uint8_t data) { assert(0); }
+uint8_t hdisk_dma_reset(void) { hdisk_resets++; return HDISK_MAGIC; }
+void hdisk_dma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
 
 static uint8_t request(uint8_t port, uint8_t signals, uint8_t data)
 {
@@ -240,6 +245,14 @@ static void check_other_ports(void)
     assert(request(MSX_KEY_BASE, WR, 0xff) == 0xc7 && bus_outputs == 1);
     request(MSX_KEY_BASE + 1, RD, 0x04);
     assert(msx_row == 0x04 && bus_outputs == 0);
+
+    request(0x80, RD, 0x03);
+    assert(sio0_ctrls == 1 && last_data == 0x03 && bus_outputs == 0);
+
+    assert(request(0x07, WR, 0xff) == HDISK_MAGIC && bus_outputs == 1);
+    assert(hdisk_resets == 1);
+    request(0x07, RD, 0x42);
+    assert(hdisk_cmds == 1 && last_data == 0x42 && bus_outputs == 0);
 }
 
 static void check_device_lookup_and_listing(void)
@@ -249,6 +262,7 @@ static void check_device_lookup_and_listing(void)
     assert(iorq_deviceid("msxrow") == EMU_MSXKEY_ROW);
     assert(iorq_deviceid("tmsreg") == EXT_TMS_REG);
     assert(iorq_deviceid("sn76489") == EXT_SN76489);
+    assert(iorq_deviceid("hdisk") == Z80CTRL_HDISK_DMA);
     assert(iorq_deviceid("unknown_dev") == DEV_INVALID);
 
     iorq_assign(0x60, IORQ_READ, EMU_ACIA0_STATUS);

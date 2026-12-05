@@ -23,48 +23,50 @@
 volatile uint8_t watch_flag;
 volatile uint8_t watch_key;
 
-#define UART_BUFF 64
+#define UART_RX_BUFF 128
+#define UART_TX_BUFF 64
 #define BAUD_TOL_PCT 2
 
+_Static_assert(UART_RX_BUFF <= 128 && (UART_RX_BUFF & (UART_RX_BUFF - 1)) == 0,
+               "UART_RX_BUFF must be a power of 2 <= 128");
+_Static_assert(UART_TX_BUFF <= 128 && (UART_TX_BUFF & (UART_TX_BUFF - 1)) == 0,
+               "UART_TX_BUFF must be a power of 2 <= 128");
 _Static_assert(F_CPU > 0 && F_CPU <= UINT32_MAX / 20,
                "UART setup requires a 32-bit clock calculation");
 
-typedef struct
-{
-    uint8_t wi, ri, ct;
-    uint8_t buff[UART_BUFF];
-} FIFO;
+#define DEFINE_FIFO(type_name, fn_prefix, cap)                   \
+    typedef struct                                               \
+    {                                                            \
+        uint8_t wi, ri, ct;                                      \
+        uint8_t buff[cap];                                       \
+    } type_name;                                                 \
+    static inline void fn_prefix##_reset(volatile type_name* f)  \
+    {                                                            \
+        f->ct = f->ri = f->wi = 0;                               \
+    }                                                            \
+    static inline void fn_prefix##_push(volatile type_name* f, uint8_t d) \
+    {                                                            \
+        uint8_t i = f->wi;                                       \
+        f->buff[i] = d;                                          \
+        f->wi = (i + 1) & ((cap) - 1);                           \
+        f->ct++;                                                 \
+    }                                                            \
+    static inline uint8_t fn_prefix##_pop(volatile type_name* f) \
+    {                                                            \
+        uint8_t i = f->ri;                                       \
+        uint8_t d = f->buff[i];                                  \
+        f->ri = (i + 1) & ((cap) - 1);                           \
+        f->ct--;                                                 \
+        return d;                                                \
+    }
 
-static volatile FIFO TxFifo[2], RxFifo[2];
+DEFINE_FIFO(RX_FIFO, rxfifo, UART_RX_BUFF)
+DEFINE_FIFO(TX_FIFO, txfifo, UART_TX_BUFF)
+
+static volatile RX_FIFO RxFifo[2];
+static volatile TX_FIFO TxFifo[2];
 /* TXC is undefined until a frame has been submitted. */
 static volatile uint8_t tx_pending[2];
-
-static inline void fifo_reset(volatile FIFO* f)
-{
-    f->ct = f->ri = f->wi = 0;
-}
-
-static inline void fifo_push(volatile FIFO* f, uint8_t d)
-{
-    uint8_t i = f->wi;
-    f->buff[i] = d;
-    f->wi = (i + 1) & (UART_BUFF - 1);
-    f->ct++;
-}
-
-static inline uint8_t fifo_pop(volatile FIFO* f)
-{
-    uint8_t i = f->ri;
-    uint8_t d = f->buff[i];
-    f->ri = (i + 1) & (UART_BUFF - 1);
-    f->ct--;
-    return d;
-}
-
-static inline uint8_t fifo_peek(const volatile FIFO* f)
-{
-    return f->buff[f->ri];
-}
 
 #if defined(__AVR_ATmega1284P__)
 
@@ -240,8 +242,8 @@ uint8_t uart_init(uint8_t uart, uint32_t baud)
         UART_DISABLE_TXINT(uart);
         UART_DISABLE_RXTX(uart);
 
-        fifo_reset(&RxFifo[uart]);
-        fifo_reset(&TxFifo[uart]);
+        rxfifo_reset(&RxFifo[uart]);
+        txfifo_reset(&TxFifo[uart]);
         tx_pending[uart] = 0;
 
         uart_configure_pins(uart);
@@ -265,7 +267,7 @@ uint8_t uart_getc(uint8_t uart)
 
     uint8_t d;
     AVR_ATOMIC_BLOCK {
-        d = fifo_pop(&RxFifo[uart]);
+        d = rxfifo_pop(&RxFifo[uart]);
     }
     return d;
 }
@@ -275,12 +277,18 @@ uint8_t uart_peek(uint8_t uart)
     uart &= 1;
     if (RxFifo[uart].ct == 0)
         return 0;
-    return fifo_peek(&RxFifo[uart]);
+    return RxFifo[uart].buff[RxFifo[uart].ri];
 }
 
 uint16_t uart_testtx(uint8_t uart)
 {
     return TxFifo[uart & 1].ct;
+}
+
+uint16_t uart_txfree(uint8_t uart)
+{
+    uint8_t ct = TxFifo[uart & 1].ct;
+    return ct < UART_TX_BUFF ? (uint16_t)(UART_TX_BUFF - ct) : 0;
 }
 
 /* Wait for the final stop bit on both channels. Requires interrupts enabled
@@ -301,11 +309,11 @@ void uart_flush(void)
 void uart_putc(uint8_t uart, uint8_t d)
 {
     uart &= 1;
-    while (TxFifo[uart].ct >= UART_BUFF)
+    while (TxFifo[uart].ct >= UART_TX_BUFF)
         ;
 
     AVR_ATOMIC_BLOCK {
-        fifo_push(&TxFifo[uart], d);
+        txfifo_push(&TxFifo[uart], d);
         UART_ENABLE_TXINT(uart);
     }
 }
@@ -315,8 +323,8 @@ static void uart_rx_next(uint8_t uart)
     uint8_t d = UART_RX(uart);
     if (watch_key && d == watch_key)
         watch_flag = 1;
-    if (RxFifo[uart].ct < UART_BUFF)
-        fifo_push(&RxFifo[uart], d);
+    if (RxFifo[uart].ct < UART_RX_BUFF)
+        rxfifo_push(&RxFifo[uart], d);
 }
 
 ISR(UART_RX0_VECTOR) { uart_rx_next(0); }
@@ -325,7 +333,7 @@ ISR(UART_RX1_VECTOR) { uart_rx_next(1); }
 static void uart_tx_next(uint8_t uart)
 {
     if (TxFifo[uart].ct) {
-        uint8_t d = fifo_pop(&TxFifo[uart]);
+        uint8_t d = txfifo_pop(&TxFifo[uart]);
         UART_CLEAR_TXC(uart);
         tx_pending[uart] = 1;
         UART_TX(uart, d);

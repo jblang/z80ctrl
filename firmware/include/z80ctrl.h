@@ -51,6 +51,7 @@ void cli_coleco(int argc, char* argv[]);
 
 /* cpm.c */
 void cli_boot(int argc, char* argv[]);
+void cli_romwbw(int argc, char* argv[]);
 void cli_attach(int argc, char* argv[]);
 void cli_mount(int argc, char* argv[]);
 void cli_unmount(int argc, char* argv[]);

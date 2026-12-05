@@ -4,9 +4,9 @@
 
 IO_INT(DEV_UNASSIGNED,   "none",    "Unassigned",                    NULL,              NULL)
 
-IO_INT(EMU_ACIA0_STATUS, "uart0s",  "UART 0 status",                 sio0_status,       NULL)
+IO_INT(EMU_ACIA0_STATUS, "uart0s",  "UART 0 status",                 sio0_status,       sio0_control)
 IO_INT(EMU_ACIA0_DATA,   "uart0d",  "UART 0 data",                   sio0_read,         sio0_write)
-IO_INT(EMU_ACIA1_STATUS, "uart1s",  "UART 1 status",                 sio1_status,       NULL)
+IO_INT(EMU_ACIA1_STATUS, "uart1s",  "UART 1 status",                 sio1_status,       sio1_control)
 IO_INT(EMU_ACIA1_DATA,   "uart1d",  "UART 1 data",                   sio1_read,         sio1_write)
 
 IO_INT(EMU_88DSK_STATUS,  "dskstat", "88-DSK status",                drive_status,      drive_select)
@@ -24,6 +24,7 @@ IO_INT(Z80CTRL_LO,        "z8cdlo", "z80ctrl data (lo)",               z8c_getlo
 IO_INT(Z80CTRL_HI,        "z8cdhi", "z80ctrl data (hi)",               z8c_gethi,       z8c_sethi)
 IO_INT(Z80CTRL_FATFS_DMA, "fatfs",  "FatFS DMA control",               file_dma_reset,  file_dma_command)
 IO_INT(Z80CTRL_BDOS_EMU,  "bdos",   "BDOS DMA control",                bdos_dma_reset,  bdos_dma_command)
+IO_INT(Z80CTRL_HDISK_DMA, "hdisk",  "RomWBW block-disk DMA",           hdisk_dma_reset, hdisk_dma_command)
 
 IO_EXT(EXT_UNKNOWN,       "extern",  "External device",                NULL,            NULL)
 

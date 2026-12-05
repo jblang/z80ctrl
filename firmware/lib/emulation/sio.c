@@ -49,6 +49,8 @@ static sio_endpoint_t sio[2][2] = {
     [1] = { [SIO_OUTPUT] = { .mode = SIO_UART1 }, [SIO_INPUT] = { .mode = SIO_UART1 } },
 };
 
+static uint8_t sio_ctrl[2] = { 0, 0 };
+
 #define SIO_EOF 0x1A
 
 static sio_endpoint_t* sio_get(uint8_t port, uint8_t dir)
@@ -125,6 +127,16 @@ void sio_write(uint8_t port, uint8_t data)
 }
 
 /**
+ * Write to serial control register
+ */
+void sio_control(uint8_t port, uint8_t data)
+{
+    if (port > 1)
+        return;
+    sio_ctrl[port] = data;
+}
+
+/**
  * Get serial port status
  */
 uint8_t sio_status(uint8_t port)
@@ -133,12 +145,14 @@ uint8_t sio_status(uint8_t port)
     sio_endpoint_t* out = sio_get(port, SIO_OUTPUT);
     if (!in || !out)
         return 0;
+    if ((sio_ctrl[port] & 0x03) == 0x03)
+        return 0;
 
     uint8_t status = 0;
     if (out->mode == SIO_FILE)
         status |= (1 << 1);
     else if (out->mode != SIO_UNATTACHED)
-        status |= (uart_testtx(out->mode) == 0) << 1;
+        status |= (uart_txfree(out->mode) > 0) << 1;
 
     if (in->mode == SIO_FILE)
         status |= 1;
@@ -147,10 +161,11 @@ uint8_t sio_status(uint8_t port)
     return status;
 }
 
-#define DEFINE_SIO_PORT(n)                        \
-    uint8_t sio##n##_read(void) { return sio_read(n); } \
-    void sio##n##_write(uint8_t data) { sio_write(n, data); } \
-    uint8_t sio##n##_status(void) { return sio_status(n); }
+#define DEFINE_SIO_PORT(n)                                       \
+    uint8_t sio##n##_read(void) { return sio_read(n); }          \
+    void sio##n##_write(uint8_t data) { sio_write(n, data); }    \
+    uint8_t sio##n##_status(void) { return sio_status(n); }      \
+    void sio##n##_control(uint8_t data) { sio_control(n, data); }
 
 DEFINE_SIO_PORT(0)
 DEFINE_SIO_PORT(1)
