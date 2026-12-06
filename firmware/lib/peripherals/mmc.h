@@ -21,6 +21,7 @@ DRESULT mmc_disk_read(BYTE* buff, DWORD sector, UINT count);
 DRESULT mmc_disk_write(const BYTE* buff, DWORD sector, UINT count);
 DRESULT mmc_disk_ioctl(BYTE cmd, void* buff);
 void mmc_disk_timerproc(void);
+void mmc_set_timer_hook(void (*hook)(void));
 
 #ifdef __cplusplus
 }

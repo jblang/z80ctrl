@@ -149,5 +149,29 @@ int main(void)
     assert(sio1_read() == 0x00);
     sio1_write('Q');
     assert(tx_calls[1] == 0);
+
+    /* RIE + ACIA_RTSOFF gating on port 0. */
+    mock_rx[0] = 3;
+    mock_txfree[0] = 64;
+    sio0_control(0x16); /* RTS asserted, RIE disabled */
+    assert(sio0_status() == 0x03);
+    assert(!sio0_irq_pending());
+
+    sio0_control(0x96); /* RIE enabled (0x80), RTS asserted */
+    assert(sio0_status() == 0x83);
+    assert(sio0_irq_pending());
+
+    sio0_control(0xD6); /* ACIA_RTSOFF (0x40) | RIE (0x80) pauses RX */
+    assert(sio0_status() == 0x02);
+    assert(!sio0_irq_pending());
+
+    sio0_control(0x03); /* Master reset clears IRQ & status */
+    assert(sio0_status() == 0x00);
+    assert(!sio0_irq_pending());
+
+    sio0_control(0x96); /* Re-enable RIE + RTS resumes RX/IRQ */
+    assert(sio0_status() == 0x83);
+    assert(sio0_irq_pending());
+
     return 0;
 }

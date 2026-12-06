@@ -24,7 +24,8 @@ IO_INT(Z80CTRL_LO,        "z8cdlo", "z80ctrl data (lo)",               z8c_getlo
 IO_INT(Z80CTRL_HI,        "z8cdhi", "z80ctrl data (hi)",               z8c_gethi,       z8c_sethi)
 IO_INT(Z80CTRL_FATFS_DMA, "fatfs",  "FatFS DMA control",               file_dma_reset,  file_dma_command)
 IO_INT(Z80CTRL_BDOS_EMU,  "bdos",   "BDOS DMA control",                bdos_dma_reset,  bdos_dma_command)
-IO_INT(Z80CTRL_HDISK_DMA, "hdisk",  "RomWBW block-disk DMA",           hdisk_dma_reset, hdisk_dma_command)
+IO_INT(Z80CTRL_DMA,       "z80ctrl","RomWBW z80ctrl DMA",              hdisk_dma_reset, hdisk_dma_command)
+IO_INT(Z80CTRL_SCTIM,     "sctim",  "SC737 50Hz system timer",         sctim_read,      sctim_write)
 
 IO_EXT(EXT_UNKNOWN,       "extern",  "External device",                NULL,            NULL)
 

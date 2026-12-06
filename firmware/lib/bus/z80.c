@@ -35,11 +35,13 @@
 #include "bus.h"
 #include "io.h"
 #include "memory.h"
+#include "sio.h"
 #include "sn76489.h"
 #include "avr_timer.h"
 #ifdef TMS_BASE
 #include "tms9918.h"
 #endif
+#include "z8csys.h"
 #include "avr_uart.h"
 #include "z80.h"
 
@@ -105,6 +107,22 @@ void z80_reset(uint32_t addr)
 #endif
 }
 
+static uint8_t irq_asserted = 0;
+
+static void z80_sync_irq(void)
+{
+    uint8_t pending = sctim_irq_pending() || sio0_irq_pending();
+    if (pending == irq_asserted)
+        return;
+    if (pending) {
+        CTRLX_CLEAR(INTERRUPT);
+        INT_OUTPUT;
+    } else {
+        INT_INPUT;
+    }
+    irq_asserted = pending;
+}
+
 /**
  * Run the Z80 at full speed
  */
@@ -116,11 +134,16 @@ void z80_run(void)
     iox0_write(IOX_GPINTEN(CTRLX_PORT), halt_mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); // clear interrupts
     watch_flag = 0;
+    z8csys_on_z80_start();
+    irq_asserted = 0;
+    INT_INPUT;
+    irq_sync_function = z80_sync_irq;
     bus_release();
     clk_run();
     for (;;) {
         if (!GET_WAIT)
             iorq_dispatch();
+        z80_sync_irq();
         if (watch_flag) {
             printf_P(PSTR("breaking due to halt key\n"));
             break;
@@ -140,6 +163,10 @@ void z80_run(void)
             break;
         }
     }
+    irq_sync_function = NULL;
+    sctim_reset();
+    irq_asserted = 0;
+    INT_INPUT;
     clk_stop();
     CLK_LO;
     while (!bus_request())

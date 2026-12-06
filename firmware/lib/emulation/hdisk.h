@@ -29,12 +29,22 @@
 
 #include <stdint.h>
 
+#include "z8csys.h"
+
 #define HDISK_MAGIC 0x5A
 
 #define HDISK_CMD_INIT 0
 #define HDISK_CMD_INFO 1
 #define HDISK_CMD_READ 2
 #define HDISK_CMD_WRITE 3
+
+#define Z8C_CMD_SYS_INFO 0x10
+#define Z8C_CMD_SYS_SET_CLKDIV 0x11
+#define Z8C_CMD_SYS_SET_BAUD 0x12
+#define Z8C_CMD_RTC_GET_TIME 0x20
+#define Z8C_CMD_RTC_SET_TIME 0x21
+#define Z8C_CMD_RTC_NVRAM_READ 0x22
+#define Z8C_CMD_RTC_NVRAM_WRITE 0x23
 
 #define HDISK_ST_OK 0
 #define HDISK_ST_IO 1

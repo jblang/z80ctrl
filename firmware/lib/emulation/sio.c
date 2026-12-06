@@ -136,6 +136,17 @@ void sio_control(uint8_t port, uint8_t data)
     sio_ctrl[port] = data;
 }
 
+static uint8_t sio_rx_ready(uint8_t port, const sio_endpoint_t* in)
+{
+    if (!in || (sio_ctrl[port] & 0x60) == 0x40) /* ACIA_RTSOFF pauses RX */
+        return 0;
+    if (in->mode == SIO_FILE)
+        return 1;
+    if (in->mode != SIO_UNATTACHED)
+        return uart_testrx(in->mode) > 0 ? 1 : 0;
+    return 0;
+}
+
 /**
  * Get serial port status
  */
@@ -154,11 +165,18 @@ uint8_t sio_status(uint8_t port)
     else if (out->mode != SIO_UNATTACHED)
         status |= (uart_txfree(out->mode) > 0) << 1;
 
-    if (in->mode == SIO_FILE)
-        status |= 1;
-    else if (in->mode != SIO_UNATTACHED)
-        status |= (uart_testrx(in->mode) > 0);
+    uint8_t rx_ready = sio_rx_ready(port, in);
+    status |= rx_ready;
+    if (rx_ready && (sio_ctrl[port] & 0x80))
+        status |= 0x80;
     return status;
+}
+
+uint8_t sio0_irq_pending(void)
+{
+    if ((sio_ctrl[0] & 0x03) == 0x03 || !(sio_ctrl[0] & 0x80))
+        return 0;
+    return sio_rx_ready(0, sio_get(0, SIO_INPUT));
 }
 
 #define DEFINE_SIO_PORT(n)                                       \

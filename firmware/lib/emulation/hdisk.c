@@ -177,6 +177,58 @@ static void hdisk_load_config(void)
 
 static void hdisk_dma_execute(void)
 {
+    switch (dma_state.command) {
+    case Z8C_CMD_SYS_INFO: {
+        z8c_sys_mailbox_t mb = { 0 };
+        z8csys_get_info(&mb);
+        mem_write(dma_state.addr, &mb, sizeof mb);
+        return;
+    }
+    case Z8C_CMD_SYS_SET_CLKDIV: {
+        z8c_sys_mailbox_t mb;
+        mem_read(dma_state.addr, &mb, sizeof mb);
+        z8csys_set_clkdiv(&mb);
+        mem_write(dma_state.addr, &mb, sizeof mb);
+        return;
+    }
+    case Z8C_CMD_SYS_SET_BAUD: {
+        z8c_baud_mailbox_t mb;
+        mem_read(dma_state.addr, &mb, sizeof mb);
+        z8csys_set_baud(&mb);
+        mem_write(dma_state.addr, &mb, sizeof mb);
+        return;
+    }
+    case Z8C_CMD_RTC_GET_TIME: {
+        z8c_rtc_mailbox_t mb = { 0 };
+        z8cwrtc_get_time(&mb);
+        mem_write(dma_state.addr, &mb, sizeof mb);
+        return;
+    }
+    case Z8C_CMD_RTC_SET_TIME: {
+        z8c_rtc_mailbox_t mb;
+        mem_read(dma_state.addr, &mb, sizeof mb);
+        z8cwrtc_set_time(&mb);
+        mem_write(dma_state.addr, &mb, sizeof mb);
+        return;
+    }
+    case Z8C_CMD_RTC_NVRAM_READ: {
+        z8c_nvram_mailbox_t mb;
+        mem_read(dma_state.addr, &mb, sizeof mb);
+        z8cwrtc_nvram_read(&mb);
+        mem_write(dma_state.addr, &mb, sizeof mb);
+        return;
+    }
+    case Z8C_CMD_RTC_NVRAM_WRITE: {
+        z8c_nvram_mailbox_t mb;
+        mem_read(dma_state.addr, &mb, sizeof mb);
+        z8cwrtc_nvram_write(&mb);
+        mem_write(dma_state.addr, &mb, sizeof mb);
+        return;
+    }
+    default:
+        break;
+    }
+
     hdisk_mailbox_t mb;
     mem_read(dma_state.addr, &mb, sizeof mb);
 

@@ -12,13 +12,15 @@
 #include "rtc.h"
 #include "sio.h"
 #include "tms9918.h"
+#include "z8csys.h"
 
 static uint8_t address, bus_in, bus_latch, control;
 static bool driving;
-static unsigned bus_outputs;
+static unsigned bus_outputs, busrq_lo_calls;
 static unsigned gpio_reads, gpio_writes;
 static unsigned rtc_reads, rtc_writes;
 static unsigned status_reads, reg_writes, sio0_ctrls, hdisk_resets, hdisk_cmds;
+static unsigned sctim_reads, sctim_writes, irq_syncs;
 static uint8_t last_dev, last_reg, last_data, msx_row;
 
 void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
@@ -58,6 +60,8 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
 {
     if (port == B) {
         assert(mask == BUSRQ);
+        if (!high)
+            busrq_lo_calls++;
     } else {
         assert(port == D && mask == RD);
         if (high)
@@ -180,6 +184,15 @@ uint8_t bdos_dma_reset(void) { assert(0); return 0; }
 void bdos_dma_command(uint8_t data) { assert(0); }
 uint8_t hdisk_dma_reset(void) { hdisk_resets++; return HDISK_MAGIC; }
 void hdisk_dma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
+uint8_t sctim_read(void) { sctim_reads++; return 0x82; }
+void sctim_write(uint8_t data) { sctim_writes++; last_data = data; }
+
+static void mock_irq_sync(void)
+{
+    /* Must run while Z80 is still held in /WAIT, before BUSRQ_LO releases it. */
+    assert(busrq_lo_calls == 0);
+    irq_syncs++;
+}
 
 static uint8_t request(uint8_t port, uint8_t signals, uint8_t data)
 {
@@ -187,6 +200,7 @@ static uint8_t request(uint8_t port, uint8_t signals, uint8_t data)
     control = signals;
     bus_in = data;
     bus_outputs = 0;
+    busrq_lo_calls = 0;
     uint8_t result = iorq_dispatch();
     assert(!driving);
     return result;
@@ -253,6 +267,13 @@ static void check_other_ports(void)
     assert(hdisk_resets == 1);
     request(0x07, RD, 0x42);
     assert(hdisk_cmds == 1 && last_data == 0x42 && bus_outputs == 0);
+
+    irq_sync_function = mock_irq_sync;
+    assert(request(0x0F, WR, 0xff) == 0x82 && bus_outputs == 1);
+    assert(sctim_reads == 1 && irq_syncs == 1 && busrq_lo_calls == 1);
+    request(0x0F, RD, 0xff);
+    assert(sctim_writes == 1 && last_data == 0xff && irq_syncs == 2 && busrq_lo_calls == 1);
+    irq_sync_function = NULL;
 }
 
 static void check_device_lookup_and_listing(void)
@@ -262,7 +283,8 @@ static void check_device_lookup_and_listing(void)
     assert(iorq_deviceid("msxrow") == EMU_MSXKEY_ROW);
     assert(iorq_deviceid("tmsreg") == EXT_TMS_REG);
     assert(iorq_deviceid("sn76489") == EXT_SN76489);
-    assert(iorq_deviceid("hdisk") == Z80CTRL_HDISK_DMA);
+    assert(iorq_deviceid("z80ctrl") == Z80CTRL_DMA);
+    assert(iorq_deviceid("sctim") == Z80CTRL_SCTIM);
     assert(iorq_deviceid("unknown_dev") == DEV_INVALID);
 
     iorq_assign(0x60, IORQ_READ, EMU_ACIA0_STATUS);

@@ -82,6 +82,12 @@ static BYTE CardType; /* Card type flags (b0:MMC, b1:SDv1, b2:SDv2, b3:Block add
 volatile UINT Timer; /* Performance timer (100Hz increment) */
 
 void mmc_disk_timerproc(void);
+static void (*mmc_timer_hook)(void) = 0;
+
+void mmc_set_timer_hook(void (*hook)(void))
+{
+    mmc_timer_hook = hook;
+}
 
 void start_timer(void)
 {
@@ -674,4 +680,6 @@ void mmc_disk_timerproc(void)
         s |= (STA_NODISK | STA_NOINIT);
     }
     Stat = s; /* Update MMC status */
+    if (mmc_timer_hook)
+        mmc_timer_hook();
 }

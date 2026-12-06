@@ -22,7 +22,9 @@
 
 #include "z80ctrl.h"
 #include "io.h"
+#include "mmc.h"
 #include "term.h"
+#include "z8csys.h"
 #include "ffwrap.h"
 #include "harvard.h"
 #include <avr/interrupt.h>
@@ -83,6 +85,7 @@ int main(void)
 #ifdef SN76489_PORT
     sn76489_mute();
 #endif
+    mmc_set_timer_hook(sctim_tick_100hz);
     ffw_init();
     cli_start();
 }

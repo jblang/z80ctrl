@@ -7,7 +7,7 @@
 #include "rtc.h"
 #include "rtc_ds1306.h"
 
-static uint8_t regs[RTC_YEAR + 1];
+static uint8_t regs[RTC_RAM_BASE + RTC_RAM_SIZE];
 static bool selected;
 static spi_speed_t cur_speed = SPI_FAST;
 static spi_phase_t cur_phase = SPI_PHASE0;
@@ -38,7 +38,7 @@ uint8_t spi_exchange(uint8_t data)
         burst_idx = data & ~RTC_WRITE;
         return 0;
     }
-    assert(burst_idx <= RTC_YEAR);
+    assert(burst_idx < sizeof regs);
     if (burst_write)
         regs[burst_idx++] = data;
     else
@@ -67,5 +67,15 @@ int main(void)
     assert(rtc_read(RTC_HOUR) == ((1 << RTC_1224) | (1 << RTC_AMPM) | 0x07));
     rtc_get_date(&out);
     assert(out.tm_hour == 19);
+
+    assert(rtc_nvram_size() == RTC_RAM_SIZE);
+    regs[RTC_CONTROL] = (1 << RTC_WP);
+    rtc_nvram_write(0, 0x57);
+    rtc_nvram_write(RTC_RAM_SIZE - 1, 0xa5);
+    rtc_nvram_write(RTC_RAM_SIZE, 0x11);
+    assert((regs[RTC_CONTROL] & (1 << RTC_WP)) == 0);
+    assert(rtc_nvram_read(0) == 0x57);
+    assert(rtc_nvram_read(RTC_RAM_SIZE - 1) == 0xa5);
+    assert(rtc_nvram_read(RTC_RAM_SIZE) == 0xff);
     return 0;
 }

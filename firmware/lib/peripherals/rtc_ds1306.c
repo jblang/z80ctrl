@@ -98,4 +98,26 @@ void rtc_set_date(struct tm* date)
     rtc_write_burst(RTC_SEC, RTC_YEAR, data);
 }
 
+uint8_t rtc_nvram_size(void)
+{
+    return RTC_RAM_SIZE;
+}
+
+uint8_t rtc_nvram_read(uint8_t idx)
+{
+    if (idx >= RTC_RAM_SIZE)
+        return 0xff;
+    return rtc_read(RTC_RAM_BASE + idx);
+}
+
+void rtc_nvram_write(uint8_t idx, uint8_t value)
+{
+    if (idx >= RTC_RAM_SIZE)
+        return;
+    uint8_t ctrl = rtc_read(RTC_CONTROL);
+    if (ctrl & (1 << RTC_WP))
+        rtc_write(RTC_CONTROL, ctrl & ~(1 << RTC_WP));
+    rtc_write(RTC_RAM_BASE + idx, value);
+}
+
 #endif

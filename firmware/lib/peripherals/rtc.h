@@ -36,4 +36,8 @@ void rtc_write(uint8_t reg, uint8_t value);
 
 void rtc_get_date(struct tm* date);
 void rtc_set_date(struct tm* date);
+
+uint8_t rtc_nvram_size(void);
+uint8_t rtc_nvram_read(uint8_t idx);
+void rtc_nvram_write(uint8_t idx, uint8_t value);
 #endif

@@ -63,6 +63,7 @@ typedef enum {
 } dma_status_t;
 
 extern void (*dma_function)(void);
+extern void (*irq_sync_function)(void);
 
 typedef struct {
     uint16_t addr;

@@ -150,6 +150,12 @@ def main():
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "strutil", (
                 "test/strutil_mock_test.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8csys", (
+                "test/z8csys_mock_test.c", "lib/emulation/z8csys.c",
+            ), ("-DF_CPU=20000000UL", "-Werror=return-type"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8csys-rtc", (
+                "test/z8csys_mock_test.c", "lib/emulation/z8csys.c",
+            ), ("-DF_CPU=20000000UL", "-DUSE_RTC", "-Werror=return-type"))
 
             if is_clang:
                 for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):

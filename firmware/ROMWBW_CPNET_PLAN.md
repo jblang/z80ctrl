@@ -2,13 +2,14 @@
 
 ## 1. Goal & Scope
 
-This plan covers an incremental, native **RomWBW** port for `z80ctrl` (CP/M 2.2, ZSDOS, and CP/M 3), structured in five progressive phases so each milestone boots and can be verified on hardware before moving on:
+This plan covers an incremental, native **RomWBW** port for `z80ctrl` (CP/M 2.2, ZSDOS, and CP/M 3), structured in six progressive phases so each milestone boots and can be verified on hardware before moving on:
 
 1. **Phase 1 — Bare Minimum to Boot RomWBW**: ACIA Master Reset + FIFO-aware `TDRE`, shared `diskimg.c` + dedicated block-disk DMA `hdisk.c` (port `0x07`), `MM_Z80CTRL` ROMless memory manager + `MM_Z2` 512K ROM/RAM config, and thin `z8cdsk.asm` HBIOS driver booting standard 512-byte RomWBW `.img` disks (`INTMODE = 0`).
-2. **Phase 2 — Additional Hardware Support**: Chip-independent BCD RTC + battery-backed NVRAM (`z8crtc.asm` → enables `DATE`, ZSDOS timestamps, and persistent `NVSW` boot switches on both DS1302 & DS1306), 50 Hz `SCTIM` tick timer + `INTMODE = 1` open-drain `/INT` with RTS-gated ACIA RX interrupts, CPU clock speed calibration/control (`CB_CPUKHZ` / `BF_SYSGET_CPUSPD` / `BF_SYSSET_CPUSPD`), runtime `UART1` baud control (`z8cser.asm`), and optional `TMS9918A`/`SN76489` config toggles.
+2. **Phase 2 — Additional Hardware Support (Polled Baseline, `INTMODE = 0`)**: Chip-independent BCD RTC + battery-backed NVRAM (`z8crtc.asm` → enables `DATE`, ZSDOS timestamps, and persistent `NVSW` boot switches on both DS1302 & DS1306), CPU clock speed calibration/control (`CB_CPUKHZ` / `BF_SYSGET_CPUSPD` / `BF_SYSSET_CPUSPD`), runtime `UART1` baud control (`z8cser.asm`), optional `TMS9918A`/`SN76489` config toggles, plus AVR-side `SCTIM` (`0x0F`) and `/INT` (`z80_sync_irq()`) groundwork (kept disabled in RomWBW configs until Phase 5).
 3. **Phase 3 — SIMH / Altair `.dsk` Disk Support**: 137-byte `.dsk` de-skewing & framing codec inside `diskimg.c` (reusing the shared raw-137B layer with `disk.c`), paired with `MID_SIMH1M` & `MID_ALT315` DPBs in RomWBW `CBIOS` and `CPM3`.
-4. **Phase 4 — CP/NET Support**: Extract shared `cpmfs.c` (maintaining `bdos.bin` compatibility), add AVR CP/NET 1.2 & 3.0 server (`cpnet.c`, User 0, multi-drive FAT mounts), expose DRI serial transport on virtual ACIA1 (`0x0D`/`0x0E`, CIO Unit 1) for unmodified `CPN12SER.LBR`/`CPN3SER.LBR` while preserving both physical UARTs, plus optional fast DMA SNIOS on port `0x0C`.
-5. **Phase 5 — Cleanup & Codebase Review**: Remove the unused `filedma` interface (`lib/emulation/filedma.{c,h}`, port `0x0B`), evaluate now-unblocked `FF_USE_FASTSEEK 1` in `diskimg.c`, and audit `z80ctrl` + `RomWBW` diffs for dead code, SRAM/Flash savings, and documentation updates.
+4. **Phase 4 — CP/NET Support**: Extract shared `cpmfs.c` (maintaining `bdos.bin` compatibility), add AVR CP/NET 1.2 & 3.0 server (`cpnet.c`, User 0, multi-drive FAT mounts), expose DRI serial transport on polled virtual ACIA1 (`0x0D`/`0x0E`, CIO Unit 1) for unmodified `CPN12SER.LBR`/`CPN3SER.LBR` while preserving both physical UARTs, plus optional fast DMA SNIOS on port `0x0C`.
+5. **Phase 5 — Hardware `/INT`, `INTMODE = 1` & `SCTIM` Bring-Up (Optional Post-CP/NET)**: Isolate and resolve the Rev 6 `/INT` + `INTMODE = 1` zero-output startup hang, verify open-drain MCP23S17 `/INT` + `/M1`-ungated `/WAIT` INTA behavior in isolation, and decouple serial I/O from IM 1 via multi-port polled `z8cser.asm` so only the 50 Hz `SCTIM` tick (not per-byte UART RX) incurs SPI `/INT` overhead.
+6. **Phase 6 — Cleanup & Codebase Review**: Remove the unused `filedma` interface (`lib/emulation/filedma.{c,h}`, port `0x0B`), evaluate now-unblocked `FF_USE_FASTSEEK 1` in `diskimg.c`, and audit `z80ctrl` + `RomWBW` diffs for dead code, SRAM/Flash savings, and documentation updates.
 
 ---
 
@@ -16,17 +17,17 @@ This plan covers an incremental, native **RomWBW** port for `z80ctrl` (CP/M 2.2,
 
 ```mermaid
 flowchart TB
-    subgraph Z80["Z80 Guest (RomWBW: Phase 1 INTMODE=0 -> Phase 2 INTMODE=1)"]
+    subgraph Z80["Z80 Guest (RomWBW: Ph 1-4 INTMODE=0 -> Ph 5 Optional INTMODE=1)"]
         OS["CP/M 2.2 / ZSDOS / CP/M 3"]
         CPNET_CLI["Phase 4: RomWBW CP/NET Client<br/>CPN12SER (1.2) / CPN3SER (3.0)"]
         CBIOS["RomWBW CBIOS / CP/M 3 BIOS<br/>(Phase 3: + MID_SIMH1M / MID_ALT315)"]
         HBIOS["RomWBW HBIOS<br/>(Phase 1: MM_Z2 / MM_Z80CTRL<br/>Phase 2: CPUKHZ / CPUSPD)"]
-        ACIA0["Phase 1/2: ACIA0 (CIO Unit 0)<br/>0x80/0x81 (UART0 Console)"]
-        ACIA1["Phase 4: ACIA1 (CIO Unit 1)<br/>0x0D/0x0E (CP/NET Serial)"]
+        ACIA0["Phase 1/2: Polled ACIA0 (CIO Unit 0)<br/>0x80/0x81 (Ph 5: Polled Z8CSER0)"]
+        ACIA1["Phase 4: Polled ACIA1 (CIO Unit 1)<br/>0x0D/0x0E (CP/NET Serial)"]
         Z8CSER["Phase 1 sser -> Phase 2 z8cser<br/>0x40/0x41 (UART1 + Baud)"]
-        Z8CDSK["Phase 1: z8cdsk.asm (DIO)<br/>Port 0x07 (HDISK_DMA)"]
-        Z8CRTC["Phase 2: z8crtc.asm (RTC+NVRAM)<br/>0x00-0x03 (z8cdev=0x11)"]
-        SCTIM_Z["Phase 2: Stock sctim.asm (50 Hz)<br/>Port 0x0F (IM 1 /INT)"]
+        Z8CDSK["Phase 1: z8cdsk.asm (DIO)<br/>Port 0x07 (z80ctrl DMA 0x00-0x03)"]
+        Z8CRTC["Phase 2: z8crtc.asm (RTC+NVRAM)<br/>Port 0x07 (z80ctrl DMA 0x20-0x23)"]
+        SCTIM_Z["Phase 5: Stock sctim.asm (50 Hz)<br/>Port 0x0F (IM 1 /INT)"]
         EXT_CARDS["Phase 2 Optional: tms.asm (0xBE)<br/>& sn.asm (0xFF)"]
         DMA_SNIOS["Phase 4D Optional: DMA SNIOS<br/>Port 0x0C (CPNET_DMA)"]
 
@@ -38,20 +39,20 @@ flowchart TB
         HBIOS --> Z8CSER
         HBIOS --> Z8CDSK
         HBIOS --> Z8CRTC
-        HBIOS --> SCTIM_Z
+        HBIOS -.-> SCTIM_Z
         HBIOS -.-> EXT_CARDS
         CPNET_CLI -->|"Stock CPN12SER / CPN3SER<br/>CIO Unit 1 FastPath"| ACIA1
         CPNET_CLI -.->|"Optional Fast Path"| DMA_SNIOS
     end
 
     subgraph AVR["z80ctrl AVR Firmware (ATmega1284P / AVR128DB64)"]
-        IORQ["iorq_dispatch() + Phase 2 z80_update_irq()"]
-        SIO["Phase 1/2: sio.c (UART0/UART1<br/>Reset, FIFO TDRE, RTS-Gated RX IRQ)"]
-        Z8CSYS["Phase 2: z8csys.c (z8cdev=0x10/0x11 & 0x0F)<br/>Clock, UART Baud, BCD RTC+NVRAM, SCTIM"]
-        CPNET_SER["Phase 4: cpnet_ser (0x0D/0x0E<br/>DRI Serial Framing, RTS-Gated RX IRQ)"]
+        IORQ["iorq_dispatch() + z80_sync_irq()"]
+        SIO["Phase 1/2: sio.c (UART0/UART1<br/>Reset, FIFO TDRE, RTS-Gated RX)"]
+        Z8CSYS["Phase 2: z8csys.c (via 0x07 & 0x0F)<br/>Clock, UART Baud, BCD RTC+NVRAM, SCTIM"]
+        CPNET_SER["Phase 4: cpnet_ser (0x0D/0x0E<br/>DRI Serial Framing, Polled Safe)"]
         CPNET_DMA["Phase 4D Optional: cpnet_dma (0x0C)"]
         CPNET_CORE["Phase 4: cpnet.c + cpmfs.c + fcb.c<br/>CP/NET 1.2 & 3.0 Engine"]
-        HDISK["Phase 1: hdisk.c (Port 0x07)<br/>RomWBW Block-Disk DMA + DISKS.CFG"]
+        HDISK["Phase 1/2: hdisk.c (Port 0x07)<br/>Unified z80ctrl DMA (Disk + Sys + RTC)"]
         DSK88["disk.c (0x08-0x0A)<br/>Altair 88-DISK Controller"]
         DISKIMG["Phase 1/3: diskimg.c (Shared 8-Slot Table)<br/>Raw 512B + Phase 3 SIMH/Altair 137B Codec"]
         HW["AVR HW: UART0/1, PWM CLK,<br/>DS1302/DS1306 RTC, 100Hz Timer, IOX /INT"]
@@ -87,17 +88,17 @@ flowchart TB
 
 | Port(s) | `z80ctrl` Device | Phase | RomWBW / Guest Role |
 | --- | --- | --- | --- |
-| `0x00–0x03` | `z8cdev`/`z8creg`/`z8cdlo`/`z8cdhi` | Existing + **Ph 2** | `0x00`=raw RTC (legacy), `0x01–0x07`=MCP23S17 GPIO (legacy), **`0x10`=`Z8C_SYS`** (CPU clock + UART0/1 baud), **`0x11`=`Z8C_WBWRTC`** (BCD RTC + NVRAM) |
-| **`0x07`** | `hdisk` (`Z80CTRL_HDISK_DMA`) | **Ph 1** | RomWBW Block-Disk DMA (`z8cdsk.asm`), keeping `0x0F` free for stock `SCTIMIO` |
+| `0x00–0x03` | `z8cdev`/`z8creg`/`z8cdlo`/`z8cdhi` | Existing (unchanged) | `0x00`=raw RTC (legacy), `0x01–0x07`=MCP23S17 GPIO (legacy) |
+| **`0x07`** | `z80ctrl` (`Z80CTRL_DMA`, `hdisk.c`) | **Ph 1 + Ph 2** | Unified RomWBW DMA mailbox (`0x00–0x03` Disk, `0x10–0x12` Sys/Clock/Baud, `0x20–0x23` RTC+NVRAM), keeping `0x0F` free for stock `SCTIMIO` |
 | `0x08–0x0A` | `dskstat`/`dskctrl`/`dskdata` | Existing (**Ph 1** refactor) | Altair 88-DISK (`disk.c`, backed by shared `diskimg.c`) |
-| `0x0B` | `fatfs` (`Z80CTRL_FATFS_DMA`) | Removed in **Ph 5** | Legacy `filedma.c` removed during Phase 5 cleanup (frees port `0x0B`) |
+| `0x0B` | `fatfs` (`Z80CTRL_FATFS_DMA`) | Removed in **Ph 6** | Legacy `filedma.c` removed during Phase 6 cleanup (frees port `0x0B`) |
 | `0x0C` | `bdos` | Existing (+ **Ph 4D** opt) | Legacy `bdos.bin` DMA adapter / optional Phase 4D DMA SNIOS |
-| **`0x0D–0x0E`** | `cpnets`/`cpnetd` | **Ph 4** | Virtual ACIA1 for CP/NET serial (`ACIA1`, CIO Unit 1; stock `CPN12SER`/`CPN3SER`) |
-| **`0x0F`** | `sctim` (`Z80CTRL_SCTIM`) | **Ph 2** | Emulated SC737 50 Hz Timer (stock `sctim.asm`, exact default `SCTIMIO = $0F`) |
+| **`0x0D–0x0E`** | `cpnets`/`cpnetd` | **Ph 4** | Virtual ACIA1 for CP/NET serial (`ACIA1`, CIO Unit 1, polled `INTMODE = 0`) |
+| **`0x0F`** | `sctim` (`Z80CTRL_SCTIM`) | **Ph 2** AVR / **Ph 5** ROM | Emulated SC737 50 Hz Timer (`sctim.asm`, `SCTIMIO = $0F`; enabled in Phase 5) |
 | `0x10–0x13` | `uart0`/`uart1` | Existing | Legacy Altair SIO aliases |
-| `0x40–0x41` | `uart1s`/`uart1d` | Existing (**Ph 2** baud) | Physical `UART1` (Ph 1: stock `sser.asm` Unit 1 → Ph 2: `z8cser.asm` → Ph 4: CIO Unit 2) |
+| `0x40–0x41` | `uart1s`/`uart1d` | Existing (**Ph 2** baud) | Physical `UART1` (Ph 1: stock `sser.asm` → Ph 2: `z8cser.asm` → Ph 4: CIO Unit 2) |
 | `0x78–0x7C` | `wbwbank` | Existing (**Ph 1** `MM_Z80CTRL`) | 512K ROM/RAM (`MM_Z2`) or ROMless 512K RAM (`MM_Z80CTRL` @ `0x78`) |
-| `0x80–0x81` | `uart0s`/`uart0d` | Existing (**Ph 1/2**) | Physical `UART0` console (`ACIA0`, CIO Unit 0; Ph 1 polled → Ph 2 RTS-gated IM 1 RX) |
+| `0x80–0x81` | `uart0s`/`uart0d` | Existing (**Ph 1/2/5**) | Physical `UART0` console (Ph 1–4 polled `ACIA0` → Ph 5 polled `Z8CSER0` w/ baud) |
 | `0xA9–0xAA` | `msxcol`/`msxrow` | Existing | MSX keyboard (unused by RomWBW) |
 | `0xBE–0xBF` | `tmsram`/`tmsreg` | Existing (**Ph 2** opt) | External `TMS9918A` video (optional `TMSMODE_COLECO` via stock `tms.asm`) |
 | `0xFF` | `sn76489` | Existing (**Ph 2** opt) | External `SN76489` sound (optional `SNMODE_RC` via stock `sn.asm`) |
@@ -111,7 +112,7 @@ flowchart TB
 3. **Concrete gotchas caught during codebase audit**:
    - **6850 ACIA auto-detect (`acia.asm:629-643`)**: `ACIA_DETECT2` writes `$03` (Master Reset) and requires reading back `0x00`, then writes `$02` and requires `(status & 0x0E) == 0x02`.
    - **6850 ACIA `INTMODE=1` RTS flow control (`acia.asm:52-58, 224-261`)**: Under `INTMODE=1`, `acia.asm` uses a 32-byte RX ring buffer (`ACIA_BUFSZ=32`) and writes `ACIA_RTSOFF` (`%01000000`, bit 6) when half-full, discarding overflow past 32 bytes. Gating RX-ready/IRQ on RTS in `sio.c` and `cpnet_ser` prevents ring-buffer drops on pasted console bursts and 170–260 byte CP/NET replies.
-   - **Open-drain `/INT` SPI safety (`bus.h:172-175`, `z80.c:114-142`)**: `INT_OUTPUT`/`INT_INPUT` live on SPI `iox0`, so the 100 Hz timer ISR only sets a `volatile` flag and `z80_run()`'s main loop drives/releases `/INT` safely (releasing `INT_INPUT` on exit).
+   - **Open-drain `/INT` SPI cost & `/WAIT` INTA interaction (`bus.h:166-175`, `bus_rev56.h`, `mcp23s17.c`, `io.c:287-333`, `z80.c:112-170`)**: On Classic boards, `/INT` sits on MCP23S17 `U4` (`GPA2` on Rev 5/6, `GPB3` on Rev 3/4) behind 5 MHz SPI (`3` bytes / ~6–8 µs per `iox0_write`), and Rev 6's `U1B`/`J4`/`U3C`/`D3` `/WAIT` circuit is not gated with `/M1`, so Z80 INTA cycles (`/M1=0, /IORQ=0, /RD=1, /WR=1`) also trap `iorq_dispatch()` whenever `A7:A6` (`PC`) hits a jumpered `J4` quadrant. Meanwhile `avr_uart.c` already buffers serial RX in a 128-byte AVR ISR FIFO, and CP/NET (`cpnet_ser`) delivers packet bytes synchronously from AVR RAM on Z80 `IN` — so `INTMODE = 0` (polled `ACIA0`/`Z8CSER`/`ACIA1`) runs reliably and losslessly without touching `/INT`, while Phase 5 isolates and enables `INTMODE = 1` + 50 Hz `SCTIM` cleanly.
    - **RomWBW LBA addressing, `MAKDPH` `CSV` allocation, and CHS floppy seek (`cbios.asm:1401,1625-1663,3195-3273`, `CPM3/diskio.z80:493-615`, `hbios.asm:7677`)**:
      - For non-floppy (`DIODEVICE bit 7 = 0`) LBA devices, `CBIOS` and `CPM3` hardcode 16 physical 512-byte sectors/track (`SPT=64`) and `CBIOS` `MAKDPH` allocates `CKS_HD = 0` (0-byte `CSV`!). Therefore `DPB_SIMH1M` and `DPB_ALT315` MUST use **`SPT = 64, OFF = 3`** (`3 × 64 = 192` reserved sectors = `6 × 32` SIMH boot tracks) and **`CKS = 0`** (`8000h` in CP/M 3) with `DIODEVICE` attr `$00`.
      - Standard 512-byte RomWBW floppies (`MID_FD*`) report `DIODEVICE` attr `$80` (CHS floppy, `CKS_FD=64`/`ALS_FD=128`), and `Z8CDSK_SEEK` converts CHS `(cyl, head, sec)` → LBA using the unit's `spt` (`9`/`15`/`18`, 2 heads) in ~10 Z80 instructions (bypassing `HB_CHS2LBA`, which hardcodes 16×16) and sets bit 31 so `HB_DSKINCLBA` works for multi-sector floppy reads too.
@@ -119,7 +120,7 @@ flowchart TB
 4. **AVR Resource Budget (`test/README:27-31`)**:
    - Baseline: **72,432 / 131,072 B Flash (55.3%)**, **3,084 / 16,384 B Static RAM (18.8%)**.
    - Peak static RAM across Phases 1–4: **~4.5 KiB / 16 KiB (~28%)** (`diskimg` reuses `disk.c`'s 8 `FIL` slots for only ~70–90 B net SRAM; `avr_uart` +128 B; `z8csys` ~20 B; `cpmfs`+`cpnet` ~600–700 B).
-   - Phase 5 `filedma` removal reclaims **~2.5–3 KiB Flash** and **~150+ B static SRAM** (`cli_buf[128]` + `dma_state` + pattern buffer).
+   - Phase 6 `filedma` removal reclaims **~2.5–3 KiB Flash** and **~150+ B static SRAM** (`cli_buf[128]` + `dma_state` + pattern buffer).
 
 ---
 
@@ -129,7 +130,7 @@ flowchart TB
 - Keep `z80ctrl` firmware compiling cleanly with `-Wall -Werror=return-type -Werror=uninitialized -Werror=maybe-uninitialized -Werror=incompatible-pointer-types` for `ATmega1284P` (`rev6`) and passing `AVR128DB64` peripheral checks.
 - Keep RomWBW modifications self-contained inside the gitignored `RomWBW/` tree following RomWBW's module, `DDB`, and cascading `Config/` conventions so they can be exported as a clean patch/PR.
 - Every firmware subsystem must have host-side AddressSanitizer + UndefinedBehaviorSanitizer tests wired into `test/run_host_tests.py` compiling and executing production code directly.
-- Do not modify bundled FatFs (`lib/fatfs/`) during Phases 1–4; evaluate optional `FF_USE_FASTSEEK 1` only in Phase 5 after `filedma` is removed.
+- Do not modify bundled FatFs (`lib/fatfs/`) during Phases 1–5; evaluate optional `FF_USE_FASTSEEK 1` only in Phase 6 after `filedma` is removed.
 
 ---
 
@@ -169,11 +170,11 @@ flowchart TB
    - Extract the 8-slot `FIL` table (`DISKIMG_NUM_DRIVES = 8`) out of `disk.c` into `diskimg.c` with format/geometry metadata (`format`, `media_id`, `dev_attr`, `spt`, `readonly`, `from_cfg`, `blocks`, `bootstart`, `bootend`) and a dirty-cache flush hook (`diskimg_set_flush_hook`) registered by `disk.c`.
    - Phase 1 format detection covers raw 512-byte RomWBW HD (`MID_HD = 4`, `dev_attr = $20` if `>16640` blocks else `$00`, `spt = 16`) and standard 512-byte RomWBW floppy sizes (`360K`/`720K`/`1.11M`/`1.2M`/`1.44M` → `MID_FD*`, `dev_attr = $80`, `spt = 9/15/18`), plus preserving raw 137-byte passthrough (`diskimg_read_raw137`/`diskimg_write_raw137`) and `FA_OPEN_ALWAYS` semantics for `disk.c`'s existing `drive_mount`/`drive_bootload`/`test/disk_mock_test.c`.
    - Implement `diskimg_read_block()` / `diskimg_write_block()` for `DISKIMG_RAW_512` (512-byte aligned FatFs transfer + `f_sync` on write). *(Phase 3 will plug 137-byte SIMH/Altair block translation straight into these two functions with zero changes to `hdisk.c` or `z8cdsk.asm`.)*
-3. **RomWBW block-disk DMA device (`hdisk.{c,h}`, port `0x07`, `"hdisk"`)**:
+3. **Unified RomWBW DMA device (`hdisk.{c,h}`, port `0x07`, Phase 1 `"hdisk"` -> Phase 2 `"z80ctrl"`)**:
    - `IN A, ($07)` resets `dma_state` and returns magic **`0x5A`**; 3 writes (`mb_lo`, `mb_hi`, `cmd`) execute synchronously.
    - 12-byte `hdisk_mailbox_t`: `unit (+0)`, `status (+1: 0=OK,1=IO,2=RANGE,3=RO,4=NOMEDIA)`, `bufaddr (+2)`, `lba (+4)`, `media_id (+8)`, `dev_attr (+9)`, `spt (+10)`, `flags (+11)`.
-   - `HDISK_CMD_INIT (0)`: unmounts previous `from_cfg` slots only (preserving CLI `mount` slots), parses `/ROMWBW/DISKS.CFG` (lines `<unit> <path> [opts]` or sequential `<path> [opts]`, relative paths under `/ROMWBW/`, `#`/`;` comments) or falls back to `/ROMWBW/HD0.IMG`..`HD3.IMG`, returns mounted unit bitmask.
-   - `HDISK_CMD_INFO (1)`, `HDISK_CMD_READ (2)` (masks LBA bit 31, bounds checks, 1 DMA `mem_write` of 512 B), `HDISK_CMD_WRITE (3)` (checks `!readonly`, 1 DMA `mem_read` of 512 B + `f_sync`).
+   - `HDISK_CMD_INIT (0)`, `HDISK_CMD_INFO (1)`, `HDISK_CMD_READ (2)`, `HDISK_CMD_WRITE (3)`: `/ROMWBW/DISKS.CFG` or `HD0..HD3.IMG`, 512 B DMA transfers with bit-31 LBA masking and `f_sync`.
+4. **`romwbw` CLI shortcut (`src/cpm.c`, `src/cli_commands.h`)**: `romwbw [filename]` loads `/romwbw/romwbw.rom` (or the specified file) via `mem_loadbin(mem_write_banked, ...)` and runs from `0`.
 
 #### Stage 1B — Minimal RomWBW Port (`MM_Z80CTRL`, `z8cdsk.asm`, & `RCZ80_z80ctrl*` Configs)
 
@@ -200,40 +201,45 @@ flowchart TB
 
 **Goal**: Expose `z80ctrl`'s onboard RTC + NVRAM, 50 Hz IM 1 tick interrupts + RTS-gated ACIA RX interrupts, programmable CPU clock speed, dynamic `UART1` baud switching, and optional TMS9918A/SN76489 card configs.
 
-#### Stage 2A — `z80ctrl` Firmware (`z8csys.c`, RTC NVRAM, `SCTIM`, Open-Drain `/INT`, ACIA RTS/RXIE)
+#### Stage 2A — `z80ctrl` Firmware (`z8csys.c`, Unified Port `0x07` DMA, RTC NVRAM, `SCTIM`, Open-Drain `/INT`, ACIA RTS/RXIE)
 
 **Files (`z80ctrl`)**:
 - `lib/peripherals/rtc.h`, `lib/peripherals/rtc_ds1302.c`, `lib/peripherals/rtc_ds1306.c`
 - `lib/peripherals/mmc.c` (hook 50 Hz divider onto existing 100 Hz timer callback)
-- `lib/emulation/z8csys.h`, `lib/emulation/z8csys.c` (new)
+- `lib/emulation/z8csys.h`, `lib/emulation/z8csys.c` (new — system, RTC/NVRAM, and `SCTIM` logic)
+- `lib/emulation/hdisk.h`, `lib/emulation/hdisk.c` (extend port `0x07` DMA dispatcher with commands `0x10..0x23`)
 - `lib/emulation/sio.h`, `lib/emulation/sio.c` (RTS flow-control gating + `sio0_irq_pending()`)
 - `lib/bus/z80.c`, `lib/bus/io_devices.h`, `lib/bus/io.c`
-- `test/z8csys_mock_test.c` (new), `test/sio_mock_test.c` (expand for RTS/RXIE), `test/io_mock_test.c`, `test/run_host_tests.py`
+- `test/z8csys_mock_test.c` (new), `test/hdisk_mock_test.c`, `test/sio_mock_test.c`, `test/io_mock_test.c`, `test/run_host_tests.py`
 
 **Changes**:
 1. **RTC NVRAM helpers**: Add `rtc_nvram_size()` (`31` on DS1302, `96` on DS1306), `rtc_nvram_read(idx)`, and `rtc_nvram_write(idx, val)` (clearing write-protect on DS1302/DS1306 as needed).
-2. **`Z8C_SYS` (`z8cdev = 0x10`) & `Z8C_WBWRTC` (`z8cdev = 0x11`) wired into `z8c_setlo`/`z8c_getlo` (`io.c`)**:
-   - `Z8C_SYS` (`0x10`): `reg 0x00` magic `0x5A`; `reg 0x01` feature mask; `reg 0x02` `clkdiv` R/W (`>= 2`, calls `set_clkdiv` + `clk_run`); `reg 0x03` base `clkdiv` captured at `z80_run()` entry; `reg 0x04/0x05` 16-bit `CPUKHZ = (F_CPU/1000)/clkdiv`; `reg 0x10/0x11` `UART0`/`UART1` RomWBW 5-bit `SER_BAUD*` code R/W (`uart_flush()` + `uart_init()` via 32-entry `PROGMEM` table).
-   - `Z8C_WBWRTC` (`0x11`): `reg 0x00` read=`0x5A` if `USE_RTC` else `0xFF`, write `0x01` latches `rtc_get_date()` atomically to 7 BCD bytes (`YY MM DD HH MM SS WW`), write `0x02` commits via `rtc_set_date()`; `reg 0x01..0x07` latched BCD bytes; `reg 0x08` `rtc_nvram_size()`; `reg 0x20..0x7F` NVRAM byte at `idx = reg - 0x20`.
+2. **Unified Port `0x07` (`"z80ctrl"`, `Z80CTRL_DMA`) system & RTC DMA commands (`hdisk.c` + `z8csys.c`)**:
+   - `Z8C_CMD_SYS_INFO (0x10)` / `Z8C_CMD_SYS_SET_CLKDIV (0x11)`: 10-byte `z8c_sys_mailbox_t` (`status`, `features`, `clkdiv`, `base_clkdiv` captured at `z80_run()` entry, 16-bit `CPUKHZ = (F_CPU/1000)/clkdiv`, `uart_baud[2]` 5-bit `SER_BAUD*` codes, `nvram_size`). `SET_CLKDIV` validates `>= 2` and calls `set_clkdiv()` + `clk_run()`.
+   - `Z8C_CMD_SYS_SET_BAUD (0x12)`: 4-byte `z8c_baud_mailbox_t` (`status`, `uart`, `baud_code`, `reserved`) — looks up baud via 32-entry `PROGMEM` table and calls `uart_flush()` + `uart_init()`.
+   - `Z8C_CMD_RTC_GET_TIME (0x20)` / `Z8C_CMD_RTC_SET_TIME (0x21)`: 9-byte `z8c_rtc_mailbox_t` (`status`, 7 BCD bytes `YY MM DD HH MM SS WW`, `nvram_size`), calling `rtc_get_date()` / `rtc_set_date()` atomically (gated by `USE_RTC`).
+   - `Z8C_CMD_RTC_NVRAM_READ (0x22)` / `Z8C_CMD_RTC_NVRAM_WRITE (0x23)`: 4-byte `z8c_nvram_mailbox_t` (`status`, `index`, `value`, `size`) backed by `rtc_nvram_read()` / `rtc_nvram_write()`.
 3. **`SCTIM` 50 Hz Timer (`Z80CTRL_SCTIM` / `"sctim"` on stock RomWBW port `0x0F`)**:
    - Ticked at 50 Hz from `mmc.c`'s 100 Hz callback (`volatile uint8_t sctim_tick`, `sctim_pending`).
    - Read: `(sctim_pending ? 0x00 : 0x80) | (sctim_tick & 0x03)` (bit 7 active-low `INT REQ ACT`); Write: bit 7 enables/disables & clears `sctim_pending`.
 4. **RTS-gated ACIA RX IRQ (`sio.c`) & Open-Drain `/INT` (`z80.c`)**:
    - In `sio.c`: pause RX-ready/IRQ when `(ctrl & 0x60) == 0x40` (`ACIA_RTSOFF`); `sio0_irq_pending()` returns true when `(ctrl & 0x80)` (`RXIE`) && RTS asserted && `uart_testrx() > 0` (also setting status bit 7 `IRQ`).
-   - In `z80_run()` main loop: sync open-drain `INT_OUTPUT`/`INT_INPUT` only when `(sctim_irq_pending() || sio0_irq_pending() || cpnet_irq_pending())` changes state; always disable `sctim` and release `INT_INPUT` on exit.
+   - In `z80_run()` loop and `iorq_dispatch()` (`irq_sync_function` called before `BUSRQ_LO`/`bus_release()`): sync open-drain `INT_OUTPUT`/`INT_INPUT` only when `(sctim_irq_pending() || sio0_irq_pending() || cpnet_irq_pending())` changes state; always disable `sctim` and release `INT_INPUT` on exit.
 
-#### Stage 2B — RomWBW Hardware Drivers & `INTMODE = 1` Upgrade
+#### Stage 2B — RomWBW Hardware Drivers (`INTMODE = 0` Verified Baseline)
 
 **Files (`RomWBW/`)**:
 - `Source/HBIOS/std.asm`, `hbios.inc` (`CIODEV_Z8CSER`, `RTCDEV_Z8C`, `SPD_Z80CTRL`), `cfg_MASTER.asm`
-- `Source/HBIOS/hbios.asm` (`CB_CPUKHZ` read from `Z8C_SYS`, `SYS_GETCPUSPD`/`SYS_SETCPUSPD`, include `z8crtc.asm` & `z8cser.asm`)
-- `Source/HBIOS/z8crtc.asm` (new, ~140 lines — BCD time + NVRAM via `z8cdev = 0x11`, unlocking RomWBW `NVSW` persistent boot switches)
-- `Source/HBIOS/z8cser.asm` (new, ~170 lines — replaces `sser.asm` on `UART1` `$40/$41` with `BF_CIOINIT` dynamic baud via `Z8C_SYS` `0x11`)
+- `Source/HBIOS/hbios.asm` (shared atomic `Z8C_DMA_EXEC` on `Z8CDSKBASE`, `CB_CPUKHZ` read via `SYS_INFO`, `SYS_GETCPUSPD`/`SYS_SETCPUSPD`, include `z8crtc.asm` & `z8cser.asm`), `z8cdsk.asm` (call `Z8C_DMA_EXEC`)
+- `Source/HBIOS/z8crtc.asm` (new — BCD time + NVRAM via port `$07` `$20..$23`, unlocking RomWBW `NVSW` persistent boot switches)
+- `Source/HBIOS/z8cser.asm` (new — replaces `sser.asm` on `UART1` `$40/$41` with `BF_CIOINIT` dynamic baud via port `$07` `$12`)
+- `Source/Apps/devlist/devlist.asm` (`PS_SDZ8CSER`)
 - `Source/HBIOS/Config/RCZ80_z80ctrl.asm` & `RCZ80_z80ctrl_ram.asm`:
-  - Switch to `INTMODE .SET 1`, enable stock `SCTIMENABLE .SET TRUE` (`$0F`), `Z8CSYSENABLE`, `Z8CRTCENABLE`, `Z8CSERENABLE`.
+  - Keep `INTMODE .SET 0` and `SCTIMENABLE .SET FALSE` (`BOOT_TIMEOUT .SET -1`) so console `ACIA0` and `Z8CSER` stay polled (`INTMODE = 1` + `SCTIM` moved to Phase 5 after `INTMODE = 1` hung at startup with zero output on Rev 6).
+  - Enable `Z8CSYSENABLE`, `Z8CRTCENABLE`, `Z8CSERENABLE`, `CPUSPDCAP = SPD_Z80CTRL`.
   - Document ready-to-enable optional toggles: `TMSENABLE .SET FALSE` (`TMSMODE_COLECO` @ `$BE/$BF`) and `SNENABLE .SET FALSE` (`SNMODE_RC` @ `$FF`).
 
-**Phase 2 Milestone**: Boot banner shows calibrated MHz matching `z80ctrl` `clkdiv`; `SCTIM` 50 Hz ticks & boot-menu countdown work under IM 1; `Z8CRTC` shows live date/time and persists RomWBW `NVSW` autoboot config across power cycles; `ACIA0` handles pasted text cleanly via IM 1 + RTS flow control; `MODE` switches `UART1` baud and `SYSSET_CPUSPD` toggles Z80 clock speed; optional TMS/SN cards work when enabled.
+**Phase 2 Milestone (Verified Booting)**: Boot banner shows calibrated MHz matching `z80ctrl` `clkdiv`; `Z8CRTC` shows live date/time and persists RomWBW `NVSW` autoboot config across power cycles; polled `ACIA0` works reliably backed by AVR's 128 B RX FIFO; `MODE` switches `UART1` baud and `CPUSPD` (`SYS_SETCPUSPD`) toggles Z80 clock speed; optional TMS/SN cards work when enabled.
 
 ---
 
@@ -319,12 +325,12 @@ typedef struct __attribute__((packed)) {
 
 **Files (`z80ctrl` & `RomWBW/`)**:
 - `lib/emulation/cpnet_ser.c` (or integrated in `cpnet.c`), `lib/bus/io_devices.h`, `lib/bus/io.c`, `lib/bus/z80.c`
-- `RomWBW/Source/HBIOS/Config/RCZ80_z80ctrl.asm` & `RCZ80_z80ctrl_ram.asm` (`ACIACNT .SET 2`, `ACIA1BASE .SET $0D` → CIO Unit 1; `z8cser.asm` `UART1` shifts automatically to CIO Unit 2!)
+- `RomWBW/Source/HBIOS/Config/RCZ80_z80ctrl.asm` & `RCZ80_z80ctrl_ram.asm` (`ACIACNT .SET 2`, `ACIA1BASE .SET $0D` → CIO Unit 1 under `INTMODE = 0`; `z8cser.asm` `UART1` shifts automatically to CIO Unit 2)
 - `test/cpnet_mock_test.c` (full framed byte-stream round-trips, RTS pause/resume, `NAK` recovery, Master Reset recovery)
 
 **Details**:
 - Implements DRI CP/NET serial framing (`ENQ`/`ACK`/`SOH` + 5B hdr + `HCS` → `ACK` → `STX` + `MSG` + `ETX` + `DCS` + `EOT` → `ACK`), calling `cpnet_dispatch(&pkt)` synchronously on valid `EOT`.
-- Exposes 6850-compatible `cpnets` (`0x0D`) / `cpnetd` (`0x0E`) with Master Reset and **RTS-gated IM 1 RX IRQ** (`cpnet_irq_pending()` wired into `z80_run()`) so 170–260 byte responses never overflow `acia.asm`'s 32-byte RX buffer.
+- Exposes 6850-compatible `cpnets` (`0x0D`) / `cpnetd` (`0x0E`) with Master Reset (`0x03`) and **polled operation under `INTMODE = 0`**: because the AVR holds the entire 261-byte `cpnet_msg_t` response in RAM and serves one byte only when the Z80 executes `IN A, ($0E)` on `/WAIT`, there is no external serial clock to overrun `ACIA_IN` and no need for IM 1 RX interrupts or RTS-gated IRQs. (RTS gating is still respected cleanly if enabled later under Phase 5.)
 
 #### Stage 4D (Optional Fast Path) — DMA CP/NET Transport (`Port 0x0C`) & Custom `CPN12Z8C.LBR` SNIOS
 
@@ -335,11 +341,62 @@ typedef struct __attribute__((packed)) {
 
 ---
 
-### Phase 5: Cleanup & Codebase Review
+### Phase 5: Hardware `/INT`, `INTMODE = 1` & `SCTIM` Bring-Up (Optional Post-CP/NET)
+
+**Goal**: Diagnose and fix the Phase 2 `INTMODE = 1` + `SCTIMENABLE = TRUE` startup hang on Rev 6, verify the previously untested Z80 `/INT` signal path in isolation, and enable 50 Hz `SCTIM` interrupts cleanly without paying SPI `/INT` overhead on every serial RX byte.
+
+#### Architecture & Hang Analysis (Verified Against Codebase & Hardware Schematics)
+
+1. **Why RomWBW Works Fine Without Interrupts (`INTMODE = 0`)**:
+   - **Serial buffering is already interrupt-driven on the AVR**: `lib/avr/avr_uart.c` already buffers `UART0`/`UART1` RX in a 128-byte ISR FIFO (`UART_RX_BUFF 128`) and TX in a 64-byte ISR FIFO (`UART_TX_BUFF 64`). Polled Z80 drivers (`ACIA0`, `Z8CSER`, and Phase 4 `ACIA1` CP/NET) drain AVR buffers synchronously with zero byte loss.
+   - **DMA devices are synchronous**: `Z8CDSK`, `Z8CSYS`, and `Z8CRTC` (plus optional Phase 4D DMA SNIOS) execute inside `BUSRQ`/`BUSACK` before Z80 execution resumes.
+   - **Only 50 Hz `SCTIM` is deferred**: `SCTIM` (`hbios.asm` `HB_TICKS`/`HB_SECS`) is only needed for boot-menu timeouts (`BOOT_TIMEOUT >= 0`) and software expecting periodic 50 Hz interrupts (`BF_SYSGET_TIMER`), whereas calendar/filesystem timestamps come from `Z8CRTC` over DMA (`0x07`).
+
+2. **Hardware `/INT` Cost & INTA/`/WAIT` Behavior (`z80ctrl_schematic_REV6.pdf`, `bus_rev56.h`, `bus_rev34.h`, `mcp23s17.c`, `avr_spi.c`, `io.c`, `z80.c`)**:
+   - **MCP23S17 SPI overhead**: On Classic boards, `/INT` is emulated open-drain on `U4` (`MCP23S17` `GPA2` on Rev 5/6, `GPB3` on Rev 3/4) behind 5 MHz SPI (`20 MHz / 4`, `SPI_FAST`). Each `iox0_write()` sends 3 SPI bytes (~6–8 µs including CS/call overhead). Current `z80_sync_irq()` in `lib/bus/z80.c:112-124` calls both `CTRLX_CLEAR(INTERRUPT)` and `INT_OUTPUT` on assertion plus `INT_INPUT` on deassertion (**9 SPI bytes / ~18–24 µs per IRQ cycle**). Moving `CTRLX_CLEAR(INTERRUPT)` to a one-time init in `z80_run()` halves assertion to 1 SPI transaction (**3 bytes**).
+   - **Why serial RX IRQs should remain disabled on Classic `z80ctrl`**: Enabling `INTMODE = 1` in RomWBW makes stock `acia.asm` switch `ACIA_IST`/`ACIA_IN` strictly to an interrupt-filled 32-byte ring buffer (`ACIA_BUFSZ = 32`), forcing every incoming serial byte through SPI `/INT` assert → Z80 INTA trap → `HBX_INT` bank switch → `IN ($80)`/`IN ($81)` `/WAIT` traps → SPI `/INT` deassert → `RETI`. At 50 Hz (`SCTIM`), that SPI + INTA cost is ~50×/sec (~0.1% AVR/Z80 time, negligible); at 115200 baud serial bursts, it adds heavy SPI/trap churn solely to copy from AVR's 128 B FIFO into HBIOS's 32 B FIFO.
+   - **`/M1`-ungated `/WAIT` during Z80 INTA cycles**: When the Z80 acknowledges `/INT`, it asserts `/M1 = 0` and `/IORQ = 0` with `/RD = 1` and `/WR = 1`, placing the **current `PC`** (not a port number) on `A15:A0`.
+     - On Rev 5/6 (`z80ctrl_schematic_REV6.pdf`), `U1B` (`74HCT139`) decodes `A7:A6` + `/IORQ` through `J4` (`IOADDR`) into `U3B`/`U3C`/`D3` without gating `/M1`; on Rev 3/4 (`bus_rev34.h`), `GET_WAIT` traps every `/IORQ` directly; on `z80ctrl NG` (`hardware/nextgen/LUTS.md`), CCL `LUT 5` intentionally encodes `M1=0, WR=1, IOWAIT=0` (`INTACK`) to assert `/WAIT`.
+     - Inside `iorq_dispatch()` (`lib/bus/io.c:287-333`), both `!GET_RD` and `!GET_WR` are false during INTA, so AVR leaves `DATA` Hi-Z (`INPUT`) and releases `/WAIT` via `BUSRQ_LO` (`U3C` pin 9 → immediately clears `/WAIT`), waits for `BUSACK`, and releases `BUSRQ_HI`. Under `IM 1`, the Z80 ignores the data bus during INTA and vectors to `$0038`, so `iorq_dispatch()` needs no data-driving changes unless `IM 0`/`IM 2` vector injection is ever desired. (Note: `z80_debug()` in `z80.c:210` only checks `!GET_RD || !GET_WR` falling edges, so INTA cycles are skipped when single-stepping unless `/IORQ` or `M1` is checked.)
+
+3. **Unresolved Clue from Phase 2: Why the `INTMODE = 1` + `SCTIMENABLE = TRUE` Test Hung with Zero Output**:
+   - In `RomWBW/Source/HBIOS/hbios.asm:3261-3370`, `PRTX(STR_BANNER)` runs **109 lines before `HB_EI` (`line 3370`)** and long before `SCTIM_INIT` (`line 3758`, where `SCTIM` enables IRQs on port `$0F`). Changing *only* `INTMODE = 0` and `SCTIMENABLE = FALSE` (same AVR firmware, same `Z8CSYS`/`Z8CRTC`/`Z8CSER`/`Z8CDSK` code) switched a zero-output hang into a clean boot (`"it worked"`).
+   - That narrows the pre-banner hang down to code gated by `INTMODE == 1` or `SCTIMENABLE == TRUE` executing before `PRTX(STR_BANNER)` completes:
+     - **`SCTIM_PREINIT` → `SCTIM_DETECT` (`sctim.asm:60-73, 134-150`)**: Writes `0x00` to `$0F` and polls `IN A, ($0F)` waiting up to `53,036` iterations for bits `1:0` to increment (`20` ms at 50 Hz if `Timer0`/`mmc_disk_timerproc` is ticking; ~0.5 s fallback if not).
+     - **`ACIA_PREINIT` / `HB_CHRES` enabling `RIE` (`0x96`) while `DI` (`acia.asm:548-566`)**: Any leftover byte in AVR `RxFifo[0]` (e.g., trailing `\n` after `\r`, noise, or keypress) immediately triggers `sio0_irq_pending() = 1` and pulls `U4` `GPA2` (`/INT`) low via `iox0` during `PREINIT`, before `HB_EI`.
+     - **NMOS vs. CMOS Z80 `LD A,I` (`hbios.asm:271-303`, `cfg_RCZ80.asm:55`)**: `Z8C_DMA_EXEC` and `HBX_BNKCPY` use `HB_PUSHINT`/`HB_POPINT` (`LD A,I`), which assumes a CMOS Z80 when `NMOSCPU = FALSE` (while `DI`, `IFF2=0` so `PO` still holds pre-`HB_EI`, but after `HB_EI` an NMOS Z80 can corrupt interrupt state if `/INT` hits during `LD A,I`).
+     - **First-ever hardware exercise of `U4 GPA2` `/INT` + INTA `/WAIT` on Rev 6**: Once `HB_EI` executes (or if any code path entered `$0038`), `z80ctrl`'s `/INT` line and INTA `BUSRQ`/`WAIT` timing had never previously been tested on physical Rev 6 hardware.
+
+#### Stage 5A — AVR Optimization & Standalone Z80 IM 1 + `SCTIM` Hardware Test (No RomWBW)
+
+**Files (`z80ctrl`)**:
+- `lib/bus/z80.c`:
+  - Call `CTRLX_CLEAR(INTERRUPT)` once in `z80_run()` initialization before enabling `irq_sync_function`, reducing `z80_sync_irq()` assertion from 2 SPI transactions (6 B) to 1 SPI transaction (3 B, `INT_OUTPUT` only).
+  - Verify `IOX_GPINTEN` (`halt_mask`) does not interact with `GPA2` toggling, and verify Rev 6 `/INT` pull-up & open-drain release (`INT_INPUT`) electrically.
+- **Standalone Z80 verification snippet** (tiny `<32` B test loaded from `z80ctrl` CLI):
+  - `IM 1`, `$0038` ISR increments a RAM counter and acknowledges `$0F` (`OUT ($0F), 0` + `OUT ($0F), $FF; EI; RETI`), main loop enables `$0F` (`OUT ($0F), $FF`), `EI`, `JR $`.
+  - Exercise under both `watch io` and `run` on Rev 6 to confirm `/INT` assertion (~50 Hz), Z80 INTA `/WAIT` release via `iorq_dispatch()`, clean `$0038` vectoring, and clean `INT_INPUT` release on Halt/Reset.
+
+#### Stage 5B — Bisect Pre-Banner Hang & Decouple Serial from `INTMODE = 1` in RomWBW
+
+**Files (`z80ctrl` & `RomWBW/`)**:
+- **Hardware bisect**:
+  1. Test `INTMODE = 1` with `SCTIMENABLE = FALSE` first (plus Halt/step inspection via `z80ctrl`) to isolate whether the zero-output hang came from `SCTIM_PREINIT`/`SCTIM_DETECT` vs `ACIA` IM 1 / `HB_PUSHINT` / `/INT`.
+  2. Verify installed Z80 silicon (CMOS vs NMOS; set `NMOSCPU .SET TRUE` if needed).
+- **Decouple UARTs from IM 1 (`RomWBW/Source/HBIOS/z8cser.asm`, `Config/RCZ80_z80ctrl*.asm`) & `z80.c`**:
+  - Extend `z8cser.asm` with a multi-unit `DDB` table (`Z8CSERCNT`, modeled on `sser.asm`/`acia.asm`) so `Z8CSER0` owns console `UART0` (`$80/$81`) and `Z8CSER1` owns `UART1` (`$40/$41`), both **polled** under `INTMODE = 1` (also adding dynamic `MODE` baud rate on console `UART0`). *(Note: stock `acia.asm` forces IM 1 RX interrupts on all `ACIA` instances when `INTMODE = 1`, so replacing `ACIA` with polled `Z8CSER` on UART0/1—and either using polled DMA SNIOS from Stage 4D, a third polled `Z8CSER` unit, or RTS-gated `cpnet_irq_pending()` for `ACIA1`—avoids physical UART SPI interrupt storms cleanly.)*
+  - Drop `sio0_irq_pending()` from `z80_sync_irq()` so `UART0` RX causes zero SPI traffic (`sctim_irq_pending()` only for 50 Hz ticks).
+  - Re-enable `INTMODE .SET 1` and `SCTIMENABLE .SET TRUE` in `RCZ80_z80ctrl.asm` and `RCZ80_z80ctrl_ram.asm`, verify `SCTIM` 50 Hz ticks (`TIMER`, `BOOT_TIMEOUT` countdowns, `SYS_GETTIMER`) and zero missed console characters, and check `z80ctrl NG` (`AVR128DB64` + `LUTS.md` `INTACK`) compatibility when targeting NG hardware.
+
+**Phase 5 Milestone**: Standalone IM 1 test confirms 50 Hz `/INT` + INTA `/WAIT` handling on Rev 6 hardware; RomWBW boots cleanly with `INTMODE = 1`, `SCTIM` (`TIMER` / `BOOT_TIMEOUT` countdowns), and polled `Z8CSER` without serial drops or SPI interrupt storms.
+
+---
+
+### Phase 6: Cleanup & Codebase Review
 
 **Goal**: Remove the superseded `filedma` interface, reclaim Flash/SRAM/port space, and audit the whole firmware + RomWBW patch set for remaining cleanup opportunities.
 
-#### Stage 5A — Remove the Unused `filedma` Interface
+#### Stage 6A — Remove the Unused `filedma` Interface
 
 **Files (`z80ctrl`)**:
 - **Delete**: `lib/emulation/filedma.c`, `lib/emulation/filedma.h`, `test/filedma_mock_test.c`.
@@ -349,7 +406,7 @@ typedef struct __attribute__((packed)) {
   - `test/cli_mock_test.c`, `test/io_mock_test.c`, `test/memory_transfer_mock_test.c`, `test/run_host_tests.py`: remove `filedma` stubs/build entries.
 - **Reclaimed resources**: ~2.5–3 KiB Flash, ~150+ B static SRAM (`cli_buf[128]` + `dma_state` + pattern buffer), and Z80 port `0x0B`.
 
-#### Stage 5B — Codebase Review & Optional Post-Cleanup Optimizations
+#### Stage 6B — Codebase Review & Optional Post-Cleanup Optimizations
 
 1. **Dead-code & duplication audit across `z80ctrl`**:
    - Inspect `lib/util/ffwrap.{c,h}` for any helpers that had `filedma.c` as their sole caller.
@@ -370,9 +427,10 @@ typedef struct __attribute__((packed)) {
 | **0** | Baseline suite passes | `pio run -e rev6`; `make -C RomWBW/Tools` | — |
 | **1A** | `sio_mock_test` (reset/TDRE) + `hdisk_mock_test` (512B HD/FD + `DISKS.CFG`) + unchanged `disk_mock_test` | `pio run -e rev6` (0 warnings) | Existing `mount`/`boot` + monitor console |
 | **1B** | — | `RCZ80_z80ctrl` & `RCZ80_z80ctrl_ram` build (`z8cdsk` + `CBIOS` + `DEVLIST`) | Boot RomWBW banner (`INTMODE=0`), boot CP/M 2.2/ZSDOS/CP/M 3 from `.img`, read/write + reset persistence |
-| **2A** | `z8csys_mock_test` (RTC/NVRAM/clk/baud/SCTIM) + `sio_mock_test` (RTS/RXIE) | `pio run -e rev6` | Existing `date`, `clkdiv`, `baud` CLI |
-| **2B** | — | Full RomWBW build (`INTMODE=1`, `sctim`, `z8crtc`, `z8cser`, `CPUKHZ`/`CPUSPD`) | Calibrated MHz, 50 Hz countdowns, pasted console input, `RTC`/`DATE` + persistent `NVSW` boot config, `UART1` `MODE` baud, optional `TMS`/`SN` |
+| **2A** | `z8csys_mock_test` + `hdisk_mock_test` (`0x10..0x23`) + `sio_mock_test` (RTS/RXIE) + `io_mock_test` (`sctim`) | `pio run -e rev6` | Existing `date`, `clkdiv`, `baud` CLI |
+| **2B** | — | Full RomWBW build (`INTMODE=0`, `z8crtc`, `z8cser`, `CPUKHZ`/`CPUSPD`) | Calibrated MHz, polled `ACIA0`, `RTC`/`DATE` + persistent `NVSW` boot config, `UART1` `MODE` baud, `CPUSPD`, optional `TMS`/`SN` |
 | **3A/3B** | `hdisk_mock_test` (137B SIMH & Altair `.dsk` skew/framing/flush) | Full RomWBW build (`MID_SIMH1M`/`MID_ALT315` in `CBIOS` & `CPM3`) | Mount & read/write SIMH `cpm2.dsk` in RomWBW; verify modified `.dsk` boots via `boot` & passes `cpmtools -f simh -T simh` |
 | **4A/4B** | `bdos_mock_test` (unchanged) + `cpnet_mock_test` (all CP/NET 1.2/3.0 fns) | `pio run -e rev6`, verify SRAM <4.5 KiB | Existing `cli_runcom` (`bdos.bin`) + `netmount`/`netunmount` CLI |
-| **4C/4D** | `cpnet_mock_test` (DRI framing, RTS pause, NAK recovery, opt DMA) | `pio run -e rev6` + opt `CPN12Z8C.LBR` | Stock `CPN12SER.LBR` & `CPN3SER.LBR`: `DIR`, `STAT`/`SHOW`, `PIP`, `ZDE`, `RDATE`; verify files on host PC |
-| **5A/5B** | Full test suite passes after `filedma` removal | `pio run -e rev6` + `AVR128DB64` checks; record final Flash/SRAM | Full end-to-end smoke test (`.prg`, `.com`, `boot .dsk`, RomWBW `.img`/`.dsk`/CP/NET/RTC/SCTIM) |
+| **4C/4D** | `cpnet_mock_test` (DRI framing, polled/RTS behavior, NAK recovery, opt DMA) | `pio run -e rev6` + opt `CPN12Z8C.LBR` | Stock `CPN12SER.LBR` & `CPN3SER.LBR` (polled `ACIA1`): `DIR`, `STAT`/`SHOW`, `PIP`, `ZDE`, `RDATE`; verify files on host PC |
+| **5A/5B** | `io_mock_test` (`z80_sync_irq`/single-SPI toggle + `sctim`) | `pio run -e rev6` + `INTMODE=1` ROM (`sctim` + multi-port polled `z8cser`) | Standalone IM 1 test (50 Hz `/INT` + INTA `/WAIT`), pre-banner bisect, `SCTIM` countdowns & `SYS_GETTIMER` without serial IRQ storms |
+| **6A/6B** | Full test suite passes after `filedma` removal | `pio run -e rev6` + `AVR128DB64` checks; record final Flash/SRAM | Full end-to-end smoke test (`.prg`, `.com`, `boot .dsk`, RomWBW `.img`/`.dsk`/CP/NET/RTC/optional IM 1 `SCTIM`) |

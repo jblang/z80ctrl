@@ -14,6 +14,74 @@ enum { MAILBOX = 0xF000, DATA_BUF = 0x8000 };
 static uint8_t guest[0x10000];
 void (*dma_function)(void);
 
+void z8csys_get_info(z8c_sys_mailbox_t* mb)
+{
+    mb->status = 0;
+    mb->features = Z8C_SYS_FEAT_CLKDIV | Z8C_SYS_FEAT_UART | Z8C_SYS_FEAT_SCTIM | Z8C_SYS_FEAT_WBWRTC;
+    mb->clkdiv = 2;
+    mb->base_clkdiv = 2;
+    mb->cpukhz = 10000u;
+    mb->uart_baud[0] = 0x19;
+    mb->uart_baud[1] = 0x19;
+    mb->nvram_size = 31;
+    mb->reserved = 0;
+}
+
+void z8csys_set_clkdiv(z8c_sys_mailbox_t* mb)
+{
+    mb->cpukhz = (uint16_t)(20000u / mb->clkdiv);
+    mb->status = mb->clkdiv >= 2 ? 0 : 2;
+}
+
+void z8csys_set_baud(z8c_baud_mailbox_t* mb)
+{
+    mb->status = (mb->uart <= 1) ? 0 : 2;
+}
+
+void z8cwrtc_get_time(z8c_rtc_mailbox_t* mb)
+{
+    mb->status = 0;
+    mb->bcd[0] = 0x26;
+    mb->bcd[1] = 0x12;
+    mb->bcd[2] = 0x05;
+    mb->bcd[3] = 0x09;
+    mb->bcd[4] = 0x55;
+    mb->bcd[5] = 0x00;
+    mb->bcd[6] = 0x06;
+    mb->nvram_size = 31;
+}
+
+void z8cwrtc_set_time(z8c_rtc_mailbox_t* mb)
+{
+    mb->nvram_size = 31;
+    mb->status = 0;
+}
+
+static uint8_t mock_nvram[31];
+
+void z8cwrtc_nvram_read(z8c_nvram_mailbox_t* mb)
+{
+    mb->size = 31;
+    if (mb->index >= 31) {
+        mb->status = 2;
+        mb->value = 0xff;
+    } else {
+        mb->status = 0;
+        mb->value = mock_nvram[mb->index];
+    }
+}
+
+void z8cwrtc_nvram_write(z8c_nvram_mailbox_t* mb)
+{
+    mb->size = 31;
+    if (mb->index >= 31) {
+        mb->status = 2;
+    } else {
+        mb->status = 0;
+        mock_nvram[mb->index] = mb->value;
+    }
+}
+
 typedef struct {
     const char* name;
     uint8_t* data;
@@ -369,9 +437,85 @@ static void test_floppy_sizes_and_fallback(void)
     reset_vfiles();
 }
 
+static void test_sys_and_rtc_routing(void)
+{
+    z8c_sys_mailbox_t sys = { .status = 0xff };
+    assert(hdisk_dma_reset() == HDISK_MAGIC);
+    mem_write(MAILBOX, &sys, sizeof sys);
+    hdisk_dma_command(MAILBOX & 0xFF);
+    hdisk_dma_command(MAILBOX >> 8);
+    hdisk_dma_command(Z8C_CMD_SYS_INFO);
+    assert(dma_function != NULL);
+    dma_function();
+    dma_function = NULL;
+    mem_read(MAILBOX, &sys, sizeof sys);
+    assert(sys.status == 0 && sys.cpukhz == 10000u && sys.nvram_size == 31);
+
+    sys.clkdiv = 4;
+    mem_write(MAILBOX, &sys, sizeof sys);
+    hdisk_dma_command(MAILBOX & 0xFF);
+    hdisk_dma_command(MAILBOX >> 8);
+    hdisk_dma_command(Z8C_CMD_SYS_SET_CLKDIV);
+    dma_function();
+    dma_function = NULL;
+    mem_read(MAILBOX, &sys, sizeof sys);
+    assert(sys.status == 0 && sys.cpukhz == 5000u);
+
+    z8c_baud_mailbox_t bmb = { .status = 0xff, .uart = 1, .baud_code = 0x07 };
+    mem_write(MAILBOX, &bmb, sizeof bmb);
+    hdisk_dma_command(MAILBOX & 0xFF);
+    hdisk_dma_command(MAILBOX >> 8);
+    hdisk_dma_command(Z8C_CMD_SYS_SET_BAUD);
+    dma_function();
+    dma_function = NULL;
+    mem_read(MAILBOX, &bmb, sizeof bmb);
+    assert(bmb.status == 0 && bmb.baud_code == 0x07);
+
+    z8c_rtc_mailbox_t rmb = { .status = 0xff };
+    mem_write(MAILBOX, &rmb, sizeof rmb);
+    hdisk_dma_command(MAILBOX & 0xFF);
+    hdisk_dma_command(MAILBOX >> 8);
+    hdisk_dma_command(Z8C_CMD_RTC_GET_TIME);
+    dma_function();
+    dma_function = NULL;
+    mem_read(MAILBOX, &rmb, sizeof rmb);
+    assert(rmb.status == 0 && rmb.bcd[0] == 0x26 && rmb.nvram_size == 31);
+
+    rmb.status = 0xff;
+    mem_write(MAILBOX, &rmb, sizeof rmb);
+    hdisk_dma_command(MAILBOX & 0xFF);
+    hdisk_dma_command(MAILBOX >> 8);
+    hdisk_dma_command(Z8C_CMD_RTC_SET_TIME);
+    dma_function();
+    dma_function = NULL;
+    mem_read(MAILBOX, &rmb, sizeof rmb);
+    assert(rmb.status == 0);
+
+    z8c_nvram_mailbox_t nmb = { .status = 0xff, .index = 3, .value = 0xA5 };
+    mem_write(MAILBOX, &nmb, sizeof nmb);
+    hdisk_dma_command(MAILBOX & 0xFF);
+    hdisk_dma_command(MAILBOX >> 8);
+    hdisk_dma_command(Z8C_CMD_RTC_NVRAM_WRITE);
+    dma_function();
+    dma_function = NULL;
+    mem_read(MAILBOX, &nmb, sizeof nmb);
+    assert(nmb.status == 0);
+
+    nmb = (z8c_nvram_mailbox_t){ .status = 0xff, .index = 3 };
+    mem_write(MAILBOX, &nmb, sizeof nmb);
+    hdisk_dma_command(MAILBOX & 0xFF);
+    hdisk_dma_command(MAILBOX >> 8);
+    hdisk_dma_command(Z8C_CMD_RTC_NVRAM_READ);
+    dma_function();
+    dma_function = NULL;
+    mem_read(MAILBOX, &nmb, sizeof nmb);
+    assert(nmb.status == 0 && nmb.value == 0xA5);
+}
+
 int main(void)
 {
     test_disks_cfg_and_rw();
     test_floppy_sizes_and_fallback();
+    test_sys_and_rtc_routing();
     return 0;
 }

@@ -48,12 +48,14 @@
 #ifdef TMS_BASE
 #include "tms9918.h"
 #endif
+#include "z8csys.h"
 #include "avr_uart.h"
 
 /**
  * Function pointer of to DMA transfer function to be run after IORQ is acknowledged
  */
 void (*dma_function)(void) = NULL;
+void (*irq_sync_function)(void) = NULL;
 
 /**
  * Currently assigned ports
@@ -209,13 +211,14 @@ const uint8_t default_ports[] PROGMEM = {
     0x40, EMU_ACIA1_STATUS,
     0x41, EMU_ACIA1_DATA,
 
-    0x07, Z80CTRL_HDISK_DMA,
+    0x07, Z80CTRL_DMA,
     0x08, EMU_88DSK_STATUS,
     0x09, EMU_88DSK_CONTROL,
     0x0A, EMU_88DSK_DATA,
 
     0x0B, Z80CTRL_FATFS_DMA,
     0x0C, Z80CTRL_BDOS_EMU,
+    0x0F, Z80CTRL_SCTIM,
 
 #ifdef MSX_KEY_BASE
     0xA9, EMU_MSXKEY_COL,
@@ -314,8 +317,12 @@ uint8_t iorq_dispatch()
         else
             printf_P(PSTR("bus request timed out"));
         dma_function = NULL;
+        if (irq_sync_function)
+            irq_sync_function();
         bus_release();
     } else {
+        if (irq_sync_function)
+            irq_sync_function();
         BUSRQ_LO;
         while (GET_BUSACK)
             CLK_TOGGLE;
