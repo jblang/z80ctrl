@@ -113,7 +113,7 @@ static uint8_t irq_asserted = 0;
 
 static void z80_sync_irq(void)
 {
-    uint8_t pending = sctim_irq_pending() || sio0_irq_pending();
+    uint8_t pending = z8c_timer_irq_pending();
     if (pending == irq_asserted)
         return;
     if (pending) {
@@ -137,8 +137,6 @@ void z80_run(void)
     iox0_read(IOX_INTCAP(CTRLX_PORT)); // clear interrupts
     watch_flag = 0;
     z8cdma_on_z80_start();
-    irq_asserted = 0;
-    INT_INPUT;
     irq_sync_function = z80_sync_irq;
     bus_release();
     clk_run();
@@ -166,12 +164,11 @@ void z80_run(void)
         }
     }
     irq_sync_function = NULL;
+    z8c_timer_reset();
+    z80_sync_irq();
     sio_reset();
-    sctim_reset();
     z8cfat_close_all();
     cpnet_dma_reset();
-    irq_asserted = 0;
-    INT_INPUT;
     clk_stop();
     CLK_LO;
     while (!bus_request())

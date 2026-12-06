@@ -56,6 +56,5 @@ uint8_t sio0_status(void);
 uint8_t sio1_status(void);
 void sio0_control(uint8_t data);
 void sio1_control(uint8_t data);
-uint8_t sio0_irq_pending(void);
 
 #endif

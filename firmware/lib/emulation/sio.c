@@ -178,13 +178,6 @@ uint8_t sio_status(uint8_t port)
     return status;
 }
 
-uint8_t sio0_irq_pending(void)
-{
-    if ((sio_ctrl[0] & 0x03) == 0x03 || !(sio_ctrl[0] & 0x80))
-        return 0;
-    return sio_rx_ready(0, sio_get(0, SIO_INPUT));
-}
-
 #define DEFINE_SIO_PORT(n)                                       \
     uint8_t sio##n##_read(void) { return sio_read(n); }          \
     void sio##n##_write(uint8_t data) { sio_write(n, data); }    \

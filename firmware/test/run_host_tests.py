@@ -105,7 +105,7 @@ def main():
                 "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c",
                 "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ))
-            io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/util/strutil.c")
+            io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c")
             io_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF",
                         "-Werror=incompatible-function-pointer-types", "-Werror=return-type")
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "io", io_sources, io_flags)

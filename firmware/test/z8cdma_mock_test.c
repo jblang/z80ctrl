@@ -16,6 +16,7 @@ enum { MAILBOX = 0xF000, DATA_BUF = 0x8000 };
 
 static uint8_t guest[0x10000];
 void (*dma_function)(void);
+volatile uint8_t SREG;
 
 static uint8_t mock_clkdiv = 2;
 static unsigned clk_runs, uart_flushes, sync_calls;
@@ -386,10 +387,10 @@ static void test_sys_rtc_args_and_routing(void)
     exec_dma_raw(Z8C_CMD_SYS_INFO, &sys, sizeof sys);
     assert(sys.status == Z8C_ST_OK);
 #ifdef USE_RTC
-    assert(sys.features == (Z8C_SYS_FEAT_CLKDIV | Z8C_SYS_FEAT_UART | Z8C_SYS_FEAT_SCTIM | Z8C_SYS_FEAT_WBWRTC | Z8C_SYS_FEAT_FAT));
+    assert(sys.features == (Z8C_SYS_FEAT_CLKDIV | Z8C_SYS_FEAT_UART | Z8C_SYS_FEAT_TIMER | Z8C_SYS_FEAT_WBWRTC | Z8C_SYS_FEAT_FAT));
     assert(sys.nvram_size == 31);
 #else
-    assert(sys.features == (Z8C_SYS_FEAT_CLKDIV | Z8C_SYS_FEAT_UART | Z8C_SYS_FEAT_SCTIM | Z8C_SYS_FEAT_FAT));
+    assert(sys.features == (Z8C_SYS_FEAT_CLKDIV | Z8C_SYS_FEAT_UART | Z8C_SYS_FEAT_TIMER | Z8C_SYS_FEAT_FAT));
     assert(sys.nvram_size == 0);
 #endif
     assert(sys.clkdiv == 4 && sys.base_clkdiv == 4 && sys.cpukhz == 5000u);
@@ -517,31 +518,118 @@ static void test_sys_rtc_args_and_routing(void)
     assert(guest[0xFFFC] == 0x77);
 }
 
-static void test_sctim(void)
+static void test_timer(void)
 {
-    sctim_reset();
-    assert(!sctim_irq_pending());
-    uint8_t s0 = sctim_read();
-    assert((s0 & 0x80) == 0x80);
+    /* Establish known zero baseline via SET_TIMER */
+    z8c_timer_mailbox_t tmb = {
+        .status = 0xff,
+        .flags = Z8C_TMR_F_SET_TICKS | Z8C_TMR_F_SET_SECS,
+        .ticks = 0,
+        .secs = 0,
+    };
+    SREG = 0x80;
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    assert(SREG == 0x80);
+    assert(tmb.status == Z8C_ST_OK && tmb.flags == 0 && tmb.tickfreq == 50);
+    assert(tmb.subtick == 0 && tmb.ticks == 0 && tmb.secs == 0);
+    assert(!z8c_timer_irq_pending());
 
-    sctim_tick_100hz();
-    sctim_tick_100hz();
-    uint8_t s1 = sctim_read();
-    assert(!sctim_irq_pending() && (s1 & 0x80) == 0x80 && (s1 & 0x03) == ((s0 + 1) & 0x03));
+    /* GET_TIMER is strictly read-only even if caller leaves bits in flags */
+    tmb = (z8c_timer_mailbox_t){
+        .status = 0xff,
+        .flags = 0xff,
+        .ticks = 999,
+        .secs = 888,
+    };
+    SREG = 0;
+    exec_dma_raw(Z8C_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(SREG == 0);
+    assert(tmb.status == Z8C_ST_OK && tmb.flags == 0 && tmb.tickfreq == 50);
+    assert(tmb.subtick == 0 && tmb.ticks == 0 && tmb.secs == 0);
 
-    sctim_write(0xff);
-    assert(!sctim_irq_pending() && (sctim_read() & 0x80) == 0x80);
+    /* 100 Hz input divides by 2 -> 50 Hz ticks, rolling subtick 50 -> secs++ */
+    z8c_timer_tick_100hz();
+    exec_dma_raw(Z8C_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.ticks == 0 && tmb.subtick == 0 && tmb.secs == 0);
 
-    sctim_tick_100hz();
-    assert(sctim_irq_pending() && (sctim_read() & 0x80) == 0x00);
+    /* Changing the Z80 PWM clock preserves the AVR timer's divider phase. */
+    z8c_sys_mailbox_t sys = { .clkdiv = 8 };
+    exec_dma_raw(Z8C_CMD_SYS_SET_CLKDIV, &sys, sizeof sys);
+    assert(sys.status == Z8C_ST_OK && sys.clkdiv == 8);
 
-    sctim_write(0xff);
-    assert(!sctim_irq_pending());
-    sctim_tick_100hz();
-    sctim_tick_100hz();
-    assert(sctim_irq_pending());
-    sctim_write(0x00);
-    assert(!sctim_irq_pending());
+    z8c_timer_tick_100hz();
+    exec_dma_raw(Z8C_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.ticks == 1 && tmb.subtick == 1 && tmb.secs == 0);
+    assert(!z8c_timer_irq_pending());
+
+    for (unsigned i = 0; i < 98; i++)
+        z8c_timer_tick_100hz();
+    exec_dma_raw(Z8C_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.ticks == 50 && tmb.subtick == 0 && tmb.secs == 1);
+
+    /* SET_TICKS leaves secs/subtick untouched; SET_SECS resets subtick = 0 */
+    z8c_timer_tick_100hz();
+    z8c_timer_tick_100hz();
+    tmb = (z8c_timer_mailbox_t){ .flags = Z8C_TMR_F_SET_TICKS, .ticks = 1234, .secs = 999 };
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.status == Z8C_ST_OK && tmb.ticks == 1234 && tmb.secs == 1 && tmb.subtick == 1);
+
+    tmb = (z8c_timer_mailbox_t){ .flags = Z8C_TMR_F_SET_SECS, .ticks = 0, .secs = 42 };
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.status == Z8C_ST_OK && tmb.ticks == 1234 && tmb.secs == 42 && tmb.subtick == 0);
+
+    /* Optional 50 Hz IRQ enable, latch, ack, disable, and session reset */
+    tmb = (z8c_timer_mailbox_t){ .flags = Z8C_TMR_F_IRQ_EN };
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.status == Z8C_ST_OK && tmb.flags == Z8C_TMR_F_IRQ_EN && !z8c_timer_irq_pending());
+
+    z8c_timer_tick_100hz();
+    z8c_timer_tick_100hz();
+    assert(z8c_timer_irq_pending());
+    exec_dma_raw(Z8C_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.flags == (Z8C_TMR_F_IRQ_EN | Z8C_TMR_F_IRQ_PEND));
+    tmb.flags = Z8C_TMR_F_IRQ_EN;
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.flags == (Z8C_TMR_F_IRQ_EN | Z8C_TMR_F_IRQ_PEND));
+
+    /* Acknowledge pending while keeping IRQ enabled */
+    tmb = (z8c_timer_mailbox_t){ .flags = Z8C_TMR_F_IRQ_EN | Z8C_TMR_F_IRQ_ACK };
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    assert(!z8c_timer_irq_pending() && tmb.flags == Z8C_TMR_F_IRQ_EN);
+
+    z8c_timer_tick_100hz();
+    z8c_timer_tick_100hz();
+    assert(z8c_timer_irq_pending());
+
+    /* Session reset disables IRQ and clears pending, keeping ticks/secs */
+    z8cdma_on_z80_start();
+    assert(!z8c_timer_irq_pending());
+    exec_dma_raw(Z8C_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.flags == 0 && tmb.ticks == 1236 && tmb.secs == 42 && tmb.subtick == 2);
+
+    /* A SET with IRQ_EN clear disables and clears a pending IRQ. */
+    tmb = (z8c_timer_mailbox_t){ .flags = Z8C_TMR_F_IRQ_EN };
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    z8c_timer_tick_100hz();
+    z8c_timer_tick_100hz();
+    assert(z8c_timer_irq_pending());
+    tmb = (z8c_timer_mailbox_t){ .flags = 0 };
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    assert(!z8c_timer_irq_pending() && tmb.flags == 0);
+
+    /* Both 32-bit counters wrap, with seconds advancing on tick 50. */
+    tmb.flags = Z8C_TMR_F_SET_TICKS | Z8C_TMR_F_SET_SECS;
+    tmb.ticks = UINT32_MAX;
+    tmb.secs = UINT32_MAX;
+    exec_dma_raw(Z8C_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    for (unsigned i = 0; i < 98; i++)
+        z8c_timer_tick_100hz();
+    exec_dma_raw(Z8C_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.ticks == 48 && tmb.secs == UINT32_MAX && tmb.subtick == 49);
+    z8c_timer_tick_100hz();
+    z8c_timer_tick_100hz();
+    exec_dma_raw(Z8C_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.ticks == 49 && tmb.secs == 0 && tmb.subtick == 0 && tmb.flags == 0);
 }
 
 int main(void)
@@ -549,6 +637,6 @@ int main(void)
     test_disks_cfg_and_rw();
     test_floppy_sizes_and_fallback();
     test_sys_rtc_args_and_routing();
-    test_sctim();
+    test_timer();
     return 0;
 }

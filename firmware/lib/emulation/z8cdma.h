@@ -21,7 +21,7 @@
  */
 
 /**
- * @file z8cdma.h Unified port 0x07 DMA interface and SCTIM 50 Hz timer
+ * @file z8cdma.h Unified port 0x07 DMA interface and 50 Hz system timer
  */
 
 #ifndef EMULATION_Z8CDMA_H
@@ -45,6 +45,8 @@
 #define Z8C_CMD_SYS_GET_ARGS    0x13
 #define Z8C_CMD_NET_MOUNT       0x14
 #define Z8C_CMD_NET_INFO        0x15
+#define Z8C_CMD_SYS_GET_TIMER   0x16
+#define Z8C_CMD_SYS_SET_TIMER   0x17
 
 #define Z8C_CMD_RTC_GET_TIME    0x20
 #define Z8C_CMD_RTC_SET_TIME    0x21
@@ -62,9 +64,16 @@
 
 #define Z8C_SYS_FEAT_CLKDIV     (1u << 0)
 #define Z8C_SYS_FEAT_UART       (1u << 1)
-#define Z8C_SYS_FEAT_SCTIM      (1u << 2)
+#define Z8C_SYS_FEAT_TIMER      (1u << 2)
 #define Z8C_SYS_FEAT_WBWRTC     (1u << 3)
 #define Z8C_SYS_FEAT_FAT        (1u << 4)
+
+#define Z8C_TMR_F_IRQ_EN        (1u << 0) /* SET supplies desired enable state */
+#define Z8C_TMR_F_IRQ_PEND      (1u << 1) /* Output */
+#define Z8C_TMR_F_IRQ_ACK       Z8C_TMR_F_IRQ_PEND /* SET input */
+#define Z8C_TMR_F_SET_TICKS     (1u << 2)
+#define Z8C_TMR_F_SET_SECS      (1u << 3)
+#define Z8C_TMR_FREQ            50u
 
 typedef struct __attribute__((packed)) {
     uint8_t unit;
@@ -116,12 +125,22 @@ typedef struct __attribute__((packed)) {
     uint8_t size;
 } z8c_nvram_mailbox_t;
 
+typedef struct __attribute__((packed)) {
+    uint8_t status;
+    uint8_t flags;
+    uint8_t tickfreq;
+    uint8_t subtick;
+    uint32_t ticks;
+    uint32_t secs;
+} z8c_timer_mailbox_t;
+
 _Static_assert(sizeof(z8c_disk_mailbox_t) == 12, "z8c_disk_mailbox_t size");
 _Static_assert(sizeof(z8c_sys_mailbox_t) == 10, "z8c_sys_mailbox_t size");
 _Static_assert(sizeof(z8c_baud_mailbox_t) == 4, "z8c_baud_mailbox_t size");
 _Static_assert(sizeof(z8c_args_mailbox_t) == 8, "z8c_args_mailbox_t size");
 _Static_assert(sizeof(z8c_rtc_mailbox_t) == 9, "z8c_rtc_mailbox_t size");
 _Static_assert(sizeof(z8c_nvram_mailbox_t) == 4, "z8c_nvram_mailbox_t size");
+_Static_assert(sizeof(z8c_timer_mailbox_t) == 12, "z8c_timer_mailbox_t size");
 
 uint8_t z8cdma_reset(void);
 void z8cdma_command(uint8_t data);
@@ -130,10 +149,8 @@ void z8cdma_on_z80_start(void);
 void z8cdma_set_prg_args(uint8_t argc, char* const argv[]);
 void z8cdma_clear_prg_args(void);
 
-void sctim_tick_100hz(void);
-void sctim_reset(void);
-uint8_t sctim_read(void);
-void sctim_write(uint8_t data);
-uint8_t sctim_irq_pending(void);
+void z8c_timer_tick_100hz(void);
+void z8c_timer_reset(void);
+uint8_t z8c_timer_irq_pending(void);
 
 #endif

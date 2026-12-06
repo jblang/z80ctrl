@@ -86,7 +86,7 @@ int main(void)
 #ifdef SN76489_PORT
     sn76489_mute();
 #endif
-    mmc_set_timer_hook(sctim_tick_100hz);
+    mmc_set_timer_hook(z8c_timer_tick_100hz);
     ffw_init();
     cli_start();
 }

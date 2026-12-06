@@ -215,7 +215,6 @@ const uint8_t default_ports[] PROGMEM = {
     0x0A, EMU_88DSK_DATA,
 
     0x0C, Z80CTRL_BDOS_EMU,
-    0x0F, Z80CTRL_SCTIM,
 
 #ifdef MSX_KEY_BASE
     0xA9, EMU_MSXKEY_COL,

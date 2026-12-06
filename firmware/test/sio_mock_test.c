@@ -155,28 +155,22 @@ int main(void)
     mock_txfree[0] = 64;
     sio0_control(0x16); /* RTS asserted, RIE disabled */
     assert(sio0_status() == 0x03);
-    assert(!sio0_irq_pending());
 
     sio0_control(0x96); /* RIE enabled (0x80), RTS asserted */
     assert(sio0_status() == 0x83);
-    assert(sio0_irq_pending());
 
     sio0_control(0xD6); /* ACIA_RTSOFF (0x40) | RIE (0x80) pauses RX */
     assert(sio0_status() == 0x02);
-    assert(!sio0_irq_pending());
 
     sio0_control(0x03); /* Master reset clears IRQ & status */
     assert(sio0_status() == 0x00);
-    assert(!sio0_irq_pending());
 
-    sio0_control(0x96); /* Re-enable RIE + RTS resumes RX/IRQ */
+    sio0_control(0x96); /* Re-enable RIE + RTS resumes RX/IRQ status */
     assert(sio0_status() == 0x83);
-    assert(sio0_irq_pending());
 
     /* Session teardown resets ACIA control state (RIE & Master Reset). */
     sio_reset();
     assert(sio0_status() == 0x03);
-    assert(!sio0_irq_pending());
     sio_attach(1, SIO_INPUT, SIO_UART1, NULL);
     sio_attach(1, SIO_OUTPUT, SIO_UART1, NULL);
     sio0_control(0x03);

@@ -1,2 +1,5 @@
-/* Register access is provided by the GPIO mock. */
 #pragma once
+
+#include <stdint.h>
+
+extern volatile uint8_t SREG;

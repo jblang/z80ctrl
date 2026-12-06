@@ -21,13 +21,14 @@
  */
 
 /**
- * @file z8cdma.c Unified port 0x07 DMA engine and SCTIM 50 Hz timer
+ * @file z8cdma.c Unified port 0x07 DMA engine and 50 Hz system timer
  */
 
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
+#include "avr_atomic.h"
 #include "avr_uart.h"
 #include "bus.h"
 #include "harvard.h"
@@ -55,13 +56,14 @@ static uint8_t uart_baud_code[2] = { 0x19, 0x19 }; /* 115200 bps default */
 static uint8_t prg_argc;
 static char* const* prg_argv;
 
-static volatile uint8_t sctim_div, sctim_tick, sctim_enabled, sctim_pending;
+static volatile uint8_t tmr_subtick, tmr_irq_flags;
+static volatile uint32_t tmr_ticks, tmr_secs;
 
 void z8cdma_on_z80_start(void)
 {
     uint8_t div = get_clkdiv();
     base_clkdiv = div >= 2 ? div : 2;
-    sctim_reset();
+    z8c_timer_reset();
 }
 
 void z8cdma_set_prg_args(uint8_t argc, char* const argv[])
@@ -79,7 +81,7 @@ void z8cdma_clear_prg_args(void)
 static void populate_sys_info(z8c_sys_mailbox_t* mb, uint8_t status)
 {
     uint8_t div = get_clkdiv();
-    uint8_t feat = Z8C_SYS_FEAT_CLKDIV | Z8C_SYS_FEAT_UART | Z8C_SYS_FEAT_SCTIM | Z8C_SYS_FEAT_FAT;
+    uint8_t feat = Z8C_SYS_FEAT_CLKDIV | Z8C_SYS_FEAT_UART | Z8C_SYS_FEAT_TIMER | Z8C_SYS_FEAT_FAT;
     uint8_t nvr = 0;
 #ifdef USE_RTC
     feat |= Z8C_SYS_FEAT_WBWRTC;
@@ -197,6 +199,30 @@ static void handle_rtc_op(uint8_t cmd, z8c_rtc_mailbox_t* rmb, z8c_nvram_mailbox
 #endif
 }
 
+static void handle_timer_op(uint8_t cmd, z8c_timer_mailbox_t* mb)
+{
+    AVR_ATOMIC_BLOCK {
+        if (cmd == Z8C_CMD_SYS_SET_TIMER) {
+            if (mb->flags & Z8C_TMR_F_SET_TICKS)
+                tmr_ticks = mb->ticks;
+            if (mb->flags & Z8C_TMR_F_SET_SECS) {
+                tmr_secs = mb->secs;
+                tmr_subtick = 0;
+            }
+            uint8_t irq = mb->flags & Z8C_TMR_F_IRQ_EN;
+            if (irq && !(mb->flags & Z8C_TMR_F_IRQ_ACK))
+                irq |= tmr_irq_flags & Z8C_TMR_F_IRQ_PEND;
+            tmr_irq_flags = irq;
+        }
+        mb->ticks = tmr_ticks;
+        mb->secs = tmr_secs;
+        mb->subtick = tmr_subtick;
+        mb->flags = tmr_irq_flags;
+    }
+    mb->status = Z8C_ST_OK;
+    mb->tickfreq = Z8C_TMR_FREQ;
+}
+
 static __attribute__((noinline)) uint8_t z8cdma_block_io(
     uint8_t unit, uint32_t lba, uint16_t bufaddr, uint8_t writing)
 {
@@ -230,6 +256,7 @@ static void z8cdma_execute(void)
         z8c_net_mailbox_t net;
         z8c_rtc_mailbox_t rtc;
         z8c_nvram_mailbox_t nvram;
+        z8c_timer_mailbox_t timer;
     } mb;
 
     uint8_t sz;
@@ -250,6 +277,10 @@ static void z8cdma_execute(void)
     case Z8C_CMD_NET_INFO:
         sz = sizeof mb.net;
         break;
+    case Z8C_CMD_SYS_GET_TIMER:
+    case Z8C_CMD_SYS_SET_TIMER:
+        sz = sizeof mb.timer;
+        break;
     case Z8C_CMD_RTC_GET_TIME:
     case Z8C_CMD_RTC_SET_TIME:
         sz = sizeof mb.rtc;
@@ -261,7 +292,8 @@ static void z8cdma_execute(void)
 
     if ((uint32_t)dma_state.addr + sz > 0x10000UL)
         return;
-    mem_read(dma_state.addr, &mb, sz);
+    if (cmd != Z8C_CMD_SYS_GET_TIMER)
+        mem_read(dma_state.addr, &mb, sz);
 
     switch (cmd) {
     case Z8C_CMD_SYS_INFO:
@@ -287,6 +319,10 @@ static void z8cdma_execute(void)
         break;
     case Z8C_CMD_NET_INFO:
         z8c_net_info(&mb.net);
+        break;
+    case Z8C_CMD_SYS_GET_TIMER:
+    case Z8C_CMD_SYS_SET_TIMER:
+        handle_timer_op(cmd, &mb.timer);
         break;
     case Z8C_CMD_RTC_GET_TIME:
     case Z8C_CMD_RTC_SET_TIME:
@@ -343,34 +379,27 @@ void z8cdma_command(uint8_t data)
     dma_mailbox_command(&dma_state, data, z8cdma_execute);
 }
 
-void sctim_tick_100hz(void)
+void z8c_timer_tick_100hz(void)
 {
-    sctim_div ^= 1;
-    if (sctim_div) {
-        sctim_tick++;
-        if (sctim_enabled)
-            sctim_pending = 1;
+    static uint8_t tmr_div;
+    tmr_div ^= 1;
+    if (!tmr_div) {
+        tmr_ticks++;
+        if (++tmr_subtick >= Z8C_TMR_FREQ) {
+            tmr_subtick = 0;
+            tmr_secs++;
+        }
+        if (tmr_irq_flags & Z8C_TMR_F_IRQ_EN)
+            tmr_irq_flags |= Z8C_TMR_F_IRQ_PEND;
     }
 }
 
-void sctim_reset(void)
+void z8c_timer_reset(void)
 {
-    sctim_enabled = 0;
-    sctim_pending = 0;
+    tmr_irq_flags = 0;
 }
 
-uint8_t sctim_read(void)
+uint8_t z8c_timer_irq_pending(void)
 {
-    return (uint8_t)((sctim_pending ? 0x00 : 0x80) | (sctim_tick & 0x03));
-}
-
-void sctim_write(uint8_t data)
-{
-    sctim_enabled = (data & 0x80) ? 1 : 0;
-    sctim_pending = 0;
-}
-
-uint8_t sctim_irq_pending(void)
-{
-    return (uint8_t)(sctim_enabled && sctim_pending);
+    return (tmr_irq_flags & Z8C_TMR_F_IRQ_PEND) != 0;
 }
