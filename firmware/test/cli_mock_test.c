@@ -151,6 +151,8 @@ bool cpnet_mount(uint8_t drive, const char* path) { (void)drive; (void)path; ret
 void cpnet_unmount(uint8_t drive) { (void)drive; }
 void cpnet_unmount_all(void) {}
 void cpnet_list_mounts(void) {}
+void cpnet_dma_send(uint16_t addr) { (void)addr; }
+void cpnet_dma_recv(uint16_t addr) { (void)addr; }
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
 

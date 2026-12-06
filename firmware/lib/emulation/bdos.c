@@ -48,6 +48,7 @@
 
 #include "bdos.h"
 #include "cpmfs.h"
+#include "cpnet.h"
 #include "fcb.h"
 
 #define DEFFCB 0x5c // Default FCB location
@@ -345,6 +346,15 @@ static bool supported_drive(void)
  */
 void bdos_dma_execute(void)
 {
+    if (dma_state.command == CPNET_DMA_SEND) {
+        cpnet_dma_send(dma_state.addr);
+        return;
+    }
+    if (dma_state.command == CPNET_DMA_RECV) {
+        cpnet_dma_recv(dma_state.addr);
+        return;
+    }
+
     // Get DMA parameters
     mem_read(dma_state.addr, &params, sizeof(bdos_mailbox_t));
     params.ret = BDOS_ERROR;

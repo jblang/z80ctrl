@@ -43,6 +43,21 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
     memcpy(guest + addr, buf, len);
 }
 
+static unsigned cpnet_dma_sends, cpnet_dma_recvs;
+static uint16_t cpnet_dma_last_addr;
+
+void cpnet_dma_send(uint16_t addr)
+{
+    cpnet_dma_sends++;
+    cpnet_dma_last_addr = addr;
+}
+
+void cpnet_dma_recv(uint16_t addr)
+{
+    cpnet_dma_recvs++;
+    cpnet_dma_last_addr = addr;
+}
+
 int printf_P(const char* format, ...)
 {
     if (strcmp(format, "FatFs error %d: %S\n") == 0) {
@@ -584,6 +599,35 @@ static void check_allocation_and_reset(void)
     assert(command(F_SNEXT) == BDOS_ERROR && closes == 1);
 }
 
+static void check_cpnet_dma_dispatch(void)
+{
+    const uint16_t pkt_addr = 0xD456;
+    memset(guest + pkt_addr, 0xA5, 32);
+    cpnet_dma_sends = cpnet_dma_recvs = 0;
+    cpnet_dma_last_addr = 0;
+
+    assert(bdos_dma_reset() == 0xa5);
+    bdos_dma_command(pkt_addr & 0xff);
+    bdos_dma_command(pkt_addr >> 8);
+    bdos_dma_command(CPNET_DMA_SEND);
+    assert(dma_function == bdos_dma_execute);
+    dma_function();
+    dma_function = NULL;
+    assert(cpnet_dma_sends == 1 && cpnet_dma_recvs == 0 && cpnet_dma_last_addr == pkt_addr);
+
+    assert(bdos_dma_reset() == 0xa5);
+    bdos_dma_command(pkt_addr & 0xff);
+    bdos_dma_command(pkt_addr >> 8);
+    bdos_dma_command(CPNET_DMA_RECV);
+    assert(dma_function == bdos_dma_execute);
+    dma_function();
+    dma_function = NULL;
+    assert(cpnet_dma_sends == 1 && cpnet_dma_recvs == 1 && cpnet_dma_last_addr == pkt_addr);
+
+    for (size_t i = 0; i < 32; i++)
+        assert(guest[pkt_addr + i] == 0xA5);
+}
+
 int main(void)
 {
     check_record_counts();
@@ -594,5 +638,6 @@ int main(void)
     check_record_io();
     check_search_and_directory_cache();
     check_allocation_and_reset();
+    check_cpnet_dma_dispatch();
     return 0;
 }

@@ -101,6 +101,7 @@ static const uint8_t cpnet_dpb[16] PROGMEM = {
 };
 
 uint8_t cpnet_debug = 0;
+cpnet_msg_t cpnet_pkt;
 
 static uint8_t client_id = CPNET_DEFAULT_CLIENT_ID;
 static bool logged_in = false;

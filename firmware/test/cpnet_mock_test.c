@@ -9,6 +9,7 @@
 #include "cpnet.h"
 #include "fcb.h"
 #include "ff.h"
+#include "memory.h"
 
 #define MAX_VFILES 16
 
@@ -31,6 +32,19 @@ static char mock_cwd[48];
 static FATFS mock_fs;
 static DWORD next_sclust = 10;
 static unsigned syncs;
+static uint8_t dma_guest[0x10000];
+
+void mem_read(uint32_t addr, void* buf, uint32_t len)
+{
+    assert(addr + len <= sizeof dma_guest);
+    memcpy(buf, dma_guest + addr, len);
+}
+
+void mem_write(uint32_t addr, const void* buf, uint32_t len)
+{
+    assert(addr + len <= sizeof dma_guest);
+    memcpy(dma_guest + addr, buf, len);
+}
 
 int printf_P(const char* format, ...)
 {
@@ -944,10 +958,142 @@ static void test_serial_transport(void)
     assert(cpmfs_get_drive(0) != NULL);
 }
 
+static void dma_put_req(uint16_t addr, const cpnet_msg_t* req)
+{
+    size_t len = (size_t)5u + (size_t)req->siz + 1u;
+    assert((uint32_t)addr + len <= sizeof dma_guest);
+    memcpy(dma_guest + addr, req, len);
+}
+
+static void dma_exchange(uint16_t addr, const cpnet_msg_t* req, cpnet_msg_t* rsp)
+{
+    dma_put_req(addr, req);
+    cpnet_dma_send(addr);
+
+    uint16_t max_reply = (uint16_t)(sizeof(dma_guest) - addr);
+    if (max_reply > sizeof(cpnet_msg_t))
+        max_reply = sizeof(cpnet_msg_t);
+    memset(dma_guest + addr, 0xCC, max_reply);
+    dma_guest[addr] = 0xFF; /* sentinel written by rcvmsg before 0xC1 */
+    cpnet_dma_recv(addr);
+
+    assert(dma_guest[addr] != 0xFF);
+    memcpy(rsp, dma_guest + addr, 5);
+    size_t rsp_len = (size_t)5u + (size_t)rsp->siz + 1u;
+    assert((uint32_t)addr + rsp_len <= sizeof dma_guest);
+    memcpy(rsp->msg, dma_guest + addr + 5, (size_t)rsp->siz + 1u);
+    if ((uint32_t)addr + rsp_len < sizeof dma_guest)
+        assert(dma_guest[addr + rsp_len] == 0xCC);
+}
+
+static void test_dma_transport(void)
+{
+    reset_env();
+    assert(cpnet_mount(0, "/D1"));
+    cpnet_dma_reset();
+    memset(dma_guest, 0xCC, sizeof dma_guest);
+
+    const uint16_t buf = 0x4000;
+    cpnet_msg_t req = { 0 };
+    cpnet_msg_t rsp = { 0 };
+
+    /* 0xFF NTWKIN */
+    req.fmt = CPNET_FMT_REQ; req.did = 0x00; req.sid = 0xFF; req.fnc = 0xFF; req.siz = 0;
+    dma_exchange(buf, &req, &rsp);
+    assert(rsp.fmt == CPNET_FMT_RSP && rsp.did == 0xFE && rsp.sid == 0x00 &&
+           rsp.fnc == 0xFF && rsp.siz == 0 && rsp.msg[0] == 0x00);
+
+    /* 31 DRV_DPB */
+    memset(&req, 0, sizeof req);
+    req.did = 0x00; req.sid = 0xFE; req.fnc = 31; req.siz = 0; req.msg[0] = 0;
+    dma_exchange(buf, &req, &rsp);
+    assert(rsp.fnc == 31 && rsp.siz == 15 && rsp.msg[0] == 0x40 && rsp.msg[2] == 0x06 && rsp.msg[5] == 0xFF);
+
+    /* 165-byte F_MAKE / F_WRITE / F_CLOSE / F_OPEN / F_READ round-trip */
+    fcb_t f = make_fcb(1, "DMAIO.BIN");
+    memset(&req, 0, sizeof req);
+    req.did = 0x00; req.sid = 0xFE; req.fnc = 22; req.siz = sizeof f;
+    req.msg[0] = 0;
+    memcpy(&req.msg[1], &f, sizeof f);
+    dma_exchange(buf, &req, &rsp);
+    assert(rsp.siz == sizeof f && rsp.msg[0] == 0x00);
+    memcpy(&f, &rsp.msg[1], sizeof f);
+
+    uint8_t pattern[RECSIZ];
+    for (size_t i = 0; i < RECSIZ; i++)
+        pattern[i] = (uint8_t)(i ^ 0xA5);
+
+    memset(&req, 0, sizeof req);
+    req.did = 0x00; req.sid = 0xFE; req.fnc = 21; req.siz = sizeof f + RECSIZ;
+    req.msg[0] = 0;
+    memcpy(&req.msg[1], &f, sizeof f);
+    memcpy(&req.msg[1 + sizeof f], pattern, RECSIZ);
+    dma_exchange(buf, &req, &rsp);
+    assert(rsp.siz == sizeof f && rsp.msg[0] == 0x00);
+    memcpy(&f, &rsp.msg[1], sizeof f);
+
+    memset(&req, 0, sizeof req);
+    req.did = 0x00; req.sid = 0xFE; req.fnc = 16; req.siz = sizeof f;
+    req.msg[0] = 0;
+    memcpy(&req.msg[1], &f, sizeof f);
+    dma_exchange(buf, &req, &rsp);
+    assert(rsp.siz == sizeof f && rsp.msg[0] == 0x00);
+
+    f = make_fcb(1, "DMAIO.BIN");
+    memset(&req, 0, sizeof req);
+    req.did = 0x00; req.sid = 0xFE; req.fnc = 15; req.siz = sizeof f;
+    req.msg[0] = 0;
+    memcpy(&req.msg[1], &f, sizeof f);
+    dma_exchange(buf, &req, &rsp);
+    assert(rsp.siz == sizeof f && rsp.msg[0] == 0x00);
+    memcpy(&f, &rsp.msg[1], sizeof f);
+
+    memset(&req, 0, sizeof req);
+    req.did = 0x00; req.sid = 0xFE; req.fnc = 20; req.siz = sizeof f;
+    req.msg[0] = 0;
+    memcpy(&req.msg[1], &f, sizeof f);
+    dma_exchange(buf, &req, &rsp);
+    assert(rsp.siz == sizeof f + RECSIZ && rsp.msg[0] == 0x00);
+    assert(memcmp(&rsp.msg[1 + sizeof f], pattern, RECSIZ) == 0);
+
+    /* 0xFE NTWKDN sends no reply -> recv leaves 0xFF sentinel untouched */
+    memset(&req, 0, sizeof req);
+    req.did = 0x00; req.sid = 0xFE; req.fnc = 0xFE; req.siz = 0;
+    dma_put_req(buf, &req);
+    cpnet_dma_send(buf);
+    dma_guest[buf] = 0xFF;
+    cpnet_dma_recv(buf);
+    assert(dma_guest[buf] == 0xFF);
+
+    /* Back-to-back recv without preceding send leaves sentinel untouched */
+    dma_guest[buf] = 0xFF;
+    cpnet_dma_recv(buf);
+    assert(dma_guest[buf] == 0xFF);
+
+    /* Wrap guards on send (0xFFFC header overflows 64 KiB) and recv (0xFFF0 16B reply overflows) */
+    dma_guest[0xFFFC] = 0x00;
+    dma_guest[0xFFFD] = 0x00;
+    dma_guest[0xFFFE] = 0xFE;
+    dma_guest[0xFFFF] = 31;
+    cpnet_dma_send(0xFFFC);
+    dma_guest[buf] = 0xFF;
+    cpnet_dma_recv(buf);
+    assert(dma_guest[buf] == 0xFF);
+
+    memset(&req, 0, sizeof req);
+    req.did = 0x00; req.sid = 0xFE; req.fnc = 31; req.siz = 0; req.msg[0] = 0;
+    dma_put_req(buf, &req);
+    cpnet_dma_send(buf);
+    dma_guest[0xFFF0] = 0xFF;
+    cpnet_dma_recv(0xFFF0); /* 5 + 16 = 21 bytes would reach 0x10005 */
+    assert(dma_guest[0xFFF0] == 0xFF);
+}
+
 int main(void)
 {
     test_session_and_meta();
     test_file_lifecycle_and_cpm3();
     test_serial_transport();
+    test_dma_transport();
     return 0;
 }

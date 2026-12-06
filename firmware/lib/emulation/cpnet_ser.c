@@ -72,7 +72,6 @@ typedef enum {
     TX_WAIT_DAT_ACK,
 } tx_state_t;
 
-static cpnet_msg_t pkt;
 static uint8_t ser_ctrl;
 static uint8_t rx_state;
 static uint8_t tx_state;
@@ -197,7 +196,7 @@ uint8_t cpnet_ser_read(void)
         tx_state = TX_HDR;
         break;
     case TX_HDR:
-        ch = pkt_get_hdr(&pkt, (uint8_t)tx_pos++);
+        ch = pkt_get_hdr(&cpnet_pkt, (uint8_t)tx_pos++);
         tx_sum = (uint8_t)(tx_sum + ch);
         if (tx_pos == 5)
             tx_state = TX_HCS;
@@ -213,9 +212,9 @@ uint8_t cpnet_ser_read(void)
         tx_state = TX_DAT;
         break;
     case TX_DAT:
-        ch = pkt.msg[tx_pos++];
+        ch = cpnet_pkt.msg[tx_pos++];
         tx_sum = (uint8_t)(tx_sum + ch);
-        if (tx_pos > pkt.siz)
+        if (tx_pos > cpnet_pkt.siz)
             tx_state = TX_ETX;
         break;
     case TX_ETX:
@@ -293,7 +292,7 @@ void cpnet_ser_write(uint8_t data)
         }
         break;
     case RX_HDR:
-        pkt_set_hdr(&pkt, (uint8_t)rx_pos++, data);
+        pkt_set_hdr(&cpnet_pkt, (uint8_t)rx_pos++, data);
         rx_sum = (uint8_t)(rx_sum + data);
         if (rx_pos == 5)
             rx_state = RX_HCS;
@@ -319,9 +318,9 @@ void cpnet_ser_write(uint8_t data)
         rx_state = RX_DAT;
         break;
     case RX_DAT:
-        pkt.msg[rx_pos++] = data;
+        cpnet_pkt.msg[rx_pos++] = data;
         rx_sum = (uint8_t)(rx_sum + data);
-        if (rx_pos > pkt.siz)
+        if (rx_pos > cpnet_pkt.siz)
             rx_state = RX_ETX;
         break;
     case RX_ETX:
@@ -345,7 +344,7 @@ void cpnet_ser_write(uint8_t data)
             break;
         }
         tx_pending_ctrl = ASCII_ACK;
-        if (cpnet_dispatch(&pkt))
+        if (cpnet_dispatch(&cpnet_pkt))
             tx_state = TX_ENQ;
         break;
     default:

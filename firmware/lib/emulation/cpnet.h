@@ -35,6 +35,9 @@
 #define CPNET_SERVER_ID 0x00
 #define CPNET_DEFAULT_CLIENT_ID 0xFE
 
+#define CPNET_DMA_SEND 0xC0
+#define CPNET_DMA_RECV 0xC1
+
 typedef struct __attribute__((packed)) {
     uint8_t fmt;        /* 0x00 = request, 0x01 = response */
     uint8_t did;        /* destination node ID */
@@ -47,9 +50,14 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(cpnet_msg_t) == 261, "CP/NET message layout");
 
 extern uint8_t cpnet_debug;
+extern cpnet_msg_t cpnet_pkt;
 
 void cpnet_reset(void);
 bool cpnet_dispatch(cpnet_msg_t* pkt);
+
+void cpnet_dma_reset(void);
+void cpnet_dma_send(uint16_t addr);
+void cpnet_dma_recv(uint16_t addr);
 
 void cpnet_ser_reset(void);
 uint8_t cpnet_ser_status(void);
