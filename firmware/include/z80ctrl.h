@@ -61,8 +61,6 @@ void cli_netunmount(int argc, char* argv[]);
 void cli_netdbg(int argc, char* argv[]);
 uint8_t cli_runcom(int argc, char* argv[]);
 
-extern uint8_t clibuf[256];
-
 /* file.c */
 void cli_chdir(int argc, char* argv[]);
 void cli_mkdir(int argc, char* argv[]);

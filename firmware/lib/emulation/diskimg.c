@@ -21,7 +21,7 @@
  */
 
 /**
- * @file diskimg.c Shared disk image table and block/sector access
+ * @file diskimg.c Shared disk image table, DISKS.CFG loader, and block/sector access
  */
 
 #include <stddef.h>
@@ -36,6 +36,7 @@
 #define RAW137_OFFSET(track, sector) \
     (((FSIZE_t)(track) * DISKIMG_RAW137_SPT + (sector)) * DISKIMG_RAW137_SIZE)
 #define RAW137_TRACK_BYTES ((uint32_t)DISKIMG_RAW137_SPT * DISKIMG_RAW137_SIZE)
+#define DISKIMG_CFG_DIR "/ROMWBW/"
 
 typedef struct {
     uint32_t bytes;
@@ -61,9 +62,7 @@ void diskimg_set_flush_hook(diskimg_flush_hook_t hook)
 
 const diskimg_slot_t* diskimg_get(uint8_t unit)
 {
-    if (unit >= DISKIMG_NUM_DRIVES)
-        return NULL;
-    return &slots[unit];
+    return unit < DISKIMG_NUM_DRIVES ? &slots[unit] : NULL;
 }
 
 uint8_t diskimg_is_mounted(uint8_t unit)
@@ -80,6 +79,21 @@ bool diskimg_is_cluster_mounted(DWORD sclust)
             return true;
     }
     return false;
+}
+
+FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
+{
+    if (out_sclust)
+        *out_sclust = 0;
+    FIL probe;
+    FRESULT fr = f_open(&probe, path, FA_READ);
+    if (fr != FR_OK)
+        return fr == FR_NO_FILE ? FR_OK : fr;
+    DWORD sclust = probe.obj.sclust;
+    f_close(&probe);
+    if (out_sclust)
+        *out_sclust = sclust;
+    return diskimg_is_cluster_mounted(sclust) ? FR_DENIED : FR_OK;
 }
 
 FRESULT diskimg_unmount(uint8_t unit)
@@ -194,24 +208,133 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
         return 1;
     }
 
-    if (read_fr != FR_OK) {
-        slot->format = DISKIMG_FMT_UNKNOWN;
-        slot->bootstart = 0;
-        slot->bootend = 0;
-    } else if (is_simh_hdr) {
-        slot->format = DISKIMG_FMT_SIMH;
-        slot->bootstart = 8;
-        slot->bootend = 0x5c00;
-    } else {
-        slot->format = DISKIMG_FMT_ALTAIR;
-        slot->bootstart = 0;
-        slot->bootend = buf[1] | ((uint16_t)buf[2] << 8);
-    }
+    slot->format = read_fr != FR_OK ? DISKIMG_FMT_UNKNOWN
+                 : is_simh_hdr      ? DISKIMG_FMT_SIMH
+                                    : DISKIMG_FMT_ALTAIR;
     return 1;
 }
 
-static FRESULT seek_image(FIL* fp, FSIZE_t offset)
+static int read_cfg_line(FIL* fp, uint8_t* rbuf, UINT* rpos, UINT* rlen, char* line, size_t cap)
 {
+    size_t len = 0;
+    uint8_t in_comment = 0, overflow = 0;
+    for (;;) {
+        if (*rpos >= *rlen) {
+            *rpos = *rlen = 0;
+            if (f_read(fp, rbuf, 32, rlen) != FR_OK || *rlen == 0) {
+                line[len] = '\0';
+                return len > 0 ? (overflow ? 2 : 1) : 0;
+            }
+        }
+        uint8_t c = rbuf[(*rpos)++];
+        if (c == '\n') {
+            line[len] = '\0';
+            return overflow ? 2 : 1;
+        }
+        if (c == '#' || c == ';')
+            in_comment = 1;
+        if (!in_comment) {
+            if (len + 1 < cap)
+                line[len++] = (char)c;
+            else
+                overflow = 1;
+        }
+    }
+}
+
+static void parse_cfg_line(char* line, uint8_t* next_unit)
+{
+    char* tok[6];
+    uint8_t ntok = 0;
+    for (char* t = strtok_P(line, PSTR(" \t\r")); t && ntok < 6;
+         t = strtok_P(NULL, PSTR(" \t\r")))
+        tok[ntok++] = t;
+    if (ntok == 0)
+        return;
+
+    uint8_t unit, opt_idx;
+    const char* path;
+    if (ntok >= 2 && tok[0][0] >= '0' && tok[0][0] < '0' + DISKIMG_NUM_DRIVES && tok[0][1] == '\0') {
+        unit = (uint8_t)(tok[0][0] - '0');
+        path = tok[1];
+        opt_idx = 2;
+    } else {
+        while (*next_unit < DISKIMG_NUM_DRIVES && diskimg_is_mounted(*next_unit))
+            (*next_unit)++;
+        if (*next_unit >= DISKIMG_NUM_DRIVES)
+            return;
+        unit = (*next_unit)++;
+        path = tok[0];
+        opt_idx = 1;
+    }
+    if (diskimg_is_mounted(unit))
+        return;
+
+    uint8_t flags = DISKIMG_MNT_FROM_CFG | DISKIMG_MNT_QUIET;
+    for (uint8_t i = opt_idx; i < ntok; i++) {
+        if (strcasecmp_P(tok[i], PSTR("ro")) == 0)
+            flags |= DISKIMG_MNT_READONLY;
+    }
+
+    char fullpath[64];
+    size_t plen = strlen(path);
+    if (path[0] == '/') {
+        if (plen >= sizeof fullpath)
+            return;
+        memcpy(fullpath, path, plen + 1);
+    } else {
+        size_t dlen = sizeof DISKIMG_CFG_DIR - 1;
+        if (dlen + plen >= sizeof fullpath)
+            return;
+        memcpy_P(fullpath, PSTR(DISKIMG_CFG_DIR), dlen);
+        memcpy(fullpath + dlen, path, plen + 1);
+    }
+    diskimg_mount(unit, fullpath, flags);
+}
+
+__attribute__((noinline)) uint8_t diskimg_load_config(void)
+{
+    diskimg_unmount_cfg();
+
+    char path[18];
+    strcpy_P(path, PSTR("/ROMWBW/DISKS.CFG"));
+    FIL cfg;
+    if (f_open(&cfg, path, FA_READ) == FR_OK) {
+        uint8_t rbuf[32];
+        UINT rpos = 0, rlen = 0;
+        char line[64];
+        uint8_t next_unit = 0;
+        int rc;
+        while ((rc = read_cfg_line(&cfg, rbuf, &rpos, &rlen, line, sizeof line)) != 0) {
+            if (rc == 1)
+                parse_cfg_line(line, &next_unit);
+        }
+        f_close(&cfg);
+    } else {
+        strcpy_P(path, PSTR("/ROMWBW/HD0.IMG"));
+        for (uint8_t u = 0; u < 4; u++) {
+            if (!diskimg_is_mounted(u)) {
+                path[10] = (char)('0' + u);
+                diskimg_mount(u, path, DISKIMG_MNT_FROM_CFG | DISKIMG_MNT_QUIET);
+            }
+        }
+    }
+
+    uint8_t mask = 0;
+    for (uint8_t u = 0; u < DISKIMG_NUM_DRIVES; u++) {
+        if (slots[u].mounted &&
+            (slots[u].format == DISKIMG_FMT_RAW512_HD || slots[u].format == DISKIMG_FMT_RAW512_FD))
+            mask |= (uint8_t)(1u << u);
+    }
+    return mask;
+}
+
+static FRESULT raw137_seek(uint8_t unit, uint8_t track, uint8_t sector)
+{
+    if (unit >= DISKIMG_NUM_DRIVES || !slots[unit].mounted)
+        return FR_NOT_READY;
+
+    FIL* fp = &slots[unit].fp;
     if (f_error(fp) == FR_DISK_ERR) {
         // FatFs can leave the cursor between clusters after an I/O error.
         // Rewind to retry from the first cluster of the same mounted image.
@@ -223,6 +346,7 @@ static FRESULT seek_image(FIL* fp, FSIZE_t offset)
         }
     }
 
+    FSIZE_t offset = RAW137_OFFSET(track, sector);
     FRESULT fr = ffw_seek(fp, offset);
     if (fr == FR_OK && f_tell(fp) != offset) {
         printf_P(PSTR("disk image seek did not reach requested sector\n"));
@@ -233,22 +357,14 @@ static FRESULT seek_image(FIL* fp, FSIZE_t offset)
 
 FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t* buf, UINT* br)
 {
-    if (unit >= DISKIMG_NUM_DRIVES || !slots[unit].mounted)
-        return FR_NOT_READY;
-    FRESULT fr = seek_image(&slots[unit].fp, RAW137_OFFSET(track, sector));
-    if (fr != FR_OK)
-        return fr;
-    return ffw_read(&slots[unit].fp, buf, DISKIMG_RAW137_SIZE, br);
+    FRESULT fr = raw137_seek(unit, track, sector);
+    return fr == FR_OK ? ffw_read(&slots[unit].fp, buf, DISKIMG_RAW137_SIZE, br) : fr;
 }
 
 FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw)
 {
-    if (unit >= DISKIMG_NUM_DRIVES || !slots[unit].mounted)
-        return FR_NOT_READY;
-    FRESULT fr = seek_image(&slots[unit].fp, RAW137_OFFSET(track, sector));
-    if (fr != FR_OK)
-        return fr;
-    return ffw_write(&slots[unit].fp, buf, DISKIMG_RAW137_SIZE, bw);
+    FRESULT fr = raw137_seek(unit, track, sector);
+    return fr == FR_OK ? ffw_write(&slots[unit].fp, buf, DISKIMG_RAW137_SIZE, bw) : fr;
 }
 
 static uint8_t prepare_block_io(uint8_t unit, uint32_t lba, uint8_t writing, diskimg_slot_t** out_slot)
@@ -283,9 +399,8 @@ uint8_t diskimg_read_block(uint8_t unit, uint32_t lba, uint8_t* buf)
         return st;
 
     UINT br = 0;
-    if (f_read(&slot->fp, buf, DISKIMG_BLOCK_SIZE, &br) != FR_OK || br != DISKIMG_BLOCK_SIZE)
-        return DISKIMG_ERR_IO;
-    return DISKIMG_OK;
+    return (f_read(&slot->fp, buf, DISKIMG_BLOCK_SIZE, &br) == FR_OK && br == DISKIMG_BLOCK_SIZE)
+        ? DISKIMG_OK : DISKIMG_ERR_IO;
 }
 
 uint8_t diskimg_write_block(uint8_t unit, uint32_t lba, const uint8_t* buf)
@@ -296,9 +411,7 @@ uint8_t diskimg_write_block(uint8_t unit, uint32_t lba, const uint8_t* buf)
         return st;
 
     UINT bw = 0;
-    if (ffw_write_exact(&slot->fp, buf, DISKIMG_BLOCK_SIZE, &bw) != FR_OK)
-        return DISKIMG_ERR_IO;
-    if (f_sync(&slot->fp) != FR_OK)
-        return DISKIMG_ERR_IO;
-    return DISKIMG_OK;
+    return (ffw_write_exact(&slot->fp, buf, DISKIMG_BLOCK_SIZE, &bw) == FR_OK &&
+            f_sync(&slot->fp) == FR_OK)
+        ? DISKIMG_OK : DISKIMG_ERR_IO;
 }

@@ -5,13 +5,13 @@
 #include "bdos.h"
 #include "disk.h"
 #include "ff.h"
-#include "filedma.h"
 #include "memory.h"
 #include "sio.h"
 #include "strutil.h"
 #include "tms9918.h"
 #include "z80.h"
 #include "z80ctrl.h"
+#include "z8cdma.h"
 
 uint32_t base_addr;
 uint8_t screenwidth = 80;
@@ -30,6 +30,10 @@ static uint8_t memory[65536];
 static char paths[4][MAXBUF];
 static char loaded[MAXBUF], builtin_arg[MAXBUF];
 static const char* last_message;
+static uint8_t active_prg_argc, captured_prg_argc;
+static char* const* active_prg_argv;
+static char captured_prg_args[4][MAXBUF];
+static bool prg_args_cleared;
 
 static void reset(void)
 {
@@ -44,6 +48,10 @@ static void reset(void)
     image_bytes = 0;
     runtime_open = image_open = fail_runtime_load = fail_program_load = false;
     last_message = NULL;
+    active_prg_argc = captured_prg_argc = 0;
+    active_prg_argv = NULL;
+    memset(captured_prg_args, 0, sizeof captured_prg_args);
+    prg_args_cleared = false;
 }
 
 FRESULT f_stat(const TCHAR* path, FILINFO* info)
@@ -140,8 +148,28 @@ int printf_P(const char* format, ...)
     return 0;
 }
 
+void z8cdma_set_prg_args(uint8_t argc, char* const argv[])
+{
+    active_prg_argc = argc;
+    active_prg_argv = argv;
+    prg_args_cleared = false;
+}
+
+void z8cdma_clear_prg_args(void)
+{
+    active_prg_argc = 0;
+    active_prg_argv = NULL;
+    prg_args_cleared = true;
+}
+
 void z80_reset(uint32_t addr) { reset_address = addr; }
-void z80_run(void) { launches++; }
+void z80_run(void)
+{
+    launches++;
+    captured_prg_argc = active_prg_argc;
+    for (uint8_t i = 0; i < active_prg_argc && i < 4; i++)
+        strcpy(captured_prg_args[i], active_prg_argv[i]);
+}
 uint8_t drive_mount(uint8_t drive, char* name) { return mount_ok; }
 void drive_unmount(uint8_t drive) {}
 int drive_bootload(void) { bootloads++; return 0; }
@@ -153,6 +181,14 @@ void cpnet_unmount_all(void) {}
 void cpnet_list_mounts(void) {}
 void cpnet_dma_send(uint16_t addr) { (void)addr; }
 void cpnet_dma_recv(uint16_t addr) { (void)addr; }
+bool diskimg_is_cluster_mounted(DWORD sclust) { (void)sclust; return false; }
+FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
+{
+    (void)path;
+    if (out_sclust)
+        *out_sclust = 0;
+    return FR_OK;
+}
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
 
@@ -285,11 +321,12 @@ static void check_programs(void)
     reset();
     prg_present = true;
     dispatch("DeMo MiXeD Second");
-    static const char encoded[] = "\3DeMo\0MiXeD\0Second";
     assert(launches == 1 && probes == 2 && loads == 1 && writes == 0);
     assert(strcmp(paths[0], "DeMo.com") == 0 && strcmp(loaded, "DeMo.prg") == 0);
-    assert(memcmp(clibuf, encoded, sizeof encoded) == 0);
-    assert(clibuf[sizeof encoded] == 0);
+    assert(captured_prg_argc == 3 && prg_args_cleared && active_prg_argc == 0);
+    assert(strcmp(captured_prg_args[0], "DeMo") == 0);
+    assert(strcmp(captured_prg_args[1], "MiXeD") == 0);
+    assert(strcmp(captured_prg_args[2], "Second") == 0);
 
     reset();
     com_present = true;
@@ -351,23 +388,14 @@ static void check_limits(void)
 
     reset();
     prg_present = true;
-    memset(arg, 'Y', 245);
-    arg[245] = '\0';
-    snprintf(line, sizeof line, "DeMo.PrG %.246s", arg);
-    dispatch(line);
-    assert(launches == 1 && strcmp(loaded, "DeMo.PrG") == 0);
-    assert(clibuf[0] == 2 && strcmp((char*)clibuf + 1, "DeMo.PrG") == 0);
-    assert(memcmp(clibuf + 10, arg, 246) == 0);
-
-    reset();
-    prg_present = true;
-    arg[245] = 'Z';
+    memset(arg, 'Y', 246);
     arg[246] = '\0';
     snprintf(line, sizeof line, "DeMo.PrG %.246s", arg);
     dispatch(line);
-    assert(launches == 0 && loads == 0 && writes == 0);
-    assert(strcmp(last_message, "PRG command line is too long\n") == 0);
-    assert(clibuf[254] == 'Y' && clibuf[255] == '\0');
+    assert(launches == 1 && strcmp(loaded, "DeMo.PrG") == 0);
+    assert(captured_prg_argc == 2 && prg_args_cleared && active_prg_argc == 0);
+    assert(strcmp(captured_prg_args[0], "DeMo.PrG") == 0);
+    assert(strcmp(captured_prg_args[1], arg) == 0);
 
     reset();
     memset(arg, 'x', 251);

@@ -1,8 +1,8 @@
 # Firmware review verification
 
-The firmware code review is complete. The host regression tests execute
-production code with mocked dependencies. The AVR build and Rev 6 smoke tests
-cover target compilation and the hardware behaviors tested below.
+The firmware code review is complete. The findings and Rev 6 smoke tests below
+describe the PlatformIO firmware before the RomWBW changes. The host regression
+tests execute production code with mocked dependencies.
 
 ## Commands and results
 
@@ -31,6 +31,7 @@ pointer-type diagnostics as errors. No vendor warning suppression was needed.
 | Review baseline (`3d8fb54`) | 67,470 / 131,072 bytes (51.5%) | 3,311 / 16,384 bytes (20.2%) |
 | After disk retry fix | 71,918 / 131,072 bytes (54.9%) | 2,954 / 16,384 bytes (18.0%) |
 | Change from baseline | +4,448 bytes | −357 bytes |
+| RomWBW + CP/NET + `z8cfat` (Phase 5, before rebase) | 85,118 / 131,072 bytes (64.9%) | 3,773 / 16,384 bytes (23.0%) |
 
 The disk retry fix adds 36 bytes of flash compared with `7c79ea2`. Static RAM is
 unchanged and excludes runtime stack use.

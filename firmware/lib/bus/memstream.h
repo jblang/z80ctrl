@@ -1,5 +1,5 @@
 /* z80ctrl (https://github.com/jblang/z80ctrl)
- * Copyright 2018-2023 J.B. Langston
+ * Copyright 2018-2026 J.B. Langston
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
  * copy of this software and associated documentation files (the "Software"),
@@ -34,58 +34,18 @@
 #include "ffwrap.h"
 #include "memory.h"
 
-static inline FRESULT mem_stream_from_file(
+FRESULT mem_stream_from_file(
     FIL* fp, mem_writefunc_t writefn, uint32_t addr, uint32_t max_len,
     uint8_t* scratch, UINT scratch_len, bool require_exact, bool log_errors,
-    uint32_t* transferred)
-{
-    FRESULT fr = FR_OK;
-    uint32_t total = 0;
-    while (max_len > 0) {
-        UINT req = max_len < scratch_len ? (UINT)max_len : scratch_len;
-        UINT got = 0;
-        fr = log_errors ? ffw_read(fp, scratch, req, &got) : f_read(fp, scratch, req, &got);
-        if (fr != FR_OK)
-            break;
-        if (require_exact && got != req) {
-            fr = FR_INT_ERR;
-            break;
-        }
-        if (got == 0)
-            break;
-        writefn(addr, scratch, got);
-        total += got;
-        addr += got;
-        max_len -= got;
-        if (got < req)
-            break;
-    }
-    if (transferred != NULL)
-        *transferred = total;
-    return fr;
-}
+    uint32_t* transferred);
 
-static inline FRESULT mem_stream_to_file(
+FRESULT mem_stream_to_file(
     FIL* fp, mem_readfunc_t readfn, uint32_t addr, uint32_t len,
     uint8_t* scratch, UINT scratch_len, bool log_errors,
-    uint32_t* transferred)
-{
-    FRESULT fr = FR_OK;
-    uint32_t total = 0;
-    while (len > 0) {
-        UINT req = len < scratch_len ? (UINT)len : scratch_len;
-        UINT put = 0;
-        readfn(addr, scratch, req);
-        fr = log_errors ? ffw_write(fp, scratch, req, &put) : ffw_write_exact(fp, scratch, req, &put);
-        total += put;
-        if (fr != FR_OK)
-            break;
-        addr += put;
-        len -= put;
-    }
-    if (transferred != NULL)
-        *transferred = total;
-    return fr;
-}
+    uint32_t* transferred);
+
+/* Read/write a NUL-terminated string from/to 16-bit Z80 RAM without wrapping past 0xFFFF. */
+bool mem_read_cstr(uint16_t addr, char* dst, size_t cap);
+FRESULT mem_write_cstr(uint16_t addr, uint16_t maxlen, const char* src, uint16_t* out_len);
 
 #endif

@@ -46,6 +46,7 @@
 #define SIO_OUTPUT 0
 #define SIO_INPUT 1
 
+void sio_reset(void);
 void sio_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename);
 uint8_t sio0_read(void);
 uint8_t sio1_read(void);

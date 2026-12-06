@@ -96,14 +96,14 @@ def main():
                     subprocess.run([executable], check=True)
 
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "memory-transfer", (
-                "test/memory_transfer_mock_test.c", "lib/bus/memory.c",
-                "lib/emulation/filedma.c", "lib/emulation/disk.c", "lib/emulation/diskimg.c",
+                "test/memory_transfer_mock_test.c", "lib/bus/memory.c", "lib/bus/memstream.c",
+                "lib/emulation/disk.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
             ))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli", (
                 "test/cli_mock_test.c", "src/cli.c", "src/cpm.c", "src/memory.c",
-                "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c",
-                "lib/emulation/filedma.c", "lib/util/strutil.c",
+                "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c",
+                "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ))
             io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/util/strutil.c")
             io_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF",
@@ -117,11 +117,16 @@ def main():
                 "test/disk_mock_test.c", "lib/emulation/disk.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
             ))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "hdisk", (
-                "test/hdisk_mock_test.c", "lib/emulation/hdisk.c",
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8cdma", (
+                "test/z8cdma_mock_test.c", "lib/emulation/z8cdma.c",
                 "lib/emulation/disk.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
-            ), ("-Werror=return-type",))
+            ), ("-DF_CPU=20000000UL", "-Werror=return-type"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8cdma-rtc", (
+                "test/z8cdma_mock_test.c", "lib/emulation/z8cdma.c",
+                "lib/emulation/disk.c", "lib/emulation/diskimg.c",
+                "lib/util/ffwrap.c", "lib/util/strutil.c",
+            ), ("-DF_CPU=20000000UL", "-DUSE_RTC", "-Werror=return-type"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "xmodem", (
                 "test/xmodem_mock_test.c", "lib/util/xmodem.c", "lib/util/ffwrap.c",
             ))
@@ -134,14 +139,15 @@ def main():
                 "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
             cpnet_sources = (
-                "test/cpnet_mock_test.c", "lib/emulation/cpnet.c",
+                "test/cpnet_mock_test.c", "lib/emulation/cpnet.c", "lib/bus/memstream.c",
                 "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             )
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet", cpnet_sources, ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-rtc", cpnet_sources, ("-DUSE_RTC", "-Werror=return-type"))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "file-dma", (
-                "test/filedma_mock_test.c",
-            ), ("-Werror=return-type", "-Werror=undef"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8cfat", (
+                "test/z8cfat_mock_test.c", "lib/emulation/z8cfat.c",
+                "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+            ), ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "ihex", (
                 "test/ihex_mock_test.c", "lib/util/ihex.c", "lib/util/strutil.c",
             ), ("-Dfprintf_P=fprintf",))
@@ -160,12 +166,6 @@ def main():
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "strutil", (
                 "test/strutil_mock_test.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8csys", (
-                "test/z8csys_mock_test.c", "lib/emulation/z8csys.c",
-            ), ("-DF_CPU=20000000UL", "-Werror=return-type"))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8csys-rtc", (
-                "test/z8csys_mock_test.c", "lib/emulation/z8csys.c",
-            ), ("-DF_CPU=20000000UL", "-DUSE_RTC", "-Werror=return-type"))
 
             if is_clang:
                 for script in ("check_gpio_headers.py", "check_peripheral_headers.py"):

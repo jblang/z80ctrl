@@ -46,7 +46,7 @@ bool fcb_fatname(char* fatname, const uint8_t* fcbname)
                 padding = true;
                 continue;
             }
-            if (padding || c <= ' ' || c == 0x7f || strchr(".:/\\*?\"<>|+,;=[]", c))
+            if (padding || c <= ' ' || c == 0x7f || strchr_P(PSTR(".:/\\*?\"<>|+,;=[]"), c))
                 return false;
             if (i == 8)
                 *next++ = '.';
@@ -124,35 +124,30 @@ void fcb_dump(const fcb_t* f)
     printf_P(PSTR("   %02x %02x\n"), f->rc, f->s1);
 }
 
-uint8_t fcb_to_bcd(uint8_t val)
-{
-    return (uint8_t)(((val / 10) << 4) | (val % 10));
-}
-
-static bool is_leap_year(uint16_t y)
+static bool fcb_leap_year(uint16_t y)
 {
     return (y % 4 == 0) && ((y % 100 != 0) || (y % 400 == 0));
 }
 
 uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day)
 {
-    static const uint8_t month_days[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+    static const uint8_t month_days[12] PROGMEM = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 
     if (year < 1978 || month < 1 || month > 12 || day < 1)
         return 0;
 
-    uint8_t mdays = month_days[month - 1];
-    if (month == 2 && is_leap_year(year))
+    uint8_t mdays = pgm_read_byte(&month_days[month - 1]);
+    if (month == 2 && fcb_leap_year(year))
         mdays = 29;
     if (day > mdays)
         return 0;
 
     uint16_t days = 0;
     for (uint16_t y = 1978; y < year; y++)
-        days += is_leap_year(y) ? 366 : 365;
+        days += fcb_leap_year(y) ? 366 : 365;
     for (uint8_t m = 1; m < month; m++) {
-        days += month_days[m - 1];
-        if (m == 2 && is_leap_year(year))
+        days += pgm_read_byte(&month_days[m - 1]);
+        if (m == 2 && fcb_leap_year(year))
             days++;
     }
     return days + day;
@@ -174,8 +169,8 @@ void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp)
     uint8_t hour = (ftime >> 11) & 0x1f;
     uint8_t min = (ftime >> 5) & 0x3f;
     stamp->days = days;
-    stamp->hour = hour < 24 ? fcb_to_bcd(hour) : 0;
-    stamp->min = min < 60 ? fcb_to_bcd(min) : 0;
+    stamp->hour = hour < 24 ? rtc_to_bcd(hour) : 0;
+    stamp->min = min < 60 ? rtc_to_bcd(min) : 0;
 }
 
 void dir_dump(const dir_t* d)

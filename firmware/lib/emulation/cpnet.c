@@ -34,55 +34,21 @@
 #include "ffwrap.h"
 #include "harvard.h"
 #include "memory.h"
+#include "memstream.h"
 #ifdef USE_RTC
 #include "rtc.h"
+#include "rtc_bcd.h"
 #endif
 
-#include "cpmfs.h"
 #include "cpnet.h"
 #include "fcb.h"
 
-/* CP/NET BDOS / network function numbers */
+/* CP/NET-only function codes (BDOS codes live in cpmfs.h) */
 enum {
-    CPNET_DRV_ALLRESET = 13,
-    CPNET_DRV_SET      = 14,
-    CPNET_F_OPEN       = 15,
-    CPNET_F_CLOSE      = 16,
-    CPNET_F_SFIRST     = 17,
-    CPNET_F_SNEXT      = 18,
-    CPNET_F_DELETE     = 19,
-    CPNET_F_READ       = 20,
-    CPNET_F_WRITE      = 21,
-    CPNET_F_MAKE       = 22,
-    CPNET_F_RENAME     = 23,
-    CPNET_DRV_LOGINVEC = 24,
-    CPNET_DRV_ALLOCVEC = 27,
-    CPNET_DRV_SETRO    = 28,
-    CPNET_DRV_ROVEC    = 29,
-    CPNET_F_ATTRIB     = 30,
-    CPNET_DRV_DPB      = 31,
-    CPNET_F_READRAND   = 33,
-    CPNET_F_WRITERAND  = 34,
-    CPNET_F_SIZE       = 35,
-    CPNET_F_RANDREC    = 36,
-    CPNET_DRV_RESET    = 37,
-    CPNET_DRV_ACCESS   = 38,
-    CPNET_DRV_FREE     = 39,
-    CPNET_F_WRITEZF    = 40,
-    CPNET_F_LOCK       = 42,
-    CPNET_F_UNLOCK     = 43,
-    CPNET_DRV_SPACE    = 46,
-    CPNET_F_FLUSH      = 48,
     CPNET_N_LOGIN      = 64,
     CPNET_N_LOGOFF     = 65,
     CPNET_N_SETCOMPAT  = 70,
     CPNET_N_GETSRVSTAT = 71,
-    CPNET_F_FREEBLK    = 98,
-    CPNET_F_TRUNC      = 99,
-    CPNET_F_DIRLBL     = 101,
-    CPNET_F_TIMEDATE   = 102,
-    CPNET_S_GETTIME    = 105,
-    CPNET_F_SETDEFCON  = 106,
     CPNET_NTWKDN       = 0xFE,
     CPNET_NTWKIN       = 0xFF,
 };
@@ -103,19 +69,32 @@ static const uint8_t cpnet_dpb[16] PROGMEM = {
 
 uint8_t cpnet_debug = 0;
 
+static cpnet_drive_t drives[CPNET_MAX_DRIVES];
 static uint8_t client_id = CPNET_DEFAULT_CLIENT_ID;
 static bool logged_in = false;
 static bool search_wildcard_user = false;
 static cpnet_msg_t dma_pkt;
 static bool dma_has_reply = false;
 
-void cpnet_reset(void)
+const cpnet_drive_t* cpnet_get_drive(uint8_t drive)
+{
+    return (drive < CPNET_MAX_DRIVES && drives[drive].mounted) ? &drives[drive] : NULL;
+}
+
+static uint16_t drive_vector(bool ro_only)
+{
+    uint16_t vec = 0;
+    for (uint8_t i = 0; i < CPNET_MAX_DRIVES; i++) {
+        if (drives[i].mounted && (!ro_only || drives[i].readonly))
+            vec |= (uint16_t)(1U << i);
+    }
+    return vec;
+}
+
+static void unmount_drive(uint8_t drive)
 {
     cpmfs_close_all();
-    client_id = CPNET_DEFAULT_CLIENT_ID;
-    logged_in = false;
-    search_wildcard_user = false;
-    dma_has_reply = false;
+    memset(&drives[drive], 0, sizeof drives[drive]);
 }
 
 static uint8_t reply_byte(cpnet_msg_t* pkt, uint8_t val)
@@ -132,20 +111,11 @@ static void reply_word(cpnet_msg_t* pkt, uint16_t val)
     pkt->siz = 1;
 }
 
-static const cpmfs_drive_t* lookup_fcb_drive(uint8_t user, uint8_t dr)
+static void reply_dir_entry(cpnet_msg_t* pkt, const dir_t* entry)
 {
-    if (user != 0 || dr < 1)
-        return NULL;
-    return cpmfs_get_drive((uint8_t)(dr - 1));
-}
-
-static bool extract_msg_fcb(const cpnet_msg_t* pkt, uint8_t req_siz, fcb_t* fcb, uint8_t* out_user)
-{
-    if (req_siz < sizeof(fcb_t))
-        return false;
-    *out_user = pkt->msg[0];
-    memcpy(fcb, &pkt->msg[1], sizeof(fcb_t));
-    return true;
+    pkt->msg[0] = 0x00;
+    memcpy(&pkt->msg[1], entry, sizeof(dir_t));
+    pkt->siz = sizeof(dir_t);
 }
 
 static void store_msg_fcb(cpnet_msg_t* pkt, uint8_t ret, const fcb_t* fcb)
@@ -159,7 +129,6 @@ static void handle_srvstat(cpnet_msg_t* pkt)
 {
     memset(pkt->msg, 0, 23);
     pkt->msg[0] = CPNET_SERVER_ID;
-    pkt->msg[1] = 0;
     pkt->msg[2] = 0; /* Temp drive A: */
     pkt->msg[3] = 1; /* Max requesters */
     if (logged_in) {
@@ -174,16 +143,15 @@ static void handle_gettime(cpnet_msg_t* pkt)
 {
     memset(pkt->msg, 0, 5);
 #ifdef USE_RTC
-    struct tm t;
-    memset(&t, 0, sizeof t);
+    struct tm t = { 0 };
     rtc_get_date(&t);
     uint16_t days = fcb_cpm_days((uint16_t)(2000u + (uint8_t)t.tm_year),
                                  (uint8_t)t.tm_mon, (uint8_t)t.tm_mday);
     pkt->msg[0] = (uint8_t)(days & 0xff);
     pkt->msg[1] = (uint8_t)(days >> 8);
-    pkt->msg[2] = fcb_to_bcd((uint8_t)t.tm_hour);
-    pkt->msg[3] = fcb_to_bcd((uint8_t)t.tm_min);
-    pkt->msg[4] = fcb_to_bcd((uint8_t)t.tm_sec);
+    pkt->msg[2] = rtc_to_bcd((uint8_t)t.tm_hour);
+    pkt->msg[3] = rtc_to_bcd((uint8_t)t.tm_min);
+    pkt->msg[4] = rtc_to_bcd((uint8_t)t.tm_sec);
 #endif
     pkt->siz = 4;
 }
@@ -199,8 +167,7 @@ static void handle_sfirst(cpnet_msg_t* pkt, uint8_t req_siz)
     uint8_t user = pkt->msg[1];
     uint8_t dr = pkt->msg[2];
     bool wildcard_user = (dr & 0x7f) == '?';
-    uint8_t drv = wildcard_user ? pkt->msg[0] : (dr >= 1 ? (uint8_t)(dr - 1) : 0xff);
-    const cpmfs_drive_t* d = cpmfs_get_drive(drv);
+    const cpnet_drive_t* d = cpnet_get_drive(wildcard_user ? pkt->msg[0] : (uint8_t)(dr - 1));
 
     fcb_t fcb;
     memcpy(&fcb, &pkt->msg[2], sizeof(fcb_t));
@@ -212,131 +179,62 @@ static void handle_sfirst(cpnet_msg_t* pkt, uint8_t req_siz)
 
     search_wildcard_user = wildcard_user;
     dir_t entry;
-    FRESULT fr = FR_OK;
-    if (cpmfs_search_first(d->root, &cpmfs_geom_8k, &fcb, &entry, &fr) != CPMFS_OK) {
+    if (cpmfs_search_first(d->root, &cpmfs_geom_8k, &fcb, &entry, NULL) != CPMFS_OK) {
         cpmfs_close_search();
         reply_byte(pkt, CPMFS_ERROR);
         return;
     }
-
-    pkt->msg[0] = 0x00;
-    memcpy(&pkt->msg[1], &entry, sizeof(dir_t));
-    pkt->siz = sizeof(dir_t);
+    reply_dir_entry(pkt, &entry);
 }
 
 static void handle_snext(cpnet_msg_t* pkt, uint8_t req_siz)
 {
     uint8_t user = req_siz >= 1 ? pkt->msg[1] : 0;
-    if (!search_wildcard_user && user != 0) {
-        reply_byte(pkt, CPMFS_ERROR);
-        return;
-    }
-
     dir_t entry;
-    FRESULT fr = FR_OK;
-    if (cpmfs_search_next(&cpmfs_geom_8k, &entry, &fr) != CPMFS_OK) {
+    if ((!search_wildcard_user && user != 0) ||
+        cpmfs_search_next(&cpmfs_geom_8k, &entry, NULL) != CPMFS_OK) {
         reply_byte(pkt, CPMFS_ERROR);
         return;
     }
-
-    pkt->msg[0] = 0x00;
-    memcpy(&pkt->msg[1], &entry, sizeof(dir_t));
-    pkt->siz = sizeof(dir_t);
+    reply_dir_entry(pkt, &entry);
 }
 
 static void handle_fcb_op(cpnet_msg_t* pkt, uint8_t req_fnc, uint8_t req_siz)
 {
-    fcb_t fcb;
-    uint8_t user = 0;
-    if (!extract_msg_fcb(pkt, req_siz, &fcb, &user)) {
+    if (req_siz < sizeof(fcb_t)) {
         reply_byte(pkt, CPMFS_ERROR);
         return;
     }
+    uint8_t user = pkt->msg[0];
+    fcb_t fcb;
+    memcpy(&fcb, &pkt->msg[1], sizeof(fcb_t));
 
-    const cpmfs_drive_t* d = lookup_fcb_drive(user, fcb.dr);
-    bool needs_write = (req_fnc == CPNET_F_MAKE || req_fnc == CPNET_F_WRITE ||
-                        req_fnc == CPNET_F_WRITERAND || req_fnc == CPNET_F_WRITEZF ||
-                        req_fnc == CPNET_F_DELETE || req_fnc == CPNET_F_RENAME ||
-                        req_fnc == CPNET_F_ATTRIB || req_fnc == CPNET_F_TRUNC);
-    bool writes_payload = (req_fnc == CPNET_F_WRITE || req_fnc == CPNET_F_WRITERAND ||
-                           req_fnc == CPNET_F_WRITEZF);
+    const cpnet_drive_t* d = (user == 0 && fcb.dr >= 1) ? cpnet_get_drive((uint8_t)(fcb.dr - 1)) : NULL;
+    bool needs_write = (req_fnc == F_MAKE || req_fnc == F_WRITE ||
+                        req_fnc == F_WRITERAND || req_fnc == F_WRITEZF ||
+                        req_fnc == F_DELETE || req_fnc == F_RENAME ||
+                        req_fnc == F_ATTRIB || req_fnc == F_TRUNC);
+    bool writes_payload = (req_fnc == F_WRITE || req_fnc == F_WRITERAND || req_fnc == F_WRITEZF);
     if (writes_payload && req_siz < sizeof(fcb_t) + RECSIZ) {
         store_msg_fcb(pkt, CPMFS_ERROR, &fcb);
         return;
     }
     if (!d || (needs_write && d->readonly)) {
-        if (req_fnc == CPNET_F_DELETE || req_fnc == CPNET_F_RENAME)
+        if (req_fnc == F_DELETE || req_fnc == F_RENAME)
             reply_byte(pkt, CPMFS_ERROR);
         else
             store_msg_fcb(pkt, CPMFS_ERROR, &fcb);
         return;
     }
 
-    FRESULT fr = FR_OK;
-    uint8_t st = CPMFS_ERROR;
-    switch (req_fnc) {
-    case CPNET_F_OPEN:
-    case CPNET_F_MAKE:
-        st = cpmfs_open(d->root, &cpmfs_geom_8k, &fcb, req_fnc == CPNET_F_MAKE, d->readonly, &fr);
-        store_msg_fcb(pkt, st == CPMFS_OK ? 0x00 : 0xff, &fcb);
-        break;
-    case CPNET_F_CLOSE:
-        st = cpmfs_close(d->root, &fcb, &fr);
-        store_msg_fcb(pkt, st == CPMFS_OK ? 0x00 : 0xff, &fcb);
-        break;
-    case CPNET_F_DELETE:
-        st = cpmfs_delete(d->root, &fcb, &fr);
-        reply_byte(pkt, st == CPMFS_OK ? 0x00 : 0xff);
-        break;
-    case CPNET_F_RENAME:
-        st = cpmfs_rename(d->root, &fcb, &fr);
-        reply_byte(pkt, st == CPMFS_OK ? 0x00 : 0xff);
-        break;
-    case CPNET_F_ATTRIB:
-        st = cpmfs_set_attrib(d->root, &fcb, &fr);
-        store_msg_fcb(pkt, st == CPMFS_OK ? 0x00 : 0xff, &fcb);
-        break;
-    case CPNET_F_READ:
-    case CPNET_F_READRAND:
-        st = cpmfs_read(d->root, &cpmfs_geom_8k, &fcb, req_fnc == CPNET_F_READRAND,
-                        &pkt->msg[1 + sizeof(fcb_t)], &fr);
+    uint8_t st = cpmfs_fcb_op(req_fnc, d->root, &cpmfs_geom_8k, &fcb,
+                              d->readonly, &pkt->msg[1 + sizeof(fcb_t)], NULL);
+    if (req_fnc == F_DELETE || req_fnc == F_RENAME) {
+        reply_byte(pkt, st);
+    } else {
         store_msg_fcb(pkt, st, &fcb);
-        if (st == CPMFS_OK)
+        if (st == CPMFS_OK && (req_fnc == F_READ || req_fnc == F_READRAND))
             pkt->siz = sizeof(fcb_t) + RECSIZ;
-        break;
-    case CPNET_F_WRITE:
-    case CPNET_F_WRITERAND:
-    case CPNET_F_WRITEZF:
-        st = cpmfs_write(d->root, &cpmfs_geom_8k, &fcb, req_fnc != CPNET_F_WRITE,
-                         &pkt->msg[1 + sizeof(fcb_t)], &fr);
-        store_msg_fcb(pkt, st, &fcb);
-        break;
-    case CPNET_F_SIZE:
-        st = cpmfs_file_size(d->root, &fcb, &fr);
-        store_msg_fcb(pkt, st == CPMFS_OK ? 0x00 : 0xff, &fcb);
-        break;
-    case CPNET_F_RANDREC:
-        cpmfs_rand_record(&fcb);
-        store_msg_fcb(pkt, 0x00, &fcb);
-        break;
-    case CPNET_F_TRUNC:
-        st = cpmfs_truncate(d->root, &cpmfs_geom_8k, &fcb, &fr);
-        store_msg_fcb(pkt, st, &fcb);
-        break;
-    case CPNET_F_TIMEDATE: {
-        cpm_stamp_t acc, upd;
-        st = cpmfs_file_datetime(d->root, &fcb, &acc, &upd, &fr);
-        if (st == CPMFS_OK) {
-            memcpy(&fcb.al[8], &acc, sizeof acc);
-            memcpy(&fcb.al[12], &upd, sizeof upd);
-            fcb.cr = 0;
-        }
-        store_msg_fcb(pkt, st == CPMFS_OK ? 0x00 : 0xff, &fcb);
-        break;
-    }
-    default:
-        reply_byte(pkt, CPMFS_ERROR);
-        break;
     }
 }
 
@@ -379,69 +277,75 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         reply_byte(pkt, 0x00);
         break;
     case CPNET_N_SETCOMPAT:
+    case DRV_ACCESS:
+    case DRV_FREE:
+    case F_SETDEFCON:
         reply_byte(pkt, 0x00);
         break;
     case CPNET_N_GETSRVSTAT:
         handle_srvstat(pkt);
         break;
-    case CPNET_DRV_ALLRESET:
-        cpmfs_reset_ro_all();
+    case DRV_ALLRESET:
+        for (uint8_t i = 0; i < CPNET_MAX_DRIVES; i++) {
+            if (drives[i].mounted)
+                drives[i].readonly = false;
+        }
         cpmfs_close_all();
         search_wildcard_user = false;
         reply_byte(pkt, 0x00);
         break;
-    case CPNET_DRV_SET:
-        reply_byte(pkt, cpmfs_get_drive(pkt->msg[0]) ? 0x00 : 0xff);
+    case DRV_SET:
+        reply_byte(pkt, cpnet_get_drive(pkt->msg[0]) ? 0x00 : 0xff);
         break;
-    case CPNET_DRV_LOGINVEC:
-        reply_word(pkt, cpmfs_login_vector());
+    case DRV_LOGINVEC:
+        reply_word(pkt, drive_vector(false));
         break;
-    case CPNET_DRV_ALLOCVEC: {
-        const cpmfs_drive_t* d = cpmfs_get_drive(pkt->msg[0]);
+    case DRV_ROVEC:
+        reply_word(pkt, drive_vector(true));
+        break;
+    case DRV_SETRO:
+        if (pkt->msg[0] < CPNET_MAX_DRIVES && drives[pkt->msg[0]].mounted) {
+            drives[pkt->msg[0]].readonly = true;
+            reply_byte(pkt, 0x00);
+        } else {
+            reply_byte(pkt, 0xff);
+        }
+        break;
+    case DRV_ALLOCVEC: {
+        const cpnet_drive_t* d = cpnet_get_drive(pkt->msg[0]);
         if (!d) {
             reply_byte(pkt, 0xff);
         } else {
-            cpmfs_alloc_vector(d->root, &cpmfs_geom_8k, pkt->msg, cpmfs_geom_8k.alv_bytes);
+            uint16_t used = cpmfs_geom_8k.total_blocks;
+            cpmfs_count_used_blocks(d->root, &cpmfs_geom_8k, &used);
+            cpmfs_fill_alv_bytes(&used, pkt->msg, cpmfs_geom_8k.alv_bytes);
             pkt->siz = (uint8_t)(cpmfs_geom_8k.alv_bytes - 1);
         }
         break;
     }
-    case CPNET_DRV_SETRO:
-        reply_byte(pkt, cpmfs_set_ro(pkt->msg[0], true) ? 0x00 : 0xff);
-        break;
-    case CPNET_DRV_ROVEC:
-        reply_word(pkt, cpmfs_ro_vector());
-        break;
-    case CPNET_DRV_DPB: {
-        const cpmfs_drive_t* d = cpmfs_get_drive(pkt->msg[0]);
-        if (!d) {
+    case DRV_DPB:
+        if (!cpnet_get_drive(pkt->msg[0])) {
             reply_byte(pkt, 0xff);
         } else {
             memcpy_P(pkt->msg, cpnet_dpb, sizeof cpnet_dpb);
             pkt->siz = (uint8_t)(sizeof cpnet_dpb - 1);
         }
         break;
-    }
-    case CPNET_DRV_RESET: {
+    case DRV_RESET: {
         uint16_t mask = req_siz >= 1
             ? (uint16_t)(pkt->msg[0] | ((uint16_t)pkt->msg[1] << 8))
             : (uint16_t)pkt->msg[0];
-        for (uint8_t i = 0; i < CPMFS_MAX_DRIVES; i++) {
-            if (mask & (1U << i))
-                cpmfs_set_ro(i, false);
+        for (uint8_t i = 0; i < CPNET_MAX_DRIVES; i++) {
+            if ((mask & (1U << i)) && drives[i].mounted)
+                drives[i].readonly = false;
         }
         cpmfs_close_all();
         search_wildcard_user = false;
         reply_byte(pkt, 0x00);
         break;
     }
-    case CPNET_DRV_ACCESS:
-    case CPNET_DRV_FREE:
-    case CPNET_F_SETDEFCON:
-        reply_byte(pkt, 0x00);
-        break;
-    case CPNET_F_LOCK:
-    case CPNET_F_UNLOCK:
+    case F_LOCK:
+    case F_UNLOCK:
         if (req_siz < sizeof(fcb_t)) {
             reply_byte(pkt, 0xff);
         } else {
@@ -449,8 +353,8 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
             pkt->siz = sizeof(fcb_t);
         }
         break;
-    case CPNET_DRV_SPACE: {
-        const cpmfs_drive_t* d = cpmfs_get_drive(pkt->msg[0]);
+    case DRV_SPACE: {
+        const cpnet_drive_t* d = cpnet_get_drive(pkt->msg[0]);
         uint32_t recs = 0;
         if (!d || cpmfs_free_space(d->root, &cpmfs_geom_8k, &recs) != FR_OK) {
             reply_byte(pkt, 0xff);
@@ -462,40 +366,40 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         }
         break;
     }
-    case CPNET_F_FLUSH:
+    case F_FLUSH:
         reply_byte(pkt, cpmfs_sync(NULL) == FR_OK ? 0x00 : 0xff);
         break;
-    case CPNET_F_FREEBLK:
+    case F_FREEBLK:
         cpmfs_close_cache();
         reply_byte(pkt, 0x00);
         break;
-    case CPNET_F_DIRLBL:
-        reply_byte(pkt, cpmfs_get_drive(pkt->msg[0]) ? 0x21 : 0x00);
+    case F_DIRLBL:
+        reply_byte(pkt, cpnet_get_drive(pkt->msg[0]) ? 0x21 : 0x00);
         break;
-    case CPNET_S_GETTIME:
+    case S_GETTIME:
         handle_gettime(pkt);
         break;
-    case CPNET_F_SFIRST:
+    case F_SFIRST:
         handle_sfirst(pkt, req_siz);
         break;
-    case CPNET_F_SNEXT:
+    case F_SNEXT:
         handle_snext(pkt, req_siz);
         break;
-    case CPNET_F_OPEN:
-    case CPNET_F_CLOSE:
-    case CPNET_F_DELETE:
-    case CPNET_F_READ:
-    case CPNET_F_WRITE:
-    case CPNET_F_MAKE:
-    case CPNET_F_RENAME:
-    case CPNET_F_ATTRIB:
-    case CPNET_F_READRAND:
-    case CPNET_F_WRITERAND:
-    case CPNET_F_SIZE:
-    case CPNET_F_RANDREC:
-    case CPNET_F_WRITEZF:
-    case CPNET_F_TRUNC:
-    case CPNET_F_TIMEDATE:
+    case F_OPEN:
+    case F_CLOSE:
+    case F_DELETE:
+    case F_READ:
+    case F_WRITE:
+    case F_MAKE:
+    case F_RENAME:
+    case F_ATTRIB:
+    case F_READRAND:
+    case F_WRITERAND:
+    case F_SIZE:
+    case F_RANDREC:
+    case F_WRITEZF:
+    case F_TRUNC:
+    case F_TIMEDATE:
         handle_fcb_op(pkt, req_fnc, req_siz);
         break;
     default:
@@ -535,81 +439,93 @@ void cpnet_dma_recv(uint16_t addr)
         return;
 
     uint16_t total = (uint16_t)5u + (uint16_t)dma_pkt.siz + 1u;
-    if ((uint32_t)addr + total > 0x10000UL) {
-        dma_has_reply = false;
-        return;
-    }
-
-    mem_write(addr, &dma_pkt, total);
+    if ((uint32_t)addr + total <= 0x10000UL)
+        mem_write(addr, &dma_pkt, total);
     dma_has_reply = false;
 }
 
-static bool resolve_mount_path(const char* raw, char out[CPMFS_ROOT_MAX])
+static FRESULT cpnet_mount_dir(uint8_t drive, const char* raw, bool readonly,
+                               bool use_drive_base, char out[CPNET_ROOT_MAX])
 {
-    if (raw == NULL || raw[0] == '\0' || strcmp(raw, ".") == 0 || raw[0] != '/') {
-        char cwd[CPMFS_ROOT_MAX];
-        if (f_getcwd(cwd, sizeof cwd) != FR_OK) {
-            printf_P(PSTR("error reading current directory\n"));
-            return false;
-        }
-        if (!cpmfs_normalize_root(out, cwd)) {
-            printf_P(PSTR("error: path too long\n"));
-            return false;
-        }
-        if (raw == NULL || raw[0] == '\0' || strcmp(raw, ".") == 0)
-            return true;
+    if (drive >= CPNET_MAX_DRIVES)
+        return FR_INVALID_DRIVE;
 
-        const char* rel = raw;
-        if (rel[0] == '.' && rel[1] == '/')
-            rel += 2;
-        char joined[CPMFS_ROOT_MAX + 2];
-        size_t clen = strlen(out);
-        size_t rlen = strlen(rel);
-        size_t sep = (clen == 1 && out[0] == '/') ? 0 : 1;
-        if (clen + sep + rlen >= CPMFS_ROOT_MAX) {
-            printf_P(PSTR("error: path too long\n"));
-            return false;
+    size_t len = 1;
+    out[0] = '/';
+    out[1] = '\0';
+
+    if (raw == NULL || raw[0] != '/') {
+        const cpnet_drive_t* cur = use_drive_base ? cpnet_get_drive(drive) : NULL;
+        if (cur && cur->root[0] == '/') {
+            strcpy(out, cur->root);
+        } else {
+            FRESULT fr = f_getcwd(out, CPNET_ROOT_MAX);
+            if (fr != FR_OK)
+                return fr;
         }
-        memcpy(joined, out, clen);
-        if (sep)
-            joined[clen] = '/';
-        memcpy(joined + clen + sep, rel, rlen + 1);
-        return cpmfs_normalize_root(out, joined);
+        if (out[0] != '/') {
+            strcpy(out, ".");
+            raw = "";
+        }
+        len = strlen(out);
+        while (len > 1 && out[len - 1] == '/')
+            len--;
+        out[len] = '\0';
     }
 
-    if (!cpmfs_normalize_root(out, raw)) {
-        printf_P(PSTR("error: path too long\n"));
-        return false;
+    const char* p = raw ? raw : "";
+    while (*p != '\0') {
+        while (*p == '/')
+            p++;
+        if (*p == '\0')
+            break;
+        const char* end = p;
+        while (*end != '\0' && *end != '/')
+            end++;
+        size_t slen = (size_t)(end - p);
+        if (slen == 2 && p[0] == '.' && p[1] == '.') {
+            while (len > 1 && out[len - 1] != '/')
+                len--;
+            if (len > 1)
+                len--;
+        } else if (!(slen == 1 && p[0] == '.')) {
+            if ((len > 1 ? len + 1 : 1) + slen >= CPNET_ROOT_MAX)
+                return FR_INVALID_NAME;
+            if (len > 1)
+                out[len++] = '/';
+            memcpy(out + len, p, slen);
+            len += slen;
+        }
+        p = end;
     }
-    return true;
+    out[len] = '\0';
+
+    if (len > 1 && strcmp(out, ".") != 0) {
+        FILINFO info;
+        FRESULT fr = f_stat(out, &info);
+        if (fr != FR_OK)
+            return fr;
+        if (!(info.fattrib & AM_DIR))
+            return FR_NO_PATH;
+    }
+
+    if (drives[drive].mounted)
+        cpmfs_close_all();
+    strcpy(drives[drive].root, out);
+    drives[drive].mounted = true;
+    drives[drive].readonly = readonly;
+    return FR_OK;
 }
 
 bool cpnet_mount(uint8_t drive, const char* path)
 {
-    if (drive >= CPMFS_MAX_DRIVES) {
-        printf_P(PSTR("error: valid CP/NET drives are A-H (0-%d)\n"), CPMFS_MAX_DRIVES - 1);
-        return false;
-    }
-
-    char resolved[CPMFS_ROOT_MAX];
-    if (!resolve_mount_path(path, resolved))
-        return false;
-
-    if (strcmp(resolved, "/") != 0 && strcmp(resolved, ".") != 0) {
-        FILINFO info;
-        FRESULT fr = f_stat(resolved, &info);
-        if (fr != FR_OK) {
-            printf_P(PSTR("error opening '%s': %S\n"), resolved, ffw_error(fr));
-            return false;
-        }
-        if (!(info.fattrib & AM_DIR)) {
-            printf_P(PSTR("error: '%s' is not a directory\n"), resolved);
-            return false;
-        }
-    }
-
-    if (!cpmfs_mount(drive, resolved, false)) {
-        printf_P(PSTR("error mounting %c: -> %s\n"), 'A' + drive, resolved);
+    char resolved[CPNET_ROOT_MAX];
+    FRESULT fr = cpnet_mount_dir(drive, path, false, false, resolved);
+    if (fr != FR_OK) {
+        if (fr == FR_INVALID_DRIVE)
+            printf_P(PSTR("error: valid CP/NET drives are A-H (0-%d)\n"), CPNET_MAX_DRIVES - 1);
+        else
+            printf_P(PSTR("error mounting %c:: %S\n"), 'A' + drive, ffw_error(fr));
         return false;
     }
     printf_P(PSTR("mounted %c: -> %s\n"), 'A' + drive, resolved);
@@ -618,30 +534,79 @@ bool cpnet_mount(uint8_t drive, const char* path)
 
 void cpnet_unmount(uint8_t drive)
 {
-    if (drive >= CPMFS_MAX_DRIVES) {
-        printf_P(PSTR("error: valid CP/NET drives are A-H (0-%d)\n"), CPMFS_MAX_DRIVES - 1);
+    if (drive >= CPNET_MAX_DRIVES) {
+        printf_P(PSTR("error: valid CP/NET drives are A-H (0-%d)\n"), CPNET_MAX_DRIVES - 1);
         return;
     }
-    cpmfs_unmount(drive);
+    if (drives[drive].mounted)
+        unmount_drive(drive);
     printf_P(PSTR("unmounted %c:\n"), 'A' + drive);
 }
 
 void cpnet_unmount_all(void)
 {
-    cpmfs_unmount_all();
+    cpmfs_close_all();
+    memset(drives, 0, sizeof drives);
     printf_P(PSTR("unmounted all CP/NET drives\n"));
 }
 
 void cpnet_list_mounts(void)
 {
     bool any = false;
-    for (uint8_t i = 0; i < CPMFS_MAX_DRIVES; i++) {
-        const cpmfs_drive_t* d = cpmfs_get_drive(i);
-        if (d) {
-            printf_P(PSTR("%c: %s (%S)\n"), 'A' + i, d->root, d->readonly ? PSTR("R/O") : PSTR("R/W"));
+    for (uint8_t i = 0; i < CPNET_MAX_DRIVES; i++) {
+        if (drives[i].mounted) {
+            printf_P(PSTR("%c: %s (%S)\n"), 'A' + i, drives[i].root,
+                     drives[i].readonly ? PSTR("R/O") : PSTR("R/W"));
             any = true;
         }
     }
     if (!any)
         printf_P(PSTR("no network drives mounted\n"));
+}
+
+void z8c_net_mount(z8c_net_mailbox_t* mb)
+{
+    if (mb->flags & Z8C_NET_UNMOUNT) {
+        if (mb->drive == 0xff) {
+            cpmfs_close_all();
+            memset(drives, 0, sizeof drives);
+            mb->status = FR_OK;
+        } else if (mb->drive < CPNET_MAX_DRIVES) {
+            if (drives[mb->drive].mounted)
+                unmount_drive(mb->drive);
+            mb->status = FR_OK;
+        } else {
+            mb->status = FR_INVALID_DRIVE;
+        }
+        return;
+    }
+
+    char raw[CPNET_ROOT_MAX + 8];
+    if (mb->pathaddr == 0) {
+        raw[0] = '\0';
+    } else if (!mem_read_cstr(mb->pathaddr, raw, sizeof raw)) {
+        mb->status = FR_INVALID_NAME;
+        return;
+    }
+
+    char resolved[CPNET_ROOT_MAX];
+    mb->status = cpnet_mount_dir(mb->drive, raw, (mb->flags & Z8C_NET_RO) != 0, true, resolved);
+}
+
+void z8c_net_info(z8c_net_mailbox_t* mb)
+{
+    if (mb->drive >= CPNET_MAX_DRIVES) {
+        mb->flags = 0;
+        mb->status = FR_INVALID_DRIVE;
+        return;
+    }
+
+    const cpnet_drive_t* d = cpnet_get_drive(mb->drive);
+    mb->flags = d ? (Z8C_NET_MOUNTED | (d->readonly ? Z8C_NET_RO : 0)) : 0;
+    if (mb->maxlen > 0 && mb->pathaddr != 0)
+        mb->status = (uint8_t)mem_write_cstr(mb->pathaddr, mb->maxlen, d ? d->root : "", NULL);
+    else if (mb->maxlen > 0 && (uint32_t)mb->pathaddr + mb->maxlen > 0x10000UL)
+        mb->status = FR_INVALID_PARAMETER;
+    else
+        mb->status = FR_OK;
 }

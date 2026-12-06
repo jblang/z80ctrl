@@ -34,10 +34,6 @@
 
 typedef FRESULT (*operation_t)(const TCHAR* path_old, const TCHAR* path_new);
 
-#define MEM 0
-#define TMS 1
-#define FLASH 2
-
 char* ffw_splitpath(const char* path);
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode);
 FRESULT ffw_close(FIL* fil);

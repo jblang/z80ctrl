@@ -8,7 +8,7 @@ This plan covers an incremental, native **RomWBW** port for `z80ctrl` (CP/M 2.2,
 2. **Phase 2 — Additional Hardware Support (Polled Baseline, `INTMODE = 0`)**: Chip-independent BCD RTC + battery-backed NVRAM (`z8crtc.asm` → enables `DATE`, ZSDOS timestamps, and persistent `NVSW` boot switches on both DS1302 & DS1306), CPU clock speed calibration/control (`CB_CPUKHZ` / `BF_SYSGET_CPUSPD` / `BF_SYSSET_CPUSPD`), runtime `UART1` baud control (`z8cser.asm`), optional `TMS9918A`/`SN76489` config toggles, plus AVR-side `SCTIM` (`0x0F`) and `/INT` (`z80_sync_irq()`) groundwork (kept disabled in RomWBW configs until Phase 5).
 3. **Phase 3 — CP/NET Support**: Extract shared `cpmfs.c` (maintaining `bdos.bin` compatibility), add AVR CP/NET 1.2 & 3.0 server (`cpnet.c`, User 0, multi-drive FAT mounts), and expose fast DMA transport on port `0x0C` (`CPN12Z8C.LBR` / `CPN3Z8C.LBR`, transferring packets in 2 DMA bursts without virtual `ACIA1` serial framing).
 4. **Phase 4 — SIMH / Altair `.dsk` Disk Support (Skipped)**: Deferred/skipped; `z80ctrl` uses native 512-byte RomWBW `.img` disks for RomWBW and keeps standalone `.dsk` booting via `88-DISK` (`disk.c`).
-5. **Phase 5 — Cleanup & Codebase Review**: Remove the unused `filedma` interface (`lib/emulation/filedma.{c,h}`, port `0x0B`), evaluate now-unblocked `FF_USE_FASTSEEK 1` in `diskimg.c`, and audit `z80ctrl` + `RomWBW` diffs for dead code, SRAM/Flash savings, and documentation updates.
+5. **Phase 5 — Cleanup, Consolidation & Native `z8cfat` DMA (Complete)**: Removed legacy `filedma.{c,h}` (freeing port `0x0B` and `clibuf[256]`), added `.prg` `GET_ARGS` (`0x13`), CP/NET `NET_MOUNT`/`NET_INFO` (`0x14–0x15`), and handle-based native FAT + directory DMA `z8cfat` (`0x30–0x41`) on unified port `0x07`, merged `hdisk` + `z8csys` into `z8cdma.{c,h}` (`DISKS.CFG` + cluster probe moved to `diskimg.{c,h}`, 8-drive mount table moved to `cpnet.{c,h}`), and consolidated `cpmfs`/`bdos`/`memstream`/`fcb`, for a net reduction of **818 B Flash** and **140 B SRAM** vs. Phase 3 (`85,134` B Flash / `3,773` B SRAM).
 6. **Phase 6 — Hardware `/INT`, `INTMODE = 1` & `SCTIM` Bring-Up (Optional)**: Isolate and resolve the Rev 6 `/INT` + `INTMODE = 1` zero-output startup hang, verify open-drain MCP23S17 `/INT` + `/M1`-ungated `/WAIT` INTA behavior in isolation, and decouple serial I/O from IM 1 via multi-port polled `z8cser.asm` so only the 50 Hz `SCTIM` tick (not per-byte UART RX) incurs SPI `/INT` overhead.
 
 ---
@@ -89,9 +89,9 @@ flowchart TB
 | Port(s) | `z80ctrl` Device | Phase | RomWBW / Guest Role |
 | --- | --- | --- | --- |
 | `0x00–0x03` | `z8cdev`/`z8creg`/`z8cdlo`/`z8cdhi` | Existing (unchanged) | `0x00`=raw RTC (legacy), `0x01–0x07`=MCP23S17 GPIO (legacy) |
-| **`0x07`** | `z80ctrl` (`Z80CTRL_DMA`, `hdisk.c`) | **Ph 1 + Ph 2** | Unified RomWBW DMA mailbox (`0x00–0x03` Disk, `0x10–0x12` Sys/Clock/Baud, `0x20–0x23` RTC+NVRAM), keeping `0x0F` free for stock `SCTIMIO` |
+| **`0x07`** | `z80ctrl` (`Z80CTRL_DMA`, `z8cdma.c`) | **Ph 1 + Ph 2 + Ph 5** | Unified DMA mailbox (`0x00–0x03` Disk, `0x10–0x13` Sys/Clock/Baud/Args, `0x14–0x15` CP/NET Mount/Info, `0x20–0x23` RTC+NVRAM, `0x30–0x41` `z8cfat`), keeping `0x0F` free for stock `SCTIMIO` |
 | `0x08–0x0A` | `dskstat`/`dskctrl`/`dskdata` | Existing (**Ph 1** refactor) | Altair 88-DISK (`disk.c`, backed by shared `diskimg.c`) |
-| `0x0B` | `fatfs` (`Z80CTRL_FATFS_DMA`) | Removed in **Ph 5** | Legacy `filedma.c` removed during Phase 5 cleanup (frees port `0x0B`) |
+| `0x0B` | *Free* | Freed in **Ph 5** | Legacy `filedma.c` (`Z80CTRL_FATFS_DMA`) removed, superseded by `z8cfat` on `0x07` |
 | `0x0C` | `bdos` | Existing + **Ph 3** | Legacy `bdos.bin` DMA adapter + Phase 3 DMA CP/NET (`CPN12Z8C` / `CPN3Z8C`) |
 | `0x0D–0x0E` | *Free* | Freed in **Ph 3** | Temporary virtual ACIA1 removed once DMA CP/NET superseded serial |
 | **`0x0F`** | `sctim` (`Z80CTRL_SCTIM`) | **Ph 2** AVR / **Ph 6** ROM | Emulated SC737 50 Hz Timer (`sctim.asm`, `SCTIMIO = $0F`; enabled in Phase 6) |
@@ -334,31 +334,32 @@ typedef struct __attribute__((packed)) {
 
 ---
 
-### Phase 5: Cleanup & Codebase Review
+### Phase 5: Cleanup, Consolidation & Native `z8cfat` on Port `0x07` *(Complete)*
 
-**Goal**: Remove the superseded `filedma` interface, reclaim Flash/SRAM/port space, and audit the whole firmware + RomWBW patch set for remaining cleanup opportunities.
+**Goal**: Replace legacy `filedma` (port `0x0B`) with a portable, handle-based native FAT + directory interface (`z8cfat`) and CP/NET mount controls on unified port `0x07` (`Z8C_DMA_MAGIC = 0x5A`), while consolidating shared emulation code to reduce LOC, Flash, and SRAM.
 
-#### Stage 5A — Remove the Unused `filedma` Interface
+#### Stage 5A — Remove Legacy `filedma` & Add Unified Port `0x07` Extensions
 
 **Files (`z80ctrl`)**:
-- **Delete**: `lib/emulation/filedma.c`, `lib/emulation/filedma.h`, `test/filedma_mock_test.c`.
-- **Update**:
-  - `lib/bus/io_devices.h`, `lib/bus/io.c`: remove `Z80CTRL_FATFS_DMA` (`"fatfs"`, port `0x0B`) and `#include "filedma.h"` (frees port `0x0B`).
-  - `src/cli.c`: remove `#include "filedma.h"` and `file_dma_save_cli()` call in `cli_runprg` (`.prg` loading/execution stays intact without saving a FatFs DMA CLI buffer).
-  - `test/cli_mock_test.c`, `test/io_mock_test.c`, `test/memory_transfer_mock_test.c`, `test/run_host_tests.py`: remove `filedma` stubs/build entries.
-- **Reclaimed resources**: ~2.5–3 KiB Flash, ~150+ B static SRAM (`cli_buf[128]` + `dma_state` + pattern buffer), and Z80 port `0x0B`.
+- **Deleted**: `lib/emulation/filedma.c`, `lib/emulation/filedma.h`, `test/filedma_mock_test.c` (freed port `0x0B` and `clibuf[256]`), plus `hdisk.{c,h}` and `z8csys.{c,h}` (merged into `z8cdma.{c,h}`).
+- **Added / Updated**:
+  - `lib/emulation/z8cdma.{h,c}`, `src/cli.c`: `Z8C_CMD_SYS_GET_ARGS` (`0x13`, `z8c_args_mailbox_t`) serializes `.prg` `argc` and NUL-separated `argv[]` directly from live `cli_runprg()` stack pointers (`3` B SRAM instead of `256` B `clibuf`), cleared immediately after `z80_run()` exits.
+  - `lib/emulation/cpnet.{h,c}`: owns the 8-drive CP/NET mount table directly and exposes `Z8C_CMD_NET_MOUNT` (`0x14`) and `Z8C_CMD_NET_INFO` (`0x15`, `z8c_net_mailbox_t`) to mount/unmount/query `A:..H:` from inside CP/M, including `.` and `..` relative navigation.
+  - `lib/emulation/z8cfat.{h,c}`, `lib/bus/z80.c`, `test/z8cfat_mock_test.c`: handle-based native FatFs + directory DMA (`0x30–0x41`: `OPEN`, `CLOSE`, `READ`, `WRITE`, `SEEK`, `TRUNC`, `SYNC`, `STAT`, `OPENDIR`, `READDIR`, `CLOSEDIR`, `MKDIR`, `UNLINK`, `RENAME`, `CHDIR`, `GETCWD`, `CHMOD`, `GETFREE`) over a 12-byte `z8c_fat_mailbox_t` and portable 22-byte `z8c_fat_stat_t` (`4` `FIL` + `2` `DIR` AVR-owned slots, `diskimg_probe_cluster()` + open-handle write locks, auto-closed on `z80_run()` exit).
 
-#### Stage 5B — Codebase Review & Optional Post-Cleanup Optimizations
+#### Stage 5B — Codebase Consolidation & `FF_USE_FASTSEEK` Evaluation
 
-1. **Dead-code & duplication audit across `z80ctrl`**:
-   - Inspect `lib/util/ffwrap.{c,h}` for any helpers that had `filedma.c` as their sole caller.
-   - Check for duplicated utilities across `lib/emulation/` (e.g., BCD conversion vs. `lib/peripherals/rtc_bcd.h`, `bdos_names[]` PROGMEM table shared between `bdos.c` and `cpnet.c`, unused legacy constants like `DPBSIZE`/`SKEWSIZE` from old `disk.c`, shared `dma_mailbox_command` usage).
-   - Verify consistent `-Wall` cleanliness, `PROGMEM` string placement, and `ATmega1284P` + `AVR128DB64` build checks.
-2. **Evaluate now-unblocked `FF_USE_FASTSEEK 1` in `diskimg.c`**:
-   - With `filedma.c` removed, no Z80 guest code depends on FatFs's `FIL` binary layout; benchmark backward seeks on large multi-slice `.img` files and enable `FF_USE_FASTSEEK 1` with compact AVR-owned `cltbl[]` buffers inside `diskimg.c` if profiling shows a meaningful speedup.
-3. **Final verification & documentation pass**:
-   - Run full `python3 test/run_host_tests.py` and `pio run -e rev6`, recording final Flash/SRAM footprints in `test/README` / `README.md`.
-   - Review `git diff` inside `RomWBW/` to ensure changes are minimal, idiomatic, and cleanly exportable as a standalone RomWBW patch/PR.
+1. **Consolidations applied across plan modules**:
+   - Merged `hdisk.{c,h}` and `z8csys.{c,h}` into `lib/emulation/z8cdma.{c,h}`, moved `/ROMWBW/DISKS.CFG` loading and `diskimg_probe_cluster()` into `diskimg.{c,h}`, and removed unused `bootstart`/`bootend` fields (`-32` B SRAM).
+   - Outlined `mem_stream_from_file` / `mem_stream_to_file` and shared `mem_read_cstr` / `mem_write_cstr` in `lib/bus/memstream.{c,h}` (`noinline, noclone`), eliminating 3× 368 B LTO clones.
+   - Unified CP/M BDOS opcode & return enums in `lib/emulation/cpmfs.h`, made internal FCB helpers `static`, and routed both `bdos.c` and `cpnet.c` through `cpmfs_fcb_op()`.
+   - Moved `fcb.c` (`month_days`, invalid-char table), `diskimg.c`, and `cpm.c` string literals out of `.data` SRAM into `PROGMEM`, standardized `rtc_to_bcd(uint8_t)` in `rtc_bcd.h`, and removed dead constants/functions in `disk.c`, `ffwrap.h`, `fcb.h`, and `cpnet.c`.
+   - Kept legacy Altair 88-2SIO status ports (`0x10`/`0x12`) read-only by default (while preserving full `RW` ACIA on `0x80`/`0x40`) and added `sio_reset()` + `cpnet_dma_reset()` on `z80_run()` exit.
+2. **`FF_USE_FASTSEEK` evaluation**:
+   - Kept `FF_USE_FASTSEEK = 0`: FatFs caches 128 FAT32 entries (4 MiB @ 32 KiB clusters) per 512 B window read, whereas `FF_USE_FASTSEEK = 1` adds ~500 B Flash + ~540 B SRAM (`cltbl[]` + `FIL` pointer) and restricts cluster allocation on mounted images.
+3. **Final Phase 5 Footprint (`pio run -e rev6`, 0 warnings)**:
+   - **Flash**: `85,134 / 131,072` B (`65.0%`, **−818 B** vs. Phase 3 `85,952` B even after adding `z8cfat`, `GET_ARGS`, and `NET_MOUNT`/`NET_INFO`).
+   - **Static RAM**: `3,773 / 16,384` B (`23.0%`, **−140 B** vs. Phase 3 `3,913` B).
 
 ---
 

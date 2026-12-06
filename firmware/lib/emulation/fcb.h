@@ -31,6 +31,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "rtc_bcd.h"
+
 // CP/M constants
 #define RECSIZ 128L // # of bytes in a record (rc)
 #define RECCNT 128L // Max # of records in an extent
@@ -81,7 +83,6 @@ bool fcb_fatname(char* fatname, const uint8_t* fcbname);
 void fcb_setname(uint8_t* fcbname, const char* fatname);
 void fcb_setdrivename(uint8_t* drive, uint8_t* filename, char* arg);
 uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname);
-uint8_t fcb_to_bcd(uint8_t val);
 uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day);
 void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp);
 void fcb_dump(const fcb_t* f);

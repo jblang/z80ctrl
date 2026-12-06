@@ -41,7 +41,9 @@
 #ifdef TMS_BASE
 #include "tms9918.h"
 #endif
-#include "z8csys.h"
+#include "cpnet.h"
+#include "z8cdma.h"
+#include "z8cfat.h"
 #include "avr_uart.h"
 #include "z80.h"
 
@@ -134,7 +136,7 @@ void z80_run(void)
     iox0_write(IOX_GPINTEN(CTRLX_PORT), halt_mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); // clear interrupts
     watch_flag = 0;
-    z8csys_on_z80_start();
+    z8cdma_on_z80_start();
     irq_asserted = 0;
     INT_INPUT;
     irq_sync_function = z80_sync_irq;
@@ -164,7 +166,10 @@ void z80_run(void)
         }
     }
     irq_sync_function = NULL;
+    sio_reset();
     sctim_reset();
+    z8cfat_close_all();
+    cpnet_dma_reset();
     irq_asserted = 0;
     INT_INPUT;
     clk_stop();

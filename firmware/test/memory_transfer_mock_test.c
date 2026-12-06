@@ -9,12 +9,10 @@
 #include "ihex.h"
 #include "io.h"
 #include "memory.h"
+#include "memstream.h"
 #include "tms9918.h"
 #include "xmodem.h"
 #include "z80ctrl.h"
-
-FRESULT file_to_mem(FIL* fp, uint16_t base, UINT btr, UINT* br);
-FRESULT mem_to_file(FIL* fp, uint16_t base, UINT btw, UINT* bw);
 
 static uint8_t ram[0x100000];
 static uint8_t vram[512];
@@ -282,7 +280,8 @@ static void check_memory(mem_readfunc_t read, mem_writefunc_t write, uint32_t ad
 static void check_dma_read(unsigned requested, unsigned available)
 {
     FIL file;
-    UINT transferred = 99;
+    uint8_t scratch[512];
+    uint32_t transferred = 99;
     unsigned expected = available < requested ? available : requested;
     // At 512 bytes this crosses page boundaries and the guest address wraps.
     uint16_t addr = 0xfeff;
@@ -293,7 +292,7 @@ static void check_dma_read(unsigned requested, unsigned available)
     for (unsigned i = 0; i <= available; i++)
         ram[(uint16_t)(addr + i)] = 0x55;
 
-    assert(file_to_mem(&file, addr, requested, &transferred) == FR_OK);
+    assert(mem_stream_from_file(&file, mem_write, addr, requested, scratch, sizeof scratch, false, false, &transferred) == FR_OK);
     assert(transferred == expected);
     assert(calls.mem_writes == expected);
     for (unsigned i = 0; i < expected; i++)
@@ -310,13 +309,14 @@ static void check_dma_read(unsigned requested, unsigned available)
 static void check_dma_write(unsigned len)
 {
     FIL file;
-    UINT transferred = 99;
+    uint8_t scratch[512];
+    uint32_t transferred = 99;
     uint16_t addr = 0xfeff;
     reset();
     for (unsigned i = 0; i < len; i++)
         ram[(uint16_t)(addr + i)] = (uint8_t)(i ^ (i >> 8));
 
-    assert(mem_to_file(&file, addr, len, &transferred) == FR_OK);
+    assert(mem_stream_to_file(&file, mem_read, addr, len, scratch, sizeof scratch, false, &transferred) == FR_OK);
     assert(transferred == len);
     assert(calls.mem_reads == len);
     assert(calls.file_writes == (len + 511) / 512);
@@ -430,17 +430,32 @@ static void check_short_binary_save(void)
 static void check_short_dma_write(void)
 {
     FIL file;
-    UINT transferred;
+    uint8_t scratch[512];
+    uint32_t transferred;
     reset();
     write_limit = 600;
-    assert(mem_to_file(&file, 0, 1024, &transferred) == FR_DENIED);
+    assert(mem_stream_to_file(&file, mem_read, 0, 1024, scratch, sizeof scratch, false, &transferred) == FR_DENIED);
     assert(transferred == 600 && calls.file_writes == 2);
 
     reset();
     write_limit = 1;
     write_result = FR_DISK_ERR;
-    assert(mem_to_file(&file, 0, 512, &transferred) == FR_DISK_ERR);
+    assert(mem_stream_to_file(&file, mem_read, 0, 512, scratch, sizeof scratch, false, &transferred) == FR_DISK_ERR);
     assert(transferred == 1 && calls.file_writes == 1);
+
+    reset();
+    memcpy(ram + 0xfffc, "ABC", 4);
+    char cbuf[8];
+    assert(mem_read_cstr(0xfffc, cbuf, sizeof cbuf) && strcmp(cbuf, "ABC") == 0);
+    memset(ram + 0xfffc, 'X', 4);
+    assert(!mem_read_cstr(0xfffc, cbuf, sizeof cbuf));
+
+    uint16_t out_len = 0;
+    assert(mem_write_cstr(0x1000, 4, "ABC", &out_len) == FR_OK && out_len == 3);
+    assert(memcmp(ram + 0x1000, "ABC", 4) == 0);
+    assert(mem_write_cstr(0x1000, 3, "ABC", &out_len) == FR_INVALID_PARAMETER);
+    assert(mem_write_cstr(0x1000, 0, "ABC", &out_len) == FR_INVALID_PARAMETER);
+    assert(mem_write_cstr(0xfffc, 8, "ABC", &out_len) == FR_INVALID_PARAMETER);
 }
 
 static void check_short_disk_write(void)

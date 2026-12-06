@@ -66,8 +66,14 @@ void cli_boot(int argc, char* argv[])
  */
 void cli_romwbw(int argc, char* argv[])
 {
-    char default_rom[] = "/romwbw/romwbw.rom";
-    char* rom = argc >= 2 ? argv[1] : default_rom;
+    char default_rom[20];
+    char* rom;
+    if (argc >= 2) {
+        rom = argv[1];
+    } else {
+        strcpy_P(default_rom, PSTR("/romwbw/romwbw.rom"));
+        rom = default_rom;
+    }
     if (mem_loadbin(mem_write_banked, rom, 0, 0, 0) != UINT32_MAX) {
         z80_reset(0);
         z80_run();
@@ -171,7 +177,7 @@ void cli_netmount(int argc, char* argv[])
 void cli_netunmount(int argc, char* argv[])
 {
     (void)argc;
-    if (strcasecmp(argv[1], "all") == 0) {
+    if (strcasecmp_P(argv[1], PSTR("all")) == 0) {
         cpnet_unmount_all();
         return;
     }

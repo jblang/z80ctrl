@@ -51,6 +51,12 @@ static sio_endpoint_t sio[2][2] = {
 
 static uint8_t sio_ctrl[2] = { 0, 0 };
 
+void sio_reset(void)
+{
+    sio_ctrl[0] = 0;
+    sio_ctrl[1] = 0;
+}
+
 #define SIO_EOF 0x1A
 
 static sio_endpoint_t* sio_get(uint8_t port, uint8_t dir)

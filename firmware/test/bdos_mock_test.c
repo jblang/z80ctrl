@@ -5,6 +5,13 @@
 // Use the production mailbox and FCB layouts for the host-side DMA fixtures.
 #include "../lib/emulation/bdos.c"
 
+#define BDOS_SUCCESS CPMFS_OK
+#define BDOS_EOF CPMFS_EOF
+#define BDOS_DISK_FULL CPMFS_DISK_FULL
+#define BDOS_UNWRITTEN_EXTENT CPMFS_UNWRITTEN_EXTENT
+#define BDOS_RECORD_RANGE CPMFS_RECORD_RANGE
+#define BDOS_ERROR CPMFS_ERROR
+
 enum { MAILBOX = 0xf840, FCB_ADDRESS = 0x005c, DMA_ADDRESS = 0x0080 };
 static uint8_t guest[0x10000];
 void (*dma_function)(void);
@@ -45,6 +52,15 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
 
 static unsigned cpnet_dma_sends, cpnet_dma_recvs;
 static uint16_t cpnet_dma_last_addr;
+
+bool diskimg_is_cluster_mounted(DWORD sclust) { (void)sclust; return false; }
+FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
+{
+    (void)path;
+    if (out_sclust)
+        *out_sclust = 0;
+    return FR_OK;
+}
 
 void cpnet_dma_send(uint16_t addr)
 {
@@ -168,6 +184,8 @@ FRESULT f_opendir(DIR* dir, const TCHAR* path)
 }
 
 FRESULT f_closedir(DIR* dir) { return FR_OK; }
+
+FRESULT f_truncate(FIL* file) { (void)file; assert(0); return FR_OK; }
 
 FRESULT f_stat(const TCHAR* path, FILINFO* info)
 {

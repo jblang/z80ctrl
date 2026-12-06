@@ -104,12 +104,6 @@ enum {
     X(DRV_FREE,     0)                                            \
     X(F_WRITEZF,    BDOS_F_FCB | BDOS_F_WRITE | BDOS_F_RAND)
 
-enum {
-#define BDOS_ENUM(op, flags) op,
-    BDOS_COMMANDS(BDOS_ENUM)
-#undef BDOS_ENUM
-};
-
 const char bdos_names[] PROGMEM =
 #define BDOS_NAME(op, flags) #op "\0"
     BDOS_COMMANDS(BDOS_NAME)
@@ -122,28 +116,6 @@ static const uint8_t bdos_flags[] PROGMEM = {
 #undef BDOS_FLAG
 };
 _Static_assert(sizeof bdos_flags == F_WRITEZF + 1, "BDOS flag table");
-
-// BDOS return codes
-enum {
-    BDOS_SUCCESS = 0,
-    BDOS_EOF = 1,
-    BDOS_DISK_FULL = 2,
-    BDOS_UNWRITTEN_EXTENT = 4,
-    BDOS_RECORD_RANGE = 6,
-    BDOS_ERROR = 0xff
-};
-
-_Static_assert((int)BDOS_SUCCESS == (int)CPMFS_OK && (int)BDOS_EOF == (int)CPMFS_EOF &&
-    (int)BDOS_DISK_FULL == (int)CPMFS_DISK_FULL &&
-    (int)BDOS_UNWRITTEN_EXTENT == (int)CPMFS_UNWRITTEN_EXTENT &&
-    (int)BDOS_RECORD_RANGE == (int)CPMFS_RECORD_RANGE &&
-    (int)BDOS_ERROR == (int)CPMFS_ERROR, "BDOS/CPMFS return codes");
-
-_Static_assert((int)BDOS_SUCCESS == (int)CPMFS_OK && (int)BDOS_EOF == (int)CPMFS_EOF &&
-    (int)BDOS_DISK_FULL == (int)CPMFS_DISK_FULL &&
-    (int)BDOS_UNWRITTEN_EXTENT == (int)CPMFS_UNWRITTEN_EXTENT &&
-    (int)BDOS_RECORD_RANGE == (int)CPMFS_RECORD_RANGE &&
-    (int)BDOS_ERROR == (int)CPMFS_ERROR, "BDOS/CPMFS return codes");
 
 // Byte layout shared with the guest BDOS stub in examples/bdos.asm.
 typedef struct __attribute__((packed)) {
@@ -186,17 +158,17 @@ void bdos_log(const char* message)
 uint8_t bdos_error(FRESULT fr)
 {
     if (fr == FR_OK) {
-        return BDOS_SUCCESS;
+        return CPMFS_OK;
     } else {
         bdos_log(PSTR("Error"));
         printf_P(PSTR("FatFs error %d: %S\n"), fr, ffw_error(fr));
-        return BDOS_ERROR;
+        return CPMFS_ERROR;
     }
 }
 
 static uint8_t search_result(FRESULT fr)
 {
-    return fr == FR_NO_FILE ? BDOS_ERROR : bdos_error(fr);
+    return fr == FR_NO_FILE ? CPMFS_ERROR : bdos_error(fr);
 }
 
 static const cpmfs_geom_t* current_geom(void)
@@ -223,93 +195,33 @@ static uint8_t bdos_search(void)
     memcpy(buf, &entry, sizeof entry);
     memset(buf + sizeof entry, 0xe5, RECSIZ - sizeof entry);
     mem_write(params.dmaaddr, buf, RECSIZ);
-    return BDOS_SUCCESS;
+    return CPMFS_OK;
 }
 
-static uint8_t bdos_open(void)
-{
-    FRESULT fr = FR_OK;
-    bool make_new = dma_state.command == F_MAKE;
-    uint8_t st = cpmfs_open(".", current_geom(), &curfcb, make_new, (params.rodsk & 1) != 0, &fr);
-    if (st != CPMFS_OK)
-        return make_new ? bdos_error(fr) : search_result(fr);
-
-    mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
-    return BDOS_SUCCESS;
-}
-
-static uint8_t bdos_close(void)
-{
-    FRESULT fr = FR_OK;
-    uint8_t st = cpmfs_close(".", &curfcb, &fr);
-    if (st != CPMFS_OK)
-        return search_result(fr);
-
-    mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
-    return BDOS_SUCCESS;
-}
-
-static uint8_t bdos_readwrite(void)
+static uint8_t bdos_fcb_dispatch(uint8_t cmd)
 {
     uint8_t buf[RECSIZ];
-    FRESULT fr = FR_OK;
-    bool reading = dma_state.command == F_READ || dma_state.command == F_READRAND;
-    bool random_io = dma_state.command == F_READRAND ||
-        dma_state.command == F_WRITERAND || dma_state.command == F_WRITEZF;
-
-    uint8_t st;
-    if (reading) {
-        st = cpmfs_read(".", current_geom(), &curfcb, random_io, buf, &fr);
-        if (st == CPMFS_OK)
-            mem_write(params.dmaaddr, buf, RECSIZ);
-    } else {
+    bool reading = cmd == F_READ || cmd == F_READRAND;
+    bool writing = cmd == F_WRITE || cmd == F_WRITERAND || cmd == F_WRITEZF;
+    if (writing)
         mem_read(params.dmaaddr, buf, RECSIZ);
-        st = cpmfs_write(".", current_geom(), &curfcb, random_io, buf, &fr);
+
+    FRESULT fr = FR_OK;
+    uint8_t st = cpmfs_fcb_op(cmd, ".", current_geom(), &curfcb,
+                              (params.rodsk & 1) != 0, buf, &fr);
+    if (st != CPMFS_OK) {
+        if (reading || writing)
+            return fr != FR_OK ? bdos_error(fr) : st;
+        return cmd == F_MAKE ? bdos_error(fr) : search_result(fr);
     }
-    if (st != CPMFS_OK)
-        return fr != FR_OK ? bdos_error(fr) : st;
 
-    mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
-    return BDOS_SUCCESS;
-}
-
-static uint8_t bdos_randrec(void)
-{
-    cpmfs_rand_record(&curfcb);
-    mem_write(params.fcbaddr, &curfcb, sizeof(fcb_t));
-    return BDOS_SUCCESS;
-}
-
-static uint8_t bdos_delete(void)
-{
-    FRESULT fr = FR_OK;
-    uint8_t st = cpmfs_delete(".", &curfcb, &fr);
-    return st == CPMFS_OK ? BDOS_SUCCESS : search_result(fr);
-}
-
-static uint8_t bdos_rename(void)
-{
-    FRESULT fr = FR_OK;
-    uint8_t st = cpmfs_rename(".", &curfcb, &fr);
-    return st == CPMFS_OK ? BDOS_SUCCESS : search_result(fr);
-}
-
-static uint8_t bdos_attributes(void)
-{
-    FRESULT fr = FR_OK;
-    uint8_t st = cpmfs_set_attrib(".", &curfcb, &fr);
-    return st == CPMFS_OK ? BDOS_SUCCESS : search_result(fr);
-}
-
-static uint8_t bdos_size(void)
-{
-    FRESULT fr = FR_OK;
-    uint8_t st = cpmfs_file_size(".", &curfcb, &fr);
-    if (st != CPMFS_OK)
-        return search_result(fr);
-
-    mem_write(params.fcbaddr, &curfcb, sizeof(fcb_t));
-    return BDOS_SUCCESS;
+    if (reading)
+        mem_write(params.dmaaddr, buf, RECSIZ);
+    if (cmd == F_RANDREC || cmd == F_SIZE)
+        mem_write(params.fcbaddr, &curfcb, sizeof(fcb_t));
+    else if (cmd != F_DELETE && cmd != F_RENAME && cmd != F_ATTRIB)
+        mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
+    return CPMFS_OK;
 }
 
 static uint8_t bdos_terminate(void)
@@ -357,7 +269,7 @@ void bdos_dma_execute(void)
 
     // Get DMA parameters
     mem_read(dma_state.addr, &params, sizeof(bdos_mailbox_t));
-    params.ret = BDOS_ERROR;
+    params.ret = CPMFS_ERROR;
 
     uint8_t flags = dma_state.command <= F_WRITEZF ? pgm_read_byte(&bdos_flags[dma_state.command]) : 0;
     bool has_fcb = flags & BDOS_F_FCB;
@@ -374,10 +286,10 @@ void bdos_dma_execute(void)
         // Close the previous guest's files after the mailbox has been set and
         // the firmware owns the bus; the reset-port read does no filesystem I/O.
         params.ret = bdos_terminate();
-        if (params.ret != BDOS_SUCCESS)
+        if (params.ret != CPMFS_OK)
             goto reply;
         reset_session = false;
-        params.ret = BDOS_ERROR;
+        params.ret = CPMFS_ERROR;
     }
 
     if (dma_state.command == F_SFIRST) {
@@ -406,38 +318,24 @@ void bdos_dma_execute(void)
     case DRV_ALLOCVEC:
         params.ret = bdos_error(write_allocation_vector());
         break;
-    case F_OPEN:
-    case F_MAKE:
-        params.ret = bdos_open();
-        break;
-    case F_CLOSE:
-        params.ret = bdos_close();
-        break;
     case F_SFIRST:
     case F_SNEXT:
         params.ret = bdos_search();
         break;
+    case F_OPEN:
+    case F_MAKE:
+    case F_CLOSE:
     case F_READ:
     case F_WRITE:
     case F_READRAND:
     case F_WRITERAND:
     case F_WRITEZF:
-        params.ret = bdos_readwrite();
-        break;
     case F_DELETE:
-        params.ret = bdos_delete();
-        break;
     case F_RENAME:
-        params.ret = bdos_rename();
-        break;
     case F_ATTRIB:
-        params.ret = bdos_attributes();
-        break;
     case F_SIZE:
-        params.ret = bdos_size();
-        break;
     case F_RANDREC:
-        params.ret = bdos_randrec();
+        params.ret = bdos_fcb_dispatch(dma_state.command);
         break;
     default:
         params.ret = bdos_error(FR_INVALID_PARAMETER);

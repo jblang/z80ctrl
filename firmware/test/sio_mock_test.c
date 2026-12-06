@@ -173,5 +173,17 @@ int main(void)
     assert(sio0_status() == 0x83);
     assert(sio0_irq_pending());
 
+    /* Session teardown resets ACIA control state (RIE & Master Reset). */
+    sio_reset();
+    assert(sio0_status() == 0x03);
+    assert(!sio0_irq_pending());
+    sio_attach(1, SIO_INPUT, SIO_UART1, NULL);
+    sio_attach(1, SIO_OUTPUT, SIO_UART1, NULL);
+    sio0_control(0x03);
+    sio1_control(0x03);
+    assert(sio0_status() == 0x00 && sio1_status() == 0x00);
+    sio_reset();
+    assert(sio0_status() == 0x03 && sio1_status() == 0x02);
+
     return 0;
 }

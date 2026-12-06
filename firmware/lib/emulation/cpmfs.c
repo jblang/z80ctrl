@@ -34,34 +34,12 @@
 #include "strutil.h"
 
 #include "cpmfs.h"
+#include "diskimg.h"
 #include "fcb.h"
 
-const cpmfs_geom_t cpmfs_geom_2k = {
-    .block_size = 2048,
-    .records_per_blk = 16,
-    .total_blocks = 4096,
-    .dir_blocks = 16,
-    .alv_bytes = 512,
-};
-
-const cpmfs_geom_t cpmfs_geom_4k = {
-    .block_size = 4096,
-    .records_per_blk = 32,
-    .total_blocks = 2048,
-    .dir_blocks = 8,
-    .alv_bytes = 256,
-};
-
-const cpmfs_geom_t cpmfs_geom_8k = {
-    .block_size = 8192,
-    .records_per_blk = 64,
-    .total_blocks = 1024,
-    .dir_blocks = 4,
-    .alv_bytes = 128,
-};
-
-static cpmfs_drive_t drives[CPMFS_MAX_DRIVES];
-static cpmfs_cluster_guard_t cluster_guard;
+const cpmfs_geom_t cpmfs_geom_2k = { 2048, 16, 4096, 16, 512 };
+const cpmfs_geom_t cpmfs_geom_4k = { 4096, 32, 2048, 8, 256 };
+const cpmfs_geom_t cpmfs_geom_8k = { 8192, 64, 1024, 4, 128 };
 
 static struct {
     FIL file;
@@ -82,11 +60,6 @@ static struct {
     bool open;
 } search;
 
-void cpmfs_set_cluster_guard(cpmfs_cluster_guard_t guard)
-{
-    cluster_guard = guard;
-}
-
 static void set_fr(FRESULT* out_fr, FRESULT fr)
 {
     if (out_fr)
@@ -104,24 +77,17 @@ static bool root_is_cwd(const char* root)
     return r[0] == '.' && r[1] == '\0';
 }
 
-bool cpmfs_normalize_root(char out[CPMFS_ROOT_MAX], const char* raw)
+static size_t root_trimmed(const char* root, const char** out_r)
 {
-    if (raw == NULL || raw[0] == '\0') {
-        out[0] = '.';
-        out[1] = '\0';
-        return true;
-    }
-    size_t len = strlen(raw);
-    while (len > 1 && raw[len - 1] == '/')
+    const char* r = dir_path(root);
+    size_t len = strlen(r);
+    while (len > 1 && r[len - 1] == '/')
         len--;
-    if (len == 0 || len >= CPMFS_ROOT_MAX)
-        return false;
-    memcpy(out, raw, len);
-    out[len] = '\0';
-    return true;
+    *out_r = r;
+    return len;
 }
 
-bool cpmfs_build_path(char out[CPMFS_PATH_MAX], const char* root, const char* fatname)
+static bool build_path(char out[CPMFS_PATH_MAX], const char* root, const char* fatname)
 {
     if (fatname == NULL || fatname[0] == '\0')
         return false;
@@ -132,95 +98,22 @@ bool cpmfs_build_path(char out[CPMFS_PATH_MAX], const char* root, const char* fa
         memcpy(out, fatname, flen + 1);
         return true;
     }
-    const char* r = dir_path(root);
-    size_t rlen = strlen(r);
-    while (rlen > 1 && r[rlen - 1] == '/')
-        rlen--;
-    if (rlen == 1 && r[0] == '/') {
-        if (1 + flen >= CPMFS_PATH_MAX)
-            return false;
-        out[0] = '/';
-        memcpy(out + 1, fatname, flen + 1);
-        return true;
-    }
-    if (rlen + 1 + flen >= CPMFS_PATH_MAX)
+    const char* r;
+    size_t rlen = root_trimmed(root, &r);
+    size_t sep = (rlen == 1 && r[0] == '/') ? 0 : 1;
+    if (rlen + sep + flen >= CPMFS_PATH_MAX)
         return false;
     memcpy(out, r, rlen);
-    out[rlen] = '/';
-    memcpy(out + rlen + 1, fatname, flen + 1);
+    if (sep)
+        out[rlen] = '/';
+    memcpy(out + rlen + sep, fatname, flen + 1);
     return true;
 }
 
-bool cpmfs_mount(uint8_t drive, const char* root, bool readonly)
+static bool build_fcb_path(char out[CPMFS_PATH_MAX], const char* root, const uint8_t* fn)
 {
-    if (drive >= CPMFS_MAX_DRIVES)
-        return false;
-    char norm[CPMFS_ROOT_MAX];
-    if (!cpmfs_normalize_root(norm, root))
-        return false;
-    if (drives[drive].mounted)
-        cpmfs_close_all();
-    memcpy(drives[drive].root, norm, sizeof drives[drive].root);
-    drives[drive].mounted = true;
-    drives[drive].readonly = readonly;
-    return true;
-}
-
-void cpmfs_unmount(uint8_t drive)
-{
-    if (drive >= CPMFS_MAX_DRIVES || !drives[drive].mounted)
-        return;
-    cpmfs_close_all();
-    memset(&drives[drive], 0, sizeof drives[drive]);
-}
-
-void cpmfs_unmount_all(void)
-{
-    cpmfs_close_all();
-    memset(drives, 0, sizeof drives);
-}
-
-const cpmfs_drive_t* cpmfs_get_drive(uint8_t drive)
-{
-    if (drive >= CPMFS_MAX_DRIVES || !drives[drive].mounted)
-        return NULL;
-    return &drives[drive];
-}
-
-uint16_t cpmfs_login_vector(void)
-{
-    uint16_t vec = 0;
-    for (uint8_t i = 0; i < CPMFS_MAX_DRIVES; i++) {
-        if (drives[i].mounted)
-            vec |= (uint16_t)(1U << i);
-    }
-    return vec;
-}
-
-uint16_t cpmfs_ro_vector(void)
-{
-    uint16_t vec = 0;
-    for (uint8_t i = 0; i < CPMFS_MAX_DRIVES; i++) {
-        if (drives[i].mounted && drives[i].readonly)
-            vec |= (uint16_t)(1U << i);
-    }
-    return vec;
-}
-
-bool cpmfs_set_ro(uint8_t drive, bool readonly)
-{
-    if (drive >= CPMFS_MAX_DRIVES || !drives[drive].mounted)
-        return false;
-    drives[drive].readonly = readonly;
-    return true;
-}
-
-void cpmfs_reset_ro_all(void)
-{
-    for (uint8_t i = 0; i < CPMFS_MAX_DRIVES; i++) {
-        if (drives[i].mounted)
-            drives[i].readonly = false;
-    }
+    char fatfn[13];
+    return fcb_fatname(fatfn, fn) && build_path(out, root, fatfn);
 }
 
 FRESULT cpmfs_close_cache(void)
@@ -269,10 +162,8 @@ static bool cache_valid_for_root(const char* root)
     if (cached_file.is_cwd)
         return false;
 
-    const char* r = dir_path(root);
-    size_t rlen = strlen(r);
-    while (rlen > 1 && r[rlen - 1] == '/')
-        rlen--;
+    const char* r;
+    size_t rlen = root_trimmed(root, &r);
     if (rlen == 1 && r[0] == '/')
         return cached_file.path[0] == '/' && strchr(cached_file.path + 1, '/') == NULL;
     return strncmp(cached_file.path, r, rlen) == 0 &&
@@ -286,34 +177,10 @@ static bool is_cached_path(const char* path, bool is_cwd)
         strcasecmp(cached_file.path, path) == 0;
 }
 
-static FRESULT close_named_path(const char* path, bool is_cwd)
-{
-    if (is_cached_path(path, is_cwd))
-        return cpmfs_close_cache();
-    return FR_OK;
-}
-
-static FRESULT check_cluster_guard_path(const char* path)
-{
-    if (!cluster_guard)
-        return FR_OK;
-    FIL tmp;
-    memset(&tmp, 0, sizeof tmp);
-    FRESULT fr = f_open(&tmp, path, FA_READ);
-    if (fr != FR_OK)
-        return fr == FR_NO_FILE ? FR_OK : fr;
-    DWORD sclust = tmp.obj.sclust;
-    f_close(&tmp);
-    return cluster_guard(sclust) ? FR_DENIED : FR_OK;
-}
-
 static FRESULT open_cached_fcb(const char* root, const fcb_t* fcb, uint8_t mode)
 {
-    char fatfn[13];
-    if (!fcb_fatname(fatfn, fcb->fn))
-        return FR_INVALID_NAME;
     char fullpath[CPMFS_PATH_MAX];
-    if (!cpmfs_build_path(fullpath, root, fatfn))
+    if (!build_fcb_path(fullpath, root, fcb->fn))
         return FR_INVALID_NAME;
 
     bool is_cwd = root_is_cwd(root);
@@ -329,7 +196,7 @@ static FRESULT open_cached_fcb(const char* root, const fcb_t* fcb, uint8_t mode)
 
     fr = f_open(&cached_file.file, fullpath, mode);
     if (fr == FR_OK) {
-        if (cluster_guard && cluster_guard(cached_file.file.obj.sclust)) {
+        if (diskimg_is_cluster_mounted(cached_file.file.obj.sclust)) {
             f_close(&cached_file.file);
             return FR_DENIED;
         }
@@ -414,19 +281,16 @@ static void update_fcb_extent(const cpmfs_geom_t* geom, fcb_t* fcb)
     }
 }
 
-uint8_t cpmfs_open(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                   bool make_new, bool drive_ro, FRESULT* out_fr)
+static FRESULT op_open(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
+                       bool make_new, bool drive_ro)
 {
-    FILINFO info;
-    memset(&info, 0, sizeof info);
+    FILINFO info = { 0 };
     uint8_t mode = FA_READ | FA_WRITE;
 
     if (!make_new) {
         FRESULT fr = lookup_file(root, fcb->fn, &info);
-        if (fr != FR_OK) {
-            set_fr(out_fr, fr);
-            return CPMFS_ERROR;
-        }
+        if (fr != FR_OK)
+            return fr;
         if ((info.fattrib & AM_RDO) || drive_ro)
             mode = FA_READ;
         if (memchr(fcb->fn, '?', sizeof fcb->fn))
@@ -439,41 +303,25 @@ uint8_t cpmfs_open(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
     }
 
     FRESULT fr = open_cached_fcb(root, fcb, mode);
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
-        return CPMFS_ERROR;
-    }
+    if (fr != FR_OK)
+        return fr;
 
     if (!make_new)
         file_attributes(fcb->fn, info.fattrib);
     update_fcb_extent(geom, fcb);
-    set_fr(out_fr, FR_OK);
-    return CPMFS_OK;
+    return FR_OK;
 }
 
-uint8_t cpmfs_close(const char* root, const fcb_t* fcb, FRESULT* out_fr)
+static FRESULT op_close(const char* root, const fcb_t* fcb)
 {
-    char fatfn[13];
-    if (!fcb_fatname(fatfn, fcb->fn)) {
-        set_fr(out_fr, FR_INVALID_NAME);
-        return CPMFS_ERROR;
-    }
     char path[CPMFS_PATH_MAX];
-    if (!cpmfs_build_path(path, root, fatfn)) {
-        set_fr(out_fr, FR_INVALID_NAME);
-        return CPMFS_ERROR;
-    }
+    if (!build_fcb_path(path, root, fcb->fn))
+        return FR_INVALID_NAME;
 
-    bool is_cwd = root_is_cwd(root);
-    FRESULT fr;
-    if (is_cached_path(path, is_cwd)) {
-        fr = cpmfs_close_cache();
-    } else {
-        FILINFO info;
-        fr = stat_file(path, &info);
-    }
-    set_fr(out_fr, fr);
-    return fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
+    if (is_cached_path(path, root_is_cwd(root)))
+        return cpmfs_close_cache();
+    FILINFO info;
+    return stat_file(path, &info);
 }
 
 static uint8_t search_step(const cpmfs_geom_t* geom, dir_t* out_entry, FRESULT* out_fr)
@@ -503,11 +351,9 @@ static uint8_t search_step(const cpmfs_geom_t* geom, dir_t* out_entry, FRESULT* 
         search.entry.ex = search.extent == '?' ? 0 : search.extent;
         search.bytesleft = size - (uint32_t)search.entry.ex * EXTSIZ;
         file_attributes(search.entry.fn, info.fattrib);
-    } else {
-        if (++search.entry.ex == EXTCNT) {
-            search.entry.ex = 0;
-            search.entry.s2++;
-        }
+    } else if (++search.entry.ex == EXTCNT) {
+        search.entry.ex = 0;
+        search.entry.s2++;
     }
 
     search.entry.rc = extent_records(search.bytesleft);
@@ -583,81 +429,64 @@ static FRESULT seek_file(FIL* file, uint32_t offset, bool extend, uint8_t buf[RE
     return FR_OK;
 }
 
-uint8_t cpmfs_read(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                   bool random_io, uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
+static uint8_t op_read(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
+                       bool random_io, uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
 {
     uint32_t offset = random_io ? fcb_randoffset(fcb) : fcb_seqoffset(fcb);
-    if (offset >= FILE_LIMIT) {
-        set_fr(out_fr, FR_OK);
+    if (offset >= FILE_LIMIT)
         return random_io ? CPMFS_RECORD_RANGE : CPMFS_EOF;
-    }
 
     FRESULT fr = open_cached_fcb(root, fcb, FA_READ);
     if (fr != FR_OK) {
-        set_fr(out_fr, fr);
+        *out_fr = fr;
         return CPMFS_ERROR;
     }
 
     FIL* file = &cached_file.file;
-    if (offset >= f_size(file)) {
-        set_fr(out_fr, FR_OK);
+    if (offset >= f_size(file))
         return random_io && offset / EXTSIZ > (f_size(file) ? (f_size(file) - 1) / EXTSIZ : 0)
             ? CPMFS_UNWRITTEN_EXTENT : CPMFS_EOF;
-    }
 
-    fr = seek_file(file, offset, false, rec_buf);
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
+    if ((fr = seek_file(file, offset, false, rec_buf)) != FR_OK) {
+        *out_fr = fr;
         return CPMFS_ERROR;
     }
 
     UINT br = 0;
-    fr = f_read(file, rec_buf, RECSIZ, &br);
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
+    if ((fr = f_read(file, rec_buf, RECSIZ, &br)) != FR_OK) {
+        *out_fr = fr;
         return CPMFS_ERROR;
     }
-    if (br == 0) {
-        set_fr(out_fr, FR_OK);
+    if (br == 0)
         return CPMFS_EOF;
-    }
     memset(rec_buf + br, 0x1a, RECSIZ - br);
 
     if (!random_io)
         offset += RECSIZ;
     fcb_setseq(fcb, offset);
     update_fcb_extent(geom, fcb);
-    set_fr(out_fr, FR_OK);
     return CPMFS_OK;
 }
 
-uint8_t cpmfs_write(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                    bool random_io, const uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
+static uint8_t op_write(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
+                        bool random_io, const uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
 {
     uint32_t offset = random_io ? fcb_randoffset(fcb) : fcb_seqoffset(fcb);
-    if (offset >= FILE_LIMIT) {
-        set_fr(out_fr, FR_OK);
+    if (offset >= FILE_LIMIT)
         return random_io ? CPMFS_RECORD_RANGE : CPMFS_DISK_FULL;
-    }
 
     FRESULT fr = open_cached_fcb(root, fcb, FA_READ | FA_WRITE);
     if (fr != FR_OK) {
-        set_fr(out_fr, fr);
+        *out_fr = fr;
         return CPMFS_ERROR;
     }
 
     uint8_t zero_buf[RECSIZ];
     FIL* file = &cached_file.file;
-    fr = seek_file(file, offset, true, zero_buf);
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
-        return CPMFS_ERROR;
-    }
-
     UINT bw = 0;
-    fr = ffw_write_exact(file, rec_buf, RECSIZ, &bw);
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
+    if ((fr = seek_file(file, offset, true, zero_buf)) != FR_OK ||
+        (fr = ffw_write_exact(file, rec_buf, RECSIZ, &bw)) != FR_OK) {
+        *out_fr = fr;
         return CPMFS_ERROR;
     }
 
@@ -665,18 +494,15 @@ uint8_t cpmfs_write(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
         offset += RECSIZ;
     fcb_setseq(fcb, offset);
     update_fcb_extent(geom, fcb);
-    set_fr(out_fr, FR_OK);
     return CPMFS_OK;
 }
 
-uint8_t cpmfs_delete(const char* root, const fcb_t* fcb, FRESULT* out_fr)
+static FRESULT op_delete(const char* root, const fcb_t* fcb)
 {
     DIR dir;
     FRESULT fr = f_opendir(&dir, dir_path(root));
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
-        return CPMFS_ERROR;
-    }
+    if (fr != FR_OK)
+        return fr;
 
     bool is_cwd = root_is_cwd(root);
     uint8_t name[11];
@@ -684,129 +510,196 @@ uint8_t cpmfs_delete(const char* root, const fcb_t* fcb, FRESULT* out_fr)
     bool matched = false;
     while ((fr = next_matching_file(&dir, fcb->fn, &info, name)) == FR_OK) {
         char path[CPMFS_PATH_MAX];
-        if (!cpmfs_build_path(path, root, info.fname)) {
+        if (!build_path(path, root, info.fname)) {
             fr = FR_INVALID_NAME;
             break;
         }
         matched = true;
-        fr = check_cluster_guard_path(path);
-        if (fr == FR_OK)
-            fr = close_named_path(path, is_cwd);
+        if ((fr = diskimg_probe_cluster(path, NULL)) == FR_OK && is_cached_path(path, is_cwd))
+            fr = cpmfs_close_cache();
         if (fr == FR_OK)
             fr = f_unlink(path);
         if (fr != FR_OK)
             break;
     }
     FRESULT closed = f_closedir(&dir);
-    if (fr == FR_NO_FILE && matched)
-        fr = closed;
-    set_fr(out_fr, fr);
-    return fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
+    return (fr == FR_NO_FILE && matched) ? closed : fr;
 }
 
-uint8_t cpmfs_rename(const char* root, const fcb_t* fcb, FRESULT* out_fr)
+static FRESULT prepare_fcb_mutation(const char* root, const uint8_t* fn,
+                                    char path[CPMFS_PATH_MAX], FILINFO* info)
 {
-    char old_fat[13], new_fat[13];
-    if (!fcb_fatname(old_fat, fcb->fn) || !fcb_fatname(new_fat, fcb->al + 1)) {
-        set_fr(out_fr, FR_INVALID_NAME);
-        return CPMFS_ERROR;
-    }
-    char old_path[CPMFS_PATH_MAX], new_path[CPMFS_PATH_MAX];
-    if (!cpmfs_build_path(old_path, root, old_fat) ||
-        !cpmfs_build_path(new_path, root, new_fat)) {
-        set_fr(out_fr, FR_INVALID_NAME);
-        return CPMFS_ERROR;
-    }
+    if (!build_fcb_path(path, root, fn))
+        return FR_INVALID_NAME;
+    FRESULT fr = stat_file(path, info);
+    if (fr == FR_OK)
+        fr = diskimg_probe_cluster(path, NULL);
+    if (fr == FR_OK && is_cached_path(path, root_is_cwd(root)))
+        fr = cpmfs_close_cache();
+    return fr;
+}
 
-    bool is_cwd = root_is_cwd(root);
+static FRESULT op_rename(const char* root, const fcb_t* fcb)
+{
+    char old_path[CPMFS_PATH_MAX], new_path[CPMFS_PATH_MAX];
+    if (!build_fcb_path(new_path, root, fcb->al + 1))
+        return FR_INVALID_NAME;
+
     FILINFO info;
-    FRESULT fr = stat_file(old_path, &info);
+    FRESULT fr = prepare_fcb_mutation(root, fcb->fn, old_path, &info);
     if (fr == FR_OK && (info.fattrib & AM_RDO))
         fr = FR_DENIED;
     if (fr == FR_OK)
-        fr = check_cluster_guard_path(old_path);
-    if (fr == FR_OK)
-        fr = check_cluster_guard_path(new_path);
-    if (fr == FR_OK)
-        fr = close_named_path(old_path, is_cwd);
+        fr = diskimg_probe_cluster(new_path, NULL);
     if (fr == FR_OK)
         fr = f_rename(old_path, new_path);
-    set_fr(out_fr, fr);
-    return fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
+    return fr;
 }
 
-uint8_t cpmfs_set_attrib(const char* root, const fcb_t* fcb, FRESULT* out_fr)
+static FRESULT op_set_attrib(const char* root, const fcb_t* fcb)
 {
-    char fatfn[13];
-    if (!fcb_fatname(fatfn, fcb->fn)) {
-        set_fr(out_fr, FR_INVALID_NAME);
-        return CPMFS_ERROR;
-    }
     char path[CPMFS_PATH_MAX];
-    if (!cpmfs_build_path(path, root, fatfn)) {
-        set_fr(out_fr, FR_INVALID_NAME);
-        return CPMFS_ERROR;
-    }
-
-    bool is_cwd = root_is_cwd(root);
     FILINFO info;
-    FRESULT fr = stat_file(path, &info);
-    if (fr == FR_OK)
-        fr = check_cluster_guard_path(path);
-    if (fr == FR_OK)
-        fr = close_named_path(path, is_cwd);
-    if (fr == FR_OK) {
-        BYTE attr = 0;
-        if (fcb->fn[8] & 0x80)
-            attr |= AM_RDO;
-        if (fcb->fn[9] & 0x80)
-            attr |= AM_SYS;
-        fr = f_chmod(path, attr, AM_RDO | AM_SYS);
-    }
-    set_fr(out_fr, fr);
-    return fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
+    FRESULT fr = prepare_fcb_mutation(root, fcb->fn, path, &info);
+    if (fr != FR_OK)
+        return fr;
+
+    BYTE attr = 0;
+    if (fcb->fn[8] & 0x80)
+        attr |= AM_RDO;
+    if (fcb->fn[9] & 0x80)
+        attr |= AM_SYS;
+    return f_chmod(path, attr, AM_RDO | AM_SYS);
 }
 
-uint8_t cpmfs_file_size(const char* root, fcb_t* fcb, FRESULT* out_fr)
+static FRESULT op_file_size(const char* root, fcb_t* fcb)
 {
-    char fatfn[13];
-    if (!fcb_fatname(fatfn, fcb->fn)) {
-        set_fr(out_fr, FR_INVALID_NAME);
-        return CPMFS_ERROR;
-    }
     char path[CPMFS_PATH_MAX];
-    if (!cpmfs_build_path(path, root, fatfn)) {
-        set_fr(out_fr, FR_INVALID_NAME);
-        return CPMFS_ERROR;
-    }
+    if (!build_fcb_path(path, root, fcb->fn))
+        return FR_INVALID_NAME;
 
-    bool is_cwd = root_is_cwd(root);
-    if (is_cached_path(path, is_cwd) && f_error(&cached_file.file) == FR_OK) {
+    if (is_cached_path(path, root_is_cwd(root)) && f_error(&cached_file.file) == FR_OK) {
         FRESULT fr = f_sync(&cached_file.file);
-        if (fr != FR_OK) {
-            set_fr(out_fr, fr);
-            return CPMFS_ERROR;
-        }
+        if (fr != FR_OK)
+            return fr;
     }
 
     FILINFO info;
     FRESULT fr = lookup_file(root, fcb->fn, &info);
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
-        return CPMFS_ERROR;
-    }
-    if (info.fsize > FILE_LIMIT) {
-        set_fr(out_fr, FR_OK);
-        return CPMFS_ERROR;
-    }
+    if (fr != FR_OK)
+        return fr;
+    if (info.fsize > FILE_LIMIT)
+        return FR_INVALID_PARAMETER;
     fcb_setrand(fcb, record_count(info.fsize));
-    set_fr(out_fr, FR_OK);
+    return FR_OK;
+}
+
+static uint8_t op_truncate(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb, FRESULT* out_fr)
+{
+    uint32_t offset = fcb_randoffset(fcb);
+    if (offset >= FILE_LIMIT)
+        return CPMFS_RECORD_RANGE;
+
+    FRESULT fr = open_cached_fcb(root, fcb, FA_READ | FA_WRITE);
+    if (fr != FR_OK) {
+        *out_fr = fr;
+        return CPMFS_ERROR;
+    }
+
+    FIL* file = &cached_file.file;
+    if (offset > f_size(file))
+        return CPMFS_ERROR;
+    if (offset < f_size(file)) {
+        if ((fr = seek_file(file, offset, false, NULL)) != FR_OK ||
+            (fr = f_truncate(file)) != FR_OK ||
+            (fr = f_sync(file)) != FR_OK) {
+            *out_fr = fr;
+            return CPMFS_ERROR;
+        }
+    }
+
+    fcb_setseq(fcb, offset);
+    update_fcb_extent(geom, fcb);
     return CPMFS_OK;
 }
 
-void cpmfs_rand_record(fcb_t* fcb)
+static FRESULT op_file_datetime(const char* root, fcb_t* fcb)
 {
-    fcb_setrand(fcb, record_count(fcb_seqoffset(fcb)));
+    FILINFO info = { 0 };
+    FRESULT fr;
+    if (memchr(fcb->fn, '?', sizeof fcb->fn)) {
+        fr = lookup_file(root, fcb->fn, &info);
+    } else {
+        char path[CPMFS_PATH_MAX];
+        if (!build_fcb_path(path, root, fcb->fn))
+            return FR_INVALID_NAME;
+        fr = stat_file(path, &info);
+    }
+    if (fr != FR_OK)
+        return fr;
+
+    cpm_stamp_t upd;
+    fcb_fat_to_cpm_stamp(info.fdate, info.ftime, &upd);
+    memset(&fcb->al[8], 0, 4);
+    memcpy(&fcb->al[12], &upd, sizeof upd);
+    fcb->cr = 0;
+    return FR_OK;
+}
+
+uint8_t cpmfs_fcb_op(uint8_t op, const char* root, const cpmfs_geom_t* geom,
+                     fcb_t* fcb, bool drive_ro, uint8_t* rec_buf, FRESULT* out_fr)
+{
+    FRESULT fr = FR_OK;
+    uint8_t st = CPMFS_ERROR;
+    switch (op) {
+    case F_OPEN:
+    case F_MAKE:
+        fr = op_open(root, geom, fcb, op == F_MAKE, drive_ro);
+        break;
+    case F_CLOSE:
+        fr = op_close(root, fcb);
+        break;
+    case F_DELETE:
+        fr = op_delete(root, fcb);
+        break;
+    case F_RENAME:
+        fr = op_rename(root, fcb);
+        break;
+    case F_ATTRIB:
+        fr = op_set_attrib(root, fcb);
+        break;
+    case F_SIZE:
+        fr = op_file_size(root, fcb);
+        break;
+    case F_RANDREC:
+        fcb_setrand(fcb, record_count(fcb_seqoffset(fcb)));
+        fr = FR_OK;
+        break;
+    case F_TIMEDATE:
+        fr = op_file_datetime(root, fcb);
+        break;
+    case F_READ:
+    case F_READRAND:
+        st = op_read(root, geom, fcb, op == F_READRAND, rec_buf, &fr);
+        set_fr(out_fr, fr);
+        return st;
+    case F_WRITE:
+    case F_WRITERAND:
+    case F_WRITEZF:
+        st = op_write(root, geom, fcb, op != F_WRITE, rec_buf, &fr);
+        set_fr(out_fr, fr);
+        return st;
+    case F_TRUNC:
+        st = op_truncate(root, geom, fcb, &fr);
+        set_fr(out_fr, fr);
+        return st;
+    default:
+        fr = FR_INVALID_PARAMETER;
+        break;
+    }
+
+    set_fr(out_fr, fr);
+    return fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
 }
 
 FRESULT cpmfs_count_used_blocks(const char* root, const cpmfs_geom_t* geom, uint16_t* out_used)
@@ -851,56 +744,6 @@ void cpmfs_fill_alv_bytes(uint16_t* used_rem, uint8_t* buf, uint16_t len)
     *used_rem = used;
 }
 
-FRESULT cpmfs_alloc_vector(const char* root, const cpmfs_geom_t* geom,
-                           uint8_t* alv_buf, uint16_t alv_len)
-{
-    if (alv_len < geom->alv_bytes)
-        return FR_INVALID_PARAMETER;
-    uint16_t used = geom->total_blocks;
-    FRESULT fr = cpmfs_count_used_blocks(root, geom, &used);
-    cpmfs_fill_alv_bytes(&used, alv_buf, geom->alv_bytes);
-    return fr;
-}
-
-uint8_t cpmfs_truncate(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb, FRESULT* out_fr)
-{
-    uint32_t offset = fcb_randoffset(fcb);
-    if (offset >= FILE_LIMIT) {
-        set_fr(out_fr, FR_OK);
-        return CPMFS_RECORD_RANGE;
-    }
-
-    FRESULT fr = open_cached_fcb(root, fcb, FA_READ | FA_WRITE);
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
-        return CPMFS_ERROR;
-    }
-
-    FIL* file = &cached_file.file;
-    if (offset > f_size(file)) {
-        set_fr(out_fr, FR_OK);
-        return CPMFS_ERROR;
-    }
-    if (offset < f_size(file)) {
-        fr = f_lseek(file, offset);
-        if (fr == FR_OK && f_tell(file) != offset)
-            fr = FR_INT_ERR;
-        if (fr == FR_OK)
-            fr = f_truncate(file);
-        if (fr == FR_OK)
-            fr = f_sync(file);
-        if (fr != FR_OK) {
-            set_fr(out_fr, fr);
-            return CPMFS_ERROR;
-        }
-    }
-
-    fcb_setseq(fcb, offset);
-    update_fcb_extent(geom, fcb);
-    set_fr(out_fr, FR_OK);
-    return CPMFS_OK;
-}
-
 FRESULT cpmfs_free_space(const char* root, const cpmfs_geom_t* geom, uint32_t* out_records)
 {
     uint16_t used = geom->total_blocks;
@@ -924,39 +767,5 @@ FRESULT cpmfs_free_space(const char* root, const cpmfs_geom_t* geom, uint32_t* o
 
 FRESULT cpmfs_sync(const char* root)
 {
-    if (!cache_valid_for_root(root))
-        return FR_OK;
-    return f_sync(&cached_file.file);
-}
-
-uint8_t cpmfs_file_datetime(const char* root, const fcb_t* fcb,
-                            cpm_stamp_t* out_access, cpm_stamp_t* out_update,
-                            FRESULT* out_fr)
-{
-    FILINFO info;
-    memset(&info, 0, sizeof info);
-    FRESULT fr;
-
-    if (memchr(fcb->fn, '?', sizeof fcb->fn)) {
-        fr = lookup_file(root, fcb->fn, &info);
-    } else {
-        char fatfn[13];
-        char path[CPMFS_PATH_MAX];
-        if (!fcb_fatname(fatfn, fcb->fn) || !cpmfs_build_path(path, root, fatfn)) {
-            set_fr(out_fr, FR_INVALID_NAME);
-            return CPMFS_ERROR;
-        }
-        fr = stat_file(path, &info);
-    }
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
-        return CPMFS_ERROR;
-    }
-
-    if (out_access)
-        memset(out_access, 0, sizeof *out_access);
-    if (out_update)
-        fcb_fat_to_cpm_stamp(info.fdate, info.ftime, out_update);
-    set_fr(out_fr, FR_OK);
-    return CPMFS_OK;
+    return cache_valid_for_root(root) ? f_sync(&cached_file.file) : FR_OK;
 }

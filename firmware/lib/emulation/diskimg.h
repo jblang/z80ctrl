@@ -21,7 +21,7 @@
  */
 
 /**
- * @file diskimg.h Shared disk image table and block/sector access
+ * @file diskimg.h Shared disk image table, DISKS.CFG loader, and block/sector access
  */
 
 #ifndef EMULATION_DISKIMG_H
@@ -60,7 +60,7 @@
 #define DISKIMG_MNT_FROM_CFG (1 << 2)
 #define DISKIMG_MNT_QUIET (1 << 3)
 
-/* Block I/O status codes (matched to hdisk_mailbox_t status) */
+/* Unified status codes shared with port 0x07 DMA (z8cdma.h Z8C_ST_*) */
 #define DISKIMG_OK 0
 #define DISKIMG_ERR_IO 1
 #define DISKIMG_ERR_RANGE 2
@@ -70,8 +70,6 @@
 typedef struct {
     FIL fp;
     uint32_t blocks;
-    uint16_t bootstart;
-    uint16_t bootend;
     uint8_t mounted;
     uint8_t format;
     uint8_t media_id;
@@ -87,10 +85,12 @@ void diskimg_set_flush_hook(diskimg_flush_hook_t hook);
 const diskimg_slot_t* diskimg_get(uint8_t unit);
 uint8_t diskimg_is_mounted(uint8_t unit);
 bool diskimg_is_cluster_mounted(DWORD sclust);
+FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust);
 
 FRESULT diskimg_unmount(uint8_t unit);
 void diskimg_unmount_cfg(void);
 uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags);
+uint8_t diskimg_load_config(void);
 
 FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t* buf, UINT* br);
 FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw);

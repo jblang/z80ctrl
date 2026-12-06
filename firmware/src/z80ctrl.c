@@ -21,12 +21,11 @@
  */
 
 #include "z80ctrl.h"
-#include "cpmfs.h"
 #include "diskimg.h"
 #include "io.h"
 #include "mmc.h"
 #include "term.h"
-#include "z8csys.h"
+#include "z8cdma.h"
 #include "ffwrap.h"
 #include "harvard.h"
 #include <avr/interrupt.h>
@@ -88,7 +87,6 @@ int main(void)
     sn76489_mute();
 #endif
     mmc_set_timer_hook(sctim_tick_100hz);
-    cpmfs_set_cluster_guard(diskimg_is_cluster_mounted);
     ffw_init();
     cli_start();
 }

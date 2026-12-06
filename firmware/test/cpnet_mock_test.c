@@ -34,6 +34,15 @@ static DWORD next_sclust = 10;
 static unsigned syncs;
 static uint8_t dma_guest[0x10000];
 
+bool diskimg_is_cluster_mounted(DWORD sclust) { (void)sclust; return false; }
+FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
+{
+    (void)path;
+    if (out_sclust)
+        *out_sclust = 0;
+    return FR_OK;
+}
+
 void mem_read(uint32_t addr, void* buf, uint32_t len)
 {
     assert(addr + len <= sizeof dma_guest);
@@ -171,8 +180,10 @@ static void add_vfile(const char* dir, const char* name, uint8_t fill, uint32_t 
 
 static void reset_env(void)
 {
-    cpnet_reset();
-    cpmfs_unmount_all();
+    cpnet_unmount_all();
+    cpnet_dma_reset();
+    cpnet_msg_t dn = { .fmt = CPNET_FMT_REQ, .did = 0x00, .sid = 0xFE, .fnc = 0xFE, .siz = 0 };
+    cpnet_dispatch(&dn);
     for (unsigned i = 0; i < MAX_VFILES; i++) {
         free(vfiles[i].data);
         vfiles[i] = (mock_file_t){ 0 };
@@ -402,13 +413,14 @@ static void test_session_and_meta(void)
 
     /* Relative/cwd/validation checks for cpnet_mount */
     assert(cpnet_mount(0, "."));
-    assert(strcmp(cpmfs_get_drive(0)->root, "/D1") == 0);
+    assert(strcmp(cpnet_get_drive(0)->root, "/D1") == 0);
     assert(cpnet_mount(1, "SUB"));
-    assert(strcmp(cpmfs_get_drive(1)->root, "/D1/SUB") == 0);
+    assert(strcmp(cpnet_get_drive(1)->root, "/D1/SUB") == 0);
     assert(cpnet_mount(1, "/D2"));
     add_vfile("/D1", "NOTADIR.TXT", 0x11, 10, 0, 0, 0);
     assert(!cpnet_mount(2, "/D1/NOTADIR.TXT"));
     assert(!cpnet_mount(2, "/MISSING"));
+    assert(!cpnet_mount(CPNET_MAX_DRIVES, "/D1"));
 
     cpnet_msg_t pkt = { 0 };
     assert(send_req(&pkt, 0xFF, 0xFF, 0));
@@ -833,10 +845,81 @@ static void test_dma_transport(void)
     assert(dma_guest[0xFFF0] == 0xFF);
 }
 
+static void test_z8c_net_dma_control(void)
+{
+    reset_env();
+    memset(dma_guest, 0, sizeof dma_guest);
+
+    /* Mount drive 0 to "/D1" via Z8C_CMD_NET_MOUNT */
+    strcpy((char*)(dma_guest + 0x2000), "/D1");
+    z8c_net_mailbox_t mb = { .drive = 0, .flags = 0, .pathaddr = 0x2000 };
+    z8c_net_mount(&mb);
+    assert(mb.status == FR_OK);
+
+    /* Query drive 0 via Z8C_CMD_NET_INFO */
+    mb = (z8c_net_mailbox_t){ .drive = 0, .maxlen = 40, .pathaddr = 0x2100 };
+    z8c_net_info(&mb);
+    assert(mb.status == FR_OK && mb.flags == Z8C_NET_MOUNTED);
+    assert(strcmp((char*)(dma_guest + 0x2100), "/D1") == 0);
+
+    /* Relative chdir-style mount on already-mounted drive 0 ("SUB" -> "/D1/SUB") */
+    strcpy((char*)(dma_guest + 0x2000), "SUB");
+    mb = (z8c_net_mailbox_t){ .drive = 0, .flags = Z8C_NET_RO, .pathaddr = 0x2000 };
+    z8c_net_mount(&mb);
+    assert(mb.status == FR_OK);
+
+    mb = (z8c_net_mailbox_t){ .drive = 0, .maxlen = 40, .pathaddr = 0x2100 };
+    z8c_net_info(&mb);
+    assert(mb.status == FR_OK && mb.flags == (Z8C_NET_MOUNTED | Z8C_NET_RO));
+    assert(strcmp((char*)(dma_guest + 0x2100), "/D1/SUB") == 0);
+
+    /* ".." relative navigation on drive 0 ("/D1/SUB" -> "/D1", then ".." -> "/") */
+    strcpy((char*)(dma_guest + 0x2000), "..");
+    mb = (z8c_net_mailbox_t){ .drive = 0, .pathaddr = 0x2000 };
+    z8c_net_mount(&mb);
+    assert(mb.status == FR_OK && strcmp(cpnet_get_drive(0)->root, "/D1") == 0);
+
+    z8c_net_mount(&mb);
+    assert(mb.status == FR_OK && strcmp(cpnet_get_drive(0)->root, "/") == 0);
+
+    /* Query unmounted drive 3 */
+    dma_guest[0x2100] = 'X';
+    mb = (z8c_net_mailbox_t){ .drive = 3, .maxlen = 40, .pathaddr = 0x2100 };
+    z8c_net_info(&mb);
+    assert(mb.status == FR_OK && mb.flags == 0 && dma_guest[0x2100] == '\0');
+
+    /* Unmount drive 0, then mount 0 & 1 and unmount all (0xFF) */
+    mb = (z8c_net_mailbox_t){ .drive = 0, .flags = Z8C_NET_UNMOUNT };
+    z8c_net_mount(&mb);
+    assert(mb.status == FR_OK && cpnet_get_drive(0) == NULL);
+
+    assert(cpnet_mount(0, "/D1") && cpnet_mount(1, "/D2"));
+    mb = (z8c_net_mailbox_t){ .drive = 0xFF, .flags = Z8C_NET_UNMOUNT };
+    z8c_net_mount(&mb);
+    assert(mb.status == FR_OK && cpnet_get_drive(0) == NULL && cpnet_get_drive(1) == NULL);
+
+    /* Error cases: invalid drive, too-small buffer, 64K wrap */
+    mb = (z8c_net_mailbox_t){ .drive = 8 };
+    z8c_net_mount(&mb);
+    assert(mb.status == FR_INVALID_DRIVE);
+    z8c_net_info(&mb);
+    assert(mb.status == FR_INVALID_DRIVE);
+
+    assert(cpnet_mount(0, "/D1/SUB"));
+    mb = (z8c_net_mailbox_t){ .drive = 0, .maxlen = 4, .pathaddr = 0x2100 };
+    z8c_net_info(&mb);
+    assert(mb.status == FR_INVALID_PARAMETER);
+
+    mb = (z8c_net_mailbox_t){ .drive = 0, .maxlen = 32, .pathaddr = 0xFFF0 };
+    z8c_net_info(&mb);
+    assert(mb.status == FR_INVALID_PARAMETER);
+}
+
 int main(void)
 {
     test_session_and_meta();
     test_file_lifecycle_and_cpm3();
     test_dma_transport();
+    test_z8c_net_dma_control();
     return 0;
 }

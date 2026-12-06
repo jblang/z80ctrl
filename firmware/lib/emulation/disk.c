@@ -55,11 +55,6 @@ typedef struct _drive {
 #define NUMSECTORS DISKIMG_RAW137_SPT
 #define SECTORSIZE DISKIMG_RAW137_SIZE
 #define TRACKSIZE NUMSECTORS* SECTORSIZE
-#define DPBSIZE 17
-#define SKEWSIZE 32
-
-// Drive deselect bit
-#define DESELECT 7
 
 // Disk status bitmasks
 #define S_READRDY_BM (1 << 7)
@@ -360,7 +355,7 @@ int drive_bootload()
         if (slot->format == DISKIMG_FMT_SIMH)
             mem_write_banked_P(0xff00, simhboot_bin, simhboot_bin_len);
         uint8_t track = 0;
-        uint8_t sector = (uint8_t)slot->bootstart;
+        uint8_t sector = slot->format == DISKIMG_FMT_SIMH ? 8 : 0;
         for (uint16_t addr = 0; addr < 0x5c00; addr += 0x80) {
             if (diskimg_read_raw137(0, track, sector, buf, &read) != FR_OK)
                 return 0;

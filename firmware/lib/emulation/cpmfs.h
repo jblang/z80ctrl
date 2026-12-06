@@ -33,7 +33,6 @@
 #include "ff.h"
 #include "fcb.h"
 
-#define CPMFS_MAX_DRIVES 8
 #define CPMFS_ROOT_MAX 40
 #define CPMFS_PATH_MAX (CPMFS_ROOT_MAX + 14)
 
@@ -45,6 +44,61 @@ enum {
     CPMFS_UNWRITTEN_EXTENT = 4,
     CPMFS_RECORD_RANGE = 6,
     CPMFS_ERROR = 0xff
+};
+
+/* Shared CP/M BDOS function numbers used by bdos.c, cpmfs.c, and cpnet.c */
+enum {
+    P_TERMCPM    = 0,
+    C_READ       = 1,
+    C_WRITE      = 2,
+    A_READ       = 3,
+    A_WRITE      = 4,
+    L_WRITE      = 5,
+    C_RAWIO      = 6,
+    C_GETIOB     = 7,
+    C_SETIOB     = 8,
+    C_WRITESTR   = 9,
+    C_READSTR    = 10,
+    C_STAT       = 11,
+    S_BDOSVER    = 12,
+    DRV_ALLRESET = 13,
+    DRV_SET      = 14,
+    F_OPEN       = 15,
+    F_CLOSE      = 16,
+    F_SFIRST     = 17,
+    F_SNEXT      = 18,
+    F_DELETE     = 19,
+    F_READ       = 20,
+    F_WRITE      = 21,
+    F_MAKE       = 22,
+    F_RENAME     = 23,
+    DRV_LOGINVEC = 24,
+    DRV_GET      = 25,
+    F_DMAOFF     = 26,
+    DRV_ALLOCVEC = 27,
+    DRV_SETRO    = 28,
+    DRV_ROVEC    = 29,
+    F_ATTRIB     = 30,
+    DRV_DPB      = 31,
+    F_USERNUM    = 32,
+    F_READRAND   = 33,
+    F_WRITERAND  = 34,
+    F_SIZE       = 35,
+    F_RANDREC    = 36,
+    DRV_RESET    = 37,
+    DRV_ACCESS   = 38,
+    DRV_FREE     = 39,
+    F_WRITEZF    = 40,
+    F_LOCK       = 42,
+    F_UNLOCK     = 43,
+    DRV_SPACE    = 46,
+    F_FLUSH      = 48,
+    F_FREEBLK    = 98,
+    F_TRUNC      = 99,
+    F_DIRLBL     = 101,
+    F_TIMEDATE   = 102,
+    S_GETTIME    = 105,
+    F_SETDEFCON  = 106,
 };
 
 /* Logical geometry describing how FatFs files map to CP/M extents, ALV, and DPB. */
@@ -60,61 +114,22 @@ extern const cpmfs_geom_t cpmfs_geom_2k;
 extern const cpmfs_geom_t cpmfs_geom_4k;
 extern const cpmfs_geom_t cpmfs_geom_8k;
 
-typedef struct {
-    char root[CPMFS_ROOT_MAX];
-    bool mounted;
-    bool readonly;
-} cpmfs_drive_t;
-
-typedef bool (*cpmfs_cluster_guard_t)(DWORD sclust);
-void cpmfs_set_cluster_guard(cpmfs_cluster_guard_t guard);
-
-/* Mount table management (drives 0..CPMFS_MAX_DRIVES-1, i.e. A:..H:) */
-bool cpmfs_normalize_root(char out[CPMFS_ROOT_MAX], const char* raw);
-bool cpmfs_mount(uint8_t drive, const char* root, bool readonly);
-void cpmfs_unmount(uint8_t drive);
-void cpmfs_unmount_all(void);
-const cpmfs_drive_t* cpmfs_get_drive(uint8_t drive);
-uint16_t cpmfs_login_vector(void);
-uint16_t cpmfs_ro_vector(void);
-bool cpmfs_set_ro(uint8_t drive, bool readonly);
-void cpmfs_reset_ro_all(void);
-
-/* Path building helper (root "." keeps bare 8.3 filename without "./") */
-bool cpmfs_build_path(char out[CPMFS_PATH_MAX], const char* root, const char* fatname);
-
 /* Shared file cache & search lifecycle */
 FRESULT cpmfs_close_cache(void);
 FRESULT cpmfs_close_search(void);
 FRESULT cpmfs_close_all(void);
 
 /* Core BDOS filesystem operations parameterized by root directory & geometry */
-uint8_t cpmfs_open(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                   bool make_new, bool drive_ro, FRESULT* out_fr);
-uint8_t cpmfs_close(const char* root, const fcb_t* fcb, FRESULT* out_fr);
+uint8_t cpmfs_fcb_op(uint8_t op, const char* root, const cpmfs_geom_t* geom,
+                     fcb_t* fcb, bool drive_ro, uint8_t* rec_buf, FRESULT* out_fr);
 uint8_t cpmfs_search_first(const char* root, const cpmfs_geom_t* geom,
                            const fcb_t* fcb, dir_t* out_entry, FRESULT* out_fr);
 uint8_t cpmfs_search_next(const cpmfs_geom_t* geom, dir_t* out_entry, FRESULT* out_fr);
-uint8_t cpmfs_read(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                   bool random_io, uint8_t rec_buf[RECSIZ], FRESULT* out_fr);
-uint8_t cpmfs_write(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                    bool random_io, const uint8_t rec_buf[RECSIZ], FRESULT* out_fr);
-uint8_t cpmfs_delete(const char* root, const fcb_t* fcb, FRESULT* out_fr);
-uint8_t cpmfs_rename(const char* root, const fcb_t* fcb, FRESULT* out_fr);
-uint8_t cpmfs_set_attrib(const char* root, const fcb_t* fcb, FRESULT* out_fr);
-uint8_t cpmfs_file_size(const char* root, fcb_t* fcb, FRESULT* out_fr);
-void    cpmfs_rand_record(fcb_t* fcb);
 
 /* Allocation vector & CP/M 3 helpers */
 FRESULT cpmfs_count_used_blocks(const char* root, const cpmfs_geom_t* geom, uint16_t* out_used);
 void    cpmfs_fill_alv_bytes(uint16_t* used_rem, uint8_t* buf, uint16_t len);
-FRESULT cpmfs_alloc_vector(const char* root, const cpmfs_geom_t* geom,
-                           uint8_t* alv_buf, uint16_t alv_len);
-uint8_t cpmfs_truncate(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb, FRESULT* out_fr);
 FRESULT cpmfs_free_space(const char* root, const cpmfs_geom_t* geom, uint32_t* out_records);
 FRESULT cpmfs_sync(const char* root);
-uint8_t cpmfs_file_datetime(const char* root, const fcb_t* fcb,
-                            cpm_stamp_t* out_access, cpm_stamp_t* out_update,
-                            FRESULT* out_fr);
 
 #endif

@@ -29,8 +29,6 @@
 
 #include "bdos.h"
 #include "disk.h"
-#include "filedma.h"
-#include "hdisk.h"
 #ifdef MSX_KEY_BASE
 #include "msxkey.h"
 #endif
@@ -48,7 +46,7 @@
 #ifdef TMS_BASE
 #include "tms9918.h"
 #endif
-#include "z8csys.h"
+#include "z8cdma.h"
 #include "avr_uart.h"
 
 /**
@@ -216,7 +214,6 @@ const uint8_t default_ports[] PROGMEM = {
     0x09, EMU_88DSK_CONTROL,
     0x0A, EMU_88DSK_DATA,
 
-    0x0B, Z80CTRL_FATFS_DMA,
     0x0C, Z80CTRL_BDOS_EMU,
     0x0F, Z80CTRL_SCTIM,
 
@@ -260,13 +257,15 @@ void iorq_init()
     IORQ_HI;
     clk_stop();
 
-    // Assign default ports to devices as long as they are unused
+    // Assign default ports to devices as long as they are unused.
+    // Legacy Altair 88-2SIO status ports (0x10/0x12) stay read-only by default.
     for (uint16_t i = 0; i < NUM_DEFAULTS; i += 2) {
         uint8_t port = pgm_read_byte(&default_ports[i]);
         uint8_t device = pgm_read_byte(&default_ports[i + 1]);
         if (read_port[port] == DEV_UNASSIGNED && write_port[port] == DEV_UNASSIGNED) {
             read_port[port] = device;
-            write_port[port] = device;
+            if (port != 0x10 && port != 0x12)
+                write_port[port] = device;
         }
     }
 

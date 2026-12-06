@@ -5,14 +5,12 @@
 
 #include "bdos.h"
 #include "disk.h"
-#include "filedma.h"
-#include "hdisk.h"
 #include "io.h"
 #include "msxkey.h"
 #include "rtc.h"
 #include "sio.h"
 #include "tms9918.h"
-#include "z8csys.h"
+#include "z8cdma.h"
 
 static uint8_t address, bus_in, bus_latch, control;
 static bool driving;
@@ -178,12 +176,10 @@ uint8_t drive_read(void) { assert(0); return 0; }
 void drive_select(uint8_t data) { assert(0); }
 void drive_control(uint8_t data) { assert(0); }
 void drive_write(uint8_t data) { assert(0); }
-uint8_t file_dma_reset(void) { assert(0); return 0; }
-void file_dma_command(uint8_t data) { assert(0); }
 uint8_t bdos_dma_reset(void) { assert(0); return 0; }
 void bdos_dma_command(uint8_t data) { assert(0); }
-uint8_t hdisk_dma_reset(void) { hdisk_resets++; return HDISK_MAGIC; }
-void hdisk_dma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
+uint8_t z8cdma_reset(void) { hdisk_resets++; return Z8C_DMA_MAGIC; }
+void z8cdma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
 uint8_t sctim_read(void) { sctim_reads++; return 0x82; }
 void sctim_write(uint8_t data) { sctim_writes++; last_data = data; }
 
@@ -262,8 +258,12 @@ static void check_other_ports(void)
 
     request(0x80, RD, 0x03);
     assert(sio0_ctrls == 1 && last_data == 0x03 && bus_outputs == 0);
+    request(0x10, RD, 0x03);
+    assert(sio0_ctrls == 1 && bus_outputs == 0);
+    request(0x12, RD, 0x03);
+    assert(bus_outputs == 0);
 
-    assert(request(0x07, WR, 0xff) == HDISK_MAGIC && bus_outputs == 1);
+    assert(request(0x07, WR, 0xff) == Z8C_DMA_MAGIC && bus_outputs == 1);
     assert(hdisk_resets == 1);
     request(0x07, RD, 0x42);
     assert(hdisk_cmds == 1 && last_data == 0x42 && bus_outputs == 0);
@@ -296,6 +296,9 @@ static void check_device_lookup_and_listing(void)
 
     mock_reset_list();
     iorq_list();
+    assert(strstr(list_buf, "   10 R  uart0s") != NULL);
+    assert(strstr(list_buf, "   12 R  uart1s") != NULL);
+    assert(strstr(list_buf, "   80 RW uart0s") != NULL);
     assert(strstr(list_buf, "   60 R  uart0s") != NULL);
     assert(strstr(list_buf, "   61  W uart0d") != NULL);
     assert(strstr(list_buf, "   62 R  uart1s") != NULL);

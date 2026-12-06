@@ -29,10 +29,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "filedma.h"
-
 #include "memory.h"
 #include "z80.h"
+#include "z8cdma.h"
 
 #include "ffwrap.h"
 #include "harvard.h"
@@ -128,13 +127,11 @@ uint8_t cli_runprg(int argc, char* argv[])
     if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".prg")))
         return 0;
     if (f_stat(filename, NULL) == FR_OK) {
-        if (!file_dma_save_cli(argc, argv)) {
-            printf_P(PSTR("PRG command line is too long\n"));
-            return 1;
-        }
         uint16_t start = mem_loadbin(mem_write_banked, filename, -1, 0, 0);
+        z8cdma_set_prg_args((uint8_t)argc, argv);
         z80_reset(start);
         z80_run();
+        z8cdma_clear_prg_args();
         putchar('\n');
         return 1;
     } else {

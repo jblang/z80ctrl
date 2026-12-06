@@ -48,9 +48,9 @@ static inline uint8_t rtc_from_bcd(uint8_t value)
     return ((value >> 4) * 10) + (value & 0x0f);
 }
 
-static inline uint8_t rtc_to_bcd(int value)
+static inline uint8_t rtc_to_bcd(uint8_t value)
 {
-    return (uint8_t)(((value / 10) << 4) | (value % 10));
+    return (uint8_t)(((value / 10u) << 4) | (value % 10u));
 }
 
 static inline void rtc_unpack_tm(const uint8_t* data, const rtc_reg_map_t* map, struct tm* date)

@@ -22,9 +22,8 @@ IO_INT(Z80CTRL_DEV,       "z8cdev", "z80ctrl device select",           z8c_getde
 IO_INT(Z80CTRL_REG,       "z8creg", "z80ctrl register/command select", z8c_getreg,      z8c_setreg)
 IO_INT(Z80CTRL_LO,        "z8cdlo", "z80ctrl data (lo)",               z8c_getlo,       z8c_setlo)
 IO_INT(Z80CTRL_HI,        "z8cdhi", "z80ctrl data (hi)",               z8c_gethi,       z8c_sethi)
-IO_INT(Z80CTRL_FATFS_DMA, "fatfs",  "FatFS DMA control",               file_dma_reset,  file_dma_command)
 IO_INT(Z80CTRL_BDOS_EMU,  "bdos",   "BDOS DMA control",                bdos_dma_reset,  bdos_dma_command)
-IO_INT(Z80CTRL_DMA,       "z80ctrl","RomWBW z80ctrl DMA",              hdisk_dma_reset, hdisk_dma_command)
+IO_INT(Z80CTRL_DMA,       "z80ctrl","z80ctrl DMA",                     z8cdma_reset,    z8cdma_command)
 IO_INT(Z80CTRL_SCTIM,     "sctim",  "SC737 50Hz system timer",         sctim_read,      sctim_write)
 
 IO_EXT(EXT_UNKNOWN,       "extern",  "External device",                NULL,            NULL)
