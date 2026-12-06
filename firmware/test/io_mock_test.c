@@ -21,7 +21,7 @@ static bool driving;
 static unsigned bus_outputs, busrq_lo_calls;
 static unsigned gpio_reads, gpio_writes;
 static unsigned rtc_reads, rtc_writes;
-static unsigned status_reads, reg_writes, sio0_ctrls, hdisk_resets, hdisk_cmds;
+static unsigned status_reads, reg_writes, sio0_ctrls, hdisk_resets, hdisk_cmds, cpmfs_closes;
 static unsigned irq_syncs;
 static uint8_t last_dev, last_reg, last_data, msx_row;
 static const uint8_t* pending_samples;
@@ -223,8 +223,7 @@ uint8_t drive_read(void) { assert(0); return 0; }
 void drive_select(uint8_t data) { assert(0); }
 void drive_control(uint8_t data) { assert(0); }
 void drive_write(uint8_t data) { assert(0); }
-uint8_t bdos_dma_reset(void) { assert(0); return 0; }
-void bdos_dma_command(uint8_t data) { assert(0); }
+FRESULT cpmfs_close_all(void) { cpmfs_closes++; return FR_OK; }
 uint8_t z8cdma_reset(void) { hdisk_resets++; return Z8C_DMA_MAGIC; }
 void z8cdma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
 
@@ -313,6 +312,7 @@ static void check_other_ports(void)
     request(0x07, RD, 0x42);
     assert(hdisk_cmds == 1 && last_data == 0x42 && bus_outputs == 0);
 
+    assert(request(0x0C, WR, 0xff) == 0xff && bus_outputs == 0);
     assert(request(0x0F, WR, 0xff) == 0xff && bus_outputs == 0);
 
     irq_sync_function = mock_irq_sync;
@@ -331,6 +331,7 @@ static void check_device_lookup_and_listing(void)
     assert(iorq_deviceid("tmsreg") == EXT_TMS_REG);
     assert(iorq_deviceid("sn76489") == EXT_SN76489);
     assert(iorq_deviceid("z80ctrl") == Z80CTRL_DMA);
+    assert(iorq_deviceid("bdos") == DEV_INVALID);
     assert(iorq_deviceid("sctim") == DEV_INVALID);
     assert(iorq_deviceid("unknown_dev") == DEV_INVALID);
 
@@ -343,6 +344,7 @@ static void check_device_lookup_and_listing(void)
 
     mock_reset_list();
     iorq_list();
+    assert(strstr(list_buf, "   0C ") == NULL);
     assert(strstr(list_buf, "   0F ") == NULL);
     assert(strstr(list_buf, "   10 R  uart0s") != NULL);
     assert(strstr(list_buf, "   12 R  uart1s") != NULL);
@@ -370,6 +372,7 @@ static void check_timer_irq(void)
     /* ACK releases the first interrupt. Session teardown releases the second. */
     assert(irq_asserts == 2 && irq_releases == 2 && !timer_pending);
     assert(irq_sync_function == NULL);
+    assert(cpmfs_closes == 2);
     pending_samples = NULL;
 }
 

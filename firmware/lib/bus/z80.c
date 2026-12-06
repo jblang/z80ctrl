@@ -41,6 +41,7 @@
 #ifdef TMS_BASE
 #include "tms9918.h"
 #endif
+#include "cpmfs.h"
 #include "cpnet.h"
 #include "z8cdma.h"
 #include "z8cfat.h"
@@ -167,6 +168,7 @@ void z80_run(void)
     z8c_timer_reset();
     z80_sync_irq();
     sio_reset();
+    cpmfs_close_all();
     z8cfat_close_all();
     cpnet_dma_reset();
     clk_stop();

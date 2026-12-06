@@ -29,6 +29,7 @@
 
 #include <stdint.h>
 
+#include "bdos.h"
 #include "diskimg.h"
 #include "z8cfat.h"
 

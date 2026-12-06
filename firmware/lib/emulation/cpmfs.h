@@ -101,35 +101,31 @@ enum {
     F_SETDEFCON  = 106,
 };
 
-/* Logical geometry describing how FatFs files map to CP/M extents, ALV, and DPB. */
-typedef struct {
-    uint16_t block_size;      /* bytes per allocation block (2048, 4096, or 8192) */
-    uint8_t  records_per_blk; /* block_size / 128 (16, 32, or 64) */
-    uint16_t total_blocks;    /* DSM + 1 */
-    uint16_t dir_blocks;      /* reserved directory blocks */
-    uint16_t alv_bytes;       /* total_blocks / 8 */
-} cpmfs_geom_t;
-
-extern const cpmfs_geom_t cpmfs_geom_2k;
-extern const cpmfs_geom_t cpmfs_geom_4k;
-extern const cpmfs_geom_t cpmfs_geom_8k;
+/* Fixed 8 MiB / 8 KiB block geometry (matching bdos.asm and CP/NET DPB) */
+#define CPMFS_BLOCK_SHIFT     13u
+#define CPMFS_BLOCK_SIZE      (1u << CPMFS_BLOCK_SHIFT) /* 8192 B */
+#define CPMFS_REC_SHIFT       6u
+#define CPMFS_RECORDS_PER_BLK (1u << CPMFS_REC_SHIFT)   /* 64 */
+#define CPMFS_TOTAL_BLOCKS    1024u                     /* DSM + 1 */
+#define CPMFS_DIR_BLOCKS      4u                        /* reserved directory blocks */
+#define CPMFS_ALV_BYTES       (CPMFS_TOTAL_BLOCKS / 8u) /* 128 B */
 
 /* Shared file cache & search lifecycle */
 FRESULT cpmfs_close_cache(void);
 FRESULT cpmfs_close_search(void);
 FRESULT cpmfs_close_all(void);
 
-/* Core BDOS filesystem operations parameterized by root directory & geometry */
-uint8_t cpmfs_fcb_op(uint8_t op, const char* root, const cpmfs_geom_t* geom,
-                     fcb_t* fcb, bool drive_ro, uint8_t* rec_buf, FRESULT* out_fr);
-uint8_t cpmfs_search_first(const char* root, const cpmfs_geom_t* geom,
-                           const fcb_t* fcb, dir_t* out_entry, FRESULT* out_fr);
-uint8_t cpmfs_search_next(const cpmfs_geom_t* geom, dir_t* out_entry, FRESULT* out_fr);
+/* Core BDOS filesystem operations parameterized by root directory */
+uint8_t cpmfs_fcb_op(uint8_t op, const char* root, fcb_t* fcb, bool drive_ro,
+                     uint8_t* rec_buf, FRESULT* out_fr);
+uint8_t cpmfs_search_first(const char* root, const fcb_t* fcb, dir_t* out_entry,
+                           FRESULT* out_fr);
+uint8_t cpmfs_search_next(dir_t* out_entry, FRESULT* out_fr);
 
 /* Allocation vector & CP/M 3 helpers */
-FRESULT cpmfs_count_used_blocks(const char* root, const cpmfs_geom_t* geom, uint16_t* out_used);
+FRESULT cpmfs_count_used_blocks(const char* root, uint16_t* out_used);
 void    cpmfs_fill_alv_bytes(uint16_t* used_rem, uint8_t* buf, uint16_t len);
-FRESULT cpmfs_free_space(const char* root, const cpmfs_geom_t* geom, uint32_t* out_records);
+FRESULT cpmfs_free_space(const char* root, uint32_t* out_records);
 FRESULT cpmfs_sync(const char* root);
 
 #endif

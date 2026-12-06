@@ -14,9 +14,9 @@
 
 enum { MAILBOX = 0xf840, FCB_ADDRESS = 0x005c, DMA_ADDRESS = 0x0080 };
 static uint8_t guest[0x10000];
-void (*dma_function)(void);
 
 typedef struct {
+    const char* dir;
     const char* name;
     FSIZE_t size;
     BYTE attr;
@@ -24,15 +24,16 @@ typedef struct {
     bool present;
 } mock_file;
 
-static mock_file entries[3];
+static mock_file entries[4];
+static cpnet_drive_t mock_drives[CPNET_MAX_DRIVES];
 static FATFS mock_fs;
 static FRESULT open_failure, close_failure, opendir_failure, readdir_failure, unlink_failure;
 static FRESULT sync_failure;
 static UINT write_limit;
 static unsigned opens, closes, reads, writes, unlinks, renames;
 static unsigned chmods, syncs;
-static uint8_t current_drive, current_user;
-static uint16_t read_only, fcb_address = FCB_ADDRESS;
+static uint8_t current_drive, current_user, read_only;
+static uint16_t fcb_address = FCB_ADDRESS, dma_address = DMA_ADDRESS;
 static uint8_t saved[4 * RECSIZ];
 static FSIZE_t seek_limit;
 static uint8_t last_mode;
@@ -50,9 +51,6 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
     memcpy(guest + addr, buf, len);
 }
 
-static unsigned cpnet_dma_sends, cpnet_dma_recvs;
-static uint16_t cpnet_dma_last_addr;
-
 bool diskimg_is_cluster_mounted(DWORD sclust) { (void)sclust; return false; }
 FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
 {
@@ -62,16 +60,9 @@ FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
     return FR_OK;
 }
 
-void cpnet_dma_send(uint16_t addr)
+const cpnet_drive_t* cpnet_get_drive(uint8_t drive)
 {
-    cpnet_dma_sends++;
-    cpnet_dma_last_addr = addr;
-}
-
-void cpnet_dma_recv(uint16_t addr)
-{
-    cpnet_dma_recvs++;
-    cpnet_dma_last_addr = addr;
+    return (drive < CPNET_MAX_DRIVES && mock_drives[drive].mounted) ? &mock_drives[drive] : NULL;
 }
 
 int printf_P(const char* format, ...)
@@ -95,6 +86,26 @@ static mock_file* opened_entry(FIL* file)
     return entry;
 }
 
+static void split_mock_path(const char* path, const char** out_dir, const char** out_name)
+{
+    const char* slash = strrchr(path, '/');
+    if (slash == NULL) {
+        *out_dir = ".";
+        *out_name = path;
+    } else if (slash == path) {
+        *out_dir = "/";
+        *out_name = slash + 1;
+    } else {
+        static char dir_buf[CPNET_ROOT_MAX];
+        size_t len = (size_t)(slash - path);
+        assert(len < sizeof dir_buf);
+        memcpy(dir_buf, path, len);
+        dir_buf[len] = '\0';
+        *out_dir = dir_buf;
+        *out_name = slash + 1;
+    }
+}
+
 FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
 {
     opens++;
@@ -102,9 +113,12 @@ FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
     assert(file->obj.sclust == 0);
     if (open_failure != FR_OK)
         return open_failure;
+    const char* dir;
+    const char* base;
+    split_mock_path(name, &dir, &base);
     for (unsigned i = 0; i < sizeof entries / sizeof entries[0]; i++) {
         mock_file* entry = &entries[i];
-        if (strcasecmp(entry->name, name) != 0)
+        if (strcasecmp(entry->dir, dir) != 0 || strcasecmp(entry->name, base) != 0)
             continue;
         if (mode & FA_CREATE_NEW) {
             if (entry->present)
@@ -177,20 +191,26 @@ FRESULT f_write(FIL* file, const void* buf, UINT len, UINT* written)
 
 FRESULT f_opendir(DIR* dir, const TCHAR* path)
 {
-    assert(strcmp(path, ".") == 0);
-    if (opendir_failure == FR_OK)
+    if (opendir_failure == FR_OK) {
         dir->dptr = 0;
+        dir->dir = (BYTE*)(uintptr_t)path;
+    }
     return opendir_failure;
 }
 
-FRESULT f_closedir(DIR* dir) { return FR_OK; }
+FRESULT f_closedir(DIR* dir) { (void)dir; return FR_OK; }
 
 FRESULT f_truncate(FIL* file) { (void)file; assert(0); return FR_OK; }
 
 FRESULT f_stat(const TCHAR* path, FILINFO* info)
 {
+    const char* dir;
+    const char* base;
+    split_mock_path(path, &dir, &base);
     for (unsigned i = 0; i < sizeof entries / sizeof entries[0]; i++) {
-        if (entries[i].present && strcasecmp(path, entries[i].name) == 0) {
+        if (entries[i].present &&
+            strcasecmp(entries[i].dir, dir) == 0 &&
+            strcasecmp(entries[i].name, base) == 0) {
             info->fattrib = entries[i].attr;
             info->fsize = entries[i].size;
             return FR_OK;
@@ -209,8 +229,13 @@ FRESULT f_sync(FIL* file)
 FRESULT f_chmod(const TCHAR* path, BYTE attr, BYTE mask)
 {
     chmods++;
+    const char* dir;
+    const char* base;
+    split_mock_path(path, &dir, &base);
     for (unsigned i = 0; i < sizeof entries / sizeof entries[0]; i++) {
-        if (entries[i].present && strcasecmp(path, entries[i].name) == 0) {
+        if (entries[i].present &&
+            strcasecmp(entries[i].dir, dir) == 0 &&
+            strcasecmp(entries[i].name, base) == 0) {
             entries[i].attr = (entries[i].attr & ~mask) | (attr & mask);
             return FR_OK;
         }
@@ -222,9 +247,10 @@ FRESULT f_readdir(DIR* dir, FILINFO* info)
 {
     if (readdir_failure != FR_OK)
         return readdir_failure;
+    const char* target_dir = dir->dir ? (const char*)(uintptr_t)dir->dir : ".";
     while (dir->dptr < sizeof entries / sizeof entries[0]) {
         const mock_file* entry = &entries[dir->dptr++];
-        if (entry->present) {
+        if (entry->present && strcasecmp(entry->dir, target_dir) == 0) {
             strcpy(info->fname, entry->name);
             info->fattrib = entry->attr;
             info->fsize = entry->size;
@@ -240,8 +266,13 @@ FRESULT f_unlink(const TCHAR* path)
     unlinks++;
     if (unlink_failure != FR_OK)
         return unlink_failure;
+    const char* dir;
+    const char* base;
+    split_mock_path(path, &dir, &base);
     for (unsigned i = 0; i < sizeof entries / sizeof entries[0]; i++) {
-        if (entries[i].present && strcasecmp(path, entries[i].name) == 0) {
+        if (entries[i].present &&
+            strcasecmp(entries[i].dir, dir) == 0 &&
+            strcasecmp(entries[i].name, base) == 0) {
             entries[i].present = false;
             return FR_OK;
         }
@@ -259,36 +290,41 @@ FRESULT f_rename(const TCHAR* from, const TCHAR* to)
 
 static uint16_t command(uint8_t number)
 {
-    bdos_mailbox_t mailbox = { .fcbaddr = fcb_address, .ret = 0x1234, .dmaaddr = DMA_ADDRESS,
-        .curdrv = current_drive, .usernum = current_user, .rodsk = read_only, .dlog = 1 };
+    z8c_bdos_mailbox_t mailbox = {
+        .func = number,
+        .rodsk = read_only,
+        .de = fcb_address,
+        .dma = dma_address,
+        .ret = 0x1234,
+        .curdrv = current_drive,
+        .usernum = current_user,
+    };
     mem_write(MAILBOX, &mailbox, sizeof mailbox);
-    bdos_dma_command(number);
-    assert(dma_function == bdos_dma_execute);
-    dma_function();
-    dma_function = NULL;
+    bdos_execute(MAILBOX);
     mem_read(MAILBOX, &mailbox, sizeof mailbox);
-    assert(mailbox.fcbaddr == fcb_address && mailbox.dmaaddr == DMA_ADDRESS &&
-        mailbox.rodsk == read_only && mailbox.dlog == 1);
+    assert(mailbox.func == number && mailbox.rodsk == read_only &&
+        mailbox.de == fcb_address && mailbox.dma == dma_address &&
+        mailbox.curdrv == current_drive && mailbox.usernum == current_user);
     return mailbox.ret;
 }
 
 static void reset(void)
 {
     open_failure = close_failure = opendir_failure = readdir_failure = unlink_failure = FR_OK;
-    assert(bdos_dma_reset() == 0xa5);
-    bdos_dma_command(MAILBOX & 0xff);
-    bdos_dma_command(MAILBOX >> 8);
     assert(command(P_TERMCPM) == BDOS_SUCCESS);
     memset(guest, 0, sizeof guest);
     memset(saved, 0xfe, sizeof saved);
-    entries[0] = (mock_file){ "alpha.bin", 2 * RECSIZ, 0, 0xa1, true };
-    entries[1] = (mock_file){ "beta.bin", 2 * RECSIZ, 0, 0xb2, true };
-    entries[2] = (mock_file){ "new.bin", 0, 0, 0, false };
+    memset(mock_drives, 0, sizeof mock_drives);
+    entries[0] = (mock_file){ ".", "alpha.bin", 2 * RECSIZ, 0, 0xa1, true };
+    entries[1] = (mock_file){ ".", "beta.bin", 2 * RECSIZ, 0, 0xb2, true };
+    entries[2] = (mock_file){ ".", "new.bin", 0, 0, 0, false };
+    entries[3] = (mock_file){ "/B", "remote.bin", 2 * RECSIZ, 0, 0xc3, false };
     opens = closes = reads = writes = unlinks = renames = chmods = syncs = 0;
     current_drive = current_user = read_only = 0;
     mock_fs.cdir = 0;
     seek_limit = UINT32_MAX;
     fcb_address = FCB_ADDRESS;
+    dma_address = DMA_ADDRESS;
     write_limit = RECSIZ;
     logged_error = FR_OK;
     sync_failure = FR_OK;
@@ -591,15 +627,12 @@ static void check_allocation_and_reset(void)
 {
     reset();
     fcb_address = 0x300;
-    assert(command(DRV_ALLOCVEC) == BDOS_ERROR);
-    assert(command(DRV_ALLRESET) == BDOS_SUCCESS);
-    entries[0].size = 2 * ALLOC_BLOCK_SIZE + 1;
-    memset(guest + fcb_address - 1, 0x55, ALLOC_VECTOR_BYTES + 2);
+    entries[0].size = 2 * CPMFS_BLOCK_SIZE + 1;
+    memset(guest + fcb_address - 1, 0x55, CPMFS_ALV_BYTES + 2);
     assert(command(DRV_ALLOCVEC) == BDOS_SUCCESS);
     assert(guest[fcb_address - 1] == 0x55);
-    assert(guest[fcb_address] == 0xff && guest[fcb_address + 1] == 0xff);
-    assert(guest[fcb_address + 2] == 0xf0 && guest[fcb_address + 3] == 0);
-    assert(guest[fcb_address + ALLOC_VECTOR_BYTES] == 0x55);
+    assert(guest[fcb_address] == 0xff && guest[fcb_address + 1] == 0x00);
+    assert(guest[fcb_address + CPMFS_ALV_BYTES] == 0x55);
     fcb_address = UINT16_MAX;
     assert(command(DRV_ALLOCVEC) == BDOS_ERROR);
     fcb_address = FCB_ADDRESS;
@@ -608,42 +641,83 @@ static void check_allocation_and_reset(void)
     assert(command(F_SFIRST) == BDOS_SUCCESS);
     dir_t dir;
     mem_read(DMA_ADDRESS, &dir, sizeof dir);
-    assert(dir.al[0] == 16 && dir.al[2] == 18 && dir.al[3] == 0);
+    assert(dir.al[0] == CPMFS_DIR_BLOCKS && dir.al[1] == CPMFS_DIR_BLOCKS + 1 && dir.al[2] == 0);
+    assert(command(F_SNEXT) == BDOS_SUCCESS);
+    mem_read(DMA_ADDRESS, &dir, sizeof dir);
+    assert(dir.al[0] == CPMFS_DIR_BLOCKS + 2 && dir.al[1] == 0);
+
     set_fcb("alpha.bin", 0);
-    assert(command(F_OPEN) == BDOS_SUCCESS);
-    assert(bdos_dma_reset() == 0xa5 && closes == 0);
-    bdos_dma_command(MAILBOX & 0xff);
-    bdos_dma_command(MAILBOX >> 8);
-    assert(command(F_SNEXT) == BDOS_ERROR && closes == 1);
+    assert(command(F_OPEN) == BDOS_SUCCESS && closes == 0);
+    assert(command(DRV_RESET) == BDOS_SUCCESS && closes == 1);
+    assert(command(F_SNEXT) == BDOS_ERROR);
 }
 
-static void check_cpnet_dma_dispatch(void)
+static void check_multidrive_and_guards(void)
 {
-    const uint16_t pkt_addr = 0xD456;
-    memset(guest + pkt_addr, 0xA5, 32);
-    cpnet_dma_sends = cpnet_dma_recvs = 0;
-    cpnet_dma_last_addr = 0;
+    reset();
+    mock_drives[1] = (cpnet_drive_t){ .root = "/B", .mounted = true, .readonly = false };
+    mock_drives[3] = (cpnet_drive_t){ .root = "/D", .mounted = true, .readonly = true };
+    entries[3].present = true;
 
-    assert(bdos_dma_reset() == 0xa5);
-    bdos_dma_command(pkt_addr & 0xff);
-    bdos_dma_command(pkt_addr >> 8);
-    bdos_dma_command(CPNET_DMA_SEND);
-    assert(dma_function == bdos_dma_execute);
-    dma_function();
-    dma_function = NULL;
-    assert(cpnet_dma_sends == 1 && cpnet_dma_recvs == 0 && cpnet_dma_last_addr == pkt_addr);
+    /* DRV_LOGINVEC / DRV_ROVEC / DRV_SET */
+    assert(command(DRV_LOGINVEC) == ((1u << 0) | (1u << 1) | (1u << 3)));
+    read_only = (1u << 0);
+    assert(command(DRV_ROVEC) == ((1u << 0) | (1u << 3)));
+    read_only = 0;
 
-    assert(bdos_dma_reset() == 0xa5);
-    bdos_dma_command(pkt_addr & 0xff);
-    bdos_dma_command(pkt_addr >> 8);
-    bdos_dma_command(CPNET_DMA_RECV);
-    assert(dma_function == bdos_dma_execute);
-    dma_function();
-    dma_function = NULL;
-    assert(cpnet_dma_sends == 1 && cpnet_dma_recvs == 1 && cpnet_dma_last_addr == pkt_addr);
+    fcb_address = 0;
+    assert(command(DRV_SET) == BDOS_SUCCESS);
+    fcb_address = 1;
+    assert(command(DRV_SET) == BDOS_SUCCESS);
+    fcb_address = 2;
+    assert(command(DRV_SET) == BDOS_ERROR);
+    fcb_address = FCB_ADDRESS;
 
-    for (size_t i = 0; i < 32; i++)
-        assert(guest[pkt_addr + i] == 0xA5);
+    /* Read and write on mounted B: */
+    current_drive = 1;
+    set_fcb("remote.bin", 0);
+    assert(command(F_READ) == BDOS_SUCCESS && guest[DMA_ADDRESS] == 0xc3);
+    assert(command(F_SFIRST) == BDOS_SUCCESS);
+    dir_t dir;
+    mem_read(DMA_ADDRESS, &dir, sizeof dir);
+    assert(memcmp(dir.fn, "REMOTE  BIN", 11) == 0);
+
+    fcb_address = 0x300;
+    memset(guest + fcb_address, 0, CPMFS_ALV_BYTES);
+    assert(command(DRV_ALLOCVEC) == BDOS_SUCCESS);
+    assert(guest[fcb_address] == 0xf8 && guest[fcb_address + 1] == 0x00);
+    fcb_address = FCB_ADDRESS;
+
+    /* Software R/O on B: blocks write */
+    read_only = (1u << 1);
+    assert(command(F_WRITE) == BDOS_ERROR && logged_error == FR_WRITE_PROTECTED);
+    read_only = 0;
+
+    /* Hardware R/O on mounted D: reflected in DRV_ROVEC and blocks write */
+    fcb_t fcb = { .dr = 4 };
+    fcb_setname(fcb.fn, "remote.bin");
+    mem_write(FCB_ADDRESS, &fcb, sizeof fcb);
+    assert(command(F_WRITE) == BDOS_ERROR && logged_error == FR_WRITE_PROTECTED);
+
+    /* Unmounted C: fails */
+    fcb.dr = 3;
+    mem_write(FCB_ADDRESS, &fcb, sizeof fcb);
+    assert(command(F_OPEN) == BDOS_ERROR);
+    current_drive = 0;
+
+    /* Address wraparound guards */
+    guest[0xFFF8] = 0x77;
+    bdos_execute(0xFFF8);
+    assert(guest[0xFFF8] == 0x77);
+
+    fcb_address = 0xFFF0;
+    assert(command(F_OPEN) == BDOS_ERROR);
+    fcb_address = FCB_ADDRESS;
+
+    set_fcb("alpha.bin", 0);
+    dma_address = 0xFFC0;
+    assert(command(F_READ) == BDOS_ERROR && logged_error == FR_INVALID_PARAMETER);
+    dma_address = DMA_ADDRESS;
 }
 
 int main(void)
@@ -656,6 +730,6 @@ int main(void)
     check_record_io();
     check_search_and_directory_cache();
     check_allocation_and_reset();
-    check_cpnet_dma_dispatch();
+    check_multidrive_and_guards();
     return 0;
 }

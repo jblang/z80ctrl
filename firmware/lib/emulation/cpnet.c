@@ -53,7 +53,7 @@ enum {
     CPNET_NTWKIN       = 0xFF,
 };
 
-/* 8 MiB virtual DPB matching cpmfs_geom_8k (8192B blocks, 128B ALV) */
+/* 8 MiB virtual DPB matching 8 KiB cpmfs geometry (128 B ALV) */
 static const uint8_t cpnet_dpb[16] PROGMEM = {
     0x40, 0x00, /* SPT = 64 (128-byte records/track) */
     0x06,       /* BSH = 6 */
@@ -179,7 +179,7 @@ static void handle_sfirst(cpnet_msg_t* pkt, uint8_t req_siz)
 
     search_wildcard_user = wildcard_user;
     dir_t entry;
-    if (cpmfs_search_first(d->root, &cpmfs_geom_8k, &fcb, &entry, NULL) != CPMFS_OK) {
+    if (cpmfs_search_first(d->root, &fcb, &entry, NULL) != CPMFS_OK) {
         cpmfs_close_search();
         reply_byte(pkt, CPMFS_ERROR);
         return;
@@ -192,7 +192,7 @@ static void handle_snext(cpnet_msg_t* pkt, uint8_t req_siz)
     uint8_t user = req_siz >= 1 ? pkt->msg[1] : 0;
     dir_t entry;
     if ((!search_wildcard_user && user != 0) ||
-        cpmfs_search_next(&cpmfs_geom_8k, &entry, NULL) != CPMFS_OK) {
+        cpmfs_search_next(&entry, NULL) != CPMFS_OK) {
         reply_byte(pkt, CPMFS_ERROR);
         return;
     }
@@ -227,7 +227,7 @@ static void handle_fcb_op(cpnet_msg_t* pkt, uint8_t req_fnc, uint8_t req_siz)
         return;
     }
 
-    uint8_t st = cpmfs_fcb_op(req_fnc, d->root, &cpmfs_geom_8k, &fcb,
+    uint8_t st = cpmfs_fcb_op(req_fnc, d->root, &fcb,
                               d->readonly, &pkt->msg[1 + sizeof(fcb_t)], NULL);
     if (req_fnc == F_DELETE || req_fnc == F_RENAME) {
         reply_byte(pkt, st);
@@ -316,10 +316,10 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         if (!d) {
             reply_byte(pkt, 0xff);
         } else {
-            uint16_t used = cpmfs_geom_8k.total_blocks;
-            cpmfs_count_used_blocks(d->root, &cpmfs_geom_8k, &used);
-            cpmfs_fill_alv_bytes(&used, pkt->msg, cpmfs_geom_8k.alv_bytes);
-            pkt->siz = (uint8_t)(cpmfs_geom_8k.alv_bytes - 1);
+            uint16_t used = CPMFS_TOTAL_BLOCKS;
+            cpmfs_count_used_blocks(d->root, &used);
+            cpmfs_fill_alv_bytes(&used, pkt->msg, CPMFS_ALV_BYTES);
+            pkt->siz = (uint8_t)(CPMFS_ALV_BYTES - 1);
         }
         break;
     }
@@ -356,7 +356,7 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
     case DRV_SPACE: {
         const cpnet_drive_t* d = cpnet_get_drive(pkt->msg[0]);
         uint32_t recs = 0;
-        if (!d || cpmfs_free_space(d->root, &cpmfs_geom_8k, &recs) != FR_OK) {
+        if (!d || cpmfs_free_space(d->root, &recs) != FR_OK) {
             reply_byte(pkt, 0xff);
         } else {
             pkt->msg[0] = (uint8_t)(recs & 0xff);

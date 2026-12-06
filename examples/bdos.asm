@@ -1,6 +1,6 @@
 ; BDOS stub for z80ctrl BDOS emulation
-; Assemble using sjasm
-; Rename bdos.out to bdos.bin and place in root directory of z80ctrl SD card
+; Assemble using sjasm or SLR Z80ASM (via zxcc)
+; Rename output binary to bdos.bin and place in root directory of z80ctrl SD card
 
 ;*****************************************************************
 ;*****************************************************************
@@ -19,7 +19,7 @@
 
 ;      20 january 1980
 
-base	equ	0f800h		;base address
+base	equ	0fa00h		;base address
 
 	org	base-5		;base load address
 	defw	jump
@@ -626,10 +626,18 @@ lstack:
 
 dvers	equ	22h		;version 2.2
 tbuff	equ	0080h		;default buffer location
-bdosp:	equ	0ch		;port for bdos emulation
+z8cdma	equ	07h		;unified z80ctrl DMA port
+bdoscmd	equ	50h		;Z8C_CMD_BDOS
 
-bdosemu:			;emulate bdos calls on fatfs
-	out	(bdosp),a
+bdosemu:			;emulate bdos calls via unified port 0x07
+	ld	(bdfunc),a
+	ld	c,z8cdma
+	in	a,(c)		;reset DMA state (returns 5Ah)
+	ld	hl,mailbox
+	out	(c),l
+	out	(c),h
+	ld	a,bdoscmd
+	out	(c),a
 	ret
 
 func12:				;return version number
@@ -637,22 +645,21 @@ func12:				;return version number
 	jp	sta_ret		;lret = dvers (high = 00)
 
 func13:				;reset disk system - initialize to disk 0
-	ld	hl,0
-	ld	(rodsk),hl
 	xor	a
+	ld	(rodsk),a
 	ld	(curdsk),a	;note that usrcode remains unchanged
 	ld	hl,tbuff
 	ld	(dmaad),hl	;dmaad = tbuff
 	ld	a,13
-	jp	bdosemu		; close cached file and directory
+	jp	bdosemu		;close cached file and directory
 
-func14:				;select the FAT-backed drive A
-	ld	a,e
+func14:				;select disk
+	ld	a,14
+	call	bdosemu
+	ld	a,(aret)
 	or	a
-	jr	z,selecta
-	ld	a,0ffh
-	jp	sta_ret
-selecta:
+	ret	nz
+	ld	a,(linfo)
 	ld	(curdsk),a
 	ret
 
@@ -666,9 +673,7 @@ func21	equ	bdosemu		;write a file
 func22	equ	bdosemu		;make a file
 func23	equ	bdosemu		;rename a file
 
-func24:				;return the login vector
-	ld	hl,(dlog)
-	jp	sthl_ret
+func24	equ	bdosemu		;return the login vector
 
 func25:				;return selected disk number
 	ld	a,(curdsk)
@@ -687,14 +692,20 @@ func27:				;refresh and return the allocation vector
 	ld	hl,alvec
 	jp	sthl_ret
 
-func28:				;write protect drive A until reset
-	ld	hl,1
-	ld	(rodsk),hl
+func28:				;write protect current disk until reset
+	ld	a,(curdsk)
+	ld	b,a
+	inc	b
+	xor	a
+	scf
+setro0:	rla
+	djnz	setro0
+	ld	hl,rodsk
+	or	(hl)
+	ld	(hl),a
 	ret
 
-func29:				;return r/o bit vector
-	ld	hl,(rodsk)
-	jp	sthl_ret
+func29	equ	bdosemu		;return r/o bit vector
 
 func30	equ	bdosemu		;set file attributes
 
@@ -722,10 +733,14 @@ func34	equ	bdosemu		;random disk write operation
 func35	equ	bdosemu		;return file size (0-65536)
 func36	equ	bdosemu		;set random record
 func37:				;reset drives selected in DE
-	bit	0,e
+	ld	a,e
+	or	d
 	ret	z
-	ld	hl,0
-	ld	(rodsk),hl
+	ld	a,e
+	cpl
+	ld	hl,rodsk
+	and	(hl)
+	ld	(hl),a
 	ld	a,37
 	jp	bdosemu
 func38	equ	func_ret	;unimplemented
@@ -736,7 +751,7 @@ func40	equ	bdosemu		;random disk write with zero fill of unallocated block
 ; bios jump table
 ;*****************************************************************
 
-	align	100h
+	ds	(($ + 0ffh) & 0ff00h) - $
 
 bios:	jp 	cboot
 wboote:	jp	wboot
@@ -823,11 +838,6 @@ reader:	in	a,(punstat)	; get reader status
 ; cold boot
 cboot:
 	ld	sp,0ffffh	; set up stack pointer
-	ld	c,bdosp		; set mailbox address
-	in	a,(c)
-	ld	hl,mailbox
-	out	(c),l
-	out	(c),h
 	ld	a,0c3h		; jump instruction
 	ld	(reboot),a	; set up warm boot vector
 	ld	hl,wboote
@@ -835,19 +845,21 @@ cboot:
 	ld	(bdosa-1),a	; set up bdos vector
 	ld	hl,bdos
 	ld	(bdosa),hl
-	xor	a		; set drive to A
+	xor	a		; clear r/o vector and set drive to A
+	ld	(rodsk),a
 	ld	(curdsk),a
 	ld	hl,tbuff	; set default DMA address 80h
 	ld	(dmaad),hl
 	ld	a,13		; synchronize the FAT bridge at cold boot
-	out	(bdosp),a
+	call	bdosemu
 
 	call	100h		; start program
 
 ; warm boot
 wboot:
-	ld	a,0			; close any open files
-	out (bdosp),a
+	ld	sp,lstack	; ensure valid stack before DMA
+	xor	a		; close any open files
+	call	bdosemu
 	halt			; return to z80ctrl
 
 ; The FAT bridge has no raw BIOS disk or sectors.
@@ -866,27 +878,27 @@ noop:
 ; bios data area
 ;*****************************************************************
 
-; mailbox to transfer BDOS data
+; mailbox to transfer BDOS data (10 bytes, matches z8c_bdos_mailbox_t)
 mailbox:
-info:	defw	0		; fcb information address
-aret:	defw	0		; return value
-curdsk:	defb	0		; current disk number
-dmaad:	defw	tbuff		; initial dma address
-usrcode:db	0		;current user number
-rodsk:	defw	0		;read only disk vector
-dlog:	defw	1		;logged-in disk vector
+bdfunc:	defb	0		; +0: BDOS function number
+rodsk:	defb	0		; +1: read only disk vector (A:-H:)
+info:	defw	0		; +2: fcb information / parameter address
+dmaad:	defw	tbuff		; +4: initial dma address
+aret:	defw	0		; +6: return value
+curdsk:	defb	0		; +8: current disk number
+usrcode:defb	0		; +9: current user number
 
-; disk parameter block
+; disk parameter block (8 MiB, 8 KiB blocks)
 dpblk:
 	defw	64  		; SPT - sectors per track
-	defb	4		; BSH - 16 records per block
-	defb	00fh		; BLM - block mask
-	defb	0		; EXM - one logical extent per entry
-	defw	0fffh		; DSM - 4096 blocks of 2 KiB
-	defw	03ffh		; DRM - Number of directory entries - 1
-	defb	0ffh     	; AL0 - 1 bit set per directory block (ALLOC0)
-	defb	0ffh		; AL1 - reserve directory blocks 8 through 15
-	defw	0       	; CKS - DIR check vector size (DRM+1)/4 (0=fixed disk) (ALLOC1)
-	defw	2       	; OFF - Reserved tracks offset
+	defb	6		; BSH - 64 records per block
+	defb	3fh		; BLM - block mask
+	defb	3		; EXM - 4 logical extents per entry
+	defw	03ffh		; DSM - 1024 blocks of 8 KiB
+	defw	03ffh		; DRM - 1024 directory entries - 1
+	defb	0f0h     	; AL0 - 4 directory blocks
+	defb	0		; AL1
+	defw	0       	; CKS - fixed disk
+	defw	0       	; OFF - no reserved tracks
 
-alvec:	ds	512,0ffh	;disk allocation vector
+alvec:

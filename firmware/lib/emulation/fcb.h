@@ -41,10 +41,6 @@
 #define MODSIZ (EXTSIZ * EXTCNT) // # of bytes in a module (s2)
 #define MODCNT 16L // Max # of modules in a file
 #define FILE_LIMIT (MODSIZ * MODCNT)
-#define ALLOC_BLOCK_SIZE (16 * RECSIZ) // The guest DPB uses 2 KiB blocks.
-#define DIRECTORY_BLOCKS 16
-#define ALLOC_BLOCKS (FILE_LIMIT / ALLOC_BLOCK_SIZE)
-#define ALLOC_VECTOR_BYTES (ALLOC_BLOCKS / 8)
 #define FCB_SEQ_SIZE offsetof(fcb_t, r0)
 
 // FCB layout

@@ -20,8 +20,9 @@ volatile uint8_t SREG;
 
 static uint8_t mock_clkdiv = 2;
 static unsigned clk_runs, uart_flushes, sync_calls;
+static unsigned cpnet_dma_sends, cpnet_dma_recvs, bdos_execs;
 static uint8_t last_uart = 0xff, reject_baud, last_fat_cmd;
-static uint16_t last_fat_addr;
+static uint16_t last_fat_addr, cpnet_dma_last_addr, bdos_last_addr;
 static uint32_t last_baud;
 static FRESULT force_sync_err;
 
@@ -57,6 +58,9 @@ void rtc_nvram_write(uint8_t idx, uint8_t value)
 void z8c_net_mount(z8c_net_mailbox_t* mb) { mb->status = mb->drive < 8 ? FR_OK : FR_INVALID_DRIVE; }
 void z8c_net_info(z8c_net_mailbox_t* mb) { mb->flags = Z8C_NET_MOUNTED; mb->status = FR_OK; }
 void z8cfat_execute(uint16_t mb_addr, uint8_t cmd) { last_fat_addr = mb_addr; last_fat_cmd = cmd; }
+void bdos_execute(uint16_t mb_addr) { bdos_execs++; bdos_last_addr = mb_addr; }
+void cpnet_dma_send(uint16_t addr) { cpnet_dma_sends++; cpnet_dma_last_addr = addr; }
+void cpnet_dma_recv(uint16_t addr) { cpnet_dma_recvs++; cpnet_dma_last_addr = addr; }
 
 typedef struct {
     const char* name;
@@ -507,6 +511,26 @@ static void test_sys_rtc_args_and_routing(void)
     dma_function();
     dma_function = NULL;
     assert(last_fat_cmd == Z8C_CMD_FAT_GETFREE && last_fat_addr == MAILBOX);
+
+    bdos_execs = cpnet_dma_sends = cpnet_dma_recvs = 0;
+    bdos_last_addr = cpnet_dma_last_addr = 0;
+    assert(z8cdma_reset() == Z8C_DMA_MAGIC);
+    z8cdma_command(0x34);
+    z8cdma_command(0x12);
+    z8cdma_command(Z8C_CMD_BDOS);
+    dma_function();
+    dma_function = NULL;
+    assert(bdos_execs == 1 && bdos_last_addr == 0x1234);
+
+    z8cdma_command(CPNET_DMA_SEND);
+    dma_function();
+    dma_function = NULL;
+    assert(cpnet_dma_sends == 1 && cpnet_dma_last_addr == 0x1234);
+
+    z8cdma_command(CPNET_DMA_RECV);
+    dma_function();
+    dma_function = NULL;
+    assert(cpnet_dma_recvs == 1 && cpnet_dma_last_addr == 0x1234);
 
     assert(z8cdma_reset() == Z8C_DMA_MAGIC);
     guest[0xFFFC] = 0x77;

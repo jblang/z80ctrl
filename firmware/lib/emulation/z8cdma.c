@@ -243,6 +243,18 @@ static __attribute__((noinline)) uint8_t z8cdma_block_io(
 static void z8cdma_execute(void)
 {
     uint8_t cmd = dma_state.command;
+    if (cmd == CPNET_DMA_SEND) {
+        cpnet_dma_send(dma_state.addr);
+        return;
+    }
+    if (cmd == CPNET_DMA_RECV) {
+        cpnet_dma_recv(dma_state.addr);
+        return;
+    }
+    if (cmd == Z8C_CMD_BDOS) {
+        bdos_execute(dma_state.addr);
+        return;
+    }
     if (cmd >= Z8C_CMD_FAT_OPEN && cmd <= Z8C_CMD_FAT_GETFREE) {
         z8cfat_execute(dma_state.addr, cmd);
         return;

@@ -391,15 +391,15 @@ static void test_multiroot_isolation(void)
     uint8_t buf[RECSIZ];
     FRESULT fr = FR_OK;
 
-    assert(cpmfs_fcb_op(F_OPEN, "/D1", &cpmfs_geom_4k, &f0, false, NULL, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_OPEN, "/D1", &f0, false, NULL, &fr) == CPMFS_OK);
     memset(buf, 0xA5, sizeof buf);
-    assert(cpmfs_fcb_op(F_WRITE, "/D1", &cpmfs_geom_4k, &f0, false, buf, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_WRITE, "/D1", &f0, false, buf, &fr) == CPMFS_OK);
 
     /* Reading same filename in /D2 and /D10 must not hit /D1 cache */
-    assert(cpmfs_fcb_op(F_READ, "/D2", &cpmfs_geom_4k, &f1, false, buf, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_READ, "/D2", &f1, false, buf, &fr) == CPMFS_OK);
     assert(buf[0] == 0x22);
 
-    assert(cpmfs_fcb_op(F_READ, "/D10", &cpmfs_geom_4k, &f2, false, buf, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_READ, "/D10", &f2, false, buf, &fr) == CPMFS_OK);
     assert(buf[0] == 0x33);
 
     /* Root prefix check: /D10 is cached now, so cpmfs_sync("/D1") must not sync /D10 */
@@ -409,7 +409,7 @@ static void test_multiroot_isolation(void)
 
     /* Re-reading record 0 of /D1/SAME.TXT must return the updated 0xA5 byte */
     f0 = make_fcb("SAME.TXT");
-    assert(cpmfs_fcb_op(F_READRAND, "/D1", &cpmfs_geom_4k, &f0, false, buf, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_READRAND, "/D1", &f0, false, buf, &fr) == CPMFS_OK);
     assert(buf[0] == 0xA5);
 }
 
@@ -425,39 +425,39 @@ static void test_cluster_guard_with_diskimg(void)
     uint8_t buf[RECSIZ] = { 0 };
     FRESULT fr = FR_OK;
 
-    assert(cpmfs_fcb_op(F_OPEN, "/ROMWBW", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
-    assert(cpmfs_fcb_op(F_READ, "/ROMWBW", &cpmfs_geom_4k, &f, false, buf, &fr) == CPMFS_ERROR && fr == FR_DENIED);
-    assert(cpmfs_fcb_op(F_WRITE, "/ROMWBW", &cpmfs_geom_4k, &f, false, buf, &fr) == CPMFS_ERROR && fr == FR_DENIED);
-    assert(cpmfs_fcb_op(F_DELETE, "/ROMWBW", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
-    assert(cpmfs_fcb_op(F_ATTRIB, "/ROMWBW", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
-    assert(cpmfs_fcb_op(F_TRUNC, "/ROMWBW", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(cpmfs_fcb_op(F_OPEN, "/ROMWBW", &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(cpmfs_fcb_op(F_READ, "/ROMWBW", &f, false, buf, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(cpmfs_fcb_op(F_WRITE, "/ROMWBW", &f, false, buf, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(cpmfs_fcb_op(F_DELETE, "/ROMWBW", &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(cpmfs_fcb_op(F_ATTRIB, "/ROMWBW", &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(cpmfs_fcb_op(F_TRUNC, "/ROMWBW", &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
 
     /* Rename rejected when mounted image is source OR target */
     fcb_t ren_src = make_fcb("HD0.IMG");
     fcb_setname(ren_src.al + 1, "OTHER.IMG");
-    assert(cpmfs_fcb_op(F_RENAME, "/ROMWBW", &cpmfs_geom_4k, &ren_src, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(cpmfs_fcb_op(F_RENAME, "/ROMWBW", &ren_src, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
 
     fcb_t ren_dst = make_fcb("SAFE.TXT");
     fcb_setname(ren_dst.al + 1, "HD0.IMG");
-    assert(cpmfs_fcb_op(F_RENAME, "/ROMWBW", &cpmfs_geom_4k, &ren_dst, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(cpmfs_fcb_op(F_RENAME, "/ROMWBW", &ren_dst, false, NULL, &fr) == CPMFS_ERROR && fr == FR_DENIED);
 
     /* Unmounted file on same directory succeeds */
     fcb_t safe = make_fcb("SAFE.TXT");
-    assert(cpmfs_fcb_op(F_READ, "/ROMWBW", &cpmfs_geom_4k, &safe, false, buf, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_READ, "/ROMWBW", &safe, false, buf, &fr) == CPMFS_OK);
     assert(buf[0] == 0x5A);
 
     /* Unmounting diskimg slot 0 restores cpmfs access */
     assert(diskimg_unmount(0) == FR_OK);
     f = make_fcb("HD0.IMG");
-    assert(cpmfs_fcb_op(F_OPEN, "/ROMWBW", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_OK && fr == FR_OK);
-    assert(cpmfs_fcb_op(F_CLOSE, "/ROMWBW", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_OPEN, "/ROMWBW", &f, false, NULL, &fr) == CPMFS_OK && fr == FR_OK);
+    assert(cpmfs_fcb_op(F_CLOSE, "/ROMWBW", &f, false, NULL, &fr) == CPMFS_OK);
 }
 
-static void check_alv(const char* root, const cpmfs_geom_t* geom, uint8_t* alv)
+static void check_alv(const char* root, uint8_t* alv)
 {
-    uint16_t used = geom->total_blocks;
-    assert(cpmfs_count_used_blocks(root, geom, &used) == FR_OK);
-    cpmfs_fill_alv_bytes(&used, alv, geom->alv_bytes);
+    uint16_t used = CPMFS_TOTAL_BLOCKS;
+    assert(cpmfs_count_used_blocks(root, &used) == FR_OK);
+    cpmfs_fill_alv_bytes(&used, alv, CPMFS_ALV_BYTES);
 }
 
 static void test_geom_alv_and_cpm3_helpers(void)
@@ -468,60 +468,54 @@ static void test_geom_alv_and_cpm3_helpers(void)
     add_vfile("/WORK", "DATA.BIN", 50, 0x3C, 4 * RECSIZ, 0, fdate, ftime);
     add_vfile("/WORK", "BIG.BIN", 51, 0x7E, 9000, 0, 0, 0);
 
-    uint8_t alv[512];
-    check_alv("/WORK", &cpmfs_geom_2k, alv);
-    assert(alv[0] == 0xff && alv[1] == 0xff && alv[2] == 0xfc && alv[3] == 0x00);
-
-    check_alv("/WORK", &cpmfs_geom_4k, alv);
-    assert(alv[0] == 0xff && alv[1] == 0xf0 && alv[2] == 0x00);
-
-    check_alv("/WORK", &cpmfs_geom_8k, alv);
+    uint8_t alv[CPMFS_ALV_BYTES];
+    check_alv("/WORK", alv);
     assert(alv[0] == 0xfe && alv[1] == 0x00);
 
     /* Free space: logical cap vs tight physical SD free space */
     uint32_t free_recs = 0;
-    assert(cpmfs_free_space("/WORK", &cpmfs_geom_4k, &free_recs) == FR_OK);
-    assert(free_recs == (uint32_t)(2048 - 12) * 32u);
+    assert(cpmfs_free_space("/WORK", &free_recs) == FR_OK);
+    assert(free_recs == (uint32_t)(1024 - 7) * 64u);
 
     mock_fre_clust = 2; /* 2 clusters * 64 sect/clust * 4 rec/sect = 512 records */
-    assert(cpmfs_free_space("/WORK", &cpmfs_geom_4k, &free_recs) == FR_OK);
+    assert(cpmfs_free_space("/WORK", &free_recs) == FR_OK);
     assert(free_recs == 512u);
 
     /* CP/M 3 BDOS 99 truncate */
     fcb_t f = make_fcb("DATA.BIN");
     FRESULT fr = FR_OK;
     f.r0 = 2;
-    assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &f, false, NULL, &fr) == CPMFS_OK);
     assert(find_vfile("/WORK/DATA.BIN")->size == 2 * RECSIZ);
     assert(f.cr == 2);
 
     /* Truncate at exact EOF succeeds */
-    assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &f, false, NULL, &fr) == CPMFS_OK);
 
     /* Truncate past EOF fails */
     f.r0 = 3;
-    assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_OK);
+    assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &f, false, NULL, &fr) == CPMFS_ERROR && fr == FR_OK);
 
     /* Truncate out of 8 MiB range */
     f.r2 = 1;
     f.r0 = 0;
-    assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &cpmfs_geom_4k, &f, false, NULL, &fr) == CPMFS_RECORD_RANGE);
+    assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &f, false, NULL, &fr) == CPMFS_RECORD_RANGE);
 
     /* CP/M 3 BDOS 102 file date/time (exact & wildcard) */
     cpm_stamp_t upd;
     fcb_t dt_exact = make_fcb("DATA.BIN");
-    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &cpmfs_geom_4k, &dt_exact, false, NULL, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &dt_exact, false, NULL, &fr) == CPMFS_OK);
     memcpy(&upd, &dt_exact.al[12], sizeof upd);
     assert(memcmp(&dt_exact.al[8], "\0\0\0\0", 4) == 0);
     assert(upd.days == fcb_cpm_days(2026, 12, 5) && upd.hour == 0x21 && upd.min == 0x15);
 
     fcb_t dt_wild = make_fcb("DA?A.BIN");
-    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &cpmfs_geom_4k, &dt_wild, false, NULL, &fr) == CPMFS_OK);
+    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &dt_wild, false, NULL, &fr) == CPMFS_OK);
     memcpy(&upd, &dt_wild.al[12], sizeof upd);
     assert(upd.days == fcb_cpm_days(2026, 12, 5));
 
     fcb_t dt_miss = make_fcb("NONE.BIN");
-    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &cpmfs_geom_4k, &dt_miss, false, NULL, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &dt_miss, false, NULL, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
 }
 
 int main(void)

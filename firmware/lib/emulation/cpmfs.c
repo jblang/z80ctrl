@@ -37,10 +37,6 @@
 #include "diskimg.h"
 #include "fcb.h"
 
-const cpmfs_geom_t cpmfs_geom_2k = { 2048, 16, 4096, 16, 512 };
-const cpmfs_geom_t cpmfs_geom_4k = { 4096, 32, 2048, 8, 256 };
-const cpmfs_geom_t cpmfs_geom_8k = { 8192, 64, 1024, 4, 128 };
-
 static struct {
     FIL file;
     char path[CPMFS_PATH_MAX];
@@ -249,9 +245,9 @@ static uint8_t extent_records(uint32_t bytes)
     return records > RECCNT ? RECCNT : (uint8_t)records;
 }
 
-static uint8_t blocks_for_records(const cpmfs_geom_t* geom, uint8_t records)
+static uint8_t blocks_for_records(uint8_t records)
 {
-    return (uint8_t)((records + geom->records_per_blk - 1U) / geom->records_per_blk);
+    return (uint8_t)((records + CPMFS_RECORDS_PER_BLK - 1u) >> CPMFS_REC_SHIFT);
 }
 
 static void file_attributes(uint8_t* name, BYTE attr)
@@ -264,25 +260,24 @@ static void file_attributes(uint8_t* name, BYTE attr)
         name[9] |= 0x80;
 }
 
-static void update_fcb_extent(const cpmfs_geom_t* geom, fcb_t* fcb)
+static void update_fcb_extent(fcb_t* fcb)
 {
     uint32_t position = fcb_seqoffset(fcb);
     uint32_t extent_start = position - position % EXTSIZ;
     uint32_t size = f_size(&cached_file.file);
     fcb->rc = extent_start < size ? extent_records(size - extent_start) : 0;
     memset(fcb->al, 0, sizeof fcb->al);
-    uint8_t blocks = blocks_for_records(geom, fcb->rc);
+    uint8_t blocks = blocks_for_records(fcb->rc);
     if (blocks > 8)
         blocks = 8;
     for (uint8_t i = 0; i < blocks; i++) {
-        uint16_t blk = geom->dir_blocks + i;
+        uint16_t blk = CPMFS_DIR_BLOCKS + i;
         fcb->al[2 * i] = (uint8_t)(blk & 0xff);
         fcb->al[2 * i + 1] = (uint8_t)(blk >> 8);
     }
 }
 
-static FRESULT op_open(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                       bool make_new, bool drive_ro)
+static FRESULT op_open(const char* root, fcb_t* fcb, bool make_new, bool drive_ro)
 {
     FILINFO info = { 0 };
     uint8_t mode = FA_READ | FA_WRITE;
@@ -308,7 +303,7 @@ static FRESULT op_open(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
 
     if (!make_new)
         file_attributes(fcb->fn, info.fattrib);
-    update_fcb_extent(geom, fcb);
+    update_fcb_extent(fcb);
     return FR_OK;
 }
 
@@ -324,7 +319,7 @@ static FRESULT op_close(const char* root, const fcb_t* fcb)
     return stat_file(path, &info);
 }
 
-static uint8_t search_step(const cpmfs_geom_t* geom, dir_t* out_entry, FRESULT* out_fr)
+static uint8_t search_step(dir_t* out_entry, FRESULT* out_fr)
 {
     if (!search.open) {
         set_fr(out_fr, FR_NO_FILE);
@@ -357,9 +352,9 @@ static uint8_t search_step(const cpmfs_geom_t* geom, dir_t* out_entry, FRESULT* 
     }
 
     search.entry.rc = extent_records(search.bytesleft);
-    uint8_t blocks = blocks_for_records(geom, search.entry.rc);
+    uint8_t blocks = blocks_for_records(search.entry.rc);
     for (uint8_t i = 0; i < 8; i++)
-        search.entry.al[i] = i < blocks && search.block < geom->total_blocks ? search.block++ : 0;
+        search.entry.al[i] = i < blocks && search.block < CPMFS_TOTAL_BLOCKS ? search.block++ : 0;
     if (search.bytesleft > EXTSIZ && search.extent == '?')
         search.bytesleft -= EXTSIZ;
     else
@@ -370,8 +365,8 @@ static uint8_t search_step(const cpmfs_geom_t* geom, dir_t* out_entry, FRESULT* 
     return CPMFS_OK;
 }
 
-uint8_t cpmfs_search_first(const char* root, const cpmfs_geom_t* geom,
-                           const fcb_t* fcb, dir_t* out_entry, FRESULT* out_fr)
+uint8_t cpmfs_search_first(const char* root, const fcb_t* fcb, dir_t* out_entry,
+                           FRESULT* out_fr)
 {
     FRESULT fr = cpmfs_close_search();
     if (fr != FR_OK && fr != FR_INVALID_OBJECT) {
@@ -391,13 +386,13 @@ uint8_t cpmfs_search_first(const char* root, const cpmfs_geom_t* geom,
         memcpy(search.mask, fcb->fn, sizeof search.mask);
         search.extent = fcb->ex;
     }
-    search.block = geom->dir_blocks;
-    return search_step(geom, out_entry, out_fr);
+    search.block = CPMFS_DIR_BLOCKS;
+    return search_step(out_entry, out_fr);
 }
 
-uint8_t cpmfs_search_next(const cpmfs_geom_t* geom, dir_t* out_entry, FRESULT* out_fr)
+uint8_t cpmfs_search_next(dir_t* out_entry, FRESULT* out_fr)
 {
-    return search_step(geom, out_entry, out_fr);
+    return search_step(out_entry, out_fr);
 }
 
 static FRESULT seek_file(FIL* file, uint32_t offset, bool extend, uint8_t buf[RECSIZ])
@@ -429,8 +424,8 @@ static FRESULT seek_file(FIL* file, uint32_t offset, bool extend, uint8_t buf[RE
     return FR_OK;
 }
 
-static uint8_t op_read(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                       bool random_io, uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
+static uint8_t op_read(const char* root, fcb_t* fcb, bool random_io,
+                       uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
 {
     uint32_t offset = random_io ? fcb_randoffset(fcb) : fcb_seqoffset(fcb);
     if (offset >= FILE_LIMIT)
@@ -464,12 +459,12 @@ static uint8_t op_read(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
     if (!random_io)
         offset += RECSIZ;
     fcb_setseq(fcb, offset);
-    update_fcb_extent(geom, fcb);
+    update_fcb_extent(fcb);
     return CPMFS_OK;
 }
 
-static uint8_t op_write(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
-                        bool random_io, const uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
+static uint8_t op_write(const char* root, fcb_t* fcb, bool random_io,
+                        const uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
 {
     uint32_t offset = random_io ? fcb_randoffset(fcb) : fcb_seqoffset(fcb);
     if (offset >= FILE_LIMIT)
@@ -493,7 +488,7 @@ static uint8_t op_write(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb,
     if (!random_io)
         offset += RECSIZ;
     fcb_setseq(fcb, offset);
-    update_fcb_extent(geom, fcb);
+    update_fcb_extent(fcb);
     return CPMFS_OK;
 }
 
@@ -594,7 +589,7 @@ static FRESULT op_file_size(const char* root, fcb_t* fcb)
     return FR_OK;
 }
 
-static uint8_t op_truncate(const char* root, const cpmfs_geom_t* geom, fcb_t* fcb, FRESULT* out_fr)
+static uint8_t op_truncate(const char* root, fcb_t* fcb, FRESULT* out_fr)
 {
     uint32_t offset = fcb_randoffset(fcb);
     if (offset >= FILE_LIMIT)
@@ -619,7 +614,7 @@ static uint8_t op_truncate(const char* root, const cpmfs_geom_t* geom, fcb_t* fc
     }
 
     fcb_setseq(fcb, offset);
-    update_fcb_extent(geom, fcb);
+    update_fcb_extent(fcb);
     return CPMFS_OK;
 }
 
@@ -646,15 +641,15 @@ static FRESULT op_file_datetime(const char* root, fcb_t* fcb)
     return FR_OK;
 }
 
-uint8_t cpmfs_fcb_op(uint8_t op, const char* root, const cpmfs_geom_t* geom,
-                     fcb_t* fcb, bool drive_ro, uint8_t* rec_buf, FRESULT* out_fr)
+uint8_t cpmfs_fcb_op(uint8_t op, const char* root, fcb_t* fcb, bool drive_ro,
+                     uint8_t* rec_buf, FRESULT* out_fr)
 {
     FRESULT fr = FR_OK;
     uint8_t st = CPMFS_ERROR;
     switch (op) {
     case F_OPEN:
     case F_MAKE:
-        fr = op_open(root, geom, fcb, op == F_MAKE, drive_ro);
+        fr = op_open(root, fcb, op == F_MAKE, drive_ro);
         break;
     case F_CLOSE:
         fr = op_close(root, fcb);
@@ -680,17 +675,17 @@ uint8_t cpmfs_fcb_op(uint8_t op, const char* root, const cpmfs_geom_t* geom,
         break;
     case F_READ:
     case F_READRAND:
-        st = op_read(root, geom, fcb, op == F_READRAND, rec_buf, &fr);
+        st = op_read(root, fcb, op == F_READRAND, rec_buf, &fr);
         set_fr(out_fr, fr);
         return st;
     case F_WRITE:
     case F_WRITERAND:
     case F_WRITEZF:
-        st = op_write(root, geom, fcb, op != F_WRITE, rec_buf, &fr);
+        st = op_write(root, fcb, op != F_WRITE, rec_buf, &fr);
         set_fr(out_fr, fr);
         return st;
     case F_TRUNC:
-        st = op_truncate(root, geom, fcb, &fr);
+        st = op_truncate(root, fcb, &fr);
         set_fr(out_fr, fr);
         return st;
     default:
@@ -702,22 +697,22 @@ uint8_t cpmfs_fcb_op(uint8_t op, const char* root, const cpmfs_geom_t* geom,
     return fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
 }
 
-FRESULT cpmfs_count_used_blocks(const char* root, const cpmfs_geom_t* geom, uint16_t* out_used)
+FRESULT cpmfs_count_used_blocks(const char* root, uint16_t* out_used)
 {
     FRESULT fr = cache_valid_for_root(root) ? f_sync(&cached_file.file) : FR_OK;
     DIR dir;
     if (fr == FR_OK)
         fr = f_opendir(&dir, dir_path(root));
 
-    uint16_t used = geom->dir_blocks;
+    uint16_t used = CPMFS_DIR_BLOCKS;
     if (fr == FR_OK) {
         FILINFO info;
         while ((fr = f_readdir(&dir, &info)) == FR_OK && info.fname[0] != '\0') {
             if (!(info.fattrib & AM_DIR)) {
-                uint32_t blocks = info.fsize / geom->block_size +
-                    (info.fsize % geom->block_size != 0);
-                if (blocks > (uint32_t)(geom->total_blocks - used)) {
-                    used = geom->total_blocks;
+                uint32_t blocks = (info.fsize >> CPMFS_BLOCK_SHIFT) +
+                    ((info.fsize & (CPMFS_BLOCK_SIZE - 1u)) != 0);
+                if (blocks > (uint32_t)(CPMFS_TOTAL_BLOCKS - used)) {
+                    used = CPMFS_TOTAL_BLOCKS;
                     break;
                 }
                 used += (uint16_t)blocks;
@@ -728,7 +723,7 @@ FRESULT cpmfs_count_used_blocks(const char* root, const cpmfs_geom_t* geom, uint
             fr = closed;
     }
     if (fr != FR_OK)
-        used = geom->total_blocks;
+        used = CPMFS_TOTAL_BLOCKS;
     *out_used = used;
     return fr;
 }
@@ -744,16 +739,16 @@ void cpmfs_fill_alv_bytes(uint16_t* used_rem, uint8_t* buf, uint16_t len)
     *used_rem = used;
 }
 
-FRESULT cpmfs_free_space(const char* root, const cpmfs_geom_t* geom, uint32_t* out_records)
+FRESULT cpmfs_free_space(const char* root, uint32_t* out_records)
 {
-    uint16_t used = geom->total_blocks;
-    FRESULT fr = cpmfs_count_used_blocks(root, geom, &used);
+    uint16_t used = CPMFS_TOTAL_BLOCKS;
+    FRESULT fr = cpmfs_count_used_blocks(root, &used);
     if (fr != FR_OK) {
         *out_records = 0;
         return fr;
     }
 
-    uint32_t logical_free = (uint32_t)(geom->total_blocks - used) * geom->records_per_blk;
+    uint32_t logical_free = (uint32_t)(CPMFS_TOTAL_BLOCKS - used) << CPMFS_REC_SHIFT;
     DWORD fre_clust = 0;
     FATFS* fs = NULL;
     if (f_getfree(dir_path(root), &fre_clust, &fs) == FR_OK && fs && fs->csize > 0) {

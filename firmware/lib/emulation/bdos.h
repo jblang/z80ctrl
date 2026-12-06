@@ -26,16 +26,26 @@
 
 #ifndef EMULATION_BDOS_H
 #define EMULATION_BDOS_H
+
 #include <stdint.h>
 
-#ifndef BDOS_DMA
-#define BDOS_DMA 0xC
-#endif
+#define Z8C_CMD_BDOS 0x50
 #define BDOS_COMMAND_TAIL_SIZE 128
 
-uint8_t bdos_dma_reset(void);
-void bdos_dma_command(uint8_t data);
-void bdos_dma_execute(void);
+// Byte layout shared with the guest BDOS stub in examples/bdos.asm.
+typedef struct __attribute__((packed)) {
+    uint8_t  func;    /* +0: in: BDOS function number */
+    uint8_t  rodsk;   /* +1: in: read-only drive bitmask (bits 0..7 = A:..H:) */
+    uint16_t de;      /* +2..3: in: DE param (FCB/ALV addr or drive/mask) */
+    uint16_t dma;     /* +4..5: in: current DMA buffer address */
+    uint16_t ret;     /* +6..7: out: HL/BA return value */
+    uint8_t  curdrv;  /* +8: in: current drive (0..7) */
+    uint8_t  usernum; /* +9: in: current user (0..15) */
+} z8c_bdos_mailbox_t;
+
+_Static_assert(sizeof(z8c_bdos_mailbox_t) == 10, "z8c_bdos_mailbox_t size");
+
+void bdos_execute(uint16_t mb_addr);
 uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_TAIL_SIZE]);
 void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE]);
 

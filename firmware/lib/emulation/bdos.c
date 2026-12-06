@@ -28,7 +28,7 @@
  */
 
 /**
- * @file bdos.c Legacy CP/M 2.2 BDOS DMA adapter over shared cpmfs engine
+ * @file bdos.c CP/M 2.2 BDOS DMA adapter over shared cpmfs engine
  */
 
 #include <stdbool.h>
@@ -39,12 +39,10 @@
 
 #include "ff.h"
 
-#include "io.h"
 #include "memory.h"
 
 #include "ffwrap.h"
 #include "harvard.h"
-#include "strutil.h"
 
 #include "bdos.h"
 #include "cpmfs.h"
@@ -104,12 +102,6 @@ enum {
     X(DRV_FREE,     0)                                            \
     X(F_WRITEZF,    BDOS_F_FCB | BDOS_F_WRITE | BDOS_F_RAND)
 
-const char bdos_names[] PROGMEM =
-#define BDOS_NAME(op, flags) #op "\0"
-    BDOS_COMMANDS(BDOS_NAME)
-#undef BDOS_NAME
-    ;
-
 static const uint8_t bdos_flags[] PROGMEM = {
 #define BDOS_FLAG(op, flags) (flags),
     BDOS_COMMANDS(BDOS_FLAG)
@@ -117,74 +109,58 @@ static const uint8_t bdos_flags[] PROGMEM = {
 };
 _Static_assert(sizeof bdos_flags == F_WRITEZF + 1, "BDOS flag table");
 
-// Byte layout shared with the guest BDOS stub in examples/bdos.asm.
-typedef struct __attribute__((packed)) {
-    uint16_t fcbaddr;
-    uint16_t ret;
-    uint8_t curdrv;
-    uint16_t dmaaddr;
-    uint8_t usernum;
-    uint16_t rodsk;
-    uint16_t dlog;
-} bdos_mailbox_t;
-
-_Static_assert(sizeof(bdos_mailbox_t) == 12 && offsetof(bdos_mailbox_t, dmaaddr) == 5 &&
-    offsetof(bdos_mailbox_t, rodsk) == 8, "CP/M mailbox layout");
-
-static dma_mailbox_state_t dma_state;
-static bdos_mailbox_t params;
-static bool updated_stub;
-static bool reset_session;
-
-static fcb_t curfcb; // FCB for the current command
-
 uint8_t bdos_debug = 0;
 
-/**
- * Log the current command and parameters
- */
-void bdos_log(const char* message)
+static void bdos_log(const char* message, const z8c_bdos_mailbox_t* mb, const fcb_t* fcb)
 {
-    const char* name = dma_state.command <= F_WRITEZF ? skip_strings(bdos_names, dma_state.command) : PSTR("unknown");
-    printf_P(PSTR("\n%S: BDOS %d %S   fcb %04xh   dma %04xh   ret %02x\n"),
-        message, dma_state.command, name, params.fcbaddr, params.dmaaddr, params.ret);
-    if (dma_state.command != F_SNEXT && dma_state.command != P_TERMCPM)
-        fcb_dump(&curfcb);
+    printf_P(PSTR("\n%S: BDOS %u   fcb %04xh   dma %04xh   ret %02x\n"),
+        message, mb->func, mb->de, mb->dma, mb->ret);
+    if (fcb != NULL)
+        fcb_dump(fcb);
 }
 
-/**
- * Translate FatFS error to BDOS error and log error if appropriate
- */
-uint8_t bdos_error(FRESULT fr)
+static uint8_t bdos_error(const z8c_bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT fr)
 {
-    if (fr == FR_OK) {
+    if (fr == FR_OK)
         return CPMFS_OK;
-    } else {
-        bdos_log(PSTR("Error"));
-        printf_P(PSTR("FatFs error %d: %S\n"), fr, ffw_error(fr));
-        return CPMFS_ERROR;
+    bdos_log(PSTR("Error"), mb, fcb);
+    printf_P(PSTR("FatFs error %d: %S\n"), fr, ffw_error(fr));
+    return CPMFS_ERROR;
+}
+
+static uint8_t search_result(const z8c_bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT fr)
+{
+    return fr == FR_NO_FILE ? CPMFS_ERROR : bdos_error(mb, fcb, fr);
+}
+
+static const char* resolve_drive(uint8_t drv, uint8_t rodsk, bool* out_ro)
+{
+    if (drv == 0) {
+        *out_ro = (rodsk & 1u) != 0;
+        return ".";
     }
+    if (drv < CPNET_MAX_DRIVES) {
+        const cpnet_drive_t* d = cpnet_get_drive(drv);
+        if (d) {
+            *out_ro = d->readonly || ((rodsk & (1u << drv)) != 0);
+            return d->root;
+        }
+    }
+    return NULL;
 }
 
-static uint8_t search_result(FRESULT fr)
+static uint8_t bdos_search(const char* root, const z8c_bdos_mailbox_t* mb, const fcb_t* curfcb)
 {
-    return fr == FR_NO_FILE ? CPMFS_ERROR : bdos_error(fr);
-}
+    if ((uint32_t)mb->dma + RECSIZ > 0x10000UL)
+        return bdos_error(mb, curfcb, FR_INVALID_PARAMETER);
 
-static const cpmfs_geom_t* current_geom(void)
-{
-    return updated_stub ? &cpmfs_geom_2k : &cpmfs_geom_4k;
-}
-
-static uint8_t bdos_search(void)
-{
     dir_t entry;
     FRESULT fr = FR_OK;
-    uint8_t st = dma_state.command == F_SFIRST
-        ? cpmfs_search_first(".", current_geom(), &curfcb, &entry, &fr)
-        : cpmfs_search_next(current_geom(), &entry, &fr);
+    uint8_t st = mb->func == F_SFIRST
+        ? cpmfs_search_first(root, curfcb, &entry, &fr)
+        : cpmfs_search_next(&entry, &fr);
     if (st != CPMFS_OK)
-        return search_result(fr);
+        return search_result(mb, curfcb, fr);
 
     if (bdos_debug) {
         printf_P(PSTR("Directory Entry:\n"));
@@ -194,133 +170,144 @@ static uint8_t bdos_search(void)
     uint8_t buf[RECSIZ];
     memcpy(buf, &entry, sizeof entry);
     memset(buf + sizeof entry, 0xe5, RECSIZ - sizeof entry);
-    mem_write(params.dmaaddr, buf, RECSIZ);
+    mem_write(mb->dma, buf, RECSIZ);
     return CPMFS_OK;
 }
 
-static uint8_t bdos_fcb_dispatch(uint8_t cmd)
+static uint8_t bdos_fcb_dispatch(const char* root, bool drive_ro,
+                                 const z8c_bdos_mailbox_t* mb, fcb_t* curfcb)
 {
+    uint8_t cmd = mb->func;
     uint8_t buf[RECSIZ];
     bool reading = cmd == F_READ || cmd == F_READRAND;
     bool writing = cmd == F_WRITE || cmd == F_WRITERAND || cmd == F_WRITEZF;
+    if ((reading || writing) && (uint32_t)mb->dma + RECSIZ > 0x10000UL)
+        return bdos_error(mb, curfcb, FR_INVALID_PARAMETER);
     if (writing)
-        mem_read(params.dmaaddr, buf, RECSIZ);
+        mem_read(mb->dma, buf, RECSIZ);
 
     FRESULT fr = FR_OK;
-    uint8_t st = cpmfs_fcb_op(cmd, ".", current_geom(), &curfcb,
-                              (params.rodsk & 1) != 0, buf, &fr);
+    uint8_t st = cpmfs_fcb_op(cmd, root, curfcb, drive_ro, buf, &fr);
     if (st != CPMFS_OK) {
         if (reading || writing)
-            return fr != FR_OK ? bdos_error(fr) : st;
-        return cmd == F_MAKE ? bdos_error(fr) : search_result(fr);
+            return fr != FR_OK ? bdos_error(mb, curfcb, fr) : st;
+        return cmd == F_MAKE ? bdos_error(mb, curfcb, fr) : search_result(mb, curfcb, fr);
     }
 
     if (reading)
-        mem_write(params.dmaaddr, buf, RECSIZ);
+        mem_write(mb->dma, buf, RECSIZ);
     if (cmd == F_RANDREC || cmd == F_SIZE)
-        mem_write(params.fcbaddr, &curfcb, sizeof(fcb_t));
+        mem_write(mb->de, curfcb, sizeof(fcb_t));
     else if (cmd != F_DELETE && cmd != F_RENAME && cmd != F_ATTRIB)
-        mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
+        mem_write(mb->de, curfcb, FCB_SEQ_SIZE);
     return CPMFS_OK;
 }
 
-static uint8_t bdos_terminate(void)
+static FRESULT write_allocation_vector(const z8c_bdos_mailbox_t* mb)
 {
-    return bdos_error(cpmfs_close_all());
-}
-
-static FRESULT write_allocation_vector(void)
-{
-    if (!updated_stub || params.fcbaddr > UINT16_MAX - (ALLOC_VECTOR_BYTES - 1))
+    bool ro;
+    const char* root = resolve_drive(mb->curdrv, mb->rodsk, &ro);
+    if (!root || mb->de > UINT16_MAX - (CPMFS_ALV_BYTES - 1))
         return FR_INVALID_PARAMETER;
 
-    uint16_t used = ALLOC_BLOCKS;
-    FRESULT fr = cpmfs_count_used_blocks(".", &cpmfs_geom_2k, &used);
+    uint16_t used = CPMFS_TOTAL_BLOCKS;
+    FRESULT fr = cpmfs_count_used_blocks(root, &used);
     uint8_t buf[32];
-    for (uint16_t offset = 0; offset < ALLOC_VECTOR_BYTES; offset += sizeof buf) {
+    for (uint16_t offset = 0; offset < CPMFS_ALV_BYTES; offset += sizeof buf) {
         cpmfs_fill_alv_bytes(&used, buf, sizeof buf);
-        mem_write(params.fcbaddr + offset, buf, sizeof buf);
+        mem_write(mb->de + offset, buf, sizeof buf);
     }
     return fr;
 }
 
-static bool supported_drive(void)
-{
-    // The FAT bridge maps the monitor's current directory to drive A, user 0.
-    if (dma_state.command == F_SFIRST && curfcb.dr == '?')
-        return true; // The guest requested a directory scan across all users.
-    return params.usernum == 0 &&
-        (curfcb.dr == 1 || (curfcb.dr == 0 && params.curdrv == 0));
-}
-
 /**
- * Emulate a BDOS curdrv function using DMA
+ * Emulate a BDOS function using DMA on unified port 0x07
  */
-void bdos_dma_execute(void)
+__attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
 {
-    if (dma_state.command == CPNET_DMA_SEND) {
-        cpnet_dma_send(dma_state.addr);
+    if ((uint32_t)mb_addr + sizeof(z8c_bdos_mailbox_t) > 0x10000UL)
         return;
-    }
-    if (dma_state.command == CPNET_DMA_RECV) {
-        cpnet_dma_recv(dma_state.addr);
-        return;
-    }
 
-    // Get DMA parameters
-    mem_read(dma_state.addr, &params, sizeof(bdos_mailbox_t));
-    params.ret = CPMFS_ERROR;
+    z8c_bdos_mailbox_t mb;
+    fcb_t curfcb;
+    mem_read(mb_addr, &mb, sizeof mb);
+    mb.ret = CPMFS_ERROR;
 
-    uint8_t flags = dma_state.command <= F_WRITEZF ? pgm_read_byte(&bdos_flags[dma_state.command]) : 0;
-    bool has_fcb = flags & BDOS_F_FCB;
+    uint8_t flags = mb.func <= F_WRITEZF ? pgm_read_byte(&bdos_flags[mb.func]) : 0;
+    bool has_fcb = (flags & BDOS_F_FCB) != 0;
+    const char* root = NULL;
+    bool drive_ro = false;
+    fcb_t* log_fcb = NULL;
+
     if (has_fcb) {
-        bool random_record = flags & BDOS_F_RAND;
-        mem_read(params.fcbaddr, &curfcb, random_record ? sizeof(fcb_t) : FCB_SEQ_SIZE);
+        bool random_record = (flags & BDOS_F_RAND) != 0;
+        uint8_t fcb_len = random_record ? sizeof(fcb_t) : FCB_SEQ_SIZE;
+        if ((uint32_t)mb.de + fcb_len > 0x10000UL)
+            goto reply;
+        mem_read(mb.de, &curfcb, fcb_len);
         if (!random_record)
             curfcb.r0 = curfcb.r1 = curfcb.r2 = 0;
+        log_fcb = &curfcb;
     }
     if (bdos_debug)
-        bdos_log(PSTR("Before"));
+        bdos_log(PSTR("Before"), &mb, log_fcb);
 
-    if (reset_session) {
-        // Close the previous guest's files after the mailbox has been set and
-        // the firmware owns the bus; the reset-port read does no filesystem I/O.
-        params.ret = bdos_terminate();
-        if (params.ret != CPMFS_OK)
+    if (has_fcb) {
+        bool wildcard_user = (mb.func == F_SFIRST && curfcb.dr == '?');
+        uint8_t drv = (wildcard_user || curfcb.dr == 0) ? mb.curdrv : (uint8_t)(curfcb.dr - 1u);
+        if (wildcard_user || mb.usernum == 0)
+            root = resolve_drive(drv, mb.rodsk, &drive_ro);
+
+        if (mb.func == F_SFIRST) {
+            if (!root || (!wildcard_user && curfcb.ex != '?' && curfcb.ex >= EXTCNT)) {
+                cpmfs_close_search();
+                goto reply;
+            }
+        }
+        if (!root)
             goto reply;
-        reset_session = false;
-        params.ret = CPMFS_ERROR;
-    }
-
-    if (dma_state.command == F_SFIRST) {
-        // A rejected search cannot leave the previous search available to Search Next.
-        if (!supported_drive() || (curfcb.ex != '?' && curfcb.ex >= EXTCNT)) {
-            cpmfs_close_search();
+        if (drive_ro && (flags & BDOS_F_WRITE)) {
+            mb.ret = bdos_error(&mb, log_fcb, FR_WRITE_PROTECTED);
             goto reply;
         }
     }
-    if (has_fcb && !supported_drive())
-        goto reply;
-    if ((params.rodsk & 1) && (flags & BDOS_F_WRITE)) {
-        params.ret = bdos_error(FR_WRITE_PROTECTED);
-        goto reply;
-    }
 
-    switch (dma_state.command) {
-    case DRV_ALLRESET:
-        // The shipped stub sends this during cold boot. Older stubs use 4 KiB blocks.
-        updated_stub = true;
-        // Fall through.
+    switch (mb.func) {
     case P_TERMCPM:
+    case DRV_ALLRESET:
     case DRV_RESET:
-        params.ret = bdos_terminate();
+        mb.ret = bdos_error(&mb, NULL, cpmfs_close_all());
         break;
+    case DRV_SET: {
+        bool ro;
+        mb.ret = resolve_drive((uint8_t)(mb.de & 0xffu), 0, &ro) ? CPMFS_OK : CPMFS_ERROR;
+        break;
+    }
+    case DRV_LOGINVEC: {
+        uint16_t vec = 1u;
+        for (uint8_t i = 1; i < CPNET_MAX_DRIVES; i++) {
+            if (cpnet_get_drive(i))
+                vec |= (uint16_t)(1u << i);
+        }
+        mb.ret = vec;
+        break;
+    }
+    case DRV_ROVEC: {
+        uint16_t vec = mb.rodsk;
+        for (uint8_t i = 1; i < CPNET_MAX_DRIVES; i++) {
+            const cpnet_drive_t* d = cpnet_get_drive(i);
+            if (d && d->readonly)
+                vec |= (uint16_t)(1u << i);
+        }
+        mb.ret = vec;
+        break;
+    }
     case DRV_ALLOCVEC:
-        params.ret = bdos_error(write_allocation_vector());
+        mb.ret = bdos_error(&mb, NULL, write_allocation_vector(&mb));
         break;
     case F_SFIRST:
     case F_SNEXT:
-        params.ret = bdos_search();
+        mb.ret = bdos_search(root, &mb, log_fcb);
         break;
     case F_OPEN:
     case F_MAKE:
@@ -335,18 +322,18 @@ void bdos_dma_execute(void)
     case F_ATTRIB:
     case F_SIZE:
     case F_RANDREC:
-        params.ret = bdos_fcb_dispatch(dma_state.command);
+        mb.ret = bdos_fcb_dispatch(root, drive_ro, &mb, &curfcb);
         break;
     default:
-        params.ret = bdos_error(FR_INVALID_PARAMETER);
+        mb.ret = bdos_error(&mb, NULL, FR_INVALID_PARAMETER);
         break;
     }
 reply:
     if (bdos_debug)
-        bdos_log(PSTR("After"));
+        bdos_log(PSTR("After"), &mb, log_fcb);
 
-    uint16_t ret = params.ret;
-    mem_write(dma_state.addr + offsetof(bdos_mailbox_t, ret), &ret, sizeof ret);
+    uint16_t ret = mb.ret;
+    mem_write(mb_addr + offsetof(z8c_bdos_mailbox_t, ret), &ret, sizeof ret);
 }
 
 /**
@@ -387,23 +374,4 @@ void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE])
         memset(deffcb.al + 1, ' ', 11);
     mem_write(DEFFCB, &deffcb, sizeof(fcb_t));
     mem_write(DEFDMA, tail, BDOS_COMMAND_TAIL_SIZE);
-}
-
-/**
- * Reset the DMA parameter address
- */
-uint8_t bdos_dma_reset(void)
-{
-    dma_mailbox_reset(&dma_state);
-    updated_stub = false;
-    reset_session = true;
-    return 0xa5;
-}
-
-/**
- * Queue a DMA command for execution
- */
-void bdos_dma_command(uint8_t data)
-{
-    dma_mailbox_command(&dma_state, data, bdos_dma_execute);
 }

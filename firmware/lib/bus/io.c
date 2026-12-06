@@ -27,7 +27,6 @@
 #include <stdio.h>
 #include <util/delay.h>
 
-#include "bdos.h"
 #include "disk.h"
 #ifdef MSX_KEY_BASE
 #include "msxkey.h"
@@ -213,8 +212,6 @@ const uint8_t default_ports[] PROGMEM = {
     0x08, EMU_88DSK_STATUS,
     0x09, EMU_88DSK_CONTROL,
     0x0A, EMU_88DSK_DATA,
-
-    0x0C, Z80CTRL_BDOS_EMU,
 
 #ifdef MSX_KEY_BASE
     0xA9, EMU_MSXKEY_COL,
