@@ -71,6 +71,17 @@ uint8_t diskimg_is_mounted(uint8_t unit)
     return unit < DISKIMG_NUM_DRIVES && slots[unit].mounted;
 }
 
+bool diskimg_is_cluster_mounted(DWORD sclust)
+{
+    if (sclust == 0)
+        return false;
+    for (uint8_t u = 0; u < DISKIMG_NUM_DRIVES; u++) {
+        if (slots[u].mounted && slots[u].fp.obj.sclust == sclust)
+            return true;
+    }
+    return false;
+}
+
 FRESULT diskimg_unmount(uint8_t unit)
 {
     if (unit >= DISKIMG_NUM_DRIVES)

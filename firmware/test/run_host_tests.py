@@ -102,7 +102,7 @@ def main():
             ))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli", (
                 "test/cli_mock_test.c", "src/cli.c", "src/cpm.c", "src/memory.c",
-                "lib/emulation/bdos.c", "lib/emulation/fcb.c",
+                "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c",
                 "lib/emulation/filedma.c", "lib/util/strutil.c",
             ))
             io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/util/strutil.c")
@@ -126,8 +126,12 @@ def main():
                 "test/xmodem_mock_test.c", "lib/util/xmodem.c", "lib/util/ffwrap.c",
             ))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos", (
-                "test/bdos_mock_test.c", "lib/emulation/fcb.c",
+                "test/bdos_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
+            ), ("-Werror=return-type",))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmfs", (
+                "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c",
+                "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "file-dma", (
                 "test/filedma_mock_test.c",

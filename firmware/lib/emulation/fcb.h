@@ -68,12 +68,22 @@ typedef struct {
     uint16_t al[8];
 } dir_t;
 
+typedef struct __attribute__((packed)) {
+    uint16_t days; // 1 = 1978-01-01
+    uint8_t hour;  // BCD 00..23
+    uint8_t min;   // BCD 00..59
+} cpm_stamp_t;
+
 _Static_assert(sizeof(fcb_t) == 36 && sizeof(dir_t) == 32, "CP/M FCB and directory layouts");
+_Static_assert(sizeof(cpm_stamp_t) == 4, "CP/M 3 timestamp layout");
 
 bool fcb_fatname(char* fatname, const uint8_t* fcbname);
 void fcb_setname(uint8_t* fcbname, const char* fatname);
 void fcb_setdrivename(uint8_t* drive, uint8_t* filename, char* arg);
 uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname);
+uint8_t fcb_to_bcd(uint8_t val);
+uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day);
+void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp);
 void fcb_dump(const fcb_t* f);
 void dir_dump(const dir_t* d);
 

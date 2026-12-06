@@ -1,5 +1,5 @@
 /* z80ctrl (https://github.com/jblang/z80ctrl)
- * Copyright 2018-2023 J.B. Langston
+ * Copyright 2018-2026 J.B. Langston
  *
  * Permission is hereby granted, free of charge, to any person obtaining a
  * copy of this software and associated documentation files (the "Software"),
@@ -28,10 +28,9 @@
  */
 
 /**
- * @file bdos.c BDOS disk emulation on FatFS
+ * @file bdos.c Legacy CP/M 2.2 BDOS DMA adapter over shared cpmfs engine
  */
 
-#include <ctype.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -48,6 +47,7 @@
 #include "strutil.h"
 
 #include "bdos.h"
+#include "cpmfs.h"
 #include "fcb.h"
 
 #define DEFFCB 0x5c // Default FCB location
@@ -132,6 +132,18 @@ enum {
     BDOS_ERROR = 0xff
 };
 
+_Static_assert((int)BDOS_SUCCESS == (int)CPMFS_OK && (int)BDOS_EOF == (int)CPMFS_EOF &&
+    (int)BDOS_DISK_FULL == (int)CPMFS_DISK_FULL &&
+    (int)BDOS_UNWRITTEN_EXTENT == (int)CPMFS_UNWRITTEN_EXTENT &&
+    (int)BDOS_RECORD_RANGE == (int)CPMFS_RECORD_RANGE &&
+    (int)BDOS_ERROR == (int)CPMFS_ERROR, "BDOS/CPMFS return codes");
+
+_Static_assert(BDOS_SUCCESS == CPMFS_OK && BDOS_EOF == CPMFS_EOF &&
+    BDOS_DISK_FULL == CPMFS_DISK_FULL &&
+    BDOS_UNWRITTEN_EXTENT == CPMFS_UNWRITTEN_EXTENT &&
+    BDOS_RECORD_RANGE == CPMFS_RECORD_RANGE &&
+    BDOS_ERROR == CPMFS_ERROR, "BDOS/CPMFS return codes");
+
 // Byte layout shared with the guest BDOS stub in examples/bdos.asm.
 typedef struct __attribute__((packed)) {
     uint16_t fcbaddr;
@@ -152,15 +164,6 @@ static bool updated_stub;
 static bool reset_session;
 
 static fcb_t curfcb; // FCB for the current command
-static FILINFO curfno;
-
-static struct {
-    FIL file;
-    char name[13];
-    DWORD directory;
-    uint8_t access;
-    bool valid;
-} cached_file;
 
 uint8_t bdos_debug = 0;
 
@@ -190,464 +193,127 @@ uint8_t bdos_error(FRESULT fr)
     }
 }
 
-static struct {
-    DIR dir;
-    dir_t entry;
-    uint8_t mask[11];
-    uint8_t extent;
-    uint32_t bytesleft;
-    uint16_t block;
-    bool open;
-} search;
-
-static FRESULT close_search(void)
-{
-    search.bytesleft = 0;
-    if (!search.open)
-        return FR_OK;
-    FRESULT fr = f_closedir(&search.dir);
-    if (fr == FR_OK || fr == FR_INVALID_OBJECT)
-        search.open = false;
-    return fr;
-}
-
-static FRESULT next_matching_file(DIR* dir, uint8_t* mask, FILINFO* info, uint8_t* name)
-{
-    for (;;) {
-        FRESULT fr = f_readdir(dir, info);
-        if (fr != FR_OK)
-            return fr;
-        if (info->fname[0] == '\0')
-            return FR_NO_FILE;
-        if (!(info->fattrib & AM_DIR)) {
-            fcb_setname(name, info->fname);
-            if (fcb_match(mask, name))
-                return FR_OK;
-        }
-    }
-}
-
-static FRESULT lookup_file(void)
-{
-    DIR dir;
-    FRESULT fr = f_opendir(&dir, ".");
-    if (fr != FR_OK)
-        return fr;
-    uint8_t name[11];
-    fr = next_matching_file(&dir, curfcb.fn, &curfno, name);
-    FRESULT closed = f_closedir(&dir);
-    return fr == FR_OK ? closed : fr;
-}
-
-static FRESULT stat_file(const char* name)
-{
-    FRESULT fr = f_stat(name, &curfno);
-    return fr == FR_OK && (curfno.fattrib & AM_DIR) ? FR_NO_FILE : fr;
-}
-
-static uint8_t extent_records(uint32_t bytes)
-{
-    uint32_t records = record_count(bytes);
-    return records > RECCNT ? RECCNT : records;
-}
-
-static uint8_t blocks_for_records(uint8_t records)
-{
-    return updated_stub ? (records + 15) / 16 : (records + 31) / 32;
-}
-
-static uint8_t directory_blocks(void)
-{
-    return updated_stub ? DIRECTORY_BLOCKS : 8;
-}
-
-static void file_attributes(uint8_t* name, BYTE attr)
-{
-    name[8] &= 0x7f;
-    name[9] &= 0x7f;
-    if (attr & AM_RDO)
-        name[8] |= 0x80;
-    if (attr & AM_SYS)
-        name[9] |= 0x80;
-}
-
-static FRESULT bdos_search(void)
-{
-    FRESULT fr;
-    if (dma_state.command == F_SFIRST) {
-        fr = close_search();
-        if (fr != FR_OK && fr != FR_INVALID_OBJECT)
-            return fr;
-        fr = f_opendir(&search.dir, ".");
-        if (fr != FR_OK)
-            return fr;
-        search.open = true;
-        memcpy(search.mask, curfcb.fn, sizeof search.mask);
-        search.extent = curfcb.ex;
-        search.block = directory_blocks();
-    }
-    if (!search.open)
-        return FR_NO_FILE;
-
-    if (search.bytesleft == 0) {
-        do {
-            fr = next_matching_file(&search.dir, search.mask, &curfno, search.entry.fn);
-            if (fr != FR_OK) {
-                FRESULT closed = close_search();
-                return fr == FR_NO_FILE && closed != FR_OK ? closed : fr;
-            }
-        } while (search.extent != '?' && search.extent != 0 &&
-                 (uint32_t)search.extent * EXTSIZ >= curfno.fsize);
-
-        uint32_t size = curfno.fsize > FILE_LIMIT ? FILE_LIMIT : curfno.fsize;
-        search.entry.uu = 0;
-        search.entry.s1 = 0;
-        search.entry.s2 = 0;
-        search.entry.ex = search.extent == '?' ? 0 : search.extent;
-        search.bytesleft = size - (uint32_t)search.entry.ex * EXTSIZ;
-        file_attributes(search.entry.fn, curfno.fattrib);
-    } else {
-        if (++search.entry.ex == EXTCNT) {
-            search.entry.ex = 0;
-            search.entry.s2++;
-        }
-    }
-
-    search.entry.rc = extent_records(search.bytesleft);
-    uint8_t blocks = blocks_for_records(search.entry.rc);
-    uint16_t block_limit = updated_stub ? ALLOC_BLOCKS : ALLOC_BLOCKS / 2;
-    for (uint8_t i = 0; i < 8; i++)
-        search.entry.al[i] = i < blocks && search.block < block_limit ? search.block++ : 0;
-    if (search.bytesleft > EXTSIZ && search.extent == '?')
-        search.bytesleft -= EXTSIZ;
-    else
-        search.bytesleft = 0;
-
-    if (bdos_debug) {
-        printf_P(PSTR("Directory Entry:\n"));
-        dir_dump(&search.entry);
-    }
-
-    uint8_t buf[RECSIZ];
-    memcpy(buf, &search.entry, sizeof search.entry);
-    memset(buf + sizeof search.entry, 0xe5, RECSIZ - sizeof search.entry);
-    mem_write(params.dmaaddr, buf, RECSIZ);
-    return FR_OK;
-}
-
 static uint8_t search_result(FRESULT fr)
 {
     return fr == FR_NO_FILE ? BDOS_ERROR : bdos_error(fr);
 }
 
-static FRESULT close_cached_file(void)
+static const cpmfs_geom_t* current_geom(void)
 {
-    if (!cached_file.valid)
-        return FR_OK;
-    FRESULT fr = f_close(&cached_file.file);
-    if (fr == FR_OK || fr == FR_INVALID_OBJECT)
-        cached_file.valid = false;
-    return fr;
+    return updated_stub ? &cpmfs_geom_2k : &cpmfs_geom_4k;
 }
 
-static bool cache_in_current_directory(void)
+static uint8_t bdos_search(void)
 {
-    const FATFS* fs = cached_file.file.obj.fs;
-    return cached_file.valid && fs && cached_file.file.obj.id == fs->id &&
-        cached_file.directory == fs->cdir;
-}
+    dir_t entry;
+    FRESULT fr = FR_OK;
+    uint8_t st = dma_state.command == F_SFIRST
+        ? cpmfs_search_first(".", current_geom(), &curfcb, &entry, &fr)
+        : cpmfs_search_next(current_geom(), &entry, &fr);
+    if (st != CPMFS_OK)
+        return search_result(fr);
 
-static bool is_cached_file(const char* name)
-{
-    return cache_in_current_directory() && strcasecmp(cached_file.name, name) == 0;
-}
-
-static FRESULT close_named_file(const char* name)
-{
-    if (is_cached_file(name))
-        return close_cached_file();
-    return FR_OK;
-}
-
-/**
- * Open the FAT file needed by the FCB if it's not already
- */
-static FRESULT fcb_openfil(const fcb_t* fcb, uint8_t mode)
-{
-    char fatfn[13];
-    if (!fcb_fatname(fatfn, fcb->fn))
-        return FR_INVALID_NAME;
-    uint8_t access = mode & (FA_READ | FA_WRITE);
-    if (is_cached_file(fatfn) && mode == access && (cached_file.access & access) == access &&
-        f_error(&cached_file.file) == FR_OK)
-        return FR_OK;
-
-    FRESULT fr = close_cached_file();
-    if (fr != FR_OK && fr != FR_INVALID_OBJECT)
-        return fr;
-    fr = f_open(&cached_file.file, fatfn, mode);
-    if (fr == FR_OK) {
-        strcpy(cached_file.name, fatfn);
-        cached_file.directory = cached_file.file.obj.fs->cdir;
-        cached_file.access = access;
-        cached_file.valid = true;
+    if (bdos_debug) {
+        printf_P(PSTR("Directory Entry:\n"));
+        dir_dump(&entry);
     }
-    return fr;
+
+    uint8_t buf[RECSIZ];
+    memcpy(buf, &entry, sizeof entry);
+    memset(buf + sizeof entry, 0xe5, RECSIZ - sizeof entry);
+    mem_write(params.dmaaddr, buf, RECSIZ);
+    return BDOS_SUCCESS;
 }
 
-static void update_fcb_extent(void)
-{
-    uint32_t position = fcb_seqoffset(&curfcb);
-    uint32_t extent_start = position - position % EXTSIZ;
-    uint32_t size = f_size(&cached_file.file);
-    curfcb.rc = extent_start < size ? extent_records(size - extent_start) : 0;
-    memset(curfcb.al, 0, sizeof curfcb.al);
-    uint8_t blocks = blocks_for_records(curfcb.rc);
-    for (uint8_t i = 0; i < blocks; i++)
-        curfcb.al[2 * i] = directory_blocks() + i;
-}
-
-/**
- * Open file named in FCB
- */
 static uint8_t bdos_open(void)
 {
-    uint8_t mode = FA_READ | FA_WRITE;
-    if (dma_state.command == F_OPEN) {
-        // Search for first existing file to match any wildcards
-        FRESULT fr = lookup_file();
-        if (fr != FR_OK)
-            return search_result(fr);
-        if ((curfno.fattrib & AM_RDO) || (params.rodsk & 1))
-            mode = FA_READ;
-        if (memchr(curfcb.fn, '?', sizeof curfcb.fn))
-            fcb_setname(curfcb.fn, curfno.fname);
-        curfcb.s2 = 0; // s2 is always zeroed by open call
-    } else {
-        // Otherwise make a new file
-        mode |= FA_CREATE_NEW;
-        // New files start at offset 0
-        fcb_setseq(&curfcb, 0);
-        curfcb.s1 = 0;
-    }
+    FRESULT fr = FR_OK;
+    bool make_new = dma_state.command == F_MAKE;
+    uint8_t st = cpmfs_open(".", current_geom(), &curfcb, make_new, (params.rodsk & 1) != 0, &fr);
+    if (st != CPMFS_OK)
+        return make_new ? bdos_error(fr) : search_result(fr);
 
-    // Open the file
-    FRESULT fr = fcb_openfil(&curfcb, mode);
-    if (fr != FR_OK)
-        return bdos_error(fr);
-
-    // Write back FCB except for random fields
-    if (dma_state.command == F_OPEN)
-        file_attributes(curfcb.fn, curfno.fattrib);
-    update_fcb_extent();
     mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
     return BDOS_SUCCESS;
 }
 
-/**
- * Close file associated with fcb
- */
 static uint8_t bdos_close(void)
 {
-    char fatfn[13];
-    if (!fcb_fatname(fatfn, curfcb.fn))
-        return bdos_error(FR_INVALID_NAME);
-    FRESULT fr;
-    if (is_cached_file(fatfn)) {
-        fr = close_cached_file();
-    } else {
-        fr = stat_file(fatfn);
-    }
-    if (fr != FR_OK)
+    FRESULT fr = FR_OK;
+    uint8_t st = cpmfs_close(".", &curfcb, &fr);
+    if (st != CPMFS_OK)
         return search_result(fr);
-    // Write back FCB except for random fields
+
     mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
     return BDOS_SUCCESS;
 }
 
-static FRESULT seek_file(FIL* file, uint32_t offset, bool extend, uint8_t buf[RECSIZ])
-{
-    FRESULT fr;
-    // FAT files have no sparse records. Initialize any gap before extending a file.
-    if (extend && offset > f_size(file)) {
-        uint32_t eof = f_size(file);
-        if (f_tell(file) != eof && (fr = f_lseek(file, eof)) != FR_OK)
-            return fr;
-        if (f_tell(file) != eof)
-            return FR_INT_ERR;
-        memset(buf, 0, RECSIZ);
-        uint32_t remaining = offset - eof;
-        while (remaining > 0) {
-            UINT br;
-            UINT chunk = remaining < RECSIZ ? remaining : RECSIZ;
-            if ((fr = ffw_write_exact(file, buf, chunk, &br)) != FR_OK)
-                return fr;
-            remaining -= chunk;
-        }
-    }
-    if (offset != f_tell(file)) {
-        fr = f_lseek(file, offset);
-        if (fr != FR_OK)
-            return fr;
-        if (f_tell(file) != offset)
-            return FR_INT_ERR;
-    }
-    return FR_OK;
-}
-
-/**
- * Read or write the file associated with the FCB
- */
 static uint8_t bdos_readwrite(void)
 {
-    uint32_t offset;
     uint8_t buf[RECSIZ];
-    FRESULT fr;
-    UINT br;
-
+    FRESULT fr = FR_OK;
     bool reading = dma_state.command == F_READ || dma_state.command == F_READRAND;
-    bool sequential = dma_state.command == F_READ || dma_state.command == F_WRITE;
-    offset = sequential ? fcb_seqoffset(&curfcb) : fcb_randoffset(&curfcb);
-    if (offset >= FILE_LIMIT)
-        return sequential ? (reading ? BDOS_EOF : BDOS_DISK_FULL) : BDOS_RECORD_RANGE;
+    bool random_io = dma_state.command == F_READRAND ||
+        dma_state.command == F_WRITERAND || dma_state.command == F_WRITEZF;
 
-    if ((fr = fcb_openfil(&curfcb, reading ? FA_READ : FA_READ | FA_WRITE)) != FR_OK)
-        return bdos_error(fr);
-    FIL* file = &cached_file.file;
-    if (reading && offset >= f_size(file))
-        return !sequential && offset / EXTSIZ > (f_size(file) ? (f_size(file) - 1) / EXTSIZ : 0)
-            ? BDOS_UNWRITTEN_EXTENT : BDOS_EOF;
-
-    if ((fr = seek_file(file, offset, !reading, buf)) != FR_OK)
-        return bdos_error(fr);
-    // Do the read or write operation
+    uint8_t st;
     if (reading) {
-        if ((fr = f_read(file, buf, RECSIZ, &br)) != FR_OK)
-            return bdos_error(fr);
-        if (br == 0)
-            return BDOS_EOF;
-        // CP/M text programs recognize the end-of-file padding byte.
-        memset(buf + br, 0x1a, RECSIZ - br);
-        mem_write(params.dmaaddr, buf, RECSIZ);
+        st = cpmfs_read(".", current_geom(), &curfcb, random_io, buf, &fr);
+        if (st == CPMFS_OK)
+            mem_write(params.dmaaddr, buf, RECSIZ);
     } else {
         mem_read(params.dmaaddr, buf, RECSIZ);
-        if ((fr = ffw_write_exact(file, buf, RECSIZ, &br)) != FR_OK)
-            return bdos_error(fr);
+        st = cpmfs_write(".", current_geom(), &curfcb, random_io, buf, &fr);
     }
-    // Automatically increment record if in sequential mode
-    if (sequential)
-        offset += RECSIZ;
-    fcb_setseq(&curfcb, offset);
-    update_fcb_extent();
-    // Write back FCB except for random fields
+    if (st != CPMFS_OK)
+        return fr != FR_OK ? bdos_error(fr) : st;
+
     mem_write(params.fcbaddr, &curfcb, FCB_SEQ_SIZE);
-    // Indicate success
     return BDOS_SUCCESS;
 }
 
-/**
- * Update random fields in FCB from sequential fields
- */
 static uint8_t bdos_randrec(void)
 {
-    fcb_setrand(&curfcb, record_count(fcb_seqoffset(&curfcb)));
+    cpmfs_rand_record(&curfcb);
     mem_write(params.fcbaddr, &curfcb, sizeof(fcb_t));
     return BDOS_SUCCESS;
 }
 
-/**
- * Delete file named in FCB
- */
 static uint8_t bdos_delete(void)
 {
-    DIR dir;
-    FRESULT fr = f_opendir(&dir, ".");
-    if (fr != FR_OK)
-        return search_result(fr);
-    uint8_t name[11];
-    bool matched = false;
-    while ((fr = next_matching_file(&dir, curfcb.fn, &curfno, name)) == FR_OK) {
-        matched = true;
-        fr = close_named_file(curfno.fname);
-        if (fr == FR_OK)
-            fr = f_unlink(curfno.fname);
-        if (fr != FR_OK)
-            break;
-    }
-    FRESULT closed = f_closedir(&dir);
-    if (fr == FR_NO_FILE && matched)
-        fr = closed;
-    return search_result(fr);
+    FRESULT fr = FR_OK;
+    uint8_t st = cpmfs_delete(".", &curfcb, &fr);
+    return st == CPMFS_OK ? BDOS_SUCCESS : search_result(fr);
 }
 
-/**
- * Rename file named in fCB
- */
 static uint8_t bdos_rename(void)
 {
-    char old[13], new[13];
-    if (!fcb_fatname(old, curfcb.fn) || !fcb_fatname(new, curfcb.al + 1))
-        return bdos_error(FR_INVALID_NAME);
-    FRESULT fr = stat_file(old);
-    if (fr == FR_OK && (curfno.fattrib & AM_RDO))
-        fr = FR_DENIED;
-    if (fr == FR_OK)
-        fr = close_named_file(old);
-    if (fr == FR_OK)
-        fr = f_rename(old, new);
-    return search_result(fr);
+    FRESULT fr = FR_OK;
+    uint8_t st = cpmfs_rename(".", &curfcb, &fr);
+    return st == CPMFS_OK ? BDOS_SUCCESS : search_result(fr);
 }
 
 static uint8_t bdos_attributes(void)
 {
-    char name[13];
-    if (!fcb_fatname(name, curfcb.fn))
-        return bdos_error(FR_INVALID_NAME);
-    FRESULT fr = stat_file(name);
-    if (fr == FR_OK)
-        fr = close_named_file(name);
-    if (fr == FR_OK) {
-        BYTE attr = 0;
-        if (curfcb.fn[8] & 0x80)
-            attr |= AM_RDO;
-        if (curfcb.fn[9] & 0x80)
-            attr |= AM_SYS;
-        fr = f_chmod(name, attr, AM_RDO | AM_SYS);
-    }
-    return search_result(fr);
+    FRESULT fr = FR_OK;
+    uint8_t st = cpmfs_set_attrib(".", &curfcb, &fr);
+    return st == CPMFS_OK ? BDOS_SUCCESS : search_result(fr);
 }
 
-/**
- * Compute file size
- */
 static uint8_t bdos_size(void)
 {
-    char name[13];
-    if (!fcb_fatname(name, curfcb.fn))
-        return bdos_error(FR_INVALID_NAME);
-    if (is_cached_file(name) && f_error(&cached_file.file) == FR_OK) {
-        FRESULT fr = f_sync(&cached_file.file);
-        if (fr != FR_OK)
-            return bdos_error(fr);
-    }
-    FRESULT fr = lookup_file();
-    if (fr != FR_OK)
+    FRESULT fr = FR_OK;
+    uint8_t st = cpmfs_file_size(".", &curfcb, &fr);
+    if (st != CPMFS_OK)
         return search_result(fr);
-    if (curfno.fsize > FILE_LIMIT)
-        return BDOS_ERROR;
-    fcb_setrand(&curfcb, record_count(curfno.fsize));
+
     mem_write(params.fcbaddr, &curfcb, sizeof(fcb_t));
     return BDOS_SUCCESS;
 }
 
-/**
- * Close any files left open
- */
 static uint8_t bdos_terminate(void)
 {
-    FRESULT fr = close_cached_file();
-    FRESULT closed = close_search();
-    return bdos_error(fr == FR_OK ? closed : fr);
+    return bdos_error(cpmfs_close_all());
 }
 
 static FRESULT write_allocation_vector(void)
@@ -655,39 +321,11 @@ static FRESULT write_allocation_vector(void)
     if (!updated_stub || params.fcbaddr > UINT16_MAX - (ALLOC_VECTOR_BYTES - 1))
         return FR_INVALID_PARAMETER;
 
-    FRESULT fr = cache_in_current_directory() ? f_sync(&cached_file.file) : FR_OK;
-    DIR dir;
-    if (fr == FR_OK)
-        fr = f_opendir(&dir, ".");
-    uint16_t used = DIRECTORY_BLOCKS;
-    if (fr == FR_OK) {
-        FILINFO info;
-        while ((fr = f_readdir(&dir, &info)) == FR_OK && info.fname[0] != '\0') {
-            if (!(info.fattrib & AM_DIR)) {
-                uint32_t blocks = info.fsize / ALLOC_BLOCK_SIZE + (info.fsize % ALLOC_BLOCK_SIZE != 0);
-                if (blocks > (uint32_t)(ALLOC_BLOCKS - used)) {
-                    used = ALLOC_BLOCKS;
-                    break;
-                }
-                used += blocks;
-            }
-        }
-        FRESULT closed = f_closedir(&dir);
-        if (fr == FR_OK)
-            fr = closed;
-    }
-    if (fr != FR_OK)
-        used = ALLOC_BLOCKS; // Report no free space if the directory cannot be read.
-
-    // Report logical allocation on the FAT-backed drive. Files have no guest-visible
-    // physical block locations, so set a contiguous run of occupied bits.
+    uint16_t used = ALLOC_BLOCKS;
+    FRESULT fr = cpmfs_count_used_blocks(".", &cpmfs_geom_2k, &used);
     uint8_t buf[32];
     for (uint16_t offset = 0; offset < ALLOC_VECTOR_BYTES; offset += sizeof buf) {
-        for (uint8_t i = 0; i < sizeof buf; i++) {
-            uint8_t bits = used > 8 ? 8 : used;
-            buf[i] = (uint8_t)(0xff00U >> bits);
-            used -= bits;
-        }
+        cpmfs_fill_alv_bytes(&used, buf, sizeof buf);
         mem_write(params.fcbaddr + offset, buf, sizeof buf);
     }
     return fr;
@@ -735,7 +373,7 @@ void bdos_dma_execute(void)
     if (dma_state.command == F_SFIRST) {
         // A rejected search cannot leave the previous search available to Search Next.
         if (!supported_drive() || (curfcb.ex != '?' && curfcb.ex >= EXTCNT)) {
-            close_search();
+            cpmfs_close_search();
             goto reply;
         }
     }
@@ -767,7 +405,7 @@ void bdos_dma_execute(void)
         break;
     case F_SFIRST:
     case F_SNEXT:
-        params.ret = search_result(bdos_search());
+        params.ret = bdos_search();
         break;
     case F_READ:
     case F_WRITE:

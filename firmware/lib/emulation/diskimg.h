@@ -27,6 +27,7 @@
 #ifndef EMULATION_DISKIMG_H
 #define EMULATION_DISKIMG_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "ff.h"
@@ -85,6 +86,7 @@ typedef FRESULT (*diskimg_flush_hook_t)(uint8_t unit);
 void diskimg_set_flush_hook(diskimg_flush_hook_t hook);
 const diskimg_slot_t* diskimg_get(uint8_t unit);
 uint8_t diskimg_is_mounted(uint8_t unit);
+bool diskimg_is_cluster_mounted(DWORD sclust);
 
 FRESULT diskimg_unmount(uint8_t unit);
 void diskimg_unmount_cfg(void);

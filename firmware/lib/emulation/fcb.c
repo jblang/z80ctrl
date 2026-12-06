@@ -124,6 +124,60 @@ void fcb_dump(const fcb_t* f)
     printf_P(PSTR("   %02x %02x\n"), f->rc, f->s1);
 }
 
+uint8_t fcb_to_bcd(uint8_t val)
+{
+    return (uint8_t)(((val / 10) << 4) | (val % 10));
+}
+
+static bool is_leap_year(uint16_t y)
+{
+    return (y % 4 == 0) && ((y % 100 != 0) || (y % 400 == 0));
+}
+
+uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day)
+{
+    static const uint8_t month_days[12] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+
+    if (year < 1978 || month < 1 || month > 12 || day < 1)
+        return 0;
+
+    uint8_t mdays = month_days[month - 1];
+    if (month == 2 && is_leap_year(year))
+        mdays = 29;
+    if (day > mdays)
+        return 0;
+
+    uint16_t days = 0;
+    for (uint16_t y = 1978; y < year; y++)
+        days += is_leap_year(y) ? 366 : 365;
+    for (uint8_t m = 1; m < month; m++) {
+        days += month_days[m - 1];
+        if (m == 2 && is_leap_year(year))
+            days++;
+    }
+    return days + day;
+}
+
+void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp)
+{
+    memset(stamp, 0, sizeof *stamp);
+    if (fdate == 0)
+        return;
+
+    uint16_t year = 1980 + ((fdate >> 9) & 0x7f);
+    uint8_t month = (fdate >> 5) & 0x0f;
+    uint8_t day = fdate & 0x1f;
+    uint16_t days = fcb_cpm_days(year, month, day);
+    if (days == 0)
+        return;
+
+    uint8_t hour = (ftime >> 11) & 0x1f;
+    uint8_t min = (ftime >> 5) & 0x3f;
+    stamp->days = days;
+    stamp->hour = hour < 24 ? fcb_to_bcd(hour) : 0;
+    stamp->min = min < 60 ? fcb_to_bcd(min) : 0;
+}
+
 void dir_dump(const dir_t* d)
 {
     printf_P(PSTR("uu filename ext   ex s2   rc s1   alloc\n"));
