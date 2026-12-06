@@ -6,8 +6,8 @@ This plan covers an incremental, native **RomWBW** port for `z80ctrl` (CP/M 2.2,
 
 1. **Phase 1 — Bare Minimum to Boot RomWBW**: ACIA Master Reset + FIFO-aware `TDRE`, shared `diskimg.c` + dedicated block-disk DMA `hdisk.c` (port `0x07`), `MM_Z80CTRL` ROMless memory manager + `MM_Z2` 512K ROM/RAM config, and thin `z8cdsk.asm` HBIOS driver booting standard 512-byte RomWBW `.img` disks (`INTMODE = 0`).
 2. **Phase 2 — Additional Hardware Support (Polled Baseline, `INTMODE = 0`)**: Chip-independent BCD RTC + battery-backed NVRAM (`z8crtc.asm` → enables `DATE`, ZSDOS timestamps, and persistent `NVSW` boot switches on both DS1302 & DS1306), CPU clock speed calibration/control (`CB_CPUKHZ` / `BF_SYSGET_CPUSPD` / `BF_SYSSET_CPUSPD`), runtime `UART1` baud control (`z8cser.asm`), optional `TMS9918A`/`SN76489` config toggles, plus AVR-side `SCTIM` (`0x0F`) and `/INT` (`z80_sync_irq()`) groundwork (kept disabled in RomWBW configs until Phase 5).
-3. **Phase 3 — SIMH / Altair `.dsk` Disk Support**: 137-byte `.dsk` de-skewing & framing codec inside `diskimg.c` (reusing the shared raw-137B layer with `disk.c`), paired with `MID_SIMH1M` & `MID_ALT315` DPBs in RomWBW `CBIOS` and `CPM3`.
-4. **Phase 4 — CP/NET Support**: Extract shared `cpmfs.c` (maintaining `bdos.bin` compatibility), add AVR CP/NET 1.2 & 3.0 server (`cpnet.c`, User 0, multi-drive FAT mounts), expose DRI serial transport on polled virtual ACIA1 (`0x0D`/`0x0E`, CIO Unit 1) for unmodified `CPN12SER.LBR`/`CPN3SER.LBR` while preserving both physical UARTs, plus optional fast DMA SNIOS on port `0x0C`.
+3. **Phase 3 — CP/NET Support**: Extract shared `cpmfs.c` (maintaining `bdos.bin` compatibility), add AVR CP/NET 1.2 & 3.0 server (`cpnet.c`, User 0, multi-drive FAT mounts), expose DRI serial transport on polled virtual ACIA1 (`0x0D`/`0x0E`, CIO Unit 1) for unmodified `CPN12SER.LBR`/`CPN3SER.LBR` while preserving both physical UARTs, plus optional fast DMA SNIOS on port `0x0C` (Stage 3D).
+4. **Phase 4 — SIMH / Altair `.dsk` Disk Support**: 137-byte `.dsk` de-skewing & framing codec inside `diskimg.c` (reusing the shared raw-137B layer with `disk.c`), paired with `MID_SIMH1M` & `MID_ALT315` DPBs in RomWBW `CBIOS` and `CPM3`.
 5. **Phase 5 — Hardware `/INT`, `INTMODE = 1` & `SCTIM` Bring-Up (Optional Post-CP/NET)**: Isolate and resolve the Rev 6 `/INT` + `INTMODE = 1` zero-output startup hang, verify open-drain MCP23S17 `/INT` + `/M1`-ungated `/WAIT` INTA behavior in isolation, and decouple serial I/O from IM 1 via multi-port polled `z8cser.asm` so only the 50 Hz `SCTIM` tick (not per-byte UART RX) incurs SPI `/INT` overhead.
 6. **Phase 6 — Cleanup & Codebase Review**: Remove the unused `filedma` interface (`lib/emulation/filedma.{c,h}`, port `0x0B`), evaluate now-unblocked `FF_USE_FASTSEEK 1` in `diskimg.c`, and audit `z80ctrl` + `RomWBW` diffs for dead code, SRAM/Flash savings, and documentation updates.
 
@@ -19,17 +19,17 @@ This plan covers an incremental, native **RomWBW** port for `z80ctrl` (CP/M 2.2,
 flowchart TB
     subgraph Z80["Z80 Guest (RomWBW: Ph 1-4 INTMODE=0 -> Ph 5 Optional INTMODE=1)"]
         OS["CP/M 2.2 / ZSDOS / CP/M 3"]
-        CPNET_CLI["Phase 4: RomWBW CP/NET Client<br/>CPN12SER (1.2) / CPN3SER (3.0)"]
-        CBIOS["RomWBW CBIOS / CP/M 3 BIOS<br/>(Phase 3: + MID_SIMH1M / MID_ALT315)"]
+        CPNET_CLI["Phase 3: RomWBW CP/NET Client<br/>CPN12SER (1.2) / CPN3SER (3.0)"]
+        CBIOS["RomWBW CBIOS / CP/M 3 BIOS<br/>(Phase 4: + MID_SIMH1M / MID_ALT315)"]
         HBIOS["RomWBW HBIOS<br/>(Phase 1: MM_Z2 / MM_Z80CTRL<br/>Phase 2: CPUKHZ / CPUSPD)"]
         ACIA0["Phase 1/2: Polled ACIA0 (CIO Unit 0)<br/>0x80/0x81 (Ph 5: Polled Z8CSER0)"]
-        ACIA1["Phase 4: Polled ACIA1 (CIO Unit 1)<br/>0x0D/0x0E (CP/NET Serial)"]
+        ACIA1["Phase 3: Polled ACIA1 (CIO Unit 1)<br/>0x0D/0x0E (CP/NET Serial)"]
         Z8CSER["Phase 1 sser -> Phase 2 z8cser<br/>0x40/0x41 (UART1 + Baud)"]
         Z8CDSK["Phase 1: z8cdsk.asm (DIO)<br/>Port 0x07 (z80ctrl DMA 0x00-0x03)"]
         Z8CRTC["Phase 2: z8crtc.asm (RTC+NVRAM)<br/>Port 0x07 (z80ctrl DMA 0x20-0x23)"]
         SCTIM_Z["Phase 5: Stock sctim.asm (50 Hz)<br/>Port 0x0F (IM 1 /INT)"]
         EXT_CARDS["Phase 2 Optional: tms.asm (0xBE)<br/>& sn.asm (0xFF)"]
-        DMA_SNIOS["Phase 4D Optional: DMA SNIOS<br/>Port 0x0C (CPNET_DMA)"]
+        DMA_SNIOS["Phase 3D Optional: DMA SNIOS<br/>Port 0x0C (CPNET_DMA)"]
 
         OS --> CPNET_CLI
         OS --> CBIOS
@@ -49,12 +49,12 @@ flowchart TB
         IORQ["iorq_dispatch() + z80_sync_irq()"]
         SIO["Phase 1/2: sio.c (UART0/UART1<br/>Reset, FIFO TDRE, RTS-Gated RX)"]
         Z8CSYS["Phase 2: z8csys.c (via 0x07 & 0x0F)<br/>Clock, UART Baud, BCD RTC+NVRAM, SCTIM"]
-        CPNET_SER["Phase 4: cpnet_ser (0x0D/0x0E<br/>DRI Serial Framing, Polled Safe)"]
-        CPNET_DMA["Phase 4D Optional: cpnet_dma (0x0C)"]
-        CPNET_CORE["Phase 4: cpnet.c + cpmfs.c + fcb.c<br/>CP/NET 1.2 & 3.0 Engine"]
+        CPNET_SER["Phase 3: cpnet_ser (0x0D/0x0E<br/>DRI Serial Framing, Polled Safe)"]
+        CPNET_DMA["Phase 3D Optional: cpnet_dma (0x0C)"]
+        CPNET_CORE["Phase 3: cpnet.c + cpmfs.c + fcb.c<br/>CP/NET 1.2 & 3.0 Engine"]
         HDISK["Phase 1/2: hdisk.c (Port 0x07)<br/>Unified z80ctrl DMA (Disk + Sys + RTC)"]
         DSK88["disk.c (0x08-0x0A)<br/>Altair 88-DISK Controller"]
-        DISKIMG["Phase 1/3: diskimg.c (Shared 8-Slot Table)<br/>Raw 512B + Phase 3 SIMH/Altair 137B Codec"]
+        DISKIMG["Phase 1/4: diskimg.c (Shared 8-Slot Table)<br/>Raw 512B + Phase 4 SIMH/Altair 137B Codec"]
         HW["AVR HW: UART0/1, PWM CLK,<br/>DS1302/DS1306 RTC, 100Hz Timer, IOX /INT"]
         FATFS["FatFs R0.15 (FF_FS_TINY=1)<br/>SD Card"]
 
@@ -92,11 +92,11 @@ flowchart TB
 | **`0x07`** | `z80ctrl` (`Z80CTRL_DMA`, `hdisk.c`) | **Ph 1 + Ph 2** | Unified RomWBW DMA mailbox (`0x00–0x03` Disk, `0x10–0x12` Sys/Clock/Baud, `0x20–0x23` RTC+NVRAM), keeping `0x0F` free for stock `SCTIMIO` |
 | `0x08–0x0A` | `dskstat`/`dskctrl`/`dskdata` | Existing (**Ph 1** refactor) | Altair 88-DISK (`disk.c`, backed by shared `diskimg.c`) |
 | `0x0B` | `fatfs` (`Z80CTRL_FATFS_DMA`) | Removed in **Ph 6** | Legacy `filedma.c` removed during Phase 6 cleanup (frees port `0x0B`) |
-| `0x0C` | `bdos` | Existing (+ **Ph 4D** opt) | Legacy `bdos.bin` DMA adapter / optional Phase 4D DMA SNIOS |
-| **`0x0D–0x0E`** | `cpnets`/`cpnetd` | **Ph 4** | Virtual ACIA1 for CP/NET serial (`ACIA1`, CIO Unit 1, polled `INTMODE = 0`) |
+| `0x0C` | `bdos` | Existing (+ **Ph 3D** opt) | Legacy `bdos.bin` DMA adapter / optional Phase 3D DMA SNIOS |
+| **`0x0D–0x0E`** | `cpnets`/`cpnetd` | **Ph 3** | Virtual ACIA1 for CP/NET serial (`ACIA1`, CIO Unit 1, polled `INTMODE = 0`) |
 | **`0x0F`** | `sctim` (`Z80CTRL_SCTIM`) | **Ph 2** AVR / **Ph 5** ROM | Emulated SC737 50 Hz Timer (`sctim.asm`, `SCTIMIO = $0F`; enabled in Phase 5) |
 | `0x10–0x13` | `uart0`/`uart1` | Existing | Legacy Altair SIO aliases |
-| `0x40–0x41` | `uart1s`/`uart1d` | Existing (**Ph 2** baud) | Physical `UART1` (Ph 1: stock `sser.asm` → Ph 2: `z8cser.asm` → Ph 4: CIO Unit 2) |
+| `0x40–0x41` | `uart1s`/`uart1d` | Existing (**Ph 2** baud) | Physical `UART1` (Ph 1: stock `sser.asm` → Ph 2: `z8cser.asm` → Ph 3: CIO Unit 2) |
 | `0x78–0x7C` | `wbwbank` | Existing (**Ph 1** `MM_Z80CTRL`) | 512K ROM/RAM (`MM_Z2`) or ROMless 512K RAM (`MM_Z80CTRL` @ `0x78`) |
 | `0x80–0x81` | `uart0s`/`uart0d` | Existing (**Ph 1/2/5**) | Physical `UART0` console (Ph 1–4 polled `ACIA0` → Ph 5 polled `Z8CSER0` w/ baud) |
 | `0xA9–0xAA` | `msxcol`/`msxrow` | Existing | MSX keyboard (unused by RomWBW) |
@@ -169,7 +169,7 @@ flowchart TB
 2. **Shared disk image layer (`diskimg.{c,h}`) + thinned `disk.c`**:
    - Extract the 8-slot `FIL` table (`DISKIMG_NUM_DRIVES = 8`) out of `disk.c` into `diskimg.c` with format/geometry metadata (`format`, `media_id`, `dev_attr`, `spt`, `readonly`, `from_cfg`, `blocks`, `bootstart`, `bootend`) and a dirty-cache flush hook (`diskimg_set_flush_hook`) registered by `disk.c`.
    - Phase 1 format detection covers raw 512-byte RomWBW HD (`MID_HD = 4`, `dev_attr = $20` if `>16640` blocks else `$00`, `spt = 16`) and standard 512-byte RomWBW floppy sizes (`360K`/`720K`/`1.11M`/`1.2M`/`1.44M` → `MID_FD*`, `dev_attr = $80`, `spt = 9/15/18`), plus preserving raw 137-byte passthrough (`diskimg_read_raw137`/`diskimg_write_raw137`) and `FA_OPEN_ALWAYS` semantics for `disk.c`'s existing `drive_mount`/`drive_bootload`/`test/disk_mock_test.c`.
-   - Implement `diskimg_read_block()` / `diskimg_write_block()` for `DISKIMG_RAW_512` (512-byte aligned FatFs transfer + `f_sync` on write). *(Phase 3 will plug 137-byte SIMH/Altair block translation straight into these two functions with zero changes to `hdisk.c` or `z8cdsk.asm`.)*
+   - Implement `diskimg_read_block()` / `diskimg_write_block()` for `DISKIMG_RAW_512` (512-byte aligned FatFs transfer + `f_sync` on write). *(Phase 4 will plug 137-byte SIMH/Altair block translation straight into these two functions with zero changes to `hdisk.c` or `z8cdsk.asm`.)*
 3. **Unified RomWBW DMA device (`hdisk.{c,h}`, port `0x07`, Phase 1 `"hdisk"` -> Phase 2 `"z80ctrl"`)**:
    - `IN A, ($07)` resets `dma_state` and returns magic **`0x5A`**; 3 writes (`mb_lo`, `mb_hi`, `cmd`) execute synchronously.
    - 12-byte `hdisk_mailbox_t`: `unit (+0)`, `status (+1: 0=OK,1=IO,2=RANGE,3=RO,4=NOMEDIA)`, `bufaddr (+2)`, `lba (+4)`, `media_id (+8)`, `dev_attr (+9)`, `spt (+10)`, `flags (+11)`.
@@ -243,46 +243,11 @@ flowchart TB
 
 ---
 
-### Phase 3: SIMH / Altair `.dsk` Disk Support
-
-**Goal**: Mount 137-byte SIMH/Altair `.dsk` images directly through the fast `hdisk` DMA interface (`0x07`), reusing `diskimg.c`'s raw-137B layer with zero changes to `hdisk.c` or `z8cdsk.asm`.
-
-#### Stage 3A — `z80ctrl` `diskimg.c` 137-Byte `.dsk` Translation Codec
-
-**Files (`z80ctrl`)**:
-- `lib/emulation/diskimg.h`, `lib/emulation/diskimg.c`
-- `lib/emulation/hdisk.c` (recognize optional `simh` / `altair` / `hd` / `ro` format overrides in `/ROMWBW/DISKS.CFG`)
-- `test/hdisk_mock_test.c` (expand with SIMH/Altair `.dsk` codec & cross-interface flush tests)
-
-**Changes**:
-1. **Format auto-detection in `diskimg_mount()`**:
-   - `size == 254*32*137` (`1,113,536` B), or `(size % 4384 == 0 && size > 77*4384)`, or header `0xE5,0xE5,0xE5` → `DISKIMG_SIMH_137`, `MID_SIMH1M` (`11`), `dev_attr = $00`, `spt = 16`, `blocks = tracks*32/4` (`2032`).
-   - `size == 77*32*137` (`337,568` B) → probe track 6 sector 0 (`offset = 6*4384`): if `b[0]==0x86 && b[135]==0xFF` → `DISKIMG_ALTAIR_137`, else `DISKIMG_SIMH_137`; `MID_ALT315` (`12`), `dev_attr = $00`, `spt = 16`, `blocks = 616`.
-2. **4 × 128B ↔ 512B block translation in `diskimg_read_block()` / `diskimg_write_block()`** (built on `diskimg_read_raw137` / `diskimg_write_raw137`):
-   - Maps `lsec = lba * 4 + i` → `track = lsec >> 5`, `sec_in_trk = lsec & 31`.
-   - **Skew**: tracks `< 6` unskewed; tracks `>= 6` apply SIMH 17:1 skew (`phys_sec = (sec_in_trk * 17) & 31`, matching `libdsk:type simh` / `cpmtools -f simh`). *(Verify exact 32-byte `PROGMEM` skew table if targeting real DeRamp/Burcon 77-track images.)*
-   - **Framing (`DISKIMG_SIMH_137` or `track < 6`)**: payload at `raw137[3..130]`; on write, populate header `0..2`, stop `0xFF`, and checksum (verify exact bytes `0..2` and `131..136` against a real SIMH `cpm2.dsk` image before finalizing so RomWBW writes stay 100% compatible with SIMH `altairz80` and `z80ctrl`'s `boot`).
-   - **Framing (`DISKIMG_ALTAIR_137`, `track >= 6`)**: payload at `raw137[7..134]`; on write, populate `raw137[0] = track | 0x80`, `raw137[1] = phys_sec`, `raw137[4] = sum8(2..3, 5..134)`, `raw137[135] = 0xFF`, `raw137[136] = 0x00`.
-
-#### Stage 3B — RomWBW `MID_SIMH1M` & `MID_ALT315` DPBs
-
-**Files (`RomWBW/`)**:
-- `Source/HBIOS/hbios.inc` (`MID_SIMH1M .EQU 11`, `MID_ALT315 .EQU 12`)
-- `Source/CBIOS/cbios.asm` (`DPBMAP` entries 11 & 12):
-  - `DPB_SIMH1M`: `.DW CKS_HD, ALS_HD`, `.DB 16` → `SPT=64, BSH=4, BLM=15, EXM=0, DSM=495, DRM=255, AL0=$F0, AL1=$00, CKS=0, OFF=3` (`3 × 64 = 192` reserved sectors = `6 × 32` SIMH boot tracks).
-  - `DPB_ALT315`: `.DW CKS_HD, ALS_HD`, `.DB 16` → `SPT=64, BSH=4, BLM=15, EXM=1, DSM=141, DRM=63, AL0=$80, AL1=$00, CKS=0, OFF=3`.
-- `Source/CPM3/diskio.z80` & `Source/CPM3/biosldr.z80` (`dpb$simh1m` & `dpb$alt315` after `dpb$hdnew`, with `cks = 8000h, psh = 2, phm = 3`).
-- *(Optional)* `Source/BPBIOS/dpb-ww.lib` (keep in sync if BPBIOS/ZPM3 is built).
-
-**Phase 3 Milestone**: Mount SIMH `cpm2.dsk` via CLI `mount` or `DISKS.CFG`, read/write files natively under RomWBW CP/M 2.2 / ZSDOS / CP/M 3, and verify the modified `.dsk` still boots via standalone `boot cpm2.dsk` (88-DISK) and passes `cpmtools -f simh -T simh`.
-
----
-
-### Phase 4: CP/NET Support
+### Phase 3: CP/NET Support
 
 **Goal**: Expose live host FAT directories on the SD card as CP/NET 1.2 & 3.0 network drives (`A:`–`P:`, User 0) accessible from RomWBW's unmodified `CPN12SER.LBR` and `CPN3SER.LBR` clients while keeping both physical UARTs and legacy `bdos.bin` working.
 
-#### Stage 4A — Shared CP/M-on-FatFs Engine (`cpmfs.c` + Thin Legacy `bdos.c`)
+#### Stage 3A — Shared CP/M-on-FatFs Engine (`cpmfs.c` + Thin Legacy `bdos.c`)
 
 **Files (`z80ctrl`)**:
 - `lib/emulation/cpmfs.h`, `lib/emulation/cpmfs.c` (new — extracted & generalized from `lib/emulation/bdos.c`)
@@ -296,7 +261,7 @@ flowchart TB
 - Add CP/M 3 helpers: `cpmfs_truncate()` (BDOS 99), `cpmfs_free_space()` (BDOS 46), `cpmfs_sync()` (BDOS 48), `cpmfs_file_datetime()` (BDOS 102).
 - Verify legacy `test/bdos_mock_test.c` and `test/cli_mock_test.c` pass unchanged.
 
-#### Stage 4B — CP/NET 1.2 & 3.0 Protocol Engine + CLI (`cpnet.c`)
+#### Stage 3B — CP/NET 1.2 & 3.0 Protocol Engine + CLI (`cpnet.c`)
 
 **Files (`z80ctrl`)**:
 - `lib/emulation/cpnet.h`, `lib/emulation/cpnet.c` (new)
@@ -321,7 +286,7 @@ typedef struct __attribute__((packed)) {
 - File I/O: `15` (`F_OPEN`), `16` (`F_CLOSE`), `17` (`F_SFIRST`), `18` (`F_SNEXT`), `19` (`F_DELETE`), `20` (`F_READ`), `21` (`F_WRITE`), `22` (`F_MAKE`), `23` (`F_RENAME`), `30` (`F_ATTRIB`), `33` (`F_READRAND`), `34` (`F_WRITERAND`), `35` (`F_SIZE`), `36` (`F_RANDREC`), `40` (`F_WRITEZF`), `99` (`F_TRUNC`), `102` (`F_TIMEDATE`).
 - CLI: `netmount [drive] [path]` (default `A:` = `"."`), `netunmount <drive>`, `netdbg [on|off]`.
 
-#### Stage 4C — DRI Serial Transport on Virtual ACIA1 (`0x0D`/`0x0E`, CIO Unit 1)
+#### Stage 3C — DRI Serial Transport on Virtual ACIA1 (`0x0D`/`0x0E`, CIO Unit 1)
 
 **Files (`z80ctrl` & `RomWBW/`)**:
 - `lib/emulation/cpnet_ser.c` (or integrated in `cpnet.c`), `lib/bus/io_devices.h`, `lib/bus/io.c`, `lib/bus/z80.c`
@@ -332,12 +297,47 @@ typedef struct __attribute__((packed)) {
 - Implements DRI CP/NET serial framing (`ENQ`/`ACK`/`SOH` + 5B hdr + `HCS` → `ACK` → `STX` + `MSG` + `ETX` + `DCS` + `EOT` → `ACK`), calling `cpnet_dispatch(&pkt)` synchronously on valid `EOT`.
 - Exposes 6850-compatible `cpnets` (`0x0D`) / `cpnetd` (`0x0E`) with Master Reset (`0x03`) and **polled operation under `INTMODE = 0`**: because the AVR holds the entire 261-byte `cpnet_msg_t` response in RAM and serves one byte only when the Z80 executes `IN A, ($0E)` on `/WAIT`, there is no external serial clock to overrun `ACIA_IN` and no need for IM 1 RX interrupts or RTS-gated IRQs. (RTS gating is still respected cleanly if enabled later under Phase 5.)
 
-#### Stage 4D (Optional Fast Path) — DMA CP/NET Transport (`Port 0x0C`) & Custom `CPN12Z8C.LBR` SNIOS
+#### Stage 3D (Optional Fast Path) — DMA CP/NET Transport (`Port 0x0C`) & Custom `CPN12Z8C.LBR` SNIOS
 
 - Add ~40-line `cpnet_dma` adapter on port `0x0C` sharing `cpnet_dispatch()` + ~100-line custom DMA `snios.asm` (`RomWBW/Source/CPNET/z80ctrl/` → `CPN12Z8C.LBR`) transferring packets in 2 DMA bursts instead of ~170+ serial IORQ traps per record.
 - Optional diskless CP/NOS boot (`CPNBOOT`) test from server drive `A:`.
 
-**Phase 4 Milestone**: Stock `CPN12SER.LBR` (CP/M 2.2/ZSDOS: `CPNETLDR`, `NETWORK K:=A:[0]`, `DIR`, `STAT`, `PIP`, `ZDE`, `NETDOWN`) and `CPN3SER.LBR` (CP/M 3: `NDOS3`, `NETWORK K:=A:[0]`, `DIR [FULL]`, `SHOW`, `RDATE`, `RSXRM`) work reliably alongside local `.img`/`.dsk` drives and both physical UARTs.
+**Phase 3 Milestone**: Stock `CPN12SER.LBR` (CP/M 2.2/ZSDOS: `CPNETLDR`, `NETWORK K:=A:[0]`, `DIR`, `STAT`, `PIP`, `ZDE`, `NETDOWN`) and `CPN3SER.LBR` (CP/M 3: `NDOS3`, `NETWORK K:=A:[0]`, `DIR [FULL]`, `SHOW`, `RDATE`, `RSXRM`) work reliably alongside local `.img` drives and both physical UARTs.
+
+---
+
+### Phase 4: SIMH / Altair `.dsk` Disk Support
+
+**Goal**: Mount 137-byte SIMH/Altair `.dsk` images directly through the fast `hdisk` DMA interface (`0x07`), reusing `diskimg.c`'s raw-137B layer with zero changes to `hdisk.c` or `z8cdsk.asm`.
+
+#### Stage 4A — `z80ctrl` `diskimg.c` 137-Byte `.dsk` Translation Codec
+
+**Files (`z80ctrl`)**:
+- `lib/emulation/diskimg.h`, `lib/emulation/diskimg.c`
+- `lib/emulation/hdisk.c` (recognize optional `simh` / `altair` / `hd` / `ro` format overrides in `/ROMWBW/DISKS.CFG`)
+- `test/hdisk_mock_test.c` (expand with SIMH/Altair `.dsk` codec & cross-interface flush tests)
+
+**Changes**:
+1. **Format auto-detection in `diskimg_mount()`**:
+   - `size == 254*32*137` (`1,113,536` B), or `(size % 4384 == 0 && size > 77*4384)`, or header `0xE5,0xE5,0xE5` → `DISKIMG_SIMH_137`, `MID_SIMH1M` (`11`), `dev_attr = $00`, `spt = 16`, `blocks = tracks*32/4` (`2032`).
+   - `size == 77*32*137` (`337,568` B) → probe track 6 sector 0 (`offset = 6*4384`): if `b[0]==0x86 && b[135]==0xFF` → `DISKIMG_ALTAIR_137`, else `DISKIMG_SIMH_137`; `MID_ALT315` (`12`), `dev_attr = $00`, `spt = 16`, `blocks = 616`.
+2. **4 × 128B ↔ 512B block translation in `diskimg_read_block()` / `diskimg_write_block()`** (built on `diskimg_read_raw137` / `diskimg_write_raw137`):
+   - Maps `lsec = lba * 4 + i` → `track = lsec >> 5`, `sec_in_trk = lsec & 31`.
+   - **Skew**: tracks `< 6` unskewed; tracks `>= 6` apply SIMH 17:1 skew (`phys_sec = (sec_in_trk * 17) & 31`, matching `libdsk:type simh` / `cpmtools -f simh`). *(Verify exact 32-byte `PROGMEM` skew table if targeting real DeRamp/Burcon 77-track images.)*
+   - **Framing (`DISKIMG_SIMH_137` or `track < 6`)**: payload at `raw137[3..130]`; on write, populate header `0..2`, stop `0xFF`, and checksum (verify exact bytes `0..2` and `131..136` against a real SIMH `cpm2.dsk` image before finalizing so RomWBW writes stay 100% compatible with SIMH `altairz80` and `z80ctrl`'s `boot`).
+   - **Framing (`DISKIMG_ALTAIR_137`, `track >= 6`)**: payload at `raw137[7..134]`; on write, populate `raw137[0] = track | 0x80`, `raw137[1] = phys_sec`, `raw137[4] = sum8(2..3, 5..134)`, `raw137[135] = 0xFF`, `raw137[136] = 0x00`.
+
+#### Stage 4B — RomWBW `MID_SIMH1M` & `MID_ALT315` DPBs
+
+**Files (`RomWBW/`)**:
+- `Source/HBIOS/hbios.inc` (`MID_SIMH1M .EQU 11`, `MID_ALT315 .EQU 12`)
+- `Source/CBIOS/cbios.asm` (`DPBMAP` entries 11 & 12):
+  - `DPB_SIMH1M`: `.DW CKS_HD, ALS_HD`, `.DB 16` → `SPT=64, BSH=4, BLM=15, EXM=0, DSM=495, DRM=255, AL0=$F0, AL1=$00, CKS=0, OFF=3` (`3 × 64 = 192` reserved sectors = `6 × 32` SIMH boot tracks).
+  - `DPB_ALT315`: `.DW CKS_HD, ALS_HD`, `.DB 16` → `SPT=64, BSH=4, BLM=15, EXM=1, DSM=141, DRM=63, AL0=$80, AL1=$00, CKS=0, OFF=3`.
+- `Source/CPM3/diskio.z80` & `Source/CPM3/biosldr.z80` (`dpb$simh1m` & `dpb$alt315` after `dpb$hdnew`, with `cks = 8000h, psh = 2, phm = 3`).
+- *(Optional)* `Source/BPBIOS/dpb-ww.lib` (keep in sync if BPBIOS/ZPM3 is built).
+
+**Phase 4 Milestone**: Mount SIMH `cpm2.dsk` via CLI `mount` or `DISKS.CFG`, read/write files natively under RomWBW CP/M 2.2 / ZSDOS / CP/M 3, and verify the modified `.dsk` still boots via standalone `boot cpm2.dsk` (88-DISK) and passes `cpmtools -f simh -T simh`.
 
 ---
 
@@ -348,8 +348,8 @@ typedef struct __attribute__((packed)) {
 #### Architecture & Hang Analysis (Verified Against Codebase & Hardware Schematics)
 
 1. **Why RomWBW Works Fine Without Interrupts (`INTMODE = 0`)**:
-   - **Serial buffering is already interrupt-driven on the AVR**: `lib/avr/avr_uart.c` already buffers `UART0`/`UART1` RX in a 128-byte ISR FIFO (`UART_RX_BUFF 128`) and TX in a 64-byte ISR FIFO (`UART_TX_BUFF 64`). Polled Z80 drivers (`ACIA0`, `Z8CSER`, and Phase 4 `ACIA1` CP/NET) drain AVR buffers synchronously with zero byte loss.
-   - **DMA devices are synchronous**: `Z8CDSK`, `Z8CSYS`, and `Z8CRTC` (plus optional Phase 4D DMA SNIOS) execute inside `BUSRQ`/`BUSACK` before Z80 execution resumes.
+   - **Serial buffering is already interrupt-driven on the AVR**: `lib/avr/avr_uart.c` already buffers `UART0`/`UART1` RX in a 128-byte ISR FIFO (`UART_RX_BUFF 128`) and TX in a 64-byte ISR FIFO (`UART_TX_BUFF 64`). Polled Z80 drivers (`ACIA0`, `Z8CSER`, and Phase 3 `ACIA1` CP/NET) drain AVR buffers synchronously with zero byte loss.
+   - **DMA devices are synchronous**: `Z8CDSK`, `Z8CSYS`, and `Z8CRTC` (plus optional Phase 3D DMA SNIOS) execute inside `BUSRQ`/`BUSACK` before Z80 execution resumes.
    - **Only 50 Hz `SCTIM` is deferred**: `SCTIM` (`hbios.asm` `HB_TICKS`/`HB_SECS`) is only needed for boot-menu timeouts (`BOOT_TIMEOUT >= 0`) and software expecting periodic 50 Hz interrupts (`BF_SYSGET_TIMER`), whereas calendar/filesystem timestamps come from `Z8CRTC` over DMA (`0x07`).
 
 2. **Hardware `/INT` Cost & INTA/`/WAIT` Behavior (`z80ctrl_schematic_REV6.pdf`, `bus_rev56.h`, `bus_rev34.h`, `mcp23s17.c`, `avr_spi.c`, `io.c`, `z80.c`)**:
@@ -384,7 +384,7 @@ typedef struct __attribute__((packed)) {
   1. Test `INTMODE = 1` with `SCTIMENABLE = FALSE` first (plus Halt/step inspection via `z80ctrl`) to isolate whether the zero-output hang came from `SCTIM_PREINIT`/`SCTIM_DETECT` vs `ACIA` IM 1 / `HB_PUSHINT` / `/INT`.
   2. Verify installed Z80 silicon (CMOS vs NMOS; set `NMOSCPU .SET TRUE` if needed).
 - **Decouple UARTs from IM 1 (`RomWBW/Source/HBIOS/z8cser.asm`, `Config/RCZ80_z80ctrl*.asm`) & `z80.c`**:
-  - Extend `z8cser.asm` with a multi-unit `DDB` table (`Z8CSERCNT`, modeled on `sser.asm`/`acia.asm`) so `Z8CSER0` owns console `UART0` (`$80/$81`) and `Z8CSER1` owns `UART1` (`$40/$41`), both **polled** under `INTMODE = 1` (also adding dynamic `MODE` baud rate on console `UART0`). *(Note: stock `acia.asm` forces IM 1 RX interrupts on all `ACIA` instances when `INTMODE = 1`, so replacing `ACIA` with polled `Z8CSER` on UART0/1—and either using polled DMA SNIOS from Stage 4D, a third polled `Z8CSER` unit, or RTS-gated `cpnet_irq_pending()` for `ACIA1`—avoids physical UART SPI interrupt storms cleanly.)*
+  - Extend `z8cser.asm` with a multi-unit `DDB` table (`Z8CSERCNT`, modeled on `sser.asm`/`acia.asm`) so `Z8CSER0` owns console `UART0` (`$80/$81`) and `Z8CSER1` owns `UART1` (`$40/$41`), both **polled** under `INTMODE = 1` (also adding dynamic `MODE` baud rate on console `UART0`). *(Note: stock `acia.asm` forces IM 1 RX interrupts on all `ACIA` instances when `INTMODE = 1`, so replacing `ACIA` with polled `Z8CSER` on UART0/1—and either using polled DMA SNIOS from Stage 3D, a third polled `Z8CSER` unit, or RTS-gated `cpnet_irq_pending()` for `ACIA1`—avoids physical UART SPI interrupt storms cleanly.)*
   - Drop `sio0_irq_pending()` from `z80_sync_irq()` so `UART0` RX causes zero SPI traffic (`sctim_irq_pending()` only for 50 Hz ticks).
   - Re-enable `INTMODE .SET 1` and `SCTIMENABLE .SET TRUE` in `RCZ80_z80ctrl.asm` and `RCZ80_z80ctrl_ram.asm`, verify `SCTIM` 50 Hz ticks (`TIMER`, `BOOT_TIMEOUT` countdowns, `SYS_GETTIMER`) and zero missed console characters, and check `z80ctrl NG` (`AVR128DB64` + `LUTS.md` `INTACK`) compatibility when targeting NG hardware.
 
@@ -429,8 +429,8 @@ typedef struct __attribute__((packed)) {
 | **1B** | — | `RCZ80_z80ctrl` & `RCZ80_z80ctrl_ram` build (`z8cdsk` + `CBIOS` + `DEVLIST`) | Boot RomWBW banner (`INTMODE=0`), boot CP/M 2.2/ZSDOS/CP/M 3 from `.img`, read/write + reset persistence |
 | **2A** | `z8csys_mock_test` + `hdisk_mock_test` (`0x10..0x23`) + `sio_mock_test` (RTS/RXIE) + `io_mock_test` (`sctim`) | `pio run -e rev6` | Existing `date`, `clkdiv`, `baud` CLI |
 | **2B** | — | Full RomWBW build (`INTMODE=0`, `z8crtc`, `z8cser`, `CPUKHZ`/`CPUSPD`) | Calibrated MHz, polled `ACIA0`, `RTC`/`DATE` + persistent `NVSW` boot config, `UART1` `MODE` baud, `CPUSPD`, optional `TMS`/`SN` |
-| **3A/3B** | `hdisk_mock_test` (137B SIMH & Altair `.dsk` skew/framing/flush) | Full RomWBW build (`MID_SIMH1M`/`MID_ALT315` in `CBIOS` & `CPM3`) | Mount & read/write SIMH `cpm2.dsk` in RomWBW; verify modified `.dsk` boots via `boot` & passes `cpmtools -f simh -T simh` |
-| **4A/4B** | `bdos_mock_test` (unchanged) + `cpnet_mock_test` (all CP/NET 1.2/3.0 fns) | `pio run -e rev6`, verify SRAM <4.5 KiB | Existing `cli_runcom` (`bdos.bin`) + `netmount`/`netunmount` CLI |
-| **4C/4D** | `cpnet_mock_test` (DRI framing, polled/RTS behavior, NAK recovery, opt DMA) | `pio run -e rev6` + opt `CPN12Z8C.LBR` | Stock `CPN12SER.LBR` & `CPN3SER.LBR` (polled `ACIA1`): `DIR`, `STAT`/`SHOW`, `PIP`, `ZDE`, `RDATE`; verify files on host PC |
+| **3A/3B** | `bdos_mock_test` (unchanged) + `cpnet_mock_test` (all CP/NET 1.2/3.0 fns) | `pio run -e rev6`, verify SRAM <4.5 KiB | Existing `cli_runcom` (`bdos.bin`) + `netmount`/`netunmount` CLI |
+| **3C/3D** | `cpnet_mock_test` (DRI framing, polled/RTS behavior, NAK recovery, opt DMA) | `pio run -e rev6` + opt `CPN12Z8C.LBR` | Stock `CPN12SER.LBR` & `CPN3SER.LBR` (polled `ACIA1`): `DIR`, `STAT`/`SHOW`, `PIP`, `ZDE`, `RDATE`; verify files on host PC |
+| **4A/4B** | `hdisk_mock_test` (137B SIMH & Altair `.dsk` skew/framing/flush) | Full RomWBW build (`MID_SIMH1M`/`MID_ALT315` in `CBIOS` & `CPM3`) | Mount & read/write SIMH `cpm2.dsk` in RomWBW; verify modified `.dsk` boots via `boot` & passes `cpmtools -f simh -T simh` |
 | **5A/5B** | `io_mock_test` (`z80_sync_irq`/single-SPI toggle + `sctim`) | `pio run -e rev6` + `INTMODE=1` ROM (`sctim` + multi-port polled `z8cser`) | Standalone IM 1 test (50 Hz `/INT` + INTA `/WAIT`), pre-banner bisect, `SCTIM` countdowns & `SYS_GETTIMER` without serial IRQ storms |
 | **6A/6B** | Full test suite passes after `filedma` removal | `pio run -e rev6` + `AVR128DB64` checks; record final Flash/SRAM | Full end-to-end smoke test (`.prg`, `.com`, `boot .dsk`, RomWBW `.img`/`.dsk`/CP/NET/RTC/optional IM 1 `SCTIM`) |
