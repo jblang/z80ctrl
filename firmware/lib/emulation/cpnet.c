@@ -33,6 +33,7 @@
 #include "ff.h"
 #include "ffwrap.h"
 #include "harvard.h"
+#include "memory.h"
 #ifdef USE_RTC
 #include "rtc.h"
 #endif
@@ -101,11 +102,12 @@ static const uint8_t cpnet_dpb[16] PROGMEM = {
 };
 
 uint8_t cpnet_debug = 0;
-cpnet_msg_t cpnet_pkt;
 
 static uint8_t client_id = CPNET_DEFAULT_CLIENT_ID;
 static bool logged_in = false;
 static bool search_wildcard_user = false;
+static cpnet_msg_t dma_pkt;
+static bool dma_has_reply = false;
 
 void cpnet_reset(void)
 {
@@ -113,6 +115,7 @@ void cpnet_reset(void)
     client_id = CPNET_DEFAULT_CLIENT_ID;
     logged_in = false;
     search_wildcard_user = false;
+    dma_has_reply = false;
 }
 
 static uint8_t reply_byte(cpnet_msg_t* pkt, uint8_t val)
@@ -504,6 +507,41 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         printf_P(PSTR("cpnet rsp: did=%02x fnc=%u siz=%u st=%02x\n"),
                  pkt->did, pkt->fnc, pkt->siz, pkt->msg[0]);
     return true;
+}
+
+void cpnet_dma_reset(void)
+{
+    dma_has_reply = false;
+}
+
+void cpnet_dma_send(uint16_t addr)
+{
+    dma_has_reply = false;
+    if (addr > 0xFFFAu)
+        return;
+
+    mem_read(addr, &dma_pkt, 5);
+    uint16_t payload = (uint16_t)dma_pkt.siz + 1u;
+    if ((uint32_t)addr + 5u + payload > 0x10000UL)
+        return;
+
+    mem_read((uint32_t)addr + 5u, dma_pkt.msg, payload);
+    dma_has_reply = cpnet_dispatch(&dma_pkt);
+}
+
+void cpnet_dma_recv(uint16_t addr)
+{
+    if (!dma_has_reply)
+        return;
+
+    uint16_t total = (uint16_t)5u + (uint16_t)dma_pkt.siz + 1u;
+    if ((uint32_t)addr + total > 0x10000UL) {
+        dma_has_reply = false;
+        return;
+    }
+
+    mem_write(addr, &dma_pkt, total);
+    dma_has_reply = false;
 }
 
 static bool resolve_mount_path(const char* raw, char out[CPMFS_ROOT_MAX])

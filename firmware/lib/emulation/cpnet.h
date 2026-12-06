@@ -50,7 +50,6 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(cpnet_msg_t) == 261, "CP/NET message layout");
 
 extern uint8_t cpnet_debug;
-extern cpnet_msg_t cpnet_pkt;
 
 void cpnet_reset(void);
 bool cpnet_dispatch(cpnet_msg_t* pkt);
@@ -58,13 +57,6 @@ bool cpnet_dispatch(cpnet_msg_t* pkt);
 void cpnet_dma_reset(void);
 void cpnet_dma_send(uint16_t addr);
 void cpnet_dma_recv(uint16_t addr);
-
-void cpnet_ser_reset(void);
-uint8_t cpnet_ser_status(void);
-void cpnet_ser_control(uint8_t data);
-uint8_t cpnet_ser_read(void);
-void cpnet_ser_write(uint8_t data);
-uint8_t cpnet_ser_irq_pending(void);
 
 bool cpnet_mount(uint8_t drive, const char* path);
 void cpnet_unmount(uint8_t drive);
