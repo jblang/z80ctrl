@@ -28,6 +28,7 @@
 #include <util/delay.h>
 
 #include "bdos.h"
+#include "cpnet.h"
 #include "disk.h"
 #include "filedma.h"
 #include "hdisk.h"
@@ -218,6 +219,8 @@ const uint8_t default_ports[] PROGMEM = {
 
     0x0B, Z80CTRL_FATFS_DMA,
     0x0C, Z80CTRL_BDOS_EMU,
+    0x0D, Z80CTRL_CPNET_STATUS,
+    0x0E, Z80CTRL_CPNET_DATA,
     0x0F, Z80CTRL_SCTIM,
 
 #ifdef MSX_KEY_BASE

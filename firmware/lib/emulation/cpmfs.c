@@ -538,8 +538,13 @@ uint8_t cpmfs_search_first(const char* root, const cpmfs_geom_t* geom,
         return CPMFS_ERROR;
     }
     search.open = true;
-    memcpy(search.mask, fcb->fn, sizeof search.mask);
-    search.extent = fcb->ex;
+    if ((fcb->dr & 0x7f) == '?') {
+        memset(search.mask, '?', sizeof search.mask);
+        search.extent = '?';
+    } else {
+        memcpy(search.mask, fcb->fn, sizeof search.mask);
+        search.extent = fcb->ex;
+    }
     search.block = geom->dir_blocks;
     return search_step(geom, out_entry, out_fr);
 }

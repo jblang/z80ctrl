@@ -24,6 +24,7 @@
  * @file cpm.c CP/M-related commands
  */
 
+#include <ctype.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -33,6 +34,7 @@
 #include "ff.h"
 
 #include "bdos.h"
+#include "cpnet.h"
 #include "disk.h"
 #include "sio.h"
 
@@ -125,6 +127,70 @@ void cli_bdosdbg(int argc, char* argv[])
             bdos_debug = mode;
     }
     printf_P(PSTR("bdos debug is %S\n"), bdos_debug ? PSTR("enabled") : PSTR("disabled"));
+}
+
+static bool parse_net_drive(const char* arg, uint8_t* out_drv)
+{
+    if (arg == NULL || arg[0] == '\0')
+        return false;
+    if (arg[1] == '\0' || (arg[1] == ':' && arg[2] == '\0')) {
+        char c = (char)tolower((unsigned char)arg[0]);
+        if (c >= 'a' && c <= 'h') {
+            *out_drv = (uint8_t)(c - 'a');
+            return true;
+        }
+        if (arg[1] == '\0' && c >= '0' && c <= '7') {
+            *out_drv = (uint8_t)(c - '0');
+            return true;
+        }
+    }
+    return false;
+}
+
+void cli_netmount(int argc, char* argv[])
+{
+    if (argc == 1) {
+        cpnet_list_mounts();
+        return;
+    }
+    uint8_t drv = 0;
+    if (argc == 2) {
+        if (parse_net_drive(argv[1], &drv))
+            cpnet_mount(drv, ".");
+        else
+            cpnet_mount(0, argv[1]);
+        return;
+    }
+    if (!parse_net_drive(argv[1], &drv)) {
+        printf_P(PSTR("usage: netmount [drive] [path]\n"));
+        return;
+    }
+    cpnet_mount(drv, argv[2]);
+}
+
+void cli_netunmount(int argc, char* argv[])
+{
+    (void)argc;
+    if (strcasecmp(argv[1], "all") == 0) {
+        cpnet_unmount_all();
+        return;
+    }
+    uint8_t drv = 0;
+    if (!parse_net_drive(argv[1], &drv)) {
+        printf_P(PSTR("usage: netunmount <drive|all>\n"));
+        return;
+    }
+    cpnet_unmount(drv);
+}
+
+void cli_netdbg(int argc, char* argv[])
+{
+    if (argc == 2) {
+        int8_t mode = find_pgm_string(argv[1], PSTR("off\0on\0"), 2);
+        if (mode >= 0)
+            cpnet_debug = mode;
+    }
+    printf_P(PSTR("cpnet debug is %S\n"), cpnet_debug ? PSTR("enabled") : PSTR("disabled"));
 }
 
 static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_t end_address, bool address_header)

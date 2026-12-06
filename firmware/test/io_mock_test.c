@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "bdos.h"
+#include "cpnet.h"
 #include "disk.h"
 #include "filedma.h"
 #include "hdisk.h"
@@ -20,6 +21,7 @@ static unsigned bus_outputs, busrq_lo_calls;
 static unsigned gpio_reads, gpio_writes;
 static unsigned rtc_reads, rtc_writes;
 static unsigned status_reads, reg_writes, sio0_ctrls, hdisk_resets, hdisk_cmds;
+static unsigned cpnet_statuses, cpnet_ctrls, cpnet_reads, cpnet_writes;
 static unsigned sctim_reads, sctim_writes, irq_syncs;
 static uint8_t last_dev, last_reg, last_data, msx_row;
 
@@ -78,7 +80,7 @@ void clk_run(void) {}
 void clk_stop(void) {}
 uint8_t bus_request(void) { assert(0); return 0; }
 uint8_t bus_release(void) { assert(0); return 0; }
-static char list_buf[1024];
+static char list_buf[2048];
 static size_t list_len;
 
 static void mock_reset_list(void)
@@ -184,6 +186,10 @@ uint8_t bdos_dma_reset(void) { assert(0); return 0; }
 void bdos_dma_command(uint8_t data) { assert(0); }
 uint8_t hdisk_dma_reset(void) { hdisk_resets++; return HDISK_MAGIC; }
 void hdisk_dma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
+uint8_t cpnet_ser_status(void) { cpnet_statuses++; return 0x02; }
+void cpnet_ser_control(uint8_t data) { cpnet_ctrls++; last_data = data; }
+uint8_t cpnet_ser_read(void) { cpnet_reads++; return 0x06; }
+void cpnet_ser_write(uint8_t data) { cpnet_writes++; last_data = data; }
 uint8_t sctim_read(void) { sctim_reads++; return 0x82; }
 void sctim_write(uint8_t data) { sctim_writes++; last_data = data; }
 
@@ -268,6 +274,15 @@ static void check_other_ports(void)
     request(0x07, RD, 0x42);
     assert(hdisk_cmds == 1 && last_data == 0x42 && bus_outputs == 0);
 
+    assert(request(0x0D, WR, 0xff) == 0x02 && bus_outputs == 1);
+    assert(cpnet_statuses == 1);
+    request(0x0D, RD, 0x16);
+    assert(cpnet_ctrls == 1 && last_data == 0x16 && bus_outputs == 0);
+    assert(request(0x0E, WR, 0xff) == 0x06 && bus_outputs == 1);
+    assert(cpnet_reads == 1);
+    request(0x0E, RD, 0x05);
+    assert(cpnet_writes == 1 && last_data == 0x05 && bus_outputs == 0);
+
     irq_sync_function = mock_irq_sync;
     assert(request(0x0F, WR, 0xff) == 0x82 && bus_outputs == 1);
     assert(sctim_reads == 1 && irq_syncs == 1 && busrq_lo_calls == 1);
@@ -284,6 +299,8 @@ static void check_device_lookup_and_listing(void)
     assert(iorq_deviceid("tmsreg") == EXT_TMS_REG);
     assert(iorq_deviceid("sn76489") == EXT_SN76489);
     assert(iorq_deviceid("z80ctrl") == Z80CTRL_DMA);
+    assert(iorq_deviceid("cpnets") == Z80CTRL_CPNET_STATUS);
+    assert(iorq_deviceid("cpnetd") == Z80CTRL_CPNET_DATA);
     assert(iorq_deviceid("sctim") == Z80CTRL_SCTIM);
     assert(iorq_deviceid("unknown_dev") == DEV_INVALID);
 
@@ -296,6 +313,8 @@ static void check_device_lookup_and_listing(void)
 
     mock_reset_list();
     iorq_list();
+    assert(strstr(list_buf, "   0D RW cpnets") != NULL);
+    assert(strstr(list_buf, "   0E RW cpnetd") != NULL);
     assert(strstr(list_buf, "   60 R  uart0s") != NULL);
     assert(strstr(list_buf, "   61  W uart0d") != NULL);
     assert(strstr(list_buf, "   62 R  uart1s") != NULL);

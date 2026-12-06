@@ -56,6 +56,9 @@ void cli_attach(int argc, char* argv[]);
 void cli_mount(int argc, char* argv[]);
 void cli_unmount(int argc, char* argv[]);
 void cli_bdosdbg(int argc, char* argv[]);
+void cli_netmount(int argc, char* argv[]);
+void cli_netunmount(int argc, char* argv[]);
+void cli_netdbg(int argc, char* argv[]);
 uint8_t cli_runcom(int argc, char* argv[]);
 
 extern uint8_t clibuf[256];

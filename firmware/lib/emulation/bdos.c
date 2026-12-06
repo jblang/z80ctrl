@@ -138,11 +138,11 @@ _Static_assert((int)BDOS_SUCCESS == (int)CPMFS_OK && (int)BDOS_EOF == (int)CPMFS
     (int)BDOS_RECORD_RANGE == (int)CPMFS_RECORD_RANGE &&
     (int)BDOS_ERROR == (int)CPMFS_ERROR, "BDOS/CPMFS return codes");
 
-_Static_assert(BDOS_SUCCESS == CPMFS_OK && BDOS_EOF == CPMFS_EOF &&
-    BDOS_DISK_FULL == CPMFS_DISK_FULL &&
-    BDOS_UNWRITTEN_EXTENT == CPMFS_UNWRITTEN_EXTENT &&
-    BDOS_RECORD_RANGE == CPMFS_RECORD_RANGE &&
-    BDOS_ERROR == CPMFS_ERROR, "BDOS/CPMFS return codes");
+_Static_assert((int)BDOS_SUCCESS == (int)CPMFS_OK && (int)BDOS_EOF == (int)CPMFS_EOF &&
+    (int)BDOS_DISK_FULL == (int)CPMFS_DISK_FULL &&
+    (int)BDOS_UNWRITTEN_EXTENT == (int)CPMFS_UNWRITTEN_EXTENT &&
+    (int)BDOS_RECORD_RANGE == (int)CPMFS_RECORD_RANGE &&
+    (int)BDOS_ERROR == (int)CPMFS_ERROR, "BDOS/CPMFS return codes");
 
 // Byte layout shared with the guest BDOS stub in examples/bdos.asm.
 typedef struct __attribute__((packed)) {

@@ -133,6 +133,12 @@ def main():
                 "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c",
                 "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
+            cpnet_sources = (
+                "test/cpnet_mock_test.c", "lib/emulation/cpnet.c", "lib/emulation/cpnet_ser.c",
+                "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+            )
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet", cpnet_sources, ("-Werror=return-type",))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-rtc", cpnet_sources, ("-DUSE_RTC", "-Werror=return-type"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "file-dma", (
                 "test/filedma_mock_test.c",
             ), ("-Werror=return-type", "-Werror=undef"))

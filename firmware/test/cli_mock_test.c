@@ -146,6 +146,11 @@ uint8_t drive_mount(uint8_t drive, char* name) { return mount_ok; }
 void drive_unmount(uint8_t drive) {}
 int drive_bootload(void) { bootloads++; return 0; }
 void sio_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
+uint8_t cpnet_debug = 0;
+bool cpnet_mount(uint8_t drive, const char* path) { (void)drive; (void)path; return true; }
+void cpnet_unmount(uint8_t drive) { (void)drive; }
+void cpnet_unmount_all(void) {}
+void cpnet_list_mounts(void) {}
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
 
