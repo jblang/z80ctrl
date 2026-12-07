@@ -850,68 +850,68 @@ static void test_z8c_net_dma_control(void)
     reset_env();
     memset(dma_guest, 0, sizeof dma_guest);
 
-    /* Mount drive 0 to "/D1" via Z8C_CMD_NET_MOUNT */
+    /* Mount drive 0 to "/D1" via DMA_CMD_NET_MOUNT */
     strcpy((char*)(dma_guest + 0x2000), "/D1");
-    z8c_net_mailbox_t mb = { .drive = 0, .flags = 0, .pathaddr = 0x2000 };
-    z8c_net_mount(&mb);
+    cpnet_mount_mailbox_t mb = { .drive = 0, .flags = 0, .pathaddr = 0x2000 };
+    cpnet_dma_mount(&mb);
     assert(mb.status == FR_OK);
 
-    /* Query drive 0 via Z8C_CMD_NET_INFO */
-    mb = (z8c_net_mailbox_t){ .drive = 0, .maxlen = 40, .pathaddr = 0x2100 };
-    z8c_net_info(&mb);
-    assert(mb.status == FR_OK && mb.flags == Z8C_NET_MOUNTED);
+    /* Query drive 0 via DMA_CMD_NET_INFO */
+    mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 40, .pathaddr = 0x2100 };
+    cpnet_dma_info(&mb);
+    assert(mb.status == FR_OK && mb.flags == CPNET_MOUNTED);
     assert(strcmp((char*)(dma_guest + 0x2100), "/D1") == 0);
 
     /* Relative chdir-style mount on already-mounted drive 0 ("SUB" -> "/D1/SUB") */
     strcpy((char*)(dma_guest + 0x2000), "SUB");
-    mb = (z8c_net_mailbox_t){ .drive = 0, .flags = Z8C_NET_RO, .pathaddr = 0x2000 };
-    z8c_net_mount(&mb);
+    mb = (cpnet_mount_mailbox_t){ .drive = 0, .flags = CPNET_RO, .pathaddr = 0x2000 };
+    cpnet_dma_mount(&mb);
     assert(mb.status == FR_OK);
 
-    mb = (z8c_net_mailbox_t){ .drive = 0, .maxlen = 40, .pathaddr = 0x2100 };
-    z8c_net_info(&mb);
-    assert(mb.status == FR_OK && mb.flags == (Z8C_NET_MOUNTED | Z8C_NET_RO));
+    mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 40, .pathaddr = 0x2100 };
+    cpnet_dma_info(&mb);
+    assert(mb.status == FR_OK && mb.flags == (CPNET_MOUNTED | CPNET_RO));
     assert(strcmp((char*)(dma_guest + 0x2100), "/D1/SUB") == 0);
 
     /* ".." relative navigation on drive 0 ("/D1/SUB" -> "/D1", then ".." -> "/") */
     strcpy((char*)(dma_guest + 0x2000), "..");
-    mb = (z8c_net_mailbox_t){ .drive = 0, .pathaddr = 0x2000 };
-    z8c_net_mount(&mb);
+    mb = (cpnet_mount_mailbox_t){ .drive = 0, .pathaddr = 0x2000 };
+    cpnet_dma_mount(&mb);
     assert(mb.status == FR_OK && strcmp(cpnet_get_drive(0)->root, "/D1") == 0);
 
-    z8c_net_mount(&mb);
+    cpnet_dma_mount(&mb);
     assert(mb.status == FR_OK && strcmp(cpnet_get_drive(0)->root, "/") == 0);
 
     /* Query unmounted drive 3 */
     dma_guest[0x2100] = 'X';
-    mb = (z8c_net_mailbox_t){ .drive = 3, .maxlen = 40, .pathaddr = 0x2100 };
-    z8c_net_info(&mb);
+    mb = (cpnet_mount_mailbox_t){ .drive = 3, .maxlen = 40, .pathaddr = 0x2100 };
+    cpnet_dma_info(&mb);
     assert(mb.status == FR_OK && mb.flags == 0 && dma_guest[0x2100] == '\0');
 
     /* Unmount drive 0, then mount 0 & 1 and unmount all (0xFF) */
-    mb = (z8c_net_mailbox_t){ .drive = 0, .flags = Z8C_NET_UNMOUNT };
-    z8c_net_mount(&mb);
+    mb = (cpnet_mount_mailbox_t){ .drive = 0, .flags = CPNET_UNMOUNT };
+    cpnet_dma_mount(&mb);
     assert(mb.status == FR_OK && cpnet_get_drive(0) == NULL);
 
     assert(cpnet_mount(0, "/D1") && cpnet_mount(1, "/D2"));
-    mb = (z8c_net_mailbox_t){ .drive = 0xFF, .flags = Z8C_NET_UNMOUNT };
-    z8c_net_mount(&mb);
+    mb = (cpnet_mount_mailbox_t){ .drive = 0xFF, .flags = CPNET_UNMOUNT };
+    cpnet_dma_mount(&mb);
     assert(mb.status == FR_OK && cpnet_get_drive(0) == NULL && cpnet_get_drive(1) == NULL);
 
     /* Error cases: invalid drive, too-small buffer, 64K wrap */
-    mb = (z8c_net_mailbox_t){ .drive = 8 };
-    z8c_net_mount(&mb);
+    mb = (cpnet_mount_mailbox_t){ .drive = 8 };
+    cpnet_dma_mount(&mb);
     assert(mb.status == FR_INVALID_DRIVE);
-    z8c_net_info(&mb);
+    cpnet_dma_info(&mb);
     assert(mb.status == FR_INVALID_DRIVE);
 
     assert(cpnet_mount(0, "/D1/SUB"));
-    mb = (z8c_net_mailbox_t){ .drive = 0, .maxlen = 4, .pathaddr = 0x2100 };
-    z8c_net_info(&mb);
+    mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 4, .pathaddr = 0x2100 };
+    cpnet_dma_info(&mb);
     assert(mb.status == FR_INVALID_PARAMETER);
 
-    mb = (z8c_net_mailbox_t){ .drive = 0, .maxlen = 32, .pathaddr = 0xFFF0 };
-    z8c_net_info(&mb);
+    mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 32, .pathaddr = 0xFFF0 };
+    cpnet_dma_info(&mb);
     assert(mb.status == FR_INVALID_PARAMETER);
 }
 

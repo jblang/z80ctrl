@@ -444,8 +444,8 @@ void cpnet_dma_recv(uint16_t addr)
     dma_has_reply = false;
 }
 
-static FRESULT cpnet_mount_dir(uint8_t drive, const char* raw, bool readonly,
-                               bool use_drive_base, char out[CPNET_ROOT_MAX])
+static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
+                         bool use_drive_base, char out[CPNET_ROOT_MAX])
 {
     if (drive >= CPNET_MAX_DRIVES)
         return FR_INVALID_DRIVE;
@@ -520,7 +520,7 @@ static FRESULT cpnet_mount_dir(uint8_t drive, const char* raw, bool readonly,
 bool cpnet_mount(uint8_t drive, const char* path)
 {
     char resolved[CPNET_ROOT_MAX];
-    FRESULT fr = cpnet_mount_dir(drive, path, false, false, resolved);
+    FRESULT fr = mount_dir(drive, path, false, false, resolved);
     if (fr != FR_OK) {
         if (fr == FR_INVALID_DRIVE)
             printf_P(PSTR("error: valid CP/NET drives are A-H (0-%d)\n"), CPNET_MAX_DRIVES - 1);
@@ -564,9 +564,9 @@ void cpnet_list_mounts(void)
         printf_P(PSTR("no network drives mounted\n"));
 }
 
-void z8c_net_mount(z8c_net_mailbox_t* mb)
+void cpnet_dma_mount(cpnet_mount_mailbox_t* mb)
 {
-    if (mb->flags & Z8C_NET_UNMOUNT) {
+    if (mb->flags & CPNET_UNMOUNT) {
         if (mb->drive == 0xff) {
             cpmfs_close_all();
             memset(drives, 0, sizeof drives);
@@ -590,10 +590,10 @@ void z8c_net_mount(z8c_net_mailbox_t* mb)
     }
 
     char resolved[CPNET_ROOT_MAX];
-    mb->status = cpnet_mount_dir(mb->drive, raw, (mb->flags & Z8C_NET_RO) != 0, true, resolved);
+    mb->status = mount_dir(mb->drive, raw, (mb->flags & CPNET_RO) != 0, true, resolved);
 }
 
-void z8c_net_info(z8c_net_mailbox_t* mb)
+void cpnet_dma_info(cpnet_mount_mailbox_t* mb)
 {
     if (mb->drive >= CPNET_MAX_DRIVES) {
         mb->flags = 0;
@@ -602,7 +602,7 @@ void z8c_net_info(z8c_net_mailbox_t* mb)
     }
 
     const cpnet_drive_t* d = cpnet_get_drive(mb->drive);
-    mb->flags = d ? (Z8C_NET_MOUNTED | (d->readonly ? Z8C_NET_RO : 0)) : 0;
+    mb->flags = d ? (CPNET_MOUNTED | (d->readonly ? CPNET_RO : 0)) : 0;
     if (mb->maxlen > 0 && mb->pathaddr != 0)
         mb->status = (uint8_t)mem_write_cstr(mb->pathaddr, mb->maxlen, d ? d->root : "", NULL);
     else if (mb->maxlen > 0 && (uint32_t)mb->pathaddr + mb->maxlen > 0x10000UL)

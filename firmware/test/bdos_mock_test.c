@@ -290,7 +290,7 @@ FRESULT f_rename(const TCHAR* from, const TCHAR* to)
 
 static uint16_t command(uint8_t number)
 {
-    z8c_bdos_mailbox_t mailbox = {
+    bdos_mailbox_t mailbox = {
         .func = number,
         .rodsk = read_only,
         .de = fcb_address,

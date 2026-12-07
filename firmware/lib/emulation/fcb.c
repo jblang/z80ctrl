@@ -105,7 +105,7 @@ uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname)
     return 1;
 }
 
-static void fcb_printfn(const uint8_t* fn)
+static void printfn(const uint8_t* fn)
 {
     for (uint8_t i = 0; i < 11; i++) {
         if (i == 8)
@@ -118,13 +118,13 @@ void fcb_dump(const fcb_t* f)
 {
     printf_P(PSTR("dr filename ext   cr ex s2   r0 r1 r2   rc s1\n"));
     printf_P(PSTR("%02x "), f->dr);
-    fcb_printfn(f->fn);
+    printfn(f->fn);
     printf_P(PSTR("   %02x %02x %02x"), f->cr, f->ex, f->s2);
     printf_P(PSTR("   %02x %02x %02x"), f->r0, f->r1, f->r2);
     printf_P(PSTR("   %02x %02x\n"), f->rc, f->s1);
 }
 
-static bool fcb_leap_year(uint16_t y)
+static bool leap_year(uint16_t y)
 {
     return (y % 4 == 0) && ((y % 100 != 0) || (y % 400 == 0));
 }
@@ -137,17 +137,17 @@ uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day)
         return 0;
 
     uint8_t mdays = pgm_read_byte(&month_days[month - 1]);
-    if (month == 2 && fcb_leap_year(year))
+    if (month == 2 && leap_year(year))
         mdays = 29;
     if (day > mdays)
         return 0;
 
     uint16_t days = 0;
     for (uint16_t y = 1978; y < year; y++)
-        days += fcb_leap_year(y) ? 366 : 365;
+        days += leap_year(y) ? 366 : 365;
     for (uint8_t m = 1; m < month; m++) {
         days += pgm_read_byte(&month_days[m - 1]);
-        if (m == 2 && fcb_leap_year(year))
+        if (m == 2 && leap_year(year))
             days++;
     }
     return days + day;
@@ -173,11 +173,11 @@ void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp)
     stamp->min = min < 60 ? rtc_to_bcd(min) : 0;
 }
 
-void dir_dump(const dir_t* d)
+void fcb_dir_dump(const dir_t* d)
 {
     printf_P(PSTR("uu filename ext   ex s2   rc s1   alloc\n"));
     printf_P(PSTR("%02x "), d->uu);
-    fcb_printfn(d->fn);
+    printfn(d->fn);
     printf_P(PSTR("   %02x %02x"), d->ex, d->s2);
     printf_P(PSTR("   %02x %02x   "), d->rc, d->s1);
     for (uint8_t i = 0; i < 8; i++)

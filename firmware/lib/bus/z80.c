@@ -35,7 +35,7 @@
 #include "bus.h"
 #include "io.h"
 #include "memory.h"
-#include "sio.h"
+#include "acia.h"
 #include "sn76489.h"
 #include "avr_timer.h"
 #ifdef TMS_BASE
@@ -43,8 +43,9 @@
 #endif
 #include "cpmfs.h"
 #include "cpnet.h"
-#include "z8cdma.h"
-#include "z8cfat.h"
+#include "channel.h"
+#include "dma.h"
+#include "fat.h"
 #include "avr_uart.h"
 #include "z80.h"
 
@@ -114,7 +115,7 @@ static uint8_t irq_asserted = 0;
 
 static void z80_sync_irq(void)
 {
-    uint8_t pending = z8c_timer_irq_pending();
+    uint8_t pending = dma_timer_irq_pending();
     if (pending == irq_asserted)
         return;
     if (pending) {
@@ -137,7 +138,7 @@ void z80_run(void)
     iox0_write(IOX_GPINTEN(CTRLX_PORT), halt_mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); // clear interrupts
     watch_flag = 0;
-    z8cdma_on_z80_start();
+    dma_on_z80_start();
     irq_sync_function = z80_sync_irq;
     bus_release();
     clk_run();
@@ -165,11 +166,12 @@ void z80_run(void)
         }
     }
     irq_sync_function = NULL;
-    z8c_timer_reset();
+    dma_timer_reset();
     z80_sync_irq();
-    sio_reset();
+    acia_reset();
+    channel_reset();
     cpmfs_close_all();
-    z8cfat_close_all();
+    fat_close_all();
     cpnet_dma_reset();
     clk_stop();
     CLK_LO;

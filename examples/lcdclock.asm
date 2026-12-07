@@ -21,25 +21,12 @@
 
 ; @file lcdclock.asm: LCD clock example for IO expander card
 
-; z80ctrl IO expander base address
-ioxbase:        equ 0
-
-; chip addresses
-rtcaddr:        equ 0
-ioxaddr:        equ 1
-
-; rtc registers
-rtcsecond:      equ 0
-rtcminute:      equ 1
-rtchour:        equ 2
-rtcweekday:     equ 3
-rtcday:         equ 4
-rtcmonth:       equ 5
-rtcyear:        equ 6
-
-; rtc hour bit positions
-rtc1224:        equ 6
-rtcampm:        equ 5
+; z80ctrl channel 2 (IOX chip 1) and unified DMA port
+ioxctrl:        equ $04
+ioxdata:        equ $05
+dmaport:        equ $07
+dmamagic:       equ $5a
+cmdrtcget:      equ $20
 
 ; io expander registers
 iodira:         equ $00
@@ -121,56 +108,33 @@ lcdconfig:
         defb lcdclear
 lcdconfiglen: equ $ - lcdconfig
 
-; print the time on the LCD
+; print the time on the LCD (24-hour BCD via port 0x07 RTC DMA)
 lcdtime:
-        ld      d, rtcaddr              ; get hour from rtc
-        ld      e, rtchour
-        call    ioxread
-        bit     rtc1224, a              ; see if 12 hour format is set
-        ld      b, 0                    ; if not, skip the AM/PM part
-        jp      z, ampmdone
-        bit     rtcampm, a              ; check whether AM or PM
-        res     rtcampm, a              ; clear AM/PM bit
-        ld      b, 'A'                  ; load first letter for AM or PM in B
-        jp      z, ampmdone
-        ld      b, 'P'
-ampmdone:        
-        res     rtc1224, a              ; clear 24-hour bit
+        call    rtcread
+        ld      a, (rtchour)
         call    lcdhexbyte              ; output hours
         ld      a, ':'
         call    lcdchrout
-        ld      e, rtcminute            ; output minutes
-        call    ioxread
-        call    lcdhexbyte
+        ld      a, (rtcminute)
+        call    lcdhexbyte              ; output minutes
         ld      a, ':'
         call    lcdchrout
-        ld      e, rtcsecond            ; output seconds
-        call    ioxread
-        call    lcdhexbyte
-        ld      a, b                    ; check whether AM/PM was set
-        or      a
-        ret     z                       ; if not, we're done
-        call    lcdchrout               ; if so, output the letter we stored in B
-        ld      a, 'M'                  ; then output M
-        call    lcdchrout
+        ld      a, (rtcsecond)
+        call    lcdhexbyte              ; output seconds
         ret
 
 ; print the date on the LCD
 lcddate:
-        ld      d, rtcaddr              ; output month
-        ld      e, rtcmonth
-        call    ioxread
-        call    lcdhexbyte
+        ld      a, (rtcmonth)
+        call    lcdhexbyte              ; output month
         ld      a, '/'
         call    lcdchrout
-        ld      e, rtcday               ; output day
-        call    ioxread
-        call    lcdhexbyte
+        ld      a, (rtcday)
+        call    lcdhexbyte              ; output day
         ld      a, '/'
         call    lcdchrout
-        ld      e, rtcyear              ; output year
-        call    ioxread
-        call    lcdhexbyte
+        ld      a, (rtcyear)
+        call    lcdhexbyte              ; output year
         ret
 
 ; initialize LCD from configuration table
@@ -238,8 +202,7 @@ lcdwrite:
         push    de
         push    bc
         push    af
-        ld      d, ioxaddr              ; Make GPIO A bits output
-        ld      e, iodira
+        ld      e, iodira               ; Make GPIO A bits output
         xor     a
         call    ioxwrite
         ld      e, gpioa
@@ -281,7 +244,6 @@ lcdclockout:
 lcdread:
         push    bc
         push    de
-        ld      d, ioxaddr
         ld      e, iodira               ; make upper nybble input, lower nybble output
         ld      a, $0f
         call    ioxwrite
@@ -311,32 +273,56 @@ lcdclockin:
         call    ioxwrite
         ret
 
-; read from the IO expander
-;       D = chip address
+; read current date/time via unified port 0x07 DMA (Z8C_CMD_RTC_GET_TIME)
+rtcread:
+        push    hl
+        push    bc
+        in      a, (dmaport)
+        cp      dmamagic
+        jr      nz, rtcfail
+        ld      hl, rtcmb
+        ld      a, l
+        out     (dmaport), a
+        ld      a, h
+        out     (dmaport), a
+        ld      a, cmdrtcget
+        out     (dmaport), a
+rtcfail:
+        pop     bc
+        pop     hl
+        ret
+
+; write to IO expander via channel 2 (chip 1)
 ;       E = register address
 ;       A = register value
 ioxwrite:
         push    bc
-        ld      c, ioxbase              ; set chip address
-        out     (c), d
-        inc     c                       ; set register address              
+        ld      c, ioxctrl              ; select register address
         out     (c), e
-        inc     c                       ; write to register
+        ld      c, ioxdata              ; write to register
         out     (c), a
         pop     bc
         ret
 
-; read from the IO expander
-;       D = chip address
+; read from IO expander via channel 2 (chip 1)
 ;       E = register address
 ;       register value returned in A
 ioxread:
         push    bc
-        ld      c, ioxbase              ; set chip address
-        out     (c), d
-        inc     c                       ; set register address
+        ld      c, ioxctrl              ; select register address
         out     (c), e
-        inc     c                       ; read from register
+        ld      c, ioxdata              ; read from register
         in      a, (c)
         pop     bc
         ret
+
+rtcmb:
+rtcstat:        defb 0
+rtcyear:        defb 0
+rtcmonth:       defb 0
+rtcday:         defb 0
+rtchour:        defb 0
+rtcminute:      defb 0
+rtcsecond:      defb 0
+rtcwday:        defb 0
+rtcnvram:       defb 0

@@ -31,7 +31,7 @@
 
 #include "memory.h"
 #include "z80.h"
-#include "z8cdma.h"
+#include "dma.h"
 
 #include "ffwrap.h"
 #include "harvard.h"
@@ -128,10 +128,10 @@ uint8_t cli_runprg(int argc, char* argv[])
         return 0;
     if (f_stat(filename, NULL) == FR_OK) {
         uint16_t start = mem_loadbin(mem_write_banked, filename, -1, 0, 0);
-        z8cdma_set_prg_args((uint8_t)argc, argv);
+        dma_set_prg_args((uint8_t)argc, argv);
         z80_reset(start);
         z80_run();
-        z8cdma_clear_prg_args();
+        dma_clear_prg_args();
         putchar('\n');
         return 1;
     } else {

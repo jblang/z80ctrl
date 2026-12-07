@@ -25,7 +25,7 @@
 #include "io.h"
 #include "mmc.h"
 #include "term.h"
-#include "z8cdma.h"
+#include "dma.h"
 #include "ffwrap.h"
 #include "harvard.h"
 #include <avr/interrupt.h>
@@ -86,7 +86,7 @@ int main(void)
 #ifdef SN76489_PORT
     sn76489_mute();
 #endif
-    mmc_set_timer_hook(z8c_timer_tick_100hz);
+    mmc_set_timer_hook(dma_timer_tick_100hz);
     ffw_init();
     cli_start();
 }

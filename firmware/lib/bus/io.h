@@ -27,6 +27,7 @@
 #ifndef HARDWARE_IO_H
 #define HARDWARE_IO_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -52,6 +53,13 @@ void iorq_list();
 uint8_t iorq_dispatch();
 uint8_t iorq_deviceid(char* name);
 uint8_t iorq_assign(uint8_t port, device_mode mode, device_type device);
+bool iorq_port_protected(uint8_t port);
+bool iorq_port_has_device(uint8_t port, device_type device);
+bool iorq_port_available(uint8_t port, device_type device);
+int16_t iorq_find_device(device_type device);
+void iorq_unassign_device_port(uint8_t port, device_type device);
+void iorq_unassign_device(device_type device);
+void iorq_restore_defaults(void);
 
 uint8_t io_out(uint8_t addr, uint8_t value);
 uint8_t io_in(uint8_t addr);

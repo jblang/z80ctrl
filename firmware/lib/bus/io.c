@@ -27,26 +27,20 @@
 #include <stdio.h>
 #include <util/delay.h>
 
-#include "disk.h"
+#include "floppy.h"
 #ifdef MSX_KEY_BASE
 #include "msxkey.h"
 #endif
-#include "sio.h"
 
 #include "harvard.h"
 #include "strutil.h"
 
 #include "io.h"
-#include "mcp23s17.h"
-#ifdef USE_RTC
-#include "rtc.h"
-#endif
-#include "avr_timer.h"
 #ifdef TMS_BASE
 #include "tms9918.h"
 #endif
-#include "z8cdma.h"
-#include "avr_uart.h"
+#include "channel.h"
+#include "dma.h"
 
 /**
  * Function pointer of to DMA transfer function to be run after IORQ is acknowledged
@@ -84,15 +78,6 @@ const char device_description[] PROGMEM =
 #undef IO_INT
 #undef IO_EXT
     "Invalid device";
-
-static void z8c_setdev(uint8_t dev);
-static uint8_t z8c_getdev(void);
-static void z8c_setreg(uint8_t reg);
-static uint8_t z8c_getreg(void);
-static void z8c_setlo(uint8_t data);
-static uint8_t z8c_getlo(void);
-static void z8c_sethi(uint8_t data);
-static uint8_t z8c_gethi(void);
 
 typedef uint8_t (*device_read_fn)(void);
 typedef void (*device_write_fn)(uint8_t);
@@ -190,28 +175,68 @@ uint8_t iorq_assign(uint8_t port, device_mode mode, device_type device)
     return device;
 }
 
+bool iorq_port_protected(uint8_t port)
+{
+    return read_port[port] >= EXT_UNKNOWN || write_port[port] >= EXT_UNKNOWN ||
+           read_port[port] == Z80CTRL_DMA || write_port[port] == Z80CTRL_DMA;
+}
+
+bool iorq_port_has_device(uint8_t port, device_type device)
+{
+    return read_port[port] == device || write_port[port] == device;
+}
+
+bool iorq_port_available(uint8_t port, device_type device)
+{
+    if (iorq_port_protected(port))
+        return false;
+    return (read_port[port] == DEV_UNASSIGNED || read_port[port] == device) &&
+           (write_port[port] == DEV_UNASSIGNED || write_port[port] == device);
+}
+
+int16_t iorq_find_device(device_type device)
+{
+    for (uint16_t i = 0; i <= 0xff; i++) {
+        if (read_port[i] == device || write_port[i] == device)
+            return (int16_t)i;
+    }
+    return -1;
+}
+
+void iorq_unassign_device_port(uint8_t port, device_type device)
+{
+    if (read_port[port] == device)
+        read_port[port] = DEV_UNASSIGNED;
+    if (write_port[port] == device)
+        write_port[port] = DEV_UNASSIGNED;
+}
+
+void iorq_unassign_device(device_type device)
+{
+    for (uint16_t i = 0; i <= 0xff; i++)
+        iorq_unassign_device_port((uint8_t)i, device);
+}
+
 /**
  * Default ports for internal devices
  */
 const uint8_t default_ports[] PROGMEM = {
-    0x00, Z80CTRL_DEV,
-    0x01, Z80CTRL_REG,
-    0x02, Z80CTRL_LO,
-    0x03, Z80CTRL_HI,
-
-    0x10, EMU_ACIA0_STATUS,
-    0x11, EMU_ACIA0_DATA,
-    0x12, EMU_ACIA1_STATUS,
-    0x13, EMU_ACIA1_DATA,
-    0x80, EMU_ACIA0_STATUS,
-    0x81, EMU_ACIA0_DATA,
-    0x40, EMU_ACIA1_STATUS,
-    0x41, EMU_ACIA1_DATA,
+    0x00, Z80CTRL_CTL0,
+    0x01, Z80CTRL_DAT0,
+    0x02, Z80CTRL_CTL1,
+    0x03, Z80CTRL_DAT1,
+    0x04, Z80CTRL_CTL2,
+    0x05, Z80CTRL_DAT2,
 
     0x07, Z80CTRL_DMA,
     0x08, EMU_88DSK_STATUS,
     0x09, EMU_88DSK_CONTROL,
     0x0A, EMU_88DSK_DATA,
+
+    0x10, Z80CTRL_CTL0,
+    0x11, Z80CTRL_DAT0,
+    0x12, Z80CTRL_CTL1,
+    0x13, Z80CTRL_DAT1,
 
 #ifdef MSX_KEY_BASE
     0xA9, EMU_MSXKEY_COL,
@@ -220,6 +245,21 @@ const uint8_t default_ports[] PROGMEM = {
 };
 
 #define NUM_DEFAULTS (sizeof(default_ports) / sizeof(uint8_t))
+
+void iorq_restore_defaults(void)
+{
+    // Assign default ports to devices as long as they are unused.
+    // Legacy Altair 88-2SIO status ports (0x10/0x12) stay read-only by default.
+    for (uint16_t i = 0; i < NUM_DEFAULTS; i += 2) {
+        uint8_t port = pgm_read_byte(&default_ports[i]);
+        uint8_t device = pgm_read_byte(&default_ports[i + 1]);
+        if (read_port[port] == DEV_UNASSIGNED && write_port[port] == DEV_UNASSIGNED) {
+            read_port[port] = device;
+            if (port != 0x10 && port != 0x12)
+                write_port[port] = device;
+        }
+    }
+}
 
 /**
  * Initialize I/O map
@@ -253,17 +293,7 @@ void iorq_init()
     IORQ_HI;
     clk_stop();
 
-    // Assign default ports to devices as long as they are unused.
-    // Legacy Altair 88-2SIO status ports (0x10/0x12) stay read-only by default.
-    for (uint16_t i = 0; i < NUM_DEFAULTS; i += 2) {
-        uint8_t port = pgm_read_byte(&default_ports[i]);
-        uint8_t device = pgm_read_byte(&default_ports[i + 1]);
-        if (read_port[port] == DEV_UNASSIGNED && write_port[port] == DEV_UNASSIGNED) {
-            read_port[port] = device;
-            if (port != 0x10 && port != 0x12)
-                write_port[port] = device;
-        }
-    }
+    iorq_restore_defaults();
 
 #ifdef TMS_BASE
     uint8_t tms_port = tms_detect();
@@ -369,64 +399,4 @@ uint8_t io_in(uint8_t addr)
     RD_HI;
     IORQ_HI;
     return value;
-}
-
-#define Z8C_RTC 0x00
-#define Z8C_GPIO_MIN 0x01
-#define Z8C_GPIO_MAX 0x07
-
-static uint8_t z8c_dev = 0;
-static uint8_t z8c_reg = 0;
-
-static void z8c_setdev(uint8_t dev)
-{
-    z8c_dev = dev;
-}
-
-static uint8_t z8c_getdev(void)
-{
-    return z8c_dev;
-}
-
-static void z8c_setreg(uint8_t reg)
-{
-    z8c_reg = reg;
-}
-
-static uint8_t z8c_getreg(void)
-{
-    return z8c_reg;
-}
-
-static void z8c_setlo(uint8_t data)
-{
-    if (z8c_dev == Z8C_RTC) {
-#ifdef USE_RTC
-        rtc_write(z8c_reg, data);
-#endif
-    } else if (z8c_dev >= Z8C_GPIO_MIN && z8c_dev <= Z8C_GPIO_MAX) {
-        iox_write(z8c_dev, z8c_reg, data);
-    }
-}
-
-static void z8c_sethi(uint8_t data)
-{
-    (void)data;
-}
-
-static uint8_t z8c_getlo(void)
-{
-    if (z8c_dev == Z8C_RTC) {
-#ifdef USE_RTC
-        return rtc_read(z8c_reg);
-#endif
-    } else if (z8c_dev >= Z8C_GPIO_MIN && z8c_dev <= Z8C_GPIO_MAX) {
-        return iox_read(z8c_dev, z8c_reg);
-    }
-    return UNASSIGNED_PORT_VALUE;
-}
-
-static uint8_t z8c_gethi(void)
-{
-    return UNASSIGNED_PORT_VALUE;
 }

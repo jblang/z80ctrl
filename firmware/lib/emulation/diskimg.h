@@ -60,7 +60,7 @@
 #define DISKIMG_MNT_FROM_CFG (1 << 2)
 #define DISKIMG_MNT_QUIET (1 << 3)
 
-/* Unified status codes shared with port 0x07 DMA (z8cdma.h Z8C_ST_*) */
+/* Unified status codes shared with port 0x07 DMA (dma.h DMA_ST_*) */
 #define DISKIMG_OK 0
 #define DISKIMG_ERR_IO 1
 #define DISKIMG_ERR_RANGE 2

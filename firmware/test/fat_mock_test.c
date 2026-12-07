@@ -8,7 +8,7 @@
 #include "diskimg.h"
 #include "ff.h"
 #include "memory.h"
-#include "z8cfat.h"
+#include "fat.h"
 
 enum {
     MB_ADDR   = 0xF000,
@@ -134,7 +134,7 @@ static vnode_t* alloc_vnode(const char* raw_path, uint8_t attr)
 
 static void reset_fs(void)
 {
-    z8cfat_close_all();
+    fat_close_all();
     for (unsigned i = 0; i < MAX_VNODES; i++) {
         free(vnodes[i].data);
         vnodes[i] = (vnode_t){ 0 };
@@ -406,10 +406,10 @@ static void put_str(uint16_t addr, const char* s)
     memcpy(guest + addr, s, strlen(s) + 1);
 }
 
-static uint8_t exec_fat(uint8_t cmd, z8c_fat_mailbox_t* mb)
+static uint8_t exec_fat(uint8_t cmd, fat_mailbox_t* mb)
 {
     mem_write(MB_ADDR, mb, sizeof *mb);
-    z8cfat_execute(MB_ADDR, cmd);
+    fat_execute(MB_ADDR, cmd);
     mem_read(MB_ADDR, mb, sizeof *mb);
     return mb->status;
 }
@@ -420,18 +420,18 @@ static void test_file_and_dir_ops(void)
 
     /* MKDIR, CHDIR, GETCWD */
     put_str(PATH1_BUF, "/WORK");
-    z8c_fat_mailbox_t mb = { .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_MKDIR, &mb) == FR_OK);
-    assert(exec_fat(Z8C_CMD_FAT_CHDIR, &mb) == FR_OK);
+    fat_mailbox_t mb = { .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_MKDIR, &mb) == FR_OK);
+    assert(exec_fat(FAT_CMD_CHDIR, &mb) == FR_OK);
 
-    mb = (z8c_fat_mailbox_t){ .buf1 = IO_BUF, .buf2 = 32 };
-    assert(exec_fat(Z8C_CMD_FAT_GETCWD, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .buf1 = IO_BUF, .buf2 = 32 };
+    assert(exec_fat(FAT_CMD_GETCWD, &mb) == FR_OK);
     assert(mb.buf2 == 5 && strcmp((char*)(guest + IO_BUF), "/WORK") == 0);
 
     /* Create file, write 600 bytes (multi-chunk), seek, read, truncate, sync */
     put_str(PATH1_BUF, "TEST.BIN");
-    mb = (z8c_fat_mailbox_t){ .flags = FA_CREATE_ALWAYS | FA_WRITE | FA_READ, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_OPEN, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .flags = FA_CREATE_ALWAYS | FA_WRITE | FA_READ, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK);
     uint8_t h = mb.handle;
     assert(h == 0 && mb.ofs == 0);
 
@@ -440,75 +440,75 @@ static void test_file_and_dir_ops(void)
         pattern[i] = (uint8_t)((i * 7u) ^ 0x5Au);
     mem_write(IO_BUF, pattern, sizeof pattern);
 
-    mb = (z8c_fat_mailbox_t){ .handle = h, .buf1 = IO_BUF, .buf2 = sizeof pattern };
-    assert(exec_fat(Z8C_CMD_FAT_WRITE, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .handle = h, .buf1 = IO_BUF, .buf2 = sizeof pattern };
+    assert(exec_fat(FAT_CMD_WRITE, &mb) == FR_OK);
     assert(mb.buf2 == sizeof pattern && mb.ofs == sizeof pattern);
 
-    mb = (z8c_fat_mailbox_t){ .handle = h, .ofs = 100 };
-    assert(exec_fat(Z8C_CMD_FAT_SEEK, &mb) == FR_OK && mb.ofs == 100);
+    mb = (fat_mailbox_t){ .handle = h, .ofs = 100 };
+    assert(exec_fat(FAT_CMD_SEEK, &mb) == FR_OK && mb.ofs == 100);
 
     memset(guest + IO_BUF, 0, sizeof pattern);
-    mb = (z8c_fat_mailbox_t){ .handle = h, .buf1 = IO_BUF, .buf2 = 500 };
-    assert(exec_fat(Z8C_CMD_FAT_READ, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .handle = h, .buf1 = IO_BUF, .buf2 = 500 };
+    assert(exec_fat(FAT_CMD_READ, &mb) == FR_OK);
     assert(mb.buf2 == 500 && mb.ofs == 600);
     assert(memcmp(guest + IO_BUF, pattern + 100, 500) == 0);
 
     /* Truncate to 250 bytes, sync, and close */
-    mb = (z8c_fat_mailbox_t){ .handle = h, .ofs = 250 };
-    assert(exec_fat(Z8C_CMD_FAT_SEEK, &mb) == FR_OK);
-    mb = (z8c_fat_mailbox_t){ .handle = h };
-    assert(exec_fat(Z8C_CMD_FAT_TRUNC, &mb) == FR_OK && mb.ofs == 250);
-    assert(exec_fat(Z8C_CMD_FAT_SYNC, &mb) == FR_OK && mb.ofs == 250);
-    assert(exec_fat(Z8C_CMD_FAT_CLOSE, &mb) == FR_OK);
-    assert(exec_fat(Z8C_CMD_FAT_CLOSE, &mb) == FR_INVALID_OBJECT);
+    mb = (fat_mailbox_t){ .handle = h, .ofs = 250 };
+    assert(exec_fat(FAT_CMD_SEEK, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .handle = h };
+    assert(exec_fat(FAT_CMD_TRUNC, &mb) == FR_OK && mb.ofs == 250);
+    assert(exec_fat(FAT_CMD_SYNC, &mb) == FR_OK && mb.ofs == 250);
+    assert(exec_fat(FAT_CMD_CLOSE, &mb) == FR_OK);
+    assert(exec_fat(FAT_CMD_CLOSE, &mb) == FR_INVALID_OBJECT);
 
     /* STAT, CHMOD, RENAME, OPENDIR/READDIR/CLOSEDIR, UNLINK, GETFREE */
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH1_BUF, .buf2 = STAT_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_STAT, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .buf1 = PATH1_BUF, .buf2 = STAT_BUF };
+    assert(exec_fat(FAT_CMD_STAT, &mb) == FR_OK);
     assert(mb.ofs == 250 && mb.flags == AM_ARC);
-    z8c_fat_stat_t st;
+    fat_stat_t st;
     mem_read(STAT_BUF, &st, sizeof st);
     assert(st.fsize == 250 && strcmp(st.fname, "TEST.BIN") == 0);
 
     /* CHMOD R/O blocks unlink until cleared */
-    mb = (z8c_fat_mailbox_t){ .handle = AM_RDO, .flags = AM_RDO, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_CHMOD, &mb) == FR_OK);
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_UNLINK, &mb) == FR_DENIED);
-    mb = (z8c_fat_mailbox_t){ .handle = 0, .flags = AM_RDO, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_CHMOD, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .handle = AM_RDO, .flags = AM_RDO, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_CHMOD, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_UNLINK, &mb) == FR_DENIED);
+    mb = (fat_mailbox_t){ .handle = 0, .flags = AM_RDO, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_CHMOD, &mb) == FR_OK);
 
     /* RENAME TEST.BIN -> RENAMED.BIN */
     put_str(PATH2_BUF, "RENAMED.BIN");
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH1_BUF, .buf2 = PATH2_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_RENAME, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .buf1 = PATH1_BUF, .buf2 = PATH2_BUF };
+    assert(exec_fat(FAT_CMD_RENAME, &mb) == FR_OK);
 
     /* Enumerate /WORK via OPENDIR/READDIR/CLOSEDIR */
     put_str(PATH1_BUF, "");
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_OPENDIR, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPENDIR, &mb) == FR_OK);
     uint8_t dh = mb.handle;
 
-    mb = (z8c_fat_mailbox_t){ .handle = dh, .buf1 = STAT_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_READDIR, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .handle = dh, .buf1 = STAT_BUF };
+    assert(exec_fat(FAT_CMD_READDIR, &mb) == FR_OK);
     mem_read(STAT_BUF, &st, sizeof st);
     assert(strcmp(st.fname, "RENAMED.BIN") == 0 && st.fsize == 250);
 
-    assert(exec_fat(Z8C_CMD_FAT_READDIR, &mb) == FR_OK);
+    assert(exec_fat(FAT_CMD_READDIR, &mb) == FR_OK);
     mem_read(STAT_BUF, &st, sizeof st);
     assert(st.fname[0] == '\0');
 
-    mb = (z8c_fat_mailbox_t){ .handle = dh };
-    assert(exec_fat(Z8C_CMD_FAT_CLOSEDIR, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .handle = dh };
+    assert(exec_fat(FAT_CMD_CLOSEDIR, &mb) == FR_OK);
 
     /* GETFREE: 1024 clusters * 8 sectors / 2 = 4096 KiB */
-    mb = (z8c_fat_mailbox_t){ .buf1 = 0 };
-    assert(exec_fat(Z8C_CMD_FAT_GETFREE, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .buf1 = 0 };
+    assert(exec_fat(FAT_CMD_GETFREE, &mb) == FR_OK);
     assert(mb.buf2 == 8 && mb.ofs == 4096UL);
 
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH2_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_UNLINK, &mb) == FR_OK);
-    assert(exec_fat(Z8C_CMD_FAT_STAT, &mb) == FR_NO_FILE);
+    mb = (fat_mailbox_t){ .buf1 = PATH2_BUF };
+    assert(exec_fat(FAT_CMD_UNLINK, &mb) == FR_OK);
+    assert(exec_fat(FAT_CMD_STAT, &mb) == FR_NO_FILE);
 }
 
 static void test_guards_limits_and_wraps(void)
@@ -523,72 +523,115 @@ static void test_guards_limits_and_wraps(void)
     /* Mounted diskimg is rejected on OPEN (read, write, create_always), UNLINK, RENAME, CHMOD */
     put_str(PATH1_BUF, "/HD0.IMG");
     put_str(PATH2_BUF, "/OTHER.IMG");
-    z8c_fat_mailbox_t mb = { .flags = FA_READ, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_OPEN, &mb) == FR_DENIED);
-    mb = (z8c_fat_mailbox_t){ .flags = FA_CREATE_ALWAYS | FA_WRITE, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_OPEN, &mb) == FR_DENIED);
+    fat_mailbox_t mb = { .flags = FA_READ, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DENIED);
+    mb = (fat_mailbox_t){ .flags = FA_CREATE_ALWAYS | FA_WRITE, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DENIED);
     assert(img->size == 512); /* Not truncated! */
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_UNLINK, &mb) == FR_DENIED);
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH1_BUF, .buf2 = PATH2_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_RENAME, &mb) == FR_DENIED);
-    mb = (z8c_fat_mailbox_t){ .handle = AM_RDO, .flags = AM_RDO, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_CHMOD, &mb) == FR_DENIED);
+    mb = (fat_mailbox_t){ .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_UNLINK, &mb) == FR_DENIED);
+    mb = (fat_mailbox_t){ .buf1 = PATH1_BUF, .buf2 = PATH2_BUF };
+    assert(exec_fat(FAT_CMD_RENAME, &mb) == FR_DENIED);
+    mb = (fat_mailbox_t){ .handle = AM_RDO, .flags = AM_RDO, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_CHMOD, &mb) == FR_DENIED);
 
     /* Open-handle locking + handle table limits (4 files, 2 dirs) + CLOSE 0xFF */
     alloc_vnode("/A.TXT", AM_ARC);
     put_str(PATH1_BUF, "/A.TXT");
 
     /* Multiple FA_READ opens succeed up to 4 handles */
-    for (uint8_t i = 0; i < Z8CFAT_MAX_FILES; i++) {
-        mb = (z8c_fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
-        assert(exec_fat(Z8C_CMD_FAT_OPEN, &mb) == FR_OK && mb.handle == i);
+    for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
+        mb = (fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
+        assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK && mb.handle == i);
     }
-    mb = (z8c_fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_OPEN, &mb) == FR_TOO_MANY_OPEN_FILES);
+    mb = (fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_TOO_MANY_OPEN_FILES);
 
     /* Mutating open/unlink while open for read returns FR_LOCKED */
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_UNLINK, &mb) == FR_LOCKED);
+    mb = (fat_mailbox_t){ .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_UNLINK, &mb) == FR_LOCKED);
 
     /* CLOSE 0xFF closes all handles */
-    mb = (z8c_fat_mailbox_t){ .handle = 0xFF };
-    assert(exec_fat(Z8C_CMD_FAT_CLOSE, &mb) == FR_OK);
+    mb = (fat_mailbox_t){ .handle = 0xFF };
+    assert(exec_fat(FAT_CMD_CLOSE, &mb) == FR_OK);
 
     /* Open for write blocks concurrent FA_READ open too, and flushes cpmfs cache */
     unsigned prev_closes = cpmfs_cache_closes;
-    mb = (z8c_fat_mailbox_t){ .flags = FA_READ | FA_WRITE, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_OPEN, &mb) == FR_OK && mb.handle == 0);
+    mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK && mb.handle == 0);
     assert(cpmfs_cache_closes == prev_closes + 1);
 
-    mb = (z8c_fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_OPEN, &mb) == FR_LOCKED);
+    mb = (fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_LOCKED);
 
     /* 2 dir slots max */
     put_str(PATH2_BUF, "/");
-    for (uint8_t i = 0; i < Z8CFAT_MAX_DIRS; i++) {
-        mb = (z8c_fat_mailbox_t){ .buf1 = PATH2_BUF };
-        assert(exec_fat(Z8C_CMD_FAT_OPENDIR, &mb) == FR_OK && mb.handle == i);
+    for (uint8_t i = 0; i < FAT_MAX_DIRS; i++) {
+        mb = (fat_mailbox_t){ .buf1 = PATH2_BUF };
+        assert(exec_fat(FAT_CMD_OPENDIR, &mb) == FR_OK && mb.handle == i);
     }
-    mb = (z8c_fat_mailbox_t){ .buf1 = PATH2_BUF };
-    assert(exec_fat(Z8C_CMD_FAT_OPENDIR, &mb) == FR_TOO_MANY_OPEN_FILES);
+    mb = (fat_mailbox_t){ .buf1 = PATH2_BUF };
+    assert(exec_fat(FAT_CMD_OPENDIR, &mb) == FR_TOO_MANY_OPEN_FILES);
 
     /* 64K wraparound checks */
-    mb = (z8c_fat_mailbox_t){ .handle = 0, .buf1 = 0xFFF0, .buf2 = 32 };
-    assert(exec_fat(Z8C_CMD_FAT_READ, &mb) == FR_INVALID_PARAMETER);
-    mb = (z8c_fat_mailbox_t){ .handle = 0, .buf1 = 0xFFF0, .buf2 = 32 };
-    assert(exec_fat(Z8C_CMD_FAT_WRITE, &mb) == FR_INVALID_PARAMETER);
-    mb = (z8c_fat_mailbox_t){ .handle = 0, .buf1 = 0xFFF0 };
-    assert(exec_fat(Z8C_CMD_FAT_READDIR, &mb) == FR_INVALID_PARAMETER);
-    mb = (z8c_fat_mailbox_t){ .buf1 = 0xFFF0, .buf2 = 32 };
-    assert(exec_fat(Z8C_CMD_FAT_GETCWD, &mb) == FR_INVALID_PARAMETER);
+    mb = (fat_mailbox_t){ .handle = 0, .buf1 = 0xFFF0, .buf2 = 32 };
+    assert(exec_fat(FAT_CMD_READ, &mb) == FR_INVALID_PARAMETER);
+    mb = (fat_mailbox_t){ .handle = 0, .buf1 = 0xFFF0, .buf2 = 32 };
+    assert(exec_fat(FAT_CMD_WRITE, &mb) == FR_INVALID_PARAMETER);
+    mb = (fat_mailbox_t){ .handle = 0, .buf1 = 0xFFF0 };
+    assert(exec_fat(FAT_CMD_READDIR, &mb) == FR_INVALID_PARAMETER);
+    mb = (fat_mailbox_t){ .buf1 = 0xFFF0, .buf2 = 32 };
+    assert(exec_fat(FAT_CMD_GETCWD, &mb) == FR_INVALID_PARAMETER);
 
-    z8cfat_close_all();
+    fat_close_all();
+}
+
+static void test_byte_channel(void)
+{
+    fat_mailbox_t mb;
+    reset_fs();
+
+    assert(fat_chan_status(0) == 0x80);
+    assert(fat_chan_read(0) == 0xFF);
+
+    put_str(PATH1_BUF, "CHAN.BIN");
+    mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK);
+    uint8_t h = mb.handle;
+
+    assert(fat_chan_status(h) == 0x02); /* writable, at EOF */
+    fat_chan_write(h, 'A');
+    fat_chan_write(h, 'Z');
+    fat_chan_control(h, 0x02); /* sync */
+    assert(fat_chan_status(h) == 0x02);
+
+    mb = (fat_mailbox_t){ .handle = h, .ofs = 0 };
+    assert(exec_fat(FAT_CMD_SEEK, &mb) == FR_OK);
+    assert(fat_chan_status(h) == 0x03); /* readable + writable */
+    assert(fat_chan_read(h) == 'A');
+    assert(fat_chan_status(h) == 0x03);
+    assert(fat_chan_read(h) == 'Z');
+    assert(fat_chan_status(h) == 0x02); /* EOF clears readable bit */
+    assert(fat_chan_read(h) == 0xFF);
+
+    /* Write-only handle triggers error on read, cleared via bit 0 control */
+    put_str(PATH2_BUF, "WO.BIN");
+    fat_mailbox_t wmb = { .flags = FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH2_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &wmb) == FR_OK);
+    uint8_t wh = wmb.handle;
+    assert(fat_chan_read(wh) == 0xFF);
+    assert((fat_chan_status(wh) & 0x80) != 0);
+    fat_chan_control(wh, 0x01); /* clear sticky error */
+    assert(fat_chan_status(wh) == 0x02);
+
+    fat_close_all();
+    assert(fat_chan_status(h) == 0x80);
 }
 
 int main(void)
 {
     test_file_and_dir_ops();
     test_guards_limits_and_wraps();
+    test_byte_channel();
     return 0;
 }

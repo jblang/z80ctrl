@@ -82,7 +82,7 @@ uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname);
 uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day);
 void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp);
 void fcb_dump(const fcb_t* f);
-void dir_dump(const dir_t* d);
+void fcb_dir_dump(const dir_t* d);
 
 static inline uint32_t fcb_randoffset(const fcb_t* f)
 {
@@ -108,7 +108,7 @@ static inline void fcb_setrand(fcb_t* f, uint32_t record)
     f->r2 = (record >> 16) & 0xff;
 }
 
-static inline uint32_t record_count(uint32_t bytes)
+static inline uint32_t fcb_record_count(uint32_t bytes)
 {
     return bytes / RECSIZ + (bytes % RECSIZ != 0);
 }

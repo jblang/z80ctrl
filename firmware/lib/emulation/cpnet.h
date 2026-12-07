@@ -43,9 +43,9 @@
 #define CPNET_DMA_SEND 0xC0
 #define CPNET_DMA_RECV 0xC1
 
-#define Z8C_NET_MOUNTED (1u << 0) /* out (NET_INFO): drive is mounted */
-#define Z8C_NET_RO      (1u << 1) /* in (NET_MOUNT) / out (NET_INFO): read-only */
-#define Z8C_NET_UNMOUNT (1u << 7) /* in (NET_MOUNT): unmount drive (0..7, or 0xFF = all) */
+#define CPNET_MOUNTED (1u << 0) /* out (NET_INFO): drive is mounted */
+#define CPNET_RO      (1u << 1) /* in (NET_MOUNT) / out (NET_INFO): read-only */
+#define CPNET_UNMOUNT (1u << 7) /* in (NET_MOUNT): unmount drive (0..7, or 0xFF = all) */
 
 typedef struct {
     char root[CPNET_ROOT_MAX];
@@ -64,14 +64,14 @@ typedef struct __attribute__((packed)) {
 
 typedef struct __attribute__((packed)) {
     uint8_t status;     /* +0: out: FRESULT (0 = FR_OK) */
-    uint8_t drive;      /* +1: in: server drive 0..7 (A:..H:), or 0xFF with Z8C_NET_UNMOUNT */
-    uint8_t flags;      /* +2: in/out: Z8C_NET_* flags */
+    uint8_t drive;      /* +1: in: server drive 0..7 (A:..H:), or 0xFF with CPNET_UNMOUNT */
+    uint8_t flags;      /* +2: in/out: CPNET_* flags */
     uint8_t maxlen;     /* +3: in (NET_INFO): max bytes to write at pathaddr */
     uint16_t pathaddr;  /* +4..5: Z80 address of NUL-terminated path (in for MOUNT, out for INFO) */
-} z8c_net_mailbox_t;
+} cpnet_mount_mailbox_t;
 
 _Static_assert(sizeof(cpnet_msg_t) == 261, "CP/NET message layout");
-_Static_assert(sizeof(z8c_net_mailbox_t) == 6, "z8c_net_mailbox_t size");
+_Static_assert(sizeof(cpnet_mount_mailbox_t) == 6, "cpnet_mount_mailbox_t size");
 
 extern uint8_t cpnet_debug;
 
@@ -87,7 +87,7 @@ void cpnet_unmount(uint8_t drive);
 void cpnet_unmount_all(void);
 void cpnet_list_mounts(void);
 
-void z8c_net_mount(z8c_net_mailbox_t* mb);
-void z8c_net_info(z8c_net_mailbox_t* mb);
+void cpnet_dma_mount(cpnet_mount_mailbox_t* mb);
+void cpnet_dma_info(cpnet_mount_mailbox_t* mb);
 
 #endif

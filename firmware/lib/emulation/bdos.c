@@ -111,7 +111,7 @@ _Static_assert(sizeof bdos_flags == F_WRITEZF + 1, "BDOS flag table");
 
 uint8_t bdos_debug = 0;
 
-static void bdos_log(const char* message, const z8c_bdos_mailbox_t* mb, const fcb_t* fcb)
+static void log_op(const char* message, const bdos_mailbox_t* mb, const fcb_t* fcb)
 {
     printf_P(PSTR("\n%S: BDOS %u   fcb %04xh   dma %04xh   ret %02x\n"),
         message, mb->func, mb->de, mb->dma, mb->ret);
@@ -119,18 +119,18 @@ static void bdos_log(const char* message, const z8c_bdos_mailbox_t* mb, const fc
         fcb_dump(fcb);
 }
 
-static uint8_t bdos_error(const z8c_bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT fr)
+static uint8_t error_result(const bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT fr)
 {
     if (fr == FR_OK)
         return CPMFS_OK;
-    bdos_log(PSTR("Error"), mb, fcb);
+    log_op(PSTR("Error"), mb, fcb);
     printf_P(PSTR("FatFs error %d: %S\n"), fr, ffw_error(fr));
     return CPMFS_ERROR;
 }
 
-static uint8_t search_result(const z8c_bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT fr)
+static uint8_t search_result(const bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT fr)
 {
-    return fr == FR_NO_FILE ? CPMFS_ERROR : bdos_error(mb, fcb, fr);
+    return fr == FR_NO_FILE ? CPMFS_ERROR : error_result(mb, fcb, fr);
 }
 
 static const char* resolve_drive(uint8_t drv, uint8_t rodsk, bool* out_ro)
@@ -149,10 +149,10 @@ static const char* resolve_drive(uint8_t drv, uint8_t rodsk, bool* out_ro)
     return NULL;
 }
 
-static uint8_t bdos_search(const char* root, const z8c_bdos_mailbox_t* mb, const fcb_t* curfcb)
+static uint8_t search_files(const char* root, const bdos_mailbox_t* mb, const fcb_t* curfcb)
 {
     if ((uint32_t)mb->dma + RECSIZ > 0x10000UL)
-        return bdos_error(mb, curfcb, FR_INVALID_PARAMETER);
+        return error_result(mb, curfcb, FR_INVALID_PARAMETER);
 
     dir_t entry;
     FRESULT fr = FR_OK;
@@ -164,7 +164,7 @@ static uint8_t bdos_search(const char* root, const z8c_bdos_mailbox_t* mb, const
 
     if (bdos_debug) {
         printf_P(PSTR("Directory Entry:\n"));
-        dir_dump(&entry);
+        fcb_dir_dump(&entry);
     }
 
     uint8_t buf[RECSIZ];
@@ -174,15 +174,15 @@ static uint8_t bdos_search(const char* root, const z8c_bdos_mailbox_t* mb, const
     return CPMFS_OK;
 }
 
-static uint8_t bdos_fcb_dispatch(const char* root, bool drive_ro,
-                                 const z8c_bdos_mailbox_t* mb, fcb_t* curfcb)
+static uint8_t fcb_dispatch(const char* root, bool drive_ro,
+                            const bdos_mailbox_t* mb, fcb_t* curfcb)
 {
     uint8_t cmd = mb->func;
     uint8_t buf[RECSIZ];
     bool reading = cmd == F_READ || cmd == F_READRAND;
     bool writing = cmd == F_WRITE || cmd == F_WRITERAND || cmd == F_WRITEZF;
     if ((reading || writing) && (uint32_t)mb->dma + RECSIZ > 0x10000UL)
-        return bdos_error(mb, curfcb, FR_INVALID_PARAMETER);
+        return error_result(mb, curfcb, FR_INVALID_PARAMETER);
     if (writing)
         mem_read(mb->dma, buf, RECSIZ);
 
@@ -190,8 +190,8 @@ static uint8_t bdos_fcb_dispatch(const char* root, bool drive_ro,
     uint8_t st = cpmfs_fcb_op(cmd, root, curfcb, drive_ro, buf, &fr);
     if (st != CPMFS_OK) {
         if (reading || writing)
-            return fr != FR_OK ? bdos_error(mb, curfcb, fr) : st;
-        return cmd == F_MAKE ? bdos_error(mb, curfcb, fr) : search_result(mb, curfcb, fr);
+            return fr != FR_OK ? error_result(mb, curfcb, fr) : st;
+        return cmd == F_MAKE ? error_result(mb, curfcb, fr) : search_result(mb, curfcb, fr);
     }
 
     if (reading)
@@ -203,7 +203,7 @@ static uint8_t bdos_fcb_dispatch(const char* root, bool drive_ro,
     return CPMFS_OK;
 }
 
-static FRESULT write_allocation_vector(const z8c_bdos_mailbox_t* mb)
+static FRESULT write_allocation_vector(const bdos_mailbox_t* mb)
 {
     bool ro;
     const char* root = resolve_drive(mb->curdrv, mb->rodsk, &ro);
@@ -225,10 +225,10 @@ static FRESULT write_allocation_vector(const z8c_bdos_mailbox_t* mb)
  */
 __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
 {
-    if ((uint32_t)mb_addr + sizeof(z8c_bdos_mailbox_t) > 0x10000UL)
+    if ((uint32_t)mb_addr + sizeof(bdos_mailbox_t) > 0x10000UL)
         return;
 
-    z8c_bdos_mailbox_t mb;
+    bdos_mailbox_t mb;
     fcb_t curfcb;
     mem_read(mb_addr, &mb, sizeof mb);
     mb.ret = CPMFS_ERROR;
@@ -250,7 +250,7 @@ __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
         log_fcb = &curfcb;
     }
     if (bdos_debug)
-        bdos_log(PSTR("Before"), &mb, log_fcb);
+        log_op(PSTR("Before"), &mb, log_fcb);
 
     if (has_fcb) {
         bool wildcard_user = (mb.func == F_SFIRST && curfcb.dr == '?');
@@ -267,7 +267,7 @@ __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
         if (!root)
             goto reply;
         if (drive_ro && (flags & BDOS_F_WRITE)) {
-            mb.ret = bdos_error(&mb, log_fcb, FR_WRITE_PROTECTED);
+            mb.ret = error_result(&mb, log_fcb, FR_WRITE_PROTECTED);
             goto reply;
         }
     }
@@ -276,7 +276,7 @@ __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
     case P_TERMCPM:
     case DRV_ALLRESET:
     case DRV_RESET:
-        mb.ret = bdos_error(&mb, NULL, cpmfs_close_all());
+        mb.ret = error_result(&mb, NULL, cpmfs_close_all());
         break;
     case DRV_SET: {
         bool ro;
@@ -303,11 +303,11 @@ __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
         break;
     }
     case DRV_ALLOCVEC:
-        mb.ret = bdos_error(&mb, NULL, write_allocation_vector(&mb));
+        mb.ret = error_result(&mb, NULL, write_allocation_vector(&mb));
         break;
     case F_SFIRST:
     case F_SNEXT:
-        mb.ret = bdos_search(root, &mb, log_fcb);
+        mb.ret = search_files(root, &mb, log_fcb);
         break;
     case F_OPEN:
     case F_MAKE:
@@ -322,18 +322,18 @@ __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
     case F_ATTRIB:
     case F_SIZE:
     case F_RANDREC:
-        mb.ret = bdos_fcb_dispatch(root, drive_ro, &mb, &curfcb);
+        mb.ret = fcb_dispatch(root, drive_ro, &mb, &curfcb);
         break;
     default:
-        mb.ret = bdos_error(&mb, NULL, FR_INVALID_PARAMETER);
+        mb.ret = error_result(&mb, NULL, FR_INVALID_PARAMETER);
         break;
     }
 reply:
     if (bdos_debug)
-        bdos_log(PSTR("After"), &mb, log_fcb);
+        log_op(PSTR("After"), &mb, log_fcb);
 
     uint16_t ret = mb.ret;
-    mem_write(mb_addr + offsetof(z8c_bdos_mailbox_t, ret), &ret, sizeof ret);
+    mem_write(mb_addr + offsetof(bdos_mailbox_t, ret), &ret, sizeof ret);
 }
 
 /**

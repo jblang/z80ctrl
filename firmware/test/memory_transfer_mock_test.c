@@ -5,7 +5,7 @@
 #include "ffwrap.h"
 #include "avr_uart.h"
 #include "bus.h"
-#include "disk.h"
+#include "floppy.h"
 #include "ihex.h"
 #include "io.h"
 #include "memory.h"
@@ -463,26 +463,26 @@ static void check_short_disk_write(void)
     reset();
     file_size = 3;
     memset(file_data, 0, file_size);
-    drive_mount(0, "disk.img");
-    drive_select(0);
-    drive_control(0x04); // Load the head.
-    assert(drive_sector() == 0);
-    drive_control(0x80); // Start writing.
+    floppy_mount(0, "disk.img");
+    floppy_select(0);
+    floppy_control(0x04); // Load the head.
+    assert(floppy_sector() == 0);
+    floppy_control(0x80); // Start writing.
     for (unsigned i = 0; i < 137; i++)
-        drive_write(i);
+        floppy_write(i);
 
     write_limit = 80;
-    drive_write(0xff); // The extra byte triggers the sector write.
+    floppy_write(0xff); // The extra byte triggers the sector write.
     assert(calls.file_writes == 1 && calls.write_errors == 1);
-    assert(drive_sector() == 0xff);
+    assert(floppy_sector() == 0xff);
 
     write_limit = sizeof file_data;
-    assert(drive_sector() == 2);
+    assert(floppy_sector() == 2);
     assert(calls.file_writes == 3 && file_position == 137);
     for (unsigned i = 0; i < 137; i++)
         assert(file_data[i] == i);
-    drive_unmount(0);
-    drive_select(8);
+    floppy_unmount(0);
+    floppy_select(8);
 }
 
 static void check_short_xmodem_write(void)

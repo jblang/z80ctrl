@@ -241,7 +241,7 @@ static FRESULT stat_file(const char* path, FILINFO* info)
 
 static uint8_t extent_records(uint32_t bytes)
 {
-    uint32_t records = record_count(bytes);
+    uint32_t records = fcb_record_count(bytes);
     return records > RECCNT ? RECCNT : (uint8_t)records;
 }
 
@@ -585,7 +585,7 @@ static FRESULT op_file_size(const char* root, fcb_t* fcb)
         return fr;
     if (info.fsize > FILE_LIMIT)
         return FR_INVALID_PARAMETER;
-    fcb_setrand(fcb, record_count(info.fsize));
+    fcb_setrand(fcb, fcb_record_count(info.fsize));
     return FR_OK;
 }
 
@@ -667,7 +667,7 @@ uint8_t cpmfs_fcb_op(uint8_t op, const char* root, fcb_t* fcb, bool drive_ro,
         fr = op_file_size(root, fcb);
         break;
     case F_RANDREC:
-        fcb_setrand(fcb, record_count(fcb_seqoffset(fcb)));
+        fcb_setrand(fcb, fcb_record_count(fcb_seqoffset(fcb)));
         fr = FR_OK;
         break;
     case F_TIMEDATE:

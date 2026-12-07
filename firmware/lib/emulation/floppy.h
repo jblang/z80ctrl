@@ -21,26 +21,22 @@
  */
 
 /**
- *  @file disk.h MITS Altair 88-DISK Simulator
+ *  @file floppy.h MITS Altair 88-DISK Simulator
  */
 
-#ifndef EMULATION_DISK_H
-#define EMULATION_DISK_H
+#ifndef EMULATION_FLOPPY_H
+#define EMULATION_FLOPPY_H
 
 #include <stdint.h>
 
-#define DRIVE_STATUS 0x8
-#define DRIVE_CONTROL 0x9
-#define DRIVE_DATA 0xA
-
-int drive_bootload();
-void drive_unmount(uint8_t drv);
-uint8_t drive_mount(uint8_t drv, char* filename);
-void drive_select(uint8_t newdrv);
-uint8_t drive_status(void);
-void drive_control(uint8_t cmd);
-uint8_t drive_sector(void);
-void drive_write(uint8_t data);
-uint8_t drive_read(void);
+int floppy_bootload(void);
+void floppy_unmount(uint8_t drv);
+uint8_t floppy_mount(uint8_t drv, char* filename);
+void floppy_select(uint8_t newdrv);
+uint8_t floppy_status(void);
+void floppy_control(uint8_t cmd);
+uint8_t floppy_sector(void);
+void floppy_write(uint8_t data);
+uint8_t floppy_read(void);
 
 #endif

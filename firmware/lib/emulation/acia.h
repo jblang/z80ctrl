@@ -21,40 +21,30 @@
  */
 
 /**
- * @file sio.h Serial I/O emulation
+ * @file acia.h 6850 ACIA / Serial I/O emulation
  */
 
-#ifndef EMULATION_SIO_H
-#define EMULATION_SIO_H
+#ifndef EMULATION_ACIA_H
+#define EMULATION_ACIA_H
 
 #include <stdint.h>
 
-#ifndef SIO_BASE
-#define SIO_BASE 0x10
-#endif
+#define ACIA_UART0      0
+#define ACIA_UART1      1
+#define ACIA_FILE       0xfe
+#define ACIA_UNATTACHED 0xff
 
-#define SIO0_STATUS SIO_BASE
-#define SIO0_DATA SIO_BASE + 1
-#define SIO1_STATUS SIO_BASE + 2
-#define SIO1_DATA SIO_BASE + 3
+#define ACIA_OUTPUT     0
+#define ACIA_INPUT      1
 
-#define SIO_UART0 0
-#define SIO_UART1 1
-#define SIO_FILE 0xfe
-#define SIO_UNATTACHED 0xff
-
-#define SIO_OUTPUT 0
-#define SIO_INPUT 1
-
-void sio_reset(void);
-void sio_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename);
-uint8_t sio0_read(void);
-uint8_t sio1_read(void);
-void sio0_write(uint8_t data);
-void sio1_write(uint8_t data);
-uint8_t sio0_status(void);
-uint8_t sio1_status(void);
-void sio0_control(uint8_t data);
-void sio1_control(uint8_t data);
+void acia_reset(void);
+void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename);
+uint8_t acia_read(uint8_t port);
+void acia_write(uint8_t port, uint8_t data);
+uint8_t acia_status(uint8_t port);
+void acia_control(uint8_t port, uint8_t data);
+uint8_t acia_get_control(uint8_t port);
+uint8_t acia_uart_status(uint8_t port);
+void acia_uart_control(uint8_t port, uint8_t data);
 
 #endif

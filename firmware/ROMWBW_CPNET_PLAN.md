@@ -212,11 +212,11 @@ flowchart TB
 
 ---
 
-### Phase 7 `[Remaining]`: Programmable Byte-I/O Channels & Legacy Port Consolidation
+### Phase 7 `[Done]`: Programmable Byte-I/O Channels & Legacy Port Consolidation
 
 **Goal**: Consolidate `Z80CTRL_DEV`/`REG`/`LO`/`HI` (`0x00–0x03`) and `EMU_ACIA0`/`EMU_ACIA1` (`0x40–0x41`, `0x80–0x81`) into **4 programmable Control/Data byte channels** inside Quadrant 0 (`0x00–0x05`) configurable both via monitor `assign` and port `0x07` DMA, freeing Quadrants 1 & 2 on Rev 6 (`0x78` `wbwbank` and `TMS9918A` run without AVR `/WAIT` stalls) while keeping SIMH/Altair `0x10–0x13` compatibility.
 
-1. **Channel Engine (`N = 4` channels, `lib/emulation/z8cchan.{h,c}` or in `z8cdma.c` + `io_devices.h` / `io.c`)**:
+1. **Channel Engine (`N = 4` channels, `lib/emulation/channel.{h,c}` + `dma.c` + `io_devices.h` / `io.c`)**:
    - Replace `Z80CTRL_DEV`/`REG`/`LO`/`HI` and `EMU_ACIA0_*`/`EMU_ACIA1_*` in `io_devices.h` with 4 Control/Data device pairs: `z8cctl0`/`z8cdat0` .. `z8cctl3`/`z8cdat3`.
    - **Default Quadrant 0 port map**:
      - `0x00–0x01` RW: Ch 0 (`z8cctl0`/`z8cdat0`) → `Z8C_CHAN_UART` unit `0` (`UART0` console)
@@ -225,11 +225,11 @@ flowchart TB
      - `0x10` R / `0x11` RW: Ch 0 (`z8cctl0`/`z8cdat0`, SIMH/Altair 88-2SIO 0 alias)
      - `0x12` R / `0x13` RW: Ch 1 (`z8cctl1`/`z8cdat1`, SIMH/Altair 88-2SIO 1 alias)
      - Ch 3 (`z8cctl3`/`z8cdat3`): `Z8C_CHAN_NONE` (unassigned by default; assignable via `assign` or `Z8C_CMD_CHAN_CFG`).
-     - Ports `0x40–0x41` and `0x80–0x81` removed from `default_ports[]` (Quadrants 1 & 2 free; stock RC2014 ACIA software can opt in via `Z8C_CHAN_SIO` + `assign`).
+     - Ports `0x40–0x41` and `0x80–0x81` removed from `default_ports[]` (Quadrants 1 & 2 free; stock RC2014 ACIA software can opt in via `CHANNEL_ACIA` + `assign`).
    - **Supported channel types (`type`)**:
      - `Z8C_CHAN_NONE (0)`: `IN` returns `0xFF`, `OUT` ignored.
      - `Z8C_CHAN_UART (1)`: `unit = 0..1` (backed by `sio.c`, preserving `attach` file redirection). `IN CTRL` reports `bit 0` = RX ready, `bit 1` = TX FIFO space, `bit 2` = TX idle (`uart_txfree` full/empty); `OUT CTRL` reserved/RX flush; `IN/OUT DATA` reads/writes 1 byte.
-     - `Z8C_CHAN_SIO (2)`: `unit = 0..1` (6850 ACIA / 88-2SIO mode via `sio.c`). `IN CTRL` returns `sio_status(unit)` (Master Reset `0x03` → `0x00`, `TDRE`, `RDRF`, `IRQ`); `OUT CTRL` calls `sio_control(unit, val)` (including `ACIA_RTSOFF` gating); `IN/OUT DATA` reads/writes 1 byte.
+     - `CHANNEL_ACIA (2)`: `unit = 0..1` (6850 ACIA / 88-2SIO mode via `acia.c`). `IN CTRL` returns `acia_status(unit)` (Master Reset `0x03` → `0x00`, `TDRE`, `RDRF`, `IRQ`); `OUT CTRL` calls `acia_control(unit, val)` (including `ACIA_RTSOFF` gating); `IN/OUT DATA` reads/writes 1 byte.
      - `Z8C_CHAN_IOX (3)`: `unit = 1..7` (MCP23S17 chip address). `OUT CTRL` selects register `reg`; `IN CTRL` returns `reg`; `IN/OUT DATA` calls `iox_read(unit, reg)` / `iox_write(unit, reg, val)`.
      - `Z8C_CHAN_FAT (4)`: `unit = 0..3` (open `z8cfat` file handle). `IN CTRL` reports `bit 0` = not-EOF/readable, `bit 1` = writable, `bit 7` = error; `IN/OUT DATA` reads/writes 1 byte through the open `FIL` handle.
    - **Port `0x07` DMA commands**:
@@ -255,8 +255,10 @@ flowchart TB
    - `examples/rtc.bas`, `examples/graphclk.bas`, `examples/lcdclock.asm`: replace raw DS1302/DS1306 port `0x00–0x02` accesses with chip-independent `Z8C_CMD_RTC_GET_TIME` (`0x20`) on port `0x07` (and `lcdclock.asm` GPIO to Ch 2 `0x04–0x05`).
    - `RomWBW/Source/HBIOS/z8cser.asm` & `Config/RCZ80_z80ctrl*.asm`: extend `z8cser.asm` to a multi-unit `DDB` table (`Z8CSERCNT = 2`: `Z8CSER0` @ `0x00/0x01`, `Z8CSER1` @ `0x02/0x03`, both polled with dynamic `MODE` baud via port `0x07` `0x12`), disable `ACIAENABLE` in `RCZ80_z80ctrl*.asm`, and rebuild ROMs.
 
-3. **Tests**:
-   - Update `io_mock_test.c`, `sio_mock_test.c`, `z8cdma_mock_test.c`, and `z8cfat_mock_test.c` to cover all 5 channel types (`NONE`/`UART`/`SIO`/`IOX`/`FAT`), `CHAN_CFG`/`CHAN_INFO` + port guardrails, `IOX_READ`/`WRITE`, `0x40`/`0x80` unassigned by default, and `0x10–0x13` Altair aliasing.
+3. **Tests, Standardization & Hardware Verification**:
+   - Update `io_mock_test.c`, `acia_mock_test.c`, `dma_mock_test.c`, `fat_mock_test.c`, and `channel_mock_test.c` to cover all 5 channel types (`NONE`/`UART`/`ACIA`/`IOX`/`FAT`), `CHAN_CFG`/`CHAN_INFO` + port guardrails, `IOX_READ`/`WRITE`, `0x40`/`0x80` unassigned by default, and `0x10–0x13` Altair aliasing.
+   - Standardized `lib/emulation/` filenames (`acia`, `channel`, `dma`, `fat`, `floppy`) and public symbol prefixes across all callers and host tests.
+   - Verified on Rev 6 hardware: `assign` Quadrant 0 layout (`0x00–0x05`, `0x07`, `0x08–0x0A`, `0x10–0x13`), `ls.com`/`stat.com` (`bdos.bin` on `0x00–0x03`), `netmount`, RomWBW `Z8CSER0`/`Z8CSER1` + `Z8CDSK0` + `Z8CRTC` + CP/NET 1.2 (`cpnetldr`/`login`/`network`/`dir`), and `boot /disks/simh/cpm2.dsk` (`0x10–0x13` Altair aliases).
 
 ---
 
@@ -297,7 +299,7 @@ flowchart TB
 3. **Update Existing Docs**:
    - [README.md](file:///home/jblang/repos/z80ctrl/README.md): Link to the new DMA interface & RomWBW documentation and summarize RomWBW / CP/NET support.
    - [firmware/README.md](file:///home/jblang/repos/z80ctrl/firmware/README.md): Update `bdos.bin` section (8 KiB blocks, multi-drive `A:` + `B:`–`H:`, SLR `Z80ASM`/`zxcc` or `sjasm` assembly) and mention RomWBW/CP/NET verification.
-   - [firmware/test/README](file:///home/jblang/repos/z80ctrl/firmware/test/README): Update footprint table, test suite list (`z8cdma`, `z8cfat`, `cpmfs`, `cpnet`, `sio`), and remove stale references to `filedma`, port `0x0C`, `z8cdev..z8cdhi`, and legacy `0x40`/`0x80` defaults.
+   - [firmware/test/README](file:///home/jblang/repos/z80ctrl/firmware/test/README): Update footprint table, test suite list (`dma`, `fat`, `channel`, `floppy`, `cpmfs`, `cpnet`, `sio`), and remove stale references to `filedma`, port `0x0C`, `z8cdev..z8cdhi`, and legacy `0x40`/`0x80` defaults.
    - [examples/README.md](file:///home/jblang/repos/z80ctrl/examples/README.md): Document `bdos.asm`, the updated channel/DMA examples, and the `z8cfat` example(s).
 
 ---
@@ -312,7 +314,7 @@ flowchart TB
 
 ### Phase 11 `[Skipped / Deferred]` *(formerly Phase 10 / Phase 4)*: SIMH / Altair `.dsk` Support in `diskimg.c`
 
-- Deferred; `z80ctrl` uses native 512-byte RomWBW `.img` disks for RomWBW and keeps standalone `.dsk` booting via `88-DISK` (`disk.c`). Would add 4 × 128B ↔ 512B translation (`DISKIMG_SIMH_137`/`DISKIMG_ALTAIR_137`) inside `diskimg.c` plus `MID_SIMH1M`/`MID_ALT315` DPBs in `RomWBW/` if ever revisited.
+- Deferred; `z80ctrl` uses native 512-byte RomWBW `.img` disks for RomWBW and keeps standalone `.dsk` booting via `88-DISK` (`floppy.c`). Would add 4 × 128B ↔ 512B translation (`DISKIMG_SIMH_137`/`DISKIMG_ALTAIR_137`) inside `diskimg.c` plus `MID_SIMH1M`/`MID_ALT315` DPBs in `RomWBW/` if ever revisited.
 
 ---
 
@@ -321,14 +323,14 @@ flowchart TB
 | Phase | Status | Automated Host Tests (`run_host_tests.py`) | Target / Build Checks | Hardware Smoke Tests (`z80ctrl` Rev 6) |
 | --- | --- | --- | --- | --- |
 | **0** | **Done** | Baseline suite passed | `pio run -e rev6`; `make -C RomWBW/Tools` (`72,432` B / `3,084` B) | — |
-| **1** | **Done** | `sio_mock_test`, `z8cdma_mock_test`, `disk_mock_test` | `pio run -e rev6`; `RCZ80_z80ctrl` & `RCZ80_z80ctrl_ram` | Boot RomWBW (`INTMODE=0`), boot CP/M 2.2/ZSDOS/CP/M 3 `.img`, read/write persistence |
-| **2** | **Done** | `z8cdma_mock_test` (`0x10..0x23`), `sio_mock_test`, `io_mock_test` | `pio run -e rev6`; full RomWBW build (`z8crtc`, `z8cser`, `CPUSPD`) | Calibrated MHz, `ACIA0`, `Z8CRTC` `NVSW`, `UART1` `MODE`, `CPUSPD`, optional `TMS`/`SN` |
+| **1** | **Done** | `sio_mock_test`, `dma_mock_test`, `floppy_mock_test` | `pio run -e rev6`; `RCZ80_z80ctrl` & `RCZ80_z80ctrl_ram` | Boot RomWBW (`INTMODE=0`), boot CP/M 2.2/ZSDOS/CP/M 3 `.img`, read/write persistence |
+| **2** | **Done** | `dma_mock_test` (`0x10..0x23`), `sio_mock_test`, `io_mock_test` | `pio run -e rev6`; full RomWBW build (`z8crtc`, `z8cser`, `CPUSPD`) | Calibrated MHz, `ACIA0`, `Z8CRTC` `NVSW`, `UART1` `MODE`, `CPUSPD`, optional `TMS`/`SN` |
 | **3** | **Done** | `cpmfs_mock_test`, `cpnet_mock_test` | `pio run -e rev6`; `CPN12Z8C.LBR` / `CPN3Z8C.LBR` | DMA CP/NET 1.2 & 3.0 (`DIR`, `DIR [FULL]`, `PIP`, `ERA`, `RDATE`) |
-| **4** | **Done** | `z8cfat_mock_test`, `z8cdma_mock_test` (`0x13–0x15`) | `pio run -e rev6` (`85,134` B / `3,773` B) | `.prg` CLI args, `z8cfat` handles, guest `NET_MOUNT`/`NET_INFO` *(see Ph 8)* |
-| **5** | **Done** | `z8cdma_mock_test` (`0x16–0x17`), `io_mock_test` (`0x0F` free) | `pio run -e rev6` (`85,250` B / `3,780` B); `INTMODE=0` ROM | `TIMER.COM`, `TUNE.COM`, `VGMPLAY.COM` @ 50 Hz *(see Ph 8)* |
-| **6** | **Done** | `bdos_mock_test` (8 KiB + multi-drive), `cpmfs_mock_test`, `z8cdma_mock_test` (`0x50`, `0xC0–0xC1`), `io_mock_test` (`0x0C` free) | `pio run -e rev6` (`85,194` B / `3,697` B); `examples/bdos.bin` (`1,217` B); `CPN*Z8C.LBR` + `hd1k_*.img` | `assign` (`0x0C` free), `ls.com`, `stat`, `pip`, `mbasic`, `netmount b`, `CPN12Z8C` & `CPN3Z8C` on port `0x07` |
-| **7** | **Remaining** | `io_mock_test`, `sio_mock_test`, `z8cdma_mock_test`, `z8cfat_mock_test` (all 5 channel types, `0x18–0x19`, `0x24–0x25`, `0x10–0x13` alias, `0x40`/`0x80` free) | `pio run -e rev6`; rebuilt `bdos.bin`, updated `examples/*.{bas,asm}`, multi-unit `z8cser.asm` RomWBW ROMs | `assign` (Quadrant 0 only), `boot cpm2.dsk` (`0x10–0x13`), `bdos.bin` (`0x00–0x03`), `ioxblink`/`lcd`/`rtc`/`graphclk`/`lcdclock`, RomWBW `Z8CSER0`+`Z8CSER1` w/ `J4` Q1/Q2 jumpers removed |
-| **8** | **Remaining** | Re-run `run_host_tests.py` with `clang` (ASan/UBSan + AVR128DB64 headers) | Assemble updated `z8cfat`/`.prg` example(s); clean `git status` & commits | Rev 6 smoke checks for Phase 4 (`z8cfat`/`.prg`/`Z8C_CHAN_FAT`), Phase 5 (50 Hz timer apps), and DS1302 `date`/`RDATE` |
+| **4** | **Done** | `fat_mock_test`, `dma_mock_test` (`0x13–0x15`) | `pio run -e rev6` (`85,134` B / `3,773` B) | `.prg` CLI args, `fat` handles, guest `NET_MOUNT`/`NET_INFO` *(see Ph 8)* |
+| **5** | **Done** | `dma_mock_test` (`0x16–0x17`), `io_mock_test` (`0x0F` free) | `pio run -e rev6` (`85,250` B / `3,780` B); `INTMODE=0` ROM | `TIMER.COM`, `TUNE.COM`, `VGMPLAY.COM` @ 50 Hz *(see Ph 8)* |
+| **6** | **Done** | `bdos_mock_test` (8 KiB + multi-drive), `cpmfs_mock_test`, `dma_mock_test` (`0x50`, `0xC0–0xC1`), `io_mock_test` (`0x0C` free) | `pio run -e rev6` (`85,194` B / `3,697` B); `examples/bdos.bin` (`1,217` B); `CPN*Z8C.LBR` + `hd1k_*.img` | `assign` (`0x0C` free), `ls.com`, `stat`, `pip`, `mbasic`, `netmount b`, `CPN12Z8C` & `CPN3Z8C` on port `0x07` |
+| **7** | **Done** | `io_mock_test`, `acia_mock_test`, `dma_mock_test`, `fat_mock_test`, `channel_mock_test` (all 5 channel types, `0x18–0x19`, `0x24–0x25`, `0x10–0x13` alias, `0x40`/`0x80` free) | `pio run -e rev6` (`87,114` B / `3,749` B); rebuilt `bdos.bin`, updated `examples/*.{bas,asm}`, multi-unit `z8cser.asm` RomWBW ROMs | `assign` (Q0 only), `ls.com`/`stat.com` (`0x00–0x03`), `netmount`, RomWBW `Z8CSER0`+`Z8CSER1`/`Z8CDSK0`/`Z8CRTC` + CP/NET 1.2, `boot cpm2.dsk` (`0x10–0x13`); *Phase 8*: `ioxblink`/`lcd`/`rtc`/`graphclk`/`lcdclock` & `J4` Q1/Q2 jumper removal |
+| **8** | **Remaining** | Re-run `run_host_tests.py` with `clang` (ASan/UBSan + AVR128DB64 headers) | Assemble updated `fat`/`.prg` example(s); clean `git status` & commits | Rev 6 smoke checks for Phase 4 (`fat`/`.prg`/`Z8C_CHAN_FAT`), Phase 5 (50 Hz timer apps), and DS1302 `date`/`RDATE` |
 | **9** | **Remaining** | — | Review all links, port tables, and struct layouts against headers | Verify example Z80 snippets in `DMA_INTERFACE.md` assemble & run |
 | **10** | **Optional** | `io_mock_test` (`z80_sync_irq` 1-SPI toggle) | `pio run -e rev6`; `INTMODE=1` ROM (multi-unit `z8cser` + port `0x07` IM 1) | Standalone IM 1 test + `INTTEST.COM` / `HB_ADDIM1` on Rev 6 |
 | **11** | **Skipped** | — | — | — |

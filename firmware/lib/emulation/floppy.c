@@ -27,7 +27,7 @@
 */
 
 /**
- *  @file disk.c MITS Altair 88-DISK Simulator
+ *  @file floppy.c MITS Altair 88-DISK Simulator
  */
 
 #include <stdint.h>
@@ -41,7 +41,7 @@
 #include "ffwrap.h"
 #include "harvard.h"
 
-#include "disk.h"
+#include "floppy.h"
 #include "diskimg.h"
 #include "simhboot.h"
 
@@ -153,7 +153,7 @@ static FRESULT write_sector(void)
     return FR_OK;
 }
 
-static FRESULT disk_flush_unit(uint8_t unit)
+static FRESULT flush_unit(uint8_t unit)
 {
     if (unit >= NUMDRIVES)
         return FR_OK;
@@ -169,12 +169,12 @@ static FRESULT disk_flush_unit(uint8_t unit)
 /**
  * Unmount a disk image
  */
-void drive_unmount(uint8_t drv)
+void floppy_unmount(uint8_t drv)
 {
     drive* disk = require_drive(drv);
     if (!disk)
         return;
-    diskimg_set_flush_hook(disk_flush_unit);
+    diskimg_set_flush_hook(flush_unit);
     if (diskimg_unmount(drv) == FR_OK)
         invalidate_sector(disk);
 }
@@ -182,12 +182,12 @@ void drive_unmount(uint8_t drv)
 /**
  * Mount a disk image
  */
-uint8_t drive_mount(uint8_t drv, char* filename)
+uint8_t floppy_mount(uint8_t drv, char* filename)
 {
     drive* disk = require_drive(drv);
     if (!disk)
         return 0;
-    diskimg_set_flush_hook(disk_flush_unit);
+    diskimg_set_flush_hook(flush_unit);
     if (!diskimg_mount(drv, filename, DISKIMG_MNT_CREATE))
         return 0;
     invalidate_sector(disk);
@@ -202,9 +202,9 @@ static uint8_t has_sector(const drive* disk)
 /**
  * Select the active drive
  */
-void drive_select(uint8_t newdrv)
+void floppy_select(uint8_t newdrv)
 {
-    diskimg_set_flush_hook(disk_flush_unit);
+    diskimg_set_flush_hook(flush_unit);
     if (write_sector() != FR_OK)
         return;
     if (selected) {
@@ -229,7 +229,7 @@ void drive_select(uint8_t newdrv)
 /**
  * Get the current drive's status
  */
-uint8_t drive_status(void)
+uint8_t floppy_status(void)
 {
     drive* disk = require_selected(PSTR("status"));
     if (!disk)
@@ -243,7 +243,7 @@ uint8_t drive_status(void)
 /**
  * Update the current drive's control register
  */
-void drive_control(uint8_t cmd)
+void floppy_control(uint8_t cmd)
 {
     drive* disk = require_selected(PSTR("control"));
     if (!disk || write_sector() != FR_OK)
@@ -281,7 +281,7 @@ void drive_control(uint8_t cmd)
 /**
  * Get the current drive's active sector
  */
-uint8_t drive_sector(void)
+uint8_t floppy_sector(void)
 {
     drive* disk = require_selected(PSTR("sector"));
     if (!disk)
@@ -299,7 +299,7 @@ uint8_t drive_sector(void)
 /**
  * Write a byte to the current drive
  */
-void drive_write(uint8_t data)
+void floppy_write(uint8_t data)
 {
     drive* disk = require_selected(PSTR("write"));
     if (!disk || !(disk->status & S_WRITERDY_BM) || !cache_matches(disk))
@@ -317,7 +317,7 @@ void drive_write(uint8_t data)
 /**
  * Read a byte from the current drive
  */
-uint8_t drive_read(void)
+uint8_t floppy_read(void)
 {
     drive* disk = require_selected(PSTR("read"));
     if (!disk)
@@ -343,7 +343,7 @@ uint8_t drive_read(void)
 /**
  * Load a CPM boot sector directly from disk image mounted on drive 0
  */
-int drive_bootload()
+int floppy_bootload(void)
 {
     UINT read;
     uint8_t buf[SECTORSIZE + 1];

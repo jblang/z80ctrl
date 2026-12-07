@@ -29,7 +29,7 @@
 
 #include <stdint.h>
 
-#define Z8C_CMD_BDOS 0x50
+#define BDOS_CMD 0x50
 #define BDOS_COMMAND_TAIL_SIZE 128
 
 // Byte layout shared with the guest BDOS stub in examples/bdos.asm.
@@ -41,9 +41,9 @@ typedef struct __attribute__((packed)) {
     uint16_t ret;     /* +6..7: out: HL/BA return value */
     uint8_t  curdrv;  /* +8: in: current drive (0..7) */
     uint8_t  usernum; /* +9: in: current user (0..15) */
-} z8c_bdos_mailbox_t;
+} bdos_mailbox_t;
 
-_Static_assert(sizeof(z8c_bdos_mailbox_t) == 10, "z8c_bdos_mailbox_t size");
+_Static_assert(sizeof(bdos_mailbox_t) == 10, "bdos_mailbox_t size");
 
 void bdos_execute(uint16_t mb_addr);
 uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_TAIL_SIZE]);

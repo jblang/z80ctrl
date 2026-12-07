@@ -3,15 +3,15 @@
 #include <string.h>
 
 #include "bdos.h"
-#include "disk.h"
+#include "floppy.h"
 #include "ff.h"
 #include "memory.h"
-#include "sio.h"
+#include "acia.h"
 #include "strutil.h"
 #include "tms9918.h"
 #include "z80.h"
 #include "z80ctrl.h"
-#include "z8cdma.h"
+#include "dma.h"
 
 uint32_t base_addr;
 uint8_t screenwidth = 80;
@@ -148,14 +148,14 @@ int printf_P(const char* format, ...)
     return 0;
 }
 
-void z8cdma_set_prg_args(uint8_t argc, char* const argv[])
+void dma_set_prg_args(uint8_t argc, char* const argv[])
 {
     active_prg_argc = argc;
     active_prg_argv = argv;
     prg_args_cleared = false;
 }
 
-void z8cdma_clear_prg_args(void)
+void dma_clear_prg_args(void)
 {
     active_prg_argc = 0;
     active_prg_argv = NULL;
@@ -170,10 +170,10 @@ void z80_run(void)
     for (uint8_t i = 0; i < active_prg_argc && i < 4; i++)
         strcpy(captured_prg_args[i], active_prg_argv[i]);
 }
-uint8_t drive_mount(uint8_t drive, char* name) { return mount_ok; }
-void drive_unmount(uint8_t drive) {}
-int drive_bootload(void) { bootloads++; return 0; }
-void sio_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
+uint8_t floppy_mount(uint8_t drive, char* name) { return mount_ok; }
+void floppy_unmount(uint8_t drive) {}
+int floppy_bootload(void) { bootloads++; return 0; }
+void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
 uint8_t cpnet_debug = 0;
 bool cpnet_mount(uint8_t drive, const char* path) { (void)drive; (void)path; return true; }
 void cpnet_unmount(uint8_t drive) { (void)drive; }

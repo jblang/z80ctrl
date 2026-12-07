@@ -97,7 +97,7 @@ def main():
 
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "memory-transfer", (
                 "test/memory_transfer_mock_test.c", "lib/bus/memory.c", "lib/bus/memstream.c",
-                "lib/emulation/disk.c", "lib/emulation/diskimg.c",
+                "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
             ))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli", (
@@ -110,21 +110,25 @@ def main():
                         "-Werror=incompatible-function-pointer-types", "-Werror=return-type")
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "io", io_sources, io_flags)
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "io-rtc", io_sources, (*io_flags, "-DUSE_RTC"))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "sio", (
-                "test/sio_mock_test.c", "lib/emulation/sio.c", "lib/util/strutil.c",
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "acia", (
+                "test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "disk", (
-                "test/disk_mock_test.c", "lib/emulation/disk.c", "lib/emulation/diskimg.c",
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "channel", (
+                "test/channel_mock_test.c", "lib/emulation/channel.c",
+                "lib/emulation/acia.c", "lib/bus/io.c", "lib/util/strutil.c",
+            ), ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "floppy", (
+                "test/floppy_mock_test.c", "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
             ))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8cdma", (
-                "test/z8cdma_mock_test.c", "lib/emulation/z8cdma.c",
-                "lib/emulation/disk.c", "lib/emulation/diskimg.c",
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma", (
+                "test/dma_mock_test.c", "lib/emulation/dma.c",
+                "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-DF_CPU=20000000UL", "-Werror=return-type"))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8cdma-rtc", (
-                "test/z8cdma_mock_test.c", "lib/emulation/z8cdma.c",
-                "lib/emulation/disk.c", "lib/emulation/diskimg.c",
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma-rtc", (
+                "test/dma_mock_test.c", "lib/emulation/dma.c",
+                "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-DF_CPU=20000000UL", "-DUSE_RTC", "-Werror=return-type"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "xmodem", (
@@ -144,8 +148,8 @@ def main():
             )
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet", cpnet_sources, ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-rtc", cpnet_sources, ("-DUSE_RTC", "-Werror=return-type"))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "z8cfat", (
-                "test/z8cfat_mock_test.c", "lib/emulation/z8cfat.c",
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "fat", (
+                "test/fat_mock_test.c", "lib/emulation/fat.c",
                 "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "ihex", (

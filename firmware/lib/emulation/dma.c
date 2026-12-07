@@ -21,7 +21,7 @@
  */
 
 /**
- * @file z8cdma.c Unified port 0x07 DMA engine and 50 Hz system timer
+ * @file dma.c Unified port 0x07 DMA engine and 50 Hz system timer
  */
 
 #include <stddef.h>
@@ -40,7 +40,9 @@
 #endif
 
 #include "cpnet.h"
-#include "z8cdma.h"
+#include "mcp23s17.h"
+#include "channel.h"
+#include "dma.h"
 
 /* RomWBW SER_BAUD* 5-bit table: V = 75 * 2^X * 3^Y, index = (Y << 4) | X */
 static const uint32_t baud_table[32] PROGMEM = {
@@ -59,32 +61,32 @@ static char* const* prg_argv;
 static volatile uint8_t tmr_subtick, tmr_irq_flags;
 static volatile uint32_t tmr_ticks, tmr_secs;
 
-void z8cdma_on_z80_start(void)
+void dma_on_z80_start(void)
 {
     uint8_t div = get_clkdiv();
     base_clkdiv = div >= 2 ? div : 2;
-    z8c_timer_reset();
+    dma_timer_reset();
 }
 
-void z8cdma_set_prg_args(uint8_t argc, char* const argv[])
+void dma_set_prg_args(uint8_t argc, char* const argv[])
 {
     prg_argc = argc;
     prg_argv = argv;
 }
 
-void z8cdma_clear_prg_args(void)
+void dma_clear_prg_args(void)
 {
     prg_argc = 0;
     prg_argv = NULL;
 }
 
-static void populate_sys_info(z8c_sys_mailbox_t* mb, uint8_t status)
+static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
 {
     uint8_t div = get_clkdiv();
-    uint8_t feat = Z8C_SYS_FEAT_CLKDIV | Z8C_SYS_FEAT_UART | Z8C_SYS_FEAT_TIMER | Z8C_SYS_FEAT_FAT;
+    uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_FAT;
     uint8_t nvr = 0;
 #ifdef USE_RTC
-    feat |= Z8C_SYS_FEAT_WBWRTC;
+    feat |= DMA_SYS_FEAT_WBWRTC;
     nvr = rtc_nvram_size();
 #endif
     mb->status = status;
@@ -98,11 +100,11 @@ static void populate_sys_info(z8c_sys_mailbox_t* mb, uint8_t status)
     mb->reserved = 0;
 }
 
-static void handle_set_baud(z8c_baud_mailbox_t* mb)
+static void handle_set_baud(dma_baud_mailbox_t* mb)
 {
     mb->reserved = 0;
     if (mb->uart > 1) {
-        mb->status = Z8C_ST_RANGE;
+        mb->status = DMA_ST_RANGE;
         return;
     }
     uint8_t u = mb->uart;
@@ -111,14 +113,14 @@ static void handle_set_baud(z8c_baud_mailbox_t* mb)
     if (uart_init(u, pgm_read_dword(&baud_table[code]))) {
         uart_baud_code[u] = code;
         mb->baud_code = code;
-        mb->status = Z8C_ST_OK;
+        mb->status = DMA_ST_OK;
     } else {
         mb->baud_code = uart_baud_code[u];
-        mb->status = Z8C_ST_RANGE;
+        mb->status = DMA_ST_RANGE;
     }
 }
 
-static void handle_get_args(z8c_args_mailbox_t* mb)
+static void handle_get_args(dma_args_mailbox_t* mb)
 {
     uint16_t total = 0;
     for (uint8_t i = 0; i < prg_argc; i++)
@@ -127,11 +129,11 @@ static void handle_get_args(z8c_args_mailbox_t* mb)
     mb->argc = prg_argc;
     mb->total_len = total;
     if (total == 0) {
-        mb->status = Z8C_ST_OK;
+        mb->status = DMA_ST_OK;
         return;
     }
     if (total > mb->maxlen || (uint32_t)mb->bufaddr + total > 0x10000UL) {
-        mb->status = Z8C_ST_RANGE;
+        mb->status = DMA_ST_RANGE;
         return;
     }
 
@@ -141,14 +143,14 @@ static void handle_get_args(z8c_args_mailbox_t* mb)
         mem_write(dst, prg_argv[i], len);
         dst += len;
     }
-    mb->status = Z8C_ST_OK;
+    mb->status = DMA_ST_OK;
 }
 
-static void handle_rtc_op(uint8_t cmd, z8c_rtc_mailbox_t* rmb, z8c_nvram_mailbox_t* nmb)
+static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox_t* nmb)
 {
 #ifdef USE_RTC
     uint8_t size = rtc_nvram_size();
-    if (cmd == Z8C_CMD_RTC_GET_TIME) {
+    if (cmd == DMA_CMD_RTC_GET_TIME) {
         struct tm t = { 0 };
         rtc_get_date(&t);
         const uint8_t raw[7] = {
@@ -158,8 +160,8 @@ static void handle_rtc_op(uint8_t cmd, z8c_rtc_mailbox_t* rmb, z8c_nvram_mailbox
         for (uint8_t i = 0; i < 7; i++)
             rmb->bcd[i] = rtc_to_bcd(raw[i]);
         rmb->nvram_size = size;
-        rmb->status = Z8C_ST_OK;
-    } else if (cmd == Z8C_CMD_RTC_SET_TIME) {
+        rmb->status = DMA_ST_OK;
+    } else if (cmd == DMA_CMD_RTC_SET_TIME) {
         uint8_t d[7];
         for (uint8_t i = 0; i < 7; i++)
             d[i] = rtc_from_bcd(rmb->bcd[i]);
@@ -169,49 +171,62 @@ static void handle_rtc_op(uint8_t cmd, z8c_rtc_mailbox_t* rmb, z8c_nvram_mailbox
         };
         rtc_set_date(&t);
         rmb->nvram_size = size;
-        rmb->status = Z8C_ST_OK;
+        rmb->status = DMA_ST_OK;
     } else {
         nmb->size = size;
         if (nmb->index >= size) {
-            if (cmd == Z8C_CMD_RTC_NVRAM_READ)
+            if (cmd == DMA_CMD_RTC_NVRAM_READ)
                 nmb->value = 0xff;
-            nmb->status = Z8C_ST_RANGE;
+            nmb->status = DMA_ST_RANGE;
             return;
         }
-        if (cmd == Z8C_CMD_RTC_NVRAM_READ)
+        if (cmd == DMA_CMD_RTC_NVRAM_READ)
             nmb->value = rtc_nvram_read(nmb->index);
         else
             rtc_nvram_write(nmb->index, nmb->value);
-        nmb->status = Z8C_ST_OK;
+        nmb->status = DMA_ST_OK;
     }
 #else
-    if (cmd <= Z8C_CMD_RTC_SET_TIME) {
-        if (cmd == Z8C_CMD_RTC_GET_TIME)
+    if (cmd <= DMA_CMD_RTC_SET_TIME) {
+        if (cmd == DMA_CMD_RTC_GET_TIME)
             memset(rmb->bcd, 0, sizeof rmb->bcd);
         rmb->nvram_size = 0;
-        rmb->status = Z8C_ST_NOMEDIA;
+        rmb->status = DMA_ST_NOMEDIA;
     } else {
         nmb->size = 0;
-        if (cmd == Z8C_CMD_RTC_NVRAM_READ)
+        if (cmd == DMA_CMD_RTC_NVRAM_READ)
             nmb->value = 0xff;
-        nmb->status = Z8C_ST_NOMEDIA;
+        nmb->status = DMA_ST_NOMEDIA;
     }
 #endif
 }
 
-static void handle_timer_op(uint8_t cmd, z8c_timer_mailbox_t* mb)
+static __attribute__((noinline)) void handle_iox_op(uint8_t cmd, dma_iox_mailbox_t* mb)
+{
+    if (mb->chip < 1 || mb->chip > 7 || mb->reg > OLATB) {
+        mb->status = DMA_ST_RANGE;
+        return;
+    }
+    if (cmd == DMA_CMD_IOX_READ)
+        mb->value = iox_read(mb->chip, mb->reg);
+    else
+        iox_write(mb->chip, mb->reg, mb->value);
+    mb->status = DMA_ST_OK;
+}
+
+static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
 {
     AVR_ATOMIC_BLOCK {
-        if (cmd == Z8C_CMD_SYS_SET_TIMER) {
-            if (mb->flags & Z8C_TMR_F_SET_TICKS)
+        if (cmd == DMA_CMD_SYS_SET_TIMER) {
+            if (mb->flags & DMA_TMR_F_SET_TICKS)
                 tmr_ticks = mb->ticks;
-            if (mb->flags & Z8C_TMR_F_SET_SECS) {
+            if (mb->flags & DMA_TMR_F_SET_SECS) {
                 tmr_secs = mb->secs;
                 tmr_subtick = 0;
             }
-            uint8_t irq = mb->flags & Z8C_TMR_F_IRQ_EN;
-            if (irq && !(mb->flags & Z8C_TMR_F_IRQ_ACK))
-                irq |= tmr_irq_flags & Z8C_TMR_F_IRQ_PEND;
+            uint8_t irq = mb->flags & DMA_TMR_F_IRQ_EN;
+            if (irq && !(mb->flags & DMA_TMR_F_IRQ_ACK))
+                irq |= tmr_irq_flags & DMA_TMR_F_IRQ_PEND;
             tmr_irq_flags = irq;
         }
         mb->ticks = tmr_ticks;
@@ -219,15 +234,15 @@ static void handle_timer_op(uint8_t cmd, z8c_timer_mailbox_t* mb)
         mb->subtick = tmr_subtick;
         mb->flags = tmr_irq_flags;
     }
-    mb->status = Z8C_ST_OK;
-    mb->tickfreq = Z8C_TMR_FREQ;
+    mb->status = DMA_ST_OK;
+    mb->tickfreq = DMA_TMR_FREQ;
 }
 
-static __attribute__((noinline)) uint8_t z8cdma_block_io(
+static __attribute__((noinline)) uint8_t block_io(
     uint8_t unit, uint32_t lba, uint16_t bufaddr, uint8_t writing)
 {
     if (bufaddr > 0xFE00u)
-        return Z8C_ST_RANGE;
+        return DMA_ST_RANGE;
 
     uint8_t secbuf[DISKIMG_BLOCK_SIZE];
     if (writing) {
@@ -235,12 +250,12 @@ static __attribute__((noinline)) uint8_t z8cdma_block_io(
         return diskimg_write_block(unit, lba, secbuf);
     }
     uint8_t st = diskimg_read_block(unit, lba, secbuf);
-    if (st == Z8C_ST_OK)
+    if (st == DMA_ST_OK)
         mem_write(bufaddr, secbuf, sizeof secbuf);
     return st;
 }
 
-static void z8cdma_execute(void)
+static void execute(void)
 {
     uint8_t cmd = dma_state.command;
     if (cmd == CPNET_DMA_SEND) {
@@ -251,50 +266,60 @@ static void z8cdma_execute(void)
         cpnet_dma_recv(dma_state.addr);
         return;
     }
-    if (cmd == Z8C_CMD_BDOS) {
+    if (cmd == BDOS_CMD) {
         bdos_execute(dma_state.addr);
         return;
     }
-    if (cmd >= Z8C_CMD_FAT_OPEN && cmd <= Z8C_CMD_FAT_GETFREE) {
-        z8cfat_execute(dma_state.addr, cmd);
+    if (cmd >= FAT_CMD_OPEN && cmd <= FAT_CMD_GETFREE) {
+        fat_execute(dma_state.addr, cmd);
         return;
     }
 
     union {
-        z8c_disk_mailbox_t disk;
-        z8c_sys_mailbox_t sys;
-        z8c_baud_mailbox_t baud;
-        z8c_args_mailbox_t args;
-        z8c_net_mailbox_t net;
-        z8c_rtc_mailbox_t rtc;
-        z8c_nvram_mailbox_t nvram;
-        z8c_timer_mailbox_t timer;
+        dma_disk_mailbox_t disk;
+        dma_sys_mailbox_t sys;
+        dma_baud_mailbox_t baud;
+        dma_args_mailbox_t args;
+        cpnet_mount_mailbox_t net;
+        dma_rtc_mailbox_t rtc;
+        dma_nvram_mailbox_t nvram;
+        dma_timer_mailbox_t timer;
+        channel_mailbox_t chan;
+        dma_iox_mailbox_t iox;
     } mb;
 
     uint8_t sz;
     switch (cmd) {
-    case Z8C_CMD_SYS_INFO:
-    case Z8C_CMD_SYS_SET_CLKDIV:
+    case DMA_CMD_SYS_INFO:
+    case DMA_CMD_SYS_SET_CLKDIV:
         sz = sizeof mb.sys;
         break;
-    case Z8C_CMD_SYS_SET_BAUD:
-    case Z8C_CMD_RTC_NVRAM_READ:
-    case Z8C_CMD_RTC_NVRAM_WRITE:
+    case DMA_CMD_SYS_SET_BAUD:
+    case DMA_CMD_RTC_NVRAM_READ:
+    case DMA_CMD_RTC_NVRAM_WRITE:
         sz = sizeof mb.baud;
         break;
-    case Z8C_CMD_SYS_GET_ARGS:
+    case DMA_CMD_SYS_GET_ARGS:
         sz = sizeof mb.args;
         break;
-    case Z8C_CMD_NET_MOUNT:
-    case Z8C_CMD_NET_INFO:
+    case DMA_CMD_NET_MOUNT:
+    case DMA_CMD_NET_INFO:
         sz = sizeof mb.net;
         break;
-    case Z8C_CMD_SYS_GET_TIMER:
-    case Z8C_CMD_SYS_SET_TIMER:
+    case DMA_CMD_SYS_GET_TIMER:
+    case DMA_CMD_SYS_SET_TIMER:
         sz = sizeof mb.timer;
         break;
-    case Z8C_CMD_RTC_GET_TIME:
-    case Z8C_CMD_RTC_SET_TIME:
+    case DMA_CMD_CHAN_CFG:
+    case DMA_CMD_CHAN_INFO:
+        sz = sizeof mb.chan;
+        break;
+    case DMA_CMD_IOX_READ:
+    case DMA_CMD_IOX_WRITE:
+        sz = sizeof mb.iox;
+        break;
+    case DMA_CMD_RTC_GET_TIME:
+    case DMA_CMD_RTC_SET_TIME:
         sz = sizeof mb.rtc;
         break;
     default:
@@ -304,49 +329,59 @@ static void z8cdma_execute(void)
 
     if ((uint32_t)dma_state.addr + sz > 0x10000UL)
         return;
-    if (cmd != Z8C_CMD_SYS_GET_TIMER)
+    if (cmd != DMA_CMD_SYS_GET_TIMER)
         mem_read(dma_state.addr, &mb, sz);
 
     switch (cmd) {
-    case Z8C_CMD_SYS_INFO:
-        populate_sys_info(&mb.sys, Z8C_ST_OK);
+    case DMA_CMD_SYS_INFO:
+        populate_sys_info(&mb.sys, DMA_ST_OK);
         break;
-    case Z8C_CMD_SYS_SET_CLKDIV:
+    case DMA_CMD_SYS_SET_CLKDIV:
         if (mb.sys.clkdiv < 2) {
-            populate_sys_info(&mb.sys, Z8C_ST_RANGE);
+            populate_sys_info(&mb.sys, DMA_ST_RANGE);
         } else {
             set_clkdiv(mb.sys.clkdiv);
             clk_run();
-            populate_sys_info(&mb.sys, Z8C_ST_OK);
+            populate_sys_info(&mb.sys, DMA_ST_OK);
         }
         break;
-    case Z8C_CMD_SYS_SET_BAUD:
+    case DMA_CMD_SYS_SET_BAUD:
         handle_set_baud(&mb.baud);
         break;
-    case Z8C_CMD_SYS_GET_ARGS:
+    case DMA_CMD_SYS_GET_ARGS:
         handle_get_args(&mb.args);
         break;
-    case Z8C_CMD_NET_MOUNT:
-        z8c_net_mount(&mb.net);
+    case DMA_CMD_NET_MOUNT:
+        cpnet_dma_mount(&mb.net);
         break;
-    case Z8C_CMD_NET_INFO:
-        z8c_net_info(&mb.net);
+    case DMA_CMD_NET_INFO:
+        cpnet_dma_info(&mb.net);
         break;
-    case Z8C_CMD_SYS_GET_TIMER:
-    case Z8C_CMD_SYS_SET_TIMER:
+    case DMA_CMD_SYS_GET_TIMER:
+    case DMA_CMD_SYS_SET_TIMER:
         handle_timer_op(cmd, &mb.timer);
         break;
-    case Z8C_CMD_RTC_GET_TIME:
-    case Z8C_CMD_RTC_SET_TIME:
-    case Z8C_CMD_RTC_NVRAM_READ:
-    case Z8C_CMD_RTC_NVRAM_WRITE:
+    case DMA_CMD_CHAN_CFG:
+        channel_cfg(&mb.chan);
+        break;
+    case DMA_CMD_CHAN_INFO:
+        channel_info(&mb.chan);
+        break;
+    case DMA_CMD_IOX_READ:
+    case DMA_CMD_IOX_WRITE:
+        handle_iox_op(cmd, &mb.iox);
+        break;
+    case DMA_CMD_RTC_GET_TIME:
+    case DMA_CMD_RTC_SET_TIME:
+    case DMA_CMD_RTC_NVRAM_READ:
+    case DMA_CMD_RTC_NVRAM_WRITE:
         handle_rtc_op(cmd, &mb.rtc, &mb.nvram);
         break;
-    case Z8C_CMD_DISK_INIT:
+    case DMA_CMD_DISK_INIT:
         mb.disk.flags = diskimg_load_config();
-        mb.disk.status = Z8C_ST_OK;
+        mb.disk.status = DMA_ST_OK;
         break;
-    case Z8C_CMD_DISK_INFO: {
+    case DMA_CMD_DISK_INFO: {
         const diskimg_slot_t* s = diskimg_get(mb.disk.unit);
         if (!s || !s->mounted ||
             (s->format != DISKIMG_FMT_RAW512_HD && s->format != DISKIMG_FMT_RAW512_FD)) {
@@ -355,63 +390,63 @@ static void z8cdma_execute(void)
             mb.disk.dev_attr = 0;
             mb.disk.spt = 0;
             mb.disk.flags = 0;
-            mb.disk.status = Z8C_ST_NOMEDIA;
+            mb.disk.status = DMA_ST_NOMEDIA;
         } else {
             mb.disk.lba = s->blocks;
             mb.disk.media_id = s->media_id;
             mb.disk.dev_attr = s->dev_attr;
             mb.disk.spt = s->spt;
-            mb.disk.flags = (s->readonly ? Z8C_DISK_FLAG_RO : 0) |
-                            (s->from_cfg ? Z8C_DISK_FLAG_FROM_CFG : 0);
-            mb.disk.status = Z8C_ST_OK;
+            mb.disk.flags = (s->readonly ? DMA_DISK_FLAG_RO : 0) |
+                            (s->from_cfg ? DMA_DISK_FLAG_FROM_CFG : 0);
+            mb.disk.status = DMA_ST_OK;
         }
         break;
     }
-    case Z8C_CMD_DISK_READ:
-    case Z8C_CMD_DISK_WRITE:
-        mb.disk.status = z8cdma_block_io(
-            mb.disk.unit, mb.disk.lba, mb.disk.bufaddr, cmd == Z8C_CMD_DISK_WRITE);
+    case DMA_CMD_DISK_READ:
+    case DMA_CMD_DISK_WRITE:
+        mb.disk.status = block_io(
+            mb.disk.unit, mb.disk.lba, mb.disk.bufaddr, cmd == DMA_CMD_DISK_WRITE);
         break;
     default:
-        mb.disk.status = Z8C_ST_IO;
+        mb.disk.status = DMA_ST_IO;
         break;
     }
 
     mem_write(dma_state.addr, &mb, sz);
 }
 
-uint8_t z8cdma_reset(void)
+uint8_t dma_reset(void)
 {
     dma_mailbox_reset(&dma_state);
-    return Z8C_DMA_MAGIC;
+    return DMA_MAGIC;
 }
 
-void z8cdma_command(uint8_t data)
+void dma_command(uint8_t data)
 {
-    dma_mailbox_command(&dma_state, data, z8cdma_execute);
+    dma_mailbox_command(&dma_state, data, execute);
 }
 
-void z8c_timer_tick_100hz(void)
+void dma_timer_tick_100hz(void)
 {
     static uint8_t tmr_div;
     tmr_div ^= 1;
     if (!tmr_div) {
         tmr_ticks++;
-        if (++tmr_subtick >= Z8C_TMR_FREQ) {
+        if (++tmr_subtick >= DMA_TMR_FREQ) {
             tmr_subtick = 0;
             tmr_secs++;
         }
-        if (tmr_irq_flags & Z8C_TMR_F_IRQ_EN)
-            tmr_irq_flags |= Z8C_TMR_F_IRQ_PEND;
+        if (tmr_irq_flags & DMA_TMR_F_IRQ_EN)
+            tmr_irq_flags |= DMA_TMR_F_IRQ_PEND;
     }
 }
 
-void z8c_timer_reset(void)
+void dma_timer_reset(void)
 {
     tmr_irq_flags = 0;
 }
 
-uint8_t z8c_timer_irq_pending(void)
+uint8_t dma_timer_irq_pending(void)
 {
-    return (tmr_irq_flags & Z8C_TMR_F_IRQ_PEND) != 0;
+    return (tmr_irq_flags & DMA_TMR_F_IRQ_PEND) != 0;
 }

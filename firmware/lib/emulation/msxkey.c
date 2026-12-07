@@ -68,7 +68,7 @@ const uint8_t msx_key_matrix[128] PROGMEM = {
 static uint8_t current_row = 0;
 static uint8_t shift_step = 0;
 
-uint8_t msx_scanrow(void)
+uint8_t msxkey_scanrow(void)
 {
     if (uart_testrx(0) == 0)
         return NO_KEY;
@@ -99,7 +99,7 @@ uint8_t msx_scanrow(void)
     return NO_KEY;
 }
 
-void msx_setrow(uint8_t row)
+void msxkey_setrow(uint8_t row)
 {
     current_row = row & 0xF;
 }

@@ -35,8 +35,8 @@
 
 #include "bdos.h"
 #include "cpnet.h"
-#include "disk.h"
-#include "sio.h"
+#include "floppy.h"
+#include "acia.h"
 
 #include "memory.h"
 #include "memstream.h"
@@ -53,9 +53,9 @@
  */
 void cli_boot(int argc, char* argv[])
 {
-    if (argc == 2 && !drive_mount(0, argv[1]))
+    if (argc == 2 && !floppy_mount(0, argv[1]))
         return;
-    if (drive_bootload()) {
+    if (floppy_bootload()) {
         z80_reset(0);
         z80_run();
     }
@@ -93,9 +93,9 @@ void cli_attach(int argc, char* argv[])
         return;
     }
     int8_t uart_idx = find_pgm_string(argv[3], PSTR("uart0\0uart1\0"), 2);
-    uint8_t mode = uart_idx >= 0 ? (uint8_t)uart_idx : SIO_FILE;
+    uint8_t mode = uart_idx >= 0 ? (uint8_t)uart_idx : ACIA_FILE;
     char* filename = uart_idx >= 0 ? NULL : argv[3];
-    sio_attach(port, dir, mode, filename);
+    acia_attach(port, dir, mode, filename);
 }
 
 /**
@@ -107,7 +107,7 @@ void cli_mount(int argc, char* argv[])
     uint32_t drv;
     if (!parse_dec_err(argv[1], UINT8_MAX, &drv))
         return;
-    drive_mount(drv, argv[2]);
+    floppy_mount(drv, argv[2]);
 }
 
 /**
@@ -119,7 +119,7 @@ void cli_unmount(int argc, char* argv[])
     uint32_t drv;
     if (!parse_dec_err(argv[1], UINT8_MAX, &drv))
         return;
-    drive_unmount(drv);
+    floppy_unmount(drv);
 }
 
 /**

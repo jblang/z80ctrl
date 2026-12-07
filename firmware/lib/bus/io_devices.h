@@ -4,25 +4,24 @@
 
 IO_INT(DEV_UNASSIGNED,   "none",    "Unassigned",                    NULL,              NULL)
 
-IO_INT(EMU_ACIA0_STATUS, "uart0s",  "UART 0 status",                 sio0_status,       sio0_control)
-IO_INT(EMU_ACIA0_DATA,   "uart0d",  "UART 0 data",                   sio0_read,         sio0_write)
-IO_INT(EMU_ACIA1_STATUS, "uart1s",  "UART 1 status",                 sio1_status,       sio1_control)
-IO_INT(EMU_ACIA1_DATA,   "uart1d",  "UART 1 data",                   sio1_read,         sio1_write)
-
-IO_INT(EMU_88DSK_STATUS,  "dskstat", "88-DSK status",                drive_status,      drive_select)
-IO_INT(EMU_88DSK_CONTROL, "dskctrl", "88-DSK control",               drive_sector,      drive_control)
-IO_INT(EMU_88DSK_DATA,    "dskdata", "88-DSK data",                  drive_read,        drive_write)
+IO_INT(EMU_88DSK_STATUS,  "dskstat", "88-DSK status",                floppy_status,     floppy_select)
+IO_INT(EMU_88DSK_CONTROL, "dskctrl", "88-DSK control",               floppy_sector,     floppy_control)
+IO_INT(EMU_88DSK_DATA,    "dskdata", "88-DSK data",                  floppy_read,       floppy_write)
 
 #ifdef MSX_KEY_BASE
-IO_INT(EMU_MSXKEY_COL,   "msxcol",  "MSX keyboard column",           msx_scanrow,       NULL)
-IO_INT(EMU_MSXKEY_ROW,   "msxrow",  "MSX keyboard row",              NULL,              msx_setrow)
+IO_INT(EMU_MSXKEY_COL,   "msxcol",  "MSX keyboard column",           msxkey_scanrow,    NULL)
+IO_INT(EMU_MSXKEY_ROW,   "msxrow",  "MSX keyboard row",              NULL,              msxkey_setrow)
 #endif
 
-IO_INT(Z80CTRL_DEV,       "z8cdev", "z80ctrl device select",           z8c_getdev,      z8c_setdev)
-IO_INT(Z80CTRL_REG,       "z8creg", "z80ctrl register/command select", z8c_getreg,      z8c_setreg)
-IO_INT(Z80CTRL_LO,        "z8cdlo", "z80ctrl data (lo)",               z8c_getlo,       z8c_setlo)
-IO_INT(Z80CTRL_HI,        "z8cdhi", "z80ctrl data (hi)",               z8c_gethi,       z8c_sethi)
-IO_INT(Z80CTRL_DMA,       "z80ctrl","z80ctrl DMA",                     z8cdma_reset,    z8cdma_command)
+IO_INT(Z80CTRL_CTL0,      "z8cctl0", "z80ctrl ch0 ctrl",              channel_ctl0_read, channel_ctl0_write)
+IO_INT(Z80CTRL_DAT0,      "z8cdat0", "z80ctrl ch0 data",              channel_dat0_read, channel_dat0_write)
+IO_INT(Z80CTRL_CTL1,      "z8cctl1", "z80ctrl ch1 ctrl",              channel_ctl1_read, channel_ctl1_write)
+IO_INT(Z80CTRL_DAT1,      "z8cdat1", "z80ctrl ch1 data",              channel_dat1_read, channel_dat1_write)
+IO_INT(Z80CTRL_CTL2,      "z8cctl2", "z80ctrl ch2 ctrl",              channel_ctl2_read, channel_ctl2_write)
+IO_INT(Z80CTRL_DAT2,      "z8cdat2", "z80ctrl ch2 data",              channel_dat2_read, channel_dat2_write)
+IO_INT(Z80CTRL_CTL3,      "z8cctl3", "z80ctrl ch3 ctrl",              channel_ctl3_read, channel_ctl3_write)
+IO_INT(Z80CTRL_DAT3,      "z8cdat3", "z80ctrl ch3 data",              channel_dat3_read, channel_dat3_write)
+IO_INT(Z80CTRL_DMA,       "z80ctrl", "z80ctrl DMA",                   dma_reset,         dma_command)
 
 IO_EXT(EXT_UNKNOWN,       "extern",  "External device",                NULL,            NULL)
 

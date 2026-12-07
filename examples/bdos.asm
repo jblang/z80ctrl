@@ -776,11 +776,11 @@ wboote:	jp	wboot
 ;*****************************************************************
 ; From SIMH BIOS by Peter Schorn
 
-; SIO controller ports
-constat	equ	16		; sio port 1 status port
-condata	equ	17		; sio port 1 data port
-punstat	equ	18		; sio port 2 status port
-pundata	equ	19		; sio port 2 data port
+; z80ctrl channel 0/1 UART ports
+constat	equ	0		; ch0 UART0 status port
+condata	equ	1		; ch0 UART0 data port
+punstat	equ	2		; ch1 UART1 status port
+pundata	equ	3		; ch1 UART1 data port
 
 ; masks for SIO controller (constat, punstat)
 mout	equ	02h		; output allowed mask
