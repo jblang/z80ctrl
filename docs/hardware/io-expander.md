@@ -1,6 +1,6 @@
 # Assemble and test the I/O expander
 
-This board adds two additional MCP23S17 I/O expanders and a battery-backed real-time clock to the SPI bus that z80ctrl exports on the user pins of the RC2014 backplane.  This provides 4 additional 8-bit GPIO ports that can be made available from z80ctrl to the Z80.  
+This board adds two additional MCP23S17 I/O expanders and a battery-backed real-time clock to the SPI bus that z80ctrl exports on the user pins of the RC2014 backplane.  This provides 4 additional 8-bit GPIO ports that can be made available from z80ctrl to the Z80.
 
 ## Addressing
 
@@ -56,7 +56,7 @@ Refer to the [schematic](../../hardware/iox/z80ctrl-iox.pdf), the picture below,
 | J7-J10 | 2x6 right angle pin header |
 | U1 | 74HCT32 quad OR gate |
 | U5 | 74HCT04 hex inverter |
-| U2, U3 | MCP23S17 16-bit SPI I/O expanders | 
+| U2, U3 | MCP23S17 16-bit SPI I/O expanders |
 | U4 | DS1306+ Serial Real-Time Clock |
 | Y1 | 32 kHz Crystal (Citizen CFS-20632768DZFB or similar) |
 | BT1 | CR1216 battery holder (Keystone 3001 or similar) |
@@ -65,7 +65,7 @@ Refer to the [schematic](../../hardware/iox/z80ctrl-iox.pdf), the picture below,
 
 The configuration of this board is quite flexible and many components are optional:
 
-- The RTC (U4) may be omitted, and if multiple boards are installed in your RC2014, only one of them should include an RTC to prevent conetnion.  If the RTC is omitted, BT1 and Y1 can also be omitted.  
+- The RTC (U4) may be omitted, and if multiple boards are installed in your RC2014, only one of them should include an RTC to prevent contention.  If the RTC is omitted, BT1 and Y1 can also be omitted.
 - The inverter (U5) is required by the RTC, but if the RTC is omitted, the inverter may also be omitted unless active high CS outputs are desired for the SPI ports.
 - The OR gate (U1) can be omitted if the SPI ports are not needed.
 - Either or both of the I/O expanders (U2, U3) can be omitted. The address jumpers for the unused I/O expanders can also be omitted.  Note that the SPI ports cannot be used if U2 is omitted.

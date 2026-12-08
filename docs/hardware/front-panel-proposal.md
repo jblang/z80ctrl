@@ -26,7 +26,7 @@ BR   BA   WAIT HALT RST  INT  NMI       INC
  L    L    L    L    L    L              B
 MEM  IO   M1   RFSH RD   WR             DEC
  B    L    B         B    B    B    B    B
-CLK- CLK  CLK+      R/D  RST  BRK CONT STEP 
+CLK- CLK  CLK+      R/D  RST  BRK CONT STEP
 -------------------------------------------
 ```
 
