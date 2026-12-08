@@ -2,7 +2,7 @@
 
 Use this document as the implementation brief. For a less capable model, assign one numbered stage at a time and review its diff and test results before assigning the next.
 
-Fix the correctness issues identified in the z80ctrl firmware review, then introduce small abstractions that prevent those issues from recurring.
+Fix the correctness issues identified in the z80ctrl firmware review and verify the fixes.
 
 Work in `/Users/jblang/repos/z80ctrl/firmware`. Preserve the existing user changes to `.vscode/c_cpp_properties.json` and `../.clang-format`.
 
@@ -32,11 +32,11 @@ python3 test/avr/check_gpio_headers.py
 python3 test/avr/check_peripheral_headers.py
 ```
 
-Build the configured rev6 firmware and record compiler version, warnings, flash usage, and static RAM usage.
+Build the firmware for the Rev 6 board using the PlatformIO `rev6` environment. Record compiler version, warnings, flash usage, and static RAM usage.
 
 Create a small, repeatable host-test runner that builds into a temporary directory and returns a failure status if any compilation or test fails. Extend the existing mocking approach; do not add a large testing dependency.
 
-The earlier review passed all six peripheral test combinations and both header suites. A direct AVR GCC rev6 build also linked successfully. Re-establish this baseline rather than assuming it remains valid.
+The earlier review passed all six peripheral test combinations and both header suites. A direct AVR GCC build for the Rev 6 board also linked successfully. Re-establish this baseline.
 
 **Acceptance:** One documented command runs the host regression suite, and baseline build results are recorded.
 
@@ -236,22 +236,6 @@ In `lib/peripherals/tms9918.c`, use an index wide enough for all 768 entries in 
 
 **Acceptance:** Malformed HEX records cause no memory writes; RTC burst counts are exact; the complete TMS buffer is initialized.
 
-## 11. Consolidate abstractions after the fixes pass
-
-Perform these changes only after the preceding behavior has regression coverage.
-
-Consolidate command metadata into one source of truth containing name, usage, handler, and argument constraints. Preserve aliases and conditional compilation.
-
-Consider a count-based memory-transfer iterator that handles page and bank boundaries centrally. Preserve program-memory reads, bus ownership requirements, and intentional guest-address wrapping. Use byte-pointer arithmetic rather than arithmetic on `void *`.
-
-Reuse bounded numeric parsing, string construction, and complete-write helpers where they eliminate duplicated validation. Keep error presentation in CLI code where practical.
-
-Measure flash and RAM changes. Avoid dynamic allocation and heavyweight generic interfaces.
-
-**Do not replace the DMA protocol with firmware-owned handles in this implementation.** That is a useful future design, but changing raw FatFs object exchange requires a versioned protocol and coordinated guest updates. Document a migration proposal separately.
-
-**Acceptance:** Refactoring preserves tested behavior and public interfaces, reduces duplicated rules, and has measured resource costs.
-
 ## 12. Restore useful diagnostics and document completion
 
 Remove the blanket suppression of `-Wall`. Fix meaningful warnings in touched first-party code.
@@ -260,7 +244,7 @@ Where supported, enforce return-type, uninitialized-variable, and incompatible-p
 
 Replace the template README with actual build instructions, configured board support, host-test commands, and known hardware-validation requirements. Distinguish tested peripheral backends from complete board configurations.
 
-Run the complete host suite, both header-check scripts, and the rev6 target build. Compare flash and RAM usage with the baseline. Inspect the final diff for accidental ABI, timing, or unrelated changes.
+Run the complete host suite and both header-check scripts, and build the `rev6` target. Compare flash and RAM usage with the baseline. Inspect the final diff for accidental ABI, timing, or unrelated changes.
 
 **Final handoff must include:**
 

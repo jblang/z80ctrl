@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdbool.h>
 #include <string.h>
 
 #include "disk.h"
@@ -23,10 +24,11 @@ typedef struct {
 } disk_image;
 
 static disk_image images[3];
-static FRESULT seek_result, write_result, close_result;
+static FRESULT seek_result, rewind_result, write_result, close_result;
+static bool seek_clipped;
 static UINT write_limit;
 static struct {
-    unsigned opens, closes, seeks, reads, writes;
+    unsigned opens, closes, seeks, rewinds, reads, writes;
     disk_image* written_image;
     FSIZE_t written_offset;
     UINT written_size;
@@ -47,6 +49,7 @@ FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
             calls.opens++;
             file->obj.sclust = i + 1;
             file->fptr = 0;
+            file->err = FR_OK;
             return FR_OK;
         }
     }
@@ -66,8 +69,18 @@ FRESULT f_lseek(FIL* file, FSIZE_t offset)
 {
     get_image(file);
     calls.seeks++;
+    if (f_error(file) != FR_OK)
+        return f_error(file);
+    if (offset == 0) {
+        calls.rewinds++;
+        if (rewind_result == FR_OK)
+            file->fptr = 0;
+        return rewind_result;
+    }
+    if (seek_result == FR_DISK_ERR)
+        file->err = seek_result;
     if (seek_result == FR_OK)
-        file->fptr = offset;
+        file->fptr = seek_clipped ? offset - 1 : offset;
     return seek_result;
 }
 
@@ -91,6 +104,10 @@ FRESULT f_write(FIL* file, const void* data, UINT len, UINT* bw)
     calls.written_offset = file->fptr;
     calls.written_size = len;
     *bw = 0;
+    if (f_error(file) != FR_OK)
+        return f_error(file);
+    if (write_result == FR_DISK_ERR)
+        file->err = write_result;
     if (write_result != FR_OK)
         return write_result;
     *bw = len < write_limit ? len : write_limit;
@@ -112,7 +129,8 @@ void* fdev_get_udata(FILE* stream) { assert(0); return NULL; }
 
 static void clear_failures(void)
 {
-    seek_result = write_result = close_result = FR_OK;
+    seek_result = rewind_result = write_result = close_result = FR_OK;
+    seek_clipped = false;
     write_limit = SECTOR_SIZE;
 }
 
@@ -254,8 +272,47 @@ static void check_failed_flush(FRESULT seek, FRESULT write, UINT limit)
 
     clear_failures();
     assert(drive_sector() == 6); // Still drive 0, track 3, now sector 3.
+    assert(calls.rewinds == (seek == FR_DISK_ERR || write == FR_DISK_ERR ? 4u : 0u));
     check_saved_sector(&images[0], 3, 2);
     assert(drive_status() & WRITE_NOT_READY);
+}
+
+static void check_failed_rewind(void)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk"));
+    position_drive(0, 3, 2);
+    write_partial();
+
+    write_result = FR_DISK_ERR;
+    assert(drive_sector() == 0xff);
+    clear_failures();
+    rewind_result = FR_INVALID_OBJECT;
+    drive_unmount(0);
+    assert(calls.rewinds == 1 && calls.writes == 1 && calls.closes == 0);
+    assert(!(drive_status() & IMAGE_NOT_MOUNTED));
+
+    clear_failures();
+    assert(drive_sector() == 6);
+    assert(calls.rewinds == 2 && calls.writes == 2);
+    check_saved_sector(&images[0], 3, 2);
+}
+
+static void check_clipped_seek(void)
+{
+    reset();
+    assert(drive_mount(0, "first.dsk"));
+    position_drive(0, 3, 2);
+    write_partial();
+
+    // FatFs can return FR_OK at a lower offset if extending a file runs out of space.
+    seek_clipped = true;
+    assert(drive_sector() == 0xff);
+    assert(calls.writes == 0);
+
+    clear_failures();
+    assert(drive_sector() == 6);
+    check_saved_sector(&images[0], 3, 2);
 }
 
 static void check_write_sequence(void)
@@ -310,6 +367,8 @@ int main(void)
     check_failed_flush(FR_DISK_ERR, FR_OK, SECTOR_SIZE);
     check_failed_flush(FR_OK, FR_DISK_ERR, SECTOR_SIZE);
     check_failed_flush(FR_OK, FR_OK, 1);
+    check_failed_rewind();
+    check_clipped_seek();
     check_short_sector_read();
     reset();
     return 0;

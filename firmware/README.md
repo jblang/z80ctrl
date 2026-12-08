@@ -1,9 +1,9 @@
 # z80ctrl firmware
 
-The configured PlatformIO target is `rev6`, the classic z80ctrl Rev 6 with an
-ATmega1284P running at 20 MHz. Both ATmega1284P and AVR128DB64 have GPIO, UART,
-SPI, and timer backend tests. The AVR128DB64 next-generation board definition
-is still disabled in PlatformIO.
+The PlatformIO `rev6` target builds firmware for the classic z80ctrl Rev 6 board,
+which uses an ATmega1284P running at 20 MHz. Both ATmega1284P and AVR128DB64 have
+GPIO, UART, SPI, and timer backend tests. The AVR128DB64 next-generation board
+definition is still disabled in PlatformIO.
 
 ## Build
 
@@ -46,8 +46,8 @@ Use disk-image boot for software that needs raw CP/M sectors. Rebuild the guest
 stub with SjASM after changing `examples/bdos.asm`, then rename `bdos.out` to
 `bdos.bin`. [Guest stub and binary](../examples)
 
-Before publishing a build, check the rev6 console and memory banking, SD file
-I/O, CP/M program and disk-image startup, and serial file transfers. Exercise
+Before publishing a build, use a Rev 6 board to check the console, memory banking,
+SD file I/O, CP/M program and disk-image startup, and serial file transfers. Exercise
 RTC and video functions on hardware with those peripherals fitted. Board bring-up
 also needs UART pin-route, timer waveform, and Z80 bus timing checks. The test
 report records the checks performed for this review. [Test report](test/README)

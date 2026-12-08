@@ -140,13 +140,36 @@ static drive* require_drive(uint8_t drv)
     return &drives[drv];
 }
 
+static FRESULT seek_sector(drive* disk, uint8_t track, uint8_t sector)
+{
+    FIL* fp = &disk->fp;
+    if (f_error(fp) == FR_DISK_ERR) {
+        // FatFs latches I/O errors and may leave the file cursor between clusters.
+        // Rewind so the retry walks from the first cluster of the same open image.
+        fp->err = FR_OK;
+        FRESULT fr = ffw_seek(fp, 0);
+        if (fr != FR_OK) {
+            fp->err = FR_DISK_ERR;
+            return fr;
+        }
+    }
+
+    FSIZE_t offset = OFFSET(track, sector);
+    FRESULT fr = ffw_seek(fp, offset);
+    if (fr == FR_OK && f_tell(fp) != offset) {
+        printf_P(PSTR("disk image seek did not reach requested sector\n"));
+        return FR_DENIED;
+    }
+    return fr;
+}
+
 static FRESULT write_sector(void)
 {
     if (!cache.dirty)
         return FR_OK;
 
     drive* disk = cache.owner;
-    FRESULT fr = ffw_seek(&disk->fp, OFFSET(cache.track, cache.sector));
+    FRESULT fr = seek_sector(disk, cache.track, cache.sector);
     if (fr != FR_OK)
         return fr;
 
@@ -351,7 +374,7 @@ uint8_t drive_read(void)
     if ((disk->status & S_WRITERDY_BM) || !cache_matches(disk) ||
         cache.next_read >= sizeof sectorbuf) {
         discard_sector(disk);
-        if (ffw_seek(&disk->fp, OFFSET(disk->track, disk->sector)) != FR_OK)
+        if (seek_sector(disk, disk->track, disk->sector) != FR_OK)
             return 0xff;
         UINT br;
         if (ffw_read(&disk->fp, sectorbuf, sizeof sectorbuf, &br) != FR_OK)
@@ -369,7 +392,6 @@ uint8_t drive_read(void)
  */
 int drive_bootload()
 {
-    FRESULT fr;
     UINT read;
     uint8_t buf[SECTORSIZE + 1];
     if (drives[0].status & S_MOUNTED_BM) {
@@ -381,9 +403,9 @@ int drive_bootload()
         uint8_t track = 0;
         uint8_t sector = drives[0].bootstart;
         for (uint16_t addr = 0; addr < 0x5c00; addr += 0x80) {
-            if ((fr = ffw_seek(&drives[0].fp, OFFSET(track, sector))) != FR_OK)
+            if (seek_sector(&drives[0], track, sector) != FR_OK)
                 return 0;
-            if ((fr = ffw_read(&drives[0].fp, buf, SECTORSIZE, &read)) != FR_OK)
+            if (ffw_read(&drives[0].fp, buf, SECTORSIZE, &read) != FR_OK)
                 return 0;
             mem_write_banked(addr, buf + 3, 0x80);
             sector += 2;
