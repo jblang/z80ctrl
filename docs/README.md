@@ -16,9 +16,10 @@ and [known issues](hardware/known-issues.md).
 
 - [Upload firmware and run your first program](guides/monitor.md#first-boot-on-rev-6)
 - [Transfer files and debug a program](guides/monitor.md)
-- [Run a CP/M program or boot a disk image](guides/monitor.md#running-programs)
+- [Look up a monitor command](reference/monitor-commands.md)
+- [Run a CP/M program or boot a disk image](guides/cpm-and-storage.md)
 - [Review the RomWBW and CP/NET configuration and board results](../firmware/ROMWBW_CPNET.md)
-- [Write native Z80 programs](../guest/README.md#write-native-z80ctrl-programs)
+- [Write native Z80 programs](guides/guest-programming.md)
 - [Look up the guest assembly library](../guest/REFERENCE.md)
 
 ## Work on the firmware

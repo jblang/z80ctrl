@@ -12,6 +12,10 @@ with Atmel AVR 5.3.0 and AVR GCC 7.3.0. The host runner passed all C mocks
 using GCC without sanitizers. Clang was unavailable, so the AVR header
 checks were skipped on this run. All ten standard guest targets assembled
 with z80asm 1.8 and SjASMPlus 1.24.1 and matched the checked-in binaries.
+The tutorial's greet.asm also assembled to identical output with both
+tools. On a fresh FAT image, the existing Z80 prototype loader printed
+the expected greeting for greet and hello world, and the standalone
+cpmhello.com printed its BDOS success line.
 
 No physical console was attached for this run. The earlier Rev 6 guest,
 RomWBW, and CP/NET results are in firmware/ROMWBW_CPNET.md. Build, upload,

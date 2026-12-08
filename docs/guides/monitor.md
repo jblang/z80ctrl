@@ -60,7 +60,7 @@ Have the following ready:
 
    The first line from the program is its greeting. The second is the
    argument you supplied. The final prompt shows that the monitor regained
-   control. See the [guest tutorial](../../guest/README.md#write-native-z80ctrl-programs)
+   control. See the [guest tutorial](guest-programming.md)
    to build your own program. The [Rev 6 record](../../firmware/ROMWBW_CPNET.md#verification-record)
    includes a prior run of this example.
 
@@ -80,96 +80,21 @@ lists commands available in your build, and most commands show their usage
 when required arguments are omitted. The banner includes the firmware
 revision when built with `GITVERSION` defined.
 
-[Monitor video walkthrough](https://www.youtube.com/watch?v=5hJ0k5ZuQRE)
+[Monitor command reference](../reference/monitor-commands.md) · [Monitor video walkthrough](https://www.youtube.com/watch?v=5hJ0k5ZuQRE)
 
-## Compatible Software
-- z80ctrl is compatible with disk images from Peter Schorn's [AltairZ80 emulator](https://schorn.ch/altair_4.php). To start with, I recommend downloading [CP/M 2.2](https://schorn.ch/cpm/zip/cpm2.zip) from Peter Schorn's [website](https://schorn.ch/altair_4.php).  Copy cpm2.dsk to your SD card and run `boot cpm2.dsk` to boot it. You should get an `A>`.  
-- CP/M 2.2 disk images from the [Altair Clone](https://altairclone.com/downloads/cpm/CPM%202.2/) project will also work, but there's not much there that isn't already available from AltairZ80.
-- The [Humongous CP/M Archive](http://www.classiccmp.org/cpmarchives/) has a massive collection of CP/M software including public domain software from the [Walnut Creek CP/M CD-ROM](http://www.classiccmp.org/cpmarchives/ftp.php?b=cpm/Software/WalnutCD). 
-- Commercial CP/M software is available on the [Retrocomputing Archive](http://www.retroarchive.org/). 
+## Running programs
 
-## Running Programs
+For `.COM` files and disk images, use the [CP/M and storage guide](cpm-and-storage.md).
+Use the monitor directly to load native `.PRG`, Intel HEX, or binary files.
 
-z80ctrl provides multiple ways to load and run programs.
-
-- Run a CP/M .COM program by typing its name (with or without the extension)
-- Run a z80ctrl .PRG program by typing its name (with or without the extension)
-- Explicitly load a binary or hex file using the `loadbin` and `loadhex` commands
-- Explicitly run code at a specified address using the `run` command
-
-Use the [bdos.bin runtime](../../guest/bdos.bin) from the firmware's checkout.
-The monitor looks in the current directory first and then the root. Build it
-with the [guest Makefile](../../guest/Makefile) after changing the
-[BDOS stub](../../guest/bdos.asm).
-
-.COM programs can be run just by typing their name. The extension is optional. If the program's name conflicts with a built-in z80ctrl command, the .COM extension can be included to force z80ctrl to run the program instead of running the built-in command. z80ctrl's BDOS emulation allows CP/M programs to access files directly from the FAT32 filesystem on the SD card without requiring a disk image. The program can access any file in the current directory via the A: drive. 
-
-```
-z80ctrl:/BASIC>dir
-BASCOM.COM   BASCOM.HLP   BASCOM.SUB   BASCOM2.HLP  BASLIB.REL   BCLOAD
-BLACKJAK.BAS BLACKJAK.COM BLACKJAK.INT BRUN.COM     CB80.COM     CB80.IRL
-CB80.OV1     CB80.OV2     CB80.OV3     CB80.SUB     CBASE2.COM   CBASIC.COM
-CBASIC.SUB   CBASXREF.COM CHASE.BAS    CRUN.COM     CRUN2.COM    DEMOGRAF.BAS
-ELIZA.BAS    GRAPHCOM.BAS GRAPHR.BAS   GSXPREP.BAS  HAMURS.BAS   HORSE.BAS
-KING4K.BAS   LANDER4K.BAS LIB.COM      LINK.COM     LK80.COM     MBASIC.COM
-MBASIC45.COM MBASIC51.COM MBASIC52.COM MSTMND.BAS   OBSLIB.REL   RANTEST.ASC
-RANTEST.BAS  RANTEST.COM  READ.ME      ROCKET.BAS   SAMPLE.BAS   SAMPLE.SUB
-SIEVE.BAS    STARTREK.BAS TAXMAN.BAS   TRADE.BAS    TSTCIR.BAS   WUMPUS4K.BAS
-XBASIC.COM   LIFE.BAS     DESCEND.BAS  MANDEL.BAS   RTC.BAS
-59 item(s)
-z80ctrl:/BASIC>mbasic chase
-BASIC-80 Rev. 5.21
-[CP/M Version]
-Copyright 1977-1981 (C) by Microsoft
-Created: 28-Jul-81
-37944 Bytes free
-
-
-
-
-
-
-THIS IS THE GAME OF CHASE
-YOU ARE IN A HIGH VOLTAGE MAZE WITH FIVE
-SECURITY MACHINES (+) TRYING TO DESTROY YOU (X).
-YOU MUST MANEUVER THE SECURITY MACHINES INTO
-THE HIGH VOLTAGE FENCE POSTS (O), OR INTO EACH OTHER
-IN ORDER TO SURVIVE.   GOOD LUCK.
-
-MOVES ARE:    1 2 3
-              8 * 4     0  IS NO MOVE
-              7 6 5     9  GIVE UP
-
- .  .  .  .  .  .  .  .  .  .
-
-OOOOOOOOOOOOOOOOOOOO
-O              +   O
-O    O+    O    O  O       5 SECURITY MACHINES LEFT
-OO   O    +    O   O
-O      +           O
-O        O     O   O
-OX                 O            1 2 3
-OO        OO       O            8 * 4     0  IS NO MOVE
-OO          O O O+ O            7 6 5     9  GIVE UP
-OOOOOOOOOOOOOOOOOOOO
-MOVE? ^C
-Break in 630
-Ok
-system
-
-z80ctrl:/BASIC>
-```
-
-The emulation is not perfect yet and there are a few programs, such as ZDE, which don't work properly, but most programs do.
-
-z80ctrl will also automatically load and run files with a .PRG extension. The first two bytes of the .PRG file must contain the address at which the program will be loaded and executed.  Otherwise, it is just a raw binary file.  This idea is stolen from the Commodore 64 files with the same extension.  
+z80ctrl will also automatically load and run files with a .PRG extension. The first two bytes of the .PRG file must contain the address at which the program will be loaded and executed.  Otherwise, it is just a raw binary file.  The format follows the Commodore 64 load-address convention.
 
 Native programs use guest services directly. For SD file I/O, see
 [cat.asm](../../guest/cat.asm) and the [guest assembly reference](../../guest/REFERENCE.md).
 The historical [filecopy.asm](https://github.com/jblang/z80ctrl/blob/505023d25b728c97674928cbd437b76e4f37acb8/examples/filecopy.asm)
 example used a different mailbox and passed FatFs objects by value at port
 `0x0B`. Port `0x07` uses firmware-owned handles with a different layout.
-Update the guest calls when upgrading firmware.
+Follow the [older SD card upgrade](cpm-and-storage.md#upgrade-an-older-sd-card) to update the guest calls.
 
 You can also load and execute Intel HEX or binary files manually. Use the
 [historical hello.hex](https://raw.githubusercontent.com/jblang/z80ctrl/505023d25b728c97674928cbd437b76e4f37acb8/examples/hello.hex)
@@ -188,114 +113,11 @@ z80ctrl>run 100
 hello, world
 ```
 
-## CP/M Disk Images
-
-z80ctrl is compatible with unmodified CP/M disk images from the SIMH project and the Altair Clone project.  Disks are mounted by giving a drive number followed by the file to mount on that drive.  The firmware has eight image slots, 0–7. In the SIMH floppy setup these correspond to CP/M drives A:–H:. For 512-byte RomWBW disk images, see the [RomWBW boot notes](../../firmware/ROMWBW_CPNET.md#romwbw-checkout-and-boot).
-
-The disk image mounted in drive A: (0) can be booted from using the `boot` command.  You can optionally pass a filename to the `boot` command as a short cut to automatically mount the disk image on drive 0 and boot it.
-
-Note that different CP/M BIOSes may not be compatible with each other.  Disk images formatted using one version of CP/M may not be readable with a different BIOS, so be sure you boot from a disk that supports the format of any other mounted disk images.
-
-We will mount a CP/M 2.2 disk image from the SIMH project on A: and a secondary disk with some games on drive B:, then boot CP/M.
-
-```
-z80ctrl>mount 0 simh/cpm2.dsk
-z80ctrl>mount 1 simh/games.dsk
-z80ctrl>boot
-
-64K CP/M Version 2.2 (SIMH ALTAIR 8800, BIOS V1.27, 2 HD, 02-May-2009)
-
-A>
-```
-
-We can list the files on the drive, and run one of the programs:
-
-```
-A>dir
-A: ASM      COM : BDOS     MAC : SYSCPM2  SUB : BOOT     MAC
-A: SYSCPM2Z SUB : CBIOSX   MAC : CCP      MAC : CCPZ     MAC
-A: CCPZ     TXT : CFGCCP   LIB : CFGCCPZ  LIB : COPY     COM
-A: CPU      COM : CPU      MAC : CREF80   COM : DDT      COM
-A: DDTZ     COM : MOVER    MAC : DO       COM : DSKBOOT  MAC
-A: DUMP     COM : ED       COM : ELIZA    BAS : EX       MAC
-A: EX       SUB : EX8080   COM : EXZ80ALL COM : EXZ80DOC COM
-A: FORMAT   COM : GO       COM : HALT     COM : PRELIM   MAC
-A: HDSKBOOT MAC : L80      COM : LADDER   COM : LADDER   DAT
-A: LIB80    COM : LOAD     COM : LS       COM : LU       COM
-A: M80      COM : MBASIC   COM : MC       SUB : MCC      SUB
-A: MCCL     SUB : OTHELLO  COM : PIP      COM : EC8080   LIB
-A: PRELIM   COM : ECZ80ALL LIB : RSETSIMH COM : RSETSIMH MAC
-A: ECZ80DOC LIB : SID      COM : BOOT     COM : STAT     COM
-A: SUBMIT   COM : SURVEY   COM : SURVEY   MAC : SPEED    COM
-A: SYSCOPY  COM : URL      COM : TIMER    COM : TIMER    MAC
-A: UNCR     COM : UNERA    COM : UNERA    MAC : USQ      COM
-A: W        COM : WM       COM : WM       HLP : WORM     COM
-A: XSUB     COM : ZAP      COM : ZSID     COM : ZTRAN4   COM
-A: BOOTGEN  COM : DIF      COM : HDIR     COM : R        COM
-A: SHOWSEC  COM : XFORMAT  COM
-
-A>survey
-                *** System Survey (June 82) ***
-
-Drive A: 746K bytes in 103 files with 246K bytes remaining
-
-Memory map:
-0       8       16      24      32      40      48      56      64
-|       |       |       |       |       |       |       |       |
- TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTCCCBBBB
-T=TPA   C=CPM   B=BIOS or unassigned    R=ROM or bad
-BIOS at F203    iobyte E5       drive 00        BDOS at E406
-
-65535 Bytes RAM         0 Bytes ROM             58374 Bytes in TPA
-0 Bytes Empty           65535 Total Active Bytes
-
-Active I/O ports:
-08 09 0A
-10 11
-5 Ports active
-
-A>
-```
-
-Now we can switch to the B: drive and look at the files on the second disk we mounted.
-
-```
-B>dir
-B: ADVT     DAT : ADVDDIA  SAV : ADVDDOM  SAV : ADVI     DAT
-B: ADVI     PTR : ADVT     PTR : ADV      COM : CATCHUM  COM
-B: CREDITS      : QT       ASM : QTERMR   PAT : QTERMW   PAT
-B: README   1ST : CATCHUM  DAT : ROGUE    COM : WORTE    TXT
-B: ROGUE    DOC : ROGUE    NOT : SCREEN   001 : SCREEN   002
-B: SCREEN   003 : SCREEN   004 : SCREEN   005 : SCREEN   006
-B: SCREEN   007 : SCREEN   008 : SCREEN   009 : SCREEN   010
-B: SCREEN   011 : SCREEN   012 : SCREEN   013 : SCREEN   014
-B: SCREEN   015 : SCREEN   016 : SCREEN   017 : SCREEN   018
-B: SCREEN   019 : SCREEN   020 : SCREEN   021 : SCREEN   022
-B: SCREEN   023 : SCREEN   024 : SCREEN   025 : SCREEN   026
-B: SCREEN   027 : SCREEN   028 : SCREEN   029 : SCREEN   030
-B: SCREEN   031 : SCREEN   032 : SCREEN   033 : SCREEN   034
-B: SCREEN   035 : SCREEN   036 : SCREEN   037 : SCREEN   038
-B: SCREEN   039 : SCREEN   040 : SCREEN   041 : SCREEN   042
-B: SCREEN   043 : SCREEN   044 : SCREEN   045 : SCREEN   046
-B: SCREEN   047 : SCREEN   048 : SCREEN   049 : SCREEN   050
-B: WANDERER COM : WANDERER DOC : LADDER   COM : LADDER   DAT
-B: WORM     COM
-```
-
-If we attempt to access a drive that has not been mounted, we will get a `Bad Sector` error:
-
-```
-B>c:
-Bdos Err On C: Bad Sector
-```
-
-Before booting, set `haltkey ^Y` at the monitor. Press Ctrl+Y while CP/M is running to return to the monitor. The halt button also works when halt detection is enabled with `haltsig halt`.
-
 ## File Management
 
 z80ctrl provides the standard DOS-like commands for managing files. All of them work like you would expect.  The z80ctrl prompt shows the currently active directory.
 
-Use `dir` to see names and sizes, or `ls` for names in columns. Directories in the listing end with `/`.
+`dir` and `ls` both show filenames in columns. Directories in the listing end with `/`.
 
 ```
 z80ctrl:/>dir
@@ -384,7 +206,38 @@ z80ctrl:/>
 
 In most cases aliases are provided for the DOS, Linux, and CP/M name of the command, and any version will work the same. For example, `del` also recognizes `rm` and `era`.
 
+### Transfer a file over serial
+
+1. In the monitor, enter `xmrx NOTE.TXT`. When it prints that it is waiting,
+   start an XMODEM upload of your sample text file in the terminal.
+2. At the returned monitor prompt, enter `dir NOTE.TXT`. Confirm the file
+   is listed. To send it back, enter `xmtx NOTE.TXT` and start an XMODEM
+   receive in the terminal.
+3. To receive files with their original names and sizes, run `xmrx`
+   without a filename and send a YMODEM batch. Ctrl+X twice cancels a
+   transfer.
+
+[Serial transfer command reference](../reference/monitor-commands.md#memory-and-file-transfer)
+
 ## Debugging
+
+Use the [sample Intel HEX file](https://raw.githubusercontent.com/jblang/z80ctrl/505023d25b728c97674928cbd437b76e4f37acb8/examples/hello.hex)
+to try an instruction breakpoint.
+
+1. Copy `HELLO.HEX` to the card. At the monitor, enter `loadhex hello.hex`
+   and check that 45 bytes were loaded at `0100h–012Ch`.
+2. Enter `haltsig halt`, `break opfetch 100`, and `debug 100`.
+   Expect an opcode-fetch break at `0100h`.
+3. Enter `break opfetch` and `watch opfetch` to match all instructions,
+   then use `step`. The monitor disassembles the matched instruction.
+   To finish at full speed, enter `run` and check for the greeting and prompt.
+
+Use `break off` and `watch off` to clear the settings before the next
+debugging session. The archived transcript below shows the earlier monitor's
+cycle-by-cycle trace. Its `watch bus` output predates the current debugger.
+
+<details>
+<summary>Original wiki debugging transcript</summary>
 
 Sometimes before a debugging session, it's helpful to clear out memory. We can do this with the fill command, and then use dump to confirm that it was cleared.
 
@@ -515,9 +368,9 @@ usage:
         break off to disable all
 ```
 
-Now we will debug the program starting at address 100. The bus watch we enabled shows the bus status for every T cycle. The values of the address and data bus are shown, then the status of the control lines: rd/wr/rfsh (read, write refresh) mem/io (memory or IO request), m1 (start of a machine cycle), and so on.  
+Now we will debug the program starting at address 100. The bus watch we enabled shows the bus status for every T cycle. The values of the address and data bus are shown, then the status of the control lines: rd/wr/rfsh (read, write refresh) mem/io (memory or IO request), m1 (start of a machine cycle), and so on.
 
-Because we also enabled watches on opfetch, each instruction is disassembled in real time as it is executed by the Z80. 
+Because we also enabled watches on opfetch, each instruction is disassembled in real time as it is executed by the Z80.
  The mnemonic and operands are displayed after the full instruction and its operands have been fetched.  In front of the mnemonic, the starting address of the instruction is displayed.
 
 ```
@@ -1003,3 +856,5 @@ lz80ctrl>run
 o, world
 z80ctrl>
 ```
+
+</details>

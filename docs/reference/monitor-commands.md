@@ -1,0 +1,144 @@
+# Monitor commands
+
+Use these commands at the `z80ctrl:/>` prompt. For firmware upload, the
+first program, and worked examples, see the [monitor guide](../guides/monitor.md).
+
+## Command lines and paths
+
+- The monitor matches command names without regard to case. It splits
+  arguments on spaces, tabs, or line endings. Use names without spaces.
+  The line buffer holds 255 characters plus its terminator, and at most
+  127 tokens including the command name.
+- The monitor tries built-ins first, then a `.COM` lookup, then `.PRG`.
+  Include the desired extension when a built-in or another executable
+  shares the same base name.
+- Use 8.3 names on the SD card. Leading `/` means the SD root. Relative
+  paths begin at the monitor's current directory. Use `.` for the current
+  directory and `..` for its parent.
+- Angle brackets mark required arguments. Square brackets mark optional
+  arguments. A dagger (†) marks an entry omitted from `help`, including
+  aliases. Guards in parentheses are firmware build definitions.
+
+## Files, directories, and scripts
+
+| Syntax | Behavior |
+| --- | --- |
+| `dir [path]`, `ls [path]` | List names in columns with `/` after directories. Both use the same handler and output. Give a directory or a file pattern such as `/TESTS/*.PRG`. |
+| `cd <path>`, `chdir <path>`† | Change the current SD directory. |
+| `mkdir <path> [path ...]`, `md`† | Create each specified directory. |
+| `copy <source> [source ...] <dest>`, `cp`† | Copy files to new destinations. An existing destination file produces an error. |
+| `ren <source> [source ...] <dest>`, `move`†, `mv`† | Rename or move files or directories. |
+| `del <path> [path ...]`, `era`†, `rm`†, `rd`†, `rmdir`† | Delete files or empty directories. All aliases use the same deletion handler. |
+| `do <script>` | Echo and execute monitor commands from a text file. Startup tries `AUTOEXEC.Z8C` at the SD root. |
+
+`dir`, `ls`, `copy`, `ren`, and `del` use FatFs patterns in the final
+path component. Use `*` for a run of characters and `?` for one character.
+For multiple sources, use an existing destination directory to keep
+each source name. Match a trailing separator to an actual directory.
+
+Put one command on each script line. Whitespace-only lines are skipped.
+The script uses the current directory for relative paths, even when the
+script file is elsewhere. Command errors can print a message while the
+script continues. [File handlers](../../firmware/src/file.c) ·
+[Path and wildcard helpers](../../firmware/lib/util/ffwrap.c)
+
+## Memory and file transfer
+
+Addresses, file offsets, lengths, and byte values in this table are
+hexadecimal. From/to ranges include both endpoints. Actual bank capacity
+depends on the installed RAM and the current `base`.
+
+| Syntax | Behavior |
+| --- | --- |
+| `base [addr]` (`BANK_PORT` or `BANK_BASE`) | Display or set the physical memory base, in multiples of `10000h`. |
+| `dump [start] [end]`, `d`† | Dump memory as hex and ASCII. Without a start, continue from the saved dump position. With no end or end 0, use the screen size. |
+| `fill <start> <end> <byte>` | Fill an inclusive range. `asc` and `desc` select repeating ascending or descending byte patterns. |
+| `poke <addr> [byte ...]` | Write successive bytes. With an address alone, prompt for each byte. Enter a blank line to skip it or `x` to return to the monitor. |
+| `loadbin <addr> <file> [offset] [length]` | Load bytes into RAM. A zero or omitted length reads the rest of the file. |
+| `savebin <start> <end> <file>` | Save bytes from RAM to the SD card. |
+| `loadhex [file]` | Load Intel HEX into RAM and print the count, address range, and any record errors. Without a file, accept Intel HEX on the console. A blank line cancels console input. |
+| `savehex <start> <end> [file]` | Write Intel HEX from a 16-bit address range, using the console when no file is given. |
+| `xmrx [file ...]` | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
+| `xmtx <file>` | Send the file to the terminal's XMODEM receiver. |
+
+[Memory handlers](../../firmware/src/memory.c) ·
+[File handlers](../../firmware/src/file.c) · [X/Ymodem](../../firmware/lib/util/xmodem.c)
+
+## Execution and debugging
+
+| Syntax | Behavior |
+| --- | --- |
+| `run [addr]` | Run at full speed. An address resets the Z80 and sets the start address. Omit it to resume. |
+| `reset [addr]`† | Reset without entering the run loop. Defaults to address 0. |
+| `debug [addr]`, `c`† | Start or continue debugger execution until a breakpoint or halt condition. An address resets and starts at that address. |
+| `step [count]`, `s`† | Advance through the debugger using a decimal count, default 1. For single-instruction stepping, set an `opfetch` breakpoint across the address space. |
+| `disasm <start> [end]` | Disassemble memory using hex addresses. The default end is start plus `0Fh`. |
+| `bus` | Print a bus snapshot. |
+| `break [type] [start] [end]` | Stop on a matching bus condition in the debugger. |
+| `watch [type] [start] [end]` | Print matching bus cycles or instructions in the debugger. |
+| `haltsig [none\|all\|reset\|halt]` | Display or set the stop signals. `on` and `both` mean `all`. `off` means `reset`. |
+| `haltkey [^KEY\|byte\|off]` | Display or set the UART0 halt key. Use caret notation such as `^Y` or one hexadecimal byte. |
+| `clkdiv [divider]` | Display or set the decimal clock divisor 2–255. At 20 MHz, `clkdiv 4` selects 5 MHz. |
+| `coleco <rom> [bios]` | Load BIOS at `0000h` and cartridge at `8000h`, then run with clock divisor 5 and reset stop. Default BIOS file is `COLECO.ROM`. |
+| `bench [count]`† (`BENCHMARK`) | Development-only timings for bus, memory, and FAT operations. The hexadecimal repeat count defaults to 1. |
+
+For active `break` and `watch` conditions use `memrd`, `memwr`, `iord`,
+`iowr`, or `opfetch`. The handler also accepts `bus` and displays the
+range in its status, but the current debugger loop has no matching
+`bus` event. A type alone selects all addresses. A start address
+alone selects one address. Use `TYPE off` to clear that type or `off`
+to clear all types. Addresses are hexadecimal. For I/O watch and break
+conditions, the debugger matches the low eight address bits.
+[Debugger commands](../../firmware/src/z80.c) · [Z80 debugger](../../firmware/lib/bus/z80.c)
+
+## Disk images and directory exports
+
+| Syntax | Behavior |
+| --- | --- |
+| `mount <unit> <file>` | Mount or create a disk image in decimal slot 0–7. |
+| `unmount <unit>` | Flush and close the image in decimal slot 0–7. |
+| `boot [file]` | Optionally mount a file in slot 0, then boot it as an Altair/SIMH floppy. |
+| `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
+| `netmount [drive] [directory]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. |
+| `netunmount <drive\|all>` | Remove a directory export or all exports. |
+| `netdbg [on\|off]`† | Display or change CP/NET logging. |
+| `bdosdbg [on\|off]`† | Display or change standalone BDOS logging. |
+
+[CP/M storage guide](../guides/cpm-and-storage.md) ·
+[Disk and CP/NET handlers](../../firmware/src/cpm.c)
+
+## I/O and terminal
+
+| Syntax | Behavior |
+| --- | --- |
+| `assign [port r\|w\|rw device]` | List mappings unless all three arguments are given. Port is hex. Use `none` to clear a direction. An internal device cannot replace an externally assigned port. |
+| `in <port>`, `out <port> <byte> [byte ...]` | Read an I/O port or write one or more bytes to the same port. Port and bytes are hex. |
+| `attach <channel> <read\|write> <uart0\|uart1\|file>` | Attach ACIA unit 0 or 1 to a UART or FAT filename for one direction. Bind an I/O channel in ACIA mode to expose its registers. |
+| `baud <uart> <rate>` | Set UART 0 or 1 to a decimal baud rate. Adjust the host terminal after changing UART0. |
+| `ioxrd <chip> <reg>`†, `ioxwr <chip> <reg> <byte>`† | Read or write MCP23S17 registers. Hex chip address 1–7, register 00–1F, byte 00–FF. |
+| `date [yy mm dd wd hh mm ss]` (`USE_RTC`) | Read the fitted RTC or set seven decimal fields including weekday and 24-hour time. Partial argument lists display the clock and usage. |
+| `screen [width] [height]` | Show or set console dimensions in decimal characters. Width 40–255 and height 24–255. |
+| `cls` | Clear an ANSI terminal. |
+| `ascii <byte> [byte ...]`† | Send hexadecimal character bytes to the console. |
+| `esc <suffix> [suffix ...]`† | Send each suffix preceded by ESC. |
+| `about`, `help` | Show credits or list visible commands. |
+
+[Device names](../../firmware/lib/bus/io_devices.h) ·
+[Port handlers](../../firmware/src/io.c) ·
+[Hardware handlers](../../firmware/src/hardware.c) ·
+[Terminal handlers](../../firmware/src/term.c)
+
+## Optional video and flash
+
+Addresses, lengths, offsets, and byte values are hexadecimal.
+
+| Syntax | Required definition | Behavior |
+| --- | --- | --- |
+| `tmsreg` | `TMS_BASE` | Report TMS9918A registers. |
+| `tmsdump [start] [end]` | `TMS_BASE` | Dump video RAM. |
+| `tmsfill <start> <end> <byte>` | `TMS_BASE` | Fill video RAM. Also accepts `asc` and `desc`. |
+| `tmslbin <addr> <file> [offset] [length]` | `TMS_BASE` | Load binary data into video RAM. |
+| `erase <addr\|all>` | `SST_FLASH` | Erase a flash sector or the whole chip. |
+| `flash <addr> <file> [offset] [length]` | `SST_FLASH` | Write binary data to SST flash. |
+
+[Command table and build guards](../../firmware/src/cli_commands.h)

@@ -1,6 +1,6 @@
 # z80ctrl.asm reference
 
-Include `z80ctrl.asm` once in a native z80ctrl program. Pointers are 16-bit addresses in guest RAM. Strings are zero-terminated and multi-byte integers are little-endian. [First program and examples](README.md#write-native-z80ctrl-programs) · [Assembly source](z80ctrl.asm)
+Include `z80ctrl.asm` once in a native z80ctrl program. Pointers are 16-bit addresses in guest RAM. Strings are zero-terminated and multi-byte integers are little-endian. [First program and examples](../docs/guides/guest-programming.md) · [Assembly source](z80ctrl.asm)
 
 ## Calling conventions
 
@@ -16,7 +16,7 @@ Include `z80ctrl.asm` once in a native z80ctrl program. Pointers are 16-bit addr
 
 Mailbox offsets such as `+4..7` refer to the shared 12-byte `z8c_mb`. When a row asks for mailbox inputs, call `z8c_mb_clear` **before** setting them. Results are valid on success unless a row says otherwise. Copy results before the next call that uses the mailbox. Save any registers you need across a call unless the entry specifies preservation.
 
-Keep each mailbox, buffer and string within the 64 KiB address space. DMA also shares port framing. If an interrupt handler uses DMA, protect the whole operation from mailbox setup through copying the result. A private mailbox alone cannot protect the three port writes from interruption. [DMA implementation and layouts](../firmware/lib/emulation/dma.h)
+Keep each mailbox, buffer and string within the 64 KiB address space and keep their RAM banks mapped through result consumption. DMA also shares port framing. If an interrupt handler uses DMA, protect the whole operation from mailbox setup through copying the result. A private mailbox alone cannot protect the three port writes from interruption. [DMA implementation and layouts](../firmware/lib/emulation/dma.h)
 
 ## Console and byte I/O
 
@@ -99,7 +99,7 @@ Use 8.3 filenames. A complete native FatFs path can contain up to **63 bytes plu
 | `z8c_fat_read` | Read from the current file position. | `A` = handle, `HL` = destination, `DE` = requested byte count | Status, `BC` = bytes read, `+8..11` = resulting position. For a nonzero request, a successful zero-byte read means EOF. |
 | `z8c_fat_write` | Write at the current file position. | `A` = handle, `HL` = source, `DE` = byte count | Status, `BC` = bytes written, `+8..11` = resulting position on success. |
 | `z8c_fat_seek` | Move to an absolute byte offset. | `A` = handle, `DE:HL` = offset (high word in `DE`) | Status, `+8..11` = actual position. |
-| `z8c_fat_stat` | Get metadata for a named file or directory. | `HL` = path, `DE` = 22-byte result buffer or zero to omit it | Status, record in the supplied buffer, attributes at `+2` and size at `+8..11`. |
+| `z8c_fat_stat` | Get metadata for a named file or directory. | `HL` = path, `DE` = 22-byte result buffer or zero to omit it | Status, attributes at `z8c_mb+2`, and size at `z8c_mb+8..11`. If supplied, the result buffer holds size at `+0..3` and attributes at `+8`. |
 | `z8c_fat_opendir` | Open a directory for enumeration. | `HL` = path. An empty string selects the current directory. | Status, `B` = directory handle. |
 | `z8c_fat_readdir` | Read the next entry from an open directory. | `A` = directory handle, `HL` = nonzero address of a 22-byte result buffer | Status and one record. An empty name on success marks the end. |
 | `z8c_fat_closdir` | Release a directory handle. | `A` = directory handle | Status. |

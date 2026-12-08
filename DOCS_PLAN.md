@@ -18,11 +18,16 @@ Doxygen reference for firmware developers, and add concise agent guidance.
 - The classic Rev 6 and I/O expander Rev 2 Gerber links are retained from
   the wiki. The downloaded archives still need inspection against their
   revisions. Use the checked-in KiCad files for design review.
-- The imported monitor's command and file examples remain in the
-  [monitor guide](docs/guides/monitor.md) at this stage. Its introductory
-  help listing was replaced by first boot instructions and a pointer to
-  the live `help` command. The old AVR Makefile procedure was superseded
-  by the PlatformIO instructions in the
+- The [monitor guide](docs/guides/monitor.md) retains native loading,
+  file management, and debugging examples. First boot and the live
+  `help` command replace the wiki's introductory help transcript. Syntax
+  lives in the [monitor command reference](docs/reference/monitor-commands.md).
+- Compatible Software, the standalone MBASIC session in Running Programs,
+  and the CP/M Disk Images session moved to the
+  [CP/M and storage guide](docs/guides/cpm-and-storage.md). The guest source
+  README now points to the [guest tutorial](docs/guides/guest-programming.md).
+- The classic assembly page's historical AVR Makefile instructions were
+  superseded by the PlatformIO procedure in the
   [build and test guide](docs/development/build-and-test.md).
 
 ## Readers and writing style
@@ -132,7 +137,7 @@ wiring against the schematic for the revision in hand.
   at 115200 baud, and a FAT32 card with the checked-in `guest/hello.prg`.
   Show `dir`, `haltsig halt`, and `hello world`, the greeting and argument
   on the console, and the return to the monitor. Link to the assembler tutorial
-  once this works. [Guest example and transcript](guest/README.md#try-the-examples) · [Hello source](guest/hello.asm)
+  once this works. [Guest example and transcript](docs/guides/guest-programming.md#try-the-examples) · [Hello source](guest/hello.asm)
 - Give builders a revision and support table. Identify the PlatformIO target,
   board-tested combinations, and prototype or historical designs. Replace
   `make install` and `PAGE_BASE` in the current instructions. Cover first-time

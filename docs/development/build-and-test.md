@@ -63,7 +63,7 @@ The Makefile builds into a separate ignored directory for each assembler.
 The release copies of the five test `.prg` files, three example `.prg` files,
 `cpmhello.com`, and `bdos.bin` are tracked under `guest/`. Update the tracked
 binaries affected by a guest change after comparing the two assemblers.
-Use the [assembler setup and examples](../../guest/README.md#build-native-z80ctrl-programs)
+Use the [assembler setup and examples](../guides/guest-programming.md#build-native-z80ctrl-programs)
 for host-specific setup.
 
 ## Validate on hardware

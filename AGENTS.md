@@ -14,7 +14,7 @@ from the repository root.
   `guest/`. Keep affected tracked binaries in sync with their sources.
 - Monitor command changes need the handler in [firmware/src](firmware/src),
   [command table](firmware/src/cli_commands.h),
-  [monitor documentation](docs/guides/monitor.md), and
+  [command reference](docs/reference/monitor-commands.md), and
   [dispatch mock](firmware/test/cli_mock_test.c) checked together.
 - DMA layout changes need the [service header and handler](firmware/lib/emulation),
   [assembly library](guest/z80ctrl.asm), [guest call reference](guest/REFERENCE.md),
