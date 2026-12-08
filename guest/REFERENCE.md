@@ -16,7 +16,7 @@ Include `z80ctrl.asm` once in a native z80ctrl program. Pointers are 16-bit addr
 
 Mailbox offsets such as `+4..7` refer to the shared 12-byte `z8c_mb`. When a row asks for mailbox inputs, call `z8c_mb_clear` **before** setting them. Results are valid on success unless a row says otherwise. Copy results before the next call that uses the mailbox. Save any registers you need across a call unless the entry specifies preservation.
 
-Keep each mailbox, buffer and string within the 64 KiB address space and keep their RAM banks mapped through result consumption. DMA also shares port framing. If an interrupt handler uses DMA, protect the whole operation from mailbox setup through copying the result. A private mailbox alone cannot protect the three port writes from interruption. [DMA implementation and layouts](../firmware/lib/emulation/dma.h)
+Keep each mailbox, buffer and string within the 64 KiB address space and keep their RAM banks mapped through result consumption. DMA also shares port framing. If an interrupt handler uses DMA, protect the whole operation from mailbox setup through copying the result. A private mailbox alone cannot protect the three port writes from interruption. [DMA and byte-I/O protocol](../docs/reference/dma-and-byte-io.md)
 
 ## Console and byte I/O
 

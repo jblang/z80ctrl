@@ -22,6 +22,7 @@ and [known issues](hardware/known-issues.md).
 - [Read an SD card file from CP/M with CP/NET](guides/cpnet.md)
 - [Write native Z80 programs](guides/guest-programming.md)
 - [Look up the guest assembly library](../guest/REFERENCE.md)
+- [Look up DMA commands and byte-I/O ports](reference/dma-and-byte-io.md)
 
 ## Work on the firmware
 

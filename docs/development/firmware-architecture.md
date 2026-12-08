@@ -57,7 +57,8 @@ aliases, usage, and handlers. [Command table](../../firmware/src/cli_commands.h)
    timer and serial services, and reacquires the bus for the monitor.
    [Run loop cleanup](../../firmware/lib/bus/z80.c)
 
-Use the [I/O map mock](../../firmware/test/io_mock_test.c),
+See the [DMA and byte-I/O reference](../reference/dma-and-byte-io.md) for
+wire layouts. Use the [I/O map mock](../../firmware/test/io_mock_test.c),
 [DMA mock](../../firmware/test/dma_mock_test.c), and
 [channel mock](../../firmware/test/channel_mock_test.c) to check affected
 paths before running the [guest suites](../../guest/TESTS.md) on a board.

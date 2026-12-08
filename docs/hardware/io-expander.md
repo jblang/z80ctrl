@@ -113,7 +113,7 @@ every firmware-handled port your guest uses.
 
 DMA commands `0x24` and `0x25` read and write MCP23S17 registers directly,
 without changing the byte channel. The RTC uses its own DMA commands.
-See the [DMA declarations](../../firmware/lib/emulation/dma.h) and
+See the [DMA and byte-I/O reference](../reference/dma-and-byte-io.md#rtc-nvram-and-direct-iox-0x200x25) and
 [guest assembly reference](../../guest/REFERENCE.md).
 
 ## References

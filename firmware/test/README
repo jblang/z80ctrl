@@ -15,7 +15,9 @@ with z80asm 1.8 and SjASMPlus 1.24.1 and matched the checked-in binaries.
 The tutorial's greet.asm also assembled to identical output with both
 tools. On a fresh FAT image, the existing Z80 prototype loader printed
 the expected greeting for greet and hello world, and the standalone
-cpmhello.com printed its BDOS success line.
+cpmhello.com printed its BDOS success line. The dmaprobe example from
+docs/reference/dma-and-byte-io.md also assembled to identical bytes with
+both tools and printed DMA OK through the same prototype loader.
 
 No physical console was attached for this run. The earlier Rev 6 guest,
 RomWBW, and CP/NET results are in firmware/ROMWBW_CPNET.md. Build, upload,

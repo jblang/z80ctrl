@@ -58,6 +58,9 @@ restores defaults when the guest exits. [Default port mappings](lib/bus/io.c) ·
 
 ## DMA and storage design
 
+Use the [DMA and byte-I/O reference](../docs/reference/dma-and-byte-io.md)
+for opcode layouts and result values.
+
 - Reading port `0x07` resets framing and returns `0x5A`. A caller then writes
   a little-endian mailbox address and a command byte. Each caller supplies
   the framing sequence and keeps the mailbox and relevant buffers in the

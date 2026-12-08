@@ -42,7 +42,7 @@ The firmware supplies the CP/M file API for these programs. A program that
 expects hardware-specific BIOS calls or direct sector access should run in
 a booted CP/M system. The FAT-backed filesystem reports 8 KiB allocation
 blocks, 1,024 blocks, four reserved directory blocks, and a 128-byte
-allocation vector. See the [BDOS mailbox and functions](../../firmware/lib/emulation/bdos.h)
+allocation vector. See the [BDOS mailbox and functions](../reference/dma-and-byte-io.md#standalone-bdos-0x50)
 and the [CP/M filesystem implementation](../../firmware/lib/emulation/cpmfs.c).
 
 ## Boot an Altair or SIMH disk

@@ -29,7 +29,6 @@ Doxygen reference for firmware developers, and add concise agent guidance.
 - The classic assembly page's historical AVR Makefile instructions were
   superseded by the PlatformIO procedure in the
   [build and test guide](docs/development/build-and-test.md).
-
 - The [RomWBW](docs/guides/romwbw.md) and [CP/NET](docs/guides/cpnet.md)
   procedures now live with the operator guides. The
   [implementation record](firmware/ROMWBW_CPNET.md#verification-record)
@@ -41,9 +40,12 @@ Doxygen reference for firmware developers, and add concise agent guidance.
   guest tutorial built with both assemblers and its example ran with
   the existing prototype emulator. See the December 8, 2026 results in the
   [test report](firmware/test/README).
-- The complete DMA wire reference, Doxygen pilot and subsequent first-party
-  comment audit, and remaining asset and hardware verification are still
-  open.
+- The [DMA and byte-I/O reference](docs/reference/dma-and-byte-io.md) covers
+  the unified port, service mailboxes, and channel bindings. Its raw system
+  info and byte-output example built with both assemblers and printed
+  `DMA OK` through the prototype loader. The Rev 6 check remains open.
+- The Doxygen pilot, subsequent first-party comment audit, and remaining
+  asset and hardware verification are still open.
 
 ## Readers and writing style
 

@@ -114,4 +114,4 @@ check the CP/M version and archive name. The serial and Ethernet
 packages use different transports from the z80ctrl DMA archives.
 
 [CP/NET firmware](../../firmware/lib/emulation/cpnet.c) ·
-[Guest mount and packet declarations](../../firmware/lib/emulation/cpnet.h)
+[Guest mount and packet protocol](../reference/dma-and-byte-io.md#cpnet-mount-and-info-0x140x15)
