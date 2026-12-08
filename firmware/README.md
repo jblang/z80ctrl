@@ -52,3 +52,7 @@ SD file I/O, CP/M program and disk-image startup, and serial file transfers. Exe
 RTC and video functions on hardware with those peripherals fitted. Board bring-up
 also needs UART pin-route, timer waveform, and Z80 bus timing checks. The test
 report records the checks performed for this review. [Test report](test/README)
+
+The RomWBW and CP/NET implementation record includes the port map, firmware
+interfaces, and Rev 6 results. The separate documentation plan tracks the
+reference and setup-guide work. [Implementation record](ROMWBW_CPNET.md) · [Documentation plan](../DOCS_PLAN.md)
