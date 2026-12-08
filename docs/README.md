@@ -18,7 +18,8 @@ and [known issues](hardware/known-issues.md).
 - [Transfer files and debug a program](guides/monitor.md)
 - [Look up a monitor command](reference/monitor-commands.md)
 - [Run a CP/M program or boot a disk image](guides/cpm-and-storage.md)
-- [Review the RomWBW and CP/NET configuration and board results](../firmware/ROMWBW_CPNET.md)
+- [Boot RomWBW and choose a CP/M disk slice](guides/romwbw.md)
+- [Read an SD card file from CP/M with CP/NET](guides/cpnet.md)
 - [Write native Z80 programs](guides/guest-programming.md)
 - [Look up the guest assembly library](../guest/REFERENCE.md)
 

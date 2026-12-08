@@ -69,7 +69,7 @@ format. The 88-DISK controller stores 137 bytes per physical sector with
 Build or obtain the ROM for your bank hardware, then copy it and a
 matching disk image to the card. Start the ROM with `romwbw` and choose a
 unit and slice at the RomWBW boot prompt. RomWBW block I/O transfers
-512-byte blocks. See the [RomWBW implementation record](../../firmware/ROMWBW_CPNET.md#romwbw-checkout-and-boot)
+512-byte blocks. See the [RomWBW boot guide](romwbw.md)
 for the ROM variants and boot image configuration.
 
 ## Manage mounts and paths
@@ -80,7 +80,7 @@ for the ROM variants and boot image configuration.
 - In SIMH or RomWBW CP/M, a disk drive letter refers to a filesystem inside
   an image. An export made with `netmount` refers to a FAT directory.
   Use `netunmount` to remove that export. For a booted CP/M system, use a
-  CP/NET client to map it to a free client drive letter.
+  [CP/NET client](cpnet.md) to map it to a free client drive letter.
 - To mount a RomWBW image read-only, add `ro` to its line in
   `/ROMWBW/DISKS.CFG`. The monitor's `mount` form supplies no read-only
   option. A read-only image still occupies its disk slot.

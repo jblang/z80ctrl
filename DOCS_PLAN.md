@@ -30,6 +30,21 @@ Doxygen reference for firmware developers, and add concise agent guidance.
   superseded by the PlatformIO procedure in the
   [build and test guide](docs/development/build-and-test.md).
 
+- The [RomWBW](docs/guides/romwbw.md) and [CP/NET](docs/guides/cpnet.md)
+  procedures now live with the operator guides. The
+  [implementation record](firmware/ROMWBW_CPNET.md#verification-record)
+  retains prior observations, port notes, and optional designs. Both client
+  archives built at the documented fork revision. The fresh full ROM and
+  disk-image rebuild and the board walkthroughs remain open.
+- The [local link checker](docs/development/check_links.py) passed, and every
+  command in the monitor table was found in the reference. The documented
+  guest tutorial built with both assemblers and its example ran with
+  the existing prototype emulator. See the December 8, 2026 results in the
+  [test report](firmware/test/README).
+- The complete DMA wire reference, Doxygen pilot and subsequent first-party
+  comment audit, and remaining asset and hardware verification are still
+  open.
+
 ## Readers and writing style
 
 - Give each page a primary reader and one job. Open with what the reader can

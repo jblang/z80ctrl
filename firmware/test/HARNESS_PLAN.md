@@ -31,11 +31,12 @@ complement the existing [host regression suite](run_host_tests.py).
   writes through `iorq_dispatch`. Return control to the harness on `HALT`.
   Give each invocation an instruction or cycle budget so a stuck guest reports
   a failure with its console output and last program counter.
-- The prototype compiled Ian Collier's xz80 CPU core from RomWBW's ZXCC tools
+- The prototype compiled Ian Collier's xz80 CPU core from the separate `guest/RomWBW/` checkout's ZXCC tools
   and changed the `HALT` handler to return to the runner. Those sources carry
   GPL-2.0-or-later notices. Choose the backend before committing the runner.
   If adopting ZXCC, pin its source and record the license, attribution, and
-  local patch for the test target. A permissively licensed core is another
+  local patch for the test target. The prototype also used a local C
+  compiler, the host compatibility headers, and mtools for FAT fixtures. A permissively licensed core is another
   option if keeping the test target under the project's MIT license matters.
 - Reuse the FAT-image backend for native file DMA, BDOS, CP/NET, and disk
   images. Simulate UART queues at the AVR UART boundary so the production
