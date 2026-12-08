@@ -1,3 +1,5 @@
+# Assemble the CPU, RAM, and RTC board
+
 This board is intended for use with the z80ctrl board and consolidates a Z80 CPU, 512KB of bankable RAM, and RTC in a single slot.  This board is not usable without the z80ctrl board to initialize the RAM and serve as a bridge from the Z80 to the RTC.
 
 ## Z80 CPU
@@ -10,15 +12,19 @@ The 512KB RAM is divided into 16 32KB banks, any of which can be mapped into the
 
 ## DS1302+ RTC
 
-The [DS1302+](https://datasheets.maximintegrated.com/en/ds/DS1302.pdf) RTC chip is connected to the SPI signals that the z80ctrl exposes on the user lines of the RC2014 bus.  The SCK, MISO, and AUXCS1 lines from the z80ctrl board are used.  The MISO line handles both inbound and outbound traffic since the RTC uses a three-wire protocol instead of true SPI.  When the z80ctrl wants to access the RTC, it disables SPI, asserts the AUXCS1 line, and bit-bangs the three-wire protocol using the SCK and MISO lines.  The z80ctrl exposes the RTC to the Z80 on I/O ports 00-02H.  A value of 0 should be written to port 0 to select the RTC (other values may be used to select different SPI peripherals on other boards).  Port 1 should be set to the address of the desired RTC register from the datasheet. The selected value can then be read or written on port 2.
+The [DS1302+](https://datasheets.maximintegrated.com/en/ds/DS1302.pdf) RTC chip is connected to the SPI signals that the z80ctrl exposes on the user lines of the RC2014 bus.  The SCK, MISO, and AUXCS1 lines from the z80ctrl board are used.  The MISO line handles both inbound and outbound traffic since the RTC uses a three-wire protocol instead of true SPI.  When the z80ctrl wants to access the RTC, it disables SPI, asserts the AUXCS1 line, and bit-bangs the three-wire protocol using the SCK and MISO lines.
+
+For the current firmware, use the monitor `date` command or the RTC services
+on DMA port `0x07`. Guest assembly wrappers are listed in the
+[assembly reference](../../guest/REFERENCE.md).
 
 ## Assembly Instructions
 
-- Refer to the picture, [bill of materials](https://github.com/jblang/z80ctrl/blob/master/z80ram/z80ram_bom_REV2.csv), and [schematics](https://github.com/jblang/z80ctrl/raw/master/z80ram/z80ram_schematic_REV2.pdf) for your revision to match parts to their labels on the PCB.
+- Refer to the picture, [bill of materials](../../hardware/z80ram/z80ram_bom_REV2.csv), and [schematics](../../hardware/z80ram/z80ram_schematic_REV2.pdf) for your revision to match parts to their labels on the PCB.
 - Insert and solder the components in order from shortest to tallest: resistors, crystal, capacitors, sockets, battery holder, and finally angled pin headers headers.
 - Make a solder bump on the GND pad of the battery holder **before** you solder BT1 in place. The battery won't make good contact with the pad otherwise, and it will be hard to add after the fact.
-- The RTC (U5) may be omitted if not desired.  If the RTC is omitted, BT1, Y1, R1, and Q1 can also be omitted.  
-- **Important**: The RTC requires the six user pins to be connected to the z80ctrl in order to access the SPI bus. If you do not have the user pins connected, you should remove the RTC chip because it may interfere with operation of the SPI peripherals on the z80ctrl if its chip select is left floating.  The sockets supplied with the Backplane Pro are missing the last 4 pins on the extended header and therefore the chip select line for the RTC will not be connected.  You can solder in an additional 4 pin female header to the sockets for the z80ctrl and CPU/RAM/RTC board. Also, the SC11x backplanes have jumpers for the user pins that must be installed between the sockets.  
-- The z80ctrl [IO Expander Board](https://github.com/jblang/z80ctrl/wiki/IO-Expander-Board) also includes an RTC. The RTC should be installed in one board or the other, but not both. If RTCs are installed in both, they will fight for control of the SPI bus and neither one will work.
+- The RTC (U5) may be omitted if not desired.  If the RTC is omitted, BT1, Y1, R1, and Q1 can also be omitted.
+- **Important**: The RTC requires the six user pins to be connected to the z80ctrl in order to access the SPI bus. If you do not have the user pins connected, you should remove the RTC chip because it may interfere with operation of the SPI peripherals on the z80ctrl if its chip select is left floating.  The sockets supplied with the Backplane Pro are missing the last 4 pins on the extended header and therefore the chip select line for the RTC will not be connected.  You can solder in an additional 4 pin female header to the sockets for the z80ctrl and CPU/RAM/RTC board. Also, the SC11x backplanes have jumpers for the user pins that must be installed between the sockets.
+- The z80ctrl [IO Expander Board](io-expander.md) also includes an RTC. The RTC should be installed in one board or the other, but not both. If RTCs are installed in both, they will fight for control of the SPI bus and neither one will work.
 
-![](https://raw.githubusercontent.com/jblang/z80ctrl/master/z80ram/board.jpg)
+![Assembled Z80 CPU, RAM, and RTC board](../../hardware/z80ram/board.jpg)

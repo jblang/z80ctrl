@@ -1,46 +1,32 @@
 # z80ctrl
 
-z80ctrl is an AVR-based bootloader, debugger, and I/O device for a Z80 retrocomputer with the following features:
+z80ctrl is an AVR-based bootloader, debugger, and I/O controller for
+Z80 retrocomputers. On an extended RC2014 backplane it provides the clock,
+serial interface, boot loader, and SD storage.
 
-- Plug-in module for [RC2014](https://rc2014.co.uk/) retrocomputer replaces the clock, serial, ROM, and CF boards
-- Runs CP/M software directly from FAT32-formatted SD Card
-- Boots unmodified disk images from the [AltairZ80](https://schorn.ch/altair.html) emulator
-- Monitor with file management, memory inspector, and built-in Z80 disassembler
-- Single-step debugging, breakpoints, and watchpoints to trace Z80 bus activity in real-time
-- Expandable SPI bus allows bridging other SPI peripherals to the Z80
-- Flexible MIT-licensed firmware can be the basis of your own SBC or breadboard computer
+- Run native Z80 programs and standalone CP/M applications from a FAT32 SD card.
+- Boot Altair/SIMH disk images or a z80ctrl build of RomWBW. With CP/NET,
+  RomWBW guests can access directories exported from the SD card.
+- Inspect memory, disassemble instructions, single-step the Z80, and set
+  breakpoints and watchpoints from the serial monitor.
+- Expand the SPI bus with GPIO and a battery-backed clock.
 
-[![IMAGE ALT TEXT HERE](https://img.youtube.com/vi/sVV1PYWX18A/0.jpg)](https://www.youtube.com/watch?v=sVV1PYWX18A)
+![Assembled classic z80ctrl Rev 6 board](board.jpg)
 
-## Documentation
+## Get started
 
-- [Writing software for z80ctrl](guest/README.md)
-- [Running the firmware test suites](guest/TESTS.md)
+- [Choose documentation by task and board revision](docs/README.md)
+- [Assemble the classic board](docs/hardware/classic-assembly.md)
+- [Upload Rev 6 firmware and run a program](docs/guides/monitor.md#first-boot-on-rev-6)
+- [Build and test the firmware](docs/development/build-and-test.md)
 
-Much of the information that was previously here has been moved to separate wiki pages:
+## Off-site resources
 
-- [Board Assembly Instructions](https://github.com/jblang/z80ctrl/wiki/Board-Assembly-Instructions)
-- [Monitor User Guide](https://github.com/jblang/z80ctrl/wiki/Monitor-User-Guide)
-- [Known Issues](https://github.com/jblang/z80ctrl/wiki/Known-Issues)
-- [Hardware Design Notes](https://github.com/jblang/z80ctrl/wiki/Hardware-Design-Notes)
-- [Software Design Notes](https://github.com/jblang/z80ctrl/wiki/Software-Design-Notes)
-- [IO Expander Board](https://github.com/jblang/z80ctrl/wiki/IO-Expander-Board)
-- Check the [Wiki Index](https://github.com/jblang/z80ctrl/wiki) for other topics.
-
-
-## Off-Site Resources
-
-- [Hackaday Project Page](https://hackaday.io/project/158338-z80ctrl) with blog articles about various features.
-- [YouTube Playlist](https://www.youtube.com/watch?v=M8EIAxMpA-o&list=PLwP_dSEH4Oi_jAljWQ1H-TBiBL34LqYYm)
-- [RC2014 Google Group](https://groups.google.com/forum/#!forum/rc2014-z80). Search for z80ctrl to find previous discussion threads.
-- [retro-comp Google Group](https://groups.google.com/g/retro-comp)
+- [Hackaday project page](https://hackaday.io/project/158338-z80ctrl)
+- [YouTube project playlist](https://www.youtube.com/watch?v=M8EIAxMpA-o&list=PLwP_dSEH4Oi_jAljWQ1H-TBiBL34LqYYm)
+- [RC2014 discussion group](https://groups.google.com/forum/#!forum/rc2014-z80)
+- [Retro-computing discussion group](https://groups.google.com/g/retro-comp)
 
 ## License
 
-Copyright 2018-2020 J.B. Langston
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+See the [license and third-party attribution](LICENSE.md).

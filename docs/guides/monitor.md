@@ -1,98 +1,106 @@
-This is a quick tutorial to introduce the most important z80ctrl features.  Not every command is covered.  I have also made a more in depth [YouTube video](https://www.youtube.com/watch?v=5hJ0k5ZuQRE) demonstrating the monitor software.
+# Use the z80ctrl monitor
 
-# Monitor Basics
+Start by running a native Z80 program from the SD card. Once the board
+returns you to the prompt, use the examples below to load programs, manage
+files, or debug code.
 
-When the z80ctrl monitor starts up, it displays the logo and then prompts for input with `z80ctrl>`.
+## First boot on Rev 6
 
-```
-      ___   ___       _        _
-  ___( _ ) / _ \  ___| |_ _ __| |
- |_  / _ \| | | |/ __| __| '__| |
-  / / (_) | |_| | (__| |_| |  | |
- /___\___/ \___/ \___|\__|_|  |_|
- by J.B. Langston (d03d632)
+Have the following ready:
 
-type help to list available commands
-z80ctrl:/>
-```
+- An [assembled classic Rev 6](../hardware/classic-assembly.md#rev-6) with its
+  UART0 bootloader, an extended RC2014 backplane, a Z80, and RAM mapped at
+  `0000h`. Set `J4` to cover `00h–3Fh`.
+- A USB-to-TTL serial adapter and a powered backplane.
+- PlatformIO Core and a checkout of this repository.
+- A FAT32 SD card with the checked-in [hello.prg](../../guest/hello.prg)
+  copied to its root.
 
-The hex number in parentheses is the git commit hash of the build installed on your z80ctrl board. If you report a problem, it helps me to know what version you're using.
+1. Connect the adapter to UART0 on the primary serial header. Match ground
+   to ground, adapter TX to board RX, and adapter RX to board TX. Use the
+   matching DTR connection for automatic reset during upload. Leave the
+   `J6` serial power link open with the board in a powered backplane.
+   Check the pin labels against the
+   [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf).
 
-Type `help` to get a list of available commands.  Each command is shown followed by a short description.
+2. Build and upload from the host, in the repository root. Replace `PORT`
+   with the device listed for your USB serial adapter.
 
-```
-z80ctrl:/>help
-available commands:
-assign  assign a device to a port
-attach  attach virtual uart
-base    set the base memory address
-baud    configure UART baud rate
-boot    boot from specified disk image
-bus     display low-level bus status
-break   set breakpoints
-cd      change directory
-clkdiv  set Z80 clock divider
-cls     clear screen
-copy    copy a file (alias cp)
-date    display or set the date on the rtc
-debug   debug code at address (alias c)
-del     erase a file (alias era, rm)
-dir     shows directory listing in long format
-disasm  disassembles memory location
-do      execute a batch file
-dump    dump memory in hex and ascii (alias d)
-fill    fill memory with byte
-halt    enable or disable halt
-haltkey enable halt via keyboard shortcut
-help    list available commands
-in      read a value from a port
-loadbin load binary file to memory
-loadhex load intel hex file to memory
-ls      shows directory listing in wide format
-mkdir   create a subdirectory (alias md)
-mount   mount a disk image
-out     write a value to a port
-poke    poke values into memory
-ren     rename/move a file or directory (alias mv)
-run     execute code at address
-savebin save binary file from memory
-savehex save intel hex file from memory
-screen  set screen size
-step    step processor N cycles (alias s)
-tmsreg  report tms registers
-tmsdump dump tms memory in hex and ascii
-tmsfill fill tms memory with byte
-tmslbin load binary file to tms memory
-unmount unmount a disk image
-watch   set watch points
-xmrx    receive a file via xmodem
-xmtx    send a file via xmodem
-z80ctrl:/>
-```
+   ```sh
+   pio device list
+   pio run -e rev6 -t upload --upload-port PORT
+   ```
 
-Any command that requires options will display its usage if we try to run it without any options.
+   PlatformIO should report a successful upload. See the
+   [firmware build guide](../development/build-and-test.md#build-rev-6)
+   for the build-only command and output path.
 
-```
-z80ctrl:/>mount
-usage: mount <drive #> <filename>
-```
+3. Insert the prepared SD card. Open the console from the host at 115200 baud.
 
-# Compatible Software
+   ```sh
+   pio device monitor -e rev6 --port PORT --baud 115200
+   ```
+
+   Reset the board if the console missed startup. The banner should be
+   followed by a `z80ctrl:/>` prompt.
+
+4. At the monitor prompt enter `dir`. Check that `HELLO.PRG` is listed.
+   Then enable the stop on Z80 `HALT` and run the program with one argument.
+
+   ```text
+   z80ctrl:/>haltsig halt
+   halt on reset signal is disabled
+   halt on halt signal is enabled
+   z80ctrl:/>hello world
+   Hello from z80ctrl!
+   world
+   breaking due to halt signal
+   z80ctrl:/>
+   ```
+
+   The first line from the program is its greeting. The second is the
+   argument you supplied. The final prompt shows that the monitor regained
+   control. See the [guest tutorial](../../guest/README.md#write-native-z80ctrl-programs)
+   to build your own program. The [Rev 6 record](../../firmware/ROMWBW_CPNET.md#verification-record)
+   includes a prior run of this example.
+
+### First boot troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| No banner or prompt | Select the adapter's serial port at 115200 baud. Check UART0 TX, RX, ground, board power, and the bootloader. Reset while the terminal is open. |
+| Banner, then no prompt | Check the CPU, clock, and extended bus connections. Try a card without `AUTOEXEC.Z8C` to rule out a startup script taking over the console. |
+| SD mount error or empty path in prompt | Reinsert the card with the board off and restart. Check FAT32 format, the SD breakout pin row, and solder joints. Try a known-good card. |
+| `dir` works but `hello` hangs or prints nothing | Use `haltsig halt` before retrying, check the `J4` range, and verify the RAM board maps RAM from `0000h`. With scratch RAM only, try `base 0`, `poke 100 55 aa`, then `dump 100 101` and check for `55 AA`. |
+
+## Monitor basics
+
+The path in the prompt is the current directory on the SD card. `help`
+lists commands available in your build, and most commands show their usage
+when required arguments are omitted. The banner includes the firmware
+revision when built with `GITVERSION` defined.
+
+[Monitor video walkthrough](https://www.youtube.com/watch?v=5hJ0k5ZuQRE)
+
+## Compatible Software
 - z80ctrl is compatible with disk images from Peter Schorn's [AltairZ80 emulator](https://schorn.ch/altair_4.php). To start with, I recommend downloading [CP/M 2.2](https://schorn.ch/cpm/zip/cpm2.zip) from Peter Schorn's [website](https://schorn.ch/altair_4.php).  Copy cpm2.dsk to your SD card and run `boot cpm2.dsk` to boot it. You should get an `A>`.  
 - CP/M 2.2 disk images from the [Altair Clone](https://altairclone.com/downloads/cpm/CPM%202.2/) project will also work, but there's not much there that isn't already available from AltairZ80.
 - The [Humongous CP/M Archive](http://www.classiccmp.org/cpmarchives/) has a massive collection of CP/M software including public domain software from the [Walnut Creek CP/M CD-ROM](http://www.classiccmp.org/cpmarchives/ftp.php?b=cpm/Software/WalnutCD). 
 - Commercial CP/M software is available on the [Retrocomputing Archive](http://www.retroarchive.org/). 
 
-# Running Programs
+## Running Programs
 
 z80ctrl provides multiple ways to load and run programs.
 
 - Run a CP/M .COM program by typing its name (with or without the extension)
 - Run a z80ctrl .PRG program by typing its name (with or without the extension)
 - Explicitly load a binary or hex file using the `loadbin` and `loadhex` commands
-- Explicitly run code at a specified address using the `run` comamnd
+- Explicitly run code at a specified address using the `run` command
 
-**Important**: To run CP/M programs, z80ctrl requires a BDOS stub file called [bdos.bin](https://github.com/jblang/z80ctrl/blob/master/examples/bdos.bin) in the root directory. This can also be assembled from [bdos.asm](https://github.com/jblang/z80ctrl/blob/master/examples/bdos.asm) file using [sjasm](http://www.xl2s.tk/).  
+Use the [bdos.bin runtime](../../guest/bdos.bin) from the firmware's checkout.
+The monitor looks in the current directory first and then the root. Build it
+with the [guest Makefile](../../guest/Makefile) after changing the
+[BDOS stub](../../guest/bdos.asm).
 
 .COM programs can be run just by typing their name. The extension is optional. If the program's name conflicts with a built-in z80ctrl command, the .COM extension can be included to force z80ctrl to run the program instead of running the built-in command. z80ctrl's BDOS emulation allows CP/M programs to access files directly from the FAT32 filesystem on the SD card without requiring a disk image. The program can access any file in the current directory via the A: drive. 
 
@@ -156,9 +164,16 @@ The emulation is not perfect yet and there are a few programs, such as ZDE, whic
 
 z80ctrl will also automatically load and run files with a .PRG extension. The first two bytes of the .PRG file must contain the address at which the program will be loaded and executed.  Otherwise, it is just a raw binary file.  This idea is stolen from the Commodore 64 files with the same extension.  
 
-BDOS runtime support is not provided for .PRG files but they can access any hardware or services provided by z80ctrl directly via the I/O ports.  An example .PRG program [filecopy.asm](https://github.com/jblang/z80ctrl/blob/master/examples/filecopy.asm) is provided, which uses the [filedma.asm](https://github.com/jblang/z80ctrl/blob/master/examples/filedma.asm) library to access the FatFS DMA interface provided by z80ctrl. Using the native FatFS interface is faster than BDOS emulation and can access files in multiple directories.
+Native programs use guest services directly. For SD file I/O, see
+[cat.asm](../../guest/cat.asm) and the [guest assembly reference](../../guest/REFERENCE.md).
+The historical [filecopy.asm](https://github.com/jblang/z80ctrl/blob/505023d25b728c97674928cbd437b76e4f37acb8/examples/filecopy.asm)
+example used a different mailbox and passed FatFs objects by value at port
+`0x0B`. Port `0x07` uses firmware-owned handles with a different layout.
+Update the guest calls when upgrading firmware.
 
-Finally, Intel Hex files and binary files can be manually loaded and executed.
+You can also load and execute Intel HEX or binary files manually. Use the
+[historical hello.hex](https://raw.githubusercontent.com/jblang/z80ctrl/505023d25b728c97674928cbd437b76e4f37acb8/examples/hello.hex)
+for the address in this example.
 
 ```
 z80ctrl>loadhex hello.hex
@@ -173,9 +188,9 @@ z80ctrl>run 100
 hello, world
 ```
 
-# CP/M Disk Images
+## CP/M Disk Images
 
-z80ctrl is compatible with unmodified CP/M disk images from the SIMH project and the Altair Clone project.  Disks are mounted by giving a drive number followed by the file to mount on that drive.  z80ctrl supports up to 26 drives (0-25), which correspond to drive letters A-Z in CP/M.  However, depending on the CP/M BIOS, it may not support more than several drives. The SIMH BIOS only supports A-H for traditional floppies and uses DMA transfers for drives I-P. Currently, DMA support is experimental, so use drives A-H for reliable operation.
+z80ctrl is compatible with unmodified CP/M disk images from the SIMH project and the Altair Clone project.  Disks are mounted by giving a drive number followed by the file to mount on that drive.  The firmware has eight image slots, 0–7. In the SIMH floppy setup these correspond to CP/M drives A:–H:. For 512-byte RomWBW disk images, see the [RomWBW boot notes](../../firmware/ROMWBW_CPNET.md#romwbw-checkout-and-boot).
 
 The disk image mounted in drive A: (0) can be booted from using the `boot` command.  You can optionally pass a filename to the `boot` command as a short cut to automatically mount the disk image on drive 0 and boot it.
 
@@ -274,13 +289,13 @@ B>c:
 Bdos Err On C: Bad Sector
 ```
 
-We can halt CP/M using the halt button on the z80ctrl board.  The `z80ctrl>` prompt is displayed again.  
+Before booting, set `haltkey ^Y` at the monitor. Press Ctrl+Y while CP/M is running to return to the monitor. The halt button also works when halt detection is enabled with `haltsig halt`.
 
-# File Management
+## File Management
 
 z80ctrl provides the standard DOS-like commands for managing files. All of them work like you would expect.  The z80ctrl prompt shows the currently active directory.
 
-The `dir` command lists the files in the current directory. Directories are indicated by a trailing `/`.
+Use `dir` to see names and sizes, or `ls` for names in columns. Directories in the listing end with `/`.
 
 ```
 z80ctrl:/>dir
@@ -369,7 +384,7 @@ z80ctrl:/>
 
 In most cases aliases are provided for the DOS, Linux, and CP/M name of the command, and any version will work the same. For example, `del` also recognizes `rm` and `era`.
 
-# Debugging
+## Debugging
 
 Sometimes before a debugging session, it's helpful to clear out memory. We can do this with the fill command, and then use dump to confirm that it was cleared.
 

@@ -1,8 +1,19 @@
-Here are some tips on assembling the z80ctrl board for the RC2014.
+# Assemble the classic z80ctrl
 
-# Compatible Hardware
+Match the PCB revision on its silkscreen to the parts list, photograph, and
+schematic below. Have an extended RC2014 backplane, a Z80 CPU, and RAM ready.
 
-The z80ctrl board is designed as a plug-in module for the [RC2014](http://rc2014.co.uk/) retrocomputer kit. 
+## Choose the instructions for your revision
+
+| PCB revision | Firmware and support |
+| --- | --- |
+| Rev 6 | The PlatformIO `rev6` environment targets the ATmega1284P at 20 MHz. See the [board results](../../firmware/ROMWBW_CPNET.md#verification-record) for tested setups. |
+| Rev 3 or Rev 4 | Bus definitions remain in the firmware. Use the historical jumper settings below. The current PlatformIO configuration has no build target for these boards. |
+| Rev 1, Rev 2, or Rev 5 | Historical boards. See the [revision notes](known-issues.md) for their documented limitations. |
+
+## Compatible hardware
+
+The z80ctrl board is designed as a plug-in module for the [RC2014](http://rc2014.co.uk/) retrocomputer kit.
 
 z80ctrl requires a backplane with an extended RC2014 bus:
 
@@ -16,66 +27,66 @@ The only other requirements are a Z80 CPU and RAM. It's compatible with the foll
 
 - The companion [Z80 CPU/RAM/RTC board](https://www.tindie.com/products/mfkamprath/z80ram-cpu-ram-rtc-board-kit-for-rc2014/) board is recommended for use with the z80ctrl.
 - [Z80 CPU v2.1 board](https://www.tindie.com/products/Semachthemonkey/z80-cpu-v21-for-enhanced-bus-rc2014/) will also work when combined with one of the following:
-  - [64K RAM board](https://www.tindie.com/products/Semachthemonkey/64k-ram-module-for-rc2014-z80-homebrew-computer/). The jumpers should be configured 
+  - [64K RAM board](https://www.tindie.com/products/Semachthemonkey/64k-ram-module-for-rc2014-z80-homebrew-computer/). The jumpers should be configured
 for a RAM start address of 0000H.
-  - [512K RomWBW board](https://www.tindie.com/products/semachthemonkey/512k-rom-512k-ram-romwbw-module-for-rc2014/). z80ctrl supports flashing the ROM in 
-this board, but the ROM is not used by z80ctrl and can cause some minor compatibility issues with some software.
+  - [512K RomWBW board](https://www.tindie.com/products/semachthemonkey/512k-rom-512k-ram-romwbw-module-for-rc2014/). the ROM can be used with the matching RomWBW build and banking hardware.
+    SST flash programming needs the optional `SST_FLASH` build flag.
 
 Note: the clock, serial, rom, and CF boards normally used in an RC2014 are not compatible with z80ctrl.
 
-# Obtaining Parts
+## Obtain parts
 
 - Complete Kits are available on Tindie for both [z80ctrl](https://www.tindie.com/products/mfkamprath/z80ctrl-card-kit-for-rc2014/) and the [CPU/RAM/RTC board](https://www.tindie.com/products/mfkamprath/z80ram-cpu-ram-rtc-board-kit-for-rc2014/). These include the PCB and all necessary components.
-- [Gerbers](https://cdn.hackaday.io/files/1583386774332992/z80ctrl_rev6_gerber.zip) are available on Hackaday. I highly recommend [JLCPCB](https://jlcpcb.com/) for PCB fabrication. You can also order PCBs directly on [OSH Park](https://oshpark.com/shared_projects/c4PDDUt2) if you prefer. 
-- A bill of materials is available for either [REV4](https://github.com/jblang/z80ctrl/blob/master/hardware/z80ctrl_bom_REV4.csv) or [REV6](https://github.com/jblang/z80ctrl/blob/master/hardware/z80ctrl_bom_REV6.csv)  Note that the part numbers for passive components are furnished as a convenience and other parts with similar values will usually work. The CSV can be uploaded to [Digi-Key](https://www.digikey.com/) or [Mouser](https://www.mouser.com/) to add the items directly to your cart. 
+- [Gerbers](https://cdn.hackaday.io/files/1583386774332992/z80ctrl_rev6_gerber.zip) are available on Hackaday. I highly recommend [JLCPCB](https://jlcpcb.com/) for PCB fabrication. You can also order PCBs directly on [OSH Park](https://oshpark.com/shared_projects/c4PDDUt2) if you prefer.
+- A bill of materials is available for either [REV4](../../hardware/classic/z80ctrl_bom_REV4.csv) or [REV6](../../hardware/classic/z80ctrl_bom_REV6.csv)  Note that the part numbers for passive components are furnished as a convenience and other parts with similar values will usually work. The CSV can be uploaded to [Digi-Key](https://www.digikey.com/) or [Mouser](https://www.mouser.com/) to add the items directly to your cart.
 - The Pololu [SD Breakout](https://www.pololu.com/product/2587) is preferred, but z80ctrl also supports the [Adafruit SD Breakout](https://www.adafruit.com/product/254). Digi-Key carries both but Mouser only carries the Adafruit board.
 - [Tayda Electronics](https://www.taydaelectronics.com/) is a cheap source for commodity components (resistors, capacitors, header pins, etc.), but they do not carry the chips used by the z80ctrl.  Tayda part numbers are also listed in the BOM where applicable.
 
 
-# Assembly Tips
+## Assembly tips
 
 - Refer to the pictures, bill of materials, and schematics for your revision to match parts to their labels on the PCB.
 - Insert and solder the components in order from shortest to tallest: diodes, resistors, capacitors, crystal, buttons, sockets, SD breakout, angled pin headers, LED, and finally straight pin headers.
-- **Important**: on REV6 boards make sure you install the resistors beneath the SD breakout before you solder it in place.  You will not be able to reach them after the SD breakout has been soldered in place. This does not apply to REV4. 
+- **Important**: on REV6 boards make sure you install the resistors beneath the SD breakout before you solder it in place.  You will not be able to reach them after the SD breakout has been soldered in place. This does not apply to REV4.
 - If using the Adafruit SD breakout, be sure to put it into the right row of holes on the board. It will fit into the space for the Pololu breakout but the pinout won't match.
 - For LED D2, the cathode (short leg) should go into the square pad.
-- Check the [hardware issues](https://github.com/jblang/z80ctrl/wiki/Known-Issues) page for a list of known problems and their fixes.
+- Check the [hardware issues](known-issues.md) page for a list of known problems and their fixes.
 - If you run into trouble, search for z80ctrl on the [RC2014 Google Group](https://groups.google.com/forum/#!forum/rc2014-z80), and if you don't find a solution to your problem, feel free to ask.
 
-### REV4
+### Rev 4
 ![REV4 Image](https://raw.githubusercontent.com/jblang/z80ctrl/a26dc75e766ed82623af0d7a40666c0655a4c1d3/board.jpg)
-- [Bill of materials](https://github.com/jblang/z80ctrl/blob/master/hardware/z80ctrl_bom_REV4.csv) 
-- [Schematic](https://github.com/jblang/z80ctrl/blob/master/hardware/z80ctrl_schematic_REV4.pdf)
+- [Bill of materials](../../hardware/classic/z80ctrl_bom_REV4.csv)
+- [Schematic](../../hardware/classic/z80ctrl_schematic_REV4.pdf)
 
-### REV6
+### Rev 6
 
-![REV6 Image](https://raw.githubusercontent.com/jblang/z80ctrl/627bd20382a5ce80610219cfcf521ab24badb2a7/board.jpg)
-- [Bill of materials](https://github.com/jblang/z80ctrl/blob/master/hardware/z80ctrl_bom_REV6.csv) 
-- [Schematic](https://github.com/jblang/z80ctrl/blob/master/hardware/z80ctrl_schematic_REV6.pdf)
+![REV6 Image](../../board.jpg)
+- [Bill of materials](../../hardware/classic/z80ctrl_bom_REV6.csv)
+- [Schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf)
 
 
-# Jumper configuration
+## Configure jumpers
 
-### REV 4
+### Rev 4 jumpers
 
 - J9 (CLK/WAIT) jumper should be shorted in the CLK (left) position. The WAIT (right) position is intended to allow the z80ctrl to work with an external clock source but software support for this has not been written yet.
-- J4 (IO WAIT ADDR) jumper should be shorted in the far right position (all addresses).  Other settings will not work correctly in REV3 or REV4 (see [known issues](https://github.com/jblang/z80ctrl/wiki/Known-Issues)).  If you get stuck in an endless loop when you boot CP/M, double-check this jumper.
+- J4 (IO WAIT ADDR) jumper should be shorted in the far right position (all addresses).  Other settings will not work correctly in REV3 or REV4 (see [known issues](known-issues.md)).  If you get stuck in an endless loop when you boot CP/M, double-check this jumper.
 - JP1 (VCC) can be shorted to provide power from your USB-to-serial adapter for initial programming and testing of the board. It should not be used to power the entire RC2014. The jumper should be removed before the z80ctrl card is inserted in the backplane.
 - JP2 can be shorted to export the reset signal to the D15 line on the RC2014 bus so that any I/O expanders will be reset at the same time as the AVR. This line is normally unused in the RC2014, so it is usually safe to repurpose.
 - J3 is an ISP header for programming the AVR. It should not have any jumper blocks on it.
 
 Note: on REV3/REV4 the silkscreen on the back of the board incorrectly identifies JP2 as VCC from SERIAL2.
 
-### REV6
+### Rev 6 jumpers
 
-- J4 (IO WAIT ADDR) allows you to select which range of IO addresses z80ctrl will respond to (None, 00-3FH, 40-7FH, 80-BFH, C0-FFH, or All). The emulated UART and disk drives are in the first range, so you will normally want to set this to the second position (00-3FH) or the last position (All). 
+- J4 (IO WAIT ADDR) allows you to select which range of IO addresses z80ctrl will respond to (None, 00-3FH, 40-7FH, 80-BFH, C0-FFH, or All). The default console, DMA, and Altair disk ports are in the first range. Start with the second position (00–3FH) when external peripherals decode their own ports. Use All when a configured firmware-handled port outside that range needs wait states.
 - J6 (Link) jumpers allow selectively connecting signals to the bus. The signals are labeled next to the jumper on the board.
   - VCC can be connected to provide power from your USB-to-serial adapter for initial programming and testing of the board. It should not be used to power the entire RC2014. The jumper should be removed before the z80ctrl card is inserted in the backplane.
   - The reset signal can be connected to the D15 line on the RC2014 bus so that any I/O expanders will be reset at the same time as the AVR. This line is normally unused in the RC2014, so it is usually safe to repurpose.
   - The RX/TX and RX2/TX2 signals can be connected to the bus. You probably want to do this if you want to use the z80ctrl with the ESP8266 Wi-Fi board or a VGA or Raspberry Pi terminal board.  However, you should disconnect them if you have any other UART boards installed in your system.
 - J3 is an ISP header for programming the AVR. It should not have any jumper blocks on it.
 
-# Installing a Bootloader
+## Install a bootloader
 
 - Note: AVRs provided in the kits come with the bootloader already installed.
 - If you source your own AVR, I highly recommend programming it with the [MightyCore](https://github.com/MCUdude/MightyCore) bootloader so that z80ctrl can be updated over the serial port.
@@ -90,31 +101,11 @@ Note: on REV3/REV4 the silkscreen on the back of the board incorrectly identifie
   - Programmer: (the type of ISP you are using)
 - If you flash the bootloader some other way:
   - Use the [optiboot_flash_atmega1284p_UART0_115200_20000000L_B0_BIGBOOT.hex](https://raw.githubusercontent.com/MCUdude/MightyCore/master/avr/bootloaders/optiboot_flash/bootloaders/atmega1284p/20000000L/optiboot_flash_atmega1284p_UART0_115200_20000000L_B0_BIGBOOT.hex) bootloader image
-  - Set your fuses to 0xf7 (low), 0xd6 (high), 0xfd (extended). 
+  - Set your fuses to 0xf7 (low), 0xd6 (high), 0xfd (extended).
   - For programmers that specify fuse bits individually, fuses named CKSEL3, SPIEN, EESAVE, BOOTRST, and BODLEVEL1 bits should be programmed. All others should be unprogrammed.
 
-# Obtaining the AVR Toolchain
+## Upload the firmware
 
-You will need to obtain the command-line AVR toolchain to build the firmware:
-
-- **Windows**: Download the [AVR toolchain](http://blog.zakkemble.net/avr-gcc-builds/) for Windows.  This includes all necessary tools. Do *not* use WinAVR; it has not been updated since 2010 and will not build z80ctrl correctly. Once extracted, the avr-gcc bin (for example `c:\avr-gcc-11.1.0-x64-windows\bin`), directory should be [added to your path](https://www.architectryan.com/2018/03/17/add-to-the-path-on-windows-10/). You do not need to follow AVR-GCC instructions for upgrading the Arduino IDE because z80ctrl's build process doesn't use the Arduino IDE.
-- **Linux** (or [Windows Subsystem for Linux](https://docs.microsoft.com/en-us/windows/wsl/install-win10)): Install gcc-avr, avr-libc, avrdude, and make packages from your package manager.
-- **Mac OS X**: Use the [homebrew-avr](https://github.com/osx-cross/homebrew-avr) formulae to install via [Homebrew](https://brew.sh/).  Also install the avrdude package.
-
-# Building z80ctrl Firmware
-
-- Clone the repo using `git clone https://github.com/jblang/z80ctrl/` or download a zip of [master](https://github.com/jblang/z80ctrl/archive/master.zip).  The code is located in the `firmware` subdirectory.
-- You will need to edit the `Makefile` to uncomment and change the configuration options:
-  - At a minimum, you must set `BOARD_REV` to match your hardware revision.  Only REV3 and greater is supported by the latest firmware.
-  - Set the `PORT` variable to match the serial port that your USB-to-Serial adapter uses. On Windows this will be `COMn`; on Linux, it will be `/dev/ttySn`; On Mac, it will be something like `/dev/cu.usbserial` or similar. Be aware that the COM port may change if you plug the adapter into a different USB port. 
-  - If you want RAM paging support, set `PAGE_BASE` to the base address of your [RAM/ROM board](https://rc2014.co.uk/modules/512k-rom-512k-ram-module/)'s paging register.  This requires REV3 or later hardware.
-  - If you want support for writing SST flash ROMs, uncomment `SST_FLASH=1`. This requires paging support and REV3 or later hardware.
-  - If you want support for the TMS9918A chip, set `TMS_BASE` to the base address of your chip.  This requires z80ctrl REV3 or later and a [TMS9918A](https://github.com/jblang/TMS9918A) board.
-  - Additional configuration options may have been added since this was written. Read the comments in the Makefile.
-- Connect the SERIAL1 header to a USB serial adapter, making sure that the GND wire is **on top**.  Run `make install` in the repo directory.  If you change any options in the Makefile after building z80ctrl, you must run `make clean` first to guarantee that the changes take effect.
-- If all goes well, your z80ctrl board should now be functional. Connect a terminal to the correct serial port at 115200, and you should be greeted with a `z80ctrl>` prompt.
-
-# Getting Started
-
-- Format an SD card as FAT32. Copy the [hello.hex](https://raw.githubusercontent.com/jblang/z80ctrl/master/examples/hello.hex) file to it.  Put the card in your z80ctrl board and reset it.  Type `dir` to confirm that it can read the card.  If so, run `loadhex hello.hex` and then `run 100`.  If everything is working correctly, `hello, world` will be printed out.
-- Refer to the [user's guide](https://github.com/jblang/z80ctrl/wiki/Monitor-User-Guide) for an in-depth tutorial on the z80ctrl monitor interface.
+Connect the serial adapter to the primary serial header (AVR UART0).
+Continue with [first boot on Rev 6](../guides/monitor.md#first-boot-on-rev-6)
+for serial wiring, upload, and a program to test the board.

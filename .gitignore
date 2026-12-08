@@ -49,6 +49,9 @@ fp-info-cache
 # Exported BOM files
 *.xml
 *.csv
+!/hardware/classic/z80ctrl_bom_REV4.csv
+!/hardware/classic/z80ctrl_bom_REV6.csv
+!/hardware/z80ram/z80ram_bom_REV2.csv
 
 # MacOS Artifacts
 .DS_Store

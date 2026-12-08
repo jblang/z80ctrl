@@ -1,12 +1,14 @@
+# Assemble and test the I/O expander
+
 This board adds two additional MCP23S17 I/O expanders and a battery-backed real-time clock to the SPI bus that z80ctrl exports on the user pins of the RC2014 backplane.  This provides 4 additional 8-bit GPIO ports that can be made available from z80ctrl to the Z80.  
 
 ## Addressing
 
-All I/O expanders share the same IOXCS chip select line and are assigned an address which can be configured using 3 jumpers next to each I/O expander (`JP1`-`JP3` for `U3` and `JP4`-`JP6` for `U2`). For each jumper, the upper position assigns a value of 0 and the lower position assigns a value of 1 for the corresponding address bit. An address of 0 should not be used for either I/O expander because it will cause contention on the SPI bus with the I/O expander on the main z80ctrl board. It should be possible to add up to 7 I/O expanders on multiple boards.
+All I/O expanders share the same IOXCS chip select line and are assigned an address which can be configured using 3 jumpers next to each I/O expander (`JP1`–`JP3` for `U2` and `JP4`–`JP6` for `U3`). For each jumper, the upper position assigns a value of 0 and the lower position assigns a value of 1 for the corresponding address bit. An address of 0 should not be used for either I/O expander because it will cause contention on the SPI bus with the I/O expander on the main z80ctrl board. It should be possible to add up to 7 I/O expanders on multiple boards.
 
 ## Reset Line
 
-REV4 of the z80ctrl board optionally exports the AVR reset line on pin D15 of the RC2014 bus, which is normally unused. This signal can be connected to the RESET pin of the I/O expanders by jumpering `J11` in the right position. This will reset the GPIO expanders whenever the AVR on the z80ctrl board is reset.  If the AVR reset line is not connected to D15, then the RESET pin of the I/O expanders should be tied to VCC by jumpering `J11` in the left position.
+Rev 4 (`JP2`) and Rev 6 (`J6`, reset link) optionally export the AVR reset line on pin D15 of the RC2014 bus, which is normally unused. This signal can be connected to the RESET pin of the I/O expanders by jumpering `J11` in the right position. This will reset the GPIO expanders whenever the AVR on the z80ctrl board is reset.  If the AVR reset line is not connected to D15, then the RESET pin of the I/O expanders should be tied to VCC by jumpering `J11` in the left position.
 
 ## GPIO Connectors
 
@@ -33,15 +35,15 @@ A chip select can be activated by setting one of the 4 CS lines (GPB4-GPB7) low 
 
 ## RTC
 
-The board also includes a DS1306+ SPI RTC.  The RTC is connected to the AUXCS1 line, so it can be addressed directly from the AVR without having to use any of the IO expander's pins for chip selects.  The RTC is provided backup power from a CR1216 lithium coin cell battery.  The z80ctrl board will be able to use the RTC to set the dates on files in its FAT filesystem, as well as make the time available to the Z80.
+The board also includes an optional DS1306+ SPI RTC. Select this driver by building with `USE_RTC` and with `DS1302_RTC` undefined. The stock Rev 6 target selects the DS1302 on the CPU/RAM/RTC board.  The RTC is connected to the AUXCS1 line, so it can be addressed directly from the AVR without having to use any of the IO expander's pins for chip selects.  The RTC is provided backup power from a CR1216 lithium coin cell battery.  The z80ctrl board will be able to use the RTC to set the dates on files in its FAT filesystem, as well as make the time available to the Z80.
 
 ## Assembly Instructions
 
 [Gerbers](https://cdn.hackaday.io/files/1583386774332992/z80ctrl-iox_rev2_gerbers.zip) for the PCB are available. I highly recommend [JLCPCB](https://jlcpcb.com/) for PCB fabrication. Alternatively, boards can be ordered from the shared project on [OSH Park](https://oshpark.com/shared_projects/txaliuVZ).
 
-Refer to the [schematic](https://github.com/jblang/z80ctrl/raw/master/iox/z80ctrl-iox.pdf), the picture below, and the bill of materials below for assembly guidance.
+Refer to the [schematic](../../hardware/iox/z80ctrl-iox.pdf), the picture below, and the bill of materials below for assembly guidance.
 
-![IOX Board](https://raw.githubusercontent.com/jblang/z80ctrl/master/iox/board.jpg)
+![IOX Board](../../hardware/iox/board.jpg)
 
 ### Bill of Materials
 
@@ -70,25 +72,52 @@ The configuration of this board is quite flexible and many components are option
 - Headers can be omitted for the GPIO or SPI ports not currently needed. Waiting to add the headers until needed will make the card easier to handle.
 - Any decoupling capacitors used for the omitted chips can be omitted.
 
-## Monitor Commands
+## Test access from the monitor
 
-`ioxread` and `ioxwrite` monitor commands are provided to directly read or change the values of the IO Expander's registers.
+Choose a unique expander address from 1 through 7. The example assumes
+address 1 and the power-on MCP23S17 register layout (BANK=0). With the
+monitor running, read the GPIO A direction register.
 
-A `date` monitor command is provided to check or set the date on the RTC.
+```text
+z80ctrl:/>ioxrd 1 00
+Read ff from io expander 1 register 00
+```
+
+The power-on value `ff` means all inputs. A disconnected expander may also
+read as `ff`. On an expander with GPIO A disconnected from external circuits,
+write `fe` to make bit 0 an output, read it back, and restore the power-on
+setting.
+
+```text
+z80ctrl:/>ioxwr 1 00 fe
+z80ctrl:/>ioxrd 1 00
+Read fe from io expander 1 register 00
+z80ctrl:/>ioxwr 1 00 ff
+```
+
+Addresses, register numbers, and values are hexadecimal. The monitor
+accepts register numbers 00–1f. If readback fails, check the address jumpers,
+shared SPI signals, and the J11 reset position. With the matching RTC
+driver and hardware fitted, use `date` to check the clock.
 
 ## Access from the Z80
 
-To enable access to the I/O expander board from the Z80, you will need to uncomment IOX_BASE in the Makefile.  The board is exposed to the Z80 on 3 consecutive ports starting from IOX_BASE:
+The default channel 2 selects the register through port `0x04` and
+reads or writes its value through `0x05`. It starts on expander address
+1. For another expander address, configure a channel through DMA command
+`0x18`. To bind channel 2's endpoints at other free ports, use
+`assign PORT rw z8cctl2` and `assign PORT rw z8cdat2`. Existing aliases
+remain unless you unassign them with `assign PORT rw none`. Check
+`assign` first for port conflicts and choose a `J4` /WAIT range covering
+every firmware-handled port your guest uses.
 
-- Writing to IOX_BASE+0 selects device you want to control.  The RTC is always device 0.  The device number of the GPIO chips correspond to the address configured on the jumpers next to the chip. If you select a non-existent device, writing to the other registers will have no effect.
-- Writing to IOX_BASE+1 selects the active register on the selected device. 
-  - The registers for the RTC are fully documented in the [DS1306+ datasheet](https://datasheets.maximintegrated.com/en/ds/DS1306.pdf). You can also find a concise list in [rtc.h](https://github.com/jblang/z80ctrl/blob/master/rtc.h#L36).
-  - The registers for the GPIO ports are fully documented in the [MCP23S17 datasheet](http://ww1.microchip.com/downloads/en/DeviceDoc/20001952C.pdf).  Look in [iox.h](https://github.com/jblang/z80ctrl/blob/master/iox.h#L32) for a concise list of addresses. You will want to use the register addresses for bank 0 unless you change the bank configuration (read about this in the datasheet).
-- Reading or writing IOX_BASE+2 returns or sets the value of the selected register on the selected chip. Refer to the appropriate datasheet for the meaning of the values written to the registers.
-
-[Example programs](https://github.com/jblang/z80ctrl/tree/master/examples) are provided.
+DMA commands `0x24` and `0x25` read and write MCP23S17 registers directly,
+without changing the byte channel. The RTC uses its own DMA commands.
+See the [DMA declarations](../../firmware/lib/emulation/dma.h) and
+[guest assembly reference](../../guest/REFERENCE.md).
 
 ## References
 
-- [DS1306 Datasheet](https://datasheets.maximintegrated.com/en/ds/DS1306.pdf)
-- [MCP32S17 Datasheet](http://ww1.microchip.com/downloads/en/devicedoc/20001952c.pdf)
+- [DS1306 datasheet](https://datasheets.maximintegrated.com/en/ds/DS1306.pdf)
+- [MCP23S17 datasheet](https://ww1.microchip.com/downloads/en/DeviceDoc/20001952C.pdf)
+- [MCP23S17 register definitions](../../firmware/lib/iox/mcp23s17.h)

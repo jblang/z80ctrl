@@ -1,6 +1,8 @@
 ## z80ctrl NG
 
-**Important: This design has not yet been tested.  Manufacture at your own risk.**
+This PCB design is unverified. Host tests cover the AVR128DB64 GPIO, UART,
+SPI, and timer backends. The development environment for the next-generation
+breadboard remains disabled in PlatformIO. [Build and test guide](../../docs/development/build-and-test.md)
 
 This is a new design for z80ctrl using the [Microchip AVR128DB64](https://www.microchip.com/en-us/product/avr128db64) microcontroller. 
 

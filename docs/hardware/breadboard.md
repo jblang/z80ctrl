@@ -1,3 +1,5 @@
+# Original breadboard prototype
+
 The first version of this computer was designed on a breadboard. The [first video](https://www.youtube.com/watch?v=M8EIAxMpA-o) on YouTube explains the design of the breadboarded circuit. I have kept the bill of materials and table of pin-to-pin connections for the original breadboarded circuit for posterity.  
 
 Note that the design of the current z80ctrl board has diverged from this initial design considerably, and no attempt has been made to retain compatibility with the breadboard design.  You will most likely need to check out an [older commit](https://github.com/jblang/z80ctrl/tree/6857b9d9fda4b8f31b19988aa2b541eee19937ae) from February 2018 or earlier in order to get the software to work with the circuit described below.

@@ -1,3 +1,10 @@
+# z80ctrl front-panel proposal
+
+This is the original design proposal. The separately tracked z80blinken
+KiCad files describe a bus-status display with a different layout. See its
+[schematic](../../hardware/z80blinken/z80blinken.pdf) and
+[PCB render](../../hardware/z80blinken/z80blinken-front.png).
+
 ### Proposal
 
 The desire is to have a front panel similar to the Altair 8800 but customized for the z80ctrl/RC2014 and using low-cost parts.  The layout would fit on a project box such as [this one](https://www.taydaelectronics.com/project-plastic-box-04.html).  Tayda also has inexpensive switches and buttons that I plan to use for the front panel

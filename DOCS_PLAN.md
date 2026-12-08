@@ -6,6 +6,25 @@ board, use the monitor, boot software, write guest programs, or work on the
 firmware. Publish the RomWBW and CP/NET setup and guest protocol, generate a
 Doxygen reference for firmware developers, and add concise agent guidance.
 
+## Migration record
+
+- On December 8, 2026, the wiki HEAD matched the planned revision.
+  `91ea263` imported all ten files with matching names and Git blob IDs.
+  `39cbeaf` moved them to the destinations below without content changes.
+- The classic Rev 4 and Rev 6 and companion Rev 2 BOMs were restored
+  from z80ctrl commit `505023d`. Their blob IDs match that revision.
+  The Rev 4 photo uses its original commit. The Rev 6 and expansion-board
+  photos and schematics come from the current tree.
+- The classic Rev 6 and I/O expander Rev 2 Gerber links are retained from
+  the wiki. The downloaded archives still need inspection against their
+  revisions. Use the checked-in KiCad files for design review.
+- The imported monitor's command and file examples remain in the
+  [monitor guide](docs/guides/monitor.md) at this stage. Its introductory
+  help listing was replaced by first boot instructions and a pointer to
+  the live `help` command. The old AVR Makefile procedure was superseded
+  by the PlatformIO instructions in the
+  [build and test guide](docs/development/build-and-test.md).
+
 ## Readers and writing style
 
 - Give each page a primary reader and one job. Open with what the reader can

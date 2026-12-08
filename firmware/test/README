@@ -4,7 +4,20 @@ The firmware code review is complete. The findings and Rev 6 smoke tests below
 describe the PlatformIO firmware before the RomWBW changes. The host regression
 tests execute production code with mocked dependencies.
 
-## Commands and results
+## December 8, 2026 documentation verification
+
+The firmware and guest source baseline was 3228010. The root rev6 command
+reported 87,894 of 131,072 flash bytes and 3,761 of 16,384 static RAM bytes
+with Atmel AVR 5.3.0 and AVR GCC 7.3.0. The host runner passed all C mocks
+using GCC without sanitizers. Clang was unavailable, so the AVR header
+checks were skipped on this run. All ten standard guest targets assembled
+with z80asm 1.8 and SjASMPlus 1.24.1 and matched the checked-in binaries.
+
+No physical console was attached for this run. The earlier Rev 6 guest,
+RomWBW, and CP/NET results are in firmware/ROMWBW_CPNET.md. Build, upload,
+and test commands are in docs/development/build-and-test.md.
+
+## Historical review commands and results
 
 Run the Python commands from `firmware` with Python 3 and Clang with sanitizer
 and AVR target support. Run the PlatformIO and Git commands from the repository
