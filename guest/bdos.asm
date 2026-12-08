@@ -1,6 +1,5 @@
 ; BDOS stub for z80ctrl BDOS emulation
-; Assemble using sjasm or SLR Z80ASM (via zxcc)
-; Rename output binary to bdos.bin and place in root directory of z80ctrl SD card
+; Build bdos.bin with the guest Makefile and copy it to the z80ctrl SD card root.
 
 ;*****************************************************************
 ;*****************************************************************
@@ -19,7 +18,7 @@
 
 ;      20 january 1980
 
-base	equ	0fa00h		;base address
+base:	equ	0fa00h		;base address
 
 	org	base-5		;base load address
 	defw	jump
@@ -27,47 +26,28 @@ jump:
 	jp	cboot		;jump to cold boot
 
 
-ssize	equ	24		;24 level stack
+ssize:	equ	24		;24 level stack
 
 ;	low memory locations
-reboot	equ	0000h		;reboot system
-ioloc	equ	0003h		;i/o byte location
-bdosa	equ	0006h		;address field of jp BDOS
-
-;	bios access constants
-bootf	equ	bios+3*0	;cold boot function
-wbootf	equ	bios+3*1	;warm boot function
-constf	equ	bios+3*2	;console status function
-coninf	equ	bios+3*3	;console input function
-conoutf	equ	bios+3*4	;console output function
-listf	equ	bios+3*5	;list output function
-punchf	equ	bios+3*6	;punch output function
-readerf	equ	bios+3*7	;reader input function
-homef	equ	bios+3*8	;disk home function
-seldskf	equ	bios+3*9	;select disk function
-settrkf	equ	bios+3*10	;set track function
-setsecf	equ	bios+3*11	;set sector function
-setdmaf	equ	bios+3*12	;set dma function
-readf	equ	bios+3*13	;read disk function
-writef	equ	bios+3*14	;write disk function
-liststf	equ	bios+3*15	;list status function
-sectran	equ	bios+3*16	;sector translate
+reboot:	equ	0000h		;reboot system
+ioloc:	equ	0003h		;i/o byte location
+bdosa:	equ	0006h		;address field of jp BDOS
 
 ;	equates for non graphic characters
-ctlc	equ	03h		;control c
-ctle	equ	05h		;physical eol
-ctlh	equ	08h		;backspace
-ctlp	equ	10h		;prnt toggle
-ctlr	equ	12h		;repeat line
-ctls	equ	13h		;stop/start screen
-ctlu	equ	15h		;line delete
-ctlx	equ	18h		;=ctl-u
-ctlz	equ	1ah		;end of file
-rubout	equ	7fh		;char delete
-tab	equ	09h		;tab char
-cr	equ	0dh		;carriage return
-lf	equ	0ah		;line feed
-ctl	equ	5eh		;up arrow
+ctlc:	equ	03h		;control c
+ctle:	equ	05h		;physical eol
+ctlh:	equ	08h		;backspace
+ctlp:	equ	10h		;prnt toggle
+ctlr:	equ	12h		;repeat line
+ctls:	equ	13h		;stop/start screen
+ctlu:	equ	15h		;line delete
+ctlx:	equ	18h		;=ctl-u
+ctlz:	equ	1ah		;end of file
+rubout:	equ	7fh		;char delete
+tab:	equ	09h		;tab char
+cr:	equ	0dh		;carriage return
+lf:	equ	0ah		;line feed
+ctl:	equ	5eh		;up arrow
 
 	db	0,0,0,0,0,0
 
@@ -121,7 +101,7 @@ functab:
 	dw	wbootf, func1, func2, func3
 	dw	punchf, listf, func6, func7
 	dw	func8, func9, func10,func11
-diskf	equ	($-functab)/2	;disk funcs
+diskf:	equ	($-functab)/2	;disk funcs
 	dw	func12,func13,func14,func15
 	dw	func16,func17,func18,func19
 	dw	func20,func21,func22,func23
@@ -130,7 +110,7 @@ diskf	equ	($-functab)/2	;disk funcs
 	dw	func32,func33,func34,func35
 	dw	func36,func37,func38,func39
 	dw	func40
-nfuncs	equ	($-functab)/2
+nfuncs:	equ	($-functab)/2
 
 
 ;	error subroutines
@@ -513,7 +493,7 @@ func1:				;return console character with echo
 	call	conech
 	jp	sta_ret
 
-func2	equ	tabout
+func2:	equ	tabout
 				;write console character with tab expansion
 
 func3:				;return reader character
@@ -562,7 +542,7 @@ func9:				;write line until $ encountered
 	ld	b,h		;BC=string address
 	jp	print		;out to console
 
-func10	equ	read
+func10:	equ	read
 				;read a buffered console line
 
 func11:				;check console status
@@ -603,7 +583,6 @@ retmon:	ld	hl,(entsp)
 
 ;	data areas
 
-lret	equ	aret		;low(aret)
 linfo:	ds	1		;low(info)
 fcbdsk:	ds	1		;disk named in fcb
 resel:	ds	1		;reselection flag
@@ -624,10 +603,10 @@ lstack:
 ; bdos disk functions
 ;*****************************************************************
 
-dvers	equ	22h		;version 2.2
-tbuff	equ	0080h		;default buffer location
-z8cdma	equ	07h		;unified z80ctrl DMA port
-bdoscmd	equ	50h		;Z8C_CMD_BDOS
+dvers:	equ	22h		;version 2.2
+tbuff:	equ	0080h		;default buffer location
+z8cdma:	equ	07h		;unified z80ctrl DMA port
+bdoscmd:	equ	50h		;Z8C_CMD_BDOS
 
 bdosemu:			;emulate bdos calls via unified port 0x07
 	ld	(bdfunc),a
@@ -663,17 +642,17 @@ func14:				;select disk
 	ld	(curdsk),a
 	ret
 
-func15	equ	bdosemu		;open file
-func16	equ	bdosemu		;close file
-func17	equ	bdosemu		;search for first occurrence of a file
-func18	equ	bdosemu		;search for next occurrence of a file name
-func19	equ	bdosemu		;delete a file
-func20	equ	bdosemu		;read a file
-func21	equ	bdosemu		;write a file
-func22	equ	bdosemu		;make a file
-func23	equ	bdosemu		;rename a file
+func15:	equ	bdosemu		;open file
+func16:	equ	bdosemu		;close file
+func17:	equ	bdosemu		;search for first occurrence of a file
+func18:	equ	bdosemu		;search for next occurrence of a file name
+func19:	equ	bdosemu		;delete a file
+func20:	equ	bdosemu		;read a file
+func21:	equ	bdosemu		;write a file
+func22:	equ	bdosemu		;make a file
+func23:	equ	bdosemu		;rename a file
 
-func24	equ	bdosemu		;return the login vector
+func24:	equ	bdosemu		;return the login vector
 
 func25:				;return selected disk number
 	ld	a,(curdsk)
@@ -705,9 +684,9 @@ setro0:	rla
 	ld	(hl),a
 	ret
 
-func29	equ	bdosemu		;return r/o bit vector
+func29:	equ	bdosemu		;return r/o bit vector
 
-func30	equ	bdosemu		;set file attributes
+func30:	equ	bdosemu		;set file attributes
 
 func31:				;return address of disk parameter block
 	ld	hl,dpblk
@@ -728,10 +707,10 @@ setusrcode:
 	ld	(usrcode),a
 	ret
 
-func33	equ	bdosemu		;random disk read operation
-func34	equ	bdosemu		;random disk write operation
-func35	equ	bdosemu		;return file size (0-65536)
-func36	equ	bdosemu		;set random record
+func33:	equ	bdosemu		;random disk read operation
+func34:	equ	bdosemu		;random disk write operation
+func35:	equ	bdosemu		;return file size (0-65536)
+func36:	equ	bdosemu		;set random record
 func37:				;reset drives selected in DE
 	ld	a,e
 	or	d
@@ -743,9 +722,9 @@ func37:				;reset drives selected in DE
 	ld	(hl),a
 	ld	a,37
 	jp	bdosemu
-func38	equ	func_ret	;unimplemented
-func39	equ	func_ret	;unimplemented
-func40	equ	bdosemu		;random disk write with zero fill of unallocated block
+func38:	equ	func_ret	;unimplemented
+func39:	equ	func_ret	;unimplemented
+func40:	equ	bdosemu		;random disk write with zero fill of unallocated block
 
 ;*****************************************************************
 ; bios jump table
@@ -753,23 +732,24 @@ func40	equ	bdosemu		;random disk write with zero fill of unallocated block
 
 	ds	(($ + 0ffh) & 0ff00h) - $
 
-bios:	jp 	cboot
-wboote:	jp	wboot
-	jp	const
-	jp	bconin
-	jp	bconout
-	jp	list
-	jp	punch
-	jp	reader
-	jp	noop		;home
-	jp	nodisk		;select raw disk
-	jp	noop		;set track
-	jp	noop		;set sector
-	jp	noop		;set DMA address
-	jp	nosector		;read raw sector
-	jp	nosector		;write raw sector
-	jp	prstat
-	jp	noop
+bios:
+bootf:	jp	cboot
+wbootf:	jp	wboot
+constf:	jp	const
+coninf:	jp	bconin
+conoutf:	jp	bconout
+listf:	jp	list
+punchf:	jp	punch
+readerf:	jp	reader
+homef:	jp	noop		;home
+seldskf:	jp	nodisk		;select raw disk
+settrkf:	jp	noop		;set track
+setsecf:	jp	noop		;set sector
+setdmaf:	jp	noop		;set DMA address
+readf:	jp	nosector		;read raw sector
+writef:	jp	nosector		;write raw sector
+liststf:	jp	prstat
+sectran:	jp	noop
 
 ;*****************************************************************
 ; bios functions
@@ -777,13 +757,13 @@ wboote:	jp	wboot
 ; From SIMH BIOS by Peter Schorn
 
 ; z80ctrl channel 0/1 UART ports
-constat	equ	0		; ch0 UART0 status port
-condata	equ	1		; ch0 UART0 data port
-punstat	equ	2		; ch1 UART1 status port
-pundata	equ	3		; ch1 UART1 data port
+constat:	equ	0		; ch0 UART0 status port
+condata:	equ	1		; ch0 UART0 data port
+punstat:	equ	2		; ch1 UART1 status port
+pundata:	equ	3		; ch1 UART1 data port
 
 ; masks for SIO controller (constat, punstat)
-mout	equ	02h		; output allowed mask
+mout:	equ	02h		; output allowed mask
 
 
 ; console status
@@ -840,7 +820,7 @@ cboot:
 	ld	sp,0ffffh	; set up stack pointer
 	ld	a,0c3h		; jump instruction
 	ld	(reboot),a	; set up warm boot vector
-	ld	hl,wboote
+	ld	hl,wbootf
 	ld	(reboot+1),hl
 	ld	(bdosa-1),a	; set up bdos vector
 	ld	hl,bdos

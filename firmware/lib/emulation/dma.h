@@ -40,6 +40,7 @@
 #define DMA_CMD_DISK_INFO       0x01
 #define DMA_CMD_DISK_READ       0x02
 #define DMA_CMD_DISK_WRITE      0x03
+#define DMA_CMD_FLOPPY_INFO     0x04 /* Raw 137-byte image: lba returns file size in bytes. */
 
 #define DMA_CMD_SYS_INFO        0x10
 #define DMA_CMD_SYS_SET_CLKDIV  0x11
@@ -98,7 +99,7 @@ typedef struct __attribute__((packed)) {
     uint8_t clkdiv;
     uint8_t base_clkdiv;
     uint16_t cpukhz;
-    uint8_t uart_baud[2];
+    uint8_t uart_baud[2]; /* RomWBW baud code or 0xff for an unlisted rate */
     uint8_t nvram_size;
     uint8_t reserved;
 } dma_sys_mailbox_t;

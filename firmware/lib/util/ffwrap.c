@@ -79,18 +79,25 @@ FRESULT f_copy(
     return fr == FR_OK ? close_result : fr;
 }
 
-char* ffw_splitpath(const char* path)
+/* Split in place, keeping the root of an absolute path as the parent. */
+const char* ffw_splitpath(char* path, const char** parent)
 {
-    char* fs = strrchr(path, '/');
-    char* bs = strrchr(path, '\\');
-    if (fs > bs) {
-        *fs = '\0';
-        return fs + 1;
-    } else if (bs != NULL) {
-        *bs = '\0';
-        return bs + 1;
-    }
-    return NULL;
+    char* sep = strrchr(path, '/');
+    char* backslash = strrchr(path, '\\');
+    if (backslash && (!sep || backslash > sep))
+        sep = backslash;
+    *parent = NULL;
+    if (!sep)
+        return path;
+
+    *sep = '\0';
+    if (sep == path)
+        *parent = "/";
+    else if (strcmp(path, "0:") == 0)
+        *parent = "0:/";
+    else
+        *parent = path;
+    return sep + 1;
 }
 
 /**
@@ -186,16 +193,14 @@ static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
 {
     size_t dlen = dir ? strlen(dir) : 0;
     size_t nlen = strlen(name);
-    size_t needed = (dir ? dlen + 1 : 0) + nlen + 1;
-    if (needed > cap)
+    bool separator = dlen && dir[dlen - 1] != '/' && dir[dlen - 1] != '\\';
+    if (dlen + separator + nlen + 1 > cap)
         return false;
-    if (dir) {
+    if (dlen)
         memcpy(dst, dir, dlen);
-        dst[dlen] = '/';
-        memcpy(dst + dlen + 1, name, nlen + 1);
-    } else {
-        memcpy(dst, name, nlen + 1);
-    }
+    if (separator)
+        dst[dlen++] = '/';
+    memcpy(dst + dlen, name, nlen + 1);
     return true;
 }
 
@@ -206,17 +211,30 @@ void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
     FILINFO fno;
     char srcpath[128], destpath[128];
 
-    uint8_t dest_is_dir = dest != NULL && f_stat(dest, &fno) == FR_OK && fno.fattrib & AM_DIR;
+    bool dest_is_dir = dest != NULL && f_opendir(&dir, dest) == FR_OK;
+    if (dest_is_dir)
+        f_closedir(&dir);
     for (uint8_t i = 0; i < count; i++) {
-        const char* path1 = file[i];
-        const char* path2 = ffw_splitpath(file[i]);
-        if (path2 == NULL)
-            fr = f_findfirst(&dir, &fno, ".", path1);
-        else
-            fr = f_findfirst(&dir, &fno, path1, path2);
+        char* path = file[i];
+        char* end = path + strlen(path);
+        if (end != path && (end[-1] == '/' || end[-1] == '\\')) {
+            // A trailing separator requires an existing directory.
+            FRESULT status = f_stat(path, &fno);
+            if (status == FR_OK && !(fno.fattrib & AM_DIR))
+                status = FR_NO_PATH;
+            if (ffw_check(status, PSTR("error resolving directory '%s': %S\n"), path, NULL) != FR_OK)
+                continue;
+            do {
+                end--;
+            } while (end != path && (end[-1] == '/' || end[-1] == '\\'));
+            *end = '\0';
+        }
+        const char* parent;
+        const char* pattern = ffw_splitpath(path, &parent);
+        fr = f_findfirst(&dir, &fno, parent ? parent : ".", pattern);
 
         while (fr == FR_OK && fno.fname[0] != 0) {
-            if (!join_path(srcpath, sizeof srcpath, path2 ? path1 : NULL, fno.fname) ||
+            if (!join_path(srcpath, sizeof srcpath, parent, fno.fname) ||
                 (dest != NULL && !join_path(destpath, sizeof destpath, dest_is_dir ? dest : NULL,
                                             dest_is_dir ? fno.fname : dest))) {
                 fr = FR_INVALID_NAME;

@@ -445,7 +445,7 @@ void cpnet_dma_recv(uint16_t addr)
 }
 
 static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
-                         bool use_drive_base, char out[CPNET_ROOT_MAX])
+                         bool use_drive_base, char out[CPNET_ROOT_MAX], bool* path_is_file)
 {
     if (drive >= CPNET_MAX_DRIVES)
         return FR_INVALID_DRIVE;
@@ -505,8 +505,11 @@ static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
         FRESULT fr = f_stat(out, &info);
         if (fr != FR_OK)
             return fr;
-        if (!(info.fattrib & AM_DIR))
+        if (!(info.fattrib & AM_DIR)) {
+            if (path_is_file)
+                *path_is_file = true;
             return FR_NO_PATH;
+        }
     }
 
     if (drives[drive].mounted)
@@ -520,10 +523,13 @@ static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
 bool cpnet_mount(uint8_t drive, const char* path)
 {
     char resolved[CPNET_ROOT_MAX];
-    FRESULT fr = mount_dir(drive, path, false, false, resolved);
+    bool path_is_file = false;
+    FRESULT fr = mount_dir(drive, path, false, false, resolved, &path_is_file);
     if (fr != FR_OK) {
         if (fr == FR_INVALID_DRIVE)
             printf_P(PSTR("error: valid CP/NET drives are A-H (0-%d)\n"), CPNET_MAX_DRIVES - 1);
+        else if (path_is_file)
+            printf_P(PSTR("error mounting %c: '%s' is a file. Specify a directory.\n"), 'A' + drive, resolved);
         else
             printf_P(PSTR("error mounting %c:: %S\n"), 'A' + drive, ffw_error(fr));
         return false;
@@ -590,7 +596,7 @@ void cpnet_dma_mount(cpnet_mount_mailbox_t* mb)
     }
 
     char resolved[CPNET_ROOT_MAX];
-    mb->status = mount_dir(mb->drive, raw, (mb->flags & CPNET_RO) != 0, true, resolved);
+    mb->status = mount_dir(mb->drive, raw, (mb->flags & CPNET_RO) != 0, true, resolved, NULL);
 }
 
 void cpnet_dma_info(cpnet_mount_mailbox_t* mb)

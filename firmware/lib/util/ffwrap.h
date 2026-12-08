@@ -34,7 +34,7 @@
 
 typedef FRESULT (*operation_t)(const TCHAR* path_old, const TCHAR* path_new);
 
-char* ffw_splitpath(const char* path);
+const char* ffw_splitpath(char* path, const char** parent);
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode);
 FRESULT ffw_close(FIL* fil);
 FRESULT ffw_read(FIL* fil, void* buff, UINT btr, UINT* br);

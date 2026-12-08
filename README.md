@@ -14,6 +14,9 @@ z80ctrl is an AVR-based bootloader, debugger, and I/O device for a Z80 retrocomp
 
 ## Documentation
 
+- [Writing software for z80ctrl](guest/README.md)
+- [Running the firmware test suites](guest/TESTS.md)
+
 Much of the information that was previously here has been moved to separate wiki pages:
 
 - [Board Assembly Instructions](https://github.com/jblang/z80ctrl/wiki/Board-Assembly-Instructions)

@@ -26,6 +26,7 @@ static unsigned cpnet_dma_sends, cpnet_dma_recvs, bdos_execs;
 static uint8_t last_uart = 0xff, reject_baud, last_fat_cmd;
 static uint16_t last_fat_addr, cpnet_dma_last_addr, bdos_last_addr;
 static uint32_t last_baud;
+static uint32_t configured_baud[2] = {115200, 115200};
 static FRESULT force_sync_err;
 
 uint8_t get_clkdiv(void) { return mock_clkdiv; }
@@ -36,8 +37,13 @@ uint8_t uart_init(uint8_t uart, uint32_t baud)
 {
     last_uart = uart;
     last_baud = baud;
-    return reject_baud ? 0 : 1;
+    if (reject_baud)
+        return 0;
+    configured_baud[uart] = baud;
+    return 1;
 }
+
+uint32_t uart_get_baud(uint8_t uart) { return configured_baud[uart]; }
 
 #ifdef USE_RTC
 static struct tm mock_date = {
@@ -387,6 +393,12 @@ static void test_floppy_sizes_and_fallback(void)
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_NOMEDIA);
 
+    exec_disk(DMA_CMD_FLOPPY_INFO, &mb);
+    assert(mb.status == DMA_ST_OK && mb.lba == 254UL * 4384UL && mb.flags == 0);
+    mb.unit = 4; /* 512-byte floppy */
+    exec_disk(DMA_CMD_FLOPPY_INFO, &mb);
+    assert(mb.status == DMA_ST_NOMEDIA);
+
     reset_vfiles();
 }
 
@@ -408,6 +420,13 @@ static void test_sys_rtc_args_and_routing(void)
 #endif
     assert(sys.clkdiv == 4 && sys.base_clkdiv == 4 && sys.cpukhz == 5000u);
     assert(sys.uart_baud[0] == 0x19 && sys.uart_baud[1] == 0x19);
+    /* The monitor and startup set rates directly through uart_init. */
+    assert(uart_init(1, 19200));
+    exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
+    assert(sys.uart_baud[1] == 0x08);
+    assert(uart_init(1, 31250));
+    exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
+    assert(sys.uart_baud[0] == 0x19 && sys.uart_baud[1] == 0xff);
 
     unsigned prev_runs = clk_runs;
     sys.clkdiv = 1;

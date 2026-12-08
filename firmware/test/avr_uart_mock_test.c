@@ -26,6 +26,7 @@ int main(void)
     assert(SREG == 0);
     assert(!uart_init(0, 0));
     assert(!uart_init(0, 30000000));
+    assert(uart_get_baud(0) == 115200 && uart_get_baud(1) == 115200);
 #if defined(__AVR_ATmega1284P__)
     assert((UCSR0A & (1 << U2X0)) == 0); /* Normal speed meets tolerance. */
 #else

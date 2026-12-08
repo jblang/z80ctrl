@@ -39,12 +39,13 @@ configuration. [Test report](test/README) · [AVR backend notes](lib/avr/README.
 
 ## CP/M and hardware verification
 
-Use the checked-in `examples/bdos.bin` from this repository on the SD card for
+Use the checked-in `guest/bdos.bin` from this repository on the SD card for
 direct `.COM` launches. The monitor checks the current directory and then the
 SD card root. The FAT-backed BDOS maps the current directory to `A:`, user 0.
 Use disk-image boot for software that needs raw CP/M sectors. Rebuild the guest
-stub with SjASM after changing `examples/bdos.asm`, then rename `bdos.out` to
-`bdos.bin`. [Guest stub and binary](../examples)
+stub with the guest Makefile after changing `guest/bdos.asm`, and place
+`bdos.bin` on the SD card.
+[Guest test guide](../guest/TESTS.md) · [Native z80ctrl programming tutorial](../guest/README.md#write-native-z80ctrl-programs)
 
 Before publishing a build, use a Rev 6 board to check the console, memory banking,
 SD file I/O, CP/M program and disk-image startup, and serial file transfers. Exercise

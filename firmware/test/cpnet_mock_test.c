@@ -32,6 +32,7 @@ static char mock_cwd[48];
 static FATFS mock_fs;
 static DWORD next_sclust = 10;
 static unsigned syncs;
+static const char* last_message_format;
 static uint8_t dma_guest[0x10000];
 
 bool diskimg_is_cluster_mounted(DWORD sclust) { (void)sclust; return false; }
@@ -57,7 +58,7 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
 
 int printf_P(const char* format, ...)
 {
-    (void)format;
+    last_message_format = format;
     return 0;
 }
 
@@ -419,7 +420,9 @@ static void test_session_and_meta(void)
     assert(cpnet_mount(1, "/D2"));
     add_vfile("/D1", "NOTADIR.TXT", 0x11, 10, 0, 0, 0);
     assert(!cpnet_mount(2, "/D1/NOTADIR.TXT"));
+    assert(strstr(last_message_format, "Specify a directory."));
     assert(!cpnet_mount(2, "/MISSING"));
+    assert(!strstr(last_message_format, "Specify a directory."));
     assert(!cpnet_mount(CPNET_MAX_DRIVES, "/D1"));
 
     cpnet_msg_t pkt = { 0 };

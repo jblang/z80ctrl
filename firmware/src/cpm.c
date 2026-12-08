@@ -168,7 +168,7 @@ void cli_netmount(int argc, char* argv[])
         return;
     }
     if (!parse_net_drive(argv[1], &drv)) {
-        printf_P(PSTR("usage: netmount [drive] [path]\n"));
+        printf_P(PSTR("usage: netmount [drive] [directory]\n"));
         return;
     }
     cpnet_mount(drv, argv[2]);

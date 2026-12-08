@@ -70,19 +70,16 @@ void cli_mkdir(int argc, char* argv[])
  */
 void cli_dir(int argc, char* argv[])
 {
-    FRESULT fr;
     FILINFO finfo;
     DIR dir;
     char buf[14];
     char* dirname = argc == 1 ? "." : argv[1];
-    char* glob = argc == 1 ? "*" : ffw_splitpath(dirname);
 
-    if (glob == NULL) {
-        fr = f_findfirst(&dir, &finfo, dirname, "*");
-        if (fr == FR_NO_PATH || fr == FR_INVALID_NAME)
-            fr = f_findfirst(&dir, &finfo, ".", dirname);
-    } else {
-        fr = f_findfirst(&dir, &finfo, dirname, glob);
+    FRESULT fr = f_findfirst(&dir, &finfo, dirname, "*");
+    if (argc > 1 && (fr == FR_NO_PATH || fr == FR_INVALID_NAME)) {
+        const char* parent;
+        const char* pattern = ffw_splitpath(dirname, &parent);
+        fr = f_findfirst(&dir, &finfo, parent ? parent : ".", pattern);
     }
     if (fr != FR_OK) {
         printf_P(PSTR("error opening directory: %S\n"), ffw_error(fr));

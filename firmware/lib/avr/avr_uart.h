@@ -39,6 +39,7 @@ extern volatile uint8_t watch_key;
 /* Returns 1 on success. Invalid/unrepresentable baud rates return 0 and leave
  * the UART and queued data unchanged. A valid reinit discards queued data. */
 uint8_t uart_init(uint8_t uart, uint32_t baud);
+uint32_t uart_get_baud(uint8_t uart);
 uint16_t uart_testrx(uint8_t uart); /* Check number of bytes in UART Rx FIFO */
 uint16_t uart_testtx(uint8_t uart); /* Check number of bytes in UART Tx FIFO */
 uint16_t uart_txfree(uint8_t uart); /* Check free space in UART Tx FIFO */

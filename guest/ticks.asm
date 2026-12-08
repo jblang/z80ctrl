@@ -1,0 +1,57 @@
+; Wait one second, then print a snapshot of the 32-bit timer in hexadecimal.
+        org     0feh
+        dw      0100h
+
+        ld      sp, 0ffffh
+        call    z8c_tmr_get
+        jr      nz, timer_error
+        ld      hl, (z8c_mb + 4)
+        ld      (start_ticks), hl       ; the next DMA call reuses z8c_mb
+wait_second:
+        call    z8c_tmr_get
+        jr      nz, timer_error
+        ld      hl, (z8c_mb + 4)
+        ld      de, (start_ticks)
+        or      a
+        sbc     hl, de                  ; elapsed ticks modulo 65536
+        ld      de, Z8C_TMR_FREQ
+        or      a
+        sbc     hl, de
+        jr      c, wait_second
+
+        ld      hl, tick_msg
+        call    z8c_con_puts
+        ld      hl, z8c_mb + 7          ; print the most significant byte first
+        ld      b, 4
+print_byte:
+        ld      a, (hl)
+        rrca
+        rrca
+        rrca
+        rrca
+        call    print_digit
+        ld      a, (hl)
+        call    print_digit
+        dec     hl
+        djnz    print_byte
+        call    z8c_con_crlf
+        halt
+
+print_digit:
+        and     0fh
+        add     a, '0'
+        cp      '9' + 1
+        jr      c, emit
+        add     a, 'A' - '9' - 1
+emit:   jp      z8c_con_putc
+
+timer_error:
+        ld      hl, error_msg
+        call    z8c_con_puts
+        halt
+
+        include "z80ctrl.asm"
+
+tick_msg:       db "Ticks: ", 0
+error_msg:      db "Cannot read the timer.", 0dh, 0ah, 0
+start_ticks:    dw 0

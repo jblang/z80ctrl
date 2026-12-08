@@ -65,6 +65,7 @@ DEFINE_FIFO(TX_FIFO, txfifo, UART_TX_BUFF)
 
 static volatile RX_FIFO RxFifo[2];
 static volatile TX_FIFO TxFifo[2];
+static uint32_t configured_baud[2];
 /* TXC is undefined until a frame has been submitted. */
 static volatile uint8_t tx_pending[2];
 
@@ -248,10 +249,16 @@ uint8_t uart_init(uint8_t uart, uint32_t baud)
 
         uart_configure_pins(uart);
         uart_apply_baud(uart, &config);
+        configured_baud[uart] = baud;
         UART_ENABLE_RXINT(uart);
         UART_ENABLE_RXTX(uart);
     }
     return 1;
+}
+
+uint32_t uart_get_baud(uint8_t uart)
+{
+    return configured_baud[uart & 1];
 }
 
 uint16_t uart_testrx(uint8_t uart)

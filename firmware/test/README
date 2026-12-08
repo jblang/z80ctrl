@@ -60,7 +60,9 @@ unchanged and excludes runtime stack use.
   objects, so clients depend on the target's object layout and FatFs
   configuration. Enabling `FF_USE_CHMOD` for BDOS also enables the File DMA
   `F_CHMOD` and `F_UTIME` commands. Rebuilt `bdos.bin` supplies the new disk
-  reset, write protection, and allocation-vector behavior. [Guest sources](../../examples)
+  reset, write protection, and allocation-vector behavior. The RomWBW branch
+  replaces the legacy File DMA protocol and keeps its guest software under
+  `guest/`. [Guest test guide](../../guest/TESTS.md)
 - FAT16 round-trips exercised BDOS I/O and File DMA metadata, timestamps, and
   interleaved searches using the bundled FatFs. ZDE 1.7 startup was also tested
   in a Z80 simulator. Tests on a Rev 6 board confirmed ZDE command-line loading,
@@ -126,10 +128,10 @@ Use an SD card with copies of the disk images and files you want to test.
    `YMDATA.BIN` and the following 384 bytes retained the `FF` fill. Loading
    `EMPTY.BIN` left all 352 dumped bytes at `FF`.
 
-5. Run a known `.COM` with arguments using the repository's `examples/bdos.bin`
-   on the SD card. Confirm that the application sees its arguments and can read
-   and write a file. If you have `dmacheck` v2, repeat its File DMA checks on the
-   same firmware.
+5. Run a known `.COM` with arguments using the `bdos.bin` that matches the
+   firmware on the SD card. Confirm that the application sees its arguments
+   and can read and write a file. Use the native guest test guide for the
+   RomWBW DMA interface. [Guest test guide](../../guest/TESTS.md)
 
    **Direct `.COM` launch passed on Rev 6.** The board tester confirmed that
    launching with arguments and FAT-backed file I/O worked.

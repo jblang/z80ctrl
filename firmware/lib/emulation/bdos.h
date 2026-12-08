@@ -32,7 +32,7 @@
 #define BDOS_CMD 0x50
 #define BDOS_COMMAND_TAIL_SIZE 128
 
-// Byte layout shared with the guest BDOS stub in examples/bdos.asm.
+// Byte layout shared with the guest BDOS stub in guest/bdos.asm.
 typedef struct __attribute__((packed)) {
     uint8_t  func;    /* +0: in: BDOS function number */
     uint8_t  rodsk;   /* +1: in: read-only drive bitmask (bits 0..7 = A:..H:) */

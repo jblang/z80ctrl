@@ -2,7 +2,7 @@
 
 ## 1. Goal & Scope
 
-This plan covers the native **RomWBW** port for `z80ctrl` (CP/M 2.2, ZSDOS, and CP/M 3), unified port `0x07` DMA peripherals (`Z80CTRL_DMA`), and CP/NET FAT server support. Completed phases appear first (Phases 0–6), followed by remaining architecture consolidation, cleanup, documentation, and optional/deferred work (Phases 7–11):
+This plan covers the native **RomWBW** port for `z80ctrl` (CP/M 2.2, ZSDOS, and CP/M 3), unified port `0x07` DMA peripherals (`Z80CTRL_DMA`), and CP/NET FAT server support. Phases 0–7 are complete. The Phase 8 guest software is committed, with verification still in progress. Phases 9–11 cover remaining documentation and optional or deferred work.
 
 1. **Phase 0 `[Done]` — Build & Verification Baseline**: Built RomWBW's Unix tools (`uz80as`, `zxcc`, `cpmtools`, `lzsa`, `compress`), confirmed `srec_cat`, and recorded baseline `rev6` sizes (`72,432` B Flash / `3,084` B RAM).
 2. **Phase 1 `[Done]` — Bare Minimum to Boot RomWBW**: ACIA Master Reset + FIFO-aware `TDRE`, shared `diskimg.c` + block-disk DMA on port `0x07`, `MM_Z80CTRL` ROMless memory manager + `MM_Z2` 512K ROM/RAM config, `romwbw` CLI shortcut, and thin `z8cdsk.asm` HBIOS driver booting standard 512-byte RomWBW `.img` disks (`INTMODE = 0`).
@@ -11,11 +11,11 @@ This plan covers the native **RomWBW** port for `z80ctrl` (CP/M 2.2, ZSDOS, and 
 5. **Phase 4 `[Done]` *(formerly Phase 5)* — Cleanup, Consolidation & Native `z8cfat` on Port `0x07`**: Removed legacy `filedma.{c,h}` (freeing port `0x0B` and `clibuf[256]`), added `.prg` `GET_ARGS` (`0x13`), CP/NET `NET_MOUNT`/`NET_INFO` (`0x14–0x15`), and handle-based native FAT + directory DMA `z8cfat` (`0x30–0x41`) on port `0x07`, merged `hdisk` + `z8csys` into `z8cdma.{c,h}`, and consolidated `cpmfs`/`bdos`/`memstream`/`fcb` (`85,134` B Flash / `3,773` B RAM).
 6. **Phase 5 `[Done]` *(formerly Stage 6A)* — Unified Port `0x07` 50 Hz System Timer**: Superseded standalone `sctim` (freeing port `0x0F`) with `Z8C_CMD_SYS_GET_TIMER` (`0x16`) and `Z8C_CMD_SYS_SET_TIMER` (`0x17`) on port `0x07` driven by AVR's 100 Hz timer (`50` Hz ticks), delegated RomWBW `SYS_GETTIMER`/`SYS_GETSECS`/`SYS_SETTIMER`/`SYS_SETSECS` under `INTMODE = 0`, and removed `sio0_irq_pending()` (`85,250` B Flash / `3,780` B RAM).
 7. **Phase 6 `[Done]` — Unified Port `0x07` BDOS + CP/NET Consolidation**: Moved both standalone BDOS (`Z8C_CMD_BDOS = 0x50`, compact 10-byte `z8c_bdos_mailbox_t`) and CP/NET DMA (`CPNET_DMA_SEND = 0xC0` / `CPNET_DMA_RECV = 0xC1`) onto port `0x07`, removed `Z80CTRL_BDOS_EMU` (`"bdos"`, freeing port `0x0C`), unified `cpmfs` on 8 KiB blocks, exposed `A:` (`"."`) + `netmount`ed `B:`–`H:` to `bdos.bin`, rebuilt `examples/bdos.bin` (`1,217` B at `0xFA00`) + `CPN12Z8C.LBR` / `CPN3Z8C.LBR` + `hd1k_*.img`, and verified end-to-end on Rev 6 hardware (`85,194` B Flash / `3,697` B RAM).
-8. **Phase 7 `[Remaining]` — Programmable Byte-I/O Channels & Legacy Port Consolidation**: Replace `Z80CTRL_DEV`/`REG`/`LO`/`HI` (`0x00–0x03`) and `EMU_ACIA0`/`EMU_ACIA1` (`0x40–0x41`, `0x80–0x81` defaults) with **4 DMA- and `assign`-configurable Control/Data byte channels** (`z8cctl0`/`z8cdat0` .. `z8cctl3`/`z8cdat3`) supporting `NONE`, `UART`, `SIO` (6850 ACIA / 88-2SIO), `IOX` (MCP23S17), and `FAT` (`z8cfat` byte stream), plus `Z8C_CMD_CHAN_CFG`/`INFO` (`0x18–0x19`) and `Z8C_CMD_IOX_READ`/`WRITE` (`0x24–0x25`) on port `0x07`. Default ports keep all emulated devices inside Quadrant 0 (`0x00–0x05` for Ch0–2, `0x07` DMA, `0x08–0x0A` `88-DISK`, `0x10–0x13` SIMH/Altair 88-2SIO alias to Ch0–1, Ch3 unassigned), freeing Quadrants 1 & 2 (`0x40–0x41`, `0x80–0x81`) and updating `examples/bdos.asm`, `examples/*.{bas,asm}`, and multi-unit RomWBW `z8cser.asm` (`UART0` + `UART1`, dropping `acia.asm`).
-9. **Phase 8 `[Remaining]` *(formerly Phase 7)* — Cleanup, Legacy `filedma` Examples & Verification Parity**: Update or retire legacy `examples/filedma.asm` & `examples/filecopy.asm` (still targeting removed port `0x0B`) for `z8cfat` + `GET_ARGS` on port `0x07`, run `clang` ASan/UBSan + AVR128DB64 header checks, finish Rev 6 smoke checks for `z8cfat`/`.prg` + Phase 5 50 Hz timer apps + RTC `date`, and commit pending `z80ctrl` + `RomWBW` changes.
-10. **Phase 9 `[Remaining]` *(formerly Phase 8)* — Documentation**: Write a complete Port `0x07` (`Z80CTRL_DMA`) + Programmable Byte Channel (`0x00–0x05`, `0x18–0x19`, `0x24–0x25`) interface reference, a RomWBW branch user/developer guide (including the Quadrant 0-only port map), and update `README.md`, `firmware/README.md`, `firmware/test/README`, and `examples/README.md`.
+8. **Phase 7 `[Done]` — Programmable Byte-I/O Channels & Legacy Port Consolidation**. Four channels support UART, ACIA, IOX, and FatFs bindings. Defaults use ports `0x00–0x05` for channels 0–2 and `0x10–0x13` for the Altair serial aliases. Channel 3 starts unassigned. RomWBW's `z8cser.asm` uses channels 0 and 1.
+9. **Phase 8 `[In Progress]` *(formerly Phase 7)* — Guest Software & Verification**. The native guest library, examples, suites, and test-driven firmware fixes are committed. The board run passed 56 checks with two optional skips, and the Z80 emulator run passed all 58. Remaining checks are listed under Phase 8. [Guest test guide](../guest/TESTS.md)
+10. **Phase 9 `[Remaining]` *(formerly Phase 8)* — Documentation**. The native guest library reference and tutorial are available. The complete port `0x07` protocol reference and RomWBW branch guide remain open. [Guest library reference](../guest/REFERENCE.md) · [Guest tutorial](../guest/README.md)
 11. **Phase 10 `[Optional]` *(formerly Phase 9 / Stage 6B)* — 50 Hz IM 1 Interrupts via Port `0x07` (`INTMODE = 1`)**: Opt-in 50 Hz IM 1 `/INT` (`IRQ_EN`/`IRQ_ACK` flags on `0x16–0x17`) paired with Rev 6 `/INT`+INTA hardware bisect and the multi-unit polled `z8cser.asm` introduced in Phase 7.
-12. **Phase 11 `[Skipped / Deferred]` *(formerly Phase 10 / Phase 4)* — SIMH / Altair `.dsk` Translation in `diskimg.c`**: Deferred; `z80ctrl` uses native 512-byte RomWBW `.img` disks for RomWBW and keeps standalone `.dsk` booting via `88-DISK` (`disk.c`).
+12. **Phase 11 `[Skipped / Deferred]` *(formerly Phase 10 / Phase 4)* — SIMH / Altair `.dsk` Translation in `diskimg.c`**. RomWBW uses native 512-byte `.img` disks. Standalone `.dsk` images boot through the 88-DISK controller in `floppy.c`.
 
 ---
 
@@ -25,15 +25,14 @@ This plan covers the native **RomWBW** port for `z80ctrl` (CP/M 2.2, ZSDOS, and 
 flowchart TB
     subgraph Z80["Z80 Guest (RomWBW INTMODE=0 & Standalone .COM/.PRG)"]
         OS["CP/M 2.2 / ZSDOS / CP/M 3 / Standalone"]
-        BDOS_STUB["examples/bdos.asm (0xFA00)<br/>8 KiB Blocks, A: + netmount B:-H:"]
+        BDOS_STUB["guest/bdos.asm (0xFA00)<br/>8 KiB Blocks, A: + netmount B:-H:"]
         CPNET_CLI["RomWBW CP/NET Client<br/>CPN12Z8C (1.2) / CPN3Z8C (3.0)"]
         CBIOS["RomWBW CBIOS / CP/M 3 BIOS"]
         HBIOS["RomWBW HBIOS<br/>(MM_Z2 / MM_Z80CTRL, CPUKHZ / CPUSPD,<br/>SYS_GETTIMER / SYS_GETSECS)"]
-        ACIA0["Polled ACIA0 (CIO Unit 0)<br/>0x80/0x81 (Ph 7/10: Z8CSER0 @ 0x00/0x01)"]
-        Z8CSER["z8cser.asm (CIO Unit 1)<br/>0x40/0x41 (Ph 7: Z8CSER1 @ 0x02/0x03)"]
+        Z8CSER["z8cser.asm (polled CIO Units 0 and 1)<br/>Z8CSER0 @ 0x00/0x01, Z8CSER1 @ 0x02/0x03"]
         Z8CDSK["z8cdsk.asm (DIO)<br/>Port 0x07 (0x00-0x03)"]
         Z8CRTC["z8crtc.asm (RTC+NVRAM)<br/>Port 0x07 (0x20-0x23)"]
-        Z8CFAT_Z["User .PRG / Apps<br/>z8cfat (0x30-0x41), GET_ARGS (0x13),<br/>NET_MOUNT/INFO (0x14-0x15)"]
+        Z8CFAT_Z["Native .PRG programs<br/>FatFs (0x30-0x41), GET_ARGS (0x13),<br/>NET_MOUNT/INFO (0x14-0x15)"]
         EXT_CARDS["Optional: tms.asm (0xBE)<br/>& sn.asm (0xFF)"]
 
         OS --> BDOS_STUB
@@ -41,7 +40,6 @@ flowchart TB
         OS --> CBIOS
         OS -.-> Z8CFAT_Z
         CBIOS --> HBIOS
-        HBIOS --> ACIA0
         HBIOS --> Z8CSER
         HBIOS --> Z8CDSK
         HBIOS --> Z8CRTC
@@ -50,18 +48,18 @@ flowchart TB
 
     subgraph AVR["z80ctrl AVR Firmware (ATmega1284P / AVR128DB64)"]
         IORQ["iorq_dispatch() + z80_sync_irq()"]
-        SIO["sio.c (UART0/UART1<br/>Reset, FIFO TDRE, RTS-Gated RX)"]
-        Z8CDMA["z8cdma.c (Port 0x07 Unified DMA)<br/>Disk, Sys/Baud/Args, Timer, RTC/NVRAM,<br/>Net Mount, BDOS, CP/NET, z8cfat"]
-        Z8CFAT["z8cfat.c (0x30-0x41)<br/>4 FIL + 2 DIR Handles"]
+        CHANNEL["channel.c (UART, ACIA, IOX, FatFs)"]
+        ACIA["acia.c (UART0/UART1<br/>Reset, FIFO TDRE, RTS-Gated RX)"]
+        Z8CDMA["dma.c (Port 0x07 Unified DMA)<br/>Disk, System, Timer, Channels, RTC/NVRAM, IOX,<br/>Net Mount, BDOS, CP/NET, FatFs"]
+        Z8CFAT["fat.c (0x30-0x41)<br/>4 FIL + 2 DIR Handles"]
         BDOS_C["bdos.c (0x50)<br/>10-Byte Mailbox (A: + B:-H:)"]
         CPNET_C["cpnet.c (0x14-0x15, 0xC0-0xC1)<br/>CP/NET 1.2 & 3.0 Engine"]
         CPMFS["cpmfs.c + fcb.c<br/>Unified 8 KiB Block Engine"]
-        DSK88["disk.c (0x08-0x0A)<br/>Altair 88-DISK Controller"]
+        DSK88["floppy.c (0x08-0x0A)<br/>Altair 88-DISK Controller"]
         DISKIMG["diskimg.c (Shared 8-Slot Table)<br/>Raw 512B + Raw 137B + Cluster Guard"]
         HW["AVR HW: UART0/1, PWM CLK,<br/>DS1302/DS1306 RTC, 100Hz Timer, IOX /INT"]
         FATFS["FatFs R0.15 (FF_FS_TINY=1)<br/>SD Card"]
 
-        ACIA0 <--> IORQ
         Z8CSER <--> IORQ
         Z8CDSK <--> IORQ
         Z8CRTC <--> IORQ
@@ -69,11 +67,15 @@ flowchart TB
         CPNET_CLI <--> IORQ
         BDOS_STUB <--> IORQ
 
-        IORQ --> SIO
+        IORQ --> CHANNEL
         IORQ --> Z8CDMA
         IORQ --> DSK88
 
-        SIO --> HW
+        CHANNEL --> ACIA
+        CHANNEL --> HW
+        CHANNEL --> Z8CFAT
+        ACIA --> HW
+        Z8CDMA --> CHANNEL
         Z8CDMA --> HW
         Z8CDMA --> DISKIMG
         Z8CDMA --> Z8CFAT
@@ -92,18 +94,17 @@ flowchart TB
 
 | Port(s) | `z80ctrl` Device | Phase | RomWBW / Guest Role |
 | --- | --- | --- | --- |
-| `0x00–0x03` | `z8cdev`/`z8creg`/`z8cdlo`/`z8cdhi` → *Ch 0–1 in Ph 7* | Existing → **Ph 7** | Current: `0x00`=raw RTC, `0x01–0x03`=GPIO/reg; **Ph 7**: Ch 0 (`0x00–0x01` `UART0`), Ch 1 (`0x02–0x03` `UART1`) |
-| `0x04–0x05` | *Free* → `z8cctl2`/`z8cdat2` in **Ph 7** | **Ph 7** | Ch 2 (default `IOX` chip 1 MCP23S17; Ch 3 `z8cctl3`/`z8cdat3` unassigned by default) |
-| **`0x07`** | `z80ctrl` (`Z80CTRL_DMA`, `z8cdma.c`) | **Ph 1, 2, 4, 5, 6, 7** | Unified DMA mailbox (`0x00–0x03` Disk, `0x10–0x13` Sys/Clock/Baud/Args, `0x14–0x15` CP/NET Mount/Info, `0x16–0x17` 50 Hz Timer, `0x18–0x19` Channel Cfg/Info [Ph 7], `0x20–0x23` RTC+NVRAM, `0x24–0x25` IOX R/W [Ph 7], `0x30–0x41` `z8cfat`, `0x50` BDOS, `0xC0–0xC1` CP/NET DMA) |
-| `0x08–0x0A` | `dskstat`/`dskctrl`/`dskdata` | Existing (**Ph 1** refactor) | Altair 88-DISK (`disk.c`, backed by shared `diskimg.c`) |
+| `0x00–0x03` | Channels 0–1 | **Ph 7** | Ch 0 (`0x00–0x01` `UART0`), Ch 1 (`0x02–0x03` `UART1`) |
+| `0x04–0x05` | `z8cctl2`/`z8cdat2` | **Ph 7** | Ch 2 (default `IOX` chip 1 MCP23S17). Ch 3 is unassigned by default. |
+| **`0x07`** | `z80ctrl` (`Z80CTRL_DMA`, `dma.c`) | **Ph 1, 2, 4–8** | Unified DMA mailbox (`0x00–0x03` block disks, `0x04` floppy metadata, `0x10–0x13` Sys/Clock/Baud/Args, `0x14–0x15` CP/NET Mount/Info, `0x16–0x17` 50 Hz Timer, `0x18–0x19` Channel Cfg/Info, `0x20–0x23` RTC+NVRAM, `0x24–0x25` IOX R/W, `0x30–0x41` FatFs, `0x50` BDOS, `0xC0–0xC1` CP/NET DMA) |
+| `0x08–0x0A` | `dskstat`/`dskctrl`/`dskdata` | Existing (**Ph 1** refactor) | Altair 88-DISK (`floppy.c`, backed by shared `diskimg.c`) |
 | `0x0B` | *Free* | Freed in **Ph 4** | Legacy `filedma.c` (`Z80CTRL_FATFS_DMA`) removed, superseded by `z8cfat` on `0x07` |
 | `0x0C` | *Free* | Freed in **Ph 6** | Legacy `bdos` (`Z80CTRL_BDOS_EMU`) removed; BDOS (`0x50`) & CP/NET DMA (`0xC0–0xC1`) moved to port `0x07` |
 | `0x0D–0x0E` | *Free* | Freed in **Ph 3** | Temporary virtual ACIA1 removed once DMA CP/NET superseded serial |
 | `0x0F` | *Free* | **Ph 2** → Freed **Ph 5** | Temporary SC737 50 Hz timer (`Z80CTRL_SCTIM`) removed once superseded by `0x16–0x17` on port `0x07` |
-| `0x10–0x13` | `uart0`/`uart1` → Ch 0–1 alias in **Ph 7** | Existing → **Ph 7** | SIMH/Altair 88-2SIO compatibility (`0x10`/`0x12` read-only by default; **Ph 7**: alias `z8cctl0..1`/`z8cdat0..1`) |
-| `0x40–0x41` | `uart1s`/`uart1d` → *Free* in **Ph 7** | Existing (**Ph 2** → Freed **Ph 7**) | Physical `UART1` (`z8cser.asm`, CIO Unit 1) — freed in **Ph 7** when `z8cser` moves to Ch 1 (`0x02–0x03`), leaving Quadrant 1 free |
+| `0x10–0x13` | Channel 0–1 aliases | **Ph 7** | SIMH/Altair 88-2SIO compatibility. Control ports `0x10` and `0x12` are read-only by default. |
+| `0x40–0x41`, `0x80–0x81` | *Free* | Freed in **Ph 7** | Programs that need the legacy ACIA addresses can bind channels and map the ports explicitly. |
 | `0x78–0x7C` | `wbwbank` | Existing (**Ph 1** `MM_Z80CTRL`) | 512K ROM/RAM (`MM_Z2`) or ROMless 512K RAM (`MM_Z80CTRL` @ `0x78`) |
-| `0x80–0x81` | `uart0s`/`uart0d` → *Free* in **Ph 7** | Existing (**Ph 1/2** → Freed **Ph 7**) | Physical `UART0` console (polled `ACIA0` → **Ph 7** `Z8CSER0` @ `0x00–0x01`, leaving Quadrant 2 free; opt-in `Z8C_CHAN_SIO` via `assign`) |
 | `0xA9–0xAA` | `msxcol`/`msxrow` | Existing | MSX keyboard (unused by RomWBW) |
 | `0xBE–0xBF` | `tmsram`/`tmsreg` | Existing (**Ph 2** opt) | External `TMS9918A` video (optional `TMSMODE_COLECO` via stock `tms.asm`) |
 | `0xFF` | `sn76489` | Existing (**Ph 2** opt) | External `SN76489` sound (optional `SNMODE_RC` via stock `sn.asm`) |
@@ -114,18 +115,18 @@ flowchart TB
    - Inside `z8cdsk.asm`'s single-sector callback, `HL` and the 12-byte `z8c_disk_mailbox_t` are always in the Z80's currently mapped 64 KiB address space, so unbanked `mem_read()`/`mem_write()` works identically on both `MM_Z2` and `MM_Z80CTRL`.
 2. **Concrete gotchas caught during codebase audit & hardware bring-up**:
    - **6850 ACIA auto-detect (`acia.asm:629-643`)**: `ACIA_DETECT2` writes `$03` (Master Reset) and requires reading back `0x00`, then writes `$02` and requires `(status & 0x0E) == 0x02`.
-   - **6850 ACIA `INTMODE=1` RTS flow control (`acia.asm:52-58, 224-261`)**: Under `INTMODE=1`, `acia.asm` uses a 32-byte RX ring buffer (`ACIA_BUFSZ=32`) and writes `ACIA_RTSOFF` (`%01000000`, bit 6) when half-full. `sio.c` gates RX-ready on RTS.
+   - **6850 ACIA `INTMODE=1` RTS flow control (`acia.asm:52-58, 224-261`)**. Under `INTMODE=1`, `acia.asm` uses a 32-byte RX ring buffer (`ACIA_BUFSZ=32`) and writes `ACIA_RTSOFF` (`%01000000`, bit 6) when half-full. Firmware `acia.c` gates RX-ready on RTS.
    - **Open-drain `/INT` SPI cost & `/WAIT` INTA interaction (`bus.h`, `mcp23s17.c`, `io.c`, `z80.c`)**: On Classic boards, `/INT` sits on MCP23S17 `U4` behind 5 MHz SPI (`3` bytes / ~6–8 µs per `iox0_write`), and Rev 6's `/WAIT` circuit is not gated with `/M1`, so Z80 INTA cycles also trap `iorq_dispatch()` when `A7:A6` hits a jumpered `J4` quadrant. Keeping `INTMODE = 0` with `sio0_irq_pending()` removed and port `0x07` `IRQ_EN = 0` by default yields zero SPI IRQ overhead.
-   - **CHS floppy seek & LBA bit 31 (`hbios.asm:5271, 7677`)**: `Z8CDSK_SEEK` converts CHS `(cyl, head, sec)` → LBA using the unit's `spt` (`9`/`15`/`18`, 2 heads) and sets bit 31 so `HB_DSKINCLBA` works for multi-sector floppy reads; `z8cdma.c` forwards LBA to `diskimg.c` which masks bit 31 and bounds-checks `< img->blocks`.
+   - **CHS floppy seek & LBA bit 31 (`hbios.asm:5271, 7677`)**. `Z8CDSK_SEEK` converts CHS `(cyl, head, sec)` to an LBA using the unit's `spt` (`9`/`15`/`18`, 2 heads) and sets bit 31 so `HB_DSKINCLBA` works for multi-sector floppy reads. `dma.c` forwards the LBA to `diskimg.c`, which masks bit 31 and checks the block count.
 3. **AVR Resource Budget (`pio run -e rev6`)**:
    - **Baseline (`test/README`, Stage 12)**: `72,432 / 131,072` B Flash (`55.3%`), `3,084 / 16,384` B Static RAM (`18.8%`).
-   - **Current (Phase 6 complete)**: **`85,194 / 131,072` B Flash (`65.0%`)**, **`3,697 / 16,384` B Static RAM (`22.6%`)**, 0 warnings.
+   - **Phase 8 guest software build**. **`87,712 / 131,072` B Flash (`66.9%`)** and **`3,761 / 16,384` B static RAM (`23.0%`)**.
 
 ---
 
 ## 3. Working Rules & Compatibility Constraints
 
-- Preserve existing CLI command names (`mount`, `unmount`, `boot`, `date`, `baud`, `clkdiv`, `netmount`, `netunmount`, `netdbg`, `romwbw`, etc.), legacy I/O ports (`0x00–0x03`, `0x08–0x0A`, `0x10–0x13`, `0x40/0x41`, `0x80/0x81`), and `bdos.bin` (`cli_runcom`) compatibility.
+- Preserve the monitor commands and standalone `.COM` loading with `guest/bdos.bin`. Keep the Altair 88-DISK and serial aliases at their existing addresses. The default port map above defines the programmable channels and which legacy ACIA ports require explicit assignments.
 - Keep `z80ctrl` firmware compiling cleanly with `-Wall -Werror=return-type -Werror=uninitialized -Werror=maybe-uninitialized -Werror=incompatible-pointer-types` for `ATmega1284P` (`rev6`) and passing `AVR128DB64` peripheral checks.
 - Keep RomWBW modifications self-contained inside the gitignored `RomWBW/` tree following RomWBW's module, `DDB`, and cascading `Config/` conventions so they can be exported as a clean patch/PR.
 - Every firmware subsystem must have host-side AddressSanitizer + UndefinedBehaviorSanitizer tests wired into `test/run_host_tests.py` compiling and executing production code directly.
@@ -262,30 +263,37 @@ flowchart TB
 
 ---
 
-### Phase 8 `[Remaining]` *(formerly Phase 7)*: Cleanup, Legacy `filedma` Examples & Final Verification
+### Phase 8 `[In Progress]` — Guest Software & Verification
 
-1. **Port or retire legacy `filedma` examples**:
-   - `examples/filedma.asm` and `examples/filecopy.asm` still target removed port `0x0B` (`filedma`). Update them to use port `0x07` `z8cfat` (`0x30–0x41`) and `Z8C_CMD_SYS_GET_ARGS` (`0x13`), assemble, and test on hardware (or remove/replace if superseded by a `z8cfat` example).
-2. **Full Clang + Sanitizer + AVR128DB64 header verification**:
-   - Run `python3 firmware/test/run_host_tests.py` in an environment with `clang` installed so AddressSanitizer, UndefinedBehaviorSanitizer, `check_gpio_headers.py`, and `check_peripheral_headers.py` (ATmega1284P & AVR128DB64) all execute.
-3. **Remaining Rev 6 hardware smoke checks**:
-   - Verify Phase 7 channels (`0x00–0x05`, `0x10–0x13` Altair boot, `0x40`/`0x80` free with Quadrant 1/2 `J4` jumpers removed), updated `examples/*.{bas,asm}`, and multi-unit `z8cser.asm` in RomWBW.
-   - Test Phase 5 50 Hz polled timer apps under `INTMODE = 0` (`TIMER.COM`, `TUNE.COM` timer mode, `VGMPLAY.COM` `hbios_tmr`, and `CPUSPD` speed switching).
-   - Test `.prg` execution exercising `z8cfat` (`0x30–0x41`), `GET_ARGS` (`0x13`), `NET_MOUNT`/`NET_INFO` (`0x14–0x15`), and `Z8C_CHAN_FAT`.
-   - Test DS1302 `date` + `Z8CRTC` `RTC` / `NVSW` persistence and CP/NET `RDATE` with live time set.
-4. **Repository hygiene & commits**:
-   - Review untracked root `platformio.ini` and modified `firmware/.vscode/c_cpp_properties.json`.
-   - Commit pending changes in `z80ctrl` (`romwbw` branch) and commit/export `firmware/RomWBW` (`z80ctrl` branch) changes.
+1. **Modular Z80 Libraries, Hardware Test Suites & Cleanup `[Done]`**:
+   - Moved the BDOS stub and disassembler fixture to `guest/` and retired examples for the legacy port map. Added `hello.prg`, `cat.prg`, `ticks.prg`, and `cpmhello.com` as runnable examples.
+   - Added `guest/z80ctrl.asm` for native z80ctrl programs using unified port `0x07` DMA and programmable byte-I/O channels. The BDOS, CP/NET, floppy, and ACIA protocol helpers live in their respective hardware suites. [Library reference](../guest/REFERENCE.md)
+   - Verified that the guest Makefile produces identical examples, BDOS stub, and five self-checking `.prg` suites with z80asm and SjASMPlus. [Guest build instructions](../guest/README.md#build-native-z80ctrl-programs)
+   - Ran the rebuilt suites through the monitor loader in a Z80 emulator. All 58 checks passed with the block image, disposable floppy, and simulated UART1 loopback.
+   - Updated `guest/README.md`, `guest/TESTS.md`, `firmware/README.md`, `firmware/test/README`, and `firmware/lib/emulation/bdos.h`.
+2. **Host and build verification**
+   - The six AVR peripheral mocks and 21 firmware mock suites passed with GCC via `python3 firmware/test/run_host_tests.py`. The host lacked Clang and ASan/UBSan, so sanitizer coverage is pending.
+   - PlatformIO `avr-gcc` syntax checks passed earlier in this phase for `avr_gpio.h`, `avr_uart.c`, `avr_timer.c`, `avr_spi.c`, and `chipsel.c` on ATmega1284P and AVR128DB64. The final `pio run -e rev6` build used 87,712 bytes of flash and 3,761 bytes of static RAM.
+   - Verified monitor path handling and the `netmount` file diagnostic against a disposable FAT image. The board also confirmed the `dir` absolute-path fix.
+3. **Board verification**
+   - The December 7, 2026 Rev 6 run passed **56 checks with zero failures** and two expected skips, UART1 RX flush and the optional block-image read. `dsktest 0` passed all eight checks, including sector restoration, on a disposable image.
+   - `hello`, `hello world`, `cat cat.asm`, `cpmhello`, and `ticks` produced the expected output and returned to the monitor.
+   - Run `aciatest loopback` with UART1 TX wired to RX and `z8ctest block <unit>` with the documented fixture to cover the skips on hardware. [Setup and expected results](../guest/TESTS.md)
+   - Test the RomWBW 50 Hz polled timer apps under `INTMODE = 0` (`TIMER.COM`, `TUNE.COM` timer mode, and `VGMPLAY.COM` via `hbios_tmr`) and test `CPUSPD` speed switching.
+   - Test DS1302 `date`, `Z8CRTC` `RTC` / `NVSW` persistence, and CP/NET `RDATE` after replacing the RTC battery. Verify `J4` Q1/Q2 jumper removal if testing external hardware expansion.
+4. **Repository status**
+   - The guest software and firmware fixes are committed on `romwbw`. The local RomWBW checkout is on its `z80ctrl` branch at `4ba9d58`, with export still open.
+   - Permanent FAT-image and Z80 test runners are follow-up work. The local design is in `firmware/test/HARNESS_PLAN.md`.
 
 ---
 
-### Phase 9 `[Remaining]` *(formerly Phase 8)*: Documentation
+### Phase 9 `[Remaining]` — Documentation
 
 1. **Full Unified Port `0x07` (`Z80CTRL_DMA`) & Programmable Channel Interface Reference** *(e.g. `firmware/DMA_INTERFACE.md`)*:
    - Transport & framing protocol (`IN A,($07)` → `0x5A` reset, 2-byte little-endian mailbox pointer, 1-byte command, re-entrancy across shared callers, 64 KiB boundary & banked execution rules).
    - Programmable byte-I/O channels (`z8cctl0..3` / `z8cdat0..3` on `0x00–0x05`, channel types `NONE`/`UART`/`SIO`/`IOX`/`FAT`, default Quadrant 0 assignments & `0x10–0x13` SIMH/Altair compatibility, and `assign` vs `Z8C_CMD_CHAN_CFG`).
    - Complete opcode table and byte-by-byte mailbox layouts, bitflags, and status/error codes for every subsystem:
-     - **Disk (`0x00–0x03`)**: `Z8C_CMD_DISK_INIT`, `INFO`, `READ`, `WRITE`, `z8c_disk_mailbox_t`, `DISKS.CFG` format & `HD0..HD3.IMG` fallback.
+     - **Disk (`0x00–0x04`)**. `DMA_CMD_DISK_INIT`, `DMA_CMD_DISK_INFO`, `DMA_CMD_DISK_READ`, `DMA_CMD_DISK_WRITE`, and `DMA_CMD_FLOPPY_INFO` with `dma_disk_mailbox_t`. Cover `DISKS.CFG`, the `HD0..HD3.IMG` fallback, and the floppy byte count and write-protection flag.
      - **System, Baud, Args & Channels (`0x10–0x13`, `0x18–0x19`)**: `SYS_INFO`, `SYS_SET_CLKDIV`, `SYS_SET_BAUD` (5-bit `SER_BAUD*` codes), `SYS_GET_ARGS`, `CHAN_CFG`, `CHAN_INFO`.
      - **CP/NET Mount & Info (`0x14–0x15`)**: `NET_MOUNT`, `NET_INFO`, `Z8C_NET_*` flags, relative `.`/`..` path rules.
      - **50 Hz System Timer (`0x16–0x17`)**: `SYS_GET_TIMER`, `SYS_SET_TIMER`, `Z8C_TMR_F_*` flags, `tickfreq = 50`.
@@ -295,12 +303,12 @@ flowchart TB
      - **CP/NET DMA (`0xC0–0xC1`)**: `CPNET_DMA_SEND`, `CPNET_DMA_RECV`, `cpnet_msg_t` packet layout and supported CP/NET 1.2 & 3.0 functions.
    - Short Z80 assembly call snippets demonstrating the shared `0x07` framing sequence and byte-channel I/O.
 2. **RomWBW Branch Overview & User Guide**:
-   - Document `romwbw` CLI, `/ROMWBW/DISKS.CFG`, `MM_Z2` vs `MM_Z80CTRL` (`RCZ80_z80ctrl` / `RCZ80_z80ctrl_ram`), HBIOS drivers (`z8cdsk`, `z8crtc`, `z8cser`), CP/NET server setup (`netmount`/`netunmount`/`netdbg`, `CPN12Z8C.LBR`/`CPN3Z8C.LBR`), standalone `bdos.bin` usage/assembly (`examples/bdos.asm`), and the Quadrant 0-consolidated Z80 I/O port map (including Rev 6 `J4` `/WAIT` jumper guidance).
+   - Document `romwbw` CLI, `/ROMWBW/DISKS.CFG`, `MM_Z2` vs `MM_Z80CTRL` (`RCZ80_z80ctrl` / `RCZ80_z80ctrl_ram`), HBIOS drivers (`z8cdsk`, `z8crtc`, `z8cser`), CP/NET server setup (`netmount`/`netunmount`/`netdbg`, `CPN12Z8C.LBR`/`CPN3Z8C.LBR`), standalone `bdos.bin` usage/assembly (`guest/bdos.asm`), and the Quadrant 0-consolidated Z80 I/O port map (including Rev 6 `J4` `/WAIT` jumper guidance).
 3. **Update Existing Docs**:
-   - [README.md](file:///home/jblang/repos/z80ctrl/README.md): Link to the new DMA interface & RomWBW documentation and summarize RomWBW / CP/NET support.
-   - [firmware/README.md](file:///home/jblang/repos/z80ctrl/firmware/README.md): Update `bdos.bin` section (8 KiB blocks, multi-drive `A:` + `B:`–`H:`, SLR `Z80ASM`/`zxcc` or `sjasm` assembly) and mention RomWBW/CP/NET verification.
-   - [firmware/test/README](file:///home/jblang/repos/z80ctrl/firmware/test/README): Update footprint table, test suite list (`dma`, `fat`, `channel`, `floppy`, `cpmfs`, `cpnet`, `sio`), and remove stale references to `filedma`, port `0x0C`, `z8cdev..z8cdhi`, and legacy `0x40`/`0x80` defaults.
-   - [examples/README.md](file:///home/jblang/repos/z80ctrl/examples/README.md): Document `bdos.asm`, the updated channel/DMA examples, and the `z8cfat` example(s).
+   - Link the protocol reference and RomWBW guide from the root README and summarize RomWBW and CP/NET support. [Root README](../README.md)
+   - Add the 8 KiB block geometry, drive mapping, and RomWBW/CP/NET verification notes to the existing `guest/bdos.bin` instructions. [Firmware README](README.md)
+   - Update the footprint table and list the current `dma`, `fat`, `channel`, `floppy`, `cpmfs`, `cpnet`, and `acia` tests. [Firmware test report](test/README)
+   - Keep the native programming tutorial, library reference, and firmware validation guide in sync. [Tutorial](../guest/README.md) · [Reference](../guest/REFERENCE.md) · [Test guide](../guest/TESTS.md)
 
 ---
 
@@ -330,7 +338,7 @@ flowchart TB
 | **5** | **Done** | `dma_mock_test` (`0x16–0x17`), `io_mock_test` (`0x0F` free) | `pio run -e rev6` (`85,250` B / `3,780` B); `INTMODE=0` ROM | `TIMER.COM`, `TUNE.COM`, `VGMPLAY.COM` @ 50 Hz *(see Ph 8)* |
 | **6** | **Done** | `bdos_mock_test` (8 KiB + multi-drive), `cpmfs_mock_test`, `dma_mock_test` (`0x50`, `0xC0–0xC1`), `io_mock_test` (`0x0C` free) | `pio run -e rev6` (`85,194` B / `3,697` B); `examples/bdos.bin` (`1,217` B); `CPN*Z8C.LBR` + `hd1k_*.img` | `assign` (`0x0C` free), `ls.com`, `stat`, `pip`, `mbasic`, `netmount b`, `CPN12Z8C` & `CPN3Z8C` on port `0x07` |
 | **7** | **Done** | `io_mock_test`, `acia_mock_test`, `dma_mock_test`, `fat_mock_test`, `channel_mock_test` (all 5 channel types, `0x18–0x19`, `0x24–0x25`, `0x10–0x13` alias, `0x40`/`0x80` free) | `pio run -e rev6` (`87,114` B / `3,749` B); rebuilt `bdos.bin`, updated `examples/*.{bas,asm}`, multi-unit `z8cser.asm` RomWBW ROMs | `assign` (Q0 only), `ls.com`/`stat.com` (`0x00–0x03`), `netmount`, RomWBW `Z8CSER0`+`Z8CSER1`/`Z8CDSK0`/`Z8CRTC` + CP/NET 1.2, `boot cpm2.dsk` (`0x10–0x13`); *Phase 8*: `ioxblink`/`lcd`/`rtc`/`graphclk`/`lcdclock` & `J4` Q1/Q2 jumper removal |
-| **8** | **Remaining** | Re-run `run_host_tests.py` with `clang` (ASan/UBSan + AVR128DB64 headers) | Assemble updated `fat`/`.prg` example(s); clean `git status` & commits | Rev 6 smoke checks for Phase 4 (`fat`/`.prg`/`Z8C_CHAN_FAT`), Phase 5 (50 Hz timer apps), and DS1302 `date`/`RDATE` |
+| **8** | **In Progress** | Six AVR peripheral mocks and 21 firmware mock suites passed with GCC. All 58 guest checks passed in a Z80 emulator. ASan/UBSan is pending. | `pio run -e rev6` (`87,712` B flash / `3,761` B static RAM). z80asm and SjASMPlus produced ten identical binaries. | 56 passes, zero failures, two expected skips. Pending wired UART1 loopback, optional block read, RomWBW timer apps, and battery-backed RTC checks. |
 | **9** | **Remaining** | — | Review all links, port tables, and struct layouts against headers | Verify example Z80 snippets in `DMA_INTERFACE.md` assemble & run |
 | **10** | **Optional** | `io_mock_test` (`z80_sync_irq` 1-SPI toggle) | `pio run -e rev6`; `INTMODE=1` ROM (multi-unit `z8cser` + port `0x07` IM 1) | Standalone IM 1 test + `INTTEST.COM` / `HB_ADDIM1` on Rev 6 |
 | **11** | **Skipped** | — | — | — |

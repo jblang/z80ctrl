@@ -54,7 +54,6 @@ static const uint32_t baud_table[32] PROGMEM = {
 
 static dma_mailbox_state_t dma_state;
 static uint8_t base_clkdiv = 2;
-static uint8_t uart_baud_code[2] = { 0x19, 0x19 }; /* 115200 bps default */
 static uint8_t prg_argc;
 static char* const* prg_argv;
 
@@ -80,6 +79,15 @@ void dma_clear_prg_args(void)
     prg_argv = NULL;
 }
 
+static uint8_t uart_baud_code(uint8_t uart)
+{
+    uint32_t baud = uart_get_baud(uart);
+    for (uint8_t code = 0; code < 32; code++)
+        if (pgm_read_dword(&baud_table[code]) == baud)
+            return code;
+    return 0xff;
+}
+
 static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
 {
     uint8_t div = get_clkdiv();
@@ -94,8 +102,8 @@ static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
     mb->clkdiv = div;
     mb->base_clkdiv = base_clkdiv;
     mb->cpukhz = (uint16_t)((F_CPU / 1000UL) / (div ? div : 2));
-    mb->uart_baud[0] = uart_baud_code[0];
-    mb->uart_baud[1] = uart_baud_code[1];
+    mb->uart_baud[0] = uart_baud_code(0);
+    mb->uart_baud[1] = uart_baud_code(1);
     mb->nvram_size = nvr;
     mb->reserved = 0;
 }
@@ -111,11 +119,10 @@ static void handle_set_baud(dma_baud_mailbox_t* mb)
     uint8_t code = mb->baud_code & 0x1fu;
     uart_flush();
     if (uart_init(u, pgm_read_dword(&baud_table[code]))) {
-        uart_baud_code[u] = code;
         mb->baud_code = code;
         mb->status = DMA_ST_OK;
     } else {
-        mb->baud_code = uart_baud_code[u];
+        mb->baud_code = uart_baud_code(u);
         mb->status = DMA_ST_RANGE;
     }
 }
@@ -407,6 +414,17 @@ static void execute(void)
         mb.disk.status = block_io(
             mb.disk.unit, mb.disk.lba, mb.disk.bufaddr, cmd == DMA_CMD_DISK_WRITE);
         break;
+    case DMA_CMD_FLOPPY_INFO: {
+        const diskimg_slot_t* s = diskimg_get(mb.disk.unit);
+        if (s && s->mounted && (s->format == DISKIMG_FMT_SIMH || s->format == DISKIMG_FMT_ALTAIR)) {
+            mb.disk.lba = f_size(&s->fp); /* File length in bytes, including a partial sector. */
+            mb.disk.flags = s->readonly ? DMA_DISK_FLAG_RO : 0;
+            mb.disk.status = DMA_ST_OK;
+        } else {
+            mb.disk.status = DMA_ST_NOMEDIA;
+        }
+        break;
+    }
     default:
         mb.disk.status = DMA_ST_IO;
         break;
