@@ -104,9 +104,11 @@ conditions, the debugger matches the low eight address bits.
 | `netdbg [on\|off]`† | Display or change CP/NET logging. |
 | `bdosdbg [on\|off]`† | Display or change standalone BDOS logging. |
 
-[Run CP/M programs directly from the SD card](../guides/cpm-on-fat.md) ·
-[SIMH and Altair disk images](../guides/simh-disk-images.md) ·
-[Disk and CP/NET handlers](../../firmware/src/cpm.c)
+- [Run CP/M programs directly from the SD card](../guides/cpm-on-fat.md)
+- [SIMH and Altair disk images](../guides/simh-disk-images.md)
+- [RomWBW boot guide](../guides/romwbw.md)
+- [CP/NET file access](../guides/cpnet.md)
+- [Disk and CP/NET handlers](../../firmware/src/cpm.c)
 
 ## I/O and terminal
 
