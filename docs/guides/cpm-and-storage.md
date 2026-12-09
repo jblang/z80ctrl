@@ -111,7 +111,7 @@ pass it in `A` to `z8c_fat_read` and `z8c_fat_close`. On a successful
 read, `BC` gives the number of bytes transferred. See
 [cat.asm](../../guest/cat.asm) for the full error and EOF handling.
 
-[Guest assembly calls](../../guest/REFERENCE.md#native-sd-files) ·
+[Guest assembly calls](../reference/guest-assembly.md#native-sd-files) ·
 [Historical protocol record](../../firmware/test/README)
 
 ## Software and sample sessions

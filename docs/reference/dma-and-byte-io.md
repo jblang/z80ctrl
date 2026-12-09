@@ -2,7 +2,7 @@
 
 Use this reference to write a Z80 driver for the z80ctrl firmware. Have a
 [working monitor](../guides/monitor.md#run-your-first-program) and the default port
-assignments. The [guest assembly library](../../guest/REFERENCE.md) provides
+assignments. The [guest assembly library](guest-assembly.md) provides
 wrappers for these interfaces.
 
 ## Make a DMA transaction
@@ -135,7 +135,7 @@ cover each port handled by the AVR.
 Channel 3 starts with type `NONE` and no assigned ports. The default
 build can also handle MSX keyboard column/row at `0xA9/0xAA` when
 covered by /WAIT. The external bank, video, and sound ports depend on
-your hardware and build. [Default and external port mappings](../../firmware/ROMWBW_CPNET.md#z80-port-assignments)
+your hardware and build. [Default and external port mappings](../development/romwbw-cpnet-implementation.md#z80-port-assignments)
 
 | Channel type | Unit | Control read | Control write |
 | --- | --- | --- | --- |
@@ -339,7 +339,7 @@ and exit clear the IRQ state. The counters continue advancing.
 The Rev 6 run loop drives /INT through the SPI expander. Use the stock
 polled mode unless your board and interrupt acknowledge path have been
 verified. [Timer implementation](../../firmware/lib/emulation/dma.c) ·
-[Rev 6 timing notes](../../firmware/ROMWBW_CPNET.md#rev-6-compatibility-details)
+[Rev 6 timing notes](../development/romwbw-cpnet-implementation.md#rev-6-compatibility-details)
 
 ## RTC, NVRAM, and direct IOX (0x20–0x25)
 

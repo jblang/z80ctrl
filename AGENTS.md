@@ -18,7 +18,7 @@ from the repository root.
   [dispatch mock](firmware/test/cli_mock_test.c) checked together.
 - DMA layout changes need the [service header and handler](firmware/lib/emulation),
   [assembly library](guest/z80ctrl.asm), [wire reference](docs/reference/dma-and-byte-io.md),
-  [guest call reference](guest/REFERENCE.md),
+  [guest call reference](docs/reference/guest-assembly.md),
   and affected [host mocks](firmware/test) and [guest suites](guest/TESTS.md)
   checked together. HBIOS changes belong in the separate `guest/RomWBW/`
   checkout. See the [RomWBW build guide](docs/guides/romwbw.md#build-the-rom-and-disk-image).

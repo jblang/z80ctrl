@@ -10,14 +10,14 @@
 
 - [First program from the monitor](guides/monitor.md#run-your-first-program)
 - [Monitor user guide](guides/monitor.md)
-- [Look up a monitor command](reference/monitor-commands.md)
+- [Monitor command reference](reference/monitor-commands.md)
 - [Run CP/M programs directly from the SD card](guides/cpm-on-fat.md)
 - [SIMH and Altair disk images](guides/simh-disk-images.md)
 - [RomWBW boot and CP/M disk selection](guides/romwbw.md)
 - [SD card file access through CP/NET](guides/cpnet.md)
 - [Native z80ctrl programming](guides/native-programming.md)
-- [Look up the guest assembly library](../guest/REFERENCE.md)
-- [Look up DMA commands and byte-I/O ports](reference/dma-and-byte-io.md)
+- [Guest assembly library reference](reference/guest-assembly.md)
+- [DMA and byte-I/O reference](reference/dma-and-byte-io.md)
 
 ## Look up hardware details
 

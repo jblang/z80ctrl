@@ -6,7 +6,7 @@ Load the firmware you want to validate on your z80ctrl board. The suites
 expect the port `07h` DMA interface and default port assignments. Enable
 HALT detection with `haltsig halt`, use UART0 as the console, and leave
 UART1 on its default serial attachment. The channel tests need channel 3
-and ports `20h–25h` free. [Default port assignments](REFERENCE.md#console-and-byte-io)
+and ports `20h–25h` free. [Default port assignments](../docs/reference/guest-assembly.md#console-and-byte-io)
 
 Copy `z8ctest.prg`, `bdostest.prg`, `cpntest.prg`, `aciatest.prg`, and
 `dsktest.prg` to a directory such as `/TESTS` on the SD card. Use the

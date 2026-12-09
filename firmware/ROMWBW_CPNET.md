@@ -54,7 +54,7 @@ implementation and its Rev 6 acceptance run are complete.
 Channel 3 starts unassigned. Each channel provides a control/data pair and
 supports `NONE`, `UART`, `ACIA`, `IOX`, and `FAT` bindings. DMA can relocate
 channel ports while protecting port `0x07` and external devices. The firmware
-restores defaults when the guest exits. [Default port mappings](lib/bus/io.c) · [Channel implementation](lib/emulation/channel.c) · [Guest channel reference](../guest/REFERENCE.md#console-and-byte-io)
+restores defaults when the guest exits. [Default port mappings](lib/bus/io.c) · [Channel implementation](lib/emulation/channel.c) · [Guest channel reference](../docs/reference/guest-assembly.md#console-and-byte-io)
 
 ## DMA and storage design
 
