@@ -28,23 +28,6 @@ and workspace under `firmware/`. From `firmware/` itself, run
 at 20 MHz, `BANK_PORT=0x78`, and the optional peripheral definitions. See the
 [test report](firmware-test-report.md) for coverage and recorded results.
 
-## Upload and open the monitor
-
-Use a board with the [UART0 bootloader](../hardware/classic-assembly.md#install-a-bootloader).
-Close other programs using the serial port. Run from the repository root and
-replace `PORT` with your USB-to-TTL adapter's device, such as
-`/dev/ttyUSB0`, `/dev/cu.usbserial-XXXX`, or `COM3`.
-
-```sh
-pio device list
-pio run -e rev6 -t upload --upload-port PORT
-pio device monitor -e rev6 --port PORT --baud 115200
-```
-
-The upload uses the Arduino serial protocol at 115200 baud. If the terminal
-missed startup, reset the board and wait for `z80ctrl:/>`. Continue with
-the [first program guide](../guides/monitor.md#run-your-first-program).
-
 ## Build the guest programs
 
 Install GNU Make, z80asm, and SjASMPlus. From the root, run:
@@ -68,7 +51,8 @@ for host-specific setup.
 
 ## Validate on hardware
 
-Use a disposable FAT32 card or a backup copy of your card. Keep a pristine
+Use the [firmware installation guide](../guides/firmware-installation.md#build-and-upload-on-rev-6)
+to upload before running board checks. Use a disposable FAT32 card or a backup copy of your card. Keep a pristine
 copy of every disk image used in a write test. Use `unmount` before removing an
 image used by the firmware. Follow the
 [Rev 6 board checklist](firmware-test-report.md#rev-6-hardware-checklist)

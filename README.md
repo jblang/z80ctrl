@@ -16,7 +16,7 @@ serial interface, boot loader, and SD storage.
 ## Get started
 
 - [Choose documentation by task and board revision](docs/README.md)
-- [Assemble the classic board](docs/hardware/classic-assembly.md)
+- [Getting started with z80ctrl hardware](docs/hardware/getting-started.md)
 - [Run a program from the monitor](docs/guides/monitor.md#run-your-first-program)
 - [Build and test the firmware](docs/development/build-and-test.md)
 

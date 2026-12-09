@@ -2,15 +2,9 @@
 
 ## Assemble a board
 
-- [Assemble the classic z80ctrl](hardware/classic-assembly.md)
-- [Assemble the CPU, RAM, and RTC companion board](hardware/cpu-ram-rtc.md)
-- [Assemble and test the SPI I/O expander](hardware/io-expander.md)
-- [Reproduce the original breadboard prototype](hardware/breadboard.md)
-- [Review the next-generation board design](../hardware/nextgen/README.md)
-- [Read the front-panel proposal](hardware/front-panel-proposal.md)
-
-For circuit behavior and workarounds, see the [classic design notes](hardware/classic-design.md)
-and [known issues](hardware/known-issues.md).
+- [Getting started](hardware/getting-started.md)
+- [CPU, RAM, and RTC companion board assembly](hardware/cpu-ram-rtc.md)
+- [SPI I/O expander board assembly](hardware/io-expander.md)
 
 ## Use the board
 
@@ -25,6 +19,14 @@ and [known issues](hardware/known-issues.md).
 - [Look up the guest assembly library](../guest/REFERENCE.md)
 - [Look up DMA commands and byte-I/O ports](reference/dma-and-byte-io.md)
 
+## Look up hardware details
+
+- [Original breadboard prototype](hardware/breadboard.md)
+- [Next-generation board design](hardware/nextgen-design.md)
+- [Classic board design notes](hardware/classic-design.md)
+- [Classic z80ctrl jumper reference](reference/classic-jumpers.md)
+- [Known issues for classic revisions](hardware/known-issues.md)
+
 ## Work on the firmware
 
 - [Build, upload, and test the firmware](development/build-and-test.md)
@@ -33,3 +35,7 @@ and [known issues](hardware/known-issues.md).
 - [Run the guest test suites](../guest/TESTS.md)
 - [Follow repository instructions for coding agents](../AGENTS.md)
 - [Track the documentation migration](plans/documentation-overhaul.md)
+
+## Explore plans
+
+- [Front-panel proposal](plans/front-panel-proposal.md)

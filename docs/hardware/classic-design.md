@@ -1,40 +1,171 @@
 # Classic board design notes
 
-Trace bus ownership, clocking, and SPI routing against the schematic for
-your board. The Rev 6 run loop polls /WAIT. The Rev 3/4 bus definitions use
-/IORQ for detection, which is why those revisions require J4 set to All.
-[Rev 4 schematic](../../hardware/classic/z80ctrl_schematic_REV4.pdf) ·
-[Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) ·
-[Known issues](known-issues.md)
+Several other people had the idea to combine an AVR with a Z80 before
+me. I took inspiration from their projects and designed my own circuit
+and firmware to bring together the features I wanted in one board.
 
-[Several](http://benryves.com/journal/3662496) [other](https://hackaday.io/project/7354-zaviour-board-avrz80-hybrid) [people](https://www.apress.com/us/book/9781484214268) [had](https://hackaday.io/project/19000-a-4-4ics-z80-homemade-computer-on-breadboard) the idea to combine an AVR with a Z80 before me, but none of these projects provided all the capabilities that I wanted, and some of them had not shared any code. I have taken inspiration from these projects but I designed this specific circuit and software implementation myself. The design choices I've made are explained below.
+- [Ben Ryves’s Z80 and ATmega644P computer](https://benryves.com/journal/3662496)
+- [Steve Smith’s ZAViouR board](https://hackaday.io/project/7354-zaviour-board-avrz80-hybrid)
+- [James R. Strickland’s Junk Box Arduino](https://link.springer.com/book/10.1007/978-1-4842-1425-1)
+- [Just4Fun’s four-chip Z80 breadboard computer](https://hackaday.io/project/19000-a-4-4ics-z80-homemade-computer-on-breadboard)
 
 ## Z80 Bus Interface
 
-The ATmega1284p doesn't have enough I/O to interface with all of the Z80's bus lines, so I used an SPI I/O expander to provide two additional 8-bit I/O ports. Because of the SPI interface, the signals on the I/O expander are an order of magnitude slower than those directly on the AVR. I have tried to optimize performance by connecting the most critical signals directly to the AVR, and the rest to the I/O expander.  The AVR has direct connections for the LSB of the address bus, the data bus, and the control lines which need to be toggled quickly to handle I/O requests and DMA transfers: IORQ, MREQ, RD, WR, BUSREQ, and BUSACK.
+The ATmega1284P doesn't have enough I/O to interface with all of the
+Z80's bus lines, so I used an SPI I/O expander to provide two additional
+8-bit I/O ports. Reading or writing the expander takes an SPI
+transaction, so I connected the data bus, the low byte of the address
+bus, RD, and WR directly to the AVR. During a sequential DMA transfer,
+the high byte of the address changes only when the transfer crosses a
+256-byte boundary, so putting it on the expander has little effect on
+transfer speed. INT and NMI are also on the expander, which adds some
+latency to interrupt requests.
 
+In Rev 1 and Rev 2, MREQ, BUSREQ, and BUSACK were on the I/O expander,
+and M1 and HALT were connected directly to the AVR. I found that having
+BUSREQ on the expander caused very slow I/O performance once I started
+using it to hand back bus control to the Z80. In Rev 3 I moved BUSREQ,
+BUSACK, and MREQ to the AVR, and put M1 and HALT on the expander. Rev 4
+kept those connections. The bootloader uses PB0 on the AVR as an output
+to flash an LED, so I used that pin for BUSREQ. Both the Z80 and the
+wait circuit receive BUSREQ as an input, which makes it safe for the
+bootloader to drive the line.
 
-
-The MSB of the address bus and the remaining control lines--INT, NMI, RESET, M1, HALT, and RFSH--are on the I/O expander. Since the upper 8 bits of the address bus only have to change once every 256 bytes, having them on the I/O expander is not a major limiting factor for DMA transfer speed. Having INT and NMI on the expander is not ideal because it imposes a minimum latency and a maximum frequency on interrupt requests, but tradeoffs had to be made.  In REV1 and REV2 of the board, MREQ, BUSREQ, and BUSACK were on the I/O expander, and M1 and HALT were connected directly to the AVR. I found that having BUSREQ on the I/O expander caused very slow I/O performance because BUSREQ is now used to hand back bus control to the Z80, so I reshuffled some of the pins on REV3.
-
-PB0 on the AVR is used as an output to flash an LED by the bootloader, so it cannot safely be connected to an output signal on the Z80. Therefore, I used it for the BUSREQ signal, which is always an input on both the Z80 and flip flop, so it can be safely used as an output during the boot process. Aside from the constraints above, pin assignments were chosen to ease routing of traces between the chips and the pins on the RC2014 bus.
+In Rev 5 I moved IORQ and MREQ to the I/O expander. On the AVR, WAIT
+took IORQ's place on PB1, and IOXINT, the expander's INTA output, took
+MREQ's place on PB2. The AVR only needs to change IORQ or MREQ once at
+the start of a read or write cycle, so moving them had little effect
+on transfer speed. This also meant giving up the expander pins for
+RFSH and the SD card enable signal. The monitor can recognize a refresh
+cycle by checking for MREQ while RD and WR are both inactive. I dealt
+with the SD card reset problem separately in Rev 6.
 
 ## Clock Generation
 
-The AVR produces a 10MHz clock signal for the Z80 using hardware PWM. The PWM clock can be divided if desired to prevent time-sensitive software from running too quickly. When debugging, the clock is brought under software control so that the AVR can sample the bus for each clock cycle. Under software control, the clock can achieve a maximum frequency of about 4MHz but when tracing information is being logged, the attainable clock rate slows down to several hundred KHz.
+The AVR uses a hardware timer to generate the Z80 clock. With a 20 MHz
+AVR clock, the normal Z80 clock runs at 10 MHz. The monitor's `clkdiv`
+command can slow it down for time-sensitive software. When debugging,
+the firmware generates the clock pulses itself so it can check the bus
+between pulses. Reading the bus and printing a trace take time, so the
+Z80 runs more slowly during tracing.
+
+In Rev 4 I added a jumper that let the AVR pin used for the clock drive
+the memory wait circuit when the Z80 had an external clock. When
+z80ctrl supplies the clock, that jumper connects the AVR pin to the
+Z80 clock as before.
 
 ## IORQ Handling
 
-Because the AVR cannot respond to an I/O request quickly enough to satisfy the timing demands of the Z80, the IORQ line also sets a flip-flop that automatically asserts the WAIT line on the Z80 to add wait states until the AVR can respond.  The AVR polls the IORQ line in a tight loop and services the request when IORQ goes low. When the AVR has finished servicing the I/O request, it brings the reset line on the flip-flop low to deassert the WAIT line on the Z80.
+The AVR needs more time to service an I/O request than the Z80 would
+normally allow. In the first boards I used IORQ to set a flip-flop that
+asserts WAIT, holding the Z80 in the current bus cycle until the AVR can
+respond. Rev 1 and Rev 2 used a separate AVR pin to reset the flip-flop.
+In my initial design I also brought the clock under software control so I
+could time the handoff back to the Z80 one cycle at a time. I discovered
+that this interfered with peripherals that relied on a steady clock,
+such as a YM2149 sound card.
 
-However, care must be taken to avoid bus contention when switching the bus directions.  Therefore, after setting the data bus port to output in response to an IO read, the AVR asserts the BUSRQ line before releasing the WAIT line. The Z80 samples this before the next machine cycle begins and tristates the data bus to avoid any bus contention. The AVR releases the BUSREQ signal after it has switched its data port back to an input and it's safe for the Z80 to resume control of the bus.  I got this idea from the AVR/Z80 project by [just4fun](https://hackaday.io/project/19000-a-4-4ics-z80-homemade-computer-on-breadboard).  Because the BUSREQ line must be asserted anyway while transferring the bus back to the Z80, in REV3 I used it to the reset the flip-flop, freeing up an additional pin on the AVR that was previously used in REV1 and REV2 solely to reset the flip flop.
+Just4Fun's AVR/Z80 project gave me the idea of using BUSREQ for the
+handoff. This let me keep the clock running. When the AVR is
+driving the data bus in response to an I/O read, it asserts BUSREQ before
+releasing WAIT. The Z80 samples BUSREQ at the end of the current machine
+cycle and acknowledges the request by releasing the bus. Once the AVR
+has switched its data port back to an input, it releases BUSREQ and the
+Z80 can resume control of the bus. Since the AVR already asserted BUSREQ
+when it was ready to release WAIT, in Rev 3 I used that same signal to
+reset the flip-flop and freed the AVR pin I had used for the reset.
 
-In my initial design, I was bringing the clock under software control to perform cycle-exact timing when handing the bus back after an I/O request. However, I discovered that this interfered with other peripherals on the bus that relied on having a stable clock frequency, such as a YM2149 sound card.
+I originally designed the AVR's I/O interface to respond to requests
+from the Z80. Once I started designing sound and video cards, I wanted
+the AVR to be able to take control of the bus and issue I/O requests to
+those cards directly. In Rev 1 and Rev 2, J4 fed the same decoded I/O
+request to the AVR and the flip-flop. In Rev 3 I connected the AVR's
+IORQ pin directly to the bus so it could drive IORQ as bus master.
+
+J4 still selected which requests would make the Z80 wait. That meant
+the AVR could see an I/O request even when J4 let the Z80 run through
+it. By the time the AVR read the address, the Z80 might have moved on
+to the next bus cycle. The same wiring carried over to Rev 4, which is
+why J4 needs to select all I/O addresses on both revisions.
+
+In Rev 4 I replaced the flip-flop with four NOR gates and added a diode
+so z80ctrl and other boards could share the WAIT line. I also added
+MWAIT to let the hardware hold the Z80 in a wait state on a memory
+request. I intended to use it to debug systems with an external clock,
+where the AVR couldn't step the clock itself. J9 could connect the
+AVR's clock output pin to MWAIT for this purpose. As I recall, I
+expected toggling MWAIT for each memory cycle to be too slow, so I
+left the mode unimplemented. A pull-up keeps MWAIT inactive when J9
+is in the CLK position.
+
+In Rev 5 I used four NAND gates and moved MWAIT to the I/O expander.
+Driving MWAIT high now enables memory waits. The Rev 4 circuit uses
+BUSREQ to release an I/O wait. In Rev 5, BUSREQ goes straight to the
+final gate so it can release a memory wait as well. I planned to leave
+MWAIT enabled during debugging and let BUSREQ release each wait. I
+never got around to implementing that in the firmware.
+
+Through Rev 4, the AVR had no way to read WAIT. In Rev 5 I connected
+the bus WAIT line to an AVR pin so the firmware could see when it was
+asserted or released. A direct pin read is fast enough to repeat in
+the run loop. The AVR could now watch for the circuit to hold the Z80
+for a port selected by J4, which let me choose a narrower range and
+leave the other ports to other devices. The same AVR pin also sees wait
+states asserted by other boards, since WAIT is shared. Rev 6 kept that
+circuit.
+
+- [Rev 3 project log and IORQ wiring changes](https://hackaday.io/project/158338-z80ctrl/log/146992-another-board-revision)
+- [Rev 4 project log and external-clock debugging plans](https://hackaday.io/project/158338-z80ctrl/log/156684-rev4-complete)
+- [J4 jumper settings](../reference/classic-jumpers.md#j4-io-wait-address)
 
 ## Halting
 
-The HALT input on the AVR is connected to the Z80 through a diode so that it can also be grounded using a push button without shorting the halt pin on the Z80.  Thus, it is possible to return to the AVR-based monitor system automatically when the Z80 executes a halt instruction, or manually by pressing the halt button.  The HALT pin has the internal pullup resistor enabled so that the halt signal is high (inactive) when neither the HALT signal is asserted by the Z80 nor the button is pressed. When the HALT signal is detected, the AVR stops the Z80's clock and returns control to its own command-line interface.  In the current firmware, Rev 5 and Rev 6 use the expander interrupt output to avoid polling over SPI on every iteration. The Rev 3/4 run loop reads the expander while halt detection is enabled.
+I used a diode to isolate the Z80's HALT output from the Halt button.
+Either can pull the monitor's HALT input low, and an internal pull-up
+keeps the input high when both are idle. When halt detection is enabled,
+executing a HALT instruction or pressing the button stops the Z80's
+clock and returns control to the monitor.
+
+The AVR read HALT directly on Rev 1 and Rev 2. When I moved HALT to the
+I/O expander in Rev 3, the AVR had to poll that input over SPI. I added
+IOXINT in Rev 5 so the AVR could check a local pin each time through
+the run loop. The expander asserts IOXINT when it detects HALT or
+RESET, depending on the monitor's halt settings. The firmware for
+Rev 5 and Rev 6 reads the expander over SPI when IOXINT is asserted to
+find out which input triggered it.
 
 ## SPI Bus
 
-The SPI signals are exported to the user pins on the RC2014 bus. This should allow additional SPI-based peripherals to be added to the RC2014 bus and the AVR can act as a bridge between them and the Z80. The RC2014 bus lines USER1-6 are connected to SCK, MISO, MOSI, IO expander chip select, and 2 unassigned chip select lines, respectively. The other half of the 74HCT139 is used as an SPI chip select multiplexer to allow the AVR to control up to 4 SPI peripherals with just 2 I/O pins. The traces to these pads can be cut or the pins can be omitted if this is not desired. The MCP23S17 I/O expander has a 3-bit serial addressing scheme so it should be possible to add up to 7 additional I/O expanders to the bus with only a single chip select line shared between all 8 I/O expanders.  The I/O expander on the z80ctrl board is hardcoded to address 0.
+I brought the SPI signals out to the user pins on the RC2014 bus so the
+AVR could act as a bridge between additional peripherals and the Z80.
+USER1 through USER6 carry SCK, MISO, MOSI, IOXCS, AUXCS1, and AUXCS2, in
+that order. One half of the 74HCT139 decodes the I/O address range for
+J4. The other half lets the AVR select the SD card, the I/O expanders,
+or either auxiliary device with two output pins. The MCP23S17 on
+z80ctrl is wired for address 0. When hardware addressing is enabled,
+up to seven more expanders can share IOXCS as long as each has a
+different address.
+
+I originally left AUXCS1 and AUXCS2 available for expansion. The I/O
+expander board uses AUXCS1 for its RTC and AUXCS2 for the SPI device
+headers. The later CPU/RAM/RTC companion board also uses AUXCS1 for
+its RTC, so only one clock chip can be fitted when both boards are in
+the same system.
+
+On the early boards, a powered serial adapter could supply enough
+current through the AVR's protection diodes to keep the SD card partly
+powered after the backplane was turned off. In Rev 3 I wired the Pololu
+breakout's regulator enable pin to the I/O expander so the firmware could
+cycle power to the card. I also added a footprint for the Adafruit
+breakout, which has no regulator enable pin. I dropped the SD enable
+signal in Rev 5. In Rev 6 I added series resistors to all four serial
+lines to limit the backfeed current so the card could reset when the
+backplane was turned off.
+
+## Schematics and board notes
+
+- [Rev 3 KiCad schematic](https://github.com/jblang/z80ctrl/blob/e8d1801c84eab857f697c6b7877866e3a1432b85/hardware/z80ctrl.sch)
+- [Rev 4 schematic](../../hardware/classic/z80ctrl_schematic_REV4.pdf)
+- [Rev 5 KiCad schematic](https://github.com/jblang/z80ctrl/blob/e99314025e2c7656c6d2d48baf104601556d0d9d/hardware/z80ctrl.sch)
+- [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf)
+- [Known classic board issues](known-issues.md)

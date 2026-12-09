@@ -118,7 +118,9 @@ sentinel, for example `0xFF`.
 
 The dispatcher uses the low eight address bits. The ports below are the
 firmware defaults when available. The Rev 6 `J4` /WAIT selection must
-cover each port handled by the AVR. Check the [board jumpers](../hardware/classic-assembly.md#rev-6-jumpers).
+cover each port handled by the AVR.
+
+- [J4 jumper settings](classic-jumpers.md#j4-io-wait-address)
 
 | Ports (hex) | Use |
 | --- | --- |

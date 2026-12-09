@@ -1,6 +1,9 @@
-# Lookup Table Definitions
+# Next-generation wait logic lookup tables
 
 These are the lookup table definitions for the CCL in the AVR to generate the wait signal.
+
+- [Next-generation board design](../hardware/nextgen-design.md)
+- [Next-generation schematic](../../hardware/nextgen/z80ctrlng.pdf)
 
 ## LUT 0
 

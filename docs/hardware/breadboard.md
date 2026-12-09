@@ -1,12 +1,17 @@
 # Original breadboard prototype
 
-The first version of this computer was designed on a breadboard. The [first video](https://www.youtube.com/watch?v=M8EIAxMpA-o) on YouTube explains the design of the breadboarded circuit. I have kept the bill of materials and table of pin-to-pin connections for the original breadboarded circuit for posterity.
+The first version of z80ctrl was designed on a breadboard. I
+explained the original circuit in the first video and kept its parts
+list and pin-to-pin connections here for posterity. The PCB design
+has since changed considerably. If you build the breadboard version,
+you will most likely need software from February 2018 or earlier.
 
-Note that the design of the current z80ctrl board has diverged from this initial design considerably, and no attempt has been made to retain compatibility with the breadboard design.  You will most likely need to check out an [older commit](https://github.com/jblang/z80ctrl/tree/6857b9d9fda4b8f31b19988aa2b541eee19937ae) from February 2018 or earlier in order to get the software to work with the circuit described below.
+- [Video walkthrough of the original circuit](https://www.youtube.com/watch?v=M8EIAxMpA-o)
+- [January 2018 source snapshot](https://github.com/jblang/z80ctrl/tree/6857b9d9fda4b8f31b19988aa2b541eee19937ae)
 
 ## Bill of Materials
 
-- Zilog [Z84C010PEG](http://www.mouser.com/ds/2/450/ps0178-19386.pdf) 10MHz Z80 CPU
+- Zilog [Z84C0010PEG](http://www.mouser.com/ds/2/450/ps0178-19386.pdf) 10MHz Z80 CPU
 - Alliance [AS6C4008](http://www.mouser.com/ds/2/12/AS6C4008-1265427.pdf) 512KB SRAM chip
 - Atmel [ATmega1284p](http://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42719-ATmega1284P_Datasheet.pdf) AVR microcontroller
 - Microchip [MCP23S18](http://ww1.microchip.com/downloads/en/DeviceDoc/22103a.pdf) SPI I/O expander
@@ -16,11 +21,14 @@ Note that the design of the current z80ctrl board has diverged from this initial
 - Pololu [ls01a](https://www.pololu.com/product/2595) 4 channel level shifter
 - Pololu [sdc01a](https://www.pololu.com/product/2597) microSD breakout
 - 20MHz crystal with 20 pf load caps for AVR
-- Various 0.01uf bypass and 10uf filter caps
+- 0.1 µF bypass capacitors and 10 µF filter capacitors
 
 ## Connections
 
-The prototype has been built on two full-size breadboards using dupont wire.  In lieu of a schematic for now, here is a table of connections. Pin names are followed by pin numbers are in parentheses.  Please refer to notes after each table for connections marked with an asterisk.
+I built the prototype on two full-size breadboards using Dupont jumper
+wires. Each row in the tables gives the pins to connect together. The
+number in parentheses is the pin number on that part. An asterisk
+marks a connection explained after the table.
 
 ### Memory, Address, and Control Busses
 
@@ -73,7 +81,7 @@ The prototype has been built on two full-size breadboards using dupont wire.  In
 |              | 2CLR# (13) |             |             |          | 5V    |
 |              | 2D (12)    |             |             |          | 5V    |
 |              | 2CLK (11)  |             |             |          | 5V    |
-|              | 2PRE# (12) |             |             |          | 5V    |
+|              | 2PRE# (10) |             |             |          | 5V    |
 |              |            | PB4 (5)     | CS# (12)    |          |       |
 |              |            |             | RESET# (16) |          | 5V    |
 |              |            | SCK (8)     | SCK (13)    |          |       |
@@ -83,12 +91,15 @@ The prototype has been built on two full-size breadboards using dupont wire.  In
 |              |            | XTAL1 (13)* |             |          |       |
 |              |            | XTAL2 (12)* |             |          |       |
 | +5V (11)     | VCC (14)   | VCC (10)    | VDD (11)    | VCC (32) | 5V*   |
+|              |            | AVCC (30)   |             |          | 5V    |
 | GND (29)     | GND (7)    | GND (11)    | VSS (1)     | VSS (16) | GND*  |
+|              |            | GND (31)    |             |          | GND   |
 
-Notes:
-1. HALT# connected to PB6 through a diode: `PB6 ->|- HALT#`. PB6 is also connected through a momentary push button to ground.
-2. Atmega1284p XTAL1 and XTAL2 connected to 20MHz full swing crystal oscillator with 20 pf load capacitors to GND on each pin.
-3. Each chip has a 0.1uf bypass capacitor from 5V to GND.
+1. PB2 connects to HALT# through a diode (`PB2 ->|- HALT#`). A momentary
+   pushbutton also connects PB2 to ground.
+2. The 20 MHz full-swing crystal connects to XTAL1 and XTAL2 on the AVR.
+   Each pin also has a 20 pF load capacitor to ground.
+3. Each chip has a 0.1 µF bypass capacitor from 5 V to ground.
 
 ### SD Card
 
@@ -106,7 +117,8 @@ Notes:
 |             | LV (10) | VDD (2)  | OUTPUT*      | 3V    |
 | GND (11)    |         | GND (1)  | GND*         | GND   |
 
-Note: Input and output pins of LM117T-3.3V each have 10uf filter capacitor to GND.
+The regulator's input and output pins each have a 10 µF filter
+capacitor to ground.
 
 ### Serial Adapter
 
@@ -118,4 +130,6 @@ Note: Input and output pins of LM117T-3.3V each have 10uf filter capacitor to GN
 | VCC (10)    | VCC    | 5V       |
 | GND (11)    | GND    | GND      |
 
-Note: RESET# is connected to DTR through a 0.1uf capacitor: `RESET# -||- DTR`. RESET# is also connected through a 10K pullup resistor to 5V and through a momentary push button to GND.
+The 0.1 µF capacitor connects RESET# to DTR (`RESET# -||- DTR`). A 10 kΩ
+resistor pulls RESET# up to 5 V, and a momentary pushbutton connects
+it to ground.
