@@ -9,7 +9,7 @@ and the PlatformIO target for the breadboard is disabled.
 - [KiCad project and board files](../../hardware/nextgen/)
 - [Next-generation schematic](../../hardware/nextgen/z80ctrlng.pdf)
 - [Wait logic lookup tables](../reference/nextgen-wait-logic.md)
-- [Build and test guide](../development/build-and-test.md)
+- [Run the AVR host tests](../guides/developer.md#run-the-host-tests)
 
 This next-gen AVR has several advantages over the ATmega1284P used in the original design:
 
@@ -26,18 +26,20 @@ This next-gen AVR has several advantages over the ATmega1284P used in the origin
 
 This board combines features of the original z80ctrl board plus the RAM and RTC from the companion CPU/RAM/RTC board. The CPU remains on a separate board so that z80ctrl can be used with different CPUs.
 
-The RAM uses the same bank switching scheme as the original board, with two 32K windows into 512K of RAM:
+The RAM uses the same bank switching scheme as the original board, with two 32K windows into 512K of RAM.
+
 - The active banks for the upper and lower windows are stored in the upper and lower nybbles of a 74HCT574 8-bit register.
 - A 74HCT257 multiplexer selects between the two windows based on state of A15.
 - Bank switching on this board can be disabled via the slide switch, in which case A15 is connected directly to the SRAM and the output of the 74HCT257 is disabled.
 - A16-A18 are connected directly to the bus, so with bank switching disabled, a CPU with more address lines can be used.
 - The AVR is connected to A16-A18 directly as well so it can work with all 512KB of RAM in either mode.
-- Instead of using a 74HCT138 decoder to bank register, it is controlled directly by the AVR. The AVR will listen on a configurable I/O port for bank changes from the CPU and update the flip-flop as needed.
+- The AVR decodes writes to the bank register in firmware. It listens on a configurable I/O port and updates the flip-flop when the CPU changes banks.
 
-The RAM and bank logic chips are still DIPs to keep the retro vibe, and for practical reasons as well:
+The RAM and bank logic chips are still DIPs to keep the retro vibe, and for practical reasons as well.
+
 - It should still be possible to use z80ctrl for SBCs like the SC126, which already has RAM and ROM, by leaving the RAM on the z80ctrl unpopulated.
 - Choosing not to populate the RAM and logic chips allows using the z80ctrl as a stand-alone AVR dev board.
-  - Without these chips populated, all the pins used for A0-A18 and D0-D7, and the Z80 control singals can used as GPIO.
+  - Without these chips populated, all the pins used for A0-A18 and D0-D7, and the Z80 control signals can be used as GPIO.
   - The passive RCBus backplane can be used to connect non-retro components over the bus.
 
 ## MicroSD Card

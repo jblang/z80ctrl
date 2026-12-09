@@ -131,8 +131,6 @@ If you're using a single-system image, boot slice 0. If RomWBW says a
 disk is unbootable, look at the device table again. It's easy to select
 the RAM disk by mistake or to ask for a slice the image doesn't contain.
 
-- [Rev 6 boot example with disk unit 1, slice 0](../development/romwbw-cpnet-implementation.md#verification-record)
-
 ## Check the console, timer, and RTC
 
 If you're typing commands at the CP/M prompt, you're already using the

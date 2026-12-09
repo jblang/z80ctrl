@@ -116,9 +116,11 @@ sentinel, for example `0xFF`.
 
 ## Default ports and byte channels
 
-The dispatcher uses the low eight address bits. The ports below are the
-firmware defaults when available. The Rev 6 `J4` /WAIT selection must
-cover each port handled by the AVR.
+The dispatcher uses the low eight address bits. The default console, disk,
+and DMA ports fit in Quadrant 0. On Rev 6, selecting only `00h–3Fh` on
+`J4` lets the external bank switch and video hardware complete their I/O
+cycles directly. If you move an emulated port, the jumper must still cover
+its address.
 
 - [J4 jumper settings](classic-jumpers.md#j4-io-wait-address)
 
@@ -132,10 +134,16 @@ cover each port handled by the AVR.
 | 10 / 11 and 12 / 13 | Altair aliases for channels 0 and 1. Status ports 10 and 12 are read-only by default. |
 | 06, 0B–0F, 14–3F | No default firmware assignment in Quadrant 0. |
 
-Channel 3 starts with type `NONE` and no assigned ports. The default
-build can also handle MSX keyboard column/row at `0xA9/0xAA` when
-covered by /WAIT. The external bank, video, and sound ports depend on
-your hardware and build. [Default and external port mappings](../development/romwbw-cpnet-implementation.md#z80-port-assignments)
+Channel 3 starts with type `NONE` and no assigned ports. When choosing
+ports for a channel, account for these optional devices and older guests.
+
+| Ports (hex) | Compatibility |
+| --- | --- |
+| 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Current guests use DMA port 07 for these services. |
+| 40–41, 80–81 | Legacy ACIA addresses. To use either pair, bind a channel in ACIA mode, assign its ports, and select a matching /WAIT range. |
+| 78–7C | External RomWBW bank-switch hardware. The ROMless `MM_Z80CTRL` configuration uses 78. |
+| A9–AA | MSX keyboard column and row when enabled. AVR emulation requires /WAIT coverage here. |
+| BE–BF, FF | Optional TMS9918A video ports and SN76489 sound port, respectively. |
 
 | Channel type | Unit | Control read | Control write |
 | --- | --- | --- | --- |
@@ -336,10 +344,14 @@ and subticks alone. Counters wrap at 32 bits. Each tick latches a
 pending IRQ if enabled. Disabling the IRQ clears pending. To acknowledge
 while keeping it enabled, set both bits 0 and 1. Normal guest start
 and exit clear the IRQ state. The counters continue advancing.
-The Rev 6 run loop drives /INT through the SPI expander. Use the stock
-polled mode unless your board and interrupt acknowledge path have been
-verified. [Timer implementation](../../firmware/lib/emulation/dma.c) ·
-[Rev 6 timing notes](../development/romwbw-cpnet-implementation.md#rev-6-compatibility-details)
+
+On Rev 6, /WAIT decoding is independent of /M1. An interrupt acknowledge
+cycle can therefore enter the AVR I/O handler if the address falls in a
+quadrant selected by `J4`. The run loop also drives the open-drain /INT
+line through the MCP23S17, so asserting and releasing it costs SPI
+transactions. The stock RomWBW configuration uses polled mode
+(`INTMODE = 0`) and leaves `IRQ_EN` clear. The 50 Hz counter still runs.
+[Z80 run loop](../../firmware/lib/bus/z80.c) · [Timer implementation](../../firmware/lib/emulation/dma.c)
 
 ## RTC, NVRAM, and direct IOX (0x20–0x25)
 

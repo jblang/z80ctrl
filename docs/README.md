@@ -1,10 +1,23 @@
 # z80ctrl documentation
 
+This directory contains the guides and reference material for z80ctrl.
+The links are grouped by task, from assembling the hardware and
+installing firmware to running Z80 programs and writing your own. If
+you’re putting together your first system, the Getting started guide
+will help you choose the hardware and find the assembly instructions
+for your board revision.
+
+- [What you can do with z80ctrl](overview.md)
+
 ## Assemble a board
 
 - [Getting started](hardware/getting-started.md)
 - [CPU, RAM, and RTC companion board assembly](hardware/cpu-ram-rtc.md)
 - [SPI I/O expander board assembly](hardware/io-expander.md)
+
+## Install the firmware
+
+- [Firmware installation](guides/firmware-installation.md)
 
 ## Use the board
 
@@ -29,16 +42,6 @@
 
 ## Work on the firmware
 
-- [Build, upload, and test the firmware](development/build-and-test.md)
-- [Trace monitor commands and Z80 requests through the firmware](development/firmware-architecture.md)
-- [Firmware test report](development/firmware-test-report.md)
-- [Run the guest test suites](../guest/TESTS.md)
-- [Follow repository instructions for coding agents](../AGENTS.md)
-
-## Explore plans
-
-- [Front-panel proposal](plans/front-panel-proposal.md)
-- [MWAIT debugging firmware plan](plans/mwait-debugging.md)
-- [Firmware refactoring plan](plans/firmware-refactoring.md)
-- [Host integration test plan](plans/test-harness.md)
-- [Documentation migration plan](plans/documentation-overhaul.md)
+- [Developer guide](guides/developer.md)
+- [AVR driver interfaces](../firmware/lib/avr/README.md)
+- [Repository instructions for coding agents](../AGENTS.md)

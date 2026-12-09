@@ -63,7 +63,7 @@ Check the individual results, the summary, and the return to the monitor.
 Keep a few failure cases that prove the runner can catch a regression, such
 as an absent serial alias and a short floppy image that must remain unchanged.
 Keep electrical timing and wired UART1 loopback on the board checklist.
-[Guest test guide](../development/guest-tests.md)
+[Guest test guide](../guides/developer.md#guest-test-suites)
 
 ## 3. Make the runs repeatable
 
@@ -85,5 +85,5 @@ paths are useful while those files are available.
 - Monitor runner and build command in `/tmp/z80ctrl-path-check-PsSpR5qD/`.
 - Guest runner `smoke.c` and fixture script `verify.py` in
   `/tmp/z80ctrl-guest-fix-B7ZALk4h/`.
-- ZXCC core reference in `firmware/RomWBW/Tools/unix/zxcc/` in the local
+- ZXCC core reference in `guest/RomWBW/Tools/unix/zxcc/` in the local
   RomWBW checkout.

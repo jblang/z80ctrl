@@ -1,0 +1,339 @@
+# z80ctrl developer guide
+
+Use this guide to find the code behind a monitor command or Z80 request,
+build the firmware and guest programs, and check a change on the host or
+a Rev 6 board. Run shell commands from the repository root.
+
+- [Source map](#source-map) and [handlers and matching tests](#handlers-and-matching-tests)
+- [Build Rev 6](#build-rev-6) and [run the host tests](#run-the-host-tests)
+- [Build the guest programs](#build-the-guest-programs)
+- [Validate on hardware](#validate-on-hardware) and [run the guest test suites](#guest-test-suites)
+- [Check documentation changes](#check-documentation-changes)
+
+## Source map
+
+The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows the GPIO connections, /WAIT signal, and bus ownership wiring.
+
+| Location | Responsibility |
+| --- | --- |
+| [firmware/src](../../firmware/src) | Startup, command dispatch, file and memory operations, and CP/M and RomWBW loaders. |
+| [firmware/include](../../firmware/include) | Shared monitor declarations and limits. |
+| [lib/bus](../../firmware/lib/bus) | Board signal definitions, clock and bus handoff, memory transfers, debugger, and port routing. |
+| [lib/emulation](../../firmware/lib/emulation) | Byte channels, DMA, Altair floppy, block images, FAT handles, standalone BDOS, and CP/NET. |
+| [lib/avr](../../firmware/lib/avr) | GPIO, UART, SPI, and timer backends for the ATmega1284P and AVR128DB64. |
+| [lib/peripherals](../../firmware/lib/peripherals) and [lib/iox](../../firmware/lib/iox) | SD card, chip selects, RTC, video, sound, flash, and MCP23S17. |
+| [lib/fatfs](../../firmware/lib/fatfs) | Bundled FatFs, its configuration, and the disk I/O adapter. |
+| [lib/util](../../firmware/lib/util) | Terminal helpers, FatFs wrappers, Intel HEX, X/Ymodem, disassembler, and string parsing. |
+
+## Handlers and matching tests
+
+| Change | Start in the source | Host mocks |
+| --- | --- | --- |
+| Startup and command dispatch | [Startup](../../firmware/src/z80ctrl.c), [CLI](../../firmware/src/cli.c), [command table](../../firmware/src/cli_commands.h) | [Dispatch and guest launch](../../firmware/test/cli_mock_test.c) |
+| Bus handoff, port mapping, and guest exit | [Run loop](../../firmware/lib/bus/z80.c), [I/O dispatcher](../../firmware/lib/bus/io.h) | [I/O map and run loop](../../firmware/test/io_mock_test.c) |
+| DMA mailbox handling and byte channels | [DMA](../../firmware/lib/emulation/dma.h), [channels](../../firmware/lib/emulation/channel.c), [ACIA](../../firmware/lib/emulation/acia.h) | [DMA](../../firmware/test/dma_mock_test.c), [channels](../../firmware/test/channel_mock_test.c), [ACIA](../../firmware/test/acia_mock_test.c) |
+| Memory transfers and file loading | [Memory](../../firmware/lib/bus/memory.c), [streams](../../firmware/lib/bus/memstream.c), [monitor file commands](../../firmware/src/file.c) | [Memory and file transfers](../../firmware/test/memory_transfer_mock_test.c) |
+| Mounted images and floppy sectors | [Disk-image table](../../firmware/lib/emulation/diskimg.h), [floppy controller](../../firmware/lib/emulation/floppy.c), [SIMH boot code](../../firmware/lib/emulation/simhboot.h) | [Floppy and disk images](../../firmware/test/floppy_mock_test.c), [block DMA](../../firmware/test/dma_mock_test.c) |
+| FAT handles, BDOS, and CP/NET | [FAT](../../firmware/lib/emulation/fat.h), [BDOS](../../firmware/lib/emulation/bdos.c), [CP/NET](../../firmware/lib/emulation/cpnet.c), [shared file mapping](../../firmware/lib/emulation/cpmfs.c), [FCB handling](../../firmware/lib/emulation/fcb.c) | [FAT](../../firmware/test/fat_mock_test.c), [BDOS](../../firmware/test/bdos_mock_test.c), [CP/M files](../../firmware/test/cpmfs_mock_test.c), [CP/NET](../../firmware/test/cpnet_mock_test.c) |
+| Serial, SPI, timer, and GPIO drivers | [AVR interfaces and pin routing](../../firmware/lib/avr/README.md), [chip selects](../../firmware/lib/peripherals/chipsel.c) | [UART](../../firmware/test/avr_uart_mock_test.c), [SPI](../../firmware/test/avr_spi_mock_test.c), [timer](../../firmware/test/avr_timer_mock_test.c), [header checks](../../firmware/test/avr) |
+| Transfer formats and parsing | [Intel HEX](../../firmware/lib/util/ihex.c), [X/Ymodem](../../firmware/lib/util/xmodem.c), [disassembler](../../firmware/lib/util/disasm.c), [strings](../../firmware/lib/util/strutil.c) | [HEX](../../firmware/test/ihex_mock_test.c), [X/Ymodem](../../firmware/test/xmodem_mock_test.c), [disassembly](../../firmware/test/disasm_mock_test.c), [strings](../../firmware/test/strutil_mock_test.c) |
+| RTC and video | [RTC drivers](../../firmware/lib/peripherals), [TMS9918A](../../firmware/lib/peripherals/tms9918.c) | [DS1302](../../firmware/test/rtc_ds1302_mock_test.c), [DS1306](../../firmware/test/rtc_ds1306_mock_test.c), [multicolor names](../../firmware/test/tms_multicolor_mock_test.c) |
+
+When changing a guest service, check its [wire layout and status codes](../reference/dma-and-byte-io.md)
+and the [assembly calling conventions](../reference/guest-assembly.md).
+
+## Build Rev 6
+
+Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html)
+and build the firmware.
+
+```sh
+pio run -e rev6
+```
+
+The root [PlatformIO shim](../../platformio.ini) uses the source, libraries,
+and workspace under `firmware/`. The same build command works from that
+directory. The [firmware configuration](../../firmware/platformio.ini) selects
+the ATmega1284P at 20 MHz, `BANK_PORT=0x78`, and the optional peripherals.
+The build writes `firmware/.pio/build/rev6/firmware.hex` and prints the flash
+and static RAM footprint.
+
+## Run the host tests
+
+Install Python 3 and Clang with ASan, UBSan, and AVR target support. The
+runner can fall back to GCC for the C mocks. Build Rev 6 first so PlatformIO
+installs the AVR headers for Clang's syntax checks. For a toolchain installed
+elsewhere, set `AVR_INCLUDE_DIR` to its include directory containing `avr/io.h`.
+
+```sh
+python3 firmware/test/run_host_tests.py
+```
+
+From `firmware/`, use `python3 test/run_host_tests.py`. On success the runner
+prints `Host regression suite passed.` Check the preceding lines for skips.
+
+## Build the guest programs
+
+Install GNU Make, z80asm, and SjASMPlus. With Homebrew GNU Make, use
+`gmake` for the two build commands. Compare each assembler's output
+with the tracked guest binaries.
+
+```sh
+make -C guest ASSEMBLER=z80asm
+make -C guest ASSEMBLER=sjasmplus
+git ls-files -- 'guest/*.prg' guest/cpmhello.com guest/bdos.bin | while IFS= read -r tracked; do
+    for assembler in z80asm sjasmplus; do
+        cmp "$tracked" "guest/build/$assembler/${tracked##*/}" || exit 1
+    done
+done
+```
+
+The Makefile builds into a separate ignored directory for each assembler.
+If a guest binary changed intentionally, compare the two freshly assembled
+copies with each other. Once they match, copy the new binary into `guest/`
+and rerun the comparison against the tracked release files.
+Use the [assembler setup in the guest README](../../guest/README.md#build-the-guest-software)
+for host-specific setup.
+
+## Validate on hardware
+
+Follow the [firmware installation guide](firmware-installation.md#build-and-upload-on-rev-6)
+to upload the build before running board checks. Use a disposable FAT32 card
+or a backup copy of your card. Keep a pristine copy of every disk image
+used in a write test. Use `unmount` before removing an image used by the
+firmware. Open the monitor at 115200 baud and check that `dir` lists the
+card. Choose the checks below for the code you changed. For DMA and guest
+services, also run the [guest test suites](#guest-test-suites).
+
+### Disk writes across a reboot
+
+At the monitor, set `haltkey ^Y` and run `boot CPMTEST.DSK` with a writable
+copy of a known-good SIMH CP/M image. In CP/M, run `PIP CHECK.TXT=SOURCE.TXT`,
+using an existing text file as the source. Wait for the CP/M prompt, press
+Ctrl+Y, run `unmount 0`, and boot the same image again. `TYPE CHECK.TXT`
+should show the original contents. With a second writable disk mounted as
+drive B, repeat with `PIP B:CHECK.TXT=A:SOURCE.TXT`. Unmount and remount
+unit 1 before verifying the copy on B.
+
+### Bank boundary and guest launch
+
+With banked RAM fitted, use a scratch area spanning addresses `0FFFD` to
+`10003`. Run these commands at the monitor.
+
+```text
+base 0
+poke fffd 55
+poke 10003 66
+fill fffe 10002 aa
+dump fffd 10003
+```
+
+Expect `55 AA AA AA AA AA 66`. The five fill bytes cross the bank
+boundary and the bytes on either side retain their original values.
+
+For a standalone BDOS change, use the matching `bdos.bin` and follow the
+[direct CP/M launch check](#direct-cpm-launch). Also launch a known
+`.COM` that takes a filename and confirm it can use that argument to
+read and write a disposable file.
+
+### Serial file transfers
+
+Use a terminal with XMODEM and YMODEM support. At the monitor, run
+`xmrx RX128.BIN` and send a 33,792-byte file in XMODEM 128-byte mode.
+Repeat with `xmrx RX1K.BIN` and a 263,168-byte file in XMODEM-1K mode.
+These sizes force packet numbers through 255, 0, and 1. Send each file
+back with `xmtx RX128.BIN` or `xmtx RX1K.BIN` and use XMODEM receive
+on the host. Save the returned files under new names and compare them
+byte for byte with the originals. Both sizes are multiples of 1,024,
+so padding cannot account for a difference.
+
+For a YMODEM batch, run `xmrx` without a filename and send `YMDATA.BIN`
+(1,024 bytes) and `EMPTY.BIN` (zero bytes). Check both names with `dir`.
+Send each back with `xmtx` and XMODEM receive. Compare the data file
+with the original and confirm that the returned empty file is zero bytes.
+
+### RTC, video, and bus timing
+
+- With a DS1302 fitted, set the clock with `date yy mm dd wd hh mm ss`.
+  Read it twice with `date` a few seconds apart. Check the fields and
+  that the seconds advance. A retention check also requires a battery.
+- With a TMS9918A fitted, temporarily change the startup call in
+  [z80ctrl.c](../../firmware/src/z80ctrl.c) to `tms_init(TMS_MULTICOLOR)`
+  and upload that build. Run `tmsdump 3800 3aff`. Expect six groups of
+  four identical 32-byte rows. The first group repeats `00`–`1f` and
+  the last repeats `a0`–`bf`. Restore the normal startup call and firmware.
+- On a Rev 6 with a 20 MHz AVR, set `clkdiv 10` and check for a 2 MHz
+  Z80 clock during execution. With a scope or logic analyzer, watch
+  `/BUSREQ`, `/BUSACK`, and the memory strobes during a monitor memory
+  operation. The Z80 should release the bus before the AVR asserts a
+  memory strobe. [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf)
+
+## Guest test suites
+
+### Set up the board
+
+Load the firmware you want to validate on your z80ctrl board. The suites
+expect the port `07h` DMA interface and default port assignments. Enable
+HALT detection with `haltsig halt`, use UART0 as the console, and leave
+UART1 on its default serial attachment. The channel tests need channel 3
+and ports `20h–25h` free. [Default port assignments](../reference/guest-assembly.md#console-and-byte-io)
+
+Copy `z8ctest.prg`, `bdostest.prg`, `cpntest.prg`, `aciatest.prg`, and
+`dsktest.prg` to a directory such as `/TESTS` on the SD card. Use the
+prebuilt files in `guest/` or [build the guest programs](#build-the-guest-programs)
+and copy them from the output directory for your assembler.
+
+```text
+z80ctrl:/>cd /TESTS
+z80ctrl:/TESTS>z8ctest
+z80ctrl:/TESTS>bdostest
+z80ctrl:/TESTS>cpntest
+z80ctrl:/TESTS>aciatest
+z80ctrl:/TESTS>dsktest
+```
+
+### What the suites check
+
+#### z8ctest — DMA and board services
+
+The suite covers the DMA probe, system information, clock divider changes,
+monitor argument retrieval and buffer limits, and the 50 Hz timer. It
+checks default channel mappings, rejected configurations, ACIA status, serial
+aliases, and FatFs byte streaming over a relocated channel. File tests
+exercise read, write, seek, metadata, rename, and directory listing. The suite
+also checks CP/NET mount information, RTC reads and one NVRAM byte round trip,
+IOX register access, and 512-byte disk image metadata. One additional check
+reads a known block from an optional fixture.
+
+The RTC check skips without RTC firmware support. The CP/NET mount check
+skips when all eight drives are in use. The FatFs stream check needs a
+successful file test and a free channel 3. [z8ctest.asm](../../guest/z8ctest.asm)
+
+To run the block-read check, create this 1,024-byte image on your computer
+and copy it to the test directory on the SD card.
+
+```sh
+python3 -c 'with open("BLKTEST.IMG", "xb") as f: f.write(bytes(512) + bytes(range(256)) + bytes(reversed(range(256))))'
+```
+
+Choose a free unit (4 in this example). The test compares all 512 bytes of
+block 1, then checks that reading block 2 returns a range error. It only reads
+the image. Running `z8ctest` without `block <unit>` skips this check.
+
+```text
+z80ctrl:/TESTS>mount 4 BLKTEST.IMG
+z80ctrl:/TESTS>z8ctest block 4
+z80ctrl:/TESTS>unmount 4
+```
+
+#### bdostest — FAT-backed BDOS calls
+
+The 12 checks use BDOS DMA to verify drive and allocation information,
+sequential and random 128-byte records, zero-filled gaps, wildcard searches,
+user filtering, rename, attributes, deletion, and write protection. Leave at
+least one CP/NET drive free from `B:` through `H:`. The write-protection test
+deliberately triggers `Error: BDOS 19 ... ret ff` and
+`FatFs error 10: write protected` before `PASS: bdos_ro_guard`. The direct
+`.COM` launch check below covers the separate BDOS runtime entry point.
+[bdostest.asm](../../guest/bdostest.asm)
+
+#### cpntest — CP/NET DMA server
+
+The 12 checks verify login and logoff, drive metadata, file and record I/O,
+flush, truncate, search, rename, timestamps, and read-only/reset behavior.
+The file timestamp is compared with the FAT modification date and time.
+After deletion, the suite checks that both names are gone before cleanup.
+The server time check verifies the reply size. Lock and unlock checks verify
+protocol acknowledgments. Leave at least one CP/NET drive free from `A:`
+through `H:`. [cpntest.asm](../../guest/cpntest.asm)
+
+These three suites create `/_Z8CTST`, `/_BDOSTST`, or `/_CPNTST` as
+applicable and use only a directory created by the current run. After an
+interrupted run, inspect any leftover scratch directory and temporary
+network mount before retrying.
+
+#### aciatest — ACIA and UART
+
+The suite checks ACIA reset and status bits, read-only control, channel
+relocation, console output, UART status, serial aliases, and UART1 baud
+changes and restoration. Look for `[ACIA0 TX OK]` on the console. The default
+run gives nine passes and one skip with a standard setup. A custom UART1
+baud rate without a RomWBW code causes the baud-change check to skip too.
+
+To run all ten checks, disconnect other UART1 equipment, connect UART1 TX to
+UART1 RX, and run `aciatest loopback`. The RX flush check sends a byte and
+waits for it to reach the receive queue before verifying that a flush empties
+the queue. The alias check also sends through the UART1 alias and receives
+through the primary port, then reverses direction. [aciatest.asm](../../guest/aciatest.asm)
+
+#### dsktest — Altair 88-DISK
+
+The eight checks cover unmounted and mounted status, drive selection, head
+movement, sector wraparound, and sector writes and restoration. One write
+test verifies that moving the head flushes a pending sector. Running
+`dsktest` without an argument skips the three write checks. If no `.dsk`
+is mounted, only the unmounted-unit check runs. That check skips if all
+eight units are mounted. [dsktest.asm](../../guest/dsktest.asm)
+
+For write checks, use a disposable, writable `.dsk` image. From your test
+directory, copy an existing Altair/SIMH image with
+`cp /DISKS/SIMH/CPM2.DSK DSKTST.DSK`, if available. You can also make a blank
+77-track image on your computer and copy it to the test directory.
+
+```sh
+python3 -c 'with open("DSKTST.DSK", "xb") as f: f.write(bytes(77 * 32 * 137))'
+```
+
+Check the image size before mounting it. The blank image above is 337,568
+bytes. A writable image must already contain all 5,206 bytes through track 1,
+sector 5. You can check a file on your computer with
+`python3 -c 'import os; print(os.path.getsize("DSKTST.DSK"))'`.
+The monitor's `mount` can create an empty file if the name is mistyped.
+
+Choose a free numeric drive from 0–7. Give `mount` the drive and filename,
+then give `dsktest` the same drive number. `mount` accepts a filename relative
+to the current directory or an absolute path from the SD card root. Use
+`netmount` to export an SD directory to CP/NET.
+
+```text
+z80ctrl:/TESTS>mount 0 DSKTST.DSK
+z80ctrl:/TESTS>dsktest 0
+z80ctrl:/TESTS>unmount 0
+```
+
+The suite verifies the size and write permissions of the mounted image
+before writing. If it cannot verify them, it prints `No writes performed`
+and returns to the monitor. This check requires firmware with the
+`z8c_floppy_info` service. The suite saves each affected sector and reads
+it back after restoration.
+Use a disposable image because an interrupted write can leave test data
+behind.
+
+### Direct CP/M launch
+
+Copy `cpmhello.com` to the test directory and `bdos.bin` to that directory or
+the SD card root. Type `cpmhello` at the monitor. The program loads at
+`0100h`, checks the drive login vector, and prints through CP/M's
+`CALL 0005h`. Expect `CP/M BDOS is ready.` followed by the monitor prompt.
+The monitor checks the current directory for `bdos.bin` before the SD card
+root. [Smoke test source](../../guest/cpmhello.asm) · [BDOS runtime source](../../guest/bdos.asm)
+
+### Interpret the results
+
+A full `z8ctest block <unit>` run reports `Summary: 16 passed, 0 failed, 0 skipped`.
+With the same setup, plain `z8ctest` reports 15 passes and one skip. Check
+a skip against the prerequisites above. For `FAIL: <name> (XX)`, look up the
+test's `nm_*` label and routine in its source. `XX` is a hexadecimal status
+or a test-specific tag. For example, `fat_file_io (08)` during setup signals
+an existing scratch directory. If a floppy write check reports `E5`, the
+suite could not verify restoration. Keep the image for inspection.
+
+A separate instruction fixture is available for disassembler work.
+[z80ops.asm](../../guest/z80ops.asm)
+
+## Check documentation changes
+
+Run `python3 docs/check_links.py` from the repository root.
+The script checks relative links, images, and Markdown heading fragments in
+Markdown files and extensionless READMEs. Check external links separately.
+Verify changed examples with the equipment and inputs they specify.

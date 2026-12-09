@@ -126,7 +126,7 @@ original source's control.
   stepping and an opcode breakpoint, and verify a full-speed guest run
   after leaving the debugger. Use disposable media for DMA or disk
   checks. Record the supported clock rates, board revision, J4 position,
-  RAM board, and analyzer results in the firmware test report. Run the
+  RAM board, and analyzer results when reporting the test. Run the
   same handoff checks with an external clock before documenting that
   configuration as supported.
 - When the monitor setting is implemented, update the command table,
@@ -135,8 +135,8 @@ original source's control.
   the mode, and what a breakpoint or step means when the clock keeps
   running.
 
-- [Firmware builds and testing](../development/build-and-test.md)
-- [Firmware test report](../development/firmware-test-report.md)
+- [Firmware builds and testing](../guides/developer.md#build-rev-6)
+- [Bus timing checks](../guides/developer.md#rtc-video-and-bus-timing)
 - [Monitor command table](../../firmware/src/cli_commands.h)
 - [Monitor command dispatch mock](../../firmware/test/cli_mock_test.c)
 - [Monitor debugging guide](../guides/monitor.md#debugging)

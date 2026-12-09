@@ -5,7 +5,7 @@ and standalone CP/M runtime.
 
 - [Native z80ctrl programming](../docs/guides/native-programming.md)
 - [Guest assembly library reference](../docs/reference/guest-assembly.md)
-- [Guest test suites](../docs/development/guest-tests.md)
+- [Guest test suites](../docs/guides/developer.md#guest-test-suites)
 - [Run CP/M programs directly from the SD card](../docs/guides/cpm-on-fat.md)
 
 ## Build the guest software

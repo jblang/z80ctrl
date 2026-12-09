@@ -190,4 +190,4 @@ you've resolved the error and unmounted the disk successfully.
 - [SIMH AltairZ80 manual](https://github.com/open-simh/simh/blob/master/doc/altairz80_doc.docx)
 - [Disk slots and image protection](../../firmware/lib/emulation/diskimg.c)
 - [Altair floppy controller](../../firmware/lib/emulation/floppy.c)
-- [Rev 6 disk and CP/M results](../development/firmware-test-report.md)
+- [Test that disk writes survive a reboot](developer.md#disk-writes-across-a-reboot)

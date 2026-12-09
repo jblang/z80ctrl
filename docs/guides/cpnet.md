@@ -113,8 +113,6 @@ you log in. It asks the server for the time. You can also run `WDATE`
 under RomWBW to read the same clock through HBIOS. If you have trouble
 reading the time, try `date` at the monitor before booting CP/M.
 
-- [Rev 6 clock readings](../development/romwbw-cpnet-implementation.md#verification-record)
-
 ## Manage exports
 
 You can share several directories at once. At the monitor,

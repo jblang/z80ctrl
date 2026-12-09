@@ -1,5 +1,3 @@
-z80ctrl.h declares the monitor handlers and shared configuration used by
-firmware/src. Library interfaces are declared beside their implementations
-under firmware/lib.
+This directory contains the shared monitor declarations and configuration.
 
-Source map: ../../docs/development/firmware-architecture.md
+- [Firmware source map](../../docs/guides/developer.md#source-map)

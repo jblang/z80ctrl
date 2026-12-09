@@ -4,7 +4,7 @@ z80ctrl is an AVR-based bootloader, debugger, and I/O controller for
 Z80 retrocomputers. On an extended RC2014 backplane it provides the clock,
 serial interface, boot loader, and SD storage.
 
-- Run native Z80 programs and standalone CP/M applications from a FAT32 SD card.
+- Run native z80ctrl programs and standalone CP/M applications from a FAT32 SD card.
 - Boot Altair/SIMH disk images or a z80ctrl build of RomWBW. With CP/NET,
   RomWBW guests can access directories exported from the SD card.
 - Inspect memory, disassemble instructions, single-step the Z80, and set
@@ -15,10 +15,12 @@ serial interface, boot loader, and SD storage.
 
 ## Get started
 
+- [What you can do with z80ctrl](docs/overview.md)
 - [Choose documentation by task and board revision](docs/README.md)
 - [Getting started with z80ctrl hardware](docs/hardware/getting-started.md)
+- [Firmware installation](docs/guides/firmware-installation.md)
 - [Run a program from the monitor](docs/guides/monitor.md#run-your-first-program)
-- [Build and test the firmware](docs/development/build-and-test.md)
+- [Build and test the firmware](docs/guides/developer.md#build-rev-6)
 
 ## Off-site resources
 

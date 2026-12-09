@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)")
 LINK = re.compile(r"(?<!\\)\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))*))")
 REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))")
@@ -85,7 +85,7 @@ def check(path, link):
 def main():
     names = subprocess.check_output(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
-         "--", "*.md"],
+         "--", "*.md", "README", "*/README"],
         cwd=ROOT,
         text=True,
     ).split("\0")

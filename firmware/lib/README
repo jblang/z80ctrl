@@ -1,5 +1,3 @@
-This directory holds PlatformIO libraries for the AVR backend, Z80 bus,
-guest services, peripherals, FatFs integration, and utilities. Public
-interfaces are in the headers beside their implementation files.
+This directory contains the PlatformIO libraries used by the firmware.
 
-Source map: ../../docs/development/firmware-architecture.md
+- [Firmware source map](../../docs/guides/developer.md#source-map)

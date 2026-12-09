@@ -39,7 +39,6 @@ position used for initial setup.
 
 - [Classic jumper settings](../reference/classic-jumpers.md#j4-io-wait-address)
 - [Console and SD card troubleshooting](firmware-installation.md#installation-troubleshooting)
-- [First-program verification record](../development/romwbw-cpnet-implementation.md#verification-record)
 
 ## File management
 
