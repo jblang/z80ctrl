@@ -34,8 +34,11 @@
 - [Firmware test report](development/firmware-test-report.md)
 - [Run the guest test suites](../guest/TESTS.md)
 - [Follow repository instructions for coding agents](../AGENTS.md)
-- [Track the documentation migration](plans/documentation-overhaul.md)
 
 ## Explore plans
 
 - [Front-panel proposal](plans/front-panel-proposal.md)
+- [MWAIT debugging firmware plan](plans/mwait-debugging.md)
+- [Firmware refactoring plan](plans/firmware-refactoring.md)
+- [Host integration test plan](plans/test-harness.md)
+- [Documentation migration plan](plans/documentation-overhaul.md)

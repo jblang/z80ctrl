@@ -4,6 +4,8 @@ The firmware code review is complete. The findings and Rev 6 smoke tests below
 describe the PlatformIO firmware before the RomWBW changes. The host regression
 tests execute production code with mocked dependencies.
 
+- [Host integration test plan](../../docs/plans/test-harness.md)
+
 ## December 8, 2026 documentation verification
 
 The firmware and guest source baseline was 3228010. The root rev6 command

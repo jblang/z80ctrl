@@ -178,7 +178,7 @@ open.
   parameter blocks `MID_SIMH1M` and `MID_ALT315` for the two formats.
   Existing standalone `.dsk` boot remains available through 88-DISK.
 - **Repeatable host integration tests.** The prototype FAT-image and
-  Z80 emulator runs can become permanent test runners. The local
-  `firmware/test/HARNESS_PLAN.md` draft has the design for a disposable FAT
+  Z80 emulator runs can become permanent test runners. The
+  [host integration test plan](../docs/plans/test-harness.md) has the design for a disposable FAT
   image backend, loader tests through `iorq_dispatch`, deterministic
   peripherals, and an execution budget for each guest program.
