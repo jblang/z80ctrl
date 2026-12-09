@@ -6,5 +6,5 @@ for the build, serial upload, host tests, and bench checklist.
 
 - [Firmware architecture and source map](../docs/development/firmware-architecture.md)
 - [AVR backend and pin routing notes](lib/avr/README.md)
-- [Standalone CP/M programs](../docs/guides/cpm-and-storage.md#run-a-standalone-com-program)
+- [Standalone CP/M programs](../docs/guides/cpm-on-fat.md#run-a-standalone-com-program)
 - [RomWBW and CP/NET implementation and verification](ROMWBW_CPNET.md)

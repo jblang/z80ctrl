@@ -13,7 +13,7 @@ Copy `z8ctest.prg`, `bdostest.prg`, `cpntest.prg`, `aciatest.prg`, and
 prebuilt files or run `make -C guest` from the repository root (`gmake` if
 using Homebrew GNU Make). The build puts all five in `guest/build/z80asm/`
 or `guest/build/sjasmplus/`.
-[Assembler setup](../docs/guides/guest-programming.md#build-native-z80ctrl-programs)
+[Assembler setup](../docs/guides/native-programming.md#build-native-z80ctrl-programs)
 
 ```text
 z80ctrl:/>cd /TESTS

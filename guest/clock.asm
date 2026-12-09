@@ -1,0 +1,52 @@
+; Read the real-time clock and print the date and time.
+        org     0feh
+        dw      0100h
+
+        ld      sp, 0ffffh
+        call    z8c_rtc_get
+        jr      nz, clock_error
+
+        ld      hl, z8c_mb + 1          ; year, month, day
+        ld      b, 3
+        ld      c, '-'
+        call    print_fields
+
+        ld      a, ' '
+        call    z8c_con_putc
+        ld      hl, z8c_mb + 4          ; hours, minutes, seconds
+        ld      b, 3
+        ld      c, ':'
+        call    print_fields
+        call    z8c_con_crlf
+        halt
+
+; HL points to the first packed BCD byte, B is the count, C is the separator.
+print_fields:
+        ld      a, (hl)
+        rrca
+        rrca
+        rrca
+        rrca
+        call    print_digit
+        ld      a, (hl)
+        call    print_digit
+        inc     hl
+        dec     b
+        ret     z
+        ld      a, c
+        call    z8c_con_putc
+        jr      print_fields
+
+print_digit:
+        and     0fh
+        add     a, '0'
+        jp      z8c_con_putc
+
+clock_error:
+        ld      hl, clock_error_msg
+        call    z8c_con_puts
+        halt
+
+        include "z80ctrl.asm"
+
+clock_error_msg: db "Cannot read the clock.", 0dh, 0ah, 0

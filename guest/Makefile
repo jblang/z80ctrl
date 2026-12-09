@@ -15,7 +15,7 @@ else
 $(error Unsupported ASSEMBLER "$(ASSEMBLER)"; use z80asm or sjasmplus)
 endif
 
-PROGRAMS = hello.prg cat.prg ticks.prg cpmhello.com bdos.bin
+PROGRAMS = greet.prg args.prg cat.prg ticks.prg clock.prg iox.prg cpmhello.com bdos.bin
 TESTS = z8ctest.prg bdostest.prg cpntest.prg dsktest.prg aciatest.prg
 
 .PHONY: all

@@ -21,7 +21,7 @@ card. Choose the launch path for your program.
    ```
 
    Copy `guest/build/z80asm/bdos.bin` to the card. The
-   [guest build guide](guest-programming.md#build-native-z80ctrl-programs)
+   [guest build guide](native-programming.md#build-native-z80ctrl-programs)
    also describes SjASMPlus.
 
 2. At the monitor, enter `cd /`, `haltsig halt`, and `cpmhello.com`.

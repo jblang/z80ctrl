@@ -1,6 +1,6 @@
 # z80ctrl.asm reference
 
-Include `z80ctrl.asm` once in a native z80ctrl program. Pointers are 16-bit addresses in guest RAM. Strings are zero-terminated and multi-byte integers are little-endian. [First program and examples](../docs/guides/guest-programming.md) · [Assembly source](z80ctrl.asm)
+Include `z80ctrl.asm` once in a native z80ctrl program. Pointers are 16-bit addresses in guest RAM. Strings are zero-terminated and multi-byte integers are little-endian. [First program and examples](../docs/guides/native-programming.md) · [Assembly source](z80ctrl.asm)
 
 ## Calling conventions
 

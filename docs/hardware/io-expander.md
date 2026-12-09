@@ -102,6 +102,8 @@ driver and hardware fitted, use `date` to check the clock.
 
 ## Access from the Z80
 
+- [I/O expander access from a Z80 program](../guides/native-programming.md#accessing-the-io-expander)
+
 The default channel 2 selects the register through port `0x04` and
 reads or writes its value through `0x05`. It starts on expander address
 1. For another expander address, configure a channel through DMA command

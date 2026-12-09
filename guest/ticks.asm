@@ -1,4 +1,4 @@
-; Wait one second, then print a snapshot of the 32-bit timer in hexadecimal.
+; Print the timer before and after waiting approximately one second.
         org     0feh
         dw      0100h
 
@@ -7,6 +7,10 @@
         jr      nz, timer_error
         ld      hl, (z8c_mb + 4)
         ld      (start_ticks), hl       ; the next DMA call reuses z8c_mb
+        call    print_ticks
+        ld      hl, wait_msg
+        call    z8c_con_puts
+
 wait_second:
         call    z8c_tmr_get
         jr      nz, timer_error
@@ -19,6 +23,10 @@ wait_second:
         sbc     hl, de
         jr      c, wait_second
 
+        call    print_ticks
+        halt
+
+print_ticks:
         ld      hl, tick_msg
         call    z8c_con_puts
         ld      hl, z8c_mb + 7          ; print the most significant byte first
@@ -34,8 +42,7 @@ print_byte:
         call    print_digit
         dec     hl
         djnz    print_byte
-        call    z8c_con_crlf
-        halt
+        jp      z8c_con_crlf
 
 print_digit:
         and     0fh
@@ -53,5 +60,6 @@ timer_error:
         include "z80ctrl.asm"
 
 tick_msg:       db "Ticks: ", 0
+wait_msg:       db "waiting approx 1 second", 0dh, 0ah, 0
 error_msg:      db "Cannot read the timer.", 0dh, 0ah, 0
 start_ticks:    dw 0

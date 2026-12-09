@@ -13,7 +13,7 @@ Have the following ready:
   `0000h`. Set `J4` to cover `00h–3Fh`.
 - A USB-to-TTL serial adapter and a powered backplane.
 - PlatformIO Core and a checkout of this repository.
-- A FAT32 SD card with the checked-in [hello.prg](../../guest/hello.prg)
+- A FAT32 SD card with the checked-in [greet.prg](../../guest/greet.prg)
   copied to its root.
 
 1. Connect the adapter to UART0 on the primary serial header. Match ground
@@ -44,25 +44,19 @@ Have the following ready:
    Reset the board if the console missed startup. The banner should be
    followed by a `z80ctrl:/>` prompt.
 
-4. At the monitor prompt enter `dir`. Check that `HELLO.PRG` is listed.
-   Then enable the stop on Z80 `HALT` and run the program with one argument.
+### Run your first program
 
-   ```text
-   z80ctrl:/>haltsig halt
-   halt on reset signal is disabled
-   halt on halt signal is enabled
-   z80ctrl:/>hello world
-   Hello from z80ctrl!
-   world
-   breaking due to halt signal
-   z80ctrl:/>
-   ```
+At the monitor prompt, enter `dir` and check that `GREET.PRG` is listed.
+Then run the program.
 
-   The first line from the program is its greeting. The second is the
-   argument you supplied. The final prompt shows that the monitor regained
-   control. See the [guest tutorial](guest-programming.md)
-   to build your own program. The [Rev 6 record](../../firmware/ROMWBW_CPNET.md#verification-record)
-   includes a prior run of this example.
+```text
+z80ctrl:/>greet
+Hello from my program!
+breaking due to halt signal
+z80ctrl:/>
+```
+
+- [Native z80ctrl programming](native-programming.md)
 
 ### First boot troubleshooting
 
@@ -71,7 +65,7 @@ Have the following ready:
 | No banner or prompt | Select the adapter's serial port at 115200 baud. Check UART0 TX, RX, ground, board power, and the bootloader. Reset while the terminal is open. |
 | Banner, then no prompt | Check the CPU, clock, and extended bus connections. Try a card without `AUTOEXEC.Z8C` to rule out a startup script taking over the console. |
 | SD mount error or empty path in prompt | Reinsert the card with the board off and restart. Check FAT32 format, the SD breakout pin row, and solder joints. Try a known-good card. |
-| `dir` works but `hello` hangs or prints nothing | Use `haltsig halt` before retrying, check the `J4` range, and verify the RAM board maps RAM from `0000h`. With scratch RAM only, try `base 0`, `poke 100 55 aa`, then `dump 100 101` and check for `55 AA`. |
+| `dir` works but `greet` hangs or prints nothing | Use `haltsig halt` before retrying, check the `J4` range, and verify the RAM board maps RAM from `0000h`. With scratch RAM only, try `base 0`, `poke 100 55 aa`, then `dump 100 101` and check for `55 AA`. |
 
 ## Monitor basics
 
@@ -84,7 +78,8 @@ revision when built with `GITVERSION` defined.
 
 ## Running programs
 
-For `.COM` files and disk images, use the [CP/M and storage guide](cpm-and-storage.md).
+To run `.COM` files, see [Run CP/M programs directly from the SD card](cpm-on-fat.md).
+To boot CP/M from an image, see [Boot an Altair or SIMH disk](cpm-and-storage.md#boot-an-altair-or-simh-disk).
 Use the monitor directly to load native `.PRG`, Intel HEX, or binary files.
 
 z80ctrl will also automatically load and run files with a .PRG extension. The first two bytes of the .PRG file must contain the address at which the program will be loaded and executed.  Otherwise, it is just a raw binary file.  The format follows the Commodore 64 load-address convention.
@@ -122,7 +117,7 @@ z80ctrl provides the standard DOS-like commands for managing files. All of them 
 ```
 z80ctrl:/>dir
 MSX/         TMS/         DISKS/       VGM/         HITECH/      BBCBASIC/
-ZDE/         MUSIC/       HELLO.PRG    CPM/         VDE/         MISC/
+ZDE/         MUSIC/       GREET.PRG    CPM/         VDE/         MISC/
 CPM2SRC/     GAMES/       Z80ASM/      BDOS.BIN     WS33/        BASIC/
 SIMHFILE/    WALNUT/      ROMWBW/      CV/          TP3/         SCM.HEX
 SCM.BIN
@@ -135,7 +130,7 @@ The `md` command will make a new directory.
 z80ctrl:/>md test
 z80ctrl:/>dir
 MSX/         TEST/        TMS/         DISKS/       VGM/         HITECH/
-BBCBASIC/    ZDE/         MUSIC/       HELLO.PRG    CPM/         VDE/
+BBCBASIC/    ZDE/         MUSIC/       GREET.PRG    CPM/         VDE/
 MISC/        CPM2SRC/     GAMES/       Z80ASM/      BDOS.BIN     WS33/
 BASIC/       SIMHFILE/    WALNUT/      ROMWBW/      CV/          TP3/
 SCM.HEX      SCM.BIN
@@ -155,14 +150,14 @@ We use the `copy` command to copy a file from the root directory, and now it sho
 
 ```
 z80ctrl:/TEST>cd ..
-z80ctrl:/>copy hello.prg test
+z80ctrl:/>copy greet.prg test
 z80ctrl:/>cd test
 z80ctrl:/TEST>dir
-HELLO.PRG
+GREET.PRG
 1 item(s)
-z80ctrl:/TEST>copy hello.prg hello2.prg
+z80ctrl:/TEST>copy greet.prg greet2.prg
 z80ctrl:/TEST>dir
-HELLO.PRG    HELLO2.PRG
+GREET.PRG    GREET2.PRG
 2 item(s)
 
 ```
@@ -170,20 +165,20 @@ HELLO.PRG    HELLO2.PRG
 The `ren` command changes a file's name.
 
 ```
-z80ctrl:/TEST>ren hello2.prg hello3.prg
+z80ctrl:/TEST>ren greet2.prg greet3.prg
 z80ctrl:/TEST>dir
-HELLO.PRG    HELLO3.PRG
+GREET.PRG    GREET3.PRG
 2 item(s)
 ```
 
 The `del` command removes a file.
 
 ```
-z80ctrl:/TEST>del hello3.prg
+z80ctrl:/TEST>del greet3.prg
 z80ctrl:/TEST>dir
-HELLO.PRG
+GREET.PRG
 1 item(s)
-z80ctrl:/TEST>del hello.prg
+z80ctrl:/TEST>del greet.prg
 z80ctrl:/TEST>dir
 
 file not found
@@ -196,7 +191,7 @@ The `rd` command will remove an empty directory.
 z80ctrl:/>rd test
 z80ctrl:/>dir
 MSX/         TMS/         DISKS/       VGM/         HITECH/      BBCBASIC/
-ZDE/         MUSIC/       HELLO.PRG    CPM/         VDE/         MISC/
+ZDE/         MUSIC/       GREET.PRG    CPM/         VDE/         MISC/
 CPM2SRC/     GAMES/       Z80ASM/      BDOS.BIN     WS33/        BASIC/
 SIMHFILE/    WALNUT/      ROMWBW/      CV/          TP3/         SCM.HEX
 SCM.BIN

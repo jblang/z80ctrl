@@ -26,7 +26,7 @@ and workspace under `firmware/`. From `firmware/` itself, run
 `pio run -e rev6` and `python3 test/run_host_tests.py`. The
 [firmware configuration](../../firmware/platformio.ini) selects the ATmega1284P
 at 20 MHz, `BANK_PORT=0x78`, and the optional peripheral definitions. See the
-[test report](../../firmware/test/README) for coverage and recorded results.
+[test report](firmware-test-report.md) for coverage and recorded results.
 
 ## Upload and open the monitor
 
@@ -60,10 +60,10 @@ done
 ```
 
 The Makefile builds into a separate ignored directory for each assembler.
-The release copies of the five test `.prg` files, three example `.prg` files,
+The release copies of the five test `.prg` files, six example `.prg` files,
 `cpmhello.com`, and `bdos.bin` are tracked under `guest/`. Update the tracked
 binaries affected by a guest change after comparing the two assemblers.
-Use the [assembler setup and examples](../guides/guest-programming.md#build-native-z80ctrl-programs)
+Use the [assembler setup and examples](../guides/native-programming.md#build-native-z80ctrl-programs)
 for host-specific setup.
 
 ## Validate on hardware
@@ -71,7 +71,7 @@ for host-specific setup.
 Use a disposable FAT32 card or a backup copy of your card. Keep a pristine
 copy of every disk image used in a write test. Use `unmount` before removing an
 image used by the firmware. Follow the
-[Rev 6 board checklist](../../firmware/test/README)
+[Rev 6 board checklist](firmware-test-report.md#rev-6-hardware-checklist)
 and the [guest suites](../../guest/TESTS.md) for equipment, fixtures, and expected
 results. UART1 loopback needs a physical loopback on the UART1 connector.
 RTC retention needs a fitted RTC and battery. Timing checks need a scope or
@@ -91,4 +91,4 @@ external links. Follow the modified procedure from its stated prerequisites
 and record the result beside the relevant verification notes.
 
 The Doxygen configuration and API comment audit are tracked in the
-[documentation plan](../../DOCS_PLAN.md#3-generate-a-complete-firmware-code-reference-with-doxygen).
+[documentation plan](../plans/documentation-overhaul.md#3-generate-a-complete-firmware-code-reference-with-doxygen).
