@@ -1,6 +1,6 @@
 # Boot RomWBW and CP/M
 
-Start with a [working Rev 6 monitor](monitor.md#first-boot-on-rev-6) and
+Start with a [working Rev 6 monitor](monitor.md#run-your-first-program) and
 the banking hardware for your ROM variant. This walkthrough uses the
 ROMless 512 KiB CPU/RAM/RTC companion board and boots CP/M 2.2 from the
 combo image.

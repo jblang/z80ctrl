@@ -17,7 +17,7 @@ serial interface, boot loader, and SD storage.
 
 - [Choose documentation by task and board revision](docs/README.md)
 - [Assemble the classic board](docs/hardware/classic-assembly.md)
-- [Upload Rev 6 firmware and run a program](docs/guides/monitor.md#first-boot-on-rev-6)
+- [Run a program from the monitor](docs/guides/monitor.md#run-your-first-program)
 - [Build and test the firmware](docs/development/build-and-test.md)
 
 ## Off-site resources

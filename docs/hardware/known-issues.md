@@ -1,7 +1,7 @@
 # Known classic board issues
 
 Match the symptom to the revision printed on the PCB. These notes document
-earlier board revisions. See [first boot troubleshooting](../guides/monitor.md#first-boot-troubleshooting)
+earlier board revisions. See [installation troubleshooting](../guides/firmware-installation.md#installation-troubleshooting)
 for Rev 6.
 
 ## REV1 Board

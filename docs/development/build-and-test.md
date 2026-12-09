@@ -43,7 +43,7 @@ pio device monitor -e rev6 --port PORT --baud 115200
 
 The upload uses the Arduino serial protocol at 115200 baud. If the terminal
 missed startup, reset the board and wait for `z80ctrl:/>`. Continue with
-the [first boot guide](../guides/monitor.md#first-boot-on-rev-6).
+the [first program guide](../guides/monitor.md#run-your-first-program).
 
 ## Build the guest programs
 

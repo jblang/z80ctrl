@@ -1,30 +1,199 @@
-# Assemble the CPU, RAM, and RTC board
+# CPU, RAM, and RTC board assembly
 
-This board is intended for use with the z80ctrl board and consolidates a Z80 CPU, 512KB of bankable RAM, and RTC in a single slot.  This board is not usable without the z80ctrl board to initialize the RAM and serve as a bridge from the Z80 to the RTC.
+This board puts a Z80 CPU, 512 KiB of banked RAM, and a
+battery-backed clock in one backplane slot. It works with the z80ctrl
+board, which supplies the Z80 clock, initializes the RAM bank register,
+and gives the CPU access to the RTC. These instructions and the photo
+are for the board marked Rev 2.
 
-## Z80 CPU
+![Assembled Rev 2 CPU, RAM, and RTC board](../../hardware/z80ram/board.jpg)
 
-This board is intended to use the Zilog Z84C0010PEG 10MHz Z80 CPU. Other pin-compatible Z80 chips may work, but the z80ctrl can generate a clock signal up to 10MHz, so the CPU should be able to handle this. The CPU is connected to the RAM and RC2014 bus. There are pullup resistors for the NMI, WAIT, BUSRQ, and INT lines to prevent false triggering.  The RESET line is expected to be pulled up on the backplane. The CPU is not directly connected to the RTC chip, so the z80ctrl board is required to access it.
+- [Rev 2 CPU, RAM, and RTC schematic](../../hardware/z80ram/z80ram_schematic_REV2.pdf)
+- [KiCad files](../../hardware/z80ram)
+- [Getting started with the rest of the hardware](getting-started.md)
 
-## 512KB RAM
+## Choosing the RTC
 
-The 512KB RAM is divided into 16 32KB banks, any of which can be mapped into the upper and lower halves of the Z80's 64KB address space.  The two 4-bit bank addresses are stored in an 8-bit register accessible at I/O addresses 70-7FH. All 16 addresses are mirrors of the same register.  The bank register is write-only so software must independently keep track of the current bank addresses. The lower nybble specifies the bank for the lower 32K and the upper nybble specifies the bank for the upper 32K. Therefore a value of 10H maps the first 64K of physical RAM to the Z80's 64K address space. The bank register is not initialized on power up so random banks will be selected until the z80ctrl initializes it.
+This board and the I/O expander share the AUXCS1 chip select,
+so only one RTC chip can be fitted when you use both boards in the
+same system. I recommend keeping the DS1302+ at U6 on this board.
+If both clocks are already fitted, turn off the backplane,
+take the coin cell out of the I/O expander, and lift the DS1306+ out
+of its socket at U4. The battery holder and the other components can
+stay in place. If you choose to use the clock on the expander, remove
+the coin cell and U6 from this board.
 
-## DS1302+ RTC
+The firmware must select the driver for the RTC chip you keep. The
+standard Rev 6 build selects this board's DS1302+.
 
-The [DS1302+](https://datasheets.maximintegrated.com/en/ds/DS1302.pdf) RTC chip is connected to the SPI signals that the z80ctrl exposes on the user lines of the RC2014 bus.  The SCK, MISO, and AUXCS1 lines from the z80ctrl board are used.  The MISO line handles both inbound and outbound traffic since the RTC uses a three-wire protocol instead of true SPI.  When the z80ctrl wants to access the RTC, it disables SPI, asserts the AUXCS1 line, and bit-bangs the three-wire protocol using the SCK and MISO lines.
+- [RTC firmware selection](../guides/firmware-installation.md#rtc-firmware-selection)
 
-For the current firmware, use the monitor `date` command or the RTC services
-on DMA port `0x07`. Guest assembly wrappers are listed in the
-[assembly reference](../../guest/REFERENCE.md).
+## Rev 2 bill of materials
 
-## Assembly Instructions
+The table lists the parts for one board, including the RTC. If you
+plan to use the clock on the I/O expander, leave out the parts marked
+RTC here. Both bus headers use 2.54 mm spacing.
 
-- Refer to the picture, [bill of materials](../../hardware/z80ram/z80ram_bom_REV2.csv), and [schematics](../../hardware/z80ram/z80ram_schematic_REV2.pdf) for your revision to match parts to their labels on the PCB.
-- Insert and solder the components in order from shortest to tallest: resistors, crystal, capacitors, sockets, battery holder, and finally angled pin headers headers.
-- Make a solder bump on the GND pad of the battery holder **before** you solder BT1 in place. The battery won't make good contact with the pad otherwise, and it will be hard to add after the fact.
-- The RTC (U5) may be omitted if not desired.  If the RTC is omitted, BT1, Y1, R1, and Q1 can also be omitted.
-- **Important**: The RTC requires the six user pins to be connected to the z80ctrl in order to access the SPI bus. If you do not have the user pins connected, you should remove the RTC chip because it may interfere with operation of the SPI peripherals on the z80ctrl if its chip select is left floating.  The sockets supplied with the Backplane Pro are missing the last 4 pins on the extended header and therefore the chip select line for the RTC will not be connected.  You can solder in an additional 4 pin female header to the sockets for the z80ctrl and CPU/RAM/RTC board. Also, the SC11x backplanes have jumpers for the user pins that must be installed between the sockets.
-- The z80ctrl [IO Expander Board](io-expander.md) also includes an RTC. The RTC should be installed in one board or the other, but not both. If RTCs are installed in both, they will fight for control of the SPI bus and neither one will work.
+| Reference | Quantity | Part |
+| --- | ---: | --- |
+| BT1 | 1 | Keystone 3001 through-hole holder for a 12 mm coin cell (RTC) |
+| — | 1 | CR1216 3 V coin cell for BT1 (RTC) |
+| C1–C6 | 6 | 100 nF (0.1 µF) ceramic capacitor, 2.5 mm lead spacing |
+| J1 | 1 | 1 × 39 right-angle pin header for the main bus |
+| J2 | 1 | 1 × 23 right-angle pin header for the extended bus |
+| Q1 | 1 | 2N7000 MOSFET, TO-92 (RTC) |
+| R1 | 1 | 10 kΩ axial resistor (RTC) |
+| RN1 | 1 | 10 kΩ bussed resistor network, 5-pin SIP, such as Bourns 4605M-101-103LF |
+| U1 | 1 | Z84C0010PEG 10 MHz Z80 CPU and wide 40-pin DIP socket |
+| U2 | 1 | 74HCT574 octal register and 20-pin DIP socket |
+| U3 | 1 | 74HCT257 quad multiplexer and 16-pin DIP socket |
+| U4 | 1 | AS6C4008-55PCN 512 KiB SRAM and wide 32-pin DIP socket |
+| U5 | 1 | 74HCT138 decoder and 16-pin DIP socket |
+| U6 | 1 | DS1302+ RTC and 8-pin DIP socket (RTC) |
+| Y1 | 1 | 32.768 kHz through-hole watch crystal, 2 × 6 mm cylindrical body (RTC) |
 
-![Assembled Z80 CPU, RAM, and RTC board](../../hardware/z80ram/board.jpg)
+The wide sockets at U1 and U4 have 15.24 mm between pin rows. The
+other sockets have 7.62 mm between rows.
+
+## Assembly instructions
+
+Look over the bare PCB for damaged pads, blocked holes, and bits of
+copper between pads. Set a multimeter to resistance or continuity and
+touch its probes together so you can see how it indicates a short.
+Then measure across the two pads at `C1`. One is connected to 5 V and
+the other to ground. If you get the same reading across the pads,
+find the cause before soldering. Keep the board on the bench with
+power disconnected and the coin cell out while you work.
+
+Start with the low parts so the board can rest flat. Heat the lead
+and pad together with the iron, then feed a little solder into the
+joint. It should flow onto both surfaces. Look for bridges between
+nearby pads and trim the leads after the solder sets.
+
+- [Bench tools and soldering preparation](getting-started.md#before-you-solder)
+
+### 1. Fit the small components
+
+Fit the **10 kΩ** resistor at `R1` if you are building the clock. Bend
+its leads to fit the holes so the body sits close to the board. The
+resistor can go either way around. The five-pin resistor network at
+`RN1` has a common lead that must go into pin 1. Look for a dot or
+stripe at the pin 1 end of the network and line it up with the square
+pad on the board. The assembled photo shows the network just above
+the long bus headers.
+
+Fit the six **100 nF** ceramic capacitors at `C1` through `C6`. Either
+lead can go in either hole. For the RTC, fit the **32.768 kHz** crystal
+at `Y1` and the **2N7000** at `Q1`. Lay the crystal in its outline as
+shown in the photo, and match the flat side of the transistor to the
+flat side of its printed outline. Start all three leads of Q1 in their
+holes before pressing it down.
+
+### 2. Fit the sockets
+
+Use the table in step 5 to match each socket to its position. Line up
+the notch at the end of the socket with the notch on the PCB outline.
+Solder one pin at each of two opposite corners and check that the
+socket lies flat before soldering the remaining pins. Keep the chips
+aside until the board has passed inspection.
+
+### 3. Fit the battery holder
+
+If you are fitting the RTC, put a small bump of solder on the large
+round ground pad in the middle of `BT1` before fitting the holder. That
+bump makes contact with the underside of the battery. Once the holder
+is soldered in place, the pad is hard to reach. Fit the two tabs of the
+holder through the outer holes, matching the opening in the holder to
+the outline so the cell can slide in. Keep the cell out for now.
+
+### 4. Fit the bus headers
+
+The 39-pin header at `J1` and the 23-pin header at `J2` face the same
+way, with their mating pins pointing beyond the bottom edge of the
+board as shown in the photo. Solder one pin at each end of each header
+to hold it while you check that the plastic bodies sit flat against
+the PCB and the two rows of pins are parallel. If a row is crooked,
+reheat the end joints and straighten it on the bench. Solder every pin
+on both headers before plugging the board into the backplane.
+
+### 5. Inspect the board and insert the chips
+
+Examine the solder side under good light, especially between the
+socket pins and along both bus headers. Remove any loose lead
+clippings and measure across the two `C1` joints again. Your meter may
+beep briefly while the capacitors charge. If it continues to indicate
+a short, look for a solder bridge or a stray clipping before fitting
+the chips or applying power.
+
+| Position | Socket | Chip |
+| --- | --- | --- |
+| U1 | 40-pin DIP, 15.24 mm between rows | Z84C0010PEG |
+| U2 | 20-pin DIP | 74HCT574 |
+| U3 | 16-pin DIP | 74HCT257 |
+| U4 | 32-pin DIP, 15.24 mm between rows | AS6C4008-55PCN |
+| U5 | 16-pin DIP | 74HCT138 |
+| U6 | 8-pin DIP | DS1302+ |
+
+Match the numbers on the chips to the table. U3 and U5 use sockets of
+the same size, so check their markings before inserting them. Line up
+each chip's notch or pin 1 mark with the matching end of its socket.
+If the legs splay out, ease them inward until both rows start in the
+socket together. Press the chip into place and look along both sides
+for legs that may have folded underneath. Leave U6 out until you've
+checked that the backplane carries the RTC signals.
+
+## Backplane connections
+
+The RTC uses the user pins to communicate with z80ctrl. With the
+backplane powered off, make sure all six user signals connect between
+the slots for the two cards. The usual Backplane Pro sockets are
+missing the last four contacts on the extended header. Add a four-pin
+socket strip in that space at each slot you use. On an SC11x backplane,
+fit the jumpers that connect the user signals between those slots.
+Leaving the RTC chip select floating can interfere with other devices
+on the SPI bus.
+
+If you are fitting the clock, insert U6 after checking those connections.
+Slide the coin cell under the holder's clip with the marked positive
+face up. With the backplane still off, line up the `Pin 1` marking on
+the card with pin 1 on the backplane and check that both rows go into
+the matching sockets.
+
+- [Backplane options](getting-started.md#backplane-options)
+- [SPI I/O expander board](io-expander.md)
+- [Firmware installation](../guides/firmware-installation.md)
+
+## Hardware notes
+
+### Z80 CPU
+
+This board is intended to use the Zilog Z84C0010PEG 10 MHz Z80 CPU.
+Other pin-compatible Z80 chips may work, but z80ctrl can generate a
+clock signal up to 10 MHz, so the CPU should be able to handle that
+speed. The CPU is connected to the RAM and the RC2014 bus. The resistor
+network pulls up NMI, WAIT, BUSRQ, and INT to prevent false triggering.
+RESET needs a pull-up on the backplane.
+
+### 512KB RAM
+
+The 512 KiB RAM is divided into sixteen 32 KiB banks, any of which can
+be mapped into the upper and lower halves of the Z80's 64 KiB address
+space. The two four-bit bank numbers are stored in an eight-bit
+register. I/O addresses `70h–7Fh` are all mirrors of that register.
+The bank register is write-only, so software must keep track of the
+current bank numbers. The low half of the register selects the bank
+for the bottom 32 KiB, and the high half selects the bank for the top
+32 KiB. A value of `10h` maps the first 64 KiB of physical RAM into the
+Z80's address space. The selected banks are undefined at power-on
+until z80ctrl initializes the register.
+
+### DS1302+ RTC
+
+The DS1302+ RTC uses three of the signals that z80ctrl brings out on
+the RC2014 user pins. To talk to the clock, z80ctrl disables its SPI
+peripheral, selects the clock with AUXCS1, and drives SCK itself. The
+clock uses a three-wire protocol, so MISO carries data in both directions.
+
+- [DS1302+ datasheet](https://datasheets.maximintegrated.com/en/ds/DS1302.pdf)
+- [Monitor commands for the clock](../reference/monitor-commands.md#io-and-terminal)
+- [Guest assembly reference](../reference/guest-assembly.md)

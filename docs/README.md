@@ -14,8 +14,8 @@ and [known issues](hardware/known-issues.md).
 
 ## Use the board
 
-- [Upload firmware and run your first program](guides/monitor.md#first-boot-on-rev-6)
-- [Transfer files and debug a program](guides/monitor.md)
+- [First program from the monitor](guides/monitor.md#run-your-first-program)
+- [Monitor user guide](guides/monitor.md)
 - [Look up a monitor command](reference/monitor-commands.md)
 - [Run CP/M programs directly from the SD card](guides/cpm-on-fat.md)
 - [SIMH and Altair disk images](guides/simh-disk-images.md)

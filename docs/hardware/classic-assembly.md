@@ -107,5 +107,5 @@ Note: on REV3/REV4 the silkscreen on the back of the board incorrectly identifie
 ## Upload the firmware
 
 Connect the serial adapter to the primary serial header (AVR UART0).
-Continue with [first boot on Rev 6](../guides/monitor.md#first-boot-on-rev-6)
-for serial wiring, upload, and a program to test the board.
+Continue with [Rev 6 firmware installation](../guides/firmware-installation.md#build-and-upload-on-rev-6)
+for serial wiring and upload, then [run a program from the monitor](../guides/monitor.md#run-your-first-program).

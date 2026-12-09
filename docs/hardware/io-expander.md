@@ -1,125 +1,225 @@
-# Assemble and test the I/O expander
+# SPI I/O expander board assembly
 
-This board adds two additional MCP23S17 I/O expanders and a battery-backed real-time clock to the SPI bus that z80ctrl exports on the user pins of the RC2014 backplane.  This provides 4 additional 8-bit GPIO ports that can be made available from z80ctrl to the Z80.
+The I/O expander gives z80ctrl four eight-bit GPIO ports and provides
+headers for up to four additional SPI devices. It has space for a
+battery-backed clock as well. The card plugs into an extended RC2014
+backplane and uses the SPI signals that z80ctrl brings out on the user
+pins. The photo and assembly steps are for the board marked Rev 2.
 
-## Addressing
+![Assembled Rev 2 SPI I/O expander with two GPIO headers fitted](../../hardware/iox/board.jpg)
 
-All I/O expanders share the same IOXCS chip select line and are assigned an address which can be configured using 3 jumpers next to each I/O expander (`JP1`–`JP3` for `U2` and `JP4`–`JP6` for `U3`). For each jumper, the upper position assigns a value of 0 and the lower position assigns a value of 1 for the corresponding address bit. An address of 0 should not be used for either I/O expander because it will cause contention on the SPI bus with the I/O expander on the main z80ctrl board. It should be possible to add up to 7 I/O expanders on multiple boards.
+If you need a PCB made, you can send the Gerber files to JLCPCB or
+order the board from the shared OSH Park project.
 
-## Reset Line
+- [Rev 2 I/O expander schematic](../../hardware/iox/z80ctrl-iox.pdf)
+- [I/O expander KiCad files](../../hardware/iox)
+- [Rev 2 Gerber files](https://cdn.hackaday.io/files/1583386774332992/z80ctrl-iox_rev2_gerbers.zip)
+- [JLCPCB](https://jlcpcb.com/)
+- [OSH Park shared project](https://oshpark.com/shared_projects/txaliuVZ)
+- [Getting started with the rest of the hardware](getting-started.md)
 
-Rev 4 (`JP2`) and Rev 6 (`J6`, reset link) optionally export the AVR reset line on pin D15 of the RC2014 bus, which is normally unused. This signal can be connected to the RESET pin of the I/O expanders by jumpering `J11` in the right position. This will reset the GPIO expanders whenever the AVR on the z80ctrl board is reset.  If the AVR reset line is not connected to D15, then the RESET pin of the I/O expanders should be tied to VCC by jumpering `J11` in the left position.
+## Choosing the RTC
 
-## GPIO Connectors
+The I/O expander and the CPU/RAM/RTC board share the AUXCS1 chip
+select, so only one RTC chip can be fitted when you use both boards
+in the same system. If you have both boards, I recommend using the
+DS1302+ at U6 on the CPU board. If both clocks are already fitted,
+turn off the backplane, take the coin cell out of the expander, and
+lift the DS1306+ out of its socket at U4. The battery holder and the
+other components can stay in place. If you choose to use the clock
+on the expander, remove the coin cell and U6 from the CPU board.
 
-Four 8-bit GPIO connectors are provided. Two sets of VCC and GND pins are provided on either end of the connector. The pinout is as follows:
+The firmware must select the driver for the RTC chip you keep. The
+standard Rev 6 build selects the CPU board's DS1302+.
+
+- [RTC firmware selection](../guides/firmware-installation.md#rtc-firmware-selection)
+
+## Rev 2 bill of materials
+
+The quantities are for one board with both I/O expanders and all the
+connectors. All pin headers use 2.54 mm spacing. If you plan never to use
+the clock on this board, leave out the parts marked RTC here.
+
+| Reference | Quantity | Part |
+| --- | ---: | --- |
+| BT1 | 1 | Keystone 3001 through-hole holder for a 12 mm coin cell (RTC) |
+| — | 1 | CR1216 3 V coin cell for BT1 (RTC) |
+| C1–C5 | 5 | 100 nF (0.1 µF) ceramic capacitor, 2.5 mm lead spacing |
+| J1 | 1 | 1 × 39 right-angle pin header for the main bus |
+| J2 | 1 | 1 × 23 right-angle pin header for the extended bus |
+| J3–J6 | 4 | 1 × 7 right-angle pin header for the SPI ports |
+| J7–J10 | 4 | 2 × 6 right-angle pin header for the GPIO ports |
+| JP1–JP6, J11 | 7 | 1 × 3 straight pin header for the jumpers |
+| — | 7 | 2.54 mm jumper block for each fitted address and reset header |
+| U1 | 1 | 74HCT32 quad OR gate and 14-pin DIP socket |
+| U2, U3 | 2 | MCP23S17-E/SP SPI I/O expander and 28-pin DIP socket |
+| U4 | 1 | DS1306+ RTC and 16-pin DIP socket (RTC) |
+| U5 | 1 | 74HCT04 hex inverter and 14-pin DIP socket |
+| Y1 | 1 | 32.768 kHz through-hole watch crystal, 2 × 6 mm cylindrical body (RTC) |
+
+For a first build you can fit just the peripheral headers you expect
+to use. The photo shows GPIO A and B fitted on the right, with the
+GPIO C and D and SPI footprints left open. If you only need one
+expander, fit U2 with its three address headers and leave U3 and
+JP4–JP6 empty. U2 provides GPIO A and B and supplies the chip select
+signals for the SPI ports. If you leave out the SPI ports, you can
+leave out U1. Fit U5 if you use the RTC or need the active-high SPI
+chip select outputs. Each bypass capacitor is next to the chip it
+serves, and you can fit all five even if you leave a chip out.
+
+## Assembly instructions
+
+Check the bare PCB for damaged pads, blocked holes, and stray copper.
+Touch the probes of your multimeter together in continuity or
+resistance mode so you know how it reports a short. Measure across
+the two pads at `C1`, which connect to 5 V and ground. If the meter
+gives the same reading across those pads, find the cause before
+soldering. Keep the card disconnected from the backplane and leave the
+battery out while you work.
+
+The lowest parts go in first so the board can rest flat. Heat the
+lead and pad together with the iron, then feed a little solder into
+the joint. Look for solder flowing around the lead and onto the pad.
+Check for bridges before trimming the leads.
+
+- [Bench tools and soldering preparation](getting-started.md#before-you-solder)
+
+### 1. Fit the capacitors and crystal
+
+Fit the five **100 nF** ceramic capacitors at `C1` through `C5`. The
+capacitors can go either way around. Keep their bodies close to the
+board. If you are fitting the clock, lay the **32.768 kHz** crystal
+in the outline at `Y1`, between the battery holder and the address
+headers for U2, as shown in the photo. Its two leads can go in either
+hole.
+
+### 2. Fit the sockets
+
+Use the table in step 5 to match the socket sizes to the chip positions.
+Line up the notch in each socket with the notch on the printed board
+outline. Solder one pin at each of two opposite corners and check that
+the socket lies flat before doing the remaining pins. Leave the chips
+out until you have finished the soldering and checked the board again.
+
+### 3. Fit the battery holder
+
+If you are fitting the clock, add a small bump of solder to the large
+round ground pad at the centre of `BT1`. This pad contacts the bottom
+of the coin cell, and the holder covers it once it is in place. Put
+the holder's two tabs through the outside holes, matching the holder
+to the outline, and solder the tabs from the back. Leave the battery
+out until the board has passed inspection.
+
+### 4. Fit the headers
+
+The straight three-pin headers go at the address positions and at
+`J11`. The right-angle headers face out past the edge of the board.
+Solder one pin at each end of each header to hold it in place. On the
+bench, check that the plastic bodies sit flat and that the bus pins
+point straight out in two parallel rows. If you have to straighten a
+header, reheat the end joints while it is on the bench. Once the
+headers are straight, solder all the pins before plugging the card
+into the backplane.
+
+| Position | What goes there |
+| --- | --- |
+| J1 and J2 | The 39-pin main bus header and 23-pin extension. The mating pins project past the bottom edge. |
+| J3–J6 | Four seven-pin SPI headers along the top edge. |
+| J7 and J10 | Double-row headers for GPIO B and GPIO A, respectively, along the right edge. |
+| J8 and J9 | Double-row headers for GPIO C and GPIO D along the left edge. |
+| JP1–JP3 and JP4–JP6 | Two sets of straight three-pin address headers, one set for each fitted MCP23S17. |
+| J11 | Straight three-pin reset header near the lower right corner. |
+
+### 5. Inspect the board and insert the chips
+
+Hold the board under a good light and look for bridges between socket
+pins and along the bus headers. Remove loose wire clippings and
+measure across the two `C1` joints again. A capacitor can make the
+meter beep briefly as it charges. If the meter keeps showing a short,
+find the bridge or misplaced part before installing the chips.
+
+| Position | Socket | Chip |
+| --- | --- | --- |
+| U1 | 14-pin DIP | 74HCT32 |
+| U2 and U3 | 28-pin DIP | MCP23S17-E/SP |
+| U4 | 16-pin DIP | DS1306+ |
+| U5 | 14-pin DIP | 74HCT04 |
+
+Read the part number on each chip before fitting it. U1 and U5 both
+have 14 pins, so they are easy to mix up. Line up the chip's notch or
+pin 1 mark with the notch in the socket. If a row of legs splays out,
+ease it inward until both rows can enter the socket together. When
+the chip is seated, check that no legs have folded underneath. If
+you fitted the RTC, slide the coin cell under its clip with the
+marked positive side up.
+
+## Initial jumper settings
+
+For the first expander board, set U2 to address **1** and, if fitted,
+U3 to address **2**. Hold the board as shown in the photo, with the
+bus headers towards you. The upper pair on an address header is
+pins 2–3. The lower pair is pins 1–2. Use the **JP numbers** in the
+table because the A0 and A1 labels next to U3 are swapped on Rev 2.
+
+| Chip | Address | Lower pair (pins 1–2) | Upper pair (pins 2–3) |
+| --- | ---: | --- | --- |
+| U2 | 1 | JP1 | JP2 and JP3 |
+| U3 | 2 | JP5 | JP4 and JP6 |
+
+Put the **J11** jumper on the left-hand pair, **pins 2–3**. This ties
+the expanders' reset inputs to VCC for the initial setup.
+
+- [Address and reset jumper reference](../reference/classic-jumpers.md#rev-2-spi-io-expander-jumpers)
+
+## Backplane connections
+
+With the backplane off, check that the slots for z80ctrl and the
+expander share the six user signals, including the connections on
+the extended row. The backplane may need extra socket contacts or
+jumpers to carry those signals. The square pad at the end of J1 marks
+pin 1. Line it up with pin 1 of the slot before inserting both rows.
+Keep external devices disconnected from the GPIO and SPI headers for
+the first check.
+
+- [Backplane options and user-pin connections](getting-started.md#backplane-options)
+- [Monitor commands for I/O expander registers](../reference/monitor-commands.md#io-and-terminal)
+- [I/O expander access from a Z80 program](../guides/native-programming.md#accessing-the-io-expander)
+
+## GPIO connectors
+
+Each GPIO connector has an eight-bit port and a pair of power and
+ground pins at each end. The row farther from the PCB is shown at
+the top.
 
 ```
 VCC 0 2 4 6 VCC
 GND 1 3 5 7 GND
 ```
 
-The top of the connector is the row further away from the PCB.
+## SPI connectors
 
-## SPI Connectors
-
-Pins GPB4-7 on the first I/O expander have been ORed with the AUXCS2 line. This provides up to 4 additional SPI chip selects, which are exported along with SCK, MISO, and MOSI on 4 additional SPI headers. The chip selects are also passed through an inverter to provide active HIGH chip selects if required. The pinout of each connector is as follows:
+The OR gates at U1 combine four signals from GPIO B on U2 with AUXCS2
+to provide four chip selects. The board brings SCK, MISO, and MOSI to
+each SPI connector along with both polarities of its chip select. The
+square pad marks pin 1, the active-high CS signal. The neighbouring
+pin, /CS, is the active-low signal.
 
 ```
 CS /CS MOSI MISO SCK GND VCC
 ```
 
-CS is the active HIGH chip select, and /CS is the active LOW chip select.
-
-A chip select can be activated by setting one of the 4 CS lines (GPB4-GPB7) low on the I/O expander and then switching the AVR's chip select back to AUXCS2.  The AVR can now talk to the SPI device connected to the corresponding SPI port.  When the AVR is done, it switches the chip select back to IOXCS, which cause the OR gate to deassert all 4 extended CS lines.  This will allow the AVR communicate with the IO expander to raise the CS line without interference from the device that was previously selected.
+The AVR selects a peripheral by setting one of GPB4–GPB7 low on the
+I/O expander and then selecting AUXCS2. That asserts the corresponding
+SPI connector's chip select. When the AVR returns to IOXCS, the OR
+gates release all four chip selects so the AVR can talk to the expander
+again and raise the GPIO line it had pulled low.
 
 ## RTC
 
-The board also includes an optional DS1306+ SPI RTC. Select this driver by building with `USE_RTC` and with `DS1302_RTC` undefined. The stock Rev 6 target selects the DS1302 on the CPU/RAM/RTC board.  The RTC is connected to the AUXCS1 line, so it can be addressed directly from the AVR without having to use any of the IO expander's pins for chip selects.  The RTC is provided backup power from a CR1216 lithium coin cell battery.  The z80ctrl board will be able to use the RTC to set the dates on files in its FAT filesystem, as well as make the time available to the Z80.
+The DS1306+ has its own chip select, AUXCS1, so the AVR can talk to it
+directly. U5 inverts that signal for the RTC. A CR1216 coin cell keeps
+the clock running when the backplane is off.
 
-## Assembly Instructions
-
-[Gerbers](https://cdn.hackaday.io/files/1583386774332992/z80ctrl-iox_rev2_gerbers.zip) for the PCB are available. I highly recommend [JLCPCB](https://jlcpcb.com/) for PCB fabrication. Alternatively, boards can be ordered from the shared project on [OSH Park](https://oshpark.com/shared_projects/txaliuVZ).
-
-Refer to the [schematic](../../hardware/iox/z80ctrl-iox.pdf), the picture below, and the bill of materials below for assembly guidance.
-
-![IOX Board](../../hardware/iox/board.jpg)
-
-### Bill of Materials
-
-| Reference | Part |
-|-|-|
-| J1/J2 | 2x40 right angle pin header with extra pins removed |
-| JP1-JP6, J11 | 1x3 straight pin header |
-| | Jumper blocks for JP1-JP6 and J11 |
-| J3-J4 | 1x7 right angle pin header |
-| J7-J10 | 2x6 right angle pin header |
-| U1 | 74HCT32 quad OR gate |
-| U5 | 74HCT04 hex inverter |
-| U2, U3 | MCP23S17 16-bit SPI I/O expanders |
-| U4 | DS1306+ Serial Real-Time Clock |
-| Y1 | 32 kHz Crystal (Citizen CFS-20632768DZFB or similar) |
-| BT1 | CR1216 battery holder (Keystone 3001 or similar) |
-
-**Important**: Make a solder bump on the GND pad of the battery holder **before** you solder BT1 in place. The battery won't make good contact with the pad otherwise, and it will be hard to add after the fact.
-
-The configuration of this board is quite flexible and many components are optional:
-
-- The RTC (U4) may be omitted, and if multiple boards are installed in your RC2014, only one of them should include an RTC to prevent contention.  If the RTC is omitted, BT1 and Y1 can also be omitted.
-- The inverter (U5) is required by the RTC, but if the RTC is omitted, the inverter may also be omitted unless active high CS outputs are desired for the SPI ports.
-- The OR gate (U1) can be omitted if the SPI ports are not needed.
-- Either or both of the I/O expanders (U2, U3) can be omitted. The address jumpers for the unused I/O expanders can also be omitted.  Note that the SPI ports cannot be used if U2 is omitted.
-- Headers can be omitted for the GPIO or SPI ports not currently needed. Waiting to add the headers until needed will make the card easier to handle.
-- Any decoupling capacitors used for the omitted chips can be omitted.
-
-## Test access from the monitor
-
-Choose a unique expander address from 1 through 7. The example assumes
-address 1 and the power-on MCP23S17 register layout (BANK=0). With the
-monitor running, read the GPIO A direction register.
-
-```text
-z80ctrl:/>ioxrd 1 00
-Read ff from io expander 1 register 00
-```
-
-The power-on value `ff` means all inputs. A disconnected expander may also
-read as `ff`. On an expander with GPIO A disconnected from external circuits,
-write `fe` to make bit 0 an output, read it back, and restore the power-on
-setting.
-
-```text
-z80ctrl:/>ioxwr 1 00 fe
-z80ctrl:/>ioxrd 1 00
-Read fe from io expander 1 register 00
-z80ctrl:/>ioxwr 1 00 ff
-```
-
-Addresses, register numbers, and values are hexadecimal. The monitor
-accepts register numbers 00–1f. If readback fails, check the address jumpers,
-shared SPI signals, and the J11 reset position. With the matching RTC
-driver and hardware fitted, use `date` to check the clock.
-
-## Access from the Z80
-
-- [I/O expander access from a Z80 program](../guides/native-programming.md#accessing-the-io-expander)
-
-The default channel 2 selects the register through port `0x04` and
-reads or writes its value through `0x05`. It starts on expander address
-1. For another expander address, configure a channel through DMA command
-`0x18`. To bind channel 2's endpoints at other free ports, use
-`assign PORT rw z8cctl2` and `assign PORT rw z8cdat2`. Existing aliases
-remain unless you unassign them with `assign PORT rw none`. Check
-`assign` first for port conflicts and choose a `J4` /WAIT range covering
-every firmware-handled port your guest uses.
-
-DMA commands `0x24` and `0x25` read and write MCP23S17 registers directly,
-without changing the byte channel. The RTC uses its own DMA commands.
-See the [DMA and byte-I/O reference](../reference/dma-and-byte-io.md#rtc-nvram-and-direct-iox-0x200x25) and
-[guest assembly reference](../../guest/REFERENCE.md).
-
-## References
-
-- [DS1306 datasheet](https://datasheets.maximintegrated.com/en/ds/DS1306.pdf)
+- [DS1306 datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/ds1306.pdf)
 - [MCP23S17 datasheet](https://ww1.microchip.com/downloads/en/DeviceDoc/20001952C.pdf)
 - [MCP23S17 register definitions](../../firmware/lib/iox/mcp23s17.h)

@@ -1,7 +1,7 @@
 # Port 0x07 DMA and byte I/O
 
 Use this reference to write a Z80 driver for the z80ctrl firmware. Have a
-[working monitor](../guides/monitor.md#first-boot-on-rev-6) and the default port
+[working monitor](../guides/monitor.md#run-your-first-program) and the default port
 assignments. The [guest assembly library](../../guest/REFERENCE.md) provides
 wrappers for these interfaces.
 

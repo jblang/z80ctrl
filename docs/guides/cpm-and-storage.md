@@ -1,6 +1,6 @@
 # Run CP/M software and manage storage
 
-Start with a [working monitor](monitor.md#first-boot-on-rev-6) and a FAT32 SD
+Start with a [working monitor](monitor.md#run-your-first-program) and a FAT32 SD
 card. Choose the launch path for your program.
 
 | What you have | How to start | Where the files live |
