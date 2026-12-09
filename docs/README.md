@@ -18,7 +18,7 @@ and [known issues](hardware/known-issues.md).
 - [Transfer files and debug a program](guides/monitor.md)
 - [Look up a monitor command](reference/monitor-commands.md)
 - [Run CP/M programs directly from the SD card](guides/cpm-on-fat.md)
-- [Boot an Altair or SIMH disk image](guides/cpm-and-storage.md#boot-an-altair-or-simh-disk)
+- [SIMH and Altair disk images](guides/simh-disk-images.md)
 - [Boot RomWBW and choose a CP/M disk slice](guides/romwbw.md)
 - [Read an SD card file from CP/M with CP/NET](guides/cpnet.md)
 - [Native z80ctrl programming](guides/native-programming.md)

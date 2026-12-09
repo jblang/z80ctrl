@@ -26,7 +26,7 @@ are included here so they can be reviewed with the pages they replace.
 | Hardware selection and assembly | `docs/hardware/getting-started.md`, `docs/hardware/classic-assembly-rev34.md`, `docs/hardware/classic-assembly-rev6.md`, `docs/hardware/cpu-ram-rtc.md`, `docs/hardware/io-expander.md`, `docs/reference/classic-jumpers.md` |
 | Hardware history and reference | `docs/hardware/breadboard.md`, `docs/hardware/classic-design.md`, `docs/hardware/nextgen-design.md`, `docs/hardware/known-issues.md`, `docs/reference/nextgen-wait-logic.md`, `hardware/iox/README.md`, `hardware/nextgen/README.md` |
 | Installation and monitor | `docs/guides/firmware-installation.md`, `docs/guides/monitor.md`, `docs/reference/monitor-commands.md` |
-| CP/M and disk images | `docs/guides/simh-disk-images.md`, `docs/guides/romwbw.md`, `docs/guides/cpnet.md` |
+| CP/M and disk images | `docs/guides/romwbw.md`, `docs/guides/cpnet.md` |
 | Native programming and interfaces | `docs/reference/dma-and-byte-io.md` |
 | Firmware development and verification | `docs/development/build-and-test.md`, `docs/development/firmware-architecture.md`, `docs/development/avr-backends.md`, `docs/development/romwbw-cpnet-implementation.md`, `firmware/README.md`, `firmware/include/README`, `firmware/lib/README`, `firmware/lib/avr/README.md`, `firmware/test/README` |
 | Plans and proposed hardware | `docs/plans/front-panel-proposal.md`, `docs/plans/mwait-debugging.md`, `docs/plans/firmware-refactoring.md`, `docs/plans/test-harness.md` |
@@ -77,7 +77,9 @@ images. Command syntax belongs in the command reference. The overview
 helps readers choose among standalone CP/M programs on FAT, SIMH and
 Altair disk images, and RomWBW. The
 [direct CP/M guide](../guides/cpm-on-fat.md) uses MBASIC and Bagels to
-show how programs read and write files on the SD card.
+show how programs read and write files on the SD card. The
+[SIMH disk image guide](../guides/simh-disk-images.md) covers booting
+CP/M 2.2 with two mounted disk images and building the SPL factorial example.
 RomWBW and CP/NET have separate setup guides.
 
 The native programming tutorial builds with z80asm and SjASMPlus. It

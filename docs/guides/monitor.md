@@ -79,7 +79,7 @@ revision when built with `GITVERSION` defined.
 ## Running programs
 
 To run `.COM` files, see [Run CP/M programs directly from the SD card](cpm-on-fat.md).
-To boot CP/M from an image, see [Boot an Altair or SIMH disk](cpm-and-storage.md#boot-an-altair-or-simh-disk).
+To boot CP/M from an image, see [SIMH and Altair disk images](simh-disk-images.md).
 Use the monitor directly to load native `.PRG`, Intel HEX, or binary files.
 
 z80ctrl will also automatically load and run files with a .PRG extension. The first two bytes of the .PRG file must contain the address at which the program will be loaded and executed.  Otherwise, it is just a raw binary file.  The format follows the Commodore 64 load-address convention.

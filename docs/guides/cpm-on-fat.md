@@ -183,7 +183,7 @@ If a program needs a particular machine's BIOS or reads disk sectors
 directly, it needs more than BDOS can provide. You can run a full copy
 of CP/M on z80ctrl by booting a disk image.
 
-- [SIMH and Altair disk images](cpm-and-storage.md#boot-an-altair-or-simh-disk)
+- [SIMH and Altair disk images](simh-disk-images.md)
 - [RomWBW boot guide](romwbw.md)
 - [Standalone BDOS reference](../reference/dma-and-byte-io.md#standalone-bdos-0x50)
 
