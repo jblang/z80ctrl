@@ -11,10 +11,10 @@ but it's possible to mount other directories on other drive letters
 
 ## Run a standalone COM program
 
-Extract the [SD card ZIP](../../guest/README.md#get-the-guest-binaries) for
-your firmware commit to the root of the card. If you
+Copy the [SD-card files](../../guest/README.md#get-the-guest-binaries) from
+the same Rev 6 package as your firmware to the root of the card. If you
 [build locally](../../guest/README.md#build-the-guest-software), copy the
-contents of the prepared SD card directory to the card instead.
+contents of the prepared SD card directory to the card.
 
 - `/bdos.bin` supplies the runtime that CP/M programs share.
 - `/tests/cpmtest.com` checks that the CP/M program can call BDOS.
@@ -191,8 +191,9 @@ of CP/M on z80ctrl by booting a disk image.
 
 ## Upgrade an older SD card
 
-When you update the firmware, copy the matching `bdos.bin` to the card.
-The monitor looks in the program's directory first, then in the root.
+When you update the firmware from the Rev 6 ZIP, copy `sd_card/bdos.bin`
+from that ZIP to the root of the card. The monitor looks in the program's
+directory first, then in the root.
 If you have an old copy alongside an application, update that copy too,
 or just keep one copy in the root. You can run `cpmtest.com` again to
 try it out.

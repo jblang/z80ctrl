@@ -13,7 +13,7 @@ and a FAT32 SD card.
 
 ## Run your first program
 
-Get `examples/greet.prg` from the [SD card ZIP](../../guest/README.md#get-the-guest-binaries)
+Get `sd_card/examples/greet.prg` from the [Rev 6 package](../../guest/README.md#get-the-guest-binaries)
 or [build it locally](../../guest/README.md#build-the-guest-software). Copy it
 to the root of the SD card and start the board with the card in place. At
 the monitor, enter `dir /GREET.PRG` to check that the file is there.

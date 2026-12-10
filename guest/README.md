@@ -10,14 +10,11 @@ to write a program that runs from the monitor. The examples use
 
 ## Get the guest binaries
 
-Extract the SD-card ZIP into the root of your FAT32 SD card. It puts
-`bdos.bin` in the root, the sample programs in `/examples`, and the tests
-including `cpmtest.com` in `/tests`.
-[Latest development SD-card ZIP](https://jblang.github.io/z80ctrl/downloads/z80ctrl-sd-card.zip)
-
-For a specific firmware commit, open its successful workflow run and
-download `z80ctrl-sd-card` from **Artifacts**.
-[Firmware and docs workflow runs](https://github.com/jblang/z80ctrl/actions/workflows/ci.yml)
+Extract the Rev 6 package on your computer. Copy everything inside
+`sd_card/` to the root of your FAT32 SD card. This puts `bdos.bin` in the
+root, the sample programs in `/examples`, and the tests in `/tests`. Use
+the `firmware/firmware.hex` file from the same ZIP when updating the board.
+[Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
 
 ## Build the guest software
 

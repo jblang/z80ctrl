@@ -10,8 +10,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from markdown import Markdown
-from markdown.treeprocessors import Treeprocessor
+from markdown_it import MarkdownIt
 
 from check_links import ROOT, slug
 
@@ -38,19 +37,20 @@ def site_url(source, target):
     return quote(os.path.relpath(target, source.parent))
 
 
-class PageLinks(Treeprocessor):
-    def __init__(self, markdown, source, published, repository, revision):
-        super().__init__(markdown)
+class PageLinks:
+    def __init__(self, source, published, repository, revision):
         self.source = source
         self.published = published
         self.repository = repository
         self.revision = revision
 
-    def run(self, root):
-        for tag, attribute in (("a", "href"), ("img", "src")):
-            for element in root.iter(tag):
-                if link := element.get(attribute):
-                    element.set(attribute, self.rewrite(link, tag))
+    def run(self, tokens):
+        attributes = {"link_open": "href", "image": "src"}
+        for token in tokens:
+            for child in token.children or ():
+                if attribute := attributes.get(child.type):
+                    if link := child.attrGet(attribute):
+                        child.attrSet(attribute, self.rewrite(link, child.type))
 
     def rewrite(self, link, tag):
         url = urlsplit(link)
@@ -62,7 +62,7 @@ class PageLinks(Treeprocessor):
             path = site_url(self.published[self.source], self.published[target])
             return url._replace(path=path).geturl()
 
-        if tag == "img":
+        if tag == "image":
             path = f"{self.repository}/raw/{self.revision}/{quote(target.as_posix())}"
         else:
             view = "tree" if (ROOT / target).is_dir() else "blob"
@@ -70,14 +70,35 @@ class PageLinks(Treeprocessor):
         return urlsplit(path)._replace(query=url.query, fragment=url.fragment).geturl()
 
 
+def add_heading_ids(tokens):
+    """Keep GitHub-style heading fragments and return the first heading as the title."""
+    used = set()
+    title = ""
+    for index, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        heading = tokens[index + 1]
+        title = title or "".join(part.content for part in heading.children
+                                 if part.type in ("text", "code_inline", "image"))
+        base = slug(heading.content)
+        name = base
+        suffix = 0
+        while name in used:
+            suffix += 1
+            name = f"{base}-{suffix}"
+        used.add(name)
+        token.attrSet("id", name)
+    return title
+
+
 def write_page(source, output, published, repository, revision):
     path = published[source]
-    renderer = Markdown(extensions=["extra", "sane_lists", "toc"],
-                        extension_configs={"toc": {"slugify": lambda text, _: slug(text)}})
-    renderer.treeprocessors.register(PageLinks(renderer, source, published, repository, revision),
-                                     "pages_links", 0)
-    body = renderer.convert((ROOT / source).read_text(encoding="utf-8"))
-    title = renderer.toc_tokens[0]["name"] if renderer.toc_tokens else escape(source.stem)
+    renderer = MarkdownIt("commonmark").enable("table")
+    env = {}
+    tokens = renderer.parse((ROOT / source).read_text(encoding="utf-8"), env)
+    title = escape(add_heading_ids(tokens) or source.stem)
+    PageLinks(source, published, repository, revision).run(tokens)
+    body = renderer.renderer.render(tokens, renderer.options, env)
     (output / path).write_text(f"""<!doctype html>
 <html lang="en">
 <head>

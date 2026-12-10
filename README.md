@@ -24,11 +24,11 @@ serial interface, boot loader, and SD storage.
 
 ## Latest development build
 
-These downloads follow the latest successful `platformio` build published
-to GitHub Pages.
+Get the Rev 6 firmware and matching SD-card files in a single ZIP. Extract
+it on your computer. Use `firmware/firmware.hex` to update the board and
+copy the contents of `sd_card/` to the root of a FAT32 SD card.
 
-- [Rev 6 firmware ZIP containing `firmware.hex`](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
-- [Z80 guest software SD-card ZIP](https://jblang.github.io/z80ctrl/downloads/z80ctrl-sd-card.zip)
+- [Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
 
 ## Off-site resources
 

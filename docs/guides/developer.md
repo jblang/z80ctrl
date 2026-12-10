@@ -183,9 +183,9 @@ Enable HALT detection with `haltsig halt`, use UART0 as the console, and leave
 UART1 on its default serial attachment. The channel tests need channel 3
 and ports `20h–25h` free.
 
-Extract the [SD card ZIP](../../guest/README.md#get-the-guest-binaries) onto
-the card. It puts `z8ctest.prg`, `bdostest.prg`, `cpntest.prg`, `aciatest.prg`,
-`dsktest.prg`, and `cpmtest.com` in `/TESTS`. If you
+Copy the [SD-card files](../../guest/README.md#get-the-guest-binaries) from
+the Rev 6 package to the card. This puts `z8ctest.prg`, `bdostest.prg`,
+`cpntest.prg`, `aciatest.prg`, `dsktest.prg`, and `cpmtest.com` in `/TESTS`. If you
 [build locally](#build-the-guest-programs), copy those files from the
 assembler's output directory to `/TESTS` and `bdos.bin` to the card root.
 
@@ -415,20 +415,19 @@ Verify changed examples with the equipment and inputs they specify.
 The [Firmware and docs workflow](../../.github/workflows/ci.yml) builds Rev 6,
 runs the host regression suite, assembles the Z80 guest software with
 z80asm, checks Markdown links, and builds the site on pushes to `platformio`
-and pull requests targeting it. Download `firmware.hex` from `z80ctrl-rev6`.
-Extract the `z80ctrl-sd-card` ZIP to the root of the SD card.
+and pull requests targeting it. The workflow uploads `z80ctrl-rev6.zip`
+with the firmware and SD-card files from the same build.
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**
 in the repository. Under **Settings → Environments → github-pages**, allow
 `platformio` under **Deployment branches and tags**. A successful push to
 `platformio` publishes the root README as the home page, the Markdown guides
 as HTML, and the Doxygen reference under `doxygen/`. It also updates the
-[latest development downloads](../../README.md#latest-development-build)
-with the firmware and SD-card ZIPs from that workflow run. Extract
-`firmware.hex` from `z80ctrl-rev6.zip` before uploading it to the AVR.
+[Rev 6 package download](../../README.md#latest-development-build) with the
+ZIP from that workflow run.
 
 To preview the same site locally, install Doxygen 1.18.0 and install
-`Markdown==3.10` in your Python environment. Build into a new directory
+`markdown-it-py==4.3.0` in your Python environment. Build into a new directory
 and open the generated `index.html`.
 
 ```sh

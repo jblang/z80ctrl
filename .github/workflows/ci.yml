@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  firmware:
-    name: Rev 6 build and host tests
+  build:
+    name: Build and test the Rev 6 package
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -24,48 +24,35 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Install PlatformIO and Clang 22
+      - name: Install PlatformIO, Clang 22, and z80asm
         run: |
           python -m pip install platformio==6.2.0
           sudo apt-get update
           # The AVR header checks need Clang with AVR128DB64 support.
-          sudo apt-get install -y --no-install-recommends clang-22 libclang-rt-22-dev
+          sudo apt-get install -y --no-install-recommends clang-22 libclang-rt-22-dev z80asm
           echo /usr/lib/llvm-22/bin >> "$GITHUB_PATH"
       - name: Build Rev 6 firmware
         run: pio run -e rev6
       - name: Run host regression suite
         run: python3 firmware/test/run_host_tests.py
-      - name: Upload Rev 6 firmware
-        uses: actions/upload-artifact@v7
-        with:
-          name: z80ctrl-rev6
-          path: firmware/.pio/build/rev6/firmware.hex
-          include-hidden-files: true
-          if-no-files-found: error
-
-  guest:
-    name: Build Z80 guest software
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Install z80asm
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y z80asm
       - name: Build and lay out the SD card files
-        run: make -C guest ASSEMBLER=z80asm sd-card SD_CARD_DIR="$RUNNER_TEMP/sd-card"
-      - name: Upload SD card ZIP
+        run: make -C guest ASSEMBLER=z80asm sd-card SD_CARD_DIR="$RUNNER_TEMP/package/sd_card"
+      - name: Package firmware and SD card files
+        run: |
+          mkdir -p "$RUNNER_TEMP/package/firmware"
+          cp firmware/.pio/build/rev6/firmware.hex "$RUNNER_TEMP/package/firmware/"
+          cd "$RUNNER_TEMP/package"
+          python3 -m zipfile -c "$RUNNER_TEMP/z80ctrl-rev6.zip" firmware sd_card
+      - name: Upload Rev 6 package
         uses: actions/upload-artifact@v7
         with:
-          name: z80ctrl-sd-card
-          path: ${{ runner.temp }}/sd-card/
+          path: ${{ runner.temp }}/z80ctrl-rev6.zip
+          archive: false
           if-no-files-found: error
 
   docs:
     name: Build documentation
-    needs: [firmware, guest]
+    needs: build
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -78,7 +65,7 @@ jobs:
         run: python3 docs/check_links.py
       - name: Install documentation tools
         run: |
-          python -m pip install Markdown==3.10
+          python -m pip install markdown-it-py==4.3.0
           curl --fail --silent --show-error --location --retry 3 \
             https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz \
             --output "$RUNNER_TEMP/doxygen.tar.gz"
@@ -87,26 +74,16 @@ jobs:
           echo "$RUNNER_TEMP/doxygen-1.18.0/bin" >> "$GITHUB_PATH"
       - name: Build Pages site and firmware reference
         run: python3 docs/build_pages.py "$RUNNER_TEMP/site"
-      - name: Download firmware build for Pages
+      - name: Download Rev 6 package for Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
         uses: actions/download-artifact@v8
         with:
-          name: z80ctrl-rev6
-          path: ${{ runner.temp }}/rev6
-      - name: Download guest build for Pages
+          name: z80ctrl-rev6.zip
+          path: ${{ runner.temp }}/site/downloads
+          skip-decompress: true
+      - name: Check the Pages download
         if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
-        uses: actions/download-artifact@v8
-        with:
-          name: z80ctrl-sd-card
-          path: ${{ runner.temp }}/sd-card
-      - name: Package Pages downloads
-        if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
-        run: |
-          mkdir -p "$RUNNER_TEMP/site/downloads"
-          cd "$RUNNER_TEMP/rev6"
-          python3 -m zipfile -c "$RUNNER_TEMP/site/downloads/z80ctrl-rev6.zip" firmware.hex
-          cd "$RUNNER_TEMP/sd-card"
-          python3 -m zipfile -c "$RUNNER_TEMP/site/downloads/z80ctrl-sd-card.zip" bdos.bin examples tests
+        run: python3 -m zipfile -t "$RUNNER_TEMP/site/downloads/z80ctrl-rev6.zip"
       - name: Upload Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
         uses: actions/upload-pages-artifact@v5

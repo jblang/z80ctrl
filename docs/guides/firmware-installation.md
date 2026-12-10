@@ -83,6 +83,11 @@ RTC companion board. If you're using the clock on the I/O expander,
 [choose its driver](#rtc-firmware-selection) before you build. Otherwise
 you can use the supplied settings.
 
+The [Rev 6 package](../../README.md#latest-development-build) includes
+`firmware/firmware.hex` with the supplied settings and the matching SD-card
+files. Extract the ZIP on your computer and copy the contents of `sd_card/`
+to the root of your FAT32 card.
+
 1. Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html)
    if you haven't already.
 
