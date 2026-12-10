@@ -1,5 +1,27 @@
 # Firmware Doxygen reference
 
+## Closeout
+
+Completed on 2026-12-09 in `ef775d0`, with editorial refinement in `bb528d9`.
+
+- Corrected parser configuration, source scope, navigation, and generated enums.
+- Documented all five subsystems, using source inventories for local and
+  conditional declarations as well as the generated API reference.
+- Verified all six firmware audit profiles and the host compatibility headers
+  with Doxygen 1.18.0. The final audit passed with zero documentation warnings.
+- Generated and audited the reference from a clean source copy. Checked group,
+  declaration, source, and repository links and the three pilot search entries.
+  Human review covered the generated pages and subsequent presentation changes.
+- Rev 6 build and host regression suite passed. Sanitizers and AVR Clang header
+  checks were unavailable on this host and were skipped by the runner.
+- Generation and audit procedures are retained in the developer guide and
+  `docs/audit_doxygen.py`, so this completed plan can be removed.
+
+The suspected negative indexed-displacement defect is recorded separately in
+the [disassembler follow-up](disassembler-review.md) for future code review.
+
+## Original scope
+
 Complete the generated API reference for developers tracing a monitor command,
 following a Z80 request, or calling a firmware interface. The stock Rev 6 build
 remains the default HTML and XML reference. Generate separate audit builds for
