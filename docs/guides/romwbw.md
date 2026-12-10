@@ -8,9 +8,9 @@ that image into sections called *slices*. Each slice appears to CP/M as a separa
 RomWBW also has drivers for a range of video and sound cards. The
 z80ctrl version adds drivers for the board's serial ports and for disk
 images on the SD card. Here we'll boot CP/M 2.2 on a Rev 6 z80ctrl with
-the 512 KiB CPU/RAM/RTC companion board. If you already have a RomWBW
-ROM for your memory board and a matching disk image, you can skip ahead
-to [SD card preparation](#prepare-the-sd-card).
+the 512 KiB CPU/RAM/RTC companion board. The Rev 6 package includes the
+ROM and disk image for this setup. Start with
+[SD card preparation](#prepare-the-sd-card) if you're using the package.
 
 - [RomWBW project](https://github.com/wwarthen/RomWBW)
 - [RomWBW user guide](https://wwarthen.github.io/RomWBW/UserGuide/)
@@ -36,65 +36,69 @@ setting that fits your I/O map.
 ## Build the ROM and disk image
 
 You'll need a case-sensitive filesystem, GNU Make, a C and C++ toolchain,
-Python 3, unzip, hexdump, and SRecord. Make sure you can run SRecord's
-`srec_cat` from your shell. RomWBW builds its own assembler, ZXCC, and
-CP/M disk utilities in the first Make step below.
+ncurses development headers, Python 3, unzip, hexdump, and SRecord. Make
+sure you can run SRecord's `srec_cat` from your shell. The build also
+compiles RomWBW's assembler, ZXCC, and CP/M disk utilities.
 
-Run these commands from the z80ctrl repository root. The checkout
-selects the [RomWBW revision](https://github.com/jblang/RomWBW/commit/be6c515459f5074bfda0ee293c3d31397cb5db44)
-used with z80ctrl firmware `3228010` for this example.
+Run these commands from the z80ctrl repository root. They initialize the
+RomWBW submodule and build the same ROM and disk image as the Rev 6 package.
 
 ```sh
-git clone --branch z80ctrl https://github.com/jblang/RomWBW.git guest/RomWBW
-git -C guest/RomWBW checkout be6c515459f5074bfda0ee293c3d31397cb5db44
-make -C guest/RomWBW/Tools
-make -C guest/RomWBW/Source shared
-make -C guest/RomWBW/Source/HBIOS ROM="RCZ80_z80ctrl_ram RCZ80_z80ctrl"
-make -C guest/RomWBW/Source/Images
+git submodule update --init guest/RomWBW
+make -C guest romwbw
 ```
 
-You'll find both ROMs and the disk images in `guest/RomWBW/Binary/`.
-For the companion board, the two files you need are
-`RCZ80_z80ctrl_ram.rom` and `hd1k_combo.img`. The combo image contains a
-prefix for the loader followed by several 8 MiB slices. If you prefer a
-disk with just one system on it, the build also produces
-`hd1k_cpm22.img`, `hd1k_zsdos.img`, and `hd1k_cpm3.img`. The z80ctrl
-disk driver reads and writes both kinds of images in 512-byte blocks.
+The build copies `RCZ80_z80ctrl_ram.rom` and `hd1k_combo.img` to
+`guest/build/sd-card/romwbw/` as `romwbw.rom` and `hd0.img`. The combo image
+contains a loader prefix followed by several 8 MiB slices. Single-system
+images such as `hd1k_cpm22.img` and `hd1k_cpm3.img` are available in
+`guest/RomWBW/Binary/`.
+
+For the four-bank memory module, build its ROM after running the commands
+above. Copy `guest/RomWBW/Binary/RCZ80_z80ctrl.rom` to the card as
+`/ROMWBW/ROMWBW.ROM`.
+
+```sh
+make -C guest/RomWBW/Source/HBIOS ROM=RCZ80_z80ctrl
+```
 
 ## Prepare the SD card
 
-Make a directory called `ROMWBW` in the root of your FAT32 card. Copy
-the ROM and the images you want into it, giving them the names on the
-left below.
+Extract the Rev 6 package on your computer and copy the contents of
+`sd_card/` to the root of your FAT32 card. For a local build, use the
+contents of `guest/build/sd-card/`.
+[Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
+
+These are the files RomWBW uses.
 
 ```text
 /
 └── ROMWBW/
-    ├── ROMWBW.ROM   from Binary/RCZ80_z80ctrl_ram.rom
-    ├── COMBO.IMG    from Binary/hd1k_combo.img
-    ├── CPM22.IMG    optional, from Binary/hd1k_cpm22.img
-    └── DISKS.CFG    plain text, shown below
+    ├── ROMWBW.ROM
+    └── HD0.IMG
 ```
 
-Use the following contents for `DISKS.CFG`. Omit the second line if
-you only copied the combo image.
+The monitor loads `ROMWBW.ROM` by default. When `DISKS.CFG` is absent,
+it looks for `HD0.IMG` through `HD3.IMG` in `/ROMWBW/` and mounts the
+combo image in slot 0. If your card already has a `DISKS.CFG`, set its
+slot 0 entry to `0 HD0.IMG` to use the packaged image.
+
+To add a separate CP/M 2.2 disk, copy `hd1k_cpm22.img` to `/ROMWBW/CPM22.IMG`
+and create `/ROMWBW/DISKS.CFG` with these lines.
 
 ```text
-0 COMBO.IMG
+0 HD0.IMG
 1 CPM22.IMG ro
 ```
 
-The line `0 COMBO.IMG` tells z80ctrl to open the combo image in disk
-slot 0. The second line puts a separate CP/M 2.2 disk in slot 1 and
-opens it read-only (`ro`). You have eight slots, numbered 0 through 7.
-If you leave out the number, z80ctrl uses the next free slot. It looks
-for images in `/ROMWBW/` unless you give a path beginning with `/`.
+This opens the separate disk read-only in slot 1. You have eight slots,
+numbered 0 through 7. If you leave out the number, z80ctrl uses the next
+free slot. Paths that start with `/` are relative to the card root. Other
+paths are relative to `/ROMWBW/`.
 
 If a disk is missing from the RomWBW device table, check the filenames
 in `DISKS.CFG`. When z80ctrl initializes the disks, it reloads images
-listed there but leaves any disk you mounted by hand in its slot. If it
-can't open `DISKS.CFG`, it looks for `HD0.IMG` through `HD3.IMG` in the
-same directory.
+listed there and retains any disk you mounted by hand in its slot.
 
 - [Disk configuration implementation](../../firmware/lib/emulation/diskimg.c)
 
@@ -112,8 +116,8 @@ z80ctrl:/>romwbw
 Boot [H=Help]:
 ```
 
-The monitor loads `/ROMWBW/ROMWBW.ROM`. If your ROM is elsewhere,
-give its path, as in `romwbw /path/file.rom`.
+To start a ROM elsewhere on the card, give its path to the monitor,
+as in `romwbw /path/file.rom`.
 
 RomWBW prints a table of devices before it asks `Boot [H=Help]:`.
 Look for the `Z8CDSK` entry for your combo disk. Use the unit number

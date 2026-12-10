@@ -413,10 +413,10 @@ Verify changed examples with the equipment and inputs they specify.
 ## GitHub Actions and Pages
 
 The [Firmware and docs workflow](../../.github/workflows/ci.yml) builds Rev 6,
-runs the host regression suite, assembles the Z80 guest software with
-z80asm, checks Markdown links, and builds the site on pushes to `platformio`
-and pull requests targeting it. The workflow uploads `z80ctrl-rev6.zip`
-with the firmware and SD-card files from the same build.
+runs the host regression suite, builds the guest programs and the pinned
+RomWBW submodule, checks Markdown links, and builds the site on pushes
+to `platformio` and pull requests targeting it. The workflow uploads
+`z80ctrl-rev6.zip` with the firmware and SD-card files from the same build.
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**
 in the repository. Under **Settings → Environments → github-pages**, allow

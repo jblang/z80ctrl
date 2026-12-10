@@ -19,8 +19,8 @@ from the repository root.
   [assembly library](guest/z80ctrl.asm), [wire reference](docs/reference/dma-and-byte-io.md),
   [guest call reference](docs/reference/guest-assembly.md),
   and affected [host mocks](firmware/test) and [guest suites](docs/guides/developer.md#guest-test-suites)
-  checked together. HBIOS changes belong in the separate `guest/RomWBW/`
-  checkout. See the [RomWBW build guide](docs/guides/romwbw.md#build-the-rom-and-disk-image).
+  checked together. HBIOS changes belong in the `guest/RomWBW/` submodule.
+  See the [RomWBW build guide](docs/guides/romwbw.md#build-the-rom-and-disk-image).
 - Documentation changes use `python3 docs/check_links.py`.
   Verify changed examples with the equipment and inputs they name. Use
   serial port placeholders.

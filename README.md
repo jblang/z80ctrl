@@ -24,11 +24,12 @@ serial interface, boot loader, and SD storage.
 
 ## Latest development build
 
-Get the Rev 6 firmware and matching SD-card files in a single ZIP. Extract
+Get the Rev 6 firmware, guest programs, and RomWBW in a single ZIP. Extract
 it on your computer. Use `firmware/firmware.hex` to update the board and
 copy the contents of `sd_card/` to the root of a FAT32 SD card.
 
 - [Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
+- [Boot RomWBW on the 512 KiB CPU/RAM/RTC companion board](docs/guides/romwbw.md)
 
 ## Off-site resources
 

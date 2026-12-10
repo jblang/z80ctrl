@@ -12,8 +12,10 @@ to write a program that runs from the monitor. The examples use
 
 Extract the Rev 6 package on your computer. Copy everything inside
 `sd_card/` to the root of your FAT32 SD card. This puts `bdos.bin` in the
-root, the sample programs in `/examples`, and the tests in `/tests`. Use
-the `firmware/firmware.hex` file from the same ZIP when updating the board.
+root, the sample programs in `/examples`, and the tests in `/tests`.
+The `/romwbw` directory contains `romwbw.rom` and `hd0.img` for the
+[RomWBW companion board setup](../docs/guides/romwbw.md). Use the
+`firmware/firmware.hex` file from the same ZIP when updating the board.
 [Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
 
 ## Build the guest software
@@ -73,4 +75,5 @@ your assembler. Copy the contents of `guest/build/sd-card/` to the card.
 make -C guest ASSEMBLER=z80asm sd-card
 ```
 
+- [Build the RomWBW files for the same SD card](../docs/guides/romwbw.md#build-the-rom-and-disk-image)
 - [SjASMPlus installation](https://github.com/z00m128/sjasmplus/blob/master/INSTALL.md)

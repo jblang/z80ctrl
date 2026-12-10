@@ -28,8 +28,7 @@ Your card should now look like this.
 /
 ├── ROMWBW/
 │   ├── ROMWBW.ROM
-│   ├── COMBO.IMG
-│   └── DISKS.CFG
+│   └── HD0.IMG
 └── SHARE/
     └── HELLO.TXT
 ```
