@@ -1,0 +1,89 @@
+name: Firmware and docs
+
+on:
+  push:
+    branches: [platformio]
+  pull_request:
+    branches: [platformio]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  firmware:
+    name: Rev 6 build and host tests
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install PlatformIO and Clang 22
+        run: |
+          python -m pip install platformio==6.2.0
+          sudo apt-get update
+          # The AVR header checks need Clang with AVR128DB64 support.
+          sudo apt-get install -y --no-install-recommends clang-22 libclang-rt-22-dev
+          echo /usr/lib/llvm-22/bin >> "$GITHUB_PATH"
+      - name: Build Rev 6 firmware
+        run: pio run -e rev6
+      - name: Run host regression suite
+        run: python3 firmware/test/run_host_tests.py
+      - name: Upload Rev 6 firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: z80ctrl-rev6
+          path: firmware/.pio/build/rev6/firmware.hex
+          include-hidden-files: true
+          if-no-files-found: error
+
+  docs:
+    name: Build documentation
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Check Markdown links
+        run: python3 docs/check_links.py
+      - name: Install documentation tools
+        run: |
+          python -m pip install Markdown==3.10
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz \
+            --output "$RUNNER_TEMP/doxygen.tar.gz"
+          echo "14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90  $RUNNER_TEMP/doxygen.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/doxygen.tar.gz" -C "$RUNNER_TEMP" doxygen-1.18.0/bin/doxygen
+          echo "$RUNNER_TEMP/doxygen-1.18.0/bin" >> "$GITHUB_PATH"
+      - name: Build Pages site and firmware reference
+        run: python3 docs/build_pages.py "$RUNNER_TEMP/site"
+      - name: Upload Pages artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Publish to GitHub Pages
+    if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
+    needs: [firmware, docs]
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy documentation
+        id: deployment
+        uses: actions/deploy-pages@v5

@@ -12,6 +12,7 @@ documentation, C, and Z80 assembly.
 - [Build the guest programs](#build-the-guest-programs)
 - [Validate on hardware](#validate-on-hardware) and [run the guest test suites](#guest-test-suites)
 - [Generate the firmware reference](#generate-the-firmware-reference) and [check documentation changes](#check-documentation-changes)
+- [GitHub Actions and Pages](#github-actions-and-pages)
 
 ## Source map
 
@@ -413,3 +414,24 @@ Run `python3 docs/check_links.py` from the repository root.
 The script checks relative links, images, and Markdown heading fragments in
 Markdown files and extensionless READMEs. Check external links separately.
 Verify changed examples with the equipment and inputs they specify.
+
+## GitHub Actions and Pages
+
+The [Firmware and docs workflow](../../.github/workflows/ci.yml) builds Rev 6,
+runs the host regression suite, checks Markdown links, and builds the site
+on pushes to `platformio` and pull requests targeting it. Download
+`firmware.hex` from the `z80ctrl-rev6` artifact on the workflow run.
+
+Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**
+in the repository. Under **Settings → Environments → github-pages**, allow
+`platformio` under **Deployment branches and tags**. A successful push to
+`platformio` publishes the root README as the home page, the Markdown guides
+as HTML, and the Doxygen reference under `doxygen/`.
+
+To preview the same site locally, install Doxygen 1.18.0 and install
+`Markdown==3.10` in your Python environment. Build into a new directory
+and open the generated `index.html`.
+
+```sh
+python3 docs/build_pages.py /tmp/z80ctrl-site
+```
