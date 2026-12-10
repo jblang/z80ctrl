@@ -3,7 +3,7 @@
         dw      0100h
 
         ld      sp, 0ffffh
-        ld      hl, args
+        ld      hl, arg_buffer
         ld      de, 256
         call    z8c_sys_args            ; B = argc, DE points to argv[0]
         jr      nz, arg_error
@@ -18,7 +18,7 @@ count_ready:
         call    z8c_con_puts
         ld      a, b
         cp      10
-        jr      nz, print_count_digit
+        jr      nz, print_count_digit   ; only ten needs a tens digit
         ld      a, '1'
         call    z8c_con_putc
         xor     a
@@ -29,7 +29,7 @@ print_count_digit:
         ld      a, b
         or      a
         jr      z, done
-        ld      c, '0'                 ; argument labels are ASCII 0–9
+        ld      c, '0'                  ; start numbering at zero
         call    z8c_arg_next            ; skip the program name
 
 print_arg:
@@ -43,6 +43,7 @@ print_arg:
         call    z8c_con_crlf
         inc     c
         djnz    next_arg
+
 done:
         halt
 
@@ -62,4 +63,4 @@ arg_separator:  db ": ", 0
 arg_error_msg:  db "Could not read monitor arguments.", 0dh, 0ah, 0
 
 ; Scratch RAM immediately after the loaded program.
-args:           equ $
+arg_buffer:     equ $

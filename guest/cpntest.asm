@@ -114,17 +114,17 @@ cpn_xchg_raw:
         ld      a, (cpn_cid)
         ld      (cpn_sid), a
         call    cpn_send
-        jr      nz, cpn_xr_err
+        jr      nz, cpn_bad_reply
         call    cpn_recv
-        jr      nz, cpn_xr_err
+        jr      nz, cpn_bad_reply
         ld      a, (cpn_fmt)
         cp      CPN_FMT_RSP
-        jr      nz, cpn_xr_err
+        jr      nz, cpn_bad_reply
         ld      a, (cpn_req_fn)
         ld      hl, cpn_fnc
         cp      (hl)
         ret     z
-cpn_xr_err:
+cpn_bad_reply:
         ld      a, CPN_BAD_REPLY
         or      a
         ret
@@ -233,17 +233,17 @@ cpn_allrst:
 ; OUT: Z if reply valid, HL = 16-bit vector
 cpn_logvec:
         ld      a, CPN_FN_LOGVEC
-cpn_vec_do:
+read_drive_vector:
         ld      b, 0
         call    cpn_xchg_raw
-        jr      nz, cpn_vec_err
+        jr      nz, bad_drive_vector
         ld      a, (cpn_siz)
         cp      1
-        jr      nz, cpn_vec_err
+        jr      nz, bad_drive_vector
         ld      hl, (cpn_msg)
         xor     a
         ret
-cpn_vec_err:
+bad_drive_vector:
         ld      hl, 0
         ld      a, 0ffh
         or      a
@@ -251,7 +251,7 @@ cpn_vec_err:
 
 cpn_rovec:
         ld      a, CPN_FN_ROVEC
-        jr      cpn_vec_do
+        jr      read_drive_vector
 
 ; Single-byte drive request helper (IN: A = fn, E = drive 0..7)
 cpn_drv_u8:
@@ -325,10 +325,10 @@ cpn_fcb_init:
         push    hl
         ld      b, 36
         xor     a
-cpn_fc_lp:
+clear_fcb_byte:
         ld      (hl), a
         inc     hl
-        djnz    cpn_fc_lp
+        djnz    clear_fcb_byte
         pop     hl
         pop     de
         pop     af
@@ -368,12 +368,12 @@ cpn_fcb_op:
         ld      b, 36
         call    cpn_xchg_raw
         pop     hl
-        jr      nz, cpn_fop_err
+        jr      nz, bad_fcb_reply
         ld      a, (cpn_req_fn)
         cp      CPN_FN_DELETE
-        jr      z, cpn_fop_ret
+        jr      z, read_fcb_status
         cp      CPN_FN_RENAME
-        jr      z, cpn_fop_ret
+        jr      z, read_fcb_status
         ld      a, (cpn_siz)
         cp      36
         jr      c, cpn_short_fcb
@@ -383,7 +383,7 @@ cpn_fcb_op:
         ld      bc, 36
         ldir
         pop     hl
-cpn_fop_ret:
+read_fcb_status:
         ld      a, (cpn_msg)
         or      a
         ret
@@ -391,7 +391,7 @@ cpn_short_fcb:
         ld      a, (cpn_msg)            ; a short error reply may omit the FCB
         or      a
         ret     nz
-cpn_fop_err:
+bad_fcb_reply:
         ld      a, CPN_BAD_REPLY
         or      a
         ret
@@ -421,7 +421,7 @@ cpn_fcb_wr:
         call    cpn_xchg_raw
         pop     hl              ; caller FCB
         pop     de              ; caller src
-        jr      nz, cpn_fop_err
+        jr      nz, bad_fcb_reply
         ld      a, (cpn_siz)
         cp      36
         jr      c, cpn_short_fcb
@@ -433,7 +433,7 @@ cpn_fcb_wr:
         ldir
         pop     hl
         pop     de
-        jr      cpn_fop_ret
+        jr      read_fcb_status
 
 ; Execute FCB read operation and copy 128-byte payload on success
 ;   IN:  A = CPN_FN_READ/RDRAND, C = user, HL = 36-byte FCB, DE = 128B dst
@@ -452,17 +452,17 @@ cpn_fcb_rd:
         call    cpn_xchg_raw
         pop     hl              ; caller FCB
         pop     de              ; caller dst
-        jr      nz, cpn_fop_err
+        jr      nz, bad_fcb_reply
         ld      a, (cpn_msg)
         or      a
         jr      nz, cpn_rd_fcb
         ld      a, (cpn_siz)
         cp      164
-        jr      c, cpn_fop_err
+        jr      c, bad_fcb_reply
 cpn_rd_fcb:
         ld      a, (cpn_siz)
         cp      36
-        jr      c, cpn_fop_ret   ; a short error reply has no FCB
+        jr      c, read_fcb_status      ; a short error reply has no FCB
         push    de
         push    hl
         ex      de, hl
@@ -510,7 +510,7 @@ cpn_search_reply:
         ret     nz
         ld      a, (cpn_siz)
         cp      32                      ; status plus a complete directory entry
-        jp      nz, cpn_fop_err
+        jp      nz, bad_fcb_reply
         ld      hl, cpn_msg + 1
         xor     a
         ret
@@ -560,7 +560,7 @@ no_drv:
 
 have_drv:
         ld      a, d
-        ld      (drv0), a
+        ld      (server_drive), a
         inc     a
         ld      (fcb_drv), a
 
@@ -568,7 +568,7 @@ have_drv:
         call    z8c_fat_mkdir
         jr      nz, setup_err
 
-        ld      a, (drv0)
+        ld      a, (server_drive)
         ld      b, 0                    ; R/W mount
         ld      hl, p_dir
         call    z8c_net_mount
@@ -583,7 +583,7 @@ setup_err:
         ld      hl, s_setuperr
         call    z8c_con_puts
         pop     af
-        call    prhex8
+        call    print_hex_byte
         call    z8c_con_crlf
         halt
 
@@ -639,7 +639,7 @@ setup_ok:
         ; Unconditional teardown
         call    cpn_logoff
         call    cpn_ntwkdn
-        ld      a, (drv0)
+        ld      a, (server_drive)
         ld      b, Z8C_NET_UNMOUNT
         ld      hl, 0
         call    z8c_net_mount
@@ -655,11 +655,11 @@ summary:
         ld      hl, s_summary
         call    z8c_con_puts
         ld      a, (n_pass)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_passed
         call    z8c_con_puts
         ld      a, (n_fail)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_failed
         call    z8c_con_puts
         call    z8c_con_crlf
@@ -684,12 +684,12 @@ cleanup_err:
 ; ============================================================================
 run_test:
         push    de
-        call    call_hl
+        call    call_test
         pop     de
         ld      c, a
         ld      a, b
         or      a
-        jr      z, rt_pass
+        jr      z, report_pass
 
         ld      hl, n_fail
         inc     (hl)
@@ -700,12 +700,12 @@ run_test:
         ld      hl, s_det_l
         call    z8c_con_puts
         ld      a, c
-        call    prhex8
+        call    print_hex_byte
         ld      a, ')'
         call    z8c_con_putc
         jp      z8c_con_crlf
 
-rt_pass:
+report_pass:
         ld      hl, n_pass
         inc     (hl)
         ld      hl, s_pass
@@ -714,7 +714,7 @@ rt_pass:
         call    z8c_con_puts
         jp      z8c_con_crlf
 
-call_hl:
+call_test:
         jp      (hl)
 
 ret_pass:
@@ -766,13 +766,13 @@ t_session:
 t_drv_meta:
         call    cpn_logvec
         jp      nz, ret_fail
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    drv_bit_hl
         or      a
         ld      a, 0e1h
         jp      z, ret_fail
 
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    cpn_drvset
         jp      nz, ret_fail
         ld      a, 8
@@ -780,7 +780,7 @@ t_drv_meta:
         cp      0ffh
         jp      nz, ret_fail
 
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    cpn_dpb
         jp      nz, ret_fail
         ld      a, (cpn_siz)
@@ -804,7 +804,7 @@ t_drv_meta:
         ld      a, 0e5h
         jp      nz, ret_fail
 
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    cpn_alvec
         jp      nz, ret_fail
         ld      a, (cpn_siz)
@@ -817,7 +817,7 @@ t_drv_meta:
         ld      a, 0e7h
         jp      nz, ret_fail
 
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    cpn_space
         jp      nz, ret_fail
         ld      a, (cpn_siz)
@@ -832,7 +832,7 @@ t_drv_meta:
         ld      a, 0e9h
         jp      z, ret_fail
 
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    cpn_dirlbl
         jp      nz, ret_fail
         ld      a, (cpn_msg + 0)
@@ -1078,30 +1078,30 @@ t_search:
         ld      a, (fcb_drv)
         ld      de, nm_wild
         call    cpn_fcb_init
-        ld      a, (drv0)
+        ld      a, (server_drive)
         ld      c, 0
         call    cpn_sfirst
         jp      nz, ret_fail
         call    record_match
-        jr      nz, cs_bad
+        jr      nz, bad_search_match
 
-cs_next:
-        ld      a, (drv0)
+search_next_match:
+        ld      a, (server_drive)
         ld      c, 0
         call    cpn_snext
         cp      0ffh
-        jr      z, cs_end
+        jr      z, check_search_matches
         or      a
         jp      nz, ret_fail
         call    record_match
-        jr      nz, cs_bad
-        jr      cs_next
+        jr      nz, bad_search_match
+        jr      search_next_match
 
-cs_bad:
+bad_search_match:
         ld      a, 0e1h
         jp      ret_fail
 
-cs_end:
+check_search_matches:
         ld      a, (found_mask)
         cp      03h
         ld      a, 0e2h
@@ -1191,7 +1191,7 @@ t_attrib_td:
         ld      a, (fcb_drv)
         ld      de, nm_ren
         call    cpn_fcb_init
-        ld      a, (drv0)
+        ld      a, (server_drive)
         ld      c, 0
         call    cpn_sfirst
         jp      nz, ret_fail
@@ -1211,7 +1211,7 @@ t_attrib_td:
         call    cpn_fcb_op
         jp      nz, ret_fail
 
-        ld      a, (drv0)
+        ld      a, (server_drive)
         ld      c, 0
         ld      hl, fcb1
         call    cpn_sfirst
@@ -1259,13 +1259,13 @@ t_lock_free:
 ; Test 11: DRV_SETRO write block and DRV_RESET clear
 ; ============================================================================
 t_ro_reset:
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    cpn_setro
         jp      nz, ret_fail
 
         call    cpn_rovec
         jp      nz, ret_fail
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    drv_bit_hl
         or      a
         ld      a, 0e1h
@@ -1279,9 +1279,9 @@ t_ro_reset:
         ld      a, CPN_FN_DELETE
         call    cpn_fcb_op
         cp      0ffh
-        jp      nz, rr_clear_fail
+        jp      nz, clear_read_only_on_failure
 
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    make_mask
         ld      l, a
         ld      h, 0
@@ -1290,7 +1290,7 @@ t_ro_reset:
 
         call    cpn_rovec
         jp      nz, ret_fail
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    drv_bit_hl
         or      a
         ld      a, 0e2h
@@ -1306,9 +1306,9 @@ t_ro_reset:
         jp      nz, ret_fail
         jp      ret_pass
 
-rr_clear_fail:
+clear_read_only_on_failure:
         push    af
-        ld      a, (drv0)
+        ld      a, (server_drive)
         call    make_mask
         ld      l, a
         ld      h, 0
@@ -1368,9 +1368,9 @@ make_mask:
         ld      b, a
         ld      a, 1
         ret     z
-mm_lp:
+shift_drive_mask:
         add     a, a
-        djnz    mm_lp
+        djnz    shift_drive_mask
         ret
 
 drv_bit_hl:
@@ -1381,20 +1381,20 @@ drv_bit_hl:
 fill_buf:
         ld      hl, iobuf
         ld      b, 128
-fb_lp:
+fill_buffer_byte:
         ld      (hl), a
         inc     hl
-        djnz    fb_lp
+        djnz    fill_buffer_byte
         ret
 
 check_buf:
         ld      hl, iobuf
         ld      b, 128
-cb_lp:
+compare_buffer_byte:
         cp      (hl)
         ret     nz
         inc     hl
-        djnz    cb_lp
+        djnz    compare_buffer_byte
         xor     a
         ret
 
@@ -1557,7 +1557,7 @@ rm_try2:
 
 cmp11:
         ld      b, 11
-c11_lp:
+compare_name_byte:
         ld      a, (hl)
         and     7fh
         ld      c, a
@@ -1566,53 +1566,53 @@ c11_lp:
         ret     nz
         inc     hl
         inc     de
-        djnz    c11_lp
+        djnz    compare_name_byte
         xor     a
         ret
 
-prhex8:
+print_hex_byte:
         push    af
         rrca
         rrca
         rrca
         rrca
-        call    prhex4
+        call    print_hex_digit
         pop     af
-prhex4:
+print_hex_digit:
         and     0fh
         add     a, '0'
         cp      '9' + 1
-        jr      c, prh_out
+        jr      c, emit_hex_digit
         add     a, 'A' - '9' - 1
-prh_out:
+emit_hex_digit:
         jp      z8c_con_putc
 
-prdec8:
+print_decimal_byte:
         ld      b, 0
         ld      c, 100
-        call    prd8_dig
+        call    print_decimal_digit
         ld      c, 10
-        call    prd8_dig
+        call    print_decimal_digit
         add     a, '0'
         jp      z8c_con_putc
 
-prd8_dig:
+print_decimal_digit:
         ld      d, '0' - 1
-prd8_lp:
+count_decimal_digit:
         inc     d
         sub     c
-        jr      nc, prd8_lp
+        jr      nc, count_decimal_digit
         add     a, c
         push    af
         ld      a, d
         cp      '0'
-        jr      nz, prd8_emit
+        jr      nz, emit_decimal_digit
         bit     0, b
-        jr      z, prd8_skip
-prd8_emit:
+        jr      z, finish_decimal_digit
+emit_decimal_digit:
         ld      b, 1
         call    z8c_con_putc
-prd8_skip:
+finish_decimal_digit:
         pop     af
         ret
 
@@ -1655,7 +1655,7 @@ nm_wild:        db "CPNF???????"
 
 n_pass:         db 0
 n_fail:         db 0
-drv0:           db 0
+server_drive:   db 0
 fcb_drv:        db 0
 found_mask:     db 0
 

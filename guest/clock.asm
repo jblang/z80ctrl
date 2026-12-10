@@ -20,14 +20,14 @@
         call    z8c_con_crlf
         halt
 
-; HL points to the first packed BCD byte, B is the count, C is the separator.
+; Print B packed BCD fields from HL with separator C.
 print_fields:
         ld      a, (hl)
         rrca
         rrca
         rrca
         rrca
-        call    print_digit
+        call    print_digit             ; tens digit from the high nibble
         ld      a, (hl)
         call    print_digit
         inc     hl

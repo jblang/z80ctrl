@@ -608,15 +608,16 @@ tbuff:	equ	0080h		;default buffer location
 z8cdma:	equ	07h		;unified z80ctrl DMA port
 bdoscmd:	equ	50h		;Z8C_CMD_BDOS
 
-bdosemu:			;emulate bdos calls via unified port 0x07
+; Send BDOS function A through DMA. The AVR writes the result into aret.
+bdosemu:
 	ld	(bdfunc),a
 	ld	c,z8cdma
-	in	a,(c)		;reset DMA state (returns 5Ah)
+	in	a,(c)		; reset port 07h framing
 	ld	hl,mailbox
 	out	(c),l
 	out	(c),h
 	ld	a,bdoscmd
-	out	(c),a
+	out	(c),a		; submit the mailbox
 	ret
 
 func12:				;return version number
@@ -830,7 +831,7 @@ cboot:
 	ld	(curdsk),a
 	ld	hl,tbuff	; set default DMA address 80h
 	ld	(dmaad),hl
-	ld	a,13		; synchronize the FAT bridge at cold boot
+	ld	a,13		; reset cached files and searches before launch
 	call	bdosemu
 
 	call	100h		; start program

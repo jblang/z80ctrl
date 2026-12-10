@@ -40,7 +40,7 @@ Z8C_ALT1_CTL:   equ     12h
 Z8C_ALT1_DAT:   equ     13h
 
 ; ============================================================================
-; Unified port 0x07 DMA commands (<= 15-char symbol names)
+; Unified port 07h DMA opcodes
 ; ============================================================================
 Z8C_CMD_DKINIT: equ     00h
 Z8C_CMD_DKINFO: equ     01h
@@ -193,14 +193,14 @@ z8c_mb_clear:
         push    hl
         ld      b, 12
         xor     a
-z8c_mbc_lp:
+z8c_clear_byte:
         ld      (hl), a
         inc     hl
-        djnz    z8c_mbc_lp
+        djnz    z8c_clear_byte
         pop     hl
         ret
 
-; Probe port 0x07 for magic byte 0x5A; returns Z if present
+; Reset DMA framing and set Z if port 07h replies with 5Ah.
 z8c_dma_probe:
         in      a, (Z8C_DMA_PORT)
         cp      Z8C_DMA_MAGIC
@@ -208,7 +208,7 @@ z8c_dma_probe:
 
 ; Execute raw port 0x07 DMA command
 ;   IN:  HL = mailbox address, A = command
-;   OUT: Z set if DMA ran, NZ if magic check failed; preserves HL, DE
+;   OUT: Z if sent, NZ on probe failure. Preserves HL and DE.
 z8c_dma_raw:
         ld      b, a
         ld      c, Z8C_DMA_PORT
@@ -217,7 +217,7 @@ z8c_dma_raw:
         ret     nz
         out     (c), l
         out     (c), h
-        out     (c), b
+        out     (c), b                  ; the opcode starts the DMA request
         xor     a
         ret
 
@@ -226,11 +226,11 @@ z8c_dma_raw:
 ;   OUT: A = status (0ffh if magic failed), Z set iff 0; preserves HL, DE
 z8c_dma_exec:
         call    z8c_dma_raw
-        jr      z, z8c_de_ok
+        jr      z, z8c_read_status
         ld      a, 0ffh
         or      a
         ret
-z8c_de_ok:
+z8c_read_status:
         ld      a, (hl)
         or      a
         ret
@@ -240,11 +240,11 @@ z8c_de_ok:
 ;   OUT: A = status (0ffh if magic failed), Z set iff 0; preserves HL, DE
 z8c_disk_exec:
         call    z8c_dma_raw
-        jr      z, z8c_dk_ok
+        jr      z, z8c_disk_status
         ld      a, 0ffh
         or      a
         ret
-z8c_dk_ok:
+z8c_disk_status:
         inc     hl
         ld      a, (hl)
         dec     hl
@@ -271,10 +271,10 @@ z8c_con_getc:
 ; Write byte in A to Channel 0 (blocking); preserves AF, BC, DE, HL
 z8c_con_putc:
         push    af
-z8c_cputc_w:
+z8c_wait_tx:
         in      a, (Z8C_CH0_CTL)
         bit     1, a
-        jr      z, z8c_cputc_w
+        jr      z, z8c_wait_tx
         pop     af
         out     (Z8C_CH0_DAT), a
         ret
@@ -383,14 +383,14 @@ z8c_sys_args:
         pop     af
         ret
 
-; Advance DE past current NUL-terminated string (preserves BC)
+; Advance DE past the current NUL-terminated string. Preserves BC and HL.
 z8c_arg_next:
         ex      de, hl
         xor     a
-z8c_arg_lp:
+z8c_arg_scan:
         cp      (hl)
         inc     hl
-        jr      nz, z8c_arg_lp
+        jr      nz, z8c_arg_scan
         ex      de, hl
         ret
 
@@ -534,7 +534,7 @@ z8c_unit_info:
         ld      a, c
         jp      z8c_disk_exec
 
-; Read/write 512B sector (caller sets z8c_mb+0 unit, +2..3 bufaddr, +4..7 lba)
+; For both block transfers, set unit at +0, buffer at +2..3, and LBA at +4..7.
 z8c_disk_read:
         ld      hl, z8c_mb
         ld      a, Z8C_CMD_DKREAD
@@ -653,22 +653,22 @@ z8c_fat_write:
         ld      c, Z8C_CMD_FWRITE
         jr      z8c_fat_rw
 
-; Seek file position (IN: A = handle, DE = ofs hi16, HL = ofs lo16)
+; Seek to the 32-bit byte offset in DE:HL. A is the file handle.
 z8c_fat_seek:
         push    af
         push    de
         push    hl
         call    z8c_mb_clear
-        pop     de              ; ofs lo16
+        pop     de                      ; low word of the byte offset
         ld      (z8c_mb + 8), de
-        pop     de              ; ofs hi16
+        pop     de                      ; high word of the byte offset
         ld      (z8c_mb + 10), de
         pop     af
         ld      (z8c_mb + 1), a
         ld      a, Z8C_CMD_FSEEK
         jp      z8c_dma_exec
 
-; Stat path (IN: HL = path, DE = 22-byte statbuf)
+; Stat path at HL. DE is a 22-byte result buffer or zero to omit it.
 z8c_fat_stat:
         push    hl
         push    de
@@ -754,16 +754,16 @@ z8c_fat_getfree:
 ;   IN: A = FR_* code; OUT: DE = pointer to NUL-terminated error text
 z8c_fat_errstr:
         cp      FR_MAX + 1
-        jr      c, z8c_fe_idx
+        jr      c, z8c_error_lookup
         ld      a, FR_MAX + 1
-z8c_fe_idx:
+z8c_error_lookup:
         ld      de, z8c_fr_text
         or      a
         ret     z
         ld      b, a
-z8c_fe_lp:
+z8c_skip_error:
         call    z8c_arg_next
-        djnz    z8c_fe_lp
+        djnz    z8c_skip_error
         ret
 
 z8c_fr_text:

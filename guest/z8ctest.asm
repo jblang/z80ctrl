@@ -103,19 +103,18 @@ main:
         ld      de, nm_block_read
         call    run_test
 
-        ; Print summary
         ld      hl, s_summary
         call    z8c_con_puts
         ld      a, (n_pass)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_passed
         call    z8c_con_puts
         ld      a, (n_fail)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_failed
         call    z8c_con_puts
         ld      a, (n_skip)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_skipped
         call    z8c_con_puts
         call    z8c_con_crlf
@@ -125,14 +124,14 @@ main:
 ;   Test returns: B = 0 (PASS), B = 1 (FAIL, A = detail), B = 2 (SKIP)
 run_test:
         push    de
-        call    call_hl
+        call    call_test
         pop     de
         ld      c, a                    ; save failure detail byte
         ld      a, b
         or      a
-        jr      z, rt_pass
+        jr      z, report_pass
         cp      2
-        jr      z, rt_skip
+        jr      z, report_skip
 
         ld      hl, n_fail
         inc     (hl)
@@ -143,12 +142,12 @@ run_test:
         ld      hl, s_det_l
         call    z8c_con_puts
         ld      a, c
-        call    prhex8
+        call    print_hex_byte
         ld      a, ')'
         call    z8c_con_putc
         jp      z8c_con_crlf
 
-rt_pass:
+report_pass:
         ld      hl, n_pass
         inc     (hl)
         ld      hl, s_pass
@@ -157,7 +156,7 @@ rt_pass:
         call    z8c_con_puts
         jp      z8c_con_crlf
 
-rt_skip:
+report_skip:
         ld      hl, n_skip
         inc     (hl)
         ld      hl, s_skip
@@ -166,7 +165,7 @@ rt_skip:
         call    z8c_con_puts
         jp      z8c_con_crlf
 
-call_hl:
+call_test:
         jp      (hl)
 
 ret_pass:
@@ -197,7 +196,7 @@ t_dma_probe:
 t_sys_info:
         call    z8c_sys_info
         jr      nz, ret_fail
-        ld      a, (z8c_mb + 1)         ; features
+        ld      a, (z8c_mb + 1)          ; board feature bits
         ld      (sv_feat), a
         and     17h                     ; CLKDIV | UART | TIMER | FAT
         cp      17h
@@ -225,52 +224,52 @@ t_clkdiv:
         call    z8c_sys_info
         jr      nz, ret_fail
         ld      a, (z8c_mb + 2)
-        ld      (sv_clkdiv), a
+        ld      (saved_divider), a
         ; Use two distinct, slow rates, independent of the starting divider.
         ld      a, 64
         call    z8c_sys_clkdiv
-        jr      nz, cd_restore_fail
+        jr      nz, restore_divider_on_failure
         ld      a, (z8c_mb + 2)
         cp      64
         ld      a, 0e1h
-        jr      nz, cd_restore_fail
+        jr      nz, restore_divider_on_failure
         ld      hl, (z8c_mb + 4)
         ld      (sv_khz), hl
 
         ld      a, 128
         call    z8c_sys_clkdiv
-        jr      nz, cd_restore_fail
+        jr      nz, restore_divider_on_failure
         ld      a, (z8c_mb + 2)
         cp      128
         ld      a, 0e1h
-        jr      nz, cd_restore_fail
+        jr      nz, restore_divider_on_failure
         ld      hl, (z8c_mb + 4)        ; new cpukhz < orig cpukhz
         ld      de, (sv_khz)
         or      a
         sbc     hl, de
         ld      a, 0e2h
-        jr      nc, cd_restore_fail
+        jr      nc, restore_divider_on_failure
 
         ; Reject clkdiv = 1 with Z8C_ST_RANGE
         ld      a, 1
         call    z8c_sys_clkdiv
         cp      Z8C_ST_RANGE
-        jr      nz, cd_restore_fail
+        jr      nz, restore_divider_on_failure
 
         ; Restore original clkdiv
-        ld      a, (sv_clkdiv)
+        ld      a, (saved_divider)
         call    z8c_sys_clkdiv
         jp      nz, ret_fail
-        ld      a, (sv_clkdiv)
+        ld      a, (saved_divider)
         ld      hl, z8c_mb + 2
         cp      (hl)
         ld      a, 0e3h
         jp      nz, ret_fail
         jp      ret_pass
 
-cd_restore_fail:
+restore_divider_on_failure:
         push    af
-        ld      a, (sv_clkdiv)
+        ld      a, (saved_divider)
         call    z8c_sys_clkdiv
         pop     af
         jp      ret_fail
@@ -318,38 +317,38 @@ t_timer_50hz:
         jp      nz, ret_fail
 
         ld      hl, (z8c_mb + 4)        ; start ticks low16
-        ld      (sv_tmr_lo), hl
+        ld      (start_tick_low), hl
         ld      de, 65535               ; bounded poll count (~1-2s max)
-t50_poll:
+poll_timer:
         push    de
         call    z8c_tmr_get
         pop     de
         jp      nz, ret_fail
         ld      hl, (z8c_mb + 4)
-        ld      bc, (sv_tmr_lo)
+        ld      bc, (start_tick_low)
         or      a
         sbc     hl, bc                  ; elapsed ticks mod 65536
         ld      a, h
         or      a
-        jr      nz, t50_set
+        jr      nz, test_timer_set
         ld      a, l
         cp      3
-        jr      nc, t50_set
+        jr      nc, test_timer_set
         dec     de
         ld      a, d
         or      e
-        jr      nz, t50_poll
+        jr      nz, poll_timer
         ld      a, 0e2h                 ; timeout waiting for 3 ticks
         jp      ret_fail
 
-t50_set:
+test_timer_set:
         ; Save original 32-bit ticks
         ld      hl, z8c_mb + 4
-        ld      de, sv_ticks
+        ld      de, saved_ticks
         ld      bc, 4
         ldir
 
-        ; Set ticks = 0x12345678
+        ; Use distinct bytes to check the full 32-bit counter.
         call    z8c_mb_clear
         ld      a, Z8C_TMR_SETTICK
         ld      (z8c_mb + 1), a
@@ -358,39 +357,39 @@ t50_set:
         ld      hl, 1234h
         ld      (z8c_mb + 6), hl
         call    z8c_tmr_set
-        jr      nz, t50_restore_fail
+        jr      nz, restore_ticks_on_failure
 
         call    z8c_tmr_get
-        jr      nz, t50_restore_fail
+        jr      nz, restore_ticks_on_failure
         ld      hl, (z8c_mb + 6)
         ld      de, 1234h
         or      a
         sbc     hl, de
         ld      a, 0e3h
-        jr      nz, t50_restore_fail
+        jr      nz, restore_ticks_on_failure
         ld      hl, (z8c_mb + 4)
         ld      de, 5678h
         or      a
         sbc     hl, de
         ld      a, 0e4h
-        jr      c, t50_restore_fail
+        jr      c, restore_ticks_on_failure
 
         ; Restore saved ticks
-        call    t50_restore
+        call    restore_ticks
         jp      nz, ret_fail
         jp      ret_pass
 
-t50_restore_fail:
+restore_ticks_on_failure:
         push    af
-        call    t50_restore
+        call    restore_ticks
         pop     af
         jp      ret_fail
 
-t50_restore:
+restore_ticks:
         call    z8c_mb_clear
         ld      a, Z8C_TMR_SETTICK
         ld      (z8c_mb + 1), a
-        ld      hl, sv_ticks
+        ld      hl, saved_ticks
         ld      de, z8c_mb + 4
         ld      bc, 4
         ldir
@@ -403,28 +402,28 @@ t_chan_def:
         xor     a                       ; Ch 0: UART 0 @ 00/01
         ld      de, 0001h
         ld      bc, Z8C_CHAN_UART * 256 + 0
-        call    chk_chan
+        call    check_channel_binding
         bit     0, b
         ret     nz
 
         ld      a, 1                    ; Ch 1: UART 1 @ 02/03
         ld      de, 0203h
         ld      bc, Z8C_CHAN_UART * 256 + 1
-        call    chk_chan
+        call    check_channel_binding
         bit     0, b
         ret     nz
 
         ld      a, 2                    ; Ch 2: IOX 1 @ 04/05
         ld      de, 0405h
         ld      bc, Z8C_CHAN_IOX * 256 + 1
-        call    chk_chan
+        call    check_channel_binding
         bit     0, b
         ret     nz
 
         ld      a, 3                    ; Ch 3: NONE @ FF/FF
         ld      de, 0ffffh
         ld      bc, Z8C_CHAN_NONE * 256 + 0
-        call    chk_chan
+        call    check_channel_binding
         bit     0, b
         ret     nz
 
@@ -435,39 +434,39 @@ t_chan_def:
         jp      ret_pass
 
 ; Helper: check chan A has type=B, unit=C, ctl=D, dat=E; sets B=1 on fail
-chk_chan:
+check_channel_binding:
         push    bc
         push    de
         call    z8c_chan_info
         pop     de
         pop     bc
-        jr      nz, chk_ch_fail
+        jr      nz, bad_channel_binding
         ld      a, (z8c_mb + 2)
         cp      b
         ld      a, 0e1h
-        jr      nz, chk_ch_fail
+        jr      nz, bad_channel_binding
         ld      a, (z8c_mb + 3)
         cp      c
         ld      a, 0e2h
-        jr      nz, chk_ch_fail
+        jr      nz, bad_channel_binding
         ld      a, (z8c_mb + 6)
         cp      d
         ld      a, 0e3h
-        jr      nz, chk_ch_fail
+        jr      nz, bad_channel_binding
         ld      a, (z8c_mb + 7)
         cp      e
         ld      a, 0e4h
-        jr      nz, chk_ch_fail
+        jr      nz, bad_channel_binding
         ld      b, 0
         ret
-chk_ch_fail:
+bad_channel_binding:
         jp      ret_fail
 
 ; ============================================================================
 ; Test 7: Channel configuration guardrails
 ; ============================================================================
 t_chan_guard:
-        ; Reject hijacking DMA port 0x07 -> Z8C_ST_RO
+        ; Binding a channel must leave port 07h assigned to DMA.
         call    z8c_mb_clear
         ld      a, 3
         ld      (z8c_mb + 1), a
@@ -607,9 +606,9 @@ t_fat_io:
         call    z8c_fat_open
         jp      nz, fat_fail_clean
         ld      a, b
-        ld      (fhnd), a
+        ld      (file_handle), a
 
-        ld      a, (fhnd)
+        ld      a, (file_handle)
         ld      hl, p_payload
         ld      de, 18
         call    z8c_fat_write
@@ -646,9 +645,9 @@ t_fat_io:
         call    z8c_fat_open
         jp      nz, fat_fail_clean
         ld      a, b
-        ld      (fhnd), a
+        ld      (file_handle), a
 
-        ld      a, (fhnd)
+        ld      a, (file_handle)
         ld      hl, tbuf
         ld      de, 32
         call    z8c_fat_read
@@ -666,12 +665,12 @@ t_fat_io:
         jp      nz, fat_fail_clean
 
         ; Seek to offset 6 and verify "z80ctrl"
-        ld      a, (fhnd)
+        ld      a, (file_handle)
         ld      de, 0
         ld      hl, 6
         call    z8c_fat_seek
         jp      nz, fat_fail_clean
-        ld      a, (fhnd)
+        ld      a, (file_handle)
         ld      hl, tbuf
         ld      de, 7
         call    z8c_fat_read
@@ -702,8 +701,8 @@ t_fat_io:
         call    z8c_fat_opendir
         jp      nz, fat_fail_clean
         ld      a, b
-        ld      (dhnd), a
-        ld      a, (dhnd)
+        ld      (dir_handle), a
+        ld      a, (dir_handle)
         ld      hl, stbuf
         call    z8c_fat_readdir
         jp      nz, fat_fail_clean
@@ -713,7 +712,7 @@ t_fat_io:
         ld      a, 0e8h
         jp      nz, fat_fail_clean
         ; REN.DAT is the only entry. A repeated or extra entry is a failure.
-        ld      a, (dhnd)
+        ld      a, (dir_handle)
         ld      hl, stbuf
         call    z8c_fat_readdir
         jp      nz, fat_fail_clean
@@ -753,26 +752,26 @@ fat_fail_clean:
         jp      ret_fail
 
 fat_close_file:
-        ld      a, (fhnd)
+        ld      a, (file_handle)
         inc     a
         ret     z
         dec     a
         call    z8c_fat_close
         ret     nz
         ld      a, 0ffh
-        ld      (fhnd), a
+        ld      (file_handle), a
         xor     a
         ret
 
 fat_close_dir:
-        ld      a, (dhnd)
+        ld      a, (dir_handle)
         inc     a
         ret     z
         dec     a
         call    z8c_fat_closdir
         ret     nz
         ld      a, 0ffh
-        ld      (dhnd), a
+        ld      (dir_handle), a
         xor     a
         ret
 
@@ -804,17 +803,17 @@ t_chan_fat:
         jp      z, ret_skip
         ld      a, (ch3_bound)
         or      a
-        jr      nz, cf_open
+        jr      nz, open_stream_file
         call    fat_cleanup
         jp      nz, ret_fail
         jp      ret_skip
-cf_open:
+open_stream_file:
         ld      hl, p_file2
         ld      a, FA_READ
         call    z8c_fat_open
-        jp      nz, cf_clean_fail
+        jp      nz, close_stream_on_failure
         ld      a, b
-        ld      (fhnd), a
+        ld      (file_handle), a
 
         ; Move Ch 3 to CHANNEL_FAT on 0x22/0x23 (relocating from 0x20/0x21)
         call    z8c_mb_clear
@@ -822,7 +821,7 @@ cf_open:
         ld      (z8c_mb + 1), a
         ld      a, Z8C_CHAN_FAT
         ld      (z8c_mb + 2), a
-        ld      a, (fhnd)
+        ld      a, (file_handle)
         ld      (z8c_mb + 3), a
         ld      a, Z8C_CHAN_AUTORST
         ld      (z8c_mb + 5), a
@@ -831,65 +830,65 @@ cf_open:
         ld      a, 23h
         ld      (z8c_mb + 7), a
         call    z8c_chan_cfg
-        jp      nz, cf_clean_fail
+        jp      nz, close_stream_on_failure
 
         ; Old dynamic port 0x20 must now be unassigned (0xFF)
         ld      c, 20h
         call    z8c_chan_ctl_in
         cp      0ffh
         ld      a, 0e1h
-        jp      nz, cf_clean_fail
+        jp      nz, close_stream_on_failure
 
         ; Stream bytes via 0x22/0x23 while bit 0 (RDY) is set & bit 7 (ERR) clear
         ld      hl, tbuf
         ld      b, 0
-cf_loop:
+read_stream_byte:
         ld      c, 22h
         call    z8c_chan_ctl_in
         bit     7, a
         ld      a, 0e2h
-        jr      nz, cf_clean_fail
+        jr      nz, close_stream_on_failure
         ld      c, 22h
         call    z8c_chan_ctl_in
         bit     0, a
-        jr      z, cf_eof
+        jr      z, check_stream_eof
         ld      a, b
         cp      32
         ld      a, 0e3h
-        jr      nc, cf_clean_fail
+        jr      nc, close_stream_on_failure
         ld      c, 23h
         call    z8c_chan_dat_in
         ld      (hl), a
         inc     hl
         inc     b
-        jr      cf_loop
+        jr      read_stream_byte
 
-cf_eof:
+check_stream_eof:
         ld      a, b
         cp      18
         ld      a, 0e4h
-        jr      nz, cf_clean_fail
+        jr      nz, close_stream_on_failure
         ld      hl, tbuf
         ld      de, p_payload
         ld      b, 18
         call    mem_cmp
         ld      a, 0e5h
-        jr      nz, cf_clean_fail
+        jr      nz, close_stream_on_failure
 
         ; Closing handle must make 0x22 return error bit 0x80
         call    fat_close_file
-        jr      nz, cf_clean_fail
+        jr      nz, close_stream_on_failure
         ld      c, 22h
         call    z8c_chan_ctl_in
         cp      80h
         ld      a, 0e6h
-        jr      nz, cf_clean_fail
+        jr      nz, close_stream_on_failure
 
         call    fat_cleanup
         jp      nz, ret_fail
         jp      ret_pass
 
-cf_clean_fail:
+close_stream_on_failure:
         jp      fat_fail_clean
 
 ; ============================================================================
@@ -897,7 +896,7 @@ cf_clean_fail:
 ; ============================================================================
 t_net_mount:
         ld      d, 0
-nm_find:
+find_free_net_drive:
         ld      a, d
         ld      b, 0
         ld      hl, 0
@@ -907,14 +906,14 @@ nm_find:
         jp      nz, ret_fail
         ld      a, (z8c_mb + 2)
         and     Z8C_NET_MOUNTED
-        jr      z, nm_found
+        jr      z, mount_test_directory
         inc     d
         ld      a, d
         cp      8
-        jr      c, nm_find
+        jr      c, find_free_net_drive
         jp      ret_skip
 
-nm_found:
+mount_test_directory:
         ld      a, d
         ld      (sv_netdrv), a
         ld      b, Z8C_NET_RO
@@ -926,16 +925,16 @@ nm_found:
         ld      b, 64
         ld      hl, tbuf
         call    z8c_net_info
-        jr      nz, nm_unmount_fail
+        jr      nz, unmount_on_failure
         ld      a, (z8c_mb + 2)
         cp      Z8C_NET_MOUNTED + Z8C_NET_RO
         ld      a, 0e1h
-        jr      nz, nm_unmount_fail
+        jr      nz, unmount_on_failure
         ld      hl, tbuf
         ld      de, p_slash
         call    cstr_cmp
         ld      a, 0e2h
-        jr      nz, nm_unmount_fail
+        jr      nz, unmount_on_failure
 
         ld      a, (sv_netdrv)
         ld      b, Z8C_NET_UNMOUNT
@@ -954,7 +953,7 @@ nm_found:
         jp      nz, ret_fail
         jp      ret_pass
 
-nm_unmount_fail:
+unmount_on_failure:
         push    af
         ld      a, (sv_netdrv)
         ld      b, Z8C_NET_UNMOUNT
@@ -991,19 +990,19 @@ t_rtc_nvram:
         ld      e, a
         ld      a, (sv_nvidx)
         call    z8c_nvram_wr
-        jr      nz, nv_restore_fail
+        jr      nz, restore_nvram_on_failure
 
         ld      a, (sv_nvidx)
         call    z8c_nvram_rd
-        jr      nz, nv_restore_fail
+        jr      nz, restore_nvram_on_failure
         ld      a, (sv_nvval)
         xor     0a5h
         cp      b
         ld      a, 0e2h
-        jr      nz, nv_restore_fail
+        jr      nz, restore_nvram_on_failure
 
         ; Restore original byte
-        call    nv_restore
+        call    restore_nvram
         jp      nz, ret_fail
 
         ; Reject index == nvram_size
@@ -1013,17 +1012,17 @@ t_rtc_nvram:
         jp      nz, ret_fail
         jp      ret_pass
 
-nv_restore_fail:
+restore_nvram_on_failure:
         push    af
-        call    nv_restore
-        jr      nz, nv_restore_bad
+        call    restore_nvram
+        jr      nz, restore_nvram_mismatch
         pop     af
         jp      ret_fail
-nv_restore_bad:
+restore_nvram_mismatch:
         pop     bc
         jp      ret_fail
 
-nv_restore:
+restore_nvram:
         ld      a, (sv_nvval)
         ld      e, a
         ld      a, (sv_nvidx)
@@ -1095,11 +1094,11 @@ t_disk_info:
         jp      nz, ret_fail
 
         ld      d, 0
-di_unit:
+check_disk_unit:
         ld      a, d
         call    z8c_disk_info
         or      a
-        jr      nz, di_no_media
+        jr      nz, check_no_media
         ld      hl, (z8c_mb + 4)        ; capacity must be nonzero
         ld      bc, (z8c_mb + 6)
         ld      a, h
@@ -1108,15 +1107,15 @@ di_unit:
         or      c
         ld      a, 0e1h
         jp      z, ret_fail
-        jr      di_next
-di_no_media:
+        jr      next_disk_unit
+check_no_media:
         cp      Z8C_ST_NOMEDIA
         jp      nz, ret_fail
-di_next:
+next_disk_unit:
         inc     d
         ld      a, d
         cp      8
-        jr      c, di_unit
+        jr      c, check_disk_unit
         jp      ret_pass
 
 ; ============================================================================
@@ -1231,50 +1230,50 @@ cstr_cmp:
         jr      cstr_cmp
 
 ; Print byte in A as 2 hex digits
-prhex8:
+print_hex_byte:
         push    af
         rrca
         rrca
         rrca
         rrca
-        call    prhex4
+        call    print_hex_digit
         pop     af
-prhex4:
+print_hex_digit:
         and     0fh
         add     a, '0'
         cp      '9' + 1
-        jr      c, prh_out
+        jr      c, emit_hex_digit
         add     a, 'A' - '9' - 1
-prh_out:
+emit_hex_digit:
         jp      z8c_con_putc
 
 ; Print unsigned byte in A in decimal (0..255)
-prdec8:
+print_decimal_byte:
         ld      b, 0
         ld      c, 100
-        call    prd8_dig
+        call    print_decimal_digit
         ld      c, 10
-        call    prd8_dig
+        call    print_decimal_digit
         add     a, '0'
         jp      z8c_con_putc
 
-prd8_dig:
+print_decimal_digit:
         ld      d, '0' - 1
-prd8_lp:
+count_decimal_digit:
         inc     d
         sub     c
-        jr      nc, prd8_lp
+        jr      nc, count_decimal_digit
         add     a, c
         push    af
         ld      a, d
         cp      '0'
-        jr      nz, prd8_emit
+        jr      nz, emit_decimal_digit
         bit     0, b
-        jr      z, prd8_skip
-prd8_emit:
+        jr      z, finish_decimal_digit
+emit_decimal_digit:
         ld      b, 1
         call    z8c_con_putc
-prd8_skip:
+finish_decimal_digit:
         pop     af
         ret
 
@@ -1324,12 +1323,12 @@ n_fail:         db 0
 n_skip:         db 0
 
 sv_feat:        db 0
-sv_clkdiv:      db 0
+saved_divider:  db 0
 sv_khz:         dw 0
-sv_tmr_lo:      dw 0
-sv_ticks:       ds 4
-fhnd:           db 0ffh
-dhnd:           db 0ffh
+start_tick_low: dw 0
+saved_ticks:    ds 4
+file_handle:    db 0ffh
+dir_handle:     db 0ffh
 fat_ready:      db 0
 ch3_bound:      db 0
 sv_netdrv:      db 0

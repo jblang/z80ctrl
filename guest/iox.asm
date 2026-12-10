@@ -6,10 +6,10 @@
         ld      sp, 0ffffh
         ld      c, Z8C_CH2_CTL
         ld      e, Z8C_IOX_OLATA
-        xor     a                      ; start with a low output latch
+        xor     a                       ; set the latch before enabling output
         call    z8c_iox_chan_wr
         ld      e, Z8C_IOX_IODIRA
-        ld      a, 0feh                ; A0 is output, A1–A7 are inputs
+        ld      a, 0feh                 ; drive only A0
         call    z8c_iox_chan_wr
 
         ld      b, 0
@@ -28,7 +28,7 @@ set_output:
 
         ld      a, Z8C_IOX_GPIOA
         call    z8c_iox_chan_rd
-        and     02h                    ; isolate A1 and shift it to bit 0
+        and     02h                     ; keep only the loopback input on A1
         rrca
         add     a, '0'
         call    z8c_con_putc
@@ -40,7 +40,7 @@ set_output:
         jr      c, set_output
 
         ld      e, Z8C_IOX_IODIRA
-        ld      a, 0ffh                ; leave all of port A as inputs
+        ld      a, 0ffh                 ; return A0 to input mode
         call    z8c_iox_chan_wr
         halt
 

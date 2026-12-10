@@ -32,8 +32,6 @@ start:
 
         include "z80ctrl.asm"
 
-; 6850 ACIA and UART channels helpers for this suite.
-
 ; ============================================================================
 ; 6850 ACIA control/status bitmasks & RomWBW SER_BAUD* 5-bit codes
 ; ============================================================================
@@ -64,7 +62,7 @@ Z8C_BAUD_115200: equ     19h
 ;   OUT: A = status (Z iff 0)
 acia_bind:
         ld      l, 0
-; Fall through to acia_bind_fl (L = Z8C_CHAN_* flags)
+; L holds the binding flags for callers entering here.
 acia_bind_fl:
         push    af
         push    bc
@@ -132,10 +130,10 @@ acia_getc:
 ;   Preserves AF, BC, DE, HL
 acia_putc:
         push    af
-ac_put_w:
+wait_acia_tx:
         in      a, (c)
         and     ACIA_ST_TDRE
-        jr      z, ac_put_w
+        jr      z, wait_acia_tx
         pop     af
         inc     c
         out     (c), a
@@ -262,15 +260,15 @@ run_suite:
         ld      hl, s_summary
         call    z8c_con_puts
         ld      a, (n_pass)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_passed
         call    z8c_con_puts
         ld      a, (n_fail)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_failed
         call    z8c_con_puts
         ld      a, (n_skip)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_skipped
         call    z8c_con_puts
         call    z8c_con_crlf
@@ -278,14 +276,14 @@ run_suite:
 
 run_test:
         push    de
-        call    call_hl
+        call    call_test
         pop     de
         ld      c, a
         ld      a, b
         or      a
-        jr      z, rt_pass
+        jr      z, report_pass
         cp      2
-        jr      z, rt_skip
+        jr      z, report_skip
 
         ld      hl, n_fail
         inc     (hl)
@@ -296,29 +294,29 @@ run_test:
         ld      hl, s_det_l
         call    z8c_con_puts
         ld      a, c
-        call    prhex8
+        call    print_hex_byte
         ld      a, ')'
         call    z8c_con_putc
         jp      z8c_con_crlf
 
-rt_pass:
+report_pass:
         ld      hl, n_pass
         inc     (hl)
         ld      hl, s_pass
-        jr      rt_print
+        jr      print_result_name
 
-rt_skip:
+report_skip:
         ld      hl, n_skip
         inc     (hl)
         ld      hl, s_skip
 
-rt_print:
+print_result_name:
         call    z8c_con_puts
         ex      de, hl
         call    z8c_con_puts
         jp      z8c_con_crlf
 
-call_hl:
+call_test:
         jp      (hl)
 
 ret_pass:
@@ -559,17 +557,17 @@ t_rx_flush:
         ld      a, 055h
         out     (25h), a
         ld      de, 0ffffh
-uf_wait:
+wait_rx_before_flush:
         in      a, (24h)
         and     Z8C_UART_RXRDY
-        jr      nz, uf_flush
+        jr      nz, flush_received_byte
         dec     de
         ld      a, d
         or      e
-        jr      nz, uf_wait
+        jr      nz, wait_rx_before_flush
         ld      a, 0e2h
         jp      ret_fail
-uf_flush:
+flush_received_byte:
         call    acia_uart_flsh
         in      a, (24h)
         and     Z8C_UART_RXRDY + Z8C_UART_TXRDY
@@ -649,59 +647,57 @@ t_uart1_baud:
         cp      20h                     ; only codes 0..31 can be restored
         ld      b, 2                    ; SKIP for a custom monitor baud rate
         ret     nc
-        ld      (sv_baud1), a
+        ld      (saved_uart1_baud), a
 
-        ; Switch UART1 to 9600 bps (0x07)
         ld      b, 1
         ld      a, Z8C_BAUD_9600
         call    z8c_sys_baud
-        jr      nz, ub_rest_fail
+        jr      nz, restore_baud_on_failure
         ld      a, (z8c_mb + 2)
         cp      Z8C_BAUD_9600
         ld      a, 0e1h
-        jr      nz, ub_rest_fail
+        jr      nz, restore_baud_on_failure
         call    z8c_sys_info
-        jr      nz, ub_rest_fail
+        jr      nz, restore_baud_on_failure
         ld      a, (z8c_mb + 7)
         cp      Z8C_BAUD_9600
         ld      a, 0e2h
-        jr      nz, ub_rest_fail
+        jr      nz, restore_baud_on_failure
 
-        ; Switch UART1 to 38400 bps (0x09)
         ld      b, 1
         ld      a, Z8C_BAUD_38400
         call    z8c_sys_baud
-        jr      nz, ub_rest_fail
+        jr      nz, restore_baud_on_failure
         call    z8c_sys_info
-        jr      nz, ub_rest_fail
+        jr      nz, restore_baud_on_failure
         ld      a, (z8c_mb + 7)
         cp      Z8C_BAUD_38400
         ld      a, 0e3h
-        jr      nz, ub_rest_fail
+        jr      nz, restore_baud_on_failure
 
         ; Invalid UART 2 must return Z8C_ST_RANGE
         ld      b, 2
         ld      a, Z8C_BAUD_9600
         call    z8c_sys_baud
         cp      Z8C_ST_RANGE
-        jr      nz, ub_rest_fail
+        jr      nz, restore_baud_on_failure
 
         ; Restore original UART1 baud
         ld      b, 1
-        ld      a, (sv_baud1)
+        ld      a, (saved_uart1_baud)
         call    z8c_sys_baud
         jp      nz, ret_fail
-        ld      a, (sv_baud1)
+        ld      a, (saved_uart1_baud)
         ld      hl, z8c_mb + 2
         cp      (hl)
         ld      a, 0e4h
         jp      nz, ret_fail
         jp      ret_pass
 
-ub_rest_fail:
+restore_baud_on_failure:
         push    af
         ld      b, 1
-        ld      a, (sv_baud1)
+        ld      a, (saved_uart1_baud)
         call    z8c_sys_baud
         pop     af
         jp      ret_fail
@@ -709,49 +705,49 @@ ub_rest_fail:
 ; ============================================================================
 ; Formatting helpers & strings
 ; ============================================================================
-prhex8:
+print_hex_byte:
         push    af
         rrca
         rrca
         rrca
         rrca
-        call    prhex4
+        call    print_hex_digit
         pop     af
-prhex4:
+print_hex_digit:
         and     0fh
         add     a, '0'
         cp      '9' + 1
-        jr      c, prh_out
+        jr      c, emit_hex_digit
         add     a, 'A' - '9' - 1
-prh_out:
+emit_hex_digit:
         jp      z8c_con_putc
 
-prdec8:
+print_decimal_byte:
         ld      b, 0
         ld      c, 100
-        call    prd8_dig
+        call    print_decimal_digit
         ld      c, 10
-        call    prd8_dig
+        call    print_decimal_digit
         add     a, '0'
         jp      z8c_con_putc
 
-prd8_dig:
+print_decimal_digit:
         ld      d, '0' - 1
-prd8_lp:
+count_decimal_digit:
         inc     d
         sub     c
-        jr      nc, prd8_lp
+        jr      nc, count_decimal_digit
         add     a, c
         push    af
         ld      a, d
         cp      '0'
-        jr      nz, prd8_emit
+        jr      nz, emit_decimal_digit
         bit     0, b
-        jr      z, prd8_skip
-prd8_emit:
+        jr      z, finish_decimal_digit
+emit_decimal_digit:
         ld      b, 1
         call    z8c_con_putc
-prd8_skip:
+finish_decimal_digit:
         pop     af
         ret
 
@@ -784,7 +780,7 @@ n_pass:         db 0
 n_fail:         db 0
 n_skip:         db 0
 loopback:       db 0
-sv_baud1:       db 0
+saved_uart1_baud: db 0
 
 ; Scratch RAM immediately after the loaded program.
 argbuf:         equ $

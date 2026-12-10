@@ -32,8 +32,6 @@ start:
 
         include "z80ctrl.asm"
 
-; FAT-backed BDOS DMA helpers for this suite.
-
 ; ============================================================================
 ; BDOS function codes (firmware/lib/emulation/cpmfs.h)
 ; ============================================================================
@@ -117,10 +115,10 @@ bdos_fcb_clr:
         push    hl
         ld      b, BDOS_FCBSIZ
         xor     a
-bd_fc_lp:
+clear_fcb_byte:
         ld      (hl), a
         inc     hl
-        djnz    bd_fc_lp
+        djnz    clear_fcb_byte
         pop     hl
         ret
 
@@ -167,12 +165,12 @@ bdos_call:
         ld      hl, bdos_mb
         ld      a, Z8C_CMD_BDOS
         call    z8c_dma_raw
-        jr      z, bd_call_ok
+        jr      z, read_bdos_result
         ld      hl, 0ffffh
         ld      a, 0ffh
         or      a
         ret
-bd_call_ok:
+read_bdos_result:
         ld      hl, (bdos_mb + 6)
         ld      a, l
         or      a
@@ -309,7 +307,7 @@ no_drv:
 
 have_drv:
         ld      a, d
-        ld      (drv0), a
+        ld      (bdos_drive), a
         inc     a
         ld      (fcb_drv), a
 
@@ -317,7 +315,7 @@ have_drv:
         call    z8c_fat_mkdir
         jr      nz, setup_err
 
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         ld      b, 0                    ; R/W mount
         ld      hl, p_dir
         call    z8c_net_mount
@@ -332,13 +330,13 @@ setup_err:
         ld      hl, s_setuperr
         call    z8c_con_puts
         pop     af
-        call    prhex8
+        call    print_hex_byte
         call    z8c_con_crlf
         halt
 
 setup_ok:
         call    bdos_init
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         call    bdos_set_drv
         ld      hl, dmabuf
         call    bdos_set_dma
@@ -397,7 +395,7 @@ setup_ok:
         xor     a
         call    bdos_set_user
         call    bdos_allrst
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         ld      b, Z8C_NET_UNMOUNT
         ld      hl, 0
         call    z8c_net_mount
@@ -413,11 +411,11 @@ summary:
         ld      hl, s_summary
         call    z8c_con_puts
         ld      a, (n_pass)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_passed
         call    z8c_con_puts
         ld      a, (n_fail)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_failed
         call    z8c_con_puts
         call    z8c_con_crlf
@@ -442,12 +440,12 @@ cleanup_err:
 ; ============================================================================
 run_test:
         push    de
-        call    call_hl
+        call    call_test
         pop     de
         ld      c, a
         ld      a, b
         or      a
-        jr      z, rt_pass
+        jr      z, report_pass
 
         ld      hl, n_fail
         inc     (hl)
@@ -458,12 +456,12 @@ run_test:
         ld      hl, s_det_l
         call    z8c_con_puts
         ld      a, c
-        call    prhex8
+        call    print_hex_byte
         ld      a, ')'
         call    z8c_con_putc
         jp      z8c_con_crlf
 
-rt_pass:
+report_pass:
         ld      hl, n_pass
         inc     (hl)
         ld      hl, s_pass
@@ -472,7 +470,7 @@ rt_pass:
         call    z8c_con_puts
         jp      z8c_con_crlf
 
-call_hl:
+call_test:
         jp      (hl)
 
 ret_pass:
@@ -492,8 +490,8 @@ t_vectors:
         bit     0, l
         ld      a, 0e1h
         jp      z, ret_fail
-        ld      a, (drv0)
-        call    drv_bit_hl              ; A = HL bit drv0
+        ld      a, (bdos_drive)
+        call    drv_bit_hl              ; A = HL bit bdos_drive
         or      a
         ld      a, 0e2h
         jp      z, ret_fail
@@ -501,7 +499,7 @@ t_vectors:
         xor     a
         call    bdos_drvset
         jp      nz, ret_fail
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         call    bdos_drvset
         jp      nz, ret_fail
         ld      a, 8
@@ -509,20 +507,20 @@ t_vectors:
         cp      BDOS_ERR
         jp      nz, ret_fail
 
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         call    bdos_set_drv
         call    bdos_rovec
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         call    drv_bit_hl
         or      a
         ld      a, 0e3h
         jp      nz, ret_fail
 
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         call    make_mask
         call    bdos_set_ro
         call    bdos_rovec
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         call    drv_bit_hl
         push    af
         xor     a
@@ -537,7 +535,7 @@ t_vectors:
 ; Test 2: DRV_ALLOCVEC on mounted drive d
 ; ============================================================================
 t_allocvec:
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         call    bdos_set_drv
         ld      de, alvbuf
         call    bdos_alvec
@@ -782,23 +780,23 @@ t_search:
         call    bdos_sfirst
         jp      nz, ret_fail
         call    record_match
-        jr      nz, ts_bad
+        jr      nz, bad_search_match
 
-ts_next:
+search_next_match:
         call    bdos_snext
         cp      BDOS_ERR
-        jr      z, ts_end
+        jr      z, check_search_matches
         or      a
         jp      nz, ret_fail
         call    record_match
-        jr      nz, ts_bad
-        jr      ts_next
+        jr      nz, bad_search_match
+        jr      search_next_match
 
-ts_bad:
+bad_search_match:
         ld      a, 0e1h
         jp      ret_fail
 
-ts_end:
+check_search_matches:
         ld      a, (found_mask)
         cp      03h
         ld      a, 0e2h
@@ -889,7 +887,7 @@ t_attrib:
 ; Test 10: rodsk read-only guard blocks F_DELETE
 ; ============================================================================
 t_ro_guard:
-        ld      a, (drv0)
+        ld      a, (bdos_drive)
         call    make_mask
         call    bdos_set_ro
 
@@ -926,7 +924,7 @@ t_user:
         ex      de, hl
         call    bdos_open
         cp      BDOS_ERR
-        jr      nz, tu_fail
+        jr      nz, restore_user_on_failure
 
         ld      hl, fcb1
         ld      a, '?'
@@ -941,7 +939,7 @@ t_user:
         jp      nz, ret_fail
         jp      ret_pass
 
-tu_fail:
+restore_user_on_failure:
         push    af
         xor     a
         call    bdos_set_user
@@ -1000,9 +998,9 @@ make_mask:
         ld      b, a
         ld      a, 1
         ret     z
-mm_lp:
+shift_drive_mask:
         add     a, a
-        djnz    mm_lp
+        djnz    shift_drive_mask
         ret
 
 ; Test bit A (0..7) of HL -> returns A = 0 or non-zero
@@ -1025,11 +1023,11 @@ fd_lp:
 check_dma:
         ld      hl, dmabuf
         ld      b, BDOS_RECSIZ
-cd_lp:
+compare_dma_byte:
         cp      (hl)
         ret     nz
         inc     hl
-        djnz    cd_lp
+        djnz    compare_dma_byte
         xor     a
         ret
 
@@ -1060,7 +1058,7 @@ rm_try2:
 ; Compare 11 FCB chars HL & DE ignoring bit 7 of HL; returns Z if equal
 cmp11:
         ld      b, 11
-c11_lp:
+compare_name_byte:
         ld      a, (hl)
         and     7fh
         ld      c, a
@@ -1069,53 +1067,53 @@ c11_lp:
         ret     nz
         inc     hl
         inc     de
-        djnz    c11_lp
+        djnz    compare_name_byte
         xor     a
         ret
 
-prhex8:
+print_hex_byte:
         push    af
         rrca
         rrca
         rrca
         rrca
-        call    prhex4
+        call    print_hex_digit
         pop     af
-prhex4:
+print_hex_digit:
         and     0fh
         add     a, '0'
         cp      '9' + 1
-        jr      c, prh_out
+        jr      c, emit_hex_digit
         add     a, 'A' - '9' - 1
-prh_out:
+emit_hex_digit:
         jp      z8c_con_putc
 
-prdec8:
+print_decimal_byte:
         ld      b, 0
         ld      c, 100
-        call    prd8_dig
+        call    print_decimal_digit
         ld      c, 10
-        call    prd8_dig
+        call    print_decimal_digit
         add     a, '0'
         jp      z8c_con_putc
 
-prd8_dig:
+print_decimal_digit:
         ld      d, '0' - 1
-prd8_lp:
+count_decimal_digit:
         inc     d
         sub     c
-        jr      nc, prd8_lp
+        jr      nc, count_decimal_digit
         add     a, c
         push    af
         ld      a, d
         cp      '0'
-        jr      nz, prd8_emit
+        jr      nz, emit_decimal_digit
         bit     0, b
-        jr      z, prd8_skip
-prd8_emit:
+        jr      z, finish_decimal_digit
+emit_decimal_digit:
         ld      b, 1
         call    z8c_con_putc
-prd8_skip:
+finish_decimal_digit:
         pop     af
         ret
 
@@ -1158,7 +1156,7 @@ nm_wild:        db "TEST???????"
 
 n_pass:         db 0
 n_fail:         db 0
-drv0:           db 0
+bdos_drive:     db 0
 fcb_drv:        db 0
 found_mask:     db 0
 

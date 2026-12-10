@@ -98,13 +98,13 @@ dsk_sector:
 ; Step out until Track 0 flag (bit 6 == 0) or 255 steps; returns Z on success
 dsk_home:
         ld      b, 255
-dsk_hm_lp:
+step_toward_home:
         in      a, (DSK_STAT_PORT)
         and     DSK_ST_TRK0
         ret     z
         ld      a, DSK_C_STEPOUT
         out     (DSK_CTRL_PORT), a
-        djnz    dsk_hm_lp
+        djnz    step_toward_home
         ld      a, 1
         or      a
         ret
@@ -118,22 +118,22 @@ dsk_seek:
         ld      a, b
         or      a
         ret     z
-dsk_sk_lp:
+step_to_track:
         ld      a, DSK_C_STEPIN
         out     (DSK_CTRL_PORT), a
-        djnz    dsk_sk_lp
+        djnz    step_to_track
         xor     a
         ret
 
 ; Poll sector register (head must be loaded) until sector == B (Z set on match)
 dsk_wait_sec:
         ld      c, DSK_SPT + 2
-dsk_ws_lp:
+poll_sector:
         call    dsk_sector
         cp      b
         ret     z
         dec     c
-        jr      nz, dsk_ws_lp
+        jr      nz, poll_sector
         ld      a, 0ffh
         or      a
         ret
@@ -244,38 +244,38 @@ bad_fixture:
 
 scan_drvs:
         ld      b, 0
-sd_lp:
+check_mounted_unit:
         ld      a, b
         push    bc
         call    check_dsk_drv
         pop     bc
-        jr      nz, sd_next
+        jr      nz, next_mounted_unit
         ld      a, b
         ld      (tgt_drv), a
         jr      scan_unm
-sd_next:
+next_mounted_unit:
         inc     b
         ld      a, b
         cp      DSK_DRIVES
-        jr      c, sd_lp
+        jr      c, check_mounted_unit
 
 scan_unm:
         ld      b, 0
-su_lp:
+check_unmounted_unit:
         ld      a, b
         push    bc
         call    dsk_select
         call    dsk_is_mnt
         pop     bc
-        jr      z, su_next
+        jr      z, next_unmounted_unit
         ld      a, b
         ld      (unm_drv), a
         jr      run_suite
-su_next:
+next_unmounted_unit:
         inc     b
         ld      a, b
         cp      DSK_DRIVES
-        jr      c, su_lp
+        jr      c, check_unmounted_unit
 
 run_suite:
         ld      a, 0ffh
@@ -320,15 +320,15 @@ run_suite:
         ld      hl, s_summary
         call    z8c_con_puts
         ld      a, (n_pass)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_passed
         call    z8c_con_puts
         ld      a, (n_fail)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_failed
         call    z8c_con_puts
         ld      a, (n_skip)
-        call    prdec8
+        call    print_decimal_byte
         ld      hl, s_skipped
         call    z8c_con_puts
         call    z8c_con_crlf
@@ -353,14 +353,14 @@ check_dsk_drv:
 
 run_test:
         push    de
-        call    call_hl
+        call    call_test
         pop     de
         ld      c, a
         ld      a, b
         or      a
-        jr      z, rt_pass
+        jr      z, report_pass
         cp      2
-        jr      z, rt_skip
+        jr      z, report_skip
 
         ld      hl, n_fail
         inc     (hl)
@@ -371,12 +371,12 @@ run_test:
         ld      hl, s_det_l
         call    z8c_con_puts
         ld      a, c
-        call    prhex8
+        call    print_hex_byte
         ld      a, ')'
         call    z8c_con_putc
         jp      z8c_con_crlf
 
-rt_pass:
+report_pass:
         ld      hl, n_pass
         inc     (hl)
         ld      hl, s_pass
@@ -385,7 +385,7 @@ rt_pass:
         call    z8c_con_puts
         jp      z8c_con_crlf
 
-rt_skip:
+report_skip:
         ld      hl, n_skip
         inc     (hl)
         ld      hl, s_skip
@@ -394,7 +394,7 @@ rt_skip:
         call    z8c_con_puts
         jp      z8c_con_crlf
 
-call_hl:
+call_test:
         jp      (hl)
 
 ret_pass:
@@ -503,7 +503,7 @@ t_head_sec:
         jp      nz, ret_fail
 
         ld      b, 0
-ths_lp:
+check_sector_wrap:
         push    bc
         call    dsk_sector
         pop     bc
@@ -516,7 +516,7 @@ ths_lp:
         inc     b
         ld      a, b
         cp      DSK_SPT + 1             ; 33 reads verify 0..31 -> 0 wrap
-        jr      c, ths_lp
+        jr      c, check_sector_wrap
 
         ld      a, DSK_C_UNLOAD
         call    dsk_ctrl
@@ -552,36 +552,36 @@ t_rw_trk0:
         call    fill_pat
         ld      b, 0
         call    dsk_wait_sec
-        jr      nz, tr0_rest
+        jr      nz, restore_track0_on_failure
         ld      hl, wbuf
         call    dsk_write_sec
         ld      a, 0e1h
-        jr      nz, tr0_rest
+        jr      nz, restore_track0_on_failure
 
         ld      b, 0
         call    dsk_wait_sec
         ld      a, 0e3h
-        jr      nz, tr0_rest
+        jr      nz, restore_track0_on_failure
         ld      hl, rbuf
         call    dsk_read_sec
         ld      hl, rbuf
         ld      de, wbuf
         call    cmp_sec
         ld      a, 0e4h
-        jr      nz, tr0_rest
+        jr      nz, restore_track0_on_failure
 
-        ; Restore original sector & verify restore
-        call    tr0_do_restore
+        ; Read the saved sector back after restoring it.
+        call    restore_track0_sector
         ld      a, 0e5h
         jp      nz, ret_fail
         jp      ret_pass
 
-tr0_rest:
+restore_track0_on_failure:
         push    af
-        call    tr0_do_restore
+        call    restore_track0_sector
         jp      report_restore
 
-tr0_do_restore:
+restore_track0_sector:
         ld      a, (tgt_drv)
         call    dsk_select
         call    dsk_home
@@ -615,45 +615,45 @@ t_rw_trk1:
         call    fill_pat
         ld      b, 5
         call    dsk_wait_sec
-        jr      nz, tr1_rest
+        jr      nz, restore_track1_on_failure
         ld      hl, wbuf
         call    dsk_write_buf
         ld      a, 0e1h
-        jr      nz, tr1_rest
+        jr      nz, restore_track1_on_failure
 
         ; Stepping away flushes the pending sector before we read it back.
         call    dsk_home
         ld      a, 0e2h
-        jr      nz, tr1_rest
+        jr      nz, restore_track1_on_failure
         ld      b, 1
         call    dsk_seek
         ld      a, 0e2h
-        jr      nz, tr1_rest
+        jr      nz, restore_track1_on_failure
         ld      a, DSK_C_LOAD
         call    dsk_ctrl
         ld      b, 5
         call    dsk_wait_sec
         ld      a, 0e3h
-        jr      nz, tr1_rest
+        jr      nz, restore_track1_on_failure
         ld      hl, rbuf
         call    dsk_read_sec
         ld      hl, rbuf
         ld      de, wbuf
         call    cmp_sec
         ld      a, 0e4h
-        jr      nz, tr1_rest
+        jr      nz, restore_track1_on_failure
 
-        call    tr1_do_restore
+        call    restore_track1_sector
         ld      a, 0e5h
         jp      nz, ret_fail
         jp      ret_pass
 
-tr1_rest:
+restore_track1_on_failure:
         push    af
-        call    tr1_do_restore
+        call    restore_track1_sector
         jp      report_restore
 
-tr1_do_restore:
+restore_track1_sector:
         ld      a, (tgt_drv)
         call    dsk_select
         ld      b, 1
@@ -698,53 +698,53 @@ t_multi_sec:
 
         ld      b, 1
         call    dsk_wait_sec
-        jr      nz, tms_rest
+        jr      nz, restore_two_on_failure
         ld      hl, wbuf
         call    dsk_write_sec
         ld      a, 0e1h
-        jr      nz, tms_rest
+        jr      nz, restore_two_on_failure
 
         ld      b, 2
         call    dsk_wait_sec
-        jr      nz, tms_rest
+        jr      nz, restore_two_on_failure
         ld      hl, wbuf2
         call    dsk_write_sec
         ld      a, 0e2h
-        jr      nz, tms_rest
+        jr      nz, restore_two_on_failure
 
         ld      b, 1
         call    dsk_wait_sec
-        jr      nz, tms_rest
+        jr      nz, restore_two_on_failure
         ld      hl, rbuf
         call    dsk_read_sec
         ld      hl, rbuf
         ld      de, wbuf
         call    cmp_sec
         ld      a, 0e3h
-        jr      nz, tms_rest
+        jr      nz, restore_two_on_failure
 
         ld      b, 2
         call    dsk_wait_sec
-        jr      nz, tms_rest
+        jr      nz, restore_two_on_failure
         ld      hl, rbuf
         call    dsk_read_sec
         ld      hl, rbuf
         ld      de, wbuf2
         call    cmp_sec
         ld      a, 0e4h
-        jr      nz, tms_rest
+        jr      nz, restore_two_on_failure
 
-        call    tms_do_restore
+        call    restore_two_sectors
         ld      a, 0e5h
         jp      nz, ret_fail
         jp      ret_pass
 
-tms_rest:
+restore_two_on_failure:
         push    af
-        call    tms_do_restore
+        call    restore_two_sectors
         jp      report_restore
 
-tms_do_restore:
+restore_two_sectors:
         ld      a, (tgt_drv)
         call    dsk_select
         call    dsk_home
@@ -758,10 +758,10 @@ tms_do_restore:
         ld      b, 2
         ld      hl, orig1
         call    restore_sec
-        jr      nz, tms_restore_err
+        jr      nz, stop_sector_restore
         pop     af
         ret
-tms_restore_err:
+stop_sector_restore:
         pop     bc
         ret
 
@@ -823,71 +823,71 @@ t_reselect:
 fill_pat:
         ld      b, DSK_SECSIZ
         ld      d, 0
-fp_lp:
+fill_pattern_byte:
         ld      a, d
         xor     c
         ld      (hl), a
         inc     hl
         inc     d
-        djnz    fp_lp
+        djnz    fill_pattern_byte
         ret
 
 ; Compare 137 bytes HL vs DE (Z if equal)
 cmp_sec:
         ld      b, DSK_SECSIZ
-cs_lp:
+compare_sector_byte:
         ld      a, (de)
         cp      (hl)
         ret     nz
         inc     hl
         inc     de
-        djnz    cs_lp
+        djnz    compare_sector_byte
         xor     a
         ret
 
-prhex8:
+print_hex_byte:
         push    af
         rrca
         rrca
         rrca
         rrca
-        call    prhex4
+        call    print_hex_digit
         pop     af
-prhex4:
+print_hex_digit:
         and     0fh
         add     a, '0'
         cp      '9' + 1
-        jr      c, prh_out
+        jr      c, emit_hex_digit
         add     a, 'A' - '9' - 1
-prh_out:
+emit_hex_digit:
         jp      z8c_con_putc
 
-prdec8:
+print_decimal_byte:
         ld      b, 0
         ld      c, 100
-        call    prd8_dig
+        call    print_decimal_digit
         ld      c, 10
-        call    prd8_dig
+        call    print_decimal_digit
         add     a, '0'
         jp      z8c_con_putc
 
-prd8_dig:
+print_decimal_digit:
         ld      d, '0' - 1
-prd8_lp:
+count_decimal_digit:
         inc     d
         sub     c
-        jr      nc, prd8_lp
+        jr      nc, count_decimal_digit
         add     a, c
         push    af
         ld      a, d
         cp      '0'
-        jr      nz, prd8_emit
+        jr      nz, emit_decimal_digit
         bit     0, b
-        jr      z, prd8_skip
-prd8_emit:
+        jr      z, finish_decimal_digit
+emit_decimal_digit:
         ld      b, 1
         call    z8c_con_putc
-prd8_skip:
+finish_decimal_digit:
         pop     af
         ret
 

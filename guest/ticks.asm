@@ -6,7 +6,7 @@
         call    z8c_tmr_get
         jr      nz, timer_error
         ld      hl, (z8c_mb + 4)
-        ld      (start_ticks), hl       ; the next DMA call reuses z8c_mb
+        ld      (start_tick_low), hl    ; save the low word across DMA calls
         call    print_ticks
         ld      hl, wait_msg
         call    z8c_con_puts
@@ -15,9 +15,9 @@ wait_second:
         call    z8c_tmr_get
         jr      nz, timer_error
         ld      hl, (z8c_mb + 4)
-        ld      de, (start_ticks)
+        ld      de, (start_tick_low)
         or      a
-        sbc     hl, de                  ; elapsed ticks modulo 65536
+        sbc     hl, de                  ; count across a low-word wrap
         ld      de, Z8C_TMR_FREQ
         or      a
         sbc     hl, de
@@ -48,9 +48,10 @@ print_digit:
         and     0fh
         add     a, '0'
         cp      '9' + 1
-        jr      c, emit
+        jr      c, write_hex_digit
         add     a, 'A' - '9' - 1
-emit:   jp      z8c_con_putc
+write_hex_digit:
+        jp      z8c_con_putc
 
 timer_error:
         ld      hl, error_msg
@@ -62,4 +63,4 @@ timer_error:
 tick_msg:       db "Ticks: ", 0
 wait_msg:       db "waiting approx 1 second", 0dh, 0ah, 0
 error_msg:      db "Cannot read the timer.", 0dh, 0ah, 0
-start_ticks:    dw 0
+start_tick_low: dw 0
