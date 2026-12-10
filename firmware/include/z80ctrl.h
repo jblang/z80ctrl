@@ -63,10 +63,8 @@ void cli_bench(int argc, char* argv[]);
  * @param[in,out] buf NUL-terminated command text. Tokenization replaces separators
  * with NULs. Built-in dispatch also writes the canonical name into the first token.
  *
- * The function owns the temporary argv array and borrows the token strings from
- * buf. A handler can use them until it returns. Whitespace is the only separator.
- * Built-in lookup is case-insensitive and @ref cli_commands.h controls arity.
- * A name without a built-in match is tried as a CP/M .COM, then as a native .PRG.
+ * Handlers borrow argv and its strings until they return. See
+ * @ref firmware/src/cli.c for lookup order and argument-count checks.
  */
 void cli_dispatch(char* buf);
 /** @brief Read one bounded monitor line from a stream.
@@ -160,9 +158,7 @@ void cli_netunmount(int argc, char* argv[]);
  */
 void cli_netdbg(int argc, char* argv[]);
 /** @brief Try to launch a recognized CP/M .COM from the monitor.
- * Load the program at 0100h. If bdos.bin exists in the current directory or
- * SD root, load it above the program and start at its encoded entry point.
- * Initialize the CP/M command tail and default FCBs before transferring control.
+ * See @ref firmware/src/cpm.c for the load address, BDOS stub, and guest setup.
  * @param argc Argument count including the requested program name.
  * @param argv Program name and arguments borrowed for the duration of the call.
  * @retval 0 The candidate could not be resolved to a .COM file.

@@ -337,7 +337,6 @@ const uint8_t blockops[] PROGMEM = {
     LDDR, CPDR, INDR, OTDR, 
 };
 
-// Decode token and copy the corresponding characters into output buffer
 /** @brief Copy the characters associated with an assigned literal token.
  * @param token Literal token code or special token at or above NONLIT.
  * @param output Writable buffer with at least four bytes. Characters are written without a
@@ -363,7 +362,6 @@ uint8_t literal(uint8_t token, char* output)
     return len;
 }
 
-// Output an operand in the correct format
 /** @brief Append an operand and consume immediate bytes when needed.
  * @param op Operand token.
  * @param offset Signed index displacement. Negative values omit the displacement suffix.
@@ -384,7 +382,6 @@ static uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(void*), void*
     // Skip space
     *output++ = ' ';
 
-    // Wrap indirect operands in parentheses
     /* Whether to wrap the formatted operand in parentheses. */
     uint8_t paren = (op == WORDI || op == BYTEI || op == IXI || op == IYI);
     if (paren)

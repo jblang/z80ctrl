@@ -71,9 +71,12 @@ uint8_t acia_read(uint8_t port);
  * @param data Byte to send. An unattached output discards it.
  */
 void acia_write(uint8_t port, uint8_t data);
-/** @brief Read emulated 6850 status. RomWBW probes with master reset (0x03), then
- * control 0x02, when it expects (status & 0x0E) == 0x02 on a ready UART.
- * TDRE reports transmit FIFO space. Deasserting RTS suppresses RX-ready.
+/** @brief Read emulated 6850 status.
+ *
+ * - TDRE reports transmit FIFO space.
+ * - Deasserting RTS suppresses RX-ready.
+ * - RomWBW probes with master reset (0x03), then control 0x02, and expects
+ *   (status & 0x0E) == 0x02 on a ready UART.
  * @param port Emulated ACIA 0 or 1.
  * @return Zero in master reset or for an invalid port. Otherwise bit 0
  * indicates RX-ready, bit 1 TX-ready, and bit 7 an enabled RX interrupt.

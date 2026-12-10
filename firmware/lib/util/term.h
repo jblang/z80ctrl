@@ -23,7 +23,25 @@
 /**
  * @file
  * @ingroup utilities
- * @brief Cooked terminal mode functions.
+ * @brief Line-edited console input and CRLF output on UART 0.
+ *
+ * term_init() connects the standard streams to this console. Use its
+ * callbacks from foreground code with UART interrupts enabled.
+ *
+ * Input is echoed and collected until CR or LF. The shared 80-byte buffer
+ * holds 79 characters and a final LF. Later reads consume that buffered line.
+ *
+ * | Key | Effect during line entry |
+ * | --- | --- |
+ * | CR or LF | Finish the line with LF |
+ * | Backspace or Delete | Erase the previous character |
+ * | Ctrl-U | Erase the entire line |
+ * | Ctrl-W | Erase back to the preceding space |
+ * | Ctrl-R | Reprint the current line |
+ * | Tab | Insert one space |
+ * | Ctrl-C | Abort with an error |
+ *
+ * Output expands LF to CRLF and may wait for UART transmit space.
  */
 
 #ifndef HARDWARE_TERM_H
@@ -37,10 +55,8 @@
  */
 int term_putchar(char c, FILE* stream);
 /** @brief Read one byte from the cooked UART 0 console.
- * When no cooked input is pending, waits for CR or LF while echoing printable input and
- * handling Backspace, Delete, Ctrl-R, Ctrl-U and Ctrl-W. Tab becomes space. The shared
- * 80-byte buffer holds up to 79 characters and a final LF. Use from foreground code with
- * UART interrupts enabled.
+ * Waits for a complete line when the shared input buffer is empty.
+ * See the file overview for editing keys and interrupt requirements.
  * @param stream Stream used for local echo.
  * @return An unsigned byte as int, or -1 when Ctrl-C aborts line entry.
  */

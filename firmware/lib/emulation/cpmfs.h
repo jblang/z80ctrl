@@ -24,6 +24,17 @@
  * @file
  * @ingroup guest
  * @brief Shared CP/M-on-FatFs filesystem engine for legacy BDOS and CP/NET.
+ *
+ * Both adapters share one cached file and one directory-search cursor.
+ *
+ * - The adapter resolves the drive root and enforces user and drive restrictions.
+ * - The engine honors read-only opens and translates FCB operations into FAT I/O.
+ * - Record transfers use 128-byte AVR buffers supplied by the adapter.
+ * - A new search replaces the previous cursor. cpmfs_close_all() releases
+ *   both file and search state.
+ *
+ * Operations report CP/M status to the guest. Optional FatFs results aid
+ * diagnostics, but EOF and record-range outcomes can still report FR_OK.
  */
 
 #ifndef EMULATION_CPMFS_H
@@ -140,8 +151,7 @@ FRESULT cpmfs_close_all(void);
 
 /* Core BDOS filesystem operations parameterized by root directory */
 /** @brief Execute an FCB operation against the selected drive's FAT directory.
- * The caller resolves the drive and enforces user and drive restrictions. Read-only opens
- * are honored by the shared engine.
+ * Follow the adapter responsibilities in the file overview.
  * @param op CP/M file function number.
  * @param root FAT drive root. NULL, empty, or a dot selects the current directory.
  * @param[in,out] fcb File name, positions, and results for the requested operation.

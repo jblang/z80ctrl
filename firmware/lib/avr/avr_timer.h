@@ -23,6 +23,11 @@
  * @ingroup peripherals
  * @brief Periodic callbacks and PWM clock generation.
  *
+ * | Interface | Execution and ownership |
+ * | --- | --- |
+ * | Periodic callback | Runs in an ISR. Keep work bounded and defer blocking I/O |
+ * | PWM clock | Drives the Z80 clock pin. Stop PWM before driving it in software |
+ *
  * On AVR128DB64, TCB0 waveform output defaults to PA2. To select another
  * route, override AVR_TIMER_CLOCK_PORT, AVR_TIMER_CLOCK_PIN_bm and
  * AVR_TIMER_CLOCK_ROUTE together.

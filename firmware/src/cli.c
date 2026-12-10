@@ -24,6 +24,16 @@
  * @file
  * @ingroup monitor
  * @brief Command input, built-in dispatch, and guest program lookup.
+ *
+ * Console and script input use the same dispatch path.
+ *
+ * 1. cli_readline() reads a bounded line and drains overlong input.
+ * 2. cli_dispatch() splits it on whitespace and matches built-ins
+ *    case-insensitively. cli_commands.h supplies names and operand counts.
+ * 3. A built-in receives a temporary argv pointing into the mutable line.
+ *    Those strings remain valid until its handler returns.
+ * 4. An unmatched name is tried as a CP/M .COM, then as a native .PRG.
+ *    Recognizing a .COM consumes the command even if loading fails.
  */
 
 #include <stdint.h>

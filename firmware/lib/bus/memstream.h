@@ -24,6 +24,19 @@
  * @file
  * @ingroup bus
  * @brief File-to-memory streaming and transfer callback contracts.
+ *
+ * Both streaming functions operate synchronously in caller-sized chunks.
+ *
+ * - The caller owns the file and scratch buffer. The file stays open.
+ * - I/O starts at the current file position and leaves it where the transfer
+ *   reached, including any progress before failure.
+ * - Callbacks consume or fill scratch before returning.
+ * - Hold the bus throughout calls that access Z80 RAM and keep the required
+ *   mapping available. Other devices require their own callback setup.
+ *
+ * The transferred count describes completed work at the destination.
+ * Read failures exclude the rejected chunk. Write failures include bytes
+ * already written from the final chunk.
  */
 
 #ifndef BUS_MEMSTREAM_H
@@ -39,10 +52,12 @@
 
 /** @brief Copy from an open file to a memory device in caller-sized chunks.
  *
- * The caller owns the open file and the scratch buffer. Reading starts at
- * the current file position. The writer runs synchronously after each
- * accepted read. If the writer accesses Z80 RAM, hold the bus for the
- * entire call and keep the required memory mapping available.
+ * Follow the file overview's ownership and bus requirements.
+ *
+ * | Successful short read | Writer receives | Result |
+ * | --- | --- | --- |
+ * | require_exact is false | Available bytes | FR_OK |
+ * | require_exact is true | No bytes from this chunk | FR_INT_ERR |
  *
  * @param fp Open file to read, left open on return.
  * @param writefn Callback that consumes each accepted chunk from scratch.
@@ -50,9 +65,7 @@
  * @param max_len Maximum number of bytes to copy. Zero skips the transfer.
  * @param scratch Caller-owned AVR RAM, used for each read.
  * @param scratch_len Scratch capacity in bytes, positive for a nonzero transfer.
- * @param require_exact When true, a successful short read returns FR_INT_ERR without
- * passing the short chunk to the writer. When false, a short read passes
- * through any available bytes and ends the transfer successfully.
+ * @param require_exact Select short-read handling as shown above.
  * @param log_errors Use the reporting wrapper for FatFs read errors.
  * @param[out] transferred Optional count of bytes passed to the writer.
  * On error it counts only earlier accepted chunks, even if the failed or
@@ -66,9 +79,7 @@ FRESULT mem_stream_from_file(
 
 /** @brief Copy a fixed number of bytes from a device into an open file.
  *
- * The reader fills scratch synchronously for each chunk. Hold the Z80
- * bus for the call when the reader accesses Z80 RAM. The file remains
- * open at the position reached by the writes.
+ * Follow the file overview's ownership and bus requirements.
  *
  * @param fp Open destination file to write at its current position.
  * @param readfn Callback that fills the requested part of scratch.

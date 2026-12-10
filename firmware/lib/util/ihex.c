@@ -225,7 +225,6 @@ ihex_res load_ihex(FILE* file)
         if (len == 0)
             break;
         line++;
-        /* Decoded header under construction, defaulting to a format error. */
         /* Decoded record and validation status. */
         ihex_rec record = ihex_to_bin(ihex, len, bin);
         if (record.rc != IHEX_OK) {

@@ -23,7 +23,20 @@
 /**
  * @file
  * @ingroup utilities
- * @brief X and Y modem transmit and receive functions.
+ * @brief XMODEM transmission and X/YMODEM reception over raw UART 0.
+ *
+ * Run transfers in foreground code with UART interrupts enabled and the
+ * console idle. Both calls block until completion or failure.
+ *
+ * | Behavior | Receive | Transmit |
+ * | --- | --- | --- |
+ * | Integrity check | CRC with checksum fallback | Receiver selects CRC or checksum |
+ * | File length | YMODEM length trims padding and detects a short file | Stock build sends 1 KiB packets |
+ * | Final padding | XMODEM retains padding | Ctrl-Z followed by zeroes |
+ * | Failure | Completed or partial files may remain | Source position may have advanced |
+ *
+ * Successful byte counts include packet padding and saturate at INT_MAX.
+ * See each function for its file ownership and error codes.
  */
 
 #ifndef UTIL_XMODEM_H
@@ -34,32 +47,26 @@
 
 /** @brief Receive XMODEM or a YMODEM batch from raw UART 0 into FAT files.
  *
- * Use from foreground code with UART interrupts enabled. Keep the console
- * idle for the duration of the transfer.
- *
- * Uses CRC with checksum fallback. A YMODEM length trims final block padding and detects a
- * short file. Destinations are created or overwritten. Completed or partial files can
- * remain on failure.
+ * Creates or overwrites each destination. See this file's transfer overview.
  * @param argc Number of local filename overrides, excluding the monitor command.
  * @param argv Filename overrides in transfer order. Later files use the YMODEM header name
  * or NONAME for XMODEM.
- * @return Accepted payload bytes including padding, saturated at INT_MAX. Returns -1 for
- * remote cancellation, -2 for synchronization failure, -3 for exhausted packet retries, or
- * -4 for a file error.
+ * @return Accepted payload bytes including padding, saturated at INT_MAX.
+ * @retval -1 Remote cancellation.
+ * @retval -2 Synchronization failure.
+ * @retval -3 Packet retries exhausted.
+ * @retval -4 File error.
  */
 int xm_receive(int argc, char* argv[]);
 /** @brief Send an open FatFs stream over raw UART 0 using XMODEM.
  *
- * Use from foreground code with UART interrupts enabled. Keep the console
- * idle for the duration of the transfer.
- *
- * The stock build sends 1 KiB packets. The receiver selects CRC or checksum at
- * synchronization. A final short packet starts its padding with Ctrl-Z and fills the rest
- * with zeroes. A failure may leave the source position advanced.
+ * Leaves the caller's file open. See this file's transfer overview.
  * @param file Caller-owned file opened for reading, positioned at the first byte to send.
  * @return Acknowledged packet payload bytes including padding, saturated at INT_MAX.
- * Returns -1 for remote cancellation, -2 for synchronization failure, -4 for a read or
- * transmit failure, or -5 when EOT is unacknowledged.
+ * @retval -1 Remote cancellation.
+ * @retval -2 Synchronization failure.
+ * @retval -4 Read or transmit failure.
+ * @retval -5 EOT was not acknowledged.
  */
 int xm_transmit(FIL* file);
 

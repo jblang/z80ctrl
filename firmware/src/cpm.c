@@ -24,6 +24,18 @@
  * @file
  * @ingroup monitor
  * @brief Monitor commands for disk mounts, CP/NET, and CP/M or RomWBW launch.
+ *
+ * The launch paths prepare different guest environments.
+ *
+ * | Entry point | Preparation |
+ * | --- | --- |
+ * | cli_boot() | Boot the Altair/SIMH image mounted in unit 0 |
+ * | cli_romwbw() | Load the ROM image at address zero |
+ * | cli_runcom() | Load a CP/M program at 0100h and prepare its command tail and FCBs |
+ *
+ * The standalone CP/M path looks for bdos.bin in the current directory
+ * and SD root. When present, it loads the stub above the program and starts
+ * at the stub's encoded entry point.
  */
 
 #include <ctype.h>

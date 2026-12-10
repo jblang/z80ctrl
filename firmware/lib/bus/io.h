@@ -26,6 +26,15 @@
  * @brief Z80 I/O request dispatch and port maps.
  *
  * Read and write maps are indexed independently by the low eight address bits.
+ *
+ * iorq_dispatch() services a cycle while the Z80 drives its address and strobes.
+ *
+ * 1. A read drives an internal device's reply or observes an external reply.
+ *    A write passes the sampled byte to its handler.
+ * 2. If the handler schedules DMA, request the bus and run the callback after
+ *    acquisition. Skip the callback on timeout and clear it before release.
+ * 3. Finish the cycle and release the bus. Cycles without DMA also use the
+ *    bus-request handshake and release the data lines.
  */
 
 #ifndef HARDWARE_IO_H
@@ -66,14 +75,8 @@ void iorq_init();
 void iorq_list();
 /** @brief Service the active Z80 I/O cycle while its address and strobes are valid.
  *
- * Use with the Z80 driving the current I/O cycle. On a read, the dispatcher
- * drives an internal device's reply or observes the reply from an external
- * device. On a write, the handler receives the sampled byte.
- *
- * A port handler can schedule DMA. The dispatcher requests the bus before
- * running that callback, skips it on timeout, and clears the pending
- * callback before releasing the bus. Without DMA, it uses the bus request
- * handshake to finish the I/O cycle and releases the data lines.
+ * Call while the Z80 drives the cycle. The file overview describes port
+ * handling, DMA handoff, and bus release.
  *
  * @return Byte sampled from the data bus after the port handler and before DMA.
  */
