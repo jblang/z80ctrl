@@ -80,13 +80,12 @@ Rev 5 and Rev 6.
 | TX2 | 9–10 | 9–10 | Secondary serial transmit signal to the backplane TX2 line. |
 | RST | 11–12 | 11–12 | AVR reset to D15 on the extended bus, so an expansion board wired to D15 can reset with the AVR. |
 
-Remove the VCC jumper before plugging the card into a backplane. For
-initial setup with a powered backplane and a serial adapter plugged
-directly into the card, leave all of J6 open. For a Wi-Fi or video
-terminal board that uses the backplane serial lines, fit the links for
-the port it uses. Leave those links open if another UART drives the
-same lines. Before fitting the reset link, check which other boards
-use D15.
+- **Power.** Remove the VCC jumper before plugging the card into a
+  backplane. For initial setup with backplane power and a serial adapter
+  plugged directly into the card, leave all of J6 open.
+- **Serial.** For a Wi-Fi or video terminal board, fit the links for
+  the port it uses. Leave them open if another UART drives those lines.
+- **Reset.** Check which other boards use D15 before fitting the RST link.
 
 ## Rev 2 SPI I/O expander jumpers
 

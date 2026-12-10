@@ -4,6 +4,9 @@ Use this guide to find the code behind a monitor command or Z80 request,
 build the firmware and guest programs, and check a change on the host or
 a Rev 6 board. Run shell commands from the repository root.
 
+See the [style guide](style-guide.md) for conventions on writing
+documentation, C, and Z80 assembly.
+
 - [Source map](#source-map) and [handlers and matching tests](#handlers-and-matching-tests)
 - [Build Rev 6](#build-rev-6) and [run the host tests](#run-the-host-tests)
 - [Build the guest programs](#build-the-guest-programs)
@@ -110,13 +113,15 @@ services, also run the [guest test suites](#guest-test-suites).
 
 ### Disk writes across a reboot
 
-At the monitor, set `haltkey ^Y` and run `boot CPMTEST.DSK` with a writable
-copy of a known-good SIMH CP/M image. In CP/M, run `PIP CHECK.TXT=SOURCE.TXT`,
-using an existing text file as the source. Wait for the CP/M prompt, press
-Ctrl+Y, run `unmount 0`, and boot the same image again. `TYPE CHECK.TXT`
-should show the original contents. With a second writable disk mounted as
-drive B, repeat with `PIP B:CHECK.TXT=A:SOURCE.TXT`. Unmount and remount
-unit 1 before verifying the copy on B.
+1. At the monitor, set `haltkey ^Y` and run `boot CPMTEST.DSK` with a
+   writable copy of a known-good SIMH CP/M image.
+2. In CP/M, run `PIP CHECK.TXT=SOURCE.TXT`, using an existing text file
+   as the source. Wait for the CP/M prompt, then press Ctrl+Y.
+3. At the monitor, run `unmount 0` and boot the same image again. In
+   CP/M, `TYPE CHECK.TXT` should show the original contents.
+4. With a second writable image mounted as drive B, repeat the copy
+   with `PIP B:CHECK.TXT=A:SOURCE.TXT`. Unmount and remount unit 1
+   before verifying the copy on B.
 
 ### Bank boundary and guest launch
 
@@ -124,11 +129,13 @@ With banked RAM fitted, use a scratch area spanning addresses `0FFFD` to
 `10003`. Run these commands at the monitor.
 
 ```text
-base 0
-poke fffd 55
-poke 10003 66
-fill fffe 10002 aa
-dump fffd 10003
+z80ctrl:/>base 0
+z80ctrl:/>poke fffd 55
+z80ctrl:/>poke 10003 66
+z80ctrl:/>fill fffe 10002 aa
+z80ctrl:/>dump fffd 10003
+...
+z80ctrl:/>
 ```
 
 Expect `55 AA AA AA AA AA 66`. The five fill bytes cross the bank
@@ -166,20 +173,21 @@ with the original and confirm that the returned empty file is zero bytes.
   four identical 32-byte rows. The first group repeats `00`–`1f` and
   the last repeats `a0`–`bf`. Restore the normal startup call and firmware.
 - On a Rev 6 with a 20 MHz AVR, set `clkdiv 10` and check for a 2 MHz
-  Z80 clock during execution. With a scope or logic analyzer, watch
+  Z80 clock during execution. With a scope or logic analyzer, watch the signals shown on the
+  [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf). Probe
   `/BUSREQ`, `/BUSACK`, and the memory strobes during a monitor memory
   operation. The Z80 should release the bus before the AVR asserts a
-  memory strobe. [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf)
+  memory strobe.
 
 ## Guest test suites
 
 ### Set up the board
 
 Load the firmware you want to validate on your z80ctrl board. The suites
-expect the port `07h` DMA interface and default port assignments. Enable
-HALT detection with `haltsig halt`, use UART0 as the console, and leave
+expect the port `07h` DMA interface and [default port assignments](../reference/guest-assembly.md#console-and-byte-io).
+Enable HALT detection with `haltsig halt`, use UART0 as the console, and leave
 UART1 on its default serial attachment. The channel tests need channel 3
-and ports `20h–25h` free. [Default port assignments](../reference/guest-assembly.md#console-and-byte-io)
+and ports `20h–25h` free.
 
 Copy `z8ctest.prg`, `bdostest.prg`, `cpntest.prg`, `aciatest.prg`, and
 `dsktest.prg` to a directory such as `/TESTS` on the SD card. Use the
@@ -189,17 +197,28 @@ and copy them from the output directory for your assembler.
 ```text
 z80ctrl:/>cd /TESTS
 z80ctrl:/TESTS>z8ctest
+...
+breaking due to halt signal
 z80ctrl:/TESTS>bdostest
+...
+breaking due to halt signal
 z80ctrl:/TESTS>cpntest
+...
+breaking due to halt signal
 z80ctrl:/TESTS>aciatest
+...
+breaking due to halt signal
 z80ctrl:/TESTS>dsktest
+...
+breaking due to halt signal
+z80ctrl:/TESTS>
 ```
 
 ### What the suites check
 
 #### z8ctest — DMA and board services
 
-The suite covers the DMA probe, system information, clock divider changes,
+The [z8ctest suite](../../guest/z8ctest.asm) covers the DMA probe, system information, clock divider changes,
 monitor argument retrieval and buffer limits, and the 50 Hz timer. It
 checks default channel mappings, rejected configurations, ACIA status, serial
 aliases, and FatFs byte streaming over a relocated channel. File tests
@@ -210,7 +229,7 @@ reads a known block from an optional fixture.
 
 The RTC check skips without RTC firmware support. The CP/NET mount check
 skips when all eight drives are in use. The FatFs stream check needs a
-successful file test and a free channel 3. [z8ctest.asm](../../guest/z8ctest.asm)
+successful file test and a free channel 3.
 
 To run the block-read check, create this 1,024-byte image on your computer
 and copy it to the test directory on the SD card.
@@ -226,29 +245,32 @@ the image. Running `z8ctest` without `block <unit>` skips this check.
 ```text
 z80ctrl:/TESTS>mount 4 BLKTEST.IMG
 z80ctrl:/TESTS>z8ctest block 4
+...
+Summary: 16 passed, 0 failed, 0 skipped
+breaking due to halt signal
 z80ctrl:/TESTS>unmount 4
+z80ctrl:/TESTS>
 ```
 
 #### bdostest — FAT-backed BDOS calls
 
-The 12 checks use BDOS DMA to verify drive and allocation information,
+The 12 checks in [bdostest](../../guest/bdostest.asm) use BDOS DMA to verify drive and allocation information,
 sequential and random 128-byte records, zero-filled gaps, wildcard searches,
 user filtering, rename, attributes, deletion, and write protection. Leave at
 least one CP/NET drive free from `B:` through `H:`. The write-protection test
 deliberately triggers `Error: BDOS 19 ... ret ff` and
 `FatFs error 10: write protected` before `PASS: bdos_ro_guard`. The direct
 `.COM` launch check below covers the separate BDOS runtime entry point.
-[bdostest.asm](../../guest/bdostest.asm)
 
 #### cpntest — CP/NET DMA server
 
-The 12 checks verify login and logoff, drive metadata, file and record I/O,
+The 12 checks in [cpntest](../../guest/cpntest.asm) verify login and logoff, drive metadata, file and record I/O,
 flush, truncate, search, rename, timestamps, and read-only/reset behavior.
 The file timestamp is compared with the FAT modification date and time.
 After deletion, the suite checks that both names are gone before cleanup.
 The server time check verifies the reply size. Lock and unlock checks verify
 protocol acknowledgments. Leave at least one CP/NET drive free from `A:`
-through `H:`. [cpntest.asm](../../guest/cpntest.asm)
+through `H:`.
 
 These three suites create `/_Z8CTST`, `/_BDOSTST`, or `/_CPNTST` as
 applicable and use only a directory created by the current run. After an
@@ -257,7 +279,7 @@ network mount before retrying.
 
 #### aciatest — ACIA and UART
 
-The suite checks ACIA reset and status bits, read-only control, channel
+The [aciatest suite](../../guest/aciatest.asm) checks ACIA reset and status bits, read-only control, channel
 relocation, console output, UART status, serial aliases, and UART1 baud
 changes and restoration. Look for `[ACIA0 TX OK]` on the console. The default
 run gives nine passes and one skip with a standard setup. A custom UART1
@@ -267,16 +289,16 @@ To run all ten checks, disconnect other UART1 equipment, connect UART1 TX to
 UART1 RX, and run `aciatest loopback`. The RX flush check sends a byte and
 waits for it to reach the receive queue before verifying that a flush empties
 the queue. The alias check also sends through the UART1 alias and receives
-through the primary port, then reverses direction. [aciatest.asm](../../guest/aciatest.asm)
+through the primary port, then reverses direction.
 
 #### dsktest — Altair 88-DISK
 
-The eight checks cover unmounted and mounted status, drive selection, head
+The eight checks in [dsktest](../../guest/dsktest.asm) cover unmounted and mounted status, drive selection, head
 movement, sector wraparound, and sector writes and restoration. One write
 test verifies that moving the head flushes a pending sector. Running
 `dsktest` without an argument skips the three write checks. If no `.dsk`
 is mounted, only the unmounted-unit check runs. That check skips if all
-eight units are mounted. [dsktest.asm](../../guest/dsktest.asm)
+eight units are mounted.
 
 For write checks, use a disposable, writable `.dsk` image. From your test
 directory, copy an existing Altair/SIMH image with
@@ -301,7 +323,11 @@ to the current directory or an absolute path from the SD card root. Use
 ```text
 z80ctrl:/TESTS>mount 0 DSKTST.DSK
 z80ctrl:/TESTS>dsktest 0
+...
+Summary: 8 passed, 0 failed, 0 skipped
+breaking due to halt signal
 z80ctrl:/TESTS>unmount 0
+z80ctrl:/TESTS>
 ```
 
 The suite verifies the size and write permissions of the mounted image
@@ -314,12 +340,21 @@ behind.
 
 ### Direct CP/M launch
 
-Copy `cpmhello.com` to the test directory and `bdos.bin` to that directory or
-the SD card root. Type `cpmhello` at the monitor. The program loads at
-`0100h`, checks the drive login vector, and prints through CP/M's
-`CALL 0005h`. Expect `CP/M BDOS is ready.` followed by the monitor prompt.
-The monitor checks the current directory for `bdos.bin` before the SD card
-root. [Smoke test source](../../guest/cpmhello.asm) · [BDOS runtime source](../../guest/bdos.asm)
+Copy [cpmhello.com](../../guest/cpmhello.com) to the test directory. Put the
+matching [bdos.bin](../../guest/bdos.bin) there or at the SD card root.
+The monitor looks for `bdos.bin` in that order.
+
+```text
+z80ctrl:/TESTS>cpmhello
+CP/M BDOS is ready.
+breaking due to halt signal
+
+z80ctrl:/TESTS>
+```
+
+The [test program](../../guest/cpmhello.asm) loads at `0100h`, checks the
+drive login vector, and prints through the [BDOS runtime](../../guest/bdos.asm)
+at CP/M's `CALL 0005h` entry point.
 
 ### Interpret the results
 
@@ -331,8 +366,7 @@ or a test-specific tag. For example, `fat_file_io (08)` during setup signals
 an existing scratch directory. If a floppy write check reports `E5`, the
 suite could not verify restoration. Keep the image for inspection.
 
-A separate instruction fixture is available for disassembler work.
-[z80ops.asm](../../guest/z80ops.asm)
+Use the [instruction fixture](../../guest/z80ops.asm) to check disassembler changes.
 
 ## Generate the firmware reference
 

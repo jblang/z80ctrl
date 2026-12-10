@@ -105,7 +105,7 @@ directory.
                            GAMES MENU
                            ==========
 
-   …
+   ...
 
    Enter the name of your selection: SYSTEM
    breaking due to halt signal
@@ -116,9 +116,9 @@ directory.
 ### Write an SD card file from MBASIC
 
 The game read its program from the SD card. You can write files to the
-same directory from BASIC. Back at the monitor, enter `mbasic.com`
-again and enter the BASIC commands as shown below. Use another
-filename if you already have a `BASNOTE.TXT` you'd like to keep.
+same directory from BASIC. Back at the monitor, start `mbasic.com`
+again. Use another filename if you already have a `BASNOTE.TXT` you'd
+like to keep.
 
 ```text
 z80ctrl:/CCGAMES/DISK1>mbasic.com
@@ -144,9 +144,9 @@ z80ctrl:/CCGAMES/DISK1>
 ```
 
 `OPEN` opens the file for output, `PRINT #1` writes a line, and `CLOSE`
-closes the file. `SYSTEM` takes you back to the monitor. When you put
-the SD card back in your computer, you'll find `BASNOTE.TXT` alongside
-`MBASIC.COM` and the games.
+closes it. `SYSTEM` takes you back to the monitor. When you put the card
+back in your computer, you'll find `BASNOTE.TXT` alongside `MBASIC.COM`
+and the games.
 
 - [Microsoft BASIC-80 reference manual](https://bitsavers.org/pdf/microsoft/cpm/Microsoft_BASIC-80_5.0_Reference_1979.pdf)
 

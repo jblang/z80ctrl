@@ -66,14 +66,17 @@ that this interfered with peripherals that relied on a steady clock,
 such as a YM2149 sound card.
 
 Just4Fun's AVR/Z80 project gave me the idea of using BUSREQ for the
-handoff. This let me keep the clock running. When the AVR is
-driving the data bus in response to an I/O read, it asserts BUSREQ before
-releasing WAIT. The Z80 samples BUSREQ at the end of the current machine
-cycle and acknowledges the request by releasing the bus. Once the AVR
-has switched its data port back to an input, it releases BUSREQ and the
-Z80 can resume control of the bus. Since the AVR already asserted BUSREQ
-when it was ready to release WAIT, in Rev 3 I used that same signal to
-reset the flip-flop and freed the AVR pin I had used for the reset.
+handoff. That let me keep the clock running during an I/O read.
+
+1. While driving the data bus, the AVR asserts BUSREQ and releases WAIT.
+2. The Z80 samples BUSREQ at the end of the machine cycle and releases
+   the bus to acknowledge the request.
+3. The AVR switches its data port back to an input and releases BUSREQ.
+   The Z80 takes control of the bus again.
+
+In Rev 3 I used BUSREQ to reset the flip-flop. The AVR already asserted
+it when it was ready to release WAIT, so this freed the pin I'd used
+for reset.
 
 I originally designed the AVR's I/O interface to respond to requests
 from the Z80. Once I started designing sound and video cards, I wanted

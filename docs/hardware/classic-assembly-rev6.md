@@ -2,13 +2,13 @@
 
 Use these steps if your PCB is marked Rev 6. The photo shows the
 finished board with a Pololu SD breakout. As you work, use the parts
-list to find the right component and the schematic if you're unsure
-which way it goes. The backplane and the CPU and RAM cards are separate
+list to find the right component and the
+[Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf)
+to check its orientation. The backplane and the CPU and RAM cards are separate
 from the z80ctrl board itself.
 
 ![Assembled classic Rev 6 board](../../board.jpg)
 
-- [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf)
 - [Getting started with the rest of the hardware](getting-started.md)
 
 To have a board made, use the Rev 6 Gerber files or check the revision
@@ -24,10 +24,8 @@ use the parts list below to order the components.
 The quantities here are for one board. Check the part numbers on the
 chips and choose one SD breakout. All pin headers use 2.54 mm spacing.
 
-The Rev 6 CSV includes supplier part numbers for uploading a parts list
-to Mouser or DigiKey.
-
-- [Rev 6 bill of materials (CSV)](../../hardware/classic/z80ctrl_bom_REV6.csv)
+The [Rev 6 bill of materials (CSV)](../../hardware/classic/z80ctrl_bom_REV6.csv)
+includes supplier part numbers for Mouser or DigiKey.
 
 | Reference | Quantity | Part |
 | --- | ---: | --- |

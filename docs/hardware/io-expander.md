@@ -29,10 +29,9 @@ lift the DS1306+ out of its socket at U4. The battery holder and the
 other components can stay in place. If you choose to use the clock
 on the expander, remove the coin cell and U6 from the CPU board.
 
-The firmware must select the driver for the RTC chip you keep. The
-standard Rev 6 build selects the CPU board's DS1302+.
-
-- [RTC firmware selection](../guides/firmware-installation.md#rtc-firmware-selection)
+The standard Rev 6 firmware uses the CPU board's DS1302+. If you keep
+the expander's DS1306+, [select its RTC driver](../guides/firmware-installation.md#rtc-firmware-selection)
+before building the firmware.
 
 ## Rev 2 bill of materials
 
@@ -57,15 +56,15 @@ the clock on this board, leave out the parts marked RTC here.
 | U5 | 1 | 74HCT04 hex inverter and 14-pin DIP socket |
 | Y1 | 1 | 32.768 kHz through-hole watch crystal, 2 × 6 mm cylindrical body (RTC) |
 
-For a first build you can fit just the peripheral headers you expect
-to use. The photo shows GPIO A and B fitted on the right, with the
-GPIO C and D and SPI footprints left open. If you only need one
-expander, fit U2 with its three address headers and leave U3 and
-JP4–JP6 empty. U2 provides GPIO A and B and supplies the chip select
-signals for the SPI ports. If you leave out the SPI ports, you can
-leave out U1. Fit U5 if you use the RTC or need the active-high SPI
-chip select outputs. Each bypass capacitor is next to the chip it
-serves, and you can fit all five even if you leave a chip out.
+Fit the peripheral headers you expect to use. The photo shows GPIO A
+and B fitted, with GPIO C and D and the SPI footprints left open.
+
+- For one expander, fit U2 and its three address headers. Leave U3 and
+  JP4–JP6 empty. U2 provides GPIO A and B and the SPI chip select signals.
+- If you omit the SPI ports, you can leave out U1. Fit U5 if you use the
+  RTC or need active-high SPI chip selects.
+- Each bypass capacitor sits beside the chip it serves. You can fit all
+  five even if you leave a chip out.
 
 ## Assembly instructions
 

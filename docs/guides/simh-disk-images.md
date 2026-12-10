@@ -1,8 +1,8 @@
 # SIMH and Altair disk images
 
-z80ctrl emulates the Altair 88-DSK drive in software, allowing disk
-images stored on the SD card to be mounted on up to 8 virtual floppy
-drives. The mounted images are mapped to `A:` through `H:` in CP/M.
+z80ctrl emulates up to eight Altair 88-DSK floppy drives. Each drive uses a
+disk image on the SD card. In CP/M, drives 0 through 7 appear as
+`A:` through `H:`.
 
 A good place to find disks is Peter Schorn's collection for AltairZ80,
 the Altair simulator in SIMH. There are disks devoted to particular
@@ -22,8 +22,11 @@ With the card in z80ctrl, enter these commands at the monitor.
 
 ```text
 z80ctrl:/>haltkey ^Y
+halt key is 19 (^Y)
 z80ctrl:/>mount 1 /SIMH/app.dsk
 z80ctrl:/>boot /SIMH/cpm2.dsk
+...
+A>
 ```
 
 `haltkey ^Y` lets you return to the monitor with Ctrl+Y. `mount 1` puts
@@ -54,6 +57,8 @@ FAC     SPL    4K ! PASCFORMCOM   36K ! SHOWSEC COM    4K ! WRITE   SPL   16K
 ...
 69 File(s), occupying 682K of 984K total capacity
 169 directory entries and 302K bytes remain on B:
+
+A>
 ```
 
 Run `SURVEY` for a summary of both drives and a memory map. This example
@@ -84,14 +89,15 @@ Active I/O ports:
 A0 A1 A2 A3 A4 A5 A6 A7
 FD FE FF
 33 Ports active
+
+A>
 ```
 
 ## Read and build the SPL example
 
-SPL is a higher-level language for the Z80. Peter Schorn wrote SPL and
-the original AltairZ80 emulator in SIMH. The application disk includes the
+[SPL](https://github.com/jblang/spl) is a higher-level language for the Z80.
+Peter Schorn wrote both the language and the original AltairZ80 emulator in SIMH. The application disk includes the
 compiler, sample programs, and the *Simple Programming Language* manual.
-[SPL source and language documentation](https://github.com/jblang/spl)
 
 The system disk includes the WordMaster editor (`WM.COM`). It opens files
 one screen at a time. Press Ctrl+C for the next screen and Ctrl+R for the
@@ -165,7 +171,14 @@ Factorial of:
 
 Press Ctrl+C at the factorial prompt. When you're back at the CP/M
 prompt and ready to finish, press Ctrl+Y to return to the monitor. Run
-`unmount 1` and `unmount 0` to flush and close the images.
+`unmount` for each drive to flush and close its image.
+
+```text
+breaking due to halt key
+z80ctrl:/>unmount 1
+z80ctrl:/>unmount 0
+z80ctrl:/>
+```
 
 ## Image paths and mounts
 

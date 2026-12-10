@@ -6,16 +6,14 @@ on the z80ctrl board. You'll use a USB-to-TTL serial adapter twice
 during installation, first to send the monitor to the board and then
 to talk to it. Have a FAT32 SD card handy for the first startup.
 
-Where you begin depends on the chip you put in the board. A factory-new
-AVR is blank. Before it can receive anything over the serial port, you
-need to give it a small program called a bootloader. That takes an AVR
-in-system programmer (ISP) and a copy of this repository. You only have
-to do it once. If your AVR already has the UART0 bootloader, you can go
-straight to the firmware for your board revision.
+Where you begin depends on the AVR in your board.
 
-- [First-time bootloader programming](#first-time-bootloader-programming)
-- [Build and upload on Rev 6](#build-and-upload-on-rev-6)
-- [Build and upload on Rev 3 and Rev 4](#build-and-upload-on-rev-3-and-rev-4)
+- If it's factory-new, [install the bootloader](#first-time-bootloader-programming)
+  with an AVR in-system programmer (ISP) and a copy of this repository.
+  You only need to do this once.
+- If it already has the UART0 bootloader, upload the monitor for
+  [Rev 6](#build-and-upload-on-rev-6) or
+  [Rev 3 and Rev 4](#build-and-upload-on-rev-3-and-rev-4).
 
 ## First-time bootloader programming
 
@@ -28,10 +26,8 @@ The bootloader command already tells AVRDUDE to find it over USB
 (`-P usb`). You'll pick a serial port later, when you upload the monitor
 through the USB-to-TTL adapter.
 
-1. Install PlatformIO Core if you haven't already. PlatformIO takes
-   care of getting the bootloader for you.
-
-   - [PlatformIO Core installation](https://docs.platformio.org/en/latest/core/installation/index.html)
+1. Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html)
+   if you haven't already. PlatformIO downloads the bootloader for you.
 
 2. With the board powered off, plug the programmer's cable into J3, the
    six-pin ISP header. Pin 1 on the cable goes to pin 1 on the board.
@@ -84,14 +80,11 @@ command with a few changes to the PlatformIO configuration.
 
 The Rev 6 firmware in this repository is set up for the CPU, RAM, and
 RTC companion board. If you're using the clock on the I/O expander,
-choose its driver before you build. Otherwise you can use the supplied
-settings.
+[choose its driver](#rtc-firmware-selection) before you build. Otherwise
+you can use the supplied settings.
 
-- [RTC firmware selection](#rtc-firmware-selection)
-
-1. If you haven't already installed PlatformIO Core, install it now.
-
-   - [PlatformIO Core installation](https://docs.platformio.org/en/latest/core/installation/index.html)
+1. Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html)
+   if you haven't already.
 
 2. Open a terminal in the repository root and build the monitor.
 
@@ -118,8 +111,6 @@ settings.
    terminal program that has the serial port open so PlatformIO can use it.
    The first command below lists the serial devices on your computer. In
    the second command, replace `PORT` with the device name for your adapter.
-   It might look like `/dev/ttyUSB0` on Linux, `/dev/cu.usbserial-XXXX` on
-   macOS, or `COM3` on Windows.
 
    ```sh
    pio device list
@@ -127,9 +118,7 @@ settings.
    ```
 
    PlatformIO sends the monitor using the Arduino upload protocol at 115200
-   baud. When it reports success, you're ready to open the serial console.
-
-   - [Opening the serial console](#open-the-serial-console)
+   baud. When it reports success, [open the serial console](#open-the-serial-console).
 
 ### RTC firmware selection
 

@@ -42,9 +42,8 @@ boot a full CP/M system.
 
 ### RomWBW
 
-RomWBW is a widely used, actively developed CP/M environment for Z80
-retrocomputers. A good reason to try it is the software that comes on
-the disk. From the boot menu you can pick CP/M 2.2, banked CP/M 3, or
+RomWBW comes with several operating systems on one disk image.
+From the boot menu you can pick CP/M 2.2, banked CP/M 3, or
 ZSDOS. The same image has a word-processing disk with WordStar and
 ZDE. The wider RomWBW distribution has disks of games and programming
 tools, including HI-TECH C and Turbo Pascal.
@@ -65,8 +64,8 @@ from the same build.
 If you'd like to use CP/M the way you would on a machine with floppy
 drives, try an Altair disk image. You boot CP/M 2.2 from the disk in
 `A:` and put a second disk in `B:` when you want to use the programs on
-it. Peter Schorn's collection for the SIMH AltairZ80 simulator is a
-good place to browse. It has separate disks for languages, office
+it. [Peter Schorn's collection](https://schorn.ch/altair_4.php) for the
+SIMH AltairZ80 simulator has separate disks for languages, office
 programs, games, and operating systems.
 
 Each floppy is a single file on the SD card. CP/M sees the files
@@ -75,7 +74,6 @@ to the disk from your computer, you can use a disk image tool or
 open the image in AltairZ80.
 
 - [SIMH and Altair disk images](guides/simh-disk-images.md)
-- [AltairZ80 software collection](https://schorn.ch/altair_4.php)
 - [AltairZ80 simulator manual and sample software](https://bitsavers.trailing-edge.com/simh.trailing-edge.com_201206/pdf/altairz80_doc.pdf#page=15)
 
 ### Native z80ctrl programs
@@ -94,13 +92,11 @@ few lines of assembly that print a greeting.
 ## FAT file access from a booted CP/M system
 
 Say you're working in CP/M under RomWBW and want to edit some source
-files on your computer. With CP/NET you can keep them in a directory
+files on your computer. With [CP/NET](guides/cpnet.md) you can keep them in a directory
 on the SD card and give that directory a CP/M drive letter. Your CP/M
 tools can then open the files by name, and you can put the card back
 in your computer to edit them. Native programs and CP/M programs run
 directly from the monitor can use those same files too.
-
-- [SD card file access through CP/NET](guides/cpnet.md)
 
 ## Monitor and hardware tools
 

@@ -1,17 +1,14 @@
 # z80ctrl documentation
 
-This directory contains the guides and reference material for z80ctrl.
-The links are grouped by task, from assembling the hardware and
-installing firmware to running Z80 programs and writing your own. If
-you’re putting together your first system, the Getting started guide
-will help you choose the hardware and find the assembly instructions
-for your board revision.
-
-- [What you can do with z80ctrl](overview.md)
+For a first build, start with [Getting started](hardware/getting-started.md)
+to choose your hardware and find the assembly instructions for your board
+revision. If you already have a working system, see
+[what you can do with z80ctrl](overview.md).
 
 ## Assemble a board
 
-- [Getting started](hardware/getting-started.md)
+- [Classic Rev 6 assembly](hardware/classic-assembly-rev6.md)
+- [Classic Rev 3 and Rev 4 assembly](hardware/classic-assembly-rev34.md)
 - [CPU, RAM, and RTC companion board assembly](hardware/cpu-ram-rtc.md)
 - [SPI I/O expander board assembly](hardware/io-expander.md)
 

@@ -6,32 +6,31 @@ run a program, or stop the Z80 to see what it's doing. Type `help` for
 a list of the commands your board supports. In the examples below,
 you type the commands after the `>` prompt.
 
-To try the examples, you'll need a working serial console and a FAT32
-SD card.
+To try the examples, you'll need a [working serial console](firmware-installation.md)
+and a FAT32 SD card.
 
-- [Firmware installation and serial console](firmware-installation.md)
 - [Monitor command reference](../reference/monitor-commands.md)
 
 ## Run your first program
 
-Copy `greet.prg` to the root of the SD card and start the board with the
+Copy [greet.prg](../../guest/greet.prg) to the root of the SD card and start the board with the
 card in place. At the monitor, enter `dir /GREET.PRG` to check that the
 file is there.
 
-- [Download greet.prg](../../guest/greet.prg)
-
-Our first program prints a greeting and ends with a Z80 `HALT`
-instruction, which returns you to the monitor.
+Then type `greet` to run it. The program prints a greeting and executes
+a Z80 `HALT` instruction to return to the monitor.
 
 ```text
+z80ctrl:/>dir /GREET.PRG
+GREET.PRG
+1 item(s)
 z80ctrl:/>greet
 Hello from my program!
 breaking due to halt signal
 z80ctrl:/>
 ```
 
-The program prints its greeting and returns you to the prompt. Keep
-`GREET.PRG` on the card and we'll use it again below.
+Keep `GREET.PRG` on the card for the next examples.
 
 If the monitor lists the file but the program hangs, check that your
 RAM board responds at `0000h` and that J4 is in the All I/O addresses
@@ -42,74 +41,38 @@ position used for initial setup.
 
 ## File management
 
-Here is a demonstration of the most common file management commands
-supported by the monitor.  This example assumes `GREET.PRG` already
-exists in the root of your SD card and a directory named `/TEMP` doesn't.
-
-- [File and directory command reference](../reference/monitor-commands.md#files-directories-and-scripts)
-
-### Create a directory
+Make a directory called `/TEMP` and copy `GREET.PRG` into it. Start
+with the original file in the root of the card and choose a directory
+name that doesn't already exist. After `cd`, the prompt shows where
+you are, and `dir` lists the files there.
 
 ```text
 z80ctrl:/>mkdir /TEMP
-```
-
-### Copy a file
-
-```text
 z80ctrl:/>copy /GREET.PRG /TEMP/GREET.PRG
-```
-
-### Change to the new directory
-
-```text
 z80ctrl:/>cd /TEMP
-z80ctrl:/TEMP>
-```
-
-Notice how the prompt changes to reflect the new current directory.
-
-### List the directory contents
-
-```text
 z80ctrl:/TEMP>dir
 GREET.PRG
 1 item(s)
+z80ctrl:/TEMP>
 ```
 
-### Rename the copy
+Rename the copy, then delete it. Once the directory is empty, `dir`
+prints `file not found`. Go back to the root to remove the directory.
 
 ```text
 z80ctrl:/TEMP>ren GREET.PRG DEMO.PRG
 z80ctrl:/TEMP>dir
 DEMO.PRG
 1 item(s)
-```
-
-### Delete the copy
-
-```text
 z80ctrl:/TEMP>del DEMO.PRG
 z80ctrl:/TEMP>dir
 file not found
-```
-
-### Return to the root directory
-
-Use `cd /` to return to the root of the SD card before removing `/TEMP`.
-
-```text
 z80ctrl:/TEMP>cd /
+z80ctrl:/>rd /TEMP
 z80ctrl:/>
 ```
 
-### Remove the empty directory
-
-Use `rd` to remove the empty `/TEMP` directory.
-
-```text
-z80ctrl:/>rd /TEMP
-```
+- [File and directory command reference](../reference/monitor-commands.md#files-directories-and-scripts)
 
 ### Transfer a file over serial
 
@@ -246,11 +209,23 @@ z80ctrl:/>
 
 ## Hardware management
 
-If your classic board gets its clock from z80ctrl, you can slow the
-Z80 down from the monitor. Type `clkdiv` to see the current divisor.
-A stock Rev 6 has a 20 MHz AVR and uses a divisor of 2, so the Z80
-runs at 10 MHz. Try `clkdiv 4`. You should now see 5 MHz. You can run
-`greet` at this speed, then put the divisor back where it was.
+If your classic board gets its clock from z80ctrl, use `clkdiv` to see
+how fast the Z80 runs. On a stock Rev 6, the AVR clock is 20 MHz.
+Try running `greet` at half the usual speed, then restore the original
+divisor.
+
+```text
+z80ctrl:/>clkdiv
+current speed is 10.000 MHz (clkdiv=2)
+z80ctrl:/>clkdiv 4
+current speed is 5.000 MHz (clkdiv=4)
+z80ctrl:/>greet
+Hello from my program!
+breaking due to halt signal
+z80ctrl:/>clkdiv 2
+current speed is 10.000 MHz (clkdiv=2)
+z80ctrl:/>
+```
 
 If an RTC is fitted and the firmware uses its driver, enter `date` to
 read the time and date. The `assign` command, with no arguments, shows
@@ -263,19 +238,43 @@ documentation for its port and register assignments.
 
 ## Disk images and directory exports
 
-Suppose you're going to boot CP/M and want a second disk for your
-files. Put a spare copy of a compatible image on the card as
-`WORK.DSK`. At the monitor, type `dir /WORK.DSK` to see that it's there.
-If slot 1 is free, `mount 1 /WORK.DSK` puts the disk in that slot. You
-can now boot from another slot and use both disks. When you're back at
-the monitor, type `unmount 1` to finish writing the image and close it
-before you move or replace the file.
+To give CP/M a second disk, put a spare copy of a compatible image
+in the root of the card as `WORK.DSK`. Check the filename, then mount
+it in slot 1 if that slot is free.
 
-A directory export gives a CP/M program access to files that live
-directly on the FAT card. To try one, create an empty directory on the
-card with `mkdir /SHARE`. If server drive `C:` is free, enter
-`netmount C /SHARE`, then `netmount` to check that `C:` points to
-`/SHARE`. Enter `netunmount C` to remove the export when you finish.
+```text
+z80ctrl:/>dir /WORK.DSK
+WORK.DSK
+1 item(s)
+z80ctrl:/>mount 1 /WORK.DSK
+z80ctrl:/>
+```
+
+You can now boot from slot 0 and use both disks. When you're back at
+the monitor, run `unmount 1` to flush and close the image before moving
+or replacing it.
+
+A directory export gives a CP/M program access to individual files
+on the FAT card. To try one, choose a new directory name and a free
+server drive letter. Here we'll share `/SHARE` as `C:`.
+
+```text
+z80ctrl:/>mkdir /SHARE
+z80ctrl:/>netmount C /SHARE
+mounted C: -> /SHARE
+z80ctrl:/>netmount
+C: /SHARE (R/W)
+z80ctrl:/>
+```
+
+When you're finished using the directory from CP/M, remove the export
+at the monitor.
+
+```text
+z80ctrl:/>netunmount C
+unmounted C:
+z80ctrl:/>
+```
 
 - [SIMH and Altair disk images](simh-disk-images.md)
 - [RomWBW boot and disk selection](romwbw.md)

@@ -7,28 +7,37 @@ errors and are unsupported.
 Avoid Rev 1 of the CPU/RAM/RTC companion board and Rev 1 of the SPI I/O
 expander. Both have design errors.
 
-If you already have a board, the revision printed on the PCB tells you
-which notes apply. The Rev 6 installation guide covers problems with
-the serial console and SD card during setup.
-
-- [Rev 6 installation troubleshooting](../guides/firmware-installation.md#installation-troubleshooting)
+Read the revision printed on your PCB to find the notes for your board.
+For serial console and SD card problems on Rev 6, see
+[installation troubleshooting](../guides/firmware-installation.md#installation-troubleshooting).
 
 ## REV1 Board
 
-- The CTS and VCC pins are swapped on both serial connectors, which puts
-  the adapter's power on the wrong pin if JP1 or JP2 is fitted. With the
-  board powered from the backplane and both jumpers open, a standard
-  serial adapter cable will work. If you want to power the board through
-  a serial connector, swap the CTS and VCC wires in the adapter cable.
+**Serial power.** The CTS and VCC pins are swapped on both serial
+connectors. With backplane power and [JP1 and JP2](../reference/classic-jumpers.md#jp1-and-jp2-on-rev-1-to-rev-4)
+open, a standard serial adapter cable works. To power the board through
+a serial connector, swap the CTS and VCC wires in the cable first.
 
-  - [JP1 and JP2 settings](../reference/classic-jumpers.md#jp1-and-jp2-on-rev-1-to-rev-4)
-- The DTR trace near the edge of the board runs too close to the Serial 1 pads. On some boards, the solder mask near the ground pin does not cover the DTR trace, so a solder bridge can short them together. This can prevent the AVR from automatically resetting when programmed by avrdude and can damage the serial to USB adapter.  This issue occurred on two of the three OSH Park-manufactured boards that I received. Other boards built by Seeed Studio using the same design files did not exhibit this problem.  The problem can be fixed by cutting the Serial 1 DTR trace on either side of the GND pad and soldering a bodge wire from the DTR pad of the Serial 1 connector to the DTR pad of C7.
+**Serial 1 reset.** The DTR trace runs close to the GND pad. If the
+solder mask leaves the trace exposed there, a solder bridge can prevent
+AVRDUDE from resetting the AVR and can damage the USB-to-serial adapter.
+I found this on two of my three OSH Park boards. My Seeed Studio boards
+from the same files were fine.
+
+To repair an affected board, cut the Serial 1 DTR trace on either side
+of the GND pad. Run a wire from the Serial 1 DTR pad to the DTR pad of C7.
 
 ## REV1/REV2 Board
 
-- The positions of SPIA0 and SPIA1 on the 74HCT139N are swapped. The firmware at the time worked around this by swapping `SD_SEL` and `AUX1_SEL` in `spi.h` when `BOARD_REV` was set to 1 or 2 in the Makefile. These two boards require historical firmware.
-- It is possible for the serial connection to provide enough leakage current to keep the SD card powered and therefore it may not be reset properly on power up.  If the main RC2014 power switch is turned off while the serial adapter remains connected, the SD card may not work when the RC2014 is turned back on.  To fix this, either momentarily disconnect the serial adapter to remove all power to the board, or eject and reinsert the SD card to remove power and reset it.
-- Newer features requiring outbound IORQ control are not supported on an unmodified REV1 or REV2 board.
+- **SPI chip selects.** SPIA0 and SPIA1 are swapped on the 74HCT139N.
+  Use historical firmware for these boards. It swaps `SD_SEL` and
+  `AUX1_SEL` in `spi.h` when `BOARD_REV` is 1 or 2 in the Makefile.
+- **SD card power.** A connected serial adapter can keep the SD card
+  partly powered after you switch off the backplane. If the card fails
+  to initialize on the next startup, briefly disconnect the adapter
+  with the backplane off, or eject and reinsert the card to reset it.
+- **Outbound I/O requests.** Features that require the AVR to drive
+  IORQ need a hardware modification on Rev 1 and Rev 2.
 
 ## REV3/REV4 Board
 

@@ -10,10 +10,10 @@ The software that makes this possible is CP/NET, Digital Research's
 networking software for CP/M. CP/NET normally lets one computer use
 files on another. In this case both ends are on the same board. The Z80
 runs the client, and the AVR serves the files through the z80ctrl DMA
-port at `07h`. You'll need the ROM and disk image from the z80ctrl build
-of RomWBW. Its CP/M 2.2 and CP/M 3 disks each include their own client.
+port at `07h`. You'll need the ROM and disk image from the
+[z80ctrl build of RomWBW](romwbw.md). The CP/M 2.2 and CP/M 3 disks
+each include their own client.
 
-- [RomWBW setup for z80ctrl](romwbw.md)
 - [Digital Research CP/NET reference manual](https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf)
 - [CP/NET source archive](https://www.cpm.z80.de/source.html)
 
@@ -41,48 +41,68 @@ z80ctrl:/>netmount C /SHARE
 mounted C: -> /SHARE
 z80ctrl:/>netmount
 C: /SHARE (R/W)
+z80ctrl:/>
 ```
 
-The AVR now knows `/SHARE` as drive `C:`. Start RomWBW and boot either
-the CP/M 2.2 or CP/M 3 slice. Follow the instructions for the system
-you picked.
-
-- [RomWBW SD card preparation](romwbw.md#prepare-the-sd-card)
+The AVR now knows `/SHARE` as drive `C:`. [Start RomWBW](romwbw.md#start-the-rom-and-choose-a-disk-slice)
+and boot the CP/M 2.2 or CP/M 3 slice. Follow the instructions for
+the system you picked.
 
 ## Start the CP/M 2.2 client
 
-On the CP/M boot disk, the client comes packed in a library in user
-area 4. From user area 0 on the boot drive, type `NULU 4:CPN12Z8C` to
-open it. At the NULU prompt, type `-E *.*` to extract the files into
-user area 0, then `-X` to return to CP/M. You'll now have
-`CPNETLDR.COM`, `NDOS.SPR`, `SNIOS.SPR`, and the client utilities.
+On the boot disk, the CP/NET 1.2 client comes packed in a library in
+user area 4. Start in user area 0. Use NULU to extract the files into
+that area, then start the loader and log in.
 
-Type `CPNETLDR` and wait for the CP/NET 1.2 loader to finish. Then type
-`LOGIN`. You can now pick a free drive letter for the shared directory.
-Here we'll use `K:`.
+```text
+A>NULU 4:CPN12Z8C
+...
+-READY A0:>-E *.*
+...
+-Extract members A0:>-X
+...
+A>CPNETLDR
+...
+A>LOGIN
+A>
+```
+
+NULU extracts `CPNETLDR.COM`, `NDOS.SPR`, `SNIOS.SPR`, and the client
+utilities. Pick a free drive letter for the shared directory. Here
+we'll use `K:`.
 
 ```text
 A>NETWORK K:=C:[0]
 A>TYPE K:HELLO.TXT
 Hello from the SD card.
+A>
 ```
 
-Read the first command from left to right. When you ask CP/M for a
-file on `K:`, it asks server 0 (the AVR) for that file on its drive
-`C:`. That's the directory we shared at the monitor, so `TYPE` prints
-the line you wrote on your computer. You can see the assignment again
-by typing `CPNETSTS`.
+When you ask CP/M for a file on `K:`, it asks server 0 (the AVR) for
+that file on its drive `C:`. That's the directory you shared at the
+monitor. Type `CPNETSTS` to see the assignment again.
 
 ## Start the CP/M 3 client
 
-The CP/M 3 client has a different library and loader. From user area 0
-on the boot drive, type `NULU 4:CPN3Z8C`. At the NULU prompt, type
-`-E *.*` to extract the files, then `-X` to return to CP/M.
+On the CP/M 3 boot disk, extract the CP/M 3 library from user area 4
+into user area 0. Use `NDOS3` to load the networking extension, then
+log in and assign the shared drive.
 
-Type `NDOS3` to install the networking extension. When the CP/M prompt
-returns, type `LOGIN`. The drive assignment works just as it does under
-CP/M 2.2. Type `NETWORK K:=C:[0]`, then `TYPE K:HELLO.TXT` to read the
-file on the card.
+```text
+A>NULU 4:CPN3Z8C
+...
+-READY A0:>-E *.*
+...
+-Extract members A0:>-X
+...
+A>NDOS3
+...
+A>LOGIN
+A>NETWORK K:=C:[0]
+A>TYPE K:HELLO.TXT
+Hello from the SD card.
+A>
+```
 
 ## Build or locate the client archives
 
@@ -124,11 +144,13 @@ so you can share the directory you're in with `.` or its parent with
 you can write to it. When you're through, `netunmount C` removes the
 share we used here. To remove all shares, type `netunmount all`.
 
-If CP/M can't find `HELLO.TXT`, start where you saved it. Does
-`dir /SHARE` at the monitor list the file? Does `netmount` show that
-`C:` points to that directory? In CP/M, `CPNETSTS` should show that
-`K:` refers to drive `C:` on node `00`. Use user area 0 for files in the
-shared directory. Area 4 is where you found the client on the boot disk.
+If CP/M can't find `HELLO.TXT`, check each side of the assignment.
+
+1. At the monitor, use `dir /SHARE` to check that the directory contains
+   the file. Use `netmount` to check that `C:` points to that directory.
+2. In CP/M, use `CPNETSTS` to check that `K:` refers to drive `C:`
+   on node `00`. Use user area 0 for files in the shared directory.
+   Area 4 holds the client library on the boot disk.
 
 If the client itself won't load, check that you unpacked the z80ctrl
 DMA library for your version of CP/M. There are also serial and

@@ -1,7 +1,8 @@
 # Monitor commands
 
-Use these commands at the `z80ctrl:/>` prompt. For firmware upload, the
-first program, and worked examples, see the [monitor guide](../guides/monitor.md).
+Enter commands at the `z80ctrl:/>` prompt. See the
+[monitor guide](../guides/monitor.md) for worked examples and
+[firmware installation](../guides/firmware-installation.md) for upload instructions.
 
 ## Command lines and paths
 
@@ -39,8 +40,10 @@ each source name. Match a trailing separator to an actual directory.
 Put one command on each script line. Whitespace-only lines are skipped.
 The script uses the current directory for relative paths, even when the
 script file is elsewhere. Command errors can print a message while the
-script continues. [File handlers](../../firmware/src/file.c) ·
-[Path and wildcard helpers](../../firmware/lib/util/ffwrap.c)
+script continues.
+
+- [File handlers](../../firmware/src/file.c)
+- [Path and wildcard helpers](../../firmware/lib/util/ffwrap.c)
 
 ## Memory and file transfer
 
@@ -61,8 +64,9 @@ depends on the installed RAM and the current `base`.
 | `xmrx [file ...]` | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
 | `xmtx <file>` | Send the file to the terminal's XMODEM receiver. |
 
-[Memory handlers](../../firmware/src/memory.c) ·
-[File handlers](../../firmware/src/file.c) · [X/Ymodem](../../firmware/lib/util/xmodem.c)
+- [Memory handlers](../../firmware/src/memory.c)
+- [File handlers](../../firmware/src/file.c)
+- [X/Ymodem](../../firmware/lib/util/xmodem.c)
 
 ## Execution and debugging
 
@@ -85,11 +89,19 @@ depends on the installed RAM and the current `base`.
 For active `break` and `watch` conditions use `memrd`, `memwr`, `iord`,
 `iowr`, or `opfetch`. The handler also accepts `bus` and displays the
 range in its status, but the current debugger loop has no matching
-`bus` event. A type alone selects all addresses. A start address
-alone selects one address. Use `TYPE off` to clear that type or `off`
-to clear all types. Addresses are hexadecimal. For I/O watch and break
-conditions, the debugger matches the low eight address bits.
-[Debugger commands](../../firmware/src/z80.c) · [Z80 debugger](../../firmware/lib/bus/z80.c)
+`bus` event. Addresses are hexadecimal. I/O conditions match the low eight
+address bits.
+
+| Arguments to `break` or `watch` | Effect |
+| --- | --- |
+| `type` | Match all addresses for that type. |
+| `type start` | Match one address. |
+| `type start end` | Match an inclusive address range. |
+| `type off` | Clear the specified type. |
+| `off` | Clear all types. |
+
+- [Debugger commands](../../firmware/src/z80.c)
+- [Z80 debugger](../../firmware/lib/bus/z80.c)
 
 ## Disk images and directory exports
 
@@ -126,10 +138,10 @@ conditions, the debugger matches the low eight address bits.
 | `esc <suffix> [suffix ...]`† | Send each suffix preceded by ESC. |
 | `about`, `help` | Show credits or list visible commands. |
 
-[Device names](../../firmware/lib/bus/io_devices.h) ·
-[Port handlers](../../firmware/src/io.c) ·
-[Hardware handlers](../../firmware/src/hardware.c) ·
-[Terminal handlers](../../firmware/src/term.c)
+- [Device names](../../firmware/lib/bus/io_devices.h)
+- [Port handlers](../../firmware/src/io.c)
+- [Hardware handlers](../../firmware/src/hardware.c)
+- [Terminal handlers](../../firmware/src/term.c)
 
 ## Optional video and flash
 
@@ -144,4 +156,4 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 | `erase <addr\|all>` | `SST_FLASH` | Erase a flash sector or the whole chip. |
 | `flash <addr> <file> [offset] [length]` | `SST_FLASH` | Write binary data to SST flash. |
 
-[Command table and build guards](../../firmware/src/cli_commands.h)
+- [Command table and build guards](../../firmware/src/cli_commands.h)

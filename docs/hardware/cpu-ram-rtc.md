@@ -23,10 +23,9 @@ of its socket at U4. The battery holder and the other components can
 stay in place. If you choose to use the clock on the expander, remove
 the coin cell and U6 from this board.
 
-The firmware must select the driver for the RTC chip you keep. The
-standard Rev 6 build selects this board's DS1302+.
-
-- [RTC firmware selection](../guides/firmware-installation.md#rtc-firmware-selection)
+The standard Rev 6 firmware uses this board's DS1302+. If you keep the
+expander's clock, [select its RTC driver](../guides/firmware-installation.md#rtc-firmware-selection)
+before building the firmware.
 
 ## Rev 2 bill of materials
 
@@ -176,16 +175,19 @@ RESET needs a pull-up on the backplane.
 
 ### 512KB RAM
 
-The 512 KiB RAM is divided into sixteen 32 KiB banks, any of which can
-be mapped into the upper and lower halves of the Z80's 64 KiB address
-space. The two four-bit bank numbers are stored in an eight-bit
-register. I/O addresses `70h–7Fh` are all mirrors of that register.
-The bank register is write-only, so software must keep track of the
-current bank numbers. The low half of the register selects the bank
-for the bottom 32 KiB, and the high half selects the bank for the top
-32 KiB. A value of `10h` maps the first 64 KiB of physical RAM into the
-Z80's address space. The selected banks are undefined at power-on
-until z80ctrl initializes the register.
+The Z80 sees two 32 KiB windows into sixteen banks of RAM. The
+write-only register at `70h–7Fh` selects one bank for each window.
+All sixteen port addresses are mirrors.
+
+| Register bits | Z80 address window |
+| --- | --- |
+| 0–3 | Lower 32 KiB (`0000h–7FFFh`) |
+| 4–7 | Upper 32 KiB (`8000h–FFFFh`) |
+
+Writing `10h` selects bank 0 for the lower window and bank 1 for the
+upper window, mapping the first 64 KiB of physical RAM. At power-on the
+bank numbers are undefined until z80ctrl sets them. Software must keep
+track of the values it writes.
 
 ### DS1302+ RTC
 

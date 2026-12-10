@@ -1,20 +1,18 @@
 # Native z80ctrl programming
 
-If you're writing a native z80ctrl program, you can call the board's
-services directly from assembly. CP/M emulation provides a standard
-interface to the console and disk for legacy programs, but it can't
-support directories natively and has no easy calls to access z80ctrl's
-peripherals like 50 Hz timer, real-time clock, or I/O expander.
+A native Z80 program can use the board's 50 Hz timer, real-time clock,
+and I/O expander directly from assembly. It can also open files in any
+directory on the SD card. These services go beyond the standard CP/M
+console and disk calls.
 
-With the native API in `z80ctrl.asm`, reading the timer takes a single
-`call z8c_tmr_get`. The file routines work directly with the FAT
-filesystem on the SD card. You can open a file by its full path, seek
-to a byte offset, and read or write as many bytes as you need. z80ctrl
-programs can also start at any address, not just 100h.
+With the native API in [z80ctrl.asm](../../guest/z80ctrl.asm), reading the timer takes a single
+`call z8c_tmr_get`. The FAT file routines let you seek to a
+byte offset and read or write as many bytes as you need. A native
+program also chooses its own load address.
 
 ## Write a first program
 
-`greet` prints a zero-terminated string on the monitor console. The
+[greet.asm](../../guest/greet.asm) prints a zero-terminated string on the monitor console. The
 only library routine it needs is `z8c_con_puts`, which takes the
 address of the string in `HL`.
 
@@ -38,9 +36,6 @@ origin of `0FFEh` gives the header two bytes and places the first
 instruction at `1000h`, where execution begins.
 Your program supplies its own stack. With the default monitor settings,
 `halt` returns you to the prompt.
-
-- [greet.asm](../../guest/greet.asm)
-- [Assembly library source](../../guest/z80ctrl.asm)
 
 ## Build native z80ctrl programs
 
@@ -68,7 +63,7 @@ Run the examples below from `/EXAMPLES` at the monitor.
 ### Reading command-line arguments
 
 The monitor passes arguments to a `.PRG` as a list of zero-terminated
-strings. The `args` example prints up to ten arguments, numbered 0
+strings. The [args example](../../guest/args.asm) prints up to ten arguments, numbered 0
 through 9. The count excludes the program name and is capped at ten.
 
 ```text
@@ -88,11 +83,9 @@ to skip the program name. It then prints each argument, advancing `DE`
 to the next string until the count runs out. With no arguments, it
 prints `Args: 0` and returns to the monitor.
 
-- [args.asm](../../guest/args.asm)
-
 ### Reading a file from the SD card
 
-`cat` uses the same routine to get a filename from the command line.
+[cat.asm](../../guest/cat.asm) uses the same routine to get a filename from the command line.
 On your computer, make a text file called `NOTE.TXT` with the line
 “Hello from the SD card.” in it. Save it alongside `cat.prg` in
 `/EXAMPLES`. Put the card back in the board, change to `/EXAMPLES`,
@@ -112,11 +105,9 @@ handle in `A`, the buffer address in `HL`, and the buffer size in `DE`
 to `z8c_fat_read`. On success, `BC` holds the number of bytes read.
 A short read is valid, and a count of zero marks the end of the file.
 
-- [cat.asm](../../guest/cat.asm)
-
 ### Measuring elapsed time
 
-The board timer counts 50 ticks per second. The `ticks` example prints
+The board timer counts 50 ticks per second. The [ticks example](../../guest/ticks.asm) prints
 the counter in hexadecimal, waits until at least 50 more ticks have
 passed, and prints it again. The numbers you see depend on how long the
 timer has been running.
@@ -129,8 +120,6 @@ Ticks: 00000032
 breaking due to halt signal
 z80ctrl:/EXAMPLES>
 ```
-
-- [ticks.asm](../../guest/ticks.asm)
 
 ### Reading the real-time clock
 
@@ -148,8 +137,8 @@ z80ctrl:/EXAMPLES>
 When `z8c_rtc_get` returns with Z set, the library's mailbox contains
 the year, month, day, hour, minute, and second in six packed BCD bytes
 starting at `z8c_mb + 1`. The example prints them in that order, with
-the clock's two-digit year. If you need the
-reading after another call that uses the mailbox, copy it first.
+the clock's two-digit year. Copy the reading before making another
+call that uses the mailbox.
 
 - [clock.asm](../../guest/clock.asm)
 - [RTC calls and mailbox layout](../reference/guest-assembly.md#rtc-and-iox)

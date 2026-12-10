@@ -7,15 +7,14 @@ breakout. Use the labels on your board to locate each part, since a few
 parts moved between revisions.
 
 Both revisions plug into an extended RC2014 backplane with a Z80 CPU
-and RAM. If you still need those cards or a backplane, the getting
-started guide explains what to buy and what you can reuse from an
+and RAM. If you still need those cards or a backplane, the
+[getting started guide](getting-started.md) explains what to buy and what you can reuse from an
 existing RC2014.
 
 ![Assembled classic Rev 4 board](https://raw.githubusercontent.com/jblang/z80ctrl/a26dc75e766ed82623af0d7a40666c0655a4c1d3/board.jpg)
 
 - [Rev 3 schematic (KiCad)](https://github.com/jblang/z80ctrl/blob/e8d1801c84eab857f697c6b7877866e3a1432b85/hardware/z80ctrl.sch)
 - [Rev 4 schematic (PDF)](../../hardware/classic/z80ctrl_schematic_REV4.pdf)
-- [Getting started with the rest of the hardware](getting-started.md)
 
 ## Bill of materials
 
@@ -23,12 +22,10 @@ The quantities are for one board. Choose one SD breakout and the U3
 chip for your revision. The shared parts fit either revision. All pin
 headers use 2.54 mm spacing.
 
-The Rev 4 CSV includes supplier part numbers for uploading a parts list
-to Mouser or DigiKey. If you're building Rev 3, use the CSV for shared
+The [Rev 4 bill of materials (CSV)](../../hardware/classic/z80ctrl_bom_REV4.csv)
+includes supplier part numbers for Mouser or DigiKey. If you're building Rev 3, use the CSV for shared
 parts. The table below shows which U3 to order and which parts are
 specific to Rev 4.
-
-- [Rev 4 bill of materials (CSV)](../../hardware/classic/z80ctrl_bom_REV4.csv)
 
 | Reference | Quantity | Part |
 | --- | ---: | --- |
@@ -72,10 +69,8 @@ Start with the low parts so the board can lie flat as you work. Warm
 the lead and pad together with the iron, then feed a little solder
 into the joint. It should flow around the lead and onto the pad. Check
 for solder that bridges neighbouring pads before trimming the leads.
-If you're setting up a bench for the first time, the getting started
-guide lists the tools and supplies you'll need.
-
-- [Before you solder](getting-started.md#before-you-solder)
+If you're setting up a bench for the first time, gather the
+[tools and supplies](getting-started.md#before-you-solder) before soldering.
 
 ### 1. Fit the resistors and diodes
 

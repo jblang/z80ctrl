@@ -10,12 +10,11 @@ z80ctrl version adds drivers for the board's serial ports and for disk
 images on the SD card. Here we'll boot CP/M 2.2 on a Rev 6 z80ctrl with
 the 512 KiB CPU/RAM/RTC companion board. If you already have a RomWBW
 ROM for your memory board and a matching disk image, you can skip ahead
-to SD card preparation.
+to [SD card preparation](#prepare-the-sd-card).
 
 - [RomWBW project](https://github.com/wwarthen/RomWBW)
 - [RomWBW user guide](https://wwarthen.github.io/RomWBW/UserGuide/)
 - [z80ctrl RomWBW fork](https://github.com/jblang/RomWBW/tree/z80ctrl)
-- [SD card preparation](#prepare-the-sd-card)
 
 ## Choose the ROM for your hardware
 
@@ -27,14 +26,12 @@ your memory board switches banks.
 | `RCZ80_z80ctrl_ram` (`MM_Z80CTRL`) | ROMless 512 KiB RAM with two 32 KiB windows, as on the [companion board](../hardware/cpu-ram-rtc.md). | Stock Rev 6 `BANK_PORT=0x78`. |
 | `RCZ80_z80ctrl` (`MM_Z2`) | Compatible 512 KiB ROM and 512 KiB RAM module with four 16 KiB windows and a bank-enable register. | Use `BANK_BASE=0x78` for a module decoded at `0x78`–`0x7C` and remove `BANK_PORT` from that build. If your module uses a different base address, set `BANK_BASE` to match. |
 
-For this setup, put the Rev 6 `J4` jumper in the `00h–3Fh` position.
+For this setup, put the [Rev 6 J4 jumper](../reference/classic-jumpers.md#j4-io-wait-address) in the `00h–3Fh` position.
 The AVR will then respond to the default serial ports and the DMA port
 at `07h`. The bank decoder and the optional TMS9918A video and SN76489
 sound chips have ports outside this range, so they can respond without
 the AVR holding /WAIT. If you've reassigned ports, choose the jumper
 setting that fits your I/O map.
-
-- [J4 jumper settings](../reference/classic-jumpers.md#j4-io-wait-address)
 
 ## Build the ROM and disk image
 
@@ -44,8 +41,8 @@ Python 3, unzip, hexdump, and SRecord. Make sure you can run SRecord's
 CP/M disk utilities in the first Make step below.
 
 Run these commands from the z80ctrl repository root. The checkout
-selects the version of RomWBW used with z80ctrl firmware `3228010`
-for this example.
+selects the [RomWBW revision](https://github.com/jblang/RomWBW/commit/be6c515459f5074bfda0ee293c3d31397cb5db44)
+used with z80ctrl firmware `3228010` for this example.
 
 ```sh
 git clone --branch z80ctrl https://github.com/jblang/RomWBW.git guest/RomWBW
@@ -63,8 +60,6 @@ prefix for the loader followed by several 8 MiB slices. If you prefer a
 disk with just one system on it, the build also produces
 `hd1k_cpm22.img`, `hd1k_zsdos.img`, and `hd1k_cpm3.img`. The z80ctrl
 disk driver reads and writes both kinds of images in 512-byte blocks.
-
-- [RomWBW revision used in this example](https://github.com/jblang/RomWBW/commit/be6c515459f5074bfda0ee293c3d31397cb5db44)
 
 ## Prepare the SD card
 
@@ -105,21 +100,40 @@ same directory.
 
 ## Start the ROM and choose a disk slice
 
-At the monitor, type `base 0` to select the initial RAM mapping and
-`haltkey ^Y` so you can get back to the monitor with Ctrl+Y. Then type
-`romwbw`. The monitor loads `/ROMWBW/ROMWBW.ROM`. If your ROM is
-elsewhere, you can give its path, as in `romwbw /path/file.rom`.
+At the monitor, select the initial RAM mapping and set Ctrl+Y as the
+key to return to the monitor. Then start RomWBW.
+
+```text
+z80ctrl:/>base 0
+z80ctrl:/>haltkey ^Y
+halt key is 19 (^Y)
+z80ctrl:/>romwbw
+...
+Boot [H=Help]:
+```
+
+The monitor loads `/ROMWBW/ROMWBW.ROM`. If your ROM is elsewhere,
+give its path, as in `romwbw /path/file.rom`.
 
 RomWBW prints a table of devices before it asks `Boot [H=Help]:`.
 Look for the `Z8CDSK` entry for your combo disk. Use the unit number
 in that table. It can differ from the slot in `DISKS.CFG` because
 RomWBW also numbers devices such as the RAM disk.
 
-For example, if the combo disk is unit 1, type `1.0` to boot slice 0.
-You'll see `Booting Disk Unit 1, Slice 0`, then the CP/M 2.2 banner and
-an `A>` prompt. Try `DIR` to see the files on that disk. The next time
-you boot, you can use the same unit number with a different slice to
-try another operating system.
+If the combo disk is unit 1, enter `1.0` to boot slice 0. RomWBW
+reports the disk unit and slice, then CP/M 2.2 prints its banner.
+At the CP/M prompt, try listing the files.
+
+```text
+Boot [H=Help]: 1.0
+...
+A>DIR
+...
+A>
+```
+
+On the next boot, use the same unit number with a different slice
+to try another operating system.
 
 | Combo slice | What appears |
 | --- | --- |
@@ -146,6 +160,4 @@ then `WDATE` at the CP/M 2.2 prompt. Both read the same clock.
 `RTC.COM` is for clocks connected directly to the Z80 bus.
 
 Once CP/M is running, you can also give it a drive letter for an
-ordinary directory on the SD card. The CP/NET guide shows how.
-
-- [SD card file access through CP/NET](cpnet.md)
+ordinary directory on the SD card using [CP/NET](cpnet.md).

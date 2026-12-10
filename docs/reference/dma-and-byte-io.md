@@ -7,12 +7,11 @@ wrappers for these interfaces.
 
 ## Make a DMA transaction
 
-Read port `0x07` to discard the current address framing and check for
-`0x5A`. Write the mailbox address low byte, its high byte, then the
-opcode to that port. The final write schedules the handler, and the AVR
-processes it with the Z80 bus acquired before returning control to the
-Z80. Read results from guest RAM when execution resumes. An additional
-write without a framing read sends another opcode to the same address.
+1. Read port `0x07` to reset the address framing. Check for the reply `0x5A`.
+2. Write the mailbox address to the same port, low byte first, then high byte.
+3. Write the opcode. The AVR takes the bus and runs the handler.
+4. When the Z80 resumes, read the results from guest RAM. Another opcode
+   write without a framing read uses the same mailbox address.
 
 Keep the mailbox and all buffers within the 64 KiB Z80 address space.
 A region at address `A` of length `N` must satisfy
@@ -76,10 +75,20 @@ make -C guest ASSEMBLER=z80asm build/z80asm/dmaprobe.prg
 make -C guest ASSEMBLER=sjasmplus build/sjasmplus/dmaprobe.prg
 ```
 
-Copy either `dmaprobe.prg` to the card. At the monitor run
-`haltsig halt` and `dmaprobe`. Expect `DMA OK`, a halt message, and the
-monitor prompt. If the serial output is missing, check `assign` and
-the Rev 6 `J4` /WAIT range for ports `0x00`, `0x01`, and `0x07`.
+Copy either `dmaprobe.prg` to the root of the card and run it at the monitor.
+
+```text
+z80ctrl:/>haltsig halt
+halt on reset signal is disabled
+halt on halt signal is enabled
+z80ctrl:/>dmaprobe
+DMA OK
+breaking due to halt signal
+z80ctrl:/>
+```
+
+If the serial output is missing, check `assign` and the Rev 6 `J4`
+/WAIT range for ports `0x00`, `0x01`, and `0x07`.
 
 ## Read results
 
@@ -113,9 +122,9 @@ sentinel, for example `0xFF`.
 | `RO` | 03 | Write-protected media or unavailable channel port. |
 | `NOMEDIA` | 04 | No matching image or service in this build. |
 
-[Framing and dispatch](../../firmware/lib/bus/io.h) ·
-[DMA handler](../../firmware/lib/emulation/dma.c) ·
-[DMA declarations](../../firmware/lib/emulation/dma.h)
+- [Framing and dispatch](../../firmware/lib/bus/io.h)
+- [DMA handler](../../firmware/lib/emulation/dma.c)
+- [DMA declarations](../../firmware/lib/emulation/dma.h)
 
 ## Default ports and byte channels
 
@@ -205,9 +214,10 @@ default or monitor aliases on other ports still reach the channel.
 On exit from normal guest execution, firmware removes dynamic channel
 assignments, restores default bindings, and restores default ports where
 both directions are free. Other monitor assignments can remain in place.
-[Channel handler](../../firmware/lib/emulation/channel.c) ·
-[ACIA handler](../../firmware/lib/emulation/acia.c) ·
-[Port assignment](../../firmware/lib/bus/io.c)
+
+- [Channel handler](../../firmware/lib/emulation/channel.c)
+- [ACIA handler](../../firmware/lib/emulation/acia.c)
+- [Port assignment](../../firmware/lib/bus/io.c)
 
 ## Disks and floppy image info (0x00–0x04)
 
@@ -252,8 +262,9 @@ when there are more than 16,640 blocks, otherwise 0. Recognized raw
 
 Init reads `/ROMWBW/DISKS.CFG`. If it cannot open that file, it tries
 `/ROMWBW/HD0.IMG` through `HD3.IMG` for the corresponding free slots.
-[RomWBW image configuration](../guides/romwbw.md#prepare-the-sd-card) ·
-[Disk image handler](../../firmware/lib/emulation/diskimg.c)
+
+- [RomWBW image configuration](../guides/romwbw.md#prepare-the-sd-card)
+- [Disk image handler](../../firmware/lib/emulation/diskimg.c)
 
 ## System information, baud, and program arguments (0x10–0x13)
 
@@ -288,15 +299,24 @@ The routine flushes both physical UART transmitters before changing the rate.
 | 10–17 | 225, 450, 900, 1800, 3600, 7200, 14400, 28800 |
 | 18–1F | 57600, 115200, 230400, 460800, 921600, 1843200, 3686400, 7372800 |
 
-`SYS_GET_ARGS` (0x13) uses an 8-byte `dma_args_mailbox_t`. +0
-is output status, +1 is output argument count, +2–3 is the destination
-address, +4–5 is its capacity in bytes, and +6–7 is the total required byte
-count. The output consists of consecutive NUL-terminated strings
+`SYS_GET_ARGS` (0x13) uses the 8-byte `dma_args_mailbox_t`.
+
+| Offset | Direction | Field |
+| --- | --- | --- |
+| +0 | Out | Status. |
+| +1 | Out | Argument count. |
+| +2–3 | In | Destination address. |
+| +4–5 | In | Destination capacity in bytes. |
+| +6–7 | Out | Total bytes required, including terminators. |
+
+The output consists of consecutive NUL-terminated strings
 starting with the monitor command token used to launch the `.PRG`.
 If execution has no `.PRG` launch arguments, count and length are zero.
 Insufficient capacity or a write past the end of RAM returns `RANGE`
 and leaves the buffer untouched while returning count and required
-length. [System and argument handlers](../../firmware/lib/emulation/dma.c)
+length.
+
+- [System and argument handlers](../../firmware/lib/emulation/dma.c)
 
 ## CP/NET mount and info (0x14–0x15)
 
@@ -324,7 +344,8 @@ These use the 6-byte `cpnet_mount_mailbox_t`.
   `FR_INVALID_PARAMETER`. An invalid drive returns
   `FR_INVALID_DRIVE` with clear flags.
 
-[CP/NET guide](../guides/cpnet.md) · [Mount implementation](../../firmware/lib/emulation/cpnet.c)
+- [CP/NET guide](../guides/cpnet.md)
+- [Mount implementation](../../firmware/lib/emulation/cpnet.c)
 
 ## 50 Hz timer (0x16–0x17)
 
@@ -354,7 +375,9 @@ quadrant selected by `J4`. The run loop also drives the open-drain /INT
 line through the MCP23S17, so asserting and releasing it costs SPI
 transactions. The stock RomWBW configuration uses polled mode
 (`INTMODE = 0`) and leaves `IRQ_EN` clear. The 50 Hz counter still runs.
-[Z80 run loop](../../firmware/lib/bus/z80.c) · [Timer implementation](../../firmware/lib/emulation/dma.c)
+
+- [Z80 run loop](../../firmware/lib/bus/z80.c)
+- [Timer implementation](../../firmware/lib/emulation/dma.c)
 
 ## RTC, NVRAM, and direct IOX (0x20–0x25)
 
@@ -511,9 +534,9 @@ applicable FatFs errors as well as service-level validation results.
 | 18 | `FR_TOO_MANY_OPEN_FILES` | Service handle table is full. |
 | 19 | `FR_INVALID_PARAMETER` | Invalid buffer or command parameter. |
 
-[FatFs handler](../../firmware/lib/emulation/fat.c) ·
-[Mailbox and record declarations](../../firmware/lib/emulation/fat.h) ·
-[FatFs definitions](../../firmware/lib/fatfs/ff.h)
+- [FatFs handler](../../firmware/lib/emulation/fat.c)
+- [Mailbox and record declarations](../../firmware/lib/emulation/fat.h)
+- [FatFs definitions](../../firmware/lib/fatfs/ff.h)
 
 ## Standalone BDOS (0x50)
 
@@ -562,12 +585,17 @@ The stub implements console and auxiliary calls 1–12, tracks current
 drive and DMA buffer (25–26), handles write-protect state (28), returns
 its DPB (31), and selects or reports the user (32). It also updates
 guest-local state for drive and reset operations. Unhandled raw DMA
-functions return `0x00FF`. Normal file and search status is 0 on
-success or `0xFF` on error or no entry. Record I/O can also return
-1 for EOF, 2 for the sequential write limit, 4 for an unwritten random
-extent, or 6 for a random record outside the supported range.
-Files and random record offsets are bounded by the virtual 8 MiB disk.
-Filesystem errors and invalid secondary buffers return `0xFF`.
+functions return `0x00FF`. The virtual 8 MiB disk bounds file sizes and
+random record offsets.
+
+| File or search result | Meaning |
+| --- | --- |
+| 0 | Success. |
+| 1 | End of file on record I/O. |
+| 2 | Sequential write limit. |
+| 4 | Unwritten random extent. |
+| 6 | Random record outside the supported range. |
+| `0xFF` | No matching entry, filesystem error, or invalid secondary buffer. |
 
 The 15-byte CP/M 2.2 disk parameter block describes virtual geometry.
 
@@ -586,9 +614,9 @@ allocated blocks computed from the reserved directory blocks and
 rounded file sizes, independently of the SD card's physical cluster
 layout. The CP/NET DPB adds a byte at +15 with PSH 0.
 
-[BDOS stub and DPB](../../guest/bdos.asm) ·
-[BDOS adapter](../../firmware/lib/emulation/bdos.c) ·
-[Shared CP/M filesystem](../../firmware/lib/emulation/cpmfs.h)
+- [BDOS stub and DPB](../../guest/bdos.asm)
+- [BDOS adapter](../../firmware/lib/emulation/bdos.c)
+- [Shared CP/M filesystem](../../firmware/lib/emulation/cpmfs.h)
 
 ## CP/NET packet exchange (0xC0–0xC1)
 
@@ -670,6 +698,6 @@ Drive operands at payload +0 use zero-based server drives 0–7.
 Drive resets can clear server-side write protection set by CP/NET
 mount flags or by function 28. Check the current flags with `NET_INFO`.
 
-[Packet handler](../../firmware/lib/emulation/cpnet.c) ·
-[Packet layout](../../firmware/lib/emulation/cpnet.h) ·
-[Guest packet test](../../guest/cpntest.asm)
+- [Packet handler](../../firmware/lib/emulation/cpnet.c)
+- [Packet layout](../../firmware/lib/emulation/cpnet.h)
+- [Guest packet test](../../guest/cpntest.asm)

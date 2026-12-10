@@ -1,26 +1,24 @@
 # Original breadboard prototype
 
-The first version of z80ctrl was designed on a breadboard. I
-explained the original circuit in the first video and kept its parts
-list and pin-to-pin connections here for posterity. The PCB design
-has since changed considerably. If you build the breadboard version,
-you will most likely need software from February 2018 or earlier.
-
-- [Video walkthrough of the original circuit](https://www.youtube.com/watch?v=M8EIAxMpA-o)
-- [January 2018 source snapshot](https://github.com/jblang/z80ctrl/tree/6857b9d9fda4b8f31b19988aa2b541eee19937ae)
+I built the first version of z80ctrl on a breadboard. The
+[video walkthrough](https://www.youtube.com/watch?v=M8EIAxMpA-o)
+shows the original circuit. The parts list and wiring below are for
+that prototype. The PCB design changed considerably, so you'll likely
+need software from February 2018 or earlier, such as the
+[January source snapshot](https://github.com/jblang/z80ctrl/tree/6857b9d9fda4b8f31b19988aa2b541eee19937ae).
 
 ## Bill of Materials
 
-- Zilog [Z84C0010PEG](http://www.mouser.com/ds/2/450/ps0178-19386.pdf) 10MHz Z80 CPU
-- Alliance [AS6C4008](http://www.mouser.com/ds/2/12/AS6C4008-1265427.pdf) 512KB SRAM chip
+- Zilog [Z84C0010PEG](http://www.mouser.com/ds/2/450/ps0178-19386.pdf) 10 MHz Z80 CPU
+- Alliance [AS6C4008](http://www.mouser.com/ds/2/12/AS6C4008-1265427.pdf) 512 KiB SRAM chip
 - Atmel [ATmega1284p](http://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42719-ATmega1284P_Datasheet.pdf) AVR microcontroller
 - Microchip [MCP23S18](http://ww1.microchip.com/downloads/en/DeviceDoc/22103a.pdf) SPI I/O expander
 - [74HCT74](http://www.ti.com/general/docs/lit/getliterature.tsp?genericPartNumber=SN74HCT74&fileType=pdf) dual D-type flip-flop
-- [LM1117](http://www.ti.com/lit/ds/symlink/lm1117.pdf) 3.3V regulator
+- [LM1117](http://www.ti.com/lit/ds/symlink/lm1117.pdf) 3.3 V regulator
 - Silicon Labs [CP2102](https://www.silabs.com/documents/public/data-sheets/CP2102-9.pdf) USB-to-TTL serial breakout
-- Pololu [ls01a](https://www.pololu.com/product/2595) 4 channel level shifter
+- Pololu [ls01a](https://www.pololu.com/product/2595) four-channel level shifter
 - Pololu [sdc01a](https://www.pololu.com/product/2597) microSD breakout
-- 20MHz crystal with 20 pf load caps for AVR
+- 20 MHz crystal with 20 pF load capacitors for the AVR
 - 0.1 µF bypass capacitors and 10 µF filter capacitors
 
 ## Connections

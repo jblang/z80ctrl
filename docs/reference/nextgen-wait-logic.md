@@ -1,6 +1,8 @@
 # Next-generation wait logic lookup tables
 
-These are the lookup table definitions for the CCL in the AVR to generate the wait signal.
+The AVR128DB64 uses three lookup tables in its configurable custom logic
+(CCL) to generate WAIT. LUT 0 feeds IOWAIT to LUT 5. LUT 5 feeds CYCLE
+to LUT 4, which drives WAIT.
 
 - [Next-generation board design](../hardware/nextgen-design.md)
 - [Next-generation schematic](../../hardware/nextgen/z80ctrlng.pdf)

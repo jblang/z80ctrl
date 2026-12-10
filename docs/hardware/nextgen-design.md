@@ -1,50 +1,52 @@
 # z80ctrl NG
 
-This is a new design for z80ctrl using Microchip's AVR128DB64
-microcontroller. The PCB is awaiting hardware verification. The host
-suite tests the AVR128DB64 GPIO, UART, SPI, and timer implementations,
-and the PlatformIO target for the breadboard is disabled.
+This design uses Microchip's [AVR128DB64](https://www.microchip.com/en-us/product/avr128db64).
+The PCB still awaits hardware verification. The [host tests](../guides/developer.md#run-the-host-tests)
+cover the AVR128DB64 GPIO, UART, SPI, and timer drivers. The breadboard
+PlatformIO target is disabled.
 
-- [Microchip AVR128DB64](https://www.microchip.com/en-us/product/avr128db64)
 - [KiCad project and board files](../../hardware/nextgen/)
 - [Next-generation schematic](../../hardware/nextgen/z80ctrlng.pdf)
 - [Wait logic lookup tables](../reference/nextgen-wait-logic.md)
-- [Run the AVR host tests](../guides/developer.md#run-the-host-tests)
 
-This next-gen AVR has several advantages over the ATmega1284P used in the original design:
+The AVR128DB64 changes how the board connects to the bus and peripherals.
 
-- It's a 64-pin part with more than enough I/O to interface with the RC2014 bus without an I/O expander. This will allow much faster data transfers since all signals are accessed in parallel rather than serially.
-- It has built-in configurable logic used to assert the wait signal on I/O requests without external glue logic.
-- It has multi-voltage I/O where one port can run at 3.3V to interface the SD card and other peripherals directly without level shifters.
-- It has UPDI single-wire programming and debug interface, so it's possible to actually use the debugger in MPLAB X with a PicKit, without sacrificing too many pins to JTAG. UPDI also allows the part to be programmed directly from the USB to serial converter without a bootloader.
-- The TQFP package leaves enough space to incorporate 512KB of RAM with optional bank switching and an RTC on the same board.
-- The one disadvantage is that it's a fine-pitched surface mount part, but now that PCB manufacturers offer board assembly service, it is possible to order a board with the surface mount components pre-populated.
+- The 64-pin AVR connects directly to the RC2014 bus. Parallel access
+  removes the SPI expander transactions required on the classic board.
+- Configurable logic inside the AVR asserts WAIT on I/O requests.
+- One I/O port runs at 3.3 V and connects directly to the SD card and
+  other 3.3 V peripherals.
+- The single-wire UPDI interface supports debugging in MPLAB X with a
+  PICkit. It also lets the USB-to-serial adapter program a blank AVR.
+- The fine-pitch TQFP package leaves room for 512 KiB of banked RAM and
+  an RTC. A board assembly service can fit the surface-mount parts.
 
 ![Front Render](../../hardware/nextgen/z80ctrlng-front.png)
 
 ## RAM
 
-This board combines features of the original z80ctrl board plus the RAM and RTC from the companion CPU/RAM/RTC board. The CPU remains on a separate board so that z80ctrl can be used with different CPUs.
+This board combines the controller with the RAM and RTC from the
+companion board. The CPU stays on its own board so you can choose
+which processor to use.
 
-The RAM uses the same bank switching scheme as the original board, with two 32K windows into 512K of RAM.
+| Bank switch | Address mapping |
+| --- | --- |
+| Enabled | Two 32 KiB windows into 512 KiB of RAM. The upper and lower halves of the 74HCT574 register hold the bank numbers for the upper and lower windows. A15 selects the window through the 74HCT257 multiplexer. |
+| Disabled | The slide switch disables the multiplexer output and connects A15 directly to SRAM. A CPU with extra address lines can drive A16–A18 from the bus. |
 
-- The active banks for the upper and lower windows are stored in the upper and lower nybbles of a 74HCT574 8-bit register.
-- A 74HCT257 multiplexer selects between the two windows based on state of A15.
-- Bank switching on this board can be disabled via the slide switch, in which case A15 is connected directly to the SRAM and the output of the 74HCT257 is disabled.
-- A16-A18 are connected directly to the bus, so with bank switching disabled, a CPU with more address lines can be used.
-- The AVR is connected to A16-A18 directly as well so it can work with all 512KB of RAM in either mode.
-- The AVR decodes writes to the bank register in firmware. It listens on a configurable I/O port and updates the flip-flop when the CPU changes banks.
+The AVR connects directly to A16–A18, so it can reach all 512 KiB in
+either mode. Firmware decodes writes to the bank register at a
+configurable I/O port and updates the 74HCT574 when the CPU changes banks.
 
-The RAM and bank logic chips are still DIPs to keep the retro vibe, and for practical reasons as well.
-
-- It should still be possible to use z80ctrl for SBCs like the SC126, which already has RAM and ROM, by leaving the RAM on the z80ctrl unpopulated.
-- Choosing not to populate the RAM and logic chips allows using the z80ctrl as a stand-alone AVR dev board.
-  - Without these chips populated, all the pins used for A0-A18 and D0-D7, and the Z80 control signals can be used as GPIO.
-  - The passive RCBus backplane can be used to connect non-retro components over the bus.
+The RAM and bank logic use DIP packages. If your computer already has
+RAM and ROM, as the SC126 does, you should be able to leave the RAM
+socket empty. Leaving out both the RAM and the bank logic frees A0–A18,
+D0–D7, and the Z80 control pins for GPIO. You can then use the board for
+AVR development and connect peripherals through a passive RCBus backplane.
 
 ## MicroSD Card
 
-The board incorporates a MicroSD card holder that the AVR controls over SPI on its 3.3V port.
+The board incorporates a MicroSD card holder that the AVR controls over SPI on its 3.3 V port.
 
 ## RTC
 
@@ -60,7 +62,8 @@ addresses.
 The on-board CH340C USB-to-serial adapter connects z80ctrl to a host
 computer over a Micro USB cable.
 
-Using the PROG EN slide switch, it's also possible to enable programming of the chip via UPDI without a bootloader installed using the same USB connection used for serial communication.
+Set the PROG EN slide switch to program the AVR over UPDI using the
+same USB connection. The AVR can be blank.
 
 - [CH340C datasheet](https://cdn.sparkfun.com/assets/9/3/0/2/e/ch3402CDS.pdf)
 
@@ -77,5 +80,7 @@ parallel interface to peripherals through I/O requests on the RCBus.
 
 ## Optional RCBus Connections
 
-- The second 5V UART can be connected or disconnected from RX1 or RX2 and TX1 or TX2 signals on the RCbus using jumpers on the serial header.
-- 3.3V SPI, I2C, and UART signals can be optionally exported onto the D8-D15 pins by creating a solder bridge on the corresponding surface mount jumpers.
+- Jumpers on the serial header connect the second 5 V UART to RX1 or RX2
+  and TX1 or TX2 on the RCBus.
+- To bring 3.3 V SPI, I2C, or UART signals to D8–D15, bridge the corresponding
+  surface-mount jumpers.

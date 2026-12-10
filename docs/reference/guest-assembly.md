@@ -1,10 +1,22 @@
 # z80ctrl.asm reference
 
-Include `z80ctrl.asm` once in a native z80ctrl program. Pointers are 16-bit addresses in guest RAM. Strings are zero-terminated and multi-byte integers are little-endian. [First program and examples](../guides/native-programming.md) · [Assembly source](../../guest/z80ctrl.asm)
+Include [z80ctrl.asm](../../guest/z80ctrl.asm) once in each
+[native program](../guides/native-programming.md). Pointers are 16-bit
+addresses in guest RAM. Strings are zero-terminated. Multi-byte integers
+are little-endian.
 
 ## Calling conventions
 
-**Status** in a return column means `A = 0` and Z set on success, or a nonzero code in `A` and NZ on failure. Branch on Z/NZ immediately after the call. System, peripheral, channel and disk services return `Z8C_ST_*` codes. Native SD file and CP/NET mount services return FatFs `FR_*` codes. Both families return `FFh` if the DMA port fails its probe. Byte I/O has its own conventions in the table below.
+**Status** means `A = 0` and Z set on success, or a nonzero code in `A`
+and NZ on failure. Branch on Z/NZ immediately after the call.
+
+| Service | Status family |
+| --- | --- |
+| System, peripheral, channel, disk | `Z8C_ST_*` |
+| Native SD files, CP/NET mounts | FatFs `FR_*` |
+| Byte I/O | See the [individual calls](#console-and-byte-io). |
+
+Both DMA status families return `FFh` if the port fails its probe.
 
 | System or disk status | Meaning |
 | --- | --- |
@@ -14,9 +26,17 @@ Include `z80ctrl.asm` once in a native z80ctrl program. Pointers are 16-bit addr
 | `Z8C_ST_RO` (03h) | Write-protected image or unavailable channel port. |
 | `Z8C_ST_NOMEDIA` (04h) | Required image or device service is unavailable. |
 
-Mailbox offsets such as `+4..7` refer to the shared 12-byte `z8c_mb`. When a row asks for mailbox inputs, call `z8c_mb_clear` **before** setting them. Results are valid on success unless a row says otherwise. Copy results before the next call that uses the mailbox. Save any registers you need across a call unless the entry specifies preservation.
+Offsets such as `+4..7` are relative to the shared 12-byte mailbox, `z8c_mb`.
 
-Keep each mailbox, buffer and string within the 64 KiB address space and keep their RAM banks mapped through result consumption. DMA also shares port framing. If an interrupt handler uses DMA, protect the whole operation from mailbox setup through copying the result. A private mailbox alone cannot protect the three port writes from interruption. [DMA and byte-I/O protocol](dma-and-byte-io.md)
+- Call `z8c_mb_clear` before setting mailbox inputs. Save any registers
+  you need unless the entry specifies that the routine preserves them.
+- Results are valid on success unless a row says otherwise. Copy them
+  before the next call that uses the mailbox.
+- Keep mailboxes, buffers, and strings within the 64 KiB guest address
+  space. Keep their banks mapped until you've copied the results.
+- If an interrupt handler uses DMA, protect the whole operation from setup
+  through copying the result. Even private mailboxes share the same
+  [three port writes](dma-and-byte-io.md#make-a-dma-transaction).
 
 ## Console and byte I/O
 
@@ -47,7 +67,17 @@ Run `assign` at the monitor to list mappings. Channel 3 has no default ports. Th
 | `z8c_iox_chan_rd` | Select and read an IOX register through a bound channel. | `C` = control port, `A` = register. Data port must be `C+1`. | `A` = register value. |
 | `z8c_iox_chan_wr` | Select and write an IOX register through a bound channel. | `C` = control port, `E` = register, `A` = value. Data port must be `C+1`. | No result. |
 
-The channel fields, in order, are channel, type, unit, register/control byte, flags, control port and data port. Use `Z8C_CHAN_NONE`, `Z8C_CHAN_UART`, `Z8C_CHAN_ACIA`, `Z8C_CHAN_IOX` or `Z8C_CHAN_FAT` as the type. The unit selects UART 0–1, IOX chip 1–7, or an open FatFs file handle. `Z8C_CHAN_RO_CTL` ignores control writes. `Z8C_CHAN_AUTORST` flushes pending UART input or clears the FatFs channel error latch when binding. Guest bindings reset on return to the monitor. [Channel implementation](../../firmware/lib/emulation/channel.c)
+| Mailbox offset | Channel field |
+| --- | --- |
+| `+1` | Channel number. |
+| `+2` | Type: `Z8C_CHAN_NONE`, `Z8C_CHAN_UART`, `Z8C_CHAN_ACIA`, `Z8C_CHAN_IOX`, or `Z8C_CHAN_FAT`. |
+| `+3` | Unit: UART 0–1, IOX chip 1–7, or open FatFs handle. |
+| `+4` | Selected register or control byte. |
+| `+5` | Flags. `Z8C_CHAN_RO_CTL` ignores control writes. On binding, `Z8C_CHAN_AUTORST` flushes pending UART input or clears the FatFs error latch. |
+| `+6`, `+7` | Control port, data port. |
+
+The [channel handler](../../firmware/lib/emulation/channel.c) resets guest
+bindings when control returns to the monitor.
 
 | Binding | Control-port read | Control-port write |
 | --- | --- | --- |
@@ -73,7 +103,7 @@ The channel fields, in order, are channel, type, unit, register/control byte, fl
 | System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes. |
 | Timer | `+1` flags (`Z8C_TMR_IRQ_EN`, `Z8C_TMR_IRQPEND`), `+2` frequency in Hz, `+3` ticks into the current second (0–49), `+4..7` tick counter, `+8..11` seconds counter. |
 
-Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h` for 57600 and `19h` for 115200. A reported code of `FFh` means the current rate has no matching code. Save a representable rate before changing it if your program needs to restore it. The timer example saves the initial tick count before polling again. [ticks.asm](../../guest/ticks.asm)
+Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h` for 57600 and `19h` for 115200. A reported code of `FFh` means the current rate has no matching code. Save a representable rate before changing it if your program needs to restore it. The [timer example](../../guest/ticks.asm) saves the initial tick count before polling again.
 
 ## RTC and IOX
 
@@ -90,7 +120,10 @@ Check `Z8C_FEAT_WBWRTC` in the system feature mask before using the RTC or NVRAM
 
 ## Native SD files
 
-Use 8.3 filenames. A complete native FatFs path can contain up to **63 bytes plus its zero terminator**. Relative paths start in the current SD directory. The firmware supports four open files and two open directories. Close handles when finished and check close status after writing. [FatFs mailbox and record layouts](../../firmware/lib/emulation/fat.h)
+- Use 8.3 filenames. A full path can hold 63 bytes plus its zero
+  terminator. Relative paths start in the current SD directory.
+- The firmware supports four open files and two open directories. Close
+  handles when finished and check the close status after writing.
 
 | Call | What it does | Parameters | Returns |
 | --- | --- | --- | --- |
@@ -113,9 +146,29 @@ Use 8.3 filenames. A complete native FatFs path can contain up to **63 bytes plu
 | `z8c_fat_path1` | Prepare a mailbox for a single-path command, such as changing directory. | `C` = single-path opcode, `HL` = path | Status and any results left in the mailbox. |
 | `z8c_fat_rw` | Perform a file transfer selected at runtime. | `C` = `Z8C_CMD_FREAD` or `Z8C_CMD_FWRITE`, `A` = handle, `HL` = buffer, `DE` = byte count | Same status, `BC` count and mailbox position as the corresponding read or write call. |
 
-Combine access flags `FA_READ` and/or `FA_WRITE` with one creation mode. `FA_OPEN_EXIST` opens an existing file. `FA_CREATE_NEW` fails if it exists, `FA_CREATE_ALW` replaces it, `FA_OPEN_ALWAYS` opens or creates it, and `FA_OPEN_APPEND` opens or creates it positioned at EOF. The firmware guards mounted disk images against native file access.
+Combine `FA_READ`, `FA_WRITE`, or both with one creation mode.
+The firmware guards mounted disk images against native file access.
 
-The 22-byte stat and directory record contains size in bytes at offsets 0–3, FAT modification date at 4–5, FAT time at 6–7, attributes at 8 and a terminated name at 9–21. These offsets refer to the **result buffer**. [File-reading example](../../guest/cat.asm)
+| Creation mode | If the file exists | If the file is missing |
+| --- | --- | --- |
+| `FA_OPEN_EXIST` | Open | Fail |
+| `FA_CREATE_NEW` | Fail | Create |
+| `FA_CREATE_ALW` | Replace | Create |
+| `FA_OPEN_ALWAYS` | Open | Create |
+| `FA_OPEN_APPEND` | Open at EOF | Create |
+
+`z8c_fat_stat` and `z8c_fat_readdir` use the same
+[22-byte result buffer](../../firmware/lib/emulation/fat.h).
+
+| Buffer offset | Field |
+| --- | --- |
+| 0–3 | Size in bytes. |
+| 4–5 | FAT modification date. |
+| 6–7 | FAT modification time. |
+| 8 | Attributes. |
+| 9–21 | Zero-terminated name. |
+
+- [File-reading example](../../guest/cat.asm)
 
 | Opcode for `z8c_fat_exec` | What it does | Mailbox inputs | Returns |
 | --- | --- | --- | --- |
@@ -126,7 +179,10 @@ The 22-byte stat and directory record contains size in bytes at offsets 0–3, F
 
 ## Disk images and CP/NET mounts
 
-Disk units are numbered 0–7. The block API transfers 512-byte blocks. An Altair/SIMH image uses the 137-byte sector controller on ports `08h–0Ah`. CP/NET drive letters identify SD directories exported by the server. [Disk formats](../../firmware/lib/emulation/diskimg.h) · [CP/NET mount layout](../../firmware/lib/emulation/cpnet.h)
+Disk units are numbered 0–7. The block API transfers 512-byte blocks. An Altair/SIMH image uses the 137-byte sector controller on ports `08h–0Ah`. CP/NET drive letters identify SD directories exported by the server.
+
+- [Disk formats](../../firmware/lib/emulation/diskimg.h)
+- [CP/NET mount layout](../../firmware/lib/emulation/cpnet.h)
 
 | Call | What it does | Parameters | Returns |
 | --- | --- | --- | --- |

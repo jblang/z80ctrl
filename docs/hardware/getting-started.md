@@ -6,12 +6,13 @@ which carries power and signals between them.
 
 ## Hardware for a first build
 
-- **Classic Rev 6 z80ctrl.** This board runs the monitor, supplies the Z80
+- **[Classic Rev 6 z80ctrl](classic-assembly-rev6.md).** This board runs the monitor, supplies the Z80
   clock and serial console, and reads the SD card. You'll need the PCB
   and parts from the Rev 6 assembly guide, including one supported
   microSD breakout. If you buy a blank AVR, you'll need an ISP programmer
-  to install the bootloader before the first serial upload.
-- **CPU/RAM/RTC companion board.** This card holds the Z80 CPU,
+  to [install the bootloader](../guides/firmware-installation.md#first-time-bootloader-programming)
+  before the first serial upload.
+- **[CPU/RAM/RTC companion board](cpu-ram-rtc.md).** This card holds the Z80 CPU,
   512 KiB of RAM, and a battery-backed real-time clock. It works with
   the standard Rev 6 firmware configuration.
 - **Extended RC2014 backplane.** Both cards need extended slots. If you
@@ -25,12 +26,6 @@ which carries power and signals between them.
   automatically during firmware upload. Format the card as FAT32 so the
   monitor can read it.
 
-The assembly guides have the parts lists and links to the PCB design
-files for the two cards.
-
-- [CPU, RAM, and RTC companion board assembly](cpu-ram-rtc.md)
-- [Firmware installation](../guides/firmware-installation.md)
-
 ## Backplane options
 
 Look for an RC2014 backplane with the **extended bus** connectors fitted
@@ -39,16 +34,13 @@ contacts and leaves out signals that z80ctrl needs to control the CPU.
 Check the actual connectors, since some backplanes have room for the
 second row but leave it optional when you order or assemble the kit.
 
-Examples include the RC2014 Backplane Pro from RFC2795 Ltd and the SC112
-and SC116 designs from Small Computer Central. Two extended slots are
-enough for z80ctrl and the companion board. If you'll use a separate
-CPU card and RAM card, allow three slots. The SC113 is an extension for
-an existing powered backplane.
+Allow two extended slots for z80ctrl and the companion board, or three
+if your CPU and RAM are on separate cards.
 
-- [RC2014 Backplane Pro](https://rc2014.co.uk/backplanes/backplane-pro/)
-- [Small Computer Central SC112 six-slot backplane](https://smallcomputercentral.com/rcbus/sc100-series/sc112-modular-backplane-rc2014/)
-- [Small Computer Central SC116 three-slot backplane](https://smallcomputercentral.com/rcbus/sc100-series/sc116-3-slot-backplane-rc2014/)
-- [Small Computer Central SC113 backplane extension](https://smallcomputercentral.com/rcbus/sc100-series/sc113-modular-backplane-rc2014/)
+- [RC2014 Backplane Pro](https://rc2014.co.uk/backplanes/backplane-pro/) from RFC2795 Ltd.
+- [SC112](https://smallcomputercentral.com/rcbus/sc100-series/sc112-modular-backplane-rc2014/) (six slots) or
+  [SC116](https://smallcomputercentral.com/rcbus/sc100-series/sc116-3-slot-backplane-rc2014/) (three slots) from Small Computer Central.
+- [SC113 extension](https://smallcomputercentral.com/rcbus/sc100-series/sc113-modular-backplane-rc2014/) for an existing powered backplane.
 
 Check that the two slots you plan to use connect all six user signals
 between z80ctrl and the companion board. The usual Backplane Pro sockets
