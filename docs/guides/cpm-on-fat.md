@@ -11,21 +11,23 @@ but it's possible to mount other directories on other drive letters
 
 ## Run a standalone COM program
 
-Copy these two files to the root of your SD card. Use the copies that
-came with your version of the firmware.
+Extract the [SD card ZIP](../../guest/README.md#get-the-guest-binaries) for
+your firmware commit to the root of the card. If you
+[build locally](../../guest/README.md#build-the-guest-software), copy the
+contents of the prepared SD card directory to the card instead.
 
-- [bdos.bin](../../guest/bdos.bin) supplies the runtime that CP/M programs share.
-- [cpmhello.com](../../guest/cpmhello.com) is a small CP/M program that prints a message.
+- `/bdos.bin` supplies the runtime that CP/M programs share.
+- `/tests/cpmtest.com` checks that the CP/M program can call BDOS.
 
 With the card in the board, type these commands at the monitor.
 
 ```text
-z80ctrl:/>cd /
-z80ctrl:/>cpmhello.com
+z80ctrl:/>cd /TESTS
+z80ctrl:/TESTS>cpmtest.com
 CP/M BDOS is ready.
 breaking due to halt signal
 
-z80ctrl:/>
+z80ctrl:/TESTS>
 ```
 
 The monitor loaded the program at `0100h` and the BDOS runtime at
@@ -192,7 +194,7 @@ of CP/M on z80ctrl by booting a disk image.
 When you update the firmware, copy the matching `bdos.bin` to the card.
 The monitor looks in the program's directory first, then in the root.
 If you have an old copy alongside an application, update that copy too,
-or just keep one copy in the root. You can run `cpmhello.com` again to
+or just keep one copy in the root. You can run `cpmtest.com` again to
 try it out.
 
 To assemble the runtime yourself, follow the

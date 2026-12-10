@@ -9,9 +9,8 @@ from the repository root.
   [hardware checklist](docs/guides/developer.md#validate-on-hardware)
   with disposable media for board and guest integration checks.
 - Guest assembly changes use `make -C guest ASSEMBLER=z80asm` and
-  `make -C guest ASSEMBLER=sjasmplus`. Compare ignored outputs under
-  `guest/build/` with the tracked `.prg`, `cpmhello.com`, and `bdos.bin` in
-  `guest/`. Keep affected tracked binaries in sync with their sources.
+  `make -C guest ASSEMBLER=sjasmplus`. Compare the binaries from both
+  assemblers byte for byte under the ignored `guest/build/` directory.
 - Monitor command changes need the handler in [firmware/src](firmware/src),
   [command table](firmware/src/cli_commands.h),
   [command reference](docs/reference/monitor-commands.md), and

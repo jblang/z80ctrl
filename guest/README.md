@@ -8,6 +8,17 @@ to write a program that runs from the monitor. The examples use
 - [Guest test suites](../docs/guides/developer.md#guest-test-suites)
 - [Run CP/M programs directly from the SD card](../docs/guides/cpm-on-fat.md)
 
+## Get the guest binaries
+
+Extract the SD-card ZIP into the root of your FAT32 SD card. It puts
+`bdos.bin` in the root, the sample programs in `/examples`, and the tests
+including `cpmtest.com` in `/tests`.
+[Latest development SD-card ZIP](https://jblang.github.io/z80ctrl/downloads/z80ctrl-sd-card.zip)
+
+For a specific firmware commit, open its successful workflow run and
+download `z80ctrl-sd-card` from **Artifacts**.
+[Firmware and docs workflow runs](https://github.com/jblang/z80ctrl/actions/workflows/ci.yml)
+
 ## Build the guest software
 
 You'll need GNU Make and either z80asm or SjASMPlus. Use the setup for
@@ -54,8 +65,15 @@ For SjASMPlus, use this command.
 make -C guest ASSEMBLER=sjasmplus
 ```
 
-Both commands build the example and test `.prg` files, `cpmhello.com`,
+Both commands build the example and test `.prg` files, `cpmtest.com`,
 and the standalone CP/M runtime, `bdos.bin`. The output goes to
 `guest/build/z80asm/` or `guest/build/sjasmplus/`, respectively.
+
+To prepare the SD card layout locally, build the `sd-card` target with
+your assembler. Copy the contents of `guest/build/sd-card/` to the card.
+
+```sh
+make -C guest ASSEMBLER=z80asm sd-card
+```
 
 - [SjASMPlus installation](https://github.com/z00m128/sjasmplus/blob/master/INSTALL.md)

@@ -21,7 +21,14 @@ EXTRACT_STATIC         = YES
 SOURCE_BROWSER         = YES
 GENERATE_HTML          = YES
 LAYOUT_FILE            = firmware/DoxygenLayout.xml
-HTML_EXTRA_STYLESHEET  = firmware/doxygen-overview.css
+# Doxygen Awesome v2.5.0 base theme with the project heading styles on top.
+HTML_COLORSTYLE        = LIGHT
+GENERATE_TREEVIEW      = YES
+DISABLE_INDEX          = NO
+FULL_SIDEBAR           = NO
+HTML_EXTRA_STYLESHEET  = firmware/doxygen-awesome/doxygen-awesome.css \
+                         firmware/doxygen-overview.css
+HTML_EXTRA_FILES       = firmware/doxygen-awesome/doxygen-awesome-LICENSE
 HTML_FOOTER            = firmware/doxygen-footer.html
 SEARCHENGINE           = YES
 GENERATE_LATEX         = NO

@@ -22,6 +22,14 @@ serial interface, boot loader, and SD storage.
 - [Run a program from the monitor](docs/guides/monitor.md#run-your-first-program)
 - [Build and test the firmware](docs/guides/developer.md#build-rev-6)
 
+## Latest development build
+
+These downloads follow the latest successful `platformio` build published
+to GitHub Pages.
+
+- [Rev 6 firmware ZIP containing `firmware.hex`](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
+- [Z80 guest software SD-card ZIP](https://jblang.github.io/z80ctrl/downloads/z80ctrl-sd-card.zip)
+
 ## Off-site resources
 
 - [Hackaday project page](https://hackaday.io/project/158338-z80ctrl)

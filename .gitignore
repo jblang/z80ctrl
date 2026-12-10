@@ -11,7 +11,6 @@
 *.elf
 *.hex
 *.bin
-!/guest/bdos.bin
 /guest/build/
 
 # Assembler output

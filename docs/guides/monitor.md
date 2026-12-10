@@ -13,9 +13,10 @@ and a FAT32 SD card.
 
 ## Run your first program
 
-Copy [greet.prg](../../guest/greet.prg) to the root of the SD card and start the board with the
-card in place. At the monitor, enter `dir /GREET.PRG` to check that the
-file is there.
+Get `examples/greet.prg` from the [SD card ZIP](../../guest/README.md#get-the-guest-binaries)
+or [build it locally](../../guest/README.md#build-the-guest-software). Copy it
+to the root of the SD card and start the board with the card in place. At
+the monitor, enter `dir /GREET.PRG` to check that the file is there.
 
 Then type `greet` to run it. The program prints a greeting and executes
 a Z80 `HALT` instruction to return to the monitor.

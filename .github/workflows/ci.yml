@@ -43,8 +43,29 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  guest:
+    name: Build Z80 guest software
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install z80asm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z80asm
+      - name: Build and lay out the SD card files
+        run: make -C guest ASSEMBLER=z80asm sd-card SD_CARD_DIR="$RUNNER_TEMP/sd-card"
+      - name: Upload SD card ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          name: z80ctrl-sd-card
+          path: ${{ runner.temp }}/sd-card/
+          if-no-files-found: error
+
   docs:
     name: Build documentation
+    needs: [firmware, guest]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -66,6 +87,26 @@ jobs:
           echo "$RUNNER_TEMP/doxygen-1.18.0/bin" >> "$GITHUB_PATH"
       - name: Build Pages site and firmware reference
         run: python3 docs/build_pages.py "$RUNNER_TEMP/site"
+      - name: Download firmware build for Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
+        uses: actions/download-artifact@v8
+        with:
+          name: z80ctrl-rev6
+          path: ${{ runner.temp }}/rev6
+      - name: Download guest build for Pages
+        if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
+        uses: actions/download-artifact@v8
+        with:
+          name: z80ctrl-sd-card
+          path: ${{ runner.temp }}/sd-card
+      - name: Package Pages downloads
+        if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
+        run: |
+          mkdir -p "$RUNNER_TEMP/site/downloads"
+          cd "$RUNNER_TEMP/rev6"
+          python3 -m zipfile -c "$RUNNER_TEMP/site/downloads/z80ctrl-rev6.zip" firmware.hex
+          cd "$RUNNER_TEMP/sd-card"
+          python3 -m zipfile -c "$RUNNER_TEMP/site/downloads/z80ctrl-sd-card.zip" bdos.bin examples tests
       - name: Upload Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
         uses: actions/upload-pages-artifact@v5
@@ -75,7 +116,7 @@ jobs:
   deploy:
     name: Publish to GitHub Pages
     if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
-    needs: [firmware, docs]
+    needs: docs
     runs-on: ubuntu-24.04
     permissions:
       pages: write

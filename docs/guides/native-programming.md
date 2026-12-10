@@ -39,12 +39,10 @@ Your program supplies its own stack. With the default monitor settings,
 
 ## Build native z80ctrl programs
 
-Follow the [guest build instructions](../../guest/README.md#build-the-guest-software)
-to install an assembler and build the examples. Make an `EXAMPLES`
-directory at the root of your SD card and copy the `.prg` files from
-the build directory into it. You can also use the prebuilt `.prg` files
-in the repository's `guest` directory. At the monitor, change to
-`/EXAMPLES` and try `greet`.
+Extract the [SD card ZIP](../../guest/README.md#get-the-guest-binaries) to
+the root of your SD card, or [build the examples](../../guest/README.md#build-the-guest-software)
+and copy the example `.prg` files to `/EXAMPLES`. At the monitor, change
+to `/EXAMPLES` and try `greet`.
 
 ```text
 z80ctrl:/>cd /EXAMPLES

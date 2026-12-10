@@ -82,23 +82,16 @@ prints `Host regression suite passed.` Check the preceding lines for skips.
 ## Build the guest programs
 
 Install GNU Make, z80asm, and SjASMPlus. With Homebrew GNU Make, use
-`gmake` for the two build commands. Compare each assembler's output
-with the tracked guest binaries.
+`gmake` for the two build commands. Compare the binaries produced by
+both assemblers.
 
 ```sh
 make -C guest ASSEMBLER=z80asm
 make -C guest ASSEMBLER=sjasmplus
-git ls-files -- 'guest/*.prg' guest/cpmhello.com guest/bdos.bin | while IFS= read -r tracked; do
-    for assembler in z80asm sjasmplus; do
-        cmp "$tracked" "guest/build/$assembler/${tracked##*/}" || exit 1
-    done
-done
+diff -qr guest/build/z80asm guest/build/sjasmplus
 ```
 
 The Makefile builds into a separate ignored directory for each assembler.
-If a guest binary changed intentionally, compare the two freshly assembled
-copies with each other. Once they match, copy the new binary into `guest/`
-and rerun the comparison against the tracked release files.
 Use the [assembler setup in the guest README](../../guest/README.md#build-the-guest-software)
 for host-specific setup.
 
@@ -190,10 +183,11 @@ Enable HALT detection with `haltsig halt`, use UART0 as the console, and leave
 UART1 on its default serial attachment. The channel tests need channel 3
 and ports `20h–25h` free.
 
-Copy `z8ctest.prg`, `bdostest.prg`, `cpntest.prg`, `aciatest.prg`, and
-`dsktest.prg` to a directory such as `/TESTS` on the SD card. Use the
-prebuilt files in `guest/` or [build the guest programs](#build-the-guest-programs)
-and copy them from the output directory for your assembler.
+Extract the [SD card ZIP](../../guest/README.md#get-the-guest-binaries) onto
+the card. It puts `z8ctest.prg`, `bdostest.prg`, `cpntest.prg`, `aciatest.prg`,
+`dsktest.prg`, and `cpmtest.com` in `/TESTS`. If you
+[build locally](#build-the-guest-programs), copy those files from the
+assembler's output directory to `/TESTS` and `bdos.bin` to the card root.
 
 ```text
 z80ctrl:/>cd /TESTS
@@ -341,19 +335,20 @@ behind.
 
 ### Direct CP/M launch
 
-Copy [cpmhello.com](../../guest/cpmhello.com) to the test directory. Put the
-matching [bdos.bin](../../guest/bdos.bin) there or at the SD card root.
-The monitor looks for `bdos.bin` in that order.
+Use `cpmtest.com` from `/TESTS` and `bdos.bin` from the card root. To
+set the files up from a local build, follow the [standalone COM guide](cpm-on-fat.md#run-a-standalone-com-program).
+The monitor checks the program's directory for `bdos.bin` before the root.
 
 ```text
-z80ctrl:/TESTS>cpmhello
+z80ctrl:/>cd /TESTS
+z80ctrl:/TESTS>cpmtest
 CP/M BDOS is ready.
 breaking due to halt signal
 
 z80ctrl:/TESTS>
 ```
 
-The [test program](../../guest/cpmhello.asm) loads at `0100h`, checks the
+The [test program](../../guest/cpmtest.asm) loads at `0100h`, checks the
 drive login vector, and prints through the [BDOS runtime](../../guest/bdos.asm)
 at CP/M's `CALL 0005h` entry point.
 
@@ -418,15 +413,19 @@ Verify changed examples with the equipment and inputs they specify.
 ## GitHub Actions and Pages
 
 The [Firmware and docs workflow](../../.github/workflows/ci.yml) builds Rev 6,
-runs the host regression suite, checks Markdown links, and builds the site
-on pushes to `platformio` and pull requests targeting it. Download
-`firmware.hex` from the `z80ctrl-rev6` artifact on the workflow run.
+runs the host regression suite, assembles the Z80 guest software with
+z80asm, checks Markdown links, and builds the site on pushes to `platformio`
+and pull requests targeting it. Download `firmware.hex` from `z80ctrl-rev6`.
+Extract the `z80ctrl-sd-card` ZIP to the root of the SD card.
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**
 in the repository. Under **Settings → Environments → github-pages**, allow
 `platformio` under **Deployment branches and tags**. A successful push to
 `platformio` publishes the root README as the home page, the Markdown guides
-as HTML, and the Doxygen reference under `doxygen/`.
+as HTML, and the Doxygen reference under `doxygen/`. It also updates the
+[latest development downloads](../../README.md#latest-development-build)
+with the firmware and SD-card ZIPs from that workflow run. Extract
+`firmware.hex` from `z80ctrl-rev6.zip` before uploading it to the AVR.
 
 To preview the same site locally, install Doxygen 1.18.0 and install
 `Markdown==3.10` in your Python environment. Build into a new directory

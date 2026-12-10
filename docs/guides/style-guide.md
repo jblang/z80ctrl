@@ -64,9 +64,7 @@ Short comments to the side of each assembly instruction that explain the
 intent behind the code are welcome, but don't feel obligated to comment
 every line. Obvious instructions that a Z80 programmer would understand
 at a glance don't need further explanation. Prefer descriptive labels to
-inscrutable ones explained in comments. In [cpmhello.asm](../../guest/cpmhello.asm),
-the comment on `bit 0, l` explains that the program expects drive A to
-be available.
+inscrutable ones explained in comments.
 
 Examples should be concise and implement only enough functionality to
 illustrate the concept at hand.

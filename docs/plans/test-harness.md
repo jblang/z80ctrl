@@ -48,7 +48,7 @@ complement the existing [host regression suite](../../firmware/test/run_host_tes
 - Build the guest artifacts through the [guest Makefile](../../guest/Makefile).
   Generate the two-block read fixture and disposable floppy image during
   setup. Use a fresh image for each suite and verify the floppy's bytes after
-  the restoration tests. Exercise `greet`, `args`, `cat`, `ticks`, `clock`, and `cpmhello`
+  the restoration tests. Exercise `greet`, `args`, `cat`, `ticks`, `clock`, and `cpmtest`
   through the same loader path.
 
 | Suite | Expected with all fixtures |
