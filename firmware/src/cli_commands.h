@@ -1,6 +1,16 @@
-// Intentionally included multiple times without a guard to generate the packed tables.
-// An empty help string keeps the command out of the help listing.
-// CMD(name, min_args, max_args, usage, help, handler)
+/**
+ * @file
+ * @ingroup monitor
+ * @brief Command table rows for names, arguments, help, and handlers.
+ *
+ * Include with CMD(name, min_args, max_args, usage, help, handler)
+ * defined for the desired table. The name is the case-insensitive lookup
+ * key. min_args and max_args count operands, excluding the command name.
+ * Use @ref CLI_ANY for a variable argument count. The usage text describes
+ * the operands, help supplies the listing text, and handler names the
+ * function called after validation. An empty help string hides the command
+ * from the listing, including aliases that share a handler.
+ */
 
 CMD("about", 0, 0, "", "z80ctrl copyrights and licenses", cli_about)
 CMD("ascii", 1, CLI_ANY, "<char>", "", cli_ascii)

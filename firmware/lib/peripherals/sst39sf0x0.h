@@ -21,15 +21,30 @@
  */
 
 /**
- * @file sst39sf0x0.h  Support for SST39SF0x0 flash
+ * @file
+ * @ingroup peripherals
+ * @brief Support for SST39SF0x0 flash.
  */
 
 #ifndef HARDWARE_SST39SF0X0_H
+/** @brief Include guard for optional SST flash operations. */
 #define HARDWARE_SST39SF0X0_H
 
 #include <stdint.h>
 
+/** @brief Erase a 4 KiB flash sector or all flash in an SST_FLASH build.
+ * Drive the bus as AVR master with BANK_BASE banking available. Uses fixed erase timing
+ * and changes the bank mapping.
+ * @param addr Address in the sector. Values above 7FFFFh select full-chip erase.
+ */
 void sst_erase(uint32_t addr);
+/** @brief Program bytes into previously erased flash in an SST_FLASH build.
+ * The AVR must own the bus and use BANK_BASE banking. Leaves the flash banks selected and
+ * waits a fixed interval after each byte.
+ * @param addr Physical flash address.
+ * @param buf AVR RAM source with len bytes.
+ * @param len Number of bytes to program within installed flash.
+ */
 void sst_write(uint32_t addr, const void* buf, uint32_t len);
 
 #endif

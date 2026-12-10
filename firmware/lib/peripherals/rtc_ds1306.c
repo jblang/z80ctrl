@@ -21,7 +21,9 @@
  */
 
 /**
- * @file rtc_ds1306.c DS1306+ RTC functions
+ * @file
+ * @ingroup peripherals
+ * @brief DS1306+ RTC functions.
  */
 
 #ifdef DS1306_RTC
@@ -34,6 +36,8 @@
 #include "avr_spi.h"
 #include "chipsel.h"
 
+/** @brief Set slow phase-one SPI timing and select the RTC.
+ */
 void rtc_begin()
 {
     spi_speed(SPI_SLOW);
@@ -41,6 +45,8 @@ void rtc_begin()
     cs_activate(CS_RTC);
 }
 
+/** @brief Release the RTC and restore fast phase-zero SPI timing.
+ */
 void rtc_end()
 {
     cs_activate(CS_IDLE);
@@ -52,6 +58,7 @@ void rtc_read_burst(uint8_t start, uint8_t end, uint8_t values[])
 {
     rtc_begin();
     spi_exchange(start);
+    /* reg counts consecutive DS1306 addresses in the transfer. */
     for (uint8_t reg = start; reg <= end; reg++)
         *values++ = spi_exchange(0);
     rtc_end();
@@ -61,6 +68,7 @@ void rtc_write_burst(uint8_t start, uint8_t end, uint8_t values[])
 {
     rtc_begin();
     spi_exchange(start | RTC_WRITE);
+    /* reg counts consecutive DS1306 addresses in the transfer. */
     for (uint8_t reg = start; reg <= end; reg++)
         spi_exchange(*values++);
     rtc_end();
@@ -68,6 +76,7 @@ void rtc_write_burst(uint8_t start, uint8_t end, uint8_t values[])
 
 uint8_t rtc_read(uint8_t reg)
 {
+    /* Byte read from the specified register. */
     uint8_t value;
     rtc_read_burst(reg, reg, &value);
     return value;
@@ -78,6 +87,7 @@ void rtc_write(uint8_t reg, uint8_t value)
     rtc_write_burst(reg, reg, &value);
 }
 
+/** @brief Calendar-field positions and hour mode bits for the DS1306 driver. */
 static const rtc_reg_map_t ds1306_map = {
     .sec = RTC_SEC, .min = RTC_MIN, .hour = RTC_HOUR,
     .mday = RTC_DAY, .mon = RTC_MONTH, .wday = RTC_WEEKDAY, .year = RTC_YEAR,
@@ -86,6 +96,7 @@ static const rtc_reg_map_t ds1306_map = {
 
 void rtc_get_date(struct tm* date)
 {
+    /* Raw calendar bytes staged for a burst transfer. */
     uint8_t data[7];
     rtc_read_burst(RTC_SEC, RTC_YEAR, data);
     rtc_unpack_tm(data, &ds1306_map, date);
@@ -93,6 +104,7 @@ void rtc_get_date(struct tm* date)
 
 void rtc_set_date(struct tm* date)
 {
+    /* Raw calendar bytes staged for a burst transfer. */
     uint8_t data[7];
     rtc_pack_tm(date, &ds1306_map, data);
     rtc_write_burst(RTC_SEC, RTC_YEAR, data);
@@ -114,6 +126,7 @@ void rtc_nvram_write(uint8_t idx, uint8_t value)
 {
     if (idx >= RTC_RAM_SIZE)
         return;
+    /* Current protection and control bits to preserve when clearing write protect. */
     uint8_t ctrl = rtc_read(RTC_CONTROL);
     if (ctrl & (1 << RTC_WP))
         rtc_write(RTC_CONTROL, ctrl & ~(1 << RTC_WP));

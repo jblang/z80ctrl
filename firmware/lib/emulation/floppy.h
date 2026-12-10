@@ -21,22 +21,58 @@
  */
 
 /**
- *  @file floppy.h MITS Altair 88-DISK Simulator
+ * @file
+ * @ingroup guest
+ * @brief Altair 88-DISK ports, status bits, and controller entry points.
  */
 
 #ifndef EMULATION_FLOPPY_H
+/** @brief Include guard for the Altair controller interface. */
 #define EMULATION_FLOPPY_H
 
 #include <stdint.h>
 
+/** @brief Load CP/M system sectors from unit zero into banked Z80 memory.
+ * Call with the AVR holding the bus and a valid boot image mounted.
+ * SIMH boot also copies the ROM stub expected by its BIOS to FF00h.
+ * @return One when the loader finishes, or zero for no mount or an I/O failure.
+ */
 int floppy_bootload(void);
+/** @brief Flush and close a drive image and invalidate its selected sector on success.
+ * @param drv Drive number, 0 through 7.
+ */
 void floppy_unmount(uint8_t drv);
+/** @brief Open an image for the selected drive, creating it if missing.
+ * @param drv Drive number, 0 through 7.
+ * @param filename Image path on FAT.
+ * @return One on success, or zero if the drive or image cannot be mounted.
+ */
 uint8_t floppy_mount(uint8_t drv, char* filename);
+/** @brief Change the active drive after flushing its pending write.
+ * @param newdrv Drive number, or a value above seven to deselect.
+ * If the flush fails the current selection remains active.
+ */
 void floppy_select(uint8_t newdrv);
+/** @brief Read the selected drive's active-low status bits.
+ * @return Active-low controller status, or FFh with no selected drive.
+ */
 uint8_t floppy_status(void);
+/** @brief Apply head movement, head load/unload, or write preparation.
+ * @param cmd Controller command bits. A pending write is flushed first.
+ */
 void floppy_control(uint8_t cmd);
+/** @brief Advance the sector on a mounted drive with a loaded head and report its number.
+ * @return Sector number in bits 1–5, zero when inactive, or FFh on flush failure.
+ */
 uint8_t floppy_sector(void);
+/** @brief Stage a byte after the guest has prepared a sector write.
+ * @param data Sector byte. The extra write after 137 bytes flushes the sector.
+ */
 void floppy_write(uint8_t data);
+/** @brief Read the next byte from the current sector cache.
+ * @return Sector byte, zero after a short sector read or with no selected drive,
+ * or FFh for an unavailable sector or I/O failure.
+ */
 uint8_t floppy_read(void);
 
 #endif

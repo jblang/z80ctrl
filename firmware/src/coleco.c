@@ -21,7 +21,9 @@
  */
 
 /**
- * @file coleco.c coleco command
+ * @file
+ * @ingroup monitor
+ * @brief Monitor loader for ColecoVision ROMs.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -36,13 +38,12 @@
 #include "ffwrap.h"
 #include "harvard.h"
 
-/**
- * Load and run a coleco ROM
- */
 void cli_coleco(int argc, char* argv[])
 {
+    /* Remember the monitor's clock divisor and halt-signal mask for restoration. */
     uint8_t prevdiv = get_clkdiv();
     uint8_t prevmask = get_haltmask();
+    /* The two paths select the cartridge ROM and BIOS loaded into Z80 RAM. */
     char* game_rom = argv[1];
     char* coleco_rom = argc > 2 ? argv[2] : "coleco.rom";
     if (f_stat(game_rom, NULL) != FR_OK) {

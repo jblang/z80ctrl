@@ -8,7 +8,7 @@ a Rev 6 board. Run shell commands from the repository root.
 - [Build Rev 6](#build-rev-6) and [run the host tests](#run-the-host-tests)
 - [Build the guest programs](#build-the-guest-programs)
 - [Validate on hardware](#validate-on-hardware) and [run the guest test suites](#guest-test-suites)
-- [Check documentation changes](#check-documentation-changes)
+- [Generate the firmware reference](#generate-the-firmware-reference) and [check documentation changes](#check-documentation-changes)
 
 ## Source map
 
@@ -39,6 +39,9 @@ The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows t
 | Transfer formats and parsing | [Intel HEX](../../firmware/lib/util/ihex.c), [X/Ymodem](../../firmware/lib/util/xmodem.c), [disassembler](../../firmware/lib/util/disasm.c), [strings](../../firmware/lib/util/strutil.c) | [HEX](../../firmware/test/ihex_mock_test.c), [X/Ymodem](../../firmware/test/xmodem_mock_test.c), [disassembly](../../firmware/test/disasm_mock_test.c), [strings](../../firmware/test/strutil_mock_test.c) |
 | RTC and video | [RTC drivers](../../firmware/lib/peripherals), [TMS9918A](../../firmware/lib/peripherals/tms9918.c) | [DS1302](../../firmware/test/rtc_ds1302_mock_test.c), [DS1306](../../firmware/test/rtc_ds1306_mock_test.c), [multicolor names](../../firmware/test/tms_multicolor_mock_test.c) |
 
+For the path from /WAIT through I/O dispatch to DMA execution, see the
+**Z80 bus and memory** and **Emulated devices** groups in the
+[generated firmware reference](#generate-the-firmware-reference).
 When changing a guest service, check its [wire layout and status codes](../reference/dma-and-byte-io.md)
 and the [assembly calling conventions](../reference/guest-assembly.md).
 
@@ -330,6 +333,45 @@ suite could not verify restoration. Keep the image for inspection.
 
 A separate instruction fixture is available for disassembler work.
 [z80ops.asm](../../guest/z80ops.asm)
+
+## Generate the firmware reference
+
+From the repository root, run `doxygen firmware/Doxyfile` with Doxygen
+1.18.0 and open `firmware/.doxygen/html/index.html`. The reference uses the
+stock Rev 6 preprocessor configuration and writes the symbol index to
+`firmware/.doxygen/xml/index.xml`. Start with **Monitor** to follow a
+command from startup to its handler, or **Z80 bus and memory** to follow
+a /WAIT request into **Emulated devices**. File pages link to the source.
+
+### Audit conditional code
+
+From the repository root, run the [Doxygen audit script](../audit_doxygen.py)
+with Python 3, Doxygen 1.18.0, and GCC available on your PATH.
+
+```sh
+python3 docs/audit_doxygen.py
+```
+
+Use `--doxygen /path/to/doxygen` to select a specific binary. Each run
+prints a new directory under `firmware/.doxygen/audit-*/`. The subdirectories
+contain HTML, XML, a preprocessor trace in `preprocessor.log`, and any Doxygen
+warnings in `warnings.log`. Open the stock home page to follow repository
+guide links, which are relative to the default HTML output directory.
+
+| Audit directory | Configuration and checks |
+| --- | --- |
+| `rev6` | Stock ATmega1284P build with DS1302. Checks the Rev 5/6 WAIT expression, classic SPI, generated UART, timer and channel handlers, SD write and ioctl, and 1 KiB XMODEM transmit. Checks the five groups, source links, and search index. |
+| `rev4` | Classic Rev 3/4 WAIT expression and I/O expander paths for SD card detection and power. |
+| `avr128db64` | AVR library and chip select files only. Checks SPI0, GPIO latch access, chip selects, and the UART and timer interrupt vectors. |
+| `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC implementation linked from the declarations, the `date` command, and RTC DMA. |
+| `optional` | Rev 6 with `BANK_BASE`, `BENCHMARK` and `SST_FLASH`. Checks the four-bank implementation, benchmark and flash commands, and flash write. |
+| `minimal` | Rev 6 with banking, RTC, video, sound and MSX keyboard disabled. Checks the absence of gated command entries and implementation bodies. |
+| `host` | Host versions of the atomic and program-memory headers, with `__AVR__` undefined. |
+
+The five full-firmware profiles compare the ordered debugger, port device
+and Intel HEX result enum values against the source and check their
+descriptions in HTML. GCC preprocesses the port map with the same profile's
+defines. Every profile checks its input-file inventory and reports warnings.
 
 ## Check documentation changes
 

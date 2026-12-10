@@ -9,19 +9,19 @@
  */
 
 /**
- * @file term.c Cooked terminal mode functions
+ * @file
+ * @ingroup utilities
+ * @brief Cooked terminal mode functions.
  */
 
 #include <stdio.h>
 
 #include "avr_uart.h"
+#include "term.h"
 
+/** @brief Cooked input buffer capacity, including the final LF. */
 #define LINE_BUFF 80
 
-/*
- * Send character c down the UART Tx, wait until tx holding register
- * is empty.
- */
 int term_putchar(char c, FILE* stream)
 {
 
@@ -32,6 +32,10 @@ int term_putchar(char c, FILE* stream)
     return 0;
 }
 
+/** @brief Erase the last echoed character and move the edit cursor back.
+ * @param stream Cooked stream for echo.
+ * @param cp Cursor in a nonempty input line.
+ */
 static void term_erase_char(FILE* stream, char** cp)
 {
     term_putchar('\b', stream);
@@ -40,44 +44,15 @@ static void term_erase_char(FILE* stream, char** cp)
     (*cp)--;
 }
 
-/*
- * Receive a character from the UART Rx.
- *
- * This features a simple line-editor that allows to delete and
- * re-edit the characters entered, until either CR or NL is entered.
- * Printable characters entered will be echoed using term_putchar().
- *
- * Editing characters:
- *
- * . \b (BS) or \177 (DEL) delete the previous character
- * . ^u kills the entire input buffer
- * . ^w deletes the previous word
- * . ^r sends a CR, and then reprints the buffer
- * . \t will be replaced by a single space
- *
- * All other control characters will be ignored.
- *
- * The internal line buffer is RX_BUFSIZE (80) characters long, which
- * includes the terminating \n (but no terminating \0).  If the buffer
- * is full (i. e., at RX_BUFSIZE-1 characters in order to keep space for
- * the trailing \n), any further input attempts will send a \a to
- * term_putchar() (BEL character), although line editing is still
- * allowed.
- *
- * Input errors while talking to the UART will cause an immediate
- * return of -1 (error indication).  Notably, this will be caused by a
- * framing error (e. g. serial line "break" condition), by an input
- * overrun, and by a parity error (if parity was enabled and automatic
- * parity recognition is supported by hardware).
- *
- * Successive calls to term_getchar() will be satisfied from the
- * internal buffer until that buffer is emptied again.
- */
 int term_getchar(FILE* stream)
 {
+    /* Raw UART byte or cooked byte returned to stdio. */
     uint8_t c;
+    /* End of the current edit and the replay cursor for Ctrl-R. */
     char *cp, *cp2;
+    /* Edited line with final LF and no NUL terminator. */
     static char b[LINE_BUFF];
+    /* Next cooked character to return, or NULL while waiting for a new line. */
     static char* rxp;
 
     if (rxp == 0)
@@ -142,6 +117,7 @@ int term_getchar(FILE* stream)
     return c;
 }
 
+/** @brief AVR stdio stream shared by the three standard streams after term_init(). */
 FILE term_stream = FDEV_SETUP_STREAM(term_putchar, term_getchar, _FDEV_SETUP_RW);
 
 void term_init()

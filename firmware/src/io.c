@@ -21,7 +21,9 @@
  */
 
 /**
- * @file io.c I/O-related commands
+ * @file
+ * @ingroup monitor
+ * @brief Monitor port input, output, and device assignment commands.
  */
 
 #include <stdint.h>
@@ -34,9 +36,6 @@
 #include "harvard.h"
 #include "strutil.h"
 
-/**
- * Assign a device to a port
- */
 void cli_assign(int argc, char* argv[])
 {
     if (argc < 4) {
@@ -44,14 +43,15 @@ void cli_assign(int argc, char* argv[])
         printf_P(PSTR("\n\nusage: %s <port> <r|w|rw> <device>\n"), argv[0]);
         return;
     }
-    uint32_t port;
+    uint32_t port; /* Hex operand for the low eight bits of the I/O address. */
+    /* Position in the direction list, or -1 if the token is invalid. */
     int8_t mode_idx = find_pgm_string(argv[2], PSTR("r\0w\0rw\0"), 3);
     if (!parse_hex(argv[1], UINT8_MAX, &port) || mode_idx < 0) {
         printf_P(PSTR("usage: %s <port> <r|w|rw> <device>\n"), argv[0]);
         return;
     }
-    uint8_t mode = mode_idx + 1;
-    uint8_t device = iorq_deviceid(argv[3]);
+    uint8_t mode = mode_idx + 1;           /* IORQ_READ, IORQ_WRITE or IORQ_RW. */
+    uint8_t device = iorq_deviceid(argv[3]); /* Device ID from the monitor name. */
     if (device == DEV_INVALID) {
         printf_P(PSTR("error: invalid device name\n"));
         return;
@@ -61,36 +61,27 @@ void cli_assign(int argc, char* argv[])
         printf_P(PSTR("error: port in use by external device\n"));
 }
 
-/**
- * Output value to an IO register
- */
 void cli_out(int argc, char* argv[])
 {
-    uint32_t addr, value;
+    uint32_t addr, value; /* Fixed output port and each parsed byte to write. */
     if (!parse_hex_err(argv[1], UINT8_MAX, &addr))
         return;
-    for (uint8_t i = 2; i < argc; i++) {
+    for (uint8_t i = 2; i < argc; i++) { /* i selects the next byte operand. */
         if (!parse_hex_err(argv[i], UINT8_MAX, &value))
             return;
         io_out(addr, value);
     }
 }
 
-/**
- * Input value from an IO register
- */
 void cli_in(int argc, char* argv[])
 {
     (void)argc;
-    uint32_t addr;
+    uint32_t addr; /* Parsed input port number. */
     if (!parse_hex_err(argv[1], UINT8_MAX, &addr))
         return;
     printf_P(PSTR("Read %02x from %02x\n"), io_in(addr), (uint8_t)addr);
 }
 
-/**
- * Report the status of the TMS9918A
- */
 #ifdef TMS_BASE
 void cli_tmsreg(int argc, char* argv[])
 {

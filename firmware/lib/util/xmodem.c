@@ -29,7 +29,9 @@
  */
 
 /**
- * @file xmodem.c X and Y modem transmit and receive functions
+ * @file
+ * @ingroup utilities
+ * @brief X and Y modem transmit and receive functions.
  */
 
 #include <limits.h>
@@ -43,18 +45,32 @@
 
 #include "avr_uart.h"
 
+/** @brief Start byte for a 128-byte payload. */
 #define SOH 0x01
+/** @brief Start byte for a 1024-byte payload. */
 #define STX 0x02
+/** @brief End-of-transfer marker. */
 #define EOT 0x04
+/** @brief Positive acknowledgment of a packet or transfer. */
 #define ACK 0x06
+/** @brief Negative acknowledgment or request to use checksums. */
 #define NAK 0x15
+/** @brief Cancellation byte. */
 #define CAN 0x18
+/** @brief First padding byte in a final short transmit block. */
 #define CTRLZ 0x1A
 
+/** @brief Packet retry limit. */
 #define MAXRETRANS 25
+/** @brief Timeout limit for one synchronization phase. */
 #define MAX_SYNC_RETRIES 16
+/** @brief Select 1024-byte transmit packets in the standard build. */
 #define TRANSMIT_XMODEM_1K
 
+/** @brief Read a raw byte from UART 0, polling at one-millisecond intervals.
+ * @param timeout Approximate timeout in milliseconds, or zero for an indefinite wait.
+ * @return Unsigned byte as int, or -2 on timeout.
+ */
 int inbyte(uint16_t timeout) // msec timeout
 {
     while (uart_testrx(0) == 0) {
@@ -68,43 +84,71 @@ int inbyte(uint16_t timeout) // msec timeout
     return uart_getc(0);
 }
 
+/** @brief Write a raw byte to UART 0.
+ * @param c Byte to enqueue without terminal conversion.
+ */
 void outbyte(char c)
 {
     uart_putc(0, c);
 }
 
+/** @brief Compute the protocol CRC-16 starting at zero.
+ * @param buf Readable payload bytes.
+ * @param len Nonnegative number of bytes to check.
+ * @return XMODEM CRC-16.
+ */
 uint16_t crc16(const uint8_t* buf, int len)
 {
+    /* Running XMODEM CRC. */
     uint16_t crc = 0;
     while (len--)
         crc = _crc_xmodem_update(crc, *buf++);
     return crc;
 }
 
+/** @brief Sum packet payload bytes modulo 256.
+ * @param buf Payload start.
+ * @param sz Payload size in bytes.
+ * @return Eight-bit checksum.
+ */
 static uint8_t checksum(const uint8_t* buf, int sz)
 {
+    /* Running modulo-256 checksum. */
     uint8_t cks = 0;
+    /* Payload index. */
     for (int i = 0; i < sz; ++i)
         cks += buf[i];
     return cks;
 }
 
+/** @brief Verify the trailer following a packet payload.
+ * @param crc Nonzero to use a two-byte big-endian CRC, zero for a single-byte checksum.
+ * @param buf Payload followed by its trailer.
+ * @param sz Payload size in bytes.
+ * @return Nonzero for a match.
+ */
 static int check(int crc, const uint8_t* buf, int sz)
 {
     if (crc) {
+        /* CRC computed over the payload. */
         uint16_t calc = crc16(buf, sz);
+        /* CRC decoded from the packet trailer. */
         uint16_t tcrc = ((uint16_t)buf[sz] << 8) | buf[sz + 1];
         return calc == tcrc;
     }
     return checksum(buf, sz) == buf[sz];
 }
 
+/** @brief Discard incoming bytes until UART 0 has been quiet for one second.
+ */
 static void flushinput(void)
 {
     while (inbyte(1000) >= 0)
         ;
 }
 
+/** @brief Drain pending UART input and send three cancellation bytes.
+ */
 static void cancel(void)
 {
     flushinput();
@@ -150,19 +194,30 @@ Reference: http://pauillac.inria.fr/~doligez/zmodem/ymodem.txt
                                                    ACK
  */
 
+/** @brief Phase of the X/Ymodem receive state machine. */
 typedef enum {
-    RX_INITIAL,
-    RX_XMODEM_DATA,
-    RX_YMODEM_FIRST_DATA,
-    RX_YMODEM_DATA,
-    RX_YMODEM_EOT,
-    RX_YMODEM_NEXT,
+    RX_INITIAL, /**< Waiting for the first packet or an empty XMODEM transfer. */
+    RX_XMODEM_DATA, /**< Receiving XMODEM data. */
+    RX_YMODEM_FIRST_DATA, /**< YMODEM header acknowledged while waiting for the first data packet. */
+    RX_YMODEM_DATA, /**< Receiving YMODEM data. */
+    RX_YMODEM_EOT, /**< Waiting for the second YMODEM EOT. */
+    RX_YMODEM_NEXT, /**< Waiting for the next YMODEM header or empty batch terminator. */
 } receive_state;
 
+/** @brief Read and validate a numbered packet after consuming its start byte.
+ * @param packet Buffer for two sequence bytes, size payload bytes, and the trailer.
+ * @param size Payload size in bytes.
+ * @param crc Select CRC in place of a checksum.
+ * @return True if all bytes arrive and both sequence complement and integrity check are
+ * valid.
+ */
 static bool receive_packet(uint8_t* packet, int size, bool crc)
 {
+    /* Number of remaining bytes in the packet after the start marker. */
     int length = 2 + size + (crc ? 2 : 1);
+    /* Packet byte position. */
     for (int i = 0; i < length; i++) {
+        /* Received raw byte or timeout result. */
         int c = inbyte(1000);
         if (c < 0)
             return false;
@@ -171,19 +226,30 @@ static bool receive_packet(uint8_t* packet, int size, bool crc)
     return (packet[0] ^ packet[1]) == UINT8_MAX && check(crc, packet + 2, size);
 }
 
+/** @brief Read the optional decimal file length from a YMODEM block-zero payload.
+ * @param payload Header bytes starting with a NUL-terminated name.
+ * @param length Available payload bytes.
+ * @param size_known Receives whether a length was present.
+ * @param size Receives the length, or zero if absent.
+ * @return False for a malformed field or a length that will not fit FSIZE_t.
+ */
 static bool parse_ymodem_header(const uint8_t* payload, size_t length,
                                 bool* size_known, FSIZE_t* size)
 {
+    /* One-past-end pointer for the header payload. */
     const uint8_t* end = payload + length;
+    /* Terminating NUL of the pathname. */
     const uint8_t* name_end = memchr(payload, 0, length);
     if (!name_end)
         return false;
 
     *size_known = false;
     *size = 0;
+    /* Cursor in the optional size and metadata field. */
     const uint8_t* field = name_end + 1;
     if (field == end || *field == 0)
         return true;
+    /* Terminating NUL of that field. */
     const uint8_t* field_end = memchr(field, 0, end - field);
     if (!field_end)
         return false;
@@ -195,8 +261,10 @@ static bool parse_ymodem_header(const uint8_t* payload, size_t length,
     if (*field < '0' || *field > '9')
         return false;
 
+    /* Length accumulated with an overflow check. */
     FSIZE_t value = 0;
     do {
+        /* Next decimal digit. */
         uint8_t digit = *field++ - '0';
         if (value > ((FSIZE_t)-1 - digit) / 10)
             return false;
@@ -210,6 +278,14 @@ static bool parse_ymodem_header(const uint8_t* payload, size_t length,
     return true;
 }
 
+/** @brief Create or truncate the destination for the next incoming file.
+ * @param file FatFs handle to open.
+ * @param name Default name from the header or XMODEM fallback.
+ * @param argc Number of overrides.
+ * @param argv Paths supplied by the caller.
+ * @param next_arg Index of the next override, advanced when used.
+ * @return True if the file opened.
+ */
 static bool open_receive_file(FIL* file, const char* name, int argc, char* argv[], int* next_arg)
 {
     if (*next_arg < argc)
@@ -217,8 +293,16 @@ static bool open_receive_file(FIL* file, const char* name, int argc, char* argv[
     return f_open(file, name, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK;
 }
 
+/** @brief Trim padding when a YMODEM length is available and close the file.
+ * @param file Open receive file.
+ * @param size_known Whether an exact length was advertised.
+ * @param size Advertised length.
+ * @return Length, truncate, or close result. A file shorter than advertised yields
+ * FR_INT_ERR.
+ */
 static FRESULT finish_receive_file(FIL* file, bool size_known, FSIZE_t size)
 {
+    /* Result of validating or truncating the final file length. */
     FRESULT fr = FR_OK;
     if (size_known && f_tell(file) != size) {
         if (f_tell(file) < size) {
@@ -229,10 +313,16 @@ static FRESULT finish_receive_file(FIL* file, bool size_known, FSIZE_t size)
                 fr = f_truncate(file);
         }
     }
+    /* Result of closing the receive file even when length processing failed. */
     FRESULT close_result = f_close(file);
     return fr == FR_OK ? close_result : fr;
 }
 
+/** @brief Accumulate packet payload counts without signed overflow.
+ * @param total Nonnegative running total.
+ * @param bytes Bytes to add.
+ * @return New total saturated at INT_MAX.
+ */
 static int add_transfer_bytes(int total, UINT bytes)
 {
     if (bytes > (UINT)(INT_MAX - total))
@@ -242,25 +332,39 @@ static int add_transfer_bytes(int total, UINT bytes)
 
 int xm_receive(int argc, char* argv[])
 {
+    /* Sequence bytes, maximum payload, and maximum trailer. */
     uint8_t packet[2 + 1024 + 2];
+    /* Data window inside the receive packet. */
     const uint8_t* payload = packet + 2;
+    /* Current protocol phase. */
     receive_state state = RX_INITIAL;
+    /* Pending synchronization byte, or zero to wait without sending one. */
     uint8_t request = 'C';
+    /* Next data block number, modulo 256. */
     uint8_t expected = 1;
+    /* Current receive integrity check. */
     bool crc = true;
+    /* Consecutive synchronization timeouts and remaining packet retries. */
     int timeouts = 0, retries = MAXRETRANS;
+    /* Accepted payload bytes and index of the next local filename override. */
     int total = 0, next_arg = 0;
+    /* Failure code returned after protocol and file cleanup. */
     int result;
 
+    /* Handle of the current receive destination. */
     FIL file;
+    /* Whether receive cleanup must close the destination. */
     bool file_open = false;
+    /* Whether the current YMODEM header specifies a length. */
     bool size_known = false;
+    /* Advertised size of the current YMODEM file. */
     FSIZE_t size = 0;
 
     flushinput();
     for (;;) {
         if (request)
             outbyte(request);
+        /* Incoming start marker or synchronization byte, or timeout. */
         int c = inbyte(10000);
         if (c < 0) {
             if (++timeouts < MAX_SYNC_RETRIES)
@@ -304,6 +408,7 @@ int xm_receive(int argc, char* argv[])
                 }
                 file_open = true;
             }
+            /* File length and close result at EOT. */
             FRESULT fr = finish_receive_file(&file, size_known, size);
             file_open = false;
             if (fr != FR_OK) {
@@ -322,6 +427,7 @@ int xm_receive(int argc, char* argv[])
             return total;
         }
 
+        /* Payload length implied by the start marker, or zero for an invalid marker. */
         int block_size = c == SOH ? 128 : c == STX ? 1024 : 0;
         if (block_size == 0)
             goto reject;
@@ -329,6 +435,7 @@ int xm_receive(int argc, char* argv[])
         if (!receive_packet(packet, block_size, crc))
             goto reject;
 
+        /* Packet number from the verified header. */
         uint8_t number = packet[0];
         if ((state == RX_INITIAL || state == RX_YMODEM_NEXT) && number == 0) {
             if (payload[0] == 0) {
@@ -351,6 +458,7 @@ int xm_receive(int argc, char* argv[])
             continue;
         }
 
+        /* Previous block number, which can be acknowledged again after a lost ACK. */
         uint8_t previous = (uint8_t)(expected - 1);
         if ((state == RX_YMODEM_FIRST_DATA || state == RX_YMODEM_DATA ||
              state == RX_XMODEM_DATA) && number == previous) {
@@ -378,6 +486,7 @@ int xm_receive(int argc, char* argv[])
             state = RX_YMODEM_DATA;
         }
 
+        /* Bytes stored in the destination for this payload. */
         UINT written;
         if (ffw_write_exact(&file, payload, block_size, &written) != FR_OK) {
             result = -4;
@@ -410,9 +519,15 @@ int xm_receive(int argc, char* argv[])
     return result;
 }
 
+/** @brief Wait for the remote receiver to select an integrity check.
+ * @param crc Receives true for CRC or false for checksum.
+ * @return Zero when ready, -1 for remote cancellation, or -2 on timeout.
+ */
 static int wait_for_sync(bool* crc)
 {
+    /* Attempt index for the current phase. */
     for (int retry = 0; retry < MAX_SYNC_RETRIES; ++retry) {
+        /* Incoming start marker or synchronization byte, or timeout. */
         int c = inbyte(10000);
         if (c == 'C') {
             *crc = true;
@@ -432,11 +547,19 @@ static int wait_for_sync(bool* crc)
     return -2; /* no sync */
 }
 
+/** @brief Retry a complete packet until the receiver acknowledges it.
+ * @param xbuff Packet including header and trailer.
+ * @param pkt_len Number of bytes on the wire.
+ * @return One on ACK, -1 on remote cancellation, or -4 after retries are exhausted.
+ */
 static int send_packet(const uint8_t* xbuff, int pkt_len)
 {
+    /* Attempt index for the current phase. */
     for (int retry = 0; retry < MAXRETRANS; ++retry) {
+        /* Byte index in the encoded packet. */
         for (int i = 0; i < pkt_len; ++i)
             outbyte(xbuff[i]);
+        /* Received raw byte or timeout result. */
         int c = inbyte(1000);
         if (c == ACK)
             return 1;
@@ -452,21 +575,31 @@ static int send_packet(const uint8_t* xbuff, int pkt_len)
 
 int xm_transmit(FIL* file)
 {
+    /* Transmit packet with start marker, sequence bytes, payload and trailer. */
     uint8_t xbuff[1030]; /* 1024 for XModem 1k + 3 head chars + 2 crc + nul */
+    /* Integrity mode negotiated with the receiver. */
     bool crc = false;
+    /* Synchronization result returned immediately if negative. */
     int sync = wait_for_sync(&crc);
     if (sync < 0)
         return sync;
 
 #ifdef TRANSMIT_XMODEM_1K
+    /* Start marker for the selected transmit packet size. */
     const uint8_t header = STX;
+    /* Selected transmit payload size. */
     const int bufsz = 1024;
 #else
+    /* Start marker for the selected transmit packet size. */
     const uint8_t header = SOH;
+    /* Selected transmit payload size. */
     const int bufsz = 128;
 #endif
+    /* Wire bytes per packet including the selected trailer. */
     const int pkt_len = bufsz + 4 + (crc ? 1 : 0);
+    /* Current transmit block number, modulo 256. */
     uint8_t packetno = 1;
+    /* Acknowledged payload bytes including final padding. */
     int len = 0;
 
     for (;;) {
@@ -474,13 +607,16 @@ int xm_transmit(FIL* file)
         xbuff[1] = packetno;
         xbuff[2] = ~packetno;
         memset(&xbuff[3], 0, bufsz);
+        /* Source bytes read for this block before padding. */
         UINT read;
         if (f_read(file, &xbuff[3], bufsz, &read) != FR_OK) {
             cancel();
             return -4;
         }
         if (read == 0) {
+            /* Last EOT reply or a negative timeout. */
             int c = -1;
+            /* Attempt index for the current phase. */
             for (int retry = 0; retry < 10; ++retry) {
                 outbyte(EOT);
                 if ((c = inbyte(2000)) == ACK)
@@ -492,6 +628,7 @@ int xm_transmit(FIL* file)
         if (read < (UINT)bufsz)
             xbuff[3 + read] = CTRLZ;
         if (crc) {
+            /* CRC over the full padded payload. */
             uint16_t ccrc = crc16(&xbuff[3], bufsz);
             xbuff[bufsz + 3] = (ccrc >> 8) & 0xFF;
             xbuff[bufsz + 4] = ccrc & 0xFF;
@@ -499,6 +636,7 @@ int xm_transmit(FIL* file)
             xbuff[bufsz + 3] = checksum(&xbuff[3], bufsz);
         }
 
+        /* Packet acknowledgment or cancellation result. */
         int sent = send_packet(xbuff, pkt_len);
         if (sent < 0)
             return sent;

@@ -21,7 +21,9 @@
  */
 
 /**
- * @file fcb.c CP/M FCB and directory entry formatting/matching helpers
+ * @file
+ * @ingroup guest
+ * @brief CP/M FCB and directory entry formatting/matching helpers.
  */
 
 #include <ctype.h>
@@ -35,12 +37,15 @@
 
 bool fcb_fatname(char* fatname, const uint8_t* fcbname)
 {
+    /* Output cursor. field selects the basename or extension. */
     char* next = fatname;
     for (uint8_t field = 0; field < 2; field++) {
+        /* Whether trailing spaces have started in this field. start and end bound its input bytes. */
         bool padding = false;
         uint8_t start = field == 0 ? 0 : 8;
         uint8_t end = field == 0 ? 8 : 11;
         for (uint8_t i = start; i < end; i++) {
+            /* Character at index i with its top attribute bit cleared. */
             uint8_t c = fcbname[i] & 0x7f;
             if (c == ' ') {
                 padding = true;
@@ -61,6 +66,7 @@ bool fcb_fatname(char* fatname, const uint8_t* fcbname)
 
 void fcb_setname(uint8_t* fcbname, const char* fatname)
 {
+    /* Destination index i and source index j, advanced independently for padding. */
     uint8_t i = 0, j = 0;
     while (i < 8)
         if (fatname[j] == '.' || fatname[j] == 0)
@@ -97,7 +103,9 @@ void fcb_setdrivename(uint8_t* drive, uint8_t* filename, char* arg)
 
 uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname)
 {
+    /* i selects the current name byte. */
     for (uint8_t i = 0; i < 11; i++) {
+        /* Pattern character with the attribute bit ignored. */
         uint8_t c = mask[i] & 0x7f;
         if (c != '?' && toupper(c) != toupper(fcbname[i] & 0x7f))
             return 0;
@@ -105,8 +113,12 @@ uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname)
     return 1;
 }
 
+/** @brief Print a printable CP/M filename and extension.
+ * @param fn Eleven name bytes in FCB format.
+ */
 static void printfn(const uint8_t* fn)
 {
+    /* i selects the current name byte. */
     for (uint8_t i = 0; i < 11; i++) {
         if (i == 8)
             putchar(' ');
@@ -124,6 +136,10 @@ void fcb_dump(const fcb_t* f)
     printf_P(PSTR("   %02x %02x\n"), f->rc, f->s1);
 }
 
+/** @brief Test the Gregorian leap-year rule.
+ * @param y Calendar year.
+ * @return True for a leap year.
+ */
 static bool leap_year(uint16_t y)
 {
     return (y % 4 == 0) && ((y % 100 != 0) || (y % 400 == 0));
@@ -131,17 +147,20 @@ static bool leap_year(uint16_t y)
 
 uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day)
 {
+    /* Days in each Gregorian month for a non-leap year. */
     static const uint8_t month_days[12] PROGMEM = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
 
     if (year < 1978 || month < 1 || month > 12 || day < 1)
         return 0;
 
+    /* Days allowed in the requested month after the leap-year adjustment. */
     uint8_t mdays = pgm_read_byte(&month_days[month - 1]);
     if (month == 2 && leap_year(year))
         mdays = 29;
     if (day > mdays)
         return 0;
 
+    /* Days accumulated from complete years y and complete months m. */
     uint16_t days = 0;
     for (uint16_t y = 1978; y < year; y++)
         days += leap_year(y) ? 366 : 365;
@@ -159,6 +178,7 @@ void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp)
     if (fdate == 0)
         return;
 
+    /* Decoded FAT year, month and day. days is the validated CP/M day count. */
     uint16_t year = 1980 + ((fdate >> 9) & 0x7f);
     uint8_t month = (fdate >> 5) & 0x0f;
     uint8_t day = fdate & 0x1f;
@@ -166,6 +186,7 @@ void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp)
     if (days == 0)
         return;
 
+    /* Hour and min decoded from FAT and validated before BCD conversion. */
     uint8_t hour = (ftime >> 11) & 0x1f;
     uint8_t min = (ftime >> 5) & 0x3f;
     stamp->days = days;
@@ -180,6 +201,7 @@ void fcb_dir_dump(const dir_t* d)
     printfn(d->fn);
     printf_P(PSTR("   %02x %02x"), d->ex, d->s2);
     printf_P(PSTR("   %02x %02x   "), d->rc, d->s1);
+    /* i selects each allocation word to print. */
     for (uint8_t i = 0; i < 8; i++)
         printf_P(PSTR("%04x "), d->al[i]);
     putchar('\n');

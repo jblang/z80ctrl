@@ -21,28 +21,41 @@
  */
 
 /**
- * @file avr_atomic.h Portable AVR critical-section helper
+ * @file
+ * @ingroup peripherals
+ * @brief Interrupt-state preservation around critical sections.
  */
 
 #ifndef AVR_ATOMIC_H
+/** @brief Include guard for the critical-section helper. */
 #define AVR_ATOMIC_H
 
 #ifdef __AVR__
 #include <util/atomic.h>
+/** @brief Run a block with interrupts masked, then restore the prior interrupt state.
+ * Let control reach the end of the block for compatibility with the host mocks.
+ */
 #define AVR_ATOMIC_BLOCK ATOMIC_BLOCK(ATOMIC_RESTORESTATE)
 #else
 #include <avr/interrupt.h>
 #include <avr/io.h>
 #include <stdint.h>
 
+/** @brief Save the mock status register and disable interrupts.
+ * @return Status register value to restore after the block.
+ */
 static inline uint8_t avr_atomic_enter(void)
 {
-    uint8_t saved = SREG;
+    uint8_t saved = SREG; /* Entire simulated status register at entry. */
     cli();
     return saved;
 }
 
-/* Do not exit early (return/break) from inside AVR_ATOMIC_BLOCK. */
+/** @brief Run a mock critical section and restore the saved status at the loop update.
+ *
+ * avr_saved_sreg_ holds the entry status, and avr_done_ limits the loop to one
+ * iteration. Let control reach the end of the block so the update can run.
+ */
 #define AVR_ATOMIC_BLOCK                                              \
     for (uint8_t avr_saved_sreg_ = avr_atomic_enter(), avr_done_ = 0; \
          !avr_done_;                                                  \

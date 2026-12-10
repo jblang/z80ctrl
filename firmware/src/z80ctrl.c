@@ -20,6 +20,12 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
+/**
+ * @file
+ * @ingroup monitor
+ * @brief Firmware entry point and startup banners.
+ */
+
 #include "z80ctrl.h"
 #include "diskimg.h"
 #include "io.h"
@@ -36,6 +42,7 @@
 #include "sn76489.h"
 #endif
 
+/* GITVERSION is an optional quoted version string supplied by the build. */
 const char z80ctrl_banner[] PROGMEM =
     "\n     ___   ___       _        _ "
     "\n ___( _ ) / _ \\  ___| |_ _ __| |"
@@ -70,8 +77,11 @@ const char z80ctrl_copyright[] PROGMEM =
     "\n"
     "\nFull licenses at https://github.com/jblang/z80ctrl/blob/master/LICENSE.md";
 
-/**
- * z80ctrl entry point
+/** @brief Initialize the console, bus, peripherals, and filesystem.
+ *
+ * Enable UART interrupts before printing, register the guest timer with the
+ * SD driver, then hand control to cli_start() for the lifetime of the firmware.
+ * @return No normal return after control passes to the monitor.
  */
 int main(void)
 {

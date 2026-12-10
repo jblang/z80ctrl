@@ -1,0 +1,12 @@
+/* Scale headings inside an overview relative to Doxygen's Overview heading. */
+#header-details + .textblock > h1.doxsection {
+    font-size: 1.25em;
+}
+
+#header-details + .textblock > h2.doxsection {
+    font-size: 1.125em;
+}
+
+#header-details + .textblock > :is(h3, h4, h5, h6).doxsection {
+    font-size: 1em;
+}

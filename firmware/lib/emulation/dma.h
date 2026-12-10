@@ -21,10 +21,19 @@
  */
 
 /**
- * @file dma.h Unified port 0x07 DMA interface and 50 Hz system timer
+ * @file
+ * @ingroup guest
+ * @brief DMA mailbox layouts, command IDs, status codes, and timer calls.
+ *
+ * Wire addresses and counts are packed little-endian fields. Mailboxes
+ * and secondary buffers stay within the 16-bit guest address space and
+ * use the current bank mapping. See the
+ * <a href="../../../docs/reference/dma-and-byte-io.md">DMA wire reference</a>
+ * for opcode-specific buffer and result rules.
  */
 
 #ifndef EMULATION_DMA_H
+/** @brief Include guard for DMA wire declarations. */
 #define EMULATION_DMA_H
 
 #include <stdint.h>
@@ -34,118 +43,205 @@
 #include "diskimg.h"
 #include "fat.h"
 
+/** @brief Signature returned after resetting port 07h framing. */
 #define DMA_MAGIC               0x5A
 
+/** @brief Reload config-managed images and return the mounted block-unit mask. */
 #define DMA_CMD_DISK_INIT       0x00
+/** @brief Query mounted 512-byte block media and geometry. */
 #define DMA_CMD_DISK_INFO       0x01
+/** @brief Read a 512-byte block into guest RAM. */
 #define DMA_CMD_DISK_READ       0x02
+/** @brief Write and sync a 512-byte block from guest RAM. */
 #define DMA_CMD_DISK_WRITE      0x03
-#define DMA_CMD_FLOPPY_INFO     0x04 /* Raw 137-byte image: lba returns file size in bytes. */
+/** @brief Query a 137-byte-sector image, returning its byte length in lba. */
+#define DMA_CMD_FLOPPY_INFO     0x04
 
+/** @brief Read clock, UART, and feature information. */
 #define DMA_CMD_SYS_INFO        0x10
+/** @brief Set the clock divider and return current system information. */
 #define DMA_CMD_SYS_SET_CLKDIV  0x11
+/** @brief Set a physical UART rate from a RomWBW baud code. */
 #define DMA_CMD_SYS_SET_BAUD    0x12
+/** @brief Copy native launcher arguments to guest RAM. */
 #define DMA_CMD_SYS_GET_ARGS    0x13
+/** @brief Mount or unmount a CP/NET export. */
 #define DMA_CMD_NET_MOUNT       0x14
+/** @brief Query the flags and path of a CP/NET export. */
 #define DMA_CMD_NET_INFO        0x15
+/** @brief Take a snapshot of the 50 Hz timer. */
 #define DMA_CMD_SYS_GET_TIMER   0x16
+/** @brief Update selected timer counters and IRQ state, then return a snapshot. */
 #define DMA_CMD_SYS_SET_TIMER   0x17
+/** @brief Configure a byte channel and return its current binding. */
 #define DMA_CMD_CHAN_CFG        0x18
+/** @brief Read a byte channel's current binding. */
 #define DMA_CMD_CHAN_INFO       0x19
 
+/** @brief Read BCD time and NVRAM capacity. */
 #define DMA_CMD_RTC_GET_TIME    0x20
+/** @brief Set the RTC from BCD time. */
 #define DMA_CMD_RTC_SET_TIME    0x21
+/** @brief Read one RTC NVRAM byte. */
 #define DMA_CMD_RTC_NVRAM_READ  0x22
+/** @brief Write one RTC NVRAM byte. */
 #define DMA_CMD_RTC_NVRAM_WRITE 0x23
+/** @brief Read an external MCP23S17 register. */
 #define DMA_CMD_IOX_READ        0x24
+/** @brief Write an external MCP23S17 register. */
 #define DMA_CMD_IOX_WRITE       0x25
 
+/** @brief Command completed (00h). */
 #define DMA_ST_OK               DISKIMG_OK
+/** @brief I/O failure or unsupported opcode (01h). */
 #define DMA_ST_IO               DISKIMG_ERR_IO
+/** @brief Invalid value, address range, or block number (02h). */
 #define DMA_ST_RANGE            DISKIMG_ERR_RANGE
+/** @brief Write-protected media or unavailable channel port (03h). */
 #define DMA_ST_RO               DISKIMG_ERR_RO
+/** @brief Image absent or incompatible, or service disabled (04h). */
 #define DMA_ST_NOMEDIA          DISKIMG_ERR_NOMEDIA
 
+/** @brief Image is read-only. */
 #define DMA_DISK_FLAG_RO        (1u << 0)
+/** @brief Image mount is managed by disk configuration. */
 #define DMA_DISK_FLAG_FROM_CFG  (1u << 1)
 
+/** @brief Guest can set the clock divider. */
 #define DMA_SYS_FEAT_CLKDIV     (1u << 0)
+/** @brief Guest can set an AVR UART rate. */
 #define DMA_SYS_FEAT_UART       (1u << 1)
+/** @brief 50 Hz timer interface is present. */
 #define DMA_SYS_FEAT_TIMER      (1u << 2)
+/** @brief RTC and NVRAM support compiled in. */
 #define DMA_SYS_FEAT_WBWRTC     (1u << 3)
+/** @brief Native FAT interface is present. */
 #define DMA_SYS_FEAT_FAT        (1u << 4)
 
-#define DMA_TMR_F_IRQ_EN        (1u << 0) /* SET supplies desired enable state */
-#define DMA_TMR_F_IRQ_PEND      (1u << 1) /* Output */
-#define DMA_TMR_F_IRQ_ACK       DMA_TMR_F_IRQ_PEND /* SET input */
+/** @brief Desired timer IRQ enable on SET, current enable on return. */
+#define DMA_TMR_F_IRQ_EN        (1u << 0)
+/** @brief An enabled timer interrupt is pending on return. */
+#define DMA_TMR_F_IRQ_PEND      (1u << 1)
+/** @brief Clear a pending timer interrupt on SET. */
+#define DMA_TMR_F_IRQ_ACK       DMA_TMR_F_IRQ_PEND
+/** @brief Replace the total tick count on SET. */
 #define DMA_TMR_F_SET_TICKS     (1u << 2)
+/** @brief Replace seconds and zero the subtick on SET. */
 #define DMA_TMR_F_SET_SECS      (1u << 3)
+/** @brief Guest timer frequency in ticks per second. */
 #define DMA_TMR_FREQ            50u
 
+/** @brief Twelve-byte mailbox for disks and floppy image information.
+ * @see @ref mailbox_field_labels
+ */
 typedef struct __attribute__((packed)) {
-    uint8_t unit;
-    uint8_t status;
+    uint8_t unit; /**< Input (+0). Mounted slot 0–7, ignored by initialization. */
+    uint8_t status; /**< Output (+1). DMA_ST_* result. */
+    /** Input (+2-3). Block data buffer in mapped guest RAM, at or below FE00h.
+     */
     uint16_t bufaddr;
+    /** Input/output (+4-7). Block number on read or write. Returns the block count for disk
+     * info or image length in bytes for floppy info. */
     uint32_t lba;
-    uint8_t media_id;
-    uint8_t dev_attr;
-    uint8_t spt;
-    uint8_t flags;
+    uint8_t media_id; /**< Output (+8). RomWBW media ID for disk info. */
+    uint8_t dev_attr; /**< Output (+9). RomWBW HBIOS device attributes for disk info. */
+    uint8_t spt; /**< Output (+10). Sectors per track for disk info. */
+    uint8_t flags; /**< Output (+11). Mounted-unit mask for init, image flags for info. */
 } dma_disk_mailbox_t;
 
+/** @brief Ten-byte mailbox for system info and clock changes.
+ * @see @ref mailbox_field_labels
+ */
 typedef struct __attribute__((packed)) {
-    uint8_t status;
-    uint8_t features;
+    uint8_t status; /**< Output (+0). DMA_ST_* result. */
+    uint8_t features; /**< Output (+1). DMA_SYS_FEAT_* capability bits. */
+    /** Input/output (+2). Set supplies a divisor of at least two. Both calls return the current
+     * divisor.
+     */
     uint8_t clkdiv;
-    uint8_t base_clkdiv;
-    uint16_t cpukhz;
-    uint8_t uart_baud[2]; /* RomWBW baud code or 0xff for an unlisted rate */
-    uint8_t nvram_size;
-    uint8_t reserved;
+    uint8_t base_clkdiv; /**< Output (+3). Clock divisor captured at normal guest start. */
+    uint16_t cpukhz; /**< Output (+4-5). Current Z80 clock in integer kHz. */
+    /** Output (+6-7). RomWBW baud code for each UART, or FFh for an unlisted rate. */
+    uint8_t uart_baud[2];
+    uint8_t nvram_size; /**< Output (+8). RTC NVRAM capacity in bytes, zero without RTC. */
+    uint8_t reserved; /**< Output (+9). Reserved, zero. */
 } dma_sys_mailbox_t;
 
+/** @brief Four-byte mailbox for setting a physical UART rate.
+ * @see @ref mailbox_field_labels
+ */
 typedef struct __attribute__((packed)) {
-    uint8_t status;
-    uint8_t uart;
+    uint8_t status; /**< Output (+0). DMA_ST_OK or DMA_ST_RANGE. */
+    uint8_t uart; /**< Input (+1). Physical UART 0 or 1. */
+    /** Input/output (+2). Requested five-bit RomWBW code, then the applied code or current code
+     * on rate rejection. */
     uint8_t baud_code;
-    uint8_t reserved;
+    uint8_t reserved; /**< Output (+3). Reserved, zero. */
 } dma_baud_mailbox_t;
 
+/** @brief Eight-byte mailbox for native program arguments.
+ * @see @ref mailbox_field_labels
+ */
 typedef struct __attribute__((packed)) {
-    uint8_t status;
-    uint8_t argc;
-    uint16_t bufaddr;
-    uint16_t maxlen;
+    uint8_t status; /**< Output (+0). DMA_ST_OK or DMA_ST_RANGE. */
+    uint8_t argc; /**< Output (+1). Number of argument strings. */
+    uint16_t bufaddr; /**< Input (+2-3). Destination address in mapped guest RAM. */
+    uint16_t maxlen; /**< Input (+4-5). Destination capacity in bytes. */
+    /** Output (+6-7). Required byte count including every string terminator.
+     */
     uint16_t total_len;
 } dma_args_mailbox_t;
 
+/** @brief Nine-byte mailbox for RTC time access.
+ * @see @ref mailbox_field_labels
+ */
 typedef struct __attribute__((packed)) {
-    uint8_t status;
+    uint8_t status; /**< Output (+0). DMA_ST_OK or DMA_ST_NOMEDIA. */
+    /** Input/output (+1-7). BCD year, month, day, hour, minute, second, weekday.
+     * Set supplies the time. Get returns it. */
     uint8_t bcd[7];
-    uint8_t nvram_size;
+    uint8_t nvram_size; /**< Output (+8). RTC NVRAM capacity in bytes. */
 } dma_rtc_mailbox_t;
 
+/** @brief Four-byte mailbox for byte access to RTC NVRAM.
+ * @see @ref mailbox_field_labels
+ */
 typedef struct __attribute__((packed)) {
-    uint8_t status;
-    uint8_t index;
+    uint8_t status; /**< Output (+0). DMA_ST_OK, DMA_ST_RANGE or DMA_ST_NOMEDIA. */
+    uint8_t index; /**< Input (+1). Zero-based NVRAM byte index. */
+    /** Input/output (+2). Write supplies the byte. Read returns the byte or FFh on failure.
+     */
     uint8_t value;
-    uint8_t size;
+    uint8_t size; /**< Output (+3). RTC NVRAM capacity in bytes. */
 } dma_nvram_mailbox_t;
 
+/** @brief Twelve-byte mailbox for setting and reading the guest timer.
+ * @see @ref mailbox_field_labels
+ */
 typedef struct __attribute__((packed)) {
-    uint8_t status;
+    uint8_t status; /**< Output (+0). DMA_ST_OK for a completed timer operation. */
+    /** Input/output (+1). Set supplies the IRQ enable, acknowledge, and counter selectors.
+     * Both calls return the IRQ enable and pending bits. */
     uint8_t flags;
-    uint8_t tickfreq;
-    uint8_t subtick;
+    uint8_t tickfreq; /**< Output (+2). Tick frequency, 50 Hz. */
+    uint8_t subtick; /**< Output (+3). Ticks elapsed in this second, 0–49. */
+    /** Input/output (+4-7). Set can replace total ticks. Both calls return the count modulo
+     * 2^32.
+     */
     uint32_t ticks;
+    /** Input/output (+8-11). Set can replace seconds. Both calls return the count modulo 2^32.
+     */
     uint32_t secs;
 } dma_timer_mailbox_t;
 
+/** @brief Four-byte mailbox for direct access to an MCP23S17.
+ * @see @ref mailbox_field_labels
+ */
 typedef struct __attribute__((packed)) {
-    uint8_t status;
-    uint8_t chip;
-    uint8_t reg;
-    uint8_t value;
+    uint8_t status; /**< Output (+0). DMA_ST_OK or DMA_ST_RANGE. */
+    uint8_t chip; /**< Input (+1). Chip address 1–7. */
+    uint8_t reg; /**< Input (+2). BANK=0 register number 00h–15h. */
+    uint8_t value; /**< Input/output (+3). Write supplies the register byte. Read returns it. */
 } dma_iox_mailbox_t;
 
 _Static_assert(sizeof(dma_disk_mailbox_t) == 12, "dma_disk_mailbox_t size");
@@ -157,15 +253,37 @@ _Static_assert(sizeof(dma_nvram_mailbox_t) == 4, "dma_nvram_mailbox_t size");
 _Static_assert(sizeof(dma_timer_mailbox_t) == 12, "dma_timer_mailbox_t size");
 _Static_assert(sizeof(dma_iox_mailbox_t) == 4, "dma_iox_mailbox_t size");
 
+/** Begin a new port 0x07 request by clearing the mailbox address and pending handler.
+ * @return Probe signature 0x5A.
+ * @ingroup guest
+ */
 uint8_t dma_reset(void);
+/** Accept the next byte written to port 0x07.
+ * @param data Mailbox address low byte, then high byte, then command.
+ * The command schedules execution after iorq_dispatch() acquires the bus.
+ * @ingroup guest
+ */
 void dma_command(uint8_t data);
 
+/** @brief Capture the reference clock divisor and clear IRQ state at guest start. */
 void dma_on_z80_start(void);
+/** @brief Register the native launch arguments for SYS_GET_ARGS.
+ * @param argc Count including the program name.
+ * @param argv Borrowed argument vector and strings, valid until dma_clear_prg_args().
+ */
 void dma_set_prg_args(uint8_t argc, char* const argv[]);
+/** @brief Drop all borrowed native launch arguments after the guest returns. */
 void dma_clear_prg_args(void);
 
+/** @brief Advance the guest timer on every second callback from the 100 Hz ISR.
+ * Latches an IRQ when enabled. The run loop applies the pending state to /INT.
+ */
 void dma_timer_tick_100hz(void);
+/** @brief Disable and clear the timer interrupt while leaving counters running. */
 void dma_timer_reset(void);
+/** @brief Sample the timer's pending IRQ latch.
+ * @return One for pending, or zero for idle.
+ */
 uint8_t dma_timer_irq_pending(void);
 
 #endif

@@ -21,107 +21,488 @@
  */
 
 /**
- * @file cli.c public command-line functions
+ * @file
+ * @ingroup monitor
+ * @brief Monitor entry points, command handlers, and shared limits.
+ *
+ * Handlers share a calling convention. The dispatcher supplies argc with
+ * the command name included and a NULL-terminated argv pointing into the
+ * mutable command line. For direct calls, supply the arguments documented
+ * for the handler. The command table normally checks their count.
  */
 
 #ifndef CLI_H
+/** @brief Include guard for shared monitor declarations. */
 #define CLI_H
 #include <stdint.h>
 #include <stdio.h>
 
+/** @brief Separators used to tokenize a monitor command line. */
 #define WHITESPACE " \t\r\n"
+/** @brief Capacity of a monitor line or path buffer, including the terminating NUL. */
 #define MAXBUF 256
+/** @brief Slots in the dispatch vector, including its terminating NULL. */
 #define MAXARGS 128
+/** @brief Maximum-arity nibble that leaves the command subject only to the dispatch vector limit. */
 #define CLI_ANY 0x0f
+/** @brief Startup script path resolved from the current directory. */
 #define AUTOEXEC "autoexec.z8c"
 
-/* bench.c */
+/* benchmark.c */
+/** @brief Time bus, RAM and FatFs operations with interrupts disabled during each sample.
+ *
+ * Available with BENCHMARK. File timings use /cpm2.dsk.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional hexadecimal repetition
+ *     count.
+ */
 void cli_bench(int argc, char* argv[]);
 
 /* cli.c */
+/** @brief Dispatch one mutable line from a console or script.
+ * @param[in,out] buf NUL-terminated command text. Tokenization replaces separators
+ * with NULs. Built-in dispatch also writes the canonical name into the first token.
+ *
+ * The function owns the temporary argv array and borrows the token strings from
+ * buf. A handler can use them until it returns. Whitespace is the only separator.
+ * Built-in lookup is case-insensitive and @ref cli_commands.h controls arity.
+ * A name without a built-in match is tried as a CP/M .COM, then as a native .PRG.
+ */
 void cli_dispatch(char* buf);
-/* Return 1 for a line, 0 at EOF or on a read error, and -1 for an overlong line. */
+/** @brief Read one bounded monitor line from a stream.
+ * @param[in] stream Console or batch input stream.
+ * @param[out] buf Storage for the line and its NUL terminator.
+ * @param[in] capacity Size of buf in bytes.
+ * @retval 1 A line is ready. A line ending read into buf remains there.
+ * @retval 0 End of input, read error, or capacity below two bytes.
+ * @retval -1 An overlong line was drained and a diagnostic was printed.
+ */
 int cli_readline(FILE* stream, char* buf, size_t capacity);
+/** @brief Print the firmware banner and software license notices.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
 void cli_about(int argc, char *argv[]);
+/** @brief List built-ins whose table rows have help text.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
 void cli_help(int argc, char *argv[]);
+/** @brief Run the startup script and enter the interactive monitor loop. */
 void cli_start(void);
 
 /* coleco.c */
+/** @brief Load the ColecoVision BIOS at 0000h and the game ROM at 8000h.
+ *
+ * Run from reset with the Coleco clock and halt settings, then restore the
+ * monitor settings.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, game ROM path, and optional BIOS path (defaults to
+ *     coleco.rom).
+ */
 void cli_coleco(int argc, char* argv[]);
 
 /* cpm.c */
+/** @brief Boot the mounted Altair/SIMH floppy in unit 0.
+ *
+ * A failed mount or bootstrap load leaves execution in the monitor.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional image path to mount in unit
+ *     0 first.
+ */
 void cli_boot(int argc, char* argv[]);
+/** @brief Load a RomWBW ROM image at address zero and start the Z80.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional image path (defaults to
+ *     /romwbw/romwbw.rom).
+ */
 void cli_romwbw(int argc, char* argv[]);
+/** @brief Route one direction of a virtual ACIA to a UART or FAT file.
+ *
+ * Replaces only the chosen direction and closes its previous file attachment.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, interface 0 or 1, read or write, and uart0, uart1,
+ *     or a filename.
+ */
 void cli_attach(int argc, char* argv[]);
+/** @brief Mount an image for access through the emulated floppy controller.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, decimal drive number, and image path.
+ */
 void cli_mount(int argc, char* argv[]);
+/** @brief Unmount an image from the emulated floppy controller.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by the decimal drive number.
+ */
 void cli_unmount(int argc, char* argv[]);
+/** @brief Report the BDOS trace setting and optionally change it.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional on or off.
+ */
 void cli_bdosdbg(int argc, char* argv[]);
+/** @brief List CP/NET drive mounts or export a FAT directory to one drive.
+ *
+ * With just a drive, export the current directory. With just a directory, use
+ * drive A.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional drive or directory, or a
+ *     drive and directory.
+ */
 void cli_netmount(int argc, char* argv[]);
+/** @brief Remove a CP/NET directory export.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by a drive (A–H or 0–7) or all.
+ */
 void cli_netunmount(int argc, char* argv[]);
+/** @brief Report the CP/NET protocol trace setting and optionally change it.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional on or off.
+ */
 void cli_netdbg(int argc, char* argv[]);
+/** @brief Try to launch a recognized CP/M .COM from the monitor.
+ * Load the program at 0100h. If bdos.bin exists in the current directory or
+ * SD root, load it above the program and start at its encoded entry point.
+ * Initialize the CP/M command tail and default FCBs before transferring control.
+ * @param argc Argument count including the requested program name.
+ * @param argv Program name and arguments borrowed for the duration of the call.
+ * @retval 0 The candidate could not be resolved to a .COM file.
+ * @retval 1 The .COM was recognized. An error after recognition consumes the command.
+ */
 uint8_t cli_runcom(int argc, char* argv[]);
 
 /* file.c */
+/** @brief Change the current FAT directory used to resolve relative paths.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by the directory path.
+ */
 void cli_chdir(int argc, char* argv[]);
+/** @brief Create each requested FAT directory and print individual failures.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by one or more directory paths.
+ */
 void cli_mkdir(int argc, char* argv[]);
+/** @brief Print FAT directory entries in columns sized to the configured terminal width.
+ *
+ * Defaults to the current directory. The FatFs adapter may split a supplied
+ * pattern from its parent path.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional directory path or filename
+ *     pattern.
+ */
 void cli_dir(int argc, char* argv[]);
+/** @brief Copy FAT files, expanding wildcards in the source arguments.
+ *
+ * Use a directory destination for multiple matches.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, one or more source paths or patterns, and the
+ *     destination path.
+ */
 void cli_copy(int argc, char* argv[]);
+/** @brief Rename or move FAT files, expanding wildcards in the source arguments.
+ *
+ * Use a directory destination for multiple matches.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, one or more source paths or patterns, and the
+ *     destination path.
+ */
 void cli_ren(int argc, char* argv[]);
+/** @brief Delete matching FAT files or directories, reporting failures to the console.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by one or more paths or patterns.
+ */
 void cli_del(int argc, char* argv[]);
+/** @brief Load Intel HEX records into Z80 memory and print the byte count and address range.
+ *
+ * Read from the console when the path is omitted. A blank console line cancels
+ * loading.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional input path.
+ */
 void cli_loadhex(int argc, char* argv[]);
+/** @brief Write an inclusive Z80 address range as Intel HEX records.
+ *
+ * Write to the console when the path is omitted. An output path is created or
+ * truncated.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, 16-bit hexadecimal start and end, and an optional
+ *     output path.
+ */
 void cli_savehex(int argc, char* argv[]);
+/** @brief Load a raw file into banked Z80 memory.
+ *
+ * An omitted or zero length reads through EOF, up to the loader's 1 MiB limit.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal destination address, filename, and
+ *     optional hexadecimal file offset and length.
+ */
 void cli_loadbin(int argc, char* argv[]);
+/** @brief Program the optional SST flash from a raw file.
+ *
+ * Available with SST_FLASH. Erase the target sectors as needed before
+ * programming.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal flash address, filename, and optional
+ *     hexadecimal file offset and length.
+ */
 void cli_flash(int argc, char* argv[]);
+/** @brief Load a raw file into TMS9918A video RAM.
+ *
+ * Available with TMS_BASE.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal video RAM address, filename, and
+ *     optional hexadecimal file offset and length.
+ */
 void cli_tmslbin(int argc, char* argv[]);
+/** @brief Save an inclusive range of banked Z80 memory to a raw FAT file.
+ *
+ * The output file is created or truncated.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal start and end, and the output path.
+ */
 void cli_savebin(int argc, char* argv[]);
+/** @brief Receive files on the console serial port using XMODEM or YMODEM.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional local output filenames.
+ */
 void cli_xmrx(int argc, char* argv[]);
+/** @brief Send a FAT file on the console serial port using XMODEM.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by the input path.
+ */
 void cli_xmtx(int argc, char* argv[]);
+/** @brief Read, echo and dispatch lines from a FAT batch file.
+ *
+ * Overlong lines are discarded and processing resumes on the following line.
+ * The file remains open until the script ends and nested dispatch has returned.
+ * @param filename Script path. An absent @ref AUTOEXEC is silently skipped.
+ */
 void cli_exec(char* filename);
+/** @brief Execute monitor commands from a FAT file.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by the batch file path.
+ */
 void cli_do(int argc, char* argv[]);
 
 /* io.c */
+/** @brief Print the Z80 port map or assign a port to a device for reads, writes, or both.
+ *
+ * Supply all three arguments for an assignment. Read assignments for
+ * externally driven ports are protected.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional hexadecimal port, direction
+ *     r/w/rw, and device name.
+ */
 void cli_assign(int argc, char* argv[]);
+/** @brief Write successive bytes to a single Z80 I/O port.
+ *
+ * Bytes already written remain in effect if a later argument fails to parse.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal port, and one or more hexadecimal
+ *     bytes.
+ */
 void cli_out(int argc, char* argv[]);
+/** @brief Read a byte from a Z80 I/O port and print it in hexadecimal.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by a hexadecimal port.
+ */
 void cli_in(int argc, char* argv[]);
+/** @brief Print the saved TMS9918A registers and status.
+ *
+ * Available with TMS_BASE.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
 void cli_tmsreg(int argc, char* argv[]);
 
 /* hardware.c */
+/** @brief Flush pending UART traffic and configure one physical AVR UART.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, decimal UART number (0 or 1), and decimal baud
+ *     rate.
+ */
 void cli_baud(int argc, char* argv[]);
+/** @brief Read the RTC or set all seven date and time fields.
+ *
+ * Available with USE_RTC. Supply all seven fields to set the clock.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional decimal year, month, day,
+ *     weekday, hour, minute and second.
+ */
 void cli_date(int argc, char* argv[]);
+/** @brief Read one MCP23S17 register and print the resulting byte.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal expander address (1–7), and
+ *     hexadecimal register (00h–1Fh).
+ */
 void cli_ioxread(int argc, char* argv[]);
+/** @brief Write one MCP23S17 register.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal expander address (1–7), register
+ *     (00h–1Fh), and byte value.
+ */
 void cli_ioxwrite(int argc, char* argv[]);
 
 /* memory.c */
+/** @brief Report or change the base address used by banked memory commands.
+ *
+ * Available with BANK_PORT or BANK_BASE.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional hexadecimal address aligned
+ *     to 64 KiB.
+ */
 void cli_base(int argc, char* argv[]);
+/** @brief Print a hex and ASCII dump of banked Z80 memory.
+ *
+ * An omitted start continues from the shared dump cursor. The terminal
+ * geometry controls the default length and row width.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional hexadecimal start and end
+ *     addresses.
+ */
 void cli_dump(int argc, char* argv[]);
+/** @brief Print a hex and ASCII dump of TMS9918A video RAM.
+ *
+ * Available with TMS_BASE. Uses the same cursor and formatting as dump.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional hexadecimal start and end
+ *     addresses.
+ */
 void cli_tmsdump(int argc, char* argv[]);
+/** @brief Fill an inclusive banked Z80 memory range with a byte or repeated ramp.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal start and end, and a hexadecimal byte,
+ *     asc, or desc.
+ */
 void cli_fill(int argc, char* argv[]);
+/** @brief Fill an inclusive TMS9918A video RAM range with a byte or repeated ramp.
+ *
+ * Available with TMS_BASE.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal start and end, and a hexadecimal byte,
+ *     asc, or desc.
+ */
 void cli_tmsfill(int argc, char* argv[]);
+/** @brief Write a sequence of bytes to banked RAM or open the interactive memory editor.
+ *
+ * The supplied byte list is validated before any writes. In the editor, a
+ * blank line advances without writing.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal start, and optional hexadecimal
+ *     replacement bytes.
+ */
 void cli_poke(int argc, char* argv[]);
+/** @brief Erase the selected SST flash sector or the entire chip.
+ *
+ * Available with SST_FLASH. Addresses above 7FFFFh also select chip erase.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by a hexadecimal address or all.
+ */
 void cli_erase(int argc, char* argv[]);
 
 /* term.c */
+/** @brief Print the terminal geometry and update dimensions that pass validation.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional decimal width (at least 40)
+ *     and height (at least 24).
+ */
 void cli_screen(int argc, char* argv[]);
+/** @brief Reset terminal attributes, home the cursor, and clear the screen.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
 void cli_cls(int argc, char* argv[]);
+/** @brief Write an ESC byte followed by each argument's text to the terminal.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by one or more escape sequence suffixes.
+ */
 void cli_esc(int argc, char* argv[]);
+/** @brief Write each hexadecimal byte directly to the terminal.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by one or more hexadecimal bytes.
+ */
 void cli_ascii(int argc, char* argv[]);
+/** @brief Report or configure the console character that interrupts guest execution.
+ *
+ * A zero watch byte disables the shortcut.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional hexadecimal byte, caret
+ *     notation, or off.
+ */
 void cli_haltkey(int argc, char* argv[]);
 
+/** @brief Configured terminal width in columns, used by listings and dumps. */
 extern uint8_t screenwidth;
+/** @brief Configured terminal height in rows, used by memory dumps. */
 extern uint8_t screenheight;
 
 /* z80.c */
+/** @brief Disassemble Z80 instructions from memory.
+ *
+ * The default end is 15 bytes past the start.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, hexadecimal 16-bit start, and optional hexadecimal
+ *     16-bit end.
+ */
 void cli_disasm(int argc, char* argv[]);
+/** @brief Report the current Z80 clock and optionally change its divisor.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional decimal divisor from 2
+ *     through 255.
+ */
 void cli_clkdiv(int argc, char* argv[]);
+/** @brief Reset the Z80 and optionally install a jump from the reset vector.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional hexadecimal destination
+ *     (defaults to zero).
+ */
 void cli_reset(int argc, char* argv[]);
+/** @brief Start free-running guest execution and return when the guest stops.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional hexadecimal reset
+ *     destination.
+ */
 void cli_run(int argc, char* argv[]);
+/** @brief Run with debugger breakpoint and watch handling.
+ *
+ * Uses a debugger count of one, so the first matching breakpoint can stop
+ * execution.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional hexadecimal reset
+ *     destination.
+ */
 void cli_debug(int argc, char* argv[]);
+/** @brief Advance the Z80 with the debugger using the requested breakpoint count.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional decimal count (defaults to
+ *     one).
+ */
 void cli_step(int argc, char* argv[]);
+/** @brief Sample and print the address, data, and control signals on the Z80 bus.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
 void cli_bus(int argc, char* argv[]);
+/** @brief Report and optionally select which Z80 signals stop guest execution.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional reset, halt, all, or none.
+ * @see get_haltmask()
+ */
 void cli_halt(int argc, char* argv[]);
+/** @brief Inspect, set, or disable address ranges that stop the debugger.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an event type with optional hexadecimal
+ *     bounds, or off.
+ */
 void cli_break(int argc, char* argv[]);
+/** @brief Inspect, set, or disable address ranges that the debugger logs.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an event type with optional hexadecimal
+ *     bounds, or off.
+ */
 void cli_watch(int argc, char* argv[]);
 
+/** @brief Startup banner in AVR program memory, optionally including the build version. */
 extern const char z80ctrl_banner[];
+/** @brief License and attribution text in AVR program memory. */
 extern const char z80ctrl_copyright[];
 #endif

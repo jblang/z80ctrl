@@ -21,7 +21,9 @@
  */
 
 /**
- * @file benchmark.c bench command
+ * @file
+ * @ingroup monitor
+ * @brief Optional memory, disk, and console benchmark commands.
  */
 
 #ifdef BENCHMARK
@@ -44,6 +46,10 @@
 
 #include "harvard.h"
 
+/** Time one statement with Timer1 and save the elapsed ticks in times[idx].
+ * @param idx Slot in the timings array with a corresponding label.
+ * @param stmt Bus, memory, or filesystem operation to run once.
+ */
 #define BENCH_OP(idx, stmt) \
     do {                    \
         TCNT1 = 0;          \
@@ -51,11 +57,9 @@
         times[idx] = TCNT1; \
     } while (0)
 
-/**
- * Run a benchmark
- */
 void cli_bench(int argc, char* argv[])
 {
+    /* Packed flash labels in the same order as the BENCH_OP calls. */
     static const char labels[] PROGMEM =
         "get_rd\0"
         "get_m1\0"
@@ -74,18 +78,20 @@ void cli_bench(int argc, char* argv[])
         "f_lseek\0"
         "f_close\0";
 
-    uint32_t count = 1;
+    uint32_t count = 1; /* Number of times to run the full set of timings. */
     if (argc == 2)
         count = strtoul(argv[1], NULL, 16);
+    /* i numbers the repetitions of the full benchmark. */
     for (uint32_t i = 0; i < count; i++) {
-        uint16_t times[16];
-        uint8_t buf[1024];
-        FIL fp;
-        UINT br;
+        uint16_t times[16]; /* Timer1 ticks, one result per operation. */
+        uint8_t buf[1024];  /* Destination for timed RAM and file reads. */
+        FIL fp;             /* Disk image opened by the timed FatFs calls. */
+        UINT br;            /* Actual byte count recorded by f_read(). */
+        /* Volatile sinks for RD, M1, both address bytes, and the two bus snapshots. */
         volatile uint8_t rd, m1, addrlo, addrhi;
         volatile bus_stat bus, busfast;
 
-        uint8_t sreg = SREG;
+        uint8_t sreg = SREG; /* CPU flags and interrupt state to restore after timing. */
         cli();
         config_timer(1, CLKDIV1);
 
@@ -111,7 +117,8 @@ void cli_bench(int argc, char* argv[])
         SREG = sreg;
 
         printf_P(PSTR("Operation Times:\n"));
-        PGM_P label = labels;
+        PGM_P label = labels; /* Cursor through the packed flash labels. */
+        /* j selects the timing that goes with the current label. */
         for (uint8_t j = 0; j < 16; j++) {
             printf_P(PSTR("\t%S %d us\n"), label, TCNT_TO_US(times[j], F_CPU));
             label += strlen_P(label) + 1;

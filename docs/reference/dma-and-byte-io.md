@@ -85,6 +85,9 @@ the Rev 6 `J4` /WAIT range for ports `0x00`, `0x01`, and `0x07`.
 
 Mailbox offsets start at the guest address sent to port `0x07`. Every
 field is packed. Multi-byte values are unsigned and little-endian.
+The Z80 guest supplies input fields to the firmware, and the firmware
+returns output fields to the guest. A field can serve both roles
+depending on the opcode.
 Initialize unused fields to zero and the applicable output status to a
 sentinel, for example `0xFF`.
 

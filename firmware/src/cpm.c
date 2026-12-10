@@ -21,7 +21,9 @@
  */
 
 /**
- * @file cpm.c CP/M-related commands
+ * @file
+ * @ingroup monitor
+ * @brief Monitor commands for disk mounts, CP/NET, and CP/M or RomWBW launch.
  */
 
 #include <ctype.h>
@@ -48,9 +50,6 @@
 
 #include "z80ctrl.h"
 
-/**
- * Boot from a disk
- */
 void cli_boot(int argc, char* argv[])
 {
     if (argc == 2 && !floppy_mount(0, argv[1]))
@@ -61,13 +60,10 @@ void cli_boot(int argc, char* argv[])
     }
 }
 
-/**
- * Load and run a RomWBW ROM image
- */
 void cli_romwbw(int argc, char* argv[])
 {
-    char default_rom[20];
-    char* rom;
+    char default_rom[20]; /* RAM copy of the default path stored in AVR flash. */
+    char* rom;             /* Chosen path, from argv or the default buffer. */
     if (argc >= 2) {
         rom = argv[1];
     } else {
@@ -80,67 +76,63 @@ void cli_romwbw(int argc, char* argv[])
     }
 }
 
-/**
- * Attach a virtual UART to a physical one
- */
 void cli_attach(int argc, char* argv[])
 {
     (void)argc;
-    uint32_t port;
+    uint32_t port; /* Decimal ACIA interface number. */
+    /* The lookup index is the ACIA output (0) or input (1) selector. */
     int8_t dir = find_pgm_string(argv[2], PSTR("write\0read\0"), 2);
     if (!parse_dec(argv[1], 1, &port) || dir < 0) {
         printf_P(PSTR("usage: attach [0|1] [read|write] [uart0|uart1|filename]\n"));
         return;
     }
+    /* A UART match supplies the backend unit. Otherwise mode selects FAT
+     * file access and filename points to the supplied path. */
     int8_t uart_idx = find_pgm_string(argv[3], PSTR("uart0\0uart1\0"), 2);
     uint8_t mode = uart_idx >= 0 ? (uint8_t)uart_idx : ACIA_FILE;
     char* filename = uart_idx >= 0 ? NULL : argv[3];
     acia_attach(port, dir, mode, filename);
 }
 
-/**
- * Mount a disk image
- */
 void cli_mount(int argc, char* argv[])
 {
     (void)argc;
-    uint32_t drv;
+    uint32_t drv; /* Parsed decimal image unit, validated by floppy_mount(). */
     if (!parse_dec_err(argv[1], UINT8_MAX, &drv))
         return;
     floppy_mount(drv, argv[2]);
 }
 
-/**
- * Unmount a disk image
- */
 void cli_unmount(int argc, char* argv[])
 {
     (void)argc;
-    uint32_t drv;
+    uint32_t drv; /* Parsed decimal image unit, validated by floppy_unmount(). */
     if (!parse_dec_err(argv[1], UINT8_MAX, &drv))
         return;
     floppy_unmount(drv);
 }
 
-/**
- * Enable/disable BDOS debug messages
- */
 void cli_bdosdbg(int argc, char* argv[])
 {
     if (argc == 2) {
-        int8_t mode = find_pgm_string(argv[1], PSTR("off\0on\0"), 2);
+        int8_t mode = find_pgm_string(argv[1], PSTR("off\0on\0"), 2); /* Off, on, or invalid. */
         if (mode >= 0)
             bdos_debug = mode;
     }
     printf_P(PSTR("bdos debug is %S\n"), bdos_debug ? PSTR("enabled") : PSTR("disabled"));
 }
 
+/** Parse a CP/NET drive letter, optionally followed by a colon, or a digit 0–7.
+ * @param arg Candidate drive designator.
+ * @param[out] out_drv Zero-based drive index, updated on success.
+ * @return Whether the input was a drive designator.
+ */
 static bool parse_net_drive(const char* arg, uint8_t* out_drv)
 {
     if (arg == NULL || arg[0] == '\0')
         return false;
     if (arg[1] == '\0' || (arg[1] == ':' && arg[2] == '\0')) {
-        char c = (char)tolower((unsigned char)arg[0]);
+        char c = (char)tolower((unsigned char)arg[0]); /* Case-folded drive character. */
         if (c >= 'a' && c <= 'h') {
             *out_drv = (uint8_t)(c - 'a');
             return true;
@@ -159,7 +151,7 @@ void cli_netmount(int argc, char* argv[])
         cpnet_list_mounts();
         return;
     }
-    uint8_t drv = 0;
+    uint8_t drv = 0; /* Target CP/NET drive, with A as the implicit choice. */
     if (argc == 2) {
         if (parse_net_drive(argv[1], &drv))
             cpnet_mount(drv, ".");
@@ -181,7 +173,7 @@ void cli_netunmount(int argc, char* argv[])
         cpnet_unmount_all();
         return;
     }
-    uint8_t drv = 0;
+    uint8_t drv = 0; /* Parsed CP/NET drive to unmount. */
     if (!parse_net_drive(argv[1], &drv)) {
         printf_P(PSTR("usage: netunmount <drive|all>\n"));
         return;
@@ -192,24 +184,32 @@ void cli_netunmount(int argc, char* argv[])
 void cli_netdbg(int argc, char* argv[])
 {
     if (argc == 2) {
-        int8_t mode = find_pgm_string(argv[1], PSTR("off\0on\0"), 2);
+        int8_t mode = find_pgm_string(argv[1], PSTR("off\0on\0"), 2); /* Off, on, or invalid. */
         if (mode >= 0)
             cpnet_debug = mode;
     }
     printf_P(PSTR("cpnet debug is %S\n"), cpnet_debug ? PSTR("enabled") : PSTR("disabled"));
 }
 
+/** Load an entire CP/M image into its allowed region of banked Z80 memory.
+ * @param name Image path on FAT.
+ * @param first_address First permitted address, also used for a headerless image.
+ * @param end_address Exclusive upper address bound.
+ * @param address_header Read a two-byte little-endian start address before the payload.
+ * @return Load address on success or UINT32_MAX on failure. A transfer or
+ * close failure can leave data already written to Z80 memory.
+ */
 static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_t end_address, bool address_header)
 {
-    FIL file;
+    FIL file; /* Input opened and closed by this helper. */
     if (f_open(&file, name, FA_READ) != FR_OK)
         return UINT32_MAX;
 
-    uint8_t buf[128];
-    UINT bytes;
-    uint32_t start = first_address;
-    uint32_t length = f_size(&file);
-    bool valid = true;
+    uint8_t buf[128];              /* Address header and subsequent transfer scratch. */
+    UINT bytes;                    /* Actual bytes received for the address header. */
+    uint32_t start = first_address; /* Effective payload start address. */
+    uint32_t length = f_size(&file); /* Payload length after subtracting any header. */
+    bool valid = true;              /* Header, range and complete transfer checks. */
     if (address_header) {
         valid = length > 2 && f_read(&file, buf, 2, &bytes) == FR_OK && bytes == 2;
         if (valid) {
@@ -222,21 +222,18 @@ static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_
 
     if (valid)
         valid = mem_stream_from_file(&file, mem_write_banked, start, length, buf, sizeof buf, true, false, NULL) == FR_OK;
-    FRESULT closed = f_close(&file);
+    FRESULT closed = f_close(&file); /* Close status contributes to overall success. */
     return valid && closed == FR_OK ? start : UINT32_MAX;
 }
 
-/**
- * Run a CP/M .COM file
- */
 uint8_t cli_runcom(int argc, char* argv[])
 {
-    char filename[MAXBUF];
+    char filename[MAXBUF]; /* Candidate path with the .com extension. */
     if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".com")))
         return 0;
-    FILINFO program;
+    FILINFO program; /* File attributes and byte length from the initial lookup. */
     if (f_stat(filename, &program) == FR_OK && !(program.fattrib & AM_DIR)) {
-        char tail[BDOS_COMMAND_TAIL_SIZE];
+        char tail[BDOS_COMMAND_TAIL_SIZE]; /* Encoded CP/M command tail installed by bdos_init(). */
         if (!bdos_build_command_tail(argc, argv, tail)) {
             printf_P(PSTR("CP/M command tail is too long\n"));
             return 1;
@@ -245,15 +242,15 @@ uint8_t cli_runcom(int argc, char* argv[])
             printf_P(PSTR("COM file has an invalid size\n"));
             return 1;
         }
-        // Look for BDOS runtime file in current directory then root directory
+        /* runtime is the first BDOS path found, using current directory before root. */
         const char* runtime = NULL;
         if (f_stat("bdos.bin", NULL) == FR_OK) {
             runtime = "bdos.bin";
         } else if (f_stat("/bdos.bin", NULL) == FR_OK) {
             runtime = "/bdos.bin";
         }
-        uint32_t start = 0x100;
-        uint32_t program_end = 0x10000UL;
+        uint32_t start = 0x100;            /* Reset destination, redirected to the runtime if loaded. */
+        uint32_t program_end = 0x10000UL;  /* Exclusive COM limit, lowered to protect the runtime. */
         if (runtime != NULL) {
             start = load_cpm_image(runtime, 0x100 + program.fsize, program_end, true);
             if (start == UINT32_MAX) {

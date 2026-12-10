@@ -21,7 +21,9 @@
  */
 
 /**
- * @file sst39sf0x0.c Support for SST39SF0x0 flash
+ * @file
+ * @ingroup peripherals
+ * @brief Support for SST39SF0x0 flash.
  */
 
 #ifdef SST_FLASH
@@ -34,6 +36,10 @@
 
 // Reference: http://ww1.microchip.com/downloads/en/DeviceDoc/20005022C.pdf
 
+/** @brief Drive one flash bus write with /MREQ already asserted.
+ * @param addr Address in the current Z80 window.
+ * @param data Byte to drive during the write strobe.
+ */
 static void sst_write_cycle(uint16_t addr, uint8_t data)
 {
     ADDR_WRITE(addr);
@@ -42,6 +48,8 @@ static void sst_write_cycle(uint16_t addr, uint8_t data)
     WR_HI;
 }
 
+/** @brief Send the two unlock cycles to the flash command addresses.
+ */
 static void sst_cmd_prefix(void)
 {
     sst_write_cycle(0x5555, 0xAA);
@@ -50,6 +58,7 @@ static void sst_cmd_prefix(void)
 
 void sst_write(uint32_t addr, const void* buf, uint32_t len)
 {
+    /* Source bytes in AVR RAM. i selects the next byte to program. */
     const uint8_t* bytebuf = buf;
     if (GET_BUSACK)
         return;
@@ -82,9 +91,6 @@ void sst_write(uint32_t addr, const void* buf, uint32_t len)
     DATA_INPUT;
 }
 
-/**
- * Erase the 4KB sector that the address falls within
- */
 void sst_erase(uint32_t addr)
 {
     if (GET_BUSACK)

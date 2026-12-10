@@ -21,13 +21,31 @@
  */
 
 /**
- * @file term.h  Cooked terminal mode functions
+ * @file
+ * @ingroup utilities
+ * @brief Cooked terminal mode functions.
  */
 
 #ifndef HARDWARE_TERM_H
+/** @brief Include guard for the cooked terminal interface. */
 #define HARDWARE_TERM_H
 #include <stdio.h>
-int term_getchar(char c, FILE* stream); /* output with cr/lf conversion */
-int term_putchar(FILE* stream); /* line buffered input */
+/** @brief Write one byte to the UART 0 console, expanding LF to CRLF.
+ * @param c Byte to write.
+ * @param stream Stream supplied by avr-libc to the callback.
+ * @return Zero after queuing the output. May wait for UART transmit space.
+ */
+int term_putchar(char c, FILE* stream);
+/** @brief Read one byte from the cooked UART 0 console.
+ * When no cooked input is pending, waits for CR or LF while echoing printable input and
+ * handling Backspace, Delete, Ctrl-R, Ctrl-U and Ctrl-W. Tab becomes space. The shared
+ * 80-byte buffer holds up to 79 characters and a final LF. Use from foreground code with
+ * UART interrupts enabled.
+ * @param stream Stream used for local echo.
+ * @return An unsigned byte as int, or -1 when Ctrl-C aborts line entry.
+ */
+int term_getchar(FILE* stream);
+/** @brief Initialize both UARTs at DEFAULT_BAUD and connect stdin, stdout, and stderr to the cooked UART 0 stream.
+ */
 void term_init();
 #endif

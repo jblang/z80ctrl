@@ -1,6 +1,8 @@
 /*-----------------------------------------------------------------------*/
 /**
- * @file mmc.c MMCv3/SDv1/SDv2 Controls via AVR SPI module
+ * @file
+ * @ingroup peripherals
+ * @brief MMC and SD card initialization and sector transfers over AVR SPI.
  */
 /*
 /  Copyright (C) 2016, ChaN, all right reserved.
@@ -28,20 +30,31 @@
 
 #if (BOARD_REV == 3 || BOARD_REV == 4)
 #include "mcp23s17.h"
-#define SD_IODIR IODIRB // Direction register handling SD CD/EN lines
-#define SD_GPPU GPPUB // Pullup register handling SD CD/EN lines
-#define SD_GPIO GPIOB // GPIO register handling SD CD/EN lines
-#define SDEN (1 << 0) // SD power enable pin on IO expnader
-#define SDCD (1 << 6) // SD chip detect pin on IO expander
+/** @brief Expander direction register for the Rev 3/4 SD socket signals. */
+#define SD_IODIR IODIRB
+/** @brief Expander pull-up register for the Rev 3/4 card-detect line. */
+#define SD_GPPU GPPUB
+/** @brief Expander port carrying SD socket control on Rev 3/4. */
+#define SD_GPIO GPIOB
+/** @brief Rev 3/4 socket power-control bit. */
+#define SDEN (1 << 0)
+/** @brief Rev 3/4 card-detect input bit. */
+#define SDCD (1 << 6)
 #endif
 
 /* Peripheral controls (Platform dependent) */
-#define CS_LOW() cs_activate(CS_MMC) /* Set MMC_CS = low */
-#define CS_HIGH() cs_activate(CS_IDLE) /* Set MMC_CS = high */
-#define MMC_CD 1 /* Test if card detected.   yes:true, no:false, default:true */
-#define MMC_WP 0 /* Test if write protected. yes:true, no:false, default:false */
-#define FCLK_SLOW() spi_speed(SPI_SLOW) /* Set SPI clock for initialization (100-400kHz) */
-#define FCLK_FAST() spi_speed(SPI_FAST) /* Set SPI clock for read/write (20MHz max) */
+/** @brief Select the card on the shared SPI bus. */
+#define CS_LOW() cs_activate(CS_MMC)
+/** @brief Release the card select. */
+#define CS_HIGH() cs_activate(CS_IDLE)
+/** @brief Card-present value currently fixed true. */
+#define MMC_CD 1
+/** @brief Write-protect value currently fixed false. */
+#define MMC_WP 0
+/** @brief Use the slow SPI divider during card initialization. */
+#define FCLK_SLOW() spi_speed(SPI_SLOW)
+/** @brief Use the fast SPI divider for initialized media. */
+#define FCLK_FAST() spi_speed(SPI_FAST)
 
 /*--------------------------------------------------------------------------
 
@@ -50,38 +63,65 @@
 ---------------------------------------------------------------------------*/
 
 /* Definitions for MMC/SDC command */
-#define CMD0 (0) /* GO_IDLE_STATE */
-#define CMD1 (1) /* SEND_OP_COND (MMC) */
-#define ACMD41 (0x80 + 41) /* SEND_OP_COND (SDC) */
-#define CMD8 (8) /* SEND_IF_COND */
-#define CMD9 (9) /* SEND_CSD */
-#define CMD10 (10) /* SEND_CID */
-#define CMD12 (12) /* STOP_TRANSMISSION */
-#define ACMD13 (0x80 + 13) /* SD_STATUS (SDC) */
-#define CMD16 (16) /* SET_BLOCKLEN */
-#define CMD17 (17) /* READ_SINGLE_BLOCK */
-#define CMD18 (18) /* READ_MULTIPLE_BLOCK */
-#define CMD23 (23) /* SET_BLOCK_COUNT (MMC) */
-#define ACMD23 (0x80 + 23) /* SET_WR_BLK_ERASE_COUNT (SDC) */
-#define CMD24 (24) /* WRITE_BLOCK */
-#define CMD25 (25) /* WRITE_MULTIPLE_BLOCK */
-#define CMD32 (32) /* ERASE_ER_BLK_START */
-#define CMD33 (33) /* ERASE_ER_BLK_END */
-#define CMD38 (38) /* ERASE */
-#define CMD48 (48) /* READ_EXTR_SINGLE */
-#define CMD49 (49) /* WRITE_EXTR_SINGLE */
-#define CMD55 (55) /* APP_CMD */
-#define CMD58 (58) /* READ_OCR */
+/** @brief Enter SPI idle state. */
+#define CMD0 (0)
+/** @brief Poll initialization for an MMC card. */
+#define CMD1 (1)
+/** @brief Poll SD initialization with optional high-capacity support. */
+#define ACMD41 (0x80 + 41)
+/** @brief Check the SD voltage range and interface pattern. */
+#define CMD8 (8)
+/** @brief Read the card-specific data register. */
+#define CMD9 (9)
+/** @brief Read the card identification register. */
+#define CMD10 (10)
+/** @brief Stop a multiple-block read. */
+#define CMD12 (12)
+/** @brief Read SD status. */
+#define ACMD13 (0x80 + 13)
+/** @brief Set the sector length for byte-addressed media. */
+#define CMD16 (16)
+/** @brief Read a single sector. */
+#define CMD17 (17)
+/** @brief Start reading multiple sectors. */
+#define CMD18 (18)
+/** @brief MMC block count command index. */
+#define CMD23 (23)
+/** @brief Set the SD pre-erase count before a multiple-sector write. */
+#define ACMD23 (0x80 + 23)
+/** @brief Write one sector. */
+#define CMD24 (24)
+/** @brief Start writing multiple sectors. */
+#define CMD25 (25)
+/** @brief Set the first SD sector in an erase range. */
+#define CMD32 (32)
+/** @brief Set the last SD sector in an erase range. */
+#define CMD33 (33)
+/** @brief Execute an erase for the selected range. */
+#define CMD38 (38)
+/** @brief Read iSDIO extension data. */
+#define CMD48 (48)
+/** @brief Write iSDIO extension data. */
+#define CMD49 (49)
+/** @brief Prefix the following command as SD application-specific. */
+#define CMD55 (55)
+/** @brief Read the operation conditions register. */
+#define CMD58 (58)
 
+/** @brief Cached media status flags shared with the timer ISR. */
 static volatile DSTATUS Stat = STA_NOINIT; /* Disk status */
 
-static volatile BYTE Timer1, Timer2; /* 100Hz decrement timer */
+static volatile BYTE Timer1, /**< Counts down response or initialization ticks. */
+    Timer2;                /**< Counts down ticks while polling for card readiness. */
 
+/** @brief Detected card family and addressing capability as CT_* flags. */
 static BYTE CardType; /* Card type flags (b0:MMC, b1:SDv1, b2:SDv2, b3:Block addressing) */
 
+/** @brief Free-running performance counter incremented at 100 Hz. */
 volatile UINT Timer; /* Performance timer (100Hz increment) */
 
 void mmc_disk_timerproc(void);
+/** @brief Optional additional callback invoked after updating disk status. */
 static void (*mmc_timer_hook)(void) = 0;
 
 void mmc_set_timer_hook(void (*hook)(void))
@@ -89,16 +129,22 @@ void mmc_set_timer_hook(void (*hook)(void))
     mmc_timer_hook = hook;
 }
 
+/** @brief Start the 100 Hz callback that drives the SD driver's timeouts.
+ */
 void start_timer(void)
 {
-    /* Start 100Hz system timer with TC0 */
     timer_callback_start(100, mmc_disk_timerproc);
 }
 
+/** @brief Supply a packed date and time to FatFs.
+ * @return FAT date/time packed from the RTC, or the fixed 2018-01-06 19:38 value in a
+ * build without RTC.
+ */
 DWORD get_fattime(void)
 {
 #ifdef USE_RTC
     /* Pack date and time into a DWORD variable */
+    /* RTC calendar fields used for the packed FatFs timestamp. */
     struct tm date;
     rtc_get_date(&date);
     return ((DWORD)(date.tm_year + 2000 - 1980) << 25)
@@ -116,6 +162,8 @@ DWORD get_fattime(void)
 /*-----------------------------------------------------------------------*/
 /* Initialize SD control lines on IO expander                            */
 /*-----------------------------------------------------------------------*/
+/** @brief Initialize SPI wiring for the socket, including expander pins on Rev 3/4.
+ */
 static void init_cden()
 {
 #if (BOARD_REV == 3 || BOARD_REV == 4)
@@ -138,18 +186,20 @@ static void init_cden()
 /* When the target system does not support socket power control, there   */
 /* is nothing to do in these functions and chk_power always returns 1.   */
 
+/** @brief Set the socket power-enable bit on Rev 3/4.
+ */
 static void power_on(void)
 {
 #if (BOARD_REV == 3 || BOARD_REV == 4)
-    // Set SDEN low to turn off voltage regulator
     iox0_set(SD_GPIO, SDEN);
 #endif
 }
 
+/** @brief Clear the socket power-enable bit on Rev 3/4.
+ */
 static void power_off(void)
 {
 #if (BOARD_REV == 3 || BOARD_REV == 4)
-    // Set SDEN high to turn on voltage regulator
     iox0_clear(SD_GPIO, SDEN);
 #endif
 }
@@ -158,10 +208,15 @@ static void power_off(void)
 /* Wait for card ready                                                   */
 /*-----------------------------------------------------------------------*/
 
+/** @brief Poll the selected card until it stops reporting busy.
+ * @param wt Timeout in milliseconds, stored as a 10 ms count in the one-byte Timer2.
+ * @return One when FFh is received, or zero on timeout.
+ */
 static int wait_ready(/* 1:Ready, 0:Timeout */
     UINT wt /* Timeout [ms] */
 )
 {
+    /* Received byte tested for the end of the card's busy state. */
     BYTE d;
 
     Timer2 = wt / 10;
@@ -179,6 +234,8 @@ static int wait_ready(/* 1:Ready, 0:Timeout */
 /* Deselect the card and release SPI bus                                 */
 /*-----------------------------------------------------------------------*/
 
+/** @brief Release card select and send one idle byte to release the card's data output.
+ */
 static void deselect(void)
 {
     CS_HIGH(); /* Set CS# high */
@@ -189,6 +246,9 @@ static void deselect(void)
 /* Select the card and wait for ready                                    */
 /*-----------------------------------------------------------------------*/
 
+/** @brief Assert chip select and wait for the card to be ready.
+ * @return One with the card still selected, or zero after a timeout and deselect.
+ */
 static int select(void) /* 1:Successful, 0:Timeout */
 {
     CS_LOW(); /* Set CS# low */
@@ -205,11 +265,17 @@ static int select(void) /* 1:Successful, 0:Timeout */
 /* Receive a data packet from MMC                                        */
 /*-----------------------------------------------------------------------*/
 
+/** @brief Wait for a data token, read the requested bytes, and discard two following bytes.
+ * @param [out] buff Destination for btr bytes.
+ * @param btr Number of data bytes to clock in.
+ * @return One on a valid start token, otherwise zero.
+ */
 static int rcvr_datablock(
     BYTE* buff, /* Data buffer to store received data */
-    UINT btr /* Byte count (must be multiple of 4) */
+    UINT btr /* Byte count */
 )
 {
+    /* Received start token after the card's idle fill bytes. */
     BYTE token;
 
     Timer1 = 20;
@@ -231,11 +297,17 @@ static int rcvr_datablock(
 /*-----------------------------------------------------------------------*/
 
 #if _USE_WRITE
+/** @brief Wait until ready and send a block or a stop token.
+ * @param buff 512-byte source, ignored for a stop token.
+ * @param token Data start token or FDh to finish a multi-block write.
+ * @return One on a stop token or accepted block; zero on timeout or card rejection.
+ */
 static int xmit_datablock(
     const BYTE* buff, /* 512 byte data block to be transmitted */
     BYTE token /* Data/Stop token */
 )
 {
+    /* Data response token whose low bits indicate whether the card accepted the block. */
     BYTE resp;
 
     if (!wait_ready(500))
@@ -261,11 +333,19 @@ static int xmit_datablock(
 /* Send a command packet to MMC                                          */
 /*-----------------------------------------------------------------------*/
 
+/** @brief Select and send an SD/MMC command, prefixing an ACMD with CMD55.
+ * CMD12 stops an already selected read. The caller finishes the transaction and deselects
+ * the card.
+ * @param cmd Command index. The high bit indicates an ACMD.
+ * @param arg 32-bit command argument, sent big-endian.
+ * @return R1 response byte. Bit 7 still set indicates no valid R1.
+ */
 static BYTE send_cmd(/* Returns R1 resp (bit7==1:Send failed) */
     BYTE cmd, /* Command index */
     DWORD arg /* Argument */
 )
 {
+    /* n holds the command CRC byte, then the R1 poll count. res holds the card response. */
     BYTE n, res;
 
     if (cmd & 0x80) { /* ACMD<n> is the command sequense of CMD55-CMD<n> */
@@ -318,6 +398,7 @@ static BYTE send_cmd(/* Returns R1 resp (bit7==1:Send failed) */
 
 DSTATUS mmc_disk_initialize(void)
 {
+    /* n counts clocks or reply bytes, cmd chooses the legacy init command, ty holds type flags and ocr holds four response bytes. */
     BYTE n, cmd, ty, ocr[4];
 
     init_cden();
@@ -395,6 +476,7 @@ DRESULT mmc_disk_read(
     UINT count /* Sector count (1..128) */
 )
 {
+    /* Single- or multiple-block read command selected by count. */
     BYTE cmd;
 
     if (!count)
@@ -475,10 +557,14 @@ DRESULT mmc_disk_ioctl(
     void* buff /* Buffer to send/receive control data */
 )
 {
+    /* Control request result returned to the disk adapter. */
     DRESULT res;
+    /* n is a byte count or CSD size shift, csd stages register bytes, and ptr writes to the caller's result buffer. */
     BYTE n, csd[16], *ptr = buff;
+    /* dp reads the trim range st through ed. csize is decoded from the capacity fields. */
     DWORD *dp, st, ed, csize;
 #if _USE_ISDIO
+    /* iSDIO control descriptor. rc holds the card token, bp walks the data bytes, and dc counts transfer bytes. */
     SDIO_CTRL* sdi;
     BYTE rc, *bp;
     UINT dc;
@@ -660,6 +746,7 @@ void mmc_disk_timerproc(void)
 {
     Timer++; /* Performance counter for this module */
 
+    /* Countdown tick value, reused for both timer counters. */
     BYTE n = Timer1; /* 100Hz decrement timer */
     if (n)
         Timer1 = --n;
@@ -667,6 +754,7 @@ void mmc_disk_timerproc(void)
     if (n)
         Timer2 = --n;
 
+    /* Local copy of the status flags updated before the optional hook runs. */
     BYTE s = Stat;
 
     if (MMC_WP) { /* Write protected */

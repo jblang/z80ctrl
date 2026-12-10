@@ -21,7 +21,9 @@
  */
 
 /**
- * @file cli.c Command-line interface
+ * @file
+ * @ingroup monitor
+ * @brief Command input, built-in dispatch, and guest program lookup.
  */
 
 #include <stdint.h>
@@ -41,21 +43,39 @@
 
 void cli_help(int argc, char* argv[]);
 
+/** @brief Built-in handler called with the validated argument count and borrowed tokens.
+ * @param argc Token count including the command name.
+ * @param argv Mutable tokens followed by a NULL pointer.
+ */
 typedef void (*cli_handler_t)(int argc, char* argv[]);
 
-// Define commands in cli_commands.h, which supplies the packed tables.
+/** @def CMD
+ * @brief Emit one command table row in the layout requested by the current include.
+ *
+ * The first expansion packs the name, usage and help strings into
+ * @ref cli_commands. The second emits the handler pointer into
+ * @ref cli_functions. The third packs the two operand counts into @ref cli_arity.
+ * See @ref cli_commands.h for the row arguments.
+ */
+
+/** @brief Packed command names, usage strings and help strings in AVR flash.
+ *
+ * The handler and arity tables use the same row order.
+ */
 static const char cli_commands[] PROGMEM = {
 #define CMD(name, min_args, max_args, usage, help, handler) name "\0" usage "\0" help "\0"
 #include "cli_commands.h"
 #undef CMD
 };
 
+/** @brief AVR flash table of built-in handlers indexed by command ordinal. */
 static cli_handler_t const cli_functions[] PROGMEM = {
 #define CMD(name, min_args, max_args, usage, help, handler) handler,
 #include "cli_commands.h"
 #undef CMD
 };
 
+/** @brief Minimum and maximum operand counts packed into the high and low nibbles. */
 static const uint8_t cli_arity[] PROGMEM = {
 #define CMD(name, min_args, max_args, usage, help, handler) \
     ((uint8_t)(((min_args) << 4) | (max_args))),
@@ -63,31 +83,28 @@ static const uint8_t cli_arity[] PROGMEM = {
 #undef CMD
 };
 
-/**
- * Display license and copyright information
- */
 void cli_about(int argc, char* argv[])
 {
     printf_P(PSTR("%S\n%S\n"), z80ctrl_banner, z80ctrl_copyright);
 }
 
+/** @brief View of one entry in the packed program-memory command strings. */
 typedef struct {
-    int ord;
-    const char* name;
-    const char* args;
-    const char* desc;
-    const char* next;
+    int ord;          /**< Table index after lookup, or -1 when no index was assigned. */
+    const char* name; /**< Canonical command name in AVR flash. */
+    const char* args; /**< Usage text for the operands in AVR flash. */
+    const char* desc; /**< Help text in AVR flash, empty for a hidden entry. */
+    const char* next; /**< Next packed entry in AVR flash, or NULL at the end. */
 } cli_command_t;
 
-/**
- * Given a starting pointer to a command in a packed string array, return pointers
- * to the name, args, description, and next command in the array. cmd.next will
- * be null if there is no next command. If the starting pointer points to an empty
- * string, null pointers will be returned for everything.
+/** @brief Split a packed command entry into views of its NUL-terminated strings.
+ * @param start Pointer to the entry name or terminating empty string in AVR flash.
+ * @return A view whose next field is NULL at the end of the table. A terminating
+ * empty string produces a view with all pointer fields NULL.
  */
 cli_command_t cli_parse_command(const char* start)
 {
-    cli_command_t cmd;
+    cli_command_t cmd; /* Views of the three strings and the following entry. */
     cmd.ord = -1;
     cmd.name = NULL;
     cmd.args = NULL;
@@ -104,12 +121,9 @@ cli_command_t cli_parse_command(const char* start)
     return cmd;
 }
 
-/**
- * List available commands with help text
- */
 void cli_help(int argc, char* argv[])
 {
-    cli_command_t cmd;
+    cli_command_t cmd; /* Current flash table entry, with next as the cursor. */
     cmd.next = cli_commands;
     while (cmd.next != NULL) {
         cmd = cli_parse_command(cmd.next);
@@ -118,15 +132,20 @@ void cli_help(int argc, char* argv[])
     }
 }
 
-/**
- * Run a .PRG file (binary with start address)
+/** @brief Try to run a native .PRG with its two-byte little-endian load address.
+ * @param argc Argument count including the requested program name.
+ * @param argv Program name and arguments, normally borrowed from cli_dispatch().
+ * Keep them valid until the guest returns and the DMA argument registration is cleared.
+ * @retval 0 The candidate could not be resolved to a .PRG.
+ * @retval 1 The candidate was found and execution returned to the monitor.
  */
 uint8_t cli_runprg(int argc, char* argv[])
 {
-    char filename[MAXBUF];
+    char filename[MAXBUF]; /* Candidate path with the .prg extension. */
     if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".prg")))
         return 0;
     if (f_stat(filename, NULL) == FR_OK) {
+        /* start is the 16-bit entry address returned by the raw loader. */
         uint16_t start = mem_loadbin(mem_write_banked, filename, -1, 0, 0);
         dma_set_prg_args((uint8_t)argc, argv);
         z80_reset(start);
@@ -139,10 +158,17 @@ uint8_t cli_runprg(int argc, char* argv[])
     }
 }
 
+/** @brief Resolve a RAM command name against the packed strings in AVR flash.
+ * @param commands Start of the packed built-in command strings in AVR flash.
+ * @param name NUL-terminated name in the mutable command line.
+ * @return The first case-insensitive match with its table ordinal, or a view
+ * with a negative ordinal and NULL pointers on a miss.
+ */
 cli_command_t cli_find_command(const char* commands, const char* name)
 {
-    cli_command_t cmd;
+    cli_command_t cmd; /* Current parsed entry or definitive lookup result. */
     cmd.next = commands;
+    /* i is the shared index into the text, handler and arity tables. */
     for (int i = 0; cmd.next != NULL; i++) {
         cmd = cli_parse_command(cmd.next);
         if (strcasecmp_P(name, cmd.name) == 0) {
@@ -158,11 +184,10 @@ cli_command_t cli_find_command(const char* commands, const char* name)
     return cmd;
 }
 
-/**
- * Dispatch a single command
- */
 void cli_dispatch(char* buf)
 {
+    /* argv holds pointers into buf. argc counts tokens so far, and arg is
+     * the current token. One argv slot is reserved for the NULL sentinel. */
     char* argv[MAXARGS];
     int argc = 0;
     for (char* arg = strtok(buf, WHITESPACE); arg != NULL; arg = strtok(NULL, WHITESPACE)) {
@@ -176,8 +201,9 @@ void cli_dispatch(char* buf)
         return;
     argv[argc] = NULL;
 
-    cli_command_t cmd = cli_find_command(cli_commands, argv[0]);
+    cli_command_t cmd = cli_find_command(cli_commands, argv[0]); /* Built-in match. */
     if (cmd.name != NULL) {
+        /* arity holds the packed min and max. nargs counts operands only. */
         uint8_t arity = pgm_read_byte(&cli_arity[cmd.ord]);
         uint8_t min = arity >> 4;
         uint8_t max = arity & 0x0f;
@@ -187,7 +213,7 @@ void cli_dispatch(char* buf)
             return;
         }
         strcpy_P(argv[0], cmd.name);
-        cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]);
+        cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]); /* Resolved built-in. */
         cmd_func(argc, argv);
     } else if (!cli_runcom(argc, argv)) {
         if (!cli_runprg(argc, argv)) {
@@ -200,11 +226,12 @@ int cli_readline(FILE* stream, char* buf, size_t capacity)
 {
     if (capacity < 2 || fgets(buf, capacity, stream) == NULL)
         return 0;
-    size_t len = strlen(buf);
+    size_t len = strlen(buf); /* Bytes already read, excluding the terminator. */
     if (len < capacity - 1 || buf[len - 1] == '\n')
         return 1;
 
-    // A full buffer can still be followed immediately by the line ending.
+    /* A full buffer can still be followed immediately by the line ending.
+     * c holds the next stream byte or EOF, then tracks the overlong tail. */
     int c = fgetc(stream);
     if (c == '\r')
         c = fgetc(stream);
@@ -218,13 +245,11 @@ int cli_readline(FILE* stream, char* buf, size_t capacity)
     return -1;
 }
 
-/**
- * Main command-line loop for monitor
- */
+/** @brief Reuse one buffer for the current-directory prompt and each console line. */
 void cli_loop(void)
 {
-    FRESULT fr;
-    char buf[MAXBUF];
+    FRESULT fr;       /* Whether the current directory was available for the prompt. */
+    char buf[MAXBUF]; /* Current directory, then the mutable line passed to dispatch. */
     for (;;) {
         fr = f_getcwd(buf, MAXBUF);
         if (fr)

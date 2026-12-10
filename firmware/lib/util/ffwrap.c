@@ -21,7 +21,9 @@
  */
 
 /**
- * @file ffwrap.c Wrapper functions for FatFS
+ * @file
+ * @ingroup utilities
+ * @brief Wrapper functions for FatFS.
  */
 
 #include <stdbool.h>
@@ -39,26 +41,26 @@
 #include "ffwrap.h"
 #include "strutil.h"
 
-/*-----------------------------------------------------------------------*/
-/* Copy a File/Directory                                                 */
-/*-----------------------------------------------------------------------*/
-
+/** @brief Copy a file in sector-sized chunks and close any opened handles.
+ * @param src Source file path.
+ * @param dst New destination path.
+ * @return First open, read, write, or close failure, or FR_OK. A newly created incomplete
+ * destination can remain.
+ */
 FRESULT f_copy(
     const TCHAR* src, /* Pointer to the source file */
     const TCHAR* dst /* Pointer to the dest file */
 )
 {
-    FIL fsrc, fdst; /* File objects */
-    BYTE buffer[FF_MAX_SS]; /* File copy buffer */
-    FRESULT fr; /* FatFs function common result code */
-    UINT br, bw; /* File read/write count */
+    FIL fsrc, fdst;         /* Open source and destination handles. */
+    BYTE buffer[FF_MAX_SS]; /* Scratch space for one chunk of file data. */
+    FRESULT fr;             /* First failure from copying or closing. */
+    UINT br, bw;            /* Bytes read from the source and written to the destination. */
 
-    /* Open source file on the drive 1 */
     fr = f_open(&fsrc, src, FA_READ);
     if (fr)
         return fr;
 
-    /* Create destination file on the drive 0 */
     fr = f_open(&fdst, dst, FA_WRITE | FA_CREATE_NEW);
     if (fr == FR_OK) {
         for (;;) {
@@ -70,11 +72,13 @@ FRESULT f_copy(
                 break;
         }
 
+        /* Destination close status, used when the copy succeeded. */
         FRESULT close_result = f_close(&fdst);
         if (fr == FR_OK)
             fr = close_result;
     }
 
+    /* Close status, used when no earlier operation failed. */
     FRESULT close_result = f_close(&fsrc);
     return fr == FR_OK ? close_result : fr;
 }
@@ -82,7 +86,9 @@ FRESULT f_copy(
 /* Split in place, keeping the root of an absolute path as the parent. */
 const char* ffw_splitpath(char* path, const char** parent)
 {
+    /* Last forward slash, later updated to the last separator of either kind. */
     char* sep = strrchr(path, '/');
+    /* Last backslash, if present. */
     char* backslash = strrchr(path, '\\');
     if (backslash && (!sep || backslash > sep))
         sep = backslash;
@@ -100,23 +106,31 @@ const char* ffw_splitpath(char* path, const char** parent)
     return sep + 1;
 }
 
-/**
- * FatFS wrapper to write a single byte to a file, used by stdio library
+/** @brief Write an AVR stdio byte to its backing FatFs file.
+ * @param c Byte to write.
+ * @param stream Stream with a live FIL stored as user data.
+ * @return Zero on a complete write, or _FDEV_ERR.
  */
 int fatfs_putchar(char c, FILE* stream)
 {
+    /* FatFs handle borrowed from the stream. */
     FIL* fil = fdev_get_udata(stream);
+    /* Bytes actually written. */
     UINT bw;
     return ffw_write_exact(fil, &c, 1, &bw) == FR_OK ? 0 : _FDEV_ERR;
 }
 
-/**
- * FatFS wrapper to read a single byte from a file, used by stdio library
+/** @brief Read an AVR stdio byte from its backing FatFs file.
+ * @param stream Stream with a live FIL stored as user data.
+ * @return Unsigned byte as int, _FDEV_EOF at EOF, or _FDEV_ERR on failure.
  */
 int fatfs_getchar(FILE* stream)
 {
+    /* FatFs handle borrowed from the stream. */
     FIL* fil = fdev_get_udata(stream);
+    /* Byte read from the file. */
     uint8_t c;
+    /* Bytes actually read. */
     UINT br;
 
     if (f_read(fil, &c, 1, &br) != FR_OK)
@@ -124,6 +138,14 @@ int fatfs_getchar(FILE* stream)
     return br == 0 ? _FDEV_EOF : c;
 }
 
+/** @brief Print a diagnostic for a failed FatFs operation.
+ * @param fr Result to test.
+ * @param fmt Program-memory format expecting the supplied path arguments followed by the
+ * status text.
+ * @param arg1 First path argument, or NULL.
+ * @param arg2 Second path argument, or NULL.
+ * @return Original FatFs result.
+ */
 static FRESULT ffw_check(FRESULT fr, PGM_P fmt, const char* arg1, const char* arg2)
 {
     if (fr != FR_OK) {
@@ -139,6 +161,7 @@ static FRESULT ffw_check(FRESULT fr, PGM_P fmt, const char* arg1, const char* ar
 
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
 {
+    /* Result of opening the FatFs file before creating its stdio wrapper. */
     FRESULT fr = ffw_check(f_open(fil, filename, mode), PSTR("error opening '%s': %S\n"), filename, NULL);
     if (fr == FR_OK && file != NULL) {
         fdev_setup_stream(file, fatfs_putchar, fatfs_getchar, _FDEV_SETUP_RW);
@@ -159,6 +182,7 @@ FRESULT ffw_read(FIL* fil, void* buff, UINT btr, UINT* br)
 
 FRESULT ffw_write_exact(FIL* fil, const void* buff, UINT btw, UINT* bw)
 {
+    /* Raw write result before checking for a short count. */
     FRESULT fr = f_write(fil, buff, btw, bw);
     return fr == FR_OK && *bw != btw ? FR_DENIED : fr;
 }
@@ -189,10 +213,20 @@ FRESULT ffw_copy(const TCHAR* path_old, const TCHAR* path_new)
     return ffw_check(f_copy(path_old, path_new), PSTR("error copying '%s' to '%s': %S\n"), path_old, path_new);
 }
 
+/** @brief Join a directory and name and insert a separator when needed.
+ * @param dst Nonoverlapping destination buffer.
+ * @param cap Capacity including the NUL.
+ * @param dir Optional directory prefix.
+ * @param name Final component or complete path when dir is NULL.
+ * @return True on success, or false with dst untouched when the result will not fit.
+ */
 static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
 {
+    /* Directory prefix length. */
     size_t dlen = dir ? strlen(dir) : 0;
+    /* Name length before the NUL. */
     size_t nlen = strlen(name);
+    /* Whether an extra slash is required. */
     bool separator = dlen && dir[dlen - 1] != '/' && dir[dlen - 1] != '\\';
     if (dlen + separator + nlen + 1 > cap)
         return false;
@@ -206,19 +240,28 @@ static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
 
 void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
 {
+    /* Most recent enumeration or directory-close status. */
     FRESULT fr = FR_OK;
+    /* FatFs directory iterator. */
     DIR dir;
+    /* Matched directory entry or metadata from f_stat. */
     FILINFO fno;
+    /* Source and destination path work buffers, each with room for a NUL. */
     char srcpath[128], destpath[128];
 
+    /* Whether to append matched basenames to the destination. */
     bool dest_is_dir = dest != NULL && f_opendir(&dir, dest) == FR_OK;
     if (dest_is_dir)
         f_closedir(&dir);
+    /* Index of the source argument being enumerated. */
     for (uint8_t i = 0; i < count; i++) {
+        /* Current writable wildcard argument. */
         char* path = file[i];
+        /* Path end used to walk back over trailing separators. */
         char* end = path + strlen(path);
         if (end != path && (end[-1] == '/' || end[-1] == '\\')) {
             // A trailing separator requires an existing directory.
+            /* Directory existence and type check. */
             FRESULT status = f_stat(path, &fno);
             if (status == FR_OK && !(fno.fattrib & AM_DIR))
                 status = FR_NO_PATH;
@@ -229,7 +272,9 @@ void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
             } while (end != path && (end[-1] == '/' || end[-1] == '\\'));
             *end = '\0';
         }
+        /* Directory portion of the source pattern, or NULL. */
         const char* parent;
+        /* Final path component used as the wildcard filter. */
         const char* pattern = ffw_splitpath(path, &parent);
         fr = f_findfirst(&dir, &fno, parent ? parent : ".", pattern);
 
@@ -243,6 +288,7 @@ void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
             operation(srcpath, destpath);
             fr = f_findnext(&dir, &fno);
         }
+        /* Result of closing this pattern's iterator. */
         FRESULT closed = f_closedir(&dir);
         if (fr == FR_OK)
             fr = closed;
@@ -251,6 +297,7 @@ void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
         printf_P(PSTR("error enumerating files: %S\n"), ffw_error(fr));
 }
 
+/** @brief Packed error messages ordered by FatFs result code. */
 const char fr_text[] PROGMEM = 
     "OK\0"                      // FR_OK
     "disk error\0"              // FR_DISK_ERR
@@ -280,7 +327,9 @@ const char* ffw_error(FRESULT fr)
 
 void ffw_init()
 {
+    /* Mount work area retained for the volume lifetime. */
     static FATFS fs;
+    /* FatFs status for the current operation. */
     FRESULT fr;
     if ((fr = f_mount(&fs, "", 1)) != FR_OK)
         printf_P(PSTR("error mounting drive: %S\n"), skip_strings(fr_text, fr));

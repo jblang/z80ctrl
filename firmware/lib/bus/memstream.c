@@ -21,7 +21,9 @@
  */
 
 /**
- * @file memstream.c Shared chunked FatFS <-> Z80 memory transfer helpers
+ * @file
+ * @ingroup bus
+ * @brief Chunked transfers between FatFs files and Z80 memory.
  */
 
 #include <string.h>
@@ -29,8 +31,10 @@
 #include "memstream.h"
 
 #if defined(__GNUC__) && !defined(__clang__)
+/** @brief Keep a single out-of-line stream routine in GCC builds. */
 #define MEMSTREAM_NOINLINE __attribute__((noinline, noclone))
 #else
+/** @brief Keep stream routines out of line on compilers without noclone. */
 #define MEMSTREAM_NOINLINE __attribute__((noinline))
 #endif
 
@@ -39,9 +43,11 @@ MEMSTREAM_NOINLINE FRESULT mem_stream_from_file(
     uint8_t* scratch, UINT scratch_len, bool require_exact, bool log_errors,
     uint32_t* transferred)
 {
-    FRESULT fr = FR_OK;
-    uint32_t total = 0;
+    FRESULT fr = FR_OK;  /* Final read status or exact-length failure. */
+    uint32_t total = 0; /* Bytes already passed to the destination writer. */
     while (max_len > 0) {
+        /* req is the next requested chunk size. got is the actual count
+         * FatFs supplied, which can be smaller at EOF. */
         UINT req = max_len < scratch_len ? (UINT)max_len : scratch_len;
         UINT got = 0;
         fr = log_errors ? ffw_read(fp, scratch, req, &got) : f_read(fp, scratch, req, &got);
@@ -70,9 +76,10 @@ MEMSTREAM_NOINLINE FRESULT mem_stream_to_file(
     uint8_t* scratch, UINT scratch_len, bool log_errors,
     uint32_t* transferred)
 {
-    FRESULT fr = FR_OK;
-    uint32_t total = 0;
+    FRESULT fr = FR_OK;  /* Final write status, including short-write detection. */
+    uint32_t total = 0; /* Bytes FatFs accepted, even from a failed final write. */
     while (len > 0) {
+        /* req is the chunk staged by the reader. put is the recorded write count. */
         UINT req = len < scratch_len ? (UINT)len : scratch_len;
         UINT put = 0;
         readfn(addr, scratch, req);
@@ -90,11 +97,11 @@ MEMSTREAM_NOINLINE FRESULT mem_stream_to_file(
 
 bool mem_read_cstr(uint16_t addr, char* dst, size_t cap)
 {
-    uint32_t avail = 0x10000UL - addr;
-    size_t limit = avail < cap ? (size_t)avail : cap;
-    size_t pos = 0;
+    uint32_t avail = 0x10000UL - addr;                /* Bytes before guest address wrap. */
+    size_t limit = avail < cap ? (size_t)avail : cap; /* Bound imposed by both address spaces. */
+    size_t pos = 0;                                  /* Bytes searched so far. */
     while (pos < limit) {
-        size_t chunk = limit - pos;
+        size_t chunk = limit - pos; /* Bytes to read before the next terminator search. */
         if (chunk > 32)
             chunk = 32;
         mem_read((uint32_t)addr + pos, dst + pos, chunk);
@@ -109,7 +116,7 @@ FRESULT mem_write_cstr(uint16_t addr, uint16_t maxlen, const char* src, uint16_t
 {
     if (maxlen == 0 || (uint32_t)addr + maxlen > 0x10000UL)
         return FR_INVALID_PARAMETER;
-    uint16_t slen = (uint16_t)strlen(src);
+    uint16_t slen = (uint16_t)strlen(src); /* Source bytes before the terminator. */
     if (slen + 1u > maxlen)
         return FR_INVALID_PARAMETER;
     mem_write(addr, src, slen + 1u);

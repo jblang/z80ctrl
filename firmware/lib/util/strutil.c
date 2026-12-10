@@ -21,7 +21,9 @@
  */
 
 /**
- * @file string.h string utility functions
+ * @file
+ * @ingroup utilities
+ * @brief String parsing and bounded filename extension helpers.
  */
 
 #include <ctype.h>
@@ -35,7 +37,9 @@
 /* The suffix lives in program memory on AVR. */
 uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_P suffix)
 {
+    /* Filename length before adding a suffix. */
     size_t len = strlen(name);
+    /* Suffix bytes to append, reduced to zero for an existing suffix. */
     size_t suffix_len = strlen_P(suffix);
     if (len >= suffix_len && strcasecmp_P(name + len - suffix_len, suffix) == 0)
         suffix_len = 0;
@@ -49,12 +53,11 @@ uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_
     return 1;
 }
 
-/**
- * Look up a text string by index from a NULL-separated PROGMEM array
- */
 const char* skip_strings(const char* str, uint32_t count)
 {
+    /* Program-memory cursor through the packed entries. */
     const char* p;
+    /* Number of entries skipped. */
     uint32_t i;
     for (p = str, i = 0; i < count; i++)
         while (pgm_read_byte(p++))
@@ -71,8 +74,10 @@ bool parse_uint(const char* text, uint8_t base, uint32_t max, uint32_t* out)
     if (base == 16 ? !isxdigit((unsigned char)*text) : !isdigit((unsigned char)*text))
         return false;
 
+    /* First character left by strtoul, then the first non-space trailing character. */
     char* end;
     errno = 0;
+    /* Candidate prior to the maximum and overflow checks. */
     unsigned long value = strtoul(text, &end, base);
     while (isspace((unsigned char)*end))
         end++;
@@ -106,7 +111,9 @@ bool parse_addr_range(const char* s1, const char* s2, uint32_t max, uint32_t* st
 
 int8_t find_pgm_string(const char* text, PGM_P packed_list, uint8_t count)
 {
+    /* Current entry in the program-memory string table. */
     PGM_P p = packed_list;
+    /* Index of the entry at p. */
     for (uint8_t i = 0; i < count; i++) {
         if (strcasecmp_P(text, p) == 0)
             return (int8_t)i;

@@ -1,8 +1,16 @@
+/**
+ * @file
+ * @ingroup peripherals
+ * @brief Built-in character bitmaps for the TMS9918A text display.
+ */
+
 #ifndef HARDWARE_FONT_H
+/** @brief Include guard for the embedded VDP font. */
 #define HARDWARE_FONT_H
 
 #include "harvard.h"
 
+/** @brief Program-memory font of 256 eight-byte glyphs for the VDP pattern table. */
 const char font[] PROGMEM = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x38, 0x44, 0x6C, 0x44, 0x54, 0x44, 0x38, 0x00,

@@ -1,5 +1,9 @@
 /*-----------------------------------------------------------------------*/
-/** @file diskio.c Low level disk I/O module glue functions              */
+/**
+ * @file
+ * @ingroup peripherals
+ * @brief FatFs disk callbacks that route physical drive requests to the SD backend.
+ */
 /*  (C)ChaN, 2016                                                        */
 /*-----------------------------------------------------------------------*/
 /* If a working storage control module is available, it should be        */
@@ -13,9 +17,6 @@
 #include "mmc.h" /* Header file of existing SD control module */
 #endif
 
-/**
- * Get Drive Status
- */
 DSTATUS disk_status(
     BYTE pdrv /* Physical drive nmuber to identify the drive */
 )
@@ -33,9 +34,6 @@ DSTATUS disk_status(
     return STA_NOINIT;
 }
 
-/**
- * Initialize a Drive
- */
 DSTATUS disk_initialize(
     BYTE pdrv /* Physical drive nmuber to identify the drive */
 )
@@ -53,9 +51,6 @@ DSTATUS disk_initialize(
     return STA_NOINIT;
 }
 
-/**
- * Read Sector(s)
- */
 DRESULT disk_read(
     BYTE pdrv, /* Physical drive nmuber to identify the drive */
     BYTE* buff, /* Data buffer to store read data */
@@ -76,9 +71,6 @@ DRESULT disk_read(
     return RES_PARERR;
 }
 
-/**
- * Write Sector(s)
- */
 #if _USE_WRITE
 DRESULT disk_write(
     BYTE pdrv, /* Physical drive nmuber to identify the drive */
@@ -101,9 +93,6 @@ DRESULT disk_write(
 }
 #endif
 
-/**
- * Miscellaneous Functions
- */
 #if _USE_IOCTL
 DRESULT disk_ioctl(
     BYTE pdrv, /* Physical drive nmuber (0..) */
@@ -125,9 +114,6 @@ DRESULT disk_ioctl(
 }
 #endif
 
-/**
- * Timer driven procedure
- */
 void disk_timerproc(void)
 {
 #ifdef DRV_CFC

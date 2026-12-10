@@ -21,7 +21,9 @@
  */
 
 /**
- * @file z80.c Z80 run loop and debugger
+ * @file
+ * @ingroup bus
+ * @brief Z80 execution loops, guest cleanup, and breakpoint handling.
  */
 
 #include <stdbool.h>
@@ -49,8 +51,8 @@
 #include "avr_uart.h"
 #include "z80.h"
 
-/**
- * Breakpoints and watch names
+/** @def DEBUG_NAME
+ * @brief Emit the NUL-terminated monitor name from a DEBUG_TYPES row.
  */
 const char debug_names[] PROGMEM =
 #define DEBUG_NAME(id, name) name "\0"
@@ -58,9 +60,6 @@ const char debug_names[] PROGMEM =
 #undef DEBUG_NAME
     ;
 
-/**
- * Breakpoint and watch ranges
- */
 range breaks[DEBUGCNT] = {
     RANGE_DISABLED, RANGE_DISABLED, RANGE_DISABLED,
     RANGE_DISABLED, RANGE_DISABLED, RANGE_DISABLED
@@ -70,33 +69,23 @@ range watches[DEBUGCNT] = {
     RANGE_DISABLED, RANGE_DISABLED, RANGE_DISABLED
 };
 
-/**
- * Whether to stop when the halt signal occurs
- */
+/** @brief Assertion mask checked by the run and debug loops. */
 uint8_t halt_mask = RESET | HALT;
 
-/**
- * Set the halt mask
- */
 void set_haltmask(uint8_t mask)
 {
     halt_mask = mask;
 }
 
-/**
- * Get the halt maks
- */
 uint8_t get_haltmask(void)
 {
     return halt_mask;
 }
 
-/**
- * Reset the Z80 to a specified address
- */
 void z80_reset(uint32_t addr)
 {
     sn76489_mute();
+    /* JP nn at the reset vector, with a little-endian target operand. */
     uint8_t reset_vect[] = { 0xC3, (addr & 0xFF), ((addr >> 8) & 0xFF) };
     if (addr > 0x0002) {
         mem_write_banked(0x0000, reset_vect, 3);
@@ -111,11 +100,16 @@ void z80_reset(uint32_t addr)
 #endif
 }
 
+/** @brief Cached state of the physical /INT driver. */
 static uint8_t irq_asserted = 0;
 
+/** @brief Update the open-drain /INT pin when the DMA timer's request changes.
+ * Runs in the main loop and at I/O completion. The timer ISR updates the
+ * pending state, while this routine owns the expander pin.
+ */
 static void z80_sync_irq(void)
 {
-    uint8_t pending = dma_timer_irq_pending();
+    uint8_t pending = dma_timer_irq_pending(); /* Timer's requested assertion level. */
     if (pending == irq_asserted)
         return;
     if (pending) {
@@ -127,9 +121,6 @@ static void z80_sync_irq(void)
     irq_asserted = pending;
 }
 
-/**
- * Run the Z80 at full speed
- */
 void z80_run(void)
 {
     // configure IO extender to interrupt on halt condition
@@ -157,6 +148,7 @@ void z80_run(void)
         if (GET_IOXINT)
             continue;
 #endif
+        /* Captured active-low levels at the expander's halt interrupt. */
         uint8_t xflags = iox0_read(IOX_INTCAP(CTRLX_PORT));
         if ((xflags & halt_mask) != halt_mask) {
             printf_P(
@@ -179,8 +171,16 @@ void z80_run(void)
         ;
 }
 
+/** @brief Test whether op is a prefix that suppresses the next opcode boundary. */
 #define MULTIBYTE(op) ((op) == 0xCB || (op) == 0xDD || (op) == 0xED || (op) == 0xFD)
 
+/** @brief Process watch and breakpoint matches for an I/O or memory cycle.
+ * @param type Debugger event ID.
+ * @param addr Address for range matching, with I/O limited to the low byte.
+ * @param status Full sampled state used for reporting.
+ * @param[in,out] cycles Zero-based remaining breakpoint hits before stopping.
+ * @return True when this breakpoint match consumes the final hit.
+ */
 static bool debug_hit(uint8_t type, uint16_t addr, bus_stat status, uint32_t* cycles)
 {
     if (range_contains(&watches[type], addr)) {
@@ -194,14 +194,12 @@ static bool debug_hit(uint8_t type, uint16_t addr, bus_stat status, uint32_t* cy
     return false;
 }
 
-/**
- * Run the Z80 with watches and breakpoints for a specified number of instructions
- */
 void z80_debug(uint32_t cycles)
 {
+    /* /RD and /WR levels before the pulse, used to detect a falling edge. */
     uint8_t last_rd;
     uint8_t last_wr;
-    static uint8_t ignore_m1;
+    static uint8_t ignore_m1; /* Carry opcode-prefix state across debugger stops. */
     watch_flag = 0;
 
     if (cycles > 0)
@@ -214,17 +212,18 @@ void z80_debug(uint32_t cycles)
         CLK_HI;
         CLK_LO;
         if ((last_rd && !GET_RD) || (last_wr && !GET_WR)) { // falling edge
-            bus_stat status = bus_status();
+            bus_stat status = bus_status(); /* Snapshot before servicing the cycle. */
             if (watch_flag || (status.xflags & halt_mask) != halt_mask)
                 break;
             if (!IORQ_STATUS) {
                 status.data = iorq_dispatch();
-                uint8_t type = !RD_STATUS ? IORD : IOWR;
+                uint8_t type = !RD_STATUS ? IORD : IOWR; /* Select the port range table entry. */
                 if (debug_hit(type, status.addr & 0xff, status, &cycles))
                     break;
             } else if (!RD_STATUS) {
                 if (!M1_STATUS) {
                     if (!ignore_m1) {
+                        /* A watched opcode needs the bus for instruction disassembly. */
                         bool watch_op = range_contains(&watches[OPFETCH], status.addr);
                         if (watch_op) {
                             if (bus_request())

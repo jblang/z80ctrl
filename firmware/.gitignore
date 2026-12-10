@@ -1,1 +1,4 @@
 .pio
+
+/.doxygen/
+!/DoxygenLayout.xml

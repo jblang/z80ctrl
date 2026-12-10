@@ -1,9 +1,14 @@
 /*-----------------------------------------------------------------------*/
-/**  @file diskio.h Low level disk interface modlue include file         */
+/**
+ * @file
+ * @ingroup peripherals
+ * @brief FatFs disk callbacks, media status, and I/O control requests.
+ */
 /*   (C)ChaN, 2014                                                       */
 /*-----------------------------------------------------------------------*/
 
 #ifndef _DISKIO_DEFINED
+/** @brief Include guard for the disk callback interface. */
 #define _DISKIO_DEFINED
 
 #ifdef __cplusplus
@@ -13,15 +18,15 @@ extern "C" {
 #define DRV_MMC 0 /**< SD card is drive 0 */
 
 #define _USE_WRITE 1 /**< 1: Enable disk_write function */
-#define _USE_IOCTL 1 /**< 1: Enable disk_ioctl fucntion */
+#define _USE_IOCTL 1 /**< 1: Enable disk_ioctl function */
 #define _USE_ISDIO 1 /**< 1: Enable iSDIO controls via disk_ioctl */
 
 #include "ff.h"
 
-/* Status of Disk Functions */
+/** @brief Bitmask of STA_* disk status conditions. */
 typedef BYTE DSTATUS;
 
-/* Results of Disk Functions */
+/** @brief Result returned by sector I/O and control operations. */
 typedef enum {
     RES_OK = 0, /**< 0: Successful */
     RES_ERROR, /**< 1: R/W Error */
@@ -30,7 +35,7 @@ typedef enum {
     RES_PARERR /**< 4: Invalid Parameter */
 } DRESULT;
 
-/* Command structure for iSDIO ioctl command */
+/** @brief Parameters for an iSDIO control operation. */
 typedef struct {
     BYTE func; /**< Function number: 0..7 */
     WORD ndata; /**< Number of bytes to transfer: 1..512, or mask + data */
@@ -41,11 +46,41 @@ typedef struct {
 /*---------------------------------------*/
 /* Prototypes for disk control functions */
 
+/** @brief Initialize the selected physical drive.
+ * @param pdrv Physical drive number. DRV_MMC is the SD card.
+ * @return Disk status. Unsupported drives report STA_NOINIT.
+ */
 DSTATUS disk_initialize(BYTE pdrv);
+/** @brief Return the physical drive status.
+ * @param pdrv Physical drive number.
+ * @return Disk status, or STA_NOINIT for an unsupported drive.
+ */
 DSTATUS disk_status(BYTE pdrv);
+/** @brief Read consecutive FAT sectors from the selected drive.
+ * @param pdrv Physical drive number.
+ * @param [out] buff Destination buffer with space for count sectors.
+ * @param sector Starting logical sector number.
+ * @param count Positive number of sectors to read.
+ * @return Disk result or RES_PARERR for an unsupported drive.
+ */
 DRESULT disk_read(BYTE pdrv, BYTE* buff, DWORD sector, UINT count);
+/** @brief Write consecutive FAT sectors to the selected drive.
+ * @param pdrv Physical drive number.
+ * @param buff Source covering count sectors.
+ * @param sector Starting logical sector number.
+ * @param count Positive number of sectors to write.
+ * @return Disk result or RES_PARERR for an unsupported drive.
+ */
 DRESULT disk_write(BYTE pdrv, const BYTE* buff, DWORD sector, UINT count);
+/** @brief Forward a drive control or metadata query.
+ * @param pdrv Physical drive number.
+ * @param cmd Disk control code.
+ * @param buff Command-dependent argument or result buffer.
+ * @return Disk result or RES_PARERR for an unsupported drive.
+ */
 DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void* buff);
+/** @brief Forward a 10 ms service tick to the configured drive backends.
+ */
 void disk_timerproc(void);
 
 /* Disk Status Bits (DSTATUS) */
@@ -53,7 +88,7 @@ void disk_timerproc(void);
 #define STA_NODISK 0x02 /**< No medium in the drive */
 #define STA_PROTECT 0x04 /**< Write protected */
 
-/* Command code for disk_ioctrl fucntion */
+/* Command code for disk_ioctrl function */
 
 /* Generic command (Used by FatFs) */
 #define CTRL_SYNC 0 /**< Complete pending write process (needed at _FS_READONLY == 0) */
@@ -76,7 +111,7 @@ void disk_timerproc(void);
 #define MMC_GET_CID 52 /**< Get CID */
 #define MMC_GET_OCR 53 /**< Get OCR */
 #define MMC_GET_SDSTAT 54 /**< Get SD status */
-#define ISDIO_READ 55 /**< Read data form SD iSDIO register */
+#define ISDIO_READ 55 /**< Read data from SD iSDIO register */
 #define ISDIO_WRITE 56 /**< Write data to SD iSDIO register */
 #define ISDIO_MRITE 57 /**< Masked write data to SD iSDIO register */
 

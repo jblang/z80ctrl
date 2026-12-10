@@ -21,7 +21,9 @@
  */
 
 /**
- * @file file.c file-related commands
+ * @file
+ * @ingroup monitor
+ * @brief Monitor file and directory commands and serial file transfers.
  */
 
 #include <stdlib.h>
@@ -42,22 +44,17 @@
 
 #include "z80ctrl.h"
 
-/**
- * Change default directory
- */
 void cli_chdir(int argc, char* argv[])
 {
     (void)argc;
-    FRESULT fr = f_chdir(argv[1]);
+    FRESULT fr = f_chdir(argv[1]); /* Result of changing FAT's current directory. */
     if (fr)
         printf_P(PSTR("error changing directory: %S\n"), ffw_error(fr));
 }
 
-/**
- * Create a directory
- */
 void cli_mkdir(int argc, char* argv[])
 {
+    /* i walks the requested paths and fr tracks each individual creation attempt. */
     for (uint8_t i = 1; i < argc; i++) {
         FRESULT fr = f_mkdir(argv[i]);
         if (fr != FR_OK)
@@ -65,20 +62,17 @@ void cli_mkdir(int argc, char* argv[])
     }
 }
 
-/**
- * Show a directory of files on the SD Card
- */
 void cli_dir(int argc, char* argv[])
 {
-    FILINFO finfo;
-    DIR dir;
-    char buf[14];
-    char* dirname = argc == 1 ? "." : argv[1];
+    FILINFO finfo;                            /* Current matching directory entry. */
+    DIR dir;                                  /* FatFs search cursor. */
+    char buf[14];                             /* 8.3 name, optional slash and NUL. */
+    char* dirname = argc == 1 ? "." : argv[1]; /* Path or pattern to resolve. */
 
-    FRESULT fr = f_findfirst(&dir, &finfo, dirname, "*");
+    FRESULT fr = f_findfirst(&dir, &finfo, dirname, "*"); /* Search result or error. */
     if (argc > 1 && (fr == FR_NO_PATH || fr == FR_INVALID_NAME)) {
-        const char* parent;
-        const char* pattern = ffw_splitpath(dirname, &parent);
+        const char* parent; /* Parent directory, or NULL for a bare pattern. */
+        const char* pattern = ffw_splitpath(dirname, &parent); /* Final path component. */
         fr = f_findfirst(&dir, &finfo, parent ? parent : ".", pattern);
     }
     if (fr != FR_OK) {
@@ -86,8 +80,8 @@ void cli_dir(int argc, char* argv[])
         return;
     }
 
-    uint8_t maxcnt = screenwidth / 13;
-    UINT cnt = 0;
+    uint8_t maxcnt = screenwidth / 13; /* Number of entry columns per row. */
+    UINT cnt = 0;                      /* Entries printed, across all rows. */
     while (fr == FR_OK && finfo.fname[0]) {
         if (cnt % maxcnt == 0 && cnt != 0)
             printf_P(PSTR("\n"));
@@ -123,14 +117,11 @@ void cli_del(int argc, char* argv[])
     ffw_iterate(ffw_delete, argc - 1, &argv[1], NULL);
 }
 
-/**
- * Load an Intel HEX file from disk or stdin
- */
 void cli_loadhex(int argc, char* argv[])
 {
-    FIL fil;
-    FILE file;
-    ihex_res result;
+    FIL fil;         /* FAT handle used for path input. */
+    FILE file;       /* stdio stream over the handle for the HEX parser. */
+    ihex_res result; /* Byte count, address span and errors from the parser. */
     if (argc < 2) {
         printf_P(PSTR("loading from console; enter blank line to cancel\n"));
         result = load_ihex(stdin);
@@ -147,14 +138,11 @@ void cli_loadhex(int argc, char* argv[])
     printf_P(PSTR("\n"));
 }
 
-/**
- * Save an Intel HEX file to disk or stdout
- */
 void cli_savehex(int argc, char* argv[])
 {
-    FILE file;
-    FIL fil;
-    uint32_t start, end;
+    FILE file;           /* stdio stream used for file output. */
+    FIL fil;             /* FAT handle for the optional destination path. */
+    uint32_t start, end; /* Inclusive bounds of the data to encode. */
     if (!parse_addr_range(argv[1], argv[2], UINT16_MAX, &start, &end))
         return;
     if (argc == 4) {
@@ -169,8 +157,16 @@ void cli_savehex(int argc, char* argv[])
     }
 }
 
+/** Parse the common binary-load operands and stream the file to a device.
+ * @param argc Number of command tokens including the command name.
+ * @param argv Command name, destination address, source path, and optional
+ * hexadecimal file offset and length.
+ * @param mem_writefunc Writer for banked RAM, video RAM, or SST flash.
+ */
 static void loadbin_to(int argc, char* argv[], mem_writefunc_t mem_writefunc)
 {
+    /* start is the destination address. offset skips source bytes. len
+     * limits bytes copied and zero selects the loader's default limit. */
     uint32_t start, offset = 0, len = 0;
     if (!parse_hex_err(argv[1], 0xfffffUL, &start) ||
         (argc >= 4 && !parse_hex_err(argv[3], UINT32_MAX, &offset)) ||
@@ -198,34 +194,25 @@ void cli_tmslbin(int argc, char* argv[])
 }
 #endif
 
-/**
- * Save a region of memory to a binary file on disk
- */
 void cli_savebin(int argc, char* argv[])
 {
     (void)argc;
-    uint32_t start, end;
+    uint32_t start, end; /* Inclusive source addresses in banked Z80 memory. */
     if (!parse_addr_range(argv[1], argv[2], 0xfffffUL, &start, &end))
         return;
     mem_savebin(mem_read_banked, argv[3], start, end - start + 1);
 }
 
-/**
- * Receive a file via xmodem
- */
 void cli_xmrx(int argc, char* argv[])
 {
     printf_P(PSTR("waiting for transfer to begin; press ^X twice to cancel\n"));
     xm_receive(argc - 1, &argv[1]);
 }
 
-/**
- * Transmit a file via xmodem
- */
 void cli_xmtx(int argc, char* argv[])
 {
     (void)argc;
-    FIL fil;
+    FIL fil; /* Read-only source file for the XMODEM sender. */
     if (ffw_open(&fil, NULL, argv[1], FA_READ) == FR_OK) {
         printf_P(PSTR("beginning transmission; press ^X twice to cancel\n"));
         xm_transmit(&fil);
@@ -233,18 +220,15 @@ void cli_xmtx(int argc, char* argv[])
     }
 }
 
-/**
- * Execute the commands in a file
- */
 void cli_exec(char* filename)
 {
-    FIL fil;
-    FILE file;
-    char buf[MAXBUF];
+    FIL fil;          /* FAT handle for this script's lifetime. */
+    FILE file;        /* Line-input stream over the FAT handle. */
+    char buf[MAXBUF]; /* Current command text, overwritten by dispatch. */
     if (strcasecmp_P(filename, PSTR(AUTOEXEC)) == 0 && f_stat(filename, NULL) == FR_NO_FILE)
         return;
     if (ffw_open(&fil, &file, filename, FA_READ) == FR_OK) {
-        int result;
+        int result; /* Distinguish a valid line, overlong line and end of input. */
         while ((result = cli_readline(&file, buf, sizeof buf)) != 0) {
             if (result < 0)
                 continue;
@@ -257,9 +241,6 @@ void cli_exec(char* filename)
     }
 }
 
-/**
- * Submit the commands in a batch file
- */
 void cli_do(int argc, char* argv[])
 {
     (void)argc;

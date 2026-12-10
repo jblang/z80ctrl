@@ -21,9 +21,17 @@
  */
 
 /**
- * @file sn76489.h SN76489 sound chip functions
+ * @file
+ * @ingroup peripherals
+ * @brief SN76489 sound chip functions.
  */
 #ifndef HARDWARE_SN76489_H
+/** @brief Include guard for the sound chip interface. */
 #define HARDWARE_SN76489_H
+/** @brief Mute all four sound channels through the configured I/O port.
+ * With SN76489_PORT enabled, call while the AVR owns the bus and the clock is idle. The
+ * driver starts the clock while sending the attenuations, then stops it and restores the
+ * configured divider.
+ */
 void sn76489_mute(void);
 #endif

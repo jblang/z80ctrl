@@ -21,7 +21,9 @@
  */
 
 /**
- * @file cpnet.c CP/NET 1.2 & 3.0 server protocol engine on FatFs
+ * @file
+ * @ingroup guest
+ * @brief CP/NET 1.2 & 3.0 server protocol engine on FatFs.
  */
 
 #include <stdbool.h>
@@ -43,17 +45,17 @@
 #include "cpnet.h"
 #include "fcb.h"
 
-/* CP/NET-only function codes (BDOS codes live in cpmfs.h) */
+/** @brief Network-specific CP/NET function numbers. */
 enum {
-    CPNET_N_LOGIN      = 64,
-    CPNET_N_LOGOFF     = 65,
-    CPNET_N_SETCOMPAT  = 70,
-    CPNET_N_GETSRVSTAT = 71,
-    CPNET_NTWKDN       = 0xFE,
-    CPNET_NTWKIN       = 0xFF,
+    CPNET_N_LOGIN      = 64, /**< Record the active requester. */
+    CPNET_N_LOGOFF     = 65, /**< Close the requester filesystem state and clear login. */
+    CPNET_N_SETCOMPAT  = 70, /**< Acknowledge the compatibility request. */
+    CPNET_N_GETSRVSTAT = 71, /**< Return the server status and requester table. */
+    CPNET_NTWKDN       = 0xFE, /**< Shut down requester state without sending a reply. */
+    CPNET_NTWKIN       = 0xFF, /**< Initialize the client node identity. */
 };
 
-/* 8 MiB virtual DPB matching 8 KiB cpmfs geometry (128 B ALV) */
+/** @brief Read-only disk parameter block for the synthesized 8 MiB drive geometry. */
 static const uint8_t cpnet_dpb[16] PROGMEM = {
     0x40, 0x00, /* SPT = 64 (128-byte records/track) */
     0x06,       /* BSH = 6 */
@@ -69,11 +71,17 @@ static const uint8_t cpnet_dpb[16] PROGMEM = {
 
 uint8_t cpnet_debug = 0;
 
+/** @brief Mounted export table, indexed by the zero-based network drive. */
 static cpnet_drive_t drives[CPNET_MAX_DRIVES];
+/** @brief Requester ID used in the server status response. */
 static uint8_t client_id = CPNET_DEFAULT_CLIENT_ID;
+/** @brief Whether server status reports a logged-in requester. */
 static bool logged_in = false;
+/** @brief Whether Search Next continues a search started with a wildcard drive. */
 static bool search_wildcard_user = false;
+/** @brief The one firmware packet buffer shared by requests and replies. */
 static cpnet_msg_t dma_pkt;
+/** @brief Whether the buffer holds a response that RECV can consume. */
 static bool dma_has_reply = false;
 
 const cpnet_drive_t* cpnet_get_drive(uint8_t drive)
@@ -81,9 +89,15 @@ const cpnet_drive_t* cpnet_get_drive(uint8_t drive)
     return (drive < CPNET_MAX_DRIVES && drives[drive].mounted) ? &drives[drive] : NULL;
 }
 
+/** @brief Encode mounted drives as a bit vector.
+ * @param ro_only Include only read-only mounts when true.
+ * @return Drive mask, with bit zero for A:.
+ */
 static uint16_t drive_vector(bool ro_only)
 {
+    /* Bit mask returned to the guest. i selects each exported drive. */
     uint16_t vec = 0;
+    /* i selects the export slot for this scan. */
     for (uint8_t i = 0; i < CPNET_MAX_DRIVES; i++) {
         if (drives[i].mounted && (!ro_only || drives[i].readonly))
             vec |= (uint16_t)(1U << i);
@@ -91,12 +105,20 @@ static uint16_t drive_vector(bool ro_only)
     return vec;
 }
 
+/** @brief Close shared filesystem state and clear a known-valid export.
+ * @param drive Zero-based drive slot, already within range.
+ */
 static void unmount_drive(uint8_t drive)
 {
     cpmfs_close_all();
     memset(&drives[drive], 0, sizeof drives[drive]);
 }
 
+/** @brief Replace the payload with a single byte.
+ * @param pkt Mutable reply packet.
+ * @param val Byte to return.
+ * @return The supplied response byte.
+ */
 static uint8_t reply_byte(cpnet_msg_t* pkt, uint8_t val)
 {
     pkt->msg[0] = val;
@@ -104,6 +126,10 @@ static uint8_t reply_byte(cpnet_msg_t* pkt, uint8_t val)
     return val;
 }
 
+/** @brief Replace the payload with a little-endian word.
+ * @param pkt Mutable reply packet.
+ * @param val Word to return.
+ */
 static void reply_word(cpnet_msg_t* pkt, uint16_t val)
 {
     pkt->msg[0] = (uint8_t)(val & 0xff);
@@ -111,6 +137,10 @@ static void reply_word(cpnet_msg_t* pkt, uint16_t val)
     pkt->siz = 1;
 }
 
+/** @brief Return a successful directory entry response.
+ * @param pkt Mutable reply packet.
+ * @param entry Directory extent to append after the success byte.
+ */
 static void reply_dir_entry(cpnet_msg_t* pkt, const dir_t* entry)
 {
     pkt->msg[0] = 0x00;
@@ -118,6 +148,11 @@ static void reply_dir_entry(cpnet_msg_t* pkt, const dir_t* entry)
     pkt->siz = sizeof(dir_t);
 }
 
+/** @brief Return a status byte and the resulting FCB.
+ * @param pkt Mutable reply packet.
+ * @param ret CP/M operation status.
+ * @param fcb FCB to return after the status.
+ */
 static void store_msg_fcb(cpnet_msg_t* pkt, uint8_t ret, const fcb_t* fcb)
 {
     pkt->msg[0] = ret;
@@ -125,6 +160,9 @@ static void store_msg_fcb(cpnet_msg_t* pkt, uint8_t ret, const fcb_t* fcb)
     pkt->siz = sizeof(fcb_t);
 }
 
+/** @brief Build the fixed-size server status response.
+ * @param pkt Reply, including the current client only if logged in.
+ */
 static void handle_srvstat(cpnet_msg_t* pkt)
 {
     memset(pkt->msg, 0, 23);
@@ -139,12 +177,18 @@ static void handle_srvstat(cpnet_msg_t* pkt)
     pkt->siz = 22;
 }
 
+/** @brief Return the CP/M day count and BCD time.
+ * Without RTC support the time payload is zero.
+ * @param pkt Reply receiving five payload bytes.
+ */
 static void handle_gettime(cpnet_msg_t* pkt)
 {
     memset(pkt->msg, 0, 5);
 #ifdef USE_RTC
+    /* Decoded RTC fields used to form the response when USE_RTC is enabled. */
     struct tm t = { 0 };
     rtc_get_date(&t);
+    /* CP/M day count split into two little-endian bytes. */
     uint16_t days = fcb_cpm_days((uint16_t)(2000u + (uint8_t)t.tm_year),
                                  (uint8_t)t.tm_mon, (uint8_t)t.tm_mday);
     pkt->msg[0] = (uint8_t)(days & 0xff);
@@ -156,6 +200,10 @@ static void handle_gettime(cpnet_msg_t* pkt)
     pkt->siz = 4;
 }
 
+/** @brief Start a search for the requested exported drive and user.
+ * @param pkt Search First request and resulting directory entry or error.
+ * @param req_siz Original payload length minus one.
+ */
 static void handle_sfirst(cpnet_msg_t* pkt, uint8_t req_siz)
 {
     if (req_siz < sizeof(fcb_t) + 1) {
@@ -164,11 +212,14 @@ static void handle_sfirst(cpnet_msg_t* pkt, uint8_t req_siz)
         return;
     }
 
+    /* User number supplied in the request. */
     uint8_t user = pkt->msg[1];
+    /* Drive field. wildcard_user selects whole-directory search and d identifies the export. */
     uint8_t dr = pkt->msg[2];
     bool wildcard_user = (dr & 0x7f) == '?';
     const cpnet_drive_t* d = cpnet_get_drive(wildcard_user ? pkt->msg[0] : (uint8_t)(dr - 1));
 
+    /* Aligned AVR copy of the wire FCB. */
     fcb_t fcb;
     memcpy(&fcb, &pkt->msg[2], sizeof(fcb_t));
     if (!d || (!wildcard_user && (user != 0 || (fcb.ex != '?' && fcb.ex >= EXTCNT)))) {
@@ -178,6 +229,7 @@ static void handle_sfirst(cpnet_msg_t* pkt, uint8_t req_siz)
     }
 
     search_wildcard_user = wildcard_user;
+    /* Synthesized result appended to the response. */
     dir_t entry;
     if (cpmfs_search_first(d->root, &fcb, &entry, NULL) != CPMFS_OK) {
         cpmfs_close_search();
@@ -187,9 +239,15 @@ static void handle_sfirst(cpnet_msg_t* pkt, uint8_t req_siz)
     reply_dir_entry(pkt, &entry);
 }
 
+/** @brief Continue a search using its saved user-matching rule.
+ * @param pkt Search Next request and result.
+ * @param req_siz Original payload length minus one.
+ */
 static void handle_snext(cpnet_msg_t* pkt, uint8_t req_siz)
 {
+    /* User number supplied in the request. */
     uint8_t user = req_siz >= 1 ? pkt->msg[1] : 0;
+    /* Synthesized result appended to the response. */
     dir_t entry;
     if ((!search_wildcard_user && user != 0) ||
         cpmfs_search_next(&entry, NULL) != CPMFS_OK) {
@@ -199,17 +257,26 @@ static void handle_snext(cpnet_msg_t* pkt, uint8_t req_siz)
     reply_dir_entry(pkt, &entry);
 }
 
+/** @brief Validate and execute an FCB request against a FAT export.
+ * @param pkt Request and response buffer, including any record payload.
+ * @param req_fnc Original file operation number.
+ * @param req_siz Original payload length minus one.
+ */
 static void handle_fcb_op(cpnet_msg_t* pkt, uint8_t req_fnc, uint8_t req_siz)
 {
     if (req_siz < sizeof(fcb_t)) {
         reply_byte(pkt, CPMFS_ERROR);
         return;
     }
+    /* User number supplied in the request. */
     uint8_t user = pkt->msg[0];
+    /* Aligned AVR copy of the wire FCB. */
     fcb_t fcb;
     memcpy(&fcb, &pkt->msg[1], sizeof(fcb_t));
 
+    /* Export selected by the FCB for user zero. */
     const cpnet_drive_t* d = (user == 0 && fcb.dr >= 1) ? cpnet_get_drive((uint8_t)(fcb.dr - 1)) : NULL;
+    /* Operations requiring a writable export. writes_payload also requires 128 request data bytes. */
     bool needs_write = (req_fnc == F_MAKE || req_fnc == F_WRITE ||
                         req_fnc == F_WRITERAND || req_fnc == F_WRITEZF ||
                         req_fnc == F_DELETE || req_fnc == F_RENAME ||
@@ -227,6 +294,7 @@ static void handle_fcb_op(cpnet_msg_t* pkt, uint8_t req_fnc, uint8_t req_siz)
         return;
     }
 
+    /* CP/M status paired with the updated FCB and optional record. */
     uint8_t st = cpmfs_fcb_op(req_fnc, d->root, &fcb,
                               d->readonly, &pkt->msg[1 + sizeof(fcb_t)], NULL);
     if (req_fnc == F_DELETE || req_fnc == F_RENAME) {
@@ -240,6 +308,7 @@ static void handle_fcb_op(cpnet_msg_t* pkt, uint8_t req_fnc, uint8_t req_siz)
 
 bool cpnet_dispatch(cpnet_msg_t* pkt)
 {
+    /* Original source, function and size saved before rewriting the header. */
     uint8_t req_sid = pkt->sid;
     uint8_t req_fnc = pkt->fnc;
     uint8_t req_siz = pkt->siz;
@@ -286,6 +355,7 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         handle_srvstat(pkt);
         break;
     case DRV_ALLRESET:
+        /* i selects the export slot for this scan. */
         for (uint8_t i = 0; i < CPNET_MAX_DRIVES; i++) {
             if (drives[i].mounted)
                 drives[i].readonly = false;
@@ -312,10 +382,12 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         }
         break;
     case DRV_ALLOCVEC: {
+        /* Export for the requested drive, or NULL. */
         const cpnet_drive_t* d = cpnet_get_drive(pkt->msg[0]);
         if (!d) {
             reply_byte(pkt, 0xff);
         } else {
+            /* Remaining blocks to mark allocated in the reply, initially all blocks. */
             uint16_t used = CPMFS_TOTAL_BLOCKS;
             cpmfs_count_used_blocks(d->root, &used);
             cpmfs_fill_alv_bytes(&used, pkt->msg, CPMFS_ALV_BYTES);
@@ -332,9 +404,11 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         }
         break;
     case DRV_RESET: {
+        /* Drive mask from the one- or two-byte reset request. */
         uint16_t mask = req_siz >= 1
             ? (uint16_t)(pkt->msg[0] | ((uint16_t)pkt->msg[1] << 8))
             : (uint16_t)pkt->msg[0];
+        /* i selects the export slot for this scan. */
         for (uint8_t i = 0; i < CPNET_MAX_DRIVES; i++) {
             if ((mask & (1U << i)) && drives[i].mounted)
                 drives[i].readonly = false;
@@ -354,7 +428,9 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         }
         break;
     case DRV_SPACE: {
+        /* Export for the requested drive, or NULL. */
         const cpnet_drive_t* d = cpnet_get_drive(pkt->msg[0]);
+        /* Available logical records encoded in the three-byte response. */
         uint32_t recs = 0;
         if (!d || cpmfs_free_space(d->root, &recs) != FR_OK) {
             reply_byte(pkt, 0xff);
@@ -425,6 +501,7 @@ void cpnet_dma_send(uint16_t addr)
         return;
 
     mem_read(addr, &dma_pkt, 5);
+    /* Actual request payload length, including the one implied by the wire encoding. */
     uint16_t payload = (uint16_t)dma_pkt.siz + 1u;
     if ((uint32_t)addr + 5u + payload > 0x10000UL)
         return;
@@ -438,27 +515,41 @@ void cpnet_dma_recv(uint16_t addr)
     if (!dma_has_reply)
         return;
 
+    /* Complete response length, including its header. */
     uint16_t total = (uint16_t)5u + (uint16_t)dma_pkt.siz + 1u;
     if ((uint32_t)addr + total <= 0x10000UL)
         mem_write(addr, &dma_pkt, total);
     dma_has_reply = false;
 }
 
+/** @brief Resolve a path and replace a drive export with the resulting directory.
+ * Only replace the existing entry after path resolution succeeds.
+ * @param drive Zero-based drive slot.
+ * @param raw Absolute or relative path, or NULL for the base directory.
+ * @param readonly New export's write protection.
+ * @param use_drive_base Resolve relative paths against an existing export when true.
+ * @param out Scratch and resolved path output.
+ * @param path_is_file Optional flag set when the resolved path names a regular file.
+ * @return FatFs result.
+ */
 static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
                          bool use_drive_base, char out[CPNET_ROOT_MAX], bool* path_is_file)
 {
     if (drive >= CPNET_MAX_DRIVES)
         return FR_INVALID_DRIVE;
 
+    /* Length of the resolved path in out, starting at the root slash. */
     size_t len = 1;
     out[0] = '/';
     out[1] = '\0';
 
     if (raw == NULL || raw[0] != '/') {
+        /* Existing export used as the relative-path base when enabled. */
         const cpnet_drive_t* cur = use_drive_base ? cpnet_get_drive(drive) : NULL;
         if (cur && cur->root[0] == '/') {
             strcpy(out, cur->root);
         } else {
+            /* Status of reading the FAT working directory as an alternative base. */
             FRESULT fr = f_getcwd(out, CPNET_ROOT_MAX);
             if (fr != FR_OK)
                 return fr;
@@ -473,15 +564,18 @@ static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
         out[len] = '\0';
     }
 
+    /* Cursor over the path components. */
     const char* p = raw ? raw : "";
     while (*p != '\0') {
         while (*p == '/')
             p++;
         if (*p == '\0')
             break;
+        /* Exclusive end of the current path component. */
         const char* end = p;
         while (*end != '\0' && *end != '/')
             end++;
+        /* Length of the component being appended, skipped, or interpreted as parent. */
         size_t slen = (size_t)(end - p);
         if (slen == 2 && p[0] == '.' && p[1] == '.') {
             while (len > 1 && out[len - 1] != '/')
@@ -501,7 +595,9 @@ static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
     out[len] = '\0';
 
     if (len > 1 && strcmp(out, ".") != 0) {
+        /* Metadata used to verify the resolved directory. */
         FILINFO info;
+        /* Status of checking that the resolved directory exists. */
         FRESULT fr = f_stat(out, &info);
         if (fr != FR_OK)
             return fr;
@@ -522,8 +618,11 @@ static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
 
 bool cpnet_mount(uint8_t drive, const char* path)
 {
+    /* Normalized export root assembled by mount_dir(). */
     char resolved[CPNET_ROOT_MAX];
+    /* Distinguishes a regular file from other mount errors in monitor diagnostics. */
     bool path_is_file = false;
+    /* Mount status reported to the monitor. */
     FRESULT fr = mount_dir(drive, path, false, false, resolved, &path_is_file);
     if (fr != FR_OK) {
         if (fr == FR_INVALID_DRIVE)
@@ -558,7 +657,9 @@ void cpnet_unmount_all(void)
 
 void cpnet_list_mounts(void)
 {
+    /* Whether any mounted exports were printed. */
     bool any = false;
+    /* i selects the export slot for this scan. */
     for (uint8_t i = 0; i < CPNET_MAX_DRIVES; i++) {
         if (drives[i].mounted) {
             printf_P(PSTR("%c: %s (%S)\n"), 'A' + i, drives[i].root,
@@ -587,6 +688,7 @@ void cpnet_dma_mount(cpnet_mount_mailbox_t* mb)
         return;
     }
 
+    /* Unresolved NUL-terminated path copied from guest RAM. */
     char raw[CPNET_ROOT_MAX + 8];
     if (mb->pathaddr == 0) {
         raw[0] = '\0';
@@ -595,6 +697,7 @@ void cpnet_dma_mount(cpnet_mount_mailbox_t* mb)
         return;
     }
 
+    /* Normalized export root assembled by mount_dir(). */
     char resolved[CPNET_ROOT_MAX];
     mb->status = mount_dir(mb->drive, raw, (mb->flags & CPNET_RO) != 0, true, resolved, NULL);
 }
@@ -607,6 +710,7 @@ void cpnet_dma_info(cpnet_mount_mailbox_t* mb)
         return;
     }
 
+    /* Mounted entry or NULL, used to build the NET_INFO reply. */
     const cpnet_drive_t* d = cpnet_get_drive(mb->drive);
     mb->flags = d ? (CPNET_MOUNTED | (d->readonly ? CPNET_RO : 0)) : 0;
     if (mb->maxlen > 0 && mb->pathaddr != 0)

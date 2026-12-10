@@ -20,20 +20,31 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-/** @file chipsel.h z80ctrl chip select interface */
+/**
+ * @file
+ * @ingroup peripherals
+ * @brief SPI device select IDs and board selection interface.
+ */
 #ifndef CHIPSEL_H
+/** @brief Include guard for board SPI device selects. */
 #define CHIPSEL_H
 
+/** @brief Board device selection. The numbers also encode the classic decoder address. */
 typedef enum {
-    CS_IOX = 0,
-    CS_MMC = 1,
-    CS_RTC = 2,
-    CS_IDLE = 3
+    CS_IOX = 0, /**< Select the MCP23S17 bus and external expanders. */
+    CS_MMC = 1, /**< Select the SD/MMC socket. */
+    CS_RTC = 2, /**< Select the RTC path. */
+    CS_IDLE = 3 /**< Release all selected devices. */
 } chipsel_t;
 
-/* Deselect all devices and configure board select pins. */
+/** @brief Set an idle latch value before enabling the board's select outputs.
+ */
 void cs_init(void);
-/* Select one board device, or release all devices for IDLE. */
+/** @brief Assert the device's select through the classic decoder or DB GPIO.
+ * Complete the current exchange before switching devices. The DB backend releases the
+ * previous select before asserting the new one.
+ * @param device Device to select, or CS_IDLE to release all devices.
+ */
 void cs_activate(chipsel_t device);
 
 #endif

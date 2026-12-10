@@ -21,7 +21,9 @@
  */
 
 /**
- * @file bus.c Low-level control of the Z80 bus
+ * @file
+ * @ingroup bus
+ * @brief Low-level control of the Z80 bus.
  */
 
 #include <avr/cpufunc.h>
@@ -36,58 +38,41 @@
 #include "bus.h"
 #include "mcp23s17.h"
 
-/**
- * Run the clock for a specified number of cycles
- */
 void clk_cycle(uint8_t cycles)
 {
-    uint8_t i;
+    uint8_t i; /* Completed software clock pulses. */
     for (i = 0; i < cycles; i++) {
         CLK_HI;
         CLK_LO;
     }
 }
 
+/** @brief Clock period in AVR ticks for the next PWM start. */
 uint8_t clkdiv = 2;
 
-/**
- * Set clock divider
- */
 void set_clkdiv(uint8_t div)
 {
     clkdiv = div;
 }
 
-/**
- * Get clock divider
- */
 uint8_t get_clkdiv(void)
 {
     return clkdiv;
 }
 
-/**
- * Run the Z80's clock
- */
 void clk_run(void)
 {
     (void)timer_pwm_start_ticks(clkdiv, (clkdiv + 1) / 2);
 }
 
-/**
- * Stop the Z80's clock
- */
 void clk_stop()
 {
     timer_pwm_stop();
 }
 
-/**
- *  Request control of the bus from the Z80
- */
 uint8_t bus_request(void)
 {
-    uint8_t i = 255;
+    uint8_t i = 255; /* Countdown limiting the wait for /BUSACK low. */
 
     BUSRQ_LO; // request bus
     // Clock the Z80 until it releases control of the bus
@@ -107,12 +92,9 @@ uint8_t bus_request(void)
     return 1;
 }
 
-/**
- *  Return control of the bus to the Z80
- */
 uint8_t bus_release(void)
 {
-    uint8_t i = 255;
+    uint8_t i = 255; /* Countdown limiting the wait for /BUSACK high. */
 
     IOMR_INPUT;
     RDWR_INPUT;
@@ -132,12 +114,11 @@ uint8_t bus_release(void)
     return 1;
 }
 
-/**
- * Retrieve the current bus status
- */
 bus_stat bus_status(void)
 {
-    bus_stat status;
+    bus_stat status; /* Full snapshot assembled for the caller. */
+    /* The expander read supplies the high address byte in its low byte
+     * and the expander control byte in its high byte. */
     uint16_t iox = iox0_read16(IOX_GPIO(CTRLX_PORT));
     status.flags = (CTRL1_READ & CTRL1_MASK) | (CTRL2_READ & CTRL2_MASK);
     status.xflags = iox >> 8;
@@ -146,12 +127,9 @@ bus_stat bus_status(void)
     return status;
 }
 
-/**
- * Retrieve only the bus signals that can be retrieved quickly
- */
 bus_stat bus_status_fast(void)
 {
-    bus_stat status;
+    bus_stat status; /* AVR-only snapshot, with expander fields synthesized. */
     status.flags = (CTRL1_READ & CTRL1_MASK) | (CTRL2_READ & CTRL2_MASK);
     status.xflags = 0xFF;
     status.data = DATA_READ;
@@ -159,11 +137,9 @@ bus_stat bus_status_fast(void)
     return status;
 }
 
-/**
- * Log the bus status
- */
 void bus_log(bus_stat status)
 {
+    /* Packed flash names in bit order of active, the displayed assertion mask. */
     static const char sig_names[] PROGMEM =
         "m1\0busrq\0busack\0wait\0halt\0int\0nmi\0reset\0";
     uint8_t active = 0;
@@ -194,7 +170,8 @@ void bus_log(bus_stat status)
         !RD_STATUS ? PSTR("rd  ") : !WR_STATUS ? PSTR("wr  ")
             : !RFSH_STATUS                     ? PSTR("rfsh")
                                                : PSTR("    "));
-    PGM_P name = sig_names;
+    PGM_P name = sig_names; /* Cursor through the packed names. */
+    /* bit selects the current signal and s counts spaces for an inactive label. */
     for (uint8_t bit = 1; bit != 0; bit <<= 1) {
         putchar(' ');
         if (active & bit) {
@@ -208,9 +185,6 @@ void bus_log(bus_stat status)
     putchar('\n');
 }
 
-/**
- * Reset the Z80 and acquire the bus
- */
 void bus_reset(void)
 {
     RESET_OUTPUT;
@@ -220,9 +194,6 @@ void bus_reset(void)
         printf_P(PSTR("bus request timed out"));
 }
 
-/**
- * Initialize the bus
- */
 void bus_init(void)
 {
     // Initialize I/O expander

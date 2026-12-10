@@ -21,7 +21,9 @@
  */
 
 /**
- * @file acia.c 6850 ACIA / Serial I/O emulation
+ * @file
+ * @ingroup guest
+ * @brief 6850 ACIA emulation over the AVR UARTs.
  */
 
 #include <stdint.h>
@@ -35,20 +37,19 @@
 
 #include "acia.h"
 
-/**
- * Physical to virtual UART mapping.
- */
-
+/** @brief One direction of a virtual serial interface. */
 typedef struct {
-    FIL file;
-    uint8_t mode;
+    FIL file;     /**< FAT handle owned by the endpoint in file mode. */
+    uint8_t mode; /**< Physical UART number, file mode, or unattached. */
 } endpoint_t;
 
+/** @brief Input and output routing indexed by virtual unit and direction. */
 static endpoint_t endpoints[2][2] = {
     [0] = { [ACIA_OUTPUT] = { .mode = ACIA_UART0 }, [ACIA_INPUT] = { .mode = ACIA_UART0 } },
     [1] = { [ACIA_OUTPUT] = { .mode = ACIA_UART1 }, [ACIA_INPUT] = { .mode = ACIA_UART1 } },
 };
 
+/** @brief Stored 6850 control byte for each virtual unit. */
 static uint8_t ctrl[2] = { 0, 0 };
 
 void acia_reset(void)
@@ -57,8 +58,14 @@ void acia_reset(void)
     ctrl[1] = 0;
 }
 
+/** @brief CP/M end-of-file byte returned by file-backed serial input. */
 #define EOF_CHAR 0x1A
 
+/** @brief Resolve the endpoint for an emulated unit and direction.
+ * @param port Virtual unit, checked for range.
+ * @param dir ACIA_INPUT or ACIA_OUTPUT.
+ * @return Endpoint pointer or NULL for an invalid unit.
+ */
 static endpoint_t* get_endpoint(uint8_t port, uint8_t dir)
 {
     if (port > 1) {
@@ -68,9 +75,13 @@ static endpoint_t* get_endpoint(uint8_t port, uint8_t dir)
     return &endpoints[port][dir];
 }
 
+/** @brief Close a file attachment and disable the selected endpoint.
+ * @param port Virtual unit.
+ * @param dir Direction to detach.
+ */
 static void unattach(uint8_t port, uint8_t dir)
 {
-    endpoint_t* ep = get_endpoint(port, dir);
+    endpoint_t* ep = get_endpoint(port, dir); /* Endpoint selected for this operation. */
     if (!ep)
         return;
     if (ep->mode == ACIA_FILE)
@@ -78,12 +89,9 @@ static void unattach(uint8_t port, uint8_t dir)
     ep->mode = ACIA_UNATTACHED;
 }
 
-/**
- * Attach a file to serial port
- */
 void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename)
 {
-    endpoint_t* ep = get_endpoint(port, dir);
+    endpoint_t* ep = get_endpoint(port, dir); /* Endpoint selected for this operation. */
     if (!ep)
         return;
     if (ep->mode == ACIA_FILE)
@@ -96,17 +104,14 @@ void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename)
     }
 }
 
-/**
- * Read from serial port
- */
 uint8_t acia_read(uint8_t port)
 {
-    endpoint_t* ep = get_endpoint(port, ACIA_INPUT);
+    endpoint_t* ep = get_endpoint(port, ACIA_INPUT); /* Endpoint selected for this operation. */
     if (!ep)
         return 0;
     if (ep->mode == ACIA_FILE) {
-        UINT br;
-        uint8_t data;
+        UINT br; /* Count distinguishes a byte read from EOF. */
+        uint8_t data; /* Byte read from the FAT endpoint. */
         if (ffw_read(&ep->file, &data, 1, &br) != FR_OK)
             return 0;
         return br == 0 ? EOF_CHAR : data;
@@ -116,25 +121,19 @@ uint8_t acia_read(uint8_t port)
     return 0;
 }
 
-/**
- * Write to serial port
- */
 void acia_write(uint8_t port, uint8_t data)
 {
-    endpoint_t* ep = get_endpoint(port, ACIA_OUTPUT);
+    endpoint_t* ep = get_endpoint(port, ACIA_OUTPUT); /* Endpoint selected for this operation. */
     if (!ep)
         return;
     if (ep->mode == ACIA_FILE) {
-        UINT bw;
+        UINT bw; /* Actual byte count reported by FatFs. */
         ffw_write(&ep->file, &data, 1, &bw);
     } else if (ep->mode != ACIA_UNATTACHED) {
         uart_putc(ep->mode, data);
     }
 }
 
-/**
- * Write to serial control register
- */
 void acia_control(uint8_t port, uint8_t data)
 {
     if (port > 1)
@@ -147,6 +146,10 @@ uint8_t acia_get_control(uint8_t port)
     return port <= 1 ? ctrl[port] : 0;
 }
 
+/** @brief Report readiness for a file or buffered UART input.
+ * @param in Input endpoint, which may be NULL.
+ * @return One for file input or a queued UART byte, otherwise zero.
+ */
 static uint8_t endpoint_rx_ready(const endpoint_t* in)
 {
     if (!in)
@@ -158,6 +161,11 @@ static uint8_t endpoint_rx_ready(const endpoint_t* in)
     return 0;
 }
 
+/** @brief Apply the emulated 6850 RTS setting to receive readiness.
+ * @param port Valid virtual unit.
+ * @param in Resolved input endpoint.
+ * @return One when the backend is ready and RTS permits reception.
+ */
 static uint8_t rx_ready(uint8_t port, const endpoint_t* in)
 {
     if ((ctrl[port] & 0x60) == 0x40) /* ACIA_RTSOFF pauses RX */
@@ -165,42 +173,36 @@ static uint8_t rx_ready(uint8_t port, const endpoint_t* in)
     return endpoint_rx_ready(in);
 }
 
-/**
- * Get serial port status
- */
 uint8_t acia_status(uint8_t port)
 {
-    endpoint_t* in = get_endpoint(port, ACIA_INPUT);
-    endpoint_t* out = get_endpoint(port, ACIA_OUTPUT);
+    endpoint_t* in = get_endpoint(port, ACIA_INPUT); /* Receive endpoint. */
+    endpoint_t* out = get_endpoint(port, ACIA_OUTPUT); /* Transmit endpoint. */
     if (!in || !out)
         return 0;
     if ((ctrl[port] & 0x03) == 0x03)
         return 0;
 
-    uint8_t status = 0;
+    uint8_t status = 0; /* Accumulated 6850 status bits. */
     if (out->mode == ACIA_FILE)
         status |= (1 << 1);
     else if (out->mode != ACIA_UNATTACHED)
         status |= (uart_txfree(out->mode) > 0) << 1;
 
-    uint8_t rx = rx_ready(port, in);
+    uint8_t rx = rx_ready(port, in); /* RX-ready after applying the RTS setting. */
     status |= rx;
     if (rx && (ctrl[port] & 0x80))
         status |= 0x80;
     return status;
 }
 
-/**
- * Get raw buffered UART status (bit 0 = RX ready, bit 1 = TX free, bit 2 = TX idle)
- */
 uint8_t acia_uart_status(uint8_t port)
 {
-    endpoint_t* in = get_endpoint(port, ACIA_INPUT);
-    endpoint_t* out = get_endpoint(port, ACIA_OUTPUT);
+    endpoint_t* in = get_endpoint(port, ACIA_INPUT); /* Receive endpoint. */
+    endpoint_t* out = get_endpoint(port, ACIA_OUTPUT); /* Transmit endpoint. */
     if (!in || !out)
         return 0;
 
-    uint8_t status = endpoint_rx_ready(in);
+    uint8_t status = endpoint_rx_ready(in); /* UART status bits, starting with RX-ready. */
     if (out->mode == ACIA_FILE)
         status |= (1 << 1) | (1 << 2);
     else if (out->mode != ACIA_UNATTACHED) {
@@ -212,12 +214,9 @@ uint8_t acia_uart_status(uint8_t port)
     return status;
 }
 
-/**
- * Control raw buffered UART channel (bit 0 = flush pending RX FIFO)
- */
 void acia_uart_control(uint8_t port, uint8_t data)
 {
-    endpoint_t* in = get_endpoint(port, ACIA_INPUT);
+    endpoint_t* in = get_endpoint(port, ACIA_INPUT); /* Receive endpoint. */
     if (!in || !(data & 0x01))
         return;
     if (in->mode != ACIA_FILE && in->mode != ACIA_UNATTACHED) {

@@ -21,31 +21,79 @@
  */
 
 /**
- * @file avr_uart.h Interrupt-driven buffered UART driver
+ * @file avr_uart.h
+ * @ingroup peripherals
+ * @brief Interrupt-driven buffered serial ports.
+ *
+ * Channel 0 uses USART0 on the ATmega1284P and USART2 on the AVR128DB64.
+ * Channel 1 uses USART1 on both. DB defaults are TX/RX on PF0/PF1 and
+ * PC0/PC1 respectively. For another route, set AVR_UARTn_ROUTE,
+ * AVR_UARTn_TX_PORT and AVR_UARTn_TX_PIN together for that channel.
  */
 #ifndef AVR_UART_H
+/** @brief Include guard for buffered USART operations. */
 #define AVR_UART_H
 
 #include <stdint.h>
 #include <stdio.h>
 
 #ifndef DEFAULT_BAUD
+/** @brief Initial console and auxiliary serial bit rate unless overridden at build time. */
 #define DEFAULT_BAUD 115200
 #endif
 
+/** @brief RX ISR latch set when a received byte matches watch_key. */
 extern volatile uint8_t watch_flag;
+/** @brief Byte that requests a guest halt. Zero disables matching. */
 extern volatile uint8_t watch_key;
 
-/* Returns 1 on success. Invalid/unrepresentable baud rates return 0 and leave
- * the UART and queued data unchanged. A valid reinit discards queued data. */
+/** Configure a channel and discard its queued RX and TX bytes on success.
+ * @param uart Logical channel (0 or 1).
+ * @param baud Requested bit rate. The backend accepts up to two percent error.
+ * @return 1 on success, or 0 if the rate is invalid or unrepresentable.
+ * On failure the channel continues at its previous rate with its queues intact.
+ */
 uint8_t uart_init(uint8_t uart, uint32_t baud);
+/** @brief Read the requested baud rate last accepted by uart_init().
+ * @param uart Logical channel 0 or 1.
+ * @return Configured rate in bits per second, or zero before initialization.
+ */
 uint32_t uart_get_baud(uint8_t uart);
-uint16_t uart_testrx(uint8_t uart); /* Check number of bytes in UART Rx FIFO */
-uint16_t uart_testtx(uint8_t uart); /* Check number of bytes in UART Tx FIFO */
-uint16_t uart_txfree(uint8_t uart); /* Check free space in UART Tx FIFO */
+/** @brief Check the receive queue without consuming a byte.
+ * @param uart Logical channel 0 or 1.
+ * @return Number of queued receive bytes at the time of the read.
+ */
+uint16_t uart_testrx(uint8_t uart);
+/** @brief Check the software transmit queue.
+ * @param uart Logical channel 0 or 1.
+ * @return Number of queued bytes excluding those already submitted to the USART.
+ */
+uint16_t uart_testtx(uint8_t uart);
+/** @brief Check the space available in the software transmit queue.
+ * @param uart Logical channel 0 or 1.
+ * @return Number of additional bytes the queue can hold at the time of the read.
+ */
+uint16_t uart_txfree(uint8_t uart);
+/** @brief Read the next queued byte without consuming it or waiting.
+ * @param uart Logical channel 0 or 1.
+ * @return Next byte, or zero if the receive queue is empty.
+ */
 uint8_t uart_peek(uint8_t uart);
-uint8_t uart_getc(uint8_t uart); /* Get a byte from UART Rx FIFO */
-void uart_putc(uint8_t uart, uint8_t d); /* Put a byte into UART Tx FIFO */
-void uart_flush(void); /* Wait for queued bytes and final stop bits. */
+/** @brief Consume one queued byte if available and return immediately.
+ * @param uart Logical channel 0 or 1.
+ * @return Next byte, or zero if the queue is empty. Test the queue first when a literal
+ * zero matters.
+ */
+uint8_t uart_getc(uint8_t uart);
+/** Queue one byte, blocking only while the software transmit queue is full.
+ * Keep global interrupts enabled so a full queue can drain.
+ * @param uart Logical channel (0 or 1).
+ * @param d Byte to transmit.
+ */
+void uart_putc(uint8_t uart, uint8_t d);
+/** Wait for both TX queues and the final stop bits on both channels.
+ * Global interrupts must be enabled while queued bytes need servicing.
+ */
+void uart_flush(void);
 
 #endif

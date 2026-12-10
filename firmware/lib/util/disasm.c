@@ -21,7 +21,9 @@
  */
 
 /**
- * @file disasm.c Z80 disassembler
+ * @file
+ * @ingroup utilities
+ * @brief Z80 disassembler.
  *
  * This disassembler decodes Z80 instructions using techniques described
  * in http://www.z80.info/decoding.htm.
@@ -63,19 +65,43 @@
  with the specified token into a buffer.
 */
 
-// constant starting values for different classes of tokens
-enum {LIT1 = 0, LIT2 = 0100, LIT3 = 0200, LIT4 = 0300, NONLIT = 0370};
+// Starting values for each token class.
+enum {
+    LIT1 = 0, /**< First one-character literal token. */
+    LIT2 = 0100, /**< First two-character literal token. */
+    LIT3 = 0200, /**< First three-character literal token. */
+    LIT4 = 0300, /**< First four-character literal token. */
+    NONLIT = 0370 /**< First token that needs special decoding. */
+};
 
 // 1-character literals
 enum {
     // numbers
-    N0, N1, N2, N3, N4, N5, N6, N7,
+    N0, /**< Numeric operand 0. */
+    N1, /**< Numeric operand 1. */
+    N2, /**< Numeric operand 2. */
+    N3, /**< Numeric operand 3. */
+    N4, /**< Numeric operand 4. */
+    N5, /**< Numeric operand 5. */
+    N6, /**< Numeric operand 6. */
+    N7, /**< Numeric operand 7. */
     // registers
-    B, C, D, E, H, L, A, I, R,
+    B, /**< Register operand b. */
+    C, /**< Register C operand, also used for the carry-set condition. */
+    D, /**< Register operand d. */
+    E, /**< Register operand e. */
+    H, /**< Register operand h. */
+    L, /**< Register operand l. */
+    A, /**< Register operand a. */
+    I, /**< Register operand i. */
+    R, /**< Register operand r. */
     // condition codes
-    Z, P, M, 
+    Z, /**< Condition code for zero. */
+    P, /**< Condition code for positive or zero. */
+    M, /**< Condition code for negative. */
 };
 
+/** @brief Consecutive single-character literals indexed from LIT1. */
 const char lit1[] PROGMEM = 
     "01234567"
     "bcdehlair"
@@ -84,13 +110,37 @@ const char lit1[] PROGMEM =
 // 2-character literals
 enum {
     // instructions
-    CP = LIT2, DI, EI, EX, IM, IN, JP, JR, LD, OR, RL, RR, 
+    CP = LIT2, /**< Mnemonic `cp`. */
+    DI, /**< Mnemonic `di`. */
+    EI, /**< Mnemonic `ei`. */
+    EX, /**< Mnemonic `ex`. */
+    IM, /**< Mnemonic `im`. */
+    IN, /**< Mnemonic `in`. */
+    JP, /**< Mnemonic `jp`. */
+    JR, /**< Mnemonic `jr`. */
+    LD, /**< Mnemonic `ld`. */
+    OR, /**< Mnemonic `or`. */
+    RL, /**< Mnemonic `rl`. */
+    RR, /**< Mnemonic `rr`. */
     // registers
-    BC, DE, HL, NSHL, SP_, AF, IX, IY, IXI, IYI,
+    BC, /**< Register operand bc. */
+    DE, /**< Register operand de. */
+    HL, /**< Register operand hl. */
+    NSHL, /**< HL register operand that is immune to IX/IY substitution. */
+    SP_, /**< Stack pointer operand (sp). */
+    AF, /**< Primary accumulator and flags register pair. */
+    IX, /**< Register operand ix. */
+    IY, /**< Register operand iy. */
+    IXI, /**< Indirect IX operand with optional displacement. */
+    IYI, /**< Indirect IY operand with optional displacement. */
     // condition codes
-    NZ, NC, PO, PE
+    NZ, /**< Condition code for nonzero. */
+    NC, /**< Condition code for carry clear. */
+    PO, /**< Condition code for parity odd. */
+    PE /**< Condition code for parity even. */
 };
 
+/** @brief Consecutive two-character literals indexed from LIT2. */
 const char lit2[] PROGMEM = 
     "cp" "di" "ei" "ex" "im" "in" "jp" "jr" "ld" "or" "rl" "rr"
     "bc" "de" "hl" "hl" "sp" "af" "ix" "iy" "ix" "iy"
@@ -99,19 +149,65 @@ const char lit2[] PROGMEM =
 // 3-character literals
 enum {
     // instructions
-    ADC_ = LIT3, ADD, AND, BIT, CCF, CPD, CPI, CPL, 
-    DAA, DEC, EXX, INC, IND, INI, LDD, LDI, 
-    NEG, NOP, OUT, POP, RES, RET, RLA, RLC,
-    RLD, RRA, RRC, RRD, RST, SBC, SCF, SET, 
-    SLA, SRA, SRL, SLL, SUB, XOR, 
+    ADC_ = LIT3, /**< Mnemonic `adc`. */
+    ADD, /**< Mnemonic `add`. */
+    AND, /**< Mnemonic `and`. */
+    BIT, /**< Mnemonic `bit`. */
+    CCF, /**< Mnemonic `ccf`. */
+    CPD, /**< Mnemonic `cpd`. */
+    CPI, /**< Mnemonic `cpi`. */
+    CPL, /**< Mnemonic `cpl`. */
+    DAA, /**< Mnemonic `daa`. */
+    DEC, /**< Mnemonic `dec`. */
+    EXX, /**< Mnemonic `exx`. */
+    INC, /**< Mnemonic `inc`. */
+    IND, /**< Mnemonic `ind`. */
+    INI, /**< Mnemonic `ini`. */
+    LDD, /**< Mnemonic `ldd`. */
+    LDI, /**< Mnemonic `ldi`. */
+    NEG, /**< Mnemonic `neg`. */
+    NOP, /**< Mnemonic `nop`. */
+    OUT, /**< Mnemonic `out`. */
+    POP, /**< Mnemonic `pop`. */
+    RES, /**< Mnemonic `res`. */
+    RET, /**< Mnemonic `ret`. */
+    RLA, /**< Mnemonic `rla`. */
+    RLC, /**< Mnemonic `rlc`. */
+    RLD, /**< Mnemonic `rld`. */
+    RRA, /**< Mnemonic `rra`. */
+    RRC, /**< Mnemonic `rrc`. */
+    RRD, /**< Mnemonic `rrd`. */
+    RST, /**< Mnemonic `rst`. */
+    SBC, /**< Mnemonic `sbc`. */
+    SCF, /**< Mnemonic `scf`. */
+    SET, /**< Mnemonic `set`. */
+    SLA, /**< Mnemonic `sla`. */
+    SRA, /**< Mnemonic `sra`. */
+    SRL, /**< Mnemonic `srl`. */
+    SLL, /**< Mnemonic `sll`. */
+    SUB, /**< Mnemonic `sub`. */
+    XOR, /**< Mnemonic `xor`. */
     // registers
-    IXH, IXL, IYH, IYL, AFP, CI,
+    IXH, /**< Register operand ixh. */
+    IXL, /**< Register operand ixl. */
+    IYH, /**< Register operand iyh. */
+    IYL, /**< Register operand iyl. */
+    AFP, /**< Alternate accumulator and flags pair (af'). */
+    CI, /**< Indirect I/O port operand (c). */
     // reset addresses
-    H00, H08, H10, H18, H20, H28, H30, H38,
+    H00, /**< Restart vector 00h. */
+    H08, /**< Restart vector 08h. */
+    H10, /**< Restart vector 10h. */
+    H18, /**< Restart vector 18h. */
+    H20, /**< Restart vector 20h. */
+    H28, /**< Restart vector 28h. */
+    H30, /**< Restart vector 30h. */
+    H38, /**< Restart vector 38h. */
     // Interrupt modes
-    N01
+    N01 /**< Alternate encoding of interrupt mode 0/1. */
 };
 
+/** @brief Consecutive three-character literals indexed from LIT3. */
 const char lit3[] PROGMEM = 
     "adc" "add" "and" "bit" "ccf" "cpd" "cpi" "cpl"
     "daa" "dec" "exx" "inc" "ind" "ini" "ldd" "ldi"
@@ -125,12 +221,33 @@ const char lit3[] PROGMEM =
 // 4-character literals
 enum {
     // instructions
-    CALL = LIT4, CPDR, CPIR, DJNZ, HALT_, INDR, INIR, LDDR, LDIR,
-    OTDR, OTIR, OUTD, OUTI, PUSH, RETI, RETN, RLCA, RRCA, NOP8,
+    CALL = LIT4, /**< Mnemonic `call`. */
+    CPDR, /**< Mnemonic `cpdr`. */
+    CPIR, /**< Mnemonic `cpir`. */
+    DJNZ, /**< Mnemonic `djnz`. */
+    HALT_, /**< Mnemonic `halt`. */
+    INDR, /**< Mnemonic `indr`. */
+    INIR, /**< Mnemonic `inir`. */
+    LDDR, /**< Mnemonic `lddr`. */
+    LDIR, /**< Mnemonic `ldir`. */
+    OTDR, /**< Mnemonic `otdr`. */
+    OTIR, /**< Mnemonic `otir`. */
+    OUTD, /**< Mnemonic `outd`. */
+    OUTI, /**< Mnemonic `outi`. */
+    PUSH, /**< Mnemonic `push`. */
+    RETI, /**< Mnemonic `reti`. */
+    RETN, /**< Mnemonic `retn`. */
+    RLCA, /**< Mnemonic `rlca`. */
+    RRCA, /**< Mnemonic `rrca`. */
+    NOP8, /**< Undefined ED-prefixed instruction rendered as an eight-cycle NOP. */
     // registers
-    BCI, DEI, HLI, SPI
+    BCI, /**< Indirect register operand (bc). */
+    DEI, /**< Indirect register operand (de). */
+    HLI, /**< Indirect register operand (hl). */
+    SPI /**< Indirect register operand (sp). */
 };
 
+/** @brief Consecutive four-character literals indexed from LIT4. */
 const char lit4[] PROGMEM = 
     "call" "cpdr" "cpir" "djnz" "halt" "indr" "inir" "lddr" "ldir"
     "otdr" "otir" "outd" "outi" "push" "reti" "retn" "rlca" "rrca" "nop8"
@@ -138,7 +255,12 @@ const char lit4[] PROGMEM =
 
 // nonliteral tokens
 enum {
-    _ = NONLIT, REL, BYTE, BYTEI, WORD, WORDI
+    _ = NONLIT, /**< Absent operand or no mnemonic. */
+    REL, /**< Signed relative displacement byte, printed in decimal. */
+    BYTE, /**< Eight-bit immediate, printed in hexadecimal. */
+    BYTEI, /**< Eight-bit immediate in parentheses. */
+    WORD, /**< Little-endian 16-bit immediate, printed in hexadecimal. */
+    WORDI /**< Little-endian 16-bit immediate in parentheses. */
 };
 
 /*
@@ -151,6 +273,7 @@ enum {
 */
 
 // Misc ops from 0x00 to 0x3F
+/** @brief Mnemonic and two operands for each base opcode 00h through 3Fh. */
 const uint8_t x0ops[] PROGMEM = {
     NOP, _, _,          LD, BC, WORD,       LD, BCI, A,         INC, BC, _,         INC, B, _,          DEC, B, _,          LD, B, BYTE,        RLCA, _, _,
     EX, AF, AFP,        ADD, HL, BC,        LD, A, BCI,         DEC, BC, _,         INC, C, _,          DEC, C, _,          LD, C, BYTE,        RRCA, _, _,
@@ -164,6 +287,7 @@ const uint8_t x0ops[] PROGMEM = {
 };
 
 // Misc ops from 0xC0 to 0xFF
+/** @brief Mnemonic and two operands for each base opcode C0h through FFh. Prefix entries are decoded separately. */
 const uint8_t x3ops[] PROGMEM = {
     RET, NZ, _,         POP, BC, _,         JP, NZ, WORD,       JP, WORD, _,        CALL, NZ, WORD,     PUSH, BC, _,        ADD, A, BYTE,       RST, H00, _,
     RET, Z, _,          RET, _, _,          JP, Z, WORD,        _, _, _,            CALL, Z, WORD,      CALL, WORD, _,      ADC_, A, BYTE,      RST, H08, _,
@@ -176,6 +300,7 @@ const uint8_t x3ops[] PROGMEM = {
 };
 
 // Misc ED-prefixed ops from 0x40 to 0x7F
+/** @brief Mnemonic and two operands for each ED-prefixed opcode 40h through 7Fh. */
 const uint8_t edx1ops[] PROGMEM = {
     IN, B, CI,          OUT, CI, B,         SBC, HL, BC,        LD, WORDI, BC,      NEG, _, _,          RETN, _, _,         IM, N0, _,         LD, I, A, 
     IN, C, CI,          OUT, CI, C,         ADC_, HL, BC,       LD, BC, WORDI,      NEG, _, _,          RETI, _, _,         IM, N01, _,        LD, R, A,
@@ -188,18 +313,23 @@ const uint8_t edx1ops[] PROGMEM = {
 };
 
 // Registers
+/** @brief Register tokens ordered by the three-bit register field. */
 const uint8_t reg[] PROGMEM = {B, C, D, E, H, L, HLI, A};
 
 // ALU operations
+/** @brief ALU mnemonic tokens ordered by the three-bit ALU field. */
 const uint8_t aluops[] PROGMEM = {ADD, ADC_, SUB, SBC, AND, XOR, OR, CP};
 
 // Extended rotation operations
+/** @brief CB rotate and shift mnemonics ordered by the y field. */
 const uint8_t rotops[] PROGMEM = {RLC, RRC, RL, RR, SLA, SRA, SLL, SRL};
 
 // Bit operations
+/** @brief CB bit-test, reset, and set mnemonics ordered by the x field. */
 const uint8_t bitops[] PROGMEM = {_, BIT, RES, SET};
 
 // Block operations
+/** @brief ED block-operation mnemonics grouped by increment/decrement and repeat. */
 const uint8_t blockops[] PROGMEM = {
     LDI, CPI, INI, OUTI, 
     LDD, CPD, IND, OUTD, 
@@ -208,14 +338,25 @@ const uint8_t blockops[] PROGMEM = {
 };
 
 // Decode token and copy the corresponding characters into output buffer
+/** @brief Copy the characters associated with an assigned literal token.
+ * @param token Literal token code or special token at or above NONLIT.
+ * @param output Writable buffer with at least four bytes. Characters are written without a
+ * terminator.
+ * @return Number of characters copied, or zero for a special token.
+ */
 uint8_t literal(uint8_t token, char* output)
 {
     if (token >= NONLIT)
         return 0;
+    /* Four program-memory literal tables, ordered by literal length. */
     static const char* const literals[] PROGMEM = { lit1, lit2, lit3, lit4 };
+    /* Token length class from the upper two bits. */
     uint8_t group = token >> 6;
+    /* Number of characters in this literal. */
     uint8_t len = group + 1;
+    /* Address of the first character of the selected literal. */
     const char* input = (const char*)pgm_read_ptr(&literals[group]) + (token & 077) * len;
+    /* Characters remaining to copy. */
     uint8_t i = len;
     while (i--)
         *output++ = pgm_read_byte(input++);
@@ -223,8 +364,17 @@ uint8_t literal(uint8_t token, char* output)
 }
 
 // Output an operand in the correct format
+/** @brief Append an operand and consume immediate bytes when needed.
+ * @param op Operand token.
+ * @param offset Signed index displacement. Negative values omit the displacement suffix.
+ * @param input Byte callback used for immediate operands.
+ * @param ctx Context passed to input.
+ * @param output Current output cursor with enough space for the operand.
+ * @return Length appended, excluding any temporary NUL.
+ */
 static uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(void*), void* ctx, char* output)
 {
+    /* Initial cursor before advancing through the formatted result. */
     char* start = output;
 
     // Return if no operand
@@ -235,17 +385,20 @@ static uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(void*), void*
     *output++ = ' ';
 
     // Wrap indirect operands in parentheses
+    /* Whether to wrap the formatted operand in parentheses. */
     uint8_t paren = (op == WORDI || op == BYTEI || op == IXI || op == IYI);
     if (paren)
         *output++ = '(';
 
     if (op == BYTE || op == BYTEI) {
         // Retrieve and output immediate operand if specified
+        /* One-byte immediate operand. */
         uint8_t imm = input(ctx);
         if (imm >= 0xa0)
             *output++ = '0';
         output += sprintf_P(output, PSTR("%02xh"), imm);
     } else if (op == WORD || op == WORDI) {
+        /* Two-byte little-endian immediate operand. */
         uint16_t imm = input(ctx);
         imm |= (uint16_t)input(ctx) << 8;
         if (imm >= 0xa000)
@@ -253,6 +406,7 @@ static uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(void*), void*
         output += sprintf_P(output, PSTR("%04xh"), imm);
     } else if (op == REL) {
         // Output relative jump in signed decimal
+        /* Signed relative displacement byte. */
         int8_t imm = input(ctx);
         output += sprintf_P(output, PSTR("%d"), imm);
     } else if (op == IXI || op == IYI) {
@@ -276,10 +430,16 @@ static uint8_t operand(uint8_t op, int8_t offset, uint8_t (*input)(void*), void*
 }
 
 // Substitute IX or IY for HL as appropriate
+/** @brief Apply the current IX or IY prefix to a substitutable HL-family operand.
+ * @param r Register or other operand token.
+ * @param submode HL, IX, or IY token selected by prefixes.
+ * @return Operand token after substitution.
+ */
 static uint8_t regsub(uint8_t r, uint8_t submode)
 {
     if (submode != IX && submode != IY)
         return r;
+    /* Whether the selected index register is IY. */
     bool iy = submode == IY;
     switch (r) {
     case HL:
@@ -295,8 +455,19 @@ static uint8_t regsub(uint8_t r, uint8_t submode)
     }
 }
 
+/** @brief Read a token from a program-memory table.
+ * @param table Token table in program memory.
+ * @param index Valid zero-based token index.
+ */
 #define LOOKUP(table, index) pgm_read_byte(&table[index])
 
+/** @brief Read one mnemonic and two operand tokens from program memory.
+ * @param table Opcode triples in program memory.
+ * @param index Byte offset of the first token.
+ * @param instr Destination for the mnemonic token.
+ * @param op1 Destination for the first operand token.
+ * @param op2 Destination for the second operand token.
+ */
 static void decode_triple(const uint8_t* table, uint8_t index, uint8_t* instr, uint8_t* op1, uint8_t* op2)
 {
     *instr = LOOKUP(table, index);
@@ -307,11 +478,15 @@ static void decode_triple(const uint8_t* table, uint8_t index, uint8_t* instr, u
 // Disassemble an instruction
 uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
 {
+    /* Initial cursor used to calculate the final instruction length. */
     const char* start = output;
     // Consume up to 4 0xDD/0xFD prefix bytes and set IX/IY substitution
     // mode according to the last byte encountered.
+    /* Current opcode byte after consuming relevant prefixes. */
     uint8_t opcode = 0;
+    /* Register family selected for HL-family substitutions. */
     uint8_t submode = HL;
+    /* Number of opcode fetches attempted while scanning DD/FD prefixes. */
     for (uint8_t n = 0; n < 4; n++) {
         opcode = input(ctx);
         if (opcode == 0xDD)
@@ -328,7 +503,9 @@ uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
     }
 
     // Handle 0xED/0xCB prefix
+    /* ED or CB opcode map, or zero for the base map. */
     uint8_t prefix = 0;
+    /* Index displacement byte, initialized to the omitted value. */
     int8_t offset = -1;
     if (opcode == 0xED) {
         prefix = 0xED;
@@ -346,11 +523,15 @@ uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
     uint8_t x = opcode >> 6; // x = opcode[7:6]
     uint8_t y = (opcode >> 3) & 7; // y = opcode[5:3]
     uint8_t z = opcode & 7; // z = opcode[2:0]
+    /* Register token selected by the low opcode bits. */
     uint8_t rz = LOOKUP(reg, z);
 
     // Initialize instruction and operands to blank
+    /* Mnemonic token. */
     uint8_t instr = _;
+    /* First operand token, initially absent. */
     uint8_t op1 = _;
+    /* Second operand token, initially absent. */
     uint8_t op2 = _;
 
     // Decode opcode into instruction and operand tokens
@@ -431,8 +612,13 @@ uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output)
     return output - start;
 }
 
+/** @brief Adapt a context-free byte source to disasm_ctx().
+ * @param ctx Pointer to the original byte callback pointer.
+ * @return Next byte from the original callback.
+ */
 static uint8_t disasm_plain_input(void* ctx)
 {
+    /* Context-free byte callback stored in the caller's context. */
     uint8_t (*const* fn)(void) = ctx;
     return (*fn)();
 }
@@ -442,47 +628,56 @@ uint8_t disasm(uint8_t (*input)(void), char* output)
     return disasm_ctx(disasm_plain_input, &input, output);
 }
 
+/** @brief Buffered byte source and trace for the memory disassembler. */
 typedef struct {
-    uint8_t buf[256];
-    uint8_t instr_bytes[8];
-    uint32_t addr;
-    uint8_t index;
-    uint8_t instr_len;
+    uint8_t buf[256];       /**< Memory window refilled when the index wraps. */
+    /* Mnemonic token. */
+    uint8_t instr_bytes[8]; /**< Bytes consumed for the current instruction. */
+    uint32_t addr;          /**< Address of the next byte to consume. */
+    uint8_t index;          /**< Offset in the window, wrapping at 256. */
+    /* Mnemonic token. */
+    uint8_t instr_len;      /**< Count of instruction bytes recorded. */
 } disasm_state_t;
 
-/**
- * Return next byte for instruction from memory
+/** @brief Fetch and record the next byte from the debugger's memory window.
+ * @param ctx Pointer to the active disasm_state_t.
+ * @return Next Z80 memory byte.
  */
 static uint8_t disasm_next_byte(void* ctx)
 {
+    /* State for the memory window and instruction trace. */
     disasm_state_t* s = ctx;
     if (s->index == 0)
         mem_read(s->addr, s->buf, sizeof s->buf);
     s->addr++;
+    /* Byte from the current window position. */
     uint8_t b = s->buf[s->index++];
     if (s->instr_len < sizeof s->instr_bytes)
         s->instr_bytes[s->instr_len++] = b;
     return b;
 }
 
-/**
- * Disassemble instructions from external memory to console
- */
 void disasm_mem(uint32_t start, uint32_t end)
 {
+    /* Formatted instruction buffer including terminator. */
     char mnemonic[64];
+    /* Memory read cursor and byte trace for this disassembly range. */
     disasm_state_t state = { .addr = start };
 
     while (start <= state.addr && state.addr <= end) {
         state.instr_len = 0;
         printf_P(PSTR("%05lx "), state.addr);
         disasm_ctx(disasm_next_byte, &state, mnemonic);
+        /* Column index within the instruction trace or its padding. */
         for (uint8_t i = 0; i < state.instr_len; i++)
             printf_P(PSTR("%02x "), state.instr_bytes[i]);
+        /* Column index within the instruction trace or its padding. */
         for (uint8_t i = state.instr_len; i < 4; i++)
             printf_P(PSTR("   "));
+        /* Column index within the instruction trace or its padding. */
         for (uint8_t i = 0; i < state.instr_len; i++)
             printf_P(PSTR("%c"), printable_char(state.instr_bytes[i], '.'));
+        /* Column index within the instruction trace or its padding. */
         for (uint8_t i = state.instr_len; i < 4; i++)
             printf_P(PSTR(" "));
         printf_P(PSTR(" %s\n"), mnemonic);

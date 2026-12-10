@@ -21,28 +21,30 @@
  */
 
 /**
- * @file sn76489.h SN76489 sound chip functions
+ * @file
+ * @ingroup peripherals
+ * @brief Sound chip writes and channel muting.
  */
 
 #include <util/delay.h>
 
 #include "bus.h"
 
-/**
- * Mute the SN76489
- */
 void sn76489_mute()
 {
 #ifdef SN76489_PORT
     if (GET_BUSACK)
         return;
+    /* Clock divisor to restore after sending the four mute writes. */
     uint8_t oldclkdiv = get_clkdiv();
     set_clkdiv(4);
     clk_run();
     DATA_OUTPUT;
     ADDRLO_WRITE(SN76489_PORT);
     IORQ_LO;
+    /* Maximum attenuation commands for the three tone channels and the noise channel. */
     static const uint8_t mute_cmds[] = { 0x9F, 0xBF, 0xDF, 0xFF };
+    /* i selects the next channel attenuation byte. */
     for (uint8_t i = 0; i < sizeof mute_cmds; i++) {
         DATA_WRITE(mute_cmds[i]);
         WR_LO;

@@ -21,7 +21,9 @@
  */
 
 /**
- * @file mcp23s17.c MCP23S17 convenience functions
+ * @file
+ * @ingroup peripherals
+ * @brief MCP23S17 convenience functions.
  */
 
 #include <stdbool.h>
@@ -34,7 +36,7 @@
 #include "avr_spi.h"
 #include "chipsel.h"
 
-// translation table from bank 0 to bank 1 addresses
+/** @brief BANK=1 wire address for each BANK=0 register index. */
 const uint8_t iox_bank1[] PROGMEM = {
     0x00, 0x10, // IODIR
     0x01, 0x11, // IPOL
@@ -49,11 +51,14 @@ const uint8_t iox_bank1[] PROGMEM = {
     0x0a, 0x1a // OLAT
 };
 
+/** @brief High bits of the MCP23S17 SPI operation byte. */
 #define IOX_SIGNATURE 0x40
+/** @brief Direction bit for a register write. */
 #define IOX_WRITE 0
+/** @brief Direction bit for a register read. */
 #define IOX_READ 1
 
-// local copy of register values
+/** @brief Onboard register shadow used for bit updates, initialized to reset values. */
 uint8_t iox0_registers[] = {
     0xff, 0xff, // IODIR
     0x00, 0x00, // IPOL
@@ -68,7 +73,7 @@ uint8_t iox0_registers[] = {
     0x00, 0x00 // OLAT
 };
 
-// Banks of IO expanders 1-7
+/** @brief BANK=1 tracking bits for external expanders indexed by hardware address. */
 uint8_t iox_banks = 0;
 
 void iox_init(void)
@@ -82,6 +87,13 @@ void iox_init(void)
     iox0_set(IOCONA, SEQOP);
 }
 
+/** @brief Assert the expander select and send an address header.
+ * Leaves the chip selected so the caller can exchange data bytes.
+ * @param chip Hardware device address.
+ * @param mode IOX_READ or IOX_WRITE direction bit.
+ * @param reg BANK=0 register number.
+ * @param bank1 Translate the register to BANK=1 before sending.
+ */
 static void iox_select(uint8_t chip, uint8_t mode, uint8_t reg, bool bank1)
 {
     cs_activate(CS_IOX);
@@ -91,6 +103,12 @@ static void iox_select(uint8_t chip, uint8_t mode, uint8_t reg, bool bank1)
     spi_exchange(reg);
 }
 
+/** @brief Begin an external expander exchange using its tracked register bank.
+ * The caller exchanges data and then releases chip select.
+ * @param chip Hardware device address.
+ * @param mode IOX_READ or IOX_WRITE direction bit.
+ * @param reg BANK=0 register number.
+ */
 void iox_begin(uint8_t chip, uint8_t mode, uint8_t reg)
 {
     iox_select(chip, mode, reg, (iox_banks & (1 << chip)) != 0);
@@ -99,6 +117,7 @@ void iox_begin(uint8_t chip, uint8_t mode, uint8_t reg)
 uint8_t iox_read(uint8_t chip, uint8_t reg)
 {
     chip &= 7;
+    /* Byte clocked out by the selected external register. */
     uint8_t data;
     iox_begin(chip, IOX_READ, reg);
     data = spi_exchange(0);
@@ -122,6 +141,11 @@ void iox_write(uint8_t chip, uint8_t reg, uint8_t data)
     }
 }
 
+/** @brief Begin an onboard expander exchange using the shared IOCON shadow.
+ * The caller exchanges data and then releases chip select.
+ * @param mode IOX_READ or IOX_WRITE direction bit.
+ * @param reg BANK=0 register number. IOCONB uses the same hardware register as IOCONA.
+ */
 void iox0_begin(uint8_t mode, uint8_t reg)
 {
     if (reg == IOCONB)
@@ -132,6 +156,7 @@ void iox0_begin(uint8_t mode, uint8_t reg)
 uint8_t iox0_read(uint8_t reg)
 {
     iox0_begin(IOX_READ, reg);
+    /* Sampled register byte, saved before releasing chip select. */
     uint8_t data = spi_exchange(0);
     cs_activate(CS_IDLE);
     return data;
@@ -140,6 +165,7 @@ uint8_t iox0_read(uint8_t reg)
 uint16_t iox0_read16(uint8_t reg)
 {
     iox0_begin(IOX_READ, reg);
+    /* The first register byte in the low half, with the next byte added to the high half. */
     uint16_t data = spi_exchange(0);
     data |= spi_exchange(0) << 8;
     cs_activate(CS_IDLE);

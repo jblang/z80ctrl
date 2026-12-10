@@ -21,16 +21,20 @@
 */
 
 /**
- * @file simhboot.h SIMH AltairZ80 bootloader
+ * @file
+ * @ingroup guest
+ * @brief SIMH AltairZ80 bootloader bytes.
  *
  * Assembled version of simhboot.asm
  */
 
 #ifndef EMULATION_SIMHBOOT_H
+/** @brief Include guard for the embedded SIMH bootstrap. */
 #define EMULATION_SIMHBOOT_H
 
 #include "harvard.h"
 
+/** @brief SIMH bootstrap bytes copied from AVR flash to Z80 address FF00h. */
 unsigned const char simhboot_bin[] PROGMEM = {
     0xf3, 0x06, 0x80, 0x3e, 0x0e, 0xd3, 0xfe, 0x05, /* ff00-ff07 */
     0xc2, 0x05, 0xff, 0x3e, 0x16, 0xd3, 0xfe, 0x3e, /* ff08-ff0f */
@@ -65,6 +69,7 @@ unsigned const char simhboot_bin[] PROGMEM = {
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* fff0-fff7 */
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* fff8-ffff */
 };
+/** @brief Size in bytes of the embedded SIMH bootstrap. */
 unsigned int simhboot_bin_len = 256;
 
 #endif

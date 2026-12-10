@@ -21,7 +21,9 @@
  */
 
 /**
- * @file hardware.c commands for interacting with hardware
+ * @file
+ * @ingroup monitor
+ * @brief Monitor commands for buses, expansion I/O, RTC, and optional flash.
  */
 
 #include <stdbool.h>
@@ -37,13 +39,10 @@
 #include "harvard.h"
 #include "strutil.h"
 
-/**
- * Set the baud rate for the UART
- */
 void cli_baud(int argc, char* argv[])
 {
     (void)argc;
-    uint32_t uart, baud;
+    uint32_t uart, baud; /* Physical UART index and requested bits per second. */
     if (!parse_dec(argv[1], 1, &uart) || !parse_dec(argv[2], UINT32_MAX, &baud) || baud == 0) {
         printf_P(PSTR("invalid baud rate\n"));
         return;
@@ -54,12 +53,9 @@ void cli_baud(int argc, char* argv[])
 }
 
 #ifdef USE_RTC
-/**
- * Display or set the date on the RTC
- */
 void cli_date(int argc, char* argv[])
 {
-    struct tm date;
+    struct tm date; /* RTC fields read from the device or supplied by the user. */
     if (argc < 8) {
         rtc_get_date(&date);
         printf_P(PSTR("The time is %d:%02d:%02d on %d/%d/%02d\n"), date.tm_hour, date.tm_min, date.tm_sec, date.tm_mon, date.tm_mday, date.tm_year);
@@ -67,9 +63,11 @@ void cli_date(int argc, char* argv[])
         return;
     }
 
+    /* Parsed year, month, day, weekday, hour, minute and second. The flash
+     * table gives the accepted upper bound for each position. */
     uint32_t fields[7];
     static const uint8_t max_fields[7] PROGMEM = { 99, 12, 31, 7, 23, 59, 59 };
-    for (uint8_t i = 0; i < 7; i++) {
+    for (uint8_t i = 0; i < 7; i++) { /* i maps each argument to its bound and field. */
         if (!parse_dec_err(argv[i + 1], pgm_read_byte(&max_fields[i]), &fields[i]))
             return;
     }
@@ -84,9 +82,15 @@ void cli_date(int argc, char* argv[])
 }
 #endif
 
+/** Validate the shared expander arguments for register reads and writes.
+ * @param argv Command vector with hexadecimal address and register operands.
+ * @param[out] addr Expander chip address, 1 through 7.
+ * @param[out] reg Register number, 00h through 1Fh.
+ * @return Whether both operands parsed. Outputs are assigned together on success.
+ */
 static bool parse_iox_args(char* argv[], uint8_t* addr, uint8_t* reg)
 {
-    uint32_t a, r;
+    uint32_t a, r; /* Parsed chip address and register before narrowing. */
     if (!parse_hex(argv[1], 7, &a) || a < 1) {
         printf_P(PSTR("invalid address. must be between 1 and 7\n"));
         return false;
@@ -101,18 +105,18 @@ static bool parse_iox_args(char* argv[], uint8_t* addr, uint8_t* reg)
 void cli_ioxread(int argc, char* argv[])
 {
     (void)argc;
-    uint8_t addr, reg;
+    uint8_t addr, reg; /* Expander and register selected for reading. */
     if (!parse_iox_args(argv, &addr, &reg))
         return;
-    uint8_t value = iox_read(addr, reg);
+    uint8_t value = iox_read(addr, reg); /* Byte returned by the expander. */
     printf_P(PSTR("Read %02x from io expander %x register %02x\n"), value, addr, reg);
 }
 
 void cli_ioxwrite(int argc, char* argv[])
 {
     (void)argc;
-    uint8_t addr, reg;
-    uint32_t value;
+    uint8_t addr, reg; /* Expander and register selected for writing. */
+    uint32_t value;    /* Parsed register byte, checked before narrowing. */
     if (!parse_iox_args(argv, &addr, &reg) || !parse_hex_err(argv[3], UINT8_MAX, &value))
         return;
     iox_write(addr, reg, value);

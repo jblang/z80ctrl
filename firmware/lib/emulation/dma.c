@@ -21,7 +21,9 @@
  */
 
 /**
- * @file dma.c Unified port 0x07 DMA engine and 50 Hz system timer
+ * @file
+ * @ingroup guest
+ * @brief Port 07h mailbox framing, DMA dispatch, and the 50 Hz guest timer.
  */
 
 #include <stddef.h>
@@ -44,7 +46,9 @@
 #include "channel.h"
 #include "dma.h"
 
-/* RomWBW SER_BAUD* 5-bit table: V = 75 * 2^X * 3^Y, index = (Y << 4) | X */
+/** @brief RomWBW baud rates indexed by the five-bit SER_BAUD code.
+ * The low nibble X and high bit Y encode 75 times 2^X times 3^Y.
+ */
 static const uint32_t baud_table[32] PROGMEM = {
     75UL, 150UL, 300UL, 600UL, 1200UL, 2400UL, 4800UL, 9600UL,
     19200UL, 38400UL, 76800UL, 153600UL, 307200UL, 614400UL, 1228800UL, 2457600UL,
@@ -52,16 +56,23 @@ static const uint32_t baud_table[32] PROGMEM = {
     57600UL, 115200UL, 230400UL, 460800UL, 921600UL, 1843200UL, 3686400UL, 7372800UL
 };
 
+/** @brief Framing state shared across reads and writes to port 07h. */
 static dma_mailbox_state_t dma_state;
+/** @brief Reference clock divisor captured when normal guest execution starts. */
 static uint8_t base_clkdiv = 2;
+/** @brief Number of borrowed launch strings, including the program name. */
 static uint8_t prg_argc;
+/** @brief Borrowed launch strings available until the monitor clears the registration. */
 static char* const* prg_argv;
 
-static volatile uint8_t tmr_subtick, tmr_irq_flags;
-static volatile uint32_t tmr_ticks, tmr_secs;
+static volatile uint8_t tmr_subtick, /**< Ticks elapsed in this second. */
+    tmr_irq_flags;                  /**< IRQ enable and pending bits. */
+static volatile uint32_t tmr_ticks, /**< Free-running tick count, read atomically by DMA. */
+    tmr_secs;                       /**< Free-running seconds count, read atomically by DMA. */
 
 void dma_on_z80_start(void)
 {
+    /* Configured divisor, normalized to two for the baseline or frequency calculation. */
     uint8_t div = get_clkdiv();
     base_clkdiv = div >= 2 ? div : 2;
     dma_timer_reset();
@@ -79,19 +90,32 @@ void dma_clear_prg_args(void)
     prg_argv = NULL;
 }
 
+/** @brief Find the RomWBW code for a UART's configured rate.
+ * @param uart Physical UART number.
+ * @return Five-bit rate code, or FFh for a rate outside the table.
+ */
 static uint8_t uart_baud_code(uint8_t uart)
 {
+    /* Physical rate to look up in the flash table. */
     uint32_t baud = uart_get_baud(uart);
+    /* code walks the RomWBW lookup table in protocol order. */
     for (uint8_t code = 0; code < 32; code++)
         if (pgm_read_dword(&baud_table[code]) == baud)
             return code;
     return 0xff;
 }
 
+/** @brief Fill the current system-information reply.
+ * @param[out] mb Reply buffer to fill.
+ * @param status Result for the operation that requested the snapshot.
+ */
 static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
 {
+    /* Configured divisor, normalized to two for the baseline or frequency calculation. */
     uint8_t div = get_clkdiv();
+    /* Capabilities always available, plus RTC if compiled in. */
     uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_FAT;
+    /* RTC capacity, initially zero for a build without one. */
     uint8_t nvr = 0;
 #ifdef USE_RTC
     feat |= DMA_SYS_FEAT_WBWRTC;
@@ -108,6 +132,9 @@ static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
     mb->reserved = 0;
 }
 
+/** @brief Drain UART TX queues and attempt to apply a requested baud code.
+ * @param[in,out] mb Requested UART/code and resulting status/code.
+ */
 static void handle_set_baud(dma_baud_mailbox_t* mb)
 {
     mb->reserved = 0;
@@ -115,7 +142,9 @@ static void handle_set_baud(dma_baud_mailbox_t* mb)
         mb->status = DMA_ST_RANGE;
         return;
     }
+    /* Validated physical UART number. */
     uint8_t u = mb->uart;
+    /* Only the low five bits select a RomWBW rate. */
     uint8_t code = mb->baud_code & 0x1fu;
     uart_flush();
     if (uart_init(u, pgm_read_dword(&baud_table[code]))) {
@@ -127,8 +156,12 @@ static void handle_set_baud(dma_baud_mailbox_t* mb)
     }
 }
 
+/** @brief Copy NUL-terminated launcher strings after validating the entire destination.
+ * @param[in,out] mb Guest buffer request, with count, required size, and status returned.
+ */
 static void handle_get_args(dma_args_mailbox_t* mb)
 {
+    /* Count all argument bytes, including one NUL per string. i indexes each string. */
     uint16_t total = 0;
     for (uint8_t i = 0; i < prg_argc; i++)
         total += (uint16_t)strlen(prg_argv[i]) + 1u;
@@ -144,6 +177,7 @@ static void handle_get_args(dma_args_mailbox_t* mb)
         return;
     }
 
+    /* Guest write cursor. i selects each string and len includes its NUL. */
     uint16_t dst = mb->bufaddr;
     for (uint8_t i = 0; i < prg_argc; i++) {
         uint16_t len = (uint16_t)strlen(prg_argv[i]) + 1u;
@@ -153,13 +187,22 @@ static void handle_get_args(dma_args_mailbox_t* mb)
     mb->status = DMA_ST_OK;
 }
 
+/** @brief Service BCD time or NVRAM with the selected RTC backend.
+ * @param cmd RTC time or NVRAM opcode.
+ * @param[in,out] rmb Time mailbox used by time opcodes.
+ * @param[in,out] nmb Byte mailbox used by NVRAM opcodes.
+ * Builds without RTC return zero capacity and DMA_ST_NOMEDIA.
+ */
 static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox_t* nmb)
 {
 #ifdef USE_RTC
+    /* RTC NVRAM capacity returned and used to bound the index. */
     uint8_t size = rtc_nvram_size();
     if (cmd == DMA_CMD_RTC_GET_TIME) {
+        /* RTC date read using the driver's native decimal fields. */
         struct tm t = { 0 };
         rtc_get_date(&t);
+        /* Decimal time fields in wire order. i selects each field for BCD conversion. */
         const uint8_t raw[7] = {
             (uint8_t)(t.tm_year % 100), (uint8_t)t.tm_mon, (uint8_t)t.tm_mday,
             (uint8_t)t.tm_hour, (uint8_t)t.tm_min, (uint8_t)t.tm_sec, (uint8_t)t.tm_wday
@@ -169,9 +212,11 @@ static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox
         rmb->nvram_size = size;
         rmb->status = DMA_ST_OK;
     } else if (cmd == DMA_CMD_RTC_SET_TIME) {
+        /* Decoded decimal fields. i selects the BCD field to decode. */
         uint8_t d[7];
         for (uint8_t i = 0; i < 7; i++)
             d[i] = rtc_from_bcd(rmb->bcd[i]);
+        /* Reassembled date for the RTC driver. */
         struct tm t = {
             .tm_year = d[0], .tm_mon = d[1], .tm_mday = d[2],
             .tm_hour = d[3], .tm_min = d[4], .tm_sec = d[5], .tm_wday = d[6]
@@ -208,6 +253,10 @@ static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox
 #endif
 }
 
+/** @brief Read or write a BANK=0 expander register.
+ * @param cmd Direct IOX read or write opcode.
+ * @param[in,out] mb Chip/register selector and byte/status fields.
+ */
 static __attribute__((noinline)) void handle_iox_op(uint8_t cmd, dma_iox_mailbox_t* mb)
 {
     if (mb->chip < 1 || mb->chip > 7 || mb->reg > OLATB) {
@@ -221,6 +270,10 @@ static __attribute__((noinline)) void handle_iox_op(uint8_t cmd, dma_iox_mailbox
     mb->status = DMA_ST_OK;
 }
 
+/** @brief Update and snapshot timer state in one interrupt-masked section.
+ * @param cmd Timer GET or SET opcode.
+ * @param[in,out] mb Optional selected updates, then a complete timer snapshot.
+ */
 static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
 {
     AVR_ATOMIC_BLOCK {
@@ -231,6 +284,7 @@ static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
                 tmr_secs = mb->secs;
                 tmr_subtick = 0;
             }
+            /* New enable state and any pending bit preserved from the previous state. */
             uint8_t irq = mb->flags & DMA_TMR_F_IRQ_EN;
             if (irq && !(mb->flags & DMA_TMR_F_IRQ_ACK))
                 irq |= tmr_irq_flags & DMA_TMR_F_IRQ_PEND;
@@ -245,25 +299,40 @@ static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
     mb->tickfreq = DMA_TMR_FREQ;
 }
 
+/** @brief Stage one 512-byte block between the image and the current guest mapping.
+ * @param unit Mounted image slot.
+ * @param lba Guest block address passed to the disk image layer.
+ * @param bufaddr Guest address with room through the end of the block.
+ * @param writing Nonzero to write from guest RAM to the image.
+ * @return DMA status. Failed reads leave the guest data buffer untouched.
+ */
 static __attribute__((noinline)) uint8_t block_io(
     uint8_t unit, uint32_t lba, uint16_t bufaddr, uint8_t writing)
 {
     if (bufaddr > 0xFE00u)
         return DMA_ST_RANGE;
 
+    /* One sector of AVR scratch used in either direction. */
     uint8_t secbuf[DISKIMG_BLOCK_SIZE];
     if (writing) {
         mem_read(bufaddr, secbuf, sizeof secbuf);
         return diskimg_write_block(unit, lba, secbuf);
     }
+    /* Image read status used to decide whether data can be copied to the guest. */
     uint8_t st = diskimg_read_block(unit, lba, secbuf);
     if (st == DMA_ST_OK)
         mem_write(bufaddr, secbuf, sizeof secbuf);
     return st;
 }
 
+/** @brief Run the framed command while the AVR owns the Z80 bus.
+ * CP/NET packet, BDOS, and FAT commands validate their own mailboxes.
+ * For the other opcodes, validate the size before accessing the current guest mapping.
+ * Write the result back before the dispatcher releases the bus.
+ */
 static void execute(void)
 {
+    /* Opcode captured by the port framing code. */
     uint8_t cmd = dma_state.command;
     if (cmd == CPNET_DMA_SEND) {
         cpnet_dma_send(dma_state.addr);
@@ -282,19 +351,21 @@ static void execute(void)
         return;
     }
 
+    /* mb stores the complete request and response for the selected fixed mailbox. */
     union {
-        dma_disk_mailbox_t disk;
-        dma_sys_mailbox_t sys;
-        dma_baud_mailbox_t baud;
-        dma_args_mailbox_t args;
-        cpnet_mount_mailbox_t net;
-        dma_rtc_mailbox_t rtc;
-        dma_nvram_mailbox_t nvram;
-        dma_timer_mailbox_t timer;
-        channel_mailbox_t chan;
-        dma_iox_mailbox_t iox;
+        dma_disk_mailbox_t disk; /* 512-byte block and 137-byte floppy operations. */
+        dma_sys_mailbox_t sys; /* System information and clock divider. */
+        dma_baud_mailbox_t baud; /* UART rate changes. */
+        dma_args_mailbox_t args; /* Native launch argument retrieval. */
+        cpnet_mount_mailbox_t net; /* CP/NET export configuration. */
+        dma_rtc_mailbox_t rtc; /* RTC time. */
+        dma_nvram_mailbox_t nvram; /* RTC byte storage. */
+        dma_timer_mailbox_t timer; /* 50 Hz timer. */
+        channel_mailbox_t chan; /* Byte channel binding. */
+        dma_iox_mailbox_t iox; /* Direct expander register access. */
     } mb;
 
+    /* Number of bytes in the selected wire layout. */
     uint8_t sz;
     switch (cmd) {
     case DMA_CMD_SYS_INFO:
@@ -389,6 +460,7 @@ static void execute(void)
         mb.disk.status = DMA_ST_OK;
         break;
     case DMA_CMD_DISK_INFO: {
+        /* Mounted slot metadata, if the supplied unit exists. */
         const diskimg_slot_t* s = diskimg_get(mb.disk.unit);
         if (!s || !s->mounted ||
             (s->format != DISKIMG_FMT_RAW512_HD && s->format != DISKIMG_FMT_RAW512_FD)) {
@@ -415,6 +487,7 @@ static void execute(void)
             mb.disk.unit, mb.disk.lba, mb.disk.bufaddr, cmd == DMA_CMD_DISK_WRITE);
         break;
     case DMA_CMD_FLOPPY_INFO: {
+        /* Mounted slot metadata, if the supplied unit exists. */
         const diskimg_slot_t* s = diskimg_get(mb.disk.unit);
         if (s && s->mounted && (s->format == DISKIMG_FMT_SIMH || s->format == DISKIMG_FMT_ALTAIR)) {
             mb.disk.lba = f_size(&s->fp); /* File length in bytes, including a partial sector. */
@@ -446,6 +519,7 @@ void dma_command(uint8_t data)
 
 void dma_timer_tick_100hz(void)
 {
+    /* ISR phase bit that selects every second 100 Hz callback. */
     static uint8_t tmr_div;
     tmr_div ^= 1;
     if (!tmr_div) {

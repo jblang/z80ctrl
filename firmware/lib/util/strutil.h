@@ -21,10 +21,13 @@
  */
 
 /**
- * @file string.h string utility functions
+ * @file
+ * @ingroup utilities
+ * @brief String parsing and bounded filename extension interfaces.
  */
 
 #ifndef UTIL_STRING_H
+/** @brief Include guard for the string utilities. */
 #define UTIL_STRING_H
 
 #include <stdbool.h>
@@ -33,33 +36,106 @@
 
 #include "harvard.h"
 
+/** @brief Append a filename suffix unless it is already present, ignoring case.
+ * @param dest Nonoverlapping destination buffer.
+ * @param capacity Destination capacity in bytes including the NUL.
+ * @param name NUL-terminated filename in RAM.
+ * @param suffix NUL-terminated suffix in program memory.
+ * @return One on success or zero if the result will not fit. On failure dest is untouched.
+ */
 uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_P suffix);
+/** @brief Find an entry in a packed table of NUL-terminated program-memory strings.
+ * @param str Table start.
+ * @param count Number of entries to skip. The caller guarantees the requested entry
+ * exists.
+ * @return Pointer to the requested entry in program memory.
+ */
 const char* skip_strings(const char* str, uint32_t count);
+/** @brief Parse a complete unsigned decimal or hexadecimal argument.
+ * @param text NUL-terminated text. Leading and trailing whitespace and an optional leading
+ * plus are allowed.
+ * @param base 10 for decimal or 16 for hexadecimal. Hexadecimal accepts a 0x prefix.
+ * @param max Largest accepted value, inclusive.
+ * @param out Destination assigned on success.
+ * @return True on success. Invalid syntax, overflow, or a value above max returns false.
+ */
 bool parse_uint(const char* text, uint8_t base, uint32_t max, uint32_t* out);
+/** @brief Parse an unsigned argument and print a monitor diagnostic on failure.
+ * @param text NUL-terminated number text.
+ * @param base 10 or 16, as for parse_uint().
+ * @param max Largest accepted value, inclusive.
+ * @param out Destination assigned on success.
+ * @return True on success.
+ */
 bool parse_uint_err(const char* text, uint8_t base, uint32_t max, uint32_t* out);
+/** @brief Parse two hexadecimal addresses as an inclusive ascending range.
+ * @param s1 Start address text.
+ * @param s2 End address text.
+ * @param max Largest accepted value, inclusive.
+ * @param start Parsed first address.
+ * @param end Parsed last address.
+ * @return True for a valid range. Failure prints a diagnostic and may leave either
+ * successfully parsed output assigned.
+ */
 bool parse_addr_range(const char* s1, const char* s2, uint32_t max, uint32_t* start, uint32_t* end);
+/** @brief Look for a case-insensitive match in a packed program-memory string table.
+ * @param text NUL-terminated search string in RAM.
+ * @param packed_list Consecutive NUL-terminated entries in program memory.
+ * @param count Number of entries to inspect. Use at most 128 to keep valid indices
+ * nonnegative.
+ * @return Zero-based index of the first match, or -1 if absent.
+ */
 int8_t find_pgm_string(const char* text, PGM_P packed_list, uint8_t count);
 
+/** @brief Parse an unsigned hexadecimal argument.
+ * @param text NUL-terminated number text.
+ * @param max Largest accepted value, inclusive.
+ * @param out Destination assigned on success.
+ * @return True on success.
+ */
 static inline bool parse_hex(const char* text, uint32_t max, uint32_t* out)
 {
     return parse_uint(text, 16, max, out);
 }
 
+/** @brief Parse an unsigned decimal argument.
+ * @param text NUL-terminated number text.
+ * @param max Largest accepted value, inclusive.
+ * @param out Destination assigned on success.
+ * @return True on success.
+ */
 static inline bool parse_dec(const char* text, uint32_t max, uint32_t* out)
 {
     return parse_uint(text, 10, max, out);
 }
 
+/** @brief Parse an unsigned hexadecimal argument with a monitor diagnostic on failure.
+ * @param text NUL-terminated number text.
+ * @param max Largest accepted value, inclusive.
+ * @param out Destination assigned on success.
+ * @return True on success.
+ */
 static inline bool parse_hex_err(const char* text, uint32_t max, uint32_t* out)
 {
     return parse_uint_err(text, 16, max, out);
 }
 
+/** @brief Parse an unsigned decimal argument with a monitor diagnostic on failure.
+ * @param text NUL-terminated number text.
+ * @param max Largest accepted value, inclusive.
+ * @param out Destination assigned on success.
+ * @return True on success.
+ */
 static inline bool parse_dec_err(const char* text, uint32_t max, uint32_t* out)
 {
     return parse_uint_err(text, 10, max, out);
 }
 
+/** @brief Convert a byte into a printable ASCII display character.
+ * @param c Byte to display.
+ * @param fallback Replacement for values outside ASCII 20h–7Eh.
+ * @return Original character or fallback.
+ */
 static inline char printable_char(uint8_t c, char fallback)
 {
     return (0x20 <= c && c <= 0x7e) ? (char)c : fallback;

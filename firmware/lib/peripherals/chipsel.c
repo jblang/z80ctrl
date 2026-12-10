@@ -20,13 +20,19 @@
  * DEALINGS IN THE SOFTWARE.
  */
 
-/** @file chipsel.c z80ctrl board chip select wiring */
+/**
+ * @file
+ * @ingroup peripherals
+ * @brief Classic decoder and AVR128DB64 GPIO backends for SPI chip selects.
+ */
 #include "chipsel.h"
 #include "avr_gpio.h"
 
 #if defined(__AVR_ATmega1284P__)
 
+/** @brief Starting AVR PORTB bit for the two classic device-select address lines. */
 #define CS_ADDRPOS 3
+/** @brief Mask of both decoder address lines in the PORTB output latch. */
 #define CS_ADDRMASK (0x03 << CS_ADDRPOS)
 
 void cs_activate(chipsel_t device)

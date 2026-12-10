@@ -21,7 +21,9 @@
  */
 
 /**
- * @file channel.c Programmable Control/Data byte-I/O channels
+ * @file
+ * @ingroup guest
+ * @brief Programmable Control/Data byte-I/O channels.
  */
 
 #include <stdint.h>
@@ -41,15 +43,17 @@ _Static_assert(Z80CTRL_CTL0 + 4 == Z80CTRL_CTL2 && Z80CTRL_CTL0 + 5 == Z80CTRL_D
 _Static_assert(Z80CTRL_CTL0 + 6 == Z80CTRL_CTL3 && Z80CTRL_CTL0 + 7 == Z80CTRL_DAT3,
     "channel 3 device enum order");
 
+/** @brief AVR-side state for one control/data channel. */
 typedef struct {
-    uint8_t type;
-    uint8_t unit;
-    uint8_t reg;
-    uint8_t flags;
-    uint8_t dyn_ctrl;
-    uint8_t dyn_data;
+    uint8_t type;     /**< Backend protocol ID. */
+    uint8_t unit;     /**< Serial unit, expander address, or FAT handle. */
+    uint8_t reg;      /**< IOX register selector or backing control byte. */
+    uint8_t flags;    /**< Accepted channel behavior flags. */
+    uint8_t dyn_ctrl; /**< Control port installed by DMA, or FFh. */
+    uint8_t dyn_data; /**< Data port installed by DMA, or FFh. */
 } chan_state_t;
 
+/** @brief Bindings restored at guest exit. Port aliases are maintained by the I/O dispatcher. */
 static const chan_state_t default_channels[CHANNEL_COUNT] = {
     { CHANNEL_UART, 0, 0, 0, 0xff, 0xff },
     { CHANNEL_UART, 1, 0, 0, 0xff, 0xff },
@@ -57,6 +61,7 @@ static const chan_state_t default_channels[CHANNEL_COUNT] = {
     { CHANNEL_NONE, 0, 0, 0, 0xff, 0xff },
 };
 
+/** @brief Current bindings indexed by channel number, initialized to the session defaults. */
 static chan_state_t channels[CHANNEL_COUNT] = {
     { CHANNEL_UART, 0, 0, 0, 0xff, 0xff },
     { CHANNEL_UART, 1, 0, 0, 0xff, 0xff },
@@ -64,19 +69,31 @@ static chan_state_t channels[CHANNEL_COUNT] = {
     { CHANNEL_NONE, 0, 0, 0, 0xff, 0xff },
 };
 
+/** @brief Map a channel to its control endpoint ID.
+ * @param ch Channel index.
+ * @return Control device ID in io_devices.h.
+ */
 static inline device_type ctl_dev(uint8_t ch)
 {
     return (device_type)(Z80CTRL_CTL0 + ch * 2u);
 }
 
+/** @brief Map a channel to its data endpoint ID.
+ * @param ch Channel index.
+ * @return Data device ID in io_devices.h.
+ */
 static inline device_type dat_dev(uint8_t ch)
 {
     return (device_type)(Z80CTRL_CTL0 + ch * 2u + 1u);
 }
 
+/** @brief Read the active backend's control/status view.
+ * @param idx Channel index.
+ * @return Backend status or register selector, or FFh when unbound.
+ */
 static uint8_t ctl_read(uint8_t idx)
 {
-    const chan_state_t* ch = &channels[idx];
+    const chan_state_t* ch = &channels[idx]; /* The selected channel's live binding. */
     switch (ch->type) {
     case CHANNEL_UART:
         return acia_uart_status(ch->unit);
@@ -92,9 +109,13 @@ static uint8_t ctl_read(uint8_t idx)
     }
 }
 
+/** @brief Apply a control write unless the channel is read-only.
+ * @param idx Channel index.
+ * @param data Control byte or register selector.
+ */
 static void ctl_write(uint8_t idx, uint8_t data)
 {
-    chan_state_t* ch = &channels[idx];
+    chan_state_t* ch = &channels[idx]; /* The selected channel's live binding. */
     if (ch->flags & CHANNEL_F_RO_CTRL)
         return;
 
@@ -118,9 +139,13 @@ static void ctl_write(uint8_t idx, uint8_t data)
     }
 }
 
+/** @brief Read one byte from the active backend.
+ * @param idx Channel index.
+ * @return Backend byte, or FFh when unbound.
+ */
 static uint8_t dat_read(uint8_t idx)
 {
-    const chan_state_t* ch = &channels[idx];
+    const chan_state_t* ch = &channels[idx]; /* The selected channel's live binding. */
     switch (ch->type) {
     case CHANNEL_UART:
     case CHANNEL_ACIA:
@@ -135,9 +160,13 @@ static uint8_t dat_read(uint8_t idx)
     }
 }
 
+/** @brief Send a byte to the backend selected by the channel.
+ * @param idx Channel index.
+ * @param data Data byte from the Z80 bus.
+ */
 static void dat_write(uint8_t idx, uint8_t data)
 {
-    const chan_state_t* ch = &channels[idx];
+    const chan_state_t* ch = &channels[idx]; /* The selected channel's live binding. */
     switch (ch->type) {
     case CHANNEL_UART:
     case CHANNEL_ACIA:
@@ -155,6 +184,7 @@ static void dat_write(uint8_t idx, uint8_t data)
     }
 }
 
+/** @brief Generate the four dispatch callbacks for channel n. d is the byte sampled on a write. */
 #define DEFINE_CHAN_HANDLERS(n)                                          \
     uint8_t channel_ctl##n##_read(void) { return ctl_read(n); }          \
     void channel_ctl##n##_write(uint8_t d) { ctl_write(n, d); }          \
@@ -166,6 +196,11 @@ DEFINE_CHAN_HANDLERS(1)
 DEFINE_CHAN_HANDLERS(2)
 DEFINE_CHAN_HANDLERS(3)
 
+/** @brief Validate the requested unit against its backend type.
+ * @param type Channel binding type.
+ * @param unit Requested backend index or address.
+ * @return One for a valid pairing, including any unit for NONE, or zero.
+ */
 static uint8_t unit_valid(uint8_t type, uint8_t unit)
 {
     switch (type) {
@@ -190,9 +225,9 @@ void channel_info(channel_mailbox_t* mb)
         return;
     }
 
-    const chan_state_t* ch = &channels[mb->chan];
-    device_type cdev = ctl_dev(mb->chan);
-    device_type ddev = dat_dev(mb->chan);
+    const chan_state_t* ch = &channels[mb->chan]; /* The selected channel's live binding. */
+    device_type cdev = ctl_dev(mb->chan); /* Control endpoint ID for port lookups. */
+    device_type ddev = dat_dev(mb->chan); /* Data endpoint ID for port lookups. */
 
     mb->type = ch->type;
     mb->unit = ch->unit;
@@ -202,14 +237,14 @@ void channel_info(channel_mailbox_t* mb)
     if (ch->dyn_ctrl != 0xff) {
         mb->ctrl_port = ch->dyn_ctrl;
     } else {
-        int16_t found = iorq_find_device(cdev);
+        int16_t found = iorq_find_device(cdev); /* Lowest alias, or -1 if absent. */
         mb->ctrl_port = found >= 0 ? (uint8_t)found : 0xff;
     }
 
     if (ch->dyn_data != 0xff) {
         mb->data_port = ch->dyn_data;
     } else {
-        int16_t found = iorq_find_device(ddev);
+        int16_t found = iorq_find_device(ddev); /* Lowest alias, or -1 if absent. */
         mb->data_port = found >= 0 ? (uint8_t)found : 0xff;
     }
 
@@ -227,8 +262,8 @@ void channel_cfg(channel_mailbox_t* mb)
         return;
     }
 
-    device_type cdev = ctl_dev(mb->chan);
-    device_type ddev = dat_dev(mb->chan);
+    device_type cdev = ctl_dev(mb->chan); /* Control endpoint ID for port lookups. */
+    device_type ddev = dat_dev(mb->chan); /* Data endpoint ID for port lookups. */
 
     if (mb->ctrl_port != 0xff && !iorq_port_available(mb->ctrl_port, cdev)) {
         mb->status = DMA_ST_RO;
@@ -239,7 +274,7 @@ void channel_cfg(channel_mailbox_t* mb)
         return;
     }
 
-    chan_state_t* ch = &channels[mb->chan];
+    chan_state_t* ch = &channels[mb->chan]; /* The selected channel's live binding. */
 
     if (mb->ctrl_port != 0xff) {
         if (ch->dyn_ctrl != 0xff && ch->dyn_ctrl != mb->ctrl_port)
@@ -280,10 +315,11 @@ void channel_cfg(channel_mailbox_t* mb)
 
 void channel_reset(void)
 {
+    /* i selects each channel whose dynamic ports must be removed. */
     for (uint8_t i = 0; i < CHANNEL_COUNT; i++) {
-        chan_state_t* ch = &channels[i];
-        device_type cdev = ctl_dev(i);
-        device_type ddev = dat_dev(i);
+        chan_state_t* ch = &channels[i]; /* The selected channel's live binding. */
+        device_type cdev = ctl_dev(i); /* Control endpoint ID for port lookups. */
+        device_type ddev = dat_dev(i); /* Data endpoint ID for port lookups. */
 
         if (ch->dyn_ctrl != 0xff)
             iorq_unassign_device_port(ch->dyn_ctrl, cdev);

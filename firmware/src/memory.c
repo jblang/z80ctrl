@@ -21,7 +21,9 @@
  */
 
 /**
- * @file memory.c memory-related commands
+ * @file
+ * @ingroup monitor
+ * @brief Monitor memory commands and file transfers to and from Z80 RAM.
  */
 
 #include <stdint.h>
@@ -41,16 +43,14 @@
 
 #include "z80ctrl.h"
 
+/** Highest hexadecimal address accepted by monitor memory commands. */
 #define MAX_MEMORY_ADDRESS 0xfffffUL
 
 #if defined(BANK_PORT) || defined(BANK_BASE)
-/**
- * Set the base address in memory
- */
 void cli_base(int argc, char* argv[])
 {
     if (argc == 2) {
-        uint32_t addr;
+        uint32_t addr; /* Candidate 64 KiB-aligned base before validation. */
         if (!parse_hex(argv[1], MAX_MEMORY_ADDRESS, &addr))
             printf_P(PSTR("base address must be hexadecimal and within 00000-FFFFF\n"));
         else if ((addr & 0xffff) != 0)
@@ -63,24 +63,32 @@ void cli_base(int argc, char* argv[])
 }
 #endif
 
+/** Print full rows of hexadecimal and ASCII data using the selected reader.
+ *
+ * The dump cursor is shared between the readers and persists across commands.
+ * @param argc Argument count including the command name.
+ * @param argv Command name and optional hexadecimal start and end addresses.
+ * @param reader Callback that supplies one row from Z80 RAM or video RAM.
+ */
 static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
 {
     if (argc < 2)
         printf_P(PSTR("usage: %s [start] [end]\n"), argv[0]);
 
-    static uint32_t start = 0;
-    uint32_t end = 0;
+    static uint32_t start = 0; /* Saved starting address for a later dump. */
+    uint32_t end = 0;          /* Last permitted row start, or zero for a screenful. */
     if (argc >= 2 && !parse_hex_err(argv[1], MAX_MEMORY_ADDRESS, &start))
         return;
     if (argc >= 3 && !parse_hex_err(argv[2], MAX_MEMORY_ADDRESS, &end))
         return;
 
-    uint8_t buf[16];
-    uint8_t buflen = screenwidth < 80 ? 8 : 16;
+    uint8_t buf[16];                           /* Bytes fetched for one full row. */
+    uint8_t buflen = screenwidth < 80 ? 8 : 16; /* Displayed bytes per row. */
 
     if (end == 0)
         end = start + (screenheight - 3) * buflen;
 
+    /* j prints the per-byte offsets in the hexadecimal and ASCII headings. */
     printf_P(PSTR("ADDR   "));
     for (uint8_t j = 0; j < buflen; j++) {
         printf_P(PSTR("+%X "), j);
@@ -93,6 +101,8 @@ static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
         printf_P(PSTR("%X"), j);
     printf_P(PSTR("\n"));
 
+    /* i is the current row address. Each j selects a byte of the row for
+     * the hex or ASCII column, and the ASCII pass advances i. */
     for (uint32_t i = start; i <= end;) {
         printf_P(PSTR("%05lX  "), base_addr + i);
         reader(i, buf, buflen);
@@ -122,13 +132,20 @@ void cli_tmsdump(int argc, char* argv[])
 }
 #endif
 
+/** Prepare a 256-byte pattern and write it across the requested range.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, inclusive hexadecimal bounds and pattern operand.
+ * @param writer Callback that accepts each chunk at its destination address.
+ */
 static void fill_mem(int argc, char* argv[], mem_writefunc_t writer)
 {
     (void)argc;
-    uint32_t start, end;
+    uint32_t start, end; /* Next address to write and inclusive range end. */
     if (!parse_addr_range(argv[1], argv[2], MAX_MEMORY_ADDRESS, &start, &end))
         return;
 
+    /* buf holds the repeating pattern. Each i selects a slot in the
+     * ascending or descending ramp. value is the alternative constant byte. */
     uint8_t buf[256];
     if (strcasecmp_P(argv[3], PSTR("asc")) == 0) {
         for (uint16_t i = 0; i < 256; i++)
@@ -143,8 +160,9 @@ static void fill_mem(int argc, char* argv[], mem_writefunc_t writer)
         memset(buf, value, sizeof buf);
     }
 
-    uint32_t remaining = end - start + 1;
+    uint32_t remaining = end - start + 1; /* Bytes still owed to the writer. */
     while (remaining > 0) {
+        /* Next write length, capped at the pattern buffer size. */
         uint16_t chunk = remaining < sizeof buf ? remaining : sizeof buf;
         writer(start, buf, chunk);
         start += chunk;
@@ -164,22 +182,22 @@ void cli_tmsfill(int argc, char* argv[])
 }
 #endif
 
-/**
- * Poke values into memory
- */
 void cli_poke(int argc, char* argv[])
 {
     if (argc > MAXARGS) {
         printf_P(PSTR("usage: poke <start> [value...]\n"));
         return;
     }
-    uint32_t addr;
+    uint32_t addr; /* First address, then the byte currently being edited. */
     if (!parse_hex(argv[1], MAX_MEMORY_ADDRESS, &addr) ||
         (argc >= 3 && (uint32_t)(argc - 3) > MAX_MEMORY_ADDRESS - addr)) {
         printf_P(PSTR("invalid poke address range\n"));
         return;
     }
     if (argc >= 3) {
+        /* Validate every byte into bytes before changing memory. The first
+         * i walks operands and value holds each parsed byte. The second i
+         * selects the validated bytes in the same order for writing. */
         uint8_t bytes[MAXARGS - 2];
         for (int i = 2; i < argc; i++) {
             uint32_t value;
@@ -195,15 +213,15 @@ void cli_poke(int argc, char* argv[])
     }
     printf_P(PSTR("enter valid hex to replace; blank to leave unchanged; 'x' to exit.\n"));
     for (; addr <= MAX_MEMORY_ADDRESS; addr++) {
-        char buf[16];
-        uint8_t value;
+        char buf[16];  /* Interactive reply for this address. */
+        uint8_t value; /* Current byte to print, then the replacement byte. */
         mem_read_banked(addr, &value, 1);
         printf_P(PSTR("%05lX=%02X : "), addr + base_addr, value);
         if (cli_readline(stdin, buf, sizeof buf) <= 0)
             break;
         if (*buf == '\n' || *buf == '\r' || *buf == '\0')
             continue;
-        uint32_t parsed;
+        uint32_t parsed; /* Checked hexadecimal replacement before narrowing. */
         if (!parse_hex(buf, UINT8_MAX, &parsed))
             break;
         value = parsed;
@@ -212,13 +230,10 @@ void cli_poke(int argc, char* argv[])
 }
 
 #ifdef SST_FLASH
-/**
- * Erase a flash sector or entire chip
- */
 void cli_erase(int argc, char* argv[])
 {
     (void)argc;
-    uint32_t addr;
+    uint32_t addr; /* Sector address, or an out-of-chip address for whole-chip erase. */
     if (strcasecmp_P(argv[1], PSTR("all")) == 0)
         addr = 0x80000;
     else if (!parse_hex_err(argv[1], MAX_MEMORY_ADDRESS, &addr))

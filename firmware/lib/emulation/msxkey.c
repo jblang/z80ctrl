@@ -21,7 +21,9 @@
  */
 
 /**
- * @file msxkey.c MSX keyboard emulation
+ * @file
+ * @ingroup guest
+ * @brief MSX keyboard emulation.
  */
 
 #ifdef MSX_KEY_BASE
@@ -34,10 +36,10 @@
 
 #include "msxkey.h"
 
-// Table to translate ASCII to MSX keyboard matrix
-// Upper nybble is row; lower nybble is column
-// Bit 4 set in lower nybble means key is shifted (|8)
-// 0xFF means the character is not supported by the MSX keyboardc
+/** @brief Lookup table from seven-bit ASCII to MSX keyboard positions.
+ * The high nibble selects the row. In the low nibble, bits 0–2 select the
+ * column and bit 3 requests a modifier. FFh marks an unsupported byte.
+ */
 const uint8_t msx_key_matrix[128] PROGMEM = {
     0xFF, 0xFF, 0x30 | 8, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, // 00-07
     0x75, 0x73, 0xFF, 0xFF, 0xFF, 0x77, 0xFF, 0xFF, // 08-0F
@@ -57,15 +59,23 @@ const uint8_t msx_key_matrix[128] PROGMEM = {
     0x55, 0x56, 0x57, 0x15 | 8, 0x14 | 8, 0x16 | 8, 0x21 | 8, 0x83 // 78-7F
 };
 
+/** @brief Unpressed column byte and unsupported ASCII sentinel. */
 #define NO_KEY 0xFF
+/** @brief Matrix position of Shift for printable characters. */
 #define SHIFT_KEY 0x60
+/** @brief Matrix position of Control for control characters. */
 #define CTRL_KEY 0x61
 
+/** @brief Extract the row number from a matrix position. */
 #define ROW(s) (s >> 4)
+/** @brief Test whether a matrix position requires a modifier. */
 #define SHIFTED(s) (s & 8)
+/** @brief Produce the active-low column bit pattern for a matrix position. */
 #define BITS(s) ~(1 << (s & 7))
 
+/** @brief Most recent row selected by the guest. */
 static uint8_t current_row = 0;
+/** @brief Phase of the modifier, key, modifier scan sequence. */
 static uint8_t shift_step = 0;
 
 uint8_t msxkey_scanrow(void)
@@ -73,6 +83,8 @@ uint8_t msxkey_scanrow(void)
     if (uart_testrx(0) == 0)
         return NO_KEY;
 
+    /* c is the queued ASCII byte, scancode is its matrix position, and
+     * modkey selects Control for control bytes or Shift for printable bytes. */
     uint8_t c = uart_peek(0) & 0x7F;
     uint8_t scancode = pgm_read_byte(&msx_key_matrix[c]);
     uint8_t modkey = (c < 0x20) ? CTRL_KEY : SHIFT_KEY;

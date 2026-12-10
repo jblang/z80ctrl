@@ -21,7 +21,9 @@
  */
 
 /**
- * @file term.c terminal-related commands
+ * @file
+ * @ingroup monitor
+ * @brief Monitor commands for terminal settings and keyboard control.
  */
 
 #include <stdint.h>
@@ -32,15 +34,12 @@
 #include "harvard.h"
 #include "strutil.h"
 
-uint8_t screenwidth = 80;
-uint8_t screenheight = 24;
+uint8_t screenwidth = 80;  /* Default terminal columns for formatting. */
+uint8_t screenheight = 24; /* Default terminal rows for formatting. */
 
-/**
- * Set screen size
- */
 void cli_screen(int argc, char* argv[])
 {
-    uint32_t tmpwidth = 0, tmpheight = 0;
+    uint32_t tmpwidth = 0, tmpheight = 0; /* Candidate dimensions before narrowing. */
     if (argc >= 2 && parse_dec(argv[1], UINT8_MAX, &tmpwidth) && tmpwidth >= 40)
         screenwidth = tmpwidth;
     if (argc >= 3 && parse_dec(argv[2], UINT8_MAX, &tmpheight) && tmpheight >= 24)
@@ -49,9 +48,6 @@ void cli_screen(int argc, char* argv[])
     printf_P(PSTR("current screen size is %dx%d\n"), screenwidth, screenheight);
 }
 
-/**
- * Clear the screen
- */
 void cli_cls(int argc, char* argv[])
 {
     (void)argc;
@@ -59,35 +55,26 @@ void cli_cls(int argc, char* argv[])
     printf_P(PSTR("\e[0m\e[;H\e[2J"));
 }
 
-/**
- * Send an escape sequence
- */
 void cli_esc(int argc, char* argv[])
 {
-    for (uint8_t i = 1; i < argc; i++)
+    for (uint8_t i = 1; i < argc; i++) /* i selects the next escape sequence suffix. */
         printf_P(PSTR("\e%s"), argv[i]); // undocumented feature to send escape code
 }
 
-/**
- * Send an ascii character
- */
 void cli_ascii(int argc, char* argv[])
 {
-    for (uint8_t i = 1; i < argc; i++) {
-        uint32_t c;
+    for (uint8_t i = 1; i < argc; i++) { /* i selects the next byte operand. */
+        uint32_t c; /* Parsed output byte before conversion to a character. */
         if (!parse_hex_err(argv[i], UINT8_MAX, &c))
             return;
         printf_P(PSTR("%c"), (char)c);
     }
 }
 
-/**
- * Enable or disable halt
- */
 void cli_haltkey(int argc, char* argv[])
 {
     if (argc == 2) {
-        uint32_t key;
+        uint32_t key; /* Numerical fallback when the token is neither off nor caret notation. */
         if (strcasecmp_P(argv[1], PSTR("off")) == 0)
             watch_key = 0;
         else if (argv[1][0] == '^' && argv[1][1] <= '_' && argv[1][1] >= '@')

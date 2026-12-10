@@ -21,7 +21,9 @@
  */
 
 /**
- * @file fat.c Handle-based native FatFs DMA interface on port 0x07
+ * @file
+ * @ingroup guest
+ * @brief Handle-based native FatFs DMA interface on port 0x07.
  */
 
 #include <stdbool.h>
@@ -35,22 +37,27 @@
 #include "memstream.h"
 #include "fat.h"
 
+/** @brief Firmware-owned file object and state for a native handle. */
 typedef struct {
-    FIL fp;
-    bool open;
-    bool err;
+    FIL fp;    /**< Open FatFs file and current file position. */
+    bool open; /**< Whether the guest handle is valid. */
+    bool err;  /**< Byte-channel error latch, separate from the FatFs file error. */
 } file_slot_t;
 
+/** @brief Firmware-owned directory cursor for a native handle. */
 typedef struct {
-    DIR dp;
-    bool open;
+    DIR dp;    /**< FatFs directory cursor used by READDIR. */
+    bool open; /**< Whether the guest directory handle is valid. */
 } dir_slot_t;
 
+/** @brief Open file table indexed by the guest file handle. */
 static file_slot_t file_slots[FAT_MAX_FILES];
+/** @brief Open directory table indexed by the guest directory handle. */
 static dir_slot_t dir_slots[FAT_MAX_DIRS];
 
 void fat_close_all(void)
 {
+    /* i indexes the native file slots. */
     for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
         if (file_slots[i].open) {
             f_close(&file_slots[i].fp);
@@ -58,6 +65,7 @@ void fat_close_all(void)
         }
         file_slots[i].err = false;
     }
+    /* i indexes the native directory slots. */
     for (uint8_t i = 0; i < FAT_MAX_DIRS; i++) {
         if (dir_slots[i].open) {
             f_closedir(&dir_slots[i].dp);
@@ -66,9 +74,15 @@ void fat_close_all(void)
     }
 }
 
-/* Guard mounted disk images and active open handles when FF_FS_LOCK == 0. */
+/** @brief Reject conflicts with mounted images and native handles when FatFs locking is off.
+ * Close the CP/M file cache before allowing a mutation.
+ * @param path FAT path to probe by starting cluster.
+ * @param mutating Whether the operation writes, renames, removes, or changes attributes.
+ * @return FR_OK if allowed, FR_LOCKED for a native handle conflict, or the probe result.
+ */
 static __attribute__((noinline)) FRESULT check_file_guard(const char* path, bool mutating)
 {
+    /* Starting cluster identifying aliases, and fr from the mount-conflict probe. */
     DWORD sclust = 0;
     FRESULT fr = diskimg_probe_cluster(path, &sclust);
     if (fr != FR_OK)
@@ -86,6 +100,12 @@ static __attribute__((noinline)) FRESULT check_file_guard(const char* path, bool
     return FR_OK;
 }
 
+/** @brief Fill native metadata fields and optionally copy the packed directory entry.
+ * @param dst Guest destination address, or zero to omit the packed result.
+ * @param fno FatFs information to encode.
+ * @param[in,out] mb Mailbox receiving file size and attributes.
+ * @return FR_OK or FR_INVALID_PARAMETER for a result that would wrap.
+ */
 static __attribute__((noinline)) FRESULT write_stat_to_guest(
     uint16_t dst, const FILINFO* fno, fat_mailbox_t* mb)
 {
@@ -94,6 +114,7 @@ static __attribute__((noinline)) FRESULT write_stat_to_guest(
     mb->ofs = (uint32_t)fno->fsize;
     mb->flags = fno->fattrib;
     if (dst != 0) {
+        /* Packed metadata staged in AVR RAM, with a NUL-terminated filename. */
         fat_stat_t st = {
             .fsize = (uint32_t)fno->fsize,
             .fdate = fno->fdate,
@@ -106,6 +127,12 @@ static __attribute__((noinline)) FRESULT write_stat_to_guest(
     return FR_OK;
 }
 
+/** @brief Stream a native file transfer in the current guest mapping.
+ * @param[in,out] mb Requested buffer and byte count. Returns actual bytes and file position.
+ * @param fp Open native file handle.
+ * @param writing True to write from guest RAM, false to read into guest RAM.
+ * @return FatFs status. A checked short write reports an error with the partial count.
+ */
 static __attribute__((noinline)) FRESULT rw_op(fat_mailbox_t* mb, FIL* fp, bool writing)
 {
     if ((uint32_t)mb->buf1 + mb->buf2 > 0x10000UL) {
@@ -113,6 +140,7 @@ static __attribute__((noinline)) FRESULT rw_op(fat_mailbox_t* mb, FIL* fp, bool 
         return FR_INVALID_PARAMETER;
     }
 
+    /* Shared transfer buffer. transferred counts actual bytes and fr records the transfer result. */
     uint8_t scratch[128];
     uint32_t transferred = 0;
     FRESULT fr = writing
@@ -123,10 +151,17 @@ static __attribute__((noinline)) FRESULT rw_op(fat_mailbox_t* mb, FIL* fp, bool 
     return fr;
 }
 
+/** @brief Dispatch a native FAT command whose operand is a path.
+ * @param[in,out] mb Guest path address and command fields, with result fields updated.
+ * @param cmd Path-based FAT opcode.
+ * @return FatFs result or a parameter error.
+ */
 static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
 {
+    /* Validated path operand, or current-directory scratch for GETCWD. */
     char path[FAT_PATH_MAX];
     if (cmd == FAT_CMD_GETCWD) {
+        /* Lookup or guest-copy status. len counts returned path bytes excluding its NUL. */
         FRESULT fr = f_getcwd(path, sizeof path);
         uint16_t len = 0;
         if (fr == FR_OK) {
@@ -146,16 +181,19 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     case FAT_CMD_OPEN: {
         if (path[0] == '\0')
             return FR_INVALID_NAME;
+        /* First unused slot in the handle table for this object type. */
         uint8_t slot = 0;
         while (slot < FAT_MAX_FILES && file_slots[slot].open)
             slot++;
         if (slot >= FAT_MAX_FILES)
             return FR_TOO_MANY_OPEN_FILES;
 
+        /* Status from checking the path against mounted images and open files. */
         FRESULT fr = check_file_guard(path, (mb->flags & (uint8_t)~FA_READ) != 0);
         if (fr != FR_OK)
             return fr;
 
+        /* FatFs object owned by the chosen free file slot. */
         FIL* fp = &file_slots[slot].fp;
         memset(fp, 0, sizeof *fp);
         fr = f_open(fp, path, mb->flags);
@@ -172,17 +210,21 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
         return FR_OK;
     }
     case FAT_CMD_STAT: {
+        /* FatFs metadata populated by stat or by advancing the directory cursor. */
         FILINFO fno;
+        /* Status of the path metadata lookup. */
         FRESULT fr = f_stat(path, &fno);
         return fr == FR_OK ? write_stat_to_guest(mb->buf2, &fno, mb) : fr;
     }
     case FAT_CMD_OPENDIR: {
+        /* First unused slot in the handle table for this object type. */
         uint8_t slot = 0;
         while (slot < FAT_MAX_DIRS && dir_slots[slot].open)
             slot++;
         if (slot >= FAT_MAX_DIRS)
             return FR_TOO_MANY_OPEN_FILES;
         memset(&dir_slots[slot].dp, 0, sizeof dir_slots[slot].dp);
+        /* Directory open result, controlling whether the handle is registered. */
         FRESULT fr = f_opendir(&dir_slots[slot].dp, path[0] == '\0' ? "." : path);
         if (fr == FR_OK) {
             dir_slots[slot].open = true;
@@ -193,13 +235,16 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     case FAT_CMD_MKDIR:
         return f_mkdir(path);
     case FAT_CMD_UNLINK: {
+        /* Status from checking the path against mounted images and open files. */
         FRESULT fr = check_file_guard(path, true);
         return fr == FR_OK ? f_unlink(path) : fr;
     }
     case FAT_CMD_RENAME: {
+        /* Validated destination path for the rename. */
         char new_path[FAT_PATH_MAX];
         if (!mem_read_cstr(mb->buf2, new_path, sizeof new_path) || new_path[0] == '\0')
             return FR_INVALID_NAME;
+        /* Status from checking the path against mounted images and open files. */
         FRESULT fr = check_file_guard(path, true);
         if (fr == FR_OK)
             fr = check_file_guard(new_path, true);
@@ -208,14 +253,17 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     case FAT_CMD_CHDIR:
         return f_chdir(path);
     case FAT_CMD_CHMOD: {
+        /* Status from checking the path against mounted images and open files. */
         FRESULT fr = check_file_guard(path, true);
         return fr == FR_OK ? f_chmod(path, mb->handle, mb->flags) : fr;
     }
     case FAT_CMD_GETFREE: {
+        /* Free cluster count, volume pointer fs, and status fr from FatFs. */
         DWORD fre_clust = 0;
         FATFS* fs = NULL;
         FRESULT fr = f_getfree(path, &fre_clust, &fs);
         if (fr == FR_OK) {
+            /* Sectors per cluster on the queried volume. */
             uint16_t csize = fs ? fs->csize : 0;
             mb->buf2 = csize;
             mb->ofs = csize >= 2 ? (uint32_t)fre_clust * (csize >> 1) : (uint32_t)(fre_clust >> 1);
@@ -232,10 +280,12 @@ __attribute__((noinline)) void fat_execute(uint16_t mb_addr, uint8_t cmd)
     if ((uint32_t)mb_addr + sizeof(fat_mailbox_t) > 0x10000UL)
         return;
 
+    /* AVR-side copy of the guest request and resulting fields. */
     fat_mailbox_t mb;
     mem_read(mb_addr, &mb, sizeof mb);
     mb.reserved = 0;
 
+    /* Operation result written to the mailbox status byte. */
     FRESULT fr;
     if (cmd >= FAT_CMD_CLOSE && cmd <= FAT_CMD_SYNC) {
         if (cmd == FAT_CMD_CLOSE && mb.handle == 0xff) {
@@ -244,6 +294,7 @@ __attribute__((noinline)) void fat_execute(uint16_t mb_addr, uint8_t cmd)
         } else if (mb.handle >= FAT_MAX_FILES || !file_slots[mb.handle].open) {
             fr = FR_INVALID_OBJECT;
         } else {
+            /* Validated open file selected by the mailbox handle. */
             FIL* fp = &file_slots[mb.handle].fp;
             if (cmd == FAT_CMD_CLOSE) {
                 fr = f_close(fp);
@@ -285,7 +336,9 @@ uint8_t fat_chan_status(uint8_t handle)
 {
     if (handle >= FAT_MAX_FILES || !file_slots[handle].open)
         return 0x80;
+    /* Native file object bound to the byte channel. */
     FIL* fp = &file_slots[handle].fp;
+    /* Accumulated FAT channel status bits. */
     uint8_t st = 0;
     if ((fp->flag & FA_READ) && !f_eof(fp))
         st |= 0x01;
@@ -300,11 +353,13 @@ uint8_t fat_chan_read(uint8_t handle)
 {
     if (handle >= FAT_MAX_FILES || !file_slots[handle].open)
         return 0xFF;
+    /* Native file object bound to the byte channel. */
     FIL* fp = &file_slots[handle].fp;
     if (!(fp->flag & FA_READ)) {
         file_slots[handle].err = true;
         return 0xFF;
     }
+    /* Readback byte, actual count br, and read result fr. */
     uint8_t data = 0xFF;
     UINT br = 0;
     FRESULT fr = f_read(fp, &data, 1, &br);
@@ -319,7 +374,9 @@ void fat_chan_write(uint8_t handle, uint8_t data)
 {
     if (handle >= FAT_MAX_FILES || !file_slots[handle].open)
         return;
+    /* Native file object bound to the byte channel. */
     FIL* fp = &file_slots[handle].fp;
+    /* Actual write count and write status. Either can indicate a failed byte transfer. */
     UINT bw = 0;
     FRESULT fr = f_write(fp, &data, 1, &bw);
     if (fr != FR_OK || bw != 1)

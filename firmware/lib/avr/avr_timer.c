@@ -19,6 +19,13 @@
  * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
  * DEALINGS IN THE SOFTWARE.
  */
+
+/**
+ * @file
+ * @ingroup peripherals
+ * @brief Periodic interrupt and PWM timer backends for the supported AVR chips.
+ */
+
 #include <avr/interrupt.h>
 #include <avr/io.h>
 #include <stdint.h>
@@ -26,28 +33,48 @@
 #include "avr_atomic.h"
 #include "avr_timer.h"
 
-/* Timer0/TCA0 owns the periodic callback; Timer2/TCB0 owns the Z80 clock. */
+/** @brief Function invoked by the periodic Timer0 or TCA0 interrupt. */
 static timer_callback_t timer_callback;
 
 _Static_assert(F_CPU <= UINT32_MAX / 3, "timer setup requires a 32-bit clock calculation");
 
+/** @brief Check that integer timer timing stays within two percent.
+ * @param denominator Requested frequency multiplied by the candidate prescaler.
+ * @param ticks Timer ticks per callback.
+ * @return One when the candidate meets the tolerance.
+ */
 static uint8_t timer_rate_close(uint32_t denominator, uint32_t ticks)
 {
+    /* Clock frequency implied by the requested rate with this prescaler and tick count. */
     uint32_t requested_clock = denominator * ticks;
+    /* Absolute error in the implied clock frequency. */
     uint32_t difference = requested_clock > F_CPU ? requested_clock - F_CPU
                                                    : F_CPU - requested_clock;
     return difference <= requested_clock / 50; /* Within two percent. */
 }
 
+/** @brief Choose the first table entry that can generate a representable interval.
+ * @param hz Requested callback frequency.
+ * @param prescalers Supported timer clock divisors in preference order.
+ * @param selects Register encodings in the same order.
+ * @param count Number of entries in each array.
+ * @param max_ticks Largest period in timer ticks.
+ * @param out_select Clock select encoding returned on success.
+ * @param out_top Period register value, one less than the tick count.
+ * @return One on success, or zero if no prescaler meets the tolerance.
+ */
 static uint8_t select_prescaler(uint32_t hz, const uint16_t* prescalers,
                                 const uint8_t* selects, uint8_t count,
                                 uint32_t max_ticks, uint8_t* out_select,
                                 uint16_t* out_top)
 {
+    /* i selects a prescaler and its paired hardware encoding. */
     for (uint8_t i = 0; i < count; ++i) {
         if (hz > 2UL * F_CPU / prescalers[i])
             continue;
+        /* Ratio denominator, combining the prescaler and requested frequency. */
         uint32_t denominator = prescalers[i] * hz;
+        /* Nearest integral period for the selected divisor. */
         uint32_t ticks = (F_CPU + denominator / 2) / denominator;
         if (ticks >= 1 && ticks <= max_ticks && timer_rate_close(denominator, ticks)) {
             *out_select = selects[i];
@@ -65,8 +92,11 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
     if (!hz || !callback)
         return 0;
 
+    /* Available clock divisors ordered from smallest to largest. */
     static const uint16_t prescalers[] = {1, 8, 64, 256, 1024};
+    /* Hardware clock-select values in matching prescaler order. */
     static const uint8_t selects[] = {1, 2, 3, 4, 5};
+    /* Clock select encoding from the search. top is the chosen period minus one. */
     uint8_t chosen = 0;
     uint16_t top = 0;
     if (!select_prescaler(hz, prescalers, selects, 5, 256, &chosen, &top))
@@ -86,6 +116,7 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
     return 1;
 }
 
+/** @brief Service the classic Timer0 compare match and invoke the callback. */
 ISR(TIMER0_COMPA_vect)
 {
     timer_callback();
@@ -121,12 +152,15 @@ void timer_pwm_stop(void)
 
 /* Default TCB0 WO routing is PA2; a board may override all three together. */
 #ifndef AVR_TIMER_CLOCK_PORT
+/** @brief AVR128DB64 GPIO port peripheral for the selected TCB0 waveform route. */
 #define AVR_TIMER_CLOCK_PORT PORTA
 #endif
 #ifndef AVR_TIMER_CLOCK_PIN_bm
+/** @brief Pin mask within the selected AVR128DB64 waveform port. */
 #define AVR_TIMER_CLOCK_PIN_bm PIN2_bm
 #endif
 #ifndef AVR_TIMER_CLOCK_ROUTE
+/** @brief PORTMUX selection for the TCB0 waveform pin. */
 #define AVR_TIMER_CLOCK_ROUTE PORTMUX_TCB0_DEFAULT_gc
 #endif
 
@@ -135,13 +169,16 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
     if (!hz || !callback)
         return 0;
 
+    /* Available clock divisors ordered from smallest to largest. */
     static const uint16_t prescalers[] = {1, 2, 4, 8, 16, 64, 256, 1024};
+    /* Hardware clock-select values in matching prescaler order. */
     static const uint8_t selects[] = {
         TCA_SINGLE_CLKSEL_DIV1_gc, TCA_SINGLE_CLKSEL_DIV2_gc,
         TCA_SINGLE_CLKSEL_DIV4_gc, TCA_SINGLE_CLKSEL_DIV8_gc,
         TCA_SINGLE_CLKSEL_DIV16_gc, TCA_SINGLE_CLKSEL_DIV64_gc,
         TCA_SINGLE_CLKSEL_DIV256_gc, TCA_SINGLE_CLKSEL_DIV1024_gc
     };
+    /* Clock select encoding from the search. top is the chosen period minus one. */
     uint8_t chosen = 0;
     uint16_t top = 0;
     if (!select_prescaler(hz, prescalers, selects, 8, 65536, &chosen, &top))
@@ -162,6 +199,7 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
     return 1;
 }
 
+/** @brief Acknowledge the DB TCA0 overflow before invoking the callback. */
 ISR(TCA0_OVF_vect)
 {
     TCA0.SINGLE.INTFLAGS = TCA_SINGLE_OVF_bm;

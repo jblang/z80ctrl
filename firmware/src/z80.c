@@ -21,7 +21,9 @@
  */
 
 /**
- * @file z80.c Z80-related commands
+ * @file
+ * @ingroup monitor
+ * @brief Monitor commands for Z80 execution and debugger settings.
  */
 
 #include <stdint.h>
@@ -35,12 +37,9 @@
 #include "harvard.h"
 #include "strutil.h"
 
-/**
- * Disassemble code from memory
- */
 void cli_disasm(int argc, char* argv[])
 {
-    uint32_t start, end;
+    uint32_t start, end; /* Inclusive disassembly bounds in the guest address space. */
     if (!parse_hex_err(argv[1], UINT16_MAX, &start))
         return;
     if (argc < 3)
@@ -50,37 +49,36 @@ void cli_disasm(int argc, char* argv[])
     disasm_mem(start, end);
 }
 
-/**
- * Reduce the Z80 clock speed by the specified factor
- */
 void cli_clkdiv(int argc, char* argv[])
 {
-    uint32_t tmp;
+    uint32_t tmp; /* Requested divider before parsing and range checks. */
     if (argc >= 2) {
         if (parse_dec(argv[1], UINT8_MAX, &tmp) && tmp >= 2)
             set_clkdiv(tmp);
         else
             printf_P(PSTR("usage: clkdiv <divider>; minimum divider is 2\n"));
     }
-    uint16_t freq = F_CPU / get_clkdiv() / 1000;
+    uint16_t freq = F_CPU / get_clkdiv() / 1000; /* Clock in kHz for decimal MHz output. */
     printf_P(PSTR("current speed is %u.%03u MHz (clkdiv=%d)\n"), freq / 1000, freq - (freq / 1000) * 1000, get_clkdiv());
 }
 
-/**
- * Reset the processor and optionally set up a reset vector
- */
 void cli_reset(int argc, char* argv[])
 {
-    uint32_t addr = 0;
+    uint32_t addr = 0; /* Reset destination, defaulting to the reset vector itself. */
     if (argc >= 2 && !parse_hex_err(argv[1], 0xfffffUL, &addr))
         return;
     z80_reset(addr);
 }
 
+/** Apply a reset only when the run or debug command supplies an address.
+ * @param argc Argument count including the command name.
+ * @param argv Command name and optional hexadecimal reset destination.
+ * @return True when execution may proceed, false for an invalid address.
+ */
 static bool parse_optional_reset(int argc, char* argv[])
 {
     if (argc >= 2) {
-        uint32_t addr;
+        uint32_t addr; /* Validated reset destination for the new run. */
         if (!parse_hex_err(argv[1], 0xfffffUL, &addr))
             return false;
         z80_reset(addr);
@@ -88,38 +86,26 @@ static bool parse_optional_reset(int argc, char* argv[])
     return true;
 }
 
-/**
- * Run the processor at full speed from an optional starting address
- */
 void cli_run(int argc, char* argv[])
 {
     if (parse_optional_reset(argc, argv))
         z80_run();
 }
 
-/**
- * Run the processor with debugging enabled from an optional starting address
- */
 void cli_debug(int argc, char* argv[])
 {
     if (parse_optional_reset(argc, argv))
         z80_debug(1);
 }
 
-/**
- * Run the processor for a specified number of instructions
- */
 void cli_step(int argc, char* argv[])
 {
-    uint32_t cycles = 1;
+    uint32_t cycles = 1; /* Number passed to the debugger's breakpoint counter. */
     if (argc >= 2 && !parse_dec_err(argv[1], UINT32_MAX, &cycles))
         return;
     z80_debug(cycles);
 }
 
-/**
- * Display the bus status
- */
 void cli_bus(int argc, char* argv[])
 {
     (void)argc;
@@ -127,17 +113,16 @@ void cli_bus(int argc, char* argv[])
     bus_log(bus_status());
 }
 
-/**
- * Enable or disable halt
- */
 void cli_halt(int argc, char* argv[])
 {
+    /* Match the names in halt_modes to the corresponding stop bits in
+     * halt_masks. The legacy off alias leaves reset detection enabled. */
     static const char halt_modes[] PROGMEM = "on\0both\0all\0off\0reset\0halt\0none\0";
     static const uint8_t halt_masks[] PROGMEM = {
         RESET | HALT, RESET | HALT, RESET | HALT, RESET, RESET, HALT, 0
     };
     if (argc == 2) {
-        int8_t idx = find_pgm_string(argv[1], halt_modes, 7);
+        int8_t idx = find_pgm_string(argv[1], halt_modes, 7); /* Mask index, or -1. */
         if (idx >= 0)
             set_haltmask(pgm_read_byte(&halt_masks[idx]));
         else
@@ -147,14 +132,17 @@ void cli_halt(int argc, char* argv[])
     printf_P(PSTR("halt on halt signal is %S\n"), get_haltmask() & HALT ? PSTR("enabled") : PSTR("disabled"));
 }
 
-/**
- * Interrogate or set breakpoint and watch ranges
+/** List or update the supplied breakpoint or watch ranges.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional event type and address
+ * bounds or off. Use off alone to disable every range.
+ * @param[in,out] ranges Array of DEBUGCNT ranges in debugger event order.
  */
 static void breakwatch(int argc, char* argv[], range* ranges)
 {
     if (argc == 1) {
         printf_P(PSTR("%s status:\n"), argv[0]);
-        for (uint8_t i = 0; i < DEBUGCNT; i++) {
+        for (uint8_t i = 0; i < DEBUGCNT; i++) { /* i selects the event being reported. */
             if (!ENABLED(ranges, i))
                 printf_P(PSTR("\t%S\tdisabled\n"), skip_strings(debug_names, i));
             else
@@ -166,13 +154,13 @@ static void breakwatch(int argc, char* argv[], range* ranges)
         return;
     }
     if (strcasecmp_P(argv[1], PSTR("off")) == 0) {
-        for (uint8_t i = 0; i < DEBUGCNT; i++) {
+        for (uint8_t i = 0; i < DEBUGCNT; i++) { /* i selects the event being disabled. */
             ranges[i].start = 0xffff;
             ranges[i].end = 0;
         }
         return;
     }
-    int8_t type = find_pgm_string(argv[1], debug_names, DEBUGCNT);
+    int8_t type = find_pgm_string(argv[1], debug_names, DEBUGCNT); /* Event index, or -1. */
     if (type < 0) {
         printf_P(PSTR("error: unknown type\n"));
         return;
@@ -184,7 +172,7 @@ static void breakwatch(int argc, char* argv[], range* ranges)
         ranges[type].start = 0xffff;
         ranges[type].end = 0;
     } else {
-        uint32_t start, end;
+        uint32_t start, end; /* Inclusive configured bounds before narrowing. */
         if (!parse_hex_err(argv[2], UINT16_MAX, &start))
             return;
         if (argc >= 4) {

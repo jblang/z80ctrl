@@ -21,16 +21,29 @@
  */
 
 /**
- * @file msxkey.h MSX keyboard emulation
+ * @file
+ * @ingroup guest
+ * @brief MSX keyboard emulation.
  */
 
 #ifndef EMULATION_MSXKEY_H
+/** @brief Include guard for the MSX keyboard ports. */
 #define EMULATION_MSXKEY_H
 
+/** @brief Port for reading the current row's active-low columns. */
 #define MSX_KEY_COL MSX_KEY_BASE
+/** @brief Port for writing the four-bit keyboard row selector. */
 #define MSX_KEY_ROW MSX_KEY_BASE + 1
 
+/** @brief Translate the next byte from UART0 into an MSX key scan.
+ * A modified key spans modifier, key, and modifier scans before the byte
+ * is consumed. Available with MSX_KEY_BASE.
+ * @return Active-low column bits for the selected row, or FFh for no key.
+ */
 uint8_t msxkey_scanrow(void);
+/** @brief Select the row for future column scans.
+ * @param row Guest row selector. The low four bits select the row.
+ */
 void msxkey_setrow(uint8_t row);
 
 #endif

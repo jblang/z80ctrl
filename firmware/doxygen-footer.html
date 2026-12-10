@@ -1,0 +1,28 @@
+<!-- Based on the default Doxygen 1.18.0 footer. -->
+<!--BEGIN GENERATE_TREEVIEW-->
+<div id="nav-path" class="navpath">
+  <ul>
+    $navpath
+    <li class="footer">$generatedby <a href="https://www.doxygen.org/index.html"><img class="footer" src="$relpath^doxygen.svg" width="104" height="31" alt="doxygen"/></a> $doxygenversion </li>
+  </ul>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    // Doxygen 1.18.0 escapes slashes before inserting outline labels as text.
+    for (const link of document.querySelectorAll('#page-nav-contents a[href^="#r_"]')) {
+        const label = link.textContent;
+        if (label.includes("&#x2F;")) {
+            link.textContent = label.replaceAll("&#x2F;", "/");
+        }
+    }
+});
+</script>
+<!--END GENERATE_TREEVIEW-->
+<!--BEGIN !GENERATE_TREEVIEW-->
+<hr class="footer"/><address class="footer"><small>
+$generatedby&#160;<a href="https://www.doxygen.org/index.html"><img class="footer" src="$relpath^doxygen.svg" width="104" height="31" alt="doxygen"/></a> $doxygenversion
+</small></address>
+</div><!-- doc-content -->
+<!--END !GENERATE_TREEVIEW-->
+</body>
+</html>

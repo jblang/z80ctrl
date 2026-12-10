@@ -21,7 +21,9 @@
  */
 
 /**
- * @file io.c I/O request handler
+ * @file
+ * @ingroup bus
+ * @brief Z80 port maps, I/O dispatch, and DMA bus handoff.
  */
 
 #include <stdio.h>
@@ -42,24 +44,29 @@
 #include "channel.h"
 #include "dma.h"
 
-/**
- * Function pointer of to DMA transfer function to be run after IORQ is acknowledged
- */
 void (*dma_function)(void) = NULL;
 void (*irq_sync_function)(void) = NULL;
 
-/**
- * Currently assigned ports
- */
+/** @brief Device ID selected by each low address byte on a guest write. */
 static uint8_t write_port[256];
+/** @brief Device ID selected by each low address byte on a guest read. */
 static uint8_t read_port[256];
 
-/* A port with no responding device reads high through the data bus pull-ups. */
+/** @brief Byte sampled from an undriven port through the data bus pull-ups. */
 #define UNASSIGNED_PORT_VALUE 0xff
 
-/**
- * Device name for assign command
+/** @def IO_INT
+ * @brief Emit the field for an AVR-handled device in the current dispatch table.
+ * In include order, the expansions emit names, descriptions, read
+ * callbacks, an empty external observer entry, and write callbacks.
  */
+/** @def IO_EXT
+ * @brief Emit the field for a device that drives its own read result.
+ * In include order, the expansions emit names, descriptions, an empty
+ * internal read entry, external read observers, and write callbacks.
+ */
+
+/** @brief Packed device names in AVR flash, indexed by device ID. */
 const char device_name[] PROGMEM =
 #define IO_INT(id, name, desc, read_fn, write_fn) name "\0"
 #define IO_EXT(id, name, desc, observe_fn, write_fn) name "\0"
@@ -68,9 +75,7 @@ const char device_name[] PROGMEM =
 #undef IO_EXT
     "invalid";
 
-/**
- * Device descriptions shown during listing
- */
+/** @brief Packed display descriptions in AVR flash, indexed by device ID. */
 const char device_description[] PROGMEM =
 #define IO_INT(id, name, desc, read_fn, write_fn) desc "\0"
 #define IO_EXT(id, name, desc, observe_fn, write_fn) desc "\0"
@@ -79,11 +84,16 @@ const char device_description[] PROGMEM =
 #undef IO_EXT
     "Invalid device";
 
+/** @brief Read an internal device and return the byte the AVR should drive.
+ * @return Byte supplied to the active Z80 I/O read.
+ */
 typedef uint8_t (*device_read_fn)(void);
+/** @brief Consume the byte sampled on a Z80 I/O write. */
 typedef void (*device_write_fn)(uint8_t);
+/** @brief Observe the data driven by an external device on a Z80 I/O read. */
 typedef void (*device_observe_fn)(uint8_t);
 
-/* Internal devices supply the byte to put on the data bus. */
+/** @brief Internal read callbacks for IDs below EXT_UNKNOWN, with NULL for no handler. */
 static device_read_fn const device_read[] PROGMEM = {
 #define IO_INT(id, name, desc, read_fn, write_fn) read_fn,
 #define IO_EXT(id, name, desc, observe_fn, write_fn)
@@ -93,7 +103,7 @@ static device_read_fn const device_read[] PROGMEM = {
 };
 _Static_assert(sizeof device_read / sizeof device_read[0] == EXT_UNKNOWN, "device_read count");
 
-/* External read observers see the byte already on the data bus. */
+/** @brief External read observers indexed by device ID minus EXT_UNKNOWN. */
 static device_observe_fn const device_observe[] PROGMEM = {
 #define IO_INT(id, name, desc, read_fn, write_fn)
 #define IO_EXT(id, name, desc, observe_fn, write_fn) observe_fn,
@@ -104,6 +114,7 @@ static device_observe_fn const device_observe[] PROGMEM = {
 };
 _Static_assert(sizeof device_observe / sizeof device_observe[0] == DEV_INVALID - EXT_UNKNOWN + 1, "device_observe count");
 
+/** @brief Write callbacks for all device IDs, with NULL where writes are ignored. */
 static device_write_fn const device_write[] PROGMEM = {
 #define IO_INT(id, name, desc, read_fn, write_fn) write_fn,
 #define IO_EXT(id, name, desc, observe_fn, write_fn) write_fn,
@@ -114,6 +125,12 @@ static device_write_fn const device_write[] PROGMEM = {
 };
 _Static_assert(sizeof device_write / sizeof device_write[0] == DEV_INVALID + 1, "device_write count");
 
+/** @brief Print one contiguous range of identical assignments.
+ * @param start First port in the range.
+ * @param end Last port in the range, inclusive.
+ * @param mode Read/write label in AVR flash.
+ * @param devid Device whose name and description are printed.
+ */
 static void print_port_line(uint16_t start, uint16_t end, PGM_P mode, uint8_t devid)
 {
     if (start != end)
@@ -125,11 +142,9 @@ static void print_port_line(uint16_t start, uint16_t end, PGM_P mode, uint8_t de
         skip_strings(device_description, devid));
 }
 
-/**
- * Lists devices assigned to each port
- */
 void iorq_list()
 {
+    /* start marks the first port of the current run, and i walks both maps. */
     uint16_t start = 0;
     for (uint16_t i = 0; i <= 0xff; i++) {
         if (i == 0 || write_port[start] != write_port[i] || read_port[start] != read_port[i])
@@ -149,18 +164,12 @@ void iorq_list()
     }
 }
 
-/**
- * Returns device ID given a device name
- */
 uint8_t iorq_deviceid(char* name)
 {
-    int8_t id = find_pgm_string(name, device_name, DEV_INVALID);
+    int8_t id = find_pgm_string(name, device_name, DEV_INVALID); /* Flash name index or -1. */
     return id < 0 ? DEV_INVALID : (uint8_t)id;
 }
 
-/**
- * Assign a device to a port
- */
 uint8_t iorq_assign(uint8_t port, device_mode mode, device_type device)
 {
     if (mode & IORQ_READ) {
@@ -196,6 +205,7 @@ bool iorq_port_available(uint8_t port, device_type device)
 
 int16_t iorq_find_device(device_type device)
 {
+    /* i scans upward so the first match is the lowest port number. */
     for (uint16_t i = 0; i <= 0xff; i++) {
         if (read_port[i] == device || write_port[i] == device)
             return (int16_t)i;
@@ -213,12 +223,13 @@ void iorq_unassign_device_port(uint8_t port, device_type device)
 
 void iorq_unassign_device(device_type device)
 {
+    /* i covers the entire eight-bit port range without wrapping. */
     for (uint16_t i = 0; i <= 0xff; i++)
         iorq_unassign_device_port((uint8_t)i, device);
 }
 
-/**
- * Default ports for internal devices
+/** @brief Packed default mappings as alternating port numbers and device IDs.
+ * Includes legacy Altair aliases and optional keyboard ports.
  */
 const uint8_t default_ports[] PROGMEM = {
     0x00, Z80CTRL_CTL0,
@@ -244,12 +255,13 @@ const uint8_t default_ports[] PROGMEM = {
 #endif
 };
 
+/** @brief Byte count of the packed default table, two bytes per entry. */
 #define NUM_DEFAULTS (sizeof(default_ports) / sizeof(uint8_t))
 
 void iorq_restore_defaults(void)
 {
-    // Assign default ports to devices as long as they are unused.
-    // Legacy Altair 88-2SIO status ports (0x10/0x12) stay read-only by default.
+    /* i indexes the first byte of each pair. port and device are the
+     * decoded address and ID. Legacy 88-2SIO status aliases stay read-only. */
     for (uint16_t i = 0; i < NUM_DEFAULTS; i += 2) {
         uint8_t port = pgm_read_byte(&default_ports[i]);
         uint8_t device = pgm_read_byte(&default_ports[i + 1]);
@@ -261,15 +273,12 @@ void iorq_restore_defaults(void)
     }
 }
 
-/**
- * Initialize I/O map
- */
 void iorq_init()
 {
     if (GET_BUSACK)
         return;
 
-    // Search for external devices
+    /* Probe external devices by driving each low address i in turn. */
     clk_run();
     DATA_INPUT;
     DATA_WRITE(UNASSIGNED_PORT_VALUE); // set pullups
@@ -296,7 +305,7 @@ void iorq_init()
     iorq_restore_defaults();
 
 #ifdef TMS_BASE
-    uint8_t tms_port = tms_detect();
+    uint8_t tms_port = tms_detect(); /* Video RAM port, or the sentinel 1 for no device. */
     if (tms_port != 1) {
         read_port[tms_port] = EXT_TMS_RAM;
         write_port[tms_port] = EXT_TMS_RAM;
@@ -306,36 +315,33 @@ void iorq_init()
 #endif
 }
 
-/**
- * Handle Z80 IO request
- */
 uint8_t iorq_dispatch()
 {
     if (!GET_RD) {
         // set pullups in case no device is present
         DATA_WRITE(UNASSIGNED_PORT_VALUE);
-        uint8_t devid = read_port[ADDRLO_READ];
+        uint8_t devid = read_port[ADDRLO_READ]; /* Device selected by the active read. */
         if (devid < EXT_UNKNOWN) {
-            // output data from internal device
+            /* Internal read callback supplies the byte driven by the AVR. */
             device_read_fn read_func = pgm_read_ptr(&device_read[devid]);
             if (read_func != NULL) {
                 DATA_WRITE(read_func());
                 DATA_OUTPUT;
             }
         } else {
-            // capture data from external device
+            /* Optional observer receives the external device's bus byte. */
             device_observe_fn observe_func = pgm_read_ptr(&device_observe[devid - EXT_UNKNOWN]);
             if (observe_func != NULL)
                 observe_func(DATA_READ);
         }
     } else if (!GET_WR) {
-        uint8_t devid = write_port[ADDRLO_READ];
-        device_write_fn write_func = pgm_read_ptr(&device_write[devid]);
+        uint8_t devid = write_port[ADDRLO_READ]; /* Device selected by the active write. */
+        device_write_fn write_func = pgm_read_ptr(&device_write[devid]); /* Write handler or NULL. */
         if (write_func != NULL) {
             write_func(DATA_READ);
         }
     }
-    uint8_t data = DATA_READ;
+    uint8_t data = DATA_READ; /* Preserve the cycle's value through DMA and bus handoff. */
     if (dma_function) {
         if (bus_request())
             dma_function();
@@ -357,9 +363,6 @@ uint8_t iorq_dispatch()
     return data;
 }
 
-/**
- * Output value to an IO register
- */
 uint8_t io_out(uint8_t addr, uint8_t value)
 {
     if (GET_BUSACK)
@@ -380,9 +383,6 @@ uint8_t io_out(uint8_t addr, uint8_t value)
     return 1;
 }
 
-/**
- * Input value from an IO register
- */
 uint8_t io_in(uint8_t addr)
 {
     if (GET_BUSACK)
@@ -395,7 +395,7 @@ uint8_t io_in(uint8_t addr)
     IORQ_LO;
     RD_LO;
     _delay_us(1);
-    uint8_t value = DATA_READ;
+    uint8_t value = DATA_READ; /* Byte sampled while the read strobes are asserted. */
     RD_HI;
     IORQ_HI;
     return value;
