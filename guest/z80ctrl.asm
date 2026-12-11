@@ -23,10 +23,11 @@
 ;                    programmable Control/Data byte-I/O channels
 
 ; ============================================================================
-; Ports & framing magic
+; Ports, DMA signature & shared mailbox
 ; ============================================================================
 Z8C_DMA_PORT:   equ     07h
-Z8C_DMA_MAGIC:  equ     5ah
+Z8C_DMA_MAGIC:  equ     0a5h
+z8c_mb:         equ     0fef0h          ; shared 12-byte DMA mailbox
 
 Z8C_CH0_CTL:    equ     00h
 Z8C_CH0_DAT:    equ     01h
@@ -52,8 +53,6 @@ Z8C_CMD_SYSINFO: equ     10h
 Z8C_CMD_CLKDIV: equ     11h
 Z8C_CMD_BAUD:   equ     12h
 Z8C_CMD_ARGS:   equ     13h
-Z8C_CMD_NETMNT: equ     14h
-Z8C_CMD_NETINFO: equ     15h
 Z8C_CMD_TMRGET: equ     16h
 Z8C_CMD_TMRSET: equ     17h
 Z8C_CMD_CHCFG:  equ     18h
@@ -85,7 +84,6 @@ Z8C_CMD_FGETCWD: equ     3fh
 Z8C_CMD_FCHMOD: equ     40h
 Z8C_CMD_FGETFREE: equ    41h
 
-Z8C_CMD_BDOS:   equ     50h
 Z8C_CMD_CPNSEND: equ     0c0h
 Z8C_CMD_CPNRECV: equ     0c1h
 
@@ -135,9 +133,6 @@ Z8C_FAT_CH_RDY: equ     01h
 Z8C_FAT_CH_WR:  equ     02h
 Z8C_FAT_CH_ERR: equ     80h
 
-Z8C_NET_MOUNTED: equ     01h
-Z8C_NET_RO:     equ     02h
-Z8C_NET_UNMOUNT: equ     80h
 
 Z8C_IOX_IODIRA: equ     00h
 Z8C_IOX_GPIOA:  equ     12h
@@ -187,7 +182,7 @@ FR_MAX:         equ     13h
 ; Core DMA transport & shared mailbox helpers
 ; ============================================================================
 
-; Zero all 12 bytes of z8c_mb; returns HL = z8c_mb, preserves DE
+; Clear all 12 mailbox bytes. Return HL = z8c_mb and A = B = 0. Preserve DE.
 z8c_mb_clear:
         ld      hl, z8c_mb
         push    hl
@@ -200,54 +195,48 @@ z8c_clear_byte:
         pop     hl
         ret
 
-; Reset DMA framing and set Z if port 07h replies with 5Ah.
+; Set Z if port 07h replies with A5h.
 z8c_dma_probe:
         in      a, (Z8C_DMA_PORT)
         cp      Z8C_DMA_MAGIC
         ret
 
-; Execute raw port 0x07 DMA command
-;   IN:  HL = mailbox address, A = command
-;   OUT: Z if sent, NZ on probe failure. Preserves HL and DE.
+; Check once before using DMA and halt with a diagnostic if absent.
+z8c_dma_require:
+        call    z8c_dma_probe
+        ret     z
+        ld      hl, z8c_dma_missing_msg
+        call    z8c_con_puts
+        call    z8c_con_crlf
+        halt
+
+z8c_dma_missing_msg:
+        db      "z80ctrl DMA not available", 0
+
+; Execute raw port 07h DMA command
+;   IN:  A = command, parameters in z8c_mb
+;   Preserves registers and flags.
 z8c_dma_raw:
-        ld      b, a
-        ld      c, Z8C_DMA_PORT
-        in      a, (c)
-        cp      Z8C_DMA_MAGIC
-        ret     nz
-        out     (c), l
-        out     (c), h
-        out     (c), b                  ; the opcode starts the DMA request
-        xor     a
+        out     (Z8C_DMA_PORT), a       ; The reply is in guest RAM when OUT completes
         ret
 
 ; Execute DMA command with status byte at mailbox +0
-;   IN:  HL = mailbox address, A = command
-;   OUT: A = status (0ffh if magic failed), Z set iff 0; preserves HL, DE
+;   IN:  A = command, parameters in z8c_mb
+;   OUT: A = status, Z set iff 0, HL = z8c_mb. Preserves DE.
 z8c_dma_exec:
-        call    z8c_dma_raw
-        jr      z, z8c_read_status
-        ld      a, 0ffh
-        or      a
-        ret
-z8c_read_status:
+        out     (Z8C_DMA_PORT), a
+        ld      hl, z8c_mb
         ld      a, (hl)
         or      a
         ret
 
 ; Execute DMA disk command with status byte at mailbox +1
-;   IN:  HL = disk mailbox address, A = command
-;   OUT: A = status (0ffh if magic failed), Z set iff 0; preserves HL, DE
+;   IN:  A = command, parameters in z8c_mb
+;   OUT: A = status, Z set iff 0, HL = z8c_mb. Preserves DE.
 z8c_disk_exec:
-        call    z8c_dma_raw
-        jr      z, z8c_disk_status
-        ld      a, 0ffh
-        or      a
-        ret
-z8c_disk_status:
-        inc     hl
-        ld      a, (hl)
-        dec     hl
+        out     (Z8C_DMA_PORT), a
+        ld      hl, z8c_mb
+        ld      a, (z8c_mb + 1)         ; Disk commands keep the unit at +0 and return status at +1
         or      a
         ret
 
@@ -318,10 +307,10 @@ z8c_chan_dat_out:
 ; Read IOX register via consecutive control/data channel ports
 ;   IN: C = ctrl port (data port = C+1), A = register; OUT: A = value
 z8c_iox_chan_rd:
-        out     (c), a
+        out     (c), a                  ; Select the expander register on the control port
         inc     c
         in      a, (c)
-        dec     c
+        dec     c                       ; Restore C so the next register access uses the same port pair
         ret
 
 ; Write IOX register via consecutive control/data channel ports
@@ -372,12 +361,12 @@ z8c_sys_args:
         call    z8c_mb_clear
         pop     de
         pop     bc
-        ld      (z8c_mb + 2), bc
-        ld      (z8c_mb + 4), de
+        ld      (z8c_mb + 2), bc        ; Address of the packed argument strings
+        ld      (z8c_mb + 4), de        ; Capacity includes the trailing NUL of each string
         ld      a, Z8C_CMD_ARGS
         call    z8c_dma_exec
         ld      de, (z8c_mb + 2)
-        push    af
+        push    af                      ; Keep DMA status in AF while returning the argument count
         ld      a, (z8c_mb + 1)
         ld      b, a
         pop     af
@@ -389,7 +378,7 @@ z8c_arg_next:
         xor     a
 z8c_arg_scan:
         cp      (hl)
-        inc     hl
+        inc     hl                      ; Step past the NUL on the last iteration
         jr      nz, z8c_arg_scan
         ex      de, hl
         ret
@@ -402,7 +391,6 @@ z8c_tmr_get:
 
 ; Set 50 Hz timer (caller populates z8c_mb+1 flags, +4..7 ticks, +8..11 secs)
 z8c_tmr_set:
-        ld      hl, z8c_mb
         ld      a, Z8C_CMD_TMRSET
         jp      z8c_dma_exec
 
@@ -417,7 +405,6 @@ z8c_chan_info:
 
 ; Configure byte-I/O channel (caller populates z8c_mb+1..7)
 z8c_chan_cfg:
-        ld      hl, z8c_mb
         ld      a, Z8C_CMD_CHCFG
         jp      z8c_dma_exec
 
@@ -433,7 +420,6 @@ z8c_rtc_get:
 
 ; Set RTC BCD clock (caller populates z8c_mb+1..7 BCD)
 z8c_rtc_set:
-        ld      hl, z8c_mb
         ld      a, Z8C_CMD_RTCSET
         jp      z8c_dma_exec
 
@@ -445,7 +431,7 @@ z8c_nvram_rd:
         ld      (z8c_mb + 1), a
         ld      a, Z8C_CMD_NVMRD
         call    z8c_dma_exec
-        push    af
+        push    af                      ; Load the extra return registers without disturbing status in AF
         ld      a, (z8c_mb + 2)
         ld      b, a
         ld      a, (z8c_mb + 3)
@@ -534,48 +520,14 @@ z8c_unit_info:
         ld      a, c
         jp      z8c_disk_exec
 
-; For both block transfers, set unit at +0, buffer at +2..3, and LBA at +4..7.
+; For a 512-byte transfer, set unit at +0, buffer at +2..3 and LBA at +4..7.
 z8c_disk_read:
-        ld      hl, z8c_mb
         ld      a, Z8C_CMD_DKREAD
         jp      z8c_disk_exec
 
 z8c_disk_write:
-        ld      hl, z8c_mb
         ld      a, Z8C_CMD_DKWRITE
         jp      z8c_disk_exec
-
-; Mount or unmount CP/NET drive (IN: A = drive, B = flags, HL = path)
-z8c_net_mount:
-        push    af
-        push    bc
-        push    hl
-        call    z8c_mb_clear
-        pop     de
-        pop     bc
-        pop     af
-        ld      (z8c_mb + 1), a
-        ld      a, b
-        ld      (z8c_mb + 2), a
-        ld      (z8c_mb + 4), de
-        ld      a, Z8C_CMD_NETMNT
-        jp      z8c_dma_exec
-
-; Query CP/NET drive info (IN: A = drive, B = maxlen, HL = pathbuf)
-z8c_net_info:
-        push    af
-        push    bc
-        push    hl
-        call    z8c_mb_clear
-        pop     de
-        pop     bc
-        pop     af
-        ld      (z8c_mb + 1), a
-        ld      a, b
-        ld      (z8c_mb + 3), a
-        ld      (z8c_mb + 4), de
-        ld      a, Z8C_CMD_NETINFO
-        jp      z8c_dma_exec
 
 ; ============================================================================
 ; Native FatFs DMA wrappers
@@ -583,7 +535,6 @@ z8c_net_info:
 
 ; Execute pre-populated FatFs command (IN: A = Z8C_CMD_F*)
 z8c_fat_exec:
-        ld      hl, z8c_mb
         jp      z8c_dma_exec
 
 ; Shared path-only helper (IN: C = cmd, HL = path)
@@ -612,9 +563,8 @@ z8c_fat_rw:
         ld      (z8c_mb + 1), a
         pop     bc
         ld      a, c
-        ld      hl, z8c_mb
         call    z8c_dma_exec
-        ld      bc, (z8c_mb + 6)
+        ld      bc, (z8c_mb + 6)        ; On return the length field holds the bytes actually transferred
         ret
 
 ; Open file (IN: HL = path, A = FA_* -> A = status, B = handle)
@@ -628,7 +578,7 @@ z8c_fat_open:
         ld      (z8c_mb + 2), a
         ld      a, Z8C_CMD_FOPEN
         call    z8c_dma_exec
-        push    af
+        push    af                      ; Keep status and Z while returning the handle in B
         ld      a, (z8c_mb + 1)
         ld      b, a
         pop     af
@@ -691,6 +641,7 @@ z8c_fat_opendir:
         ret
 
 ; Read next directory entry (IN: A = dir handle, HL = 22-byte statbuf)
+; On success, a NUL at statbuf + 9 (first name byte) marks end of directory.
 z8c_fat_readdir:
         push    af
         push    hl
@@ -755,7 +706,7 @@ z8c_fat_getfree:
 z8c_fat_errstr:
         cp      FR_MAX + 1
         jr      c, z8c_error_lookup
-        ld      a, FR_MAX + 1
+        ld      a, FR_MAX + 1           ; Use the final message for an unknown FatFs result
 z8c_error_lookup:
         ld      de, z8c_fr_text
         or      a
@@ -788,7 +739,3 @@ z8c_fr_text:
         db      "too many open files", 0
         db      "invalid parameter", 0
         db      "unknown error", 0
-
-; Shared 12-byte mailbox buffer for port 0x07 DMA calls
-z8c_mb:
-        ds      12

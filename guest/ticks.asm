@@ -2,7 +2,8 @@
         org     0feh
         dw      0100h
 
-        ld      sp, 0ffffh
+        ld      sp, z8c_mb
+        call    z8c_dma_require
         call    z8c_tmr_get
         jr      nz, timer_error
         ld      hl, (z8c_mb + 4)
@@ -11,6 +12,7 @@
         ld      hl, wait_msg
         call    z8c_con_puts
 
+; Poll the low word until 50 ticks have elapsed since the first sample.
 wait_second:
         call    z8c_tmr_get
         jr      nz, timer_error
@@ -26,6 +28,7 @@ wait_second:
         call    print_ticks
         halt
 
+; The timer reply holds four little-endian bytes. Display eight hex digits.
 print_ticks:
         ld      hl, tick_msg
         call    z8c_con_puts

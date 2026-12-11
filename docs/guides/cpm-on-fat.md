@@ -16,7 +16,7 @@ the same Rev 6 package as your firmware to the root of the card. If you
 [build locally](../../guest/README.md#build-the-guest-software), copy the
 contents of the prepared SD card directory to the card.
 
-- `/bdos.bin` supplies the runtime that CP/M programs share.
+- `/zsdos.bin` supplies the runtime that CP/M programs share.
 - `/tests/cpmtest.com` checks that the CP/M program can call BDOS.
 
 With the card in the board, type these commands at the monitor.
@@ -30,8 +30,8 @@ breaking due to halt signal
 z80ctrl:/TESTS>
 ```
 
-The monitor loaded the program at `0100h` and the BDOS runtime at
-`FA00h`. You can leave `bdos.bin` in the root and run programs from any
+The monitor loaded the program at `0100h` and the BDOS runtime with its kernel at
+`F100h`. You can leave `zsdos.bin` in the root and run programs from any
 directory on the card.
 
 ## BASIC games from the SD card
@@ -50,7 +50,7 @@ directory.
    directories from `ccgames.zip` into it. Extract `MBASIC.COM` from
    `mbasic.zip` and copy it into both `/CCGAMES/DISK1` and
    `/CCGAMES/DISK2`. Each directory has its own `MENU.BAS`, and
-   `DISK1` also contains `BAGELS.BAS`. Keep `bdos.bin` in the root of
+   `DISK1` also contains `BAGELS.BAS`. Keep `zsdos.bin` in the root of
    the card.
 
 2. Put the card back in z80ctrl. At the monitor, change to
@@ -63,7 +63,7 @@ directory.
    [CP/M Version]
    Copyright 1985-1986  ©  by Microsoft
    Created: 28-Jul-85
-   38456 Bytes free
+   36152 Bytes free
    Ok
    ```
 
@@ -128,7 +128,7 @@ BASIC-85 Rev. 5.29
 [CP/M Version]
 Copyright 1985-1986  ©  by Microsoft
 Created: 28-Jul-85
-38456 Bytes free
+36152 Bytes free
 Ok
 OPEN "O",1,"BASNOTE.TXT"
 Ok
@@ -154,7 +154,8 @@ and the games.
 
 ## Drive letters and FAT directories
 
-A program sees whichever directory you started it from as drive `A:`.
+Drive `A:` is the directory you started the program from. Its absolute
+path can be up to 39 characters.
 If you'd like to keep your data on a separate drive, you can create a
 directory called `WORK` and make it available as `B:` before you start
 the program. Type `share` on its own to list the assignments.
@@ -169,9 +170,8 @@ z80ctrl:/CCGAMES/DISK1>
 ```
 
 Now a file the program saves on `B:` will turn up in `/WORK`. You can
-use drives `B:` through `H:` this way. Use CP/M user area 0 and 8.3
-filenames. When you're through with the assignment, remove it at the
-monitor.
+use drives `B:` through `H:` this way. Use 8.3 filenames. When you're
+through with the assignment, remove it at the monitor.
 
 ```text
 z80ctrl:/CCGAMES/DISK1>netunmount B
@@ -179,7 +179,56 @@ unmounted B:
 z80ctrl:/CCGAMES/DISK1>
 ```
 
+## Users, utilities, and dates
+
+All user numbers from 0 through 31 share each drive’s files. For example,
+`cpmuser 3` starts the next COM as user 3. It opens the same `NOTES.TXT`
+that user 0 opens, and deleting the file removes it for both.
+
+### Find shared utilities
+
+The utility search path starts empty. Use the monitor’s `path` command to
+set the directories to search for shared programs and support files. To search
+`/ZSDOS` and then `/TOOLS`, enter the directories on one line without spaces.
+
+```text
+z80ctrl:/>path /ZSDOS;/TOOLS
+z80ctrl:/>path
+/ZSDOS;/TOOLS
+z80ctrl:/>
+```
+
+Use `path ;` to clear the list. Each new `path` setting replaces the whole list.
+Put your chosen command in `/AUTOEXEC.Z8C` to apply it at power-on.
+
+Local commands take precedence. Starting a shared COM keeps your current
+directory as drive `A:`. When the program opens a support file by name,
+BDOS checks the current drive first, then the search list. Files opened
+through the list are read-only. An explicit drive letter bypasses the
+list, and new files go on the selected drive. Set the search list from
+the monitor. ZPATH’s native ZSDOS drive/user list has no effect here.
+
+### File dates
+
+ZXD shows the FAT modification date and time to the minute. COPY 1.73
+can preserve that time when copying, and LBREXT 3.6 can restore it from
+an archive. Standalone ZSDOS accepts modification dates from 1980 through
+2077. Ordinary FAT writes take their timestamps from the board clock,
+which supports 2000 through 2077.
+
+Programs that require DateStamper, creation or access dates, or direct
+access to directory sectors need a disk-image environment.
+
 ## Program compatibility
+
+CP/M reads and writes 128-byte records. A read of a short final record
+fills the remaining bytes with `1Ah`. Record-based copies can include that
+padding in the destination. Exact-name opens can find files beyond the
+768 extents visible in a standalone directory search.
+
+CP/M tools see a fixed 8 MiB drive geometry. FAT determines how much data
+the card can actually store. The reported allocation block numbers are
+relative to each file, so a CP/M disk checker can report false cross-links.
 
 If a program needs a particular machine's BIOS or reads disk sectors
 directly, it needs more than BDOS can provide. You can run a full copy
@@ -187,20 +236,21 @@ of CP/M on z80ctrl by booting a disk image.
 
 - [SIMH and Altair disk images](simh-disk-images.md)
 - [RomWBW boot guide](romwbw.md)
-- [Standalone BDOS reference](../reference/dma-and-byte-io.md#standalone-bdos-0x50)
+- [Standalone BDOS reference](../reference/dma-and-byte-io.md#standalone-zsdos)
 
 ## Upgrade an older SD card
 
-When you update the firmware from the Rev 6 ZIP, copy `sd_card/bdos.bin`
-from that ZIP to the root of the card. The monitor looks in the program's
-directory first, then in the root.
-If you have an old copy alongside an application, update that copy too,
-or just keep one copy in the root. You can run `cpmtest.com` again to
+When you update the firmware from the Rev 6 ZIP, copy `sd_card/zsdos.bin`
+from that ZIP to the root of the card. Earlier firmware used the name
+`bdos.bin`. Install the matching `zsdos.bin` when updating the monitor.
+The monitor looks in its current directory first, then in the root.
+If you keep a runtime alongside an application, update that copy too,
+or keep one copy in the root. You can run `cpmtest.com` again to
 try it out.
 
 To assemble the runtime yourself, follow the
 [guest build instructions](../../guest/README.md#build-the-guest-software).
-The build produces `bdos.bin` in `guest/build/z80asm/` or
+The build produces `zsdos.bin` in `guest/build/z80asm/` or
 `guest/build/sjasmplus/`. Copy that file to the root of the SD card.
 
 ## CP/M software sources

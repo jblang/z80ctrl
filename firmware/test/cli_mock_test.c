@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <string.h>
 
 #include "bdos.h"
@@ -34,7 +35,10 @@ static uint32_t program_size, runtime_size, image_bytes;
 static uint16_t runtime_address;
 static bool runtime_open, image_open, fail_runtime_load, fail_program_load;
 static uint8_t memory[65536];
-static char paths[4][MAXBUF];
+static char paths[16][MAXBUF];
+static bool stale_runtime, shadow_dirs;
+static const char* library_com;
+
 static char loaded[MAXBUF], builtin_arg[MAXBUF];
 static const char* last_message;
 static uint8_t active_prg_argc, captured_prg_argc;
@@ -51,8 +55,11 @@ static void reset(void)
     net_mounts = net_unmounts = net_unmount_alls = net_lists = 0;
     base_addr = reset_address = 0;
     program_size = 32;
-    runtime_size = 8;
-    runtime_address = 0x1234;
+    stale_runtime = false;
+    library_com = NULL;
+    shadow_dirs = false;
+    runtime_address = 0xf0fd;
+    runtime_size = BDOS_HEADER_SIZE + 0xff33 - runtime_address;
     image_bytes = 0;
     runtime_open = image_open = fail_runtime_load = fail_program_load = false;
     last_message = NULL;
@@ -62,18 +69,34 @@ static void reset(void)
     prg_args_cleared = false;
 }
 
+FRESULT f_getcwd(TCHAR* path, UINT len)
+{
+    if (len < 2)
+        return FR_NOT_ENOUGH_CORE;
+    strcpy(path, "/");
+    return FR_OK;
+}
+
 FRESULT f_stat(const TCHAR* path, FILINFO* info)
 {
     assert(probes < sizeof paths / sizeof paths[0]);
     assert(strlen(path) < sizeof paths[0]);
     strcpy(paths[probes++], path);
-    if (com_present && (strcasecmp(path, "Demo.com") == 0 || strcmp(path, "bdos.bin") == 0)) {
+    if (shadow_dirs && (!strcasecmp(path, "demo.prg") || !strcmp(path, "zsdos.bin"))) {
+        *info = (FILINFO){ .fattrib = AM_DIR };
+        return FR_OK;
+    }
+    if ((com_present && !strcasecmp(path, "Demo.com")) ||
+        (library_com && !strcasecmp(path, library_com)) ||
+        ((com_present || library_com) && (!strcmp(path, "zsdos.bin") || !strcmp(path, "/zsdos.bin")))) {
         if (info != NULL)
             *info = (FILINFO){ .fsize = program_size };
         return FR_OK;
     }
-    if (prg_present && strcasecmp(path, "Demo.prg") == 0)
+    if (prg_present && strcasecmp(path, "Demo.prg") == 0) {
+        *info = (FILINFO){0};
         return FR_OK;
+    }
     return FR_NO_FILE;
 }
 
@@ -88,8 +111,8 @@ FRESULT f_open(FIL* file, const TCHAR* path, BYTE mode)
 {
     assert(mode == FA_READ && !image_open);
     record_load(path);
-    runtime_open = strcmp(path, "bdos.bin") == 0;
-    assert(runtime_open || strcasecmp(path, "demo.com") == 0);
+    runtime_open = !strcmp(path, "zsdos.bin") || !strcmp(path, "/zsdos.bin");
+    assert(runtime_open || (library_com && !strcasecmp(path, library_com)) || !strcasecmp(path, "demo.com"));
     *file = (FIL){ .obj.objsize = runtime_open ? runtime_size : program_size };
     image_open = true;
     return FR_OK;
@@ -99,9 +122,13 @@ FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
 {
     assert(image_open && len <= f_size(file) - f_tell(file));
     if (runtime_open && f_tell(file) == 0) {
-        assert(len == 2);
-        ((uint8_t*)data)[0] = runtime_address & 0xff;
-        ((uint8_t*)data)[1] = runtime_address >> 8;
+        assert(len == BDOS_HEADER_SIZE);
+        uint8_t* header = data;
+        memcpy(header, BDOS_SIGNATURE, 5);
+        if (stale_runtime)
+            header[4] = 3; /* Runtime from before modification-time writes. */
+        header[5] = runtime_address;
+        header[6] = runtime_address >> 8;
         *read = len;
     } else {
         memset(data, 0x42, len);
@@ -207,7 +234,7 @@ void floppy_unmount(uint8_t drive)
 int floppy_bootload(void) { bootloads++; return 0; }
 void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
 #if DEBUG_CPNET
-uint8_t cpnet_debug = 0;
+uint8_t cpnet_debug;
 #endif
 bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
 {
@@ -222,14 +249,7 @@ void cpnet_unmount_all(void) { net_unmount_alls++; }
 void cpnet_list_mounts(void) { net_lists++; }
 void cpnet_dma_send(uint16_t addr) { (void)addr; }
 void cpnet_dma_recv(uint16_t addr) { (void)addr; }
-bool diskimg_is_cluster_mounted(DWORD sclust) { (void)sclust; return false; }
-FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
-{
-    (void)path;
-    if (out_sclust)
-        *out_sclust = 0;
-    return FR_OK;
-}
+bool diskimg_has_file(const FIL* file) { (void)file; return false; }
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
 
@@ -409,8 +429,9 @@ static void check_programs(void)
     reset();
     com_present = prg_present = true;
     dispatch("DeMo A:Foo.TxT MiXeD");
-    assert(launches == 1 && probes == 2 && loads == 2 && reset_address == 0x1234);
-    assert(image_bytes == runtime_size - 2 + program_size && memory[0x1234] == 0x42 && memory[0x100] == 0x42);
+    assert(launches == 1 && probes == 2 && loads == 2 && reset_address == runtime_address);
+    assert(image_bytes == runtime_size - BDOS_HEADER_SIZE + program_size &&
+        memory[runtime_address] == 0x42 && memory[0x100] == 0x42);
     assert(strcmp(paths[0], "DeMo.com") == 0 && strcmp(loaded, "DeMo.com") == 0);
     assert(memory[0x5c] == 1 && memcmp(memory + 0x5d, "FOO     TXT", 11) == 0);
     const char tail[] = " A:Foo.TxT MiXeD";
@@ -440,6 +461,47 @@ static void check_programs(void)
     assert(strcmp(captured_prg_args[2], "Second") == 0);
 
     reset();
+    com_present = stale_runtime = true;
+    dispatch("demo");
+    assert(!launches && !image_open && !image_bytes);
+    reset();
+    com_present = true;
+    runtime_size = BDOS_HEADER_SIZE + BDOS_CONTEXT_ADDR - runtime_address;
+    dispatch("demo");
+    assert(!launches && loads == 1 && !image_bytes && !image_open);
+    reset();
+    library_com = "/TOOLS/DEMO.COM";
+    shadow_dirs = true;
+    assert(!bdos_path(0));
+    dispatch("path /zsdos;\\TEMP\\..\\tools/");
+    assert(!strcmp(bdos_path(0), "/ZSDOS") && !strcmp(bdos_path(1), "/TOOLS") && !bdos_path(2));
+    dispatch("path /OK;relative");
+    assert(!strcmp(last_message, "invalid CP/M search path\n"));
+    dispatch("path /A;/B;/C;/D;/E");
+    assert(!strcmp(bdos_path(0), "/ZSDOS") && !strcmp(bdos_path(1), "/TOOLS") && !bdos_path(2));
+    dispatch("cpmuser 31");
+    dispatch("demo");
+    assert(launches == 1 && !strcasecmp(loaded, library_com));
+    assert(memory[BDOS_CONTEXT_ADDR + offsetof(bdos_mailbox_t, usernum)] == 31);
+    dispatch("path /one;/two;/three;/four");
+    assert(!strcmp(bdos_path(0), "/ONE") && !strcmp(bdos_path(3), "/FOUR") && !bdos_path(4));
+    dispatch("path /12345678/12345678/12345678/12345678/12");
+    assert(!strcmp(bdos_path(0), "/12345678/12345678/12345678/12345678/12"));
+    dispatch("path /12345678/12345678/12345678/12345678/123");
+    assert(!strcmp(bdos_path(0), "/12345678/12345678/12345678/12345678/12"));
+    dispatch("path /tools");
+    assert(!strcmp(bdos_path(0), "/TOOLS") && !bdos_path(1));
+    dispatch("path ;");
+    assert(!bdos_path(0));
+    library_com = "/ZSDOS/DEMO.COM";
+    dispatch("cpmuser 0");
+    dispatch("demo");
+    assert(launches == 1);
+    dispatch("path /ZSDOS");
+    dispatch("demo");
+    assert(launches == 2 && !strcasecmp(loaded, library_com));
+
+    reset();
     com_present = true;
     program_size = 0;
     dispatch("demo");
@@ -447,7 +509,7 @@ static void check_programs(void)
 
     reset();
     com_present = true;
-    program_size = 0x2000;
+    program_size = 0xf000;
     dispatch("demo");
     assert(launches == 0 && loads == 1 && writes == 0 && image_bytes == 0);
 

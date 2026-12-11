@@ -2,13 +2,14 @@
         org     0feh
         dw      0100h
 
-        ld      sp, 0ffffh
+        ld      sp, z8c_mb              ; Keep the stack below the shared DMA mailbox
+        call    z8c_dma_require
         ld      hl, arg_buffer
         ld      de, 256
         call    z8c_sys_args            ; B = argc, DE points to argv[0]
         jr      nz, arg_error
         ld      a, b
-        dec     a                      ; exclude the program name
+        dec     a                       ; exclude the program name
         cp      11
         jr      c, count_ready
         ld      a, 10
@@ -32,6 +33,7 @@ print_count_digit:
         ld      c, '0'                  ; start numbering at zero
         call    z8c_arg_next            ; skip the program name
 
+; B counts the remaining strings, C holds the printable index and DE walks argv.
 print_arg:
         ld      a, c
         call    z8c_con_putc

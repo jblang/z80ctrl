@@ -33,9 +33,9 @@
  * | cli_romwbw() | Load the ROM image at address zero |
  * | cli_runcom() | Load a CP/M program at 0100h and prepare its command tail and FCBs |
  *
- * The standalone CP/M path looks for bdos.bin in the current directory
- * and SD root. When present, it loads the stub above the program and starts
- * at the stub's encoded entry point.
+ * The standalone CP/M path looks for zsdos.bin in the current directory
+ * and SD root. It loads the matching ZSDOS runtime above the program and
+ * starts at the entry point in the runtime header.
  */
 
 #include <ctype.h>
@@ -174,6 +174,101 @@ void cli_unmount(int argc, char* argv[])
         floppy_unmount(drive);
 }
 
+/** @brief Absolute FAT directories in utility search order. */
+static char utility_dirs[BDOS_PATH_COUNT][CPMFS_ROOT_MAX];
+/** @brief Number of directories configured by the monitor's path command. */
+static uint8_t utility_count;
+
+const char* bdos_path(uint8_t index)
+{
+    return index < utility_count ? utility_dirs[index] : NULL;
+}
+
+/** @brief Canonicalize an absolute FAT 8.3 directory path in place.
+ * @param[in,out] path NUL-terminated path in the mutable command line.
+ * @return True if normalized within CPMFS_ROOT_MAX bytes. Discard the path on failure.
+ */
+static bool normalize_directory(char* path)
+{
+    if (*path != '/' && *path != '\\')
+        return false;
+    *path = '/';
+    char* next = path + 1;
+    size_t used = 1;
+    char* part;
+    while ((part = strsep_P(&next, PSTR("/\\"))) != NULL) {
+        if (!*part || !strcmp_P(part, PSTR(".")))
+            continue;
+        if (!strcmp_P(part, PSTR(".."))) {
+            while (used > 1) {
+                --used;
+                if (path[used] == '/')
+                    break;
+            }
+            continue;
+        }
+        char canonical[13];
+        uint8_t name[11];
+        if (!fcb_short_name(part, name, canonical))
+            return false;
+        size_t len = strlen(canonical);
+        if (used > 1)
+            path[used++] = '/';
+        if (used + len >= CPMFS_ROOT_MAX)
+            return false;
+        memcpy(path + used, canonical, len);
+        used += len;
+    }
+    path[used] = 0;
+    return true;
+}
+
+void cli_path(int argc, char* argv[])
+{
+    if (argc == 1) {
+        for (uint8_t i = 0; i < utility_count; ++i) {
+            if (i)
+                putchar(';');
+            fputs(utility_dirs[i], stdout);
+        }
+        if (!utility_count)
+            putchar(';');
+        putchar('\n');
+        return;
+    }
+
+    /* Validate the whole replacement before changing the active path. */
+    char* dirs[BDOS_PATH_COUNT];
+    uint8_t count = 0;
+    char* next = argv[1];
+    char* dir;
+    while ((dir = strsep_P(&next, PSTR(";"))) != NULL) {
+        if (!*dir)
+            continue;
+        if (count == BDOS_PATH_COUNT || !normalize_directory(dir)) {
+            printf_P(PSTR("invalid CP/M search path\n"));
+            return;
+        }
+        dirs[count++] = dir;
+    }
+    for (uint8_t i = 0; i < count; ++i)
+        strcpy(utility_dirs[i], dirs[i]);
+    utility_count = count;
+}
+
+void cli_cpmuser(int argc, char* argv[])
+{
+    if (argc == 2) {
+        uint32_t user;
+        if (!parse_uint(argv[1], 10, 31, &user)) {
+            printf_P(PSTR("usage: cpmuser [0-31]\n"));
+            return;
+        }
+        bdos_initial_user = user;
+    }
+    printf_P(PSTR("CP/M user %u\n"), bdos_initial_user);
+}
+
 #if DEBUG_BDOS
 void cli_bdosdbg(int argc, char* argv[])
 {
@@ -238,11 +333,11 @@ void cli_netdbg(int argc, char* argv[])
  * @param name Image path on FAT.
  * @param first_address First permitted address, also used for a headerless image.
  * @param end_address Exclusive upper address bound.
- * @param address_header Read a two-byte little-endian start address before the payload.
+ * @param runtime Whether the image starts with a versioned BDOS runtime header.
  * @return Load address on success or UINT32_MAX on failure. A transfer or
  * close failure can leave data already written to Z80 memory.
  */
-static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_t end_address, bool address_header)
+static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_t end_address, bool runtime)
 {
     FIL file; /* Input opened and closed by this helper. */
     if (f_open(&file, name, FA_READ) != FR_OK)
@@ -253,11 +348,15 @@ static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_
     uint32_t start = first_address; /* Effective payload start address. */
     uint32_t length = f_size(&file); /* Payload length after subtracting any header. */
     bool valid = true;              /* Header, range and complete transfer checks. */
-    if (address_header) {
-        valid = length > 2 && f_read(&file, buf, 2, &bytes) == FR_OK && bytes == 2;
+    if (runtime) {
+        valid = length > BDOS_HEADER_SIZE &&
+            f_read(&file, buf, BDOS_HEADER_SIZE, &bytes) == FR_OK && bytes == BDOS_HEADER_SIZE &&
+            memcmp_P(buf, PSTR(BDOS_SIGNATURE), sizeof(BDOS_SIGNATURE) - 1) == 0;
         if (valid) {
-            start = buf[0] | ((uint16_t)buf[1] << 8);
-            length -= 2;
+            start = buf[5] | ((uint16_t)buf[6] << 8);
+            length -= BDOS_HEADER_SIZE;
+            valid = start <= BDOS_CONTEXT_ADDR &&
+                start + length >= BDOS_CONTEXT_ADDR + BDOS_CONTEXT_SIZE;
         }
     }
     valid = valid && start >= first_address && start < end_address &&
@@ -269,51 +368,73 @@ static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_
     return valid && closed == FR_OK ? start : UINT32_MAX;
 }
 
-uint8_t cli_runcom(int argc, char* argv[])
+uint8_t cli_runcom(int argc, char* argv[], bool search_path)
 {
     char filename[MAXBUF]; /* Candidate path with the .com extension. */
     if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".com")))
         return 0;
     FILINFO program; /* File attributes and byte length from the initial lookup. */
-    if (f_stat(filename, &program) == FR_OK && !(program.fattrib & AM_DIR)) {
-        char tail[BDOS_COMMAND_TAIL_SIZE]; /* Encoded CP/M command tail installed by bdos_init(). */
-        if (!bdos_build_command_tail(argc, argv, tail)) {
-            printf_P(PSTR("CP/M command tail is too long\n"));
-            return 1;
+    if (search_path) {
+        if (strpbrk(filename, "/\\:"))
+            return 0;
+        char name[13];
+        if (strlen(filename) >= sizeof name)
+            return 0;
+        strcpy(name, filename);
+        uint8_t i;
+        for (i = 0; i < utility_count; ++i) {
+            const char* dir = utility_dirs[i];
+            strcpy(filename, dir);
+            if (dir[1])
+                strcat(filename, "/");
+            strcat(filename, name);
+            if (f_stat(filename, &program) == FR_OK && !(program.fattrib & AM_DIR))
+                break;
         }
-        if (program.fsize == 0 || program.fsize > 0xff00UL) {
-            printf_P(PSTR("COM file has an invalid size\n"));
-            return 1;
-        }
-        /* runtime is the first BDOS path found, using current directory before root. */
-        const char* runtime = NULL;
-        if (f_stat("bdos.bin", NULL) == FR_OK) {
-            runtime = "bdos.bin";
-        } else if (f_stat("/bdos.bin", NULL) == FR_OK) {
-            runtime = "/bdos.bin";
-        }
-        uint32_t start = 0x100;            /* Reset destination, redirected to the runtime if loaded. */
-        uint32_t program_end = 0x10000UL;  /* Exclusive COM limit, lowered to protect the runtime. */
-        if (runtime != NULL) {
-            start = load_cpm_image(runtime, 0x100 + program.fsize, program_end, true);
-            if (start == UINT32_MAX) {
-                printf_P(PSTR("BDOS runtime is unreadable or outside its memory range\n"));
-                return 1;
-            }
-            program_end = start;
-        } else {
-            printf_P(PSTR("warning: bdos.bin not found in current or root directory.\n"));
-        }
-        if (load_cpm_image(filename, 0x100, program_end, false) == UINT32_MAX) {
-            printf_P(PSTR("cannot load COM program\n"));
-            return 1;
-        }
-        bdos_init(argc, argv, tail);
-        z80_reset(start);
-        z80_run();
-        putchar('\n');
-        return 1;
-    } else {
+        if (i == utility_count)
+            return 0;
+    } else if (f_stat(filename, &program) != FR_OK || (program.fattrib & AM_DIR)) {
         return 0;
     }
+    char tail[BDOS_COMMAND_TAIL_SIZE]; /* Encoded CP/M command tail installed by bdos_init(). */
+    if (!bdos_build_command_tail(argc, argv, tail)) {
+        printf_P(PSTR("CP/M command tail is too long\n"));
+        return 1;
+    }
+    if (program.fsize == 0 || program.fsize > 0xff00UL) {
+        printf_P(PSTR("COM file has an invalid size\n"));
+        return 1;
+    }
+    uint32_t program_end = 0x100 + program.fsize;
+    /* runtime is the first BDOS path found, using current directory before root. */
+    const char* runtime = NULL;
+    if (f_stat("zsdos.bin", &program) == FR_OK && !(program.fattrib & AM_DIR)) {
+        runtime = "zsdos.bin";
+    } else if (f_stat("/zsdos.bin", &program) == FR_OK && !(program.fattrib & AM_DIR)) {
+        runtime = "/zsdos.bin";
+    }
+    if (!runtime) {
+        printf_P(PSTR("missing zsdos.bin\n"));
+        return 1;
+    }
+    FRESULT root_result = bdos_capture_launch_root();
+    if (root_result != FR_OK) {
+        printf_P(PSTR("cannot use the current directory as CP/M drive A: %S\n"), ffw_error(root_result));
+        return 1;
+    }
+    uint32_t start = load_cpm_image(runtime, program_end, 0x10000UL, true);
+    if (start == UINT32_MAX) {
+        printf_P(PSTR("incompatible, unreadable or oversized ZSDOS runtime: %s\n"), runtime);
+        return 1;
+    }
+    if (load_cpm_image(filename, 0x100, start, false) == UINT32_MAX) {
+        printf_P(PSTR("cannot load COM program\n"));
+        return 1;
+    }
+    bdos_init(argc, argv, tail);
+    z80_reset(start);
+    z80_run();
+    bdos_finish();
+    putchar('\n');
+    return 1;
 }

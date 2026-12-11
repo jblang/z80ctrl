@@ -38,7 +38,7 @@
  */
 
 #ifndef HARDWARE_IO_H
-/** @brief Include guard for the port dispatcher and DMA framing interface. */
+/** @brief Include guard for the port dispatcher. */
 #define HARDWARE_IO_H
 
 #include <stdbool.h>
@@ -145,60 +145,11 @@ uint8_t io_out(uint8_t addr, uint8_t value);
  */
 uint8_t io_in(uint8_t addr);
 
-/** @brief Progress through the two address bytes of DMA port framing. */
-typedef enum {
-    DMA_MAILBOX_UNSET = 0, /**< The next byte is the low address byte. */
-    DMA_MAILBOX_HALFSET,   /**< The next byte is the high address byte. */
-    DMA_MAILBOX_SET       /**< The address is complete and subsequent bytes are commands. */
-} dma_status_t;
-
 /** @brief Pending DMA callback, or NULL between requests.
  * The dispatcher invokes it only after acquiring the Z80 bus.
  */
 extern void (*dma_function)(void);
 /** @brief Optional callback to synchronize the guest interrupt line at I/O completion. */
 extern void (*irq_sync_function)(void);
-
-/** @brief AVR-side state for the active DMA port frame. */
-typedef struct {
-    uint16_t addr;       /**< Guest mailbox address assembled low byte first. */
-    uint8_t command;     /**< Latest command byte received after the address. */
-    dma_status_t status; /**< Number of address bytes received, saturated at two. */
-} dma_mailbox_state_t;
-
-/** @brief Start a new DMA frame and cancel any pending callback.
- * @param mb Frame whose address and framing state are cleared.
- */
-static inline void dma_mailbox_reset(dma_mailbox_state_t* mb)
-{
-    dma_function = NULL;
-    mb->status = DMA_MAILBOX_UNSET;
-    mb->addr = 0;
-}
-
-/** @brief Process one byte written to the DMA port.
- * @param mb Frame updated with an address byte or a command.
- * @param data Low address byte, high address byte, or command according to the frame.
- * @param handler Callback to schedule when a command is received.
- */
-static inline void dma_mailbox_command(dma_mailbox_state_t* mb, uint8_t data, void (*handler)(void))
-{
-    switch (mb->status) {
-    case DMA_MAILBOX_UNSET:
-        mb->addr = data;
-        mb->status = DMA_MAILBOX_HALFSET;
-        break;
-    case DMA_MAILBOX_HALFSET:
-        mb->addr |= (uint16_t)data << 8;
-        mb->status = DMA_MAILBOX_SET;
-        break;
-    case DMA_MAILBOX_SET:
-        mb->command = data;
-        dma_function = handler;
-        break;
-    default:
-        dma_function = NULL;
-    }
-}
 
 #endif

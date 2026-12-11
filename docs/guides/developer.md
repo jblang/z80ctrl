@@ -143,7 +143,7 @@ z80ctrl:/>
 Expect `55 AA AA AA AA AA 66`. The five fill bytes cross the bank
 boundary and the bytes on either side retain their original values.
 
-For a standalone BDOS change, use the matching `bdos.bin` and follow the
+For a standalone BDOS change, use the matching `zsdos.bin` and follow the
 [direct CP/M launch check](#direct-cpm-launch). Also launch a known
 `.COM` that takes a filename and confirm it can use that argument to
 read and write a disposable file.
@@ -192,12 +192,19 @@ UART1 on its default serial attachment. The channel tests need channel 3
 and ports `20h–25h` free.
 
 Copy the [SD-card files](../../guest/README.md#get-the-guest-binaries) from
-the Rev 6 package to the card. This puts `z8ctest.prg`, `bdostest.prg`,
+the Rev 6 package to the card. This puts `z8ctest.prg`, `bdostest.com`,
 `cpntest.prg`, `aciatest.prg`, `dsktest.prg`, and `cpmtest.com` in `/TESTS`. If you
 [build locally](#build-the-guest-programs), copy those files from the
-assembler's output directory to `/TESTS` and `bdos.bin` to the card root.
+assembler's output directory to `/TESTS` and `zsdos.bin` to the card root.
+On the disposable card, prepare two empty directories and assign their
+server drives at the monitor. The transcript assumes server drives A: and
+B: are available.
 
 ```text
+z80ctrl:/>mkdir /_BDOSTST
+z80ctrl:/>mkdir /_CPNTST
+z80ctrl:/>share B /_BDOSTST
+z80ctrl:/>share A /_CPNTST
 z80ctrl:/>cd /TESTS
 z80ctrl:/TESTS>z8ctest
 ...
@@ -226,12 +233,11 @@ monitor argument retrieval and buffer limits, and the 50 Hz timer. It
 checks default channel mappings, rejected configurations, ACIA status, serial
 aliases, and FatFs byte streaming over a relocated channel. File tests
 exercise read, write, seek, metadata, rename, and directory listing. The suite
-also checks CP/NET mount information, RTC reads and one NVRAM byte round trip,
+also checks RTC reads and one NVRAM byte round trip,
 IOX register access, and 512-byte disk image metadata. One additional check
 reads a known block from an optional fixture.
 
-The RTC check skips without RTC firmware support. The CP/NET mount check
-skips when all eight drives are in use. The FatFs stream check needs a
+The RTC check skips without RTC firmware support. The FatFs stream check needs a
 successful file test and a free channel 3.
 
 To run the block-read check, create this 1,024-byte image on your computer
@@ -249,7 +255,7 @@ the image. Running `z8ctest` without `block <unit>` skips this check.
 z80ctrl:/TESTS>mount 4 BLKTEST.IMG
 z80ctrl:/TESTS>z8ctest block 4
 ...
-Summary: 16 passed, 0 failed, 0 skipped
+Summary: 15 passed, 0 failed, 0 skipped
 breaking due to halt signal
 z80ctrl:/TESTS>unmount 4
 z80ctrl:/TESTS>
@@ -257,28 +263,31 @@ z80ctrl:/TESTS>
 
 #### bdostest — FAT-backed BDOS calls
 
-The 12 checks in [bdostest](../../guest/bdostest.asm) use BDOS DMA to verify drive and allocation information,
-sequential and random 128-byte records, zero-filled gaps, wildcard searches,
-user filtering, rename, attributes, deletion, and write protection. Leave at
-least one CP/NET drive free from `B:` through `H:`. The write-protection test
-deliberately triggers `Error: BDOS 19 ... ret ff` and
-`FatFs error 10: write protected` before `PASS: bdos_ro_guard`. The direct
-`.COM` launch check below covers the separate BDOS runtime entry point.
+The [bdostest suite](../../guest/bdostest.asm) uses CALL 5 to verify drive
+and allocation information, sequential and random 128-byte records,
+zero-filled gaps, wildcard searches, shared file access across user
+numbers, rename, attributes, deletion, and write protection. It also
+checks that function 102 preserves the DMA buffer, function 103 accepts a
+leap-day modification stamp, and an invalid date leaves that stamp intact
+in the next directory search.
+Export the empty `/_BDOSTST` directory read/write as server drive B:. The suite
+selects return-to-caller error handling so it can exercise write protection
+and continue with the other checks.
 
 #### cpntest — CP/NET DMA server
 
-The 12 checks in [cpntest](../../guest/cpntest.asm) verify login and logoff, drive metadata, file and record I/O,
-flush, truncate, search, rename, timestamps, and read-only/reset behavior.
-The file timestamp is compared with the FAT modification date and time.
+The [cpntest suite](../../guest/cpntest.asm) verifies login and logoff,
+drive metadata, file and record I/O, flush, truncate, search, rename,
+and read-only/reset behavior.
 After deletion, the suite checks that both names are gone before cleanup.
 The server time check verifies the reply size. Lock and unlock checks verify
-protocol acknowledgments. Leave at least one CP/NET drive free from `A:`
-through `H:`.
+protocol acknowledgments. Export the empty `/_CPNTST` directory read/write
+as server drive A:.
 
-These three suites create `/_Z8CTST`, `/_BDOSTST`, or `/_CPNTST` as
-applicable and use only a directory created by the current run. After an
-interrupted run, inspect any leftover scratch directory and temporary
-network mount before retrying.
+BDOSTEST and CPNTEST check their mapped directory before writing test files
+and leave both exports mounted. Use `netunmount B` and `netunmount A` at the
+monitor when finished. After an interrupted run, inspect any leftover files
+before reusing a fixture. Z8CTEST creates and cleans up its own `/_Z8CTST`.
 
 #### aciatest — ACIA and UART
 
@@ -343,9 +352,9 @@ behind.
 
 ### Direct CP/M launch
 
-Use `cpmtest.com` from `/TESTS` and `bdos.bin` from the card root. To
+Use `cpmtest.com` from `/TESTS` and `zsdos.bin` from the card root. To
 set the files up from a local build, follow the [standalone COM guide](cpm-on-fat.md#run-a-standalone-com-program).
-The monitor checks the program's directory for `bdos.bin` before the root.
+The monitor checks the program's directory for `zsdos.bin` before the root.
 
 ```text
 z80ctrl:/>cd /TESTS
@@ -357,13 +366,13 @@ z80ctrl:/TESTS>
 ```
 
 The [test program](../../guest/cpmtest.asm) loads at `0100h`, checks the
-drive login vector, and prints through the [BDOS runtime](../../guest/bdos.asm)
+drive login vector, and prints through the [BDOS runtime](../../guest/zsdos.asm)
 at CP/M's `CALL 0005h` entry point.
 
 ### Interpret the results
 
-A full `z8ctest block <unit>` run reports `Summary: 16 passed, 0 failed, 0 skipped`.
-With the same setup, plain `z8ctest` reports 15 passes and one skip. Check
+A full `z8ctest block <unit>` run reports `Summary: 15 passed, 0 failed, 0 skipped`.
+With the same setup, plain `z8ctest` reports 14 passes and one skip. Check
 a skip against the prerequisites above. For `FAIL: <name> (XX)`, look up the
 test's `nm_*` label and routine in its source. `XX` is a hexadecimal status
 or a test-specific tag. For example, `fat_file_io (08)` during setup signals

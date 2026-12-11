@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -8,27 +9,29 @@
 #include "diskimg.h"
 #include "fcb.h"
 #include "ff.h"
-#include "rtc.h"
 
-#define MAX_VFILES 16
+#define MAX_VFILES (CPMFS_DIR_ENTRIES + 10)
 
 typedef struct {
-    char dir[48];
+    char dir[CPMFS_ROOT_MAX];
     char name[16];
     uint32_t size;
     uint32_t cap;
     uint8_t* data;
+    WORD date, time;
     BYTE attr;
-    WORD fdate;
-    WORD ftime;
     DWORD sclust;
     bool present;
 } mock_file_t;
 
 static mock_file_t vfiles[MAX_VFILES];
 static FATFS mock_fs;
-static DWORD mock_fre_clust;
+static UINT write_limit;
 static unsigned syncs;
+static unsigned stats;
+static unsigned dir_reads;
+static unsigned opens;
+static DWORD next_cluster;
 
 int printf_P(const char* format, ...)
 {
@@ -61,7 +64,7 @@ void* fdev_get_udata(FILE* stream)
     return NULL;
 }
 
-static void split_vpath(const char* path, char out_dir[48], char out_name[16])
+static void split_vpath(const char* path, char out_dir[CPMFS_ROOT_MAX], char out_name[16])
 {
     const char* slash = strrchr(path, '/');
     if (slash == NULL) {
@@ -74,7 +77,7 @@ static void split_vpath(const char* path, char out_dir[48], char out_name[16])
         strcpy(out_name, slash + 1);
     } else {
         size_t dlen = (size_t)(slash - path);
-        assert(dlen < 48);
+        assert(dlen < CPMFS_ROOT_MAX);
         memcpy(out_dir, path, dlen);
         out_dir[dlen] = '\0';
         assert(strlen(slash + 1) < 16);
@@ -84,7 +87,7 @@ static void split_vpath(const char* path, char out_dir[48], char out_name[16])
 
 static mock_file_t* find_vfile(const char* path)
 {
-    char d[48], n[16];
+    char d[CPMFS_ROOT_MAX], n[16];
     split_vpath(path, d, n);
     for (unsigned i = 0; i < MAX_VFILES; i++) {
         if (vfiles[i].present &&
@@ -118,8 +121,7 @@ static void ensure_cap(mock_file_t* mf, uint32_t need)
 }
 
 static void add_vfile(const char* dir, const char* name, DWORD sclust,
-                      uint8_t fill, uint32_t size, BYTE attr,
-                      WORD fdate, WORD ftime)
+                      uint8_t fill, uint32_t size, BYTE attr)
 {
     for (unsigned i = 0; i < MAX_VFILES; i++) {
         if (!vfiles[i].present) {
@@ -130,13 +132,12 @@ static void add_vfile(const char* dir, const char* name, DWORD sclust,
             vfiles[i].sclust = sclust;
             vfiles[i].size = size;
             vfiles[i].cap = size ? size : 256u;
+            free(vfiles[i].data);
             vfiles[i].data = calloc(vfiles[i].cap, 1);
             assert(vfiles[i].data != NULL);
             if (size)
                 memset(vfiles[i].data, fill, size);
             vfiles[i].attr = attr;
-            vfiles[i].fdate = fdate;
-            vfiles[i].ftime = ftime;
             vfiles[i].present = true;
             return;
         }
@@ -153,25 +154,32 @@ static void reset_fs(void)
         free(vfiles[i].data);
         vfiles[i] = (mock_file_t){ 0 };
     }
-    mock_fs = (FATFS){ .id = 1, .cdir = 0, .csize = 64 };
-    mock_fre_clust = 100000UL;
+    mock_fs = (FATFS){ .id = 1, .fs_type = FS_FAT32, .cdir = 0, .csize = 64 };
+    write_limit = UINT_MAX;
     syncs = 0;
+    stats = 0;
+    dir_reads = 0;
+    opens = 0;
+    next_cluster = 100;
 }
 
 FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
 {
+    opens++;
     mock_file_t* mf = find_vfile(path);
     if (mode & FA_CREATE_NEW) {
         if (mf)
             return FR_EXIST;
-        char d[48], n[16];
+        char d[CPMFS_ROOT_MAX], n[16];
         split_vpath(path, d, n);
-        add_vfile(d, n, 100u + MAX_VFILES, 0, 0, 0, 0, 0);
+        add_vfile(d, n, next_cluster++, 0, 0, 0);
         mf = find_vfile(path);
         assert(mf != NULL);
     } else if (!mf) {
         return FR_NO_FILE;
     }
+    if (mf->attr & AM_DIR)
+        return FR_NO_FILE;
     if ((mode & FA_WRITE) && (mf->attr & AM_RDO))
         return FR_DENIED;
     memset(fp, 0, sizeof *fp);
@@ -220,6 +228,8 @@ FRESULT f_write(FIL* fp, const void* buff, UINT btw, UINT* bw)
     mock_file_t* mf = file_from_fil(fp);
     if (mf->attr & AM_RDO)
         return FR_DENIED;
+    if (btw > write_limit)
+        btw = write_limit;
     uint32_t end = (uint32_t)fp->fptr + btw;
     ensure_cap(mf, end);
     memcpy(mf->data + fp->fptr, buff, btw);
@@ -244,17 +254,11 @@ FRESULT f_truncate(FIL* fp)
     return FR_OK;
 }
 
-FRESULT f_getfree(const TCHAR* path, DWORD* nclst, FATFS** fatfs)
-{
-    (void)path;
-    *nclst = mock_fre_clust;
-    *fatfs = &mock_fs;
-    return FR_OK;
-}
-
 FRESULT f_opendir(DIR* dp, const TCHAR* path)
 {
     memset(dp, 0, sizeof *dp);
+    dp->obj.fs = &mock_fs;
+    dp->obj.id = mock_fs.id;
     dp->dptr = 0;
     dp->sect = 0;
     /* Encode matched dir path index is not stored in DIR; reuse dir->obj.sclust = hash/index via static */
@@ -278,6 +282,7 @@ FRESULT f_closedir(DIR* dp)
 
 FRESULT f_readdir(DIR* dp, FILINFO* fno)
 {
+    dir_reads++;
     const char* target = (const char*)(uintptr_t)dp->dir;
     while (dp->dptr < MAX_VFILES) {
         const mock_file_t* mf = &vfiles[dp->dptr++];
@@ -285,8 +290,8 @@ FRESULT f_readdir(DIR* dp, FILINFO* fno)
             strcpy(fno->fname, mf->name);
             fno->fsize = mf->size;
             fno->fattrib = mf->attr;
-            fno->fdate = mf->fdate;
-            fno->ftime = mf->ftime;
+            fno->fdate = mf->date;
+            fno->ftime = mf->time;
             return FR_OK;
         }
     }
@@ -296,6 +301,7 @@ FRESULT f_readdir(DIR* dp, FILINFO* fno)
 
 FRESULT f_stat(const TCHAR* path, FILINFO* fno)
 {
+    stats++;
     mock_file_t* mf = find_vfile(path);
     if (!mf)
         return FR_NO_FILE;
@@ -303,8 +309,6 @@ FRESULT f_stat(const TCHAR* path, FILINFO* fno)
         strcpy(fno->fname, mf->name);
         fno->fsize = mf->size;
         fno->fattrib = mf->attr;
-        fno->fdate = mf->fdate;
-        fno->ftime = mf->ftime;
     }
     return FR_OK;
 }
@@ -314,6 +318,8 @@ FRESULT f_unlink(const TCHAR* path)
     mock_file_t* mf = find_vfile(path);
     if (!mf)
         return FR_NO_FILE;
+    if (mf->attr & AM_RDO)
+        return FR_DENIED;
     mf->present = false;
     return FR_OK;
 }
@@ -325,7 +331,7 @@ FRESULT f_rename(const TCHAR* old_path, const TCHAR* new_path)
         return FR_NO_FILE;
     if (find_vfile(new_path))
         return FR_EXIST;
-    char d[48], n[16];
+    char d[CPMFS_ROOT_MAX], n[16];
     split_vpath(new_path, d, n);
     strcpy(mf->dir, d);
     strcpy(mf->name, n);
@@ -349,41 +355,12 @@ static fcb_t make_fcb(const char* name)
     return fcb;
 }
 
-static void test_timestamps(void)
-{
-    assert(fcb_cpm_days(1977, 12, 31) == 0);
-    assert(fcb_cpm_days(1978, 1, 0) == 0);
-    assert(fcb_cpm_days(1978, 0, 1) == 0);
-    assert(fcb_cpm_days(1978, 13, 1) == 0);
-    assert(fcb_cpm_days(2026, 2, 29) == 0);
-    assert(fcb_cpm_days(2100, 2, 29) == 0);
-
-    assert(fcb_cpm_days(1978, 1, 1) == 1);
-    assert(fcb_cpm_days(1980, 1, 1) == 731);
-    assert(fcb_cpm_days(1980, 3, 1) == 791);
-    assert(fcb_cpm_days(2000, 3, 1) == 8096);
-
-    assert(rtc_from_decimal(0) == 0x00);
-    assert(rtc_from_decimal(23) == 0x23);
-    assert(rtc_from_decimal(59) == 0x59);
-
-    cpm_stamp_t st;
-    WORD fdate = (WORD)(((2026 - 1980) << 9) | (12 << 5) | 5);
-    WORD ftime = (WORD)((21 << 11) | (5 << 5));
-    fcb_fat_to_cpm_stamp(fdate, ftime, &st);
-    assert(st.days == fcb_cpm_days(2026, 12, 5));
-    assert(st.hour == 0x21 && st.min == 0x05);
-
-    fcb_fat_to_cpm_stamp(0, ftime, &st);
-    assert(st.days == 0 && st.hour == 0 && st.min == 0);
-}
-
 static void test_multiroot_isolation(void)
 {
     reset_fs();
-    add_vfile("/D1", "SAME.TXT", 10, 0x11, 256, 0, 0, 0);
-    add_vfile("/D10", "SAME.TXT", 11, 0x33, 128, 0, 0, 0);
-    add_vfile("/D2", "SAME.TXT", 12, 0x22, 128, 0, 0, 0);
+    add_vfile("/D1", "SAME.TXT", 10, 0x11, 256, 0);
+    add_vfile("/D10", "SAME.TXT", 11, 0x33, 128, 0);
+    add_vfile("/D2", "SAME.TXT", 12, 0x22, 128, 0);
 
     fcb_t f0 = make_fcb("SAME.TXT");
     fcb_t f1 = make_fcb("SAME.TXT");
@@ -416,8 +393,8 @@ static void test_multiroot_isolation(void)
 static void test_cluster_guard_with_diskimg(void)
 {
     reset_fs();
-    add_vfile("/ROMWBW", "HD0.IMG", 42, 0xE5, 1024u * DISKIMG_BLOCK_SIZE, 0, 0, 0);
-    add_vfile("/ROMWBW", "SAFE.TXT", 43, 0x5A, 128, 0, 0, 0);
+    add_vfile("/ROMWBW", "HD0.IMG", 42, 0xE5, 1024u * DISKIMG_BLOCK_SIZE, 0);
+    add_vfile("/ROMWBW", "SAFE.TXT", 43, 0x5A, 128, 0);
 
     assert(diskimg_mount(0, "/ROMWBW/HD0.IMG", 0));
 
@@ -453,33 +430,10 @@ static void test_cluster_guard_with_diskimg(void)
     assert(cpmfs_fcb_op(F_CLOSE, "/ROMWBW", &f, false, NULL, &fr) == CPMFS_OK);
 }
 
-static void check_alv(const char* root, uint8_t* alv)
-{
-    uint16_t used = CPMFS_TOTAL_BLOCKS;
-    assert(cpmfs_count_used_blocks(root, &used) == FR_OK);
-    cpmfs_fill_alv_bytes(&used, alv, CPMFS_ALV_BYTES);
-}
-
-static void test_geom_alv_and_cpm3_helpers(void)
+static void test_cpm3_helpers(void)
 {
     reset_fs();
-    WORD fdate = (WORD)(((2026 - 1980) << 9) | (12 << 5) | 5);
-    WORD ftime = (WORD)((21 << 11) | (15 << 5));
-    add_vfile("/WORK", "DATA.BIN", 50, 0x3C, 4 * RECSIZ, 0, fdate, ftime);
-    add_vfile("/WORK", "BIG.BIN", 51, 0x7E, 9000, 0, 0, 0);
-
-    uint8_t alv[CPMFS_ALV_BYTES];
-    check_alv("/WORK", alv);
-    assert(alv[0] == 0xfe && alv[1] == 0x00);
-
-    /* Free space: logical cap vs tight physical SD free space */
-    uint32_t free_recs = 0;
-    assert(cpmfs_free_space("/WORK", &free_recs) == FR_OK);
-    assert(free_recs == (uint32_t)(1024 - 7) * 64u);
-
-    mock_fre_clust = 2; /* 2 clusters * 64 sect/clust * 4 rec/sect = 512 records */
-    assert(cpmfs_free_space("/WORK", &free_recs) == FR_OK);
-    assert(free_recs == 512u);
+    add_vfile("/WORK", "DATA.BIN", 50, 0x3c, 4 * RECSIZ, 0);
 
     /* CP/M 3 BDOS 99 truncate */
     fcb_t f = make_fcb("DATA.BIN");
@@ -501,28 +455,323 @@ static void test_geom_alv_and_cpm3_helpers(void)
     f.r0 = 0;
     assert(cpmfs_fcb_op(F_TRUNC, "/WORK", &f, false, NULL, &fr) == CPMFS_RECORD_RANGE);
 
-    /* CP/M 3 BDOS 102 file date/time (exact & wildcard) */
-    cpm_stamp_t upd;
-    fcb_t dt_exact = make_fcb("DATA.BIN");
-    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &dt_exact, false, NULL, &fr) == CPMFS_OK);
-    memcpy(&upd, &dt_exact.al[12], sizeof upd);
-    assert(memcmp(&dt_exact.al[8], "\0\0\0\0", 4) == 0);
-    assert(upd.days == fcb_cpm_days(2026, 12, 5) && upd.hour == 0x21 && upd.min == 0x15);
+    /* Former CP/M 3 file date request is unsupported. */
+    f = make_fcb("DATA.BIN");
+    fcb_t before = f;
+    assert(cpmfs_fcb_op(102, "/WORK", &f, false, NULL, &fr) == CPMFS_ERROR);
+    assert(fr == FR_INVALID_PARAMETER && memcmp(&f, &before, sizeof f) == 0);
+}
 
-    fcb_t dt_wild = make_fcb("DA?A.BIN");
-    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &dt_wild, false, NULL, &fr) == CPMFS_OK);
-    memcpy(&upd, &dt_wild.al[12], sizeof upd);
-    assert(upd.days == fcb_cpm_days(2026, 12, 5));
+static void test_shared_user_directory(void)
+{
+    reset_fs();
+    static const uint8_t users[] = { 0, 1, 15, 16, 31 };
+    uint8_t buffer[RECSIZ];
+    fcb_t file = make_fcb("SAME.TXT");
+    FRESULT fr;
 
-    fcb_t dt_miss = make_fcb("NONE.BIN");
-    assert(cpmfs_fcb_op(F_TIMEDATE, "/WORK", &dt_miss, false, NULL, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+    assert(cpmfs_user_fcb_op(F_READ, "/WORK", 15, &file, false, buffer, &fr) == CPMFS_ERROR);
+    assert(fr == FR_NO_FILE && stats == 0 && dir_reads == 0);
+    assert(cpmfs_user_fcb_op(F_MAKE, "/WORK", 15, &file, true, NULL, &fr) == CPMFS_ERROR);
+    assert(fr == FR_WRITE_PROTECTED && find_vfile("/WORK/SAME.TXT") == NULL);
+    fcb_t invalid = make_fcb("BAD?.TXT");
+    assert(cpmfs_user_fcb_op(F_MAKE, "/WORK", 15, &invalid, false, NULL, &fr) == CPMFS_ERROR);
+    assert(fr == FR_INVALID_NAME && find_vfile("/WORK/_USERS.CPM") == NULL);
+
+    assert(cpmfs_user_fcb_op(F_MAKE, "/WORK", 31, &file, false, NULL, &fr) == CPMFS_OK);
+    memset(buffer, 0x81, sizeof buffer);
+    assert(cpmfs_user_fcb_op(F_WRITE, "/WORK", 31, &file, false, buffer, &fr) == CPMFS_OK);
+    assert(find_vfile("/WORK/SAME.TXT") && find_vfile("/WORK/_USERS.CPM") == NULL);
+
+    file = make_fcb("SAME.TXT");
+    assert(cpmfs_user_fcb_op(F_MAKE, "/WORK", 0, &file, false, NULL, &fr) == CPMFS_ERROR);
+    assert(fr == FR_EXIST);
+    assert(cpmfs_user_fcb_op(F_OPEN, "/WORK", 0, &file, false, NULL, &fr) == CPMFS_OK);
+    unsigned before_stats = stats, before_reads = dir_reads, before_opens = opens;
+    for (unsigned i = 0; i < sizeof users; i++) {
+        file = make_fcb("SAME.TXT");
+        assert(cpmfs_user_fcb_op(F_READ, "/WORK", users[i], &file, false, buffer, &fr) == CPMFS_OK);
+        assert(buffer[0] == 0x81);
+    }
+    assert(stats == before_stats && opens == before_opens && dir_reads == before_reads);
+
+    fcb_t other = make_fcb("OTHER.TXT");
+    assert(cpmfs_user_fcb_op(F_MAKE, "/WORK", 1, &other, false, NULL, &fr) == CPMFS_OK);
+    memset(buffer, 0x42, sizeof buffer);
+    assert(cpmfs_user_fcb_op(F_WRITE, "/WORK", 16, &other, false, buffer, &fr) == CPMFS_OK);
+
+    fcb_t pattern = { .dr = '?' };
+    dir_t entry;
+    assert(cpmfs_user_search_first("/WORK", 31, true, 31, &pattern, &entry, &fr) == CPMFS_OK);
+    assert(entry.uu == 0 && entry.al[0] == CPMFS_DIR_BLOCKS);
+
+    dir_t network_entry;
+    fcb_t mask = make_fcb("SAME.TXT");
+    assert(cpmfs_network_search_first("/WORK", 15, false, 15, &mask, &network_entry, &fr) == CPMFS_OK);
+    assert(network_entry.uu == 15 && network_entry.al[0] == entry.al[0]);
+    assert(cpmfs_network_search_next(&network_entry, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+
+    assert(cpmfs_search_next(&entry, &fr) == CPMFS_OK);
+    assert(entry.uu == 0 && entry.al[0] == CPMFS_DIR_BLOCKS);
+    assert(cpmfs_search_next(&entry, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+    assert(cpmfs_user_search_first("/WORK", 31, false, 31, &mask, &entry, &fr) == CPMFS_OK);
+    assert(entry.uu == 31 && entry.al[0] == CPMFS_DIR_BLOCKS);
+    assert(cpmfs_search_next(&entry, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+
+    assert(cpmfs_network_search_first("/WORK", 15, true, 15, &pattern, &entry, &fr) == CPMFS_OK);
+    assert(entry.uu == 0 && entry.al[0] == CPMFS_DIR_BLOCKS);
+    assert(cpmfs_network_search_next(&entry, &fr) == CPMFS_OK);
+    assert(entry.uu == 0 && entry.al[0] == CPMFS_DIR_BLOCKS);
+    assert(cpmfs_network_search_next(&entry, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+
+    fcb_t rename = make_fcb("SAME.TXT");
+    fcb_setname(rename.al + 1, "MOVED.TXT");
+    assert(cpmfs_user_fcb_op(F_RENAME, "/WORK", 16, &rename, false, NULL, &fr) == CPMFS_OK);
+    assert(find_vfile("/WORK/SAME.TXT") == NULL);
+    file = make_fcb("MOVED.TXT");
+    assert(cpmfs_fcb_op(F_READ, "/WORK", &file, false, buffer, &fr) == CPMFS_OK);
+    assert(buffer[0] == 0x81);
+    file.fn[9] |= 0x80;
+    assert(cpmfs_user_fcb_op(F_ATTRIB, "/WORK", 15, &file, false, NULL, &fr) == CPMFS_OK);
+    assert((find_vfile("/WORK/MOVED.TXT")->attr & AM_SYS) != 0);
+    fcb_t erase = make_fcb("MOVE?.TXT");
+    assert(cpmfs_user_fcb_op(F_DELETE, "/WORK", 1, &erase, false, NULL, &fr) == CPMFS_OK);
+    assert(find_vfile("/WORK/MOVED.TXT") == NULL && find_vfile("/WORK/OTHER.TXT"));
+}
+
+static void test_ordinary_files_and_subdirectories(void)
+{
+    reset_fs();
+    FRESULT fr;
+    uint8_t buffer[RECSIZ];
+    fcb_t file = make_fcb("_users.cpm");
+    file.fn[8] |= 0x80;
+    assert(cpmfs_user_fcb_op(F_MAKE, "/WORK", 31, &file, false, NULL, &fr) == CPMFS_OK);
+    memset(buffer, 0x42, sizeof buffer);
+    assert(cpmfs_fcb_op(F_WRITE, "/WORK", &file, false, buffer, &fr) == CPMFS_OK);
+    assert(cpmfs_user_fcb_op(F_DELETE, "/WORK", 15, &file, false, NULL, &fr) == CPMFS_OK);
+
+    add_vfile("/WORK", "SAFE.TXT", 10, 0x12, RECSIZ, 0);
+    fcb_t rename = make_fcb("SAFE.TXT");
+    memcpy(rename.al + 1, file.fn, sizeof file.fn);
+    assert(cpmfs_fcb_op(F_RENAME, "/WORK", &rename, false, NULL, &fr) == CPMFS_OK);
+    assert(find_vfile("/WORK/_USERS.CPM")->data[0] == 0x12);
+    assert(cpmfs_user_fcb_op(F_OPEN, "/WORK", 1, &file, false, NULL, &fr) == CPMFS_OK);
+
+    add_vfile("/WORK", "\xc1.TXT", 14, 0x16, RECSIZ, 0);
+    fcb_t all = make_fcb("????????.???");
+    all.fn[9] |= 0x80;
+    assert(cpmfs_fcb_op(F_ATTRIB, "/WORK", &all, false, NULL, &fr) == CPMFS_OK);
+    assert((find_vfile("/WORK/_USERS.CPM")->attr & AM_SYS) != 0);
+    assert(find_vfile("/WORK/\xc1.TXT")->attr == 0);
+    assert(cpmfs_fcb_op(F_DELETE, "/WORK", &all, false, NULL, &fr) == CPMFS_OK);
+    assert(find_vfile("/WORK/_USERS.CPM") == NULL);
+    assert(find_vfile("/WORK/\xc1.TXT")->data[0] == 0x16);
+
+    add_vfile("/BLOCK", "_USERS.CPM", 15, 0, 0, AM_DIR);
+    add_vfile("/BLOCK/_USERS.CPM", "LAYOUT.ID", 16, 0x61, 4, 0);
+    add_vfile("/BLOCK/_USERS.CPM", "NESTED.TXT", 17, 0x71, RECSIZ, 0);
+    add_vfile("/BLOCK", "SAFE.TXT", 18, 0x21, RECSIZ, 0);
+    assert(cpmfs_user_fcb_op(F_OPEN, "/BLOCK", 1, &file, false, NULL, &fr) == CPMFS_ERROR);
+    assert(fr == FR_NO_FILE);
+    fcb_t nested = make_fcb("NESTED.TXT");
+    assert(cpmfs_user_fcb_op(F_OPEN, "/BLOCK", 31, &nested, false, NULL, &fr) == CPMFS_ERROR);
+    assert(fr == FR_NO_FILE);
+
+    fcb_t directory = { .dr = '?' };
+    dir_t entry;
+    assert(cpmfs_user_search_first("/BLOCK", 31, true, 31, &directory, &entry, &fr) == CPMFS_OK);
+    assert(entry.uu == 0 && memcmp(entry.fn, "SAFE    TX", 10) == 0);
+    assert(cpmfs_search_next(&entry, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+    assert(cpmfs_user_fcb_op(F_DELETE, "/BLOCK", 15, &all, false, NULL, &fr) == CPMFS_OK);
+    assert(find_vfile("/BLOCK/SAFE.TXT") == NULL);
+    assert(find_vfile("/BLOCK/_USERS.CPM")->attr == AM_DIR);
+    assert(find_vfile("/BLOCK/_USERS.CPM/LAYOUT.ID")->size == 4);
+    assert(find_vfile("/BLOCK/_USERS.CPM/NESTED.TXT")->data[0] == 0x71);
+}
+
+static void test_wildcard_rename(void)
+{
+    reset_fs();
+    add_vfile("/WORK", "FILE1.TXT", 20, 1, RECSIZ, 0);
+    add_vfile("/WORK", "FILE2.TXT", 21, 2, RECSIZ, 0);
+    fcb_t rename = make_fcb("FILE?.TXT");
+    FRESULT fr;
+    fcb_setname(rename.al + 1, "SAME.TXT");
+    assert(cpmfs_fcb_op(F_RENAME, "/WORK", &rename, false, NULL, &fr) == CPMFS_ERROR);
+    assert(fr == FR_EXIST && find_vfile("/WORK/FILE1.TXT") && find_vfile("/WORK/FILE2.TXT"));
+
+    unsigned reads_before = dir_reads;
+    fcb_setname(rename.al + 1, "?????.BIN");
+    assert(cpmfs_fcb_op(F_RENAME, "/WORK", &rename, false, NULL, &fr) == CPMFS_OK);
+    /* Two source files and EOF, once for validation and once for renaming. */
+    assert(dir_reads == reads_before + 6);
+    assert(find_vfile("/WORK/FILE1.BIN")->data[0] == 1);
+    assert(find_vfile("/WORK/FILE2.BIN")->data[0] == 2);
+    assert(find_vfile("/WORK/FILE1.TXT") == NULL && find_vfile("/WORK/FILE2.TXT") == NULL);
+}
+
+static void test_warm_pair_and_seek(void)
+{
+    reset_fs();
+    enum { RECORDS = 130 };
+    add_vfile("/WORK", "SOURCE.BIN", 30, 0x65, RECORDS * RECSIZ, 0);
+    fcb_t source = make_fcb("SOURCE.BIN");
+    fcb_t copy = make_fcb("COPY.BIN");
+    FRESULT fr;
+    assert(cpmfs_user_fcb_op(F_OPEN, "/WORK", 0, &source, false, NULL, &fr) == CPMFS_OK);
+    assert((source.al[0] | (uint16_t)source.al[1] << 8) == CPMFS_DIR_BLOCKS);
+    assert(cpmfs_user_fcb_op(F_MAKE, "/WORK", 31, &copy, false, NULL, &fr) == CPMFS_OK);
+
+    uint8_t buffer[RECSIZ];
+    unsigned open_count = opens;
+    unsigned dir_count = dir_reads;
+    unsigned stat_count = stats;
+    unsigned sync_count = syncs;
+    for (unsigned i = 0; i < RECORDS; i++) {
+        assert(cpmfs_user_fcb_op(F_READ, "/WORK", 0, &source, false, buffer, &fr) == CPMFS_OK);
+        assert(cpmfs_user_fcb_op(F_WRITE, "/WORK", 31, &copy, false, buffer, &fr) == CPMFS_OK);
+    }
+    assert(opens == open_count && dir_reads == dir_count);
+    assert(stats == stat_count && syncs == sync_count);
+
+    fcb_setrand(&copy, 0);
+    assert(cpmfs_user_fcb_op(F_READRAND, "/WORK", 31, &copy, false, buffer, &fr) == CPMFS_OK);
+    uint16_t first_block = copy.al[0] | (uint16_t)copy.al[1] << 8;
+    assert(first_block == CPMFS_DIR_BLOCKS);
+    fcb_setrand(&copy, RECORDS - 1);
+    assert(cpmfs_user_fcb_op(F_READRAND, "/WORK", 31, &copy, false, buffer, &fr) == CPMFS_OK);
+    assert(opens == open_count && dir_reads == dir_count);
+
+    assert(cpmfs_close_cache() == FR_OK);
+    assert(cpmfs_user_fcb_op(F_OPEN, "/WORK", 31, &copy, false, NULL, &fr) == CPMFS_OK);
+    assert((copy.al[0] | (uint16_t)copy.al[1] << 8) == first_block);
+    const mock_file_t* result = find_vfile("/WORK/COPY.BIN");
+    assert(result && result->size == RECORDS * RECSIZ);
+    assert(memcmp(result->data, find_vfile("/WORK/SOURCE.BIN")->data, result->size) == 0);
+}
+
+static void test_directory_sectors(void)
+{
+    reset_fs();
+    static const char* names[] = { "FIRST.TXT", "SECOND.TXT", "THIRD.TXT", "FOURTH.TXT", "FIFTH.TXT" };
+    for (uint8_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        add_vfile("/WORK", names[i], 30 + i, i + 1, RECSIZ, 0);
+        vfiles[i].date = 0x5821 + i;  /* 2024-01-01 through 2024-01-05 */
+        vfiles[i].time = 0x73e0;       /* 14:31 */
+    }
+
+    fcb_t pattern = make_fcb("FOURTH.TXT");
+    dir_t entry;
+    const dir_t* sector;
+    FRESULT fr;
+    assert(cpmfs_search_first("/WORK", &pattern, &entry, &fr) == CPMFS_OK);
+    assert(cpmfs_search_sector(&sector) == 0);
+    assert(memcmp(&entry, &sector[0], sizeof entry) == 0);
+    assert(cpmfs_search_next(&entry, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+
+    pattern = (fcb_t){ .dr = '?' };
+    assert(cpmfs_search_first("/WORK", &pattern, &entry, &fr) == CPMFS_OK);
+    for (uint8_t i = 0; i < 5; i++) {
+        if (i != 0)
+            assert(cpmfs_search_next(&entry, &fr) == CPMFS_OK);
+        uint8_t slot = i % 3;
+        assert(cpmfs_search_sector(&sector) == slot);
+        assert(entry.uu == 0 && entry.al[0] == CPMFS_DIR_BLOCKS);
+        fcb_t expected = make_fcb(names[i]);
+        assert(fcb_match(expected.fn, entry.fn));
+        const uint8_t* stamps = (const uint8_t*)&sector[3];
+        const uint8_t expected_mtime[] = { (uint8_t)(0x21 + i), 0x58, 0xe0, 0x73 };
+        assert(stamps[0] == 0x21);
+        assert(memcmp(stamps + 5 + 10 * slot, expected_mtime, sizeof expected_mtime) == 0);
+    }
+    assert(sector[2].uu == 0xe5);
+    const uint8_t zero_stamp[10] = {0};
+    assert(memcmp((const uint8_t*)&sector[3] + 21, zero_stamp, sizeof zero_stamp) == 0);
+    assert(cpmfs_search_next(&entry, &fr) == CPMFS_ERROR && fr == FR_NO_FILE);
+}
+
+static void test_directory_presentation_limit(void)
+{
+    reset_fs();
+    unsigned visible_extents = CPMFS_DIR_ENTRIES / 4 * 3;
+    for (unsigned i = 0; i <= visible_extents; i++) {
+        char name[13];
+        snprintf(name, sizeof name, "F%03u.DAT", i);
+        add_vfile("/FULL", name, 2000 + i, 0, 0, 0);
+    }
+
+    FRESULT fr;
+    fcb_t new_file = make_fcb("NEW.DAT");
+    assert(cpmfs_fcb_op(F_MAKE, "/FULL", &new_file, false, NULL, &fr) == CPMFS_OK && fr == FR_OK);
+
+    uint8_t buffer[RECSIZ];
+    memset(buffer, 0xa5, sizeof buffer);
+    uint32_t second_extent = CPMFS_EXTENTS_PER_ENTRY * EXTSIZ;
+    fcb_setrand(&new_file, second_extent / RECSIZ);
+    assert(cpmfs_fcb_op(F_WRITERAND, "/FULL", &new_file, false, buffer, &fr) == CPMFS_OK);
+    const mock_file_t* created = find_vfile("/FULL/NEW.DAT");
+    assert(created && created->size == second_extent + RECSIZ);
+    assert(memcmp(created->data + second_extent, buffer, RECSIZ) == 0);
+
+    fcb_t pattern = { .dr = '?' };
+    dir_t entry;
+    assert(cpmfs_search_first("/FULL", &pattern, &entry, &fr) == CPMFS_OK);
+    unsigned count = 1;
+    while (cpmfs_search_next(&entry, &fr) == CPMFS_OK)
+        count++;
+    assert(fr == FR_NO_FILE && count == visible_extents);
+
+    assert(cpmfs_close_cache() == FR_OK);
+    unsigned before_reads = dir_reads;
+    assert(cpmfs_fcb_op(F_OPEN, "/FULL", &new_file, false, NULL, &fr) == CPMFS_OK);
+    assert(dir_reads == before_reads);
+    char first_hidden[CPMFS_PATH_MAX];
+    snprintf(first_hidden, sizeof first_hidden, "/FULL/F%03u.DAT", visible_extents);
+    assert(find_vfile(first_hidden) && find_vfile("/FULL/NEW.DAT") == created);
+}
+
+static void test_write_capacity_and_retry(void)
+{
+    reset_fs();
+    uint32_t old_limit = (uint32_t)(CPMFS_TOTAL_BLOCKS - CPMFS_DIR_BLOCKS) * CPMFS_BLOCK_SIZE;
+    add_vfile("/WORK", "PACKED.BIN", 30, 0x65, old_limit, 0);
+    fcb_t file = make_fcb("GROW.BIN");
+    FRESULT fr;
+    assert(cpmfs_fcb_op(F_MAKE, "/WORK", &file, false, NULL, &fr) == CPMFS_OK);
+
+    uint8_t buffer[RECSIZ];
+    memset(buffer, 0xa5, sizeof buffer);
+    assert(cpmfs_fcb_op(F_WRITE, "/WORK", &file, false, buffer, &fr) == CPMFS_OK && fr == FR_OK);
+    mock_file_t* grown = find_vfile("/WORK/GROW.BIN");
+    assert(grown && grown->size == RECSIZ);
+
+    memset(buffer, 0x5a, sizeof buffer);
+    write_limit = 37;
+    fcb_t before = file;
+    assert(cpmfs_fcb_op(F_WRITE, "/WORK", &file, false, buffer, &fr) == CPMFS_DISK_FULL);
+    assert(fr == FR_DENIED && memcmp(&file, &before, sizeof file) == 0);
+    assert(grown->size == RECSIZ + write_limit);
+    assert(memcmp(grown->data + RECSIZ, buffer, write_limit) == 0);
+
+    write_limit = UINT_MAX;
+    assert(cpmfs_fcb_op(F_WRITE, "/WORK", &file, false, buffer, &fr) == CPMFS_OK && fr == FR_OK);
+    assert(file.cr == 2 && grown->size == 2 * RECSIZ);
+    assert(memcmp(grown->data + RECSIZ, buffer, sizeof buffer) == 0);
 }
 
 int main(void)
 {
-    test_timestamps();
     test_multiroot_isolation();
     test_cluster_guard_with_diskimg();
-    test_geom_alv_and_cpm3_helpers();
+    test_cpm3_helpers();
+    test_shared_user_directory();
+    test_ordinary_files_and_subdirectories();
+    test_wildcard_rename();
+    test_warm_pair_and_seek();
+    test_directory_sectors();
+    test_directory_presentation_limit();
+    test_write_capacity_and_retry();
+    reset_fs();
     return 0;
 }

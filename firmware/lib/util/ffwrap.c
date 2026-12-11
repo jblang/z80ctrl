@@ -159,6 +159,13 @@ static FRESULT ffw_check(FRESULT fr, PGM_P fmt, const char* arg1, const char* ar
     return fr;
 }
 
+bool ffw_same_file(const FIL* a, const FIL* b)
+{
+    return a->obj.fs != NULL && a->obj.fs == b->obj.fs && a->obj.id == b->obj.id &&
+        ((a->dir_ptr && a->dir_ptr == b->dir_ptr && a->dir_sect == b->dir_sect) ||
+         (a->obj.sclust && a->obj.sclust == b->obj.sclust));
+}
+
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
 {
     /* Result of opening the FatFs file before creating its stdio wrapper. */

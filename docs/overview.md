@@ -24,7 +24,7 @@ below. With a compatible banked memory board you can also run RomWBW.
 ### Direct CP/M on FAT
 
 If you have a CP/M application on your computer and just want to run
-it, copy its `.COM` file and the matching `bdos.bin` to the card. Then
+it, copy its `.COM` file and the matching `zsdos.bin` to the card. Then
 type the application's filename at the monitor. The program sees the
 directory you started it from as drive `A:`. For instance, if you run
 MBASIC from a directory called `BASIC`, that's where you'll find the
@@ -33,7 +33,7 @@ files you save when you take the card back to your computer.
 You can give each application a directory of its own and assign other
 directories to additional drive letters. Many CP/M programs get
 everything they need by calling the part of the operating system called
-BDOS. z80ctrl supplies those calls through `bdos.bin`. If your program
+BDOS. z80ctrl supplies those calls through `zsdos.bin`. If your program
 needs a particular BIOS or reads disk sectors directly, you'll want to
 boot a full CP/M system.
 

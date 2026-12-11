@@ -11,12 +11,17 @@ to write a program that runs from the monitor. The examples use
 ## Get the guest binaries
 
 Extract the Rev 6 package on your computer. Copy everything inside
-`sd_card/` to the root of your FAT32 SD card. This puts `bdos.bin` in the
+`sd_card/` to the root of your FAT32 SD card. This puts `zsdos.bin` in the
 root, the sample programs in `/examples`, and the tests in `/tests`.
 The `/romwbw` directory contains `romwbw.rom` and `hd0.img` for the
 [RomWBW companion board setup](../docs/guides/romwbw.md). Use the
 `firmware/firmware.hex` file from the same ZIP when updating the board.
 [Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
+
+The standalone runtime adapts the ZSDOS 1.1 console and record routines from RomWBW revision `be6c515459f5074bfda0ee293c3d31397cb5db44`. The SD-card package includes the corresponding assembly source and GPL license under `/ZSDOS/SOURCE`. [Upstream source and notices](https://github.com/jblang/RomWBW/blob/be6c515459f5074bfda0ee293c3d31397cb5db44/Source/ZSDOS/zsdos.z80)
+
+The runtime supplies the RTC date and time, shows FAT modification times
+in ZXD, and supports preserving modification times with COPY and LBREXT. [Standalone compatibility](../docs/guides/cpm-on-fat.md#users-utilities-and-dates)
 
 ## Build the guest software
 
@@ -64,8 +69,9 @@ For SjASMPlus, use this command.
 make -C guest ASSEMBLER=sjasmplus
 ```
 
-Both commands build the example and test `.prg` files, `cpmtest.com`,
-and the standalone CP/M runtime, `bdos.bin`. The output goes to
+Both commands build the native examples and tests, the CP/M tests
+`bdostest.com` and `cpmtest.com`, and the standalone runtime `zsdos.bin` assembled from
+[zsdos.asm](zsdos.asm). The output goes to
 `guest/build/z80asm/` or `guest/build/sjasmplus/`, respectively.
 
 To prepare the SD card layout locally, build the `sd-card` target with

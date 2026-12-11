@@ -117,13 +117,25 @@ _Static_assert(sizeof(fat_stat_t) == 22, "fat_stat_t must be 22 bytes");
  * @ingroup guest
  */
 void fat_close_all(void);
+/** @brief Check whether a native handle conflicts with an open FAT file.
+ * @param file Open file to compare.
+ * @param writing Whether the new operation requires write access.
+ * @return FR_LOCKED for a conflicting native handle, otherwise FR_OK.
+ */
+FRESULT fat_check_open(const FIL* file, bool writing);
+/** @brief Check a file before changing its data or directory entry.
+ * @param path FAT path that will change.
+ * @param close_cpmfs Flush and close a matching CP/M cache slot when true.
+ * @return FR_OK when the mutation may proceed, otherwise a FatFs error.
+ */
+FRESULT fat_guard_mutation(const char* path, bool close_cpmfs);
+
 /** @brief Execute a native FAT request and write back its status and results.
  * Call while the AVR owns the bus. The mailbox and data pointers use the
- * current guest memory mapping. A wrapping mailbox is left untouched.
- * @param mb_addr Guest address of the packed fat_mailbox_t.
+ * current guest memory mapping.
  * @param cmd FAT opcode in the 30h–41h range.
  */
-void fat_execute(uint16_t mb_addr, uint8_t cmd);
+void fat_execute(uint8_t cmd);
 
 /** @brief Report status for a native file bound to a byte channel.
  * @param handle Current file handle, 0 through 3.

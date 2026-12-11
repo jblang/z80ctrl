@@ -35,6 +35,7 @@
 /** @brief Include guard for shared monitor declarations. */
 #define CLI_H
 #include <stdint.h>
+#include <stdbool.h>
 #include <stdio.h>
 
 /** @brief Separators used to tokenize a monitor command line. */
@@ -133,6 +134,17 @@ void cli_mount(int argc, char* argv[]);
  * @param argv Command name followed by a drive (A–H or 0–7).
  */
 void cli_unmount(int argc, char* argv[]);
+/** @brief Display or replace the standalone CP/M utility search path.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional semicolon-delimited list
+ *     of absolute FAT directories. A single semicolon clears the path.
+ */
+void cli_path(int argc, char* argv[]);
+/** @brief Display or set the initial user number for standalone CP/M launches.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional decimal user number from 0–31.
+ */
+void cli_cpmuser(int argc, char* argv[]);
 #if DEBUG_BDOS
 /** @brief Report the BDOS trace setting and optionally change it.
  * @param argc Argument count including the command name.
@@ -162,13 +174,14 @@ void cli_netunmount(int argc, char* argv[]);
 void cli_netdbg(int argc, char* argv[]);
 #endif
 /** @brief Try to launch a recognized CP/M .COM from the monitor.
- * See @ref firmware/src/cpm.c for the load address, BDOS stub, and guest setup.
  * @param argc Argument count including the requested program name.
  * @param argv Program name and arguments borrowed for the duration of the call.
+ * @param search_path Search the configured utility directories for an unqualified name.
+ *     When false, resolve the supplied name directly.
  * @retval 0 The candidate could not be resolved to a .COM file.
  * @retval 1 The .COM was recognized. An error after recognition consumes the command.
  */
-uint8_t cli_runcom(int argc, char* argv[]);
+uint8_t cli_runcom(int argc, char* argv[], bool search_path);
 
 /* file.c */
 /** @brief Change the current FAT directory used to resolve relative paths.

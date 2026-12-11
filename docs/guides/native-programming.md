@@ -34,7 +34,7 @@ The first word of a `.PRG` is its load address. The monitor reads
 `1000h` from the header and loads the rest of the file there. The
 origin of `0FFEh` gives the header two bytes and places the first
 instruction at `1000h`, where execution begins.
-Your program supplies its own stack. With the default monitor settings,
+Your program supplies its own stack. DMA programs can set `SP` to `z8c_mb` so the stack grows below the mailbox. Call `z8c_dma_require` at startup to check the firmware ABI. With the default monitor settings,
 `halt` returns you to the prompt.
 
 ## Build native z80ctrl programs

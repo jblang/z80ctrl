@@ -24,10 +24,9 @@
         org     0feh
         dw      0100h                   ; .prg load/entry address
 
-ramtop: equ     0ffffh
-
 start:
-        ld      sp, ramtop
+        ld      sp, z8c_mb
+        call    z8c_dma_require
         jp      main
 
         include "z80ctrl.asm"
@@ -87,16 +86,16 @@ CPN_BAD_REPLY:  equ     0feh            ; test diagnostic, distinct from "not fo
 ; ============================================================================
 
 ; Send cpn_pkt to CP/NET server via Z8C_CMD_CPNSEND (0C0h)
-;   OUT: Z set if DMA ran, NZ if magic check failed
 cpn_send:
         ld      hl, cpn_pkt
+        ld      (z8c_mb), hl
         ld      a, Z8C_CMD_CPNSEND
         jp      z8c_dma_raw
 
 ; Receive reply into cpn_pkt via Z8C_CMD_CPNRECV (0C1h)
-;   OUT: Z set if DMA ran, NZ if magic check failed
 cpn_recv:
         ld      hl, cpn_pkt
+        ld      (z8c_mb), hl
         ld      a, Z8C_CMD_CPNRECV
         jp      z8c_dma_raw
 
@@ -104,21 +103,19 @@ cpn_recv:
 ;   IN:  A = CPN_FN_*, B = siz (payload length - 1), payload in cpn_msg
 ;   OUT: Z set if valid reply received (else A = CPN_BAD_REPLY, NZ)
 cpn_xchg_raw:
-        ld      (cpn_req_fn), a
+        ld      (cpn_req_fn), a         ; Save the original function before the reply replaces the header
         ld      (cpn_fnc), a
         ld      a, b
         ld      (cpn_siz), a
         xor     a
         ld      (cpn_fmt), a
-        ld      (cpn_did), a
+        ld      (cpn_did), a            ; Address the request to server node zero
         ld      a, (cpn_cid)
         ld      (cpn_sid), a
         call    cpn_send
-        jr      nz, cpn_bad_reply
         call    cpn_recv
-        jr      nz, cpn_bad_reply
         ld      a, (cpn_fmt)
-        cp      CPN_FMT_RSP
+        cp      CPN_FMT_RSP             ; A missing reply leaves the request format in the buffer
         jr      nz, cpn_bad_reply
         ld      a, (cpn_req_fn)
         ld      hl, cpn_fnc
@@ -173,8 +170,13 @@ cpn_ntwkdn:
 
 cpn_login:
         xor     a
-        ld      (cpn_msg), a
-        ld      b, 0
+        ld      hl, cpn_msg
+        ld      b, 8
+cpn_login_password:
+        ld      (hl), a
+        inc     hl
+        djnz    cpn_login_password
+        ld      b, 7
         ld      a, CPN_FN_LOGIN
         jr      cpn_xchg
 
@@ -353,8 +355,8 @@ cpn_fcb_rand:
         pop     hl
         ret
 
-; Execute FCB-only CP/NET operation and copy updated FCB back (except DELETE/RENAME)
-;   IN:  A = CPN_FN_*, C = user (0), HL = 36-byte FCB
+; Execute an FCB request and copy the updated FCB back for operations that return one
+;   IN:  A = function, C = user number, HL = caller's 36-byte FCB
 ;   OUT: A = status (Z iff 0), HL preserved
 cpn_fcb_op:
         push    hl
@@ -365,14 +367,28 @@ cpn_fcb_op:
         ld      bc, 36
         ldir
         pop     af
-        ld      b, 36
+        ld      b, 36                   ; SIZ is one less than the length of the user byte plus FCB
+        cp      CPN_FN_LOCK
+        jr      z, cpn_lock_id
+        cp      CPN_FN_UNLOCK
+        jr      nz, cpn_fcb_request
+cpn_lock_id:
+        ; The locked-mode file uses a zero file ID.
+        ld      hl, cpn_msg + 37
+        ld      (hl), 0
+        inc     hl
+        ld      (hl), 0
+        ld      b, 38
+cpn_fcb_request:
         call    cpn_xchg_raw
         pop     hl
         jr      nz, bad_fcb_reply
-        ld      a, (cpn_req_fn)
+        ld      a, (cpn_req_fn)         ; Delete, rename and attribute changes return only status
         cp      CPN_FN_DELETE
         jr      z, read_fcb_status
         cp      CPN_FN_RENAME
+        jr      z, read_fcb_status
+        cp      CPN_FN_ATTRIB
         jr      z, read_fcb_status
         ld      a, (cpn_siz)
         cp      36
@@ -381,7 +397,7 @@ cpn_fcb_op:
         ex      de, hl
         ld      hl, cpn_msg + 1
         ld      bc, 36
-        ldir
+        ldir                            ; Keep the updated record position for the caller's next request
         pop     hl
 read_fcb_status:
         ld      a, (cpn_msg)
@@ -408,19 +424,19 @@ cpn_fcb_wr:
         ld      de, cpn_msg + 1
         ld      bc, 36
         ldir
-        pop     af              ; A = cmd
-        pop     bc              ; BC = caller FCB (temp)
-        pop     hl              ; HL = 128B src (popped after BC)
-        push    hl              ; save 128B src
-        push    bc              ; save caller FCB
-        push    af              ; save cmd
+        pop     af                      ; A = cmd
+        pop     bc                      ; BC = caller FCB (temp)
+        pop     hl                      ; HL = 128B src (popped after BC)
+        push    hl                      ; save 128B src
+        push    bc                      ; save caller FCB
+        push    af                      ; save cmd
         ld      bc, 128
-        ldir                    ; DE already points to cpn_msg + 37
+        ldir                            ; DE already points to cpn_msg + 37
         pop     af
-        ld      b, 164          ; 1 + 36 + 128 - 1
+        ld      b, 164                  ; 1 + 36 + 128 - 1
         call    cpn_xchg_raw
-        pop     hl              ; caller FCB
-        pop     de              ; caller src
+        pop     hl                      ; caller FCB
+        pop     de                      ; caller src
         jr      nz, bad_fcb_reply
         ld      a, (cpn_siz)
         cp      36
@@ -450,14 +466,14 @@ cpn_fcb_rd:
         pop     af
         ld      b, 36
         call    cpn_xchg_raw
-        pop     hl              ; caller FCB
-        pop     de              ; caller dst
+        pop     hl                      ; caller FCB
+        pop     de                      ; caller dst
         jr      nz, bad_fcb_reply
         ld      a, (cpn_msg)
         or      a
         jr      nz, cpn_rd_fcb
         ld      a, (cpn_siz)
-        cp      164
+        cp      164                     ; A successful read must contain status, FCB and 128 data bytes
         jr      c, bad_fcb_reply
 cpn_rd_fcb:
         ld      a, (cpn_siz)
@@ -473,7 +489,7 @@ cpn_rd_fcb:
         pop     de
         ld      a, (cpn_msg)
         or      a
-        ret     nz
+        ret     nz                      ; Leave the caller's record buffer untouched on EOF or error
         push    hl
         push    de
         ld      hl, cpn_msg + 37
@@ -521,6 +537,7 @@ cpn_search_reply:
 cpn_cid:        db      CPN_DEF_CID
 cpn_req_fn:     db      0
 
+; SEND and RECV share this packet. Only the length declared in SIZ is transferred.
 cpn_pkt:
 cpn_fmt:        db      0               ; +0: 0=req, 1=rsp
 cpn_did:        db      0               ; +1: destination node ID
@@ -535,49 +552,18 @@ cpn_msg:        ds      256             ; +5..260: payload
 main:
         ld      hl, s_banner
         call    z8c_con_puts
+        call    z8c_dma_probe
+        jp      nz, setup_err
 
-        ; Find first unmounted CP/NET drive 0..7 (A:..H:)
-        ld      d, 0
-find_drv:
-        ld      a, d
-        ld      b, 0
-        ld      hl, 0
-        push    de
-        call    z8c_net_info
-        pop     de
+        call    cpn_ntwkin
+        jp      nz, setup_err
+        call    cpn_login
+        jp      nz, setup_err
+        call    check_fixture
         jr      nz, setup_err
-        ld      a, (z8c_mb + 2)
-        and     Z8C_NET_MOUNTED
-        jr      z, have_drv
-        inc     d
-        ld      a, d
-        cp      8
-        jr      c, find_drv
-no_drv:
-        ld      hl, s_nodrv
-        call    z8c_con_puts
-        halt
-
-have_drv:
-        ld      a, d
-        ld      (server_drive), a
-        inc     a
-        ld      (fcb_drv), a
-
-        ld      hl, p_dir
-        call    z8c_fat_mkdir
-        jr      nz, setup_err
-
-        ld      a, (server_drive)
-        ld      b, 0                    ; R/W mount
-        ld      hl, p_dir
-        call    z8c_net_mount
-        jr      z, setup_ok
-        push    af
-        ld      hl, p_dir
-        call    z8c_fat_unlink
-        call    nz, cleanup_err
-        pop     af
+        call    cpn_logoff
+        call    cpn_ntwkdn
+        jr      setup_ok
 setup_err:
         push    af
         ld      hl, s_setuperr
@@ -620,8 +606,8 @@ setup_ok:
         ld      de, nm_rename
         call    run_test
 
-        ld      hl, t_attrib_td
-        ld      de, nm_attrib_td
+        ld      hl, t_attrib
+        ld      de, nm_attrib
         call    run_test
 
         ld      hl, t_lock_free
@@ -639,11 +625,6 @@ setup_ok:
         ; Unconditional teardown
         call    cpn_logoff
         call    cpn_ntwkdn
-        ld      a, (server_drive)
-        ld      b, Z8C_NET_UNMOUNT
-        ld      hl, 0
-        call    z8c_net_mount
-        jr      nz, teardown_err
         call    fat_cleanup
         jr      z, summary
 teardown_err:
@@ -665,6 +646,7 @@ summary:
         call    z8c_con_crlf
         halt
 
+; Teardown uses native FAT so a failed network request cannot hide leftover files.
 fat_cleanup:
         ld      hl, p_f3
         call    z8c_fat_unlink
@@ -672,8 +654,29 @@ fat_cleanup:
         call    z8c_fat_unlink
         ld      hl, p_f1
         call    z8c_fat_unlink
-        ld      hl, p_dir
-        jp      z8c_fat_unlink
+
+        jp      fixture_empty
+
+        include "test_fixture.asm"
+
+marker_open:
+        ld      a, (fcb_drv)
+        ld      de, nm_marker
+        ld      hl, fcb1
+        call    cpn_fcb_init
+        ld      c, 0
+        ld      a, CPN_FN_OPEN
+        jp      cpn_fcb_op
+
+check_marker_status:
+        cp      0ffh                    ; file not found
+        ret
+
+marker_close:
+        ld      hl, fcb1
+        ld      c, 0
+        ld      a, CPN_FN_CLOSE
+        jp      cpn_fcb_op
 
 cleanup_err:
         ld      hl, s_cleanup
@@ -682,6 +685,7 @@ cleanup_err:
 ; ============================================================================
 ; Test runner
 ; ============================================================================
+; HL addresses the test and DE its name. Preserve the name across the test call.
 run_test:
         push    de
         call    call_test
@@ -746,7 +750,7 @@ t_session:
         cp      22
         ld      a, 0e2h
         jp      nz, ret_fail
-        ld      a, (cpn_msg + 0)
+        ld      a, (cpn_msg + 2)
         or      a
         ld      a, 0e3h
         jp      nz, ret_fail
@@ -784,7 +788,7 @@ t_drv_meta:
         call    cpn_dpb
         jp      nz, ret_fail
         ld      a, (cpn_siz)
-        cp      15
+        cp      15                      ; A 16-byte network disk parameter block has SIZ = 15
         ld      a, 0e2h
         jp      nz, ret_fail
         ld      hl, (cpn_msg + 0)       ; SPT == 64
@@ -812,7 +816,6 @@ t_drv_meta:
         ld      a, 0e6h
         jp      nz, ret_fail
         ld      a, (cpn_msg + 0)
-        and     0f0h
         cp      0f0h
         ld      a, 0e7h
         jp      nz, ret_fail
@@ -824,19 +827,22 @@ t_drv_meta:
         cp      2
         ld      a, 0e8h
         jp      nz, ret_fail
-        ld      a, (cpn_msg + 0)
-        ld      hl, cpn_msg + 1
-        or      (hl)
-        inc     hl
-        or      (hl)
+        ld      hl, (cpn_msg)           ; 1020 usable blocks, 64 records each
+        ld      de, 0ff00h
+        or      a
+        sbc     hl, de
         ld      a, 0e9h
-        jp      z, ret_fail
+        jp      nz, ret_fail
+        ld      a, (cpn_msg + 2)
+        or      a
+        ld      a, 0e9h
+        jp      nz, ret_fail
 
         ld      a, (server_drive)
         call    cpn_dirlbl
         jp      nz, ret_fail
         ld      a, (cpn_msg + 0)
-        cp      21h
+        cp      01h
         ld      a, 0eah
         jp      nz, ret_fail
         jp      ret_pass
@@ -902,7 +908,7 @@ t_open_rd:
         ld      a, (fcb_drv)
         ld      de, nm_f1
         call    cpn_fcb_init
-        ld      c, 0
+        ld      c, 15                   ; Reopen the user-zero file through an alias
         ld      a, CPN_FN_OPEN
         call    cpn_fcb_op
         jp      nz, ret_fail
@@ -1079,15 +1085,19 @@ t_search:
         ld      de, nm_wild
         call    cpn_fcb_init
         ld      a, (server_drive)
-        ld      c, 0
+        ld      c, 15
         call    cpn_sfirst
+        jp      nz, ret_fail
+        ld      a, (hl)
+        cp      15
+        ld      a, 0e3h
         jp      nz, ret_fail
         call    record_match
         jr      nz, bad_search_match
 
 search_next_match:
         ld      a, (server_drive)
-        ld      c, 0
+        ld      c, 15
         call    cpn_snext
         cp      0ffh
         jr      z, check_search_matches
@@ -1152,27 +1162,25 @@ t_rename:
         jp      ret_pass
 
 ; ============================================================================
-; Test 9: F_TIMEDATE and F_ATTRIB set/verify/clear
+; Test 9: Unsupported F_TIMEDATE and F_ATTRIB set/verify/clear
 ; ============================================================================
-t_attrib_td:
+t_attrib:
         ld      hl, fcb1
         ld      a, (fcb_drv)
         ld      de, nm_ren
         call    cpn_fcb_init
-        ; Poison the update stamp to detect a reply that just echoes the FCB.
-        ld      de, 0ffffh
-        ld      (fcb1 + 28), de
-        ld      (fcb1 + 30), de
         ld      c, 0
         ld      a, CPN_FN_TIMEDAT
         call    cpn_fcb_op
+        cp      0ffh
         jp      nz, ret_fail
-        ld      hl, p_f3
-        ld      de, iobuf
-        call    z8c_fat_stat
+        ld      a, (cpn_siz)
+        cp      1
+        ld      a, 0e5h
         jp      nz, ret_fail
-        call    check_stamp
-        ld      a, 0e3h
+        ld      a, (cpn_msg + 1)
+        cp      0ch
+        ld      a, 0e6h
         jp      nz, ret_fail
 
         ld      hl, fcb1
@@ -1185,6 +1193,10 @@ t_attrib_td:
         ld      c, 0
         ld      a, CPN_FN_ATTRIB
         call    cpn_fcb_op
+        jp      nz, ret_fail
+        ld      a, (cpn_siz)
+        or      a
+        ld      a, 0e4h
         jp      nz, ret_fail
 
         ld      hl, fcb1
@@ -1251,6 +1263,18 @@ t_lock_free:
         ld      a, 0e2h
         jp      nz, ret_fail
 
+        ; The previous reply provides the user-zero FCB payload, minus its file ID.
+        ld      a, CPN_FN_UNLOCK
+        ld      b, 36
+        call    cpn_xchg
+        cp      0ffh
+        ld      a, 0e3h
+        jp      nz, ret_fail
+        ld      a, (cpn_siz)
+        cp      1
+        ld      a, 0e4h
+        jp      nz, ret_fail
+
         call    cpn_freeblk
         jp      nz, ret_fail
         jp      ret_pass
@@ -1306,6 +1330,7 @@ t_ro_reset:
         jp      nz, ret_fail
         jp      ret_pass
 
+; Clear the drive protection set by this test and report the original failure.
 clear_read_only_on_failure:
         push    af
         ld      a, (server_drive)
@@ -1398,137 +1423,6 @@ compare_buffer_byte:
         xor     a
         ret
 
-; Compare the CP/M update stamp against the independent FatFs stat record.
-; FAT stores a calendar date, CP/M counts days starting at 1 on 1978-01-01.
-check_stamp:
-        ld      hl, (iobuf + 4)
-        ld      a, l
-        and     31
-        jr      z, stamp_undated
-        ld      c, a                    ; day of month
-        ld      a, h
-        srl     a
-        ld      b, a                    ; years since 1980
-        add     hl, hl
-        add     hl, hl
-        add     hl, hl
-        ld      a, h
-        and     15
-        dec     a
-        cp      12
-        jr      nc, stamp_undated
-        ld      e, a                    ; months before this one
-        ld      hl, month_days
-        ld      a, b
-        call    stamp_leap
-        jr      nz, stamp_month
-        ld      hl, leap_month_days
-stamp_month:
-        ld      a, e
-        or      a
-        ld      de, 730                 ; days in 1978 and 1979
-        jr      z, stamp_day
-stamp_month_loop:
-        push    af
-        ld      a, e
-        add     a, (hl)
-        ld      e, a
-        jr      nc, stamp_next_month
-        inc     d
-stamp_next_month:
-        inc     hl
-        pop     af
-        dec     a
-        jr      nz, stamp_month_loop
-stamp_day:
-        ld      a, (hl)
-        cp      c
-        jr      c, stamp_undated
-        ld      h, 0
-        ld      l, c
-        add     hl, de
-        ld      de, 365
-        ld      a, b
-        or      a
-        jr      z, stamp_compare
-stamp_year_loop:
-        dec     b
-        add     hl, de
-        ld      a, b
-        call    stamp_leap
-        jr      nz, stamp_next_year
-        inc     hl
-stamp_next_year:
-        ld      a, b
-        or      a
-        jr      nz, stamp_year_loop
-stamp_compare:
-        ld      de, (fcb1 + 28)
-        or      a
-        sbc     hl, de
-        ret     nz
-        ld      hl, (iobuf + 6)         ; FAT time = hhhhhmmmmmmsssss
-        ld      a, h
-        rrca
-        rrca
-        rrca
-        and     31
-        cp      24
-        call    stamp_bcd
-        ld      de, fcb1 + 30
-        ld      c, a
-        ld      a, (de)
-        cp      c
-        ret     nz
-        add     hl, hl
-        add     hl, hl
-        add     hl, hl
-        ld      a, h
-        and     63
-        cp      60
-        call    stamp_bcd
-        ld      hl, fcb1 + 31
-        cp      (hl)
-        ret
-stamp_undated:
-        ld      hl, (fcb1 + 28)
-        ld      de, (fcb1 + 30)
-        ld      a, h
-        or      l
-        or      d
-        or      e
-        ret
-stamp_leap:                             ; Z for a leap year in 1980..2107
-        cp      120                     ; 2100 is the only century exception
-        jr      nz, stamp_mod4
-        or      a
-        ret
-stamp_mod4:
-        and     3
-        ret
-stamp_bcd:                              ; carry = valid binary hour or minute
-        jr      c, stamp_valid_time
-        xor     a
-        ret
-stamp_valid_time:
-        ld      c, 0
-stamp_tens:
-        cp      10
-        jr      c, stamp_units
-        sub     10
-        inc     c
-        jr      stamp_tens
-stamp_units:
-        ld      b, a
-        ld      a, c
-        rlca
-        rlca
-        rlca
-        rlca
-        or      b
-        ret
-month_days:      db 31,28,31,30,31,30,31,31,30,31,30,31
-leap_month_days: db 31,29,31,30,31,30,31,31,30,31,30,31
 
 ; Match 32B dir_t at HL (+1..11) against nm_f1 / nm_f2
 record_match:
@@ -1602,12 +1496,12 @@ count_decimal_digit:
         inc     d
         sub     c
         jr      nc, count_decimal_digit
-        add     a, c
+        add     a, c                    ; Recover the remainder for the next digit
         push    af
         ld      a, d
         cp      '0'
         jr      nz, emit_decimal_digit
-        bit     0, b
+        bit     0, b                    ; Suppress a leading zero until a digit has been printed
         jr      z, finish_decimal_digit
 emit_decimal_digit:
         ld      b, 1
@@ -1620,8 +1514,7 @@ finish_decimal_digit:
 ; Strings & buffers
 ; ============================================================================
 s_banner:       db "z80ctrl CP/NET DMA test suite", 0dh, 0ah, 0
-s_nodrv:        db "ERROR: no unmounted CP/NET drive A:-H:", 0dh, 0ah, 0
-s_setuperr:     db "ERROR: setup /_CPNTST failed with status ", 0
+s_setuperr:     db "ERROR: need empty /_CPNTST exported as A: R/W; setup status ", 0
 s_cleanup:      db "ERROR: cleanup /_CPNTST failed", 0dh, 0ah, 0
 s_pass:         db "PASS: ", 0
 s_fail:         db "FAIL: ", 0
@@ -1638,11 +1531,13 @@ nm_open_rd:     db "cpn_open_read", 0
 nm_rand_tr:     db "cpn_rand_trunc", 0
 nm_search:      db "cpn_search", 0
 nm_rename:      db "cpn_rename", 0
-nm_attrib_td:   db "cpn_attrib_td", 0
+nm_attrib:      db "cpn_attrib_no_dates", 0
 nm_lock_free:   db "cpn_lock_free", 0
 nm_ro_reset:    db "cpn_ro_reset", 0
 nm_del_logoff:  db "cpn_del_logoff", 0
 
+p_marker:       db "/_CPNTST/Z8CPROBE.TST", 0
+nm_marker:      db "Z8CPROBETST"
 p_dir:          db "/_CPNTST", 0
 p_f1:           db "/_CPNTST/CPNF1.DAT", 0
 p_f2:           db "/_CPNTST/CPNF2.TXT", 0
@@ -1656,9 +1551,10 @@ nm_wild:        db "CPNF???????"
 n_pass:         db 0
 n_fail:         db 0
 server_drive:   db 0
-fcb_drv:        db 0
+fcb_drv:        db 1
 found_mask:     db 0
 
 ; Scratch RAM immediately after the loaded program.
 fcb1:           equ $
 iobuf:          equ fcb1 + 36
+fixture_buf:    equ iobuf

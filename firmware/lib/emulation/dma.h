@@ -44,8 +44,13 @@
 #include "fat.h"
 #include "rtc.h"
 
-/** @brief Signature returned after resetting port 07h framing. */
-#define DMA_MAGIC               0x5A
+/** @brief Fixed-mailbox ABI signature returned by port 07h. */
+#define DMA_MAGIC               0xA5
+/** @brief Start of the 12-byte request and result area in mapped guest RAM. */
+#define DMA_MAILBOX_ADDR        0xFEF0
+
+/** @brief Submit a standalone ZSDOS request. */
+#define DMA_CMD_BDOS            0x50
 
 /** @brief Reload config-managed images and return the mounted block-unit mask. */
 #define DMA_CMD_DISK_INIT       0x00
@@ -66,10 +71,6 @@
 #define DMA_CMD_SYS_SET_BAUD    0x12
 /** @brief Copy native launcher arguments to guest RAM. */
 #define DMA_CMD_SYS_GET_ARGS    0x13
-/** @brief Mount or unmount a CP/NET export. */
-#define DMA_CMD_NET_MOUNT       0x14
-/** @brief Query the flags and path of a CP/NET export. */
-#define DMA_CMD_NET_INFO        0x15
 /** @brief Take a snapshot of the 50 Hz timer. */
 #define DMA_CMD_SYS_GET_TIMER   0x16
 /** @brief Update selected timer counters and IRQ state, then return a snapshot. */
@@ -254,15 +255,12 @@ _Static_assert(sizeof(dma_nvram_mailbox_t) == 4, "dma_nvram_mailbox_t size");
 _Static_assert(sizeof(dma_timer_mailbox_t) == 12, "dma_timer_mailbox_t size");
 _Static_assert(sizeof(dma_iox_mailbox_t) == 4, "dma_iox_mailbox_t size");
 
-/** Begin a new port 0x07 request by clearing the mailbox address and pending handler.
- * @return Probe signature 0x5A.
- * @ingroup guest
+/** @brief Read the port 07h ABI signature without changing any guest state.
+ * @return DMA_MAGIC.
  */
-uint8_t dma_reset(void);
-/** Accept the next byte written to port 0x07.
- * @param data Mailbox address low byte, then high byte, then command.
- * The command schedules execution after iorq_dispatch() acquires the bus.
- * @ingroup guest
+uint8_t dma_probe(void);
+/** @brief Schedule a command for execution after the dispatcher acquires the bus.
+ * @param data Opcode written to port 07h.
  */
 void dma_command(uint8_t data);
 

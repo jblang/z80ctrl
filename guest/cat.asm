@@ -2,7 +2,8 @@
         org     0feh
         dw      0100h
 
-        ld      sp, 0ffffh
+        ld      sp, z8c_mb
+        call    z8c_dma_require
         ld      hl, arg_buffer
         ld      de, 256
         call    z8c_sys_args
@@ -18,6 +19,7 @@
         ld      a, b
         ld      (handle), a
 
+; Read another chunk after every nonempty transfer, including a short one.
 next_chunk:
         ld      a, (handle)
         ld      hl, buffer

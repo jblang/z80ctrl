@@ -44,8 +44,8 @@ IO_INT(Z80CTRL_DAT2,      "z8cdat2", "z80ctrl ch2 data",              channel_da
 IO_INT(Z80CTRL_CTL3,      "z8cctl3", "z80ctrl ch3 ctrl",              channel_ctl3_read, channel_ctl3_write)
 /** Channel 3 backend data. */
 IO_INT(Z80CTRL_DAT3,      "z8cdat3", "z80ctrl ch3 data",              channel_dat3_read, channel_dat3_write)
-/** DMA framing reset on read and mailbox address or command on write. */
-IO_INT(Z80CTRL_DMA,       "z80ctrl", "z80ctrl DMA",                   dma_reset,         dma_command)
+/** DMA ABI signature on read and command submission on write. */
+IO_INT(Z80CTRL_DMA,       "z80ctrl", "z80ctrl DMA",                   dma_probe,         dma_command)
 
 /** First external ID and default for an unidentified external device. */
 IO_EXT(EXT_UNKNOWN,       "extern",  "External device",                NULL,            NULL)

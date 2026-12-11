@@ -23,1007 +23,1544 @@
 /**
  * @file
  * @ingroup guest
- * @brief Shared CP/M-on-FatFs filesystem engine for legacy BDOS and CP/NET.
+ * @brief Shared CP/M filesystem operations over FatFs.
+ *
+ * Path resolution and file identity checks feed the two-slot file cache.
+ * Record helpers operate on the cached FIL objects and encode CP/M extent
+ * state in the FCB. Directory helpers use separate cursors for standalone
+ * sectors and CP/NET entries.
  */
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
+#include <stdio.h>
 #include <string.h>
-
-#include "ff.h"
-#include "ffwrap.h"
-#include "strutil.h"
 
 #include "cpmfs.h"
 #include "diskimg.h"
-#include "fcb.h"
+#include "fat.h"
+#include "ffwrap.h"
+#include "harvard.h"
 
-/** @brief Shared one-file cache for the BDOS and CP/NET adapters. */
+/** @brief Number of simultaneously cached open files. */
+#define FILE_SLOTS 2
+/** @brief Byte span covered by a physical directory entry. */
+#define PHYSICAL_EXTENT (CPMFS_EXTENTS_PER_ENTRY * EXTSIZ)
+
+/** @brief File object and the context needed to reuse its path safely. */
+typedef struct {
+    FIL file; /**< Cached FatFs object. */
+    char path[CPMFS_PATH_MAX]; /**< Qualified path used to open the file. */
+    DWORD cdir; /**< FAT working directory cluster at open time. */
+    bool valid; /**< Whether the slot owns an open object. */
+} file_slot_t;
+
+/** @brief File slots shared by the standalone and CP/NET adapters. */
+static file_slot_t files[FILE_SLOTS];
+/** @brief Index of the most recently used slot. */
+static uint8_t last_file;
+
+/** @brief FAT directory cursor and CP/M extent enumeration state. */
+typedef struct {
+    DIR dir; /**< Open FatFs directory object. */
+    char root[CPMFS_ROOT_MAX]; /**< Search directory path. */
+    uint8_t name[11]; /**< Current file's CP/M name and attributes. */
+    uint8_t mask[11]; /**< Name filter used when match_all is false. */
+    uint8_t user; /**< User number returned in synthesized entries. */
+    uint8_t extent; /**< Requested extent, or a question mark for all extents. */
+    uint32_t size; /**< Current file size in bytes. */
+    uint32_t extent_offset; /**< Byte offset of the next physical extent. */
+    bool match_all; /**< Whether to skip the name filter. */
+    bool active; /**< Whether the search may return more entries. */
+    bool open; /**< Whether the FatFs directory object still needs closing. */
+} search_t;
+
+/** @brief FAT write date/time shared by all extents of the current standalone file. */
+static uint8_t standalone_mtime[4];
+/** @brief Cursor for the standalone BDOS directory sectors. */
+static search_t standalone_search;
+/** @brief Independent CP/NET cursor. */
+static search_t network_search;
+/** @brief Whether CP/NET can return entries buffered by its adapter. */
+static bool network_results_valid;
 static struct {
-    FIL file;                    /**< Open FatFs file object. */
-    /* Local FAT path after qualifying the filename with the drive root. */
-    char path[CPMFS_PATH_MAX];    /**< Normalized path used to open the file. */
-    DWORD directory;            /**< FatFs current-directory cluster at open time. */
-    uint8_t access;             /**< Effective read and write access flags. */
-    bool is_cwd;                /**< Whether path is relative to the FAT working directory. */
-    bool valid;                 /**< Whether the cache owns the file object. */
-} cached_file; /**< Cached file shared by BDOS and CP/NET. */
+    dir_t entries[4]; /**< Three directory slots followed by the timestamp entry. */
+    uint8_t mask[11]; /**< Filename pattern applied to entries in the sector. */
+    uint8_t matches; /**< Bit mask of matching slots still to return. */
+    uint8_t slot; /**< Most recently returned matching slot. */
+    uint8_t extent; /**< Requested extent, or a question mark for all extents. */
+    uint16_t sectors; /**< Number of sectors generated so far. */
+    FRESULT pending; /**< Status to return after all pending slots are delivered. */
+} standalone_record; /**< Standalone sector buffer and state for pending matches. */
 
-/** @brief Shared directory-search cursor and virtual extent state. */
-static struct {
-    /* Local directory scan cursor, independent of the persistent Search First/Next cursor. */
-    DIR dir;           /**< Open FatFs directory cursor. */
-    dir_t entry;       /**< Synthesized extent returned by the current search step. */
-    uint8_t mask[11];  /**< Space-padded CP/M wildcard pattern. */
-    uint8_t extent;    /**< Requested extent, or question mark to enumerate all extents. */
-    uint32_t bytesleft; /**< File bytes left from the current extent onward. */
-    uint16_t block;     /**< Next synthetic allocation block number. */
-    bool open;          /**< Whether the search owns an open cursor. */
-} search; /**< Active CP/M directory search shared by both adapters. */
-
-/** @brief Store an optional FatFs result for the adapter.
- * @param out_fr Destination or NULL.
- * @param fr Result to store.
- */
-static void set_fr(FRESULT* out_fr, FRESULT fr)
-{
-    if (out_fr)
-        *out_fr = fr;
-}
-
-/** @brief Select the FatFs path for the virtual drive.
- * @param root FAT path, potentially NULL or empty.
- * @return Drive root, using a dot for the current directory.
+/** @brief Resolve the default drive directory.
+ * @param root Root selector or NULL.
+ * @return The requested path, or a dot for the current FAT directory.
  */
 static const char* dir_path(const char* root)
 {
-    return (root == NULL || root[0] == '\0') ? "." : root;
+    return root == NULL || root[0] == '\0' ? "." : root;
 }
 
-/** @brief Recognize roots that refer to the FAT working directory.
- * @param root Resolved root or NULL.
- * @return True for a current-directory root.
+/** @brief Measure a normalized directory path.
+ * @param root Nonempty FAT path.
+ * @return Length excluding the NUL and redundant trailing slashes.
  */
-static bool root_is_cwd(const char* root)
+static size_t root_length(const char* root)
 {
-    /* Directory string selected for this root. */
-    const char* r = dir_path(root);
-    return r[0] == '.' && r[1] == '\0';
-}
-
-/** @brief Measure a root path without redundant trailing slashes.
- * @param root Drive root or current-directory selector.
- * @param out_r Pointer to the selected root string.
- * @return Usable path length excluding NUL.
- */
-static size_t root_trimmed(const char* root, const char** out_r)
-{
-    /* Directory string selected for this root. */
-    const char* r = dir_path(root);
-    /* Root length before trimming trailing slashes. */
-    size_t len = strlen(r);
-    while (len > 1 && r[len - 1] == '/')
+    size_t len = strlen(root);
+    while (len > 1 && root[len - 1] == '/')
         len--;
-    *out_r = r;
     return len;
 }
 
-/** @brief Join a concrete FAT name to the requested drive root.
- * @param out Buffer of CPMFS_PATH_MAX bytes.
- * @param root Drive root or current-directory selector.
- * @param fatname Concrete short filename.
+/** @brief Append a short filename to a drive directory.
+ * @param out Destination path buffer.
+ * @param capacity Buffer capacity including the NUL.
+ * @param dir FAT directory path.
+ * @param name NUL-terminated FAT short filename.
  * @return True when the complete path fits.
  */
-static bool build_path(char out[CPMFS_PATH_MAX], const char* root, const char* fatname)
+static bool join_path(char* out, size_t capacity, const char* dir, const char* name)
 {
-    if (fatname == NULL || fatname[0] == '\0')
+    size_t len = root_length(dir);
+    if (len == 1 && dir[0] == '.')
+        len = 0;
+    bool slash = len > 0 && dir[len - 1] != '/';
+    size_t name_len = strlen(name);
+    if (len + slash + name_len >= capacity)
         return false;
-    /* Filename length excluding NUL. */
-    size_t flen = strlen(fatname);
-    if (root_is_cwd(root)) {
-        if (flen >= CPMFS_PATH_MAX)
-            return false;
-        memcpy(out, fatname, flen + 1);
-        return true;
-    }
-    /* Resolved root string. rlen is its length after trimming. */
-    const char* r;
-    size_t rlen = root_trimmed(root, &r);
-    /* Extra slash needed between the root and short filename. */
-    size_t sep = (rlen == 1 && r[0] == '/') ? 0 : 1;
-    if (rlen + sep + flen >= CPMFS_PATH_MAX)
-        return false;
-    memcpy(out, r, rlen);
-    if (sep)
-        out[rlen] = '/';
-    memcpy(out + rlen + sep, fatname, flen + 1);
+    memcpy(out, dir, len);
+    if (slash)
+        out[len++] = '/';
+    memcpy(out + len, name, name_len + 1);
     return true;
 }
 
-/** @brief Convert an exact FCB name to a resolved FAT path.
- * @param out Buffer of CPMFS_PATH_MAX bytes.
- * @param root Drive root.
- * @param fn Eleven-byte FCB filename.
- * @return True on success, false for an invalid name or excess length.
+/** @brief Check the volume and working directory of a cached path.
+ * @param slot Cache slot to check.
+ * @return True when the file remains on the current volume and a relative path retains its original base.
  */
-static bool build_fcb_path(char out[CPMFS_PATH_MAX], const char* root, const uint8_t* fn)
+static bool mount_valid(const file_slot_t* slot)
 {
-    /* Converted FAT 8.3 name, including its terminator. */
-    char fatfn[13];
-    return fcb_fatname(fatfn, fn) && build_path(out, root, fatfn);
+    const FFOBJID* obj = &slot->file.obj;
+    return obj->fs && obj->fs->fs_type && obj->fs->id == obj->id &&
+        (slot->path[0] == '/' || obj->fs->cdir == slot->cdir);
+}
+
+/** @brief Recognize a missing file or directory.
+ * @param fr FatFs result.
+ * @return True for FR_NO_FILE or FR_NO_PATH.
+ */
+static bool missing(FRESULT fr)
+{
+    return fr == FR_NO_FILE || fr == FR_NO_PATH;
+}
+
+/** @brief Close an occupied file slot and release it on success or a stale object.
+ * @param slot Cache slot to close. I/O failures preserve it for retry.
+ * @return FatFs close result, or FR_OK for a free slot.
+ */
+static FRESULT close_slot(file_slot_t* slot)
+{
+    if (!slot->valid)
+        return FR_OK;
+    FRESULT fr = f_close(&slot->file);
+    if (fr == FR_OK || fr == FR_INVALID_OBJECT)
+        slot->valid = false;
+    return fr;
+}
+
+/** @brief Check whether a path belongs directly to a drive directory.
+ * @param path Cached or proposed FAT file path.
+ * @param root Drive root selector, or NULL to match any file.
+ * @return True if the file is directly within the selected directory.
+ */
+static bool in_drive(const char* path, const char* root)
+{
+    if (root == NULL)
+        return true;
+    root = dir_path(root);
+    size_t len = root_length(root);
+    if (len == 1 && root[0] == '.') {
+        if (path[0] == '/')
+            return false;
+    } else {
+        if (strncasecmp(path, root, len) != 0)
+            return false;
+        if (root[len - 1] != '/' && path[len++] != '/')
+            return false;
+        path += len;
+    }
+
+    return strchr(path, '/') == NULL;
+}
+
+/** @brief Flush or close the cached files in a drive directory.
+ * @param root Drive root selector, or NULL for all slots.
+ * @param close True to close files, false to synchronize valid files.
+ * @return First FatFs error, or FR_OK.
+ */
+static FRESULT cache_action(const char* root, bool close)
+{
+    FRESULT result = FR_OK;
+    for (uint8_t i = 0; i < FILE_SLOTS; i++) {
+        file_slot_t* slot = &files[i];
+        if (!slot->valid || !in_drive(slot->path, root))
+            continue;
+        FRESULT fr = close ? close_slot(slot) :
+            mount_valid(slot) ? f_sync(&slot->file) : FR_OK;
+        if (result == FR_OK)
+            result = fr;
+    }
+    return result;
 }
 
 FRESULT cpmfs_close_cache(void)
 {
-    if (!cached_file.valid)
+    return cache_action(NULL, true);
+}
+
+FRESULT cpmfs_close_root(const char* root)
+{
+    return cache_action(root, true);
+}
+
+FRESULT cpmfs_sync(const char* root)
+{
+    return cache_action(root, false);
+}
+
+/** @brief Find an occupied slot by pathname in the current FAT context.
+ * @param path Validated FAT path.
+ * @return The matching slot, or NULL.
+ */
+static file_slot_t* cached_path(const char* path)
+{
+    for (uint8_t i = 0; i < FILE_SLOTS; i++)
+        if (files[i].valid && mount_valid(&files[i]) &&
+            strcasecmp(files[i].path, path) == 0)
+            return &files[i];
+    return NULL;
+}
+
+/** @brief Flush a file found by its cached pathname.
+ * @param path Validated FAT path.
+ * @return FatFs sync result, or FR_OK if the path has no slot.
+ */
+static FRESULT sync_path(const char* path)
+{
+    file_slot_t* slot = cached_path(path);
+    return slot ? f_sync(&slot->file) : FR_OK;
+}
+
+/** @brief Find an occupied cache slot by the FatFs directory entry or start cluster.
+ * @param file Open FatFs object for comparison.
+ * @return The matching slot, or NULL.
+ */
+static file_slot_t* cached_file(const FIL* file)
+{
+    for (uint8_t i = 0; i < FILE_SLOTS; i++)
+        if (files[i].valid && ffw_same_file(&files[i].file, file))
+            return &files[i];
+    return NULL;
+}
+
+FRESULT cpmfs_close_file(const FIL* file, bool writers_only)
+{
+    file_slot_t* slot = cached_file(file);
+    return slot && (!writers_only || (slot->file.flag & FA_WRITE)) ? close_slot(slot) : FR_OK;
+}
+
+/** @brief Find a cached file by pathname or by probing its FAT identity.
+ * @param path Validated FAT path.
+ * @param out Matching slot, or NULL when no slot is found.
+ * @return FR_OK if the lookup completes, or an error from opening or closing the probe.
+ */
+static FRESULT cached_alias(const char* path, file_slot_t** out)
+{
+    *out = cached_path(path);
+    if (*out)
         return FR_OK;
-    /* Close result controls whether to retain the cache for retry. */
-    FRESULT fr = f_close(&cached_file.file);
+
+    uint8_t i = 0;
+    while (i < FILE_SLOTS && !files[i].valid)
+        i++;
+    if (i == FILE_SLOTS)
+        return FR_OK;
+
+    FIL probe;
+    FRESULT fr = f_open(&probe, path, FA_READ);
+    if (fr != FR_OK)
+        return missing(fr) ? FR_OK : fr;
+    *out = cached_file(&probe);
+    return f_close(&probe);
+}
+
+/** @brief Release the FatFs cursor and retain it for retry on a close error.
+ * @param search Search state holding the cursor.
+ * @return FatFs close result, or FR_OK if no cursor is open.
+ */
+static FRESULT close_search_area(search_t* search)
+{
+    if (!search->open)
+        return FR_OK;
+    FRESULT fr = f_closedir(&search->dir);
     if (fr == FR_OK || fr == FR_INVALID_OBJECT)
-        cached_file.valid = false;
+        search->open = false;
     return fr;
+}
+
+/** @brief Clear extent progress and release the directory cursor.
+ * @param search Search state to end.
+ * @return FatFs close result, or FR_OK if no cursor is open.
+ */
+static FRESULT close_search(search_t* search)
+{
+    search->active = false;
+    search->size = 0;
+    search->extent_offset = 0;
+    return close_search_area(search);
 }
 
 FRESULT cpmfs_close_search(void)
 {
-    search.bytesleft = 0;
-    if (!search.open)
-        return FR_OK;
-    /* Close result controls whether the FatFs cursor remains registered. */
-    FRESULT fr = f_closedir(&search.dir);
-    if (fr == FR_OK || fr == FR_INVALID_OBJECT)
-        search.open = false;
+    standalone_record.matches = 0;
+    standalone_record.pending = FR_NO_FILE;
+    return close_search(&standalone_search);
+}
+
+FRESULT cpmfs_close_network_search(void)
+{
+    cpmfs_invalidate();
+    FRESULT fr = close_search(&network_search);
+    if (fr == FR_OK)
+        network_search.root[0] = '\0';
     return fr;
+}
+
+bool cpmfs_network_search_valid(void)
+{
+    return network_results_valid;
+}
+
+/** @brief End searches affected by a directory change.
+ * @param path Qualified FAT file path in the changed directory.
+ * @return First FatFs close error, or FR_OK.
+ */
+static FRESULT close_searches_for_path(const char* path)
+{
+    FRESULT standalone = FR_OK, network = FR_OK;
+    if ((standalone_search.active || standalone_record.matches) && in_drive(path, standalone_search.root))
+        standalone = cpmfs_close_search();
+    if (network_search.root[0] && in_drive(path, network_search.root))
+        network = cpmfs_close_network_search();
+    return standalone == FR_OK ? network : standalone;
+}
+
+void cpmfs_invalidate(void)
+{
+    network_results_valid = false;
 }
 
 FRESULT cpmfs_close_all(void)
 {
-    /* Cached file close status. */
     FRESULT fr = cpmfs_close_cache();
-    /* Search cleanup status after reaching the end or a read error. */
-    FRESULT closed = cpmfs_close_search();
-    return fr == FR_OK ? closed : fr;
-}
-
-/** @brief Check that the cache still belongs to the current FatFs context.
- * @return True while the volume identity and any relative directory match the cached
- * object.
- */
-static bool cache_valid(void)
-{
-    /* FatFs volume used to check cache identity and the current directory. */
-    const FATFS* fs = cached_file.file.obj.fs;
-    return cached_file.valid && fs && cached_file.file.obj.id == fs->id &&
-        (!cached_file.is_cwd || cached_file.directory == fs->cdir);
-}
-
-/** @brief Check whether the cached file is in the supplied drive root.
- * @param root Drive root, or NULL to match any valid cache.
- * @return True for a valid cache in the requested root.
- */
-static bool cache_valid_for_root(const char* root)
-{
-    if (!cache_valid())
-        return false;
-    if (root == NULL)
-        return true;
-    if (root_is_cwd(root))
-        return cached_file.is_cwd;
-    if (cached_file.is_cwd)
-        return false;
-
-    /* Resolved root string. rlen is its length after trimming. */
-    const char* r;
-    size_t rlen = root_trimmed(root, &r);
-    if (rlen == 1 && r[0] == '/')
-        return cached_file.path[0] == '/' && strchr(cached_file.path + 1, '/') == NULL;
-    return strncmp(cached_file.path, r, rlen) == 0 &&
-        cached_file.path[rlen] == '/' &&
-        strchr(cached_file.path + rlen + 1, '/') == NULL;
-}
-
-/** @brief Compare a resolved path to the valid current cache entry.
- * @param path Candidate FAT path.
- * @param is_cwd Whether the path is relative to the current directory.
- * @return True for the same directory context and case-insensitive path.
- */
-static bool is_cached_path(const char* path, bool is_cwd)
-{
-    return cache_valid() && cached_file.is_cwd == is_cwd &&
-        strcasecmp(cached_file.path, path) == 0;
-}
-
-/** @brief Reuse or replace the cached FatFs file for an exact name.
- * @param root Drive root.
- * @param fcb FCB supplying the filename.
- * @param mode FatFs access and creation flags.
- * @return FatFs result, including FR_DENIED for a mounted image.
- */
-static FRESULT open_cached_fcb(const char* root, const fcb_t* fcb, uint8_t mode)
-{
-    /* Validated pathname used to identify the cache entry and open the FAT file. */
-    char fullpath[CPMFS_PATH_MAX];
-    if (!build_fcb_path(fullpath, root, fcb->fn))
-        return FR_INVALID_NAME;
-
-    /* Whether pathname identity depends on the current FAT directory. */
-    bool is_cwd = root_is_cwd(root);
-    /* Access flags used to decide whether the cached object can be reused. */
-    uint8_t access = mode & (FA_READ | FA_WRITE);
-    if (is_cached_path(fullpath, is_cwd) && mode == access &&
-        (cached_file.access & access) == access &&
-        f_error(&cached_file.file) == FR_OK)
-        return FR_OK;
-
-    /* Cached file close status. */
-    FRESULT fr = cpmfs_close_cache();
-    if (fr != FR_OK && fr != FR_INVALID_OBJECT)
+    FRESULT standalone = cpmfs_close_search();
+    FRESULT network = cpmfs_close_network_search();
+    if (fr != FR_OK)
         return fr;
-
-    fr = f_open(&cached_file.file, fullpath, mode);
-    if (fr == FR_OK) {
-        if (diskimg_is_cluster_mounted(cached_file.file.obj.sclust)) {
-            f_close(&cached_file.file);
-            return FR_DENIED;
-        }
-        strcpy(cached_file.path, fullpath);
-        cached_file.directory = cached_file.file.obj.fs ? cached_file.file.obj.fs->cdir : 0;
-        cached_file.access = access;
-        cached_file.is_cwd = is_cwd;
-        cached_file.valid = true;
-    }
-    return fr;
+    return standalone == FR_OK ? network : standalone;
 }
 
-/** @brief Advance the directory cursor to a matching regular file.
- * @param dir Open directory cursor.
- * @param mask Eleven-byte CP/M filename pattern.
- * @param info Metadata returned for the match.
- * @param name Writable eleven-byte CP/M representation of the match.
+/** @brief Check the limits shared by the file adapters.
+ * @param root Normalized FAT directory path.
+ * @param user Requested CP/M user number.
+ * @return True when the directory path and user number fit.
+ */
+static bool valid_root_user(const char* root, uint8_t user)
+{
+    return user <= CPMFS_MAX_USER && root_length(root) < CPMFS_ROOT_MAX;
+}
+
+/** @brief Convert a concrete FCB filename into a qualified path.
+ * @param root Normalized drive root.
+ * @param name Eleven-byte CP/M filename.
+ * @param path Destination FAT path.
+ * @return FR_OK or FR_INVALID_NAME.
+ */
+static FRESULT exact_path(const char* root, const uint8_t* name,
+                          char path[CPMFS_PATH_MAX])
+{
+    char short_name[13];
+    if (!fcb_fatname(short_name, name))
+        return FR_INVALID_NAME;
+    return join_path(path, CPMFS_PATH_MAX, root, short_name) ? FR_OK : FR_INVALID_NAME;
+}
+
+/** @brief Validate a drive and resolve a concrete FCB filename.
+ * @param root Drive root selector.
+ * @param user Requested CP/M user number.
+ * @param name Eleven-byte CP/M filename.
+ * @param out Destination FAT path.
+ * @return FR_OK, FR_INVALID_PARAMETER for an invalid root or user, or FR_INVALID_NAME.
+ */
+static FRESULT file_path(const char* root, uint8_t user, const uint8_t* name,
+                       char out[CPMFS_PATH_MAX])
+{
+    root = dir_path(root);
+    return valid_root_user(root, user) ? exact_path(root, name, out) : FR_INVALID_PARAMETER;
+}
+
+/** @brief Detect a CP/M wildcard in an FCB name.
+ * @param name Eleven-byte FCB filename and attributes.
+ * @return True if any byte encodes a question mark after masking its attribute bit.
+ */
+static bool wildcard(const uint8_t* name)
+{
+    for (uint8_t i = 0; i < 11; i++)
+        if ((name[i] & 0x7f) == '?')
+            return true;
+    return false;
+}
+
+/* Round-trip the short name before matching so OEM bytes and other names
+ * outside the CP/M namespace cannot alias a guest filename. */
+/** @brief Convert a regular FAT file whose short name fits the CP/M namespace.
+ * @param info FAT directory entry.
+ * @param name Destination for the eleven-byte name.
+ * @return True if the entry is an exposed file.
+ */
+static bool exposed(const FILINFO* info, uint8_t name[11])
+{
+    if (info->fattrib & AM_DIR)
+        return false;
+    char short_name[13];
+    return fcb_short_name(info->fname, name, short_name);
+}
+
+/** @brief Report and reject files beyond the supported extent range.
+ * @param info FAT file metadata.
+ * @return True if the size can be represented in CP/M.
+ */
+static bool representable(const FILINFO* info)
+{
+    if (info->fsize <= FILE_LIMIT)
+        return true;
+    printf_P(PSTR("CP/M file exceeds the maximum length: %s\n"), info->fname);
+    return false;
+}
+
+/** @brief Read directory entries until a regular CP/M short name is found.
+ * @param dir Open FAT directory.
+ * @param info Metadata of the matching entry.
+ * @param name Eleven-byte name of the matching entry.
  * @return FR_OK for a match, FR_NO_FILE at exhaustion, or a FatFs error.
  */
-static FRESULT next_matching_file(DIR* dir, const uint8_t* mask, FILINFO* info, uint8_t* name)
+static FRESULT next_exposed(DIR* dir, FILINFO* info, uint8_t name[11])
 {
     for (;;) {
-        /* Read result for the next entry examined. */
         FRESULT fr = f_readdir(dir, info);
         if (fr != FR_OK)
             return fr;
         if (info->fname[0] == '\0')
             return FR_NO_FILE;
-        if (!(info->fattrib & AM_DIR)) {
-            fcb_setname(name, info->fname);
-            if (fcb_match(mask, name))
-                return FR_OK;
-        }
+        if (exposed(info, name))
+            return FR_OK;
     }
 }
 
-/** @brief Look up the first matching file within the drive root.
- * @param root FAT directory.
- * @param mask CP/M filename pattern.
- * @param info Matched file metadata.
- * @return FatFs result from directory scanning and cleanup.
+/** @brief Find the next representable file that matches the CP/M pattern.
+ * @param dir Open FAT directory.
+ * @param mask Eleven-byte CP/M search pattern.
+ * @param info Metadata of the matching entry.
+ * @param name Eleven-byte name of the matching entry.
+ * @return FR_OK for a match, FR_NO_FILE at exhaustion, or a FatFs error.
  */
-static FRESULT lookup_file(const char* root, const uint8_t* mask, FILINFO* info)
+static FRESULT next_match(DIR* dir, const uint8_t* mask, FILINFO* info,
+                          uint8_t name[11])
 {
-    /* Local directory scan cursor, independent of the persistent Search First/Next cursor. */
-    DIR dir;
-    /* Result of opening the drive root for a scan. */
-    FRESULT fr = f_opendir(&dir, dir_path(root));
-    if (fr != FR_OK)
-        return fr;
-    /* Scratch for converting the current FAT entry to the CP/M filename format. */
-    uint8_t name[11];
-    fr = next_matching_file(&dir, mask, info, name);
-    /* Result of closing the local scan. */
-    FRESULT closed = f_closedir(&dir);
-    return fr == FR_OK ? closed : fr;
+    FRESULT fr;
+    while ((fr = next_exposed(dir, info, name)) == FR_OK)
+        if (fcb_match(mask, name) && representable(info))
+            break;
+    return fr;
 }
 
-/** @brief Look up a regular file by an exact FAT path.
- * @param path File path to check.
- * @param info Result metadata.
- * @return FatFs result, or FR_NO_FILE if the path is a directory.
+/** @brief Read regular-file metadata for a qualified path within the CP/M size limit.
+ * @param path FAT path to examine.
+ * @param info Resulting metadata.
+ * @return FR_OK, FR_NO_FILE for a directory, FR_INVALID_PARAMETER for excess size, or a FatFs error.
  */
 static FRESULT stat_file(const char* path, FILINFO* info)
 {
-    /* Exact FAT lookup result before filtering out directories. */
     FRESULT fr = f_stat(path, info);
-    return fr == FR_OK && (info->fattrib & AM_DIR) ? FR_NO_FILE : fr;
+    if (fr == FR_OK && (info->fattrib & AM_DIR))
+        return FR_NO_FILE;
+    if (fr == FR_OK && !representable(info))
+        return FR_INVALID_PARAMETER;
+    return fr;
 }
 
-/** @brief Count records represented by bytes in one extent.
- * @param bytes Remaining file bytes from the start of the extent.
- * @return Rounded-up record count capped at RECCNT.
+/** @brief Resolve the first representable file that matches a wildcard.
+ * @param root Normalized FAT directory.
+ * @param mask Eleven-byte CP/M filename pattern.
+ * @param info Matching file metadata.
+ * @param path Qualified path of the match.
+ * @return FR_OK for a match, FR_NO_FILE at exhaustion, or a path or FatFs error.
+ */
+static FRESULT lookup_pattern(const char* root, const uint8_t* mask, FILINFO* info,
+                              char path[CPMFS_PATH_MAX])
+{
+    DIR dir;
+    FRESULT fr = f_opendir(&dir, root);
+    if (fr != FR_OK)
+        return fr;
+    uint8_t name[11];
+    fr = next_match(&dir, mask, info, name);
+    FRESULT closed = f_closedir(&dir);
+    if (fr == FR_OK && !join_path(path, CPMFS_PATH_MAX, root, info->fname))
+        return FR_INVALID_NAME;
+    return fr == FR_OK ? closed : fr;
+}
+
+/** @brief Resolve file metadata through exact stat or a wildcard directory scan.
+ * @param root Normalized FAT directory.
+ * @param name Eleven-byte CP/M filename or pattern.
+ * @param info Matching file metadata.
+ * @param path Qualified path of the match.
+ * @return FR_OK for a match, or a path or FatFs error.
+ */
+static FRESULT lookup_file(const char* root, const uint8_t* name, FILINFO* info,
+                           char path[CPMFS_PATH_MAX])
+{
+    if (wildcard(name))
+        return lookup_pattern(root, name, info, path);
+    FRESULT fr = exact_path(root, name, path);
+    return fr == FR_OK ? stat_file(path, info) : fr;
+}
+
+FRESULT cpmfs_find_file(const char* root, uint8_t user, const uint8_t* name,
+                       char out[CPMFS_PATH_MAX], FILINFO* info)
+{
+    root = dir_path(root);
+    if (!valid_root_user(root, user))
+        return FR_INVALID_PARAMETER;
+    return lookup_file(root, name, info, out);
+}
+
+/** @brief Select a free slot if possible and otherwise select the least recently used file.
+ * @return The slot to reuse.
+ */
+static file_slot_t* eviction_slot(void)
+{
+    file_slot_t* next = &files[(last_file + 1) % FILE_SLOTS];
+    return next->valid && !files[last_file].valid ? &files[last_file] : next;
+}
+
+/** @brief Reuse a compatible open file or install a new FatFs object in the cache.
+ * @param path Validated FAT path.
+ * @param mode FatFs access and creation flags.
+ * @param out Open cache slot on success.
+ * @return FR_OK or the FatFs status from the open, conflict check, or cache eviction.
+ */
+static FRESULT open_cached(const char* path, uint8_t mode, file_slot_t** out)
+{
+    file_slot_t* slot = NULL;
+    for (uint8_t i = 0; i < FILE_SLOTS; i++) {
+        file_slot_t* entry = &files[i];
+        if (!entry->valid)
+            continue;
+        if (!mount_valid(entry)) {
+            FRESULT fr = close_slot(entry);
+            if (fr != FR_OK && fr != FR_INVALID_OBJECT)
+                return fr;
+        } else if (slot == NULL && strcasecmp(entry->path, path) == 0) {
+            slot = entry;
+        }
+    }
+    uint8_t access = mode & (FA_READ | FA_WRITE);
+    if (slot && mode == access && (slot->file.flag & access) == access &&
+        f_error(&slot->file) == FR_OK) {
+        last_file = (uint8_t)(slot - files);
+        *out = slot;
+        return FR_OK;
+    }
+    if (slot) {
+        FRESULT fr = close_slot(slot);
+        if (fr != FR_OK && fr != FR_INVALID_OBJECT)
+            return fr;
+    }
+    if (!slot && (mode & FA_CREATE_NEW)) {
+        slot = eviction_slot();
+        FRESULT fr = close_slot(slot);
+        if (fr != FR_OK && fr != FR_INVALID_OBJECT)
+            return fr;
+    }
+
+    FIL candidate;
+    FRESULT fr = f_open(&candidate, path, mode);
+    if (fr != FR_OK)
+        return fr;
+    if (diskimg_has_file(&candidate)) {
+        f_close(&candidate);
+        return FR_DENIED;
+    }
+    fr = fat_check_open(&candidate, (access & FA_WRITE) != 0);
+    if (fr != FR_OK) {
+        f_close(&candidate);
+        return fr;
+    }
+    if (mode == access && f_size(&candidate) > FILE_LIMIT) {
+        f_close(&candidate);
+        printf_P(PSTR("CP/M file exceeds the maximum length: %s\n"), path);
+        return FR_INVALID_PARAMETER;
+    }
+
+    file_slot_t* alias = cached_file(&candidate);
+    if (alias) {
+        slot = alias;
+        fr = f_close(&candidate);
+        if (fr != FR_OK)
+            return fr;
+        if ((slot->file.flag & access) == access && f_error(&slot->file) == FR_OK) {
+            last_file = (uint8_t)(slot - files);
+            *out = slot;
+            return FR_OK;
+        }
+        fr = close_slot(slot);
+        if (fr != FR_OK)
+            return fr;
+        fr = f_open(&candidate, path, mode);
+        if (fr != FR_OK)
+            return fr;
+    }
+
+    if (!slot) {
+        slot = eviction_slot();
+        fr = close_slot(slot);
+        if (fr != FR_OK && fr != FR_INVALID_OBJECT) {
+            f_close(&candidate);
+            return fr;
+        }
+    }
+
+    slot->file = candidate;
+    slot->cdir = candidate.obj.fs ? candidate.obj.fs->cdir : 0;
+    slot->valid = true;
+    strcpy(slot->path, path);
+    last_file = (uint8_t)(slot - files);
+    *out = slot;
+    return FR_OK;
+}
+
+/** @brief Compute the record count of one logical extent.
+ * @param bytes File length remaining from the extent start.
+ * @return The rounded-up record count, capped at 128.
  */
 static uint8_t extent_records(uint32_t bytes)
 {
-    /* Rounded-up record count before capping it at one extent. */
     uint32_t records = fcb_record_count(bytes);
     return records > RECCNT ? RECCNT : (uint8_t)records;
 }
 
-/** @brief Round a record count up to whole virtual blocks.
- * @param records Records to represent.
- * @return Virtual allocation block count.
- */
-static uint8_t blocks_for_records(uint8_t records)
-{
-    return (uint8_t)((records + CPMFS_RECORDS_PER_BLK - 1u) >> CPMFS_REC_SHIFT);
-}
-
-/** @brief Encode FAT read-only and system attributes in the CP/M name.
- * @param name Mutable eleven-byte CP/M filename.
- * @param attr FatFs attributes to translate.
+/** @brief Encode FAT read-only, system, and archive attributes in an FCB extension.
+ * @param name Eleven-byte FCB filename and attributes.
+ * @param attr FAT attribute bits.
  */
 static void file_attributes(uint8_t* name, BYTE attr)
 {
-    name[8] &= 0x7f;
-    name[9] &= 0x7f;
-    if (attr & AM_RDO)
-        name[8] |= 0x80;
-    if (attr & AM_SYS)
-        name[9] |= 0x80;
+    name[8] = (name[8] & 0x7f) | ((attr & AM_RDO) ? 0x80 : 0);
+    name[9] = (name[9] & 0x7f) | ((attr & AM_SYS) ? 0x80 : 0);
+    name[10] = (name[10] & 0x7f) | ((attr & AM_ARC) ? 0 : 0x80);
 }
 
-/** @brief Populate record count and synthetic allocation entries for the current extent.
- * @param fcb Mutable FCB for the cached file.
+/* Allocation words represent offsets within one file, with zero unused. */
+/** @brief Write eight little-endian allocation words, with zero for unused blocks.
+ * @param out Destination for the sixteen allocation bytes.
+ * @param position Byte position within the physical extent.
+ * @param size File size in bytes.
  */
-static void update_fcb_extent(fcb_t* fcb)
+static void fill_allocation(uint8_t* out, uint32_t position, uint32_t size)
 {
-    /* Current byte position, its containing extent start, and the cached file size. */
-    uint32_t position = fcb_seqoffset(fcb);
-    uint32_t extent_start = position - position % EXTSIZ;
-    uint32_t size = f_size(&cached_file.file);
-    fcb->rc = extent_start < size ? extent_records(size - extent_start) : 0;
-    memset(fcb->al, 0, sizeof fcb->al);
-    /* Number of allocation words to synthesize for this extent. */
-    uint8_t blocks = blocks_for_records(fcb->rc);
-    if (blocks > 8)
-        blocks = 8;
-    for (uint8_t i = 0; i < blocks; i++) {
-        /* Synthetic allocation block for word i, beyond the reserved directory. */
-        uint16_t blk = CPMFS_DIR_BLOCKS + i;
-        fcb->al[2 * i] = (uint8_t)(blk & 0xff);
-        fcb->al[2 * i + 1] = (uint8_t)(blk >> 8);
+    uint16_t word = CPMFS_DIR_BLOCKS +
+        ((position / PHYSICAL_EXTENT * PHYSICAL_EXTENT) >> CPMFS_BLOCK_SHIFT);
+    uint16_t end = CPMFS_DIR_BLOCKS + ((size + CPMFS_BLOCK_SIZE - 1) >> CPMFS_BLOCK_SHIFT);
+    if (end > CPMFS_TOTAL_BLOCKS)
+        end = CPMFS_TOTAL_BLOCKS;
+    for (uint8_t i = 0; i < 8; i++, word++) {
+        uint16_t entry = word < end ? word : 0;
+        *out++ = (uint8_t)entry;
+        *out++ = entry >> 8;
     }
 }
 
-/** @brief Open an existing matching file or create a new exact name.
- * @param root FAT drive root.
- * @param fcb Mutable file name and extent state.
- * @param make_new Create a new file instead of looking up an existing file.
- * @param drive_ro Read-only drive flag for opening existing files.
- * @return FatFs result.
+/** @brief Refresh record count and allocation words for an FCB position.
+ * @param fcb FCB to update.
+ * @param slot Open file supplying its current size.
+ * @param position Byte position within the file.
  */
-static FRESULT op_open(const char* root, fcb_t* fcb, bool make_new, bool drive_ro)
+static void update_fcb_extent(fcb_t* fcb, const file_slot_t* slot, uint32_t position)
 {
-    /* Metadata for the matched FAT file. */
-    FILINFO info = { 0 };
-    /* Requested open mode, narrowed for write protection or augmented for creation. */
-    uint8_t mode = FA_READ | FA_WRITE;
+    uint32_t extent_start = position - position % EXTSIZ;
+    uint32_t size = f_size(&slot->file);
+    fcb->rc = extent_start < size ? extent_records(size - extent_start) : 0;
+    fill_allocation(fcb->al, position, size);
+}
 
-    if (!make_new) {
-        /* Lookup status for the requested filename or pattern. */
-        FRESULT fr = lookup_file(root, fcb->fn, &info);
+/** @brief Set the sequential fields and refresh their extent metadata.
+ * @param fcb FCB to update.
+ * @param slot Open file supplying its current size.
+ * @param position New sequential byte position.
+ */
+static void update_fcb_position(fcb_t* fcb, const file_slot_t* slot, uint32_t position)
+{
+    fcb_setseq(fcb, position);
+    update_fcb_extent(fcb, slot, position);
+}
+
+/** @brief Open or create a file and populate the CP/M extent and attributes.
+ * @param root Normalized FAT directory.
+ * @param fcb File name or open pattern and extent to update.
+ * @param make True to create a new file.
+ * @param drive_ro Effective drive write protection.
+ * @param byte_count Optional last-record byte-count destination.
+ * @return FR_OK or a path or FatFs error.
+ */
+static FRESULT op_open(const char* root, fcb_t* fcb, bool make, bool drive_ro,
+                       uint8_t* byte_count)
+{
+    FILINFO info;
+    uint8_t mode = FA_READ | FA_WRITE;
+    FRESULT fr;
+    char path[CPMFS_PATH_MAX];
+
+    if (make) {
+        fr = exact_path(root, fcb->fn, path);
+        if (fr != FR_OK)
+            return fr;
+        mode |= FA_CREATE_NEW;
+    } else {
+        if (wildcard(fcb->fn)) {
+            fr = lookup_pattern(root, fcb->fn, &info, path);
+            if (fr == FR_OK)
+                fcb_setname(fcb->fn, info.fname);
+        } else {
+            fr = exact_path(root, fcb->fn, path);
+            if (fr == FR_OK)
+                fr = sync_path(path);
+            if (fr == FR_OK)
+                fr = stat_file(path, &info);
+        }
         if (fr != FR_OK)
             return fr;
         if ((info.fattrib & AM_RDO) || drive_ro)
             mode = FA_READ;
-        if (memchr(fcb->fn, '?', sizeof fcb->fn))
-            fcb_setname(fcb->fn, info.fname);
-        fcb->s2 = 0;
-    } else {
-        mode |= FA_CREATE_NEW;
-        fcb_setseq(fcb, 0);
-        fcb->s1 = 0;
     }
 
-    /* Status of ensuring the correct file and mode are cached. */
-    FRESULT fr = open_cached_fcb(root, fcb, mode);
+    file_slot_t* slot;
+    fr = open_cached(path, mode, &slot);
+    if (!make && (fr == FR_WRITE_PROTECTED || fr == FR_LOCKED) && (mode & FA_WRITE)) {
+        mode = FA_READ;
+        fr = open_cached(path, mode, &slot);
+    }
     if (fr != FR_OK)
         return fr;
-
-    if (!make_new)
+    if (make) {
+        fr = close_searches_for_path(path);
+        if (fr != FR_OK)
+            return fr;
+        fcb_setseq(fcb, 0);
+        fcb->s1 = 0;
+    } else {
+        fcb->s2 = 0;
         file_attributes(fcb->fn, info.fattrib);
-    update_fcb_extent(fcb);
+    }
+    update_fcb_extent(fcb, slot, fcb_seqoffset(fcb));
+    if (byte_count)
+        *byte_count = f_size(&slot->file) % RECSIZ;
     return FR_OK;
 }
 
-/** @brief Close the cached file for the target if present, or check that it exists.
- * @param root FAT directory representing the CP/M drive, or the monitor's current
- * directory when NULL or empty.
- * @param fcb File control block supplying the file or pattern.
- * @return FatFs result.
+FRESULT cpmfs_user_open(const char* root, uint8_t user, fcb_t* fcb, bool drive_ro,
+                        uint8_t* byte_count)
+{
+    root = dir_path(root);
+    return valid_root_user(root, user) ? op_open(root, fcb, false, drive_ro, byte_count) :
+        FR_INVALID_PARAMETER;
+}
+
+/** @brief Close a cached file or validate an uncached file by its exact FCB name.
+ * @param root Normalized FAT directory.
+ * @param fcb FCB holding an exact filename.
+ * @return FR_OK or the lookup or close status.
  */
 static FRESULT op_close(const char* root, const fcb_t* fcb)
 {
-    /* Local FAT path after qualifying the filename with the drive root. */
     char path[CPMFS_PATH_MAX];
-    if (!build_fcb_path(path, root, fcb->fn))
-        return FR_INVALID_NAME;
-
-    if (is_cached_path(path, root_is_cwd(root)))
-        return cpmfs_close_cache();
-    /* Metadata for the directory entry or file being examined. */
+    FRESULT fr = exact_path(root, fcb->fn, path);
+    if (fr != FR_OK)
+        return fr;
+    file_slot_t* slot;
+    fr = cached_alias(path, &slot);
+    if (fr != FR_OK)
+        return fr;
+    if (slot)
+        return close_slot(slot);
     FILINFO info;
     return stat_file(path, &info);
 }
 
-/** @brief Return the next matching extent and advance the search state.
- * @param out_entry Synthesized directory result.
- * @param out_fr Optional FatFs result, including FR_NO_FILE when exhausted.
- * @return CPMFS_OK for a match, otherwise CPMFS_ERROR.
+/** @brief Get an exact file with the access needed for record I/O.
+ * @param root Normalized FAT directory.
+ * @param fcb FCB holding an exact filename.
+ * @param writing True when write access is required.
+ * @param slot Open cache slot on success.
+ * @return FR_OK or a path or FatFs error.
  */
-static uint8_t search_step(dir_t* out_entry, FRESULT* out_fr)
+static FRESULT open_record(const char* root, const fcb_t* fcb, bool writing, file_slot_t** slot)
 {
-    if (!search.open) {
-        set_fr(out_fr, FR_NO_FILE);
-        return CPMFS_ERROR;
-    }
-
-    if (search.bytesleft == 0) {
-        /* Metadata for the directory entry or file being examined. */
-        FILINFO info;
-        /* FatFs status from the current file or directory operation. */
-        FRESULT fr;
-        do {
-            fr = next_matching_file(&search.dir, search.mask, &info, search.entry.fn);
-            if (fr != FR_OK) {
-                /* Search cleanup status after reaching the end or a read error. */
-                FRESULT closed = cpmfs_close_search();
-                set_fr(out_fr, fr == FR_NO_FILE && closed != FR_OK ? closed : fr);
-                return CPMFS_ERROR;
-            }
-        } while (search.extent != '?' && search.extent != 0 &&
-                 (uint32_t)search.extent * EXTSIZ >= info.fsize);
-
-        /* Matched file size clipped to the largest representable CP/M file. */
-        uint32_t size = info.fsize > FILE_LIMIT ? FILE_LIMIT : info.fsize;
-        search.entry.uu = 0;
-        search.entry.s1 = 0;
-        search.entry.s2 = 0;
-        search.entry.ex = search.extent == '?' ? 0 : search.extent;
-        search.bytesleft = size - (uint32_t)search.entry.ex * EXTSIZ;
-        file_attributes(search.entry.fn, info.fattrib);
-    } else if (++search.entry.ex == EXTCNT) {
-        search.entry.ex = 0;
-        search.entry.s2++;
-    }
-
-    search.entry.rc = extent_records(search.bytesleft);
-    /* Virtual blocks in this extent. i selects allocation words to fill. */
-    uint8_t blocks = blocks_for_records(search.entry.rc);
-    for (uint8_t i = 0; i < 8; i++)
-        search.entry.al[i] = i < blocks && search.block < CPMFS_TOTAL_BLOCKS ? search.block++ : 0;
-    if (search.bytesleft > EXTSIZ && search.extent == '?')
-        search.bytesleft -= EXTSIZ;
-    else
-        search.bytesleft = 0;
-
-    *out_entry = search.entry;
-    set_fr(out_fr, FR_OK);
-    return CPMFS_OK;
+    char path[CPMFS_PATH_MAX];
+    FRESULT fr = exact_path(root, fcb->fn, path);
+    if (fr != FR_OK)
+        return fr;
+    return open_cached(path, FA_READ | (writing ? FA_WRITE : 0), slot);
 }
 
-uint8_t cpmfs_search_first(const char* root, const fcb_t* fcb, dir_t* out_entry,
-                           FRESULT* out_fr)
-{
-    /* Status of closing the prior search before opening the new root. */
-    FRESULT fr = cpmfs_close_search();
-    if (fr != FR_OK && fr != FR_INVALID_OBJECT) {
-        set_fr(out_fr, fr);
-        return CPMFS_ERROR;
-    }
-    fr = f_opendir(&search.dir, dir_path(root));
-    if (fr != FR_OK) {
-        set_fr(out_fr, fr);
-        return CPMFS_ERROR;
-    }
-    search.open = true;
-    if ((fcb->dr & 0x7f) == '?') {
-        memset(search.mask, '?', sizeof search.mask);
-        search.extent = '?';
-    } else {
-        memcpy(search.mask, fcb->fn, sizeof search.mask);
-        search.extent = fcb->ex;
-    }
-    search.block = CPMFS_DIR_BLOCKS;
-    return search_step(out_entry, out_fr);
-}
-
-uint8_t cpmfs_search_next(dir_t* out_entry, FRESULT* out_fr)
-{
-    return search_step(out_entry, out_fr);
-}
-
-/** @brief Position the file and optionally fill the gap with zero bytes.
- * @param file Open file object.
- * @param offset Requested byte position.
- * @param extend Fill a gap beyond EOF when true.
- * @param buf Scratch for one zero-filled record when extending.
- * @return FatFs result or FR_INT_ERR if the cursor did not reach the requested position.
+/** @brief Position a file at an exact byte offset, skipping redundant seeks.
+ * @param file Open FatFs file.
+ * @param offset Required byte position.
+ * @return FR_OK, FR_INT_ERR if the seek was clipped, or a FatFs error.
  */
-static FRESULT seek_file(FIL* file, uint32_t offset, bool extend, uint8_t buf[RECSIZ])
+static FRESULT seek_file(FIL* file, uint32_t offset)
 {
-    /* FatFs status from the current file or directory operation. */
-    FRESULT fr;
-    if (extend && offset > f_size(file)) {
-        /* Current file length, used as the starting point for zero fill. */
-        uint32_t eof = f_size(file);
-        if (f_tell(file) != eof && (fr = f_lseek(file, eof)) != FR_OK)
-            return fr;
-        if (f_tell(file) != eof)
-            return FR_INT_ERR;
-        memset(buf, 0, RECSIZ);
-        /* Gap bytes still to write before the requested record. */
-        uint32_t remaining = offset - eof;
-        while (remaining > 0) {
-            /* Actual zero-fill bytes written for this chunk. */
-            UINT bw;
-            /* Next write size, bounded by the scratch record. */
-            UINT chunk = remaining < RECSIZ ? (UINT)remaining : RECSIZ;
-            if ((fr = ffw_write_exact(file, buf, chunk, &bw)) != FR_OK)
-                return fr;
-            remaining -= chunk;
-        }
-    }
-    if (offset != f_tell(file)) {
-        fr = f_lseek(file, offset);
-        if (fr != FR_OK)
-            return fr;
-        if (f_tell(file) != offset)
-            return FR_INT_ERR;
-    }
-    return FR_OK;
+    if (offset == f_tell(file))
+        return FR_OK;
+    FRESULT fr = f_lseek(file, offset);
+    return fr == FR_OK && offset != f_tell(file) ? FR_INT_ERR : fr;
 }
 
-/** @brief Read one record and fill any partial tail with CP/M EOF bytes.
- * @param root FAT drive root.
- * @param fcb Mutable file and record position.
- * @param random_io Use the random record fields when true.
- * @param rec_buf Destination for one 128-byte record.
- * @param out_fr FatFs status on a filesystem failure.
- * @return CP/M result code.
+/** @brief Read one CP/M record, padding a short final record with 1Ah.
+ * @param root Normalized FAT directory.
+ * @param fcb Filename and input and output record positions.
+ * @param random True to use the random record fields.
+ * @param buffer Destination for one 128-byte record.
+ * @param fr FatFs status when a file operation is attempted.
+ * @return CP/M success, EOF, range, unwritten extent, or error status.
  */
-static uint8_t op_read(const char* root, fcb_t* fcb, bool random_io,
-                       uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
+static uint8_t op_read(const char* root, fcb_t* fcb, bool random,
+                       uint8_t buffer[RECSIZ], FRESULT* fr)
 {
-    /* Byte position selected by the FCB for the transfer or truncation. */
-    uint32_t offset = random_io ? fcb_randoffset(fcb) : fcb_seqoffset(fcb);
+    uint32_t offset = random ? fcb_randoffset(fcb) : fcb_seqoffset(fcb);
     if (offset >= FILE_LIMIT)
-        return random_io ? CPMFS_RECORD_RANGE : CPMFS_EOF;
+        return random ? CPMFS_RECORD_RANGE : CPMFS_EOF;
 
-    /* Status of ensuring the correct file and mode are cached. */
-    FRESULT fr = open_cached_fcb(root, fcb, FA_READ);
-    if (fr != FR_OK) {
-        *out_fr = fr;
+    file_slot_t* slot;
+    *fr = open_record(root, fcb, false, &slot);
+    if (*fr != FR_OK)
         return CPMFS_ERROR;
-    }
-
-    /* Cached FatFs file positioned for the current operation. */
-    FIL* file = &cached_file.file;
+    FIL* file = &slot->file;
     if (offset >= f_size(file))
-        return random_io && offset / EXTSIZ > (f_size(file) ? (f_size(file) - 1) / EXTSIZ : 0)
+        return random && offset / EXTSIZ > (f_size(file) ? (f_size(file) - 1) / EXTSIZ : 0)
             ? CPMFS_UNWRITTEN_EXTENT : CPMFS_EOF;
 
-    if ((fr = seek_file(file, offset, false, rec_buf)) != FR_OK) {
-        *out_fr = fr;
+    UINT count;
+    *fr = seek_file(file, offset);
+    if (*fr == FR_OK)
+        *fr = f_read(file, buffer, RECSIZ, &count);
+    if (*fr != FR_OK)
         return CPMFS_ERROR;
-    }
-
-    /* Actual record bytes read before adding EOF padding. */
-    UINT br = 0;
-    if ((fr = f_read(file, rec_buf, RECSIZ, &br)) != FR_OK) {
-        *out_fr = fr;
-        return CPMFS_ERROR;
-    }
-    if (br == 0)
+    if (!count)
         return CPMFS_EOF;
-    memset(rec_buf + br, 0x1a, RECSIZ - br);
 
-    if (!random_io)
-        offset += RECSIZ;
-    fcb_setseq(fcb, offset);
-    update_fcb_extent(fcb);
+    memset(buffer + count, 0x1a, RECSIZ - count);
+    update_fcb_position(fcb, slot, random ? offset : offset + RECSIZ);
     return CPMFS_OK;
 }
 
-/** @brief Write one CP/M record, zero-filling a gap before it.
- * @param root FAT drive root.
- * @param fcb Mutable file and record position.
- * @param random_io Use the random record fields when true.
- * @param rec_buf Source containing one 128-byte record.
- * @param out_fr FatFs status on a filesystem failure.
- * @return CP/M result code.
+/** @brief Extend a file with zero bytes up to a requested position.
+ * @param file Writable FatFs file.
+ * @param offset First byte past the zero-filled gap.
+ * @return FR_OK or the seek or write error.
  */
-static uint8_t op_write(const char* root, fcb_t* fcb, bool random_io,
-                        const uint8_t rec_buf[RECSIZ], FRESULT* out_fr)
+static FRESULT fill_gap(FIL* file, uint32_t offset)
 {
-    /* Byte position selected by the FCB for the transfer or truncation. */
-    uint32_t offset = random_io ? fcb_randoffset(fcb) : fcb_seqoffset(fcb);
+    uint8_t zero[RECSIZ] = { 0 };
+    FRESULT fr = seek_file(file, f_size(file));
+    while (fr == FR_OK && f_tell(file) < offset) {
+        uint32_t remaining = offset - f_tell(file);
+        UINT count, length = remaining < RECSIZ ? (UINT)remaining : RECSIZ;
+        fr = ffw_write_exact(file, zero, length, &count);
+    }
+    return fr;
+}
+
+/** @brief Write one CP/M record, zero-filling any gap before it.
+ * @param root Normalized FAT directory.
+ * @param fcb Filename and input and output record positions.
+ * @param random True to use the random record fields.
+ * @param buffer Source 128-byte record.
+ * @param fr FatFs status when a file operation is attempted.
+ * @return CP/M success, range, disk-full, or error status.
+ */
+static uint8_t op_write(const char* root, fcb_t* fcb, bool random,
+                        const uint8_t buffer[RECSIZ], FRESULT* fr)
+{
+    uint32_t offset = random ? fcb_randoffset(fcb) : fcb_seqoffset(fcb);
     if (offset >= FILE_LIMIT)
-        return random_io ? CPMFS_RECORD_RANGE : CPMFS_DISK_FULL;
+        return random ? CPMFS_RECORD_RANGE : CPMFS_DISK_FULL;
 
-    /* Status of ensuring the correct file and mode are cached. */
-    FRESULT fr = open_cached_fcb(root, fcb, FA_READ | FA_WRITE);
-    if (fr != FR_OK) {
-        *out_fr = fr;
+    file_slot_t* slot;
+    *fr = open_record(root, fcb, true, &slot);
+    if (*fr != FR_OK)
         return CPMFS_ERROR;
-    }
 
-    /* Scratch for filling the gap before a sparse CP/M write. */
-    uint8_t zero_buf[RECSIZ];
-    /* Cached FatFs file positioned for the current operation. */
-    FIL* file = &cached_file.file;
-    /* Actual record bytes FatFs accepted. */
-    UINT bw = 0;
-    if ((fr = seek_file(file, offset, true, zero_buf)) != FR_OK ||
-        (fr = ffw_write_exact(file, rec_buf, RECSIZ, &bw)) != FR_OK) {
-        *out_fr = fr;
-        return CPMFS_ERROR;
+    FIL* file = &slot->file;
+    uint32_t old_size = f_size(file);
+    uint32_t end = offset + RECSIZ;
+    *fr = offset > old_size ? fill_gap(file, offset) : seek_file(file, offset);
+    if (*fr == FR_OK) {
+        UINT count;
+        *fr = ffw_write_exact(file, buffer, RECSIZ, &count);
     }
+    if (*fr != FR_OK)
+        return *fr == FR_DENIED ? CPMFS_DISK_FULL : CPMFS_ERROR;
 
-    if (!random_io)
-        offset += RECSIZ;
-    fcb_setseq(fcb, offset);
-    update_fcb_extent(fcb);
+    update_fcb_position(fcb, slot, random ? offset : end);
     return CPMFS_OK;
 }
 
-/** @brief Delete matching regular files after checking each for mount conflicts.
- * @param root FAT directory representing the CP/M drive, or the monitor's current
- * directory when NULL or empty.
- * @param fcb File control block supplying the file or pattern.
- * @return FatFs result.
+/** @brief Truncate and synchronize a writable cached file.
+ * @param slot Writable cache slot.
+ * @param offset Desired file length in bytes.
+ * @return FR_OK or the seek, truncate, or sync error.
  */
-static FRESULT op_delete(const char* root, const fcb_t* fcb)
+static FRESULT shrink_file(file_slot_t* slot, uint32_t offset)
 {
-    /* Local directory scan cursor, independent of the persistent Search First/Next cursor. */
-    DIR dir;
-    /* Result of opening the drive root for a scan. */
-    FRESULT fr = f_opendir(&dir, dir_path(root));
-    if (fr != FR_OK)
-        return fr;
-
-    /* Whether pathname identity depends on the current FAT directory. */
-    bool is_cwd = root_is_cwd(root);
-    /* Scratch for converting the current FAT entry to the CP/M filename format. */
-    uint8_t name[11];
-    /* Metadata for the directory entry or file being examined. */
-    FILINFO info;
-    /* Whether deletion found a matching file before ending the scan. */
-    bool matched = false;
-    while ((fr = next_matching_file(&dir, fcb->fn, &info, name)) == FR_OK) {
-        /* Local FAT path after qualifying the filename with the drive root. */
-        char path[CPMFS_PATH_MAX];
-        if (!build_path(path, root, info.fname)) {
-            fr = FR_INVALID_NAME;
-            break;
-        }
-        matched = true;
-        if ((fr = diskimg_probe_cluster(path, NULL)) == FR_OK && is_cached_path(path, is_cwd))
-            fr = cpmfs_close_cache();
-        if (fr == FR_OK)
-            fr = f_unlink(path);
-        if (fr != FR_OK)
-            break;
-    }
-    /* Result of closing the local scan. */
-    FRESULT closed = f_closedir(&dir);
-    return (fr == FR_NO_FILE && matched) ? closed : fr;
-}
-
-/** @brief Resolve a regular file for mutation and close a matching cache.
- * @param root FAT drive root.
- * @param fn Exact CP/M filename.
- * @param path Output path with CPMFS_PATH_MAX capacity.
- * @param info Resolved file metadata.
- * @return FatFs result or protection error for a mounted image.
- */
-static FRESULT prepare_fcb_mutation(const char* root, const uint8_t* fn,
-                                    char path[CPMFS_PATH_MAX], FILINFO* info)
-{
-    if (!build_fcb_path(path, root, fn))
-        return FR_INVALID_NAME;
-    /* Exact lookup result before checking protection. */
-    FRESULT fr = stat_file(path, info);
+    FRESULT fr = seek_file(&slot->file, offset);
     if (fr == FR_OK)
-        fr = diskimg_probe_cluster(path, NULL);
-    if (fr == FR_OK && is_cached_path(path, root_is_cwd(root)))
-        fr = cpmfs_close_cache();
+        fr = f_truncate(&slot->file);
+    if (fr == FR_OK)
+        fr = f_sync(&slot->file);
     return fr;
 }
 
-/** @brief Rename an existing file to the new name in the FCB's allocation bytes.
- * @param root FAT directory representing the CP/M drive, or the monitor's current
- * directory when NULL or empty.
- * @param fcb File control block supplying the file or pattern.
- * @return FatFs result.
+/** @brief Truncate at the FCB random record position and refresh its extent fields.
+ * @param root Normalized FAT directory.
+ * @param fcb Filename and random position, with sequential fields updated on success.
+ * @param fr FatFs status when a file operation is attempted.
+ * @return CP/M success, range, or error status.
  */
-static FRESULT op_rename(const char* root, const fcb_t* fcb)
+static uint8_t op_truncate(const char* root, fcb_t* fcb, FRESULT* fr)
 {
-    /* Resolved FAT source and destination paths for a rename. */
-    char old_path[CPMFS_PATH_MAX], new_path[CPMFS_PATH_MAX];
-    if (!build_fcb_path(new_path, root, fcb->al + 1))
-        return FR_INVALID_NAME;
-
-    /* Metadata for the directory entry or file being examined. */
-    FILINFO info;
-    /* Mutation preflight result after checking the image and cache guards. */
-    FRESULT fr = prepare_fcb_mutation(root, fcb->fn, old_path, &info);
-    if (fr == FR_OK && (info.fattrib & AM_RDO))
-        fr = FR_DENIED;
-    if (fr == FR_OK)
-        fr = diskimg_probe_cluster(new_path, NULL);
-    if (fr == FR_OK)
-        fr = f_rename(old_path, new_path);
-    return fr;
-}
-
-/** @brief Set the FAT read-only and system bits from the CP/M attributes.
- * @param root FAT directory representing the CP/M drive, or the monitor's current
- * directory when NULL or empty.
- * @param fcb File control block supplying the file or pattern.
- * @return FatFs result.
- */
-static FRESULT op_set_attrib(const char* root, const fcb_t* fcb)
-{
-    /* Local FAT path after qualifying the filename with the drive root. */
-    char path[CPMFS_PATH_MAX];
-    /* Metadata for the directory entry or file being examined. */
-    FILINFO info;
-    /* Mutation preflight result after checking the image and cache guards. */
-    FRESULT fr = prepare_fcb_mutation(root, fcb->fn, path, &info);
-    if (fr != FR_OK)
-        return fr;
-
-    /* FAT attributes derived from the extension's high bits. */
-    BYTE attr = 0;
-    if (fcb->fn[8] & 0x80)
-        attr |= AM_RDO;
-    if (fcb->fn[9] & 0x80)
-        attr |= AM_SYS;
-    return f_chmod(path, attr, AM_RDO | AM_SYS);
-}
-
-/** @brief Return file size as a record count in the random record fields.
- * @param root FAT directory representing the CP/M drive, or the monitor's current
- * directory when NULL or empty.
- * @param fcb File control block supplying the file or pattern.
- * @return FatFs result.
- */
-static FRESULT op_file_size(const char* root, fcb_t* fcb)
-{
-    /* Local FAT path after qualifying the filename with the drive root. */
-    char path[CPMFS_PATH_MAX];
-    if (!build_fcb_path(path, root, fcb->fn))
-        return FR_INVALID_NAME;
-
-    if (is_cached_path(path, root_is_cwd(root)) && f_error(&cached_file.file) == FR_OK) {
-        /* Sync status before querying length through the directory entry. */
-        FRESULT fr = f_sync(&cached_file.file);
-        if (fr != FR_OK)
-            return fr;
-    }
-
-    /* Metadata for the directory entry or file being examined. */
-    FILINFO info;
-    /* Lookup status for the requested filename or pattern. */
-    FRESULT fr = lookup_file(root, fcb->fn, &info);
-    if (fr != FR_OK)
-        return fr;
-    if (info.fsize > FILE_LIMIT)
-        return FR_INVALID_PARAMETER;
-    fcb_setrand(fcb, fcb_record_count(info.fsize));
-    return FR_OK;
-}
-
-/** @brief Shrink a file at its random record offset and sync the result.
- * @param root FAT drive root.
- * @param fcb Mutable FCB selecting the file and cut point.
- * @param out_fr FatFs status on a filesystem failure.
- * @return CP/M result code. An offset past EOF is rejected.
- */
-static uint8_t op_truncate(const char* root, fcb_t* fcb, FRESULT* out_fr)
-{
-    /* Byte position selected by the FCB for the transfer or truncation. */
     uint32_t offset = fcb_randoffset(fcb);
     if (offset >= FILE_LIMIT)
         return CPMFS_RECORD_RANGE;
 
-    /* Status of ensuring the correct file and mode are cached. */
-    FRESULT fr = open_cached_fcb(root, fcb, FA_READ | FA_WRITE);
-    if (fr != FR_OK) {
-        *out_fr = fr;
+    file_slot_t* slot;
+    *fr = open_record(root, fcb, true, &slot);
+    if (*fr != FR_OK)
         return CPMFS_ERROR;
-    }
 
-    /* Cached FatFs file positioned for the current operation. */
-    FIL* file = &cached_file.file;
-    if (offset > f_size(file))
+    if (offset > f_size(&slot->file))
         return CPMFS_ERROR;
-    if (offset < f_size(file)) {
-        if ((fr = seek_file(file, offset, false, NULL)) != FR_OK ||
-            (fr = f_truncate(file)) != FR_OK ||
-            (fr = f_sync(file)) != FR_OK) {
-            *out_fr = fr;
-            return CPMFS_ERROR;
-        }
-    }
+    if (offset < f_size(&slot->file))
+        *fr = shrink_file(slot, offset);
+    if (*fr != FR_OK)
+        return CPMFS_ERROR;
 
-    fcb_setseq(fcb, offset);
-    update_fcb_extent(fcb);
+    update_fcb_position(fcb, slot, offset);
     return CPMFS_OK;
 }
 
-/** @brief Return the FAT modification time in the FCB's CP/M 3 timestamp fields.
- * @param root FAT directory representing the CP/M drive, or the monitor's current
- * directory when NULL or empty.
- * @param fcb File control block supplying the file or pattern.
- * @return FatFs result.
- */
-static FRESULT op_file_datetime(const char* root, fcb_t* fcb)
+FRESULT cpmfs_set_byte_count(const char* root, uint8_t user, const uint8_t* name, uint8_t count)
 {
-    /* Metadata for the matched FAT file. */
-    FILINFO info = { 0 };
-    /* FatFs status from the current file or directory operation. */
-    FRESULT fr;
-    if (memchr(fcb->fn, '?', sizeof fcb->fn)) {
-        fr = lookup_file(root, fcb->fn, &info);
-    } else {
-        /* Local FAT path after qualifying the filename with the drive root. */
-        char path[CPMFS_PATH_MAX];
-        if (!build_fcb_path(path, root, fcb->fn))
-            return FR_INVALID_NAME;
-        fr = stat_file(path, &info);
-    }
+    if (count >= RECSIZ)
+        return FR_INVALID_PARAMETER;
+    char path[CPMFS_PATH_MAX];
+    FRESULT fr = file_path(root, user, name, path);
     if (fr != FR_OK)
         return fr;
 
-    /* Converted FAT modification date and time for the FCB. */
-    cpm_stamp_t upd;
-    fcb_fat_to_cpm_stamp(info.fdate, info.ftime, &upd);
-    memset(&fcb->al[8], 0, 4);
-    memcpy(&fcb->al[12], &upd, sizeof upd);
-    fcb->cr = 0;
-    return FR_OK;
-}
-
-uint8_t cpmfs_fcb_op(uint8_t op, const char* root, fcb_t* fcb, bool drive_ro,
-                     uint8_t* rec_buf, FRESULT* out_fr)
-{
-    /* FatFs diagnostic status, kept separately from the CP/M result st. */
-    FRESULT fr = FR_OK;
-    uint8_t st = CPMFS_ERROR;
-    switch (op) {
-    case F_OPEN:
-    case F_MAKE:
-        fr = op_open(root, fcb, op == F_MAKE, drive_ro);
-        break;
-    case F_CLOSE:
-        fr = op_close(root, fcb);
-        break;
-    case F_DELETE:
-        fr = op_delete(root, fcb);
-        break;
-    case F_RENAME:
-        fr = op_rename(root, fcb);
-        break;
-    case F_ATTRIB:
-        fr = op_set_attrib(root, fcb);
-        break;
-    case F_SIZE:
-        fr = op_file_size(root, fcb);
-        break;
-    case F_RANDREC:
-        fcb_setrand(fcb, fcb_record_count(fcb_seqoffset(fcb)));
-        fr = FR_OK;
-        break;
-    case F_TIMEDATE:
-        fr = op_file_datetime(root, fcb);
-        break;
-    case F_READ:
-    case F_READRAND:
-        st = op_read(root, fcb, op == F_READRAND, rec_buf, &fr);
-        set_fr(out_fr, fr);
-        return st;
-    case F_WRITE:
-    case F_WRITERAND:
-    case F_WRITEZF:
-        st = op_write(root, fcb, op != F_WRITE, rec_buf, &fr);
-        set_fr(out_fr, fr);
-        return st;
-    case F_TRUNC:
-        st = op_truncate(root, fcb, &fr);
-        set_fr(out_fr, fr);
-        return st;
-    default:
-        fr = FR_INVALID_PARAMETER;
-        break;
-    }
-
-    set_fr(out_fr, fr);
-    return fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
-}
-
-FRESULT cpmfs_count_used_blocks(const char* root, uint16_t* out_used)
-{
-    /* Status of syncing this drive's cached file before counting blocks. */
-    FRESULT fr = cache_valid_for_root(root) ? f_sync(&cached_file.file) : FR_OK;
-    /* Local directory scan cursor, independent of the persistent Search First/Next cursor. */
-    DIR dir;
-    if (fr == FR_OK)
-        fr = f_opendir(&dir, dir_path(root));
-
-    /* Used blocks, beginning with the reserved directory blocks. */
-    uint16_t used = CPMFS_DIR_BLOCKS;
-    if (fr == FR_OK) {
-        /* Metadata for the directory entry or file being examined. */
-        FILINFO info;
-        while ((fr = f_readdir(&dir, &info)) == FR_OK && info.fname[0] != '\0') {
-            if (!(info.fattrib & AM_DIR)) {
-                /* Virtual blocks consumed by the current file after rounding up. */
-                uint32_t blocks = (info.fsize >> CPMFS_BLOCK_SHIFT) +
-                    ((info.fsize & (CPMFS_BLOCK_SIZE - 1u)) != 0);
-                if (blocks > (uint32_t)(CPMFS_TOTAL_BLOCKS - used)) {
-                    used = CPMFS_TOTAL_BLOCKS;
-                    break;
-                }
-                used += (uint16_t)blocks;
-            }
-        }
-        /* Result of closing the local scan. */
-        FRESULT closed = f_closedir(&dir);
-        if (fr == FR_OK)
-            fr = closed;
-    }
+    file_slot_t* slot;
+    fr = open_cached(path, FA_READ | FA_WRITE, &slot);
     if (fr != FR_OK)
-        used = CPMFS_TOTAL_BLOCKS;
-    *out_used = used;
+        return fr;
+    uint32_t size = f_size(&slot->file);
+    if (size == 0)
+        return count == 0 ? FR_OK : FR_INVALID_PARAMETER;
+    uint32_t end = (fcb_record_count(size) - 1) * RECSIZ + (count ? count : RECSIZ);
+    if (end < size)
+        return shrink_file(slot, end);
+    if (end > size) {
+        fr = fill_gap(&slot->file, end);
+        if (fr == FR_OK)
+            fr = f_sync(&slot->file);
+    }
     return fr;
 }
 
-void cpmfs_fill_alv_bytes(uint16_t* used_rem, uint8_t* buf, uint16_t len)
+/** @brief Store the rounded-up record count of an exact or wildcard file in the FCB.
+ * @param root Normalized FAT directory.
+ * @param fcb File selector and destination random record fields.
+ * @return FR_OK or a lookup or synchronization error.
+ */
+static FRESULT op_file_size(const char* root, fcb_t* fcb)
 {
-    /* Remaining allocated blocks. i selects each output byte and bits is its occupied count. */
-    uint16_t used = *used_rem;
-    for (uint16_t i = 0; i < len; i++) {
-        uint8_t bits = used > 8 ? 8 : (uint8_t)used;
-        buf[i] = (uint8_t)(0xff00U >> bits);
-        used -= bits;
+    char path[CPMFS_PATH_MAX];
+    FILINFO info;
+    bool pattern = wildcard(fcb->fn);
+    FRESULT fr = pattern ? lookup_pattern(root, fcb->fn, &info, path) :
+        exact_path(root, fcb->fn, path);
+    if (fr != FR_OK)
+        return fr;
+
+    file_slot_t* slot;
+    fr = cached_alias(path, &slot);
+    if (fr != FR_OK)
+        return fr;
+    if (slot) {
+        fr = f_sync(&slot->file);
+        info.fsize = f_size(&slot->file);
+    } else if (!pattern) {
+        fr = stat_file(path, &info);
     }
-    *used_rem = used;
+    if (fr == FR_OK)
+        fcb_setrand(fcb, fcb_record_count(info.fsize));
+    return fr;
 }
 
-FRESULT cpmfs_free_space(const char* root, uint32_t* out_records)
+FRESULT cpmfs_set_mtime(const char* root, uint8_t user, const uint8_t* name,
+                        uint16_t date, uint16_t time)
 {
-    /* Count of used virtual blocks, initially full. fr is the directory accounting result. */
-    uint16_t used = CPMFS_TOTAL_BLOCKS;
-    FRESULT fr = cpmfs_count_used_blocks(root, &used);
-    if (fr != FR_OK) {
-        *out_records = 0;
+    char path[CPMFS_PATH_MAX];
+    FILINFO info;
+    FRESULT fr = file_path(root, user, name, path);
+    if (fr != FR_OK)
         return fr;
-    }
+    /* Flush pending writes before replacing their timestamp. */
+    fr = fat_guard_mutation(path, true);
+    if (fr != FR_OK)
+        return fr;
+    fr = stat_file(path, &info);
+    if (fr != FR_OK)
+        return fr;
+    if (info.fattrib & AM_RDO)
+        return FR_DENIED;
+    info.fdate = date;
+    info.ftime = time;
+    return f_utime(path, &info);
+}
 
-    /* Logical record capacity, possibly limited by physical FAT capacity. */
-    uint32_t logical_free = (uint32_t)(CPMFS_TOTAL_BLOCKS - used) << CPMFS_REC_SHIFT;
-    /* Available FAT clusters. fs supplies the sectors per cluster. */
-    DWORD fre_clust = 0;
-    FATFS* fs = NULL;
-    if (f_getfree(dir_path(root), &fre_clust, &fs) == FR_OK && fs && fs->csize > 0) {
-        /* Number of 128-byte records per FAT cluster. */
-        uint32_t recs_per_clust = (uint32_t)fs->csize * 4UL;
-        if (fre_clust < logical_free / recs_per_clust)
-            logical_free = (uint32_t)fre_clust * recs_per_clust;
+/** @brief Resolve a rename template by copying wildcard bytes from the source name.
+ * @param root Normalized FAT directory.
+ * @param pattern Eleven-byte target template.
+ * @param name Eleven-byte source filename.
+ * @param target Qualified target path.
+ * @return FR_OK or FR_INVALID_NAME.
+ */
+static FRESULT rename_target(const char* root, const uint8_t* pattern, const uint8_t* name,
+                             char target[CPMFS_PATH_MAX])
+{
+    uint8_t merged[11];
+    for (uint8_t i = 0; i < sizeof merged; i++)
+        merged[i] = (pattern[i] & 0x7f) == '?' ? name[i] : pattern[i];
+    return exact_path(root, merged, target);
+}
+
+/** @brief Check conflicts and apply an unlink, rename, or attribute change.
+ * @param op CP/M mutation function number.
+ * @param path Qualified source path.
+ * @param target Qualified rename target for F_RENAME.
+ * @param fcb Attribute bits for F_ATTRIB.
+ * @return FatFs operation or search cleanup status.
+ */
+static FRESULT mutate_file(uint8_t op, const char* path, const char* target, const fcb_t* fcb)
+{
+    FRESULT fr = fat_guard_mutation(path, true);
+    if (fr != FR_OK)
+        return fr;
+    if (op == F_DELETE)
+        fr = f_unlink(path);
+    else if (op == F_RENAME)
+        fr = f_rename(path, target);
+    else {
+        BYTE attr = 0;
+        if (fcb->fn[8] & 0x80)
+            attr |= AM_RDO;
+        if (fcb->fn[9] & 0x80)
+            attr |= AM_SYS;
+        if (!(fcb->fn[10] & 0x80))
+            attr |= AM_ARC;
+        fr = f_chmod(path, attr, AM_RDO | AM_SYS | AM_ARC);
     }
-    *out_records = logical_free;
+    if (fr == FR_OK)
+        fr = close_searches_for_path(path);
+    return fr;
+}
+
+/* Validate every destination before any rename. A second source resolving to
+ * the same destination must be rejected even when that name has no entry. */
+/** @brief Reject rename conflicts before changing the directory.
+ * @param root Normalized FAT directory.
+ * @param fcb Source and destination rename patterns.
+ * @param old Source FAT metadata.
+ * @param name Concrete source filename in FCB format.
+ * @param source Qualified source path.
+ * @param target Qualified target path.
+ * @return FR_OK, FR_EXIST for a collision, or a FatFs error.
+ */
+static FRESULT preflight_rename(const char* root, const fcb_t* fcb, const FILINFO* old,
+                                const uint8_t name[11], const char* source, const char* target)
+{
+    FRESULT fr = fat_guard_mutation(source, false);
+    if (fr != FR_OK)
+        return fr;
+    if (old->fattrib & AM_RDO)
+        return FR_DENIED;
+    if (strcasecmp(source, target) == 0)
+        return FR_OK;
+    fr = fat_guard_mutation(target, false);
+    if (fr != FR_OK)
+        return fr;
+    FILINFO info;
+    fr = f_stat(target, &info);
+    if (!missing(fr))
+        return fr == FR_OK ? FR_EXIST : fr;
+
+    /* A retained destination byte constrains the matching source byte.
+     * When every wildcard is retained, each target has at most one source. */
+    uint8_t same_target[11];
+    bool may_collide = false;
+    for (uint8_t i = 0; i < sizeof same_target; i++) {
+        if ((fcb->al[i + 1] & 0x7f) == '?') {
+            same_target[i] = name[i];
+        } else {
+            same_target[i] = fcb->fn[i];
+            may_collide |= (fcb->fn[i] & 0x7f) == '?';
+        }
+    }
+    if (!may_collide)
+        return FR_OK;
+
+    DIR dir;
+    fr = f_opendir(&dir, root);
+    if (fr != FR_OK)
+        return fr;
+    uint8_t other_name[11];
+    while ((fr = next_match(&dir, same_target, &info, other_name)) == FR_OK) {
+        if (memcmp(name, other_name, sizeof other_name) != 0) {
+            fr = FR_EXIST;
+            break;
+        }
+    }
+    FRESULT closed = f_closedir(&dir);
+    return fr == FR_NO_FILE ? closed : fr;
+}
+
+/** @brief Preflight or apply a mutation to one matching file.
+ * @param root Normalized FAT directory.
+ * @param op CP/M mutation function number.
+ * @param fcb Source pattern and operation-specific fields.
+ * @param info FAT metadata of the match.
+ * @param name Eleven-byte name of the match.
+ * @param source Qualified source path.
+ * @param preflight_only True to validate a rename without applying it.
+ * @return FR_OK or the validation or FatFs error.
+ */
+static FRESULT mutate_one(const char* root, uint8_t op, const fcb_t* fcb,
+                          const FILINFO* info, const uint8_t name[11], const char* source,
+                          bool preflight_only)
+{
+    char target[CPMFS_PATH_MAX];
+    if (op == F_RENAME) {
+        FRESULT fr = rename_target(root, fcb->al + 1, name, target);
+        if (fr != FR_OK)
+            return fr;
+        if (preflight_only)
+            return preflight_rename(root, fcb, info, name, source, target);
+        /* A destination already visited by this traversal retains its name
+         * under the same template. Skip it if FatFs enumerates it again. */
+        if (strcasecmp(source, target) == 0)
+            return FR_OK;
+    }
+    return mutate_file(op, source, target, fcb);
+}
+
+/** @brief Visit all matching files for a wildcard mutation.
+ * @param root Normalized FAT directory.
+ * @param op CP/M mutation function number.
+ * @param fcb Source pattern and operation-specific fields.
+ * @param preflight_only True to validate rename destinations without changing files.
+ * @return FR_NO_FILE if no file matches, otherwise operation or FatFs close status.
+ */
+static FRESULT mutate_pattern(const char* root, uint8_t op, const fcb_t* fcb,
+                              bool preflight_only)
+{
+    DIR dir;
+    FRESULT fr = f_opendir(&dir, root);
+    if (fr != FR_OK)
+        return fr;
+    FILINFO info;
+    uint8_t name[11];
+    bool matched = false;
+    while ((fr = next_match(&dir, fcb->fn, &info, name)) == FR_OK) {
+        char source[CPMFS_PATH_MAX];
+        if (!join_path(source, sizeof source, root, info.fname)) {
+            fr = FR_INVALID_NAME;
+            break;
+        }
+        fr = mutate_one(root, op, fcb, &info, name, source, preflight_only);
+        if (fr != FR_OK)
+            break;
+        matched = true;
+    }
+    FRESULT closed = f_closedir(&dir);
+    return fr == FR_NO_FILE && matched ? closed : fr;
+}
+
+/** @brief Dispatch an exact or wildcard unlink, rename, or attribute change.
+ * @param root Normalized FAT directory.
+ * @param op CP/M mutation function number.
+ * @param fcb File pattern and operation-specific fields.
+ * @return FR_OK or a validation or FatFs error.
+ */
+static FRESULT op_mutate(const char* root, uint8_t op, const fcb_t* fcb)
+{
+    FRESULT fr;
+    if (wildcard(fcb->fn)) {
+        if (op == F_RENAME && (fr = mutate_pattern(root, op, fcb, true)) != FR_OK)
+            return fr;
+        return mutate_pattern(root, op, fcb, false);
+    }
+    char path[CPMFS_PATH_MAX];
+    FILINFO info;
+    fr = exact_path(root, fcb->fn, path);
+    if (fr == FR_OK)
+        fr = stat_file(path, &info);
+    if (fr != FR_OK)
+        return fr;
+    uint8_t name[11];
+    fcb_setname(name, info.fname);
+    if (op == F_RENAME && (fr = mutate_one(root, op, fcb, &info, name, path, true)) != FR_OK)
+        return fr;
+    return mutate_one(root, op, fcb, &info, name, path, false);
+}
+
+/** @brief Store the next matching file and its first requested extent.
+ * @param search Open search cursor and matching state.
+ * @return FR_OK for a match, FR_NO_FILE at exhaustion, or a FatFs error.
+ */
+static FRESULT next_search_match(search_t* search)
+{
+    FILINFO info;
+    for (;;) {
+        FRESULT fr = next_exposed(&search->dir, &info, search->name);
+        if (fr != FR_OK)
+            return fr;
+        if ((!search->match_all && !fcb_match(search->mask, search->name)) ||
+            !representable(&info))
+            continue;
+
+        uint32_t offset = search->extent == '?' ? 0 :
+            (uint32_t)(search->extent / CPMFS_EXTENTS_PER_ENTRY) * PHYSICAL_EXTENT;
+        if (offset > 0 && offset >= info.fsize)
+            continue;
+
+        if (search == &standalone_search) {
+            memcpy(standalone_mtime, &info.fdate, 2);
+            memcpy(standalone_mtime + 2, &info.ftime, 2);
+        }
+        search->size = info.fsize;
+        search->extent_offset = offset;
+        file_attributes(search->name, info.fattrib);
+        return FR_OK;
+    }
+}
+
+/** @brief Synthesize one directory extent and advance the cursor.
+ * @param search Search state to advance.
+ * @param out_entry Destination for the matching directory entry.
+ * @param out_fr Optional detailed FatFs result.
+ * @return CPMFS_OK for a result, or CPMFS_ERROR for exhaustion or failure.
+ */
+static uint8_t search_step(search_t* search, dir_t* out_entry, FRESULT* out_fr)
+{
+    FRESULT fr = search->active ? FR_OK : FR_NO_FILE;
+    if (fr == FR_OK && (search->extent != '?' || search->extent_offset >= search->size))
+        fr = next_search_match(search);
+
+    if (fr == FR_OK) {
+        uint32_t offset = search->extent_offset;
+        uint32_t remaining = search->size - offset;
+        uint8_t extents = remaining >= PHYSICAL_EXTENT ? CPMFS_EXTENTS_PER_ENTRY :
+            remaining ? (remaining - 1) / EXTSIZ + 1 : 1;
+        uint32_t last_logical = offset / EXTSIZ + extents - 1;
+        out_entry->uu = search->user;
+        memcpy(out_entry->fn, search->name, sizeof out_entry->fn);
+        out_entry->ex = last_logical % EXTCNT;
+        out_entry->s1 = 0;
+        out_entry->s2 = last_logical / EXTCNT;
+        out_entry->rc = extent_records(remaining - (extents - 1) * EXTSIZ);
+        fill_allocation((uint8_t*)out_entry->al, offset, search->size);
+        search->extent_offset += PHYSICAL_EXTENT;
+    } else if (search->active) {
+        FRESULT closed = close_search(search);
+        if (fr == FR_NO_FILE && closed != FR_OK)
+            fr = closed;
+    }
+    if (out_fr)
+        *out_fr = fr;
+    return fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
+}
+
+/** @brief Replace a cursor after flushing cached files in the drive directory.
+ * @param search Search state to replace.
+ * @param root Drive root selector.
+ * @param user Requested CP/M user number.
+ * @param all_users Emit user zero for an all-user search.
+ * @param max_user Largest user number allowed by the adapter.
+ * @param fcb Filename pattern and extent selector.
+ * @param whole_record True to scan every file and extent while assembling standalone directory sectors.
+ * @return FR_OK or a validation, sync, or FatFs error.
+ */
+static FRESULT begin_search(search_t* search, const char* root, uint8_t user, bool all_users,
+                            uint8_t max_user, const fcb_t* fcb, bool whole_record)
+{
+    FRESULT fr = close_search(search);
+    root = dir_path(root);
+    size_t len = root_length(root);
+    if ((fr == FR_OK || fr == FR_INVALID_OBJECT) &&
+        (len >= CPMFS_ROOT_MAX || user > max_user || max_user > CPMFS_MAX_USER))
+        fr = FR_INVALID_PARAMETER;
+    if (fr == FR_OK || fr == FR_INVALID_OBJECT)
+        fr = cpmfs_sync(root);
+    if (fr != FR_OK)
+        return fr;
+
+    memcpy(search->root, root, len);
+    search->root[len] = '\0';
+    fr = f_opendir(&search->dir, search->root);
+    if (fr != FR_OK)
+        return fr;
+    search->open = true;
+    search->user = all_users ? 0 : user;
+    search->active = true;
+    search->match_all = whole_record || (fcb->dr & 0x7f) == '?';
+    if (search->match_all) {
+        search->extent = '?';
+    } else {
+        memcpy(search->mask, fcb->fn, sizeof search->mask);
+        search->extent = fcb->ex == '?' ? '?' : fcb->ex & 0x1f;
+    }
     return FR_OK;
 }
 
-FRESULT cpmfs_sync(const char* root)
+/** @brief Apply the standalone filename and physical extent filter to a sector slot.
+ * @param entry Synthesized directory entry.
+ * @return True if the entry matches the current standalone search.
+ */
+static bool standalone_match(const dir_t* entry)
 {
-    return cache_valid_for_root(root) ? f_sync(&cached_file.file) : FR_OK;
+    uint8_t extent = standalone_record.extent;
+    if (extent != '?' && (entry->s2 ||
+        entry->ex / CPMFS_EXTENTS_PER_ENTRY != extent / CPMFS_EXTENTS_PER_ENTRY))
+        return false;
+    return fcb_match(standalone_record.mask, entry->fn);
+}
+
+/** @brief Return the next matching slot, generating directory sectors as needed.
+ * @param out_entry Optional copy of the matching directory entry.
+ * @param out_fr Optional FatFs result, with FR_NO_FILE at exhaustion.
+ * @return CPMFS_OK for a result, or CPMFS_ERROR for exhaustion or failure.
+ */
+static uint8_t next_standalone(dir_t* out_entry, FRESULT* out_fr)
+{
+    while (standalone_record.matches == 0 && standalone_record.pending == FR_OK) {
+        if (standalone_record.sectors == CPMFS_DIR_ENTRIES / 4) {
+            FRESULT closed = close_search(&standalone_search);
+            standalone_record.pending = closed == FR_OK ? FR_NO_FILE : closed;
+            break;
+        }
+        memset(standalone_record.entries, 0xe5, sizeof standalone_record.entries);
+        /* The fourth entry holds three 10-byte stamp records. zsdos.bin converts
+         * each modification field from FAT to CP/M format before returning it. */
+        uint8_t* stamps = (uint8_t*)&standalone_record.entries[3];
+        memset(stamps, 0, sizeof(dir_t));
+        stamps[0] = 0x21;
+        standalone_record.sectors++;
+        for (uint8_t slot = 0; slot < 3; slot++) {
+            dir_t* entry = &standalone_record.entries[slot];
+            if (search_step(&standalone_search, entry, &standalone_record.pending) != CPMFS_OK)
+                break;
+            memcpy(stamps + 5 + 10 * slot, standalone_mtime, sizeof standalone_mtime);
+            if (standalone_match(entry))
+                standalone_record.matches |= 1u << slot;
+        }
+    }
+    if (standalone_record.matches == 0) {
+        if (out_fr)
+            *out_fr = standalone_record.pending;
+        return CPMFS_ERROR;
+    }
+    for (uint8_t slot = 0; slot < 3; slot++) {
+        uint8_t bit = 1u << slot;
+        if (!(standalone_record.matches & bit))
+            continue;
+        standalone_record.matches &= ~bit;
+        standalone_record.slot = slot;
+        if (out_entry)
+            *out_entry = standalone_record.entries[slot];
+        break;
+    }
+    if (out_fr)
+        *out_fr = FR_OK;
+    return CPMFS_OK;
+}
+
+uint8_t cpmfs_user_search_first(const char* root, uint8_t user, bool all_users,
+                               uint8_t max_user, const fcb_t* fcb, dir_t* out_entry,
+                               FRESULT* out_fr)
+{
+    standalone_record.matches = 0;
+    standalone_record.sectors = 0;
+    standalone_record.pending = begin_search(&standalone_search, root, user, all_users,
+                                             max_user, fcb, true);
+    if ((fcb->dr & 0x7f) == '?') {
+        memset(standalone_record.mask, '?', sizeof standalone_record.mask);
+        standalone_record.extent = '?';
+    } else {
+        memcpy(standalone_record.mask, fcb->fn, sizeof standalone_record.mask);
+        standalone_record.extent = fcb->ex == '?' ? '?' : fcb->ex & 0x1f;
+    }
+    return next_standalone(out_entry, out_fr);
+}
+
+uint8_t cpmfs_network_search_first(const char* root, uint8_t user, bool all_users,
+                                  uint8_t max_user, const fcb_t* fcb, dir_t* out_entry,
+                                  FRESULT* out_fr)
+{
+    FRESULT fr = begin_search(&network_search, root, user, all_users, max_user, fcb, false);
+    network_results_valid = fr == FR_OK;
+    if (fr == FR_OK)
+        return search_step(&network_search, out_entry, out_fr);
+    if (out_fr)
+        *out_fr = fr;
+    return CPMFS_ERROR;
+}
+
+uint8_t cpmfs_search_first(const char* root, const fcb_t* fcb, dir_t* out_entry, FRESULT* out_fr)
+{
+    return cpmfs_user_search_first(root, 0, false, 0, fcb, out_entry, out_fr);
+}
+
+uint8_t cpmfs_search_next(dir_t* out_entry, FRESULT* out_fr)
+{
+    return next_standalone(out_entry, out_fr);
+}
+
+uint8_t cpmfs_network_search_next(dir_t* out_entry, FRESULT* out_fr)
+{
+    return search_step(&network_search, out_entry, out_fr);
+}
+
+uint8_t cpmfs_search_sector(const dir_t** sector)
+{
+    *sector = standalone_record.entries;
+    return standalone_record.slot;
+}
+
+uint8_t cpmfs_network_search_byte_count(void)
+{
+    return network_search.size % RECSIZ;
+}
+
+/** @brief Identify FCB operations blocked on a read-only drive.
+ * @param op CP/M file function number.
+ * @return True if the operation can change the file or directory.
+ */
+static bool mutating_op(uint8_t op)
+{
+    return op == F_MAKE || op == F_DELETE || op == F_RENAME || op == F_ATTRIB ||
+        op == F_WRITE || op == F_WRITERAND || op == F_WRITEZF || op == F_TRUNC;
+}
+
+uint8_t cpmfs_user_fcb_op(uint8_t op, const char* root, uint8_t user, fcb_t* fcb,
+                         bool drive_ro, uint8_t* buffer, FRESULT* out_fr)
+{
+    FRESULT fr = FR_OK;
+    uint8_t status = CPMFS_ERROR;
+    if (op == F_RANDREC) {
+        fcb_setrand(fcb, fcb_record_count(fcb_seqoffset(fcb)));
+        status = CPMFS_OK;
+    } else if (drive_ro && mutating_op(op)) {
+        fr = FR_WRITE_PROTECTED;
+    } else {
+        root = dir_path(root);
+        if (!valid_root_user(root, user)) {
+            fr = FR_INVALID_PARAMETER;
+        } else {
+            switch (op) {
+            case F_OPEN:
+            case F_MAKE:
+                fr = op_open(root, fcb, op == F_MAKE, drive_ro, NULL);
+                break;
+            case F_CLOSE:
+                fr = op_close(root, fcb);
+                break;
+            case F_DELETE:
+            case F_RENAME:
+            case F_ATTRIB:
+                fr = op_mutate(root, op, fcb);
+                break;
+            case F_SIZE:
+                fr = op_file_size(root, fcb);
+                break;
+            case F_READ:
+            case F_READRAND:
+                status = op_read(root, fcb, op == F_READRAND, buffer, &fr);
+                goto done;
+            case F_WRITE:
+            case F_WRITERAND:
+            case F_WRITEZF:
+                status = op_write(root, fcb, op != F_WRITE, buffer, &fr);
+                goto done;
+            case F_TRUNC:
+                status = op_truncate(root, fcb, &fr);
+                goto done;
+            default:
+                fr = FR_INVALID_PARAMETER;
+                break;
+            }
+            status = fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
+        }
+    }
+
+done:
+    if (out_fr)
+        *out_fr = fr;
+    return status;
+}
+
+uint8_t cpmfs_fcb_op(uint8_t op, const char* root, fcb_t* fcb, bool drive_ro,
+                     uint8_t* buffer, FRESULT* out_fr)
+{
+    return cpmfs_user_fcb_op(op, root, 0, fcb, drive_ro, buffer, out_fr);
+}
+
+FRESULT cpmfs_submit_present(const char* root, bool* present)
+{
+    *present = false;
+    DIR dir;
+    FRESULT fr = f_opendir(&dir, dir_path(root));
+    if (fr != FR_OK)
+        return fr;
+    FILINFO info;
+    uint8_t name[11];
+    while ((fr = next_exposed(&dir, &info, name)) == FR_OK) {
+        if (name[0] == '$') {
+            *present = true;
+            break;
+        }
+    }
+    FRESULT closed = f_closedir(&dir);
+    return fr == FR_NO_FILE || fr == FR_OK ? closed : fr;
 }

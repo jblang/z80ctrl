@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -50,7 +51,7 @@ def adapt_flags(flags, is_clang):
     return [flag_map.get(flag, flag) for flag in flags]
 
 
-def run_rev6_mock(compiler, is_clang, compile_flags, build_dir, name, sources, extra_flags=()):
+def run_rev6_mock(compiler, is_clang, compile_flags, build_dir, name, sources, extra_flags=(), test_args=()):
     executable = Path(build_dir) / name
     mock = "test/memory_transfer_mock"
     # Link only the production functions reached by this test and its mocks.
@@ -67,7 +68,25 @@ def run_rev6_mock(compiler, is_clang, compile_flags, build_dir, name, sources, e
     ]
     print(f"rev6 {name} mock", flush=True)
     subprocess.run(command, cwd=ROOT, check=True)
-    subprocess.run([executable], check=True)
+    subprocess.run([executable, *test_args], check=True)
+
+
+def make_fat16_image(path):
+    """Make an empty 8 MiB FAT16 volume with two FAT copies."""
+    sector_size, sectors, fat_sectors = 512, 16384, 32
+    boot = bytearray(sector_size)
+    boot[:11] = b"\xeb\x3c\x90MSDOS5.0"
+    struct.pack_into("<HBHBHHBHHHII", boot, 11, sector_size, 2, 1, 2, 512,
+                     sectors, 0xf8, fat_sectors, 63, 255, 0, 0)
+    boot[36:39] = b"\x80\x00\x29"
+    boot[43:62] = b"NO NAME    FAT16   "
+    boot[510:512] = b"\x55\xaa"
+    with path.open("xb") as image:
+        image.truncate(sectors * sector_size)
+        image.write(boot)
+        for sector in (1, 1 + fat_sectors):
+            image.seek(sector * sector_size)
+            image.write(b"\xf8\xff\xff\xff")
 
 
 def main():
@@ -102,8 +121,8 @@ def main():
             ))
             cli_sources = (
                 "test/cli_mock_test.c", "src/cli.c", "src/cpm.c", "src/memory.c",
-                "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c",
-                "lib/emulation/fcb.c", "lib/peripherals/rtc.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+                "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/cpmclock.c",
+                "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             )
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli", cli_sources)
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-trace", cli_sources,
@@ -138,14 +157,14 @@ def main():
                 "test/xmodem_mock_test.c", "lib/util/xmodem.c", "lib/util/ffwrap.c",
             ))
             bdos_sources = (
-                "test/bdos_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/peripherals/rtc.c",
+                "test/bdos_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/cpmclock.c", "lib/emulation/fcb.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
             )
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos", bdos_sources, ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos-trace", bdos_sources,
                           ("-DDEBUG_BDOS=1", "-Werror=return-type"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmfs", (
-                "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/peripherals/rtc.c",
+                "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/fcb.c",
                 "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
             clock_sources = (
@@ -153,13 +172,19 @@ def main():
             )
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmclock", clock_sources)
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmclock-rtc", clock_sources, ("-DUSE_RTC",))
-            cpnet_sources = (
-                "lib/emulation/cpmclock.c",
-                "test/cpnet_mock_test.c", "lib/emulation/cpnet.c", "lib/bus/memstream.c",
-                "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/peripherals/rtc.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+            cpnet_common = (
+                "lib/emulation/cpnet.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/cpmclock.c", "lib/peripherals/rtc.c",
+                "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             )
+            cpnet_sources = ("test/cpnet_mock_test.c", "lib/bus/memstream.c", *cpnet_common)
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet", cpnet_sources, ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-rtc-trace", cpnet_sources, ("-DUSE_RTC", "-DDEBUG_CPNET=1", "-Werror=return-type"))
+            cpnet_image = Path(build_dir) / "cpnet.img"
+            make_fat16_image(cpnet_image)
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-fat-image", (
+                "test/cpnet_fat_image_test.c", "lib/fatfs/ff.c", "lib/bus/memstream.c",
+                "lib/emulation/diskimg.c", *cpnet_common,
+            ), ("-Werror=return-type",), test_args=(cpnet_image,))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "fat", (
                 "test/fat_mock_test.c", "lib/emulation/fat.c",
                 "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",

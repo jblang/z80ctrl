@@ -18,16 +18,19 @@ $(error Unsupported ASSEMBLER "$(ASSEMBLER)"; use z80asm or sjasmplus)
 endif
 
 EXAMPLES = greet.prg args.prg cat.prg ticks.prg clock.prg iox.prg
-TESTS = z8ctest.prg bdostest.prg cpntest.prg dsktest.prg aciatest.prg cpmtest.com
+TESTS = z8ctest.prg bdostest.com cpntest.prg dsktest.prg aciatest.prg cpmtest.com
 
 .PHONY: all sd-card romwbw
 .DELETE_ON_ERROR:
 
-all: $(addprefix $(BUILD_DIR)/,$(EXAMPLES) $(TESTS) bdos.bin)
+all: $(addprefix $(BUILD_DIR)/,$(EXAMPLES) $(TESTS) zsdos.bin)
 
 sd-card: all
 	mkdir -p "$(SD_CARD_DIR)/examples" "$(SD_CARD_DIR)/tests"
-	cp "$(BUILD_DIR)/bdos.bin" "$(SD_CARD_DIR)/"
+	cp "$(BUILD_DIR)/zsdos.bin" "$(SD_CARD_DIR)/"
+	mkdir -p "$(SD_CARD_DIR)/ZSDOS/SOURCE"
+	cp zsdos.asm "$(SD_CARD_DIR)/ZSDOS/SOURCE/ZSDOS.ASM"
+	cp "$(ROMWBW_DIR)/Source/ZSDOS/license.txt" "$(SD_CARD_DIR)/ZSDOS/SOURCE/LICENSE.TXT"
 	cp $(addprefix $(BUILD_DIR)/,$(EXAMPLES)) "$(SD_CARD_DIR)/examples/"
 	cp $(addprefix $(BUILD_DIR)/,$(TESTS)) "$(SD_CARD_DIR)/tests/"
 
@@ -47,6 +50,8 @@ romwbw:
 
 $(BUILD_DIR):
 	mkdir -p "$@"
+
+$(BUILD_DIR)/bdostest.com $(BUILD_DIR)/cpntest.prg: test_fixture.asm
 
 $(BUILD_DIR)/%.prg: %.asm z80ctrl.asm Makefile | $(BUILD_DIR)
 	$(assemble)

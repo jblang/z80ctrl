@@ -24,10 +24,9 @@
         org     0feh
         dw      0100h                   ; .prg load/entry address
 
-ramtop: equ     0ffffh
-
 start:
-        ld      sp, ramtop
+        ld      sp, z8c_mb
+        call    z8c_dma_require
         jp      main
 
         include "z80ctrl.asm"
@@ -61,7 +60,7 @@ DSK_C_WRITE:    equ     80h
 DSK_SECSIZ:     equ     137
 DSK_SPT:        equ     32
 DSK_DRIVES:     equ     8
-DSK_MIN_BYTES:  equ     (DSK_SPT + 6) * DSK_SECSIZ  ; through track 1 sector 5
+DSK_MIN_BYTES:  equ     (DSK_SPT + 6) * DSK_SECSIZ ; through track 1 sector 5
 
 ; ============================================================================
 ; Drive, head & sector primitives
@@ -91,7 +90,7 @@ dsk_ctrl:
 ; Advance rotational sector and return sector 0..31 in A
 dsk_sector:
         in      a, (DSK_CTRL_PORT)
-        rrca
+        rrca                            ; The controller returns the sector number in bits 1 through 5
         and     1fh
         ret
 
@@ -101,7 +100,7 @@ dsk_home:
 step_toward_home:
         in      a, (DSK_STAT_PORT)
         and     DSK_ST_TRK0
-        ret     z
+        ret     z                       ; Track zero is asserted low
         ld      a, DSK_C_STEPOUT
         out     (DSK_CTRL_PORT), a
         djnz    step_toward_home
@@ -127,7 +126,7 @@ step_to_track:
 
 ; Poll sector register (head must be loaded) until sector == B (Z set on match)
 dsk_wait_sec:
-        ld      c, DSK_SPT + 2
+        ld      c, DSK_SPT + 2          ; Allow one revolution plus two polls to reach sector B
 poll_sector:
         call    dsk_sector
         cp      b
@@ -153,7 +152,7 @@ dsk_write_sec:
         call    dsk_write_buf
         ret     nz
         xor     a
-        out     (DSK_DATA_PORT), a
+        out     (DSK_DATA_PORT), a      ; The byte following the 137 data bytes commits the sector
         in      a, (DSK_STAT_PORT)
         and     DSK_ST_WRRDY
         xor     DSK_ST_WRRDY
@@ -169,7 +168,7 @@ dsk_write_buf:
         push    hl
         ld      b, DSK_SECSIZ
         ld      c, DSK_DATA_PORT
-        otir
+        otir                            ; Write one 137-byte sector to the data port
         pop     hl
         xor     a
         ret
@@ -218,7 +217,7 @@ main:
         ld      a, (z8c_mb + 11)
         and     Z8C_DISK_RO
         jr      nz, bad_fixture
-        ld      hl, (z8c_mb + 6)
+        ld      hl, (z8c_mb + 6)        ; A nonzero high word already exceeds the fixture's minimum length
         ld      a, h
         or      l
         jr      nz, enable_writes
@@ -351,6 +350,7 @@ check_dsk_drv:
         call    dsk_select
         jp      dsk_is_mnt
 
+; Call the test at HL and report its name from DE. B gives pass, fail or skip (0, 1, 2).
 run_test:
         push    de
         call    call_test
@@ -411,11 +411,13 @@ ret_skip:
         xor     a
         ret
 
+; Return the target unit in A. Z means no unit was selected.
 require_tgt:
         ld      a, (tgt_drv)
         cp      0ffh
         ret
 
+; A write test may run only on an explicitly selected writable fixture.
 require_write:
         ld      a, (write_enabled)
         or      a
@@ -509,7 +511,7 @@ check_sector_wrap:
         pop     bc
         ld      c, a
         ld      a, b
-        and     1fh
+        and     1fh                     ; Compare the controller position modulo 32 sectors
         cp      c
         ld      a, 0e2h
         jp      nz, ret_fail
@@ -576,6 +578,7 @@ t_rw_trk0:
         jp      nz, ret_fail
         jp      ret_pass
 
+; Preserve the first failure code while restoring the saved bytes.
 restore_track0_on_failure:
         push    af
         call    restore_track0_sector
@@ -744,6 +747,7 @@ restore_two_on_failure:
         call    restore_two_sectors
         jp      report_restore
 
+; Attempt both restores even if sector 1 fails. Return NZ if either one fails.
 restore_two_sectors:
         ld      a, (tgt_drv)
         call    dsk_select
@@ -780,6 +784,7 @@ restore_sec:
         call    dsk_read_sec
         jp      cmp_sec
 
+; AF on the stack holds the failed test result. A restore failure takes priority.
 report_restore:
         jr      nz, restore_err
         pop     af
@@ -877,12 +882,12 @@ count_decimal_digit:
         inc     d
         sub     c
         jr      nc, count_decimal_digit
-        add     a, c
+        add     a, c                    ; Recover the remainder for the next digit
         push    af
         ld      a, d
         cp      '0'
         jr      nz, emit_decimal_digit
-        bit     0, b
+        bit     0, b                    ; Suppress a leading zero until a digit has been printed
         jr      z, finish_decimal_digit
 emit_decimal_digit:
         ld      b, 1

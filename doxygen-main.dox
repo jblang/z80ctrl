@@ -85,8 +85,8 @@
 /** @defgroup guest Emulated devices
  * @section device_dma DMA requests
  *
- * A guest reads port 0x07 to reset framing, then writes the mailbox address
- * low byte first, high byte second, and finally the command. @ref dma_command()
+ * A guest prepares the fixed mailbox at 0xFEF0 and writes the opcode to
+ * port 0x07. A read returns the ABI signature. @ref dma_command()
  * schedules the handler in @ref firmware/lib/emulation/dma.c. The @ref bus
  * dispatcher acquires the Z80 bus so the handler can access the mailbox
  * and buffers in the current bank mapping. The guest must keep that memory
@@ -134,20 +134,23 @@
  *
  * @section device_cpm Standalone BDOS and CP/NET
  *
- * The standalone CP/M runtime calls @ref bdos_execute() through DMA
- * opcode 50h. Drive A: uses the current FAT directory. Drives B: through
- * H: use configured CP/NET exports. @ref bdos_mailbox_t carries the BDOS
- * function number, FCB or other DE operand, record buffer, and return value.
+ * The standalone CP/M runtime submits file and clock operations with one
+ * OUT of opcode 50h to port 07h, handled by @ref bdos_execute(). Drive A: uses the launch
+ * directory. Drives B: through H: use configured CP/NET exports.
+ * @ref bdos_mailbox_t carries the DE operand, record buffer, and return
+ * value. Supported user numbers share the same files on each drive.
  *
  * A CP/NET client instead sends a @ref cpnet_msg_t with
  * @ref cpnet_dma_send() and retrieves the reply with @ref cpnet_dma_recv().
  * The server holds one pending reply. A new send replaces it, and a
  * receive consumes it.
  *
- * Both adapters use @ref cpmfs_fcb_op() to translate 128-byte CP/M records
- * into FAT file I/O. They share one cached file and one directory search.
- * A new search replaces the old cursor, and @ref cpmfs_close_all()
- * releases both. For the protocol details, see the
+ * Both adapters use @ref cpmfs_user_fcb_op() to translate 128-byte CP/M records
+ * into FAT file I/O. They share two cached file slots and keep separate
+ * directory cursors. @ref cpmfs_close_all() releases the shared state.
+ * The clock adapter in @ref cpmclock.h uses the same RTC as native DMA.
+ * Guest directory entries carry file and label data. Native FAT metadata
+ * calls expose FAT modification dates. For the protocol details, see the
  * <a href="../../../docs/reference/dma-and-byte-io.md">DMA wire reference</a>
  * and the <a href="../../../docs/guides/cpnet.md">CP/NET guide</a>.
  *

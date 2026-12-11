@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +14,7 @@
 #include "channel.h"
 #include "dma.h"
 
-enum { MAILBOX = 0xF000, DATA_BUF = 0x8000 };
+enum { DATA_BUF = 0x8000 };
 
 static uint8_t guest[0x10000];
 void (*dma_function)(void);
@@ -21,9 +22,10 @@ volatile uint8_t SREG;
 
 static uint8_t mock_clkdiv = 2;
 static unsigned clk_runs, uart_flushes, sync_calls;
-static unsigned cpnet_dma_sends, cpnet_dma_recvs, bdos_execs;
+static unsigned cpnet_dma_sends, cpnet_dma_recvs;
 static uint8_t last_uart = 0xff, reject_baud, last_fat_cmd;
-static uint16_t last_fat_addr, cpnet_dma_last_addr, bdos_last_addr;
+static uint16_t cpnet_dma_last_addr;
+static unsigned bdos_calls;
 static uint32_t last_baud;
 static uint32_t configured_baud[2] = {115200, 115200};
 static FRESULT force_sync_err;
@@ -62,8 +64,6 @@ void rtc_nvram_write(uint8_t idx, uint8_t value)
 }
 #endif
 
-void cpnet_dma_mount(cpnet_mount_mailbox_t* mb) { mb->status = mb->drive < 8 ? FR_OK : FR_INVALID_DRIVE; }
-void cpnet_dma_info(cpnet_mount_mailbox_t* mb) { mb->flags = CPNET_MOUNTED; mb->status = FR_OK; }
 static uint8_t mock_iox_regs[8][0x16];
 static unsigned chan_cfg_calls, chan_info_calls;
 static channel_mailbox_t last_chan_mb;
@@ -71,8 +71,9 @@ uint8_t iox_read(uint8_t chipaddr, uint8_t regaddr) { return mock_iox_regs[chipa
 void iox_write(uint8_t chipaddr, uint8_t regaddr, uint8_t data) { mock_iox_regs[chipaddr & 7][regaddr] = data; }
 void channel_cfg(channel_mailbox_t* mb) { chan_cfg_calls++; last_chan_mb = *mb; mb->status = DMA_ST_OK; }
 void channel_info(channel_mailbox_t* mb) { chan_info_calls++; last_chan_mb = *mb; mb->status = DMA_ST_OK; }
-void fat_execute(uint16_t mb_addr, uint8_t cmd) { last_fat_addr = mb_addr; last_fat_cmd = cmd; }
-void bdos_execute(uint16_t mb_addr) { bdos_execs++; bdos_last_addr = mb_addr; }
+void fat_execute(uint8_t cmd) { last_fat_cmd = cmd; }
+void bdos_execute(void) { ++bdos_calls; }
+
 void cpnet_dma_send(uint16_t addr) { cpnet_dma_sends++; cpnet_dma_last_addr = addr; }
 void cpnet_dma_recv(uint16_t addr) { cpnet_dma_recvs++; cpnet_dma_last_addr = addr; }
 
@@ -224,15 +225,12 @@ FRESULT f_sync(FIL* fp)
 
 static void exec_dma_raw(uint8_t cmd, void* mb, size_t sz)
 {
-    assert(dma_reset() == DMA_MAGIC);
-    mem_write(MAILBOX, mb, (uint32_t)sz);
-    dma_command((uint8_t)(MAILBOX & 0xFF));
-    dma_command((uint8_t)(MAILBOX >> 8));
+    mem_write(DMA_MAILBOX_ADDR, mb, (uint32_t)sz);
     dma_command(cmd);
     assert(dma_function != NULL);
     dma_function();
     dma_function = NULL;
-    mem_read(MAILBOX, mb, (uint32_t)sz);
+    mem_read(DMA_MAILBOX_ADDR, mb, (uint32_t)sz);
 }
 
 static void exec_disk(uint8_t cmd, dma_disk_mailbox_t* mb)
@@ -321,7 +319,7 @@ static void test_disks_cfg_and_rw(void)
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_RANGE);
 
-    mb = (dma_disk_mailbox_t){ .unit = 0, .bufaddr = 0xFE01, .lba = 0 };
+    mb = (dma_disk_mailbox_t){ .unit = 0, .bufaddr = DMA_MAILBOX_ADDR - 511, .lba = 0 };
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_RANGE);
 
@@ -532,58 +530,41 @@ static void test_sys_rtc_args_and_routing(void)
     assert(nmb.status == DMA_ST_NOMEDIA && nmb.value == 0xff);
 #endif
 
-    /* NET_MOUNT, NET_INFO, FAT routing, and wraparound guard */
-    cpnet_mount_mailbox_t net = { .status = 0xff, .drive = 1, .pathaddr = 0x2000 };
-    exec_dma_raw(DMA_CMD_NET_MOUNT, &net, sizeof net);
-    assert(net.status == FR_OK);
-
-    net = (cpnet_mount_mailbox_t){ .status = 0xff, .drive = 1, .maxlen = 32, .pathaddr = 0x2000 };
-    exec_dma_raw(DMA_CMD_NET_INFO, &net, sizeof net);
-    assert(net.status == FR_OK && net.flags == CPNET_MOUNTED);
-
+    /* Retired export-management opcodes report the generic DMA error. */
+    enum { RETIRED_NET_MOUNT = 0x14, RETIRED_NET_INFO = 0x15, PATH_ADDR = 0x2000 };
+    static const char path[] = "/D1";
+    static const uint8_t request[sizeof(dma_disk_mailbox_t)] = { 0xff, 1, 0, 32, 0, 0x20 };
+    uint8_t reply[sizeof request], expected[sizeof request];
+    memcpy(guest + PATH_ADDR, path, sizeof path);
+    memcpy(expected, request, sizeof expected);
+    expected[offsetof(dma_disk_mailbox_t, status)] = DMA_ST_IO;
     last_fat_cmd = 0;
-    last_fat_addr = 0;
-    assert(dma_reset() == DMA_MAGIC);
-    dma_command(MAILBOX & 0xFF);
-    dma_command(MAILBOX >> 8);
-    dma_command(FAT_CMD_OPEN);
-    dma_function();
-    dma_function = NULL;
-    assert(last_fat_cmd == FAT_CMD_OPEN && last_fat_addr == MAILBOX);
+    for (uint8_t cmd = RETIRED_NET_MOUNT; cmd <= RETIRED_NET_INFO; cmd++) {
+        memcpy(reply, request, sizeof reply);
+        exec_dma_raw(cmd, reply, sizeof reply);
+        assert(memcmp(reply, expected, sizeof reply) == 0);
+        assert(memcmp(guest + PATH_ADDR, path, sizeof path) == 0);
+        assert(last_fat_cmd == 0 && cpnet_dma_sends == 0 && cpnet_dma_recvs == 0 && bdos_calls == 0);
+    }
 
-    dma_command(FAT_CMD_GETFREE);
-    dma_function();
-    dma_function = NULL;
-    assert(last_fat_cmd == FAT_CMD_GETFREE && last_fat_addr == MAILBOX);
+    /* FAT and operating system service routing */
+    exec_dma_raw(FAT_CMD_OPEN, reply, sizeof reply);
+    assert(last_fat_cmd == FAT_CMD_OPEN);
+    exec_dma_raw(FAT_CMD_GETFREE, reply, sizeof reply);
+    assert(last_fat_cmd == FAT_CMD_GETFREE);
 
-    bdos_execs = cpnet_dma_sends = cpnet_dma_recvs = 0;
-    bdos_last_addr = cpnet_dma_last_addr = 0;
-    assert(dma_reset() == DMA_MAGIC);
-    dma_command(0x34);
-    dma_command(0x12);
-    dma_command(BDOS_CMD);
-    dma_function();
-    dma_function = NULL;
-    assert(bdos_execs == 1 && bdos_last_addr == 0x1234);
+    uint16_t packet = 0x1234;
+    exec_dma_raw(CPNET_DMA_SEND, &packet, sizeof packet);
+    assert(cpnet_dma_sends == 1 && cpnet_dma_last_addr == packet);
+    packet = 0x4567;
+    exec_dma_raw(CPNET_DMA_RECV, &packet, sizeof packet);
+    assert(cpnet_dma_recvs == 1 && cpnet_dma_last_addr == packet);
 
-    dma_command(CPNET_DMA_SEND);
+    dma_command(DMA_CMD_BDOS);
+    assert(dma_probe() == DMA_MAGIC && dma_function);
     dma_function();
     dma_function = NULL;
-    assert(cpnet_dma_sends == 1 && cpnet_dma_last_addr == 0x1234);
-
-    dma_command(CPNET_DMA_RECV);
-    dma_function();
-    dma_function = NULL;
-    assert(cpnet_dma_recvs == 1 && cpnet_dma_last_addr == 0x1234);
-
-    assert(dma_reset() == DMA_MAGIC);
-    guest[0xFFFC] = 0x77;
-    dma_command(0xFC);
-    dma_command(0xFF);
-    dma_command(DMA_CMD_DISK_INFO);
-    dma_function();
-    dma_function = NULL;
-    assert(guest[0xFFFC] == 0x77);
+    assert(bdos_calls == 1);
 
     /* CHAN_CFG, CHAN_INFO routing and IOX_READ/IOX_WRITE chip/reg checks */
     chan_cfg_calls = chan_info_calls = 0;

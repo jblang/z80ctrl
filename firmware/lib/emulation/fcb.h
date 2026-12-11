@@ -34,8 +34,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "rtc.h"
-
 // CP/M constants
 /** @brief Bytes in one CP/M logical record. */
 #define RECSIZ 128L
@@ -84,17 +82,7 @@ typedef struct {
     uint16_t al[8]; /**< Output (+16-31). Eight little-endian synthetic allocation words. */
 } dir_t;
 
-/** @brief CP/M 3 date and time returned in a file timestamp.
- * @see @ref mailbox_field_labels
- */
-typedef struct __attribute__((packed)) {
-    uint16_t days; /**< Output (+0-1). Day number, with one for 1978-01-01. */
-    uint8_t hour;  /**< Output (+2). BCD hour, 00h–23h. */
-    uint8_t min;   /**< Output (+3). BCD minute, 00h–59h. */
-} cpm_stamp_t;
-
 _Static_assert(sizeof(fcb_t) == 36 && sizeof(dir_t) == 32, "CP/M FCB and directory layouts");
-_Static_assert(sizeof(cpm_stamp_t) == 4, "CP/M 3 timestamp layout");
 
 /** @brief Convert an exact CP/M name to a FAT 8.3 name.
  * @param[out] fatname Buffer of at least 13 bytes, including the NUL.
@@ -103,6 +91,13 @@ _Static_assert(sizeof(cpm_stamp_t) == 4, "CP/M 3 timestamp layout");
  * partly written.
  */
 bool fcb_fatname(char* fatname, const uint8_t* fcbname);
+/** @brief Convert a representable FAT short name to FCB bytes and canonical 8.3 spelling.
+ * @param fatname NUL-terminated short name.
+ * @param[out] name Eleven space-padded FCB name and extension bytes.
+ * @param[out] canonical Uppercase short name, including the final NUL.
+ * @return True if the input round-trips ignoring case. Discard both outputs on failure.
+ */
+bool fcb_short_name(const char* fatname, uint8_t name[11], char canonical[13]);
 /** @brief Convert a name to the eleven-byte CP/M field.
  * @param[out] fcbname Space-padded uppercase output, with star wildcards expanded to
  * question marks.
@@ -122,19 +117,6 @@ void fcb_setdrivename(uint8_t* drive, uint8_t* filename, char* arg);
  * @return One for a match, otherwise zero.
  */
 uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname);
-/** @brief Convert a Gregorian date to the CP/M 3 day count.
- * @param year Four-digit Gregorian year at or after 1978.
- * @param month Month 1–12.
- * @param day Day of the month.
- * @return One-based day count from 1978-01-01, or zero for an invalid date.
- */
-uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day);
-/** @brief Convert FAT modification fields to a CP/M 3 timestamp.
- * @param fdate Packed FAT date.
- * @param ftime Packed FAT time.
- * @param[out] stamp Day count and BCD hour/minute. Unavailable fields are zero.
- */
-void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp);
 #if DEBUG_BDOS
 /** @brief Print an FCB for diagnostics.
  * @param f FCB to print.

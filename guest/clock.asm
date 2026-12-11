@@ -2,7 +2,8 @@
         org     0feh
         dw      0100h
 
-        ld      sp, 0ffffh
+        ld      sp, z8c_mb
+        call    z8c_dma_require
         call    z8c_rtc_get
         jr      nz, clock_error
 
@@ -37,6 +38,7 @@ print_fields:
         call    z8c_con_putc
         jr      print_fields
 
+; Print the packed BCD digit in the low nibble of A.
 print_digit:
         and     0fh
         add     a, '0'

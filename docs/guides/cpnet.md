@@ -143,26 +143,67 @@ so you can share the directory you're in with `.` or its parent with
 you can write to it. When you're through, `netunmount C` removes the
 share we used here. To remove all shares, type `netunmount all`.
 
-Use `share C /SHARE ro` at the monitor for a read-only export.
+Use `share C /SHARE ro` at the monitor for a read-only export. The policy
+persists through CP/M drive resets, logoff and login. CP/M can also
+write-protect a writable share for its session. Resetting that drive clears
+the requester’s temporary protection. A failed flush leaves the export in place for
+a later unmount or replacement. [Packet protocol](../reference/dma-and-byte-io.md#cpnet-packet-exchange-0xc00xc1)
+
+## Use files and user areas
+
+CP/NET accepts user numbers 0 through 15. All of them access the same files
+in the exported FAT directory, including files marked as system files.
+An ordinary search labels results with the requested user number. An
+all-user search lists each file extent once under user 0. The standalone
+runtime also accepts user numbers 16 through 31.
+
+CP/M 3 can use the last-record byte count to preserve exact file lengths.
+Applications using the older record-only calls still write complete
+128-byte records. A read pads a partial final record with `1Ah` in the
+transfer buffer. The file retains its original byte length.
+
+The CP/M 3 full directory view spans up to 256 sectors. The first sector
+has a directory label in its first slot, and all other slots can hold
+file entries. That leaves room for 1,023 file extents, with one entry per
+64 KiB extent and one for an empty file. Files outside the full view
+remain accessible by exact name. Use the monitor's `dir` command to view
+FAT modification dates. CP/NET file-date requests return unsupported.
+
+The server reports a fixed 65,280 free records of 128 bytes on each
+mounted export. File creation and growth depend on the FAT volume's
+available space and directory entries, within the supported size of each
+CP/M file.
+
+The requester translates temporary file names beginning with `$$$` or
+ending in `.$$$` to names containing its node ID. A directory listing
+shows the translated name.
+
+## Server capabilities
+
+Server 0 provides passwordless file access for one requester. Drive access,
+record lock, and record unlock calls provide compatibility acknowledgments.
+The server checks the requester, drive, filename, and the common file ID of zero.
+A partial close flushes and closes the FAT file. The next record request
+reopens it using the same FCB. The server does not reserve drives, files,
+or records. Function 106 accepts and discards an eight-byte default
+password. File passwords, network printers and
+consoles, queues, and remote ZSDOS clock updates are unavailable.
+Server status reports the first writable export as its temporary drive,
+or `FFh` when all exports are read-only or absent.
+
+- [Guest request and reply layouts](../reference/dma-and-byte-io.md#cpnet-packet-exchange-0xc00xc1)
+- [CP/NET firmware](../../firmware/lib/emulation/cpnet.c)
+
+## Troubleshooting
 
 If CP/M can't find `HELLO.TXT`, check each side of the assignment.
 
 1. At the monitor, use `dir /SHARE` to check that the directory contains
    the file. Use `share` to check that `C:` points to that directory.
 2. In CP/M, use `CPNETSTS` to check that `K:` refers to drive `C:`
-   on node `00`. Use user area 0 for files in the shared directory.
-   Area 4 holds the client library on the boot disk.
+   on node `00`. The client library is in user area 4 of the boot disk.
 
 If the client itself won't load, check that you unpacked the z80ctrl
 DMA library for your version of CP/M. There are also serial and
-Ethernet versions of CP/NET. For a closer look at what the server is
-doing, you can turn logging on at the monitor with `netdbg on` and
-turn it off again with `netdbg off`.
-
-Programs can also share directories through the guest mount service.
-That service can make a share read-only. If a program gives it a
-relative path for a drive that already has a share, the path starts
-in that drive's shared directory.
-
-- [Guest mount and packet protocol](../reference/dma-and-byte-io.md#cpnet-mount-and-info-0x140x15)
-- [CP/NET firmware](../../firmware/lib/emulation/cpnet.c)
+Ethernet versions of CP/NET. For a packet trace, build the firmware with
+`-DDEBUG_CPNET=1`, then use `netdbg on` and `netdbg off` at the monitor.

@@ -30,6 +30,7 @@
 /** @brief Include guard for the FatFs wrappers. */
 #define UTIL_FFWRAP_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -49,6 +50,12 @@ typedef FRESULT (*operation_t)(const TCHAR* path_old, const TCHAR* path_new);
  * @return Pointer to the final component within path. Its lifetime is tied to path.
  */
 const char* ffw_splitpath(char* path, const char** parent);
+/** @brief Compare open FatFs handles by directory entry or allocated starting cluster.
+ * @param a First open file.
+ * @param b Second open file.
+ * @return True when both handles identify the same file on the same volume mount.
+ */
+bool ffw_same_file(const FIL* a, const FIL* b);
 /** @brief Open a FatFs file and optionally wrap its handle in an AVR stdio stream.
  * @param fil Caller-owned FatFs handle to initialize.
  * @param file Optional caller-owned stdio stream. The handle must stay alive and open

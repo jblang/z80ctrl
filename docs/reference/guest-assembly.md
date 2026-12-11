@@ -13,10 +13,10 @@ and NZ on failure. Branch on Z/NZ immediately after the call.
 | Service | Status family |
 | --- | --- |
 | System, peripheral, channel, disk | `Z8C_ST_*` |
-| Native SD files, CP/NET mounts | FatFs `FR_*` |
+| Native SD files | FatFs `FR_*` |
 | Byte I/O | See the [individual calls](#console-and-byte-io). |
 
-Both DMA status families return `FFh` if the port fails its probe.
+Call `z8c_dma_probe` or `z8c_dma_require` once at startup before using DMA.
 
 | System or disk status | Meaning |
 | --- | --- |
@@ -26,7 +26,7 @@ Both DMA status families return `FFh` if the port fails its probe.
 | `Z8C_ST_RO` (03h) | Write-protected image or unavailable channel port. |
 | `Z8C_ST_NOMEDIA` (04h) | Required image or device service is unavailable. |
 
-Offsets such as `+4..7` are relative to the shared 12-byte mailbox, `z8c_mb`.
+Offsets such as `+4..7` are relative to the shared 12-byte mailbox, `z8c_mb`, at `FEF0h`.
 
 - Call `z8c_mb_clear` before setting mailbox inputs. Save any registers
   you need unless the entry specifies that the routine preserves them.
@@ -35,8 +35,7 @@ Offsets such as `+4..7` are relative to the shared 12-byte mailbox, `z8c_mb`.
 - Keep mailboxes, buffers, and strings within the 64 KiB guest address
   space. Keep their banks mapped until you've copied the results.
 - If an interrupt handler uses DMA, protect the whole operation from setup
-  through copying the result. Even private mailboxes share the same
-  [three port writes](dma-and-byte-io.md#make-a-dma-transaction).
+  through copying the result. Keep transfer buffers and the stack outside the mailbox.
 
 ## Console and byte I/O
 
@@ -177,12 +176,11 @@ The firmware guards mounted disk images against native file access.
 | `Z8C_CMD_FCHDIR` | Change the current SD directory. | Path address at `+4..5` | Status. Subsequent relative paths use the new directory. |
 | `Z8C_CMD_FCHMOD` | Change selected FAT attribute bits. | Path address at `+4..5`, desired attribute bits at `+1`, mask at `+2` | Status. |
 
-## Disk images and CP/NET mounts
+## Disk images
 
-Disk units are numbered 0–7. The block API transfers 512-byte blocks. An Altair/SIMH image uses the 137-byte sector controller on ports `08h–0Ah`. CP/NET drive letters identify SD directories exported by the server.
+Disk units are numbered 0–7. The block API transfers 512-byte blocks. An Altair/SIMH image uses the 137-byte sector controller on ports `08h–0Ah`.
 
 - [Disk formats](../../firmware/lib/emulation/diskimg.h)
-- [CP/NET mount layout](../../firmware/lib/emulation/cpnet.h)
 
 | Call | What it does | Parameters | Returns |
 | --- | --- | --- | --- |
@@ -190,21 +188,35 @@ Disk units are numbered 0–7. The block API transfers 512-byte blocks. An Altai
 | `z8c_disk_info` | Query a mounted 512-byte block image. | `A` = unit | Status, block count at `+4..7`, media ID at `+8`, device attributes at `+9`, sectors per track at `+10`, flags at `+11` (`Z8C_DISK_RO`, `Z8C_DISK_CFG`). |
 | `z8c_floppy_info` | Query the backing file of a mounted 137-byte sector image. | `A` = unit | Status, exact file length in **bytes** at `+4..7`, read-only flag `Z8C_DISK_RO` at `+11`. A wrong image type or empty unit returns `Z8C_ST_NOMEDIA`. |
 | `z8c_unit_info` | Query image metadata with a runtime-selected info opcode. | `A` = unit, `C` = `Z8C_CMD_DKINFO` or `Z8C_CMD_FLOPINFO` | Status and the corresponding block-image or floppy-image fields above. |
-| `z8c_disk_read` | Read one logical block into RAM. | Unit at `+0`, destination at `+2..3`, zero-based LBA at `+4..7`. The 512-byte buffer must start at or below `FE00h`. | Status and 512 bytes in the destination on success. An out-of-range LBA or buffer returns `Z8C_ST_RANGE`. |
-| `z8c_disk_write` | Write one logical block from RAM. | Unit at `+0`, source at `+2..3` (at or below `FE00h`), zero-based LBA at `+4..7` | Status. A read-only image returns `Z8C_ST_RO`. |
-| `z8c_net_mount` | Mount an SD directory or unmount a CP/NET drive. | `A` = drive 0–7, `B` = 0 for read/write, `Z8C_NET_RO` for read-only, or `Z8C_NET_UNMOUNT`. `HL` = path for a mount, zero for unmount. Unmount with `A = FFh` applies to all drives. | FatFs status. |
-| `z8c_net_info` | Query mount flags and optionally copy the resolved path. | `A` = drive 0–7, `HL` = destination, `B` = capacity including terminator (zero for flags alone) | FatFs status, `+2` = `Z8C_NET_MOUNTED` and `Z8C_NET_RO` bits. An unmounted drive has clear flags and an empty path. |
-
-For a CP/NET mount, an absolute path begins at the SD root. A relative path starts at the drive's existing mount when present, otherwise at the current SD directory. The resolved path fits in 40 bytes including its terminator.
+| `z8c_disk_read` | Read one logical block into RAM. | Unit at `+0`, destination at `+2..3`, zero-based LBA at `+4..7`. The 512-byte buffer must start at or below `FCF0h`. | Status and 512 bytes in the destination on success. An out-of-range LBA or buffer returns `Z8C_ST_RANGE`. |
+| `z8c_disk_write` | Write one logical block from RAM. | Unit at `+0`, source at `+2..3` (at or below `FCF0h`), zero-based LBA at `+4..7` | Status. A read-only image returns `Z8C_ST_RO`. |
 
 ## Raw DMA calls
 
-Reading port `07h` resets the command framing. After a `5Ah` reply, write the low byte of the mailbox address, its high byte and the opcode to the same port. The firmware services the request before the final `OUT` returns.
+All callers use `z8c_mb`. One write of the opcode to port `07h` completes the request synchronously.
 
-| Call | What it does | Parameters | Returns |
-| --- | --- | --- | --- |
-| `z8c_mb_clear` | Zero the 12-byte shared mailbox. | None | `HL` = `z8c_mb`. Preserves `DE`. |
-| `z8c_dma_probe` | Reset framing and test for the DMA signature. | None | `A` = byte read. Z if it equals `5Ah`. |
-| `z8c_dma_raw` | Frame and send a command to a caller-supplied mailbox or packet. | `A` = opcode, `HL` = mailbox address | `A = 0`, Z when sent. NZ and the port byte on probe failure. Read the command result from its mailbox or reply packet. Preserves `HL, DE`. |
-| `z8c_dma_exec` | Send a command whose status byte is at mailbox offset 0. | `A` = opcode, `HL` = mailbox address | Status from offset 0, or `FFh` on probe failure. Preserves `HL, DE`. |
-| `z8c_disk_exec` | Send a disk command whose status byte is at mailbox offset 1. | `A` = opcode, `HL` = disk mailbox address | Status from offset 1, or `FFh` on probe failure. Preserves `HL, DE`. |
+| Call | Parameters | Returns |
+| --- | --- | --- |
+| `z8c_mb_clear` | None | Clears all 12 bytes, returns `HL = z8c_mb` and preserves `DE`. |
+| `z8c_dma_probe` | None | `A` = port byte, Z if it equals `A5h`. |
+| `z8c_dma_require` | None | Returns on a matching signature. Prints a diagnostic and halts on mismatch. |
+| `z8c_dma_raw` | `A` = opcode | Preserves registers and flags. The command determines where to read the result. |
+| `z8c_dma_exec` | `A` = opcode | `A` = status from +0, Z on success, `HL = z8c_mb`, preserves `DE`. |
+| `z8c_disk_exec` | `A` = disk opcode | `A` = status from +1, Z on success, `HL = z8c_mb`, preserves `DE`. |
+
+## Standalone CP/M applications
+
+COM programs call 0005h with the function number in C and its operand in DE. Functions 12 and 48 identify CP/M 2.2 and ZSDOS 1.1. The runtime submits file requests through the shared mailbox during a COM launch. Native guest programs use the existing DMA library. [Runtime interface](dma-and-byte-io.md#standalone-zsdos)
+
+Function 32 selects or queries user numbers 0–31. Each user number accesses
+the same files in the selected drive's FAT directory. [Drive and user behavior](../guides/cpm-on-fat.md#users-utilities-and-dates)
+
+Functions 98 and 99 read and set the RTC. Function 102 returns FFh.
+Function 103 takes an exact file FCB at DE and a 15-byte stamp buffer at the
+current DMA address. Bytes 10–14 contain the modification year, month, day,
+hour and minute in packed BCD. The runtime ignores the creation and access
+fields. A successful write returns 01h in A. A missing or invalid modification
+stamp, an unwritable file or a filesystem error returns FFh.
+Search First and Search Next return modification stamps
+in the fourth directory entry. Native programs can read FAT modification dates through
+`z8c_fat_stat` and `z8c_fat_readdir`. [Standalone clock interface](dma-and-byte-io.md#standalone-zsdos)

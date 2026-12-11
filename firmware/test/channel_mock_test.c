@@ -122,7 +122,7 @@ uint8_t floppy_read(void) { return 0; }
 void floppy_select(uint8_t d) { (void)d; }
 void floppy_control(uint8_t d) { (void)d; }
 void floppy_write(uint8_t d) { (void)d; }
-uint8_t dma_reset(void) { return DMA_MAGIC; }
+uint8_t dma_probe(void) { return DMA_MAGIC; }
 void dma_command(uint8_t d) { (void)d; }
 
 int printf_P(const char* fmt, ...) { (void)fmt; return 0; }

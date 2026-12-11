@@ -10,7 +10,9 @@ Enter commands at the `z80ctrl:/>` prompt. See the
   arguments on spaces, tabs, or line endings. Use names without spaces.
   The line buffer holds 255 characters plus its terminator, and at most
   127 tokens including the command name.
-- The monitor tries built-ins first, then a `.COM` lookup, then `.PRG`.
+- The monitor tries built-ins, a local `.COM`, then a local `.PRG`.
+  For an unqualified program name it next searches for a `.COM` in
+  the directories listed by `path`.
   Include the desired extension when a built-in or another executable
   shares the same base name.
 - Use 8.3 names on the SD card. Leading `/` means the SD root. Relative
@@ -114,6 +116,8 @@ address bits.
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `netunmount <drive\|all>` | Remove a directory export or all exports. |
 | `netdbg [on\|off]`† | Display or change CP/NET packet tracing (`DEBUG_CPNET=1`). |
+| `cpmuser [0-31]` | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
+| `path [/dir1;/dir2;...]` | Display the CP/M search path, or replace it with up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
 | `bdosdbg [on\|off]`† | Display or change standalone BDOS call and FCB tracing (`DEBUG_BDOS=1`). |
 
 - [Run CP/M programs directly from the SD card](../guides/cpm-on-fat.md)

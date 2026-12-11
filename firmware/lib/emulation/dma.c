@@ -23,7 +23,7 @@
 /**
  * @file
  * @ingroup guest
- * @brief Port 07h mailbox framing, DMA dispatch, and the 50 Hz guest timer.
+ * @brief Port 07h DMA dispatch, and the 50 Hz guest timer.
  */
 
 #include <stddef.h>
@@ -55,8 +55,8 @@ static const uint32_t baud_table[32] PROGMEM = {
     57600UL, 115200UL, 230400UL, 460800UL, 921600UL, 1843200UL, 3686400UL, 7372800UL
 };
 
-/** @brief Framing state shared across reads and writes to port 07h. */
-static dma_mailbox_state_t dma_state;
+/** @brief Opcode latched until the AVR takes the bus. */
+static uint8_t pending_command;
 /** @brief Reference clock divisor captured when normal guest execution starts. */
 static uint8_t base_clkdiv = 2;
 /** @brief Number of borrowed launch strings, including the program name. */
@@ -289,7 +289,7 @@ static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
 static __attribute__((noinline)) uint8_t block_io(
     uint8_t unit, uint32_t lba, uint16_t bufaddr, uint8_t writing)
 {
-    if (bufaddr > 0xFE00u)
+    if (bufaddr > DMA_MAILBOX_ADDR - DISKIMG_BLOCK_SIZE)
         return DMA_ST_RANGE;
 
     /* One sector of AVR scratch used in either direction. */
@@ -305,29 +305,25 @@ static __attribute__((noinline)) uint8_t block_io(
     return st;
 }
 
-/** @brief Run the framed command while the AVR owns the Z80 bus.
- * CP/NET packet, BDOS, and FAT commands validate their own mailboxes.
- * For the other opcodes, validate the size before accessing the current guest mapping.
- * Write the result back before the dispatcher releases the bus.
- */
+/** @brief Service one synchronous request while the AVR owns the Z80 bus. */
 static void execute(void)
 {
-    /* Opcode captured by the port framing code. */
-    uint8_t cmd = dma_state.command;
-    if (cmd == CPNET_DMA_SEND) {
-        cpnet_dma_send(dma_state.addr);
+    uint8_t cmd = pending_command;
+    if (cmd == DMA_CMD_BDOS) {
+        bdos_execute();
         return;
     }
-    if (cmd == CPNET_DMA_RECV) {
-        cpnet_dma_recv(dma_state.addr);
-        return;
-    }
-    if (cmd == BDOS_CMD) {
-        bdos_execute(dma_state.addr);
+    if (cmd == CPNET_DMA_SEND || cmd == CPNET_DMA_RECV) {
+        uint16_t packet;
+        mem_read(DMA_MAILBOX_ADDR, &packet, sizeof packet);
+        if (cmd == CPNET_DMA_SEND)
+            cpnet_dma_send(packet);
+        else
+            cpnet_dma_recv(packet);
         return;
     }
     if (cmd >= FAT_CMD_OPEN && cmd <= FAT_CMD_GETFREE) {
-        fat_execute(dma_state.addr, cmd);
+        fat_execute(cmd);
         return;
     }
 
@@ -337,7 +333,6 @@ static void execute(void)
         dma_sys_mailbox_t sys; /* System information and clock divider. */
         dma_baud_mailbox_t baud; /* UART rate changes. */
         dma_args_mailbox_t args; /* Native launch argument retrieval. */
-        cpnet_mount_mailbox_t net; /* CP/NET export configuration. */
         dma_rtc_mailbox_t rtc; /* RTC time. */
         dma_nvram_mailbox_t nvram; /* RTC byte storage. */
         dma_timer_mailbox_t timer; /* 50 Hz timer. */
@@ -360,10 +355,6 @@ static void execute(void)
     case DMA_CMD_SYS_GET_ARGS:
         sz = sizeof mb.args;
         break;
-    case DMA_CMD_NET_MOUNT:
-    case DMA_CMD_NET_INFO:
-        sz = sizeof mb.net;
-        break;
     case DMA_CMD_SYS_GET_TIMER:
     case DMA_CMD_SYS_SET_TIMER:
         sz = sizeof mb.timer;
@@ -385,10 +376,8 @@ static void execute(void)
         break;
     }
 
-    if ((uint32_t)dma_state.addr + sz > 0x10000UL)
-        return;
     if (cmd != DMA_CMD_SYS_GET_TIMER)
-        mem_read(dma_state.addr, &mb, sz);
+        mem_read(DMA_MAILBOX_ADDR, &mb, sz);
 
     switch (cmd) {
     case DMA_CMD_SYS_INFO:
@@ -408,12 +397,6 @@ static void execute(void)
         break;
     case DMA_CMD_SYS_GET_ARGS:
         handle_get_args(&mb.args);
-        break;
-    case DMA_CMD_NET_MOUNT:
-        cpnet_dma_mount(&mb.net);
-        break;
-    case DMA_CMD_NET_INFO:
-        cpnet_dma_info(&mb.net);
         break;
     case DMA_CMD_SYS_GET_TIMER:
     case DMA_CMD_SYS_SET_TIMER:
@@ -483,18 +466,18 @@ static void execute(void)
         break;
     }
 
-    mem_write(dma_state.addr, &mb, sz);
+    mem_write(DMA_MAILBOX_ADDR, &mb, sz);
 }
 
-uint8_t dma_reset(void)
+uint8_t dma_probe(void)
 {
-    dma_mailbox_reset(&dma_state);
     return DMA_MAGIC;
 }
 
 void dma_command(uint8_t data)
 {
-    dma_mailbox_command(&dma_state, data, execute);
+    pending_command = data;
+    dma_function = execute;
 }
 
 void dma_timer_tick_100hz(void)

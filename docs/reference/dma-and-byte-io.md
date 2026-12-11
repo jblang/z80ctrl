@@ -7,20 +7,22 @@ wrappers for these interfaces.
 
 ## Make a DMA transaction
 
-1. Read port `0x07` to reset the address framing. Check for the reply `0x5A`.
-2. Write the mailbox address to the same port, low byte first, then high byte.
-3. Write the opcode. The AVR takes the bus and runs the handler.
-4. When the Z80 resumes, read the results from guest RAM. Another opcode
-   write without a framing read uses the same mailbox address.
+1. At startup, read port `07h` and check for `A5h`, the fixed-mailbox ABI signature.
+2. Put the command's input fields in the 12 bytes at `FEF0h–FEFBh` in mapped guest RAM.
+3. Write the opcode to port `07h`. The AVR takes the bus and completes the request before the Z80 resumes.
+4. Read the result before the next caller reuses the mailbox.
 
-Keep the mailbox and all buffers within the 64 KiB Z80 address space.
-A region at address `A` of length `N` must satisfy
-`A + N <= 0x10000` using arithmetic wider than 16 bits. Keep the intended
-RAM banks mapped throughout the request, including when a buffer spans
-a bank window. Serialize from mailbox setup through result consumption.
-An interrupt routine that uses DMA can interrupt the address framing even
-if it uses a separate mailbox. Coordinate access or mask such interrupts
-for the whole transaction.
+Keep program data, the stack, and transfer buffers clear of those 12 bytes.
+A secondary buffer at address `A` of length `N` must fit within 64 KiB
+(`A + N <= 0x10000` using wider arithmetic). Keep its banks mapped through
+completion. A caller that shares DMA with an interrupt handler must protect
+the request from the first input store through the last result load.
+A port read only reports the ABI signature.
+
+Install matching firmware, DMA-using native programs, standalone `zsdos.bin`,
+and RomWBW ROM and CP/NET client together. Older callers that submit mailbox
+address bytes use an incompatible protocol. Existing CP/M applications that
+use CALL 5 keep their application interface.
 
 The following native program sends system info and writes a result to
 UART0 through the default byte channel. Save it as `guest/dmaprobe.asm`
@@ -30,14 +32,9 @@ and build it from the host repository root.
         org     0feh
         dw      0100h
 
-        ld      hl, mailbox
         in      a, (07h)
-        cp      5ah
+        cp      0a5h
         jr      nz, failed
-        ld      a, l
-        out     (07h), a
-        ld      a, h
-        out     (07h), a
         ld      a, 10h           ; system info
         out     (07h), a
         ld      a, (mailbox)     ; status at +0
@@ -64,8 +61,7 @@ wait_tx:
 done:
         halt
 
-mailbox: db     0ffh            ; status sentinel
-        ds      9
+mailbox: equ    0fef0h
 success: db     "DMA OK", 13, 10, 0
 failure: db     "DMA failed", 13, 10, 0
 ```
@@ -92,7 +88,7 @@ If the serial output is missing, check `assign` and the Rev 6 `J4`
 
 ## Read results
 
-Mailbox offsets start at the guest address sent to port `0x07`. Every
+Mailbox offsets start at `FEF0h`. Every
 field is packed. Multi-byte values are unsigned and little-endian.
 The Z80 guest supplies input fields to the firmware, and the firmware
 returns output fields to the guest. A field can serve both roles
@@ -101,14 +97,13 @@ Initialize unused fields to zero and the applicable output status to a
 sentinel, for example `0xFF`.
 
 - Disk commands return status at mailbox **+1**. System info returns it
-  at mailbox **+0**. Most other commands use +0, while BDOS and CP/NET
+  at mailbox **+0**. Most other commands use +0, while CP/NET
   packets carry their own results.
-- If a fixed mailbox would cross `0x10000`, the handler leaves guest RAM
-  untouched. An invalid secondary buffer can return an error in a valid
-  mailbox. Address zero is RAM unless a command explicitly treats it as
+- An invalid secondary buffer can return an error in the mailbox.
+  Address zero is RAM unless a command explicitly treats it as
   an omitted pointer.
 - An unsupported opcode uses the 12-byte disk mailbox and sets +1 to
-  `DMA_ST_IO` if the mailbox fits. The probe magic identifies the transport.
+  `DMA_ST_IO`. The probe magic identifies the transport.
   Use service feature bits where available.
 - If the bus request times out, the firmware prints a diagnostic and skips
   the deferred handler. A status sentinel helps detect unchanged results.
@@ -122,7 +117,7 @@ sentinel, for example `0xFF`.
 | `RO` | 03 | Write-protected media or unavailable channel port. |
 | `NOMEDIA` | 04 | No matching image or service in this build. |
 
-- [Framing and dispatch](../../firmware/lib/bus/io.h)
+- [Bus dispatch](../../firmware/lib/bus/io.h)
 - [DMA handler](../../firmware/lib/emulation/dma.c)
 - [DMA declarations](../../firmware/lib/emulation/dma.h)
 
@@ -151,7 +146,7 @@ ports for a channel, account for these optional devices and older guests.
 
 | Ports (hex) | Compatibility |
 | --- | --- |
-| 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Current guests use DMA port 07 for these services. |
+| 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Standalone BDOS, native files, and CP/NET now share port 07. |
 | 40–41, 80–81 | Legacy ACIA addresses. To use either pair, bind a channel in ACIA mode, assign its ports, and select a matching /WAIT range. |
 | 78–7C | External RomWBW bank-switch hardware. The ROMless `MM_Z80CTRL` configuration uses 78. |
 | A9–AA | MSX keyboard column and row when enabled. AVR emulation requires /WAIT coverage here. |
@@ -227,7 +222,7 @@ All five opcodes use the 12-byte `dma_disk_mailbox_t`.
 | --- | --- | --- |
 | +0 | `unit` | Input disk slot 0–7 except for init. |
 | +1 | `status` | Output `DMA_ST_*`. |
-| +2–3 | `bufaddr` | Input address of a 512-byte transfer buffer for read or write. Maximum `0xFE00`. |
+| +2–3 | `bufaddr` | Input address of a 512-byte transfer buffer for read or write. Maximum `0xFCF0`, so the block ends before the mailbox. |
 | +4–7 | `lba` | Input block number for read/write. Output block count for disk info or file length in bytes for floppy info. |
 | +8 | `media_id` | Disk info only. RomWBW media type. |
 | +9 | `dev_attr` | Disk info only. HBIOS device attributes. |
@@ -318,34 +313,7 @@ length.
 
 - [System and argument handlers](../../firmware/lib/emulation/dma.c)
 
-## CP/NET mount and info (0x14–0x15)
-
-These use the 6-byte `cpnet_mount_mailbox_t`.
-
-| Offset | Field | Use |
-| --- | --- | --- |
-| +0 | `status` | Output [FatFs result](#fatfs-status-codes). |
-| +1 | `drive` | Input 0–7 for server A:–H:. Use `0xFF` only to unmount all. |
-| +2 | `flags` | Bit 0 `CPNET_MOUNTED` on info. Bit 1 `CPNET_RO` requests/reports read-only. Bit 7 `CPNET_UNMOUNT` selects unmount. |
-| +3 | `maxlen` | Info input buffer capacity including NUL. |
-| +4–5 | `pathaddr` | Mount input string address or info output buffer address. |
-
-- `NET_MOUNT` (0x14) mounts a FAT directory, or unmounts using bit 7
-  with the path ignored. A relative path, empty string, or null
-  pointer starts from that drive's current export, or the monitor's
-  working directory when the drive has no export. A leading slash
-  starts at SD root. `.` keeps the current component and `..`
-  removes one component up to root. The input limit is 47 bytes plus
-  NUL, and the resolved path limit is 39 bytes plus NUL. Invalid
-  paths can return `FR_INVALID_NAME`, `FR_NO_PATH`, or `FR_NO_FILE`.
-- `NET_INFO` (0x15) returns flags and, when both pointer and capacity
-  are nonzero, the resolved path. An unmounted slot returns clear
-  flags and an empty string. A short or wrapping destination returns
-  `FR_INVALID_PARAMETER`. An invalid drive returns
-  `FR_INVALID_DRIVE` with clear flags.
-
-- [CP/NET guide](../guides/cpnet.md)
-- [Mount implementation](../../firmware/lib/emulation/cpnet.c)
+DMA opcodes `14h` and `15h` are retired. Use the monitor to configure directory exports. [Manage exports](../guides/cpnet.md#manage-exports)
 
 ## 50 Hz timer (0x16–0x17)
 
@@ -498,17 +466,17 @@ Attribute bits `AM_RDO`, `AM_HID`, `AM_SYS`, `AM_DIR`, and `AM_ARC`
 have hex values 01, 02, 04, 10, and 20. CHMOD accepts read-only,
 hidden, system, and archive bits in the change mask.
 
-The native file API rejects opens and mutations of mounted, nonempty
-disk-image files by starting cluster. This check also covers alternate
-path spellings. A file with a nonzero starting cluster and an existing
-writable handle cannot be opened through another handle. Mutations
-guarded by starting cluster also reject an existing read handle for
-the same cluster. Unmount the disk image or close the conflicting file
-before retrying.
+The native file API rejects opens and mutations of mounted disk images,
+including empty images and alternate spellings of the mounted path.
+A writable native file handle reserves the file against other native handles and against standalone BDOS and CP/NET file access.
+A native reader can share the file with CP/M readers and blocks conflicting
+writes, renames, deletes, and attribute changes until it closes. Opening a
+native reader first flushes and closes a cached CP/M writer for that file.
+The check uses the FAT directory entry to recognize aliases and empty files.
 
 ### FatFs status codes
 
-Codes below are decimal. FAT and CP/NET mount operations propagate
+Codes below are decimal. Native FAT operations propagate
 applicable FatFs errors as well as service-level validation results.
 
 | Code | `FRESULT` | Meaning |
@@ -538,57 +506,39 @@ applicable FatFs errors as well as service-level validation results.
 - [Mailbox and record declarations](../../firmware/lib/emulation/fat.h)
 - [FatFs definitions](../../firmware/lib/fatfs/ff.h)
 
-## Standalone BDOS (0x50)
+## Standalone ZSDOS
 
-The standalone `.COM` loader uses the matching `bdos.bin` stub, loaded
-at `0xFA00`. CP/M programs call address `0x0005`. The stub handles
-console calls and guest-local state, and sends filesystem requests to
-the AVR. The adapter uses the 10-byte `bdos_mailbox_t`.
+CP/M applications enter at 0005h with the function in C and its operand in DE. The runtime writes the BDOS function to FEF0h and submits opcode 50h on port 07h. It reads the little-endian result at FEF1h–FEF2h. The firmware enables this service during standalone COM execution.
 
-| Offset | Field | Use |
-| --- | --- | --- |
-| +0 | `func` | Input CP/M function number. |
-| +1 | `rodsk` | Input per-drive read-only bits, bit 0 for A: through bit 7 for H:. |
-| +2–3 | `de` | Input CP/M DE operand, such as an FCB address or the allocation vector destination. |
-| +4–5 | `dma` | Input current CP/M record buffer address, default `0x0080`. |
-| +6–7 | `ret` | Output CP/M return value, mirrored as HL and BA by the stub's DMA helper. |
-| +8 | `curdrv` | Input current drive, 0–7 for A:–H:. |
-| +9 | `usernum` | Input CP/M user number 0–15. Ordinary FAT access uses user 0. |
+The runtime file starts with the seven-byte header `Z8ZS`, revision 04h, and a little-endian load/entry address. The bootstrap loads at F0FDh, the ZSDOS header at F100h, the CALL 5 target at F106h and the BIOS jump table at FF00h.
 
-A: maps to the monitor's FAT working directory. B:–H: use the matching
-CP/NET exports. The standalone A: mapping takes precedence over a
-CP/NET A: export. An FCB drive byte of zero uses the current drive.
-Values 1–8 explicitly select A:–H:. Find-first also accepts the CP/M
-all-users marker `?` and searches the current drive. FAT supplies
-user area 0.
+The runtime keeps its context immediately below the shared mailbox. The AVR can read the context and the requested function in one transfer. Other DMA services only use the shared bytes.
 
-Use a 36-byte FCB for file calls. The sequential portion uses its first
-33 bytes. Random calls use all 36 bytes, and functions 35 and 36 write
-the 24-bit random-record field at FCB +33–35. The record DMA buffer
-holds 128 bytes. Successful reads pad short final records with
-`0x1A`. Searches return a 32-byte directory entry at the front of the
-128-byte buffer, with `0xE5` in the remaining bytes.
-
-| Function numbers (decimal) | AVR operation |
+| Address | Field |
 | --- | --- |
-| 0, 13, 37 | Close cached files and directory searches for terminate or disk reset. |
-| 14 | Check the drive selected by the low byte of DE. |
-| 15, 16, 19, 22, 23, 30 | Open, close, delete, make, rename, or set attributes using the FCB. |
-| 17, 18 | Search first and next. First takes an FCB, next uses the existing search. |
-| 20, 21 | Read or write a sequential record. |
-| 24, 29 | Login and read-only vectors. |
-| 27 | Write the 128-byte allocation vector to DE. |
-| 33, 34, 40 | Random read, random write, and random write with zero fill. The write path zero-fills gaps. |
-| 35, 36 | Compute file size in records or copy the sequential position to the random-record field. |
+| FEE8h | Read-only mask, one bit per drive A:–H:. |
+| FEE9h–FEEAh | Caller's DE, including an FCB or clock-buffer address. |
+| FEEBh–FEECh | Current data buffer, initially 0080h. |
+| FEEDh, FEEEh | Default drive (0–7) and user (0–31). |
+| FEEFh | Function 45 error mode, including explicit-user FCB handling. |
 
-The stub implements console and auxiliary calls 1–12, tracks current
-drive and DMA buffer (25–26), handles write-protect state (28), returns
-its DPB (31), and selects or reports the user (32). It also updates
-guest-local state for drive and reset operations. Unhandled raw DMA
-functions return `0x00FF`. The virtual 8 MiB disk bounds file sizes and
-random record offsets.
+The runtime handles console I/O, DMA and user selection, BDOS identification,
+configuration, function 36 record arithmetic, and the fixed-disk vector locally. The AVR resolves file and directory
+requests, 128-byte transfers, allocation queries, and clock functions 98 and
+99. Clock calls use six packed-BCD bytes at DE in year, month, day, hour,
+minute, second order. The result is 01h on success or FFh on failure. A failed
+clock read leaves the buffer unchanged. Function 102 returns FFh. For function
+103 the runtime converts the caller's modification stamp to FAT format and
+places the little-endian date at FEF3h and time at FEF5h. The AVR applies them
+to the exact file named by the FCB at DE. The runtime returns 01h on success or
+FFh on failure. Seconds are zero because the source has minute precision. [Direct launch settings](../guides/cpm-on-fat.md#users-utilities-and-dates)
 
-| File or search result | Meaning |
+Function 32 selects user numbers 0–31 and queries the current user with
+`FFh`. All users share the selected drive's FAT root. Ordinary directory
+searches return the requested user number in each file entry. All-user
+searches enumerate the root once and return user 0 in the file entries.
+
+| File or record result | Meaning |
 | --- | --- |
 | 0 | Success. |
 | 1 | End of file on record I/O. |
@@ -597,6 +547,11 @@ random record offsets.
 | 6 | Random record outside the supported range. |
 | `0xFF` | No matching entry, filesystem error, or invalid secondary buffer. |
 
+Search First (17) and Search Next (18) copy a 128-byte directory sector to
+DMA and return the matching slot in A. Slots 0–2 hold file extents or unused
+entries marked E5h. Slot 3 holds their modification timestamps. Search returns FFh when it reaches the end of the
+directory.
+
 The 15-byte CP/M 2.2 disk parameter block describes virtual geometry.
 
 | DPB offset | Value |
@@ -604,27 +559,34 @@ The 15-byte CP/M 2.2 disk parameter block describes virtual geometry.
 | +0–1 | SPT 64 records of 128 bytes per track. |
 | +2, +3, +4 | BSH 6, BLM 63, EXM 3. |
 | +5–6 | DSM 1023, for 1,024 blocks of 8 KiB. |
-| +7–8 | DRM 1023, for 1,024 directory entries. |
+| +7–8 | DRM 1023, for 1,024 directory slots. |
 | +9, +10 | AL0 `0xF0`, AL1 0, reserving four directory blocks. |
 | +11–12, +13–14 | CKS 0, OFF 0. |
 
-The allocation vector is 128 bytes with one bit per block, most
-significant bit first in each byte. It reports a contiguous run of
-allocated blocks computed from the reserved directory blocks and
-rounded file sizes, independently of the SD card's physical cluster
-layout. The CP/NET DPB adds a byte at +15 with PSH 0.
+The standalone and CP/NET allocation vectors are 128 bytes with one bit per
+block, most significant bit first. The first byte is `F0h`, reserving the
+four directory blocks, and the remaining bytes are zero. The CP/NET DPB adds
+a byte at +15 with PSH 0. In both interfaces, an open FCB and a directory
+entry number 8 KiB blocks relative to the file. Each file starts at block 4.
+Unused words and blocks beyond DSM are reported as zero.
 
-- [BDOS stub and DPB](../../guest/bdos.asm)
+Standalone directory searches return up to 256 sectors. Each 64 KiB
+physical extent uses one of three file slots, and an empty file uses one slot.
+The fourth entry starts with 21h. For file slot `n` (0–2), the AVR supplies
+the FAT write date and time at offset `5 + 10*n` within that entry. Before
+returning to the caller, the runtime replaces those four bytes with the
+little-endian CP/M day count (day 1 is 1978-01-01) and BCD hour and minute.
+Missing or invalid dates yield zeros. Creation and access stamps are unavailable.
+Exact-name file operations can reach files beyond the search limit. File creation and growth use FAT's space and directory capacity and
+retain the per-file CP/M size limit. FAT short writes report disk-full errors.
+
+- [ZSDOS runtime and DPB](../../guest/zsdos.asm)
 - [BDOS adapter](../../firmware/lib/emulation/bdos.c)
 - [Shared CP/M filesystem](../../firmware/lib/emulation/cpmfs.h)
 
 ## CP/NET packet exchange (0xC0–0xC1)
 
-`CPNET_DMA_SEND` (0xC0) sends a request using the address from DMA framing.
-`CPNET_DMA_RECV` (0xC1) copies the pending reply to the framed address. A new send
-discards any pending reply. Receive consumes the reply even if the
-destination would wrap. With no pending reply, receive leaves the
-buffer unchanged. A framing read only resets the port address.
+For each send or receive, put the little-endian address of the packet buffer at mailbox offsets +0–1. `CPNET_DMA_SEND` (C0h) reads the request there. `CPNET_DMA_RECV` (C1h) writes the pending reply to the supplied destination, which may be different. A new send replaces any pending reply. Receive consumes the reply even if the destination would wrap. With no pending reply, receive leaves the buffer unchanged.
 Use a sentinel at the reply format byte to detect a completed receive.
 
 The `cpnet_msg_t` storage is 261 bytes. The bytes transferred are
@@ -637,67 +599,107 @@ is unknown.
 | Packet offset | Field | Use |
 | --- | --- | --- |
 | +0 | `fmt` | Request `0x00`, response `0x01`. |
-| +1 | `did` | Destination node. Send to `0x00`; reply targets the requester. |
+| +1 | `did` | Destination node. Send to `0x00`, or use `0xFF` for broadcast initialization. Replies target the requester. |
 | +2 | `sid` | Source node. Server replies use `0x00`. |
 | +3 | `fnc` | Function number, echoed in the reply. |
 | +4 | `siz` | Payload length minus one, `0x00–0xFF` for 1–256 bytes. |
 | +5 onward | `msg` | Function-specific payload. |
 
-Use one request and one receive at a time. The firmware serves the
-local exports at node 00. The send handler currently dispatches by
-function without filtering the request format or destination byte.
-For no-argument calls, provide one zero payload byte. Payload offsets in the tables below are relative to `msg`
-(packet +5). Except where noted, a one-byte result is 0 for success
-or `0xFF` for failure. There is no separate transport status byte.
+Use one request and one receive at a time. The server drops packets
+with an unexpected request format or destination. A guest restart
+discards a pending reply. Send one zero payload byte for calls without
+an argument. Payload offsets in the tables are relative to `msg`
+(packet +5).
+
+An ordinary status uses zero for success and an opcode-specific logical
+result such as `0xFF` for a missing file or directory entry. An extended
+error has exactly two payload bytes, `0xFF` and a reason code. Common
+reasons are `01h` for disk I/O, `02h` for a read-only drive, `03h`
+for a read-only file, `04h` for a drive-select error, `08h` for an
+existing destination file, `09h` for invalid FCBs or malformed requests,
+and `0Ch` for an unsupported function or a request from another node.
 
 ### File and search functions
 
-An ordinary file request has user at payload +0, the 36-byte FCB at
-+1–36, and for writes a 128-byte record at +37–164. Use user 0 and an
-explicit FCB drive 1–8. The reply usually has status at +0 and the
-FCB at +1–36. Unsupported calls return one `0xFF` byte.
+An ordinary file request has user 0–15 at +0 and the 36-byte FCB at
++1–36, with drive 1–8 in the FCB. The FCB portion of a reply begins
+at +1. Packet sizes below give the payload length in bytes. The header's
+`siz` byte is one less.
 
-| Function numbers (decimal) | Operation and reply |
-| --- | --- |
-| 15, 16, 22, 30, 35, 36 | Open, close, make, set attributes, compute size, and set random record. Return status and FCB. |
-| 19, 23 | Delete and rename. Return status only for a well-formed request. |
-| 20, 33 | Sequential and random read. On success, append the record at reply +37–164. |
-| 21, 34, 40 | Sequential write, random write, and random write with zero fill. Return status and FCB. |
-| 17 | Search first. Request has current drive at +0, user at +1, FCB at +2–37. FCB drive `?` selects the current drive and searches all users. Reply is 0 plus the 32-byte directory entry, or one `0xFF` byte. |
-| 18 | Search next. Optional user at +1, default zero. Same reply as search first. |
-| 42, 43 | Lock and unlock compatibility calls. Return status 0 and echo the FCB when the payload is long enough. |
-| 99, 102 | Truncate at the FCB random record and read file date/time. Return status and FCB. Time uses FCB +24–27 for a zero creation stamp and +28–31 for the modified stamp. |
+All accepted user numbers share the selected export's FAT root. Ordinary
+search replies put the requested user number in the returned file entry.
+All-user searches enumerate the root once with user 0 in the file entries.
 
-CP/NET uses the same record status values as the standalone BDOS
-adapter. A four-byte file stamp contains a little-endian day count
-(1 = January 1, 1978), BCD hour, and BCD minute.
+| Function numbers (decimal) | Request payload | Reply on success |
+| --- | --- | --- |
+| 15, 16, 22, 99 | User and FCB, with either no trailing bytes or eight password or reserved bytes | Status and FCB (37 bytes). Open, close, make, and truncate at the random record. |
+| 19, 30 | User and FCB | Status (one byte). Delete and set attributes. |
+| 23 | User and FCB, with either no trailing bytes or eight password or reserved bytes | Status (one byte). Rename. |
+| 35, 36 | User and FCB | Status and FCB (37 bytes). Compute size and set random record. |
+| 20, 33 | User and FCB | Status, FCB, and 128-byte record at +37–164. A logical error or EOF returns only status and FCB. |
+| 21, 34, 40 | User, FCB, and 128-byte record at +37–164 | Status and FCB (37 bytes). Write sequential, random, or random with zero fill. |
+| 17 | Current drive at +0, user at +1, FCB at +2–37 | Directory slot and 32-byte entry for regular search. FCB drive `3Fh` selects the current drive and scans all network users. FCB drive `BFh` starts a CP/M 3 full directory scan. |
+| 18 | Placeholder at +0 and user at +1 | Continue the saved search. Regular results use the same format as 17. Exhaustion returns one `0xFF` byte. |
+| 42, 43 | User, FCB, and two-byte little-endian file ID at +37–38 | Status and FCB (37 bytes). The server confirms valid lock and unlock requests without allocating locks. Logical status `0Dh` reports an invalid file ID. |
+
+Both requesters retain the client drive byte when copying an FCB reply.
+They copy the filename through the current-record byte for regular open
+and sequential I/O, and also copy the random record bytes for random I/O,
+compute size, and set random record. The special open mode selected by
+filename attribute f5' without f6' returns zero in the random record
+field. Lock and unlock requests use file ID zero for every file. The
+requester translates temporary names on the way to the server and
+restores the application's original FCB spelling on the way back.
+
+CP/M 3 requests the exact final-record byte count by setting FCB +32
+to `FFh` on open. It sets the count with function 30 by setting the
+high bit of the sixth filename byte and passing the count at FCB +32.
+Zero represents a full record when the file is nonempty. The file's
+length changes within its final record. Ordinary writes transfer a
+complete record. A partial final read pads the transfer with `1Ah`.
+
+CP/M 3 file-date function 102 returns the unsupported-function reply
+`FFh 0Ch`. A CP/M 3 full search returns the slot and 128-byte sector when
+the sector changes, and a single slot byte for subsequent entries in the
+current sector. The first slot of the first sector is the label, whose
+entry starts with `20h` and has `01h` at offset 12. The other slots in the
+first sector and all four slots in later sectors can hold file entries.
+The 256-sector limit leaves 1,023 slots for file extents, with one entry
+per 64 KiB physical extent and one for an empty file.
 
 ### Server and drive functions
 
 Drive operands at payload +0 use zero-based server drives 0–7.
 
-| Function (decimal unless prefixed) | Operation and reply |
-| --- | --- |
-| 13 | Reset drives, clear read-only state for all mounted drives, close file and search state. |
-| 14 | Check that the supplied drive is mounted. |
-| 24, 29 | Return the two-byte login or read-only vector. |
-| 27 | Return the supplied drive's 128-byte allocation vector, or one `0xFF` byte. |
-| 28 | Mark the supplied drive read-only. |
-| 31 | Return the supplied drive's 16-byte DPB, or one `0xFF` byte. |
-| 37 | Reset drives selected by a one- or two-byte little-endian mask, clearing their read-only state and closing file and search state. |
-| 38, 39, 70, 106 | Drive access, drive free, set compatibility, and set default console compatibility returns of zero. |
-| 46 | Return the selected drive's free space in 128-byte records as three little-endian bytes, or one `0xFF` byte. |
-| 48, 98 | Sync current file or release the cached file. |
-| 64, 65 | Login and logoff, tracking one requester. Logoff also closes files and searches. |
-| 71 | Return a 23-byte server status record. +0 server ID, +2 temporary drive A: (0), +3 maximum requesters (1). When logged in, +4 and +5 are 1 and +7 is the client ID. Other bytes are zero. |
-| 101 | Return directory label flags `0x21` for a mounted drive, zero otherwise. |
-| 105 | Return two-byte day count (1 = January 1, 1978) then BCD hour, minute, and second. Returns five zero bytes without RTC support. |
-| `0xFE` | Network down. Close state and queue no reply. |
-| `0xFF` | Network init. Return 0. Reply to the requested client ID, or `0xFE` if the request source was 0 or `0xFF`. |
+| Function (decimal unless prefixed) | Request payload | Reply on success |
+| --- | --- | --- |
+| 13 | Placeholder | Status. Flush and reset all export drives and clear temporary write protection. |
+| 14, 28 | Drive | Status. Check mount or set temporary protection for the requester. |
+| 24, 29 | Placeholder | Two-byte login or effective read-only vector. |
+| 27, 31 | Drive | 128-byte allocation vector or 16-byte DPB. |
+| 37 | Two-byte little-endian drive mask | Status. Close selected drives' files and searches and clear their temporary protection. |
+| 38, 39 | Two-byte little-endian drive mask | Status. Drive access acknowledges the mask. Drive free releases the selected files and searches. |
+| 46 | Drive | Fixed three-byte little-endian count of 65,280 usable 128-byte records (`00 FF 00`). |
+| 48, 98 | Placeholder or flag byte | Status. Sync or close the cached files on exported drives. |
+| 64 | Eight password bytes | Status. Record the requesting node without password verification. |
+| 65 | Placeholder | Status. Close files and the active search, then clear the requester session. |
+| 70 | Compatibility byte | Status. The server acknowledges the compatibility byte. All closes release the FAT handle, and later I/O reopens the file from the FCB. |
+| 71 | Placeholder | 23-byte record. +0 temporary drive, +1 server status, +2 server ID, +3 maximum requesters (1). When logged in, +4 and +5 are 1 and +7 is the client ID. Other bytes are zero. |
+| 101 | Drive | One label byte, `01h` for a directory label with file dates and passwords disabled. |
+| 105 | Placeholder | Five-byte clock value. Two-byte day count (1 = January 1, 1978) followed by BCD hour, minute, and second. Unavailable time returns five zero bytes. |
+| 106 | Eight password bytes | Status. Accept the default-password call on a passwordless server. |
+| `0xFE` | Placeholder | No reply. Close the session and report a flush failure on the monitor console. |
+| `0xFF` | Placeholder | Status. Clear the old session and reply to the requested node, or to `0xFE` when the request source is zero or `0xFF`. |
 
-Drive resets can clear server-side write protection set by CP/NET
-mount flags or by function 28. Check the current flags with `NET_INFO`.
+The effective write-protection vector combines the mount policy with
+the requester's temporary protection. Reset, logoff and reinitialization
+can clear temporary protection. The monitor’s `share` command lists each export’s policy.
+Failed closes leave the old export and retain file state for a retry.
+The temporary drive in the status record is the first writable export,
+or `FFh` if none is available.
 
 - [Packet handler](../../firmware/lib/emulation/cpnet.c)
 - [Packet layout](../../firmware/lib/emulation/cpnet.h)
 - [Guest packet test](../../guest/cpntest.asm)
+- [CP/NET reference manual](https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf)
+- [NDOS3 source](https://github.com/durgadas311/cpnet-z80/blob/master/src/ndos3.asm)

@@ -66,6 +66,22 @@ every line. Obvious instructions that a Z80 programmer would understand
 at a glance don't need further explanation. Prefer descriptive labels to
 inscrutable ones explained in comments.
 
+Use spaces for indentation. Line up labels, opcodes, operands and short
+trailing comments with the surrounding code. Put a longer explanation on
+its own line above the instructions it covers.
+
+Introduce a callable routine with its purpose. Document the registers and
+flags its caller relies on, including the meaning of success and failure.
+Inside the routine, explain choices that are easy to miss. For example,
+the [guest test fixture](../../guest/test_fixture.asm) explains why it
+pops a saved result into BC so the flags from cleanup survive. In a test,
+describe the observable behavior and how it restores any state it changes.
+
+When adapting upstream assembly, keep its attribution and mark each local
+code change with matching `; BEGIN z80ctrl: <purpose>` and
+`; END z80ctrl: <purpose>` comments. Give both fences the same descriptive
+name, as in the [ZSDOS runtime](../../guest/zsdos.asm).
+
 Examples should be concise and implement only enough functionality to
 illustrate the concept at hand.
 

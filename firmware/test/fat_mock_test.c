@@ -8,10 +8,9 @@
 #include "diskimg.h"
 #include "ff.h"
 #include "memory.h"
-#include "fat.h"
+#include "dma.h"
 
 enum {
-    MB_ADDR   = 0xF000,
     PATH1_BUF = 0x1000,
     PATH2_BUF = 0x1100,
     STAT_BUF  = 0x1200,
@@ -21,6 +20,8 @@ enum {
 static uint8_t guest[0x10000];
 static char mock_cwd[128] = "/";
 static unsigned cpmfs_cache_closes;
+static unsigned cpmfs_invalidations;
+static FRESULT cpmfs_close_result;
 static DWORD mounted_cluster;
 static FATFS mock_fs = { .csize = 8 }; /* 4 KiB clusters */
 static DWORD mock_free_clusters = 1024;
@@ -50,30 +51,38 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
     memcpy(guest + addr, buf, len);
 }
 
-bool diskimg_is_cluster_mounted(DWORD sclust)
+bool diskimg_has_file(const FIL* file)
 {
-    return sclust != 0 && sclust == mounted_cluster;
+    return mounted_cluster && file->obj.sclust == mounted_cluster;
 }
 
-FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
+FRESULT cpmfs_close_file(const FIL* file, bool writers_only)
 {
-    if (out_sclust)
-        *out_sclust = 0;
-    FIL probe;
-    FRESULT fr = f_open(&probe, path, FA_READ);
-    if (fr != FR_OK)
-        return fr == FR_NO_FILE ? FR_OK : fr;
-    DWORD sclust = probe.obj.sclust;
-    f_close(&probe);
-    if (out_sclust)
-        *out_sclust = sclust;
-    return diskimg_is_cluster_mounted(sclust) ? FR_DENIED : FR_OK;
+    (void)file;
+    (void)writers_only;
+    return FR_OK;
 }
 
 FRESULT cpmfs_close_cache(void)
 {
     cpmfs_cache_closes++;
+    return cpmfs_close_result;
+}
+
+FRESULT cpmfs_close_search(void)
+{
     return FR_OK;
+}
+
+FRESULT cpmfs_close_network_search(void)
+{
+    cpmfs_invalidations++;
+    return FR_OK;
+}
+
+void cpmfs_invalidate(void)
+{
+    cpmfs_invalidations++;
 }
 
 int printf_P(const char* fmt, ...) { (void)fmt; return 0; }
@@ -142,6 +151,8 @@ static void reset_fs(void)
     memset(guest, 0, sizeof guest);
     strcpy(mock_cwd, "/");
     cpmfs_cache_closes = 0;
+    cpmfs_invalidations = 0;
+    cpmfs_close_result = FR_OK;
     mounted_cluster = 0;
     mock_free_clusters = 1024;
 }
@@ -180,6 +191,8 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
     }
 
     memset(fp, 0, sizeof *fp);
+    static FATFS mock_fs;
+    fp->obj.fs = &mock_fs;
     fp->obj.sclust = (DWORD)((vn - vnodes) + 1);
     fp->obj.objsize = vn->size;
     fp->flag = mode;
@@ -408,9 +421,9 @@ static void put_str(uint16_t addr, const char* s)
 
 static uint8_t exec_fat(uint8_t cmd, fat_mailbox_t* mb)
 {
-    mem_write(MB_ADDR, mb, sizeof *mb);
-    fat_execute(MB_ADDR, cmd);
-    mem_read(MB_ADDR, mb, sizeof *mb);
+    mem_write(DMA_MAILBOX_ADDR, mb, sizeof *mb);
+    fat_execute(cmd);
+    mem_read(DMA_MAILBOX_ADDR, mb, sizeof *mb);
     return mb->status;
 }
 
@@ -557,6 +570,13 @@ static void test_guards_limits_and_wraps(void)
 
     /* Open for write blocks concurrent FA_READ open too, and flushes cpmfs cache */
     unsigned prev_closes = cpmfs_cache_closes;
+    cpmfs_close_result = FR_DISK_ERR;
+    mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH1_BUF };
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DISK_ERR);
+    assert(cpmfs_cache_closes == prev_closes + 1);
+    assert(cpmfs_invalidations == 0);
+    cpmfs_close_result = FR_OK;
+    prev_closes = cpmfs_cache_closes;
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK && mb.handle == 0);
     assert(cpmfs_cache_closes == prev_closes + 1);
@@ -598,10 +618,12 @@ static void test_byte_channel(void)
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK);
     uint8_t h = mb.handle;
+    assert(cpmfs_invalidations == 1);
 
     assert(fat_chan_status(h) == 0x02); /* writable, at EOF */
     fat_chan_write(h, 'A');
     fat_chan_write(h, 'Z');
+    assert(cpmfs_invalidations == 3);
     fat_chan_control(h, 0x02); /* sync */
     assert(fat_chan_status(h) == 0x02);
 

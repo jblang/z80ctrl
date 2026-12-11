@@ -33,9 +33,10 @@
 
 #include "cpmfs.h"
 #include "diskimg.h"
+#include "ffwrap.h"
 #include "memory.h"
 #include "memstream.h"
-#include "fat.h"
+#include "dma.h"
 
 /** @brief Firmware-owned file object and state for a native handle. */
 typedef struct {
@@ -60,7 +61,9 @@ void fat_close_all(void)
     /* i indexes the native file slots. */
     for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
         if (file_slots[i].open) {
-            f_close(&file_slots[i].fp);
+            FIL* fp = &file_slots[i].fp;
+            if (f_close(fp) == FR_OK && (fp->flag & FA_WRITE))
+                cpmfs_invalidate();
             file_slots[i].open = false;
         }
         file_slots[i].err = false;
@@ -74,30 +77,65 @@ void fat_close_all(void)
     }
 }
 
-/** @brief Reject conflicts with mounted images and native handles when FatFs locking is off.
- * Close the CP/M file cache before allowing a mutation.
- * @param path FAT path to probe by starting cluster.
- * @param mutating Whether the operation writes, renames, removes, or changes attributes.
- * @return FR_OK if allowed, FR_LOCKED for a native handle conflict, or the probe result.
+/** @brief Flush CP/M file handles and invalidate both directory searches.
+ * @return FR_OK when all handles were released, or the first failure.
  */
-static __attribute__((noinline)) FRESULT check_file_guard(const char* path, bool mutating)
+static FRESULT prepare_fat_mutation(void)
 {
-    /* Starting cluster identifying aliases, and fr from the mount-conflict probe. */
-    DWORD sclust = 0;
-    FRESULT fr = diskimg_probe_cluster(path, &sclust);
-    if (fr != FR_OK)
-        return fr;
+    FRESULT fr = cpmfs_close_cache();
+    if (fr == FR_OK)
+        fr = cpmfs_close_search();
+    if (fr == FR_OK)
+        fr = cpmfs_close_network_search();
+    return fr;
+}
 
-    if (sclust != 0) {
-        for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
-            if (file_slots[i].open && file_slots[i].fp.obj.sclust == sclust &&
-                (mutating || (file_slots[i].fp.flag & FA_WRITE)))
-                return FR_LOCKED;
-        }
+FRESULT fat_check_open(const FIL* file, bool writing)
+{
+    for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
+        const file_slot_t* slot = &file_slots[i];
+        if (slot->open && (writing || (slot->fp.flag & FA_WRITE)) &&
+            ffw_same_file(file, &slot->fp))
+            return FR_LOCKED;
     }
-    if (mutating)
-        cpmfs_close_cache();
     return FR_OK;
+}
+
+/** @brief Check access conflicts by FAT directory entry before opening or changing a path.
+ * @param path FAT path to check.
+ * @param writing Whether the operation requires write access.
+ * @param close_cpmfs Close conflicting CP/M handles after the access check.
+ * @return FR_OK for an available or absent file, otherwise the conflict or filesystem error.
+ */
+static FRESULT probe_file(const char* path, bool writing, bool close_cpmfs)
+{
+    FIL probe;
+    FRESULT fr = f_open(&probe, path, FA_READ);
+    if (fr != FR_OK)
+        return fr == FR_NO_FILE ? FR_OK : fr;
+    fr = diskimg_has_file(&probe) ? FR_DENIED :
+        fat_check_open(&probe, writing);
+    if (fr == FR_OK && close_cpmfs)
+        fr = cpmfs_close_file(&probe, !writing);
+    FRESULT closed = f_close(&probe);
+    return fr == FR_OK ? closed : fr;
+}
+
+FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+{
+    return probe_file(path, true, close_cpmfs);
+}
+
+/** @brief Check native access and invalidate cached CP/M state before a mutation.
+ * @param path Target FAT path.
+ * @param mutating Whether this request may modify the file.
+ * @param native_reader Whether a reader needs a cached CP/M writer flushed.
+ * @return FR_OK on success, otherwise a conflict or filesystem error.
+ */
+static FRESULT check_file_guard(const char* path, bool mutating, bool native_reader)
+{
+    FRESULT fr = probe_file(path, mutating, native_reader);
+    return fr == FR_OK && mutating ? prepare_fat_mutation() : fr;
 }
 
 /** @brief Fill native metadata fields and optionally copy the packed directory entry.
@@ -140,10 +178,15 @@ static __attribute__((noinline)) FRESULT rw_op(fat_mailbox_t* mb, FIL* fp, bool 
         return FR_INVALID_PARAMETER;
     }
 
+    FRESULT fr = writing && mb->buf2 ? prepare_fat_mutation() : FR_OK;
+    if (fr != FR_OK) {
+        mb->buf2 = 0;
+        return fr;
+    }
     /* Shared transfer buffer. transferred counts actual bytes and fr records the transfer result. */
     uint8_t scratch[128];
     uint32_t transferred = 0;
-    FRESULT fr = writing
+    fr = writing
         ? mem_stream_to_file(fp, mem_read, mb->buf1, mb->buf2, scratch, sizeof scratch, false, &transferred)
         : mem_stream_from_file(fp, mem_write, mb->buf1, mb->buf2, scratch, sizeof scratch, false, false, &transferred);
     mb->buf2 = (uint16_t)transferred;
@@ -189,7 +232,8 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
             return FR_TOO_MANY_OPEN_FILES;
 
         /* Status from checking the path against mounted images and open files. */
-        FRESULT fr = check_file_guard(path, (mb->flags & (uint8_t)~FA_READ) != 0);
+        FRESULT fr = check_file_guard(path, (mb->flags & (uint8_t)~FA_READ) != 0,
+                                     mb->flags == FA_READ);
         if (fr != FR_OK)
             return fr;
 
@@ -199,7 +243,7 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
         fr = f_open(fp, path, mb->flags);
         if (fr != FR_OK)
             return fr;
-        if (diskimg_is_cluster_mounted(fp->obj.sclust)) {
+        if (diskimg_has_file(fp)) {
             f_close(fp);
             return FR_DENIED;
         }
@@ -232,11 +276,13 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
         }
         return fr;
     }
-    case FAT_CMD_MKDIR:
-        return f_mkdir(path);
+    case FAT_CMD_MKDIR: {
+        FRESULT fr = prepare_fat_mutation();
+        return fr == FR_OK ? f_mkdir(path) : fr;
+    }
     case FAT_CMD_UNLINK: {
         /* Status from checking the path against mounted images and open files. */
-        FRESULT fr = check_file_guard(path, true);
+        FRESULT fr = check_file_guard(path, true, false);
         return fr == FR_OK ? f_unlink(path) : fr;
     }
     case FAT_CMD_RENAME: {
@@ -245,16 +291,16 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
         if (!mem_read_cstr(mb->buf2, new_path, sizeof new_path) || new_path[0] == '\0')
             return FR_INVALID_NAME;
         /* Status from checking the path against mounted images and open files. */
-        FRESULT fr = check_file_guard(path, true);
+        FRESULT fr = fat_guard_mutation(path, false);
         if (fr == FR_OK)
-            fr = check_file_guard(new_path, true);
+            fr = check_file_guard(new_path, true, false);
         return fr == FR_OK ? f_rename(path, new_path) : fr;
     }
     case FAT_CMD_CHDIR:
         return f_chdir(path);
     case FAT_CMD_CHMOD: {
         /* Status from checking the path against mounted images and open files. */
-        FRESULT fr = check_file_guard(path, true);
+        FRESULT fr = check_file_guard(path, true, false);
         return fr == FR_OK ? f_chmod(path, mb->handle, mb->flags) : fr;
     }
     case FAT_CMD_GETFREE: {
@@ -275,14 +321,11 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     }
 }
 
-__attribute__((noinline)) void fat_execute(uint16_t mb_addr, uint8_t cmd)
+__attribute__((noinline)) void fat_execute(uint8_t cmd)
 {
-    if ((uint32_t)mb_addr + sizeof(fat_mailbox_t) > 0x10000UL)
-        return;
-
     /* AVR-side copy of the guest request and resulting fields. */
     fat_mailbox_t mb;
-    mem_read(mb_addr, &mb, sizeof mb);
+    mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
     mb.reserved = 0;
 
     /* Operation result written to the mailbox status byte. */
@@ -298,13 +341,25 @@ __attribute__((noinline)) void fat_execute(uint16_t mb_addr, uint8_t cmd)
             FIL* fp = &file_slots[mb.handle].fp;
             if (cmd == FAT_CMD_CLOSE) {
                 fr = f_close(fp);
+                if (fr == FR_OK && (fp->flag & FA_WRITE))
+                    cpmfs_invalidate();
                 file_slots[mb.handle].open = false;
                 file_slots[mb.handle].err = false;
             } else if (cmd == FAT_CMD_SEEK) {
-                fr = f_lseek(fp, mb.ofs);
+                fr = mb.ofs > f_size(fp) && (fp->flag & FA_WRITE) ? prepare_fat_mutation() : FR_OK;
+                if (fr == FR_OK)
+                    fr = f_lseek(fp, mb.ofs);
                 mb.ofs = (uint32_t)f_tell(fp);
             } else if (cmd == FAT_CMD_TRUNC || cmd == FAT_CMD_SYNC) {
-                fr = cmd == FAT_CMD_TRUNC ? f_truncate(fp) : f_sync(fp);
+                if (cmd == FAT_CMD_TRUNC) {
+                    fr = prepare_fat_mutation();
+                    if (fr == FR_OK)
+                        fr = f_truncate(fp);
+                } else {
+                    fr = f_sync(fp);
+                    if (fr == FR_OK && (fp->flag & FA_WRITE))
+                        cpmfs_invalidate();
+                }
                 mb.ofs = (uint32_t)f_size(fp);
             } else {
                 fr = rw_op(&mb, fp, cmd == FAT_CMD_WRITE);
@@ -329,7 +384,7 @@ __attribute__((noinline)) void fat_execute(uint16_t mb_addr, uint8_t cmd)
     }
 
     mb.status = (uint8_t)fr;
-    mem_write(mb_addr, &mb, sizeof mb);
+    mem_write(DMA_MAILBOX_ADDR, &mb, sizeof mb);
 }
 
 uint8_t fat_chan_status(uint8_t handle)
@@ -378,7 +433,9 @@ void fat_chan_write(uint8_t handle, uint8_t data)
     FIL* fp = &file_slots[handle].fp;
     /* Actual write count and write status. Either can indicate a failed byte transfer. */
     UINT bw = 0;
-    FRESULT fr = f_write(fp, &data, 1, &bw);
+    FRESULT fr = prepare_fat_mutation();
+    if (fr == FR_OK)
+        fr = f_write(fp, &data, 1, &bw);
     if (fr != FR_OK || bw != 1)
         file_slots[handle].err = true;
 }
@@ -390,7 +447,10 @@ void fat_chan_control(uint8_t handle, uint8_t data)
     if (data & 0x01)
         file_slots[handle].err = false;
     if (data & 0x02) {
-        if (f_sync(&file_slots[handle].fp) != FR_OK)
+        FIL* fp = &file_slots[handle].fp;
+        if (f_sync(fp) != FR_OK)
             file_slots[handle].err = true;
+        else if (fp->flag & FA_WRITE)
+            cpmfs_invalidate();
     }
 }

@@ -18,7 +18,7 @@
 static uint8_t address, bus_in, bus_latch, control;
 static bool driving;
 static unsigned bus_outputs, busrq_lo_calls;
-static unsigned status_reads, reg_writes, hdisk_resets, hdisk_cmds, cpmfs_closes, chan_resets;
+static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, cpmfs_closes, chan_resets;
 static unsigned ctl_reads[4], ctl_writes[4], dat_reads[4], dat_writes[4];
 static unsigned irq_syncs;
 static uint8_t last_data, msx_row;
@@ -27,6 +27,7 @@ static size_t samples_left;
 static uint8_t timer_pending;
 static unsigned irq_latch_writes, irq_asserts, irq_releases;
 volatile uint8_t watch_flag;
+
 
 void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
 {
@@ -194,7 +195,7 @@ void floppy_select(uint8_t data) { assert(0); }
 void floppy_control(uint8_t data) { assert(0); }
 void floppy_write(uint8_t data) { assert(0); }
 FRESULT cpmfs_close_all(void) { cpmfs_closes++; return FR_OK; }
-uint8_t dma_reset(void) { hdisk_resets++; return DMA_MAGIC; }
+uint8_t dma_probe(void) { dma_probes++; return DMA_MAGIC; }
 void dma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
 
 static void mock_irq_sync(void)
@@ -308,7 +309,7 @@ static void check_other_ports(void)
     assert(msx_row == 0x04 && bus_outputs == 0);
 
     assert(request(0x07, WR, 0xff) == DMA_MAGIC && bus_outputs == 1);
-    assert(hdisk_resets == 1);
+    assert(dma_probes == 1);
     request(0x07, RD, 0x42);
     assert(hdisk_cmds == 1 && last_data == 0x42 && bus_outputs == 0);
 
@@ -317,7 +318,7 @@ static void check_other_ports(void)
 
     irq_sync_function = mock_irq_sync;
     assert(request(0x07, WR, 0xff) == DMA_MAGIC && bus_outputs == 1);
-    assert(hdisk_resets == 2 && irq_syncs == 1 && busrq_lo_calls == 1);
+    assert(dma_probes == 2 && irq_syncs == 1 && busrq_lo_calls == 1);
     request(0x07, RD, 0x42);
     assert(hdisk_cmds == 2 && last_data == 0x42 && irq_syncs == 2 && busrq_lo_calls == 1);
     irq_sync_function = NULL;
@@ -334,7 +335,6 @@ static void check_device_lookup_and_listing(void)
     assert(iorq_deviceid("tmsreg") == EXT_TMS_REG);
     assert(iorq_deviceid("sn76489") == EXT_SN76489);
     assert(iorq_deviceid("z80ctrl") == Z80CTRL_DMA);
-    assert(iorq_deviceid("bdos") == DEV_INVALID);
     assert(iorq_deviceid("sctim") == DEV_INVALID);
     assert(iorq_deviceid("unknown_dev") == DEV_INVALID);
 

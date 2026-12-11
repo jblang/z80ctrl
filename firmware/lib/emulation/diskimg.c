@@ -79,32 +79,12 @@ uint8_t diskimg_is_mounted(uint8_t unit)
     return unit < DISKIMG_NUM_DRIVES && slots[unit].mounted;
 }
 
-bool diskimg_is_cluster_mounted(DWORD sclust)
+bool diskimg_has_file(const FIL* file)
 {
-    if (sclust == 0)
-        return false;
-    /* u selects each slot in the table. */
-    for (uint8_t u = 0; u < DISKIMG_NUM_DRIVES; u++) {
-        if (slots[u].mounted && slots[u].fp.obj.sclust == sclust)
+    for (uint8_t i = 0; i < DISKIMG_NUM_DRIVES; ++i)
+        if (slots[i].mounted && ffw_same_file(&slots[i].fp, file))
             return true;
-    }
     return false;
-}
-
-FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
-{
-    if (out_sclust)
-        *out_sclust = 0;
-    /* Temporary read-only probe. fr tracks the open status and sclust survives the close. */
-    FIL probe;
-    FRESULT fr = f_open(&probe, path, FA_READ);
-    if (fr != FR_OK)
-        return fr == FR_NO_FILE ? FR_OK : fr;
-    DWORD sclust = probe.obj.sclust;
-    f_close(&probe);
-    if (out_sclust)
-        *out_sclust = sclust;
-    return diskimg_is_cluster_mounted(sclust) ? FR_DENIED : FR_OK;
 }
 
 FRESULT diskimg_unmount(uint8_t unit)

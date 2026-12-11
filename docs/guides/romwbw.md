@@ -54,6 +54,10 @@ contains a loader prefix followed by several 8 MiB slices. Single-system
 images such as `hd1k_cpm22.img` and `hd1k_cpm3.img` are available in
 `guest/RomWBW/Binary/`.
 
+If you edit the z80ctrl CP/NET transport, rerun `make -C guest romwbw`.
+The build replaces the client libraries in the CP/M 2.2 and CP/M 3 slices
+and copies the updated combo image to the prepared SD card directory.
+
 For the four-bank memory module, build its ROM after running the commands
 above. Copy `guest/RomWBW/Binary/RCZ80_z80ctrl.rom` to the card as
 `/ROMWBW/ROMWBW.ROM`.
@@ -68,6 +72,8 @@ Extract the Rev 6 package on your computer and copy the contents of
 `sd_card/` to the root of your FAT32 card. For a local build, use the
 contents of `guest/build/sd-card/`.
 [Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
+
+On an existing installation, use the ROM built for the same DMA ABI as the firmware. To retain a disk image with your own files, back it up and update the CP/NET client from the matching combo image. The client libraries are `CPN12Z8C.LBR` for CP/M 2.2 and `CPN3Z8C.LBR` for CP/M 3. Extract the matching library again if you already have a client installed. [Client installation](cpnet.md#start-the-cpm-22-client)
 
 These are the files RomWBW uses.
 

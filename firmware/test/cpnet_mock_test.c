@@ -11,7 +11,7 @@
 #include "memory.h"
 #include "rtc.h"
 
-#define MAX_VFILES 16
+#define MAX_VFILES 24
 
 typedef struct {
     char dir[48];
@@ -20,9 +20,9 @@ typedef struct {
     uint32_t cap;
     uint8_t* data;
     BYTE attr;
-    WORD fdate;
-    WORD ftime;
     DWORD sclust;
+    unsigned closes;
+    bool fail_sync;
     bool present;
 } mock_file_t;
 
@@ -32,17 +32,11 @@ static char mock_cwd[48];
 static FATFS mock_fs;
 static DWORD next_sclust = 10;
 static unsigned syncs;
+static unsigned stats;
 static const char* last_message_format;
 static uint8_t dma_guest[0x10000];
 
-bool diskimg_is_cluster_mounted(DWORD sclust) { (void)sclust; return false; }
-FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust)
-{
-    (void)path;
-    if (out_sclust)
-        *out_sclust = 0;
-    return FR_OK;
-}
+bool diskimg_has_file(const FIL* file) { (void)file; return false; }
 
 void mem_read(uint32_t addr, void* buf, uint32_t len)
 {
@@ -150,11 +144,12 @@ static void ensure_cap(mock_file_t* mf, uint32_t need)
     mf->cap = new_cap;
 }
 
-static void add_vfile(const char* dir, const char* name, uint8_t fill, uint32_t size,
-                      BYTE attr, WORD fdate, WORD ftime)
+static void add_vfile(const char* dir, const char* name, uint8_t fill, uint32_t size, BYTE attr)
 {
     for (unsigned i = 0; i < MAX_VFILES; i++) {
         if (!vfiles[i].present) {
+            free(vfiles[i].data);
+            vfiles[i] = (mock_file_t){ 0 };
             strcpy(vfiles[i].dir, dir);
             strcpy(vfiles[i].name, name);
             vfiles[i].sclust = next_sclust++;
@@ -165,8 +160,6 @@ static void add_vfile(const char* dir, const char* name, uint8_t fill, uint32_t 
             if (size)
                 memset(vfiles[i].data, fill, size);
             vfiles[i].attr = attr;
-            vfiles[i].fdate = fdate;
-            vfiles[i].ftime = ftime;
             vfiles[i].present = true;
             return;
         }
@@ -178,16 +171,17 @@ static void reset_env(void)
 {
     cpnet_unmount_all();
     cpnet_dma_reset();
-    cpnet_msg_t dn = { .fmt = CPNET_FMT_REQ, .did = 0x00, .sid = 0xFE, .fnc = 0xFE, .siz = 0 };
-    cpnet_dispatch(&dn);
+    cpnet_msg_t init = { .fmt = CPNET_FMT_REQ, .did = 0xff, .sid = 0xff, .fnc = 0xff };
+    assert(cpnet_dispatch(&init));
     for (unsigned i = 0; i < MAX_VFILES; i++) {
         free(vfiles[i].data);
         vfiles[i] = (mock_file_t){ 0 };
     }
     strcpy(mock_cwd, "/D1");
-    mock_fs = (FATFS){ .id = 1, .cdir = 0, .csize = 64 };
+    mock_fs = (FATFS){ .fs_type = FS_FAT32, .id = mock_fs.id + 1, .cdir = 0, .csize = 64 };
     next_sclust = 10;
     syncs = 0;
+    stats = 0;
 }
 
 FRESULT f_getcwd(TCHAR* buff, UINT len)
@@ -207,7 +201,7 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
             return FR_EXIST;
         char d[48], n[16];
         split_vpath(path, d, n);
-        add_vfile(d, n, 0, 0, 0, 0, 0);
+        add_vfile(d, n, 0, 0, 0);
         mf = find_vfile(path);
         assert(mf != NULL);
     } else if (!mf) {
@@ -230,7 +224,10 @@ FRESULT f_close(FIL* fp)
 {
     if (fp->obj.sclust == 0)
         return FR_INVALID_OBJECT;
-    file_from_fil(fp);
+    mock_file_t* mf = file_from_fil(fp);
+    if (mf->fail_sync)
+        return FR_DISK_ERR;
+    mf->closes++;
     fp->obj.sclust = 0;
     return FR_OK;
 }
@@ -273,7 +270,8 @@ FRESULT f_write(FIL* fp, const void* buff, UINT btw, UINT* bw)
 
 FRESULT f_sync(FIL* fp)
 {
-    file_from_fil(fp);
+    if (file_from_fil(fp)->fail_sync)
+        return FR_DISK_ERR;
     syncs++;
     return FR_OK;
 }
@@ -285,20 +283,25 @@ FRESULT f_truncate(FIL* fp)
     return FR_OK;
 }
 
-FRESULT f_getfree(const TCHAR* path, DWORD* nclst, FATFS** fatfs)
-{
-    (void)path;
-    *nclst = 100000UL;
-    *fatfs = &mock_fs;
-    return FR_OK;
-}
-
 FRESULT f_opendir(DIR* dp, const TCHAR* path)
 {
+    if (strcmp(path, ".") == 0)
+        path = mock_cwd;
     memset(dp, 0, sizeof *dp);
-    dp->dptr = 0;
-    dp->dir = (BYTE*)(uintptr_t)path;
-    return FR_OK;
+    dp->obj.fs = &mock_fs;
+    dp->obj.id = mock_fs.id;
+    for (unsigned i = 0; i < sizeof valid_dirs / sizeof valid_dirs[0]; i++) {
+        if (strcasecmp(path, valid_dirs[i]) == 0) {
+            dp->obj.sclust = i + 1;
+            return FR_OK;
+        }
+    }
+    mock_file_t* mf = find_vfile(path);
+    if (mf && (mf->attr & AM_DIR)) {
+        dp->obj.sclust = mf->sclust;
+        return FR_OK;
+    }
+    return FR_NO_PATH;
 }
 
 FRESULT f_closedir(DIR* dp)
@@ -309,15 +312,31 @@ FRESULT f_closedir(DIR* dp)
 
 FRESULT f_readdir(DIR* dp, FILINFO* fno)
 {
-    const char* target = (const char*)(uintptr_t)dp->dir;
+    char path[CPMFS_PATH_MAX];
+    const char* target = NULL;
+    if (dp->obj.sclust <= sizeof valid_dirs / sizeof valid_dirs[0]) {
+        target = valid_dirs[dp->obj.sclust - 1];
+    } else {
+        for (unsigned i = 0; i < MAX_VFILES; i++) {
+            const mock_file_t* parent = &vfiles[i];
+            if (parent->present && parent->sclust == dp->obj.sclust) {
+                strcpy(path, parent->dir);
+                if (strcmp(path, "/"))
+                    strcat(path, "/");
+                strcat(path, parent->name);
+                target = path;
+                break;
+            }
+        }
+    }
+    assert(target);
     while (dp->dptr < MAX_VFILES) {
         const mock_file_t* mf = &vfiles[dp->dptr++];
         if (mf->present && strcasecmp(mf->dir, target) == 0) {
+            memset(fno, 0, sizeof *fno);
             strcpy(fno->fname, mf->name);
             fno->fsize = mf->size;
             fno->fattrib = mf->attr;
-            fno->fdate = mf->fdate;
-            fno->ftime = mf->ftime;
             return FR_OK;
         }
     }
@@ -327,6 +346,7 @@ FRESULT f_readdir(DIR* dp, FILINFO* fno)
 
 FRESULT f_stat(const TCHAR* path, FILINFO* fno)
 {
+    stats++;
     for (unsigned i = 0; i < sizeof valid_dirs / sizeof valid_dirs[0]; i++) {
         if (strcasecmp(path, valid_dirs[i]) == 0) {
             if (fno) {
@@ -340,12 +360,21 @@ FRESULT f_stat(const TCHAR* path, FILINFO* fno)
     if (!mf)
         return FR_NO_FILE;
     if (fno) {
+        memset(fno, 0, sizeof *fno);
         strcpy(fno->fname, mf->name);
         fno->fsize = mf->size;
         fno->fattrib = mf->attr;
-        fno->fdate = mf->fdate;
-        fno->ftime = mf->ftime;
     }
+    return FR_OK;
+}
+
+FRESULT f_mkdir(const TCHAR* path)
+{
+    if (f_stat(path, NULL) == FR_OK)
+        return FR_EXIST;
+    char dir[48], name[16];
+    split_vpath(path, dir, name);
+    add_vfile(dir, name, 0, 0, AM_DIR);
     return FR_OK;
 }
 
@@ -388,10 +417,19 @@ static bool send_req(cpnet_msg_t* pkt, uint8_t sid, uint8_t fnc, uint8_t siz)
     pkt->sid = sid;
     pkt->fnc = fnc;
     pkt->siz = siz;
-    bool replied = cpnet_dispatch(pkt);
-    if (replied && fnc != 24 && fnc != 29)
-        assert(pkt->siz != 1);
-    return replied;
+    return cpnet_dispatch(pkt);
+}
+
+static void expect_extended(const cpnet_msg_t* pkt, uint8_t error)
+{
+    assert(pkt->siz == 1 && pkt->msg[0] == 0xff && pkt->msg[1] == error);
+}
+
+static void fcb_req(cpnet_msg_t* pkt, uint8_t user, uint8_t fnc, const fcb_t* fcb, uint8_t extra)
+{
+    pkt->msg[0] = user;
+    memcpy(&pkt->msg[1], fcb, sizeof *fcb);
+    assert(send_req(pkt, 0xfe, fnc, sizeof *fcb + extra));
 }
 
 static fcb_t make_fcb(uint8_t dr, const char* name)
@@ -413,7 +451,7 @@ static void test_session_and_meta(void)
     assert(cpnet_mount(1, "SUB", false));
     assert(strcmp(cpnet_get_drive(1)->root, "/D1/SUB") == 0);
     assert(cpnet_mount(1, "/D2", false));
-    add_vfile("/D1", "NOTADIR.TXT", 0x11, 10, 0, 0, 0);
+    add_vfile("/D1", "NOTADIR.TXT", 0x11, 10, 0);
     assert(!cpnet_mount(2, "/D1/NOTADIR.TXT", false));
     assert(strstr(last_message_format, "Specify a directory."));
     assert(!cpnet_mount(2, "/MISSING", false));
@@ -421,7 +459,17 @@ static void test_session_and_meta(void)
     assert(!cpnet_mount(CPNET_MAX_DRIVES, "/D1", false));
 
     cpnet_msg_t pkt = { 0 };
+    last_message_format = NULL;
+#if DEBUG_CPNET
+    cpnet_debug = 1;
+#endif
     assert(send_req(&pkt, 0xFF, 0xFF, 0));
+#if DEBUG_CPNET
+    assert(last_message_format && strstr(last_message_format, "cpnet rsp:"));
+    cpnet_debug = 0;
+#else
+    assert(last_message_format == NULL);
+#endif
     assert(pkt.fmt == CPNET_FMT_RSP && pkt.did == 0xFE && pkt.sid == 0x00);
     assert(pkt.fnc == 0xFF && pkt.siz == 0 && pkt.msg[0] == 0x00);
 
@@ -437,8 +485,14 @@ static void test_session_and_meta(void)
     assert(send_req(&pkt, 0x12, 71, 0));
     assert(pkt.siz == 22 && pkt.msg[4] == 1 && pkt.msg[5] == 1 && pkt.msg[7] == 0x12);
 
-    assert(send_req(&pkt, 0x12, 70, 1));
+    assert(send_req(&pkt, 0x12, 70, 0));
     assert(pkt.siz == 0 && pkt.msg[0] == 0x00);
+    assert(send_req(&pkt, 0x12, 106, 7));
+    assert(pkt.siz == 0 && pkt.msg[0] == 0x00);
+    assert(send_req(&pkt, 0x12, 106, 6));
+    expect_extended(&pkt, 9);
+    assert(send_req(&pkt, 0x12, 112, 0));
+    expect_extended(&pkt, 12);
 
     assert(send_req(&pkt, 0x12, 65, 0));
     assert(pkt.siz == 0 && pkt.msg[0] == 0x00);
@@ -453,7 +507,7 @@ static void test_session_and_meta(void)
     assert(pkt.msg[0] == 0x00);
     pkt.msg[0] = 5;
     assert(send_req(&pkt, 0xFE, 14, 0)); /* DRV_SET unmounted */
-    assert(pkt.msg[0] == 0xff);
+    expect_extended(&pkt, 4);
 
     pkt.msg[0] = 1;
     assert(send_req(&pkt, 0xFE, 28, 0)); /* DRV_SETRO B: */
@@ -461,10 +515,17 @@ static void test_session_and_meta(void)
     assert(send_req(&pkt, 0xFE, 29, 0)); /* DRV_ROVEC */
     assert(pkt.siz == 1 && pkt.msg[0] == 0x02 && pkt.msg[1] == 0x00);
 
+    pkt.msg[0] = 0;
+    assert(send_req(&pkt, 0xfe, 28, 0));
+    pkt.msg[0] = 2; pkt.msg[1] = 0;
+    assert(send_req(&pkt, 0xfe, 37, 1));
+    assert(send_req(&pkt, 0xfe, 71, 0));
+    assert(pkt.siz == 22 && pkt.msg[0] == 1 && pkt.msg[2] == 0);
+
     pkt.msg[0] = 4; pkt.msg[1] = 0;
     assert(send_req(&pkt, 0xFE, 37, 1)); /* DRV_RESET C: leaves B: RO */
     assert(send_req(&pkt, 0xFE, 29, 0));
-    assert(pkt.msg[0] == 0x02);
+    assert(pkt.msg[0] == 0x01);
 
     assert(send_req(&pkt, 0xFE, 13, 0)); /* DRV_ALLRESET clears B: RO */
     assert(send_req(&pkt, 0xFE, 29, 0));
@@ -476,17 +537,24 @@ static void test_session_and_meta(void)
 
     pkt.msg[0] = 0;
     assert(send_req(&pkt, 0xFE, 27, 0)); /* DRV_ALLOCVEC (128B for 8K geom) */
-    assert(pkt.siz == 127 && pkt.msg[0] == 0xf8); /* 4 dir blocks + 1 file block = 5 bits */
+    assert(pkt.siz == 127 && pkt.msg[0] == 0xf0);
+    for (unsigned i = 1; i < 128; ++i)
+        assert(pkt.msg[i] == 0);
 
     pkt.msg[0] = 0;
     assert(send_req(&pkt, 0xFE, 46, 0)); /* DRV_SPACE */
-    assert(pkt.siz == 2);
-    uint32_t free_recs = pkt.msg[0] | ((uint32_t)pkt.msg[1] << 8) | ((uint32_t)pkt.msg[2] << 16);
-    assert(free_recs == (uint32_t)(1024 - 5) * 64u);
+    assert(pkt.siz == 2 && pkt.msg[0] == 0x00 && pkt.msg[1] == 0xff && pkt.msg[2] == 0x00);
+
+    pkt.msg[0] = 2;
+    assert(send_req(&pkt, 0xfe, 27, 0));
+    expect_extended(&pkt, 4);
+    pkt.msg[0] = 2;
+    assert(send_req(&pkt, 0xfe, 46, 0));
+    expect_extended(&pkt, 4);
 
     pkt.msg[0] = 0;
     assert(send_req(&pkt, 0xFE, 101, 0)); /* F_DIRLBL */
-    assert(pkt.siz == 0 && pkt.msg[0] == 0x21);
+    assert(pkt.siz == 0 && pkt.msg[0] == 0x01);
 
     assert(send_req(&pkt, 0xFE, 48, 0)); /* F_FLUSH */
     assert(pkt.msg[0] == 0x00);
@@ -497,7 +565,7 @@ static void test_session_and_meta(void)
     assert(pkt.siz == 4);
 #ifdef USE_RTC
     uint16_t days = (uint16_t)(pkt.msg[0] | ((uint16_t)pkt.msg[1] << 8));
-    assert(days == fcb_cpm_days(2026, 12, 5));
+    assert(days == 17871); /* 2026-12-05, with day 1 on 1978-01-01. */
     assert(pkt.msg[2] == 0x21 && pkt.msg[3] == 0x34 && pkt.msg[4] == 0x56);
 #else
     assert(pkt.msg[0] == 0 && pkt.msg[1] == 0 && pkt.msg[2] == 0 &&
@@ -511,9 +579,7 @@ static void test_file_lifecycle_and_cpm3(void)
     assert(cpnet_mount(0, "/D1", false));
     assert(cpnet_mount(1, "/D2", false));
 
-    WORD fdate = (WORD)(((2026 - 1980) << 9) | (12 << 5) | 5);
-    WORD ftime = (WORD)((14 << 11) | (25 << 5));
-    add_vfile("/D2", "BETA.BIN", 0xB2, 128, 0, fdate, ftime);
+    add_vfile("/D2", "BETA.BIN", 0xB2, 128, 0);
 
     cpnet_msg_t pkt = { 0 };
     fcb_t f = make_fcb(1, "NEW.TXT");
@@ -602,13 +668,13 @@ static void test_file_lifecycle_and_cpm3(void)
     memcpy(&f, &pkt.msg[1], sizeof f);
     assert(pkt.msg[0] == 0x00 && f.r0 == 2);
 
-    /* F_SFIRST / F_SNEXT normal 1-based drive, plus CP/NET 1.2 (0x3F) and 3.0 (0xBF) wildcard */
+    /* Search first on an explicit 1-based drive. */
     f = make_fcb(1, "NEW.TXT");
     pkt.msg[0] = 0;
     pkt.msg[1] = 0;
     memcpy(&pkt.msg[2], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 17, sizeof f + 1));
-    assert(pkt.siz == sizeof(dir_t) && pkt.msg[0] == 0x00);
+    assert(pkt.siz == sizeof(dir_t) && pkt.msg[0] == 0x00 && pkt.msg[1] == 0);
 
     /* CP/NET 1.2 wildcard dr=0x3F on drive B: (msg[0]=1) */
     f = make_fcb('?', "???????????");
@@ -616,7 +682,7 @@ static void test_file_lifecycle_and_cpm3(void)
     pkt.msg[1] = 3;
     memcpy(&pkt.msg[2], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 17, sizeof f + 1));
-    assert(pkt.siz == sizeof(dir_t) && pkt.msg[0] == 0x00);
+    assert(pkt.siz == sizeof(dir_t) && pkt.msg[0] == 0x00 && pkt.msg[1] == 0);
     pkt.msg[0] = 1; pkt.msg[1] = 3;
     assert(send_req(&pkt, 0xFE, 18, 1));
     assert(pkt.siz == 0 && pkt.msg[0] == 0xff);
@@ -627,7 +693,14 @@ static void test_file_lifecycle_and_cpm3(void)
     pkt.msg[1] = 5;
     memcpy(&pkt.msg[2], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 17, sizeof f + 1));
-    assert(pkt.siz == sizeof(dir_t) && pkt.msg[0] == 0x00);
+    assert(pkt.siz == RECSIZ && pkt.msg[0] == 0 && pkt.msg[1] == 0x20 && pkt.msg[13] == 0x01);
+    assert(pkt.msg[33] == 0 && pkt.msg[65] == 0xe5 && pkt.msg[97] == 0xe5);
+    pkt.msg[1] = 5;
+    assert(send_req(&pkt, 0xfe, 18, 1));
+    assert(pkt.siz == 0 && pkt.msg[0] == 1);
+    pkt.msg[1] = 5;
+    assert(send_req(&pkt, 0xfe, 18, 1));
+    assert(pkt.siz == 0 && pkt.msg[0] == 0xff);
 
     /* CP/M 3 DIR [FULL] scan: dr=0xBF with blank filename and ex=0xFF */
     memset(&f, 0, sizeof f);
@@ -638,27 +711,14 @@ static void test_file_lifecycle_and_cpm3(void)
     pkt.msg[1] = 0;
     memcpy(&pkt.msg[2], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 17, sizeof f + 1));
-    assert(pkt.siz == sizeof(dir_t) && pkt.msg[0] == 0x00);
-    bool saw_dir_entry = true;
-    while (saw_dir_entry) {
-        pkt.msg[0] = 0;
-        pkt.msg[1] = 0;
-        if (!send_req(&pkt, 0xFE, 18, 1) || pkt.msg[0] != 0x00)
-            saw_dir_entry = false;
-        else
-            assert(pkt.siz == sizeof(dir_t));
-    }
+    assert(pkt.siz == RECSIZ && pkt.msg[0] == 0 && pkt.msg[1] == 0x20);
 
-    /* F_TIMEDATE (102) on B:BETA.BIN -> al[8..15] == msg[25..32] */
+    /* Valid CP/M 3 file-date request is unsupported. */
     f = make_fcb(2, "BETA.BIN");
     pkt.msg[0] = 0;
     memcpy(&pkt.msg[1], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 102, sizeof f));
-    assert(pkt.siz == sizeof f && pkt.msg[0] == 0x00);
-    memcpy(&f, &pkt.msg[1], sizeof f);
-    cpm_stamp_t upd;
-    memcpy(&upd, &f.al[12], sizeof upd);
-    assert(upd.days == fcb_cpm_days(2026, 12, 5) && upd.hour == 0x14 && upd.min == 0x25);
+    expect_extended(&pkt, 12);
 
     /* F_ATTRIB, F_RENAME, F_DELETE */
     f = make_fcb(1, "NEW.TXT");
@@ -666,7 +726,7 @@ static void test_file_lifecycle_and_cpm3(void)
     pkt.msg[0] = 0;
     memcpy(&pkt.msg[1], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 30, sizeof f));
-    assert(pkt.siz == sizeof f && pkt.msg[0] == 0x00 && (find_vfile("/D1/NEW.TXT")->attr & AM_RDO));
+    assert(pkt.siz == 0 && pkt.msg[0] == 0x00 && (find_vfile("/D1/NEW.TXT")->attr & AM_RDO));
 
     /* Clear R/O, rename, then delete */
     f.fn[8] &= 0x7f;
@@ -690,12 +750,12 @@ static void test_file_lifecycle_and_cpm3(void)
     assert(pkt.siz == 0 && pkt.msg[0] == 0x00);
     assert(find_vfile("/D1/REN.TXT") == NULL);
 
-    /* Error policy checks: User != 0, R/O drive write, unmounted drive */
+    /* Error policy checks: unsupported user, read-only drive write, unmounted drive */
     f = make_fcb(2, "BETA.BIN");
-    pkt.msg[0] = 1; /* User 1 rejected */
+    pkt.msg[0] = 16;
     memcpy(&pkt.msg[1], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 15, sizeof f));
-    assert(pkt.msg[0] == 0xff);
+    expect_extended(&pkt, 9);
 
     pkt.msg[0] = 1; /* DRV_SETRO B: */
     assert(send_req(&pkt, 0xFE, 28, 0));
@@ -703,13 +763,13 @@ static void test_file_lifecycle_and_cpm3(void)
     pkt.msg[0] = 0;
     memcpy(&pkt.msg[1], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 21, sizeof f + RECSIZ));
-    assert(pkt.msg[0] == 0xff);
+    expect_extended(&pkt, 2);
 
     f = make_fcb(4, "BETA.BIN"); /* D: unmounted */
     pkt.msg[0] = 0;
     memcpy(&pkt.msg[1], &f, sizeof f);
     assert(send_req(&pkt, 0xFE, 15, sizeof f));
-    assert(pkt.msg[0] == 0xff);
+    expect_extended(&pkt, 4);
 }
 
 static void dma_put_req(uint16_t addr, const cpnet_msg_t* req)
@@ -841,76 +901,355 @@ static void test_dma_transport(void)
     dma_guest[0xFFF0] = 0xFF;
     cpnet_dma_recv(0xFFF0); /* 5 + 16 = 21 bytes would reach 0x10005 */
     assert(dma_guest[0xFFF0] == 0xFF);
+
+    /* Allow the final byte of a request or response at 0xFFFF. */
+    dma_put_req(0xFFFA, &req);
+    cpnet_dma_send(0xFFFA);
+    dma_guest[0xFFFF] = 0xff;
+    cpnet_dma_recv(0xFFEB);
+    assert(dma_guest[0xFFEB] == CPNET_FMT_RSP && dma_guest[0xFFEF] == 15);
+    assert(dma_guest[0xFFFF] == 0);
+
+    /* A header that fits can still describe a payload that wraps. */
+    dma_guest[0xFFFA] = CPNET_FMT_REQ;
+    dma_guest[0xFFFB] = 0;
+    dma_guest[0xFFFC] = 0xfe;
+    dma_guest[0xFFFD] = 31;
+    dma_guest[0xFFFE] = 1;
+    cpnet_dma_send(0xFFFA);
+    dma_guest[buf] = 0xff;
+    cpnet_dma_recv(buf);
+    assert(dma_guest[buf] == 0xff);
+
+    dma_put_req(buf, &req);
+    cpnet_dma_send(buf);
+    cpnet_dma_reset();
+    dma_guest[buf] = 0xff;
+    cpnet_dma_recv(buf);
+    assert(dma_guest[buf] == 0xff);
+
+    req.fmt = CPNET_FMT_RSP;
+    dma_put_req(buf, &req);
+    cpnet_dma_send(buf);
+    dma_guest[buf] = 0xff;
+    cpnet_dma_recv(buf);
+    assert(dma_guest[buf] == 0xff);
 }
 
-static void test_z8c_net_dma_control(void)
+static void test_unmount_exports(void)
 {
     reset_env();
-    memset(dma_guest, 0, sizeof dma_guest);
+    assert(cpnet_mount(0, "/D1", false) && cpnet_mount(1, "/D2", true));
+    assert(cpnet_get_drive(0) && cpnet_get_drive(1));
 
-    /* Mount drive 0 to "/D1" via DMA_CMD_NET_MOUNT */
-    strcpy((char*)(dma_guest + 0x2000), "/D1");
-    cpnet_mount_mailbox_t mb = { .drive = 0, .flags = 0, .pathaddr = 0x2000 };
-    cpnet_dma_mount(&mb);
-    assert(mb.status == FR_OK);
+    cpnet_unmount(CPNET_MAX_DRIVES);
+    assert(cpnet_get_drive(0) && cpnet_get_drive(1));
 
-    /* Query drive 0 via DMA_CMD_NET_INFO */
-    mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 40, .pathaddr = 0x2100 };
-    cpnet_dma_info(&mb);
-    assert(mb.status == FR_OK && mb.flags == CPNET_MOUNTED);
-    assert(strcmp((char*)(dma_guest + 0x2100), "/D1") == 0);
+    cpnet_msg_t pkt = { 0 };
+    assert(send_req(&pkt, 0xfe, 64, 7) && pkt.msg[0] == 0);
+    fcb_t file = make_fcb(1, "FLUSH.BIN");
+    fcb_req(&pkt, 0, F_MAKE, &file, 0);
+    assert(pkt.msg[0] == 0);
+    memset(&pkt.msg[1 + sizeof file], 0x5a, RECSIZ);
+    fcb_req(&pkt, 0, F_WRITE, &file, RECSIZ);
+    assert(pkt.msg[0] == 0);
+    mock_file_t* cached = find_vfile("/D1/FLUSH.BIN");
+    assert(cached);
+    unsigned closes = cached->closes;
+    cached->fail_sync = true;
+    cpnet_unmount(0);
+    assert(cpnet_get_drive(0) && cpnet_get_drive(1) && cached->closes == closes);
 
-    /* Relative chdir-style mount on already-mounted drive 0 ("SUB" -> "/D1/SUB") */
-    strcpy((char*)(dma_guest + 0x2000), "SUB");
-    mb = (cpnet_mount_mailbox_t){ .drive = 0, .flags = CPNET_RO, .pathaddr = 0x2000 };
-    cpnet_dma_mount(&mb);
-    assert(mb.status == FR_OK);
+    cached->fail_sync = false;
+    cpnet_unmount(0);
+    assert(cpnet_get_drive(0) == NULL && cpnet_get_drive(1));
+    assert(cached->closes == closes + 1);
 
-    mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 40, .pathaddr = 0x2100 };
-    cpnet_dma_info(&mb);
-    assert(mb.status == FR_OK && mb.flags == (CPNET_MOUNTED | CPNET_RO));
-    assert(strcmp((char*)(dma_guest + 0x2100), "/D1/SUB") == 0);
+    assert(cpnet_mount(0, "/D1", false));
+    cpnet_unmount_all();
+    assert(cpnet_get_drive(0) == NULL && cpnet_get_drive(1) == NULL);
+}
 
-    /* ".." relative navigation on drive 0 ("/D1/SUB" -> "/D1", then ".." -> "/") */
-    strcpy((char*)(dma_guest + 0x2000), "..");
-    mb = (cpnet_mount_mailbox_t){ .drive = 0, .pathaddr = 0x2000 };
-    cpnet_dma_mount(&mb);
-    assert(mb.status == FR_OK && strcmp(cpnet_get_drive(0)->root, "/D1") == 0);
-
-    cpnet_dma_mount(&mb);
-    assert(mb.status == FR_OK && strcmp(cpnet_get_drive(0)->root, "/") == 0);
-
-    /* Query unmounted drive 3 */
-    dma_guest[0x2100] = 'X';
-    mb = (cpnet_mount_mailbox_t){ .drive = 3, .maxlen = 40, .pathaddr = 0x2100 };
-    cpnet_dma_info(&mb);
-    assert(mb.status == FR_OK && mb.flags == 0 && dma_guest[0x2100] == '\0');
-
-    /* Unmount drive 0, then mount 0 & 1 and unmount all (0xFF) */
-    mb = (cpnet_mount_mailbox_t){ .drive = 0, .flags = CPNET_UNMOUNT };
-    cpnet_dma_mount(&mb);
-    assert(mb.status == FR_OK && cpnet_get_drive(0) == NULL);
-
+static void test_close_and_mount_policy(void)
+{
+    reset_env();
     assert(cpnet_mount(0, "/D1", false) && cpnet_mount(1, "/D2", false));
-    mb = (cpnet_mount_mailbox_t){ .drive = 0xFF, .flags = CPNET_UNMOUNT };
-    cpnet_dma_mount(&mb);
-    assert(mb.status == FR_OK && cpnet_get_drive(0) == NULL && cpnet_get_drive(1) == NULL);
+    cpnet_msg_t pkt = { 0 };
+    assert(send_req(&pkt, 0xfe, 64, 7) && pkt.msg[0] == 0);
+    fcb_t a = make_fcb(1, "A.BIN");
+    fcb_t b = make_fcb(2, "B.BIN");
+    fcb_req(&pkt, 0, 22, &a, 0);
+    assert(pkt.msg[0] == 0);
+    fcb_req(&pkt, 0, 22, &b, 0);
+    assert(pkt.msg[0] == 0);
+    memset(&pkt.msg[1 + sizeof b], 0xa5, RECSIZ);
+    fcb_req(&pkt, 0, 21, &b, RECSIZ);
+    assert(pkt.msg[0] == 0);
+    memset(&pkt.msg[1 + sizeof a], 0x5a, RECSIZ);
+    fcb_req(&pkt, 0, 21, &a, RECSIZ);
+    assert(pkt.msg[0] == 0);
+    mock_file_t* a_file = find_vfile("/D1/A.BIN");
+    mock_file_t* b_file = find_vfile("/D2/B.BIN");
+    add_vfile("/D2", "SECOND.BIN", 0, 0, 0);
+    fcb_t match = make_fcb(2, "????????.???");
+    pkt.msg[0] = 1;
+    pkt.msg[1] = 0;
+    memcpy(&pkt.msg[2], &match, sizeof match);
+    assert(send_req(&pkt, 0xfe, 17, sizeof match + 1) && pkt.msg[0] == 0);
+    unsigned b_closes = b_file->closes;
+    a_file->fail_sync = true;
 
-    /* Error cases: invalid drive, too-small buffer, 64K wrap */
-    mb = (cpnet_mount_mailbox_t){ .drive = 8 };
-    cpnet_dma_mount(&mb);
-    assert(mb.status == FR_INVALID_DRIVE);
-    cpnet_dma_info(&mb);
-    assert(mb.status == FR_INVALID_DRIVE);
+    pkt.msg[0] = 0;
+    assert(send_req(&pkt, 0xfe, 27, 0) && pkt.siz == 127 && pkt.msg[0] == 0xf0);
+    pkt.msg[0] = 0;
+    assert(send_req(&pkt, 0xfe, 46, 0) && pkt.siz == 2 && pkt.msg[1] == 0xff);
 
-    assert(cpnet_mount(0, "/D1/SUB", false));
-    mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 4, .pathaddr = 0x2100 };
-    cpnet_dma_info(&mb);
-    assert(mb.status == FR_INVALID_PARAMETER);
+    fcb_req(&pkt, 0, 16, &a, 0);
+    expect_extended(&pkt, 1);
+    pkt.msg[0] = 0;
+    assert(send_req(&pkt, 0xfe, 28, 0) && pkt.msg[0] == 0);
+    pkt.msg[0] = 1;
+    pkt.msg[1] = 0;
+    assert(send_req(&pkt, 0xfe, 37, 1));
+    expect_extended(&pkt, 1);
+    assert(b_file->closes == b_closes);
+    assert(send_req(&pkt, 0xfe, 29, 0) && pkt.msg[0] == 1);
+    assert(!cpnet_mount(0, "/D1/SUB", false));
+    assert(strcmp(cpnet_get_drive(0)->root, "/D1") == 0);
+    cpnet_unmount(0);
+    assert(strstr(last_message_format, "error unmounting"));
+    assert(strcmp(cpnet_get_drive(0)->root, "/D1") == 0);
+    assert(send_req(&pkt, 0xfe, 48, 0));
+    expect_extended(&pkt, 1);
+    assert(b_file->closes == b_closes);
 
-    mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 32, .pathaddr = 0xFFF0 };
-    cpnet_dma_info(&mb);
-    assert(mb.status == FR_INVALID_PARAMETER);
+    a_file->fail_sync = false;
+    pkt.msg[0] = 1;
+    pkt.msg[1] = 0;
+    assert(send_req(&pkt, 0xfe, 37, 1) && pkt.msg[0] == 0);
+    assert(b_file->closes == b_closes);
+    pkt.msg[1] = 0;
+    assert(send_req(&pkt, 0xfe, 18, 1) && pkt.msg[0] == 0 && pkt.siz == 32);
+    b_file->fail_sync = true;
+    assert(send_req(&pkt, 0xfe, 98, 0));
+    expect_extended(&pkt, 1);
+    assert(send_req(&pkt, 0xfe, 65, 0));
+    expect_extended(&pkt, 1);
+    assert(send_req(&pkt, 0xfe, 71, 0) && pkt.msg[4] == 1);
+    assert(!send_req(&pkt, 0xfe, 0xfe, 0));
+    assert(strstr(last_message_format, "error closing CP/NET files"));
+    b_file->fail_sync = false;
+    assert(send_req(&pkt, 0xfe, 98, 0) && pkt.siz == 0 && pkt.msg[0] == 0);
+    assert(send_req(&pkt, 0xfe, 65, 0) && pkt.siz == 0 && pkt.msg[0] == 0);
+
+    cpnet_unmount(0);
+    assert(cpnet_get_drive(0) == NULL && cpnet_get_drive(1));
+    assert(cpnet_mount(0, "/D1", true));
+    assert(send_req(&pkt, 0xfe, 64, 7) && pkt.msg[0] == 0);
+    assert(send_req(&pkt, 0xfe, 13, 0) && pkt.msg[0] == 0);
+    pkt.msg[0] = 3;
+    pkt.msg[1] = 0;
+    assert(send_req(&pkt, 0xfe, 37, 1) && pkt.msg[0] == 0);
+    assert(send_req(&pkt, 0xfe, 65, 0) && pkt.msg[0] == 0);
+    assert(send_req(&pkt, 0xfe, 64, 7) && pkt.msg[0] == 0);
+    assert(send_req(&pkt, 0xfe, 29, 0) && pkt.msg[0] == 1);
+    fcb_req(&pkt, 0, 19, &a, 0);
+    expect_extended(&pkt, 2);
+    fcb_req(&pkt, 0, 19, &b, 0);
+    assert(pkt.siz == 0 && pkt.msg[0] == 0);
+}
+
+static void test_users_and_exact_lengths(void)
+{
+    reset_env();
+    assert(cpnet_mount(0, "/D1", false));
+    cpnet_msg_t pkt = { 0 };
+    assert(send_req(&pkt, 0xfe, 64, 7) && pkt.msg[0] == 0);
+    add_vfile("/D1", "SYS.BIN", 0x42, 129, AM_SYS);
+    mock_file_t* system = find_vfile("/D1/SYS.BIN");
+    system->data[128] = 0x1a;
+    add_vfile("/D1", "FULL.BIN", 0x34, 128, 0);
+    add_vfile("/D1", "EMPTY.BIN", 0, 0, 0);
+
+    fcb_t fcb = make_fcb(1, "SYS.BIN");
+    fcb.cr = 0xff;
+    unsigned previous_stats = stats;
+    fcb_req(&pkt, 15, 15, &fcb, 0);
+    assert(pkt.siz == sizeof fcb && pkt.msg[0] == 0);
+    assert(stats == previous_stats + 1);
+    fcb_req(&pkt, 15, 15, &fcb, 0);
+    assert(pkt.siz == sizeof fcb && pkt.msg[0] == 0 && stats == previous_stats + 2);
+    memcpy(&fcb, &pkt.msg[1], sizeof fcb);
+    assert(!(fcb.fn[7] & 0x80) && fcb.cr == 1);
+    fcb.cr = 1;
+    fcb_req(&pkt, 15, 20, &fcb, 0);
+    assert(pkt.siz == sizeof fcb + RECSIZ && pkt.msg[1 + sizeof fcb] == 0x1a);
+    memcpy(&fcb, &pkt.msg[1], sizeof fcb);
+    fcb_req(&pkt, 15, 20, &fcb, 0);
+    assert(pkt.siz == sizeof fcb && pkt.msg[0] == 1);
+    fcb = make_fcb(1, "SYS.BIN");
+    fcb_req(&pkt, 15, 22, &fcb, 0);
+    expect_extended(&pkt, 8);
+
+    fcb = make_fcb(1, "SHARED.BIN");
+    fcb_req(&pkt, 15, 22, &fcb, 0);
+    assert(pkt.msg[0] == 0);
+    memset(&pkt.msg[1 + sizeof fcb], 0x62, RECSIZ);
+    fcb_req(&pkt, 1, 21, &fcb, RECSIZ);
+    assert(pkt.msg[0] == 0);
+    fcb_req(&pkt, 0, 15, &fcb, 0);
+    memcpy(&fcb, &pkt.msg[1], sizeof fcb);
+    assert(pkt.msg[0] == 0);
+    fcb_req(&pkt, 0, 20, &fcb, 0);
+    assert(pkt.msg[1 + sizeof fcb] == 0x62);
+
+    fcb_t standalone = make_fcb(1, "USER31.DAT");
+    assert(cpmfs_user_fcb_op(F_MAKE, "/D1", 31, &standalone, false, NULL, NULL) == CPMFS_OK);
+    fcb_req(&pkt, 31, 15, &standalone, 0);
+    expect_extended(&pkt, 9);
+    fcb_req(&pkt, 15, 15, &standalone, 0);
+    assert(pkt.msg[0] == 0);
+
+    pkt.msg[0] = 0;
+    pkt.msg[1] = 15;
+    memcpy(&pkt.msg[2], &standalone, sizeof standalone);
+    assert(send_req(&pkt, 0xfe, 17, sizeof standalone + 1));
+    assert(pkt.siz == sizeof(dir_t) && pkt.msg[0] == 0 && pkt.msg[1] == 15);
+
+    /* NDOS has already translated the temporary filename before sending it. */
+    fcb = make_fcb(1, "$FE.$FE");
+    fcb_req(&pkt, 0, 22, &fcb, 0);
+    assert(pkt.msg[0] == 0);
+    assert(find_vfile("/D1/$FE.$FE"));
+
+    add_vfile("/D1", "ROLL1.BIN", 0, 10, 0);
+    add_vfile("/D1", "ROLL2.BIN", 0, 11, 0);
+    add_vfile("/D1", "ROLL3.BIN", 0, 12, 0);
+    const struct {
+        const char* name;
+        uint8_t byte_count;
+    } expected[] = {
+        { "SYS.BIN", 1 }, { "FULL.BIN", 0 }, { "EMPTY.BIN", 0 },
+        { "SHARED.BIN", 0 }, { "USER31.DAT", 0 }, { "$FE.$FE", 0 },
+        { "ROLL1.BIN", 10 }, { "ROLL2.BIN", 11 }, { "ROLL3.BIN", 12 },
+    };
+
+    fcb = make_fcb(0xbf, "");
+    pkt.msg[0] = 0;
+    pkt.msg[1] = 15;
+    memcpy(&pkt.msg[2], &fcb, sizeof fcb);
+    assert(send_req(&pkt, 0xfe, 17, sizeof fcb + 1));
+    assert(pkt.siz == RECSIZ && pkt.msg[0] == 0);
+    dir_t sector[4];
+    unsigned files = 0, labels = 0, sectors = 0;
+    while (pkt.msg[0] != 0xff) {
+        uint8_t slot = pkt.msg[0];
+        assert(slot < 4);
+        if (pkt.siz == RECSIZ) {
+            assert(slot == 0);
+            memcpy(sector, &pkt.msg[1], sizeof sector);
+            ++sectors;
+        } else {
+            assert(pkt.siz == 0 && slot != 0);
+        }
+        if (sector[slot].uu == 0x20) {
+            assert(sectors == 1 && slot == 0 && labels == 0 && sector[slot].ex == 0x01);
+            ++labels;
+        } else {
+            assert(sector[slot].uu == 0 && files < sizeof expected / sizeof expected[0]);
+            fcb_t wanted = make_fcb(1, expected[files].name);
+            assert(fcb_match(wanted.fn, sector[slot].fn));
+            assert(sector[slot].s1 == expected[files].byte_count);
+            ++files;
+        }
+        pkt.msg[1] = 15;
+        assert(send_req(&pkt, 0xfe, 18, 1));
+    }
+    assert(pkt.siz == 0 && sectors == 3 && labels == 1 && files == sizeof expected / sizeof expected[0]);
+    assert(sector[2].uu == 0xe5 && sector[3].uu == 0xe5);
+
+    assert(cpnet_mount(1, "/D2", false));
+    pkt.msg[0] = 1;
+    pkt.msg[1] = 15;
+    memcpy(&pkt.msg[2], &fcb, sizeof fcb);
+    assert(send_req(&pkt, 0xfe, 17, sizeof fcb + 1));
+    assert(pkt.siz == RECSIZ && pkt.msg[0] == 0 && pkt.msg[1] == 0x20);
+    assert(pkt.msg[33] == 0xe5 && pkt.msg[65] == 0xe5 && pkt.msg[97] == 0xe5);
+    pkt.msg[1] = 15;
+    assert(send_req(&pkt, 0xfe, 18, 1));
+    assert(pkt.siz == 0 && pkt.msg[0] == 0xff);
+
+    const char* names[] = { "FULL.BIN", "EMPTY.BIN" };
+    for (unsigned i = 0; i < 2; ++i) {
+        fcb = make_fcb(1, names[i]);
+        fcb.cr = 0xff;
+        fcb_req(&pkt, 0, 15, &fcb, 0);
+        assert(pkt.msg[0] == 0 && pkt.msg[33] == 0);
+    }
+    fcb = make_fcb(1, "FULL.BIN");
+    fcb.fn[5] |= 0x80;
+    fcb.cr = 3;
+    fcb_req(&pkt, 0, 30, &fcb, 0);
+    assert(pkt.siz == 0 && pkt.msg[0] == 0 && find_vfile("/D1/FULL.BIN")->size == 3);
+    assert(system->size == 129 && system->data[128] == 0x1a);
+
+    assert(cpnet_mount(0, "/D1", false));
+    fcb = make_fcb(1, "SYS.BIN");
+    fcb.cr = 0xff;
+    fcb_req(&pkt, 15, 15, &fcb, 8);
+    assert(pkt.siz == sizeof fcb && pkt.msg[0] == 0 && pkt.msg[33] == 1);
+}
+
+static void test_lock_and_partial_close(void)
+{
+    reset_env();
+    assert(cpnet_mount(0, "/D1", false));
+    cpnet_msg_t pkt = { 0 };
+    assert(send_req(&pkt, 0xfe, 64, 7) && pkt.msg[0] == 0);
+    add_vfile("/D1", "LOCK.BIN", 0x34, RECSIZ, 0);
+    fcb_t fcb = make_fcb(1, "LOCK.BIN");
+    fcb.fn[4] |= 0x80; /* Unlocked open. */
+    fcb.r0 = fcb.r1 = 0xff;
+    fcb_req(&pkt, 0, 15, &fcb, 8);
+    assert(pkt.siz == sizeof fcb && pkt.msg[0] == 0);
+    memcpy(&fcb, &pkt.msg[1], sizeof fcb);
+    uint8_t* id = &pkt.msg[1 + sizeof fcb];
+    id[0] = fcb.r0;
+    id[1] = fcb.r1;
+    assert(id[0] == 0 && id[1] == 0);
+    fcb_req(&pkt, 0, 42, &fcb, 2);
+    assert(pkt.siz == sizeof fcb && pkt.msg[0] == 0);
+    fcb_req(&pkt, 15, 43, &fcb, 2);
+    assert(pkt.siz == sizeof fcb && pkt.msg[0] == 0);
+    pkt.msg[0] = 0;
+    assert(send_req(&pkt, 0xfd, 42, sizeof fcb + 2));
+    expect_extended(&pkt, 12);
+    fcb_req(&pkt, 16, 43, &fcb, 2);
+    expect_extended(&pkt, 9);
+    fcb_req(&pkt, 0, 42, &fcb, 1);
+    expect_extended(&pkt, 9);
+    id[1] ^= 1;
+    fcb_req(&pkt, 0, 43, &fcb, 2);
+    assert(pkt.siz == sizeof fcb && pkt.msg[0] == 13);
+
+    mock_file_t* file = find_vfile("/D1/LOCK.BIN");
+    unsigned closes = file->closes;
+    fcb_req(&pkt, 0, 16, &fcb, 8);
+    assert(pkt.msg[0] == 0 && file->closes == closes + 1);
+    fcb.fn[4] &= 0x7f;
+    fcb_req(&pkt, 0, 15, &fcb, 0);
+    assert(pkt.msg[0] == 0);
+    pkt.msg[0] = 0x40;
+    assert(send_req(&pkt, 0xfe, 70, 0) && pkt.msg[0] == 0);
+    fcb_req(&pkt, 0, 16, &fcb, 8);
+    assert(pkt.msg[0] == 0 && file->closes == closes + 2);
+    fcb_req(&pkt, 0, 20, &fcb, 0);
+    assert(pkt.msg[0] == 0 && pkt.msg[1 + sizeof fcb] == 0x34);
+    /* The read reopened the file after partial close. */
+    pkt.msg[0] = 0;
+    assert(send_req(&pkt, 0xfe, 70, 0) && pkt.msg[0] == 0);
+    fcb_req(&pkt, 0, 16, &fcb, 8);
+    assert(pkt.msg[0] == 0 && file->closes == closes + 3);
 }
 
 int main(void)
@@ -918,6 +1257,9 @@ int main(void)
     test_session_and_meta();
     test_file_lifecycle_and_cpm3();
     test_dma_transport();
-    test_z8c_net_dma_control();
+    test_unmount_exports();
+    test_close_and_mount_policy();
+    test_users_and_exact_lengths();
+    test_lock_and_partial_close();
     return 0;
 }

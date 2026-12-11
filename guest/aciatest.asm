@@ -24,10 +24,9 @@
         org     0feh
         dw      0100h                   ; .prg load/entry address
 
-ramtop: equ     0ffffh
-
 start:
-        ld      sp, ramtop
+        ld      sp, z8c_mb
+        call    z8c_dma_require
         jp      main
 
         include "z80ctrl.asm"
@@ -158,6 +157,7 @@ acia_uart_flsh:
 ; ============================================================================
 ; Test runner
 ; ============================================================================
+; With a UART1 TX-to-RX jumper, the loopback argument enables receive tests.
 main:
         ld      hl, argbuf
         ld      de, 128
@@ -197,7 +197,7 @@ start_suite:
         jr      nz, ch3_busy
         ld      a, (z8c_mb + 6)
         ld      hl, z8c_mb + 7
-        and     (hl)
+        and     (hl)                    ; Both ports must be FFh (unassigned) before the suite takes channel 3
         cp      0ffh
         jr      z, run_suite
 ch3_busy:
@@ -274,6 +274,7 @@ run_suite:
         call    z8c_con_crlf
         halt
 
+; Call the test at HL and report its name from DE. B gives pass, fail or skip (0, 1, 2).
 run_test:
         push    de
         call    call_test
@@ -335,7 +336,7 @@ t_master_rst:
         ld      a, 3
         ld      b, 1
         ld      c, ACIA_CR_RESET
-        ld      de, 2021h
+        ld      de, 2021h               ; D and E carry the relocated control and data ports
         call    acia_bind
         jp      nz, ret_fail
 
@@ -419,7 +420,7 @@ t_ctrl_sync:
         call    acia_ctrl
         call    acia_status
         and     ACIA_ST_RDRF + ACIA_ST_TDRE + ACIA_ST_IRQ
-        cp      ACIA_ST_TDRE
+        cp      ACIA_ST_TDRE            ; Pausing RX leaves only the transmitter ready
         ld      a, 0e4h
         jp      nz, ret_fail
         ld      a, 3
@@ -469,7 +470,7 @@ t_relocate:
         call    acia_bind
         jp      nz, ret_fail
 
-        in      a, (20h)
+        in      a, (20h)                ; The old control port should read as an unassigned port
         cp      0ffh
         ld      a, 0e1h
         jp      nz, ret_fail
@@ -549,13 +550,13 @@ t_rx_flush:
         jp      nz, ret_fail
 
         ld      c, 24h
-        call    acia_uart_flsh         ; discard any old bytes before sending
+        call    acia_uart_flsh          ; discard any old bytes before sending
         in      a, (24h)
         and     Z8C_UART_TXRDY
         ld      a, 0e1h
         jp      z, ret_fail
         ld      a, 055h
-        out     (25h), a
+        out     (25h), a                ; Send the test byte through the UART1 loopback jumper
         ld      de, 0ffffh
 wait_rx_before_flush:
         in      a, (24h)
@@ -570,7 +571,7 @@ wait_rx_before_flush:
 flush_received_byte:
         call    acia_uart_flsh
         in      a, (24h)
-        and     Z8C_UART_RXRDY + Z8C_UART_TXRDY
+        and     Z8C_UART_RXRDY + Z8C_UART_TXRDY ; After flushing RX, the transmit-ready bit should still be set
         cp      Z8C_UART_TXRDY
         ld      a, 0e3h
         jp      nz, ret_fail
@@ -694,6 +695,7 @@ t_uart1_baud:
         jp      nz, ret_fail
         jp      ret_pass
 
+; Attempt to restore UART1 even when a baud-rate check fails. Keep its detail code.
 restore_baud_on_failure:
         push    af
         ld      b, 1
@@ -737,12 +739,12 @@ count_decimal_digit:
         inc     d
         sub     c
         jr      nc, count_decimal_digit
-        add     a, c
+        add     a, c                    ; Recover the remainder for the next digit
         push    af
         ld      a, d
         cp      '0'
         jr      nz, emit_decimal_digit
-        bit     0, b
+        bit     0, b                    ; Suppress a leading zero until a digit has been printed
         jr      z, finish_decimal_digit
 emit_decimal_digit:
         ld      b, 1

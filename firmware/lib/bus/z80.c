@@ -162,7 +162,9 @@ void z80_run(void)
     z80_sync_irq();
     acia_reset();
     channel_reset();
-    cpmfs_close_all();
+    FRESULT closed = cpmfs_close_all();
+    if (closed != FR_OK)
+        printf_P(PSTR("CP/M file close failed (%u)\n"), closed);
     fat_close_all();
     cpnet_dma_reset();
     clk_stop();

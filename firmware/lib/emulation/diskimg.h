@@ -135,18 +135,11 @@ const diskimg_slot_t* diskimg_get(uint8_t unit);
  * @return One for a mounted slot, otherwise zero.
  */
 uint8_t diskimg_is_mounted(uint8_t unit);
-/** @brief Check whether a FatFs starting cluster belongs to a mounted image.
- * @param sclust Starting cluster. Zero indicates no cluster.
- * @return True if any mounted slot has that starting cluster.
+/** @brief Check whether an open file belongs to a mounted disk image.
+ * @param file Open FAT handle to check.
+ * @return True for a mounted image, including an image with no allocated cluster.
  */
-bool diskimg_is_cluster_mounted(DWORD sclust);
-/** Check a path against mounted images by its FatFs starting cluster.
- * @param path File to probe.
- * @param out_sclust Optional result for the starting cluster, zero if unavailable.
- * @return FR_DENIED for a mounted image, FR_OK for an unmounted or missing
- * file, or the FatFs error from opening the path.
- */
-FRESULT diskimg_probe_cluster(const char* path, DWORD* out_sclust);
+bool diskimg_has_file(const FIL* file);
 
 /** @brief Flush and close the image before clearing the slot.
  * @param unit Slot to unmount.

@@ -154,7 +154,8 @@ uint8_t cli_runprg(int argc, char* argv[])
     char filename[MAXBUF]; /* Candidate path with the .prg extension. */
     if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".prg")))
         return 0;
-    if (f_stat(filename, NULL) == FR_OK) {
+    FILINFO info;
+    if (f_stat(filename, &info) == FR_OK && !(info.fattrib & AM_DIR)) {
         /* start is the 16-bit entry address returned by the raw loader. */
         uint16_t start = mem_loadbin(mem_write_banked, filename, -1, 0, 0);
         dma_set_prg_args((uint8_t)argc, argv);
@@ -225,8 +226,8 @@ void cli_dispatch(char* buf)
         strcpy_P(argv[0], cmd.name);
         cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]); /* Resolved built-in. */
         cmd_func(argc, argv);
-    } else if (!cli_runcom(argc, argv)) {
-        if (!cli_runprg(argc, argv)) {
+    } else if (!cli_runcom(argc, argv, false)) {
+        if (!cli_runprg(argc, argv) && !cli_runcom(argc, argv, true)) {
             printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
         }
     }

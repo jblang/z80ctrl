@@ -24,10 +24,8 @@
         org     0feh
         dw      0100h                   ; .prg load/entry address
 
-ramtop: equ     0ffffh
-
 start:
-        ld      sp, ramtop
+        ld      sp, z8c_mb
         jp      main
 
         include "z80ctrl.asm"
@@ -42,6 +40,9 @@ main:
         ld      hl, t_dma_probe
         ld      de, nm_dma_probe
         call    run_test
+        ld      a, (n_fail)
+        or      a
+        jp      nz, test_summary
 
         ld      hl, t_sys_info
         ld      de, nm_sys_info
@@ -83,10 +84,6 @@ main:
         ld      de, nm_chan_fat
         call    run_test
 
-        ld      hl, t_net_mount
-        ld      de, nm_net_mount
-        call    run_test
-
         ld      hl, t_rtc_nvram
         ld      de, nm_rtc_nvram
         call    run_test
@@ -103,6 +100,7 @@ main:
         ld      de, nm_block_read
         call    run_test
 
+test_summary:
         ld      hl, s_summary
         call    z8c_con_puts
         ld      a, (n_pass)
@@ -122,6 +120,7 @@ main:
 
 ; Execute test function HL with name string DE
 ;   Test returns: B = 0 (PASS), B = 1 (FAIL, A = detail), B = 2 (SKIP)
+; Call the test at HL and report its name from DE. B gives pass, fail or skip (0, 1, 2).
 run_test:
         push    de
         call    call_test
@@ -196,7 +195,7 @@ t_dma_probe:
 t_sys_info:
         call    z8c_sys_info
         jr      nz, ret_fail
-        ld      a, (z8c_mb + 1)          ; board feature bits
+        ld      a, (z8c_mb + 1)         ; board feature bits
         ld      (sv_feat), a
         and     17h                     ; CLKDIV | UART | TIMER | FAT
         cp      17h
@@ -267,6 +266,7 @@ t_clkdiv:
         jp      nz, ret_fail
         jp      ret_pass
 
+; Preserve the failing check's code while restoring the monitor's clock divider.
 restore_divider_on_failure:
         push    af
         ld      a, (saved_divider)
@@ -318,7 +318,7 @@ t_timer_50hz:
 
         ld      hl, (z8c_mb + 4)        ; start ticks low16
         ld      (start_tick_low), hl
-        ld      de, 65535               ; bounded poll count (~1-2s max)
+        ld      de, 65535               ; Bound the poll count in case the timer stops
 poll_timer:
         push    de
         call    z8c_tmr_get
@@ -372,7 +372,7 @@ test_timer_set:
         or      a
         sbc     hl, de
         ld      a, 0e4h
-        jr      c, restore_ticks_on_failure
+        jr      c, restore_ticks_on_failure ; The timer may have advanced since SET
 
         ; Restore saved ticks
         call    restore_ticks
@@ -751,6 +751,7 @@ fat_fail_clean:
         pop     af
         jp      ret_fail
 
+; FFh marks an unused file slot. Mark it free only after close succeeds.
 fat_close_file:
         ld      a, (file_handle)
         inc     a
@@ -763,6 +764,7 @@ fat_close_file:
         xor     a
         ret
 
+; Directory handles have their own slot and the same FFh sentinel.
 fat_close_dir:
         ld      a, (dir_handle)
         inc     a
@@ -853,7 +855,7 @@ read_stream_byte:
         bit     0, a
         jr      z, check_stream_eof
         ld      a, b
-        cp      32
+        cp      32                      ; Keep a stuck ready bit from overrunning the read buffer
         ld      a, 0e3h
         jr      nc, close_stream_on_failure
         ld      c, 23h
@@ -892,78 +894,7 @@ close_stream_on_failure:
         jp      fat_fail_clean
 
 ; ============================================================================
-; Test 12: CP/NET NET_MOUNT and NET_INFO non-destructive roundtrip
-; ============================================================================
-t_net_mount:
-        ld      d, 0
-find_free_net_drive:
-        ld      a, d
-        ld      b, 0
-        ld      hl, 0
-        push    de
-        call    z8c_net_info
-        pop     de
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 2)
-        and     Z8C_NET_MOUNTED
-        jr      z, mount_test_directory
-        inc     d
-        ld      a, d
-        cp      8
-        jr      c, find_free_net_drive
-        jp      ret_skip
-
-mount_test_directory:
-        ld      a, d
-        ld      (sv_netdrv), a
-        ld      b, Z8C_NET_RO
-        ld      hl, p_slash
-        call    z8c_net_mount
-        jp      nz, ret_fail
-
-        ld      a, (sv_netdrv)
-        ld      b, 64
-        ld      hl, tbuf
-        call    z8c_net_info
-        jr      nz, unmount_on_failure
-        ld      a, (z8c_mb + 2)
-        cp      Z8C_NET_MOUNTED + Z8C_NET_RO
-        ld      a, 0e1h
-        jr      nz, unmount_on_failure
-        ld      hl, tbuf
-        ld      de, p_slash
-        call    cstr_cmp
-        ld      a, 0e2h
-        jr      nz, unmount_on_failure
-
-        ld      a, (sv_netdrv)
-        ld      b, Z8C_NET_UNMOUNT
-        ld      hl, 0
-        call    z8c_net_mount
-        jp      nz, ret_fail
-
-        ld      a, (sv_netdrv)
-        ld      b, 64
-        ld      hl, tbuf
-        call    z8c_net_info
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 2)
-        and     Z8C_NET_MOUNTED
-        ld      a, 0e3h
-        jp      nz, ret_fail
-        jp      ret_pass
-
-unmount_on_failure:
-        push    af
-        ld      a, (sv_netdrv)
-        ld      b, Z8C_NET_UNMOUNT
-        ld      hl, 0
-        call    z8c_net_mount
-        pop     af
-        jp      ret_fail
-
-; ============================================================================
-; Test 13: RTC GET_TIME + NVRAM read/write/restore + range check
+; Test 12: RTC GET_TIME + NVRAM read/write/restore + range check
 ; ============================================================================
 t_rtc_nvram:
         ld      a, (sv_feat)
@@ -986,7 +917,7 @@ t_rtc_nvram:
         ld      a, b
         ld      (sv_nvval), a
 
-        xor     0a5h
+        xor     0a5h                    ; Change the saved NVRAM byte so a dropped write is detectable
         ld      e, a
         ld      a, (sv_nvidx)
         call    z8c_nvram_wr
@@ -1018,6 +949,7 @@ restore_nvram_on_failure:
         jr      nz, restore_nvram_mismatch
         pop     af
         jp      ret_fail
+; Report a failed restore in preference to the original mismatch.
 restore_nvram_mismatch:
         pop     bc
         jp      ret_fail
@@ -1039,7 +971,7 @@ restore_nvram:
         ret
 
 ; ============================================================================
-; Test 14: IOX DMA bounds checks, Ch 2 register select, and read consistency
+; Test 13: IOX DMA bounds checks, Ch 2 register select, and read consistency
 ; ============================================================================
 t_iox:
         ld      b, 0                    ; chip 0 -> Z8C_ST_RANGE
@@ -1085,7 +1017,7 @@ t_iox:
         jp      ret_pass
 
 ; ============================================================================
-; Test 15: DISK_INFO validation (unit 8 invalid, units 0..7 mounted or no media)
+; Test 14: DISK_INFO validation (unit 8 invalid, units 0..7 mounted or no media)
 ; ============================================================================
 t_disk_info:
         ld      a, 8
@@ -1119,7 +1051,7 @@ next_disk_unit:
         jp      ret_pass
 
 ; ============================================================================
-; Test 16: Read a known 512-byte image block with "z8ctest block <unit>".
+; Test 15: Read a known 512-byte image block with "z8ctest block <unit>".
 ; The two-block fixture has a zero block, then ascending and descending bytes.
 ; ============================================================================
 t_block_read:
@@ -1179,7 +1111,7 @@ block_ascending:
         cp      (hl)
         jr      nz, block_mismatch
         inc     hl
-        inc     a
+        inc     a                       ; Wrapping from FFh to zero ends the ascending half of block 1
         jr      nz, block_ascending
 block_descending:
         dec     a
@@ -1263,12 +1195,12 @@ count_decimal_digit:
         inc     d
         sub     c
         jr      nc, count_decimal_digit
-        add     a, c
+        add     a, c                    ; Recover the remainder for the next digit
         push    af
         ld      a, d
         cp      '0'
         jr      nz, emit_decimal_digit
-        bit     0, b
+        bit     0, b                    ; Suppress a leading zero until a digit has been printed
         jr      z, finish_decimal_digit
 emit_decimal_digit:
         ld      b, 1
@@ -1302,7 +1234,6 @@ nm_chan_acia:   db "chan_acia_mode", 0
 nm_altair:      db "chan_altair_alias", 0
 nm_fat_io:      db "fat_file_io", 0
 nm_chan_fat:    db "chan_fat_stream", 0
-nm_net_mount:   db "net_mount_info", 0
 nm_rtc_nvram:   db "rtc_nvram", 0
 nm_iox:         db "iox_dma_and_chan", 0
 nm_disk_info:   db "disk_info_probe", 0
@@ -1314,7 +1245,6 @@ p_dir:          db "/_Z8CTST", 0
 p_file1:        db "/_Z8CTST/TEST.DAT", 0
 p_file2:        db "/_Z8CTST/REN.DAT", 0
 p_rendat:       db "REN.DAT", 0
-p_slash:        db "/", 0
 p_payload:      db "Hello z80ctrl DMA!"
 p_substr:       db "z80ctrl"
 
@@ -1331,7 +1261,6 @@ file_handle:    db 0ffh
 dir_handle:     db 0ffh
 fat_ready:      db 0
 ch3_bound:      db 0
-sv_netdrv:      db 0
 sv_nvsz:        db 0
 sv_nvidx:       db 0
 sv_nvval:       db 0

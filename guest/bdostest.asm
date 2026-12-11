@@ -19,15 +19,12 @@
 ; FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 ; DEALINGS IN THE SOFTWARE.
 
-; @file bdostest.asm: Self-checking suite for FAT-backed BDOS DMA
+; @file bdostest.asm: Standalone CALL 5 integration suite
 
-        org     0feh
-        dw      0100h                   ; .prg load/entry address
+        org     0100h
 
-ramtop: equ     0ffffh
 
 start:
-        ld      sp, ramtop
         jp      main
 
         include "z80ctrl.asm"
@@ -76,39 +73,38 @@ BDOS_ALVSIZ:    equ     128
 ; State & FCB helpers
 ; ============================================================================
 
-; Initialize BDOS mailbox defaults (rodsk=0, curdrv=0, usernum=0, dma=0080h)
+; Select return-to-caller error handling so intentional failures can be tested.
 bdos_init:
-        xor     a
-        ld      (bdos_mb + 0), a
-        ld      (bdos_mb + 1), a
-        ld      (bdos_mb + 8), a
-        ld      (bdos_mb + 9), a
-        ld      hl, 0
-        ld      (bdos_mb + 2), hl
-        ld      (bdos_mb + 6), hl
-        ld      hl, 0080h
-        ld      (bdos_mb + 4), hl
-        ret
+        ld      de,3
+        ld      c,45
+        jp      5
 
-; Set BDOS DMA transfer address (IN: HL = address)
 bdos_set_dma:
-        ld      (bdos_mb + 4), hl
-        ret
+        ex      de,hl                   ; CALL 5 takes the record buffer address in DE
+        ld      c,26
+        jp      5
 
-; Set current BDOS drive 0..7 (IN: A = drive)
 bdos_set_drv:
-        ld      (bdos_mb + 8), a
-        ret
+        ld      e,a
+        ld      c,14
+        jp      5
 
-; Set current BDOS user 0..15 (IN: A = user)
 bdos_set_user:
-        ld      (bdos_mb + 9), a
-        ret
+        ld      e,a
+        ld      c,32
+        jp      5
 
-; Set BDOS read-only drive bitmask (IN: A = rodsk bits 0..7)
+; The test protects only its own drive.
 bdos_set_ro:
-        ld      (bdos_mb + 1), a
-        ret
+        or      a                       ; Nonzero requests protection on the current drive
+        ld      c,28
+        jp      nz,5
+        ld      a,(bdos_drive)
+        call    make_mask               ; Reset only the fixture drive when clearing protection
+        ld      e,a
+        ld      d,0
+        ld      c,37
+        jp      5
 
 ; Zero all 36 bytes of FCB at HL (preserves HL)
 bdos_fcb_clr:
@@ -153,26 +149,10 @@ bdos_fcb_rand:
         ret
 
 ; ============================================================================
-; Core BDOS DMA dispatch & function wrappers
-; ============================================================================
-
-; Execute BDOS call via port 0x07 (Z8C_CMD_BDOS = 50h)
-;   IN:  A = BDOS_FN_*, DE = DE parameter
-;   OUT: HL = 16-bit ret (bdos_mb+6), A = L, Z set iff L == 0
+; A selects the function and DE carries its operand. Return HL and set Z from A.
 bdos_call:
-        ld      (bdos_mb + 0), a
-        ld      (bdos_mb + 2), de
-        ld      hl, bdos_mb
-        ld      a, Z8C_CMD_BDOS
-        call    z8c_dma_raw
-        jr      z, read_bdos_result
-        ld      hl, 0ffffh
-        ld      a, 0ffh
-        or      a
-        ret
-read_bdos_result:
-        ld      hl, (bdos_mb + 6)
-        ld      a, l
+        ld      c,a
+        call    5
         or      a
         ret
 
@@ -200,10 +180,33 @@ bdos_rovec:
         ld      a, BDOS_FN_ROVEC
         jr      bdos_call
 
-; IN: DE = 128-byte ALV destination buffer
+; OUT: Z if function 27 returns a runtime pointer and a vector with four reserved blocks
 bdos_alvec:
-        ld      a, BDOS_FN_ALVEC
-        jr      bdos_call
+        ld      de,0ffffh
+        ld      c,BDOS_FN_ALVEC
+        call    5
+        ld      a,h                     ; Reject addresses in page FFh (including the error return FFFFh)
+        inc     a
+        jr      z,bdos_alvec_bad
+        ld      de,(6)                  ; Page zero holds the CALL 5 target at address 0006h
+        or      a
+        sbc     hl,de
+        jr      c,bdos_alvec_bad        ; Reject a vector below the runtime entry
+        add     hl,de
+        ld      a,(hl)
+        cp      0f0h
+        ret     nz
+        ld      b,127
+        xor     a
+bdos_alvec_tail:
+        inc     hl
+        or      (hl)                    ; Accumulate any unexpected allocated blocks in the rest of the vector
+        djnz    bdos_alvec_tail
+        ret
+bdos_alvec_bad:
+        ld      a,0e1h
+        or      a
+        ret
 
 ; File & search wrappers (IN: DE = FCB address, except snext/drvrst)
 bdos_open:
@@ -267,14 +270,11 @@ bdos_randrec:
         ld      a, BDOS_FN_RANDREC
         jp      bdos_call
 
-; IN: DE = drive mask (not currently used to mutate rovec on server)
+; DE is the bitmap of drives whose temporary state should be reset.
 bdos_drvrst:
         ld      a, BDOS_FN_DRVRST
         jp      bdos_call
 
-; 10-byte BDOS DMA mailbox (firmware/lib/emulation/bdos.h)
-bdos_mb:
-        ds      10
 
 ; ============================================================================
 ; Setup, test dispatch, and unconditional cleanup
@@ -282,49 +282,19 @@ bdos_mb:
 main:
         ld      hl, s_banner
         call    z8c_con_puts
+        call    z8c_dma_probe
+        jp      nz, setup_err
 
-        ; Find first unmounted CP/NET drive 1..7 (B:..H:)
-        ld      d, 1
-find_drv:
-        ld      a, d
-        ld      b, 0
-        ld      hl, 0
-        push    de
-        call    z8c_net_info
-        pop     de
+        call    bdos_init
+        xor     a
+        call    bdos_set_user
+        ld      hl, dmabuf
+        call    bdos_set_dma
+        call    check_fixture           ; Verify B: against its native FAT directory before creating test files
         jr      nz, setup_err
-        ld      a, (z8c_mb + 2)
-        and     Z8C_NET_MOUNTED
-        jr      z, have_drv
-        inc     d
-        ld      a, d
-        cp      8
-        jr      c, find_drv
-no_drv:
-        ld      hl, s_nodrv
-        call    z8c_con_puts
-        halt
-
-have_drv:
-        ld      a, d
-        ld      (bdos_drive), a
-        inc     a
-        ld      (fcb_drv), a
-
-        ld      hl, p_dir
-        call    z8c_fat_mkdir
-        jr      nz, setup_err
-
         ld      a, (bdos_drive)
-        ld      b, 0                    ; R/W mount
-        ld      hl, p_dir
-        call    z8c_net_mount
-        jr      z, setup_ok
-        push    af
-        ld      hl, p_dir
-        call    z8c_fat_unlink
-        call    nz, cleanup_err
-        pop     af
+        call    bdos_set_drv
+        jr      setup_ok
 setup_err:
         push    af
         ld      hl, s_setuperr
@@ -332,15 +302,9 @@ setup_err:
         pop     af
         call    print_hex_byte
         call    z8c_con_crlf
-        halt
+        jp      0
 
 setup_ok:
-        call    bdos_init
-        ld      a, (bdos_drive)
-        call    bdos_set_drv
-        ld      hl, dmabuf
-        call    bdos_set_dma
-
         ld      hl, t_vectors
         ld      de, nm_vectors
         call    run_test
@@ -385,6 +349,10 @@ setup_ok:
         ld      de, nm_user
         call    run_test
 
+        ld      hl, t_file_dates
+        ld      de, nm_file_dates
+        call    run_test
+
         ld      hl, t_delete
         ld      de, nm_delete
         call    run_test
@@ -395,11 +363,6 @@ setup_ok:
         xor     a
         call    bdos_set_user
         call    bdos_allrst
-        ld      a, (bdos_drive)
-        ld      b, Z8C_NET_UNMOUNT
-        ld      hl, 0
-        call    z8c_net_mount
-        jr      nz, teardown_err
         call    fat_cleanup
         jr      z, summary
 teardown_err:
@@ -419,8 +382,9 @@ summary:
         ld      hl, s_failed
         call    z8c_con_puts
         call    z8c_con_crlf
-        halt
+        jp      0
 
+; Remove all three possible fixture names, including the rename destination.
 fat_cleanup:
         ld      hl, p_f3
         call    z8c_fat_unlink
@@ -428,8 +392,30 @@ fat_cleanup:
         call    z8c_fat_unlink
         ld      hl, p_f1
         call    z8c_fat_unlink
-        ld      hl, p_dir
-        jp      z8c_fat_unlink
+
+        jp      fixture_empty
+
+        include "test_fixture.asm"
+
+marker_open:
+        ld      a, (fcb_drv)
+        ld      de, nm_marker
+        ld      hl, fcb1
+        call    bdos_fcb_init
+        ld      de, fcb1
+        jp      bdos_open
+
+; An ordinary miss returns FFh in A with zero extended error in B.
+check_marker_status:
+        cp      0ffh                    ; file not found
+        ret     nz
+        ld      a, b                    ; BDOS extended error
+        or      a
+        ret
+
+marker_close:
+        ld      de, fcb1
+        jp      bdos_close
 
 cleanup_err:
         ld      hl, s_cleanup
@@ -438,6 +424,7 @@ cleanup_err:
 ; ============================================================================
 ; Test runner
 ; ============================================================================
+; Call the test at HL and report its name from DE. The test sets B to 0 or 1 (failure).
 run_test:
         push    de
         call    call_test
@@ -486,6 +473,20 @@ ret_fail:
 ; Test 1: DRV_LOGINVEC, DRV_SET, DRV_ROVEC
 ; ============================================================================
 t_vectors:
+        ld      e, 8                    ; Request fast relog on removable media.
+        ld      c, 101
+        call    5
+        ld      c, 100
+        call    5
+        bit     3, l                    ; Removable media must leave the fast-relog bit clear
+        ld      a, 0e5h
+        jp      nz, ret_fail
+        ld      c, 39                   ; Fixed-disk vector is empty.
+        call    5
+        ld      a, h
+        or      l
+        ld      a, 0e6h
+        jp      nz, ret_fail
         call    bdos_logvec
         bit     0, l
         ld      a, 0e1h
@@ -502,7 +503,7 @@ t_vectors:
         ld      a, (bdos_drive)
         call    bdos_drvset
         jp      nz, ret_fail
-        ld      a, 8
+        ld      a, 8                    ; First drive outside the A: through H: range
         call    bdos_drvset
         cp      BDOS_ERR
         jp      nz, ret_fail
@@ -537,13 +538,7 @@ t_vectors:
 t_allocvec:
         ld      a, (bdos_drive)
         call    bdos_set_drv
-        ld      de, alvbuf
         call    bdos_alvec
-        jp      nz, ret_fail
-        ld      a, (alvbuf)
-        and     0f0h
-        cp      0f0h
-        ld      a, 0e1h
         jp      nz, ret_fail
         jp      ret_pass
 
@@ -709,7 +704,7 @@ t_wrrnd_zf:
         call    bdos_size
         jp      nz, ret_fail
         ld      a, (fcb1 + 33)
-        cp      6
+        cp      6                       ; Highest record written was 5, so size must be 6 records
         ld      a, 0e1h
         jp      nz, ret_fail
 
@@ -778,7 +773,8 @@ t_search:
         call    bdos_fcb_init
         ex      de, hl
         call    bdos_sfirst
-        jp      nz, ret_fail
+        cp      4
+        jp      nc, ret_fail
         call    record_match
         jr      nz, bad_search_match
 
@@ -786,8 +782,8 @@ search_next_match:
         call    bdos_snext
         cp      BDOS_ERR
         jr      z, check_search_matches
-        or      a
-        jp      nz, ret_fail
+        cp      4
+        jp      nc, ret_fail
         call    record_match
         jr      nz, bad_search_match
         jr      search_next_match
@@ -860,8 +856,12 @@ t_attrib:
         call    bdos_fcb_init
         ex      de, hl
         call    bdos_sfirst
-        jp      nz, ret_fail
-        ld      a, (dmabuf + 9)
+        cp      4
+        jp      nc, ret_fail
+        call    directory_entry
+        ld      de, 9
+        add     hl, de
+        ld      a, (hl)
         and     80h
         ld      a, 0e1h
         jp      z, ret_fail
@@ -876,8 +876,12 @@ t_attrib:
 
         ld      de, fcb1
         call    bdos_sfirst
-        jp      nz, ret_fail
-        ld      a, (dmabuf + 9)
+        cp      4
+        jp      nc, ret_fail
+        call    directory_entry
+        ld      de, 9
+        add     hl, de
+        ld      a, (hl)
         and     80h
         ld      a, 0e2h
         jp      nz, ret_fail
@@ -897,7 +901,7 @@ t_ro_guard:
         call    bdos_fcb_init
         ex      de, hl
         call    bdos_delete
-        push    af
+        push    af                      ; Keep the delete result across removal of temporary protection
         xor     a
         call    bdos_set_ro
         pop     af
@@ -912,31 +916,59 @@ t_ro_guard:
         jp      ret_pass
 
 ; ============================================================================
-; Test 11: usernum filtering & wildcard dr='?' search
+; Test 11: users share files, with one entry per file in an all-user search
 ; ============================================================================
 t_user:
-        ld      a, 1
+        ld      a, 31
         call    bdos_set_user
+        ld      a, 0ffh
+        call    bdos_set_user
+        cp      31
+        jr      nz, restore_user_on_failure
         ld      hl, fcb1
         ld      a, (fcb_drv)
         ld      de, nm_ren
         call    bdos_fcb_init
         ex      de, hl
         call    bdos_open
-        cp      BDOS_ERR
+        jr      nz, restore_user_on_failure
+        ld      de, fcb1
+        call    bdos_close
+        jr      nz, restore_user_on_failure
+        ld      de, fcb1
+        call    bdos_sfirst
+        cp      4
+        jr      nc, restore_user_on_failure
+        call    directory_entry
+        ld      a, (hl)
+        cp      31
         jr      nz, restore_user_on_failure
 
+        xor     a
+        ld      (found_mask), a
         ld      hl, fcb1
         ld      a, '?'
         ld      de, nm_ren
         call    bdos_fcb_init
         ex      de, hl
         call    bdos_sfirst
-        push    af
+t_user_entry:
+        cp      4
+        jr      nc, restore_user_on_failure
+        call    directory_entry
+        ld      a, (hl)
+        or      a                       ; All-user search reports the shared directory under user zero
+        jr      nz, restore_user_on_failure
+        ld      hl, found_mask
+        inc     (hl)
+        call    bdos_snext
+        cp      BDOS_ERR
+        jr      nz, t_user_entry
+        ld      a, (found_mask)
+        cp      2
+        jr      nz, restore_user_on_failure
         xor     a
         call    bdos_set_user
-        pop     af
-        jp      nz, ret_fail
         jp      ret_pass
 
 restore_user_on_failure:
@@ -947,7 +979,81 @@ restore_user_on_failure:
         jp      ret_fail
 
 ; ============================================================================
-; Test 12: F_DELETE + DRV_ALLRESET
+; Check an unavailable read, invalid stamps and a leap-day write/search round trip.
+; ============================================================================
+t_file_dates:
+        ld      hl,fcb1
+        ld      a,(fcb_drv)
+        ld      de,nm_t1
+        call    bdos_fcb_init
+        ld      a,6dh                   ; Fill the buffer with invalid BCD to detect unexpected reads or writes
+        call    fill_dma
+        ld      de,fcb1
+        ld      c,102
+        call    5
+        cp      BDOS_ERR
+        jp      nz,ret_fail
+        ld      a,h
+        or      b
+        jp      nz,ret_fail
+        ld      de,fcb1
+        ld      c,103
+        call    5
+        cp      BDOS_ERR
+        jp      nz,ret_fail
+        ld      a,h
+        or      b
+        jp      nz,ret_fail
+        ld      a,6dh
+        call    check_dma
+        jp      nz,ret_fail
+        ld      hl,valid_mtime
+        ld      de,dmabuf+10            ; The third five-byte ZSDOS stamp is the modification time
+        ld      bc,5
+        ldir
+        call    write_mtime
+        cp      1
+        jp      nz,ret_fail
+        ld      a,30h                   ; February 30 must leave the leap-day stamp intact
+        ld      (dmabuf+12),a
+        call    write_mtime
+        cp      BDOS_ERR
+        jp      nz,ret_fail
+        ld      de,fcb1
+        call    bdos_sfirst
+        cp      3                       ; A successful search returns a file slot from 0 through 2
+        jp      nc,ret_fail
+        ld      hl,dmabuf+101           ; modification stamp of directory slot zero
+        ld      de,10                   ; Ten bytes of stamp data per directory slot
+        or      a
+        jr      z,check_mtime
+next_mtime:
+        add     hl,de
+        dec     a
+        jr      nz,next_mtime
+check_mtime:
+        ld      de,expected_mtime
+        ld      b,4
+compare_mtime:
+        ld      a,(de)
+        cp      (hl)
+        jp      nz,ret_fail
+        inc     hl
+        inc     de
+        djnz    compare_mtime
+        jp      ret_pass
+
+; Apply the three stamps at the current DMA address to the file in fcb1.
+write_mtime:
+        ld      de,fcb1
+        ld      c,103
+        jp      5
+valid_mtime: db 24h,02h,29h,23h,59h
+expected_mtime: dw 16861                ; CP/M day number of 2024-02-29
+        db      23h,59h
+
+; ============================================================================
+; Test 13: F_DELETE + DRV_ALLRESET
 ; ============================================================================
 t_delete:
         ld      hl, fcb1
@@ -1031,11 +1137,27 @@ compare_dma_byte:
         xor     a
         ret
 
-; Match dmabuf+1..11 (masking high attrib bits) against nm_t1 / nm_t2
+; Resolve the 32-byte directory entry selected by the returned slot in A.
+directory_entry:
+        rlca
+        rlca
+        rlca
+        rlca
+        rlca
+        ld      e, a                    ; E = byte offset of this 32-byte directory entry
+        ld      d, 0
+        ld      hl, dmabuf
+        add     hl, de
+        ret
+
+; Match the selected entry against nm_t1 and nm_t2, masking attribute bits.
 record_match:
-        ld      hl, dmabuf + 1
+        call    directory_entry
+        inc     hl
+        push    hl
         ld      de, nm_t1
         call    cmp11
+        pop     hl
         jr      nz, rm_try2
         ld      hl, found_mask
         bit     0, (hl)
@@ -1044,7 +1166,6 @@ record_match:
         xor     a
         ret
 rm_try2:
-        ld      hl, dmabuf + 1
         ld      de, nm_t2
         call    cmp11
         ret     nz
@@ -1103,12 +1224,12 @@ count_decimal_digit:
         inc     d
         sub     c
         jr      nc, count_decimal_digit
-        add     a, c
+        add     a, c                    ; Recover the remainder for the next digit
         push    af
         ld      a, d
         cp      '0'
         jr      nz, emit_decimal_digit
-        bit     0, b
+        bit     0, b                    ; Suppress a leading zero until a digit has been printed
         jr      z, finish_decimal_digit
 emit_decimal_digit:
         ld      b, 1
@@ -1120,9 +1241,8 @@ finish_decimal_digit:
 ; ============================================================================
 ; Strings & buffers
 ; ============================================================================
-s_banner:       db "z80ctrl BDOS DMA test suite", 0dh, 0ah, 0
-s_nodrv:        db "ERROR: no unmounted CP/NET drive B:-H:", 0dh, 0ah, 0
-s_setuperr:     db "ERROR: setup /_BDOSTST failed with status ", 0
+s_banner:       db "z80ctrl ZSDOS CALL 5 test suite", 0dh, 0ah, 0
+s_setuperr:     db "ERROR: need empty /_BDOSTST exported as B: R/W; setup status ", 0
 s_cleanup:      db "ERROR: cleanup /_BDOSTST failed", 0dh, 0ah, 0
 s_pass:         db "PASS: ", 0
 s_fail:         db "FAIL: ", 0
@@ -1141,9 +1261,12 @@ nm_search:      db "bdos_sfirst_snext", 0
 nm_rename:      db "bdos_rename", 0
 nm_attrib:      db "bdos_attrib", 0
 nm_ro_guard:    db "bdos_ro_guard", 0
-nm_user:        db "bdos_user_filter", 0
+nm_user:        db "bdos_user_aliases", 0
+nm_file_dates: db "zsdos_file_dates", 0
 nm_delete:      db "bdos_delete", 0
 
+p_marker:       db "/_BDOSTST/Z8CPROBE.TST", 0
+nm_marker:      db "Z8CPROBETST"
 p_dir:          db "/_BDOSTST", 0
 p_f1:           db "/_BDOSTST/TEST1.BIN", 0
 p_f2:           db "/_BDOSTST/TEST2.TXT", 0
@@ -1156,11 +1279,11 @@ nm_wild:        db "TEST???????"
 
 n_pass:         db 0
 n_fail:         db 0
-bdos_drive:     db 0
-fcb_drv:        db 0
+bdos_drive:     db 1
+fcb_drv:        db 2
 found_mask:     db 0
 
 ; Scratch RAM immediately after the loaded program.
 fcb1:           equ $
 dmabuf:         equ fcb1 + 36
-alvbuf:         equ dmabuf + 128
+fixture_buf:    equ dmabuf
