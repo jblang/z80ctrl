@@ -114,6 +114,8 @@ static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
     uint8_t div = get_clkdiv();
     /* Capabilities always available, plus RTC if compiled in. */
     uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_FAT;
+    if (FEAT_SIMH_FLOPPY)
+        feat |= DMA_SYS_FEAT_SIMH_FLOPPY;
     /* RTC capacity, initially zero for a build without one. */
     uint8_t nvr = 0;
 #ifdef USE_RTC
@@ -279,6 +281,7 @@ static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
     mb->tickfreq = DMA_TMR_FREQ;
 }
 
+#if FEAT_ROMWBW
 /** @brief Stage one 512-byte block between the image and the current guest mapping.
  * @param unit Mounted image slot.
  * @param lba Guest block address passed to the disk image layer.
@@ -304,6 +307,7 @@ static __attribute__((noinline)) uint8_t block_io(
         mem_write(bufaddr, secbuf, sizeof secbuf);
     return st;
 }
+#endif
 
 /** @brief Service one synchronous request while the AVR owns the Z80 bus. */
 static void execute(void)
@@ -419,39 +423,46 @@ static void execute(void)
         handle_rtc_op(cmd, &mb.rtc, &mb.nvram);
         break;
     case DMA_CMD_DISK_INIT:
-        mb.disk.flags = diskimg_init();
+        mb.disk.flags = FEAT_ROMWBW ? diskimg_init() : 0;
         mb.disk.status = DMA_ST_OK;
         break;
     case DMA_CMD_DISK_INFO: {
         /* Mounted slot metadata, if the supplied unit exists. */
+#if FEAT_ROMWBW
         const diskimg_slot_t* s = diskimg_get(mb.disk.unit);
-        if (!s || !s->mounted ||
-            (s->format != DISKIMG_FMT_RAW512_HD && s->format != DISKIMG_FMT_RAW512_FD)) {
-            mb.disk.lba = 0;
-            mb.disk.media_id = DISKIMG_MID_NONE;
-            mb.disk.dev_attr = 0;
-            mb.disk.spt = 0;
-            mb.disk.flags = 0;
-            mb.disk.status = DMA_ST_NOMEDIA;
-        } else {
+        if (s && s->mounted &&
+            (s->format == DISKIMG_FMT_RAW512_HD || s->format == DISKIMG_FMT_RAW512_FD)) {
             mb.disk.lba = s->blocks;
             mb.disk.media_id = s->media_id;
             mb.disk.dev_attr = s->dev_attr;
             mb.disk.spt = s->spt;
-            mb.disk.flags = (s->readonly ? DMA_DISK_FLAG_RO : 0) |
-                            (s->automatic ? DMA_DISK_FLAG_AUTO : 0);
+            mb.disk.flags = s->readonly ? DMA_DISK_FLAG_RO : 0;
+            if (s->automatic)
+                mb.disk.flags |= DMA_DISK_FLAG_AUTO;
             mb.disk.status = DMA_ST_OK;
+            break;
         }
+#endif
+        mb.disk.lba = 0;
+        mb.disk.media_id = DISKIMG_MID_NONE;
+        mb.disk.dev_attr = 0;
+        mb.disk.spt = 0;
+        mb.disk.flags = 0;
+        mb.disk.status = DMA_ST_NOMEDIA;
         break;
     }
     case DMA_CMD_DISK_READ:
     case DMA_CMD_DISK_WRITE:
+#if FEAT_ROMWBW
         mb.disk.status = block_io(
             mb.disk.unit, mb.disk.lba, mb.disk.bufaddr, cmd == DMA_CMD_DISK_WRITE);
+#else
+        mb.disk.status = DMA_ST_NOMEDIA;
+#endif
         break;
     case DMA_CMD_FLOPPY_INFO: {
         /* Mounted slot metadata, if the supplied unit exists. */
-        const diskimg_slot_t* s = diskimg_get(mb.disk.unit);
+        const diskimg_slot_t* s = FEAT_SIMH_FLOPPY ? diskimg_get(mb.disk.unit) : NULL;
         if (s && s->mounted && (s->format == DISKIMG_FMT_SIMH || s->format == DISKIMG_FMT_ALTAIR)) {
             mb.disk.lba = f_size(&s->fp); /* File length in bytes, including a partial sector. */
             mb.disk.flags = s->readonly ? DMA_DISK_FLAG_RO : 0;

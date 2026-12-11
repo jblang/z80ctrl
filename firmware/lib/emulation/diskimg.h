@@ -37,6 +37,7 @@
 #include <stdint.h>
 
 #include "ff.h"
+#include "emulation_config.h"
 
 /** @brief Shared image slots numbered 0 through 7. */
 #define DISKIMG_NUM_DRIVES 8
@@ -99,16 +100,23 @@
 /** @brief Live state for one image slot. The table owns the file handle. */
 typedef struct {
     FIL fp; /**< FatFs object for the mounted image. */
+#if FEAT_ROMWBW
     uint32_t blocks; /**< Usable 512-byte block count. */
+#endif
     uint8_t mounted; /**< Whether the slot owns an open image. */
     uint8_t format; /**< Detected DISKIMG_FMT_* layout. */
+#if FEAT_ROMWBW
     uint8_t media_id; /**< RomWBW media ID returned for block images. */
     uint8_t dev_attr; /**< RomWBW attributes for the block device. */
     uint8_t spt; /**< RomWBW sectors per track for the block geometry. */
+#endif
     uint8_t readonly; /**< Whether the file was opened read-only. */
+#if FEAT_ROMWBW
     uint8_t automatic; /**< Whether disk initialization refreshes this numbered image. */
+#endif
 } diskimg_slot_t;
 
+#if FEAT_SIMH_FLOPPY
 /** @brief Flush or invalidate controller state before shared file access.
  * @param unit Mounted unit whose cache is being flushed.
  * @return FatFs status. An error prevents the caller from proceeding.
@@ -121,6 +129,7 @@ typedef FRESULT (*diskimg_flush_hook_t)(uint8_t unit);
  * @param hook Callback receiving a unit number, or NULL to clear the hook.
  */
 void diskimg_set_flush_hook(diskimg_flush_hook_t hook);
+#endif
 /** @brief Borrow read-only metadata for an image slot.
  * @param unit Slot number, 0 through 7.
  * @return Table entry even if unmounted, or NULL for an invalid unit.
@@ -149,7 +158,8 @@ FRESULT diskimg_unmount(uint8_t unit);
  * @param unit Slot number, 0 through 7.
  * @param filename Image path on FAT.
  * @param flags DISKIMG_MNT_* open and tracking options.
- * @return One for a mounted image, or zero on failure.
+ * @return One for a mounted image, or zero on failure. With FEAT_SIMH_FLOPPY disabled,
+ * only existing raw block images can be mounted.
  */
 uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags);
 /** @brief Refresh /ROMWBW/HD0.IMG through HD7.IMG, preserving manual mounts.
@@ -157,6 +167,7 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags);
  */
 uint8_t diskimg_init(void);
 
+#if FEAT_SIMH_FLOPPY
 /** @brief Read up to 137 bytes from a raw sector.
  * @param unit Mounted raw-sector image.
  * @param track Zero-based track number.
@@ -175,6 +186,7 @@ FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t
  * @return FatFs seek or write result, including FR_DENIED for a short write.
  */
 FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw);
+#endif
 
 /** @brief Flush competing cached I/O and read a full 512-byte block.
  * @param unit Mounted raw block image.

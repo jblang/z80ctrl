@@ -179,6 +179,17 @@ dsk_write_buf:
 main:
         ld      hl, s_banner
         call    z8c_con_puts
+        call    z8c_sys_info
+        jr      nz, no_controller
+        ld      a, (z8c_mb + 1)
+        and     Z8C_FEAT_SIMH_FLOPPY
+        jr      nz, discover_drives
+no_controller:
+        ld      hl, s_no_controller
+        call    z8c_con_puts
+        halt
+
+discover_drives:
 
         ld      a, 0ffh
         ld      (tgt_drv), a
@@ -899,6 +910,7 @@ finish_decimal_digit:
 ; ============================================================================
 ; Strings & buffers
 ; ============================================================================
+s_no_controller: db "Altair controller unavailable", 0dh, 0ah, 0
 s_banner:       db "z80ctrl 88-DISK floppy test suite", 0dh, 0ah, 0
 s_badarg:       db "usage: dsktest [drive 0-7 with a disposable .dsk mounted]", 0dh, 0ah, 0
 s_fixture:      db "Cannot verify a writable .dsk of at least 5206 bytes. No writes performed.", 0dh, 0ah, 0

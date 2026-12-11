@@ -581,6 +581,12 @@ flush_received_byte:
 ; Test 9: SIMH/Altair 0x10 and 0x12 aliases match Ch 0 (0x00) and Ch 1 (0x02)
 ; ============================================================================
 t_altair_map:
+        call    z8c_sys_info
+        jp      nz, ret_fail
+        ld      a, (z8c_mb + 1)
+        and     Z8C_FEAT_SIMH_FLOPPY
+        ld      b, 2                    ; SKIP when the aliases are absent
+        ret     z
         in      a, (Z8C_ALT0_CTL)
         cp      0ffh
         jp      z, ret_fail

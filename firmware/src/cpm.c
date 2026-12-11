@@ -63,6 +63,7 @@
 
 #include "z80ctrl.h"
 
+#if FEAT_SIMH_FLOPPY
 void cli_boot(int argc, char* argv[])
 {
     if (argc == 2 && !floppy_mount(0, argv[1]))
@@ -72,7 +73,9 @@ void cli_boot(int argc, char* argv[])
         z80_run();
     }
 }
+#endif
 
+#if FEAT_ROMWBW
 void cli_romwbw(int argc, char* argv[])
 {
     char default_rom[20]; /* RAM copy of the default path stored in AVR flash. */
@@ -88,6 +91,7 @@ void cli_romwbw(int argc, char* argv[])
         z80_run();
     }
 }
+#endif
 
 void cli_attach(int argc, char* argv[])
 {
@@ -121,6 +125,7 @@ static int8_t parse_drive(const char* arg)
     return -1;
 }
 
+#if FEAT_DISK_IMAGES
 /** @brief Parse an image drive and report invalid input on the monitor console.
  * @param arg NUL-terminated drive designator or legacy decimal unit number.
  * @return Zero-based image drive number, or -1 on invalid input.
@@ -162,17 +167,28 @@ void cli_mount(int argc, char* argv[])
         return;
     }
     int8_t drive = image_drive(argv[1]);
-    if (drive >= 0)
-        floppy_mount(drive, argv[2]);
+    if (drive < 0)
+        return;
+#if FEAT_SIMH_FLOPPY
+    floppy_mount(drive, argv[2]);
+#else
+    diskimg_mount(drive, argv[2], 0);
+#endif
 }
 
 void cli_unmount(int argc, char* argv[])
 {
     (void)argc;
     int8_t drive = image_drive(argv[1]);
-    if (drive >= 0)
-        floppy_unmount(drive);
+    if (drive < 0)
+        return;
+#if FEAT_SIMH_FLOPPY
+    floppy_unmount(drive);
+#else
+    diskimg_unmount(drive);
+#endif
 }
+#endif
 
 /** @brief Absolute FAT directories in utility search order. */
 static char utility_dirs[BDOS_PATH_COUNT][CPMFS_ROOT_MAX];

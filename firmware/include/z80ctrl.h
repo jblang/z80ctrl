@@ -104,6 +104,7 @@ void cli_start(void);
 void cli_coleco(int argc, char* argv[]);
 
 /* cpm.c */
+#if FEAT_SIMH_FLOPPY
 /** @brief Boot the mounted Altair/SIMH floppy in unit 0.
  *
  * A failed mount or bootstrap load leaves execution in the monitor.
@@ -112,12 +113,16 @@ void cli_coleco(int argc, char* argv[]);
  *     0 first.
  */
 void cli_boot(int argc, char* argv[]);
+#endif
+#if FEAT_ROMWBW
 /** @brief Load a RomWBW ROM image at address zero and start the Z80.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional image path (defaults to
  *     /romwbw/romwbw.rom).
  */
 void cli_romwbw(int argc, char* argv[]);
+#endif
+
 /** @brief Route one direction of a virtual ACIA to a UART or FAT file.
  *
  * Replaces only the chosen direction and closes its previous file attachment.
@@ -126,6 +131,7 @@ void cli_romwbw(int argc, char* argv[]);
  *     or a filename.
  */
 void cli_attach(int argc, char* argv[]);
+#if FEAT_DISK_IMAGES
 /** @brief List mounted images or mount an image for the emulated floppy controller.
  * @param argc Argument count including the command name.
  * @param argv Command name alone, or followed by a drive (A–H or 0–7) and image path.
@@ -136,6 +142,7 @@ void cli_mount(int argc, char* argv[]);
  * @param argv Command name followed by a drive (A–H or 0–7).
  */
 void cli_unmount(int argc, char* argv[]);
+#endif
 /** @brief Display or replace the standalone CP/M utility search path.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional semicolon-delimited list

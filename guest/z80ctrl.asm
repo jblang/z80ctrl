@@ -104,6 +104,7 @@ Z8C_FEAT_UART:  equ     02h
 Z8C_FEAT_TIMER: equ     04h
 Z8C_FEAT_WBWRTC: equ     08h
 Z8C_FEAT_FAT:   equ     10h
+Z8C_FEAT_SIMH_FLOPPY: equ    20h             ; 88-DISK and default 88-2SIO aliases
 
 Z8C_TMR_IRQ_EN: equ     01h
 Z8C_TMR_IRQPEND: equ     02h

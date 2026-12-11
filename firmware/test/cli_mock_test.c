@@ -227,8 +227,9 @@ FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
     return FR_INVALID_OBJECT;
 }
 
-uint8_t floppy_mount(uint8_t drive, char* name)
+uint8_t diskimg_mount(uint8_t drive, const char* name, uint8_t flags)
 {
+    assert(flags == (FEAT_SIMH_FLOPPY ? DISKIMG_MNT_CREATE : 0));
     assert(drive < DISKIMG_NUM_DRIVES);
     if (mount_ok) {
         image_slots[drive].mounted = 1;
@@ -236,11 +237,17 @@ uint8_t floppy_mount(uint8_t drive, char* name)
     }
     return mount_ok;
 }
-void floppy_unmount(uint8_t drive)
+uint8_t floppy_mount(uint8_t drive, char* name)
+{
+    return diskimg_mount(drive, name, DISKIMG_MNT_CREATE);
+}
+FRESULT diskimg_unmount(uint8_t drive)
 {
     assert(drive < DISKIMG_NUM_DRIVES);
     image_slots[drive].mounted = 0;
+    return FR_OK;
 }
+void floppy_unmount(uint8_t drive) { diskimg_unmount(drive); }
 int floppy_bootload(void) { bootloads++; return 0; }
 void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
 #if DEBUG_CPNET
@@ -381,6 +388,12 @@ static void check_image_mounts(void)
 {
     reset();
     dispatch("mount");
+    if (!FEAT_DISK_IMAGES) {
+        assert(!strncmp(last_message, "unknown command", 15));
+        dispatch("unmount A:");
+        assert(!strncmp(last_message, "unknown command", 15));
+        return;
+    }
     assert(!strcmp(last_message, "no disk images mounted\n"));
     dispatch("mount B: DATA.DSK");
     dispatch("mount h END.IMG");
@@ -434,7 +447,19 @@ static void check_programs(void)
     assert(bootloads == 0 && launches == 0);
     mount_ok = true;
     dispatch("boot replacement.dsk");
-    assert(bootloads == 1);
+    assert(bootloads == FEAT_SIMH_FLOPPY);
+    if (!FEAT_SIMH_FLOPPY)
+        assert(!strncmp(last_message, "unknown command", 15));
+
+    reset();
+    dispatch("romwbw");
+    if (FEAT_ROMWBW) {
+        assert(launches == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
+        dispatch("romwbw custom.rom");
+        assert(launches == 2 && !strcmp(loaded, "custom.rom"));
+    } else {
+        assert(!launches && !loads && !strncmp(last_message, "unknown command", 15));
+    }
 
     reset();
     com_present = prg_present = true;

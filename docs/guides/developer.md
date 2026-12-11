@@ -75,11 +75,13 @@ setting with no argument.
 
 ### Select firmware features
 
-The stock Rev 6 firmware enables all monitor features. Uncomment the switches
+The stock Rev 6 firmware enables both disk controllers and all monitor features. Uncomment the switches
 you want to disable in the `[env:rev6]` section of `firmware/platformio.ini`.
 
 | Override | Effect on the build |
 | --- | --- |
+| `FEAT_SIMH_FLOPPY=0` | Removes the Altair/SIMH disk controller, `boot`, and the default 88-2SIO port aliases. |
+| `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and 512-byte block DMA. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
 | `FEAT_XYMODEM=0` | Removes `xmrx` and `xmtx`. |
 | `FEAT_INTEL_HEX=0` | Removes `loadhex` and `savehex`. Binary load and save remain available. |
@@ -317,6 +319,10 @@ the queue. The alias check also sends through the UART1 alias and receives
 through the primary port, then reverses direction.
 
 #### dsktest — Altair 88-DISK
+
+With `FEAT_SIMH_FLOPPY=0`, `dsktest` reports that the controller is unavailable and exits
+before accessing its ports. The native `z8ctest` and `aciatest` suites skip
+their Altair serial alias checks in that profile.
 
 The eight checks in [dsktest](../../guest/dsktest.asm) cover unmounted and mounted status, drive selection, head
 movement, sector wraparound, and sector writes and restoration. One write

@@ -45,6 +45,7 @@
 
 #include "floppy.h"
 #include "diskimg.h"
+#if FEAT_SIMH_FLOPPY
 #include "memstream.h"
 
 /** @brief Registers for one emulated 88-DISK drive. */
@@ -429,3 +430,4 @@ int floppy_bootload(void)
     }
     return 1;
 }
+#endif

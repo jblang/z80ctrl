@@ -29,6 +29,7 @@ static unsigned bdos_calls;
 static uint32_t last_baud;
 static uint32_t configured_baud[2] = {115200, 115200};
 static FRESULT force_sync_err;
+static bool fail_image_probe;
 
 uint8_t get_clkdiv(void) { return mock_clkdiv; }
 void set_clkdiv(uint8_t div) { mock_clkdiv = div; }
@@ -144,15 +145,12 @@ static void add_vfile_bytes(const char* name, const uint8_t* data, uint32_t size
     assert(0);
 }
 
-static void add_vfile_text(const char* name, const char* text)
-{
-    add_vfile_bytes(name, (const uint8_t*)text, (uint32_t)strlen(text), 1);
-}
-
 static void reset_vfiles(void)
 {
+#if FEAT_DISK_IMAGES
     for (uint8_t u = 0; u < DISKIMG_NUM_DRIVES; u++)
         diskimg_unmount(u);
+#endif
     for (unsigned i = 0; i < MAX_VFILES; i++) {
         free(vfiles[i].data);
         vfiles[i] = (mock_vfile_t){ 0 };
@@ -194,6 +192,10 @@ FRESULT f_lseek(FIL* fp, FSIZE_t ofs)
 
 FRESULT f_read(FIL* fp, void* buff, UINT btr, UINT* br)
 {
+    if (fail_image_probe && btr == 3) {
+        *br = 0;
+        return FR_DISK_ERR;
+    }
     mock_vfile_t* vf = file_from_fil(fp);
     FSIZE_t rem = fp->fptr < vf->size ? vf->size - fp->fptr : 0;
     *br = btr < rem ? btr : (UINT)rem;
@@ -238,6 +240,7 @@ static void exec_disk(uint8_t cmd, dma_disk_mailbox_t* mb)
     exec_dma_raw(cmd, mb, sizeof *mb);
 }
 
+#if FEAT_ROMWBW
 static void test_numbered_images_and_rw(void)
 {
     reset_vfiles();
@@ -321,6 +324,7 @@ static void test_numbered_images_and_rw(void)
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_NOMEDIA);
 
+#if FEAT_SIMH_FLOPPY
     /* Cross-interface flush: dirty 88-DISK cache on unit 3 flushes before block read. */
     floppy_select(3);
     floppy_control(0x04);
@@ -332,6 +336,7 @@ static void test_numbered_images_and_rw(void)
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_OK && guest[DATA_BUF] == 0xDE && guest[DATA_BUF + 1] == 0xAD);
     floppy_select(0xFF);
+#endif
 
     /* Remove HD0's directory name, move HD7 to the gap, and release the manual override. */
     find_vfile("/ROMWBW/HD0.IMG")->name = "/OLD.IMG";
@@ -391,19 +396,72 @@ static void test_floppy_sizes(void)
 
     add_vfile_bytes("/ROMWBW/simh.dsk", NULL, 254UL * 4384UL, 0);
     memset(find_vfile("/ROMWBW/simh.dsk")->data, 0xE5, 3);
-    assert(diskimg_mount(5, "/ROMWBW/simh.dsk", 0));
+    assert(diskimg_mount(5, "/ROMWBW/simh.dsk", 0) == FEAT_SIMH_FLOPPY);
+    assert(diskimg_is_mounted(5) == FEAT_SIMH_FLOPPY);
     mb = (dma_disk_mailbox_t){ .unit = 5 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_NOMEDIA);
 
     exec_disk(DMA_CMD_FLOPPY_INFO, &mb);
-    assert(mb.status == DMA_ST_OK && mb.lba == 254UL * 4384UL && mb.flags == 0);
+    if (FEAT_SIMH_FLOPPY)
+        assert(mb.status == DMA_ST_OK && mb.lba == 254UL * 4384UL && mb.flags == 0);
+    else
+        assert(mb.status == DMA_ST_NOMEDIA);
+    /* A signature-bearing 16-track image also has a whole number of 512-byte blocks. */
+    add_vfile_bytes("/OVERLAP.DSK", NULL, 16UL * 4384UL, 0);
+    memset(find_vfile("/OVERLAP.DSK")->data, 0xe5, 3);
+    assert(diskimg_mount(5, "/OVERLAP.DSK", 0) == FEAT_SIMH_FLOPPY);
+    mb.unit = 5;
+    exec_disk(DMA_CMD_DISK_INFO, &mb);
+    assert(mb.status == DMA_ST_NOMEDIA);
+    exec_disk(DMA_CMD_DISK_WRITE, &mb);
+    assert(mb.status == DMA_ST_NOMEDIA);
+    if (!FEAT_SIMH_FLOPPY) {
+        fail_image_probe = true;
+        assert(!diskimg_mount(5, "/OVERLAP.DSK", 0));
+        assert(!diskimg_is_mounted(5));
+        fail_image_probe = false;
+    }
     mb.unit = 4; /* 512-byte floppy */
     exec_disk(DMA_CMD_FLOPPY_INFO, &mb);
     assert(mb.status == DMA_ST_NOMEDIA);
 
     reset_vfiles();
 }
+
+#else
+static void test_disks_without_romwbw(void)
+{
+    reset_vfiles();
+    add_vfile_bytes("/ROMWBW/HD0.IMG", NULL, 1024, 0);
+    dma_disk_mailbox_t mb = { .flags = 0xff };
+    exec_disk(DMA_CMD_DISK_INIT, &mb);
+    assert(mb.status == DMA_ST_OK && mb.flags == 0);
+
+#if FEAT_SIMH_FLOPPY
+    assert(!diskimg_mount(0, "/ROMWBW/HD0.IMG", 0));
+    /* An unsigned 16-track Altair image also has a whole number of blocks. */
+    add_vfile_bytes("/LEGACY.DSK", NULL, 16UL * 4384, 0);
+    assert(floppy_mount(0, "/LEGACY.DSK"));
+    exec_disk(DMA_CMD_FLOPPY_INFO, &mb);
+    assert(mb.status == DMA_ST_OK && mb.lba == 16UL * 4384);
+#endif
+    memset(&mb, 0xff, sizeof mb);
+    mb.unit = 0;
+    exec_disk(DMA_CMD_DISK_INFO, &mb);
+    assert(mb.status == DMA_ST_NOMEDIA && !mb.lba && !mb.media_id &&
+           !mb.spt && !mb.dev_attr && !mb.flags);
+    mb.bufaddr = DATA_BUF;
+    memset(guest + DATA_BUF, 0xa5, 512);
+    exec_disk(DMA_CMD_DISK_READ, &mb);
+    assert(mb.status == DMA_ST_NOMEDIA);
+    for (unsigned i = 0; i < 512; i++)
+        assert(guest[DATA_BUF + i] == 0xa5);
+    exec_disk(DMA_CMD_DISK_WRITE, &mb);
+    assert(mb.status == DMA_ST_NOMEDIA && sync_calls == 0);
+    reset_vfiles();
+}
+#endif
 
 static void test_sys_rtc_args_and_routing(void)
 {
@@ -414,13 +472,16 @@ static void test_sys_rtc_args_and_routing(void)
     dma_sys_mailbox_t sys = { .status = 0xff };
     exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
     assert(sys.status == DMA_ST_OK);
+    uint8_t expected_features = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_FAT;
+    if (FEAT_SIMH_FLOPPY)
+        expected_features |= DMA_SYS_FEAT_SIMH_FLOPPY;
 #ifdef USE_RTC
-    assert(sys.features == (DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_WBWRTC | DMA_SYS_FEAT_FAT));
+    expected_features |= DMA_SYS_FEAT_WBWRTC;
     assert(sys.nvram_size == 31);
 #else
-    assert(sys.features == (DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_FAT));
     assert(sys.nvram_size == 0);
 #endif
+    assert(sys.features == expected_features);
     assert(sys.clkdiv == 4 && sys.base_clkdiv == 4 && sys.cpukhz == 5000u);
     assert(sys.uart_baud[0] == 0x19 && sys.uart_baud[1] == 0x19);
     /* The monitor and startup set rates directly through uart_init. */
@@ -724,8 +785,12 @@ static void test_timer(void)
 
 int main(void)
 {
+#if FEAT_ROMWBW
     test_numbered_images_and_rw();
     test_floppy_sizes();
+#else
+    test_disks_without_romwbw();
+#endif
     test_sys_rtc_args_and_routing();
     test_timer();
     return 0;

@@ -99,7 +99,7 @@ bindings when control returns to the monitor.
 
 | Mailbox | Result fields |
 | --- | --- |
-| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes. |
+| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes. |
 | Timer | `+1` flags (`Z8C_TMR_IRQ_EN`, `Z8C_TMR_IRQPEND`), `+2` frequency in Hz, `+3` ticks into the current second (0–49), `+4..7` tick counter, `+8..11` seconds counter. |
 
 Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h` for 57600 and `19h` for 115200. A reported code of `FFh` means the current rate has no matching code. Save a representable rate before changing it if your program needs to restore it. The [timer example](../../guest/ticks.asm) saves the initial tick count before polling again.
@@ -114,6 +114,8 @@ Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h` fo
 | `z8c_nvram_wr` | Write one persistent RTC RAM byte. | `A` = zero-based index, `E` = byte | Status and NVRAM size at `+3`. |
 | `z8c_iox_rd` | Read one MCP23S17 register directly through DMA. | `B` = chip address 1–7, `E` = register `00h–15h` | Status, `E` = byte read. |
 | `z8c_iox_wr` | Write one MCP23S17 register directly through DMA. | `B` = chip address 1–7, `E` = register `00h–15h`, `A` = byte | Status. |
+
+Check `Z8C_FEAT_SIMH_FLOPPY` before accessing the 88-DISK ports or the default 88-2SIO serial aliases.
 
 Check `Z8C_FEAT_WBWRTC` in the system feature mask before using the RTC or NVRAM. An index equal to or greater than the NVRAM size returns `Z8C_ST_RANGE`.
 
@@ -179,6 +181,9 @@ The firmware guards mounted disk images against native file access.
 ## Disk images
 
 Disk units are numbered 0–7. The block API transfers 512-byte blocks. An Altair/SIMH image uses the 137-byte sector controller on ports `08h–0Ah`.
+
+With `FEAT_ROMWBW=0`, `z8c_disk_init` succeeds with `B=0`, and
+`z8c_disk_info`, `z8c_disk_read`, and `z8c_disk_write` return `Z8C_ST_NOMEDIA`.
 
 - [Disk formats](../../firmware/lib/emulation/diskimg.h)
 

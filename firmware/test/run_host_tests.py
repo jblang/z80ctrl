@@ -128,12 +128,17 @@ def main():
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-reduced", cli_sources,
                           ("-DFEAT_DISASM=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0",
                            "-DFEAT_HELP_DESCRIPTIONS=0", "-DFEAT_TMS9918=0"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-no-altair", cli_sources, ("-DFEAT_SIMH_FLOPPY=0",))
+            controller_flags = ("-DFEAT_ROMWBW=0", "-DFEAT_SIMH_FLOPPY=0")
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-no-romwbw", cli_sources, ("-DFEAT_ROMWBW=0",))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-no-controllers", cli_sources, controller_flags)
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-trace", cli_sources,
                           ("-DDEBUG_BDOS=1", "-DDEBUG_CPNET=1"))
             io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c")
             io_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF",
                         "-Werror=incompatible-function-pointer-types", "-Werror=return-type")
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "io", io_sources, io_flags)
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "io-no-altair", io_sources, (*io_flags, "-DFEAT_SIMH_FLOPPY=0"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "io-no-video", io_sources, (*io_flags, "-DFEAT_TMS9918=0"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "io-rtc", io_sources, (*io_flags, "-DUSE_RTC"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "acia", (
@@ -147,11 +152,16 @@ def main():
                 "test/floppy_mock_test.c", "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
                 "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), test_args=(ROOT.parent / "guest/assets/SIMHBOOT.BIN",))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma", (
+            dma_sources = (
                 "test/dma_mock_test.c", "lib/emulation/dma.c",
                 "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
-            ), ("-DF_CPU=20000000UL", "-Werror=return-type"))
+            )
+            dma_flags = ("-DF_CPU=20000000UL", "-Werror=return-type")
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma", dma_sources, dma_flags)
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma-no-altair", dma_sources, (*dma_flags, "-DFEAT_SIMH_FLOPPY=0"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma-no-romwbw", dma_sources, (*dma_flags, "-DFEAT_ROMWBW=0"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma-no-controllers", dma_sources, (*dma_flags, *controller_flags))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma-rtc", (
                 "test/dma_mock_test.c", "lib/emulation/dma.c",
                 "lib/emulation/floppy.c", "lib/emulation/diskimg.c",

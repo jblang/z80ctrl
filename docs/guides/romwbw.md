@@ -16,6 +16,8 @@ ROM and disk image for this setup. Start with
 - [RomWBW user guide](https://wwarthen.github.io/RomWBW/UserGuide/)
 - [z80ctrl RomWBW fork](https://github.com/jblang/RomWBW/tree/z80ctrl)
 
+Use AVR firmware built with `FEAT_ROMWBW=1` (the stock Rev 6 default) for this procedure. It supplies the ROM launcher and block-disk driver. [Feature switches](developer.md#select-firmware-features)
+
 ## Choose the ROM for your hardware
 
 There are two builds of the ROM. Which one you need depends on how

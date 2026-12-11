@@ -26,7 +26,9 @@ CMD("bdosdbg", 0, 1, "[on|off]", "", cli_bdosdbg)
 #ifdef BENCHMARK
 CMD("bench", 0, 1, "", "", cli_bench)
 #endif
+#if FEAT_SIMH_FLOPPY
 CMD("boot", 0, 1, "[filename]", "boot from specified disk image", cli_boot)
+#endif
 CMD("bus", 0, 0, "", "display low-level bus status", cli_bus)
 CMD("break", 0, 3, "[type] [from] [to]", "set breakpoints", cli_break)
 CMD("c", 0, 1, "[addr]", "", cli_debug)
@@ -72,7 +74,9 @@ CMD("loadhex", 0, 1, "[filename]", "load intel hex file to memory", cli_loadhex)
 CMD("ls", 0, 1, "[path]", "shows directory listing in wide format", cli_dir)
 CMD("md", 1, CLI_ANY, "<path>", "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, "<path>", "create a subdirectory (alias md)", cli_mkdir)
+#if FEAT_DISK_IMAGES
 CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
+#endif
 CMD("move", 2, CLI_ANY, "<from> <to>", "", cli_ren)
 CMD("mv", 2, CLI_ANY, "<from> <to>", "", cli_ren)
 #if DEBUG_CPNET
@@ -86,7 +90,9 @@ CMD("rd", 1, CLI_ANY, "<path>", "", cli_del)
 CMD("ren", 2, CLI_ANY, "<from> <to>", "rename/move a file or directory (alias mv)", cli_ren)
 CMD("rm", 1, CLI_ANY, "<path>", "", cli_del)
 CMD("rmdir", 1, CLI_ANY, "<path>", "", cli_del)
+#if FEAT_ROMWBW
 CMD("romwbw", 0, 1, "[filename]", "load and run RomWBW ROM image", cli_romwbw)
+#endif
 CMD("run", 0, 1, "[addr]", "execute code at address", cli_run)
 CMD("reset", 0, 1, "[addr]", "", cli_reset)
 CMD("savebin", 3, 3, "<from> <to> <file>", "save binary file from memory", cli_savebin)
@@ -103,7 +109,9 @@ CMD("tmsdump", 0, 2, "[from] [to]", "dump tms memory in hex and ascii", cli_tmsd
 CMD("tmsfill", 3, 3, "<from> <to> <value>", "fill tms memory with byte", cli_tmsfill)
 CMD("tmslbin", 2, 4, "<from> <filename> [offset] [length]", "load binary file to tms memory", cli_tmslbin)
 #endif
+#if FEAT_DISK_IMAGES
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
+#endif
 CMD("watch", 0, 3, "[type] [from] [to]", "set watch points", cli_watch)
 #if FEAT_XYMODEM
 CMD("xmrx", 0, CLI_ANY, "[filename]", "receive file(s) via x/ymodem", cli_xmrx)

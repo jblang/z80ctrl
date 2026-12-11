@@ -14,12 +14,14 @@
 /** Port without an assigned device. */
 IO_INT(DEV_UNASSIGNED,   "none",    "Unassigned",                    NULL,              NULL)
 
+#if FEAT_SIMH_FLOPPY
 /** Altair floppy status on read and drive select on write. */
 IO_INT(EMU_88DSK_STATUS,  "dskstat", "88-DSK status",                floppy_status,     floppy_select)
 /** Altair floppy sector position on read and head control on write. */
 IO_INT(EMU_88DSK_CONTROL, "dskctrl", "88-DSK control",               floppy_sector,     floppy_control)
 /** Altair floppy sector byte stream. */
 IO_INT(EMU_88DSK_DATA,    "dskdata", "88-DSK data",                  floppy_read,       floppy_write)
+#endif
 
 #ifdef MSX_KEY_BASE
 /** MSX keyboard columns read from the selected row. */

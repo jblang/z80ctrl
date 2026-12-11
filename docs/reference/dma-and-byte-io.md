@@ -237,6 +237,10 @@ All five opcodes use the 12-byte `dma_disk_mailbox_t`.
 | 03 `DISK_WRITE` | Write one block from the supplied buffer and sync the image. A write-protected unit returns `RO`. |
 | 04 `FLOPPY_INFO` | Return the length of a raw SIMH/Altair 137-byte-sector image, including any partial sector. Missing or incompatible units return `NOMEDIA`; the length is valid only on success. Use the 88-DISK ports for data access. |
 
+With `FEAT_ROMWBW=0`, initialization skips image discovery and succeeds with a zero mask. Info clears the
+geometry and flags and returns `NOMEDIA`. Read and write return `NOMEDIA`
+without transferring data. Native FAT calls remain available in all profiles.
+
 Block commands mask out LBA bit 31, which RomWBW can use to mark a
 translated floppy address. The remaining LBA must be below the image's
 block count and `0x00800000`. Invalid buffers or LBAs return `RANGE`.
@@ -271,7 +275,7 @@ current values when set rejects a divisor with `RANGE`.
 | Offset | Output |
 | --- | --- |
 | +0 | `DMA_ST_*`. |
-| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT. |
+| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT, bit 5 Altair 88-DISK and default 88-2SIO aliases. |
 | +2 | Current clock divisor. |
 | +3 | Baseline divisor captured on entry to normal guest execution. |
 | +4–5 | Z80 clock frequency in kHz as integer `F_CPU / 1000 / divisor`. |

@@ -13,6 +13,11 @@ includes both the system disk and a disk of sample applications.
 - [AltairZ80 simulator and software collection](https://schorn.ch/altair_4.php)
 - [Altair Clone CP/M 2.2 disk images](https://altairclone.com/downloads/cpm/CPM%202.2/)
 
+The stock Rev 6 firmware includes these emulated drives. Select a profile
+with `FEAT_SIMH_FLOPPY=1` to use `boot` and the 88-DISK ports. For a build with
+`FEAT_SIMH_FLOPPY=0` and `FEAT_ROMWBW=1`, boot RomWBW with `romwbw` and use its 512-byte disk images.
+[Feature switches](developer.md#select-firmware-features)
+
 ## Boot an Altair or SIMH disk
 
 Copy `SIMHBOOT.BIN` from the release package to the root of the SD card.

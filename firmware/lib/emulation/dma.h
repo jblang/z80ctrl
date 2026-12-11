@@ -119,6 +119,8 @@
 #define DMA_SYS_FEAT_WBWRTC     (1u << 3)
 /** @brief Native FAT interface is present. */
 #define DMA_SYS_FEAT_FAT        (1u << 4)
+/** @brief Altair 88-DISK controller and default serial aliases are available. */
+#define DMA_SYS_FEAT_SIMH_FLOPPY     (1u << 5)
 
 /** @brief Desired timer IRQ enable on SET, current enable on return. */
 #define DMA_TMR_F_IRQ_EN        (1u << 0)

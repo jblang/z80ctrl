@@ -240,6 +240,7 @@ const uint8_t default_ports[] PROGMEM = {
     0x05, Z80CTRL_DAT2,
 
     0x07, Z80CTRL_DMA,
+#if FEAT_SIMH_FLOPPY
     0x08, EMU_88DSK_STATUS,
     0x09, EMU_88DSK_CONTROL,
     0x0A, EMU_88DSK_DATA,
@@ -248,6 +249,7 @@ const uint8_t default_ports[] PROGMEM = {
     0x11, Z80CTRL_DAT0,
     0x12, Z80CTRL_CTL1,
     0x13, Z80CTRL_DAT1,
+#endif
 
 #ifdef MSX_KEY_BASE
     0xA9, EMU_MSXKEY_COL,
@@ -267,7 +269,7 @@ void iorq_restore_defaults(void)
         uint8_t device = pgm_read_byte(&default_ports[i + 1]);
         if (read_port[port] == DEV_UNASSIGNED && write_port[port] == DEV_UNASSIGNED) {
             read_port[port] = device;
-            if (port != 0x10 && port != 0x12)
+            if (!FEAT_SIMH_FLOPPY || (port != 0x10 && port != 0x12))
                 write_port[port] = device;
         }
     }

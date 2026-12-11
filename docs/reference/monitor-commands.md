@@ -108,9 +108,16 @@ address bits.
 
 ## Disk images and directory exports
 
+`romwbw` requires `FEAT_ROMWBW=1`, and `boot` requires `FEAT_SIMH_FLOPPY=1`.
+`mount` and `unmount` are available when either Altair or RomWBW
+is enabled. With only RomWBW enabled, `mount` opens existing images and
+can open a read-only image. With only Altair enabled, use a 137-byte-sector
+image. A length that fits both layouts is treated as whole Altair tracks.
+[Feature switches](../guides/developer.md#select-firmware-features)
+
 | Syntax | Behavior |
 | --- | --- |
-| `mount [drive filename]` | List mounted disk images by letter, FAT short filename and access mode. With both arguments, mount or create an image. Drives are A–H (optional colon, either case) or decimal 0–7. |
+| `mount [drive filename]` | List mounted disk images by letter, FAT short filename and access mode. With both arguments, mount the image. Altair-enabled builds can also create a missing image. Drives are A–H (optional colon, either case) or decimal 0–7. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
 | `boot [file]` | Optionally mount a file in slot 0, then boot it as an Altair/SIMH floppy. SIMH-format disks require `/SIMHBOOT.BIN`. |
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |

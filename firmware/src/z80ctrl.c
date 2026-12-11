@@ -64,12 +64,14 @@ const char z80ctrl_copyright[] PROGMEM =
     "\nCopyright (C) 2022, ChaN, all right reserved"
     "\nFatFS License"
     "\n"
+#if FEAT_SIMH_FLOPPY
     "\nAltair Disk Emulation (https://github.com/open-simh/simh)"
     "\nCopyright (c) 2018-2023, J.B. Langston"
     "\nCopyright (c) 2002-2023, Peter Schorn"
     "\nCopyright (c) 1997-2010, Charles E. Owen"
     "\nMIT License"
     "\n"
+#endif
 #if FEAT_XYMODEM
     "\nX/Ymodem Protocol (https://www.menie.org/georges/embedded/#xmodem)"
     "\nCopyright 2001-2010 Georges Menie"

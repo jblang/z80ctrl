@@ -245,6 +245,7 @@ static void check_channel_ports_and_helpers(void)
     assert(request(0x06, WR, 0xff) == 0xff && bus_outputs == 0);
     request(0x06, RD, 0x77);
 
+#if FEAT_SIMH_FLOPPY
     /* Legacy Altair 88-2SIO aliases at 0x10..0x13 (0x10/0x12 read-only) */
     assert(request(0x10, WR, 0xff) == 0xa0 && ctl_reads[0] == 2 && bus_outputs == 1);
     request(0x10, RD, 0x03);
@@ -259,6 +260,13 @@ static void check_channel_ports_and_helpers(void)
     assert(request(0x13, WR, 0xff) == 0xb1 && dat_reads[1] == 2);
     request(0x13, RD, 0x99);
     assert(dat_writes[1] == 2 && last_data == 0x99);
+#else
+    const uint8_t ports[] = {0x08, 0x09, 0x0a, 0x10, 0x11, 0x12, 0x13};
+    for (unsigned i = 0; i < sizeof ports; ++i) {
+        assert(request(ports[i], WR, 0xff) == 0xff && bus_outputs == 0);
+        assert(iorq_port_available(ports[i], Z80CTRL_CTL3));
+    }
+#endif
 
     /* Legacy ACIA ports 0x40..0x41 and 0x80..0x81 are unassigned by default. */
     assert(request(0x40, WR, 0xff) == 0xff && bus_outputs == 0);
@@ -281,7 +289,7 @@ static void check_channel_ports_and_helpers(void)
     assert(iorq_port_available(0x10, Z80CTRL_CTL0));
     assert(!iorq_port_available(0x00, Z80CTRL_CTL3));
     assert(!iorq_port_available(0x07, Z80CTRL_CTL3));
-    assert(!iorq_port_available(0x08, Z80CTRL_CTL3));
+    assert(iorq_port_available(0x08, Z80CTRL_CTL3) == !FEAT_SIMH_FLOPPY);
     assert(iorq_port_available(TMS_BASE, Z80CTRL_CTL3) == !FEAT_TMS9918);
 
     iorq_unassign_device(Z80CTRL_CTL2);
@@ -328,6 +336,7 @@ static void check_other_ports(void)
 
 static void check_device_lookup_and_listing(void)
 {
+    assert((iorq_deviceid("dskstat") != DEV_INVALID) == FEAT_SIMH_FLOPPY);
     assert(iorq_deviceid("none") == DEV_UNASSIGNED);
     assert(iorq_deviceid("Z8CCTL0") == Z80CTRL_CTL0);
     assert(iorq_deviceid("z8cdat3") == Z80CTRL_DAT3);
@@ -352,8 +361,8 @@ static void check_device_lookup_and_listing(void)
     assert(strstr(list_buf, "   40 ") == NULL);
     assert(strstr(list_buf, "   80 ") == NULL);
     assert(strstr(list_buf, "   00 RW z8cctl0") != NULL);
-    assert(strstr(list_buf, "   10 R  z8cctl0") != NULL);
-    assert(strstr(list_buf, "   12 R  z8cctl1") != NULL);
+    assert((strstr(list_buf, "   10 R  z8cctl0") != NULL) == FEAT_SIMH_FLOPPY);
+    assert((strstr(list_buf, "   12 R  z8cctl1") != NULL) == FEAT_SIMH_FLOPPY);
     assert(strstr(list_buf, "   60 R  z8cctl3") != NULL);
     assert(strstr(list_buf, "   61  W z8cdat3") != NULL);
     assert(strstr(list_buf, "FE-FF RW sn76489") != NULL);

@@ -581,6 +581,9 @@ t_chan_acia:
 ; Test 9: SIMH/Altair alias port 0x10 TX ready matches Ch 0 (0x00)
 ; ============================================================================
 t_altair:
+        ld      a, (sv_feat)
+        and     Z8C_FEAT_SIMH_FLOPPY
+        jp      z, ret_skip
         in      a, (Z8C_ALT0_CTL)
         cp      0ffh
         jp      z, ret_fail

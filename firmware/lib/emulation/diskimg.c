@@ -35,11 +35,13 @@
 
 #include "diskimg.h"
 
+#if FEAT_DISK_IMAGES
 /** @brief Convert zero-based track and sector coordinates to the byte offset. */
 #define RAW137_OFFSET(track, sector) \
     (((FSIZE_t)(track) * DISKIMG_RAW137_SPT + (sector)) * DISKIMG_RAW137_SIZE)
 /** @brief Bytes in a complete 137-byte-sector track. */
 #define RAW137_TRACK_BYTES ((uint32_t)DISKIMG_RAW137_SPT * DISKIMG_RAW137_SIZE)
+#if FEAT_ROMWBW
 /** @brief Recognized 512-byte floppy geometry for a particular image length. */
 typedef struct {
     uint32_t bytes;   /**< Exact image length in bytes. */
@@ -55,9 +57,11 @@ static const floppy_geom_t floppy_geoms[] PROGMEM = {
     { 1228800UL, DISKIMG_MID_FD120, 15 },
     { 1474560UL, DISKIMG_MID_FD144, 18 },
 };
+#endif
 
 /** @brief Image slots and their FatFs objects, one per emulated unit. */
 static diskimg_slot_t slots[DISKIMG_NUM_DRIVES];
+#if FEAT_SIMH_FLOPPY
 /** @brief Controller callback to invoke before conflicting access to the shared file. */
 static diskimg_flush_hook_t flush_hook;
 
@@ -65,6 +69,7 @@ void diskimg_set_flush_hook(diskimg_flush_hook_t hook)
 {
     flush_hook = hook;
 }
+#endif
 
 const diskimg_slot_t* diskimg_get(uint8_t unit)
 {
@@ -94,12 +99,14 @@ FRESULT diskimg_unmount(uint8_t unit)
     if (!slot->mounted)
         return FR_OK;
 
+#if FEAT_SIMH_FLOPPY
     if (flush_hook) {
         /* Flush result determines whether the shared file can be closed. */
         FRESULT fr = flush_hook(unit);
         if (fr != FR_OK)
             return fr;
     }
+#endif
 
     /* Close result determines whether the slot can be cleared. */
     FRESULT fr = ffw_close(&slot->fp);
@@ -110,6 +117,7 @@ FRESULT diskimg_unmount(uint8_t unit)
     return FR_OK;
 }
 
+#if FEAT_ROMWBW
 /** @brief Recognize a 512-byte floppy image by its exact length.
  * @param fsize Image length in bytes.
  * @param[out] slot Mounted slot whose geometry is filled on a match.
@@ -131,10 +139,11 @@ static uint8_t detect_floppy(FSIZE_t fsize, diskimg_slot_t* slot)
     }
     return 0;
 }
+#endif
 
 uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 {
-    bool automatic = flags & DISKIMG_MNT_AUTO;
+    bool automatic = FEAT_ROMWBW && (flags & DISKIMG_MNT_AUTO);
     if (unit >= DISKIMG_NUM_DRIVES) {
         if (!automatic)
             printf_P(PSTR("error: valid drive numbers are 0-%d\n"), DISKIMG_NUM_DRIVES - 1);
@@ -150,7 +159,7 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
     /* Open result and whether the selected open mode is read-only. */
     FRESULT fr;
     uint8_t readonly = 0;
-    if (flags & DISKIMG_MNT_CREATE) {
+    if (FEAT_SIMH_FLOPPY && (flags & DISKIMG_MNT_CREATE)) {
         fr = ffw_open(&slot->fp, NULL, filename, FA_READ | FA_WRITE | FA_OPEN_ALWAYS);
     } else {
         fr = f_open(&slot->fp, filename, FA_READ | FA_WRITE | FA_OPEN_EXISTING);
@@ -167,7 +176,9 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 
     slot->mounted = 1;
     slot->readonly = readonly;
+#if FEAT_ROMWBW
     slot->automatic = automatic;
+#endif
 
     /* buf holds the signature probe. br is the actual count and read_fr is the read status. */
     UINT br = 0;
@@ -181,14 +192,18 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
     uint8_t is_simh_hdr = (read_fr == FR_OK && br == sizeof buf &&
                            buf[0] == 0xE5 && buf[1] == 0xE5 && buf[2] == 0xE5);
 
+#if FEAT_ROMWBW
     if (detect_floppy(fsize, slot))
         return 1;
+#endif
 
-    /* At ambiguous lengths, discovery needs a readable signature probe. */
-    bool exclude_block = is_simh_hdr ||
-                         (automatic && (read_fr != FR_OK || br != sizeof buf));
+    /* At a length shared by both layouts, an Altair-only build accepts whole
+     * legacy tracks. Block discovery requires a readable signature probe. */
+    bool exclude_block = !FEAT_ROMWBW || is_simh_hdr ||
+                         ((automatic || !FEAT_SIMH_FLOPPY) && (read_fr != FR_OK || br != sizeof buf));
     if (fsize >= DISKIMG_BLOCK_SIZE && (fsize % DISKIMG_BLOCK_SIZE) == 0 &&
         !((fsize % RAW137_TRACK_BYTES) == 0 && exclude_block)) {
+#if FEAT_ROMWBW
         /* 512-byte block count, capped at the supported file-offset ceiling. */
         uint32_t blocks = (uint32_t)(fsize / DISKIMG_BLOCK_SIZE);
         if (blocks > DISKIMG_MAX_BLOCKS)
@@ -199,20 +214,28 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
         slot->spt = 16;
         slot->blocks = blocks;
         return 1;
+#else
+        printf_P(PSTR("512-byte block images disabled: %s\n"), filename);
+        diskimg_unmount(unit);
+        return 0;
+#endif
     }
 
+#if FEAT_SIMH_FLOPPY
     if (!automatic) {
         slot->format = read_fr != FR_OK ? DISKIMG_FMT_UNKNOWN
                      : is_simh_hdr      ? DISKIMG_FMT_SIMH
                                         : DISKIMG_FMT_ALTAIR;
         return 1;
     }
+#endif
     if (!automatic)
         printf_P(PSTR("unsupported block image: %s\n"), filename);
     diskimg_unmount(unit);
     return 0;
 }
 
+#if FEAT_ROMWBW
 __attribute__((noinline)) uint8_t diskimg_init(void)
 {
     char path[sizeof "/ROMWBW/HD0.IMG"];
@@ -230,7 +253,9 @@ __attribute__((noinline)) uint8_t diskimg_init(void)
     }
     return mask;
 }
+#endif
 
+#if FEAT_SIMH_FLOPPY
 /** @brief Seek to a raw sector, rewinding first after a previous disk I/O error.
  * @param unit Mounted image slot.
  * @param track Zero-based track.
@@ -280,7 +305,9 @@ FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const 
     return fr == FR_OK ? ffw_write(&slots[unit].fp, buf, DISKIMG_RAW137_SIZE, bw) : fr;
 }
 
+#endif
 
+#if FEAT_ROMWBW
 /** @brief Validate the block, flush the floppy cache, and seek the image.
  * @param unit Slot number.
  * @param lba Block number. Bit 31 is ignored.
@@ -304,8 +331,10 @@ static uint8_t prepare_block_io(uint8_t unit, uint32_t lba, uint8_t writing, dis
     if (lba >= slot->blocks || lba >= DISKIMG_MAX_BLOCKS)
         return DISKIMG_ERR_RANGE;
 
+#if FEAT_SIMH_FLOPPY
     if (flush_hook && flush_hook(unit) != FR_OK)
         return DISKIMG_ERR_IO;
+#endif
     if (f_lseek(&slot->fp, (FSIZE_t)lba * DISKIMG_BLOCK_SIZE) != FR_OK)
         return DISKIMG_ERR_IO;
 
@@ -341,3 +370,11 @@ uint8_t diskimg_write_block(uint8_t unit, uint32_t lba, const uint8_t* buf)
             f_sync(&slot->fp) == FR_OK)
         ? DISKIMG_OK : DISKIMG_ERR_IO;
 }
+#endif
+#else
+bool diskimg_has_file(const FIL* file)
+{
+    (void)file;
+    return false;
+}
+#endif /* FEAT_DISK_IMAGES */
