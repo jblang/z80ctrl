@@ -855,60 +855,14 @@ static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
     if (drive >= CPNET_MAX_DRIVES)
         return FR_INVALID_DRIVE;
 
-    /* Length of the resolved path in out, starting at the root slash. */
-    size_t len = 1;
-    out[0] = '/';
-    out[1] = '\0';
-
-    if (raw == NULL || raw[0] != '/') {
-        FRESULT fr = f_getcwd(out, CPNET_ROOT_MAX);
-        if (fr != FR_OK)
-            return fr;
-        if (out[0] != '/') {
-            strcpy(out, ".");
-            raw = "";
-        }
-        len = strlen(out);
-        while (len > 1 && out[len - 1] == '/')
-            len--;
-        out[len] = '\0';
-    }
-
-    /* Cursor over the path components. */
-    const char* p = raw ? raw : "";
-    while (*p != '\0') {
-        while (*p == '/')
-            p++;
-        if (*p == '\0')
-            break;
-        /* Exclusive end of the current path component. */
-        const char* end = p;
-        while (*end != '\0' && *end != '/')
-            end++;
-        /* Length of the component being appended, skipped, or interpreted as parent. */
-        size_t slen = (size_t)(end - p);
-        if (slen == 2 && p[0] == '.' && p[1] == '.') {
-            while (len > 1 && out[len - 1] != '/')
-                len--;
-            if (len > 1)
-                len--;
-        } else if (!(slen == 1 && p[0] == '.')) {
-            if ((len > 1 ? len + 1 : 1) + slen >= CPNET_ROOT_MAX)
-                return FR_INVALID_NAME;
-            if (len > 1)
-                out[len++] = '/';
-            memcpy(out + len, p, slen);
-            len += slen;
-        }
-        p = end;
-    }
-    out[len] = '\0';
-
-    if (len > 1) {
+    FRESULT fr = resolve_absolute(raw, out, CPNET_ROOT_MAX);
+    if (fr != FR_OK)
+        return fr;
+    if (out[1]) {
         /* Metadata used to verify the resolved directory. */
         FILINFO info;
         /* Status of checking that the resolved directory exists. */
-        FRESULT fr = f_stat(out, &info);
+        fr = f_stat(out, &info);
         if (fr != FR_OK)
             return fr;
         if (!(info.fattrib & AM_DIR)) {
@@ -917,7 +871,7 @@ static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
         }
     }
 
-    FRESULT fr = reset_drives(1u << drive);
+    fr = reset_drives(1u << drive);
     if (fr != FR_OK)
         return fr;
     strcpy(drives[drive].root, out);

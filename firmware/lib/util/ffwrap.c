@@ -83,6 +83,54 @@ FRESULT f_copy(
     return fr == FR_OK ? close_result : fr;
 }
 
+FRESULT resolve_absolute(const char* path, char* out, UINT capacity)
+{
+    if (capacity < 2)
+        return FR_INVALID_NAME;
+    if (!path)
+        path = "";
+
+    char* end = out + 1;
+    if (*path == '/') {
+        out[0] = '/';
+    } else {
+        /* The bundled f_getcwd builds the path in len bytes, then appends NUL. */
+        FRESULT fr = f_getcwd(out, capacity - 1);
+        if (fr != FR_OK)
+            return fr;
+        if (out[0] != '/')
+            return FR_INVALID_NAME;
+        end = out + strlen(out);
+        while (end > out + 1 && end[-1] == '/')
+            end--;
+    }
+
+    char* limit = out + capacity - 1; /* Reserve room for NUL. */
+    while (*path) {
+        if (*path == '/') {
+            path++;
+        } else if (path[0] == '.' && (path[1] == '/' || !path[1])) {
+            path++;
+        } else if (path[0] == '.' && path[1] == '.' && (path[2] == '/' || !path[2])) {
+            while (end > out + 1 && end[-1] != '/')
+                end--;
+            if (end > out + 1)
+                end--;
+            path += 2;
+        } else {
+            if (end > out + 1)
+                *end++ = '/';
+            do {
+                if (end >= limit)
+                    return FR_INVALID_NAME;
+                *end++ = *path++;
+            } while (*path && *path != '/');
+        }
+    }
+    *end = '\0';
+    return FR_OK;
+}
+
 /* Split in place, keeping the root of an absolute path as the parent. */
 const char* ffw_splitpath(char* path, const char** parent)
 {
