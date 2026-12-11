@@ -49,6 +49,7 @@
 
 #include "bdos.h"
 #include "cpnet.h"
+#include "diskimg.h"
 #include "floppy.h"
 #include "acia.h"
 
@@ -106,22 +107,71 @@ void cli_attach(int argc, char* argv[])
     acia_attach(port, dir, mode, filename);
 }
 
+/** @brief Parse a monitor drive designator.
+ * @param arg NUL-terminated drive letter A–H with an optional colon, or digit 0–7.
+ * @return Zero-based drive number, or -1 if the argument is not a drive.
+ */
+static int8_t parse_drive(const char* arg)
+{
+    char c = toupper((unsigned char)arg[0]);
+    if (c >= 'A' && c <= 'H' && (!arg[1] || (arg[1] == ':' && !arg[2])))
+        return c - 'A';
+    if (c >= '0' && c <= '7' && !arg[1])
+        return c - '0';
+    return -1;
+}
+
+/** @brief Parse an image drive and report invalid input on the monitor console.
+ * @param arg NUL-terminated drive designator or legacy decimal unit number.
+ * @return Zero-based image drive number, or -1 on invalid input.
+ */
+static int8_t image_drive(const char* arg)
+{
+    int8_t drive = parse_drive(arg);
+    if (drive < 0) {
+        /* Existing image scripts may use decimal spellings such as 01. */
+        uint32_t number;
+        if (parse_dec(arg, DISKIMG_NUM_DRIVES - 1, &number))
+            return number;
+        printf_P(PSTR("drive must be A-H or 0-7\n"));
+    }
+    return drive;
+}
+
 void cli_mount(int argc, char* argv[])
 {
-    (void)argc;
-    uint32_t drv; /* Parsed decimal image unit, validated by floppy_mount(). */
-    if (!parse_dec_err(argv[1], UINT8_MAX, &drv))
+    if (argc == 1) {
+        bool any = false;
+        for (uint8_t i = 0; i < DISKIMG_NUM_DRIVES; ++i) {
+            const diskimg_slot_t* slot = diskimg_get(i);
+            if (!slot->mounted)
+                continue;
+            char name[13];
+            if (f_getshortname(&slot->fp, name) != FR_OK)
+                strcpy_P(name, PSTR("?"));
+            printf_P(PSTR("%c: %s (%S)\n"), 'A' + i, name,
+                     slot->readonly ? PSTR("R/O") : PSTR("R/W"));
+            any = true;
+        }
+        if (!any)
+            printf_P(PSTR("no disk images mounted\n"));
         return;
-    floppy_mount(drv, argv[2]);
+    }
+    if (argc != 3) {
+        printf_P(PSTR("usage: mount [drive filename]\n"));
+        return;
+    }
+    int8_t drive = image_drive(argv[1]);
+    if (drive >= 0)
+        floppy_mount(drive, argv[2]);
 }
 
 void cli_unmount(int argc, char* argv[])
 {
     (void)argc;
-    uint32_t drv; /* Parsed decimal image unit, validated by floppy_unmount(). */
-    if (!parse_dec_err(argv[1], UINT8_MAX, &drv))
-        return;
-    floppy_unmount(drv);
+    int8_t drive = image_drive(argv[1]);
+    if (drive >= 0)
+        floppy_unmount(drive);
 }
 
 void cli_bdosdbg(int argc, char* argv[])
@@ -134,44 +184,21 @@ void cli_bdosdbg(int argc, char* argv[])
     printf_P(PSTR("bdos debug is %S\n"), bdos_debug ? PSTR("enabled") : PSTR("disabled"));
 }
 
-/** Parse a CP/NET drive letter, optionally followed by a colon, or a digit 0–7.
- * @param arg Candidate drive designator.
- * @param[out] out_drv Zero-based drive index, updated on success.
- * @return Whether the input was a drive designator.
- */
-static bool parse_net_drive(const char* arg, uint8_t* out_drv)
-{
-    if (arg == NULL || arg[0] == '\0')
-        return false;
-    if (arg[1] == '\0' || (arg[1] == ':' && arg[2] == '\0')) {
-        char c = (char)tolower((unsigned char)arg[0]); /* Case-folded drive character. */
-        if (c >= 'a' && c <= 'h') {
-            *out_drv = (uint8_t)(c - 'a');
-            return true;
-        }
-        if (arg[1] == '\0' && c >= '0' && c <= '7') {
-            *out_drv = (uint8_t)(c - '0');
-            return true;
-        }
-    }
-    return false;
-}
-
 void cli_netmount(int argc, char* argv[])
 {
     if (argc == 1) {
         cpnet_list_mounts();
         return;
     }
-    uint8_t drv = 0; /* Target CP/NET drive, with A as the implicit choice. */
+    int8_t drv = parse_drive(argv[1]);
     if (argc == 2) {
-        if (parse_net_drive(argv[1], &drv))
+        if (drv >= 0)
             cpnet_mount(drv, ".");
         else
             cpnet_mount(0, argv[1]);
         return;
     }
-    if (!parse_net_drive(argv[1], &drv)) {
+    if (drv < 0) {
         printf_P(PSTR("usage: netmount [drive] [directory]\n"));
         return;
     }
@@ -185,8 +212,8 @@ void cli_netunmount(int argc, char* argv[])
         cpnet_unmount_all();
         return;
     }
-    uint8_t drv = 0; /* Parsed CP/NET drive to unmount. */
-    if (!parse_net_drive(argv[1], &drv)) {
+    int8_t drv = parse_drive(argv[1]);
+    if (drv < 0) {
         printf_P(PSTR("usage: netunmount <drive|all>\n"));
         return;
     }

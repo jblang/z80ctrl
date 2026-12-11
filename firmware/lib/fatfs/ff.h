@@ -293,6 +293,9 @@ FRESULT f_mkdir(const TCHAR* path); /* Create a sub directory */
 FRESULT f_unlink(const TCHAR* path); /* Delete an existing file or directory */
 FRESULT f_rename(const TCHAR* path_old, const TCHAR* path_new); /* Rename/Move a file or directory */
 FRESULT f_stat(const TCHAR* path, FILINFO* fno); /* Get file status */
+#if FF_FS_MINIMIZE == 0 && !FF_FS_READONLY && !FF_USE_LFN
+FRESULT f_getshortname(const FIL* fp, TCHAR name[13]); /* z80ctrl: read the SFN entry of an open file */
+#endif
 FRESULT f_chmod(const TCHAR* path, BYTE attr, BYTE mask); /* Change attribute of a file/dir */
 FRESULT f_utime(const TCHAR* path, const FILINFO* fno); /* Change timestamp of a file/dir */
 FRESULT f_chdir(const TCHAR* path); /* Change current directory */

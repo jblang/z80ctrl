@@ -123,14 +123,14 @@ void cli_romwbw(int argc, char* argv[]);
  *     or a filename.
  */
 void cli_attach(int argc, char* argv[]);
-/** @brief Mount an image for access through the emulated floppy controller.
+/** @brief List mounted images or mount an image for the emulated floppy controller.
  * @param argc Argument count including the command name.
- * @param argv Command name, decimal drive number, and image path.
+ * @param argv Command name alone, or followed by a drive (A–H or 0–7) and image path.
  */
 void cli_mount(int argc, char* argv[]);
 /** @brief Unmount an image from the emulated floppy controller.
  * @param argc Argument count including the command name.
- * @param argv Command name followed by the decimal drive number.
+ * @param argv Command name followed by a drive (A–H or 0–7).
  */
 void cli_unmount(int argc, char* argv[]);
 /** @brief Report the BDOS trace setting and optionally change it.

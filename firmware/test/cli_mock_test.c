@@ -4,6 +4,7 @@
 
 #include "bdos.h"
 #include "floppy.h"
+#include "diskimg.h"
 #include "ff.h"
 #include "memory.h"
 #include "acia.h"
@@ -22,6 +23,8 @@ const char z80ctrl_copyright[] = "test";
 static bool com_present, prg_present, mount_ok;
 static unsigned probes, launches, loads, reads, writes, bootloads;
 static unsigned builtins, builtin_argc;
+static diskimg_slot_t image_slots[DISKIMG_NUM_DRIVES];
+static char image_names[DISKIMG_NUM_DRIVES][13];
 static uint32_t reset_address;
 static uint32_t program_size, runtime_size, image_bytes;
 static uint16_t runtime_address;
@@ -170,8 +173,32 @@ void z80_run(void)
     for (uint8_t i = 0; i < active_prg_argc && i < 4; i++)
         strcpy(captured_prg_args[i], active_prg_argv[i]);
 }
-uint8_t floppy_mount(uint8_t drive, char* name) { return mount_ok; }
-void floppy_unmount(uint8_t drive) {}
+const diskimg_slot_t* diskimg_get(uint8_t drive) { return &image_slots[drive]; }
+
+FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
+{
+    for (uint8_t i = 0; i < DISKIMG_NUM_DRIVES; ++i)
+        if (&image_slots[i].fp == fp) {
+            strcpy(name, image_names[i]);
+            return FR_OK;
+        }
+    return FR_INVALID_OBJECT;
+}
+
+uint8_t floppy_mount(uint8_t drive, char* name)
+{
+    assert(drive < DISKIMG_NUM_DRIVES);
+    if (mount_ok) {
+        image_slots[drive].mounted = 1;
+        snprintf(image_names[drive], sizeof image_names[drive], "%s", name);
+    }
+    return mount_ok;
+}
+void floppy_unmount(uint8_t drive)
+{
+    assert(drive < DISKIMG_NUM_DRIVES);
+    image_slots[drive].mounted = 0;
+}
 int floppy_bootload(void) { bootloads++; return 0; }
 void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
 uint8_t cpnet_debug = 0;
@@ -283,6 +310,31 @@ static void check_dispatch(void)
     cli_dispatch(full);
     assert(builtins == 1 && probes == 0);
     assert(strcmp(last_message, "too many command arguments\n") == 0);
+}
+
+static void check_image_mounts(void)
+{
+    reset();
+    dispatch("mount");
+    assert(!strcmp(last_message, "no disk images mounted\n"));
+    dispatch("mount B: DATA.DSK");
+    dispatch("mount h END.IMG");
+    dispatch("mount 00 BOOT.DSK");
+    assert(!strcmp(image_names[1], "DATA.DSK") && !strcmp(image_names[7], "END.IMG"));
+    assert(!strcmp(image_names[0], "BOOT.DSK"));
+    dispatch("mount");
+    assert(!strcmp(last_message, "%c: %s (%S)\n"));
+    dispatch("mount B:");
+    assert(!strncmp(last_message, "usage:", 6));
+    dispatch("mount I: NO.DSK");
+    assert(!strcmp(last_message, "drive must be A-H or 0-7\n"));
+    dispatch("unmount 8");
+    assert(!strcmp(last_message, "drive must be A-H or 0-7\n"));
+    dispatch("unmount b");
+    dispatch("unmount 7");
+    dispatch("unmount A:");
+    dispatch("mount");
+    assert(!strcmp(last_message, "no disk images mounted\n"));
 }
 
 static void check_programs(void)
@@ -467,6 +519,7 @@ static void check_line_input(void)
 int main(void)
 {
     check_dispatch();
+    check_image_mounts();
     check_programs();
     check_limits();
     check_memory_arguments();

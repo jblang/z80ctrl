@@ -2773,19 +2773,32 @@ static FRESULT dir_remove(/* FR_OK:Succeeded, FR_DISK_ERR:A disk error */
 /* Get file information from directory entry                             */
 /*-----------------------------------------------------------------------*/
 
+#if !FF_USE_LFN
+static void get_shortname(const BYTE* entry, TCHAR* name)
+{
+    for (UINT i = 0; i < 11; ++i) {
+        TCHAR c = (TCHAR)entry[i];
+        if (c == ' ')
+            continue;
+        if (i == 8)
+            *name++ = '.';
+        *name++ = c == RDDEM ? DDEM : c;
+    }
+    *name = 0;
+}
+#endif
+
 static void get_fileinfo(
     DIR* dp, /* Pointer to the directory object */
     FILINFO* fno /* Pointer to the file information to be filled */
 )
 {
-    UINT si, di;
 #if FF_USE_LFN
+    UINT si, di;
     BYTE lcf;
     WCHAR wc, hs;
     FATFS* fs = dp->obj.fs;
     UINT nw;
-#else
-    TCHAR c;
 #endif
 
     fno->fname[0] = 0; /* Invaidate file info */
@@ -2909,18 +2922,7 @@ static void get_fileinfo(
     }
 
 #else /* Non-LFN configuration */
-    si = di = 0;
-    while (si < 11) { /* Copy name body and extension */
-        c = (TCHAR)dp->dir[si++];
-        if (c == ' ')
-            continue; /* Skip padding spaces */
-        if (c == RDDEM)
-            c = DDEM; /* Restore replaced DDEM character */
-        if (si == 9)
-            fno->fname[di++] = '.'; /* Insert a . if extension is exist */
-        fno->fname[di++] = c;
-    }
-    fno->fname[di] = 0; /* Terminate the SFN */
+    get_shortname(dp->dir, fno->fname);
 #endif
 
     fno->fattrib = dp->dir[DIR_Attr] & AM_MASK; /* Attribute */
@@ -3888,7 +3890,7 @@ static FRESULT mount_volume(/* FR_OK(0): successful, !=0: an error occurred */
 /*-----------------------------------------------------------------------*/
 
 static FRESULT validate(/* Returns FR_OK or FR_INVALID_OBJECT */
-    FFOBJID* obj, /* Pointer to the FFOBJID, the 1st member in the FIL/DIR structure, to check validity */
+    const FFOBJID* obj, /* Pointer to the FFOBJID, the 1st member in the FIL/DIR structure, to check validity */
     FATFS** rfs /* Pointer to pointer to the owner filesystem object to return */
 )
 {
@@ -5118,6 +5120,22 @@ FRESULT f_stat(
 
     LEAVE_FF(dj.obj.fs, res);
 }
+
+#if !FF_FS_READONLY && !FF_USE_LFN
+/* z80ctrl: read the short directory entry of an open image on demand.
+ * This avoids storing filenames in every slot and leaves the file offset alone. */
+FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
+{
+    FATFS* fs;
+    FRESULT res = validate(&fp->obj, &fs);
+    if (res == FR_OK) {
+        res = move_window(fs, fp->dir_sect);
+        if (res == FR_OK)
+            get_shortname(fp->dir_ptr, name);
+    }
+    LEAVE_FF(fs, res);
+}
+#endif
 
 #if !FF_FS_READONLY
 /*-----------------------------------------------------------------------*/

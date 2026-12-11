@@ -241,18 +241,20 @@ documentation for its port and register assignments.
 
 To give CP/M a second disk, put a spare copy of a compatible image
 in the root of the card as `WORK.DSK`. Check the filename, then mount
-it in slot 1 if that slot is free.
+it in slot 1 (`B:`) if that slot is free. Type `mount` alone to see which slots are in use.
 
 ```text
 z80ctrl:/>dir /WORK.DSK
 WORK.DSK
 1 item(s)
-z80ctrl:/>mount 1 /WORK.DSK
+z80ctrl:/>mount B: /WORK.DSK
+z80ctrl:/>mount
+B: WORK.DSK (R/W)
 z80ctrl:/>
 ```
 
 You can now boot from slot 0 and use both disks. When you're back at
-the monitor, run `unmount 1` to flush and close the image before moving
+the monitor, run `unmount B:` to flush and close the image before moving
 or replacing it.
 
 A directory export gives a CP/M program access to individual files
