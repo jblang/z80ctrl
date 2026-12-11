@@ -12,7 +12,7 @@
         ld      a, 0feh                 ; drive only A0
         call    z8c_iox_chan_wr
 
-        ld      b, 0
+        ld      b, 0                    ; B is the latch value for this pass (0 then 1)
 set_output:
         ld      e, Z8C_IOX_OLATA
         ld      a, b
@@ -27,7 +27,7 @@ set_output:
         call    z8c_con_puts
 
         ld      a, Z8C_IOX_GPIOA
-        call    z8c_iox_chan_rd
+        call    z8c_iox_chan_rd         ; Read the pins, including the signal looped back from A0
         and     02h                     ; keep only the loopback input on A1
         rrca
         add     a, '0'
