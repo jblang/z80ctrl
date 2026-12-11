@@ -245,7 +245,7 @@ void cli_dispatch(char* buf)
         return;
     if (cli_runprg(argc, argv))
         return;
-    if (FEAT_BDOS_FAT && cli_runcom(argc, argv, true))
+    if (FEAT_BDOS_FAT && FEAT_BDOS_FAT_PATH && cli_runcom(argc, argv, true))
         return;
     printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
 }

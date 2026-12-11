@@ -128,7 +128,8 @@ def main():
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-bdos-only", cli_sources, ("-DFEAT_CPNET_FAT=0",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-reduced", cli_sources,
                           ("-DFEAT_DISASM=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0",
-                           "-DFEAT_HELP_DESCRIPTIONS=0", "-DFEAT_TMS9918=0"))
+                           "-DFEAT_HELP_DESCRIPTIONS=0", "-DFEAT_TMS9918=0",
+                           "-DFEAT_BDOS_FAT_PATH=0", "-DFEAT_BDOS_FAT_INITIAL_USER=0"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-no-bdos", cli_sources, ("-DFEAT_BDOS_FAT=0",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-no-altair", cli_sources, ("-DFEAT_SIMH_FLOPPY=0",))
             native_flags = ("-DFEAT_ROMWBW=0", "-DFEAT_SIMH_FLOPPY=0", "-DFEAT_BDOS_FAT=0")
@@ -180,6 +181,9 @@ def main():
             )
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos", bdos_sources, ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos-bdos-only", bdos_sources, ("-DFEAT_CPNET_FAT=0",))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos-reduced", bdos_sources,
+                          ("-DFEAT_BDOS_FAT_PATH=0", "-DFEAT_BDOS_FAT_SUBMIT_SCAN=0",
+                           "-DFEAT_BDOS_FAT_FILE_STAMP_WRITE=0", "-DFEAT_BDOS_FAT_CLOCK_SET=0"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos-trace", bdos_sources,
                           ("-DDEBUG_BDOS=1", "-Werror=return-type"))
             cpmfs_sources = (
@@ -187,6 +191,8 @@ def main():
                 "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             )
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmfs", cpmfs_sources, ("-Werror=return-type",))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmfs-exact-mutations", cpmfs_sources,
+                          ("-DFEAT_BDOS_FAT_WILDCARD_MUTATIONS=0",))
             clock_sources = (
                 "test/cpmclock_mock_test.c", "lib/emulation/cpmclock.c", "lib/peripherals/rtc.c",
             )
@@ -200,6 +206,8 @@ def main():
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet", cpnet_sources, ("-Werror=return-type",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-rtc-trace", cpnet_sources,
                           ("-DUSE_RTC", "-DDEBUG_BDOS=1", "-Werror=return-type"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-read-clock", cpnet_sources,
+                          ("-DUSE_RTC", "-DFEAT_BDOS_FAT_CLOCK_SET=0"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-cpm22", cpnet_sources,
                           ("-DFEAT_CPNET_FAT_CPM3=0", "-Werror=return-type"))
             cpnet_image = Path(build_dir) / "cpnet.img"

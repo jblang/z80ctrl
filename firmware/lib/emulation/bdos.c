@@ -227,6 +227,8 @@ static uint8_t mounted_drives(void)
 static FRESULT submit_present(bool* present)
 {
     *present = false;
+    if (!FEAT_BDOS_FAT_SUBMIT_SCAN)
+        return FR_OK;
     for (uint8_t drive = 0; drive < BDOS_DRIVE_COUNT; drive++) {
         if (!(logged_drives & (1u << drive)))
             continue;
@@ -364,7 +366,7 @@ static uint8_t open_file(const char* root, const bdos_mailbox_t* mb, fcb_t* fcb,
         return status;
     }
     char name[13];
-    if (qualified || !lookup_miss(*fr) || !fcb_fatname(name, fcb->fn))
+    if (!FEAT_BDOS_FAT_PATH || qualified || !lookup_miss(*fr) || !fcb_fatname(name, fcb->fn))
         return status;
 
     for (uint8_t i = 0; (root = bdos_path(i)) != NULL; ++i) {
@@ -566,7 +568,7 @@ __attribute__((noinline)) void bdos_execute(void)
         flags = pgm_read_byte(&bdos_flags[mb.func]);
     else if (FEAT_CPNET_FAT_CPM3 && mb.func == F_TRUNC)
         flags = BDOS_F_FCB | BDOS_F_RAND | BDOS_F_WRITE;
-    else if (mb.func == 103)
+    else if (FEAT_BDOS_FAT_FILE_STAMP_WRITE && mb.func == 103)
         flags = BDOS_F_FCB | BDOS_F_BOUND | BDOS_F_WRITE;
     bool has_fcb = (flags & BDOS_F_FCB) != 0;
     /* Resolved FAT root and effective drive_ro flag. log_fcb is NULL until the FCB is available. */
@@ -600,7 +602,7 @@ __attribute__((noinline)) void bdos_execute(void)
                 (FCB_USER_VALID | FCB_MONITOR_PATH) &&
             (curfcb.fn[6] & FCB_PATH_FLAG) && mb.func != F_OPEN && mb.func != F_MAKE;
         if (path_hit) {
-            root = bdos_path(curfcb.s1 & 31);
+            root = FEAT_BDOS_FAT_PATH ? bdos_path(curfcb.s1 & 31) : NULL;
             drive_ro = true;
             mb.usernum = 0;
         } else {
@@ -646,6 +648,8 @@ __attribute__((noinline)) void bdos_execute(void)
 
     switch (mb.func) {
     case 103: {
+        if (!FEAT_BDOS_FAT_FILE_STAMP_WRITE)
+            break;
         uint16_t stamp[2];  /* FAT date and time, packed by the guest. */
         if (mb.dma > UINT16_MAX - (sizeof stamp - 1))
             break;
@@ -683,6 +687,8 @@ __attribute__((noinline)) void bdos_execute(void)
         if (mb.de > UINT16_MAX - (sizeof clock - 1))
             break;
         if (mb.func == BDOS_CLOCK_WRITE) {
+            if (!FEAT_BDOS_FAT_CLOCK_SET)
+                break;
             mem_read(mb.de, &clock, sizeof clock);
             if (cpm_set_clock(&clock))
                 mb.ret = 1;

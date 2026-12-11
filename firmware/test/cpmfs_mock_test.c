@@ -565,8 +565,8 @@ static void test_ordinary_files_and_subdirectories(void)
     add_vfile("/WORK", "\xc1.TXT", 14, 0x16, RECSIZ, 0);
     fcb_t all = make_fcb("????????.???");
     all.fn[9] |= 0x80;
-    assert(cpmfs_metadata(F_ATTRIB, "/WORK", 0, &all, &fr) == CPMFS_OK);
-    assert((find_vfile("/WORK/_USERS.CPM")->attr & AM_SYS) != 0);
+    assert(cpmfs_metadata(F_ATTRIB, "/WORK", 0, &all, &fr) == (FEAT_BDOS_FAT_WILDCARD_MUTATIONS ? CPMFS_OK : CPMFS_ERROR));
+    assert(!!(find_vfile("/WORK/_USERS.CPM")->attr & AM_SYS) == FEAT_BDOS_FAT_WILDCARD_MUTATIONS);
     assert(find_vfile("/WORK/\xc1.TXT")->attr == 0);
     assert(cpmfs_metadata(F_DELETE, "/WORK", 0, &all, &fr) == CPMFS_OK);
     assert(find_vfile("/WORK/_USERS.CPM") == NULL);
@@ -603,6 +603,14 @@ static void test_wildcard_rename(void)
     FRESULT fr;
     fcb_setname(rename.al + 1, "SAME.TXT");
     assert(cpmfs_metadata(F_RENAME, "/WORK", 0, &rename, &fr) == CPMFS_ERROR);
+    if (!FEAT_BDOS_FAT_WILDCARD_MUTATIONS) {
+        assert(fr == FR_INVALID_NAME);
+        rename = make_fcb("FILE1.TXT");
+        fcb_setname(rename.al + 1, "?????.BIN");
+        assert(cpmfs_metadata(F_RENAME, "/WORK", 0, &rename, &fr) == CPMFS_ERROR);
+        assert(fr == FR_INVALID_NAME && find_vfile("/WORK/FILE1.TXT") && find_vfile("/WORK/FILE2.TXT"));
+        return;
+    }
     assert(fr == FR_EXIST && find_vfile("/WORK/FILE1.TXT") && find_vfile("/WORK/FILE2.TXT"));
 
     unsigned reads_before = dir_reads;

@@ -81,6 +81,12 @@ with the usual `rev6` command. [PlatformIO configuration](../../firmware/platfor
 | `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair/SIMH disk controller, `boot`, and the default 88-2SIO port aliases. |
 | `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and 512-byte block DMA. |
+| `FEAT_BDOS_FAT_WILDCARD_MUTATIONS=0` | Restricts rename and attribute updates to exact filenames. Wildcard listing and deletion still work. |
+| `FEAT_BDOS_FAT_SUBMIT_SCAN=0` | Skips the submit-file scan after standalone drive reset. A successful reset returns zero. |
+| `FEAT_BDOS_FAT_CLOCK_SET=0` | Disables ZSDOS clock setting. Clock reads and the monitor date command still work. |
+| `FEAT_BDOS_FAT_FILE_STAMP_WRITE=0` | Disables modification-time writes through ZSDOS function 103. Directory timestamps remain readable. |
+| `FEAT_BDOS_FAT_PATH=0` | Removes the monitor utility path and support-file fallback. Local COM and FAT drive lookups still work. |
+| `FEAT_BDOS_FAT_INITIAL_USER=0` | Removes `cpmuser`. Standalone programs start as user zero and can change users through BDOS. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
 | `FEAT_XYMODEM=0` | Removes `xmrx` and `xmtx`. |
 | `FEAT_INTEL_HEX=0` | Removes `loadhex` and `savehex`. Binary load and save remain available. |

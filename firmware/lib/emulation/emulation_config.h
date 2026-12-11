@@ -34,6 +34,36 @@
 #define FEAT_CPNET_FAT_CPM3 FEAT_CPNET_FAT
 #endif
 
+#ifndef FEAT_BDOS_FAT_WILDCARD_MUTATIONS
+/** @brief Allow wildcard renames and attribute changes on FAT-backed CP/M drives. */
+#define FEAT_BDOS_FAT_WILDCARD_MUTATIONS FEAT_BDOS_FAT
+#endif
+
+#ifndef FEAT_BDOS_FAT_SUBMIT_SCAN
+/** @brief Scan for submit files after standalone drive reset. */
+#define FEAT_BDOS_FAT_SUBMIT_SCAN FEAT_BDOS_FAT
+#endif
+
+#ifndef FEAT_BDOS_FAT_CLOCK_SET
+/** @brief Allow standalone programs to set the real-time clock. */
+#define FEAT_BDOS_FAT_CLOCK_SET FEAT_BDOS_FAT
+#endif
+
+#ifndef FEAT_BDOS_FAT_FILE_STAMP_WRITE
+/** @brief Allow ZSDOS function 103 to set FAT modification times. */
+#define FEAT_BDOS_FAT_FILE_STAMP_WRITE FEAT_BDOS_FAT
+#endif
+
+#ifndef FEAT_BDOS_FAT_PATH
+/** @brief Search configured utility directories for standalone programs and support files. */
+#define FEAT_BDOS_FAT_PATH FEAT_BDOS_FAT
+#endif
+
+#ifndef FEAT_BDOS_FAT_INITIAL_USER
+/** @brief Let the monitor set the initial standalone CP/M user. */
+#define FEAT_BDOS_FAT_INITIAL_USER FEAT_BDOS_FAT
+#endif
+
 #ifndef FEAT_DISASM
 /** @brief Disassemble Z80 instructions at the monitor and on opcode watches. */
 #define FEAT_DISASM 1

@@ -460,8 +460,8 @@ static void test_session_and_meta(void)
     assert(!memcmp(dma_guest + EXPORT_DMA, clock, sizeof clock));
 #ifdef USE_RTC
     assert(export_call(BDOS_CLOCK_READ, 0, EXPORT_DMA, 0).ret == 1);
-    assert(export_call(BDOS_CLOCK_WRITE, 0, EXPORT_DMA, 0).ret == 1);
-    assert(clock_sets == 1);
+    assert(export_call(BDOS_CLOCK_WRITE, 0, EXPORT_DMA, 0).ret == (FEAT_BDOS_FAT_CLOCK_SET ? 1 : CPMFS_ERROR));
+    assert(clock_sets == FEAT_BDOS_FAT_CLOCK_SET);
 #endif
 }
 

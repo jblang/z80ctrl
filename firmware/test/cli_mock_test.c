@@ -513,34 +513,41 @@ static void check_programs(void)
     reset();
     library_com = "/TOOLS/DEMO.COM";
     shadow_dirs = true;
-    assert(!bdos_path(0));
-    dispatch("path /zsdos;\\TEMP\\..\\tools/");
-    assert(!strcmp(bdos_path(0), "/ZSDOS") && !strcmp(bdos_path(1), "/TOOLS") && !bdos_path(2));
-    dispatch("path /OK;relative");
-    assert(!strcmp(last_message, "invalid CP/M search path\n"));
-    dispatch("path /A;/B;/C;/D;/E");
-    assert(!strcmp(bdos_path(0), "/ZSDOS") && !strcmp(bdos_path(1), "/TOOLS") && !bdos_path(2));
-    dispatch("cpmuser 31");
-    dispatch("demo");
-    assert(launches == 1 && !strcasecmp(loaded, library_com));
-    assert(memory[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum)] == 31);
-    dispatch("path /one;/two;/three;/four");
-    assert(!strcmp(bdos_path(0), "/ONE") && !strcmp(bdos_path(3), "/FOUR") && !bdos_path(4));
-    dispatch("path /12345678/12345678/12345678/12345678/12");
-    assert(!strcmp(bdos_path(0), "/12345678/12345678/12345678/12345678/12"));
-    dispatch("path /12345678/12345678/12345678/12345678/123");
-    assert(!strcmp(bdos_path(0), "/12345678/12345678/12345678/12345678/12"));
-    dispatch("path /tools");
-    assert(!strcmp(bdos_path(0), "/TOOLS") && !bdos_path(1));
-    dispatch("path ;");
-    assert(!bdos_path(0));
-    library_com = "/ZSDOS/DEMO.COM";
-    dispatch("cpmuser 0");
-    dispatch("demo");
-    assert(launches == 1);
-    dispatch("path /ZSDOS");
-    dispatch("demo");
-    assert(launches == 2 && !strcasecmp(loaded, library_com));
+    if (!FEAT_BDOS_FAT_PATH) {
+        dispatch("path /TOOLS");
+        assert(!strncmp(last_message, "unknown command", 15));
+        dispatch("demo");
+        assert(!launches && !bdos_path(0));
+    } else {
+        assert(!bdos_path(0));
+        dispatch("path /zsdos;\\TEMP\\..\\tools/");
+        assert(!strcmp(bdos_path(0), "/ZSDOS") && !strcmp(bdos_path(1), "/TOOLS") && !bdos_path(2));
+        dispatch("path /OK;relative");
+        assert(!strcmp(last_message, "invalid CP/M search path\n"));
+        dispatch("path /A;/B;/C;/D;/E");
+        assert(!strcmp(bdos_path(0), "/ZSDOS") && !strcmp(bdos_path(1), "/TOOLS") && !bdos_path(2));
+        dispatch("cpmuser 31");
+        dispatch("demo");
+        assert(launches == 1 && !strcasecmp(loaded, library_com));
+        assert(memory[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum)] == (FEAT_BDOS_FAT_INITIAL_USER ? 31 : 0));
+        dispatch("path /one;/two;/three;/four");
+        assert(!strcmp(bdos_path(0), "/ONE") && !strcmp(bdos_path(3), "/FOUR") && !bdos_path(4));
+        dispatch("path /12345678/12345678/12345678/12345678/12");
+        assert(!strcmp(bdos_path(0), "/12345678/12345678/12345678/12345678/12"));
+        dispatch("path /12345678/12345678/12345678/12345678/123");
+        assert(!strcmp(bdos_path(0), "/12345678/12345678/12345678/12345678/12"));
+        dispatch("path /tools");
+        assert(!strcmp(bdos_path(0), "/TOOLS") && !bdos_path(1));
+        dispatch("path ;");
+        assert(!bdos_path(0));
+        library_com = "/ZSDOS/DEMO.COM";
+        dispatch("cpmuser 0");
+        dispatch("demo");
+        assert(launches == 1);
+        dispatch("path /ZSDOS");
+        dispatch("demo");
+        assert(launches == 2 && !strcasecmp(loaded, library_com));
+    }
 
     reset();
     com_present = true;
@@ -687,7 +694,7 @@ int main(void)
     assert(help_has_about && !help_has_reset);
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
     const char* commands[] = { "disasm", "loadhex a b", "xmtx", "tmsreg a", "cpmuser a b" };
-    const bool enabled[] = { FEAT_DISASM, FEAT_INTEL_HEX, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT };
+    const bool enabled[] = { FEAT_DISASM, FEAT_INTEL_HEX, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT_INITIAL_USER };
     for (unsigned i = 0; i < sizeof enabled / sizeof enabled[0]; i++) {
         reset();
         dispatch(commands[i]);

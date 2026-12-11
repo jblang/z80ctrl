@@ -127,8 +127,8 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `netunmount <drive\|all>` | Remove a directory export or all exports. |
-| `cpmuser [0-31]` | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
-| `path [/dir1;/dir2;...]` | Display the CP/M search path, or replace it with up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
+| `cpmuser [0-31]` (`FEAT_BDOS_FAT_INITIAL_USER`) | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
+| `path [/dir1;/dir2;...]` (`FEAT_BDOS_FAT_PATH`) | Display the CP/M search path, or replace it with up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
 | `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`DEBUG_BDOS=1`). |
 
 - [Run CP/M programs directly from the SD card](../guides/cpm-on-fat.md)

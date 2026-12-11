@@ -194,6 +194,7 @@ void cli_unmount(int argc, char* argv[])
 #endif
 
 #if FEAT_BDOS_FAT
+#if FEAT_BDOS_FAT_PATH
 /** @brief Absolute FAT directories in utility search order. */
 static char utility_dirs[BDOS_PATH_COUNT][CPMFS_ROOT_MAX];
 /** @brief Number of directories configured by the monitor's path command. */
@@ -276,6 +277,15 @@ void cli_path(int argc, char* argv[])
     utility_count = count;
 }
 
+#else
+const char* bdos_path(uint8_t index)
+{
+    (void)index;
+    return NULL;
+}
+#endif
+
+#if FEAT_BDOS_FAT_INITIAL_USER
 void cli_cpmuser(int argc, char* argv[])
 {
     if (argc == 2) {
@@ -288,6 +298,8 @@ void cli_cpmuser(int argc, char* argv[])
     }
     printf_P(PSTR("CP/M user %u\n"), bdos_initial_user);
 }
+
+#endif
 
 #if DEBUG_BDOS
 void cli_bdosdbg(int argc, char* argv[])
@@ -386,6 +398,7 @@ uint8_t cli_runcom(int argc, char* argv[], bool search_path)
         return 0;
     FILINFO program; /* File attributes and byte length from the initial lookup. */
     if (search_path) {
+#if FEAT_BDOS_FAT_PATH
         if (strpbrk(filename, "/\\:"))
             return 0;
         char name[13];
@@ -404,6 +417,9 @@ uint8_t cli_runcom(int argc, char* argv[], bool search_path)
         }
         if (i == utility_count)
             return 0;
+#else
+        return 0;
+#endif
     } else if (f_stat(filename, &program) != FR_OK || (program.fattrib & AM_DIR)) {
         return 0;
     }

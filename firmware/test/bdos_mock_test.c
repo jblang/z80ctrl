@@ -709,6 +709,10 @@ static void check_shared_paths(void)
     shared_path = "/B";
     entries[3].present = true;
     set_fcb("remote.bin", 0);
+    if (!FEAT_BDOS_FAT_PATH) {
+        assert(command(F_OPEN) == BDOS_ERROR);
+        return;
+    }
     assert(command(F_OPEN) == BDOS_SUCCESS);
     fcb_t resolved = get_fcb();
     assert((resolved.fn[6] & 0x80) && resolved.s1 == 0xc0);
@@ -880,7 +884,7 @@ static void check_selective_reset(void)
     fcb_address = 1;
     assert(command(DRV_SET) == BDOS_SUCCESS);
     fcb_address = 4;
-    assert(command(DRV_RESET) == 0xff);
+    assert(command(DRV_RESET) == (FEAT_BDOS_FAT_SUBMIT_SCAN ? 0xff : 0));
     assert(command(DRV_ALLRESET) == BDOS_SUCCESS && command(DRV_LOGINVEC) == 1);
 }
 
@@ -917,6 +921,10 @@ static void check_file_dates(void)
     const uint8_t stamp[4] = { 0x5d, 0x58, 0x60, 0xbf };
     dma_address = 0x400;
     mem_write(dma_address, stamp, sizeof stamp);
+    if (!FEAT_BDOS_FAT_FILE_STAMP_WRITE) {
+        assert(command(103) == BDOS_ERROR && mtime_writes == 0);
+        return;
+    }
     assert(command(103) == 1 && mtime_writes == 1);
     entries[0].attr = AM_RDO;
     assert(command(103) == BDOS_ERROR && mtime_writes == 1);
