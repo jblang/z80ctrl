@@ -100,11 +100,14 @@ def main():
                 "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
             ))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli", (
+            cli_sources = (
                 "test/cli_mock_test.c", "src/cli.c", "src/cpm.c", "src/memory.c",
                 "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c",
                 "lib/emulation/fcb.c", "lib/peripherals/rtc.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
-            ))
+            )
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli", cli_sources)
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cli-trace", cli_sources,
+                          ("-DDEBUG_BDOS=1", "-DDEBUG_CPNET=1"))
             io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c")
             io_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF",
                         "-Werror=incompatible-function-pointer-types", "-Werror=return-type")
@@ -134,10 +137,13 @@ def main():
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "xmodem", (
                 "test/xmodem_mock_test.c", "lib/util/xmodem.c", "lib/util/ffwrap.c",
             ))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos", (
+            bdos_sources = (
                 "test/bdos_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/peripherals/rtc.c",
                 "lib/util/ffwrap.c", "lib/util/strutil.c",
-            ), ("-Werror=return-type",))
+            )
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos", bdos_sources, ("-Werror=return-type",))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bdos-trace", bdos_sources,
+                          ("-DDEBUG_BDOS=1", "-Werror=return-type"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmfs", (
                 "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/peripherals/rtc.c",
                 "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
@@ -153,7 +159,7 @@ def main():
                 "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/peripherals/rtc.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             )
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet", cpnet_sources, ("-Werror=return-type",))
-            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-rtc", cpnet_sources, ("-DUSE_RTC", "-Werror=return-type"))
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpnet-rtc-trace", cpnet_sources, ("-DUSE_RTC", "-DDEBUG_CPNET=1", "-Werror=return-type"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "fat", (
                 "test/fat_mock_test.c", "lib/emulation/fat.c",
                 "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",

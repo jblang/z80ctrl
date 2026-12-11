@@ -133,11 +133,13 @@ void cli_mount(int argc, char* argv[]);
  * @param argv Command name followed by a drive (A–H or 0–7).
  */
 void cli_unmount(int argc, char* argv[]);
+#if DEBUG_BDOS
 /** @brief Report the BDOS trace setting and optionally change it.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional on or off.
  */
 void cli_bdosdbg(int argc, char* argv[]);
+#endif
 /** @brief List CP/NET drive mounts or export a FAT directory to one drive.
  *
  * With just a drive, export the current directory. With just a directory, use
@@ -152,11 +154,13 @@ void cli_netmount(int argc, char* argv[]);
  * @param argv Command name followed by a drive (A–H or 0–7) or all.
  */
 void cli_netunmount(int argc, char* argv[]);
+#if DEBUG_CPNET
 /** @brief Report the CP/NET protocol trace setting and optionally change it.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional on or off.
  */
 void cli_netdbg(int argc, char* argv[]);
+#endif
 /** @brief Try to launch a recognized CP/M .COM from the monitor.
  * See @ref firmware/src/cpm.c for the load address, BDOS stub, and guest setup.
  * @param argc Argument count including the requested program name.

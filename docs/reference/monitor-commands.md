@@ -113,8 +113,8 @@ address bits.
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
 | `netmount [drive] [directory]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. |
 | `netunmount <drive\|all>` | Remove a directory export or all exports. |
-| `netdbg [on\|off]`† | Display or change CP/NET logging. |
-| `bdosdbg [on\|off]`† | Display or change standalone BDOS logging. |
+| `netdbg [on\|off]`† | Display or change CP/NET packet tracing (`DEBUG_CPNET=1`). |
+| `bdosdbg [on\|off]`† | Display or change standalone BDOS call and FCB tracing (`DEBUG_BDOS=1`). |
 
 - [Run CP/M programs directly from the SD card](../guides/cpm-on-fat.md)
 - [SIMH and Altair disk images](../guides/simh-disk-images.md)

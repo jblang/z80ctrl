@@ -20,7 +20,9 @@ CMD("attach", 3, 3, "<port> <read|write> <uart0|uart1|file>", "attach virtual ua
 CMD("base", 0, 1, "<addr>", "set the base memory address", cli_base)
 #endif
 CMD("baud", 2, 2, "<uart> <baud>", "configure UART baud rate", cli_baud)
+#if DEBUG_BDOS
 CMD("bdosdbg", 0, 1, "[on|off]", "", cli_bdosdbg)
+#endif
 #ifdef BENCHMARK
 CMD("bench", 0, 1, "", "", cli_bench)
 #endif
@@ -68,7 +70,9 @@ CMD("mkdir", 1, CLI_ANY, "<path>", "create a subdirectory (alias md)", cli_mkdir
 CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
 CMD("move", 2, CLI_ANY, "<from> <to>", "", cli_ren)
 CMD("mv", 2, CLI_ANY, "<from> <to>", "", cli_ren)
+#if DEBUG_CPNET
 CMD("netdbg", 0, 1, "[on|off]", "", cli_netdbg)
+#endif
 CMD("netmount", 0, 2, "[drive] [directory]", "mount a directory for CP/NET", cli_netmount)
 CMD("netunmount", 1, 1, "<drive|all>", "unmount a CP/NET drive", cli_netunmount)
 CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)

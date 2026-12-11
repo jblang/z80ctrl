@@ -118,6 +118,7 @@ static const uint8_t bdos_flags[] PROGMEM = {
 };
 _Static_assert(sizeof bdos_flags == F_WRITEZF + 1, "BDOS flag table");
 
+#if DEBUG_BDOS
 uint8_t bdos_debug = 0;
 
 /** @brief Print a BDOS transaction and its FCB for diagnostics.
@@ -132,6 +133,7 @@ static void log_op(const char* message, const bdos_mailbox_t* mb, const fcb_t* f
     if (fcb != NULL)
         fcb_dump(fcb);
 }
+#endif
 
 /** @brief Map a FatFs result to BDOS success or failure and log errors.
  * @param mb Request context for diagnostics.
@@ -143,7 +145,9 @@ static uint8_t error_result(const bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT 
 {
     if (fr == FR_OK)
         return CPMFS_OK;
+#if DEBUG_BDOS
     log_op(PSTR("Error"), mb, fcb);
+#endif
     printf_P(PSTR("FatFs error %d: %S\n"), fr, ffw_error(fr));
     return CPMFS_ERROR;
 }
@@ -204,10 +208,12 @@ static uint8_t search_files(const char* root, const bdos_mailbox_t* mb, const fc
     if (st != CPMFS_OK)
         return search_result(mb, curfcb, fr);
 
+#if DEBUG_BDOS
     if (bdos_debug) {
         printf_P(PSTR("Directory Entry:\n"));
         fcb_dir_dump(&entry);
     }
+#endif
 
     /* Guest record staging buffer for an FCB operation or directory result. */
     uint8_t buf[RECSIZ];
@@ -293,6 +299,7 @@ __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
     /* Local request copy and response value. curfcb holds the validated guest FCB when required. */
     bdos_mailbox_t mb;
     fcb_t curfcb;
+    uint16_t ret;
     mem_read(mb_addr, &mb, sizeof mb);
     mb.ret = CPMFS_ERROR;
 
@@ -315,8 +322,10 @@ __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
             curfcb.r0 = curfcb.r1 = curfcb.r2 = 0;
         log_fcb = &curfcb;
     }
+#if DEBUG_BDOS
     if (bdos_debug)
         log_op(PSTR("Before"), &mb, log_fcb);
+#endif
 
     if (has_fcb) {
         /* Allow Search First to scan all names/extents. drv selects the current drive or the one in the FCB. */
@@ -400,11 +409,13 @@ __attribute__((noinline)) void bdos_execute(uint16_t mb_addr)
         break;
     }
 reply:
+#if DEBUG_BDOS
     if (bdos_debug)
         log_op(PSTR("After"), &mb, log_fcb);
+#endif
 
     /* Aligned copy of the result for writing just the packed return field. */
-    uint16_t ret = mb.ret;
+    ret = mb.ret;
     mem_write(mb_addr + offsetof(bdos_mailbox_t, ret), &ret, sizeof ret);
 }
 

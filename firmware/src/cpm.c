@@ -174,6 +174,7 @@ void cli_unmount(int argc, char* argv[])
         floppy_unmount(drive);
 }
 
+#if DEBUG_BDOS
 void cli_bdosdbg(int argc, char* argv[])
 {
     if (argc == 2) {
@@ -183,6 +184,7 @@ void cli_bdosdbg(int argc, char* argv[])
     }
     printf_P(PSTR("bdos debug is %S\n"), bdos_debug ? PSTR("enabled") : PSTR("disabled"));
 }
+#endif
 
 void cli_netmount(int argc, char* argv[])
 {
@@ -220,6 +222,7 @@ void cli_netunmount(int argc, char* argv[])
     cpnet_unmount(drv);
 }
 
+#if DEBUG_CPNET
 void cli_netdbg(int argc, char* argv[])
 {
     if (argc == 2) {
@@ -229,6 +232,7 @@ void cli_netdbg(int argc, char* argv[])
     }
     printf_P(PSTR("cpnet debug is %S\n"), cpnet_debug ? PSTR("enabled") : PSTR("disabled"));
 }
+#endif
 
 /** Load an entire CP/M image into its allowed region of banked Z80 memory.
  * @param name Image path on FAT.

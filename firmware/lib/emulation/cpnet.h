@@ -99,8 +99,10 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(cpnet_msg_t) == 261, "CP/NET message layout");
 _Static_assert(sizeof(cpnet_mount_mailbox_t) == 6, "cpnet_mount_mailbox_t size");
 
+#if DEBUG_CPNET
 /** @brief Enable request and response header diagnostics. */
 extern uint8_t cpnet_debug;
+#endif
 
 /** @brief Process a CP/NET request and prepare its response in place.
  * @param[in,out] pkt Request packet with the encoded payload length and space for a full

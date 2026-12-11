@@ -17,7 +17,8 @@ profiles = {
     "rev6": (set(), {}, 20),
     "rev4": (set(), {"BOARD_REV": "4"}, 20),
     "ds1306": ({"DS1302_RTC"}, {"DS1306_RTC": "1"}, 20),
-    "optional": ({"BANK_PORT"}, {"BANK_BASE": "0x78", "BENCHMARK": "1", "SST_FLASH": "1"}, 21),
+    "optional": ({"BANK_PORT"}, {"BANK_BASE": "0x78", "BENCHMARK": "1", "SST_FLASH": "1",
+                                "DEBUG_BDOS": "1", "DEBUG_CPNET": "1"}, 21),
     "minimal": ({"BANK_PORT", "USE_RTC", "DS1302_RTC", "TMS_BASE", "SN76489_PORT", "MSX_KEY_BASE"}, {}, 15),
     "avr128db64": ({"__AVR_ATmega1284P__"}, {"__AVR_AVR128DB64__": "1"}, None),
 }
@@ -202,7 +203,7 @@ def check(profile, options, out, doxygen):
     handler_list = cli.split("static cli_handler_t const cli_functions[]", 1)[1].split("};", 1)[0]
     for handler in ("cli_about", "cli_dump"):
         assert f"{handler}," in handler_list, (profile, handler)
-    for handler in ("cli_bench", "cli_erase", "cli_flash"):
+    for handler in ("cli_bench", "cli_erase", "cli_flash", "cli_bdosdbg", "cli_netdbg"):
         assert (f"{handler}," in handler_list) == (profile == "optional"), (profile, handler)
     for handler in ("cli_date", "cli_base", "cli_tmsreg"):
         assert (f"{handler}," in handler_list) == (profile != "minimal"), (profile, handler)

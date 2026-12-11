@@ -66,6 +66,13 @@ the ATmega1284P at 20 MHz, `BANK_PORT=0x78`, and the optional peripherals.
 The build writes `firmware/.pio/build/rev6/firmware.hex` and prints the flash
 and static RAM footprint.
 
+To include standalone BDOS or CP/NET tracing, uncomment `-DDEBUG_BDOS=1`
+or `-DDEBUG_CPNET=1` in the common build flags in `firmware/platformio.ini`
+and rebuild. Both options default to off and can be enabled independently.
+On a trace-enabled build, use `bdosdbg on` or `netdbg on` at the monitor to
+start tracing. Each command also accepts `off` or displays its current
+setting with no argument.
+
 ## Run the host tests
 
 Install Python 3 and Clang with ASan, UBSan, and AVR target support. The

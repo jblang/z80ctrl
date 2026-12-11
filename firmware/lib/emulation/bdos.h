@@ -75,7 +75,9 @@ uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_T
  */
 void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE]);
 
+#if DEBUG_BDOS
 /** @brief Enable before/after BDOS diagnostics on the monitor console. */
 extern uint8_t bdos_debug;
+#endif
 
 #endif

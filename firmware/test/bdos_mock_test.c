@@ -456,9 +456,13 @@ static void check_record_counts(void)
     set_fcb("alpha.bin", 2);
     assert(command(F_RANDREC) == BDOS_SUCCESS && get_fcb().r1 == 1);
     assert(command(F_ATTRIB) == BDOS_SUCCESS && chmods == 1);
+#if DEBUG_BDOS
     bdos_debug = 1;
+#endif
     assert(command(0xff) == BDOS_ERROR && logged_error == FR_INVALID_PARAMETER);
+#if DEBUG_BDOS
     bdos_debug = 0;
+#endif
 }
 
 static void check_rename_and_delete(void)

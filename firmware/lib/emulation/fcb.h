@@ -135,6 +135,7 @@ uint16_t fcb_cpm_days(uint16_t year, uint8_t month, uint8_t day);
  * @param[out] stamp Day count and BCD hour/minute. Unavailable fields are zero.
  */
 void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp);
+#if DEBUG_BDOS
 /** @brief Print an FCB for diagnostics.
  * @param f FCB to print.
  */
@@ -143,6 +144,7 @@ void fcb_dump(const fcb_t* f);
  * @param d Directory entry to print.
  */
 void fcb_dir_dump(const dir_t* d);
+#endif
 
 /** @brief Get the byte offset for the 24-bit random record.
  * @param f FCB containing the record number.

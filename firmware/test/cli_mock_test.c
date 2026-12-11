@@ -201,7 +201,9 @@ void floppy_unmount(uint8_t drive)
 }
 int floppy_bootload(void) { bootloads++; return 0; }
 void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
+#if DEBUG_CPNET
 uint8_t cpnet_debug = 0;
+#endif
 bool cpnet_mount(uint8_t drive, const char* path) { (void)drive; (void)path; return true; }
 void cpnet_unmount(uint8_t drive) { (void)drive; }
 void cpnet_unmount_all(void) {}
@@ -310,6 +312,27 @@ static void check_dispatch(void)
     cli_dispatch(full);
     assert(builtins == 1 && probes == 0);
     assert(strcmp(last_message, "too many command arguments\n") == 0);
+}
+
+static void check_trace_commands(void)
+{
+    reset();
+    dispatch("bdosdbg on");
+#if DEBUG_BDOS
+    assert(bdos_debug == 1);
+    dispatch("bdosdbg off");
+    assert(bdos_debug == 0);
+#else
+    assert(!strncmp(last_message, "unknown command", 15));
+#endif
+    dispatch("netdbg on");
+#if DEBUG_CPNET
+    assert(cpnet_debug == 1);
+    dispatch("netdbg off");
+    assert(cpnet_debug == 0);
+#else
+    assert(!strncmp(last_message, "unknown command", 15));
+#endif
 }
 
 static void check_image_mounts(void)
@@ -519,6 +542,7 @@ static void check_line_input(void)
 int main(void)
 {
     check_dispatch();
+    check_trace_commands();
     check_image_mounts();
     check_programs();
     check_limits();

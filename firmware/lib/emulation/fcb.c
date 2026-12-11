@@ -113,6 +113,7 @@ uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname)
     return 1;
 }
 
+#if DEBUG_BDOS
 /** @brief Print a printable CP/M filename and extension.
  * @param fn Eleven name bytes in FCB format.
  */
@@ -135,6 +136,7 @@ void fcb_dump(const fcb_t* f)
     printf_P(PSTR("   %02x %02x %02x"), f->r0, f->r1, f->r2);
     printf_P(PSTR("   %02x %02x\n"), f->rc, f->s1);
 }
+#endif
 
 /** @brief Test the Gregorian leap-year rule.
  * @param y Calendar year.
@@ -194,6 +196,7 @@ void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp)
     stamp->min = min < 60 ? rtc_from_decimal(min) : 0;
 }
 
+#if DEBUG_BDOS
 void fcb_dir_dump(const dir_t* d)
 {
     printf_P(PSTR("uu filename ext   ex s2   rc s1   alloc\n"));
@@ -206,3 +209,4 @@ void fcb_dir_dump(const dir_t* d)
         printf_P(PSTR("%04x "), d->al[i]);
     putchar('\n');
 }
+#endif

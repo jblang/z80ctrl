@@ -66,7 +66,9 @@ static const uint8_t cpnet_dpb[16] PROGMEM = {
     0x00,       /* PSH = 0 (CP/NET 3 physical sector shift) */
 };
 
+#if DEBUG_CPNET
 uint8_t cpnet_debug = 0;
+#endif
 
 /** @brief Mounted export table, indexed by the zero-based network drive. */
 static cpnet_drive_t drives[CPNET_MAX_DRIVES];
@@ -298,9 +300,11 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
     uint8_t req_fnc = pkt->fnc;
     uint8_t req_siz = pkt->siz;
 
+#if DEBUG_CPNET
     if (cpnet_debug)
         printf_P(PSTR("cpnet req: sid=%02x did=%02x fnc=%u siz=%u\n"),
                  req_sid, pkt->did, req_fnc, req_siz);
+#endif
 
     pkt->fmt = CPNET_FMT_RSP;
     pkt->did = req_sid;
@@ -468,9 +472,11 @@ bool cpnet_dispatch(cpnet_msg_t* pkt)
         break;
     }
 
+#if DEBUG_CPNET
     if (cpnet_debug)
         printf_P(PSTR("cpnet rsp: did=%02x fnc=%u siz=%u st=%02x\n"),
                  pkt->did, pkt->fnc, pkt->siz, pkt->msg[0]);
+#endif
     return true;
 }
 
