@@ -23,7 +23,7 @@
 /**
  * @file
  * @ingroup guest
- * @brief Standalone CP/M BDOS mailbox and adapter interface.
+ * @brief Shared BDOS mailbox for standalone and exported drives.
  */
 
 #ifndef EMULATION_BDOS_H
@@ -33,38 +33,39 @@
 #include <stdint.h>
 
 #include "ff.h"
+#include "emulation_config.h"
 
 /** @brief Runtime file signature, including the transport revision. */
-#define BDOS_SIGNATURE "Z8ZS\x04"
+#define BDOS_SIGNATURE "Z8ZS\x05"
 /** @brief Size of the signature, revision and little-endian load address. */
 #define BDOS_HEADER_SIZE 7
-
-/** @brief Standalone kernel state immediately below the shared DMA mailbox. */
-#define BDOS_CONTEXT_ADDR 0xfee8
-/** @brief Number of kernel-owned bytes below the mailbox. */
-#define BDOS_CONTEXT_SIZE 8
 
 /** @brief Size of the CP/M command-tail area at address 0080h. */
 #define BDOS_COMMAND_TAIL_SIZE 128
 
-/** @brief Kernel context followed by the request and result in the DMA mailbox. */
+/** @brief Shared opcode 50h request. Addresses are in the current Z80 mapping. */
 typedef struct __attribute__((packed)) {
-    uint8_t  rodsk;   /**< Context (+0). Read-only drive mask for A:–H:. */
-    uint16_t de;      /**< Context (+1–2). Caller DE, such as an FCB address. */
-    uint16_t dma;     /**< Context (+3–4). Current DMA buffer address. */
-    uint8_t  curdrv;  /**< Context (+5). Current drive, 0–7. */
-    uint8_t  usernum; /**< Context (+6). Current user, 0–31. */
-    uint8_t  error_mode; /**< Context (+7). ZSDOS extended user and error mode. */
-    uint8_t  func;    /**< Mailbox input (+0). BDOS function number. */
-    uint16_t ret;     /**< Mailbox output (+1–2). Result placed in HL or BA. */
+    uint8_t func;       /**< +0 operation; see cpmfs.h and the extensions below. */
+    uint8_t usernum;    /**< +1 user number. Also supplied to the standalone bootstrap. */
+    uint8_t curdrv;     /**< +2 zero-based default or export drive. */
+    uint16_t de;        /**< +3 FCB, clock buffer or scalar drive operand. */
+    uint16_t dma;       /**< +5 record, directory, or packed FAT stamp address. */
+    uint16_t ret;       /**< +7 result, low byte first. FFh plus a reason for extended errors. */
+    uint8_t count;      /**< +9 number of directory bytes returned. */
+    uint8_t rodsk;      /**< +10 temporary protection bitmap. */
+    uint8_t error_mode; /**< +11 standalone ZSDOS error mode. */
 } bdos_mailbox_t;
 
-_Static_assert(sizeof(bdos_mailbox_t) == BDOS_CONTEXT_SIZE + 3, "bdos_mailbox_t size");
+_Static_assert(sizeof(bdos_mailbox_t) == 12, "bdos_mailbox_t size");
 
-/** @brief Service a standalone CP/M BDOS call with the AVR holding the bus.
- * During a standalone launch, read the kernel context and mailbox function in
- * the current Z80 memory mapping and write the result to the mailbox.
- */
+enum {
+    BDOS_CLOCK_READ = 0x80, /**< Read the six-byte ZSDOS calendar. */
+    BDOS_CLOCK_WRITE,       /**< Set the six-byte ZSDOS calendar. */
+    BDOS_PROBE = 0xff,      /**< Query the shared mailbox revision. */
+    BDOS_REVISION = 1       /**< Revision returned to a matching requester. */
+};
+
+/** @brief Service one synchronous standalone or exported-drive request. */
 void bdos_execute(void);
 /** @brief Snapshot the monitor directory as drive A: for the next launch.
  * @return FR_OK if captured, or the FatFs error.
@@ -96,7 +97,7 @@ uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_T
  */
 void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE]);
 
-/** @brief Disable standalone BDOS requests on return to the monitor. */
+/** @brief Restore export drive resolution on return to the monitor. */
 void bdos_finish(void);
 
 #if DEBUG_BDOS

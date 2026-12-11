@@ -22,9 +22,7 @@ volatile uint8_t SREG;
 
 static uint8_t mock_clkdiv = 2;
 static unsigned clk_runs, uart_flushes, sync_calls;
-static unsigned cpnet_dma_sends, cpnet_dma_recvs;
 static uint8_t last_uart = 0xff, reject_baud, last_fat_cmd;
-static uint16_t cpnet_dma_last_addr;
 static unsigned bdos_calls;
 static uint32_t last_baud;
 static uint32_t configured_baud[2] = {115200, 115200};
@@ -75,8 +73,6 @@ void channel_info(channel_mailbox_t* mb) { chan_info_calls++; last_chan_mb = *mb
 void fat_execute(uint8_t cmd) { last_fat_cmd = cmd; }
 void bdos_execute(void) { ++bdos_calls; }
 
-void cpnet_dma_send(uint16_t addr) { cpnet_dma_sends++; cpnet_dma_last_addr = addr; }
-void cpnet_dma_recv(uint16_t addr) { cpnet_dma_recvs++; cpnet_dma_last_addr = addr; }
 
 typedef struct {
     const char* name;
@@ -101,6 +97,7 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
     memcpy(guest + addr, buf, len);
 }
 
+void mem_write_P(uint32_t addr, const void* buf, uint32_t len) { mem_write(addr, buf, len); }
 void mem_write_banked(uint32_t addr, const void* buf, uint32_t len) { mem_write(addr & 0xFFFFu, buf, len); }
 void mem_write_banked_P(uint32_t addr, const void* buf, uint32_t len) { mem_write_banked(addr, buf, len); }
 int printf_P(const char* format, ...) { (void)format; return 0; }
@@ -611,7 +608,7 @@ static void test_sys_rtc_args_and_routing(void)
         exec_dma_raw(cmd, reply, sizeof reply);
         assert(memcmp(reply, expected, sizeof reply) == 0);
         assert(memcmp(guest + PATH_ADDR, path, sizeof path) == 0);
-        assert(last_fat_cmd == 0 && cpnet_dma_sends == 0 && cpnet_dma_recvs == 0 && bdos_calls == 0);
+        assert(last_fat_cmd == 0 && bdos_calls == 0);
     }
 
     /* FAT and operating system service routing */
@@ -620,18 +617,21 @@ static void test_sys_rtc_args_and_routing(void)
     exec_dma_raw(FAT_CMD_GETFREE, reply, sizeof reply);
     assert(last_fat_cmd == FAT_CMD_GETFREE);
 
-    uint16_t packet = 0x1234;
-    exec_dma_raw(CPNET_DMA_SEND, &packet, sizeof packet);
-    assert(cpnet_dma_sends == 1 && cpnet_dma_last_addr == packet);
-    packet = 0x4567;
-    exec_dma_raw(CPNET_DMA_RECV, &packet, sizeof packet);
-    assert(cpnet_dma_recvs == 1 && cpnet_dma_last_addr == packet);
-
-    dma_command(DMA_CMD_BDOS);
-    assert(dma_probe() == DMA_MAGIC && dma_function);
-    dma_function();
-    dma_function = NULL;
-    assert(bdos_calls == 1);
+    assert(dma_probe() == DMA_MAGIC);
+    const uint8_t bdos_ops[] = { BDOS_PROBE, F_DELETE };
+    for (unsigned i = 0; i < sizeof bdos_ops; ++i) {
+        bdos_mailbox_t mb;
+        memset(&mb, 0xa5, sizeof mb);
+        mb.func = bdos_ops[i];
+        bdos_mailbox_t expected_mb = mb;
+        if (!FEAT_BDOS_FAT) {
+            expected_mb.ret = 0xff;
+            expected_mb.count = 0;
+        }
+        exec_dma_raw(DMA_CMD_BDOS, &mb, sizeof mb);
+        assert(!memcmp(&mb, &expected_mb, sizeof mb));
+    }
+    assert(bdos_calls == (FEAT_BDOS_FAT ? 2 : 0));
 
     /* CHAN_CFG, CHAN_INFO routing and IOX_READ/IOX_WRITE chip/reg checks */
     chan_cfg_calls = chan_info_calls = 0;

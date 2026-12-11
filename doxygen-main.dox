@@ -118,11 +118,12 @@
  * @section device_storage Mounted images and FAT handles
  *
  * @ref firmware/lib/emulation/diskimg.c owns the mounted image files.
- * Block DMA reads and writes full 512-byte blocks. The Altair controller
+ * FEAT_ROMWBW enables 512-byte transfers, numbered image discovery,
+ * and the ROM launcher. With FEAT_SIMH_FLOPPY enabled, the 88-DISK controller
  * presents 137-byte sectors as a byte stream and keeps one sector in a
  * cache. Its flush callback runs before another client seeks or closes
  * the image. A failed flush leaves the sector dirty so a later attempt
- * can retry it. See @ref diskimg_set_flush_hook() and @ref floppy_control().
+ * can retry it. See @ref firmware/lib/emulation/floppy.c.
  *
  * @ref fat_execute() gives native guests access to files and directories
  * on the SD card. File and directory handles have separate number spaces.
@@ -140,14 +141,14 @@
  * @ref bdos_mailbox_t carries the DE operand, record buffer, and return
  * value. Supported user numbers share the same files on each drive.
  *
- * A CP/NET client instead sends a @ref cpnet_msg_t with
- * @ref cpnet_dma_send() and retrieves the reply with @ref cpnet_dma_recv().
- * The server holds one pending reply. A new send replaces it, and a
- * receive consumes it.
+ * RomWBW SNIOS issues the same mailbox request for each mapped file call.
+ * Its resident Z80 code holds the reply between NDOS send and receive calls.
+ * Without a standalone launch, drive A names the monitor's A export.
  *
- * Both adapters use @ref cpmfs_user_fcb_op() to translate 128-byte CP/M records
- * into FAT file I/O. They share two cached file slots and keep separate
- * directory cursors. @ref cpmfs_close_all() releases the shared state.
+ * Both clients use @ref cpmfs_transfer_record() for record I/O, two cached
+ * file slots, and one directory cursor. @ref cpmfs_search_result() supplies
+ * the byte count and slot for each client's directory format.
+ * @ref cpmfs_close_all() releases the shared state.
  * The clock adapter in @ref cpmclock.h uses the same RTC as native DMA.
  * Guest directory entries carry file and label data. Native FAT metadata
  * calls expose FAT modification dates. For the protocol details, see the
@@ -158,7 +159,7 @@
  *
  * On exit, @ref z80_run() clears the timer IRQ state, resets the ACIA
  * control bytes and channel bindings, closes CP/M files and native FAT
- * handles, discards the pending CP/NET reply, and retakes the bus for the monitor.
+ * handles, and retakes the bus for the monitor.
  * See @ref fat_close_all() for handle cleanup.
  */
 

@@ -74,11 +74,11 @@
 ; The file header is consumed by the monitor before loading the payload.
 kernel:         equ     0f100h                  ; Kernel header address used by ZSDOS utilities
 bdos_func:      equ     0fef0h                  ; Function byte in the shared DMA mailbox
-bdos_reply:     equ     bdos_func+1             ; AVR returns the BDOS result low byte first
+bdos_reply:     equ     bdos_func+7             ; AVR returns the BDOS result low byte first
 dma_port:       equ     07h                     ; z80ctrl DMA command port
 dma_bdos:       equ     50h                     ; Submit a standalone BDOS request
                 org     kernel-3-7              ; Allow for bootstrap jump and seven-byte file header
-                db      'Z8ZS',4                ; Runtime signature and layout revision
+                db      'Z8ZS',5                ; Runtime signature and layout revision
                 dw      bootstrap               ; First payload byte and execution address
 bootstrap:
                 jp      cboot
@@ -277,7 +277,7 @@ clock_jump:
                 jr      save_a
 clock_service:
                 ld      a,c
-                add     a,98                    ; Convert the vector subfunction to BDOS 98 or 99
+                add     a,80h                   ; Shared mailbox calendar read/write
                 call    submit
                 ld      a,l                     ; Return the service status in A
                 ret
@@ -332,8 +332,25 @@ vector_index:
                 jp      (hl)                    ; Enter the installed error handler with B = class
 
 ; Submit a synchronous mailbox request
-;   A = function number. The AVR reads DE and DMA from the adjacent context.
-submit:         ld      (bdos_func),a           ; Place the BDOS function beside the saved context
+;   A = function number. Copy private drive, user and operand state into the mailbox.
+submit:         ld      (bdos_func),a
+                ld      hl,(drive)              ; Drive and user are adjacent in guest state
+                ld      a,h
+                ld      (bdos_func+1),a
+                ld      a,l
+                ld      (bdos_func+2),a
+                ld      hl,(arword)
+                ld      (bdos_func+3),hl
+                ld      hl,(dma)
+                ld      a,(bdos_func)
+                cp      103
+                jr      nz,submit_data
+                ld      hl,packed_stamp
+submit_data:    ld      (bdos_func+5),hl
+                ld      a,(rodsk)
+                ld      (bdos_func+10),a
+                ld      a,(ermode)
+                ld      (bdos_func+11),a
                 ld      a,dma_bdos
                 out     (dma_port),a            ; The AVR completes the request before execution resumes
                 ld      hl,(bdos_reply)
@@ -880,6 +897,8 @@ reader:         in      a,(punstat)             ; get reader status
 ; BEGIN z80ctrl: Standalone boot and raw disk BIOS returns ----------------
 
 cboot:          ld      sp,0ffffh               ; Start the program stack at the top of guest RAM
+                ld      a,(bdos_func+1)         ; Initial user supplied by the loader
+                ld      (user),a
                 ld      a,0c3h                  ; Install JP opcodes in CP/M page zero
                 ld      (0),a
                 ld      (5),a
@@ -1156,7 +1175,7 @@ putstamp_day:
                 inc     a
                 or      l
                 ld      l,a
-                ld      (bdos_func+3),hl        ; FAT date: years since 1980, month, day
+                ld      (packed_stamp),hl       ; FAT date: years since 1980, month, day
                 ld      a,(stamp_parts+3)
                 cp      24
                 jp      nc,unavailable          ; Reject hours past 23
@@ -1170,7 +1189,7 @@ putstamp_day:
                 or      l
                 ld      l,a
                 call    stamp_shift5            ; Leave the five FAT seconds bits clear
-                ld      (bdos_func+5),hl        ; FAT time: hour, minute, zero seconds
+                ld      (packed_stamp+2),hl     ; FAT time: hour, minute, zero seconds
                 ld      a,103
                 call    submit                  ; Apply the packed date and time to the caller's FCB
                 ld      a,l
@@ -1185,6 +1204,7 @@ stamp_shift4:
                 add     hl,hl
                 add     hl,hl
                 ret
+packed_stamp:   ds      4                       ; FAT date and time for function 103
 stamp_parts:    ds      5                       ; Binary fields of the caller's modification stamp
 
 ; Days before each month in a common year
@@ -1196,8 +1216,7 @@ month_lengths:  db      31,28,31,30,31,30,31,31,30,31,30,31
 
 ; BEGIN z80ctrl: Fixed DMA context and BIOS jump table --------------------
 
-                ds      bdos_func-8-$           ; Place eight context bytes immediately below FEF0h
-; Persistent state read by the AVR alongside the BDOS function byte.
+; Private runtime state. Copy the operands into the shared mailbox on submission.
 rodsk:          db      0                       ; Temporary read-only drive mask (bit 0 = A)
 arword:         dw      0                       ; Caller's DE, usually an FCB or clock buffer
 dma:            dw      80h                     ; Application DMA address, initially 0080h
@@ -1205,7 +1224,9 @@ drive:          db      0                       ; Default drive, zero for A
 user:           db      0                       ; Current CP/M user number
 ermode:         db      0                       ; Function 45 error-mode and FCB interpretation bits
 
-                ds      kernel+0e00h-$          ; Reserve the mailbox and pad up to the BIOS at FF00h
+                ds      bdos_func-$             ; Keep private runtime state below the mailbox
+                ds      12                      ; Shared DMA mailbox
+                ds      kernel+0e00h-$          ; BIOS at FF00h
 bios:
 bootf:          jp      cboot
 wbootf:         jp      wboot

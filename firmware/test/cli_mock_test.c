@@ -250,9 +250,6 @@ FRESULT diskimg_unmount(uint8_t drive)
 void floppy_unmount(uint8_t drive) { diskimg_unmount(drive); }
 int floppy_bootload(void) { bootloads++; return 0; }
 void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
-#if DEBUG_CPNET
-uint8_t cpnet_debug;
-#endif
 bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
 {
     net_mounts++;
@@ -264,8 +261,6 @@ bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
 void cpnet_unmount(uint8_t drive) { net_unmounts++; net_drive = drive; }
 void cpnet_unmount_all(void) { net_unmount_alls++; }
 void cpnet_list_mounts(void) { net_lists++; }
-void cpnet_dma_send(uint16_t addr) { (void)addr; }
-void cpnet_dma_recv(uint16_t addr) { (void)addr; }
 bool diskimg_has_file(const FIL* file) { (void)file; return false; }
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
@@ -340,9 +335,10 @@ static void check_dispatch(void)
     dispatch("base 0 1");
     assert(base_addr == 0 && strncmp(last_message, "usage:", 6) == 0);
     dispatch("x");
-    assert(probes == 2 && loads == 0 && writes == 0);
-    assert(strcmp(paths[0], "x.com") == 0);
-    assert(strcmp(paths[1], "x.prg") == 0);
+    assert(probes == (FEAT_BDOS_FAT ? 2 : 1) && loads == 0 && writes == 0);
+    if (FEAT_BDOS_FAT)
+        assert(strcmp(paths[0], "x.com") == 0);
+    assert(strcmp(paths[probes - 1], "x.prg") == 0);
     assert(strncmp(last_message, "unknown command", 15) == 0);
 
     reset();
@@ -367,18 +363,10 @@ static void check_trace_commands(void)
 {
     reset();
     dispatch("bdosdbg on");
-#if DEBUG_BDOS
+#if FEAT_BDOS_FAT && DEBUG_BDOS
     assert(bdos_debug == 1);
     dispatch("bdosdbg off");
     assert(bdos_debug == 0);
-#else
-    assert(!strncmp(last_message, "unknown command", 15));
-#endif
-    dispatch("netdbg on");
-#if DEBUG_CPNET
-    assert(cpnet_debug == 1);
-    dispatch("netdbg off");
-    assert(cpnet_debug == 0);
 #else
     assert(!strncmp(last_message, "unknown command", 15));
 #endif
@@ -419,6 +407,12 @@ static void check_net_exports(void)
 {
     reset();
     dispatch("share");
+    if (!FEAT_CPNET_FAT) {
+        assert(!strncmp(last_message, "unknown command", 15));
+        dispatch("netunmount all");
+        assert(!strncmp(last_message, "unknown command", 15));
+        return;
+    }
     assert(net_lists == 1 && net_mounts == 0);
 
     dispatch("share /SHARE");
@@ -463,6 +457,18 @@ static void check_programs(void)
 
     reset();
     com_present = prg_present = true;
+    if (!FEAT_BDOS_FAT) {
+        dispatch("DeMo MiXeD");
+        assert(launches == 1 && probes == 1 && !strcmp(loaded, "DeMo.prg"));
+        assert(captured_prg_argc == 2 && !strcmp(captured_prg_args[1], "MiXeD"));
+        dispatch("Demo.com");
+        assert(launches == 1 && !strncmp(last_message, "unknown command", 15));
+        dispatch("path");
+        assert(!strncmp(last_message, "unknown command", 15));
+        dispatch("cpmuser");
+        assert(!strncmp(last_message, "unknown command", 15));
+        return;
+    }
     dispatch("DeMo A:Foo.TxT MiXeD");
     assert(launches == 1 && probes == 2 && loads == 2 && reset_address == runtime_address);
     assert(image_bytes == runtime_size - BDOS_HEADER_SIZE + program_size &&
@@ -501,7 +507,7 @@ static void check_programs(void)
     assert(!launches && !image_open && !image_bytes);
     reset();
     com_present = true;
-    runtime_size = BDOS_HEADER_SIZE + BDOS_CONTEXT_ADDR - runtime_address;
+    runtime_size = BDOS_HEADER_SIZE + DMA_MAILBOX_ADDR - runtime_address;
     dispatch("demo");
     assert(!launches && loads == 1 && !image_bytes && !image_open);
     reset();
@@ -517,7 +523,7 @@ static void check_programs(void)
     dispatch("cpmuser 31");
     dispatch("demo");
     assert(launches == 1 && !strcasecmp(loaded, library_com));
-    assert(memory[BDOS_CONTEXT_ADDR + offsetof(bdos_mailbox_t, usernum)] == 31);
+    assert(memory[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum)] == 31);
     dispatch("path /one;/two;/three;/four");
     assert(!strcmp(bdos_path(0), "/ONE") && !strcmp(bdos_path(3), "/FOUR") && !bdos_path(4));
     dispatch("path /12345678/12345678/12345678/12345678/12");
@@ -576,23 +582,25 @@ static void check_programs(void)
 static void check_limits(void)
 {
     char line[MAXBUF], arg[MAXBUF];
-    reset();
-    com_present = true;
-    memset(arg, 'X', 125);
-    arg[125] = '\0';
-    snprintf(line, sizeof line, "demo %.126s", arg);
-    dispatch(line);
-    assert(launches == 1 && memory[0x80] == 126 && memory[0x81] == ' ');
-    assert(memcmp(memory + 0x82, arg, 125) == 0 && memory[0xff] == 0);
+    if (FEAT_BDOS_FAT) {
+        reset();
+        com_present = true;
+        memset(arg, 'X', 125);
+        arg[125] = '\0';
+        snprintf(line, sizeof line, "demo %.126s", arg);
+        dispatch(line);
+        assert(launches == 1 && memory[0x80] == 126 && memory[0x81] == ' ');
+        assert(memcmp(memory + 0x82, arg, 125) == 0 && memory[0xff] == 0);
 
-    reset();
-    com_present = true;
-    arg[125] = 'X';
-    arg[126] = '\0';
-    snprintf(line, sizeof line, "demo %.126s", arg);
-    dispatch(line);
-    assert(launches == 0 && loads == 0 && writes == 0 && probes == 1);
-    assert(strcmp(last_message, "CP/M command tail is too long\n") == 0);
+        reset();
+        com_present = true;
+        arg[125] = 'X';
+        arg[126] = '\0';
+        snprintf(line, sizeof line, "demo %.126s", arg);
+        dispatch(line);
+        assert(launches == 0 && loads == 0 && writes == 0 && probes == 1);
+        assert(strcmp(last_message, "CP/M command tail is too long\n") == 0);
+    }
 
     reset();
     prg_present = true;
@@ -678,8 +686,8 @@ int main(void)
     dispatch("help");
     assert(help_has_about && !help_has_reset);
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
-    const char* commands[] = { "disasm", "loadhex a b", "xmtx", "tmsreg a" };
-    const bool enabled[] = { FEAT_DISASM, FEAT_INTEL_HEX, FEAT_XYMODEM, FEAT_TMS9918 };
+    const char* commands[] = { "disasm", "loadhex a b", "xmtx", "tmsreg a", "cpmuser a b" };
+    const bool enabled[] = { FEAT_DISASM, FEAT_INTEL_HEX, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT };
     for (unsigned i = 0; i < sizeof enabled / sizeof enabled[0]; i++) {
         reset();
         dispatch(commands[i]);

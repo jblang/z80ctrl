@@ -19,6 +19,21 @@
 /** @brief Whether a guest image controller owns monitor mounts. */
 #define FEAT_DISK_IMAGES (FEAT_ROMWBW || FEAT_SIMH_FLOPPY)
 
+#ifndef FEAT_BDOS_FAT
+/** @brief Enable the AVR BDOS service and standalone COM program loader. */
+#define FEAT_BDOS_FAT 1
+#endif
+
+#ifndef FEAT_CPNET_FAT
+/** @brief Enable monitor directory exports and the RomWBW CP/NET server. */
+#define FEAT_CPNET_FAT FEAT_BDOS_FAT
+#endif
+
+#ifndef FEAT_CPNET_FAT_CPM3
+/** @brief Include exact lengths, truncation and labeled full-directory searches on exports. */
+#define FEAT_CPNET_FAT_CPM3 FEAT_CPNET_FAT
+#endif
+
 #ifndef FEAT_DISASM
 /** @brief Disassemble Z80 instructions at the monitor and on opcode watches. */
 #define FEAT_DISASM 1
@@ -42,4 +57,21 @@
 #ifndef FEAT_TMS9918
 /** @brief Include AVR-side TMS9918A support on boards with a configured video port. */
 #define FEAT_TMS9918 1
+#endif
+
+#ifndef DEBUG_BDOS
+/** @brief Include monitor-controlled tracing for standalone and exported-drive BDOS calls. */
+#define DEBUG_BDOS 0
+#endif
+
+#if FEAT_CPNET_FAT && !FEAT_BDOS_FAT
+#error "FEAT_CPNET_FAT requires FEAT_BDOS_FAT"
+#endif
+
+#if FEAT_CPNET_FAT_CPM3 && !FEAT_CPNET_FAT
+#error "FEAT_CPNET_FAT_CPM3 requires FEAT_CPNET_FAT"
+#endif
+
+#if DEBUG_BDOS && !FEAT_BDOS_FAT
+#error "DEBUG_BDOS requires FEAT_BDOS_FAT"
 #endif

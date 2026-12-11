@@ -84,8 +84,7 @@ Z8C_CMD_FGETCWD: equ     3fh
 Z8C_CMD_FCHMOD: equ     40h
 Z8C_CMD_FGETFREE: equ    41h
 
-Z8C_CMD_CPNSEND: equ     0c0h
-Z8C_CMD_CPNRECV: equ     0c1h
+Z8C_CMD_BDOS:   equ     50h             ; shared standalone and exported-drive service
 
 ; ============================================================================
 ; Status, feature, timer, channel, CP/NET, IOX, and FatFs constants

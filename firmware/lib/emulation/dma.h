@@ -49,7 +49,7 @@
 /** @brief Start of the 12-byte request and result area in mapped guest RAM. */
 #define DMA_MAILBOX_ADDR        0xFEF0
 
-/** @brief Submit a standalone ZSDOS request. */
+/** @brief Submit a standalone or exported-drive BDOS request. */
 #define DMA_CMD_BDOS            0x50
 
 /** @brief Refresh numbered images and return the mounted block-unit mask. */

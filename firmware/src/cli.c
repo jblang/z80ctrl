@@ -239,11 +239,15 @@ void cli_dispatch(char* buf)
         strcpy_P(argv[0], cmd.name);
         cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]); /* Resolved built-in. */
         cmd_func(argc, argv);
-    } else if (!cli_runcom(argc, argv, false)) {
-        if (!cli_runprg(argc, argv) && !cli_runcom(argc, argv, true)) {
-            printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
-        }
+        return;
     }
+    if (FEAT_BDOS_FAT && cli_runcom(argc, argv, false))
+        return;
+    if (cli_runprg(argc, argv))
+        return;
+    if (FEAT_BDOS_FAT && cli_runcom(argc, argv, true))
+        return;
+    printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
 }
 
 int cli_readline(FILE* stream, char* buf, size_t capacity)

@@ -51,10 +51,12 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
     memcpy(guest + addr, buf, len);
 }
 
+#if FEAT_DISK_IMAGES
 bool diskimg_has_file(const FIL* file)
 {
     return mounted_cluster && file->obj.sclust == mounted_cluster;
 }
+#endif
 
 FRESULT cpmfs_close_file(const FIL* file, bool writers_only)
 {
@@ -70,11 +72,6 @@ FRESULT cpmfs_close_cache(void)
 }
 
 FRESULT cpmfs_close_search(void)
-{
-    return FR_OK;
-}
-
-FRESULT cpmfs_close_network_search(void)
 {
     cpmfs_invalidations++;
     return FR_OK;
@@ -537,6 +534,7 @@ static void test_guards_limits_and_wraps(void)
     put_str(PATH1_BUF, "/HD0.IMG");
     put_str(PATH2_BUF, "/OTHER.IMG");
     fat_mailbox_t mb = { .flags = FA_READ, .buf1 = PATH1_BUF };
+#if FEAT_DISK_IMAGES
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DENIED);
     mb = (fat_mailbox_t){ .flags = FA_CREATE_ALWAYS | FA_WRITE, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DENIED);
@@ -547,6 +545,11 @@ static void test_guards_limits_and_wraps(void)
     assert(exec_fat(FAT_CMD_RENAME, &mb) == FR_DENIED);
     mb = (fat_mailbox_t){ .handle = AM_RDO, .flags = AM_RDO, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_CHMOD, &mb) == FR_DENIED);
+
+#else
+    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK && mb.ofs == 512);
+    assert(exec_fat(FAT_CMD_CLOSE, &mb) == FR_OK);
+#endif
 
     /* Open-handle locking + handle table limits (4 files, 2 dirs) + CLOSE 0xFF */
     alloc_vnode("/A.TXT", AM_ARC);
@@ -572,14 +575,19 @@ static void test_guards_limits_and_wraps(void)
     unsigned prev_closes = cpmfs_cache_closes;
     cpmfs_close_result = FR_DISK_ERR;
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH1_BUF };
-    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DISK_ERR);
-    assert(cpmfs_cache_closes == prev_closes + 1);
+    if (FEAT_BDOS_FAT) {
+        assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DISK_ERR);
+    } else {
+        assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK);
+        assert(exec_fat(FAT_CMD_CLOSE, &mb) == FR_OK);
+    }
+    assert(cpmfs_cache_closes == prev_closes + FEAT_BDOS_FAT);
     assert(cpmfs_invalidations == 0);
     cpmfs_close_result = FR_OK;
     prev_closes = cpmfs_cache_closes;
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK && mb.handle == 0);
-    assert(cpmfs_cache_closes == prev_closes + 1);
+    assert(cpmfs_cache_closes == prev_closes + FEAT_BDOS_FAT);
 
     mb = (fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_LOCKED);
@@ -618,12 +626,12 @@ static void test_byte_channel(void)
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK);
     uint8_t h = mb.handle;
-    assert(cpmfs_invalidations == 1);
+    assert(cpmfs_invalidations == FEAT_BDOS_FAT);
 
     assert(fat_chan_status(h) == 0x02); /* writable, at EOF */
     fat_chan_write(h, 'A');
     fat_chan_write(h, 'Z');
-    assert(cpmfs_invalidations == 3);
+    assert(cpmfs_invalidations == 3 * FEAT_BDOS_FAT);
     fat_chan_control(h, 0x02); /* sync */
     assert(fat_chan_status(h) == 0x02);
 

@@ -56,14 +56,23 @@ static file_slot_t file_slots[FAT_MAX_FILES];
 /** @brief Open directory table indexed by the guest directory handle. */
 static dir_slot_t dir_slots[FAT_MAX_DIRS];
 
+/** @brief Discard the BDOS directory cursor after a successful native writer close or sync.
+ * @param fp Native file handle whose access mode identifies writers.
+ */
+static void invalidate_writer(const FIL* fp)
+{
+    if (FEAT_BDOS_FAT && (fp->flag & FA_WRITE))
+        cpmfs_invalidate();
+}
+
 void fat_close_all(void)
 {
     /* i indexes the native file slots. */
     for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
         if (file_slots[i].open) {
             FIL* fp = &file_slots[i].fp;
-            if (f_close(fp) == FR_OK && (fp->flag & FA_WRITE))
-                cpmfs_invalidate();
+            if (f_close(fp) == FR_OK)
+                invalidate_writer(fp);
             file_slots[i].open = false;
         }
         file_slots[i].err = false;
@@ -82,11 +91,11 @@ void fat_close_all(void)
  */
 static FRESULT prepare_fat_mutation(void)
 {
+    if (!FEAT_BDOS_FAT)
+        return FR_OK;
     FRESULT fr = cpmfs_close_cache();
     if (fr == FR_OK)
         fr = cpmfs_close_search();
-    if (fr == FR_OK)
-        fr = cpmfs_close_network_search();
     return fr;
 }
 
@@ -115,7 +124,7 @@ static FRESULT probe_file(const char* path, bool writing, bool close_cpmfs)
         return fr == FR_NO_FILE ? FR_OK : fr;
     fr = diskimg_has_file(&probe) ? FR_DENIED :
         fat_check_open(&probe, writing);
-    if (fr == FR_OK && close_cpmfs)
+    if (FEAT_BDOS_FAT && fr == FR_OK && close_cpmfs)
         fr = cpmfs_close_file(&probe, !writing);
     FRESULT closed = f_close(&probe);
     return fr == FR_OK ? closed : fr;
@@ -341,8 +350,8 @@ __attribute__((noinline)) void fat_execute(uint8_t cmd)
             FIL* fp = &file_slots[mb.handle].fp;
             if (cmd == FAT_CMD_CLOSE) {
                 fr = f_close(fp);
-                if (fr == FR_OK && (fp->flag & FA_WRITE))
-                    cpmfs_invalidate();
+                if (fr == FR_OK)
+                    invalidate_writer(fp);
                 file_slots[mb.handle].open = false;
                 file_slots[mb.handle].err = false;
             } else if (cmd == FAT_CMD_SEEK) {
@@ -357,8 +366,8 @@ __attribute__((noinline)) void fat_execute(uint8_t cmd)
                         fr = f_truncate(fp);
                 } else {
                     fr = f_sync(fp);
-                    if (fr == FR_OK && (fp->flag & FA_WRITE))
-                        cpmfs_invalidate();
+                    if (fr == FR_OK)
+                        invalidate_writer(fp);
                 }
                 mb.ofs = (uint32_t)f_size(fp);
             } else {
@@ -450,7 +459,7 @@ void fat_chan_control(uint8_t handle, uint8_t data)
         FIL* fp = &file_slots[handle].fp;
         if (f_sync(fp) != FR_OK)
             file_slots[handle].err = true;
-        else if (fp->flag & FA_WRITE)
-            cpmfs_invalidate();
+        else
+            invalidate_writer(fp);
     }
 }

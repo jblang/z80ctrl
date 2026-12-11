@@ -12,7 +12,10 @@ files on another. In this case both ends are on the same board. The Z80
 runs the client, and the AVR serves the files through the z80ctrl DMA
 port at `07h`. You'll need the ROM and disk image from the
 [z80ctrl build of RomWBW](romwbw.md). The CP/M 2.2 and CP/M 3 disks
-each include their own client.
+each include their own client. The stock Rev 6 firmware enables directory exports. With
+`FEAT_CPNET_FAT=0` or `FEAT_BDOS_FAT=0`, FATDRV reports that the service is
+unavailable and the guest keeps its local disk mappings.
+[Feature switches](developer.md#select-firmware-features)
 
 - [Digital Research CP/NET reference manual](https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf)
 - [CP/NET source archive](https://www.cpm.z80.de/source.html)
@@ -44,64 +47,24 @@ z80ctrl:/>
 ```
 
 The AVR now knows `/SHARE` as drive `C:`. [Start RomWBW](romwbw.md#start-the-rom-and-choose-a-disk-slice)
-and boot the CP/M 2.2 or CP/M 3 slice. Follow the instructions for
-the system you picked.
+and boot the CP/M 2.2 or CP/M 3 slice.
 
-## Start the CP/M 2.2 client
+## Install and map the drive
 
-On the boot disk, the CP/NET 1.2 client comes packed in a library in
-user area 4. Start in user area 0. Use NULU to extract the files into
-that area, then start the loader and log in.
+On the matching CP/M 2.2 or CP/M 3 boot disk, start in user area 0 and run
+the mapper. The image includes the required loader files there.
 
 ```text
-A>NULU 4:CPN12Z8C
-...
--READY A0:>-E *.*
-...
--Extract members A0:>-X
-...
-A>CPNETLDR
-...
-A>LOGIN
-A>
-```
-
-NULU extracts `CPNETLDR.COM`, `NDOS.SPR`, `SNIOS.SPR`, and the client
-utilities. Pick a free drive letter for the shared directory. Here
-we'll use `K:`.
-
-```text
-A>NETWORK K:=C:[0]
+A>FATDRV K:=C:
 A>TYPE K:HELLO.TXT
 Hello from the SD card.
-A>
 ```
 
-When you ask CP/M for a file on `K:`, it asks server 0 (the AVR) for
-that file on its drive `C:`. That's the directory you shared at the
-monitor. Type `CPNETSTS` to see the assignment again.
-
-## Start the CP/M 3 client
-
-On the CP/M 3 boot disk, extract the CP/M 3 library from user area 4
-into user area 0. Use `NDOS3` to load the networking extension, then
-log in and assign the shared drive.
-
-```text
-A>NULU 4:CPN3Z8C
-...
--READY A0:>-E *.*
-...
--Extract members A0:>-X
-...
-A>NDOS3
-...
-A>LOGIN
-A>NETWORK K:=C:[0]
-A>TYPE K:HELLO.TXT
-Hello from the SD card.
-A>
-```
+Choose an unassigned local letter. FATDRV checks the export, loads the
+requester if needed and sets the mapping to server node 0. Repeating the
+same assignment is safe. Use `CPNETSTS` to display the mapping, and
+`PIP A:=K:HELLO.TXT` to copy the file to A. Keep the supplied SPR files on
+the current drive for the CP/M 2.2 loader.
 
 ## Build or locate the client archives
 
@@ -128,7 +91,7 @@ The CP/M 3 library includes `NDOS3.COM` built with that same SNIOS.
 ## Check the server clock
 
 If your board has a working RTC, try `RDATE` at the CP/M prompt after
-you log in. It asks the server for the time. You can also run `WDATE`
+mapping the drive. It asks the server for the time. You can also run `WDATE`
 under RomWBW to read the same clock through HBIOS. If you have trouble
 reading the time, try `date` at the monitor before booting CP/M.
 
@@ -147,7 +110,7 @@ Use `share C /SHARE ro` at the monitor for a read-only export. The policy
 persists through CP/M drive resets, logoff and login. CP/M can also
 write-protect a writable share for its session. Resetting that drive clears
 the requester’s temporary protection. A failed flush leaves the export in place for
-a later unmount or replacement. [Packet protocol](../reference/dma-and-byte-io.md#cpnet-packet-exchange-0xc00xc1)
+a later unmount or replacement. [Packet protocol](../reference/dma-and-byte-io.md#romwbw-snios-replies)
 
 ## Use files and user areas
 
@@ -160,14 +123,16 @@ runtime also accepts user numbers 16 through 31.
 CP/M 3 can use the last-record byte count to preserve exact file lengths.
 Applications using the older record-only calls still write complete
 128-byte records. A read pads a partial final record with `1Ah` in the
-transfer buffer. The file retains its original byte length.
+transfer buffer. In a packaged CP/M 3 PIP round trip, a 129-byte input produced
+a 256-byte copy. Applications that explicitly request and set the last-record
+byte count can preserve all 129 bytes.
 
 The CP/M 3 full directory view spans up to 256 sectors. The first sector
 has a directory label in its first slot, and all other slots can hold
 file entries. That leaves room for 1,023 file extents, with one entry per
 64 KiB extent and one for an empty file. Files outside the full view
 remain accessible by exact name. Use the monitor's `dir` command to view
-FAT modification dates. CP/NET file-date requests return unsupported.
+FAT modification dates. The CP/NET file-date call returns empty stamps.
 
 The server reports a fixed 65,280 free records of 128 bytes on each
 mounted export. File creation and growth depend on the FAT volume's
@@ -180,18 +145,20 @@ shows the translated name.
 
 ## Server capabilities
 
-Server 0 provides passwordless file access for one requester. Drive access,
-record lock, and record unlock calls provide compatibility acknowledgments.
-The server checks the requester, drive, filename, and the common file ID of zero.
-A partial close flushes and closes the FAT file. The next record request
-reopens it using the same FCB. The server does not reserve drives, files,
-or records. Function 106 accepts and discards an eight-byte default
-password. File passwords, network printers and
-consoles, queues, and remote ZSDOS clock updates are unavailable.
-Server status reports the first writable export as its temporary drive,
-or `FFh` when all exports are read-only or absent.
+The stock `rev6` firmware supports the CP/M 3 file and directory extensions.
+A build with `FEAT_CPNET_FAT_CPM3=0` serves record-sized files, ordinary and
+all-user directory searches, and `RDATE`. It reports no directory label
+and rejects full-directory searches, exact-length updates and truncation.
+Standalone ZSDOS keeps its clock and stamped directory entries in both builds.
+Use the matching release's RomWBW disk image with either setting.
+[Build instructions](developer.md#build-rev-6)
 
-- [Guest request and reply layouts](../reference/dma-and-byte-io.md#cpnet-packet-exchange-0xc00xc1)
+Server 0 serves one requester. Login, password changes, drive reservation
+and record locks succeed locally. Lock and unlock return the caller’s FCB.
+A partial close releases the FAT handle. Subsequent I/O reopens the file
+from its FCB. Server status reports FFh for the temporary drive.
+
+- [Guest request and reply layouts](../reference/dma-and-byte-io.md#romwbw-snios-replies)
 - [CP/NET firmware](../../firmware/lib/emulation/cpnet.c)
 
 ## Troubleshooting
@@ -205,5 +172,5 @@ If CP/M can't find `HELLO.TXT`, check each side of the assignment.
 
 If the client itself won't load, check that you unpacked the z80ctrl
 DMA library for your version of CP/M. There are also serial and
-Ethernet versions of CP/NET. For a packet trace, build the firmware with
-`-DDEBUG_CPNET=1`, then use `netdbg on` and `netdbg off` at the monitor.
+Ethernet versions of CP/NET. To trace file operations,
+build with `-DDEBUG_BDOS=1` and use `bdosdbg on` at the monitor.

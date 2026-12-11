@@ -53,6 +53,7 @@
 #include "cpnet.h"
 #include "fcb.h"
 
+#if FEAT_BDOS_FAT
 /** @brief Address of the default CP/M filename fields. */
 #define DEFFCB 0x5c
 /** @brief Address of the default DMA buffer, which initially holds the command tail. */
@@ -60,11 +61,11 @@
 
 /** @brief Flags describing guest memory access and drive validation for a BDOS opcode. */
 enum {
-    BDOS_F_FCB = 1 << 0, /**< Read an FCB at the guest DE address before dispatch. */
-    BDOS_F_WRITE = 1 << 1, /**< Reject the operation on a read-only drive. */
-    BDOS_F_RAND = 1 << 2, /**< Read all three random record bytes along with the sequential prefix. */
+    BDOS_F_FCB = 1 << 4, /**< Read an FCB at the guest DE address before dispatch. */
+    BDOS_F_WRITE = 1 << 2, /**< Reject the operation on a read-only drive. */
+    BDOS_F_RAND = CPMFS_RANDOM_READ, /**< Read all three random record bytes along with the sequential prefix. */
     BDOS_F_READ_RECORD = 1 << 3, /**< Copy a record to guest memory. */
-    BDOS_F_WRITE_RECORD = 1 << 4, /**< Copy a record from guest memory. */
+    BDOS_F_WRITE_RECORD = CPMFS_SEQ_WRITE, /**< Copy a record from guest memory. */
     BDOS_F_BOUND = 1 << 5 /**< Continue using the user area in an opened FCB. */
 };
 
@@ -82,6 +83,7 @@ static const uint8_t bdos_flags[F_WRITEZF + 1] PROGMEM = {
     [F_READRAND] = BDOS_F_FCB | BDOS_F_RAND | BDOS_F_READ_RECORD | BDOS_F_BOUND,
     [F_WRITERAND] = BDOS_F_FCB | BDOS_F_WRITE | BDOS_F_RAND | BDOS_F_WRITE_RECORD | BDOS_F_BOUND,
     [F_SIZE] = BDOS_F_FCB,
+    [F_RANDREC] = BDOS_F_FCB | BDOS_F_RAND,
     [F_WRITEZF] = BDOS_F_FCB | BDOS_F_WRITE | BDOS_F_RAND | BDOS_F_WRITE_RECORD | BDOS_F_BOUND,
 };
 
@@ -89,8 +91,20 @@ static const uint8_t bdos_flags[F_WRITEZF + 1] PROGMEM = {
 uint8_t bdos_debug;
 #endif
 uint8_t bdos_initial_user;
-/** @brief Accept BDOS commands only while the monitor is running a COM file. */
+/** @brief Select standalone drive A and utility paths during a monitor COM launch. */
 static bool launch_active;
+
+/** @brief Select the file conventions for an accepted request.
+ * @return True for the standalone ZSDOS runtime.
+ */
+static bool standalone(void)
+{
+    return !FEAT_CPNET_FAT || launch_active;
+}
+
+/** @brief Drive A plus any drives addressable through the export table. */
+#define BDOS_DRIVE_COUNT (FEAT_CPNET_FAT ? CPNET_MAX_DRIVES : 1)
+
 /** @brief Drive that owns the search cursor, or UINT8_MAX without a search. */
 static uint8_t search_drive = UINT8_MAX;
 /** @brief Login bitmap for standalone drives A: through H:. */
@@ -147,33 +161,39 @@ static uint8_t error_result(const bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT 
  * @param fr FatFs result.
  * @return CPMFS_ERROR for a miss, otherwise the mapped FatFs result.
  */
-static uint8_t search_result(const bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT fr)
+static uint16_t search_result(const bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT fr)
 {
+    if (!standalone() && !((fr == FR_NO_FILE) || (fr == FR_NO_PATH) || (fr == FR_OK)))
+        return 0x01ff;
     return fr == FR_NO_FILE ? CPMFS_ERROR : error_result(mb, fcb, fr);
 }
 
-/** @brief Resolve a standalone CP/M drive and combine write protections.
- * @param drv Zero-based drive. A: means the launch directory and B:–H: use CP/NET
- * exports.
- * @param rodsk Guest drive write-protection vector.
- * @param out_ro Effective write protection on success.
- * @return FAT root path, or NULL when unavailable.
+/** @brief Resolve a guest drive, including the standalone launch directory on A.
+ * @param drive Zero-based logical drive.
+ * @return FAT directory or NULL for an unavailable drive.
  */
-static const char* resolve_drive(uint8_t drv, uint8_t rodsk, bool* out_ro)
+static const char* drive_root(uint8_t drive)
 {
-    if (drv == 0) {
-        *out_ro = (rodsk & 1u) != 0;
-        return launch_root;
-    }
-    if (drv < CPNET_MAX_DRIVES) {
-        /* Mounted network export used by the standalone adapter for B: through H:. */
-        const cpnet_drive_t* d = cpnet_get_drive(drv);
-        if (d) {
-            *out_ro = d->readonly || ((rodsk & (1u << drv)) != 0);
-            return d->root;
-        }
-    }
-    return NULL;
+#if FEAT_CPNET_FAT
+    return standalone() && drive == 0 ? launch_root : cpnet_drive_root(drive);
+#else
+    return drive == 0 ? launch_root : NULL;
+#endif
+}
+
+/** @brief Combine guest and monitor protection, masking export A during standalone use.
+ * @param guest Guest write-protection bitmap.
+ * @return Effective protection bitmap for this request.
+ */
+static uint8_t readonly_vector(uint8_t guest)
+{
+#if FEAT_CPNET_FAT
+    uint8_t exports = cpnet_readonly_drives();
+    if (standalone())
+        exports &= ~1u;
+    guest |= exports;
+#endif
+    return guest;
 }
 
 /** @brief Mark a valid drive as logged in.
@@ -189,11 +209,15 @@ static void login_drive(uint8_t drive)
  */
 static uint8_t mounted_drives(void)
 {
-    uint8_t mask = 1;
-    for (uint8_t drive = 1; drive < CPNET_MAX_DRIVES; drive++)
-        if (cpnet_get_drive(drive))
+#if FEAT_CPNET_FAT
+    uint8_t mask = standalone();
+    for (uint8_t drive = standalone(); drive < CPNET_MAX_DRIVES; drive++)
+        if (cpnet_drive_root(drive))
             mask |= 1u << drive;
     return mask;
+#else
+    return 1;
+#endif
 }
 
 /** @brief Check logged-in, available drives for a submit file.
@@ -203,11 +227,11 @@ static uint8_t mounted_drives(void)
 static FRESULT submit_present(bool* present)
 {
     *present = false;
-    for (uint8_t drive = 0; drive < CPNET_MAX_DRIVES; drive++) {
+    for (uint8_t drive = 0; drive < BDOS_DRIVE_COUNT; drive++) {
         if (!(logged_drives & (1u << drive)))
             continue;
-        bool readonly, submit;
-        const char* root = resolve_drive(drive, 0, &readonly);
+        bool submit;
+        const char* root = drive_root(drive);
         if (!root)
             continue;
         FRESULT fr = cpmfs_submit_present(root, &submit);
@@ -225,11 +249,10 @@ static FRESULT submit_present(bool* present)
 static FRESULT reset_selected(uint8_t drives)
 {
     FRESULT result = FR_OK;
-    for (uint8_t drive = 0; drive < CPNET_MAX_DRIVES; drive++) {
+    for (uint8_t drive = 0; drive < BDOS_DRIVE_COUNT; drive++) {
         if (!(drives & (1u << drive)))
             continue;
-        bool readonly;
-        const char* root = resolve_drive(drive, 0, &readonly);
+        const char* root = drive_root(drive);
         FRESULT fr = root ? cpmfs_close_root(root) : FR_OK;
         if (fr == FR_OK && search_drive == drive) {
             fr = cpmfs_close_search();
@@ -249,30 +272,32 @@ static FRESULT reset_selected(uint8_t drives)
  * @param curfcb Search-first FCB, or NULL when continuing an active search.
  * @return CP/M status code.
  */
-static uint8_t search_files(const char* root, uint8_t drive, const bdos_mailbox_t* mb,
+static uint16_t search_files(const char* root, uint8_t drive, bdos_mailbox_t* mb,
                             const fcb_t* curfcb)
 {
     if (mb->dma > UINT16_MAX - (RECSIZ - 1))
         return error_result(mb, curfcb, FR_INVALID_PARAMETER);
 
-    FRESULT fr = FR_OK;
-    uint8_t st = mb->func == F_SFIRST
-        ? cpmfs_user_search_first(root, mb->usernum, curfcb->dr == '?', 31, curfcb, NULL, &fr)
-        : cpmfs_search_next(NULL, &fr);
-    if (mb->func == F_SFIRST)
+    FRESULT fr;
+    if (curfcb) {
         search_drive = drive;
-    if (st != CPMFS_OK)
+        fr = cpmfs_search_begin(root, mb->usernum, standalone(), curfcb, NULL);
+    } else {
+        fr = cpmfs_search_next(mb->usernum, NULL);
+    }
+    if (fr != FR_OK)
         return search_result(mb, curfcb, fr);
 
     const dir_t* sector;
-    uint8_t slot = cpmfs_search_sector(&sector);
+    uint8_t slot = cpmfs_search_result(&sector, &mb->count);
 #if DEBUG_BDOS
     if (bdos_debug) {
         printf_P(PSTR("Directory Entry:\n"));
         fcb_dir_dump(&sector[slot]);
     }
 #endif
-    mem_write(mb->dma, sector, RECSIZ);
+    if (mb->count)
+        mem_write(mb->dma, sector, mb->count);
     return slot;
 }
 
@@ -319,6 +344,18 @@ static uint8_t open_file(const char* root, const bdos_mailbox_t* mb, fcb_t* fcb,
                          bool ro, FRESULT* fr)
 {
     uint8_t selected = mb->usernum;
+    if (!standalone()) {
+        bool exact = fcb->cr == 0xff;
+        bool readonly = (fcb->fn[5] & 0x80) != 0;
+        fcb->fn[6] &= 0x7f;
+        fcb->fn[7] &= 0x7f;
+        if (exact)
+            fcb->cr = 0;
+        *fr = cpmfs_user_open(root, selected, fcb, ro || readonly, FEAT_CPNET_FAT_CPM3 && exact ? &fcb->cr : NULL);
+        if (readonly)
+            fcb->fn[6] |= 0x80;
+        return *fr == FR_OK ? CPMFS_OK : CPMFS_ERROR;
+    }
     bool qualified = fcb->dr || (mb->error_mode && (fcb->s1 & FCB_USER_VALID));
     fcb->fn[6] &= 0x7f;
     uint8_t status = open_area(root, selected, fcb, ro, fr);
@@ -379,95 +416,156 @@ static void write_record_fcb(uint16_t address, const fcb_t* fcb, const uint8_t* 
         mem_write(address + cr, &fcb->cr, 1);
 }
 
-/** @brief Stage an FCB operation and copy successful results to guest RAM.
- * The caller owns the Z80 bus and has validated the FCB length.
- * @param root Resolved FAT drive root.
- * @param drive_ro Effective drive write protection.
- * @param mb Request including the FCB and record-buffer addresses.
- * @param curfcb Mutable decoded FCB.
- * @param flags Opcode metadata for guest memory access.
- * @return CP/M status code.
+/** @brief Translate a failed file operation, checking FAT attributes when access is denied.
+ * @param root Resolved FAT directory.
+ * @param mb Mailbox containing guest addresses and the CP/M function.
+ * @param curfcb Guest FCB staged in AVR memory.
+ * @param flags Access and record direction bits from the function table.
+ * @param st CP/M operation result.
+ * @param fr FatFs detail for diagnostics and extended errors.
+ * @return BDOS error word.
  */
-static uint16_t fcb_dispatch(const char* root, bool drive_ro,
-                            const bdos_mailbox_t* mb, fcb_t* curfcb, uint8_t flags)
+static __attribute__((noinline)) uint16_t file_error(const char* root, const bdos_mailbox_t* mb,
+                                      fcb_t* curfcb, uint8_t flags, uint8_t st, FRESULT fr)
 {
-    /* Function selecting the record direction and FCB writeback length. */
     uint8_t cmd = mb->func;
-    /* Guest record staging buffer for an FCB operation or directory result. */
-    uint8_t buf[RECSIZ];
-    /* reading and writing decide whether the record needs validation and a copy across the Z80 bus. */
-    bool reading = flags & BDOS_F_READ_RECORD;
-    bool writing = flags & BDOS_F_WRITE_RECORD;
-    if ((reading || writing) && mb->dma > UINT16_MAX - (RECSIZ - 1))
+    if (st != CPMFS_ERROR)
+        return st;
+    if (fr == FR_DISK_ERR || fr == FR_NOT_READY || fr == FR_WRITE_PROTECTED) {
+        error_result(mb, curfcb, fr);
+        return fr == FR_WRITE_PROTECTED ? 0x02ff : 0x01ff;
+    }
+    if (fr == FR_DENIED && ((flags & BDOS_F_WRITE_RECORD) || cmd == F_DELETE || cmd == F_RENAME)) {
+        FILINFO info;
+        char path[CPMFS_PATH_MAX];
+        if (cpmfs_find_file(root, mb->usernum, curfcb->fn, path, &info) == FR_OK &&
+            (info.fattrib & AM_RDO))
+            return 0x03ff;
+    }
+    if (!standalone() && !lookup_miss(fr) && fr != FR_OK) {
+        if (fr == FR_EXIST)
+            return 0x08ff;
+        if (fr == FR_INVALID_NAME || fr == FR_INVALID_PARAMETER)
+            return 0x09ff;
+        return 0x01ff;
+    }
+    if ((flags & (BDOS_F_READ_RECORD | BDOS_F_WRITE_RECORD)) || fr == FR_OK)
+        return fr != FR_OK ? error_result(mb, curfcb, fr) : st;
+    return cmd == F_MAKE ? error_result(mb, curfcb, fr) : search_result(mb, curfcb, fr);
+}
+
+/** @brief Stage one data record and write back the FCB fields changed by the transfer.
+ * @param root Resolved FAT directory.
+ * @param mb Mailbox containing guest addresses and the CP/M function.
+ * @param curfcb Guest FCB staged in AVR memory.
+ * @param flags Access and record direction bits from the function table.
+ * @return BDOS record status.
+ */
+static __attribute__((noinline)) uint16_t record_io(const char* root, const bdos_mailbox_t* mb,
+                                                    fcb_t* curfcb, uint8_t flags)
+{
+    if (mb->dma > UINT16_MAX - (RECSIZ - 1))
         return error_result(mb, curfcb, FR_INVALID_PARAMETER);
+    bool writing = flags & BDOS_F_WRITE_RECORD;
+    if (writing && !standalone() && (curfcb->fn[6] & 0x80))
+        return 0x03ff;
+
+    uint8_t buf[RECSIZ];
+    uint8_t before[FCB_SEQ_SIZE - offsetof(fcb_t, ex)];
     if (writing)
         mem_read(mb->dma, buf, RECSIZ);
-
-    /* FatFs detail for diagnostics. st is the CP/M result returned by the shared operation. */
-    FRESULT fr = FR_OK;
-    uint8_t before[FCB_SEQ_SIZE - offsetof(fcb_t, ex)];
-    if (reading || writing)
-        memcpy(before, (const uint8_t*)curfcb + offsetof(fcb_t, ex), sizeof before);
+    memcpy(before, (const uint8_t*)curfcb + offsetof(fcb_t, ex), sizeof before);
     bool was_clean = (curfcb->s2 & 0x80) != 0;
-    uint8_t st = cmd == F_OPEN ? open_file(root, mb, curfcb, drive_ro, &fr) :
-        cpmfs_user_fcb_op(cmd, root, mb->usernum, curfcb, drive_ro, buf, &fr);
-    if (st != CPMFS_OK) {
-        if (st != CPMFS_ERROR)
-            return st;
-        if (fr == FR_DISK_ERR || fr == FR_NOT_READY || fr == FR_WRITE_PROTECTED) {
-            error_result(mb, curfcb, fr);
-            return fr == FR_WRITE_PROTECTED ? 0x02ff : 0x01ff;
-        }
-        if (fr == FR_DENIED && (writing || cmd == F_DELETE || cmd == F_RENAME)) {
-            FILINFO info;
-            char path[CPMFS_PATH_MAX];
-            if (cpmfs_find_file(root, mb->usernum, curfcb->fn, path, &info) == FR_OK &&
-                (info.fattrib & AM_RDO))
-                return 0x03ff;
-        }
-        if (reading || writing || fr == FR_OK)
-            return fr != FR_OK ? error_result(mb, curfcb, fr) : st;
-        return cmd == F_MAKE ? error_result(mb, curfcb, fr) : search_result(mb, curfcb, fr);
-    }
-
-    if (cmd == F_MAKE)
-        curfcb->s1 = FCB_USER_VALID | mb->usernum;
-    if (cmd == F_OPEN || (reading && was_clean))
-        curfcb->s2 |= 0x80;
-    if (reading)
+    FRESULT fr;
+    uint8_t st = cpmfs_transfer_record(root, mb->usernum, curfcb,
+                                      flags & (BDOS_F_WRITE_RECORD | BDOS_F_RAND), buf, &fr);
+    if (st != CPMFS_OK)
+        return file_error(root, mb, curfcb, flags, st, fr);
+    if (!writing) {
+        if (standalone() && was_clean)
+            curfcb->s2 |= 0x80;
         mem_write(mb->dma, buf, RECSIZ);
-    if (cmd == F_SIZE)
-        mem_write(mb->de + offsetof(fcb_t, r0), &curfcb->r0, 3);
-    else if (reading || writing) {
-        /* Compare address distances to avoid wrapping at the end of Z80 RAM. */
-        uint16_t fcb_start = mb->de + offsetof(fcb_t, ex);
-        bool overlapped = reading && (mb->dma <= fcb_start
-            ? fcb_start - mb->dma < RECSIZ
-            : mb->dma - fcb_start < FCB_SEQ_SIZE - offsetof(fcb_t, ex));
-        write_record_fcb(mb->de, curfcb, before, overlapped);
-    } else if (cmd == F_OPEN || cmd == F_MAKE)
-        mem_write(mb->de, curfcb, FCB_SEQ_SIZE);
+    }
+    /* Compare address distances to avoid wrapping at the end of Z80 RAM. */
+    uint16_t fcb_start = mb->de + offsetof(fcb_t, ex);
+    bool overlapped = !writing && (mb->dma <= fcb_start
+        ? fcb_start - mb->dma < RECSIZ
+        : mb->dma - fcb_start < FCB_SEQ_SIZE - offsetof(fcb_t, ex));
+    write_record_fcb(mb->de, curfcb, before, overlapped);
     return CPMFS_OK;
 }
 
-_Static_assert(BDOS_CONTEXT_ADDR + offsetof(bdos_mailbox_t, func) == DMA_MAILBOX_ADDR,
-    "BDOS function at DMA mailbox start");
+/** @brief Apply metadata-specific FCB conventions and copy results to the guest.
+ * @param root Resolved FAT directory.
+ * @param mb Mailbox containing guest addresses and the CP/M function.
+ * @param curfcb Guest FCB staged in AVR memory.
+ * @param flags Access and record direction bits from the function table.
+ * @param drive_ro Effective protection used when opening files.
+ * @return BDOS metadata status.
+ */
+static __attribute__((noinline)) uint16_t file_metadata(const char* root, bool drive_ro,
+                                      const bdos_mailbox_t* mb, fcb_t* curfcb, uint8_t flags)
+{
+    uint8_t cmd = mb->func;
+    if (cmd == F_RANDREC) {
+        fcb_setrand(curfcb, fcb_seqrecord(curfcb));
+        mem_write(mb->de + offsetof(fcb_t, r0), &curfcb->r0, 3);
+        return CPMFS_OK;
+    }
+    FRESULT fr;
+    bool exact = !standalone() && (curfcb->fn[5] & 0x80);
+    bool truncate = FEAT_CPNET_FAT_CPM3 && cmd == F_TRUNC;
+    if (truncate && !standalone() && (curfcb->fn[6] & 0x80))
+        return 0x03ff;
+    if (cmd == F_ATTRIB && exact) {
+#if FEAT_CPNET_FAT_CPM3
+        fr = cpmfs_set_byte_count(root, mb->usernum, curfcb->fn, curfcb->cr);
+        if (fr != FR_OK)
+            return fr == FR_WRITE_PROTECTED ? 0x02ff : CPMFS_ERROR;
+#else
+        return CPMFS_ERROR;
+#endif
+    }
+    if (!standalone() && cmd == F_DELETE && (curfcb->fn[4] & 0x80))
+        return CPMFS_OK; /* Password deletion on a passwordless export. */
+
+    uint8_t st = cmd == F_OPEN ? open_file(root, mb, curfcb, drive_ro, &fr) :
+        cpmfs_metadata(cmd, root, mb->usernum, curfcb, &fr);
+    if (st != CPMFS_OK)
+        return file_error(root, mb, curfcb, flags, st, fr);
+    if (standalone() && cmd == F_MAKE)
+        curfcb->s1 = FCB_USER_VALID | mb->usernum;
+    if (standalone() && cmd == F_OPEN)
+        curfcb->s2 |= 0x80;
+    if (cmd == F_SIZE)
+        mem_write(mb->de + offsetof(fcb_t, r0), &curfcb->r0, 3);
+    else if (cmd == F_OPEN || cmd == F_MAKE || truncate) {
+        bool unlocked = !standalone() && (curfcb->fn[4] & 0x80) && !exact && !truncate;
+        if (unlocked)
+            fcb_setrand(curfcb, 0);
+        mem_write(mb->de, curfcb, unlocked || truncate ? sizeof *curfcb : FCB_SEQ_SIZE);
+    }
+    return CPMFS_OK;
+}
 
 __attribute__((noinline)) void bdos_execute(void)
 {
-    if (!launch_active)
-        return;
-
     bdos_mailbox_t mb;
-    uint16_t ret;
     fcb_t curfcb;
-    mem_read(BDOS_CONTEXT_ADDR, &mb, offsetof(bdos_mailbox_t, ret));
+    mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
     mb.ret = CPMFS_ERROR;
+    mb.count = 0;
+    if (!FEAT_CPNET_FAT && !launch_active)
+        goto reply;
+    if (!standalone())
+        mb.error_mode = 1;
 
     /* Opcode metadata from flash. has_fcb controls whether the guest FCB must be read. */
     uint8_t flags = 0;
     if (mb.func <= F_WRITEZF)
         flags = pgm_read_byte(&bdos_flags[mb.func]);
+    else if (FEAT_CPNET_FAT_CPM3 && mb.func == F_TRUNC)
+        flags = BDOS_F_FCB | BDOS_F_RAND | BDOS_F_WRITE;
     else if (mb.func == 103)
         flags = BDOS_F_FCB | BDOS_F_BOUND | BDOS_F_WRITE;
     bool has_fcb = (flags & BDOS_F_FCB) != 0;
@@ -481,7 +579,7 @@ __attribute__((noinline)) void bdos_execute(void)
         /* Select the full FCB including random record fields. fcb_len is the corresponding guest byte count. */
         bool random_record = (flags & BDOS_F_RAND) != 0;
         uint8_t fcb_len = random_record ? sizeof(fcb_t) : FCB_SEQ_SIZE;
-        uint8_t required = mb.func == F_SIZE ? sizeof(fcb_t) : fcb_len;
+        uint8_t required = (mb.func == F_SIZE || (!standalone() && (mb.func == F_OPEN || mb.func == F_MAKE))) ? sizeof(fcb_t) : fcb_len;
         if (mb.de > UINT16_MAX - (required - 1))
             goto reply;
         mem_read(mb.de, &curfcb, fcb_len);
@@ -496,9 +594,9 @@ __attribute__((noinline)) void bdos_execute(void)
 
     if (has_fcb) {
         /* Allow Search First to scan all names/extents. drv selects the current drive or the one in the FCB. */
-        bool wildcard_user = (mb.func == F_SFIRST && curfcb.dr == '?');
+        bool wildcard_user = (mb.func == F_SFIRST && (curfcb.dr & 0x7f) == '?');
         drv = (wildcard_user || curfcb.dr == 0) ? mb.curdrv : (uint8_t)(curfcb.dr - 1u);
-        bool path_hit = (curfcb.s1 & (FCB_USER_VALID | FCB_MONITOR_PATH)) ==
+        bool path_hit = standalone() && (curfcb.s1 & (FCB_USER_VALID | FCB_MONITOR_PATH)) ==
                 (FCB_USER_VALID | FCB_MONITOR_PATH) &&
             (curfcb.fn[6] & FCB_PATH_FLAG) && mb.func != F_OPEN && mb.func != F_MAKE;
         if (path_hit) {
@@ -506,19 +604,26 @@ __attribute__((noinline)) void bdos_execute(void)
             drive_ro = true;
             mb.usernum = 0;
         } else {
-            if (((flags & BDOS_F_BOUND) || mb.error_mode) && (curfcb.s1 & FCB_USER_VALID))
+            if (standalone() && ((flags & BDOS_F_BOUND) || mb.error_mode) && (curfcb.s1 & FCB_USER_VALID))
                 mb.usernum = curfcb.s1 & 31;
-            if (mb.usernum <= 31)
-                root = resolve_drive(drv, mb.rodsk, &drive_ro);
+            if (mb.usernum <= (standalone() ? 31 : 15))
+                root = drive_root(drv);
         }
 
+        if (!standalone() && mb.usernum > 15) {
+            mb.ret = 0x09ff;
+            goto reply;
+        }
         if (mb.func == F_ATTRIB &&
             ((curfcb.fn[0] | curfcb.fn[1] | curfcb.fn[2] | curfcb.fn[3] | curfcb.fn[7]) & 0x80))
             goto reply;
         if (mb.func == F_SFIRST) {
-            if (!root || (!wildcard_user && curfcb.ex != '?' && curfcb.ex >= EXTCNT)) {
+            bool unsupported = !FEAT_CPNET_FAT_CPM3 && !standalone() && curfcb.dr == 0xbf;
+            if (!root || unsupported || (!wildcard_user && curfcb.ex != '?' && curfcb.ex >= EXTCNT)) {
                 cpmfs_close_search();
                 search_drive = UINT8_MAX;
+                if (!standalone())
+                    mb.ret = root ? 0x09ff : 0x04ff;
                 goto reply;
             }
         }
@@ -527,8 +632,11 @@ __attribute__((noinline)) void bdos_execute(void)
                 mb.ret = 0x04ff;
             goto reply;
         }
-        if (drv < CPNET_MAX_DRIVES)
-            login_drive(drv);
+        if (drv < BDOS_DRIVE_COUNT) {
+            uint8_t bit = 1u << drv;
+            logged_drives |= bit;
+            drive_ro |= (readonly_vector(mb.rodsk) & bit) != 0;
+        }
         if (drive_ro && (flags & BDOS_F_WRITE)) {
             error_result(&mb, log_fcb, FR_WRITE_PROTECTED);
             mb.ret = 0x02ff;
@@ -539,17 +647,42 @@ __attribute__((noinline)) void bdos_execute(void)
     switch (mb.func) {
     case 103: {
         uint16_t stamp[2];  /* FAT date and time, packed by the guest. */
-        mem_read(DMA_MAILBOX_ADDR + 3, stamp, sizeof stamp);
+        if (mb.dma > UINT16_MAX - (sizeof stamp - 1))
+            break;
+        mem_read(mb.dma, stamp, sizeof stamp);
         if (cpmfs_set_mtime(root, mb.usernum, curfcb.fn, stamp[0], stamp[1]) == FR_OK)
             mb.ret = 1;
         break;
     }
-    case 98:
-    case 99: {
+    case BDOS_PROBE:
+        mb.ret = BDOS_REVISION;
+        break;
+#if FEAT_CPNET_FAT
+    case F_FLUSH:
+        mb.ret = cpmfs_sync(NULL) == FR_OK ? 0 : 0x01ff;
+        break;
+    case F_FREEBLK:
+        mb.ret = cpmfs_close_cache() == FR_OK ? 0 : 0x01ff;
+        break;
+    case DRV_FREE:
+        mb.ret = reset_selected(mb.de) == FR_OK ? 0 : 0x01ff;
+        break;
+    case S_GETTIME: {
+        uint8_t time[5] = {0};
+        if (mb.dma <= UINT16_MAX - (sizeof time - 1)) {
+            cpm3_get_clock(time);
+            mem_write(mb.dma, time, sizeof time);
+            mb.ret = 0;
+        }
+        break;
+    }
+#endif
+    case BDOS_CLOCK_READ:
+    case BDOS_CLOCK_WRITE: {
         zsdos_clock_t clock;
         if (mb.de > UINT16_MAX - (sizeof clock - 1))
             break;
-        if (mb.func == 99) {
+        if (mb.func == BDOS_CLOCK_WRITE) {
             mem_read(mb.de, &clock, sizeof clock);
             if (cpm_set_clock(&clock))
                 mb.ret = 1;
@@ -567,19 +700,21 @@ __attribute__((noinline)) void bdos_execute(void)
             fr = cpmfs_close_cache();
             if (fr == FR_OK)
                 fr = cpmfs_close_search();
-            if (fr == FR_OK) {
+            if (fr == FR_OK)
                 search_drive = UINT8_MAX;
-                cpmfs_invalidate();
-            }
         } else {
             fr = reset_selected(mb.de);
+        }
+        if (!standalone()) {
+            mb.ret = fr == FR_OK ? 0 : 0x01ff;
+            break;
         }
         if (fr == FR_OK) {
             uint8_t reset = all ? UINT8_MAX : (uint8_t)mb.de;
             logged_drives &= ~reset;
             uint8_t drive = all ? 0 : mb.curdrv;
-            bool readonly, present;
-            if (!resolve_drive(drive, 0, &readonly)) {
+            bool present;
+            if (!drive_root(drive)) {
                 mb.ret = 0x04ff;
                 break;
             }
@@ -594,63 +729,40 @@ __attribute__((noinline)) void bdos_execute(void)
         mb.ret = 0x01ff;
         break;
     }
-    case DRV_SET: {
-        uint8_t drive = (uint8_t)mb.de;
-        bool readonly;
-        if (resolve_drive(drive, 0, &readonly)) {
-            login_drive(drive);
-            mb.ret = CPMFS_OK;
-        } else {
-            mb.ret = 0x04ff;
-        }
-        break;
-    }
-    case DRV_LOGINVEC:
-        mb.ret = logged_drives & mounted_drives();
-        break;
-    case DRV_ROVEC: {
-        /* Guest read-only bits plus read-only exports discovered by the loop. */
-        uint16_t vec = mb.rodsk;
-        for (uint8_t i = 1; i < CPNET_MAX_DRIVES; i++) {
-            /* Export at the current index i, if mounted. */
-            const cpnet_drive_t* d = cpnet_get_drive(i);
-            if (d && d->readonly)
-                vec |= (uint16_t)(1u << i);
-        }
-        mb.ret = vec;
-        break;
-    }
+    case DRV_SET:
+#if FEAT_CPNET_FAT
+    case F_DIRLBL:
+#endif
     case DRV_ALLOCVEC: {
-        /* The guest keeps the fixed allocation vector beside its DPB. */
-        bool readonly;
-        if (resolve_drive(mb.curdrv, mb.rodsk, &readonly)) {
-            login_drive(mb.curdrv);
-            mb.ret = CPMFS_OK;
+        uint8_t drive = mb.func == DRV_ALLOCVEC ? mb.curdrv : (uint8_t)mb.de;
+        if (drive_root(drive)) {
+            login_drive(drive);
+            mb.ret = FEAT_CPNET_FAT_CPM3 && mb.func == F_DIRLBL ? 1 : CPMFS_OK;
+        } else if (mb.func != DRV_ALLOCVEC) {
+            mb.ret = 0x04ff;
         } else {
             mb.ret = error_result(&mb, NULL, FR_INVALID_PARAMETER);
         }
         break;
     }
+    case DRV_LOGINVEC:
+        mb.ret = mounted_drives() & (standalone() ? logged_drives : UINT8_MAX);
+        break;
+    case DRV_ROVEC:
+        mb.ret = readonly_vector(mb.rodsk);
+        break;
     case F_SFIRST:
     case F_SNEXT:
         mb.ret = search_files(root, drv, &mb, log_fcb);
         break;
-    case F_OPEN:
-    case F_MAKE:
-    case F_CLOSE:
-    case F_READ:
-    case F_WRITE:
-    case F_READRAND:
-    case F_WRITERAND:
-    case F_WRITEZF:
-    case F_DELETE:
-    case F_RENAME:
-    case F_ATTRIB:
-    case F_SIZE:
-        mb.ret = fcb_dispatch(root, drive_ro, &mb, &curfcb, flags);
-        break;
     default:
-        mb.ret = error_result(&mb, NULL, FR_INVALID_PARAMETER);
+        /* The FCB flags table already identifies every ordinary file operation. */
+        if (flags & (BDOS_F_READ_RECORD | BDOS_F_WRITE_RECORD))
+            mb.ret = record_io(root, &mb, &curfcb, flags);
+        else if (has_fcb)
+            mb.ret = file_metadata(root, drive_ro, &mb, &curfcb, flags);
+        else
+            mb.ret = error_result(&mb, NULL, FR_INVALID_PARAMETER);
         break;
     }
 reply:
@@ -660,8 +772,8 @@ reply:
 #endif
 
     /* Aligned copy of the result for writing just the packed return field. */
-    ret = mb.ret;
-    mem_write(DMA_MAILBOX_ADDR + 1, &ret, sizeof ret);
+    mem_write(DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, ret),
+              (const uint8_t*)&mb + offsetof(bdos_mailbox_t, ret), sizeof mb.ret + sizeof mb.count);
 }
 
 uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_TAIL_SIZE])
@@ -701,7 +813,7 @@ void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE])
         memset(deffcb.al + 1, ' ', 11);
     mem_write(DEFFCB, &deffcb, sizeof(fcb_t));
     mem_write(DEFDMA, tail, BDOS_COMMAND_TAIL_SIZE);
-    mem_write_banked(BDOS_CONTEXT_ADDR + offsetof(bdos_mailbox_t, usernum), &bdos_initial_user, 1);
+    mem_write_banked(DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum), &bdos_initial_user, 1);
     launch_active = true;
 }
 
@@ -709,3 +821,4 @@ void bdos_finish(void)
 {
     launch_active = false;
 }
+#endif

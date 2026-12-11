@@ -66,20 +66,19 @@ the ATmega1284P at 20 MHz, `BANK_PORT=0x78`, and the optional peripherals.
 The build writes `firmware/.pio/build/rev6/firmware.hex` and prints the flash
 and static RAM footprint.
 
-To include standalone BDOS or CP/NET tracing, uncomment `-DDEBUG_BDOS=1`
-or `-DDEBUG_CPNET=1` in the common build flags in `firmware/platformio.ini`
-and rebuild. Both options default to off and can be enabled independently.
-On a trace-enabled build, use `bdosdbg on` or `netdbg on` at the monitor to
-start tracing. Each command also accepts `off` or displays its current
-setting with no argument.
-
 ### Select firmware features
 
-The stock Rev 6 firmware enables both disk controllers and all monitor features. Uncomment the switches
-you want to disable in the `[env:rev6]` section of `firmware/platformio.ini`.
+The stock `rev6` image enables all guest services and monitor features.
+Firmware developer diagnostics default off. To customize the build,
+uncomment the desired flags in the
+`[env:rev6]` section of `firmware/platformio.ini`. Then build or upload
+with the usual `rev6` command. [PlatformIO configuration](../../firmware/platformio.ini)
 
 | Override | Effect on the build |
 | --- | --- |
+| `FEAT_BDOS_FAT=0` | Removes standalone COM launch and AVR BDOS, including CP/NET and its CP/M 3 extensions. |
+| `FEAT_CPNET_FAT=0` | Removes FAT directory exports, including their CP/M 3 extensions. Standalone BDOS keeps drive A and the utility path. |
+| `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair/SIMH disk controller, `boot`, and the default 88-2SIO port aliases. |
 | `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and 512-byte block DMA. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
@@ -87,6 +86,26 @@ you want to disable in the `[env:rev6]` section of `firmware/platformio.ini`.
 | `FEAT_INTEL_HEX=0` | Removes `loadhex` and `savehex`. Binary load and save remain available. |
 | `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
+| `DEBUG_BDOS=1` | Adds the `bdosdbg` monitor command. Requires `FEAT_BDOS_FAT`. |
+
+Altair and RomWBW can be selected independently. Native FAT file access
+and the primary serial console are available in every combination.
+
+For a one-off build in a POSIX shell, pass the flags on the command line.
+This example keeps RomWBW disk images and native FAT while dropping Altair,
+standalone BDOS, and CP/NET.
+
+```sh
+PLATFORMIO_BUILD_FLAGS="-DFEAT_SIMH_FLOPPY=0 -DFEAT_BDOS_FAT=0" pio run -e rev6
+```
+
+To upload that selection, add `-t upload --upload-port PORT` to the same
+command. A plain `pio run -e rev6` builds with the settings saved in the
+configuration file.
+
+In a build with `DEBUG_BDOS=1`, tracing starts off. At the monitor,
+`bdosdbg on` starts tracing standalone and exported-drive file requests,
+and `bdosdbg off` stops it.
 
 ## Run the host tests
 
@@ -289,15 +308,13 @@ Export the empty `/_BDOSTST` directory read/write as server drive B:. The suite
 selects return-to-caller error handling so it can exercise write protection
 and continue with the other checks.
 
-#### cpntest — CP/NET DMA server
+#### cpntest — exported-drive DMA
 
-The [cpntest suite](../../guest/cpntest.asm) verifies login and logoff,
-drive metadata, file and record I/O, flush, truncate, search, rename,
-and read-only/reset behavior.
-After deletion, the suite checks that both names are gone before cleanup.
-The server time check verifies the reply size. Lock and unlock checks verify
-protocol acknowledgments. Export the empty `/_CPNTST` directory read/write
-as server drive A:.
+Export the empty `/_CPNTST` directory read/write as server drive A. The
+guest verifies the service revision and the export with a marker, then creates
+a file, writes a record, reopens it, verifies all 128 bytes and EOF, and
+removes it. The last line reports `CPNTEST PASS` or `CPNTEST FAIL`.
+[Guest test](../../guest/cpntest.asm)
 
 BDOSTEST and CPNTEST check their mapped directory before writing test files
 and leave both exports mounted. Use `netunmount B` and `netunmount A` at the
@@ -431,7 +448,7 @@ guide links, which are relative to the default HTML output directory.
 | `avr128db64` | AVR library and chip select files only. Checks SPI0, GPIO latch access, chip selects, and the UART and timer interrupt vectors. |
 | `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC implementation linked from the declarations, the `date` command, and RTC DMA. |
 | `optional` | Rev 6 with `BANK_BASE`, `BENCHMARK` and `SST_FLASH`. Checks the four-bank implementation, benchmark and flash commands, and flash write. |
-| `minimal` | Rev 6 with banking, RTC, video, sound and MSX keyboard disabled. Checks the absence of gated command entries and implementation bodies. |
+| `minimal` | Rev 6 with banking, RTC, video, sound, MSX keyboard and both Altair emulation and AVR BDOS (including CP/NET) disabled. Checks the absence of gated command entries and implementation bodies. |
 | `host` | Host versions of the atomic and program-memory headers, with `__AVR__` undefined. |
 
 The five full-firmware profiles compare the ordered debugger, port device

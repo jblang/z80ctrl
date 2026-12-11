@@ -25,13 +25,13 @@
  * @ingroup guest
  * @brief Shared CP/M-on-FatFs filesystem engine for legacy BDOS and CP/NET.
  *
- * Both adapters share cached files. Each adapter owns its directory-search cursor.
+ * Both clients share the file cache and directory cursor.
  *
  * - The adapter resolves the drive root and enforces user and drive restrictions.
  * - The engine honors read-only opens and translates FCB operations into FAT I/O.
  * - Record transfers use 128-byte AVR buffers supplied by the adapter.
- * - A new search replaces the cursor for its adapter. cpmfs_close_all()
- *   releases cached files and both cursors.
+ * - Starting a search replaces the previous cursor. cpmfs_close_all() releases
+ *   cached files and the cursor.
  *
  * Operations report CP/M status to the guest. Optional FatFs results aid
  * diagnostics, but EOF and record-range outcomes can still report FR_OK.
@@ -46,6 +46,8 @@
 
 #include "ff.h"
 #include "fcb.h"
+
+#include "emulation_config.h"
 
 /** @brief Capacity of the drive root path, including the terminating NUL. */
 #define CPMFS_ROOT_MAX 40
@@ -151,7 +153,7 @@ enum {
  * @return FatFs result, or FR_OK with no cached file.
  */
 FRESULT cpmfs_close_cache(void);
-/** @brief Close cached files in a drive directory.
+/** @brief Close cached files and an active directory search in a drive directory.
  * @param root Drive root to match, or NULL to close all cached files.
  * @return First FatFs close error, or FR_OK.
  */
@@ -162,47 +164,47 @@ FRESULT cpmfs_close_root(const char* root);
  * @return FatFs close result, or FR_OK if no eligible slot exists.
  */
 FRESULT cpmfs_close_file(const FIL* file, bool writers_only);
-/** @brief Invalidate buffered CP/NET search replies after external changes. */
+/** @brief Invalidate buffered directory entries after external changes. */
 void cpmfs_invalidate(void);
-/** @brief End the standalone search and discard its buffered matches.
+/** @brief End the current search and discard its buffered matches.
  * @return FatFs close status, or FR_OK when no search is open.
  */
 FRESULT cpmfs_close_search(void);
-/** @brief End the CP/NET search and invalidate buffered replies.
- * @return FatFs close result, or FR_OK when no cursor is open.
- */
-FRESULT cpmfs_close_network_search(void);
-/** @brief Attempt to close all cached files and both search cursors.
+/** @brief Attempt to close all cached files and the directory cursor.
  * @return The first error, or FR_OK.
  */
 FRESULT cpmfs_close_all(void);
 
 /* Core BDOS filesystem operations parameterized by root directory */
-/** @brief Execute a file operation as user zero.
- * @param op CP/M file function number.
- * @param root FAT drive root. NULL, empty, or a dot selects the current directory.
- * @param[in,out] fcb File name, positions, and results for the requested operation.
- * @param drive_ro Effective write protection for opens and mutations.
- * @param rec_buf AVR buffer of at least 128 bytes for a record read or write. Other
- * operations ignore it.
- * @param[out] out_fr Optional FatFs result for diagnostics.
- * @return CP/M result code. EOF and record-range outcomes may leave the FatFs result at
- * FR_OK.
+/** @brief Record direction and positioning bits shared with the BDOS decoder. */
+enum {
+    CPMFS_SEQ_READ = 0, /**< Read and advance sequentially. */
+    CPMFS_SEQ_WRITE = 1, /**< Write and advance sequentially. */
+    CPMFS_RANDOM_READ = 2, /**< Read at the random record number. */
+    CPMFS_RANDOM_WRITE = CPMFS_RANDOM_READ | CPMFS_SEQ_WRITE /**< Write at the random record number. */
+};
+/** @brief Transfer a single record on a resolved drive with the requested access.
+ * @param root Drive directory, or NULL for the current directory.
+ * @param user CP/M user number.
+ * @param fcb File name, extent and record position.
+ * @param mode Sequential or random read or write. The caller enforces drive protection.
+ * @param buffer Source or destination for 128 bytes.
+ * @param[out] out_fr Optional FatFs result, FR_OK for logical EOF or range errors.
+ * @return CP/M record status.
  */
-uint8_t cpmfs_fcb_op(uint8_t op, const char* root, fcb_t* fcb, bool drive_ro,
-                     uint8_t* rec_buf, FRESULT* out_fr);
-/** @brief Execute an FCB operation in the shared drive directory.
+uint8_t cpmfs_transfer_record(const char* root, uint8_t user, fcb_t* fcb, uint8_t mode,
+                              uint8_t buffer[RECSIZ], FRESULT* out_fr);
+/** @brief Create, close, delete, rename, set attributes, size, or truncate a file.
+ * The mailbox checks drive write protection before dispatching mutations.
  * @param op CP/M file function number.
- * @param root FAT drive root. NULL, empty, or a dot selects the current directory.
- * @param user Requested user number from zero through CPMFS_MAX_USER. Users share the root.
- * @param[in,out] fcb Filename, record positions, and result fields.
- * @param drive_ro Effective write protection for opens and mutations.
- * @param rec_buf AVR buffer of at least 128 bytes for a record read or write.
- * @param[out] out_fr Optional FatFs result. CP/M outcomes such as EOF can return FR_OK here.
+ * @param root FAT drive directory, or NULL for the current directory.
+ * @param user CP/M user number.
+ * @param fcb File name and operation-specific parameters and result fields.
+ * @param[out] out_fr Optional FatFs result.
  * @return CP/M status for the selected operation.
  */
-uint8_t cpmfs_user_fcb_op(uint8_t op, const char* root, uint8_t user, fcb_t* fcb,
-                         bool drive_ro, uint8_t* rec_buf, FRESULT* out_fr);
+uint8_t cpmfs_metadata(uint8_t op, const char* root, uint8_t user, fcb_t* fcb,
+                       FRESULT* out_fr);
 /** @brief Open a file and optionally return its last-record byte count.
  * @param root FAT drive root. NULL, empty, or a dot selects the current directory.
  * @param user Requested user number from zero through CPMFS_MAX_USER.
@@ -213,6 +215,7 @@ uint8_t cpmfs_user_fcb_op(uint8_t op, const char* root, uint8_t user, fcb_t* fcb
  */
 FRESULT cpmfs_user_open(const char* root, uint8_t user, fcb_t* fcb, bool drive_ro,
                         uint8_t* byte_count);
+#if FEAT_CPNET_FAT_CPM3
 /** @brief Adjust the CP/M 3 last record without changing the record count.
  * @param root FAT drive root. NULL, empty, or a dot selects the current directory.
  * @param user Requested user number from zero through CPMFS_MAX_USER.
@@ -222,6 +225,7 @@ FRESULT cpmfs_user_open(const char* root, uint8_t user, fcb_t* fcb, bool drive_r
  */
 FRESULT cpmfs_set_byte_count(const char* root, uint8_t user, const uint8_t* name,
                             uint8_t count);
+#endif
 /** @brief Set the FAT modification timestamp of a writable file.
  * @param root FAT drive root. NULL, empty, or a dot selects the current directory.
  * @param user Requested user number from zero through CPMFS_MAX_USER.
@@ -242,69 +246,28 @@ FRESULT cpmfs_set_mtime(const char* root, uint8_t user, const uint8_t* name,
  */
 FRESULT cpmfs_find_file(const char* root, uint8_t user, const uint8_t* name,
                        char out[CPMFS_PATH_MAX], FILINFO* info);
-/** @brief Start a standalone directory search as user zero.
- * @param root FAT directory to search, or NULL for the current directory.
- * @param fcb File pattern and extent selector. A question mark as the drive selects all
- * files and extents.
- * @param[out] out_entry Optional copy of the first matching directory entry.
- * @param[out] out_fr Optional FatFs result. FR_NO_FILE indicates exhaustion.
- * @return CPMFS_OK for a match, otherwise CPMFS_ERROR.
+/** @brief Start a directory search and return its first match.
+ * @param root FAT directory to search.
+ * @param user CP/M user number, 0–31 for standalone or 0–15 for exports.
+ * @param stamped Use the standalone directory format with a timestamp in slot three.
+ * @param fcb Filename and extent selector.
+ * @param[out] entry Optional copy of the matched entry.
+ * @return FR_OK for a result, FR_NO_FILE at exhaustion, or a FatFs error.
  */
-uint8_t cpmfs_search_first(const char* root, const fcb_t* fcb, dir_t* out_entry,
-                           FRESULT* out_fr);
-/** @brief Start a standalone directory search and return its first matching extent.
- * @param root FAT directory to search, or NULL for the current directory.
- * @param user Requested user number, checked against max_user.
- * @param all_users True to label returned entries with user zero.
- * @param max_user Highest user allowed by the adapter, at most CPMFS_MAX_USER.
- * @param fcb Filename and extent filter. A question mark as the drive selects all files and extents.
- * @param[out] out_entry Optional copy of the first matching directory entry.
- * @param[out] out_fr Optional FatFs result. FR_NO_FILE indicates exhaustion.
- * @return CPMFS_OK for a match, otherwise CPMFS_ERROR.
+FRESULT cpmfs_search_begin(const char* root, uint8_t user, bool stamped,
+                           const fcb_t* fcb, dir_t* entry);
+/** @brief Continue a search, checking the user on single-user exports.
+ * @param user Current CP/M user.
+ * @param[out] entry Optional copy of the matched entry.
+ * @return FR_OK for a result, FR_NO_FILE at exhaustion, or a FatFs error.
  */
-uint8_t cpmfs_user_search_first(const char* root, uint8_t user, bool all_users,
-                               uint8_t max_user, const fcb_t* fcb, dir_t* out_entry,
-                               FRESULT* out_fr);
-/** @brief Return the next matching extent from the standalone search.
- * @param[out] out_entry Optional copy of the next matching directory entry.
- * @param[out] out_fr Optional FatFs result. FR_NO_FILE indicates exhaustion.
- * @return CPMFS_OK for a match, otherwise CPMFS_ERROR.
+FRESULT cpmfs_search_next(uint8_t user, dir_t* entry);
+/** @brief Get the guest directory reply after a successful search.
+ * @param[out] data Borrowed entry or sector, valid until the next search operation.
+ * @param[out] bytes DMA length, zero when CP/M 3 already has this sector.
+ * @return Guest slot number within the returned entry or sector.
  */
-uint8_t cpmfs_search_next(dir_t* out_entry, FRESULT* out_fr);
-/** @brief Return the matched slot 0–2 and its 128-byte standalone directory sector.
- * Call after a successful standalone Search First or Search Next.
- * @param[out] sector Borrowed directory-sector pointer, valid until the next standalone search operation.
- * @return Slot index of the most recent match, from zero through two.
- */
-uint8_t cpmfs_search_sector(const dir_t** sector);
-/** @brief Start an independent CP/NET directory search and return its first matching extent.
- * @param root FAT export directory.
- * @param user Requested user number, checked against max_user.
- * @param all_users True to label returned entries with user zero.
- * @param max_user Highest user allowed by the adapter, at most CPMFS_MAX_USER.
- * @param fcb Filename and extent filter. A question mark as the drive selects all files and extents.
- * @param[out] out_entry First matching directory entry.
- * @param[out] out_fr Optional FatFs result. FR_NO_FILE indicates exhaustion.
- * @return CPMFS_OK for a match, otherwise CPMFS_ERROR.
- */
-uint8_t cpmfs_network_search_first(const char* root, uint8_t user, bool all_users,
-                                  uint8_t max_user, const fcb_t* fcb, dir_t* out_entry,
-                                  FRESULT* out_fr);
-/** @brief Return the next matching extent from the CP/NET search.
- * @param[out] out_entry Next matching directory entry.
- * @param[out] out_fr Optional FatFs result. FR_NO_FILE indicates exhaustion.
- * @return CPMFS_OK for a match, otherwise CPMFS_ERROR.
- */
-uint8_t cpmfs_network_search_next(dir_t* out_entry, FRESULT* out_fr);
-/** @brief Return the last-record byte count of the current CP/NET search result.
- * @return Length of the matching file modulo 128 bytes.
- */
-uint8_t cpmfs_network_search_byte_count(void);
-/** @brief Check whether cached CP/NET directory replies remain valid.
- * @return True if a CP/NET search started and its results have not been invalidated.
- */
-bool cpmfs_network_search_valid(void);
-
+uint8_t cpmfs_search_result(const dir_t** data, uint8_t* bytes);
 /** @brief Test for a dollar-prefixed submit file in the drive directory.
  * @param root FAT drive directory, or NULL for the current directory.
  * @param[out] present Whether a matching file exists, valid on success.

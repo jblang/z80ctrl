@@ -75,7 +75,7 @@ Extract the Rev 6 package on your computer and copy the contents of
 contents of `guest/build/sd-card/`.
 [Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
 
-On an existing installation, use the ROM built for the same DMA ABI as the firmware. To retain a disk image with your own files, back it up and update the CP/NET client from the matching combo image. The client libraries are `CPN12Z8C.LBR` for CP/M 2.2 and `CPN3Z8C.LBR` for CP/M 3. Extract the matching library again if you already have a client installed. [Client installation](cpnet.md#start-the-cpm-22-client)
+On an existing installation, use the ROM built for the same DMA ABI as the firmware. To retain a disk image with your own files, back it up and update the CP/NET client from the matching combo image. The client libraries are `CPN12Z8C.LBR` for CP/M 2.2 and `CPN3Z8C.LBR` for CP/M 3. Extract the matching library again if you already have a client installed. [Client installation](cpnet.md#install-and-map-the-drive)
 
 These are the files RomWBW uses.
 

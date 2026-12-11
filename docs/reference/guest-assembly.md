@@ -211,7 +211,7 @@ All callers use `z8c_mb`. One write of the opcode to port `07h` completes the re
 
 ## Standalone CP/M applications
 
-COM programs call 0005h with the function number in C and its operand in DE. Functions 12 and 48 identify CP/M 2.2 and ZSDOS 1.1. The runtime submits file requests through the shared mailbox during a COM launch. Native guest programs use the existing DMA library. [Runtime interface](dma-and-byte-io.md#standalone-zsdos)
+COM programs call 0005h with the function number in C and its operand in DE. Functions 12 and 48 identify CP/M 2.2 and ZSDOS 1.1. The runtime submits file requests through the shared mailbox during a COM launch. A native program can use `Z8C_CMD_BDOS` with `z8c_dma_raw` and the [shared BDOS mailbox](dma-and-byte-io.md#shared-bdos-service-0x50). With `FEAT_BDOS_FAT=0`, opcode 50h returns 00FFh and a zero byte count, including for the revision probe. [Runtime interface](dma-and-byte-io.md#standalone-zsdos)
 
 Function 32 selects or queries user numbers 0–31. Each user number accesses
 the same files in the selected drive's FAT directory. [Drive and user behavior](../guides/cpm-on-fat.md#users-utilities-and-dates)

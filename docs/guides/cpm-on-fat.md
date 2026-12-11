@@ -7,7 +7,10 @@ type the name of the program in the monitor. It will run with access
 to the files in that directory on the A: drive. Since CP/M doesn't
 support directories, you can only see the files in that directory,
 but it's possible to mount other directories on other drive letters
-(more on that later).
+with CP/NET enabled. The BDOS-only build
+keeps drive A: and the monitor utility search path. Standalone COM launches
+require AVR BDOS. With `FEAT_BDOS_FAT=0`, boot a CP/M disk image to run COM files.
+[Feature switches](developer.md#select-firmware-features)
 
 ## Run a standalone COM program
 

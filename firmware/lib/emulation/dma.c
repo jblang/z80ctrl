@@ -40,7 +40,6 @@
 #include "rtc.h"
 #endif
 
-#include "cpnet.h"
 #include "mcp23s17.h"
 #include "channel.h"
 #include "dma.h"
@@ -314,16 +313,13 @@ static void execute(void)
 {
     uint8_t cmd = pending_command;
     if (cmd == DMA_CMD_BDOS) {
+#if FEAT_BDOS_FAT
         bdos_execute();
-        return;
-    }
-    if (cmd == CPNET_DMA_SEND || cmd == CPNET_DMA_RECV) {
-        uint16_t packet;
-        mem_read(DMA_MAILBOX_ADDR, &packet, sizeof packet);
-        if (cmd == CPNET_DMA_SEND)
-            cpnet_dma_send(packet);
-        else
-            cpnet_dma_recv(packet);
+#else
+        /* Result 00FFh and zero directory bytes, including for a revision probe. */
+        static const uint8_t unavailable[] PROGMEM = {0xff, 0, 0};
+        mem_write_P(DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, ret), unavailable, sizeof unavailable);
+#endif
         return;
     }
     if (cmd >= FAT_CMD_OPEN && cmd <= FAT_CMD_GETFREE) {

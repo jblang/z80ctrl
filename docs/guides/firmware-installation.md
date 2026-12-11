@@ -88,7 +88,8 @@ The [Rev 6 package](../../README.md#latest-development-build) includes
 files. Extract the ZIP on your computer and copy the contents of `sd_card/`
 to the root of your FAT32 card. When upgrading an existing card, copy
 `FONT.BIN` (2,048 bytes) for TMS9918A text and tile modes and
-`SIMHBOOT.BIN` (256 bytes) for SIMH disk boot.
+`SIMHBOOT.BIN` (256 bytes) for SIMH disk boot. To build a smaller image, select the guest and monitor
+features you need before running PlatformIO. [Feature switches](developer.md#select-firmware-features)
 
 1. Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html)
    if you haven't already.

@@ -117,7 +117,6 @@ void clk_stop(void) {}
 uint8_t bus_request(void) { assert(pending_samples); return 1; }
 uint8_t bus_release(void) { assert(pending_samples); return 1; }
 void acia_reset(void) {}
-void cpnet_dma_reset(void) {}
 void fat_close_all(void) {}
 void dma_on_z80_start(void) { timer_pending = 0; }
 void dma_timer_reset(void) { timer_pending = 0; }
@@ -384,7 +383,7 @@ static void check_timer_irq(void)
     /* ACK releases the first interrupt. Session teardown releases the second. */
     assert(irq_asserts == 2 && irq_releases == 2 && !timer_pending);
     assert(irq_sync_function == NULL);
-    assert(cpmfs_closes == 2 && chan_resets == 2);
+    assert(cpmfs_closes == 2 * FEAT_BDOS_FAT && chan_resets == 2);
     pending_samples = NULL;
 }
 

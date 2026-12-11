@@ -34,6 +34,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "emulation_config.h"
+
 // CP/M constants
 /** @brief Bytes in one CP/M logical record. */
 #define RECSIZ 128L
@@ -137,13 +139,22 @@ static inline uint32_t fcb_randoffset(const fcb_t* f)
     return (((uint32_t)f->r2 << 16) | ((uint32_t)f->r1 << 8) | f->r0) * RECSIZ;
 }
 
+/** @brief Get the sequential record number from the module, extent and current record.
+ * @param f FCB with module, extent and current record fields.
+ * @return Zero-based sequential record number.
+ */
+static inline uint32_t fcb_seqrecord(const fcb_t* f)
+{
+    return ((uint32_t)(f->s2 & 0x3f) * EXTCNT + (f->ex & 0x1f)) * RECCNT + f->cr;
+}
+
 /** @brief Get the byte offset for the current sequential record.
  * @param f FCB containing module, extent, and record fields.
  * @return Byte offset from the start of the file.
  */
 static inline uint32_t fcb_seqoffset(const fcb_t* f)
 {
-    return (f->s2 & 0x3f) * MODSIZ + (f->ex & 0x1f) * EXTSIZ + f->cr * RECSIZ;
+    return fcb_seqrecord(f) * RECSIZ;
 }
 
 /** @brief Set the module, extent, and current sequential record.

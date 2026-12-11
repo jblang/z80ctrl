@@ -20,7 +20,7 @@ CMD("attach", 3, 3, "<port> <read|write> <uart0|uart1|file>", "attach virtual ua
 CMD("base", 0, 1, "<addr>", "set the base memory address", cli_base)
 #endif
 CMD("baud", 2, 2, "<uart> <baud>", "configure UART baud rate", cli_baud)
-#if DEBUG_BDOS
+#if FEAT_BDOS_FAT && DEBUG_BDOS
 CMD("bdosdbg", 0, 1, "[on|off]", "", cli_bdosdbg)
 #endif
 #ifdef BENCHMARK
@@ -37,7 +37,9 @@ CMD("chdir", 1, 1, "<path>", "", cli_chdir)
 CMD("clkdiv", 0, 1, "[divisor]", "set Z80 clock divider", cli_clkdiv)
 CMD("cls", 0, 0, "", "clear screen", cli_cls)
 CMD("coleco", 1, 2, "<rom> [bios]", "run a colecovision game", cli_coleco)
+#if FEAT_BDOS_FAT
 CMD("cpmuser", 0, 1, "[0-31]", "select the initial CP/M user", cli_cpmuser)
+#endif
 CMD("copy", 2, CLI_ANY, "<from> <to>", "copy a file (alias cp)", cli_copy)
 CMD("cp", 2, CLI_ANY, "<from> <to>", "", cli_copy)
 #ifdef USE_RTC
@@ -79,12 +81,13 @@ CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
 #endif
 CMD("move", 2, CLI_ANY, "<from> <to>", "", cli_ren)
 CMD("mv", 2, CLI_ANY, "<from> <to>", "", cli_ren)
-#if DEBUG_CPNET
-CMD("netdbg", 0, 1, "[on|off]", "", cli_netdbg)
-#endif
+#if FEAT_CPNET_FAT
 CMD("netunmount", 1, 1, "<drive|all>", "unmount a CP/NET drive", cli_netunmount)
+#endif
 CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
+#if FEAT_BDOS_FAT
 CMD("path", 0, 1, "[/dir1;/dir2;...]", "set or display the CP/M search path", cli_path)
+#endif
 CMD("poke", 1, CLI_ANY, "<addr> [values]+", "poke values into memory", cli_poke)
 CMD("rd", 1, CLI_ANY, "<path>", "", cli_del)
 CMD("ren", 2, CLI_ANY, "<from> <to>", "rename/move a file or directory (alias mv)", cli_ren)
@@ -101,7 +104,9 @@ CMD("savehex", 2, 3, "<from> <to> [file]", "save intel hex file from memory", cl
 #endif
 CMD("screen", 0, 2, "[width] [height]", "set screen size", cli_screen)
 CMD("s", 0, 1, "[cycles]", "", cli_step)
+#if FEAT_CPNET_FAT
 CMD("share", 0, 3, "[drive] [directory] [ro]", "list or share FAT directories", cli_share)
+#endif
 CMD("step", 0, 1, "[cycles]", "step processor N cycles (alias s)", cli_step)
 #if FEAT_TMS9918 && defined(TMS_BASE)
 CMD("tmsreg", 0, 0, "", "report tms registers", cli_tmsreg)

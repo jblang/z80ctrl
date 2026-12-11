@@ -48,6 +48,7 @@
 #include "ff.h"
 
 #include "bdos.h"
+#include "dma.h"
 #include "cpnet.h"
 #include "diskimg.h"
 #include "floppy.h"
@@ -111,6 +112,7 @@ void cli_attach(int argc, char* argv[])
     acia_attach(port, dir, mode, filename);
 }
 
+#if FEAT_DISK_IMAGES || FEAT_CPNET_FAT
 /** @brief Parse a monitor drive designator.
  * @param arg NUL-terminated drive letter A–H with an optional colon, or digit 0–7.
  * @return Zero-based drive number, or -1 if the argument is not a drive.
@@ -124,6 +126,7 @@ static int8_t parse_drive(const char* arg)
         return c - '0';
     return -1;
 }
+#endif
 
 #if FEAT_DISK_IMAGES
 /** @brief Parse an image drive and report invalid input on the monitor console.
@@ -190,6 +193,7 @@ void cli_unmount(int argc, char* argv[])
 }
 #endif
 
+#if FEAT_BDOS_FAT
 /** @brief Absolute FAT directories in utility search order. */
 static char utility_dirs[BDOS_PATH_COUNT][CPMFS_ROOT_MAX];
 /** @brief Number of directories configured by the monitor's path command. */
@@ -297,6 +301,7 @@ void cli_bdosdbg(int argc, char* argv[])
 }
 #endif
 
+#if FEAT_CPNET_FAT
 void cli_share(int argc, char* argv[])
 {
     if (argc == 1) {
@@ -332,18 +337,8 @@ void cli_netunmount(int argc, char* argv[])
     }
     cpnet_unmount(drv);
 }
-
-#if DEBUG_CPNET
-void cli_netdbg(int argc, char* argv[])
-{
-    if (argc == 2) {
-        int8_t mode = find_pgm_string(argv[1], PSTR("off\0on\0"), 2); /* Off, on, or invalid. */
-        if (mode >= 0)
-            cpnet_debug = mode;
-    }
-    printf_P(PSTR("cpnet debug is %S\n"), cpnet_debug ? PSTR("enabled") : PSTR("disabled"));
-}
 #endif
+
 
 /** Load an entire CP/M image into its allowed region of banked Z80 memory.
  * @param name Image path on FAT.
@@ -371,8 +366,8 @@ static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_
         if (valid) {
             start = buf[5] | ((uint16_t)buf[6] << 8);
             length -= BDOS_HEADER_SIZE;
-            valid = start <= BDOS_CONTEXT_ADDR &&
-                start + length >= BDOS_CONTEXT_ADDR + BDOS_CONTEXT_SIZE;
+            valid = start < DMA_MAILBOX_ADDR &&
+                start + length >= DMA_MAILBOX_ADDR + sizeof(bdos_mailbox_t);
         }
     }
     valid = valid && start >= first_address && start < end_address &&
@@ -454,3 +449,4 @@ uint8_t cli_runcom(int argc, char* argv[], bool search_path)
     putchar('\n');
     return 1;
 }
+#endif

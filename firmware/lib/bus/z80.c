@@ -44,7 +44,6 @@
 #include "tms9918.h"
 #endif
 #include "cpmfs.h"
-#include "cpnet.h"
 #include "channel.h"
 #include "dma.h"
 #include "fat.h"
@@ -162,11 +161,12 @@ void z80_run(void)
     z80_sync_irq();
     acia_reset();
     channel_reset();
+#if FEAT_BDOS_FAT
     FRESULT closed = cpmfs_close_all();
     if (closed != FR_OK)
         printf_P(PSTR("CP/M file close failed (%u)\n"), closed);
+#endif
     fat_close_all();
-    cpnet_dma_reset();
     clk_stop();
     CLK_LO;
     while (!bus_request())

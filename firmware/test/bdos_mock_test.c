@@ -26,7 +26,8 @@ typedef struct {
 } mock_file;
 
 static mock_file entries[4];
-static cpnet_drive_t mock_drives[CPNET_MAX_DRIVES];
+static const char* mock_drives[CPNET_MAX_DRIVES];
+static uint8_t mock_readonly;
 static FATFS mock_fs;
 static FRESULT open_failure, close_failure, opendir_failure, readdir_failure, unlink_failure;
 static FRESULT sync_failure;
@@ -72,9 +73,14 @@ void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 
 bool diskimg_has_file(const FIL* file) { (void)file; return false; }
 
-const cpnet_drive_t* cpnet_get_drive(uint8_t drive)
+const char* cpnet_drive_root(uint8_t drive)
 {
-    return (drive < CPNET_MAX_DRIVES && mock_drives[drive].mounted) ? &mock_drives[drive] : NULL;
+    return drive < CPNET_MAX_DRIVES ? mock_drives[drive] : NULL;
+}
+
+uint8_t cpnet_readonly_drives(void)
+{
+    return mock_readonly;
 }
 
 int printf_P(const char* format, ...)
@@ -327,9 +333,9 @@ static uint16_t command(uint8_t number)
         .curdrv = current_drive,
         .usernum = current_user,
     };
-    mem_write(BDOS_CONTEXT_ADDR, &mailbox, sizeof mailbox);
+    mem_write(DMA_MAILBOX_ADDR, &mailbox, sizeof mailbox);
     bdos_execute();
-    mem_read(BDOS_CONTEXT_ADDR, &mailbox, sizeof mailbox);
+    mem_read(DMA_MAILBOX_ADDR, &mailbox, sizeof mailbox);
     assert(mailbox.func == number && mailbox.rodsk == read_only &&
         mailbox.de == fcb_address && mailbox.dma == dma_address &&
         mailbox.curdrv == current_drive && mailbox.usernum == current_user);
@@ -343,6 +349,7 @@ static void reset(void)
     memset(guest, 0, sizeof guest);
     memset(saved, 0xfe, sizeof saved);
     memset(mock_drives, 0, sizeof mock_drives);
+    mock_readonly = 0;
     entries[0] = (mock_file){ ".", "alpha.bin", 2 * RECSIZ, 0, 0xa1, true };
     entries[1] = (mock_file){ ".", "beta.bin", 2 * RECSIZ, 0, 0xb2, true };
     entries[2] = (mock_file){ ".", "new.bin", 0, 0, 0, false };
@@ -440,6 +447,7 @@ static void check_record_counts(void)
         uint32_t bytes;
         uint8_t extent, records;
     } cases[] = {
+        { 0, 0, 0 }, { 1, 0, 1 }, { 128, 0, 1 }, { 129, 0, 2 },
         { 16256, 0, 127 }, { 16383, 0, 128 }, { 16384, 0, 128 },
         { 16385, 1, 1 }, { 32639, 1, 127 }, { 32767, 1, 128 },
         { 32768, 1, 128 }, { 32769, 2, 1 }, { 65536, 3, 128 },
@@ -481,7 +489,7 @@ static void check_record_counts(void)
 #if DEBUG_BDOS
     bdos_debug = 1;
 #endif
-    assert(command(0xff) == BDOS_ERROR && logged_error == FR_INVALID_PARAMETER);
+    assert(command(0xfe) == BDOS_ERROR && logged_error == FR_INVALID_PARAMETER);
 #if DEBUG_BDOS
     assert(trace_lines == 3); /* Before, Error, After. */
     bdos_debug = 0;
@@ -620,7 +628,13 @@ static void check_record_io(void)
     fcb.ex = 31;
     fcb.cr = 127;
     mem_write(FCB_ADDRESS, &fcb, sizeof fcb);
+    assert(command(F_RANDREC) == BDOS_SUCCESS);
+    fcb = get_fcb();
+    assert(fcb.r0 == 255 && fcb.r1 == 255 && fcb.r2 == 0);
     assert(command(F_READ) == BDOS_SUCCESS && get_fcb().s2 == 16);
+    assert(command(F_RANDREC) == BDOS_SUCCESS);
+    fcb = get_fcb();
+    assert(fcb.r0 == 0 && fcb.r1 == 0 && fcb.r2 == 1);
     assert(command(F_READ) == BDOS_EOF);
     assert(command(F_WRITE) == BDOS_DISK_FULL);
 }
@@ -720,12 +734,16 @@ static void check_shared_paths(void)
     entries[2].present = false;
     cpmfs_invalidate();
     shared_path = NULL;
-    mock_drives[1] = (cpnet_drive_t){ .root = "/B", .mounted = true };
+    mock_drives[1] = "/B";
     set_fcb("remote.bin", 0);
     assert(command(F_OPEN) == BDOS_ERROR);
     entries[3].attr |= AM_SYS;
     assert(command(F_OPEN) == BDOS_ERROR);
-    guest[FCB_ADDRESS] = 2; /* Explicit B: still selects the mounted drive. */
+    guest[FCB_ADDRESS] = 2;
+    if (!FEAT_CPNET_FAT) {
+        assert(command(F_OPEN) == 0x04ff);
+        return;
+    }
     assert(command(F_OPEN) == BDOS_SUCCESS && !(get_fcb().fn[6] & 0x80));
     assert(command(F_WRITE) == BDOS_SUCCESS);
 }
@@ -743,11 +761,11 @@ static void check_allocation_and_reset(void)
     assert(command(DRV_ALLOCVEC) == BDOS_ERROR);
     for (unsigned i = 0; i < CPMFS_ALV_BYTES + 2; ++i)
         assert(guest[fcb_address - 1 + i] == 0x55);
-    mock_drives[1] = (cpnet_drive_t){ .root = "/B", .mounted = true };
+    mock_drives[1] = "/B";
     current_drive = 1;
     fcb_address = UINT16_MAX; /* The vector is in guest code, so AVR ignores DE. */
-    assert(command(DRV_ALLOCVEC) == BDOS_SUCCESS);
-    assert(command(DRV_LOGINVEC) == 3);
+    assert(command(DRV_ALLOCVEC) == (FEAT_CPNET_FAT ? BDOS_SUCCESS : BDOS_ERROR));
+    assert(command(DRV_LOGINVEC) == (FEAT_CPNET_FAT ? 3 : 1));
     current_drive = 0;
     fcb_address = FCB_ADDRESS;
 
@@ -769,8 +787,9 @@ static void check_allocation_and_reset(void)
 static void check_multidrive_and_guards(void)
 {
     reset();
-    mock_drives[1] = (cpnet_drive_t){ .root = "/B", .mounted = true, .readonly = false };
-    mock_drives[3] = (cpnet_drive_t){ .root = "/D", .mounted = true, .readonly = true };
+    mock_drives[1] = "/B";
+    mock_drives[3] = "/D";
+    mock_readonly = 1u << 3;
     entries[3].present = true;
 
     /* DRV_LOGINVEC / DRV_ROVEC / DRV_SET */
@@ -829,7 +848,7 @@ static void check_multidrive_and_guards(void)
 static void check_selective_reset(void)
 {
     reset();
-    mock_drives[1] = (cpnet_drive_t){ .root = "/B", .mounted = true };
+    mock_drives[1] = "/B";
     entries[3].present = true;
     entries[3].size = CPMFS_EXTENTS_PER_ENTRY * EXTSIZ + RECSIZ;
 
@@ -896,7 +915,8 @@ static void check_file_dates(void)
     mem_write(DMA_ADDRESS, dma, sizeof dma);
     assert(command(102) == BDOS_ERROR);
     const uint8_t stamp[4] = { 0x5d, 0x58, 0x60, 0xbf };
-    mem_write(DMA_MAILBOX_ADDR + 3, stamp, sizeof stamp);
+    dma_address = 0x400;
+    mem_write(dma_address, stamp, sizeof stamp);
     assert(command(103) == 1 && mtime_writes == 1);
     entries[0].attr = AM_RDO;
     assert(command(103) == BDOS_ERROR && mtime_writes == 1);
@@ -914,20 +934,21 @@ static void check_missing_clock(void)
     const uint8_t clock[sizeof(zsdos_clock_t)] = { 0x26, 0x12, 0x10, 0x14, 0x50, 0x12 };
     fcb_address = 0x300;
     mem_write(fcb_address, clock, sizeof clock);
-    assert(command(98) == BDOS_ERROR);
+    assert(command(BDOS_CLOCK_READ) == BDOS_ERROR);
     assert(memcmp(guest + fcb_address, clock, sizeof clock) == 0);
-    assert(command(99) == BDOS_ERROR);
+    assert(command(BDOS_CLOCK_WRITE) == BDOS_ERROR);
     assert(memcmp(guest + fcb_address, clock, sizeof clock) == 0);
 }
 
 int main(void)
 {
     const char tail[BDOS_COMMAND_TAIL_SIZE] = { 0 };
-    assert(command(DRV_LOGINVEC) == 0x1234);
+    assert(command(DRV_LOGINVEC) == (FEAT_CPNET_FAT ? 0 : BDOS_ERROR));
+    assert(command(BDOS_PROBE) == (FEAT_CPNET_FAT ? BDOS_REVISION : BDOS_ERROR));
     bdos_init(0, NULL, tail);
-    guest[DMA_MAILBOX_ADDR + 3] = 0x55;
+    guest[DMA_MAILBOX_ADDR - 1] = 0x55;
     assert(command(DRV_LOGINVEC) == 1);
-    assert(guest[DMA_MAILBOX_ADDR + 3] == 0x55);
+    assert(guest[DMA_MAILBOX_ADDR - 1] == 0x55);
 
     check_record_counts();
     check_retry_and_close();
@@ -939,12 +960,25 @@ int main(void)
     check_record_writeback();
     check_shared_paths();
     check_allocation_and_reset();
-    check_multidrive_and_guards();
-    check_selective_reset();
+    if (FEAT_CPNET_FAT) {
+        check_multidrive_and_guards();
+        check_selective_reset();
+    }
     check_fixed_launch_root();
     check_file_dates();
     check_missing_clock();
+    if (!FEAT_CPNET_FAT) {
+        reset();
+        set_fcb("alpha.bin", 0);
+        assert(command(F_OPEN) == BDOS_SUCCESS);
+        assert(command(F_CLOSE) == BDOS_SUCCESS);
+    }
     bdos_finish();
-    assert(command(DRV_LOGINVEC) == 0x1234);
+    if (!FEAT_CPNET_FAT) {
+        assert(command(F_DELETE) == BDOS_ERROR && unlinks == 0);
+        assert(guest[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, count)] == 0);
+    }
+    assert(command(DRV_LOGINVEC) == (FEAT_CPNET_FAT ? 0 : BDOS_ERROR));
+    assert(command(BDOS_PROBE) == (FEAT_CPNET_FAT ? BDOS_REVISION : BDOS_ERROR));
     return 0;
 }

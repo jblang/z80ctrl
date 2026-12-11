@@ -12,7 +12,8 @@ Enter commands at the `z80ctrl:/>` prompt. See the
   127 tokens including the command name.
 - The monitor tries built-ins, a local `.COM`, then a local `.PRG`.
   For an unqualified program name it next searches for a `.COM` in
-  the directories listed by `path`.
+  the directories listed by `path`. With `FEAT_BDOS_FAT=0` the monitor searches only
+  built-ins and local `.PRG` files.
   Include the desired extension when a built-in or another executable
   shares the same base name.
 - Use 8.3 names on the SD card. Leading `/` means the SD root. Relative
@@ -108,6 +109,9 @@ address bits.
 
 ## Disk images and directory exports
 
+The `share` and `netunmount` commands require CP/NET. The BDOS-only profile
+keeps disk-image mounting and standalone COM launch commands.
+Setting `FEAT_BDOS_FAT=0` also omits `cpmuser`, `path`, and `bdosdbg`.
 `romwbw` requires `FEAT_ROMWBW=1`, and `boot` requires `FEAT_SIMH_FLOPPY=1`.
 `mount` and `unmount` are available when either Altair or RomWBW
 is enabled. With only RomWBW enabled, `mount` opens existing images and
@@ -123,10 +127,9 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `netunmount <drive\|all>` | Remove a directory export or all exports. |
-| `netdbg [on\|off]`† | Display or change CP/NET packet tracing (`DEBUG_CPNET=1`). |
 | `cpmuser [0-31]` | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
 | `path [/dir1;/dir2;...]` | Display the CP/M search path, or replace it with up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
-| `bdosdbg [on\|off]`† | Display or change standalone BDOS call and FCB tracing (`DEBUG_BDOS=1`). |
+| `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`DEBUG_BDOS=1`). |
 
 - [Run CP/M programs directly from the SD card](../guides/cpm-on-fat.md)
 - [SIMH and Altair disk images](../guides/simh-disk-images.md)

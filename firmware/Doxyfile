@@ -48,13 +48,14 @@ WARN_AS_ERROR          = NO
 ENABLE_PREPROCESSING   = YES
 MACRO_EXPANSION        = YES
 EXPAND_ONLY_PREDEF     = YES
-INCLUDE_PATH           = firmware/lib/fatfs
+INCLUDE_PATH           = firmware/lib/fatfs firmware/lib/emulation
 PREDEFINED             = BOARD_REV=6 F_CPU=20000000L \
                          __AVR__=1 __AVR_ATmega1284P__=1 __GNUC__=7 \
                          BANK_PORT=0x78 TMS_BASE=0xBE SN76489_PORT=0xFF \
-                         DS1302_RTC=1 USE_RTC=1 MSX_KEY_BASE=0xA9 \
+                         DS1302_RTC=1 USE_RTC=1 MSX_KEY_BASE=0xA9 FEAT_ROMWBW=1 FEAT_SIMH_FLOPPY=1 FEAT_BDOS_FAT=1 FEAT_CPNET_FAT=1 FEAT_CPNET_FAT_CPM3=1 DEBUG_BDOS=0 \
+                         FEAT_TMS9918=1 FEAT_DISASM=1 FEAT_XYMODEM=1 FEAT_INTEL_HEX=1 FEAT_HELP_DESCRIPTIONS=1 \
                          "PROGMEM=" "__attribute__(x)=" "ISR(name)=void name(void)"
-EXPAND_AS_DEFINED      = AVR_SPI_CLASSIC _USE_WRITE _USE_IOCTL _USE_ISDIO \
+EXPAND_AS_DEFINED      = FEAT_DISK_IMAGES AVR_SPI_CLASSIC _USE_WRITE _USE_IOCTL _USE_ISDIO \
                          CMD DEBUG_TYPES DEBUG_ENUM IO_INT IO_EXT \
                          MEMSTREAM_NOINLINE UART_RX0_VECTOR UART_RX1_VECTOR \
                          UART_TX0_VECTOR UART_TX1_VECTOR DEFINE_CHAN_HANDLERS \
