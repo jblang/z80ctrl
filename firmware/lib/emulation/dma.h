@@ -42,6 +42,7 @@
 #include "channel.h"
 #include "diskimg.h"
 #include "fat.h"
+#include "rtc.h"
 
 /** @brief Signature returned after resetting port 07h framing. */
 #define DMA_MAGIC               0x5A
@@ -199,7 +200,7 @@ typedef struct __attribute__((packed)) {
     uint8_t status; /**< Output (+0). DMA_ST_OK or DMA_ST_NOMEDIA. */
     /** Input/output (+1-7). BCD year, month, day, hour, minute, second, weekday.
      * Set supplies the time. Get returns it. */
-    uint8_t bcd[7];
+    rtc_time_t time;
     uint8_t nvram_size; /**< Output (+8). RTC NVRAM capacity in bytes. */
 } dma_rtc_mailbox_t;
 

@@ -34,7 +34,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "rtc_bcd.h"
+#include "rtc.h"
 
 // CP/M constants
 /** @brief Bytes in one CP/M logical record. */

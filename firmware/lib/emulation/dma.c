@@ -38,7 +38,6 @@
 #include "memory.h"
 #ifdef USE_RTC
 #include "rtc.h"
-#include "rtc_bcd.h"
 #endif
 
 #include "cpnet.h"
@@ -198,30 +197,11 @@ static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox
 #ifdef USE_RTC
     /* RTC NVRAM capacity returned and used to bound the index. */
     uint8_t size = rtc_nvram_size();
-    if (cmd == DMA_CMD_RTC_GET_TIME) {
-        /* RTC date read using the driver's native decimal fields. */
-        struct tm t = { 0 };
-        rtc_get_date(&t);
-        /* Decimal time fields in wire order. i selects each field for BCD conversion. */
-        const uint8_t raw[7] = {
-            (uint8_t)(t.tm_year % 100), (uint8_t)t.tm_mon, (uint8_t)t.tm_mday,
-            (uint8_t)t.tm_hour, (uint8_t)t.tm_min, (uint8_t)t.tm_sec, (uint8_t)t.tm_wday
-        };
-        for (uint8_t i = 0; i < 7; i++)
-            rmb->bcd[i] = rtc_to_bcd(raw[i]);
-        rmb->nvram_size = size;
-        rmb->status = DMA_ST_OK;
-    } else if (cmd == DMA_CMD_RTC_SET_TIME) {
-        /* Decoded decimal fields. i selects the BCD field to decode. */
-        uint8_t d[7];
-        for (uint8_t i = 0; i < 7; i++)
-            d[i] = rtc_from_bcd(rmb->bcd[i]);
-        /* Reassembled date for the RTC driver. */
-        struct tm t = {
-            .tm_year = d[0], .tm_mon = d[1], .tm_mday = d[2],
-            .tm_hour = d[3], .tm_min = d[4], .tm_sec = d[5], .tm_wday = d[6]
-        };
-        rtc_set_date(&t);
+    if (cmd <= DMA_CMD_RTC_SET_TIME) {
+        if (cmd == DMA_CMD_RTC_GET_TIME)
+            rtc_get(&rmb->time);
+        else
+            rtc_set(&rmb->time);
         rmb->nvram_size = size;
         rmb->status = DMA_ST_OK;
     } else {
@@ -241,7 +221,7 @@ static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox
 #else
     if (cmd <= DMA_CMD_RTC_SET_TIME) {
         if (cmd == DMA_CMD_RTC_GET_TIME)
-            memset(rmb->bcd, 0, sizeof rmb->bcd);
+            memset(&rmb->time, 0, sizeof rmb->time);
         rmb->nvram_size = 0;
         rmb->status = DMA_ST_NOMEDIA;
     } else {

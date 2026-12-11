@@ -3,13 +3,13 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "cpmfs.h"
 #include "cpnet.h"
 #include "fcb.h"
 #include "ff.h"
 #include "memory.h"
+#include "rtc.h"
 
 #define MAX_VFILES 16
 
@@ -88,16 +88,11 @@ void* fdev_get_udata(FILE* stream)
 }
 
 #ifdef USE_RTC
-void rtc_get_date(struct tm* date)
+void rtc_get(rtc_time_t* date)
 {
-    *date = (struct tm){
-        .tm_year = 26,
-        .tm_mon = 12,
-        .tm_mday = 5,
-        .tm_hour = 21,
-        .tm_min = 34,
-        .tm_sec = 56,
-        .tm_wday = 7,
+    *date = (rtc_time_t){
+        .year = 0x26, .month = 0x12, .day = 0x05,
+        .hour = 0x21, .minute = 0x34, .second = 0x56, .weekday = 0x07,
     };
 }
 #endif

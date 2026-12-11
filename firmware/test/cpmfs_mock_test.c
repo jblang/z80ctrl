@@ -8,7 +8,7 @@
 #include "diskimg.h"
 #include "fcb.h"
 #include "ff.h"
-#include "rtc_bcd.h"
+#include "rtc.h"
 
 #define MAX_VFILES 16
 
@@ -363,9 +363,9 @@ static void test_timestamps(void)
     assert(fcb_cpm_days(1980, 3, 1) == 791);
     assert(fcb_cpm_days(2000, 3, 1) == 8096);
 
-    assert(rtc_to_bcd(0) == 0x00);
-    assert(rtc_to_bcd(23) == 0x23);
-    assert(rtc_to_bcd(59) == 0x59);
+    assert(rtc_from_decimal(0) == 0x00);
+    assert(rtc_from_decimal(23) == 0x23);
+    assert(rtc_from_decimal(59) == 0x59);
 
     cpm_stamp_t st;
     WORD fdate = (WORD)(((2026 - 1980) << 9) | (12 << 5) | 5);

@@ -209,10 +209,13 @@ def check(profile, options, out, doxygen):
 
     rtc = "firmware/lib/peripherals/rtc.h"
     expected_rtc = "firmware/lib/peripherals/rtc_ds1306.c" if profile == "ds1306" else "firmware/lib/peripherals/rtc_ds1302.c"
-    for name in ("rtc_get_date", "rtc_nvram_read", "rtc_nvram_write"):
+    shared_rtc = "firmware/lib/peripherals/rtc.c"
+    for name in ("rtc_get", "rtc_set"):
+        assert member(rtc, name).find("location").get("bodyfile") == (None if profile == "minimal" else shared_rtc)
+    for name in ("rtc_nvram_read", "rtc_nvram_write"):
         assert member(rtc, name).find("location").get("bodyfile") == (None if profile == "minimal" else expected_rtc)
     dma = preprocessed("firmware/lib/emulation/dma.c")
-    assert ("rtc_get_date(" in dma) == (profile != "minimal")
+    assert ("rtc_get(" in dma) == (profile != "minimal")
     for source, name, body, enabled in (
         ("firmware/lib/bus/memory.h", "mem_bank", "firmware/lib/bus/memory.c", profile == "optional"),
         ("firmware/lib/bus/memory.h", "mem_bank_addr", "firmware/lib/bus/memory.c", profile != "minimal"),

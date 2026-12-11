@@ -39,7 +39,6 @@
 #include "memstream.h"
 #ifdef USE_RTC
 #include "rtc.h"
-#include "rtc_bcd.h"
 #endif
 
 #include "cpnet.h"
@@ -185,17 +184,17 @@ static void handle_gettime(cpnet_msg_t* pkt)
 {
     memset(pkt->msg, 0, 5);
 #ifdef USE_RTC
-    /* Decoded RTC fields used to form the response when USE_RTC is enabled. */
-    struct tm t = { 0 };
-    rtc_get_date(&t);
-    /* CP/M day count split into two little-endian bytes. */
-    uint16_t days = fcb_cpm_days((uint16_t)(2000u + (uint8_t)t.tm_year),
-                                 (uint8_t)t.tm_mon, (uint8_t)t.tm_mday);
-    pkt->msg[0] = (uint8_t)(days & 0xff);
-    pkt->msg[1] = (uint8_t)(days >> 8);
-    pkt->msg[2] = rtc_to_bcd((uint8_t)t.tm_hour);
-    pkt->msg[3] = rtc_to_bcd((uint8_t)t.tm_min);
-    pkt->msg[4] = rtc_to_bcd((uint8_t)t.tm_sec);
+    rtc_time_t time;
+    rtc_get(&time);
+    if (rtc_valid_time(&time)) {
+        uint16_t days = fcb_cpm_days(2000u + rtc_to_decimal(time.year),
+                                     rtc_to_decimal(time.month), rtc_to_decimal(time.day));
+        pkt->msg[0] = (uint8_t)days;
+        pkt->msg[1] = (uint8_t)(days >> 8);
+        pkt->msg[2] = time.hour;
+        pkt->msg[3] = time.minute;
+        pkt->msg[4] = time.second;
+    }
 #endif
     pkt->siz = 4;
 }

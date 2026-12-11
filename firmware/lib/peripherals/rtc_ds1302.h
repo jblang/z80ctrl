@@ -31,7 +31,6 @@
 #define HARDWARE_RTC_DS1302_H
 
 #include <stdint.h>
-#include <time.h>
 
 /** @brief Direction bit ORed into a DS1302 command to read. */
 #define RTC_READ 1

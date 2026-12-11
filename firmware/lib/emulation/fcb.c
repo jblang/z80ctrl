@@ -190,8 +190,8 @@ void fcb_fat_to_cpm_stamp(uint16_t fdate, uint16_t ftime, cpm_stamp_t* stamp)
     uint8_t hour = (ftime >> 11) & 0x1f;
     uint8_t min = (ftime >> 5) & 0x3f;
     stamp->days = days;
-    stamp->hour = hour < 24 ? rtc_to_bcd(hour) : 0;
-    stamp->min = min < 60 ? rtc_to_bcd(min) : 0;
+    stamp->hour = hour < 24 ? rtc_from_decimal(hour) : 0;
+    stamp->min = min < 60 ? rtc_from_decimal(min) : 0;
 }
 
 void fcb_dir_dump(const dir_t* d)

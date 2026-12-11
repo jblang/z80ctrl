@@ -8,7 +8,7 @@
 #include "rtc_ds1302.h"
 
 static uint8_t tx[2 + 1 + RTC_CLKSIZE];
-static const uint8_t rx[RTC_CLKSIZE] = { 0x59, 0x58, 0x23, 0x22, 0x11, 6, 0x26, 0 };
+static uint8_t rx[RTC_CLKSIZE] = { 0x59, 0x58, 0x23, 0x22, 0x11, 6, 0x26, 0 };
 static unsigned starts, ends, tx_count, rx_count;
 static bool multiplexed, selected;
 
@@ -56,36 +56,33 @@ uint8_t miso_multiplex_in(void)
     return rx[rx_count++];
 }
 
-static void check_bursts(void)
-{
-    const uint8_t lengths[] = {0, 1, RTC_CLKSIZE};
-    uint8_t bytes[RTC_CLKSIZE];
-    for (unsigned i = 0; i < sizeof lengths; i++) {
-        uint8_t len = lengths[i];
-        reset();
-        memset(bytes, 0xaa, sizeof bytes);
-        rtc_read_burst(RTC_CLKBURST, len, len == 0 ? NULL : bytes);
-        assert(starts == 1 && ends == 1 && tx_count == 1 && rx_count == len);
-        assert(tx[0] == (RTC_CLKBURST | RTC_READ) && memcmp(bytes, rx, len) == 0);
-        if (len < sizeof bytes)
-            assert(bytes[len] == 0xaa);
-
-        reset();
-        rtc_write_burst(RTC_CLKBURST | RTC_READ, len, len == 0 ? NULL : bytes);
-        assert(starts == 1 && ends == 1 && tx_count == len + 1u && rx_count == 0);
-        assert(tx[0] == RTC_CLKBURST && memcmp(tx + 1, bytes, len) == 0);
-    }
-}
-
 static void check_set_date(void)
 {
     reset();
-    struct tm date = { .tm_sec = 59, .tm_min = 58, .tm_hour = 23, .tm_mday = 22,
-        .tm_mon = 11, .tm_wday = 6, .tm_year = 26 };
-    rtc_set_date(&date);
+    rtc_time_t date = { .second = 0x59, .minute = 0x58, .hour = 0x23, .day = 0x22,
+        .month = 0x11, .weekday = 6, .year = 0x26 };
+    rtc_set(&date);
     assert(starts == 2 && ends == 2 && tx_count == sizeof tx && rx_count == 0);
     assert(tx[0] == RTC_WPREG && tx[1] == 0 && tx[2] == RTC_CLKBURST);
     assert(memcmp(tx + 3, rx, sizeof rx) == 0);
+}
+
+static void check_clock(void)
+{
+    rx[0] |= 0x80; /* DS1302 clock-halt control bit. */
+    for (unsigned h = 0; h < 24; ++h) {
+        uint8_t twelve = rtc_from_decimal(h % 12 ? h % 12 : 12);
+        rx[2] = (1 << RTC_1224) | (h >= 12 ? 1 << RTC_AMPM : 0) | twelve;
+        reset();
+        rtc_time_t date;
+        rtc_get(&date);
+        assert(starts == 1 && ends == 1 && tx_count == 1 && rx_count == RTC_CLKSIZE);
+        assert(tx[0] == (RTC_CLKBURST | RTC_READ));
+        assert(date.hour == rtc_from_decimal(h) && date.second == 0x59 && date.minute == 0x58);
+        assert(date.year == 0x26 && date.month == 0x11 && date.day == 0x22 && date.weekday == 6);
+    }
+    rx[0] = 0x59;
+    rx[2] = 0x23;
 }
 
 static void check_nvram(void)
@@ -114,8 +111,8 @@ static void check_nvram(void)
 
 int main(void)
 {
-    check_bursts();
     check_set_date();
+    check_clock();
     check_nvram();
     return 0;
 }

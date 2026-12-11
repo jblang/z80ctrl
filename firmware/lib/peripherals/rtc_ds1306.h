@@ -31,7 +31,6 @@
 #define HARDWARE_RTC_DS1306_H
 
 #include <stdint.h>
-#include <time.h>
 
 /** @brief Direction bit ORed into a register address to write. */
 #define RTC_WRITE 0x80

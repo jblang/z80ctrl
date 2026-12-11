@@ -16,8 +16,6 @@
 
 #include <avr/interrupt.h>
 #include <avr/io.h>
-#include <time.h>
-
 #include "diskio.h"
 
 #include "mmc.h"
@@ -138,25 +136,23 @@ void start_timer(void)
 
 /** @brief Supply a packed date and time to FatFs.
  * @return FAT date/time packed from the RTC, or the fixed 2018-01-06 19:38 value in a
- * build without RTC.
+ * build without a usable RTC value.
  */
 DWORD get_fattime(void)
 {
 #ifdef USE_RTC
-    /* Pack date and time into a DWORD variable */
-    /* RTC calendar fields used for the packed FatFs timestamp. */
-    struct tm date;
-    rtc_get_date(&date);
-    return ((DWORD)(date.tm_year + 2000 - 1980) << 25)
-        | ((DWORD)date.tm_mon << 21)
-        | ((DWORD)date.tm_mday << 16)
-        | ((DWORD)date.tm_hour << 11)
-        | ((DWORD)date.tm_min << 5)
-        | ((DWORD)date.tm_sec >> 1);
-#else
+    rtc_time_t clock;
+    rtc_get(&clock);
+    if (rtc_valid_time(&clock)) {
+        uint16_t date = ((uint16_t)(rtc_to_decimal(clock.year) + 20) << 9)
+            | (rtc_to_decimal(clock.month) << 5) | rtc_to_decimal(clock.day);
+        uint16_t time = ((uint16_t)rtc_to_decimal(clock.hour) << 11)
+            | (rtc_to_decimal(clock.minute) << 5) | (rtc_to_decimal(clock.second) >> 1);
+        return ((DWORD)date << 16) | time;
+    }
+#endif
     // 1/6/2018 7:38PM (first commit of z80ctrl)
     return (38L << 25) | (1L << 21) | (6L << 16) | (19L << 11) | (38L << 5);
-#endif
 }
 
 /*-----------------------------------------------------------------------*/

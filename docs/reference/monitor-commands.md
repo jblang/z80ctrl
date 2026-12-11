@@ -131,7 +131,7 @@ address bits.
 | `attach <channel> <read\|write> <uart0\|uart1\|file>` | Attach ACIA unit 0 or 1 to a UART or FAT filename for one direction. Bind an I/O channel in ACIA mode to expose its registers. |
 | `baud <uart> <rate>` | Set UART 0 or 1 to a decimal baud rate. Adjust the host terminal after changing UART0. |
 | `ioxrd <chip> <reg>`†, `ioxwr <chip> <reg> <byte>`† | Read or write MCP23S17 registers. Hex chip address 1–7, register 00–1F, byte 00–FF. |
-| `date [yy mm dd wd hh mm ss]` (`USE_RTC`) | Read the fitted RTC or set seven decimal fields including weekday and 24-hour time. Partial argument lists display the clock and usage. |
+| `date [yy mm dd wd hh mm ss]` (`USE_RTC`) | Read the fitted RTC or set seven decimal fields using a valid calendar date, weekday 1–7, and 24-hour time. Partial argument lists display the clock and usage. |
 | `screen [width] [height]` | Show or set console dimensions in decimal characters. Width 40–255 and height 24–255. |
 | `cls` | Clear an ANSI terminal. |
 | `ascii <byte> [byte ...]`† | Send hexadecimal character bytes to the console. |

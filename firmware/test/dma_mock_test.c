@@ -3,7 +3,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "cpnet.h"
 #include "floppy.h"
@@ -46,14 +45,14 @@ uint8_t uart_init(uint8_t uart, uint32_t baud)
 uint32_t uart_get_baud(uint8_t uart) { return configured_baud[uart]; }
 
 #ifdef USE_RTC
-static struct tm mock_date = {
-    .tm_sec = 45, .tm_min = 32, .tm_hour = 14,
-    .tm_mday = 5, .tm_mon = 12, .tm_wday = 6, .tm_year = 26,
+static rtc_time_t mock_date = {
+    .year = 0x26, .month = 0x12, .day = 0x05, .hour = 0x14,
+    .minute = 0x32, .second = 0x45, .weekday = 0x06,
 };
 static uint8_t mock_nvram[31];
 
-void rtc_get_date(struct tm* date) { *date = mock_date; }
-void rtc_set_date(struct tm* date) { mock_date = *date; }
+void rtc_get(rtc_time_t* date) { *date = mock_date; }
+void rtc_set(const rtc_time_t* date) { mock_date = *date; }
 uint8_t rtc_nvram_size(void) { return sizeof mock_nvram; }
 uint8_t rtc_nvram_read(uint8_t idx) { return idx < sizeof mock_nvram ? mock_nvram[idx] : 0xff; }
 void rtc_nvram_write(uint8_t idx, uint8_t value)
@@ -481,12 +480,29 @@ static void test_sys_rtc_args_and_routing(void)
 #ifdef USE_RTC
     exec_dma_raw(DMA_CMD_RTC_GET_TIME, &rmb, sizeof rmb);
     assert(rmb.status == DMA_ST_OK && rmb.nvram_size == 31);
-    assert(rmb.bcd[0] == 0x26 && rmb.bcd[1] == 0x12 && rmb.bcd[2] == 0x05);
-    assert(rmb.bcd[3] == 0x14 && rmb.bcd[4] == 0x32 && rmb.bcd[5] == 0x45 && rmb.bcd[6] == 0x06);
+    const uint8_t get_bytes[] = { DMA_ST_OK, 0x26, 0x12, 0x05, 0x14, 0x32, 0x45, 0x06, sizeof mock_nvram };
+    assert(sizeof rmb == sizeof get_bytes && memcmp(&rmb, get_bytes, sizeof rmb) == 0);
 
-    rmb = (dma_rtc_mailbox_t){ .bcd = { 0x27, 0x01, 0x09, 0x08, 0x15, 0x30, 0x06 } };
+    const uint8_t set_bytes[] = { 0, 0x27, 0x01, 0x09, 0x08, 0x15, 0x30, 0x06, 0 };
+    memcpy(&rmb, set_bytes, sizeof rmb);
     exec_dma_raw(DMA_CMD_RTC_SET_TIME, &rmb, sizeof rmb);
-    assert(rmb.status == DMA_ST_OK && mock_date.tm_year == 27 && mock_date.tm_mon == 1 && mock_date.tm_wday == 6);
+    assert(rmb.status == DMA_ST_OK && rmb.nvram_size == sizeof mock_nvram);
+    assert(memcmp(set_bytes + 1, &mock_date, sizeof mock_date) == 0);
+
+    /* FatFs stores decoded seconds in two-second units and ignores the weekday. */
+    mock_date = (rtc_time_t){
+        .year = 0x24, .month = 0x02, .day = 0x29, .hour = 0x23,
+        .minute = 0x58, .second = 0x59,
+    };
+    const DWORD leap_stamp = (44UL << 25) | (2UL << 21) | (29UL << 16)
+        | (23UL << 11) | (58UL << 5) | 29UL;
+    assert(get_fattime() == leap_stamp);
+    const DWORD fallback = (38UL << 25) | (1UL << 21) | (6UL << 16)
+        | (19UL << 11) | (38UL << 5);
+    mock_date.year = 0x26;
+    assert(get_fattime() == fallback);
+    mock_date.day = 0x0a;
+    assert(get_fattime() == fallback);
 
     nmb = (dma_nvram_mailbox_t){ .index = 3, .value = 0xA5 };
     exec_dma_raw(DMA_CMD_RTC_NVRAM_WRITE, &nmb, sizeof nmb);

@@ -32,7 +32,6 @@
 #include "harvard.h"
 
 #include "mcp23s17.h"
-#include "rtc.h"
 #include "avr_spi.h"
 #include "chipsel.h"
 

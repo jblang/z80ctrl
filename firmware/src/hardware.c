@@ -30,7 +30,6 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
 
 #include "mcp23s17.h"
 #include "rtc.h"
@@ -53,32 +52,49 @@ void cli_baud(int argc, char* argv[])
 }
 
 #ifdef USE_RTC
+/** @brief Pack the decimal digits of a monitor argument into an RTC field.
+ * @param text Token containing decimal digits with an optional leading plus.
+ * @return Packed BCD, or 0xff for an invalid argument.
+ */
+static uint8_t parse_date_field(const char* text)
+{
+    if (*text == '+')
+        ++text;
+    uint8_t value = 0;
+    do {
+        uint8_t digit = *text++ - '0';
+        if (digit > 9 || value > 9)
+            return 0xff;
+        value = (value << 4) | digit;
+    } while (*text);
+    return value;
+}
+
 void cli_date(int argc, char* argv[])
 {
-    struct tm date; /* RTC fields read from the device or supplied by the user. */
+    rtc_time_t date;
     if (argc < 8) {
-        rtc_get_date(&date);
-        printf_P(PSTR("The time is %d:%02d:%02d on %d/%d/%02d\n"), date.tm_hour, date.tm_min, date.tm_sec, date.tm_mon, date.tm_mday, date.tm_year);
+        rtc_get(&date);
+        /* Hex formatting prints the two decimal nibbles directly. */
+        printf_P(PSTR("The time is %x:%02x:%02x on %x/%x/%02x\n"),
+                 date.hour, date.minute, date.second, date.month, date.day, date.year);
         printf_P(PSTR("usage: date <yy mm dd wd hh mm ss>\n"));
         return;
     }
 
-    /* Parsed year, month, day, weekday, hour, minute and second. The flash
-     * table gives the accepted upper bound for each position. */
-    uint32_t fields[7];
-    static const uint8_t max_fields[7] PROGMEM = { 99, 12, 31, 7, 23, 59, 59 };
-    for (uint8_t i = 0; i < 7; i++) { /* i maps each argument to its bound and field. */
-        if (!parse_dec_err(argv[i + 1], pgm_read_byte(&max_fields[i]), &fields[i]))
-            return;
+    /* The monitor takes weekday before the time of day. */
+    uint8_t fields[7];
+    for (uint8_t i = 0; i < sizeof fields; ++i)
+        fields[i] = parse_date_field(argv[i + 1]);
+    date = (rtc_time_t){
+        .year = fields[0], .month = fields[1], .day = fields[2], .weekday = fields[3],
+        .hour = fields[4], .minute = fields[5], .second = fields[6]
+    };
+    if (date.weekday < 1 || date.weekday > 7 || !rtc_valid_time(&date)) {
+        printf_P(PSTR("invalid argument\n"));
+        return;
     }
-    date.tm_year = fields[0];
-    date.tm_mon = fields[1];
-    date.tm_mday = fields[2];
-    date.tm_wday = fields[3];
-    date.tm_hour = fields[4];
-    date.tm_min = fields[5];
-    date.tm_sec = fields[6];
-    rtc_set_date(&date);
+    rtc_set(&date);
 }
 #endif
 

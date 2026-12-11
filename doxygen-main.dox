@@ -197,8 +197,8 @@
  * @ref ffconf.h documents the firmware's FatFs options, including
  * 512-byte sectors, 8.3 paths, and a shared sector buffer.
  *
- * @ref rtc_get_date() and @ref rtc_set_date() expose decimal calendar fields
- * and handle the chip's BCD encoding. The stock DS1302 backend borrows the
+ * @ref rtc_get() and @ref rtc_set() exchange packed BCD calendar
+ * fields in 24-hour format. The stock DS1302 backend borrows the
  * SPI pins for a bidirectional transfer. The DS1306 backend changes speed
  * and phase for its transfer and restores the usual settings afterward.
  *

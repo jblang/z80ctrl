@@ -392,8 +392,8 @@ transactions. The stock RomWBW configuration uses polled mode
 
 BCD time order at +1 through +7 is year (00–99), month (01–12), day
 (01–31), hours (00–23), minutes (00–59), seconds (00–59), and weekday
-(01–07). Supply valid BCD calendar fields. The handler decodes them
-without validating the whole date. NVRAM indices range from zero to
+(01–07). Supply valid BCD calendar fields. The native DMA handler exchanges these seven bytes directly with the RTC driver.
+The driver normalizes the hardware hour to 24-hour format when reading. NVRAM indices range from zero to
 capacity minus one. DS1302 has 31 bytes and DS1306 has 96. Out-of-range
 indices return `RANGE` and a read returns `0xFF`.
 
