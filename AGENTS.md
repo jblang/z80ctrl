@@ -26,3 +26,34 @@ from the repository root.
   serial port placeholders.
   Keep procedures and reference material in the guides or references so
   completed plans can be removed without breaking documentation links.
+
+## Compatibility and protocol changes
+
+- Before public release, an unreleased z80ctrl interface can change incompatibly
+  when the benefit justifies updating its callers. Favor a design worth supporting
+  long term. Explain the tradeoff and update affected bundled callers and docs
+  together. Once an interface ships publicly, preserve compatibility by default
+  and account for how existing users will upgrade when considering a break.
+- Before expanding a compatibility layer, name a representative application
+  or workload and the observable result it needs. Use that case to decide
+  which behavior to implement and to verify it.
+- For protocol changes, exercise discovery and a representative request
+  using the firmware and guest artifacts users install. If a client ships
+  inside a disk image or archive, test the packaged copy. Check that an
+  incremental rebuild replaces it when its source changes.
+
+## Flash and SRAM
+
+- For changes that affect the AVR firmware image, record the Rev 6 flash and
+  static SRAM totals before and after the change. Use the same toolchain,
+  flags, and enabled features. Name the baseline and report both totals and
+  signed deltas in bytes. For a task in a dirty tree, use its starting state
+  so the comparison measures that task's contribution.
+- Keep size reviews within the requested feature or PR. Look first for
+  redundant code, data, and buffers it introduces. When proposing a cut,
+  give the measured saving and explain which application behavior or
+  performance would change.
+- Preserve correctness and prioritize speed on frequent operations such as
+  sequential record I/O. Prefer simple code on uncommon paths. Justify extra
+  flash or SRAM on a hot path with measurements. Static SRAM totals exclude
+  the stack and heap, so call out changes that materially increase peak use.
