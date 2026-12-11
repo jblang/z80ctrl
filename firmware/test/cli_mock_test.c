@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdarg.h>
 #include <string.h>
 
 #include "bdos.h"
@@ -41,6 +42,7 @@ static const char* library_com;
 
 static char loaded[MAXBUF], builtin_arg[MAXBUF];
 static const char* last_message;
+static bool help_has_about, help_has_reset;
 static uint8_t active_prg_argc, captured_prg_argc;
 static char* const* active_prg_argv;
 static char captured_prg_args[4][MAXBUF];
@@ -180,6 +182,14 @@ void mem_read_banked(uint32_t addr, void* buf, uint32_t len)
 int printf_P(const char* format, ...)
 {
     last_message = format;
+    if (!strcmp(format, "%S %S\n") || !strcmp(format, "%S %S\n\t%S\n")) {
+        va_list args;
+        va_start(args, format);
+        const char* name = va_arg(args, const char*);
+        help_has_about |= !strcmp(name, "about");
+        help_has_reset |= !strcmp(name, "reset");
+        va_end(args);
+    }
     return 0;
 }
 
@@ -640,6 +650,16 @@ static void check_line_input(void)
 int main(void)
 {
     check_dispatch();
+    dispatch("help");
+    assert(help_has_about && !help_has_reset);
+    assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
+    const char* commands[] = { "disasm", "loadhex a b", "xmtx", "tmsreg a" };
+    const bool enabled[] = { FEAT_DISASM, FEAT_INTEL_HEX, FEAT_XYMODEM, FEAT_TMS9918 };
+    for (unsigned i = 0; i < sizeof enabled / sizeof enabled[0]; i++) {
+        reset();
+        dispatch(commands[i]);
+        assert(!strncmp(last_message, enabled[i] ? "usage:" : "unknown command", enabled[i] ? 6 : 15));
+    }
     check_trace_commands();
     check_image_mounts();
     check_net_exports();

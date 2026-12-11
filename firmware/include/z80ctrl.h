@@ -38,6 +38,8 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+#include "emulation_config.h"
+
 /** @brief Separators used to tokenize a monitor command line. */
 #define WHITESPACE " \t\r\n"
 /** @brief Capacity of a monitor line or path buffer, including the terminating NUL. */

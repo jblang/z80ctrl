@@ -82,7 +82,7 @@ void cli_in(int argc, char* argv[])
     printf_P(PSTR("Read %02x from %02x\n"), io_in(addr), (uint8_t)addr);
 }
 
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 void cli_tmsreg(int argc, char* argv[])
 {
     (void)argc;

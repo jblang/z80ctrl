@@ -270,7 +270,7 @@ static void check_channel_ports_and_helpers(void)
 
     /* Helper checks */
     assert(iorq_port_protected(0x07));
-    assert(iorq_port_protected(TMS_BASE));
+    assert(iorq_port_protected(TMS_BASE) == FEAT_TMS9918);
     assert(!iorq_port_protected(0x00));
     assert(!iorq_port_protected(0x08));
     assert(iorq_find_device(Z80CTRL_CTL0) == 0x00);
@@ -282,7 +282,7 @@ static void check_channel_ports_and_helpers(void)
     assert(!iorq_port_available(0x00, Z80CTRL_CTL3));
     assert(!iorq_port_available(0x07, Z80CTRL_CTL3));
     assert(!iorq_port_available(0x08, Z80CTRL_CTL3));
-    assert(!iorq_port_available(TMS_BASE, Z80CTRL_CTL3));
+    assert(iorq_port_available(TMS_BASE, Z80CTRL_CTL3) == !FEAT_TMS9918);
 
     iorq_unassign_device(Z80CTRL_CTL2);
     assert(iorq_find_device(Z80CTRL_CTL2) == -1);
@@ -294,15 +294,17 @@ static void check_channel_ports_and_helpers(void)
 
 static void check_other_ports(void)
 {
-    assert(request(TMS_BASE + 1, WR, 0x4d) == 0x4d);
-    assert(status_reads == 1 && reg_writes == 0 && last_data == 0x4d && bus_outputs == 0);
-    request(TMS_BASE + 1, RD, 0x5e);
-    assert(status_reads == 1 && reg_writes == 1 && last_data == 0x5e && bus_outputs == 0);
+    if (FEAT_TMS9918) {
+        assert(request(TMS_BASE + 1, WR, 0x4d) == 0x4d);
+        assert(status_reads == 1 && reg_writes == 0 && last_data == 0x4d && bus_outputs == 0);
+        request(TMS_BASE + 1, RD, 0x5e);
+        assert(status_reads == 1 && reg_writes == 1 && last_data == 0x5e && bus_outputs == 0);
+    }
 
     assert(request(0x75, WR, 0xff) == 0xff && bus_outputs == 0);
     iorq_assign(0x76, IORQ_RW, EXT_UNKNOWN);
     assert(request(0x76, WR, 0x35) == 0x35 && bus_outputs == 0);
-    assert(status_reads == 1);
+    assert(status_reads == FEAT_TMS9918);
 
     assert(request(MSX_KEY_BASE, WR, 0xff) == 0xc7 && bus_outputs == 1);
     request(MSX_KEY_BASE + 1, RD, 0x04);
@@ -332,7 +334,7 @@ static void check_device_lookup_and_listing(void)
     assert(iorq_deviceid("uart0d") == DEV_INVALID);
     assert(iorq_deviceid("z8cdev") == DEV_INVALID);
     assert(iorq_deviceid("msxrow") == EMU_MSXKEY_ROW);
-    assert(iorq_deviceid("tmsreg") == EXT_TMS_REG);
+    assert((iorq_deviceid("tmsreg") != DEV_INVALID) == FEAT_TMS9918);
     assert(iorq_deviceid("sn76489") == EXT_SN76489);
     assert(iorq_deviceid("z80ctrl") == Z80CTRL_DMA);
     assert(iorq_deviceid("sctim") == DEV_INVALID);

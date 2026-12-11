@@ -44,7 +44,9 @@ CMD("date", 0, 7, "[yy mm dd wd hh mm ss]", "display or set the date on the rtc"
 CMD("debug", 0, 1, "[addr]", "debug code at address (alias c)", cli_debug)
 CMD("del", 1, CLI_ANY, "<filename>", "erase a file (alias era, rm)", cli_del)
 CMD("dir", 0, 1, "[path]", "shows directory listing in long format", cli_dir)
+#if FEAT_DISASM
 CMD("disasm", 1, 2, "<start> [end]", "disassembles memory location", cli_disasm)
+#endif
 CMD("do", 1, 1, "<script>", "execute a batch file", cli_do)
 CMD("dump", 0, 2, "[addr] [end]", "dump memory in hex and ascii (alias d)", cli_dump)
 CMD("d", 0, 2, "[addr] [end]", "", cli_dump)
@@ -64,7 +66,9 @@ CMD("in", 1, 1, "<addr>", "read a value from a port", cli_in)
 CMD("ioxrd", 2, 2, "<addr> <reg>", "", cli_ioxread)
 CMD("ioxwr", 3, 3, "<addr> <reg> <value>", "", cli_ioxwrite)
 CMD("loadbin", 2, 4, "<from> <filename> [offset] [length]", "load binary file to memory", cli_loadbin)
+#if FEAT_INTEL_HEX
 CMD("loadhex", 0, 1, "[filename]", "load intel hex file to memory", cli_loadhex)
+#endif
 CMD("ls", 0, 1, "[path]", "shows directory listing in wide format", cli_dir)
 CMD("md", 1, CLI_ANY, "<path>", "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, "<path>", "create a subdirectory (alias md)", cli_mkdir)
@@ -86,12 +90,14 @@ CMD("romwbw", 0, 1, "[filename]", "load and run RomWBW ROM image", cli_romwbw)
 CMD("run", 0, 1, "[addr]", "execute code at address", cli_run)
 CMD("reset", 0, 1, "[addr]", "", cli_reset)
 CMD("savebin", 3, 3, "<from> <to> <file>", "save binary file from memory", cli_savebin)
+#if FEAT_INTEL_HEX
 CMD("savehex", 2, 3, "<from> <to> [file]", "save intel hex file from memory", cli_savehex)
+#endif
 CMD("screen", 0, 2, "[width] [height]", "set screen size", cli_screen)
 CMD("s", 0, 1, "[cycles]", "", cli_step)
 CMD("share", 0, 3, "[drive] [directory] [ro]", "list or share FAT directories", cli_share)
 CMD("step", 0, 1, "[cycles]", "step processor N cycles (alias s)", cli_step)
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 CMD("tmsreg", 0, 0, "", "report tms registers", cli_tmsreg)
 CMD("tmsdump", 0, 2, "[from] [to]", "dump tms memory in hex and ascii", cli_tmsdump)
 CMD("tmsfill", 3, 3, "<from> <to> <value>", "fill tms memory with byte", cli_tmsfill)
@@ -99,5 +105,7 @@ CMD("tmslbin", 2, 4, "<from> <filename> [offset] [length]", "load binary file to
 #endif
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
 CMD("watch", 0, 3, "[type] [from] [to]", "set watch points", cli_watch)
+#if FEAT_XYMODEM
 CMD("xmrx", 0, CLI_ANY, "[filename]", "receive file(s) via x/ymodem", cli_xmrx)
 CMD("xmtx", 1, 1, "<filename>", "send file via x/ymodem", cli_xmtx)
+#endif

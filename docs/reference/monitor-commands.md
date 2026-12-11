@@ -20,7 +20,8 @@ Enter commands at the `z80ctrl:/>` prompt. See the
   directory and `..` for its parent.
 - Angle brackets mark required arguments. Square brackets mark optional
   arguments. A dagger (†) marks an entry omitted from `help`, including
-  aliases. Guards in parentheses are firmware build definitions.
+  aliases. With `FEAT_HELP_DESCRIPTIONS=0`, help lists names and arguments only.
+  Guards in parentheses are firmware build definitions.
 
 ## Files, directories, and scripts
 
@@ -61,10 +62,10 @@ depends on the installed RAM and the current `base`.
 | `poke <addr> [byte ...]` | Write successive bytes. With an address alone, prompt for each byte. Enter a blank line to skip it or `x` to return to the monitor. |
 | `loadbin <addr> <file> [offset] [length]` | Load bytes into RAM. A zero or omitted length reads the rest of the file. |
 | `savebin <start> <end> <file>` | Save bytes from RAM to the SD card. |
-| `loadhex [file]` | Load Intel HEX into RAM and print the count, address range, and any record errors. Without a file, accept Intel HEX on the console. A blank line cancels console input. |
-| `savehex <start> <end> [file]` | Write Intel HEX from a 16-bit address range, using the console when no file is given. |
-| `xmrx [file ...]` | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
-| `xmtx <file>` | Send the file to the terminal's XMODEM receiver. |
+| `loadhex [file]` (`FEAT_INTEL_HEX`) | Load Intel HEX into RAM and print the count, address range, and any record errors. Without a file, accept Intel HEX on the console. A blank line cancels console input. |
+| `savehex <start> <end> [file]` (`FEAT_INTEL_HEX`) | Write Intel HEX from a 16-bit address range, using the console when no file is given. |
+| `xmrx [file ...]` (`FEAT_XYMODEM`) | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
+| `xmtx <file>` (`FEAT_XYMODEM`) | Send the file to the terminal's XMODEM receiver. |
 
 - [Memory handlers](../../firmware/src/memory.c)
 - [File handlers](../../firmware/src/file.c)
@@ -78,7 +79,7 @@ depends on the installed RAM and the current `base`.
 | `reset [addr]`† | Reset without entering the run loop. Defaults to address 0. |
 | `debug [addr]`, `c`† | Start or continue debugger execution until a breakpoint or halt condition. An address resets and starts at that address. |
 | `step [count]`, `s`† | Advance through the debugger using a decimal count, default 1. For single-instruction stepping, set an `opfetch` breakpoint across the address space. |
-| `disasm <start> [end]` | Disassemble memory using hex addresses. The default end is start plus `0Fh`. |
+| `disasm <start> [end]` (`FEAT_DISASM`) | Disassemble memory using hex addresses. The default end is start plus `0Fh`. |
 | `bus` | Print a bus snapshot. |
 | `break [type] [start] [end]` | Stop on a matching bus condition in the debugger. |
 | `watch [type] [start] [end]` | Print matching bus cycles or instructions in the debugger. |
@@ -153,10 +154,10 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 
 | Syntax | Required definition | Behavior |
 | --- | --- | --- |
-| `tmsreg` | `TMS_BASE` | Report TMS9918A registers. |
-| `tmsdump [start] [end]` | `TMS_BASE` | Dump video RAM. |
-| `tmsfill <start> <end> <byte>` | `TMS_BASE` | Fill video RAM. Also accepts `asc` and `desc`. |
-| `tmslbin <addr> <file> [offset] [length]` | `TMS_BASE` | Load binary data into video RAM. |
+| `tmsreg` | `FEAT_TMS9918` and `TMS_BASE` | Report TMS9918A registers. |
+| `tmsdump [start] [end]` | `FEAT_TMS9918` and `TMS_BASE` | Dump video RAM. |
+| `tmsfill <start> <end> <byte>` | `FEAT_TMS9918` and `TMS_BASE` | Fill video RAM. Also accepts `asc` and `desc`. |
+| `tmslbin <addr> <file> [offset] [length]` | `FEAT_TMS9918` and `TMS_BASE` | Load binary data into video RAM. |
 | `erase <addr\|all>` | `SST_FLASH` | Erase a flash sector or the whole chip. |
 | `flash <addr> <file> [offset] [length]` | `SST_FLASH` | Write binary data to SST flash. |
 

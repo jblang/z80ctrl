@@ -46,6 +46,7 @@
 #include <stdint.h>
 
 #include "bus.h"
+#include "../emulation/emulation_config.h"
 
 /** IDs used in the port maps, generated in dispatch-table order. */
 typedef enum {

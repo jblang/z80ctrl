@@ -116,6 +116,7 @@ void cli_del(int argc, char* argv[])
     ffw_iterate(ffw_delete, argc - 1, &argv[1], NULL);
 }
 
+#if FEAT_INTEL_HEX
 void cli_loadhex(int argc, char* argv[])
 {
     FIL fil;         /* FAT handle used for path input. */
@@ -156,6 +157,8 @@ void cli_savehex(int argc, char* argv[])
     }
 }
 
+#endif
+
 /** Parse the common binary-load operands and stream the file to a device.
  * @param argc Number of command tokens including the command name.
  * @param argv Command name, destination address, source path, and optional
@@ -186,7 +189,7 @@ void cli_flash(int argc, char* argv[])
 }
 #endif
 
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 void cli_tmslbin(int argc, char* argv[])
 {
     loadbin_to(argc, argv, tms_write);
@@ -202,6 +205,7 @@ void cli_savebin(int argc, char* argv[])
     mem_savebin(mem_read_banked, argv[3], start, end - start + 1);
 }
 
+#if FEAT_XYMODEM
 void cli_xmrx(int argc, char* argv[])
 {
     printf_P(PSTR("waiting for transfer to begin; press ^X twice to cancel\n"));
@@ -218,6 +222,8 @@ void cli_xmtx(int argc, char* argv[])
         ffw_close(&fil);
     }
 }
+
+#endif
 
 void cli_exec(char* filename)
 {

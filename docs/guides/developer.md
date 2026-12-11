@@ -73,6 +73,19 @@ On a trace-enabled build, use `bdosdbg on` or `netdbg on` at the monitor to
 start tracing. Each command also accepts `off` or displays its current
 setting with no argument.
 
+### Select firmware features
+
+The stock Rev 6 firmware enables all monitor features. Uncomment the switches
+you want to disable in the `[env:rev6]` section of `firmware/platformio.ini`.
+
+| Override | Effect on the build |
+| --- | --- |
+| `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
+| `FEAT_XYMODEM=0` | Removes `xmrx` and `xmtx`. |
+| `FEAT_INTEL_HEX=0` | Removes `loadhex` and `savehex`. Binary load and save remain available. |
+| `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
+| `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
+
 ## Run the host tests
 
 Install Python 3 and Clang with ASan, UBSan, and AVR target support. The

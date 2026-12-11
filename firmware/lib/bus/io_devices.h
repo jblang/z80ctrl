@@ -55,7 +55,7 @@ IO_EXT(EXT_UNKNOWN,       "extern",  "External device",                NULL,    
 IO_EXT(EXT_WBW_RAM,       "wbwbank", "512K ROM/RAM bank",              NULL,            NULL)
 #endif
 
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 /** TMS9918A video RAM data port. */
 IO_EXT(EXT_TMS_RAM,       "tmsram",  "TMS9918A RAM",                   NULL,            NULL)
 /** TMS9918A register port with AVR tracking of status and writes. */

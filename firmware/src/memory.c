@@ -125,7 +125,7 @@ void cli_dump(int argc, char* argv[])
     dump_mem(argc, argv, mem_read_banked);
 }
 
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 void cli_tmsdump(int argc, char* argv[])
 {
     dump_mem(argc, argv, tms_read);
@@ -175,7 +175,7 @@ void cli_fill(int argc, char* argv[])
     fill_mem(argc, argv, mem_write_banked);
 }
 
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 void cli_tmsfill(int argc, char* argv[])
 {
     fill_mem(argc, argv, tms_write);

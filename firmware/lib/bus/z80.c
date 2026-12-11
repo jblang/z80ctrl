@@ -40,7 +40,7 @@
 #include "acia.h"
 #include "sn76489.h"
 #include "avr_timer.h"
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 #include "tms9918.h"
 #endif
 #include "cpmfs.h"
@@ -95,7 +95,7 @@ void z80_reset(uint32_t addr)
 #if defined(BANK_PORT) || defined(BANK_BASE)
     mem_bank_addr(base_addr);
 #endif
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
     tms_config();
 #endif
 }
@@ -228,10 +228,14 @@ void z80_debug(uint32_t cycles)
                         /* A watched opcode needs the bus for instruction disassembly. */
                         bool watch_op = range_contains(&watches[OPFETCH], status.addr);
                         if (watch_op) {
+#if FEAT_DISASM
                             if (bus_request())
                                 disasm_mem(status.addr, status.addr);
                             else
                                 printf_P(PSTR("bus request timed out"));
+#else
+                            printf_P(PSTR("%04x: %02x\n"), status.addr, status.data);
+#endif
                             uart_flush();
                         }
                         if (range_contains(&breaks[OPFETCH], status.addr) && cycles-- == 0) {
@@ -239,7 +243,7 @@ void z80_debug(uint32_t cycles)
                             ignore_m1 = MULTIBYTE(status.data);
                             break;
                         }
-                        if (watch_op)
+                        if (FEAT_DISASM && watch_op)
                             bus_release();
                     }
                     ignore_m1 = MULTIBYTE(status.data);

@@ -73,7 +73,11 @@ typedef void (*cli_handler_t)(int argc, char* argv[]);
  * The handler and arity tables use the same row order.
  */
 static const char cli_commands[] PROGMEM = {
+#if FEAT_HELP_DESCRIPTIONS
 #define CMD(name, min_args, max_args, usage, help, handler) name "\0" usage "\0" help "\0"
+#else
+#define CMD(name, min_args, max_args, usage, help, handler) name "\0" usage "\0"
+#endif
 #include "cli_commands.h"
 #undef CMD
 };
@@ -85,10 +89,10 @@ static cli_handler_t const cli_functions[] PROGMEM = {
 #undef CMD
 };
 
-/** @brief Minimum and maximum operand counts packed into the high and low nibbles. */
+/** @brief Packed minimum and maximum operand counts. Compact help uses bit 7 for hidden aliases. */
 static const uint8_t cli_arity[] PROGMEM = {
 #define CMD(name, min_args, max_args, usage, help, handler) \
-    ((uint8_t)(((min_args) << 4) | (max_args))),
+    ((uint8_t)(((min_args) << 4) | (max_args) | ((!FEAT_HELP_DESCRIPTIONS && sizeof(help) == 1) ? 0x80 : 0))),
 #include "cli_commands.h"
 #undef CMD
 };
@@ -123,8 +127,12 @@ cli_command_t cli_parse_command(const char* start)
     if (strlen_P(start) != 0) {
         cmd.name = start;
         cmd.args = cmd.name + strlen_P(cmd.name) + 1;
+#if FEAT_HELP_DESCRIPTIONS
         cmd.desc = cmd.args + strlen_P(cmd.args) + 1;
         cmd.next = cmd.desc + strlen_P(cmd.desc) + 1;
+#else
+        cmd.next = cmd.args + strlen_P(cmd.args) + 1;
+#endif
         if (strlen_P(cmd.next) == 0)
             cmd.next = NULL;
     }
@@ -135,10 +143,15 @@ void cli_help(int argc, char* argv[])
 {
     cli_command_t cmd; /* Current flash table entry, with next as the cursor. */
     cmd.next = cli_commands;
-    while (cmd.next != NULL) {
+    for (unsigned i = 0; cmd.next != NULL; ++i) {
         cmd = cli_parse_command(cmd.next);
+#if FEAT_HELP_DESCRIPTIONS
         if (strlen_P(cmd.desc) != 0) // hide commands with no description
             printf_P(PSTR("%S %S\n\t%S\n"), cmd.name, cmd.args, cmd.desc);
+#else
+        if (!(pgm_read_byte(&cli_arity[i]) & 0x80))
+            printf_P(PSTR("%S %S\n"), cmd.name, cmd.args);
+#endif
     }
 }
 
@@ -216,7 +229,7 @@ void cli_dispatch(char* buf)
     if (cmd.name != NULL) {
         /* arity holds the packed min and max. nargs counts operands only. */
         uint8_t arity = pgm_read_byte(&cli_arity[cmd.ord]);
-        uint8_t min = arity >> 4;
+        uint8_t min = (arity >> 4) & (FEAT_HELP_DESCRIPTIONS ? 15 : 7);
         uint8_t max = arity & 0x0f;
         int nargs = argc - 1;
         if (nargs < min || (max != CLI_ANY && nargs > max)) {

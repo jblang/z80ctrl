@@ -25,7 +25,9 @@
  * @ingroup peripherals
  * @brief TMS9918-related functions.
  */
-#ifdef TMS_BASE
+#include "../emulation/emulation_config.h"
+
+#if FEAT_TMS9918 && defined(TMS_BASE)
 
 #include <stdbool.h>
 #include <stdio.h>

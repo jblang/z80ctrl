@@ -35,7 +35,7 @@
 #include "ffwrap.h"
 #include "harvard.h"
 #include <avr/interrupt.h>
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 #include "tms9918.h"
 #endif
 #ifdef SN76489_PORT
@@ -70,11 +70,13 @@ const char z80ctrl_copyright[] PROGMEM =
     "\nCopyright (c) 1997-2010, Charles E. Owen"
     "\nMIT License"
     "\n"
+#if FEAT_XYMODEM
     "\nX/Ymodem Protocol (https://www.menie.org/georges/embedded/#xmodem)"
     "\nCopyright 2001-2010 Georges Menie"
     "\nCopyright 2018-2023 J.B. Langston"
     "\n3-clause BSD License"
     "\n"
+#endif
     "\nFull licenses at https://github.com/jblang/z80ctrl/blob/master/LICENSE.md";
 
 /** @brief Initialize the console, bus, peripherals, and filesystem.
@@ -95,7 +97,7 @@ int main(void)
 #endif
     mmc_set_timer_hook(dma_timer_tick_100hz);
     ffw_init();
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
     tms_init(TMS_TEXT);
 #endif
     cli_start();

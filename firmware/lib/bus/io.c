@@ -38,7 +38,7 @@
 #include "strutil.h"
 
 #include "io.h"
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
 #include "tms9918.h"
 #endif
 #include "channel.h"
@@ -304,7 +304,7 @@ void iorq_init()
 
     iorq_restore_defaults();
 
-#ifdef TMS_BASE
+#if FEAT_TMS9918 && defined(TMS_BASE)
     uint8_t tms_port = tms_detect(); /* Video RAM port, or the sentinel 1 for no device. */
     if (tms_port != 1) {
         read_port[tms_port] = EXT_TMS_RAM;

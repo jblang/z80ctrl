@@ -33,10 +33,12 @@
 #include "bus.h"
 #include "z80.h"
 
+#include "emulation_config.h"
 #include "disasm.h"
 #include "harvard.h"
 #include "strutil.h"
 
+#if FEAT_DISASM
 void cli_disasm(int argc, char* argv[])
 {
     uint32_t start, end; /* Inclusive disassembly bounds in the guest address space. */
@@ -48,6 +50,8 @@ void cli_disasm(int argc, char* argv[])
         return;
     disasm_mem(start, end);
 }
+
+#endif
 
 void cli_clkdiv(int argc, char* argv[])
 {
