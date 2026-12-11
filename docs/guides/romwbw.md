@@ -84,29 +84,18 @@ These are the files RomWBW uses.
     └── HD0.IMG
 ```
 
-The monitor loads `ROMWBW.ROM` by default. When `DISKS.CFG` is absent,
-it looks for `HD0.IMG` through `HD3.IMG` in `/ROMWBW/` and mounts the
-combo image in slot 0. If your card already has a `DISKS.CFG`, set its
-slot 0 entry to `0 HD0.IMG` to use the packaged image.
+The monitor loads `ROMWBW.ROM`. At disk initialization, z80ctrl looks for
+`HD0.IMG` through `HD7.IMG` in `/ROMWBW/`. The digit selects the image
+slot. The packaged combo disk uses slot 0. To add a CP/M 2.2 disk in slot 1,
+copy `hd1k_cpm22.img` to `/ROMWBW/HD1.IMG`. You can leave gaps between slots.
 
-To add a separate CP/M 2.2 disk, copy `hd1k_cpm22.img` to `/ROMWBW/CPM22.IMG`
-and create `/ROMWBW/DISKS.CFG` with these lines.
+If your card used `DISKS.CFG`, rename or copy each image to its numbered
+filename. For any entry that used `ro`, set the FAT read-only attribute on
+the image. The firmware ignores the old configuration file.
 
-```text
-0 HD0.IMG
-1 CPM22.IMG ro
-```
-
-This opens the separate disk read-only in slot 1. You have eight slots,
-numbered 0 through 7. If you leave out the number, z80ctrl uses the next
-free slot. Paths that start with `/` are relative to the card root. Other
-paths are relative to `/ROMWBW/`.
-
-If a disk is missing from the RomWBW device table, check the filenames
-in `DISKS.CFG`. When z80ctrl initializes the disks, it reloads images
-listed there and retains any disk you mounted by hand in its slot.
-
-- [Disk configuration implementation](../../firmware/lib/emulation/diskimg.c)
+To use another filename for a session, mount it in the monitor before
+starting RomWBW. Manual mounts take precedence when disk initialization
+rescans the numbered images. [Monitor mount command](../reference/monitor-commands.md#disk-images-and-directory-exports)
 
 ## Start the ROM and choose a disk slice
 
@@ -127,7 +116,7 @@ as in `romwbw /path/file.rom`.
 
 RomWBW prints a table of devices before it asks `Boot [H=Help]:`.
 Look for the `Z8CDSK` entry for your combo disk. Use the unit number
-in that table. It can differ from the slot in `DISKS.CFG` because
+in that table. It can differ from the digit in the image filename because
 RomWBW also numbers devices such as the RAM disk.
 
 If the combo disk is unit 1, enter `1.0` to boot slice 0. RomWBW

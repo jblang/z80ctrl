@@ -184,8 +184,8 @@ Disk units are numbered 0–7. The block API transfers 512-byte blocks. An Altai
 
 | Call | What it does | Parameters | Returns |
 | --- | --- | --- | --- |
-| `z8c_disk_init` | Reload config-managed images from `/ROMWBW/DISKS.CFG`. If absent, try `HD0.IMG` through `HD3.IMG` in that directory. | None | Status, `B` = mounted 512-byte unit mask (bit 0 = unit 0). The mask may be zero. |
-| `z8c_disk_info` | Query a mounted 512-byte block image. | `A` = unit | Status, block count at `+4..7`, media ID at `+8`, device attributes at `+9`, sectors per track at `+10`, flags at `+11` (`Z8C_DISK_RO`, `Z8C_DISK_CFG`). |
+| `z8c_disk_init` | Rescan `/ROMWBW/HD0.IMG` through `HD7.IMG`, preserving manual mounts. | None | Status, `B` = mounted 512-byte unit mask (bit 0 = unit 0). The mask may be zero. |
+| `z8c_disk_info` | Query a mounted 512-byte block image. | `A` = unit | Status, block count at `+4..7`, media ID at `+8`, device attributes at `+9`, sectors per track at `+10`, flags at `+11` (`Z8C_DISK_RO`, `Z8C_DISK_AUTO`). |
 | `z8c_floppy_info` | Query the backing file of a mounted 137-byte sector image. | `A` = unit | Status, exact file length in **bytes** at `+4..7`, read-only flag `Z8C_DISK_RO` at `+11`. A wrong image type or empty unit returns `Z8C_ST_NOMEDIA`. |
 | `z8c_unit_info` | Query image metadata with a runtime-selected info opcode. | `A` = unit, `C` = `Z8C_CMD_DKINFO` or `Z8C_CMD_FLOPINFO` | Status and the corresponding block-image or floppy-image fields above. |
 | `z8c_disk_read` | Read one logical block into RAM. | Unit at `+0`, destination at `+2..3`, zero-based LBA at `+4..7`. The 512-byte buffer must start at or below `FCF0h`. | Status and 512 bytes in the destination on success. An out-of-range LBA or buffer returns `Z8C_ST_RANGE`. |

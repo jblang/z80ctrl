@@ -79,14 +79,10 @@
 #define DISKIMG_MID_FD111 9
 
 /* Mount flags */
-/** @brief Open read/write and create an empty image if missing. Takes precedence over READONLY. */
+/** @brief Open read/write and create an empty image if missing. */
 #define DISKIMG_MNT_CREATE (1 << 0)
-/** @brief Open an existing image for reads only. */
-#define DISKIMG_MNT_READONLY (1 << 1)
-/** @brief Mark the slot for replacement when configuration reloads. */
-#define DISKIMG_MNT_FROM_CFG (1 << 2)
-/** @brief Suppress diagnostics from the initial open and image probe where supported. */
-#define DISKIMG_MNT_QUIET (1 << 3)
+/** @brief Discover a numbered block image quietly and refresh it at the next disk init. */
+#define DISKIMG_MNT_AUTO (1 << 1)
 
 /* Unified status codes shared with port 0x07 DMA (dma.h DMA_ST_*) */
 /** @brief Completed image operation. */
@@ -110,7 +106,7 @@ typedef struct {
     uint8_t dev_attr; /**< RomWBW attributes for the block device. */
     uint8_t spt; /**< RomWBW sectors per track for the block geometry. */
     uint8_t readonly; /**< Whether the file was opened read-only. */
-    uint8_t from_cfg; /**< Whether configuration reload owns this mount. */
+    uint8_t automatic; /**< Whether disk initialization refreshes this numbered image. */
 } diskimg_slot_t;
 
 /** @brief Flush or invalidate controller state before shared file access.
@@ -147,25 +143,19 @@ bool diskimg_has_file(const FIL* file);
  * invalid unit, or the flush/close error. Errors leave the slot registered.
  */
 FRESULT diskimg_unmount(uint8_t unit);
-/** @brief Attempt to close every configuration-managed mount.
- * A slot whose flush or close fails remains mounted.
- */
-void diskimg_unmount_cfg(void);
 /** @brief Replace a slot's image and detect its layout.
  * First unmounts the old image. A failed flush or close aborts replacement.
- * With neither create nor read-only specified, access falls back to read-only
- * if the read/write open is denied.
+ * For an existing image, access falls back to read-only if a read/write open is denied.
  * @param unit Slot number, 0 through 7.
  * @param filename Image path on FAT.
  * @param flags DISKIMG_MNT_* open and tracking options.
- * @return One if an image was opened, even if its format is unknown, or zero on failure.
+ * @return One for a mounted image, or zero on failure.
  */
 uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags);
-/** @brief Reload /ROMWBW/DISKS.CFG while preserving manual mounts.
- * When the config file cannot be opened, try HD0.IMG through HD3.IMG in /ROMWBW for free slots.
+/** @brief Refresh /ROMWBW/HD0.IMG through HD7.IMG, preserving manual mounts.
  * @return Bit mask of mounted block images, with bit zero for unit zero.
  */
-uint8_t diskimg_load_config(void);
+uint8_t diskimg_init(void);
 
 /** @brief Read up to 137 bytes from a raw sector.
  * @param unit Mounted raw-sector image.

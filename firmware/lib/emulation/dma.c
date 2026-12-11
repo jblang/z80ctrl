@@ -419,7 +419,7 @@ static void execute(void)
         handle_rtc_op(cmd, &mb.rtc, &mb.nvram);
         break;
     case DMA_CMD_DISK_INIT:
-        mb.disk.flags = diskimg_load_config();
+        mb.disk.flags = diskimg_init();
         mb.disk.status = DMA_ST_OK;
         break;
     case DMA_CMD_DISK_INFO: {
@@ -439,7 +439,7 @@ static void execute(void)
             mb.disk.dev_attr = s->dev_attr;
             mb.disk.spt = s->spt;
             mb.disk.flags = (s->readonly ? DMA_DISK_FLAG_RO : 0) |
-                            (s->from_cfg ? DMA_DISK_FLAG_FROM_CFG : 0);
+                            (s->automatic ? DMA_DISK_FLAG_AUTO : 0);
             mb.disk.status = DMA_ST_OK;
         }
         break;

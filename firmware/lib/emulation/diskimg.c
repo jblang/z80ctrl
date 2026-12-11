@@ -23,7 +23,7 @@
 /**
  * @file
  * @ingroup guest
- * @brief Shared disk image table, DISKS.CFG loader, and block/sector access.
+ * @brief Shared disk image table, numbered image discovery, and block/sector access.
  */
 
 #include <stddef.h>
@@ -40,9 +40,6 @@
     (((FSIZE_t)(track) * DISKIMG_RAW137_SPT + (sector)) * DISKIMG_RAW137_SIZE)
 /** @brief Bytes in a complete 137-byte-sector track. */
 #define RAW137_TRACK_BYTES ((uint32_t)DISKIMG_RAW137_SPT * DISKIMG_RAW137_SIZE)
-/** @brief Directory used to resolve relative image paths from DISKS.CFG. */
-#define DISKIMG_CFG_DIR "/ROMWBW/"
-
 /** @brief Recognized 512-byte floppy geometry for a particular image length. */
 typedef struct {
     uint32_t bytes;   /**< Exact image length in bytes. */
@@ -113,15 +110,6 @@ FRESULT diskimg_unmount(uint8_t unit)
     return FR_OK;
 }
 
-void diskimg_unmount_cfg(void)
-{
-    /* u selects each slot in the table. */
-    for (uint8_t u = 0; u < DISKIMG_NUM_DRIVES; u++) {
-        if (slots[u].mounted && slots[u].from_cfg)
-            diskimg_unmount(u);
-    }
-}
-
 /** @brief Recognize a 512-byte floppy image by its exact length.
  * @param fsize Image length in bytes.
  * @param[out] slot Mounted slot whose geometry is filled on a match.
@@ -146,8 +134,9 @@ static uint8_t detect_floppy(FSIZE_t fsize, diskimg_slot_t* slot)
 
 uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 {
+    bool automatic = flags & DISKIMG_MNT_AUTO;
     if (unit >= DISKIMG_NUM_DRIVES) {
-        if (!(flags & DISKIMG_MNT_QUIET))
+        if (!automatic)
             printf_P(PSTR("error: valid drive numbers are 0-%d\n"), DISKIMG_NUM_DRIVES - 1);
         return 0;
     }
@@ -163,11 +152,6 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
     uint8_t readonly = 0;
     if (flags & DISKIMG_MNT_CREATE) {
         fr = ffw_open(&slot->fp, NULL, filename, FA_READ | FA_WRITE | FA_OPEN_ALWAYS);
-    } else if (flags & DISKIMG_MNT_READONLY) {
-        readonly = 1;
-        fr = (flags & DISKIMG_MNT_QUIET)
-            ? f_open(&slot->fp, filename, FA_READ | FA_OPEN_EXISTING)
-            : ffw_open(&slot->fp, NULL, filename, FA_READ | FA_OPEN_EXISTING);
     } else {
         fr = f_open(&slot->fp, filename, FA_READ | FA_WRITE | FA_OPEN_EXISTING);
         if (fr == FR_DENIED) {
@@ -175,7 +159,7 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
             if (fr == FR_OK)
                 readonly = 1;
         }
-        if (fr != FR_OK && !(flags & DISKIMG_MNT_QUIET))
+        if (fr != FR_OK && !automatic)
             printf_P(PSTR("error opening '%s': %S\n"), filename, ffw_error(fr));
     }
     if (fr != FR_OK)
@@ -183,12 +167,12 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 
     slot->mounted = 1;
     slot->readonly = readonly;
-    slot->from_cfg = (flags & DISKIMG_MNT_FROM_CFG) ? 1 : 0;
+    slot->automatic = automatic;
 
     /* buf holds the signature probe. br is the actual count and read_fr is the read status. */
     UINT br = 0;
     uint8_t buf[3] = { 0 };
-    FRESULT read_fr = (flags & DISKIMG_MNT_QUIET)
+    FRESULT read_fr = automatic
         ? f_read(&slot->fp, buf, sizeof buf, &br)
         : ffw_read(&slot->fp, buf, sizeof buf, &br);
 
@@ -200,8 +184,11 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
     if (detect_floppy(fsize, slot))
         return 1;
 
+    /* At ambiguous lengths, discovery needs a readable signature probe. */
+    bool exclude_block = is_simh_hdr ||
+                         (automatic && (read_fr != FR_OK || br != sizeof buf));
     if (fsize >= DISKIMG_BLOCK_SIZE && (fsize % DISKIMG_BLOCK_SIZE) == 0 &&
-        !((fsize % RAW137_TRACK_BYTES) == 0 && is_simh_hdr)) {
+        !((fsize % RAW137_TRACK_BYTES) == 0 && exclude_block)) {
         /* 512-byte block count, capped at the supported file-offset ceiling. */
         uint32_t blocks = (uint32_t)(fsize / DISKIMG_BLOCK_SIZE);
         if (blocks > DISKIMG_MAX_BLOCKS)
@@ -214,148 +201,32 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
         return 1;
     }
 
-    slot->format = read_fr != FR_OK ? DISKIMG_FMT_UNKNOWN
-                 : is_simh_hdr      ? DISKIMG_FMT_SIMH
-                                    : DISKIMG_FMT_ALTAIR;
-    return 1;
+    if (!automatic) {
+        slot->format = read_fr != FR_OK ? DISKIMG_FMT_UNKNOWN
+                     : is_simh_hdr      ? DISKIMG_FMT_SIMH
+                                        : DISKIMG_FMT_ALTAIR;
+        return 1;
+    }
+    if (!automatic)
+        printf_P(PSTR("unsupported block image: %s\n"), filename);
+    diskimg_unmount(unit);
+    return 0;
 }
 
-/** @brief Read a bounded, comment-stripped DISKS.CFG line.
- * @param fp Open configuration file.
- * @param rbuf Reusable 32-byte input buffer.
- * @param[in,out] rpos Next byte offset in the refill buffer.
- * @param[in,out] rlen Valid bytes in the refill buffer.
- * @param[out] line NUL-terminated configuration text.
- * @param cap Capacity of line, including the terminator.
- * @return Zero when no line remains, one for usable text, or two for overflow.
- */
-static int read_cfg_line(FIL* fp, uint8_t* rbuf, UINT* rpos, UINT* rlen, char* line, size_t cap)
+__attribute__((noinline)) uint8_t diskimg_init(void)
 {
-    /* len counts stored text bytes. in_comment skips the tail and overflow marks a clipped line. */
-    size_t len = 0;
-    uint8_t in_comment = 0, overflow = 0;
-    for (;;) {
-        if (*rpos >= *rlen) {
-            *rpos = *rlen = 0;
-            if (f_read(fp, rbuf, 32, rlen) != FR_OK || *rlen == 0) {
-                line[len] = '\0';
-                return len > 0 ? (overflow ? 2 : 1) : 0;
-            }
-        }
-        /* Next configuration byte, consumed from the refill buffer. */
-        uint8_t c = rbuf[(*rpos)++];
-        if (c == '\n') {
-            line[len] = '\0';
-            return overflow ? 2 : 1;
-        }
-        if (c == '#' || c == ';')
-            in_comment = 1;
-        if (!in_comment) {
-            if (len + 1 < cap)
-                line[len++] = (char)c;
-            else
-                overflow = 1;
-        }
-    }
-}
-
-/** @brief Mount one configuration entry in a free slot.
- * @param[in,out] line Mutable line split into whitespace-delimited tokens.
- * @param[in,out] next_unit Next candidate when the line omits an explicit unit.
- */
-static void parse_cfg_line(char* line, uint8_t* next_unit)
-{
-    /* tok holds up to six token pointers. ntok counts them and t is the current token. */
-    char* tok[6];
-    uint8_t ntok = 0;
-    for (char* t = strtok_P(line, PSTR(" \t\r")); t && ntok < 6;
-         t = strtok_P(NULL, PSTR(" \t\r")))
-        tok[ntok++] = t;
-    if (ntok == 0)
-        return;
-
-    /* Target unit, first option index, and path token. */
-    uint8_t unit, opt_idx;
-    const char* path;
-    if (ntok >= 2 && tok[0][0] >= '0' && tok[0][0] < '0' + DISKIMG_NUM_DRIVES && tok[0][1] == '\0') {
-        unit = (uint8_t)(tok[0][0] - '0');
-        path = tok[1];
-        opt_idx = 2;
-    } else {
-        while (*next_unit < DISKIMG_NUM_DRIVES && diskimg_is_mounted(*next_unit))
-            (*next_unit)++;
-        if (*next_unit >= DISKIMG_NUM_DRIVES)
-            return;
-        unit = (*next_unit)++;
-        path = tok[0];
-        opt_idx = 1;
-    }
-    if (diskimg_is_mounted(unit))
-        return;
-
-    /* Mount options accumulated by scanning the remaining tokens with i. */
-    uint8_t flags = DISKIMG_MNT_FROM_CFG | DISKIMG_MNT_QUIET;
-    for (uint8_t i = opt_idx; i < ntok; i++) {
-        if (strcasecmp_P(tok[i], PSTR("ro")) == 0)
-            flags |= DISKIMG_MNT_READONLY;
-    }
-
-    /* Qualified image path. plen is the path length and dlen is the optional directory prefix length. */
-    char fullpath[64];
-    size_t plen = strlen(path);
-    if (path[0] == '/') {
-        if (plen >= sizeof fullpath)
-            return;
-        memcpy(fullpath, path, plen + 1);
-    } else {
-        size_t dlen = sizeof DISKIMG_CFG_DIR - 1;
-        if (dlen + plen >= sizeof fullpath)
-            return;
-        memcpy_P(fullpath, PSTR(DISKIMG_CFG_DIR), dlen);
-        memcpy(fullpath + dlen, path, plen + 1);
-    }
-    diskimg_mount(unit, fullpath, flags);
-}
-
-__attribute__((noinline)) uint8_t diskimg_load_config(void)
-{
-    diskimg_unmount_cfg();
-
-    /* Path buffer for the configuration file or a fallback image, with cfg as the open input. */
-    char path[18];
-    strcpy_P(path, PSTR("/ROMWBW/DISKS.CFG"));
-    FIL cfg;
-    if (f_open(&cfg, path, FA_READ) == FR_OK) {
-        /* rbuf holds refill bytes, with rpos indexing the next byte and rlen the valid count. */
-        uint8_t rbuf[32];
-        UINT rpos = 0, rlen = 0;
-        /* line holds one record, next_unit selects a free slot, and rc reports parsing eligibility. */
-        char line[64];
-        uint8_t next_unit = 0;
-        int rc;
-        while ((rc = read_cfg_line(&cfg, rbuf, &rpos, &rlen, line, sizeof line)) != 0) {
-            if (rc == 1)
-                parse_cfg_line(line, &next_unit);
-        }
-        f_close(&cfg);
-    } else {
-        strcpy_P(path, PSTR("/ROMWBW/HD0.IMG"));
-        /* u selects the slot and filename digit for each fallback disk. */
-        for (uint8_t u = 0; u < 4; u++) {
-            if (!diskimg_is_mounted(u)) {
-                path[10] = (char)('0' + u);
-                diskimg_mount(u, path, DISKIMG_MNT_FROM_CFG | DISKIMG_MNT_QUIET);
-            }
-        }
-    }
-
-    /* Result mask populated from the mounted block slots. */
+    char path[sizeof "/ROMWBW/HD0.IMG"];
+    strcpy_P(path, PSTR("/ROMWBW/HD0.IMG"));
     uint8_t mask = 0;
-    /* u selects each slot in the table. */
-    for (uint8_t u = 0; u < DISKIMG_NUM_DRIVES; u++) {
-        if (slots[u].mounted &&
-            (slots[u].format == DISKIMG_FMT_RAW512_HD || slots[u].format == DISKIMG_FMT_RAW512_FD))
-            mask |= (uint8_t)(1u << u);
+    for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; ++unit) {
+        const diskimg_slot_t* slot = &slots[unit];
+        if (!slot->mounted || slot->automatic) {
+            path[sizeof "/ROMWBW/HD" - 1] = '0' + unit;
+            diskimg_mount(unit, path, DISKIMG_MNT_AUTO);
+        }
+        if (slot->mounted &&
+            (slot->format == DISKIMG_FMT_RAW512_HD || slot->format == DISKIMG_FMT_RAW512_FD))
+            mask |= (uint8_t)(1u << unit);
     }
     return mask;
 }
@@ -408,6 +279,7 @@ FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const 
     FRESULT fr = raw137_seek(unit, track, sector);
     return fr == FR_OK ? ffw_write(&slots[unit].fp, buf, DISKIMG_RAW137_SIZE, bw) : fr;
 }
+
 
 /** @brief Validate the block, flush the floppy cache, and seek the image.
  * @param unit Slot number.

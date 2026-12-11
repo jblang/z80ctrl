@@ -231,7 +231,7 @@ All five opcodes use the 12-byte `dma_disk_mailbox_t`.
 
 | Opcode | Operation and result |
 | --- | --- |
-| 00 `DISK_INIT` | Reload config-managed images and keep manual mounts. Returns `OK` and one bit per mounted raw 512-byte image. A zero mask means no block images were found. |
+| 00 `DISK_INIT` | Rescan numbered images and preserve manual mounts. Returns `OK` and one bit per mounted raw 512-byte image. A zero mask means no block images were found. |
 | 01 `DISK_INFO` | Return block count, media ID, attributes, sectors/track, and flags. Missing or incompatible units return `NOMEDIA` and clear those fields. |
 | 02 `DISK_READ` | Copy one block to the supplied buffer on success. |
 | 03 `DISK_WRITE` | Write one block from the supplied buffer and sync the image. A write-protected unit returns `RO`. |
@@ -255,10 +255,10 @@ when there are more than 16,640 blocks, otherwise 0. Recognized raw
 | 1228800 | 8 | 15 |
 | 1474560 | 6 | 18 |
 
-Init reads `/ROMWBW/DISKS.CFG`. If it cannot open that file, it tries
-`/ROMWBW/HD0.IMG` through `HD3.IMG` for the corresponding free slots.
+Init scans `/ROMWBW/HD0.IMG` through `HD7.IMG`. Missing numbers leave gaps.
+Each scan refreshes automatic mounts and skips slots owned by the monitor.
 
-- [RomWBW image configuration](../guides/romwbw.md#prepare-the-sd-card)
+- [RomWBW image filenames](../guides/romwbw.md#prepare-the-sd-card)
 - [Disk image handler](../../firmware/lib/emulation/diskimg.c)
 
 ## System information, baud, and program arguments (0x10–0x13)

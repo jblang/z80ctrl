@@ -97,7 +97,7 @@ Z8C_ST_RO:      equ     03h
 Z8C_ST_NOMEDIA: equ     04h
 
 Z8C_DISK_RO:    equ     01h
-Z8C_DISK_CFG:   equ     02h
+Z8C_DISK_AUTO:  equ     02h
 
 Z8C_FEAT_CLKDIV: equ     01h
 Z8C_FEAT_UART:  equ     02h
@@ -492,7 +492,7 @@ z8c_iox_wr:
 ; Disk & CP/NET DMA wrappers
 ; ============================================================================
 
-; Initialize disk config / mounts (OUT: A = status, B = mounted-unit mask)
+; Refresh numbered disk images (OUT: A = status, B = mounted-unit mask)
 z8c_disk_init:
         call    z8c_mb_clear
         ld      a, Z8C_CMD_DKINIT

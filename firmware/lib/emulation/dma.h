@@ -52,7 +52,7 @@
 /** @brief Submit a standalone ZSDOS request. */
 #define DMA_CMD_BDOS            0x50
 
-/** @brief Reload config-managed images and return the mounted block-unit mask. */
+/** @brief Refresh numbered images and return the mounted block-unit mask. */
 #define DMA_CMD_DISK_INIT       0x00
 /** @brief Query mounted 512-byte block media and geometry. */
 #define DMA_CMD_DISK_INFO       0x01
@@ -106,8 +106,8 @@
 
 /** @brief Image is read-only. */
 #define DMA_DISK_FLAG_RO        (1u << 0)
-/** @brief Image mount is managed by disk configuration. */
-#define DMA_DISK_FLAG_FROM_CFG  (1u << 1)
+/** @brief Disk initialization mounted the numbered image. */
+#define DMA_DISK_FLAG_AUTO  (1u << 1)
 
 /** @brief Guest can set the clock divider. */
 #define DMA_SYS_FEAT_CLKDIV     (1u << 0)

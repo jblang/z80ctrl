@@ -238,38 +238,32 @@ static void exec_disk(uint8_t cmd, dma_disk_mailbox_t* mb)
     exec_dma_raw(cmd, mb, sizeof *mb);
 }
 
-static void test_disks_cfg_and_rw(void)
+static void test_numbered_images_and_rw(void)
 {
     reset_vfiles();
 
-    add_vfile_text(
-        "/ROMWBW/DISKS.CFG",
-        "# RomWBW disks configuration\r\n"
-        "; comment line\r\n"
-        "0 hd0.img\r\n"
-        "2 /ABS/RO.IMG RO\r\n"
-        "fd720.img\n"
-        "3 /SKIP_CLI.IMG\n"
-        "hd_large.img"
-    );
-    add_vfile_bytes("/ROMWBW/hd0.img", NULL, 1024 * 512UL, 0);
-    add_vfile_bytes("/ABS/RO.IMG", NULL, 20000UL * 512UL, 0);
-    add_vfile_bytes("/ROMWBW/fd720.img", NULL, 737280UL, 0);
+    /* An old card may still have a config file pointing at another image. */
+    static const uint8_t old_config[] = "0 /CLI/RAW.IMG\n";
+    add_vfile_bytes("/ROMWBW/DISKS.CFG", old_config, sizeof old_config - 1, 1);
+    add_vfile_bytes("/ROMWBW/HD0.IMG", NULL, 1024 * 512UL, 0);
+    add_vfile_bytes("/ROMWBW/HD1.IMG", NULL, 737280UL, 0);
+    add_vfile_bytes("/ROMWBW/HD2.IMG", NULL, 20000UL * 512UL, 1);
+    add_vfile_bytes("/ROMWBW/HD3.IMG", NULL, 8 * 512UL, 0);
     add_vfile_bytes("/CLI/RAW.IMG", NULL, 16 * 512UL, 0);
-    add_vfile_bytes("/SKIP_CLI.IMG", NULL, 16 * 512UL, 0);
-    add_vfile_bytes("/ROMWBW/hd_large.img", NULL, 16641UL * 512UL, 1);
+    add_vfile_bytes("/ROMWBW/HD7.IMG", NULL, 16641UL * 512UL, 1);
+    add_vfile_bytes("/ROMWBW/HD6.IMG", NULL, 77UL * 4384, 0);
 
-    assert(floppy_mount(3, "/CLI/RAW.IMG"));
+    assert(diskimg_mount(3, "/CLI/RAW.IMG", 0));
 
     dma_disk_mailbox_t mb = { 0 };
     exec_disk(DMA_CMD_DISK_INIT, &mb);
     assert(mb.status == DMA_ST_OK);
-    assert(mb.flags == ((1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) | (1u << 4)));
+    assert(mb.flags == ((1u << 0) | (1u << 1) | (1u << 2) | (1u << 3) | (1u << 7)));
 
     mb = (dma_disk_mailbox_t){ .unit = 0 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_OK && mb.lba == 1024 && mb.media_id == DISKIMG_MID_HD);
-    assert(mb.dev_attr == 0x00 && mb.spt == 16 && mb.flags == DMA_DISK_FLAG_FROM_CFG);
+    assert(mb.dev_attr == 0x00 && mb.spt == 16 && mb.flags == DMA_DISK_FLAG_AUTO);
 
     mb = (dma_disk_mailbox_t){ .unit = 1 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
@@ -279,18 +273,18 @@ static void test_disks_cfg_and_rw(void)
     mb = (dma_disk_mailbox_t){ .unit = 2 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_OK && mb.lba == 20000 && mb.dev_attr == 0x20);
-    assert(mb.flags == (DMA_DISK_FLAG_RO | DMA_DISK_FLAG_FROM_CFG));
+    assert(mb.flags == (DMA_DISK_FLAG_RO | DMA_DISK_FLAG_AUTO));
 
     mb = (dma_disk_mailbox_t){ .unit = 3 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_OK && mb.lba == 16 && mb.flags == 0);
 
-    mb = (dma_disk_mailbox_t){ .unit = 4 };
+    mb = (dma_disk_mailbox_t){ .unit = 7 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_OK && mb.lba == 16641 && mb.dev_attr == 0x20);
-    assert(mb.flags == (DMA_DISK_FLAG_RO | DMA_DISK_FLAG_FROM_CFG));
+    assert(mb.flags == (DMA_DISK_FLAG_RO | DMA_DISK_FLAG_AUTO));
 
-    mb = (dma_disk_mailbox_t){ .unit = 7 };
+    mb = (dma_disk_mailbox_t){ .unit = 5 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_NOMEDIA && mb.media_id == DISKIMG_MID_NONE);
 
@@ -311,7 +305,7 @@ static void test_disks_cfg_and_rw(void)
     exec_disk(DMA_CMD_DISK_WRITE, &mb);
     assert(mb.status == DMA_ST_RO);
 
-    mb = (dma_disk_mailbox_t){ .unit = 4, .bufaddr = DATA_BUF, .lba = 0 };
+    mb = (dma_disk_mailbox_t){ .unit = 7, .bufaddr = DATA_BUF, .lba = 0 };
     exec_disk(DMA_CMD_DISK_WRITE, &mb);
     assert(mb.status == DMA_ST_RO);
 
@@ -323,7 +317,7 @@ static void test_disks_cfg_and_rw(void)
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_RANGE);
 
-    mb = (dma_disk_mailbox_t){ .unit = 7, .bufaddr = DATA_BUF, .lba = 0 };
+    mb = (dma_disk_mailbox_t){ .unit = 5, .bufaddr = DATA_BUF, .lba = 0 };
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_NOMEDIA);
 
@@ -339,14 +333,26 @@ static void test_disks_cfg_and_rw(void)
     assert(mb.status == DMA_ST_OK && guest[DATA_BUF] == 0xDE && guest[DATA_BUF + 1] == 0xAD);
     floppy_select(0xFF);
 
-    vfiles[0].present = 0;
+    /* Remove HD0's directory name, move HD7 to the gap, and release the manual override. */
+    find_vfile("/ROMWBW/HD0.IMG")->name = "/OLD.IMG";
+    find_vfile("/ROMWBW/HD7.IMG")->name = "/ROMWBW/HD5.IMG";
+    assert(!diskimg_is_mounted(6));
     exec_disk(DMA_CMD_DISK_INIT, &mb);
-    assert(mb.status == DMA_ST_OK && mb.flags == (1u << 3));
+    assert(mb.status == DMA_ST_OK && mb.flags == ((1u << 1) | (1u << 2) | (1u << 3) | (1u << 5)));
+    mb.unit = 3;
+    exec_disk(DMA_CMD_DISK_INFO, &mb);
+    assert(mb.status == DMA_ST_OK && mb.lba == 16 && mb.flags == 0);
+
+    assert(diskimg_unmount(3) == FR_OK);
+    exec_disk(DMA_CMD_DISK_INIT, &mb);
+    assert(mb.status == DMA_ST_OK && (mb.flags & (1u << 3)));
+    exec_disk(DMA_CMD_DISK_INFO, &mb);
+    assert(mb.status == DMA_ST_OK && mb.lba == 8 && mb.flags == DMA_DISK_FLAG_AUTO);
 
     reset_vfiles();
 }
 
-static void test_floppy_sizes_and_fallback(void)
+static void test_floppy_sizes(void)
 {
     reset_vfiles();
 
@@ -378,14 +384,14 @@ static void test_floppy_sizes_and_fallback(void)
     }
 
     add_vfile_bytes("/ROMWBW/fd144.img", NULL, 1474560UL, 0);
-    assert(diskimg_mount(4, "/ROMWBW/fd144.img", DISKIMG_MNT_QUIET));
+    assert(diskimg_mount(4, "/ROMWBW/fd144.img", 0));
     mb = (dma_disk_mailbox_t){ .unit = 4 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_OK && mb.lba == 2880 && mb.media_id == DISKIMG_MID_FD144 && mb.spt == 18);
 
     add_vfile_bytes("/ROMWBW/simh.dsk", NULL, 254UL * 4384UL, 0);
     memset(find_vfile("/ROMWBW/simh.dsk")->data, 0xE5, 3);
-    assert(diskimg_mount(5, "/ROMWBW/simh.dsk", DISKIMG_MNT_QUIET));
+    assert(diskimg_mount(5, "/ROMWBW/simh.dsk", 0));
     mb = (dma_disk_mailbox_t){ .unit = 5 };
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_NOMEDIA);
@@ -718,8 +724,8 @@ static void test_timer(void)
 
 int main(void)
 {
-    test_disks_cfg_and_rw();
-    test_floppy_sizes_and_fallback();
+    test_numbered_images_and_rw();
+    test_floppy_sizes();
     test_sys_rtc_args_and_routing();
     test_timer();
     return 0;
