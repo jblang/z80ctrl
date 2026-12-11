@@ -73,7 +73,6 @@ CMD("mv", 2, CLI_ANY, "<from> <to>", "", cli_ren)
 #if DEBUG_CPNET
 CMD("netdbg", 0, 1, "[on|off]", "", cli_netdbg)
 #endif
-CMD("netmount", 0, 2, "[drive] [directory]", "mount a directory for CP/NET", cli_netmount)
 CMD("netunmount", 1, 1, "<drive|all>", "unmount a CP/NET drive", cli_netunmount)
 CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
 CMD("poke", 1, CLI_ANY, "<addr> [values]+", "poke values into memory", cli_poke)
@@ -88,6 +87,7 @@ CMD("savebin", 3, 3, "<from> <to> <file>", "save binary file from memory", cli_s
 CMD("savehex", 2, 3, "<from> <to> [file]", "save intel hex file from memory", cli_savehex)
 CMD("screen", 0, 2, "[width] [height]", "set screen size", cli_screen)
 CMD("s", 0, 1, "[cycles]", "", cli_step)
+CMD("share", 0, 3, "[drive] [directory] [ro]", "list or share FAT directories", cli_share)
 CMD("step", 0, 1, "[cycles]", "step processor N cycles (alias s)", cli_step)
 #ifdef TMS_BASE
 CMD("tmsreg", 0, 0, "", "report tms registers", cli_tmsreg)

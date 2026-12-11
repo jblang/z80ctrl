@@ -408,17 +408,17 @@ static void test_session_and_meta(void)
     reset_env();
 
     /* Relative/cwd/validation checks for cpnet_mount */
-    assert(cpnet_mount(0, "."));
+    assert(cpnet_mount(0, ".", false));
     assert(strcmp(cpnet_get_drive(0)->root, "/D1") == 0);
-    assert(cpnet_mount(1, "SUB"));
+    assert(cpnet_mount(1, "SUB", false));
     assert(strcmp(cpnet_get_drive(1)->root, "/D1/SUB") == 0);
-    assert(cpnet_mount(1, "/D2"));
+    assert(cpnet_mount(1, "/D2", false));
     add_vfile("/D1", "NOTADIR.TXT", 0x11, 10, 0, 0, 0);
-    assert(!cpnet_mount(2, "/D1/NOTADIR.TXT"));
+    assert(!cpnet_mount(2, "/D1/NOTADIR.TXT", false));
     assert(strstr(last_message_format, "Specify a directory."));
-    assert(!cpnet_mount(2, "/MISSING"));
+    assert(!cpnet_mount(2, "/MISSING", false));
     assert(!strstr(last_message_format, "Specify a directory."));
-    assert(!cpnet_mount(CPNET_MAX_DRIVES, "/D1"));
+    assert(!cpnet_mount(CPNET_MAX_DRIVES, "/D1", false));
 
     cpnet_msg_t pkt = { 0 };
     assert(send_req(&pkt, 0xFF, 0xFF, 0));
@@ -508,8 +508,8 @@ static void test_session_and_meta(void)
 static void test_file_lifecycle_and_cpm3(void)
 {
     reset_env();
-    assert(cpnet_mount(0, "/D1"));
-    assert(cpnet_mount(1, "/D2"));
+    assert(cpnet_mount(0, "/D1", false));
+    assert(cpnet_mount(1, "/D2", false));
 
     WORD fdate = (WORD)(((2026 - 1980) << 9) | (12 << 5) | 5);
     WORD ftime = (WORD)((14 << 11) | (25 << 5));
@@ -743,7 +743,7 @@ static void dma_exchange(uint16_t addr, const cpnet_msg_t* req, cpnet_msg_t* rsp
 static void test_dma_transport(void)
 {
     reset_env();
-    assert(cpnet_mount(0, "/D1"));
+    assert(cpnet_mount(0, "/D1", false));
     cpnet_dma_reset();
     memset(dma_guest, 0xCC, sizeof dma_guest);
 
@@ -891,7 +891,7 @@ static void test_z8c_net_dma_control(void)
     cpnet_dma_mount(&mb);
     assert(mb.status == FR_OK && cpnet_get_drive(0) == NULL);
 
-    assert(cpnet_mount(0, "/D1") && cpnet_mount(1, "/D2"));
+    assert(cpnet_mount(0, "/D1", false) && cpnet_mount(1, "/D2", false));
     mb = (cpnet_mount_mailbox_t){ .drive = 0xFF, .flags = CPNET_UNMOUNT };
     cpnet_dma_mount(&mb);
     assert(mb.status == FR_OK && cpnet_get_drive(0) == NULL && cpnet_get_drive(1) == NULL);
@@ -903,7 +903,7 @@ static void test_z8c_net_dma_control(void)
     cpnet_dma_info(&mb);
     assert(mb.status == FR_INVALID_DRIVE);
 
-    assert(cpnet_mount(0, "/D1/SUB"));
+    assert(cpnet_mount(0, "/D1/SUB", false));
     mb = (cpnet_mount_mailbox_t){ .drive = 0, .maxlen = 4, .pathaddr = 0x2100 };
     cpnet_dma_info(&mb);
     assert(mb.status == FR_INVALID_PARAMETER);

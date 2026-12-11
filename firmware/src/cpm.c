@@ -186,7 +186,7 @@ void cli_bdosdbg(int argc, char* argv[])
 }
 #endif
 
-void cli_netmount(int argc, char* argv[])
+void cli_share(int argc, char* argv[])
 {
     if (argc == 1) {
         cpnet_list_mounts();
@@ -195,16 +195,16 @@ void cli_netmount(int argc, char* argv[])
     int8_t drv = parse_drive(argv[1]);
     if (argc == 2) {
         if (drv >= 0)
-            cpnet_mount(drv, ".");
+            cpnet_mount(drv, ".", false);
         else
-            cpnet_mount(0, argv[1]);
+            cpnet_mount(0, argv[1], false);
         return;
     }
-    if (drv < 0) {
-        printf_P(PSTR("usage: netmount [drive] [directory]\n"));
+    if (drv < 0 || (argc == 4 && strcasecmp_P(argv[3], PSTR("ro")) != 0)) {
+        printf_P(PSTR("usage: share [drive] [directory] [ro]\n"));
         return;
     }
-    cpnet_mount(drv, argv[2]);
+    cpnet_mount(drv, argv[2], argc == 4);
 }
 
 void cli_netunmount(int argc, char* argv[])

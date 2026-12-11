@@ -36,9 +36,9 @@ Your card should now look like this.
 At the z80ctrl monitor, export the directory as server drive `C:`.
 
 ```text
-z80ctrl:/>netmount C /SHARE
+z80ctrl:/>share C /SHARE
 mounted C: -> /SHARE
-z80ctrl:/>netmount
+z80ctrl:/>share
 C: /SHARE (R/W)
 z80ctrl:/>
 ```
@@ -135,18 +135,20 @@ reading the time, try `date` at the monitor before booting CP/M.
 ## Manage exports
 
 You can share several directories at once. At the monitor,
-`netmount DRIVE DIRECTORY` shares a directory for reading and writing.
+`share DRIVE DIRECTORY` shares a directory for reading and writing.
 Choose a server drive from `A` through `H`, or use its number from 0
 through 7. A relative path starts in the monitor's current directory,
 so you can share the directory you're in with `.` or its parent with
-`..`. Type `netmount` by itself to see each shared directory and whether
+`..`. Type `share` by itself to see each shared directory and whether
 you can write to it. When you're through, `netunmount C` removes the
 share we used here. To remove all shares, type `netunmount all`.
+
+Use `share C /SHARE ro` at the monitor for a read-only export.
 
 If CP/M can't find `HELLO.TXT`, check each side of the assignment.
 
 1. At the monitor, use `dir /SHARE` to check that the directory contains
-   the file. Use `netmount` to check that `C:` points to that directory.
+   the file. Use `share` to check that `C:` points to that directory.
 2. In CP/M, use `CPNETSTS` to check that `K:` refers to drive `C:`
    on node `00`. Use user area 0 for files in the shared directory.
    Area 4 holds the client library on the boot disk.

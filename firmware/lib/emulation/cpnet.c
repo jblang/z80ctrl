@@ -607,14 +607,14 @@ static FRESULT mount_dir(uint8_t drive, const char* raw, bool readonly,
     return FR_OK;
 }
 
-bool cpnet_mount(uint8_t drive, const char* path)
+bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
 {
     /* Normalized export root assembled by mount_dir(). */
     char resolved[CPNET_ROOT_MAX];
     /* Distinguishes a regular file from other mount errors in monitor diagnostics. */
     bool path_is_file = false;
     /* Mount status reported to the monitor. */
-    FRESULT fr = mount_dir(drive, path, false, false, resolved, &path_is_file);
+    FRESULT fr = mount_dir(drive, path, readonly, false, resolved, &path_is_file);
     if (fr != FR_OK) {
         if (fr == FR_INVALID_DRIVE)
             printf_P(PSTR("error: valid CP/NET drives are A-H (0-%d)\n"), CPNET_MAX_DRIVES - 1);

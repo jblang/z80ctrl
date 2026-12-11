@@ -157,13 +157,13 @@ and the games.
 A program sees whichever directory you started it from as drive `A:`.
 If you'd like to keep your data on a separate drive, you can create a
 directory called `WORK` and make it available as `B:` before you start
-the program. Type `netmount` on its own to list the assignments.
+the program. Type `share` on its own to list the assignments.
 
 ```text
 z80ctrl:/CCGAMES/DISK1>mkdir /WORK
-z80ctrl:/CCGAMES/DISK1>netmount B /WORK
+z80ctrl:/CCGAMES/DISK1>share B /WORK
 mounted B: -> /WORK
-z80ctrl:/CCGAMES/DISK1>netmount
+z80ctrl:/CCGAMES/DISK1>share
 B: /WORK (R/W)
 z80ctrl:/CCGAMES/DISK1>
 ```

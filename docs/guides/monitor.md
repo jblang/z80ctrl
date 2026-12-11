@@ -263,9 +263,9 @@ server drive letter. Here we'll share `/SHARE` as `C:`.
 
 ```text
 z80ctrl:/>mkdir /SHARE
-z80ctrl:/>netmount C /SHARE
+z80ctrl:/>share C /SHARE
 mounted C: -> /SHARE
-z80ctrl:/>netmount
+z80ctrl:/>share
 C: /SHARE (R/W)
 z80ctrl:/>
 ```

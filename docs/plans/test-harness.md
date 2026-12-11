@@ -22,7 +22,7 @@ complement the existing [host regression suite](../../firmware/test/run_host_tes
   delete a root file while preserving a same-named file in `/TESTS`. Cover
   absolute wildcards, `rmdir /EMPTY/`, and rejected file, root, and wildcard
   directory operands. Confirm that `mount` opens an absolute image path and
-  that `netmount` distinguishes an existing file from a missing path.
+  that `share` distinguishes an existing file from a missing path.
 
 ## 2. Add the Z80 guest runner
 

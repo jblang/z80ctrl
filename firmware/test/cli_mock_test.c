@@ -23,8 +23,12 @@ const char z80ctrl_copyright[] = "test";
 static bool com_present, prg_present, mount_ok;
 static unsigned probes, launches, loads, reads, writes, bootloads;
 static unsigned builtins, builtin_argc;
+static unsigned net_mounts, net_unmounts, net_unmount_alls, net_lists;
+static uint8_t net_drive;
+static bool net_readonly;
 static diskimg_slot_t image_slots[DISKIMG_NUM_DRIVES];
 static char image_names[DISKIMG_NUM_DRIVES][13];
+static char net_path[MAXBUF];
 static uint32_t reset_address;
 static uint32_t program_size, runtime_size, image_bytes;
 static uint16_t runtime_address;
@@ -44,6 +48,7 @@ static void reset(void)
     mount_ok = true;
     probes = launches = loads = reads = writes = bootloads = 0;
     builtins = builtin_argc = 0;
+    net_mounts = net_unmounts = net_unmount_alls = net_lists = 0;
     base_addr = reset_address = 0;
     program_size = 32;
     runtime_size = 8;
@@ -204,10 +209,17 @@ void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
 #if DEBUG_CPNET
 uint8_t cpnet_debug = 0;
 #endif
-bool cpnet_mount(uint8_t drive, const char* path) { (void)drive; (void)path; return true; }
-void cpnet_unmount(uint8_t drive) { (void)drive; }
-void cpnet_unmount_all(void) {}
-void cpnet_list_mounts(void) {}
+bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
+{
+    net_mounts++;
+    net_drive = drive;
+    net_readonly = readonly;
+    strcpy(net_path, path);
+    return true;
+}
+void cpnet_unmount(uint8_t drive) { net_unmounts++; net_drive = drive; }
+void cpnet_unmount_all(void) { net_unmount_alls++; }
+void cpnet_list_mounts(void) { net_lists++; }
 void cpnet_dma_send(uint16_t addr) { (void)addr; }
 void cpnet_dma_recv(uint16_t addr) { (void)addr; }
 bool diskimg_is_cluster_mounted(DWORD sclust) { (void)sclust; return false; }
@@ -358,6 +370,30 @@ static void check_image_mounts(void)
     dispatch("unmount A:");
     dispatch("mount");
     assert(!strcmp(last_message, "no disk images mounted\n"));
+}
+
+static void check_net_exports(void)
+{
+    reset();
+    dispatch("share");
+    assert(net_lists == 1 && net_mounts == 0);
+
+    dispatch("share /SHARE");
+    assert(net_mounts == 1 && net_drive == 0 && strcmp(net_path, "/SHARE") == 0 && !net_readonly);
+    dispatch("share c:");
+    assert(net_mounts == 2 && net_drive == 2 && strcmp(net_path, ".") == 0 && !net_readonly);
+    dispatch("share 7 /PUBLIC ro");
+    assert(net_mounts == 3 && net_drive == 7 && strcmp(net_path, "/PUBLIC") == 0 && net_readonly);
+
+    dispatch("share A: /SHARE rw");
+    assert(net_mounts == 3 && strncmp(last_message, "usage:", 6) == 0);
+    dispatch("share I: /SHARE");
+    assert(net_mounts == 3 && strncmp(last_message, "usage:", 6) == 0);
+
+    dispatch("netunmount h:");
+    assert(net_unmounts == 1 && net_drive == 7);
+    dispatch("netunmount all");
+    assert(net_unmount_alls == 1);
 }
 
 static void check_programs(void)
@@ -544,6 +580,7 @@ int main(void)
     check_dispatch();
     check_trace_commands();
     check_image_mounts();
+    check_net_exports();
     check_programs();
     check_limits();
     check_memory_arguments();

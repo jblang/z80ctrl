@@ -132,12 +132,13 @@ void cpnet_dma_recv(uint16_t addr);
  * @return Mounted drive entry, or NULL for an empty or invalid slot.
  */
 const cpnet_drive_t* cpnet_get_drive(uint8_t drive);
-/** @brief Export a FAT directory as a writable drive from the monitor.
+/** @brief Export a FAT directory from the monitor.
  * @param drive Zero-based drive number, 0 through 7.
  * @param path Directory path. Relative paths start at the current FAT directory.
+ * @param readonly Protect the export from writes until remounted.
  * @return True on success. Errors are printed at the monitor.
  */
-bool cpnet_mount(uint8_t drive, const char* path);
+bool cpnet_mount(uint8_t drive, const char* path, bool readonly);
 /** @brief Remove one directory export and close shared file and search state.
  * @param drive Drive number, 0 through 7.
  */

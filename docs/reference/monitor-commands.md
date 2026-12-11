@@ -111,7 +111,7 @@ address bits.
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
 | `boot [file]` | Optionally mount a file in slot 0, then boot it as an Altair/SIMH floppy. |
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
-| `netmount [drive] [directory]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. |
+| `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `netunmount <drive\|all>` | Remove a directory export or all exports. |
 | `netdbg [on\|off]`† | Display or change CP/NET packet tracing (`DEBUG_CPNET=1`). |
 | `bdosdbg [on\|off]`† | Display or change standalone BDOS call and FCB tracing (`DEBUG_BDOS=1`). |

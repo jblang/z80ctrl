@@ -146,9 +146,9 @@ void cli_bdosdbg(int argc, char* argv[]);
  * drive A.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional drive or directory, or a
- *     drive and directory.
+ *     drive and directory with an optional ro flag.
  */
-void cli_netmount(int argc, char* argv[]);
+void cli_share(int argc, char* argv[]);
 /** @brief Remove a CP/NET directory export.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by a drive (A–H or 0–7) or all.

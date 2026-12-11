@@ -321,7 +321,7 @@ The monitor's `mount` can create an empty file if the name is mistyped.
 Choose a free numeric drive from 0–7. Give `mount` the drive and filename,
 then give `dsktest` the same drive number. `mount` accepts a filename relative
 to the current directory or an absolute path from the SD card root. Use
-`netmount` to export an SD directory to CP/NET.
+`share` to export an SD directory to CP/NET.
 
 ```text
 z80ctrl:/TESTS>mount 0 DSKTST.DSK
