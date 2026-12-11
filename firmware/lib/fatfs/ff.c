@@ -4060,9 +4060,12 @@ FRESULT f_open(
                 } else
 #endif
                 {
-                    /* Set directory entry initial state */
+                    /* FA_CREATE_ALWAYS can reuse an old entry. Its creation fraction
+                     * and access date belong to the previous file. */
                     tm = GET_FATTIME(); /* Set created time */
+                    dj.dir[DIR_CrtTime10] = 0;
                     st_dword(dj.dir + DIR_CrtTime, tm);
+                    st_word(dj.dir + DIR_LstAccDate, 0);
                     st_dword(dj.dir + DIR_ModTime, tm);
                     cl = ld_clust(fs, dj.dir); /* Get current cluster chain */
                     dj.dir[DIR_Attr] = AM_ARC; /* Reset attribute */
@@ -4439,7 +4442,9 @@ FRESULT f_sync(
                 fp->flag &= (BYTE)~FA_DIRTY;
             }
 #endif
-            /* Update the directory entry */
+            /* Preserve the access timestamp recorded by other hosts when updating
+             * file metadata. Keep FA_MODIFIED on a sync error so a later f_sync
+             * or f_close retries the flush. */
             tm = GET_FATTIME(); /* Modified time */
 #if FF_FS_EXFAT
             if (fs->fs_type == FS_EXFAT) {
@@ -4461,11 +4466,11 @@ FRESULT f_sync(
                         st_qword(fs->dirbuf + XDIR_ValidFileSize, fp->obj.objsize); /* (FatFs does not support Valid File Size feature) */
                         st_dword(fs->dirbuf + XDIR_ModTime, tm); /* Update modified time */
                         fs->dirbuf[XDIR_ModTime10] = 0;
-                        st_dword(fs->dirbuf + XDIR_AccTime, 0);
                         res = store_xdir(&dj); /* Restore it to the directory */
                         if (res == FR_OK) {
                             res = sync_fs(fs);
-                            fp->flag &= (BYTE)~FA_MODIFIED;
+                            if (res == FR_OK)
+                                fp->flag &= (BYTE)~FA_MODIFIED;
                         }
                     }
                     FREE_NAMBUF();
@@ -4480,10 +4485,10 @@ FRESULT f_sync(
                     st_clust(fp->obj.fs, dir, fp->obj.sclust); /* Update file allocation information  */
                     st_dword(dir + DIR_FileSize, (DWORD)fp->obj.objsize); /* Update file size */
                     st_dword(dir + DIR_ModTime, tm); /* Update modified time */
-                    st_word(dir + DIR_LstAccDate, 0);
                     fs->wflag = 1;
                     res = sync_fs(fs); /* Restore it to the directory */
-                    fp->flag &= (BYTE)~FA_MODIFIED;
+                    if (res == FR_OK)
+                        fp->flag &= (BYTE)~FA_MODIFIED;
                 }
             }
         }
