@@ -142,7 +142,13 @@ def main():
                 "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/peripherals/rtc.c",
                 "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             ), ("-Werror=return-type",))
+            clock_sources = (
+                "test/cpmclock_mock_test.c", "lib/emulation/cpmclock.c", "lib/peripherals/rtc.c",
+            )
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmclock", clock_sources)
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "cpmclock-rtc", clock_sources, ("-DUSE_RTC",))
             cpnet_sources = (
+                "lib/emulation/cpmclock.c",
                 "test/cpnet_mock_test.c", "lib/emulation/cpnet.c", "lib/bus/memstream.c",
                 "lib/emulation/cpmfs.c", "lib/emulation/fcb.c", "lib/peripherals/rtc.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
             )

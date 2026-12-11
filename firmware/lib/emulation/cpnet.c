@@ -37,9 +37,7 @@
 #include "harvard.h"
 #include "memory.h"
 #include "memstream.h"
-#ifdef USE_RTC
-#include "rtc.h"
-#endif
+#include "cpmclock.h"
 
 #include "cpnet.h"
 #include "fcb.h"
@@ -182,20 +180,8 @@ static void handle_srvstat(cpnet_msg_t* pkt)
  */
 static void handle_gettime(cpnet_msg_t* pkt)
 {
-    memset(pkt->msg, 0, 5);
-#ifdef USE_RTC
-    rtc_time_t time;
-    rtc_get(&time);
-    if (rtc_valid_time(&time)) {
-        uint16_t days = fcb_cpm_days(2000u + rtc_to_decimal(time.year),
-                                     rtc_to_decimal(time.month), rtc_to_decimal(time.day));
-        pkt->msg[0] = (uint8_t)days;
-        pkt->msg[1] = (uint8_t)(days >> 8);
-        pkt->msg[2] = time.hour;
-        pkt->msg[3] = time.minute;
-        pkt->msg[4] = time.second;
-    }
-#endif
+    if (!cpm3_get_clock(pkt->msg))
+        memset(pkt->msg, 0, 5);
     pkt->siz = 4;
 }
 
