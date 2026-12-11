@@ -15,6 +15,11 @@ includes both the system disk and a disk of sample applications.
 
 ## Boot an Altair or SIMH disk
 
+Copy `SIMHBOOT.BIN` from the release package to the root of the SD card.
+When booting a SIMH image, the monitor loads these 256 bytes at `FF00h`
+for the guest BIOS. A missing or invalid file stops the boot at the monitor.
+Original Altair images boot directly from their sectors.
+
 Unpack `cpm2.zip` on your computer. Create a `/SIMH` directory at the
 root of your SD card and copy `cpm2.dsk` and `app.dsk` into it. Keep the
 original images on your computer so you can start over with fresh copies.

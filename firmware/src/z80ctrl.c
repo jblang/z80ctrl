@@ -90,13 +90,13 @@ int main(void)
     printf_P(z80ctrl_banner);
     bus_init();
     iorq_init();
-#ifdef TMS_BASE
-    tms_init(TMS_TEXT);
-#endif
 #ifdef SN76489_PORT
     sn76489_mute();
 #endif
     mmc_set_timer_hook(dma_timer_tick_100hz);
     ffw_init();
+#ifdef TMS_BASE
+    tms_init(TMS_TEXT);
+#endif
     cli_start();
 }

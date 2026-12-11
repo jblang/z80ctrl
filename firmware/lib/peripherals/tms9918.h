@@ -73,8 +73,8 @@ void tms_write(uint32_t addr, const void* buf, uint32_t len);
  */
 void tms_write_P(uint32_t addr, const void* buf, uint32_t len);
 /** @brief Clear VRAM and apply the default tables for the requested video mode.
- * @param mode One of the TMS_* mode constants. Text installs a font, and graphics II or
- * multicolor initializes its name table.
+ * @param mode One of the TMS_* mode constants. Text and tile initialization reload /FONT.BIN. Graphics II and
+ * multicolor also initialize their name tables.
  */
 void tms_init(uint16_t mode);
 /** @brief Capture an external status read and reset the shadow control-write latch.

@@ -86,7 +86,9 @@ you can use the supplied settings.
 The [Rev 6 package](../../README.md#latest-development-build) includes
 `firmware/firmware.hex` with the supplied settings and the matching SD-card
 files. Extract the ZIP on your computer and copy the contents of `sd_card/`
-to the root of your FAT32 card.
+to the root of your FAT32 card. When upgrading an existing card, copy
+`FONT.BIN` (2,048 bytes) for TMS9918A text and tile modes and
+`SIMHBOOT.BIN` (256 bytes) for SIMH disk boot.
 
 1. Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html)
    if you haven't already.

@@ -50,6 +50,15 @@
 #include "ffwrap.h"
 #include "memory.h"
 
+/** @brief Load a fixed-size SD-card asset, reporting failures on the monitor.
+ * @param path Absolute FAT filename in program memory, up to 63 bytes.
+ * @param writefn Memory or VRAM writer.
+ * @param addr First destination address.
+ * @param size Required file length in bytes.
+ * @return True after the entire file was transferred and closed.
+ */
+bool mem_load_asset(const char* path, mem_writefunc_t writefn, uint16_t addr, uint16_t size);
+
 /** @brief Copy from an open file to a memory device in caller-sized chunks.
  *
  * Follow the file overview's ownership and bus requirements.

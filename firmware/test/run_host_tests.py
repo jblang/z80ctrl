@@ -141,8 +141,8 @@ def main():
             ), ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "floppy", (
                 "test/floppy_mock_test.c", "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
-                "lib/util/ffwrap.c", "lib/util/strutil.c",
-            ))
+                "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+            ), test_args=(ROOT.parent / "guest/assets/SIMHBOOT.BIN",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "dma", (
                 "test/dma_mock_test.c", "lib/emulation/dma.c",
                 "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
@@ -200,7 +200,8 @@ def main():
             ), ("-DDS1306_RTC", "-DUSE_RTC"))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "tms-multicolor", (
                 "test/tms_multicolor_mock_test.c", "lib/peripherals/tms9918.c",
-            ))
+                "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+            ), test_args=(ROOT.parent / "guest/assets/FONT.BIN",))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "disasm", (
                 "test/disasm_mock_test.c", "lib/util/disasm.c",
             ), ("-Dsprintf_P=sprintf", "-Werror=return-type", "-Werror=unsequenced"))

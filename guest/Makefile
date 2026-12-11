@@ -27,7 +27,7 @@ all: $(addprefix $(BUILD_DIR)/,$(EXAMPLES) $(TESTS) zsdos.bin)
 
 sd-card: all
 	mkdir -p "$(SD_CARD_DIR)/examples" "$(SD_CARD_DIR)/tests"
-	cp "$(BUILD_DIR)/zsdos.bin" "$(SD_CARD_DIR)/"
+	cp "$(BUILD_DIR)/zsdos.bin" assets/FONT.BIN assets/SIMHBOOT.BIN assets/SIMHBOOT.TXT "$(SD_CARD_DIR)/"
 	mkdir -p "$(SD_CARD_DIR)/ZSDOS/SOURCE"
 	cp zsdos.asm "$(SD_CARD_DIR)/ZSDOS/SOURCE/ZSDOS.ASM"
 	cp "$(ROMWBW_DIR)/Source/ZSDOS/license.txt" "$(SD_CARD_DIR)/ZSDOS/SOURCE/LICENSE.TXT"

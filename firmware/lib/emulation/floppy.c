@@ -45,7 +45,7 @@
 
 #include "floppy.h"
 #include "diskimg.h"
-#include "simhboot.h"
+#include "memstream.h"
 
 /** @brief Registers for one emulated 88-DISK drive. */
 typedef struct _drive {
@@ -405,13 +405,14 @@ int floppy_bootload(void)
         if (cache.owner == &drives[0] && write_sector() != FR_OK)
             return 0;
         // SIMH BIOS expects the bootloader to be there even though we don't use it
-        if (slot->format == DISKIMG_FMT_SIMH)
-            mem_write_banked_P(0xff00, simhboot_bin, simhboot_bin_len);
+        if (slot->format == DISKIMG_FMT_SIMH &&
+            !mem_load_asset(PSTR("/SIMHBOOT.BIN"), mem_write_banked, 0xff00, 256))
+            return 0;
         /* Track and sector cursors for the boot layout. addr is the banked RAM destination. */
         uint8_t track = 0;
         uint8_t sector = slot->format == DISKIMG_FMT_SIMH ? 8 : 0;
         for (uint16_t addr = 0; addr < 0x5c00; addr += 0x80) {
-            if (diskimg_read_raw137(0, track, sector, buf, &read) != FR_OK)
+            if (diskimg_read_raw137(0, track, sector, buf, &read) != FR_OK || read < 3 + 0x80)
                 return 0;
             mem_write_banked(addr, buf + 3, 0x80);
             sector += 2;

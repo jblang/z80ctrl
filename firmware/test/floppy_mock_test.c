@@ -8,7 +8,7 @@
 enum {
     SECTOR_SIZE = 137,
     SECTORS_PER_TRACK = 32,
-    IMAGE_SIZE = 5 * SECTORS_PER_TRACK * SECTOR_SIZE,
+    IMAGE_SIZE = 6 * SECTORS_PER_TRACK * SECTOR_SIZE,
     STEP_IN = 0x01,
     STEP_OUT = 0x02,
     LOAD_HEAD = 0x04,
@@ -23,7 +23,8 @@ typedef struct {
     size_t length;
 } disk_image;
 
-static disk_image images[3];
+static disk_image images[4]; /* Three disk images and the SIMH boot asset. */
+static uint8_t guest_ram[65536];
 static FRESULT seek_result, rewind_result, write_result, close_result;
 static bool seek_clipped;
 static UINT write_limit;
@@ -36,12 +37,19 @@ static struct {
 
 static disk_image* get_image(FIL* file)
 {
-    assert(file->obj.sclust > 0 && file->obj.sclust <= 3);
+    assert(file->obj.sclust > 0 && file->obj.sclust <= 4);
     return &images[file->obj.sclust - 1];
 }
 
 FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
 {
+    if (!strcmp(name, "/SIMHBOOT.BIN")) {
+        assert(mode == FA_READ);
+        if (!images[3].length)
+            return FR_NO_FILE;
+        *file = (FIL){ .obj.sclust = 4, .obj.objsize = images[3].length };
+        return FR_OK;
+    }
     assert(mode == (FA_READ | FA_WRITE | FA_OPEN_ALWAYS));
     const char* names[] = { "first.dsk", "second.dsk", "replacement.dsk" };
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) {
@@ -356,8 +364,40 @@ static void check_short_sector_read(void)
     assert(floppy_read() == 0);
 }
 
-int main(void)
+void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 {
+    assert(addr + len <= sizeof guest_ram);
+    memcpy(guest_ram + addr, buf, len);
+}
+
+static void check_boot_asset(const char* filename)
+{
+    reset();
+    memset(images[0].bytes, 0xe5, 3);
+    assert(floppy_mount(0, "first.dsk"));
+    images[3].length = 0;
+    assert(!floppy_bootload());
+    images[3].length = 255;
+    assert(!floppy_bootload());
+    assert(!guest_ram[0xff00] && !guest_ram[0]);
+    FILE* input = fopen(filename, "rb");
+    assert(input && fread(images[3].bytes, 1, 256, input) == 256 && fgetc(input) == EOF);
+    fclose(input);
+    images[3].length = 256;
+    assert(floppy_bootload());
+    assert(!memcmp(guest_ram + 0xff00, images[3].bytes, 256) && guest_ram[0] == 0x5c);
+    assert(floppy_mount(0, "second.dsk"));
+    images[3].length = 0;
+    assert(floppy_bootload() && guest_ram[0] == 0x5d);
+    images[1].length = 3 + 127;
+    guest_ram[0] = 0;
+    assert(!floppy_bootload() && guest_ram[0] == 0);
+}
+
+int main(int argc, char** argv)
+{
+    assert(argc == 2);
+    check_boot_asset(argv[1]);
     check_write_sequence();
     check_step(STEP_IN);
     check_step(STEP_OUT);

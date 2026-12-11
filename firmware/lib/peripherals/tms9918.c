@@ -37,7 +37,7 @@
 
 #include "harvard.h"
 
-#include "font.h"
+#include "memstream.h"
 #include "tms9918.h"
 
 /** @brief Last candidate or detected video RAM port. Control and status use the following port. */
@@ -321,9 +321,6 @@ void tms_fill(uint16_t addr, uint8_t val, uint16_t len)
     }
 }
 
-/** @brief Copy the 2 KiB font from program memory to the current pattern table. */
-#define tms_loadfont(font) tms_write_P(pattern_table, (font), 0x800);
-
 /** @brief Initialize the graphics II name table with three copies of the 256 pattern indices.
  */
 void tms_bitmap_name()
@@ -354,6 +351,8 @@ void tms_multicolor_name()
 
 void tms_init(uint16_t mode)
 {
+    if (!tms_base)
+        return;
     control_bits = TMS_16K;
     tms_config();
     tms_fill(0, 0, 0x3fff);
@@ -365,7 +364,9 @@ void tms_init(uint16_t mode)
     sprite_pattern_table = 0x1800;
     switch (mode) {
     case TMS_TEXT:
-        tms_loadfont(font);
+    case TMS_TILE:
+        if (!mem_load_asset(PSTR("/FONT.BIN"), tms_write, pattern_table, 2048))
+            return;
         break;
     case TMS_BITMAP:
         tms_bitmap_name();
@@ -397,6 +398,7 @@ uint8_t tms_detect()
                 return tms_base; // if set, we found TMS9918A
         }
     }
+    tms_base = 0;
     return 1; // indicate failure (base address cannot be odd)
 }
 

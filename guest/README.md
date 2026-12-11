@@ -11,8 +11,10 @@ to write a program that runs from the monitor. The examples use
 ## Get the guest binaries
 
 Extract the Rev 6 package on your computer. Copy everything inside
-`sd_card/` to the root of your FAT32 SD card. This puts `zsdos.bin` in the
-root, the sample programs in `/examples`, and the tests in `/tests`.
+`sd_card/` to the root of your FAT32 SD card. The root contains `zsdos.bin`, the TMS9918A
+font `FONT.BIN` and the SIMH bootstrap `SIMHBOOT.BIN`. The font has 256
+eight-byte glyphs. The firmware rereads it each time it initializes text
+or tile mode. Sample programs are in `/examples` and tests in `/tests`.
 The `/romwbw` directory contains `romwbw.rom` and `hd0.img` for the
 [RomWBW companion board setup](../docs/guides/romwbw.md). Use the
 `firmware/firmware.hex` file from the same ZIP when updating the board.

@@ -29,6 +29,7 @@
 #include <string.h>
 
 #include "memstream.h"
+#include "harvard.h"
 
 #if defined(__GNUC__) && !defined(__clang__)
 /** @brief Keep a single out-of-line stream routine in GCC builds. */
@@ -37,6 +38,27 @@
 /** @brief Keep stream routines out of line on compilers without noclone. */
 #define MEMSTREAM_NOINLINE __attribute__((noinline))
 #endif
+
+bool mem_load_asset(const char* path, mem_writefunc_t writefn, uint16_t addr, uint16_t size)
+{
+    FIL file;
+    uint8_t scratch[64];
+    if (strlen_P(path) >= sizeof scratch)
+        return false;
+    strcpy_P((char*)scratch, path);
+    FRESULT fr = f_open(&file, (char*)scratch, FA_READ);
+    if (fr == FR_OK) {
+        fr = f_size(&file) == size
+            ? mem_stream_from_file(&file, writefn, addr, size, scratch, sizeof scratch, true, false, NULL)
+            : FR_INVALID_OBJECT;
+        FRESULT closed = f_close(&file);
+        if (fr == FR_OK)
+            fr = closed;
+    }
+    if (fr != FR_OK)
+        printf_P(PSTR("cannot load %S (expected %u bytes): %S\n"), path, size, ffw_error(fr));
+    return fr == FR_OK;
+}
 
 MEMSTREAM_NOINLINE FRESULT mem_stream_from_file(
     FIL* fp, mem_writefunc_t writefn, uint32_t addr, uint32_t max_len,
