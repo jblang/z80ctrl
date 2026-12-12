@@ -6,6 +6,31 @@ HBIOS banner. In another, the host saw only the command echo for 45 seconds.
 Keep separate counts and traces for those two outcomes until evidence ties
 them together.
 
+## Where to resume
+
+Both firmware fixes are on `platformio`. Neither has been verified against
+the intermittent failures on the physical Rev 6 board. Start with the
+[original board results](guest-service-board-tests.md#hardware-run-on-2026-12-11)
+and the [next Rev 6 capture](#next-rev-6-capture).
+
+- `9493b85` added the host harness and has the same production firmware as
+  the board baseline, `f37047b`.
+- `58cb5ec` restricts the halt key to UART0. Its child `de9aeff` adds the
+  three-pulse reset fix, so testing `de9aeff` exercises **both** fixes.
+  For a reset-only comparison, apply the `de9aeff` change to `9493b85`.
+- [CI run 16](https://github.com/jblang/z80ctrl/actions/runs/49008589398)
+  passed the nine RomWBW scenarios on Linux, Windows and macOS with
+  RomWBW `63e655c`. The two additional cases exercise CP/NET. Use the
+  [PlatformIO replay instructions](../guides/host-integration.md#replay-a-boot)
+  for the maintained harness. The host still cannot establish the clock
+  phase or UART1 input on a failed board launch.
+
+The captures and experimental sources under `guest/build/` are ignored by
+Git and exist only in the original checkout. The one-off traces log input
+bytes before I/O dispatch, so those values are placeholders. For the actual
+UART1 read, see `boot-investigation-fced28f/after-0/aux.trace` under that
+directory or `uart-aux.trace` from a current replay.
+
 ## Evidence to preserve
 
 | Outcome on Rev 6 | Where to find it in the local UART captures |
