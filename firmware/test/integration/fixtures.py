@@ -1,7 +1,7 @@
 """Create and inspect disposable images independently of FatFs."""
 
 import os
-from pathlib import Path
+from pathlib import Path, PurePath
 import shutil
 import subprocess
 import sys
@@ -20,6 +20,7 @@ def missing_mtools():
 
 
 def mtools(command, image, *args, missing=False):
+    """Pass host files as Path objects and mtools options and image paths as strings."""
     windows_tool = MTOOLS and sys.platform == "win32"
     if windows_tool and command == "mtype":
         # Reading a copied file avoids CRT newline translation on stdout.
@@ -31,12 +32,10 @@ def mtools(command, image, *args, missing=False):
     prefix = [MTOOLS, "-c", command] if MTOOLS else [command]
     cwd = None
     if windows_tool and command == "mcopy":
-        # A Windows drive letter can be mistaken for an mtools drive.
-        # All local files in one copy come from the same directory.
-        files = [Path(arg) for arg in args if os.path.isabs(arg)]
-        if files:
-            cwd = files[0].parent
-            args = [os.path.relpath(arg, cwd) if os.path.isabs(arg) else arg for arg in args]
+        # Hide Windows drive letters from mcopy. Windows also considers
+        # "::/NAME" absolute, so only relativize the host file operands.
+        cwd = next((arg.parent for arg in args if isinstance(arg, PurePath)), None)
+        args = [arg.relative_to(cwd) if isinstance(arg, PurePath) else arg for arg in args]
     argv = [*prefix, "-i", str(image), *map(str, args)]
     result = subprocess.run(argv, cwd=cwd, capture_output=True, timeout=20, env={**os.environ, "LC_ALL": "C"})
     output = result.stdout + result.stderr

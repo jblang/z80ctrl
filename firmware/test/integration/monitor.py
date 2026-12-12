@@ -71,7 +71,7 @@ def run(workdir, execute):
     payload_file = workdir / "payload.bin"
     for path, contents in FIXTURES.items():
         payload_file.write_bytes(contents)
-        mtools("mcopy", image, str(payload_file), f"::{path}")
+        mtools("mcopy", image, payload_file, f"::{path}")
 
     transcript = execute(image, "monitor", *(line for line, _ in EXPECTED_OUTPUT))
     _check_output(transcript)

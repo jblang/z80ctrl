@@ -136,11 +136,11 @@ selects the platform-specific entry point and stages its results.
 
 ## Cutover
 
-[Run 7](https://github.com/jblang/z80ctrl/actions/runs/48990563049) passed
-on Linux and macOS. Windows built Rev 6 and ran the host mocks, then
-stopped because Clang did not recognize AVR128DB64. Verify the Windows
-guest tests and RomWBW PowerShell build on the next run. Keep the old
-entry points until the native jobs pass.
+[Run 8](https://github.com/jblang/z80ctrl/actions/runs/48991100901) passed
+the Windows host checks. The monitor fixture then treated an mtools
+image path as a Windows drive. Verify the path fix, guest tests and
+RomWBW PowerShell build on native Windows before retiring the old
+entry points.
 
 Run the existing and proposed builds side by side in CI until the Linux
 and Windows jobs pass. Compare the Rev 6 image and record flash and static
