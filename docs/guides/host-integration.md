@@ -122,7 +122,13 @@ server, boots CP/M and starts `CPNETLDR` or `NDOS3`. In the log, look for
 `NETWORK K:=C:[0]` followed by `TYPE K:HELLO.TXT`. The runner checks for
 the complete line `Hello from the SD card.` read from the shared file.
 
-In `cpm3.trace`, `RX=1d` is **Ctrl+]** in hexadecimal. A value of `watch=1`
+In `cpm3.trace`, check both `at reset` lines for `banks=10 vector=c3 6c 05`
+with the dev.24 RAM ROM. The Rev 6 adapter checks the mapping at reset
+because the board can fetch the opcode at zero before the AVR gets
+the bus back. The [nonzero base check](developer.md#bank-boundary-and-guest-launch)
+runs as `reset-bank` in the guest group.
+
+`RX=1d` is **Ctrl+]** in hexadecimal. A value of `watch=1`
 indicates a pending halt request. Check that the next `first fetch` has
 `watch=0`. The seed controls the delay after prompts and the alternate
 starting bank in the `banks` case. Use the same seed, binaries and source

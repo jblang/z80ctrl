@@ -291,11 +291,16 @@ void iox0_clear(uint8_t reg, uint8_t mask)
 
 void bus_reset(void)
 {
-    trace_reset("ROM/program loaded");
     pins = z80_init(&cpu);
     cycles = fetches = 0;
     saw_io = saw_dma = saw_tx = false;
     sampling_interrupt = false;
+
+    /* The Z80 can fetch 0000h while bus_reset clocks it to /BUSACK.
+     * A later bank change would be too late for the first opcode. */
+    trace_reset("at reset");
+    if (mapped(0) != &ram[base_addr % sizeof ram])
+        board_failure("wrong bank for reset fetch");
 }
 
 uint8_t bus_request(void) { return 1; }

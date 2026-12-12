@@ -93,9 +93,14 @@ void z80_reset(uint32_t addr)
     if (addr > 0x0002) {
         mem_write_banked(0x0000, reset_vect, 3);
     }
+#ifdef BANK_PORT
+    /* The Z80 can fetch the first opcode while bus_reset() clocks it
+     * to /BUSACK. Select the reset vector before releasing the bus. */
+    mem_bank_addr(base_addr);
+#endif
     bus_release();
     bus_reset();
-#if defined(BANK_PORT) || defined(BANK_BASE)
+#ifdef BANK_BASE
     mem_bank_addr(base_addr);
 #endif
 #if FEAT_TMS9918 && defined(TMS_BASE)

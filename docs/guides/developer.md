@@ -282,6 +282,24 @@ z80ctrl:/>
 Expect `55 AA AA AA AA AA 66`. The five fill bytes cross the bank
 boundary and the bytes on either side retain their original values.
 
+On the 512 KiB companion board, check the first opcode after reset.
+Use scratch RAM at `20000h` and `30000h` with the default HALT break
+enabled and signal watches off.
+
+```text
+z80ctrl:/>base 20000
+z80ctrl:/>poke 0 3e 4b d3 01 76
+z80ctrl:/>poke 10000 76
+z80ctrl:/>run 0
+Kz80ctrl:/>base 0
+z80ctrl:/>
+```
+
+The first program prints `K` and halts. The second `poke` leaves a
+different bank selected with a HALT at address zero. If the monitor
+restores the base bank too late, the first fetch gets that HALT and
+the prompt returns without the `K`.
+
 For a standalone BDOS change, use the matching `zsdos.bin` and follow the
 [direct CP/M launch check](#direct-cpm-launch). Also launch a known
 `.COM` that takes a filename and confirm it can use that argument to

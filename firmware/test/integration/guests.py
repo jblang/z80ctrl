@@ -139,6 +139,12 @@ def run(workdir, execute, card):
         require(f"\topfetch\t{expected}" in output, image, f"opfetch {expected}", output)
         check_tail(image, output, "Hello from my program!")
 
+    # LD A,'K' / OUT (1),A / HALT at a nonzero base. Leave a different
+    # window selected with HALT at its reset vector, as a long ROM load can.
+    image, output = launch("reset-bank", "base 20000", "poke 0 3e 4b d3 01 76",
+                           "poke 10000 76", "run 0", report=False)
+    check_tail(image, output, "K")
+
     image, output = launch("args", "/EXAMPLES/args.prg one two-words 3")
     check_tail(image, output, "Args: 3", "0: one", "1: two-words", "2: 3")
 
