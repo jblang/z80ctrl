@@ -35,9 +35,9 @@ def run(workdir, execute, card, seed):
         output = execute(image, "romwbw", scenario, str(delay), str(banks))
         boots = 2 if scenario.startswith("cpm") else 1
         for marker in ("RomWBW HBIOS", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
-                       "MD0: TYPE=RAM", "Disk 1      Z8CDSK0:", "Boot [H=Help]:",
-                       "breaking due to halt key"):
+                       "MD0: TYPE=RAM", "Disk 1      Z8CDSK0:", "Boot [H=Help]:"):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
+        require("breaking due to" not in output, image, "silent return on the halt key", output)
         if scenario == "ls":
             require("ROMWBW/" in output, image, "ROMWBW in the root listing", output)
         if scenario == "cpm22":

@@ -82,15 +82,49 @@ depends on the installed RAM and the current `base`.
 | `step [count]`, `s`† | Advance through the debugger using a decimal count, default 1. For single-instruction stepping, set an `opfetch` breakpoint across the address space. |
 | `disasm <start> [end]` (`FEAT_DISASM`) | Disassemble memory using hex addresses. The default end is start plus `0Fh`. |
 | `bus` | Print a bus snapshot. |
-| `break [type] [start] [end]` | Stop on a matching bus condition in the debugger. |
-| `watch [type] [start] [end]` | Print matching bus cycles or instructions in the debugger. |
-| `haltsig [none\|all\|reset\|halt]` | Display or set the stop signals. `on` and `both` mean `all`. `off` means `reset`. |
-| `haltkey [^KEY\|byte\|off]` | Display or set the UART0 halt key. Use caret notation such as `^Y` or one hexadecimal byte. |
+| `break [type] [start] [end]` | Stop on a matching bus condition in the debugger. Use `break` alone to list address breakpoints, stop signals and the UART0 halt key. |
+| `break <signal> [state]` | Stop when the selected signal is asserted during execution or debugging. HALT and RESET start enabled. INT and NMI start disabled. |
+| `break key [value]` | Display or set the UART0 halt key. Use `^A` through `^_` (hex `01` through `1F`) or ASCII Delete (`^?` or `7F`). The default **Ctrl+]** appears as `^] (1D)`. Use `off` or `00` to disable the shortcut. |
+| `watch [type] [start] [end]` | Print matching bus cycles or instructions in the debugger. Use `watch` alone to list address watches and signal reporting settings. |
+| `watch <signal> [state]` | Report stops caused by the selected signal. Each signal has its own watch, off by default. |
 | `clkdiv [divider]` | Display or set the decimal clock divisor 2–255. At 20 MHz, `clkdiv 4` selects 5 MHz. |
 | `coleco <rom> [bios]` | Load BIOS at `0000h` and cartridge at `8000h`, then run with clock divisor 5 and reset stop. Default BIOS file is `COLECO.ROM`. |
 | `bench [count]`† (`BENCHMARK`) | Development-only timings for bus, memory, and FAT operations. The hexadecimal repeat count defaults to 1. |
 
-For active `break` and `watch` conditions use `memrd`, `memwr`, `iord`,
+Use `halt`, `reset`, `int` or `nmi` as the signal name. Omit the state to
+query a setting and append `on` or `off` to change it.
+
+| Signal | Stop execution | Report the stop |
+| --- | --- | --- |
+| HALT | `break halt on` | `watch halt on` |
+| RESET | `break reset on` | `watch reset on` |
+| INT | `break int on` | `watch int on` |
+| NMI | `break nmi on` | `watch nmi on` |
+
+For example, `break int on` stops on an asserted interrupt request, including
+one from the guest timer. Add `watch int on` to print the reason. A signal
+watch alone never stops the Z80. Address breakpoints print their reason
+only when a watch of the same type covers the stopped address. Pressing
+the halt key always returns quietly.
+
+`break off` clears address breakpoints and leaves the stop signals and
+halt key alone. `watch off` clears all address and signal watches.
+
+In older scripts, replace `haltkey` with `break key`. If the old shortcut
+used a printable character, choose a control code instead. You can omit
+the command when using the default key. The signal switches
+replace `haltsig`. Each command changes one signal. To migrate a script
+that sets HALT and RESET, use the commands in order. These commands leave
+INT and NMI unchanged.
+
+| Previous command | First command | Second command |
+| --- | --- | --- |
+| `haltsig halt` | `break halt on` | `break reset off` |
+| `haltsig reset` or `haltsig off` | `break reset on` | `break halt off` |
+| `haltsig all`, `haltsig both` or `haltsig on` | `break halt on` | `break reset on` |
+| `haltsig none` | `break halt off` | `break reset off` |
+
+For address-based `break` and `watch` conditions use `memrd`, `memwr`, `iord`,
 `iowr`, or `opfetch`. The handler also accepts `bus` and displays the
 range in its status, but the current debugger loop has no matching
 `bus` event. Addresses are hexadecimal. I/O conditions match the low eight
@@ -102,7 +136,7 @@ address bits.
 | `type start` | Match one address. |
 | `type start end` | Match an inclusive address range. |
 | `type off` | Clear the specified type. |
-| `off` | Clear all types. |
+| `off` | Clear address breakpoints for `break`, or all watches for `watch`. |
 
 - [Debugger commands](../../firmware/src/z80.c)
 - [Z80 debugger](../../firmware/lib/bus/z80.c)

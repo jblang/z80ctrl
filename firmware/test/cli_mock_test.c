@@ -274,11 +274,26 @@ void cli_ascii(int argc, char* argv[])
         strcpy(builtin_arg, argv[1]);
 }
 
+void cli_break(int argc, char* argv[])
+{
+    assert(argc == 3);
+    assert((!strcmp(argv[1], "reset") && !strcmp(argv[2], "off")) ||
+           (!strcmp(argv[1], "key") && !strcmp(argv[2], "^]")));
+    builtins++;
+}
+
+void cli_watch(int argc, char* argv[])
+{
+    assert(argc == 3 && !strcmp(argv[2], "off"));
+    assert(!strcmp(argv[1], "halt") || !strcmp(argv[1], "reset") ||
+           !strcmp(argv[1], "int") || !strcmp(argv[1], "nmi"));
+    builtins++;
+}
+
 /* The dispatch table also references monitor features outside these tests. */
 #define UNUSED_COMMAND(name) void cli_##name(int argc, char* argv[]) { assert(0); }
 UNUSED_COMMAND(assign)
 UNUSED_COMMAND(baud)
-UNUSED_COMMAND(break)
 UNUSED_COMMAND(bus)
 UNUSED_COMMAND(chdir)
 UNUSED_COMMAND(clkdiv)
@@ -291,8 +306,6 @@ UNUSED_COMMAND(dir)
 UNUSED_COMMAND(disasm)
 UNUSED_COMMAND(do)
 UNUSED_COMMAND(esc)
-UNUSED_COMMAND(halt)
-UNUSED_COMMAND(haltkey)
 UNUSED_COMMAND(in)
 UNUSED_COMMAND(ioxread)
 UNUSED_COMMAND(ioxwrite)
@@ -309,7 +322,6 @@ UNUSED_COMMAND(screen)
 UNUSED_COMMAND(step)
 UNUSED_COMMAND(tmsreg)
 UNUSED_COMMAND(tmslbin)
-UNUSED_COMMAND(watch)
 UNUSED_COMMAND(xmrx)
 UNUSED_COMMAND(xmtx)
 
@@ -361,6 +373,16 @@ static void check_dispatch(void)
 
 static void check_trace_commands(void)
 {
+    reset();
+    dispatch("watch halt off");
+    dispatch("watch reset off");
+    dispatch("watch int off");
+    dispatch("watch nmi off");
+    assert(builtins == 4 && probes == 0);
+    dispatch("break reset off");
+    dispatch("break key ^]");
+    assert(builtins == 6 && probes == 0);
+
     reset();
     dispatch("bdosdbg on");
 #if FEAT_BDOS_FAT && DEBUG_BDOS

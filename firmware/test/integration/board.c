@@ -115,7 +115,9 @@ void host_uart_tx(uint8_t byte)
         input = *responses++;
         prompt = "A>";
     } else {
-        input = "\x19";
+        static char halt_input[2];
+        halt_input[0] = watch_key;
+        input = halt_input;
         prompt = NULL;
     }
 }
@@ -151,7 +153,7 @@ static bool advance(void)
             if (!*input)
                 input = NULL;
             deliver_at = cycles + 869;
-            if (byte == 0x19) {
+            if (byte == watch_key) {
                 sent_halt = true;
                 return false;
             }
@@ -268,7 +270,7 @@ void iox0_write(uint8_t reg, uint8_t value)
 uint8_t iox0_read(uint8_t reg)
 {
     assert(reg == IOX_INTCAP(CTRLX_PORT));
-    return pins & Z80_HALT ? RESET : RESET | HALT;
+    return RESET | INTERRUPT | NMI | (pins & Z80_HALT ? 0 : HALT);
 }
 
 void iox0_set(uint8_t reg, uint8_t mask)

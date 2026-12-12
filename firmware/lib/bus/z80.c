@@ -68,6 +68,10 @@ range watches[DEBUGCNT] = {
     RANGE_DISABLED, RANGE_DISABLED, RANGE_DISABLED
 };
 
+const char stop_names[] PROGMEM = "halt\0reset\0int\0nmi";
+const uint8_t stop_bits[] PROGMEM = { HALT, RESET, INTERRUPT, NMI };
+uint8_t watch_mask;
+
 /** @brief Assertion mask checked by the run and debug loops. */
 uint8_t halt_mask = RESET | HALT;
 
@@ -120,6 +124,21 @@ static void z80_sync_irq(void)
     irq_asserted = pending;
 }
 
+/** @brief Report only the watched signals that stopped execution.
+ * @param asserted Active signals selected by the break mask.
+ */
+static void report_signals(uint8_t asserted)
+{
+    uint8_t report = asserted & watch_mask;
+    for (uint8_t i = 0; report && i < sizeof stop_bits; i++) {
+        uint8_t bit = pgm_read_byte(&stop_bits[i]);
+        if (report & bit) {
+            printf_P(PSTR("breaking due to %S signal\n"), skip_strings(stop_names, i));
+            report &= ~bit;
+        }
+    }
+}
+
 void z80_run(void)
 {
     // configure IO extender to interrupt on halt condition
@@ -136,23 +155,24 @@ void z80_run(void)
         if (!GET_WAIT)
             iorq_dispatch();
         z80_sync_irq();
-        if (watch_flag) {
-            printf_P(PSTR("breaking due to halt key\n"));
+        if (watch_flag)
             break;
-        }
         if (!halt_mask) // halt checking disabled
             continue;
+        /* The AVR drives timer /INT as an output, outside the expander's input capture. */
+        if ((halt_mask & INTERRUPT) && irq_asserted) {
+            report_signals(INTERRUPT);
+            break;
+        }
 #if (BOARD_REV == 5 || BOARD_REV == 6)
         // skip slow status check if no interrupt from IO extender
         if (GET_IOXINT)
             continue;
 #endif
-        /* Captured active-low levels at the expander's halt interrupt. */
-        uint8_t xflags = iox0_read(IOX_INTCAP(CTRLX_PORT));
-        if ((xflags & halt_mask) != halt_mask) {
-            printf_P(
-                PSTR("breaking due to %S signal\n"),
-                !(xflags & halt_mask & RESET) ? PSTR("reset") : PSTR("halt"));
+        /* Invert active-low levels before masking out disabled signals. */
+        uint8_t asserted = ~iox0_read(IOX_INTCAP(CTRLX_PORT)) & halt_mask;
+        if (asserted) {
+            report_signals(asserted);
             break;
         }
     }
@@ -185,12 +205,14 @@ void z80_run(void)
  */
 static bool debug_hit(uint8_t type, uint16_t addr, bus_stat status, uint32_t* cycles)
 {
-    if (range_contains(&watches[type], addr)) {
+    bool watched = range_contains(&watches[type], addr);
+    if (watched) {
         bus_log(status);
         uart_flush();
     }
     if (range_contains(&breaks[type], addr) && (*cycles)-- == 0) {
-        printf_P(PSTR("%S break at %04x\n"), skip_strings(debug_names, type), status.addr);
+        if (watched)
+            printf_P(PSTR("%S break at %04x\n"), skip_strings(debug_names, type), status.addr);
         return true;
     }
     return false;
@@ -215,8 +237,13 @@ void z80_debug(uint32_t cycles)
         CLK_LO;
         if ((last_rd && !GET_RD) || (last_wr && !GET_WR)) { // falling edge
             bus_stat status = bus_status(); /* Snapshot before servicing the cycle. */
-            if (watch_flag || (status.xflags & halt_mask) != halt_mask)
+            if (watch_flag)
                 break;
+            uint8_t asserted = ~status.xflags & halt_mask;
+            if (asserted) {
+                report_signals(asserted);
+                break;
+            }
             if (!IORQ_STATUS) {
                 status.data = iorq_dispatch();
                 uint8_t type = !RD_STATUS ? IORD : IOWR; /* Select the port range table entry. */
@@ -239,7 +266,8 @@ void z80_debug(uint32_t cycles)
                             uart_flush();
                         }
                         if (range_contains(&breaks[OPFETCH], status.addr) && cycles-- == 0) {
-                            printf_P(PSTR("opfetch break at %04x\n"), status.addr);
+                            if (watch_op)
+                                printf_P(PSTR("opfetch break at %04x\n"), status.addr);
                             ignore_m1 = MULTIBYTE(status.data);
                             break;
                         }

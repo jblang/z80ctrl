@@ -198,12 +198,13 @@ against the staged files under `guest/build/sd-card/romwbw/`.
 Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 Z80CTRL_KEEP=1 pio run -e host -t integration
 ```
 
-The runner compares a bare boot with boots after `ls`, a pending Ctrl+Y
-and a different starting bank selection. The `aux` case injects 19h on
-UART1 during the HBIOS banner. Check `uart-aux.trace` for the guest read on
+The runner compares a bare boot with boots after `ls`, a pending **Ctrl+]**
+and a different starting bank selection. The `aux` case restores the
+original capture's halt byte (19h) and injects it on UART1 during the
+HBIOS banner. Check `uart-aux.trace` for the guest read on
 port 03h and the later deliberate UART0 halt at the menu.
 The runner also boots CP/M 2.2 and banked
-CP/M 3, sends Ctrl+Y at each `A>` prompt and relaunches RomWBW in the same
+CP/M 3, sends **Ctrl+]** at each `A>` prompt and relaunches RomWBW in the same
 RAM. Separate cases read a shared file through each system's CP/NET client.
 The seed selects the delay after each prompt and the alternate bank
 register value. Repeat the same seed and package to replay the inputs.
@@ -253,10 +254,10 @@ services, also run the [guest test suites](#guest-test-suites).
 
 ### Disk writes across a reboot
 
-1. At the monitor, set `haltkey ^Y` and run `boot CPMTEST.DSK` with a
+1. At the monitor, run `boot CPMTEST.DSK` with a
    writable copy of a known-good SIMH CP/M image.
 2. In CP/M, run `PIP CHECK.TXT=SOURCE.TXT`, using an existing text file
-   as the source. Wait for the CP/M prompt, then press Ctrl+Y.
+   as the source. Wait for the CP/M prompt, then press **Ctrl+]**.
 3. At the monitor, run `unmount 0` and boot the same image again. In
    CP/M, `TYPE CHECK.TXT` should show the original contents.
 4. With a second writable image mounted as drive B, repeat the copy
@@ -325,7 +326,8 @@ with the original and confirm that the returned empty file is zero bytes.
 
 Load the firmware you want to validate on your z80ctrl board. The suites
 expect the port `07h` DMA interface and [default port assignments](../reference/guest-assembly.md#console-and-byte-io).
-Enable HALT detection with `haltsig halt`, use UART0 as the console, and leave
+Run `break halt on` and `break reset off` to stop on HALT alone.
+Use UART0 as the console and leave
 UART1 on its default serial attachment. The channel tests need channel 3
 and ports `20h–25h` free.
 
@@ -346,19 +348,14 @@ z80ctrl:/>share A /_CPNTST
 z80ctrl:/>cd /TESTS
 z80ctrl:/TESTS>z8ctest
 ...
-breaking due to halt signal
 z80ctrl:/TESTS>bdostest
 ...
-breaking due to halt signal
 z80ctrl:/TESTS>cpntest
 ...
-breaking due to halt signal
 z80ctrl:/TESTS>aciatest
 ...
-breaking due to halt signal
 z80ctrl:/TESTS>dsktest
 ...
-breaking due to halt signal
 z80ctrl:/TESTS>
 ```
 
@@ -394,7 +391,6 @@ z80ctrl:/TESTS>mount 4 BLKTEST.IMG
 z80ctrl:/TESTS>z8ctest block 4
 ...
 Summary: 15 passed, 0 failed, 0 skipped
-breaking due to halt signal
 z80ctrl:/TESTS>unmount 4
 z80ctrl:/TESTS>
 ```
@@ -477,7 +473,6 @@ z80ctrl:/TESTS>mount 0 DSKTST.DSK
 z80ctrl:/TESTS>dsktest 0
 ...
 Summary: 8 passed, 0 failed, 0 skipped
-breaking due to halt signal
 z80ctrl:/TESTS>unmount 0
 z80ctrl:/TESTS>
 ```
@@ -500,7 +495,6 @@ The monitor checks the program's directory for `zsdos.bin` before the root.
 z80ctrl:/>cd /TESTS
 z80ctrl:/TESTS>cpmtest
 CP/M BDOS is ready.
-breaking due to halt signal
 
 z80ctrl:/TESTS>
 ```

@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-/* Initialize both mock USARTs and clear the halt-key state. */
+/* Initialize both mock USARTs and clear the halt latch. */
 void host_uart_init(void);
 
 /* Inject a received byte through the selected UART interrupt handler. */

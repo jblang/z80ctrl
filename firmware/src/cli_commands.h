@@ -30,7 +30,7 @@ CMD("bench", 0, 1, "", "", cli_bench)
 CMD("boot", 0, 1, "[filename]", "boot from specified disk image", cli_boot)
 #endif
 CMD("bus", 0, 0, "", "display low-level bus status", cli_bus)
-CMD("break", 0, 3, "[type] [from] [to]", "set breakpoints", cli_break)
+CMD("break", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | key [value] | off]", "configure breakpoints, stop signals and the halt key", cli_break)
 CMD("c", 0, 1, "[addr]", "", cli_debug)
 CMD("cd", 1, 1, "<path>", "change directory", cli_chdir)
 CMD("chdir", 1, 1, "<path>", "", cli_chdir)
@@ -63,8 +63,6 @@ CMD("fill", 3, 3, "<from> <to> <value>", "fill memory with byte", cli_fill)
 #ifdef SST_FLASH
 CMD("flash", 2, 4, "<from> <filename> [offset] [length]", "flash file to ROM", cli_flash)
 #endif
-CMD("haltsig", 0, 1, "[none|all|reset|halt]", "configure signals to halt execution", cli_halt)
-CMD("haltkey", 0, 1, "<ascii|key>", "enable halt via keyboard shortcut", cli_haltkey)
 CMD("help", 0, 0, "", "list available commands", cli_help)
 CMD("in", 1, 1, "<addr>", "read a value from a port", cli_in)
 CMD("ioxrd", 2, 2, "<addr> <reg>", "", cli_ioxread)
@@ -117,7 +115,7 @@ CMD("tmslbin", 2, 4, "<from> <filename> [offset] [length]", "load binary file to
 #if FEAT_DISK_IMAGES
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
 #endif
-CMD("watch", 0, 3, "[type] [from] [to]", "set watch points", cli_watch)
+CMD("watch", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | off]", "trace bus events or report signal stops", cli_watch)
 #if FEAT_XYMODEM
 CMD("xmrx", 0, CLI_ANY, "[filename]", "receive file(s) via x/ymodem", cli_xmrx)
 CMD("xmtx", 1, 1, "<filename>", "send file via x/ymodem", cli_xmtx)

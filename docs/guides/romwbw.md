@@ -126,13 +126,12 @@ rescans the numbered images. [Monitor mount command](../reference/monitor-comman
 
 ## Start the ROM and choose a disk slice
 
-At the monitor, select the initial RAM mapping and set Ctrl+Y as the
-key to return to the monitor. Then start RomWBW.
+At the monitor, select the initial RAM mapping and start RomWBW.
+To return to the monitor, wait for disk writes to finish and press
+**Ctrl+]**.
 
 ```text
 z80ctrl:/>base 0
-z80ctrl:/>haltkey ^Y
-halt key is 19 (^Y)
 z80ctrl:/>romwbw
 ...
 Boot [H=Help]:

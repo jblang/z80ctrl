@@ -28,7 +28,6 @@ With the card in the board, type these commands at the monitor.
 z80ctrl:/>cd /TESTS
 z80ctrl:/TESTS>cpmtest.com
 CP/M BDOS is ready.
-breaking due to halt signal
 
 z80ctrl:/TESTS>
 ```
@@ -113,7 +112,6 @@ directory.
    ...
 
    Enter the name of your selection: SYSTEM
-   breaking due to halt signal
 
    z80ctrl:/CCGAMES/DISK1>
    ```
@@ -140,7 +138,6 @@ Ok
 CLOSE 1
 Ok
 SYSTEM
-breaking due to halt signal
 
 z80ctrl:/CCGAMES/DISK1>dir BASNOTE.TXT
 BASNOTE.TXT

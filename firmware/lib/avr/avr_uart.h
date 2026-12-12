@@ -44,7 +44,7 @@
 
 /** @brief RX ISR latch set when a UART0 byte matches watch_key. */
 extern volatile uint8_t watch_flag;
-/** @brief Byte that requests a guest halt. Zero disables matching. */
+/** @brief UART0 control code (0x01-0x1F or 0x7F), initially Ctrl+] (0x1D). Zero disables matching. */
 extern volatile uint8_t watch_key;
 
 /** Configure a channel and discard its queued RX and TX bytes on success.

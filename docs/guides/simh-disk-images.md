@@ -31,16 +31,13 @@ original images on your computer so you can start over with fresh copies.
 With the card in z80ctrl, enter these commands at the monitor.
 
 ```text
-z80ctrl:/>haltkey ^Y
-halt key is 19 (^Y)
 z80ctrl:/>mount 1 /SIMH/app.dsk
 z80ctrl:/>boot /SIMH/cpm2.dsk
 ...
 A>
 ```
 
-`haltkey ^Y` lets you return to the monitor with Ctrl+Y. `mount 1` puts
-the application disk on `B:`, and `boot` mounts the system disk on `A:`
+`mount 1` puts the application disk on `B:`, and `boot` mounts the system disk on `A:`
 and starts CP/M. After the CP/M banner, you'll see an `A>` prompt.
 
 ## Try the CP/M utilities and a sample program
@@ -180,11 +177,10 @@ Factorial of:
 ```
 
 Press Ctrl+C at the factorial prompt. When you're back at the CP/M
-prompt and ready to finish, press Ctrl+Y to return to the monitor. Run
+prompt and ready to finish, press **Ctrl+]** to return to the monitor. Run
 `unmount` for each drive to flush and close its image.
 
 ```text
-breaking due to halt key
 z80ctrl:/>unmount 1
 z80ctrl:/>unmount 0
 z80ctrl:/>

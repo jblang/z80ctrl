@@ -76,12 +76,10 @@ On Windows, build with `-e host-win` and run
 Copy `guest/dmaprobe.prg` to the root of the card and run it at the monitor.
 
 ```text
-z80ctrl:/>haltsig halt
-halt on reset signal is disabled
-halt on halt signal is enabled
+z80ctrl:/>break halt on
+z80ctrl:/>break reset off
 z80ctrl:/>dmaprobe
 DMA OK
-breaking due to halt signal
 z80ctrl:/>
 ```
 

@@ -49,7 +49,6 @@ copy the example `.prg` files to `/EXAMPLES`. At the monitor, change to
 z80ctrl:/>cd /EXAMPLES
 z80ctrl:/EXAMPLES>greet
 Hello from my program!
-breaking due to halt signal
 z80ctrl:/EXAMPLES>
 ```
 
@@ -71,7 +70,6 @@ Args: 3
 0: one
 1: two
 2: three
-breaking due to halt signal
 z80ctrl:/EXAMPLES>
 ```
 
@@ -93,7 +91,6 @@ and try reading the file from the Z80.
 ```text
 z80ctrl:/EXAMPLES>cat.prg NOTE.TXT
 Hello from the SD card.
-breaking due to halt signal
 z80ctrl:/EXAMPLES>
 ```
 
@@ -116,7 +113,6 @@ z80ctrl:/EXAMPLES>ticks
 Ticks: 00000000
 waiting approx 1 second
 Ticks: 00000032
-breaking due to halt signal
 z80ctrl:/EXAMPLES>
 ```
 
@@ -129,7 +125,6 @@ date and time you see when you type `date` at the monitor. Try
 ```text
 z80ctrl:/EXAMPLES>clock.prg
 26-12-06 20:30:00
-breaking due to halt signal
 z80ctrl:/EXAMPLES>
 ```
 
@@ -163,7 +158,6 @@ z80ctrl:/>cd /EXAMPLES
 z80ctrl:/EXAMPLES>iox.prg
 A0: 0, A1: 0
 A0: 1, A1: 1
-breaking due to halt signal
 z80ctrl:/EXAMPLES>
 ```
 

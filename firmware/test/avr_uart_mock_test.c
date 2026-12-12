@@ -87,22 +87,32 @@ int main(void)
     #endif
     uart_flush();
 
-    watch_key = 'x';
+    assert(watch_key == 0x1d);
+    UART_RX(0) = 0x1d;
+    UART_RX0_VECTOR();
+    assert(watch_flag && uart_getc(0) == 0x1d);
+    watch_flag = 0;
+    watch_key = 0;
+    UART_RX(0) = 0x1d;
+    UART_RX0_VECTOR();
+    assert(!watch_flag && uart_getc(0) == 0x1d);
+
+    watch_key = 0x19;
     /* A guest may receive the console halt key as ordinary UART1 data. */
-    UART_RX(1) = 'x';
+    UART_RX(1) = 0x19;
     UART_RX1_VECTOR();
-    assert(!watch_flag && uart_testrx(1) == 1 && uart_getc(1) == 'x');
+    assert(!watch_flag && uart_testrx(1) == 1 && uart_getc(1) == 0x19);
 
     #if defined(__AVR_ATmega1284P__)
-    UDR0 = 'x';
+    UDR0 = 0x19;
     mock_usart0_rx();
     #else
-    USART2.RXDATAL = 'x';
+    USART2.RXDATAL = 0x19;
     mock_usart2_rxc();
     #endif
     assert(watch_flag && uart_testrx(0) == 1);
-    assert(uart_peek(0) == 'x');
-    assert(uart_getc(0) == 'x');
+    assert(uart_peek(0) == 0x19);
+    assert(uart_getc(0) == 0x19);
     assert(uart_testrx(0) == 0);
 
     for (uint16_t i = 0; i < UART_RX_BUFF + 1; i++) {
@@ -118,7 +128,7 @@ int main(void)
     assert(uart_testrx(0) == UART_RX_BUFF);
     /* A full console FIFO must still allow an emergency stop. */
     watch_flag = 0;
-    UART_RX(0) = 'x';
+    UART_RX(0) = 0x19;
     UART_RX0_VECTOR();
     assert(watch_flag && uart_testrx(0) == UART_RX_BUFF);
     for (uint16_t i = 0; i < UART_RX_BUFF; i++)

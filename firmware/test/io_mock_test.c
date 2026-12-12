@@ -25,6 +25,7 @@ static uint8_t last_data, msx_row;
 static const uint8_t* pending_samples;
 static size_t samples_left;
 static uint8_t timer_pending;
+static uint8_t asserted;
 static unsigned irq_latch_writes, irq_asserts, irq_releases;
 volatile uint8_t watch_flag;
 
@@ -76,7 +77,12 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
         if (!high)
             busrq_lo_calls++;
     } else if (port == D && mask == CLK) {
-        assert(pending_samples && !high);
+        assert(pending_samples);
+        if (high) {
+            /* A single falling /RD edge for a debugger fetch. */
+            assert(control & RD);
+            control &= ~RD;
+        }
     } else {
         assert(port == D && mask == RD);
         if (high)
@@ -111,7 +117,14 @@ void iox0_write(uint8_t reg, uint8_t data)
     assert(reg == IOX_INTCON(CTRLX_PORT) || reg == IOX_DEFVAL(CTRLX_PORT) ||
            reg == IOX_GPINTEN(CTRLX_PORT));
 }
-uint8_t iox0_read(uint8_t reg) { assert(reg == IOX_INTCAP(CTRLX_PORT)); return 0xff; }
+uint8_t iox0_read(uint8_t reg) { assert(reg == IOX_INTCAP(CTRLX_PORT)); return ~asserted; }
+bus_stat bus_status(void)
+{
+    return (bus_stat){ .flags = control, .xflags = (uint8_t)~(asserted | M1), .addr = 0x1000 };
+}
+void bus_log(bus_stat status) { assert(status.addr == 0x1000); }
+void disasm_mem(uint32_t start, uint32_t end) { assert(start == 0x1000 && end == start); }
+void uart_flush(void) {}
 void clk_run(void) {}
 void clk_stop(void) {}
 uint8_t bus_request(void) { assert(pending_samples); return 1; }
@@ -387,6 +400,68 @@ static void check_timer_irq(void)
     pending_samples = NULL;
 }
 
+static void check_stops(void)
+{
+    /* The first two port B samples read /WAIT and /IOXINT. A third
+     * requests a key stop if the signal didn't stop the run. */
+    static const uint8_t samples[] = { 0, 0, 0 };
+    static const uint8_t bits[] = { HALT, RESET, INTERRUPT, NMI };
+    static const char* names[] = { "halt", "reset", "int", "nmi" };
+    for (unsigned i = 0; i < sizeof bits; i++) {
+        asserted = bits[i];
+        set_haltmask(asserted);
+        for (unsigned j = 0; j < sizeof bits; j++) {
+            char expected[64] = "";
+            watch_mask = bits[j];
+            if (i == j)
+                snprintf(expected, sizeof expected, "breaking due to %s signal\n", names[i]);
+            mock_reset_list();
+            pending_samples = samples;
+            samples_left = sizeof samples;
+            z80_run();
+            assert(!watch_flag && !strcmp(list_buf, expected));
+            mock_reset_list();
+            control = RD | WR;
+            z80_debug(1);
+            assert(!strcmp(list_buf, expected));
+        }
+        /* A watch alone cannot stop the guest or report the fallback key. */
+        watch_mask = asserted;
+        set_haltmask(0);
+        mock_reset_list();
+        pending_samples = samples;
+        samples_left = sizeof samples;
+        z80_run();
+        assert(watch_flag && !list_len);
+    }
+
+    /* The locally driven timer interrupt has no captured input bit. */
+    static const uint8_t timer[] = { 1, 1, 1 };
+    asserted = 0;
+    set_haltmask(INTERRUPT);
+    watch_mask = INTERRUPT;
+    pending_samples = timer;
+    samples_left = sizeof timer;
+    z80_run();
+    assert(!watch_flag && !strcmp(list_buf, "breaking due to int signal\n"));
+    assert(irq_asserts == irq_releases && !timer_pending);
+
+    /* An address breakpoint stops regardless of the trace range. */
+    const uint8_t events[] = { MEMRD, OPFETCH };
+    for (unsigned i = 0; i < sizeof events; i++) {
+        uint8_t event = events[i];
+        breaks[event] = (range)RANGE_ALL;
+        for (unsigned match = 0; match <= 1; match++) {
+            watches[event] = (range){ 0, match ? 0x1000 : 0x0fff };
+            mock_reset_list();
+            control = RD | WR;
+            z80_debug(1);
+            assert((strstr(list_buf, "break at 1000") != NULL) == match);
+        }
+        watches[event] = breaks[event] = (range)RANGE_DISABLED;
+    }
+}
+
 int main(void)
 {
     bus_in = 0xff;
@@ -395,5 +470,6 @@ int main(void)
     check_other_ports();
     check_device_lookup_and_listing();
     check_timer_irq();
+    check_stops();
     return 0;
 }

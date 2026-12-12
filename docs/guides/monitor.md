@@ -27,9 +27,13 @@ GREET.PRG
 1 item(s)
 z80ctrl:/>greet
 Hello from my program!
-breaking due to halt signal
 z80ctrl:/>
 ```
+
+To stop a running program yourself, press **Ctrl+]**. The monitor
+returns quietly by default. Type `watch halt on` to report when a program
+executes HALT. Use `watch halt off` to silence those messages again.
+The halt key always returns quietly.
 
 Keep `GREET.PRG` on the card for the next examples.
 
@@ -100,14 +104,12 @@ line. To boot CP/M with the SIMH disks, put `app.dsk` and `cpm2.dsk` in
 `/SIMH` on the SD card and save these commands as `/SIMH/BOOT.Z8C`.
 
 ```text
-haltkey ^Y
 mount 1 /SIMH/app.dsk
 boot /SIMH/cpm2.dsk
 ```
 
 At the monitor, enter `do /SIMH/BOOT.Z8C`. The monitor echoes each
-command as it runs. `haltkey ^Y` sets Ctrl+Y as the key to return to the
-monitor. `mount 1` attaches the application disk as `B:`, and `boot`
+command as it runs. `mount 1` attaches the application disk as `B:`, and `boot`
 mounts the system disk as `A:` and starts CP/M at the `A>` prompt.
 
 Relative paths in scripts start in the monitor's current directory.
@@ -150,7 +152,6 @@ z80ctrl:/>disasm 1000 1003
 01003 21 22 14    !".  ld hl, 1422h
 z80ctrl:/>run 1000
 Hello from my program!
-breaking due to halt signal
 z80ctrl:/>
 ```
 
@@ -163,9 +164,30 @@ addresses. The monitor reports the loaded range, then you can use
 
 ## Debugging
 
+The monitor normally stops the Z80 on either HALT or RESET. Type `break`
+to list address breakpoints, stop signals and the halt key. Type `watch`
+to list address watches and see which signal stops print a reason.
+Use `break reset off` to ignore RESET while keeping HALT enabled, then
+`break reset on` to restore it. These settings apply to both full-speed
+execution and debugging.
+
+Each signal has its own watch. For example, `watch reset on` reports
+RESET stops independently of `watch halt on`. To investigate an interrupt,
+use `break int on` and `watch int on` together. Use `break nmi on` and
+`watch nmi on` for a non-maskable interrupt. Both interrupt breakpoints
+start disabled.
+
+Type `break key` to check the UART0 halt key. The default **Ctrl+]**
+appears as `^] (1D)`, with the hexadecimal ASCII value in parentheses.
+Choose a control code from `01` through `1F` or ASCII Delete (`7F`).
+To use Delete, enter `break key ^?` or `break key 7F`. Your terminal
+must send the single byte `7F` for this to work. Use `break key off` to
+disable the shortcut or `break key ^]` to restore the default.
+
 Let's stop `GREET.PRG` just as the Z80 is about to execute its first
 instruction. Load it at `1000h` as in the preceding example. The first
-two commands below clear any breakpoints and watches you set earlier.
+two commands below clear address breakpoints and watches. They leave
+the stop signals and halt key unchanged.
 The `break opfetch` command tells the monitor to stop when the Z80
 fetches an instruction at the given address.
 
@@ -174,11 +196,11 @@ z80ctrl:/>break off
 z80ctrl:/>watch off
 z80ctrl:/>break opfetch 1000
 z80ctrl:/>debug 1000
-opfetch break at 1000
 z80ctrl:/>
 ```
 
-A breakpoint stops the Z80 and gives you the prompt back. A watch
+A breakpoint stops the Z80 and gives you the prompt back. The first
+stop is quiet because no watch covers the instruction fetch. A watch
 prints what the Z80 is doing and lets it keep going. We can use the
 two together to follow the program one instruction at a time. With
 the address left off, `break opfetch` stops at any instruction fetch.
@@ -202,7 +224,6 @@ z80ctrl:/>break off
 z80ctrl:/>watch off
 z80ctrl:/>run
 Hello from my program!
-breaking due to halt signal
 z80ctrl:/>
 ```
 
@@ -222,7 +243,6 @@ z80ctrl:/>clkdiv 4
 current speed is 5.000 MHz (clkdiv=4)
 z80ctrl:/>greet
 Hello from my program!
-breaking due to halt signal
 z80ctrl:/>clkdiv 2
 current speed is 10.000 MHz (clkdiv=2)
 z80ctrl:/>

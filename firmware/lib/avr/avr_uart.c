@@ -25,7 +25,7 @@
 #include "avr_uart.h"
 
 volatile uint8_t watch_flag;
-volatile uint8_t watch_key;
+volatile uint8_t watch_key = 0x1d; /* Ctrl+] */
 
 /** @brief Receive queue capacity in bytes per logical channel. */
 #define UART_RX_BUFF 128

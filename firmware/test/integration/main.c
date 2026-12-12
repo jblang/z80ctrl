@@ -114,8 +114,16 @@ int main(int argc, char** argv)
         if (!strcmp(argv[2], "romwbw")) {
             assert(argc == 6);
             command("base 0");
-            command("haltkey ^Y");
-            command("haltsig halt");
+            command("break reset off");
+            if (!strcmp(argv[3], "aux")) {
+                /* Replay the original UART1 injection with the captured key. */
+                command("break key ^Y");
+                assert(watch_key == 0x19);
+            } else {
+                assert(watch_key == 0x1d);
+            }
+            if (strcmp(argv[3], "bare"))
+                command("watch halt on");
             replay(argv[3], strtoul(argv[4], NULL, 10), strtoul(argv[5], NULL, 10));
         } else {
             if (!strcmp(argv[2], "no-alias"))

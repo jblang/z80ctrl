@@ -108,10 +108,13 @@ Use `integration` for a replay so the staged disk stays intact.
 Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 Z80CTRL_KEEP=1 pio run -e host -t integration
 ```
 
-Compare `bare.log` with `ls.log` to see the effect of listing the directory
-before boot. In `cpm3.log`, look for the boot menu, the selection `1.3`,
-the CP/M prompt and a second boot menu. The runner sends Ctrl+Y to leave
-CP/M and again to stop the second boot. Both halt-key messages are expected.
+The `bare` case checks that **Ctrl+]** returns to the monitor quietly by
+default. The other cases enable `watch halt on` and verify that the
+key still returns quietly. The harness checks the UART0 halt latch on
+each return. Compare `bare.log` with `ls.log` to see the effect of listing
+the directory before boot. In `cpm3.log`, look for the boot menu, the
+selection `1.3`, the CP/M prompt and a second boot menu. The runner sends
+**Ctrl+]** to leave CP/M and again to stop the second boot.
 
 The `share22` and `share3` cases check the CP/NET clients on the combo
 disk. Each case shares a temporary `/SHARE` directory as drive C on the
@@ -119,7 +122,7 @@ server, boots CP/M and starts `CPNETLDR` or `NDOS3`. In the log, look for
 `NETWORK K:=C:[0]` followed by `TYPE K:HELLO.TXT`. The runner checks for
 the complete line `Hello from the SD card.` read from the shared file.
 
-In `cpm3.trace`, `RX=19` is Ctrl+Y in hexadecimal. A value of `watch=1`
+In `cpm3.trace`, `RX=1d` is **Ctrl+]** in hexadecimal. A value of `watch=1`
 indicates a pending halt request. Check that the next `first fetch` has
 `watch=0`. The seed controls the delay after prompts and the alternate
 starting bank in the `banks` case. Use the same seed, binaries and source

@@ -16,7 +16,6 @@ static void enqueue_byte(uint8_t uart, uint8_t byte);
 
 void host_uart_init(void)
 {
-    watch_key = 0;
     watch_flag = 0;
     if (!uart_init(0, DEFAULT_BAUD) || !uart_init(1, DEFAULT_BAUD))
         abort();

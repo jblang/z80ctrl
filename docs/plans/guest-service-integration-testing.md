@@ -29,10 +29,10 @@ extracted package on Linux and builds and boots RomWBW on Windows and macOS.
 The next host goal is an [interactive console](#interactive-host-console).
 The [Rev 6 boot investigation](romwbw-boot-hang.md) remains open.
 
-On the current firmware, `haltsig halt` also labels a guest HALT as a reset
-because the [signal diagnostic](../../firmware/lib/bus/z80.c) tests the
-masked-out RESET bit. The example and suite checks use the stock combined
-mask. The RomWBW cases use the recorded HALT-only setting.
+The [guest tests](../../firmware/test/integration/guests.py) check that
+GREET returns quietly by default. After `watch halt on`, GREET must
+report a HALT both before and after `break reset off`. The RomWBW cases
+use the recorded HALT-only setting.
 
 ## Interactive host console
 
@@ -63,8 +63,8 @@ with CR, LF, CRLF and a delayed LF. Live keyboard input is still missing.
   Flush prompts even when they have no trailing newline.
 - While the Z80 runs, poll the keyboard without blocking emulation. Feed
   bytes through `host_uart_rx(0, byte)` and the production receive interrupt.
-  Let the guest handle echo and Ctrl+C. Set `haltkey ^Y` as the boot tests
-  do. Pressing the configured halt key should return to the monitor once,
+  Let the guest handle echo and Ctrl+C. Pressing the configured halt key
+  (**Ctrl+]** by default) should return to the monitor once,
   leaving the next command line clean. Choose a separate shortcut to exit
   the host process.
 - Disable scripted replies, the 100 million cycle budget and the runner's
@@ -77,7 +77,7 @@ with CR, LF, CRLF and a delayed LF. Live keyboard input is still missing.
    to the prompt. Check that characters echo once and the guest keeps
    running while the keyboard is idle.
 2. Run `romwbw` with the packaged card, select `1.0` for CP/M 2.2 and run
-   `DIR`. Press Ctrl+Y, run `ls`, then launch `romwbw` again and select
+   `DIR`. Press **Ctrl+]**, run `ls`, then launch `romwbw` again and select
    `1.3` for banked CP/M 3. Check that both boots accept manual input.
 3. Verify that a file written in the session survives reopening a saved
    image. Check terminal recovery on normal exit and after an error.

@@ -23,13 +23,11 @@
 /**
  * @file
  * @ingroup monitor
- * @brief Monitor commands for terminal settings and keyboard control.
+ * @brief Monitor commands for terminal settings and character output.
  */
 
 #include <stdint.h>
-#include <stdlib.h>
-
-#include "avr_uart.h"
+#include <stdio.h>
 
 #include "harvard.h"
 #include "strutil.h"
@@ -68,31 +66,5 @@ void cli_ascii(int argc, char* argv[])
         if (!parse_hex_err(argv[i], UINT8_MAX, &c))
             return;
         printf_P(PSTR("%c"), (char)c);
-    }
-}
-
-void cli_haltkey(int argc, char* argv[])
-{
-    if (argc == 2) {
-        uint32_t key; /* Numerical fallback when the token is neither off nor caret notation. */
-        if (strcasecmp_P(argv[1], PSTR("off")) == 0)
-            watch_key = 0;
-        else if (argv[1][0] == '^' && argv[1][1] <= '_' && argv[1][1] >= '@')
-            watch_key = argv[1][1] - 64;
-        else if (argv[1][0] == '^' && argv[1][1] <= 'z' && argv[1][1] >= 'a')
-            watch_key = argv[1][1] - 96;
-        else if (parse_hex_err(argv[1], UINT8_MAX, &key))
-            watch_key = key;
-    }
-    if (watch_key == 0)
-        printf_P(PSTR("halt key is disabled\n"));
-    else {
-        printf_P(PSTR("halt key is %02x "), watch_key);
-        if (watch_key <= 0x1f)
-            printf_P(PSTR("(^%c)\n"), watch_key + 64);
-        else if (watch_key >= 33 && watch_key <= 126)
-            printf_P(PSTR("(%c)\n"), watch_key);
-        else
-            printf_P(PSTR("\n"));
     }
 }

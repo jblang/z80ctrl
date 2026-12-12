@@ -137,8 +137,14 @@ before and after the changes remain unknown. On [disposable media](../guides/dev
 compare the original firmware and each change separately. Keep counts
 per sequence for bare boot, `ls` then boot, and relaunch after each
 CP/M version. Separate direct relaunches, DTR resets and power cycles.
+On firmware with [signal watches](../reference/monitor-commands.md#execution-and-debugging),
+run `watch halt on` and `watch reset on` after each AVR reset or power
+cycle. Key stops are silent, so use the serial capture and halt latch
+to identify them. The original builds printed the key stop reason.
+Use `break key` to check the current shortcut. It defaults to **Ctrl+]**
+(1Dh). The original captures and the `aux` replay use Ctrl+Y (19h).
 
-1. Capture UART0 RX/TX, UART1 RX and DTR. Test a deliberate 19h on each
+1. Capture UART0 RX/TX, UART1 RX and DTR. Test the configured halt byte on each
    input separately. For an unsolicited exit, identify the last writer
    of the latch and record the RX channel and status before reading UDR.
 2. Trigger on /RESET. Count CLK edges, watch /BUSREQ and /BUSACK, and
@@ -147,4 +153,4 @@ CP/M version. Separate direct relaunches, DTR resets and power cycles.
 3. Look for `OUT (C0h),00h` followed by `OUT (78h),F0h`. If /WAIT remains
    asserted, record the stalled port. If DMA at 07h and console writes
    at 01h continue, compare UART0 TX at the pin with the host capture.
-   Save the trace before sending a deliberate Ctrl+Y for recovery.
+   Save the trace before pressing the configured halt key for recovery.

@@ -440,14 +440,6 @@ void cli_esc(int argc, char* argv[]);
  * @param argv Command name followed by one or more hexadecimal bytes.
  */
 void cli_ascii(int argc, char* argv[]);
-/** @brief Report or configure the console character that interrupts guest execution.
- *
- * A zero watch byte disables the shortcut.
- * @param argc Argument count including the command name.
- * @param argv Command name followed by optional hexadecimal byte, caret
- *     notation, or off.
- */
-void cli_haltkey(int argc, char* argv[]);
 
 /** @brief Configured terminal width in columns, used by listings and dumps. */
 extern uint8_t screenwidth;
@@ -501,22 +493,21 @@ void cli_step(int argc, char* argv[]);
  * @param argv Command name only.
  */
 void cli_bus(int argc, char* argv[]);
-/** @brief Report and optionally select which Z80 signals stop guest execution.
+/** @brief Configure debugger breakpoints and the signals that stop guest execution.
  * @param argc Argument count including the command name.
- * @param argv Command name followed by optional reset, halt, all, or none.
+ * @param argv Command name alone for status, an event type with optional
+ *     hexadecimal bounds, or off to clear address breakpoints. Query halt,
+ *     reset, int or nmi by name and append on or off to change it.
+ *     Use key with an optional control code (caret notation or hex 01-1F or 7F) or off
+ *     to inspect or change the UART0 halt key.
  * @see get_haltmask()
  */
-void cli_halt(int argc, char* argv[]);
-/** @brief Inspect, set, or disable address ranges that stop the debugger.
- * @param argc Argument count including the command name.
- * @param argv Command name followed by an event type with optional hexadecimal
- *     bounds, or off.
- */
 void cli_break(int argc, char* argv[]);
-/** @brief Inspect, set, or disable address ranges that the debugger logs.
+/** @brief Configure debugger traces and signal stop reporting.
  * @param argc Argument count including the command name.
- * @param argv Command name followed by an event type with optional hexadecimal
- *     bounds, or off.
+ * @param argv Command name alone for status, an event type with optional
+ *     hexadecimal bounds, or off to clear all. Query halt, reset, int
+ *     or nmi by name and append on or off to change reporting.
  */
 void cli_watch(int argc, char* argv[]);
 

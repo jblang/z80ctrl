@@ -42,6 +42,15 @@ def check_tail(image, output, *lines):
             "guest output ending with:\n" + "\n".join(lines), output)
 
 
+def check_status(image, output, breaks, watches):
+    """Each command lists its own signal settings. Only break lists the key."""
+    sections = re.findall(r"(break|watch) status:\n(.*?)\n\nusage:", output, re.S)
+    rows = [(cmd, body.splitlines()) for cmd, body in sections]
+    ranges = [f"\t{name}\tdisabled" for name in ("memrd", "memwr", "iord", "iowr", "opfetch", "bus")]
+    require(rows == [("break", ranges + breaks), ("watch", ranges + watches)], image,
+            "separate break and watch settings", output)
+
+
 def check_suite(image, output, names, summary, failure=None):
     expected = [f"PASS: {name}" if failure is None or name != failure[0]
                 else f"FAIL: {name} ({failure[1]})" for name in names]
@@ -80,19 +89,55 @@ def run(workdir, execute, card):
     cat_file.write_bytes(f"{first_line}\n{second_line}\r\n{last_line}\n".encode("ascii"))
     mtools("mcopy", template, cat_file, "::/TESTS/CAT.TXT")
 
-    def launch(case, *commands, mode="guest", short_floppy=None):
+    def launch(case, *commands, mode="guest", short_floppy=None, report=True):
         image = workdir / f"{case}.img"
         shutil.copyfile(template, image)
         if short_floppy is not None:
             short_file = workdir / "SHORT.DSK"
             short_file.write_bytes(short_floppy)
             mtools("mcopy", image, "-o", short_file, FLOPPY_PATH)
+        if report:
+            commands = ("watch halt on", *commands)
         output = execute(image, mode, *commands)
-        require(output.splitlines().count(HALT) == 1, image, "one return to the monitor on HALT", output)
+        reasons = [line for line in output.splitlines() if line.startswith("breaking due to ")]
+        require(reasons == ([HALT] if report else []), image,
+                "one HALT message" if report else "a silent return to the monitor", output)
         return image, output
 
-    image, output = launch("greet", "/EXAMPLES/greet.prg")
+    image, output = launch("greet", "break", "watch", "/EXAMPLES/greet.prg", report=False)
+    check_status(image, output,
+                 ["\thalt\tenabled", "\treset\tenabled", "\tint\tdisabled", "\tnmi\tdisabled", "\tkey\t^] (1D)"],
+                 ["\thalt\tdisabled", "\treset\tdisabled", "\tint\tdisabled", "\tnmi\tdisabled"])
     check_tail(image, output, "Hello from my program!")
+
+    image, output = launch("greet-watched", "break opfetch 1000", "break off", "break", "/EXAMPLES/greet.prg")
+    require("\topfetch\tdisabled" in output, image, "break off clears address breakpoints", output)
+    check_tail(image, output, "Hello from my program!")
+
+    image, output = launch("greet-halt-only", "break reset off", "break key off", "watch int on", "break off",
+                           "break", "watch", "/EXAMPLES/greet.prg")
+    check_status(image, output,
+                 ["\thalt\tenabled", "\treset\tdisabled", "\tint\tdisabled", "\tnmi\tdisabled", "\tkey\tdisabled"],
+                 ["\thalt\tenabled", "\treset\tdisabled", "\tint\tenabled", "\tnmi\tdisabled"])
+    check_tail(image, output, "Hello from my program!")
+
+    image, output = launch("greet-unwatched", "watch reset on", "watch int on", "watch nmi on",
+                           "/EXAMPLES/greet.prg", report=False)
+    check_tail(image, output, "Hello from my program!")
+
+    image, output = launch("greet-switches", "break halt off", "break", "break reset off", "break",
+                           "break reset on", "break halt on", "break", "/EXAMPLES/greet.prg")
+    states = re.findall(r"\thalt\t(\w+)\n\treset\t(\w+)", output)
+    require(states == [("disabled", "enabled"), ("disabled", "disabled"), ("enabled", "enabled")],
+            image, "independent HALT and RESET settings", output)
+    check_tail(image, output, "Hello from my program!")
+
+    for case, disable in (("greet-halt-off", "watch halt off"), ("greet-watch-off", "watch off")):
+        image, output = launch(case, "watch opfetch 1000", "watch halt on", disable, "watch",
+                               "/EXAMPLES/greet.prg", report=False)
+        expected = "1000-1000" if disable == "watch halt off" else "disabled"
+        require(f"\topfetch\t{expected}" in output, image, f"opfetch {expected}", output)
+        check_tail(image, output, "Hello from my program!")
 
     image, output = launch("args", "/EXAMPLES/args.prg one two-words 3")
     check_tail(image, output, "Args: 3", "0: one", "1: two-words", "2: 3")

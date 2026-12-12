@@ -66,6 +66,12 @@ typedef struct {
 extern range breaks[];
 /** @brief Trace ranges indexed by debugger event ID. */
 extern range watches[];
+/** @brief Signal names in program memory, in the same order as stop_bits. */
+extern const char stop_names[];
+/** @brief Board-specific masks for HALT, RESET, INT and NMI in program memory. */
+extern const uint8_t stop_bits[4];
+/** @brief Signals whose stop reasons are printed. Independent of the stop mask. */
+extern uint8_t watch_mask;
 /** @brief NUL-separated event names in program memory, in debugger enum order. */
 extern const char debug_names[];
 
@@ -94,12 +100,11 @@ static inline bool range_enabled(const range* r)
 #define ENABLED(ranges, type) range_enabled(&(ranges)[(type)])
 
 /** @brief Select the asserted signals that will stop Z80 execution.
- * @param mask RESET, HALT, both bits, or zero to disable signal-based stops.
+ * @param mask Any combination of HALT, RESET, INTERRUPT and NMI, or zero for none.
  */
 void set_haltmask(uint8_t mask);
 /** @brief Read the mask of Z80 signals that stop execution.
- * @return A mask with RESET set to stop on asserted /RESET, HALT set to
- * stop on asserted /HALT, or both. Zero disables both signal checks.
+ * @return Enabled active-low signal bits. Zero disables signal-based stops.
  */
 uint8_t get_haltmask(void);
 /** @brief Reserved legacy declaration for page selection.
