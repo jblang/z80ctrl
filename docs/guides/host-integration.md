@@ -6,12 +6,42 @@ and firmware services for your host and run Z80 code on an emulated CPU.
 The tests supply the commands and keystrokes automatically. There is no
 interactive prompt, firmware upload or serial connection.
 
+## Run the monitor and guests with PlatformIO
+
+Start at the repository root. On Linux or macOS install GCC or Clang.
+On Windows use `host-win` in place of `host` for PlatformIO's MinGW toolchain.
+PlatformIO [builds z80asm and GNU mtools](developer.md#build-the-host-tools)
+from verified release archives. Staging the guests also needs the ZSDOS
+license from RomWBW.
+
+```sh
+git submodule update --init guest/RomWBW
+pio run -e host -t integration
+```
+
+This runs the monitor and guest tests.
+For an extracted package, set `Z80CTRL_CARD` to its `sd_card` directory.
+The tests then read that directory and skip assembly and staging.
+
+```powershell
+$env:Z80CTRL_CARD = 'C:\z80ctrl package\sd_card'
+pio run -e host-win -t integration-all
+Remove-Item Env:Z80CTRL_CARD
+```
+
 ## Try the monitor first
 
-Start in the root of a z80ctrl source checkout. You'll need Python 3.9 or
-later, Clang or GCC, and the mtools commands `mformat`, `mmd`, `mcopy`,
-`mdir` and `mtype` on your path. The monitor test needs no assembler or
-SD card files.
+The monitor test needs no assembler or SD card files. With PlatformIO
+on Linux or macOS, run
+
+```sh
+Z80CTRL_SUITE=monitor Z80CTRL_KEEP=1 pio run -e host -t integration
+```
+
+For the standalone Python commands below, use Python 3.9 or later,
+Clang or GCC, and mtools on your path. You can also set `Z80CTRL_MTOOLS`
+to the absolute path of the PlatformIO-built executable, such as
+`firmware/.pio/build/host/mtools/mtools` under your checkout.
 
 ```sh
 python3 firmware/test/run_integration.py monitor --keep
@@ -34,10 +64,14 @@ use invalid paths to check the error messages.
 | `romwbw` | Boot menu, CP/M 2.2 and banked CP/M 3, including relaunches | Staged ROM and combo disk |
 | `all` | All three groups | Guest binaries, ROM and combo disk |
 
-For a fresh build, install [GNU Make and a guest assembler](../../guest/README.md#build-the-guest-software)
-and initialize the RomWBW submodule for the ZSDOS license. Run the default
-checks with z80asm using the following command. For SjASMPlus, add
-`--assembler sjasmplus`.
+With PlatformIO, set `Z80CTRL_SUITE` to a group name, `Z80CTRL_SEED` to
+a replay seed and `Z80CTRL_KEEP=1` to retain the images, logs and traces.
+The default group is `both` for `integration` and `all` for `integration-all`.
+
+For a fresh guest build, the Python runner uses PlatformIO and the
+[pinned z80asm release](../../guest/README.md#build-the-guest-software) by default.
+Passing `--assembler z80asm` also selects the pinned build. For the older
+Make build with a system SjASMPlus, add `--assembler sjasmplus`.
 
 ```sh
 python3 firmware/test/run_integration.py
@@ -86,7 +120,7 @@ revision to repeat a run. The default seed is 0.
 
 - Rerun the failing group with `--keep`. Otherwise the runner removes
   its temporary directory even on failure. Allow extra space for the
-  RomWBW group, which makes several 64 MiB disk images.
+  RomWBW group, which makes eight 64 MiB disk images.
 - Read the case's `.log` for console output and `.trace` for diagnostics.
   The `.img` file contains the filesystem after the run. A successful
   monitor test can have an empty trace.

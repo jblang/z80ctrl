@@ -1,6 +1,7 @@
 """Exercise the production monitor and assembled guests on disposable FAT images."""
 
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -10,22 +11,12 @@ import tempfile
 # Keep the source checkout clean when importing the local runner modules.
 sys.dont_write_bytecode = True
 
+from host_cases import SOURCES
 from integration import guests, monitor, romwbw
+from integration.fixtures import missing_mtools
 from run_host_tests import ROOT, build_rev6_mock, select_compiler
 
 GUEST = ROOT.parent / "guest"
-SOURCES = (
-    "test/integration/main.c",
-    "test/integration/board.c", "test/integration/uart.c",
-    "src/term.c", "src/io.c", "src/z80.c", "src/hardware.c", "src/coleco.c",
-    "src/cli.c", "src/cpm.c", "src/file.c", "src/memory.c",
-    "lib/bus/io.c", "lib/bus/z80.c", "lib/bus/memory.c", "lib/bus/memstream.c",
-    "lib/emulation/acia.c", "lib/emulation/bdos.c", "lib/emulation/channel.c",
-    "lib/emulation/cpmclock.c", "lib/emulation/cpmfs.c", "lib/emulation/cpnet.c",
-    "lib/emulation/diskimg.c", "lib/emulation/dma.c", "lib/emulation/fat.c",
-    "lib/emulation/fcb.c", "lib/emulation/floppy.c", "lib/fatfs/ff.c",
-    "lib/peripherals/rtc.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
-)
 
 
 def build(workdir):
@@ -40,13 +31,12 @@ def build(workdir):
 
 
 def run(args, workdir):
-    tools = ["mformat", "mmd", "mcopy", "mdir", "mtype"]
+    missing = missing_mtools()
     if not args.card and args.suite in ("all", "both", "guests"):
-        tools.extend(["make", args.assembler])
-    missing = [tool for tool in tools if not shutil.which(tool)]
+        missing.extend(tool for tool in ("make", args.assembler) if not shutil.which(tool))
     if missing:
         raise RuntimeError("Missing tools: " + ", ".join(missing))
-    runner = build(workdir)
+    runner = args.runner or build(workdir)
 
     def execute(image, *arguments):
         print("Running", image.stem, flush=True)
@@ -82,9 +72,24 @@ def main():
                         help="default: monitor and guests. all includes packaged RomWBW")
     parser.add_argument("--seed", type=int, default=0, help="RomWBW replay seed (default 0)")
     parser.add_argument("--card", type=Path, help="read staged artifacts from an existing SD-card directory")
-    parser.add_argument("--assembler", choices=("z80asm", "sjasmplus"), default="z80asm")
+    parser.add_argument("--assembler", choices=("z80asm", "sjasmplus"), default="z80asm",
+                        help="fresh guest build (default z80asm through PlatformIO)")
+    parser.add_argument("--runner", type=Path, help="use a prebuilt integration executable")
     parser.add_argument("--keep", action="store_true", help="retain images, binaries, output and traces")
     args = parser.parse_args()
+    if args.assembler == "z80asm" and not args.card and args.suite in ("all", "both", "guests"):
+        if args.runner:
+            parser.error("pass --card with --runner for prebuilt guests")
+        windows = sys.platform == "win32"
+        pio = shutil.which("pio") or Path.home() / ".platformio/penv" / ("Scripts/pio.exe" if windows else "bin/pio")
+        if not Path(pio).is_file():
+            parser.error("install PlatformIO, supply --card, or select --assembler sjasmplus")
+        settings = dict(os.environ, Z80CTRL_SUITE=args.suite, Z80CTRL_SEED=str(args.seed),
+                        Z80CTRL_KEEP=str(int(args.keep)))
+        settings.pop("Z80CTRL_CARD", None)
+        return subprocess.run([pio, "run", "-e", "host-win" if windows else "host", "-t", "integration"],
+                              cwd=ROOT.parent, env=settings).returncode
+
     workdir = Path(tempfile.mkdtemp(prefix="z80ctrl-integration-"))
     try:
         run(args, workdir)

@@ -253,8 +253,9 @@ try it out.
 
 To assemble the runtime yourself, follow the
 [guest build instructions](../../guest/README.md#build-the-guest-software).
-The build produces `zsdos.bin` in `guest/build/z80asm/` or
-`guest/build/sjasmplus/`. Copy that file to the root of the SD card.
+Copy `guest/build/platformio/zsdos.bin` to the root of the SD card.
+The older Make builds put the runtime in `guest/build/z80asm/` or
+`guest/build/sjasmplus/`.
 
 ## CP/M software sources
 

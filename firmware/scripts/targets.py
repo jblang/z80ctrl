@@ -1,0 +1,82 @@
+"""PlatformIO targets for the host tools, test suites and SD card."""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from SCons.Script import COMMAND_LINE_TARGETS
+import guest_build
+import host_checks
+import host_tools
+
+Import("env", "projenv")
+
+firmware = Path(env.subst("$PROJECT_TEST_DIR")).parent
+build = Path(env.subst("$BUILD_DIR"))
+card = Path(os.getenv("Z80CTRL_SD_CARD_DIR", firmware.parent / "guest/build/sd-card")).resolve()
+
+if env["PIOPLATFORM"] == "native":
+    compiler = os.getenv("CC") or ("clang" if shutil.which("clang") else "gcc")
+    env.Replace(CC=compiler, LINK=compiler)
+    projenv.Replace(CC=compiler)
+
+host = env.Clone()
+host.Replace(CCFLAGS=["-O1", "-g"], CPPPATH=[], CPPDEFINES=[])
+compat = host_checks.configure_rev6(projenv, firmware)
+projenv.Prepend(CPPPATH=[str(firmware / "test/avr_uart_mock")])
+projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"],
+               CPPDEFINES=["__AVR_ATmega1284P__", ("F_CPU", "20000000UL"), "USE_RTC",
+                           ("FEAT_XYMODEM", 0), ("FEAT_INTEL_HEX", 0),
+                           ("FEAT_DISASM", 0), ("FEAT_TMS9918", 0)])
+env.Depends(env["PIOBUILDFILES"], compat)
+env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
+
+for name, title in (("check", "Run host regression tests"), ("sanitize", "Run with ASan and UBSan")):
+    tests = []
+    if name in COMMAND_LINE_TARGETS:
+        checks = host.Clone()
+        if name == "sanitize":
+            flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
+            checks.Append(CCFLAGS=flags, LINKFLAGS=flags)
+        tests = host_checks.register(checks, firmware, build, name == "sanitize")
+    env.AddCustomTarget(name, tests, None, title=title)
+
+# A supplied card is read-only. Monitor-only and package checks do not
+# depend on the assembler or on a locally staged card.
+supplied = os.getenv("Z80CTRL_CARD")
+suite = os.getenv("Z80CTRL_SUITE", "all" if "integration-all" in COMMAND_LINE_TARGETS else "both")
+integration = {"integration", "integration-all"}.intersection(COMMAND_LINE_TARGETS)
+stage_guests = integration and not supplied and suite in ("both", "guests", "all")
+assembler, guests, staged = [], [], []
+if stage_guests or {"z80asm", "guest", "sd-card"}.intersection(COMMAND_LINE_TARGETS):
+    assembler = host_tools.z80asm(host, firmware, build)
+    guests, staged = guest_build.register(host, firmware, assembler, card)
+env.AddCustomTarget("z80asm", assembler, None, title="Build z80asm", always_build=False)
+env.AddCustomTarget("guest", guests, None, title="Assemble guest software", always_build=False)
+env.AddCustomTarget("sd-card", staged, None, title="Stage SD card files", always_build=False)
+
+
+mtools = []
+if integration or "mtools" in COMMAND_LINE_TARGETS:
+    mtools = [host_tools.mtools(host, firmware, build)]
+env.AddCustomTarget("mtools", mtools, None, title="Build GNU mtools", always_build=False)
+
+
+def run_integration(target, source, env):
+    command = [sys.executable, str(firmware / "test/run_integration.py"), suite,
+               "--runner", source[0].get_abspath(), "--card", str(supplied or card),
+               "--seed", os.getenv("Z80CTRL_SEED", "0")]
+    if os.getenv("Z80CTRL_KEEP") == "1":
+        command.append("--keep")
+    settings = dict(os.environ, Z80CTRL_MTOOLS=mtools[0].get_abspath())
+    return subprocess.run(command, env=settings).returncode
+
+
+dependencies = list(env["PIOMAINPROG"]) + mtools
+if stage_guests:
+    dependencies.extend(staged)
+for name, title in (("integration", "Test the monitor and guests"),
+                    ("integration-all", "Include staged RomWBW boot tests")):
+    env.AddCustomTarget(name, dependencies, env.Action(run_integration, title), title=title)

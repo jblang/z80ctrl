@@ -9,6 +9,7 @@ documentation, C, and Z80 assembly.
 
 - [Source map](#source-map) and [handlers and matching tests](#handlers-and-matching-tests)
 - [Build Rev 6](#build-rev-6) and [run the host tests](#run-the-host-tests)
+- [Build the host tools](#build-the-host-tools)
 - [Run the host integration tests](#run-the-host-integration-tests)
 - [Build the guest programs](#build-the-guest-programs)
 - [Validate on hardware](#validate-on-hardware) and [run the guest test suites](#guest-test-suites)
@@ -116,6 +117,21 @@ and `bdosdbg off` stops it.
 
 ## Run the host tests
 
+PlatformIO builds the C tests with the native compiler on Linux or macOS.
+On Windows use `host-win` to get PlatformIO's MinGW toolchain. The host
+tests and Rev 6 build work without RomWBW or the host tool downloads.
+
+```sh
+pio run -e host -t check
+```
+
+Use `-t sanitize` for a separate ASan and UBSan build on supported hosts.
+This target fails if the compiler lacks sanitizer support. Both targets
+rerun the tests on every invocation. AVR header checks require Clang with
+AVR support and the AVR headers installed by the Rev 6 build. Set
+`Z80CTRL_REQUIRE_AVR_HEADERS=1` to fail on missing prerequisites.
+
+The standalone Python runner remains available for comparison.
 Install Python 3 and Clang with ASan, UBSan, and AVR target support. The
 runner can fall back to GCC for the C mocks. Build Rev 6 first so PlatformIO
 installs the AVR headers for Clang's syntax checks. For a toolchain installed
@@ -128,12 +144,50 @@ python3 firmware/test/run_host_tests.py
 From `firmware/`, use `python3 test/run_host_tests.py`. On success the runner
 prints `Host regression suite passed.` Check the preceding lines for skips.
 
+## Build the host tools
+
+PlatformIO builds the tools on demand. The `guest` target needs z80asm.
+Integration tests need GNU mtools to create and inspect the disposable FAT
+images. Tests of a prebuilt card or the monitor alone skip z80asm.
+To prepare both tools in advance, run this command from the repository
+root. Use `host-win` on Windows.
+
+```sh
+pio run -e host -t z80asm -t mtools
+```
+
+The first build downloads the official
+[z80asm 1.8](https://download.savannah.nongnu.org/releases/z80asm/z80asm-1.8.tar.gz)
+and [GNU mtools 4.0.50](https://ftp.gnu.org/gnu/mtools/mtools-4.0.50.tar.gz)
+source archives as needed. The [build script](../../firmware/scripts/host_tools.py)
+checks each archive against its pinned SHA-256 digest before use. Linux
+and macOS use the release's `configure` script to detect C library features.
+Windows uses the [MinGW configuration](../../firmware/scripts/mingw/config.h)
+and needs no Unix shell. SCons compiles both tools on all three hosts.
+
+For offline use, keep the two `.tar.gz` files in `firmware/.pio/downloads/`
+or copy them there with their original names. Install the PlatformIO
+platforms and compilers before going offline. Cleaning a build leaves
+the download cache intact. If a checksum fails, remove just the named
+archive and retry with network access.
+
 ## Run the host integration tests
 
-Use Python 3.9 or later, Clang or GCC, and mtools. For a fresh guest build
-you also need GNU Make, z80asm and the initialized RomWBW submodule for
-the ZSDOS license. The runner uses the host suite's compiler and sanitizer
-selection and creates disposable images in a temporary directory.
+Initialize RomWBW for its ZSDOS license when staging a fresh card. Use
+`host-win` on Windows. On Linux and macOS install a C compiler. PlatformIO
+builds the C harness and host tools, stages the guests and runs the Python
+scenarios on disposable images.
+
+```sh
+git submodule update --init guest/RomWBW
+pio run -e host -t integration
+```
+
+Set `Z80CTRL_CARD` to test a prebuilt card without staging anything.
+Use `-t integration-all` to include a previously staged ROM and disk.
+Set `Z80CTRL_SUITE`, `Z80CTRL_SEED` or `Z80CTRL_KEEP=1` for the
+[group, seed and retained files](host-integration.md#choose-what-to-run).
+The Python command below uses PlatformIO for fresh z80asm builds.
 
 ```sh
 python3 firmware/test/run_integration.py
@@ -155,7 +209,7 @@ python3 firmware/test/run_integration.py romwbw --seed 42 --keep
 
 The runner compares a bare boot with boots after `ls`, a pending Ctrl+Y
 and a different starting bank selection. The `aux` case injects 19h on
-UART1 during the HBIOS banner. Check `aux.trace` for the guest read on
+UART1 during the HBIOS banner. Check `uart-aux.trace` for the guest read on
 port 03h and the later deliberate UART0 halt at the menu.
 The runner also boots CP/M 2.2 and banked
 CP/M 3, sends Ctrl+Y at each `A>` prompt and relaunches RomWBW in the same
@@ -182,14 +236,25 @@ with its zlib license from [chips revision 7ef8776](https://github.com/floooh/ch
 
 ## Build the guest programs
 
-Install GNU Make, z80asm, and SjASMPlus. With Homebrew GNU Make, use
-`gmake` for the two build commands. Compare the binaries produced by
-both assemblers.
+Build the guests with the [pinned assembler](#build-the-host-tools).
+Use `host-win` on Windows. This target works without RomWBW.
+
+```sh
+pio run -e host -t guest
+```
+
+For compatibility checks, install GNU Make, z80asm and SjASMPlus.
+With Homebrew GNU Make, use
+`gmake` for the two build commands. Compare the PlatformIO binaries with both
+Make builds.
 
 ```sh
 make -C guest ASSEMBLER=z80asm
 make -C guest ASSEMBLER=sjasmplus
-diff -qr guest/build/z80asm guest/build/sjasmplus
+for binary in guest/build/platformio/*; do
+    cmp "$binary" "guest/build/z80asm/${binary##*/}" || exit 1
+    cmp "$binary" "guest/build/sjasmplus/${binary##*/}" || exit 1
+done
 ```
 
 The Makefile builds into a separate ignored directory for each assembler.

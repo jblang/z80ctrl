@@ -27,8 +27,52 @@ in ZXD, and supports preserving modification times with COPY and LBREXT. [Standa
 
 ## Build the guest software
 
-You'll need GNU Make and either z80asm or SjASMPlus. Use the setup for
-your host.
+Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html).
+Run the commands below from the repository root. The first build fetches
+[z80asm 1.8 from Savannah](https://download.savannah.nongnu.org/releases/z80asm/z80asm-1.8.tar.gz)
+and verifies its SHA-256 checksum. PlatformIO builds the assembler from
+source. See the [host tool cache](../docs/guides/developer.md#build-the-host-tools)
+for offline builds.
+
+On Windows, run the following command in PowerShell. PlatformIO supplies
+MinGW. You can build the programs without MSYS2, Make or a separate
+assembler installation.
+
+```powershell
+pio run -e host-win -t guest
+```
+
+On Linux or macOS, install GCC or Clang and run
+
+```sh
+pio run -e host -t guest
+```
+
+Both builds assemble the 13 programs into `guest/build/platformio/`.
+Use `-t z80asm` to build just the assembler. Its executable goes under
+`firmware/.pio/build/host/z80asm/` or `firmware/.pio/build/host-win/z80asm/`.
+The programs and [shared library](z80ctrl.asm) use the same source syntax
+with z80asm and SjASMPlus.
+
+### Stage an SD card
+
+Staging also needs RomWBW for the ZSDOS license. Use `host-win` in place
+of `host` on Windows.
+
+```sh
+git submodule update --init guest/RomWBW
+pio run -e host -t sd-card
+```
+
+Copy the contents of `guest/build/sd-card/` to the root of your card.
+Set `Z80CTRL_SD_CARD_DIR` to stage elsewhere. The
+[RomWBW ROM and disk image](../docs/guides/romwbw.md#build-the-rom-and-disk-image)
+are built separately.
+
+### Check compatibility with z80asm and SjASMPlus
+
+The previous Make builds are still available. For these checks, install
+GNU Make and the assembler you want to test.
 
 - **Debian or Ubuntu.** Install Make and z80asm.
 
