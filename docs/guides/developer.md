@@ -588,15 +588,24 @@ as HTML, and the Doxygen reference under `doxygen/`. It also updates the
 [Rev 6 package download](../../README.md#latest-development-build) with the
 ZIP from that workflow run.
 
-To preview the same site locally, put Doxygen 1.18.0 on your PATH and
-install `markdown-it-py==4.3.0` in the Python environment that runs PlatformIO.
-Use the Python executable listed by `pio system info` with
-`-m pip install markdown-it-py==4.3.0`.
+To preview the site, put Doxygen 1.18.0 on your PATH. Install the
+[MkDocs dependencies](../requirements.txt) in the Python environment
+that runs PlatformIO. Use Python 3.11.5 or newer. In the commands below,
+replace `python` with the Python executable listed by `pio system info`.
 
 ```sh
+python -m pip install -r docs/requirements.txt
 pio run -e host -t pages
+python -m http.server 8000 --bind 127.0.0.1 --directory firmware/.pio/build/host/pages
 ```
 
-Open the printed `index.html` path under `firmware/.pio/build/host/pages/`
-(`host-win/pages/` on Windows). A successful rebuild replaces this preview.
-Only the deployment workflow adds the Rev 6 ZIP and publishes the site.
+On Windows, use `host-win` in both the build command and the server path.
+Open [the local preview](http://127.0.0.1:8000/) to use search. Press Ctrl+C
+to stop the server. A successful rebuild replaces the preview. Only the
+deployment workflow adds the Rev 6 ZIP and publishes the site.
+
+The [Pages build](../build_pages.py) stages tracked Markdown, extensionless
+READMEs, assets and a fresh Doxygen reference. It runs MkDocs in strict mode
+and points source links to the Git revision being built. Edit the
+[MkDocs navigation](../mkdocs.yml) to add a page to the menus. Search also
+indexes Markdown pages outside the menus.

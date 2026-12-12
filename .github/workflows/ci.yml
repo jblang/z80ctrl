@@ -160,7 +160,7 @@ jobs:
           python-version: '3.13'
       - name: Install documentation tools
         run: |
-          python -m pip install platformio==6.2.0 markdown-it-py==4.3.0
+          python -m pip install platformio==6.2.0 -r docs/requirements.txt
           curl --fail --silent --show-error --location --retry 3 \
             https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz \
             --output "$RUNNER_TEMP/doxygen.tar.gz"
