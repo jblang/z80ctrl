@@ -3,9 +3,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* Schedule a boot-menu response, followed by Ctrl+Y at the CP/M prompt.
- * A NULL selection stops at the menu itself. With aux, also inject the
+/* Send the first response at the boot menu and the rest at successive
+ * CP/M A> prompts. A NULL entry sends Ctrl+Y. With aux, also inject the
  * halt byte as UART1 guest data during the HBIOS banner. */
-void board_boot(const char* selection, unsigned delay, bool aux);
+void board_boot(const char* const* responses, unsigned delay, bool aux);
 bool board_sent_halt(void);
 void board_failure(const char* reason);

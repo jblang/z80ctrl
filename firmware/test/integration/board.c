@@ -85,7 +85,7 @@ void board_failure(const char* reason)
 /* Respond only to complete prompts. Space bytes by one 115200-baud frame
  * at 10 MHz, and route even the deliberate halt through the RX ISR. */
 static const char* prompt;
-static const char* selection;
+static const char* const* responses;
 static const char* input;
 static unsigned matched, deliver_at, delay_cycles;
 static bool sent_halt, inject_aux;
@@ -111,9 +111,8 @@ void host_uart_tx(uint8_t byte)
         return;
     }
     deliver_at = cycles + delay_cycles;
-    if (selection) {
-        input = selection;
-        selection = NULL;
+    if (responses && *responses) {
+        input = *responses++;
         prompt = "A>";
     } else {
         input = "\x19";
@@ -121,13 +120,13 @@ void host_uart_tx(uint8_t byte)
     }
 }
 
-void board_boot(const char* slice, unsigned delay, bool aux)
+void board_boot(const char* const* commands, unsigned delay, bool aux)
 {
     trace_reset("before load");
     inject_aux = aux;
     prompt = aux ? "MD0: TY" : boot_prompt;
     matched = 0;
-    selection = slice;
+    responses = commands;
     delay_cycles = delay;
     sent_halt = false;
 }

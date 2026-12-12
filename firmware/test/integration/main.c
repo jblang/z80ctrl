@@ -42,9 +42,9 @@ int printf_P(const char* format, ...)
     return written;
 }
 
-static void boot(const char* selection, unsigned delay, bool aux)
+static void boot(const char* const* responses, unsigned delay, bool aux)
 {
-    board_boot(selection, delay, aux);
+    board_boot(responses, delay, aux);
     command("romwbw");
     if (!board_sent_halt() || !watch_flag)
         board_failure("unexpected monitor return");
@@ -65,10 +65,19 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
     } else if (!strcmp(scenario, "banks"))
         assert(io_out(BANK_PORT, initial_banks));
     else if (!strcmp(scenario, "cpm22"))
-        boot("1.0\r", delay, false);
+        boot((const char*[]){"1.0\r", NULL}, delay, false);
     else if (!strcmp(scenario, "cpm3"))
-        boot("1.3\r", delay, false);
-    else
+        boot((const char*[]){"1.3\r", NULL}, delay, false);
+    else if (!strcmp(scenario, "share22") || !strcmp(scenario, "share3")) {
+        bool cpm3 = !strcmp(scenario, "share3");
+        const char* commands[] = {
+            cpm3 ? "1.3\r" : "1.0\r", cpm3 ? "NDOS3\r" : "CPNETLDR\r",
+            "NETWORK K:=C:[0]\r", "TYPE K:HELLO.TXT\r", NULL,
+        };
+        command("share C /SHARE");
+        boot(commands, delay, false);
+        return;
+    } else
         assert(!strcmp(scenario, "bare") || aux);
     boot(NULL, delay, aux);
 }

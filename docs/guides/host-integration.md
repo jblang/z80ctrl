@@ -66,7 +66,7 @@ use invalid paths to check the error messages.
 | `monitor` | File commands, image mounts and directory shares | The runner creates the files |
 | `guests` | Native examples, a standalone CP/M program and the [guest suites](developer.md#guest-test-suites) | Fresh build or staged guest binaries |
 | `both` (default) | Monitor and guests | Same as `guests` |
-| `romwbw` | Boot menu, CP/M 2.2 and banked CP/M 3, including relaunches | Staged ROM and combo disk |
+| `romwbw` | Boot menu, CP/M 2.2 and banked CP/M 3, relaunches and CP/NET reads | Staged ROM and combo disk |
 | `all` | All three groups | Guest binaries, ROM and combo disk |
 
 With PlatformIO, set `Z80CTRL_SUITE` to a group name, `Z80CTRL_SEED` to
@@ -115,6 +115,12 @@ before boot. In `cpm3.log`, look for the boot menu, the selection `1.3`,
 the CP/M prompt and a second boot menu. The runner sends Ctrl+Y to leave
 CP/M and again to stop the second boot. Both halt-key messages are expected.
 
+The `share22` and `share3` cases check the CP/NET clients on the combo
+disk. Each case shares a temporary `/SHARE` directory as drive C on the
+server, boots CP/M and starts `CPNETLDR` or `NDOS3`. In the log, look for
+`NETWORK K:=C:[0]` followed by `TYPE K:HELLO.TXT`. The runner checks for
+the complete line `Hello from the SD card.` read from the shared file.
+
 In `cpm3.trace`, `RX=19` is Ctrl+Y in hexadecimal. A value of `watch=1`
 indicates a pending halt request. Check that the next `first fetch` has
 `watch=0`. The seed controls the delay after prompts and the alternate
@@ -125,7 +131,7 @@ revision to repeat a run. The default seed is 0.
 
 - Rerun the failing group with `--keep`. Otherwise the runner removes
   its temporary directory even on failure. Allow extra space for the
-  RomWBW group, which makes eight 64 MiB disk images.
+  RomWBW group, which makes ten 64 MiB disk images.
 - Read the case's `.log` for console output and `.trace` for diagnostics.
   The `.img` file contains the filesystem after the run. A successful
   monitor test can have an empty trace.

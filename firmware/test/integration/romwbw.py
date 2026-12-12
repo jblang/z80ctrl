@@ -11,11 +11,13 @@ def run(workdir, execute, card, seed):
     rom = directory / "romwbw.rom"
     disk = directory / "hd0.img"
     if not rom.is_file() or not disk.is_file():
-        raise RuntimeError(f"Missing {rom} or {disk}. Run make -C guest romwbw or supply --card.")
+        raise RuntimeError(f"Missing {rom} or {disk}. Build the romwbw target or supply --card.")
     template = workdir / "romwbw.img"
     mtools("mformat", template, "-C", "-T", "131072", "::")
     mtools("mmd", template, "::/ROMWBW")
     mtools("mcopy", template, rom, disk, "::/ROMWBW/")
+    shared = workdir / "HELLO.TXT"
+    shared.write_bytes(b"Hello from the SD card.\r\n\x1a")
 
     # All controls use the same prompt response time. Change only one
     # initial condition per launch, and keep the previous guest's RAM on relaunch.
@@ -23,10 +25,13 @@ def run(workdir, execute, card, seed):
     delay = rng.randrange(10000, 100001)
     banks = rng.randrange(256)
     print(f"RomWBW seed {seed}, response delay {delay} cycles, alternate mapper {banks:02x}")
-    for scenario in ("bare", "aux", "ls", "pending", "banks", "cpm22", "cpm3"):
+    for scenario in ("bare", "aux", "ls", "pending", "banks", "cpm22", "cpm3", "share22", "share3"):
         # AUX is a reserved device name on Windows, even with an extension.
         image = workdir / ("uart-aux.img" if scenario == "aux" else f"{scenario}.img")
         shutil.copyfile(template, image)
+        if scenario.startswith("share"):
+            mtools("mmd", image, "::/SHARE")
+            mtools("mcopy", image, shared, "::/SHARE/")
         output = execute(image, "romwbw", scenario, str(delay), str(banks))
         boots = 2 if scenario.startswith("cpm") else 1
         for marker in ("RomWBW HBIOS", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
@@ -39,3 +44,8 @@ def run(workdir, execute, card, seed):
             require("CP/M-80 v2.2" in output, image, "CP/M 2.2 prompt", output)
         if scenario == "cpm3":
             require("CP/M v3.0 [BANKED]" in output, image, "banked CP/M 3 prompt", output)
+        if scenario.startswith("share"):
+            loader = "CP/NET 1.2 loading complete." if scenario == "share22" else "NDOS3 Started."
+            require(loader in output, image, loader, output)
+            require("Hello from the SD card." in output.splitlines(), image,
+                    "CP/NET read from K:HELLO.TXT", output)

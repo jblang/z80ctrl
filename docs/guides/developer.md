@@ -184,7 +184,7 @@ pio run -e host -t integration
 ```
 
 Use `-t integration-all` to [build RomWBW](romwbw.md#build-the-rom-and-disk-image)
-and include the boot tests. Set `Z80CTRL_CARD` to test a
+and include the boot and CP/NET tests. Set `Z80CTRL_CARD` to test a
 prebuilt card without rebuilding or replacing any of its files.
 Set `Z80CTRL_SUITE`, `Z80CTRL_SEED` or `Z80CTRL_KEEP=1` for the
 [group, seed and retained files](host-integration.md#choose-what-to-run).
@@ -214,7 +214,8 @@ UART1 during the HBIOS banner. Check `uart-aux.trace` for the guest read on
 port 03h and the later deliberate UART0 halt at the menu.
 The runner also boots CP/M 2.2 and banked
 CP/M 3, sends Ctrl+Y at each `A>` prompt and relaunches RomWBW in the same
-RAM. The seed selects the delay after each prompt and the alternate bank
+RAM. Separate cases read a shared file through each system's CP/NET client.
+The seed selects the delay after each prompt and the alternate bank
 register value. Repeat the same seed and package to replay the inputs.
 
 To check all groups against an existing [staged SD card](../../guest/README.md#get-the-guest-binaries),
