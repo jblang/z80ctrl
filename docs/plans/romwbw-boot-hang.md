@@ -32,6 +32,27 @@ host commands and artifacts together before clearing ignored build files.
 | `ROMWBW.ROM` | `25aab6f5a3128dce021d09f5bf4662449500ee7daf2be8f04d6ef97f2ef55a7d` |
 | `HD0.IMG` | `fb327a83c60dc8abdd57e5e6f82724ba8683963f5b9a8389eb23d415d415f495` |
 
+## Host replay results
+
+The [host replay](../guides/developer.md#run-the-host-integration-tests)
+used the two files with the SHA-256 values above. With seeds 0 and 42,
+each run reached eight boot menus across six scenarios. Both runs had
+zero unexpected monitor returns and zero timeouts. Each deliberate
+Ctrl+Y went through the UART receive interrupt and produced the expected
+halt-key return.
+
+Both CP/M versions left the mapper at F0h at the idle prompt. On direct
+relaunch the first fetch used 10h, the reset vector began `C3 6C 05`,
+and `watch_flag` was clear. The same first fetch occurred after `ls`,
+with a queued Ctrl+Y before launch and with alternate starting banks D7h
+and 39h. The seeds varied the delay after guest prompts. The monitor
+command itself entered through `cli_dispatch`.
+
+The intermittent board failure remains open. Capture the UART bytes around
+the final command terminator and compare direct relaunch, DTR reset and
+power cycling on Rev 6. The host currently models immediate bus grants
+and TX service.
+
 ## First host experiment
 
 1. Extend the proposed Z80 runner just far enough to reach the HBIOS boot

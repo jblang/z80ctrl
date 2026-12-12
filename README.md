@@ -20,6 +20,7 @@ serial interface, boot loader, and SD storage.
 - [Getting started with z80ctrl hardware](docs/hardware/getting-started.md)
 - [Firmware installation](docs/guides/firmware-installation.md)
 - [Run a program from the monitor](docs/guides/monitor.md#run-your-first-program)
+- [Test the monitor and guest software without a board](docs/guides/host-integration.md)
 - [Build and test the firmware](docs/guides/developer.md#build-rev-6)
 
 ## Latest development build

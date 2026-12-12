@@ -51,7 +51,7 @@ def adapt_flags(flags, is_clang):
     return [flag_map.get(flag, flag) for flag in flags]
 
 
-def run_rev6_mock(compiler, is_clang, compile_flags, build_dir, name, sources, extra_flags=(), test_args=()):
+def build_rev6_mock(compiler, is_clang, compile_flags, build_dir, name, sources, extra_flags=()):
     executable = Path(build_dir) / name
     mock = "test/memory_transfer_mock"
     # Link only the production functions reached by this test and its mocks.
@@ -68,6 +68,11 @@ def run_rev6_mock(compiler, is_clang, compile_flags, build_dir, name, sources, e
     ]
     print(f"rev6 {name} mock", flush=True)
     subprocess.run(command, cwd=ROOT, check=True)
+    return executable
+
+
+def run_rev6_mock(compiler, is_clang, compile_flags, build_dir, name, sources, extra_flags=(), test_args=()):
+    executable = build_rev6_mock(compiler, is_clang, compile_flags, build_dir, name, sources, extra_flags)
     subprocess.run([executable, *test_args], check=True)
 
 

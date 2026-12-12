@@ -1,0 +1,40 @@
+"""Replay the Rev 6 boot sequences with a packaged ROM and combo disk."""
+
+import random
+import shutil
+
+from .fixtures import mtools, require
+
+
+def run(workdir, execute, card, seed):
+    directory = card / "romwbw"
+    rom = directory / "romwbw.rom"
+    disk = directory / "hd0.img"
+    if not rom.is_file() or not disk.is_file():
+        raise RuntimeError(f"Missing {rom} or {disk}. Run make -C guest romwbw or supply --card.")
+    template = workdir / "romwbw.img"
+    mtools("mformat", template, "-C", "-T", "131072", "::")
+    mtools("mmd", template, "::/ROMWBW")
+    mtools("mcopy", template, rom, disk, "::/ROMWBW/")
+
+    # All controls use the same prompt response time. Change only one
+    # initial condition per launch, and keep the previous guest's RAM on relaunch.
+    rng = random.Random(seed)
+    delay = rng.randrange(10000, 100001)
+    banks = rng.randrange(256)
+    print(f"RomWBW seed {seed}, response delay {delay} cycles, alternate mapper {banks:02x}")
+    for scenario in ("bare", "ls", "pending", "banks", "cpm22", "cpm3"):
+        image = workdir / f"{scenario}.img"
+        shutil.copyfile(template, image)
+        output = execute(image, "romwbw", scenario, str(delay), str(banks))
+        boots = 2 if scenario.startswith("cpm") else 1
+        for marker in ("RomWBW HBIOS", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
+                       "MD0: TYPE=RAM", "Disk 1      Z8CDSK0:", "Boot [H=Help]:",
+                       "breaking due to halt key"):
+            require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
+        if scenario == "ls":
+            require("ROMWBW/" in output, image, "ROMWBW in the root listing", output)
+        if scenario == "cpm22":
+            require("CP/M-80 v2.2" in output, image, "CP/M 2.2 prompt", output)
+        if scenario == "cpm3":
+            require("CP/M v3.0 [BANKED]" in output, image, "banked CP/M 3 prompt", output)

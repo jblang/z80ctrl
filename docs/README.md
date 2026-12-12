@@ -39,6 +39,7 @@ revision. If you already have a working system, see
 
 ## Work on the firmware
 
+- [Test the monitor and guest software without a board](guides/host-integration.md)
 - [Developer guide](guides/developer.md)
 - [AVR driver interfaces](../firmware/lib/avr/README.md)
 - [Repository instructions for coding agents](../AGENTS.md)

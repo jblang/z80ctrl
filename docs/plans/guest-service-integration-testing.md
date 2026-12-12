@@ -1,13 +1,37 @@
 # Guest service integration testing on the host and board
 
 A file opened by a guest crosses the Z80 loader, the I/O dispatcher, the
-firmware service and FatFs. The proposed host runners exercise those paths
+firmware service and FatFs. The host integration tests exercise those paths
 on disposable media. The Rev 6 board run uses the same guest programs and
 fixtures to check bank switching, UART timing, RTC, video RAM and SD writes
 on real hardware. The existing host regression suite remains the fast check
 for individual firmware components. [Host regression suite](../../firmware/test/run_host_tests.py)
 
-## Build the two host runners
+## Host implementation and verification
+
+The [integration runner](../../firmware/test/run_integration.py) builds one
+host executable for monitor, guest and RomWBW cases. The two original test
+groups below passed with GCC and with Clang 22 under ASan and UBSan. A clean
+source tree built the guests with z80asm. The staged package also passed,
+including the two negative controls. A looping PRG exhausted its cycle
+budget and reported the expected repeated fetch at 0100h.
+[Run the host integration tests](../guides/developer.md#run-the-host-integration-tests)
+
+The monitor cases use the firmware command table and dispatch. Both
+integration groups share the [sector adapter](../../firmware/test/fat_image.h)
+with the CP/NET image test. The [board model](../../firmware/test/integration/board.c)
+uses the pinned chips core, production run loop, memory transfers and port
+dispatcher. The [UART model](../../firmware/test/integration/uart.c) calls
+the production receive and transmit interrupt handlers.
+
+The tests are opt-in. Remaining work includes assessing CI runtime on the
+packaged files and investigating the [board-only boot symptoms](romwbw-boot-hang.md).
+On the current firmware, `haltsig halt` also labels a guest HALT as a reset
+because the [signal diagnostic](../../firmware/lib/bus/z80.c) tests the
+masked-out RESET bit. The example and suite checks use the stock combined
+mask. The RomWBW cases use the recorded HALT-only setting.
+
+## Original host test cases
 
 | Proposed runner under `firmware/test/` | Production code exercised | What to check |
 | --- | --- | --- |

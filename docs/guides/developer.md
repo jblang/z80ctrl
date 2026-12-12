@@ -9,6 +9,7 @@ documentation, C, and Z80 assembly.
 
 - [Source map](#source-map) and [handlers and matching tests](#handlers-and-matching-tests)
 - [Build Rev 6](#build-rev-6) and [run the host tests](#run-the-host-tests)
+- [Run the host integration tests](#run-the-host-integration-tests)
 - [Build the guest programs](#build-the-guest-programs)
 - [Validate on hardware](#validate-on-hardware) and [run the guest test suites](#guest-test-suites)
 - [Generate the firmware reference](#generate-the-firmware-reference) and [check documentation changes](#check-documentation-changes)
@@ -126,6 +127,55 @@ python3 firmware/test/run_host_tests.py
 
 From `firmware/`, use `python3 test/run_host_tests.py`. On success the runner
 prints `Host regression suite passed.` Check the preceding lines for skips.
+
+## Run the host integration tests
+
+Use Python 3.9 or later, Clang or GCC, and mtools. For a fresh guest build
+you also need GNU Make, z80asm and the initialized RomWBW submodule for
+the ZSDOS license. The runner uses the host suite's compiler and sanitizer
+selection and creates disposable images in a temporary directory.
+
+```sh
+python3 firmware/test/run_integration.py
+```
+
+The default run checks monitor commands, six guest examples and all five
+[guest suites](#guest-test-suites). It also removes a UART alias to verify
+that ACIATEST reports the fault and checks that DSKTEST leaves a short
+floppy intact. Select `monitor` or `guests` to run either group alone.
+For a SjASMPlus build, use `--assembler sjasmplus`.
+
+To exercise the packaged ROM and combo disk, first
+[build RomWBW](romwbw.md#build-the-rom-and-disk-image). Run these checks
+against the staged files under `guest/build/sd-card/romwbw/`.
+
+```sh
+python3 firmware/test/run_integration.py romwbw --seed 42 --keep
+```
+
+The runner compares a bare boot with boots after `ls`, a pending Ctrl+Y
+and a different starting bank selection. It also boots CP/M 2.2 and banked
+CP/M 3, sends Ctrl+Y at each `A>` prompt and relaunches RomWBW in the same
+RAM. The seed selects the delay after each prompt and the alternate bank
+register value. Repeat the same seed and package to replay the inputs.
+
+To check all groups against an existing [staged SD card](../../guest/README.md#get-the-guest-binaries),
+pass its root directory. The runner copies the inputs to disposable images.
+
+```sh
+python3 firmware/test/run_integration.py all --card guest/build/sd-card
+```
+
+With `--keep`, the runner prints the directory containing each image,
+console log and trace. A guest that exceeds 100 million Z80 cycles reports
+its PC, recent fetches and bank selections, and the last observed port,
+DMA mailbox and console byte. The model services bus requests and UART
+transmit interrupts immediately. Check interrupt timing and physical bus
+signals [on the board](#validate-on-hardware).
+
+The [host adapter](../../firmware/test/integration/board.c) uses Andre
+Weissflog's [Z80 core](../../firmware/test/integration/chips/z80.h), vendored
+with its zlib license from [chips revision 7ef8776](https://github.com/floooh/chips/blob/7ef8776f637a6424ac615da64de6b968b06de791/chips/z80.h).
 
 ## Build the guest programs
 

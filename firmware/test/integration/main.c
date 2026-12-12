@@ -1,0 +1,111 @@
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../fat_image.h"
+#include "avr_uart.h"
+#include "board.h"
+#include "diskimg.h"
+#include "io.h"
+#include "uart.h"
+#include "z80ctrl.h"
+
+const char z80ctrl_banner[] = "integration";
+const char z80ctrl_copyright[] = "";
+
+static void command(const char* line)
+{
+    char buffer[MAXBUF];
+    assert(strlen(line) < sizeof buffer);
+    strcpy(buffer, line);
+    cli_dispatch(buffer);
+}
+
+int printf_P(const char* format, ...)
+{
+    /* AVR %S refers to a program-memory string. */
+    char host[256];
+    assert(strlen(format) < sizeof host);
+    strcpy(host, format);
+    for (char* p = host; (p = strstr(p, "%S")); p += 2)
+        p[1] = 's';
+    va_list args;
+    va_start(args, format);
+    int written = vprintf(host, args);
+    va_end(args);
+    return written;
+}
+
+static void boot(const char* selection, unsigned delay)
+{
+    board_boot(selection, delay);
+    command("romwbw");
+    if (!board_sent_halt() || !watch_flag)
+        board_failure("unexpected monitor return");
+    /* The real monitor consumes the queued halt key before the next command. */
+    assert(uart_testrx(0) && uart_getc(0) == watch_key);
+}
+
+static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
+{
+    fprintf(stderr, "scenario=%s prompt delay=%u cycles\n", scenario, delay);
+    if (!strcmp(scenario, "ls"))
+        command("ls");
+    else if (!strcmp(scenario, "pending")) {
+        /* An earlier halt can leave both the latch and a queued RX byte. */
+        host_uart_rx(watch_key);
+        assert(watch_flag);
+    } else if (!strcmp(scenario, "banks"))
+        assert(io_out(BANK_PORT, initial_banks));
+    else if (!strcmp(scenario, "cpm22"))
+        boot("1.0\r", delay);
+    else if (!strcmp(scenario, "cpm3"))
+        boot("1.3\r", delay);
+    else
+        assert(!strcmp(scenario, "bare"));
+    boot(NULL, delay);
+}
+
+static void run_guest(int argc, char** argv)
+{
+    command("cd /TESTS");
+    command("share A /_CPNTST");
+    command("share B /_BDOSTST");
+    for (int i = 0; i < argc; ++i)
+        command(argv[i]);
+    if (watch_flag)
+        board_failure("unexpected halt key");
+    assert(get_clkdiv() == 2 && uart_get_baud(1) == 115200);
+}
+
+int main(int argc, char** argv)
+{
+    assert(argc >= 4);
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    image = fopen(argv[1], "r+b");
+    assert(image && f_mount(&fs, "", 1) == FR_OK);
+    if (!strcmp(argv[2], "monitor")) {
+        for (int i = 3; i < argc; ++i) {
+            printf("> %s\n", argv[i]);
+            command(argv[i]);
+        }
+    } else {
+        host_uart_init();
+        iorq_init();
+        if (!strcmp(argv[2], "romwbw")) {
+            assert(argc == 6);
+            command("base 0");
+            command("haltkey ^Y");
+            command("haltsig halt");
+            replay(argv[3], strtoul(argv[4], NULL, 10), strtoul(argv[5], NULL, 10));
+        } else {
+            if (!strcmp(argv[2], "no-alias"))
+                iorq_unassign_device_port(0x12, Z80CTRL_CTL1);
+            run_guest(argc - 3, argv + 3);
+        }
+    }
+    for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; unit++)
+        if (diskimg_get(unit)->mounted)
+            assert(diskimg_unmount(unit) == FR_OK);
+    assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
+}
