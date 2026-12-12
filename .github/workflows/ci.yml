@@ -35,18 +35,43 @@ jobs:
           echo /usr/lib/llvm-22/bin >> "$GITHUB_PATH"
       - name: Build Rev 6 firmware
         run: pio run -e rev6
-      - name: Run host regression suite
-        run: python3 firmware/test/run_host_tests.py
-      - name: Build and lay out the SD card files
-        run: make -C guest ASSEMBLER=z80asm sd-card SD_CARD_DIR="$RUNNER_TEMP/package/sd_card"
-      - name: Build and stage RomWBW
-        run: make -C guest romwbw SD_CARD_DIR="$RUNNER_TEMP/package/sd_card"
+      - name: Run the legacy and PlatformIO host suites
+        env:
+          Z80CTRL_REQUIRE_AVR_HEADERS: '1'
+        run: |
+          python3 firmware/test/run_host_tests.py
+          pio run -e host -t check -t sanitize
+      - name: Compare pinned z80asm with system z80asm and SjASMPlus
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://codeload.github.com/z00m128/sjasmplus/tar.gz/refs/tags/v1.21.1 \
+            --output "$RUNNER_TEMP/sjasmplus.tar.gz"
+          echo "f0b6e4e3c18abd7c05aa90f55db5228e5e773dc3c792008c455241309f14aca4  $RUNNER_TEMP/sjasmplus.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/sjasmplus.tar.gz" -C "$RUNNER_TEMP"
+          make -C "$RUNNER_TEMP/sjasmplus-1.21.1" USE_LUA=0
+          make -C guest ASSEMBLER=sjasmplus ASM="$RUNNER_TEMP/sjasmplus-1.21.1/sjasmplus"
+          make -C guest ASSEMBLER=z80asm sd-card SD_CARD_DIR="$RUNNER_TEMP/legacy"
+          Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/package/sd_card" pio run -e host -t sd-card
+          diff -qr guest/build/platformio guest/build/sjasmplus
+          diff -qr guest/build/platformio guest/build/z80asm
+          diff -qr "$RUNNER_TEMP/legacy" "$RUNNER_TEMP/package/sd_card"
+      - name: Build and compare the RomWBW packages
+        run: |
+          make -C guest romwbw SD_CARD_DIR="$RUNNER_TEMP/legacy"
+          Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/package/sd_card" pio run -e host -t romwbw
+          diff -qr "$RUNNER_TEMP/legacy" "$RUNNER_TEMP/package/sd_card"
       - name: Package firmware and SD card files
         run: |
           mkdir -p "$RUNNER_TEMP/package/firmware"
           cp firmware/.pio/build/rev6/firmware.hex "$RUNNER_TEMP/package/firmware/"
           cd "$RUNNER_TEMP/package"
           python3 -m zipfile -c "$RUNNER_TEMP/z80ctrl-rev6.zip" firmware sd_card
+      - name: Boot and test the extracted package
+        run: |
+          python3 -m zipfile -e "$RUNNER_TEMP/z80ctrl-rev6.zip" "$RUNNER_TEMP/extracted"
+          export Z80CTRL_CARD="$RUNNER_TEMP/extracted/sd_card"
+          pio run -e host -t integration-all
+          Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 pio run -e host -t integration-all
       - name: Upload Rev 6 package
         uses: actions/upload-artifact@v7
         with:
@@ -54,9 +79,79 @@ jobs:
           archive: false
           if-no-files-found: error
 
+  hosts:
+    name: PlatformIO on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            pio_env: host-win
+          - os: macos-latest
+            pio_env: host
+    defaults:
+      run:
+        working-directory: z80ctrl checkout
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: z80ctrl checkout
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: python -m pip install platformio==6.2.0
+      - name: Build Rev 6 on Windows
+        if: runner.os == 'Windows'
+        run: pio run -e rev6
+      - name: Build and run the host tests and guest programs
+        run: pio run -e ${{ matrix.pio_env }} -t check -t integration
+      - name: Build and boot RomWBW using the upstream Windows tools
+        if: runner.os == 'Windows'
+        run: pio run -e host-win -t integration-all
+      - name: Check incremental guest builds and reject damaged tool archives
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+
+          command = ["pio", "run", "-e", "${{ matrix.pio_env }}", "-t", "sd-card"]
+          build = Path("guest/build")
+          programs = list((build / "platformio").iterdir())
+          assert len(programs) == 13
+          def timestamps():
+              return {p.name: p.stat().st_mtime_ns for p in programs}
+
+          before = timestamps()
+          subprocess.run(command, check=True)
+          assert timestamps() == before
+          fixture = Path("guest/test_fixture.asm")
+          original = fixture.read_bytes()
+          try:
+              fixture.write_bytes(original.replace(b"0e1h", b"0e2h", 1))
+              subprocess.run(command, check=True)
+              changed = {name for name, t in timestamps().items() if t != before[name]}
+              assert changed == {"bdostest.com", "cpntest.prg"}, changed
+              for name in changed:
+                  assert (build / "platformio" / name).read_bytes() == (build / "sd-card/tests" / name).read_bytes()
+          finally:
+              fixture.write_bytes(original)
+          for target in ("z80asm", "mtools"):
+              archive, = Path("firmware/.pio/downloads").glob(f"{target}-*.tar.gz")
+              original = archive.read_bytes()
+              try:
+                  archive.write_bytes(b"damaged")
+                  result = subprocess.run(command[:-1] + [target], stdout=subprocess.PIPE,
+                                          stderr=subprocess.STDOUT, text=True)
+                  assert result.returncode and "SHA-256 mismatch" in result.stdout, result.stdout
+              finally:
+                  archive.write_bytes(original)
+
   docs:
     name: Build documentation
-    needs: build
+    needs: [build, hosts]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

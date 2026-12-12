@@ -4,13 +4,18 @@ Start at the [documentation index](docs/README.md) and
 [developer guide](docs/guides/developer.md). Run these checks
 from the repository root.
 
-- Firmware changes use `pio run -e rev6` and
-  `python3 firmware/test/run_host_tests.py`. Follow the
+- Firmware changes use `pio run -e rev6` and `pio run -e host -t check`.
+  Compare with `python3 firmware/test/run_host_tests.py` during migration.
+  Use `host-win` for PlatformIO host targets on Windows. Follow the
   [hardware checklist](docs/guides/developer.md#validate-on-hardware)
   with disposable media for board and guest integration checks.
-- Guest assembly changes use `make -C guest ASSEMBLER=z80asm` and
-  `make -C guest ASSEMBLER=sjasmplus`. Compare the binaries from both
-  assemblers byte for byte under the ignored `guest/build/` directory.
+- Guest assembly changes use `pio run -e host -t guest`,
+  `make -C guest ASSEMBLER=z80asm` and
+  `make -C guest ASSEMBLER=sjasmplus`. Compare the three builds
+  byte for byte under the ignored `guest/build/` directory.
+- Run `pio run -e host -t integration` for monitor and guest scenarios.
+  For [packaged tests](docs/guides/host-integration.md), set `Z80CTRL_CARD`
+  to the extracted `sd_card` directory and use `-t integration-all`.
 - Monitor command changes need the handler in [firmware/src](firmware/src),
   [command table](firmware/src/cli_commands.h),
   [command reference](docs/reference/monitor-commands.md), and
