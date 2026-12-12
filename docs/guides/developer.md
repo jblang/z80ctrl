@@ -532,15 +532,15 @@ a /WAIT request into **Emulated devices**. File pages link to the source.
 
 ### Audit conditional code
 
-From the repository root, run the [Doxygen audit script](../audit_doxygen.py)
-with Python 3, Doxygen 1.18.0, and GCC available on your PATH.
+From the repository root, run the [Doxygen audit](../audit_doxygen.py)
+with Doxygen 1.18.0 and GCC on your PATH. Use `host-win` in place of
+`host` on Windows for all documentation targets.
 
 ```sh
-python3 docs/audit_doxygen.py
+pio run -e host -t audit-doxygen
 ```
 
-Use `--doxygen /path/to/doxygen` to select a specific binary. Each run
-prints a new directory under `firmware/.doxygen/audit-*/`. The subdirectories
+Each run prints a new directory under `firmware/.doxygen/audit-*/`. The subdirectories
 contain HTML, XML, a preprocessor trace in `preprocessor.log`, and any Doxygen
 warnings in `warnings.log`. Open the stock home page to follow repository
 guide links, which are relative to the default HTML output directory.
@@ -562,9 +562,11 @@ defines. Every profile checks its input-file inventory and reports warnings.
 
 ## Check documentation changes
 
-Run `python3 docs/check_links.py` from the repository root.
-The script checks relative links, images, and Markdown heading fragments in
-Markdown files and extensionless READMEs. Check external links separately.
+Run `pio run -e host -t check-links` from the repository root. This check
+also runs before `pages`. For a standalone check with only Python and Git,
+run `python3 docs/check_links.py`. Both commands check relative links,
+images and heading fragments in Markdown files and extensionless READMEs.
+Check external links separately.
 Verify changed examples with the equipment and inputs they specify.
 
 ## GitHub Actions and Pages
@@ -576,7 +578,7 @@ SjASMPlus and stages the SD card with RomWBW. It boots the extracted
 `z80ctrl-rev6.zip` and tests the packaged clients before uploading the ZIP.
 Windows and macOS run the PlatformIO host and guest tests in a checkout
 with spaces in its path. Windows also builds and boots RomWBW. The site
-build waits for these jobs and checks Markdown links.
+build waits for these jobs, checks Markdown links and audits the Doxygen profiles.
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**
 in the repository. Under **Settings → Environments → github-pages**, allow
@@ -586,10 +588,15 @@ as HTML, and the Doxygen reference under `doxygen/`. It also updates the
 [Rev 6 package download](../../README.md#latest-development-build) with the
 ZIP from that workflow run.
 
-To preview the same site locally, install Doxygen 1.18.0 and install
-`markdown-it-py==4.3.0` in your Python environment. Build into a new directory
-and open the generated `index.html`.
+To preview the same site locally, put Doxygen 1.18.0 on your PATH and
+install `markdown-it-py==4.3.0` in the Python environment that runs PlatformIO.
+Use the Python executable listed by `pio system info` with
+`-m pip install markdown-it-py==4.3.0`.
 
 ```sh
-python3 docs/build_pages.py /tmp/z80ctrl-site
+pio run -e host -t pages
 ```
+
+Open the printed `index.html` path under `firmware/.pio/build/host/pages/`
+(`host-win/pages/` on Windows). A successful rebuild replaces this preview.
+Only the deployment workflow adds the Rev 6 ZIP and publishes the site.

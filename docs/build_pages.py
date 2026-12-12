@@ -6,11 +6,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from html import escape
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from markdown_it import MarkdownIt
+try:
+    from markdown_it import MarkdownIt
+except ModuleNotFoundError as error:
+    sys.exit(f'{error}. Install the Pages renderer with "{sys.executable}" -m pip install markdown-it-py==4.3.0')
 
 from check_links import ROOT, slug
 
@@ -34,7 +38,7 @@ def git(*args):
 
 
 def site_url(source, target):
-    return quote(os.path.relpath(target, source.parent))
+    return quote(Path(os.path.relpath(target, source.parent)).as_posix())
 
 
 class PageLinks:
@@ -133,7 +137,7 @@ def copy_doxygen(output, published):
     for page in destination.glob("*.html"):
         html = page.read_text(encoding="utf-8")
         rewritten = link.sub(
-            lambda match: f'href="../{published[Path(match[1])]}{match[2] or ""}"', html)
+            lambda match: f'href="../{published[Path(match[1])].as_posix()}{match[2] or ""}"', html)
         if html != rewritten:
             page.write_text(rewritten, encoding="utf-8")
 

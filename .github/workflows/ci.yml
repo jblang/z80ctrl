@@ -158,19 +158,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Check Markdown links
-        run: python3 docs/check_links.py
       - name: Install documentation tools
         run: |
-          python -m pip install markdown-it-py==4.3.0
+          python -m pip install platformio==6.2.0 markdown-it-py==4.3.0
           curl --fail --silent --show-error --location --retry 3 \
             https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz \
             --output "$RUNNER_TEMP/doxygen.tar.gz"
           echo "14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90  $RUNNER_TEMP/doxygen.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/doxygen.tar.gz" -C "$RUNNER_TEMP" doxygen-1.18.0/bin/doxygen
           echo "$RUNNER_TEMP/doxygen-1.18.0/bin" >> "$GITHUB_PATH"
-      - name: Build Pages site and firmware reference
-        run: python3 docs/build_pages.py "$RUNNER_TEMP/site"
+      - name: Check links, audit firmware references and build Pages
+        run: |
+          pio run -e host -t audit-doxygen -t pages
+          mv firmware/.pio/build/host/pages "$RUNNER_TEMP/site"
       - name: Download Rev 6 package for Pages
         if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
         uses: actions/download-artifact@v8

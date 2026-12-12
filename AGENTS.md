@@ -24,7 +24,9 @@ from the repository root.
   and affected [host mocks](firmware/test) and [guest suites](docs/guides/developer.md#guest-test-suites)
   checked together. HBIOS changes belong in the `guest/RomWBW/` submodule.
   See the [RomWBW build guide](docs/guides/romwbw.md#build-the-rom-and-disk-image).
-- Documentation changes use `python3 docs/check_links.py`.
+- Documentation changes use `pio run -e host -t check-links` or
+  `python3 docs/check_links.py`. Use `-t audit-doxygen` for the firmware
+  reference and `-t pages` for a local site preview.
   Verify changed examples with the equipment and inputs they name. Use
   serial port placeholders.
   Keep procedures and reference material in the guides or references so

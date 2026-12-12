@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from SCons.Script import COMMAND_LINE_TARGETS
 import guest_build
@@ -44,6 +45,47 @@ for name, title in (("check", "Run host regression tests"), ("sanitize", "Run wi
             checks.Append(CCFLAGS=flags, LINKFLAGS=flags)
         tests = host_checks.register(checks, firmware, build, name == "sanitize") + headers
     env.AddCustomTarget(name, tests, None, title=title)
+
+
+def run_doc_script(script, *args):
+    settings = host_checks.execution_env(env)
+    if script != "check_links.py" and not shutil.which("doxygen", path=settings.get("PATH")):
+        print("Install Doxygen 1.18.0 on PATH to build the firmware reference.", file=sys.stderr)
+        return 1
+    return subprocess.run([sys.executable, "-B", "-X", "utf8", f"docs/{script}", *args],
+                          cwd=firmware.parent, env=settings).returncode
+
+
+def check_links(target, source, env):
+    return run_doc_script("check_links.py")
+
+
+def audit_doxygen(target, source, env):
+    return run_doc_script("audit_doxygen.py")
+
+
+def build_pages(target, source, env):
+    # Replace the previous preview only after a successful build.
+    output = build / "pages"
+    build.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=build) as tmp:
+        site = Path(tmp) / "site"
+        result = run_doc_script("build_pages.py", site)
+        if result:
+            return result
+        if output.exists():
+            output.rename(Path(tmp) / "previous")
+        site.rename(output)
+    print(f"Open {output / 'index.html'}")
+    return 0
+
+
+links = env.AddCustomTarget("check-links", None, env.Action(check_links, "Check Markdown links"),
+                            title="Check Markdown links")
+env.AddCustomTarget("audit-doxygen", None, env.Action(audit_doxygen, "Audit Doxygen profiles"),
+                    title="Audit Doxygen profiles")
+env.AddCustomTarget("pages", links, env.Action(build_pages, "Build the documentation site"),
+                    title="Build the documentation site")
 
 # A supplied card is read-only. Monitor-only and package checks do not
 # depend on the assembler or on a locally staged card.

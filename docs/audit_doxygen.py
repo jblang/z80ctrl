@@ -30,7 +30,7 @@ groups = {
     "firmware/lib/fatfs": "peripherals",
 }
 vendor = {"ff.c", "ff.h", "ffsystem.c", "ffunicode.c"}
-full_sources = {str(src) for root in groups for src in Path(root).glob("*")
+full_sources = {src.as_posix() for root in groups for src in Path(root).glob("*")
                 if src.suffix in {".c", ".h"} and src.name not in vendor}
 avr_sources = {src for src in full_sources if src.startswith("firmware/lib/avr/")
                or Path(src).stem == "chipsel"}
@@ -66,14 +66,14 @@ def check(profile, options, out, doxygen):
     else:
         inputs = avr_sources if count is None else full_sources
     settings = config + (
-        f'\nOUTPUT_DIRECTORY = "{folder}"\nWARN_LOGFILE = "{warn}"\n'
+        f'\nOUTPUT_DIRECTORY = "{folder.as_posix()}"\nWARN_LOGFILE = "{warn.as_posix()}"\n'
         f'PREDEFINED = {" ".join(map(quoted, definitions))}\n'
     )
     if count is None:
         group = folder / "audit-groups.dox"
         group.write_text("/** @defgroup peripherals AVR and peripherals */\n"
                          "/** @defgroup utilities Utilities */\n")
-        settings += f'INPUT = {" ".join(sorted(inputs))} "{group}"\n'
+        settings += f'INPUT = {" ".join(sorted(inputs))} "{group.as_posix()}"\n'
     with log.open("w") as trace:
         subprocess.run([doxygen, "-d", "preprocessor", "-"], input=settings, text=True,
                        stdout=trace, stderr=subprocess.STDOUT, check=True)
@@ -238,7 +238,7 @@ def check(profile, options, out, doxygen):
 
         group_inputs = {group: [] for group in groups.values()}
         for source in inputs:
-            group_inputs[groups[str(Path(source).parent)]].append(files[source][0])
+            group_inputs[groups[Path(source).parent.as_posix()]].append(files[source][0])
         home = (html / "index.html").read_text()
         for group, file_ids in group_inputs.items():
             group_path = f"group__{group}.html"
