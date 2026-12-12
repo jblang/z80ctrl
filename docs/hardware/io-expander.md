@@ -16,7 +16,7 @@ order the board from the shared OSH Park project.
 - [Rev 2 Gerber files](https://cdn.hackaday.io/files/1583386774332992/z80ctrl-iox_rev2_gerbers.zip)
 - [JLCPCB](https://jlcpcb.com/)
 - [OSH Park shared project](https://oshpark.com/shared_projects/txaliuVZ)
-- [Getting started with the rest of the hardware](getting-started.md)
+- [Hardware selection](getting-started.md)
 
 ## Choosing the RTC
 

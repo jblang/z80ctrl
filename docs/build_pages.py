@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the MkDocs site from tracked Markdown, assets and the Doxygen reference."""
+"""Build the MkDocs NG site from tracked Markdown, assets and the Doxygen reference."""
 
 import argparse
 import logging

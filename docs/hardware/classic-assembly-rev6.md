@@ -9,7 +9,7 @@ from the z80ctrl board itself.
 
 ![Assembled classic Rev 6 board](../../board.jpg)
 
-- [Getting started with the rest of the hardware](getting-started.md)
+- [Hardware selection](getting-started.md)
 
 To have a board made, use the Rev 6 Gerber files or check the revision
 of the KiCad design before exporting your own. Once you have the PCB,

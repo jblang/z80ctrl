@@ -1,22 +1,27 @@
 site_name: z80ctrl
 site_url: https://jblang.github.io/z80ctrl/
+theme:
+  name: sumi
+  logo: docs/assets/cpu.svg
+  favicon: docs/assets/cpu.svg
+  palette: auto
 use_directory_urls: false
 strict: true
 validation:
   links:
     anchors: warn
 markdown_extensions:
-  - pymdownx.highlight:
-      use_pygments: false
+  - pymdownx.highlight
   - pymdownx.superfences
 nav:
   - Home: README.md
-  - Start:
+  - Getting Started:
     - Overview: docs/overview.md
-    - Documentation: docs/README.md
-    - Getting started: docs/hardware/getting-started.md
+    - Navigate by task: docs/README.md
+    - Hardware selection: docs/hardware/getting-started.html
     - Firmware installation: docs/guides/firmware-installation.md
   - Hardware:
+    - Hardware selection: docs/hardware/getting-started.md
     - Rev 6 assembly: docs/hardware/classic-assembly-rev6.md
     - Rev 3 and 4 assembly: docs/hardware/classic-assembly-rev34.md
     - Jumpers: docs/reference/classic-jumpers.md
@@ -40,9 +45,9 @@ nav:
     - Assembly library: docs/reference/guest-assembly.md
     - DMA and byte I/O: docs/reference/dma-and-byte-io.md
     - AVR drivers: firmware/lib/avr/README.md
-    - Firmware API: doxygen/index.html
   - Development:
     - Developer guide: docs/guides/developer.md
+    - Firmware API: doxygen/index.html
     - Host integration tests: docs/guides/host-integration.md
     - Documentation style: docs/guides/style-guide.md
     - License: LICENSE.md
@@ -50,3 +55,4 @@ nav:
 plugins:
   - search:
       separator: '[\s=,;:()<>]+'
+  - sumi

@@ -8,8 +8,8 @@ parts moved between revisions.
 
 Both revisions plug into an extended RC2014 backplane with a Z80 CPU
 and RAM. If you still need those cards or a backplane, the
-[getting started guide](getting-started.md) explains what to buy and what you can reuse from an
-existing RC2014.
+[Hardware selection](getting-started.md) guide explains what to buy and
+what you can reuse from an existing RC2014.
 
 ![Assembled classic Rev 4 board](https://raw.githubusercontent.com/jblang/z80ctrl/a26dc75e766ed82623af0d7a40666c0655a4c1d3/board.jpg)
 

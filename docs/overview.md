@@ -7,7 +7,7 @@ card, boot a disk full of CP/M software, or load a Z80 program you've
 written and watch it execute one instruction at a time. You can keep
 all of these on the same FAT32 card.
 
-- [Getting started with the hardware](hardware/getting-started.md)
+- [Hardware selection](hardware/getting-started.md)
 - [Firmware installation](guides/firmware-installation.md)
 - [First program from the monitor](guides/monitor.md#run-your-first-program)
 

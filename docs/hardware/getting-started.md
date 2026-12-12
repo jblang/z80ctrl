@@ -1,4 +1,4 @@
-# Getting started
+# Hardware selection
 
 For a first z80ctrl system, pair a classic Rev 6 z80ctrl with the
 CPU/RAM/RTC companion board. Both cards plug into a shared backplane,

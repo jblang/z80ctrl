@@ -1,6 +1,6 @@
 # z80ctrl documentation
 
-For a first build, start with [Getting started](hardware/getting-started.md)
+For a first build, start with [Hardware selection](hardware/getting-started.md)
 to choose your hardware and find the assembly instructions for your board
 revision. If you already have a working system, see
 [what you can do with z80ctrl](overview.md).

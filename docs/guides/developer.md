@@ -588,10 +588,10 @@ as HTML, and the Doxygen reference under `doxygen/`. It also updates the
 [Rev 6 package download](../../README.md#latest-development-build) with the
 ZIP from that workflow run.
 
-To preview the site, put Doxygen 1.18.0 on your PATH. Install the
-[MkDocs dependencies](../requirements.txt) in the Python environment
-that runs PlatformIO. Use Python 3.11.5 or newer. In the commands below,
-replace `python` with the Python executable listed by `pio system info`.
+The site uses MkDocs NG with the Sumi theme. To preview it, put Doxygen
+1.18.0 on your PATH and install the [documentation dependencies](../requirements.txt)
+in the Python environment that runs PlatformIO. Use Python 3.11.5 or newer.
+Replace `python` below with the Python executable listed by `pio system info`.
 
 ```sh
 python -m pip install -r docs/requirements.txt
@@ -605,7 +605,7 @@ to stop the server. A successful rebuild replaces the preview. Only the
 deployment workflow adds the Rev 6 ZIP and publishes the site.
 
 The [Pages build](../build_pages.py) stages tracked Markdown, extensionless
-READMEs, assets and a fresh Doxygen reference. It runs MkDocs in strict mode
-and points source links to the Git revision being built. Edit the
-[MkDocs navigation](../mkdocs.yml) to add a page to the menus. Search also
-indexes Markdown pages outside the menus.
+READMEs, assets and a fresh Doxygen reference. It runs MkDocs NG in strict
+mode and points source links to the Git revision being built. Edit
+[`docs/mkdocs.yml`](../mkdocs.yml) to add a page to the menus. Search
+also indexes Markdown pages outside the menus.

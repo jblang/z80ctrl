@@ -10,7 +10,7 @@ are for the board marked Rev 2.
 
 - [Rev 2 CPU, RAM, and RTC schematic](../../hardware/z80ram/z80ram_schematic_REV2.pdf)
 - [KiCad files](../../hardware/z80ram)
-- [Getting started with the rest of the hardware](getting-started.md)
+- [Hardware selection](getting-started.md)
 
 ## Choosing the RTC
 

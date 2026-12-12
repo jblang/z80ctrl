@@ -17,7 +17,7 @@ serial interface, boot loader, and SD storage.
 
 - [What you can do with z80ctrl](docs/overview.md)
 - [Choose documentation by task and board revision](docs/README.md)
-- [Getting started with z80ctrl hardware](docs/hardware/getting-started.md)
+- [Hardware selection](docs/hardware/getting-started.md)
 - [Firmware installation](docs/guides/firmware-installation.md)
 - [Run a program from the monitor](docs/guides/monitor.md#run-your-first-program)
 - [Test the monitor and guest software without a board](docs/guides/host-integration.md)
