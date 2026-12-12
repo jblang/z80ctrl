@@ -70,7 +70,6 @@ static volatile uint32_t tmr_ticks, /**< Free-running tick count, read atomicall
 
 void dma_on_z80_start(void)
 {
-    /* Configured divisor, normalized to two for the baseline or frequency calculation. */
     uint8_t div = get_clkdiv();
     base_clkdiv = div >= 2 ? div : 2;
     dma_timer_reset();
@@ -94,10 +93,8 @@ void dma_clear_prg_args(void)
  */
 static uint8_t uart_baud_code(uint8_t uart)
 {
-    /* Physical rate to look up in the flash table. */
     uint32_t baud = uart_get_baud(uart);
-    /* code walks the RomWBW lookup table in protocol order. */
-    for (uint8_t code = 0; code < 32; code++)
+    for (uint8_t code = 0; code < sizeof baud_table / sizeof baud_table[0]; code++)
         if (pgm_read_dword(&baud_table[code]) == baud)
             return code;
     return 0xff;
@@ -109,13 +106,10 @@ static uint8_t uart_baud_code(uint8_t uart)
  */
 static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
 {
-    /* Configured divisor, normalized to two for the baseline or frequency calculation. */
     uint8_t div = get_clkdiv();
-    /* Capabilities always available, plus RTC if compiled in. */
     uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_FAT;
     if (FEAT_SIMH_FLOPPY)
         feat |= DMA_SYS_FEAT_SIMH_FLOPPY;
-    /* RTC capacity, initially zero for a build without one. */
     uint8_t nvr = 0;
 #ifdef USE_RTC
     feat |= DMA_SYS_FEAT_WBWRTC;
@@ -142,16 +136,13 @@ static void handle_set_baud(dma_baud_mailbox_t* mb)
         mb->status = DMA_ST_RANGE;
         return;
     }
-    /* Validated physical UART number. */
-    uint8_t u = mb->uart;
-    /* Only the low five bits select a RomWBW rate. */
     uint8_t code = mb->baud_code & 0x1fu;
     uart_flush();
-    if (uart_init(u, pgm_read_dword(&baud_table[code]))) {
+    if (uart_init(mb->uart, pgm_read_dword(&baud_table[code]))) {
         mb->baud_code = code;
         mb->status = DMA_ST_OK;
     } else {
-        mb->baud_code = uart_baud_code(u);
+        mb->baud_code = uart_baud_code(mb->uart);
         mb->status = DMA_ST_RANGE;
     }
 }
@@ -161,7 +152,7 @@ static void handle_set_baud(dma_baud_mailbox_t* mb)
  */
 static void handle_get_args(dma_args_mailbox_t* mb)
 {
-    /* Count all argument bytes, including one NUL per string. i indexes each string. */
+    /* Include a NUL for each string. The monitor limits the entire command line. */
     uint16_t total = 0;
     for (uint8_t i = 0; i < prg_argc; i++)
         total += (uint16_t)strlen(prg_argv[i]) + 1u;
@@ -179,7 +170,6 @@ static void handle_get_args(dma_args_mailbox_t* mb)
         return;
     }
 
-    /* Guest write cursor. i selects each string and len includes its NUL. */
     uint16_t dst = mb->bufaddr;
     for (uint8_t i = 0; i < prg_argc; i++) {
         uint16_t len = (uint16_t)strlen(prg_argv[i]) + 1u;
@@ -198,7 +188,6 @@ static void handle_get_args(dma_args_mailbox_t* mb)
 static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox_t* nmb)
 {
 #ifdef USE_RTC
-    /* RTC NVRAM capacity returned and used to bound the index. */
     uint8_t size = rtc_nvram_size();
     if (cmd <= DMA_CMD_RTC_SET_TIME) {
         if (cmd == DMA_CMD_RTC_GET_TIME)
@@ -302,13 +291,88 @@ static __attribute__((noinline)) uint8_t block_io(
         mem_read(bufaddr, secbuf, sizeof secbuf);
         return diskimg_write_block(unit, lba, secbuf);
     }
-    /* Image read status used to decide whether data can be copied to the guest. */
     uint8_t st = diskimg_read_block(unit, lba, secbuf);
     if (st == DMA_ST_OK)
         mem_write(bufaddr, secbuf, sizeof secbuf);
     return st;
 }
 #endif
+
+/** @brief Report block geometry and clear it when the slot has no block media.
+ * @param[in,out] mb Unit number and disk information reply.
+ */
+static void handle_disk_info(dma_disk_mailbox_t* mb)
+{
+#if FEAT_ROMWBW
+    const diskimg_slot_t* s = diskimg_get(mb->unit);
+    if (diskimg_is_block(s)) {
+        mb->lba = s->blocks;
+        mb->media_id = s->media_id;
+        mb->dev_attr = s->dev_attr;
+        mb->spt = s->spt;
+        mb->flags = s->readonly ? DMA_DISK_FLAG_RO : 0;
+        if (s->automatic)
+            mb->flags |= DMA_DISK_FLAG_AUTO;
+        mb->status = DMA_ST_OK;
+        return;
+    }
+#endif
+    mb->lba = 0;
+    mb->media_id = DISKIMG_MID_NONE;
+    mb->dev_attr = 0;
+    mb->spt = 0;
+    mb->flags = 0;
+    mb->status = DMA_ST_NOMEDIA;
+}
+
+/** @brief Report the current byte length, including any partial final sector.
+ * @param[in,out] mb Unit number and raw floppy information reply.
+ */
+static void handle_floppy_info(dma_disk_mailbox_t* mb)
+{
+    const diskimg_slot_t* s = FEAT_SIMH_FLOPPY ? diskimg_get(mb->unit) : NULL;
+    if (s && s->mounted && (s->format == DISKIMG_FMT_SIMH || s->format == DISKIMG_FMT_ALTAIR)) {
+        mb->lba = f_size(&s->fp);
+        mb->flags = s->readonly ? DMA_DISK_FLAG_RO : 0;
+        mb->status = DMA_ST_OK;
+    } else {
+        mb->status = DMA_ST_NOMEDIA;
+    }
+}
+
+/** @brief Select the fixed wire layout for a command handled here.
+ * @param cmd Opcode after routing BDOS and native FAT requests.
+ * @return Mailbox length in bytes. Unknown commands use the disk layout.
+ */
+static uint8_t mailbox_size(uint8_t cmd)
+{
+    switch (cmd) {
+    case DMA_CMD_SYS_INFO:
+    case DMA_CMD_SYS_SET_CLKDIV:
+        return sizeof(dma_sys_mailbox_t);
+    case DMA_CMD_SYS_SET_BAUD:
+        return sizeof(dma_baud_mailbox_t);
+    case DMA_CMD_SYS_GET_ARGS:
+        return sizeof(dma_args_mailbox_t);
+    case DMA_CMD_SYS_GET_TIMER:
+    case DMA_CMD_SYS_SET_TIMER:
+        return sizeof(dma_timer_mailbox_t);
+    case DMA_CMD_CHAN_CFG:
+    case DMA_CMD_CHAN_INFO:
+        return sizeof(channel_mailbox_t);
+    case DMA_CMD_IOX_READ:
+    case DMA_CMD_IOX_WRITE:
+        return sizeof(dma_iox_mailbox_t);
+    case DMA_CMD_RTC_GET_TIME:
+    case DMA_CMD_RTC_SET_TIME:
+        return sizeof(dma_rtc_mailbox_t);
+    case DMA_CMD_RTC_NVRAM_READ:
+    case DMA_CMD_RTC_NVRAM_WRITE:
+        return sizeof(dma_nvram_mailbox_t);
+    default:
+        return sizeof(dma_disk_mailbox_t);
+    }
+}
 
 /** @brief Service one synchronous request while the AVR owns the Z80 bus. */
 static void execute(void)
@@ -329,57 +393,21 @@ static void execute(void)
         return;
     }
 
-    /* mb stores the complete request and response for the selected fixed mailbox. */
     union {
-        dma_disk_mailbox_t disk; /* 512-byte block and 137-byte floppy operations. */
-        dma_sys_mailbox_t sys; /* System information and clock divider. */
-        dma_baud_mailbox_t baud; /* UART rate changes. */
-        dma_args_mailbox_t args; /* Native launch argument retrieval. */
-        dma_rtc_mailbox_t rtc; /* RTC time. */
-        dma_nvram_mailbox_t nvram; /* RTC byte storage. */
-        dma_timer_mailbox_t timer; /* 50 Hz timer. */
-        channel_mailbox_t chan; /* Byte channel binding. */
-        dma_iox_mailbox_t iox; /* Direct expander register access. */
+        dma_disk_mailbox_t disk;
+        dma_sys_mailbox_t sys;
+        dma_baud_mailbox_t baud;
+        dma_args_mailbox_t args;
+        dma_rtc_mailbox_t rtc;
+        dma_nvram_mailbox_t nvram;
+        dma_timer_mailbox_t timer;
+        channel_mailbox_t chan;
+        dma_iox_mailbox_t iox;
     } mb;
 
-    /* Number of bytes in the selected wire layout. */
-    uint8_t sz;
-    switch (cmd) {
-    case DMA_CMD_SYS_INFO:
-    case DMA_CMD_SYS_SET_CLKDIV:
-        sz = sizeof mb.sys;
-        break;
-    case DMA_CMD_SYS_SET_BAUD:
-    case DMA_CMD_RTC_NVRAM_READ:
-    case DMA_CMD_RTC_NVRAM_WRITE:
-        sz = sizeof mb.baud;
-        break;
-    case DMA_CMD_SYS_GET_ARGS:
-        sz = sizeof mb.args;
-        break;
-    case DMA_CMD_SYS_GET_TIMER:
-    case DMA_CMD_SYS_SET_TIMER:
-        sz = sizeof mb.timer;
-        break;
-    case DMA_CMD_CHAN_CFG:
-    case DMA_CMD_CHAN_INFO:
-        sz = sizeof mb.chan;
-        break;
-    case DMA_CMD_IOX_READ:
-    case DMA_CMD_IOX_WRITE:
-        sz = sizeof mb.iox;
-        break;
-    case DMA_CMD_RTC_GET_TIME:
-    case DMA_CMD_RTC_SET_TIME:
-        sz = sizeof mb.rtc;
-        break;
-    default:
-        sz = sizeof mb.disk;
-        break;
-    }
-
+    uint8_t size = mailbox_size(cmd);
     if (cmd != DMA_CMD_SYS_GET_TIMER)
-        mem_read(DMA_MAILBOX_ADDR, &mb, sz);
+        mem_read(DMA_MAILBOX_ADDR, &mb, size);
 
     switch (cmd) {
     case DMA_CMD_SYS_INFO:
@@ -424,30 +452,9 @@ static void execute(void)
         mb.disk.flags = FEAT_ROMWBW ? diskimg_init() : 0;
         mb.disk.status = DMA_ST_OK;
         break;
-    case DMA_CMD_DISK_INFO: {
-        /* Mounted slot metadata, if the supplied unit exists. */
-#if FEAT_ROMWBW
-        const diskimg_slot_t* s = diskimg_get(mb.disk.unit);
-        if (diskimg_is_block(s)) {
-            mb.disk.lba = s->blocks;
-            mb.disk.media_id = s->media_id;
-            mb.disk.dev_attr = s->dev_attr;
-            mb.disk.spt = s->spt;
-            mb.disk.flags = s->readonly ? DMA_DISK_FLAG_RO : 0;
-            if (s->automatic)
-                mb.disk.flags |= DMA_DISK_FLAG_AUTO;
-            mb.disk.status = DMA_ST_OK;
-            break;
-        }
-#endif
-        mb.disk.lba = 0;
-        mb.disk.media_id = DISKIMG_MID_NONE;
-        mb.disk.dev_attr = 0;
-        mb.disk.spt = 0;
-        mb.disk.flags = 0;
-        mb.disk.status = DMA_ST_NOMEDIA;
+    case DMA_CMD_DISK_INFO:
+        handle_disk_info(&mb.disk);
         break;
-    }
     case DMA_CMD_DISK_READ:
     case DMA_CMD_DISK_WRITE:
 #if FEAT_ROMWBW
@@ -457,24 +464,15 @@ static void execute(void)
         mb.disk.status = DMA_ST_NOMEDIA;
 #endif
         break;
-    case DMA_CMD_FLOPPY_INFO: {
-        /* Mounted slot metadata, if the supplied unit exists. */
-        const diskimg_slot_t* s = FEAT_SIMH_FLOPPY ? diskimg_get(mb.disk.unit) : NULL;
-        if (s && s->mounted && (s->format == DISKIMG_FMT_SIMH || s->format == DISKIMG_FMT_ALTAIR)) {
-            mb.disk.lba = f_size(&s->fp); /* File length in bytes, including a partial sector. */
-            mb.disk.flags = s->readonly ? DMA_DISK_FLAG_RO : 0;
-            mb.disk.status = DMA_ST_OK;
-        } else {
-            mb.disk.status = DMA_ST_NOMEDIA;
-        }
+    case DMA_CMD_FLOPPY_INFO:
+        handle_floppy_info(&mb.disk);
         break;
-    }
     default:
         mb.disk.status = DMA_ST_IO;
         break;
     }
 
-    mem_write(DMA_MAILBOX_ADDR, &mb, sz);
+    mem_write(DMA_MAILBOX_ADDR, &mb, size);
 }
 
 uint8_t dma_probe(void)
