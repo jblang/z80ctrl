@@ -169,7 +169,7 @@ static __attribute__((noinline)) FRESULT write_stat_to_guest(
             .fattrib = fno->fattrib,
         };
         strncpy(st.fname, fno->fname, sizeof st.fname - 1);
-        mem_write(dst, &st, sizeof st);
+        mem_write16(dst, &st, sizeof st);
     }
     return FR_OK;
 }
@@ -334,7 +334,7 @@ __attribute__((noinline)) void fat_execute(uint16_t addr, uint8_t cmd)
 {
     /* AVR-side copy of the guest request and resulting fields. */
     fat_mailbox_t mb;
-    mem_read(addr, &mb, sizeof mb);
+    mem_read16(addr, &mb, sizeof mb);
     mb.reserved = 0;
 
     /* Operation result written to the mailbox status byte. */
@@ -393,7 +393,7 @@ __attribute__((noinline)) void fat_execute(uint16_t addr, uint8_t cmd)
     }
 
     mb.status = (uint8_t)fr;
-    mem_write(addr, &mb, sizeof mb);
+    mem_write16(addr, &mb, sizeof mb);
 }
 
 uint8_t fat_chan_status(uint8_t handle)

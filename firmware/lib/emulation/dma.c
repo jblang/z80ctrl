@@ -191,7 +191,7 @@ static void handle_get_args(dma_args_mailbox_t* mb)
     uint16_t dst = mb->bufaddr;
     for (uint8_t i = 0; i < prg_argc; i++) {
         uint16_t len = (uint16_t)strlen(prg_argv[i]) + 1u;
-        mem_write(dst, prg_argv[i], len);
+        mem_write16(dst, prg_argv[i], len);
         dst += len;
     }
     mb->status = DMA_ST_OK;
@@ -303,12 +303,12 @@ static __attribute__((noinline)) uint8_t block_io(const dma_disk_mailbox_t* mb, 
     /* One sector of AVR scratch used in either direction. */
     uint8_t secbuf[DISKIMG_BLOCK_SIZE];
     if (writing) {
-        mem_read(mb->bufaddr, secbuf, sizeof secbuf);
+        mem_read16(mb->bufaddr, secbuf, sizeof secbuf);
         return diskimg_write_block(mb->unit, mb->lba, secbuf);
     }
     uint8_t st = diskimg_read_block(mb->unit, mb->lba, secbuf);
     if (st == DMA_ST_OK)
-        mem_write(mb->bufaddr, secbuf, sizeof secbuf);
+        mem_write16(mb->bufaddr, secbuf, sizeof secbuf);
     return st;
 }
 #endif
@@ -423,19 +423,19 @@ static void execute(void)
     /* Block requests end at the LBA. Only status changes in the mailbox. */
     if (cmd == DMA_CMD_DISK_READ || cmd == DMA_CMD_DISK_WRITE) {
 #if FEAT_ROMWBW
-        mem_read(mailbox_addr, &mb.disk, offsetof(dma_disk_mailbox_t, media_id));
+        mem_read16(mailbox_addr, &mb.disk, offsetof(dma_disk_mailbox_t, media_id));
         mb.disk.status = block_io(&mb.disk, cmd == DMA_CMD_DISK_WRITE);
 #else
         mb.disk.status = DMA_ST_NOMEDIA;
 #endif
-        mem_write(mailbox_addr + offsetof(dma_disk_mailbox_t, status),
-                  &mb.disk.status, sizeof mb.disk.status);
+        mem_write16(mailbox_addr + offsetof(dma_disk_mailbox_t, status),
+                    &mb.disk.status, sizeof mb.disk.status);
         return;
     }
 
     uint8_t size = mailbox_size(cmd);
     if (cmd != DMA_CMD_SYS_GET_TIMER && cmd != DMA_CMD_SYS_INFO && cmd != DMA_CMD_RTC_GET_TIME)
-        mem_read(mailbox_addr, &mb, size);
+        mem_read16(mailbox_addr, &mb, size);
 
     switch (cmd) {
     case DMA_CMD_SYS_INFO:
@@ -491,7 +491,7 @@ static void execute(void)
         break;
     }
 
-    mem_write(mailbox_addr, &mb, size);
+    mem_write16(mailbox_addr, &mb, size);
 }
 
 uint8_t dma_probe(void)

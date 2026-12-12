@@ -284,6 +284,26 @@ static void check_memory(mem_readfunc_t read, mem_writefunc_t write, uint32_t ad
     assert(!memory_requested);
 }
 
+static void check_memory16(uint16_t addr, uint16_t len)
+{
+    uint8_t source[len ? len : 1], dest[len ? len : 1];
+    reset();
+    for (unsigned i = 0; i < len; i++)
+        source[i] = (uint8_t)(i ^ (i >> 8));
+
+    mem_write16(addr, len ? source : NULL, len);
+    assert(calls.mem_writes == len);
+    for (unsigned i = 0; i < len; i++)
+        assert(ram[(uint16_t)(addr + i)] == source[i]);
+
+    mem_read16(addr, len ? dest : NULL, len);
+    assert(calls.mem_reads == len);
+    assert(memcmp(dest, source, len) == 0);
+    if (!len)
+        assert(calls.bus == 0);
+    assert(!memory_requested);
+}
+
 static void check_dma_read(unsigned requested, unsigned available)
 {
     FIL file;
@@ -528,6 +548,8 @@ int main(void)
     const unsigned lengths[] = { 0, 1, 255, 256, 257, 512 };
     for (unsigned i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
         unsigned len = lengths[i];
+        check_memory16(0xf0, len);
+        check_memory16(0xfff0, len);
         check_memory(mem_read, mem_write, 0xf0, 0, len);
         check_memory(mem_read, mem_write_P, 0xf0, 0, len);
         check_memory(mem_read_banked, mem_write_banked, 0xfff0, 0, len);
@@ -537,6 +559,9 @@ int main(void)
         if (len)
             check_fill("fill", 0xfff0, len);
     }
+    check_memory16(0xfff4, 12);
+    check_memory16(0xffff, UINT16_MAX);
+    check_memory(mem_read, mem_write, 0, 0, 0x10000);
     check_memory(mem_read_banked, mem_write_banked, 0xffff, 0x20000, 0x10002);
     check_dma_read(1, 0);
     check_dma_read(512, 257);

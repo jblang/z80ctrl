@@ -180,6 +180,19 @@ void mem_iterate(uint16_t start, uint16_t end, pagefunc_t pagefunc, void* buf)
     MREQ_HI;
 }
 
+/* Keep address and count arithmetic 16-bit on the guest DMA path. */
+void mem_read16(uint16_t addr, void* buf, uint16_t len)
+{
+    if (len)
+        mem_iterate(addr, addr + len - 1, mem_read_page, buf);
+}
+
+void mem_write16(uint16_t addr, const void* buf, uint16_t len)
+{
+    if (len)
+        mem_iterate(addr, addr + len - 1, mem_write_page, (void*)buf);
+}
+
 /** @brief Transfer an inclusive range using successive 64 KiB bank windows.
  * Hold the Z80 bus for the whole call.
  * @param start First address relative to base_addr.

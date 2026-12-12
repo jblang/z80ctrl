@@ -299,7 +299,7 @@ static uint16_t search_files(const char* root, uint8_t drive, bdos_mailbox_t* mb
     }
 #endif
     if (mb->count)
-        mem_write(mb->dma, sector, mb->count);
+        mem_write16(mb->dma, sector, mb->count);
     return slot;
 }
 
@@ -397,7 +397,7 @@ static void write_record_fcb(uint16_t address, const fcb_t* fcb, const uint8_t* 
     const uint8_t first = offsetof(fcb_t, ex);
     const uint8_t* bytes = (const uint8_t*)fcb;
     if (overlapped) {
-        mem_write(address + first, bytes + first, FCB_SEQ_SIZE - first);
+        mem_write16(address + first, bytes + first, FCB_SEQ_SIZE - first);
         return;
     }
     const uint8_t cr = offsetof(fcb_t, cr);
@@ -409,13 +409,13 @@ static void write_record_fcb(uint16_t address, const fcb_t* fcb, const uint8_t* 
         while (end > start + 1 && before[end - first - 1] == bytes[end - 1])
             --end;
         if (end == cr) {
-            mem_write(address + start, bytes + start, cr + 1 - start);
+            mem_write16(address + start, bytes + start, cr + 1 - start);
             return;
         }
-        mem_write(address + start, bytes + start, end - start);
+        mem_write16(address + start, bytes + start, end - start);
     }
     if (before[cr - first] != fcb->cr)
-        mem_write(address + cr, &fcb->cr, 1);
+        mem_write16(address + cr, &fcb->cr, 1);
 }
 
 /** @brief Translate a failed file operation, checking FAT attributes when access is denied.
@@ -475,7 +475,7 @@ static __attribute__((noinline)) uint16_t record_io(const char* root, const bdos
     uint8_t buf[RECSIZ];
     uint8_t before[FCB_SEQ_SIZE - offsetof(fcb_t, ex)];
     if (writing)
-        mem_read(mb->dma, buf, RECSIZ);
+        mem_read16(mb->dma, buf, RECSIZ);
     memcpy(before, (const uint8_t*)curfcb + offsetof(fcb_t, ex), sizeof before);
     bool was_clean = (curfcb->s2 & 0x80) != 0;
     FRESULT fr;
@@ -486,7 +486,7 @@ static __attribute__((noinline)) uint16_t record_io(const char* root, const bdos
     if (!writing) {
         if (standalone() && was_clean)
             curfcb->s2 |= 0x80;
-        mem_write(mb->dma, buf, RECSIZ);
+        mem_write16(mb->dma, buf, RECSIZ);
     }
     /* Compare address distances to avoid wrapping at the end of Z80 RAM. */
     uint16_t fcb_start = mb->de + offsetof(fcb_t, ex);
@@ -511,7 +511,7 @@ static __attribute__((noinline)) uint16_t file_metadata(const char* root, bool d
     uint8_t cmd = mb->func;
     if (cmd == F_RANDREC) {
         fcb_setrand(curfcb, fcb_seqrecord(curfcb));
-        mem_write(mb->de + offsetof(fcb_t, r0), &curfcb->r0, 3);
+        mem_write16(mb->de + offsetof(fcb_t, r0), &curfcb->r0, 3);
         return CPMFS_OK;
     }
     FRESULT fr;
@@ -540,12 +540,12 @@ static __attribute__((noinline)) uint16_t file_metadata(const char* root, bool d
     if (standalone() && cmd == F_OPEN)
         curfcb->s2 |= 0x80;
     if (cmd == F_SIZE)
-        mem_write(mb->de + offsetof(fcb_t, r0), &curfcb->r0, 3);
+        mem_write16(mb->de + offsetof(fcb_t, r0), &curfcb->r0, 3);
     else if (cmd == F_OPEN || cmd == F_MAKE || truncate) {
         bool unlocked = !standalone() && (curfcb->fn[4] & 0x80) && !exact && !truncate;
         if (unlocked)
             fcb_setrand(curfcb, 0);
-        mem_write(mb->de, curfcb, unlocked || truncate ? sizeof *curfcb : FCB_SEQ_SIZE);
+        mem_write16(mb->de, curfcb, unlocked || truncate ? sizeof *curfcb : FCB_SEQ_SIZE);
     }
     return CPMFS_OK;
 }
@@ -554,7 +554,7 @@ __attribute__((noinline)) void bdos_execute(uint16_t addr)
 {
     bdos_mailbox_t mb;
     fcb_t curfcb;
-    mem_read(addr, &mb, sizeof mb);
+    mem_read16(addr, &mb, sizeof mb);
     mb.ret = CPMFS_ERROR;
     mb.count = 0;
     if (!FEAT_CPNET_FAT && !launch_active)
@@ -584,7 +584,7 @@ __attribute__((noinline)) void bdos_execute(uint16_t addr)
         uint8_t required = (mb.func == F_SIZE || (!standalone() && (mb.func == F_OPEN || mb.func == F_MAKE))) ? sizeof(fcb_t) : fcb_len;
         if (mb.de > UINT16_MAX - (required - 1))
             goto reply;
-        mem_read(mb.de, &curfcb, fcb_len);
+        mem_read16(mb.de, &curfcb, fcb_len);
         if (!random_record)
             curfcb.r0 = curfcb.r1 = curfcb.r2 = 0;
         log_fcb = &curfcb;
@@ -653,7 +653,7 @@ __attribute__((noinline)) void bdos_execute(uint16_t addr)
         uint16_t stamp[2];  /* FAT date and time, packed by the guest. */
         if (mb.dma > UINT16_MAX - (sizeof stamp - 1))
             break;
-        mem_read(mb.dma, stamp, sizeof stamp);
+        mem_read16(mb.dma, stamp, sizeof stamp);
         if (cpmfs_set_mtime(root, mb.usernum, curfcb.fn, stamp[0], stamp[1]) == FR_OK)
             mb.ret = 1;
         break;
@@ -675,7 +675,7 @@ __attribute__((noinline)) void bdos_execute(uint16_t addr)
         uint8_t time[5] = {0};
         if (mb.dma <= UINT16_MAX - (sizeof time - 1)) {
             cpm3_get_clock(time);
-            mem_write(mb.dma, time, sizeof time);
+            mem_write16(mb.dma, time, sizeof time);
             mb.ret = 0;
         }
         break;
@@ -689,11 +689,11 @@ __attribute__((noinline)) void bdos_execute(uint16_t addr)
         if (mb.func == BDOS_CLOCK_WRITE) {
             if (!FEAT_BDOS_FAT_CLOCK_SET)
                 break;
-            mem_read(mb.de, &clock, sizeof clock);
+            mem_read16(mb.de, &clock, sizeof clock);
             if (cpm_set_clock(&clock))
                 mb.ret = 1;
         } else if (cpm_get_clock(&clock)) {
-            mem_write(mb.de, &clock, sizeof clock);
+            mem_write16(mb.de, &clock, sizeof clock);
             mb.ret = 1;
         }
         break;
@@ -778,8 +778,8 @@ reply:
 #endif
 
     /* Aligned copy of the result for writing just the packed return field. */
-    mem_write(addr + offsetof(bdos_mailbox_t, ret),
-              (const uint8_t*)&mb + offsetof(bdos_mailbox_t, ret), sizeof mb.ret + sizeof mb.count);
+    mem_write16(addr + offsetof(bdos_mailbox_t, ret),
+                (const uint8_t*)&mb + offsetof(bdos_mailbox_t, ret), sizeof mb.ret + sizeof mb.count);
 }
 
 uint8_t bdos_build_command_tail(int argc, char* argv[], char tail[BDOS_COMMAND_TAIL_SIZE])
@@ -817,8 +817,8 @@ void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE])
         fcb_setdrivename(deffcb.al, deffcb.al + 1, argv[2]);
     else
         memset(deffcb.al + 1, ' ', 11);
-    mem_write(DEFFCB, &deffcb, sizeof(fcb_t));
-    mem_write(DEFDMA, tail, BDOS_COMMAND_TAIL_SIZE);
+    mem_write16(DEFFCB, &deffcb, sizeof(fcb_t));
+    mem_write16(DEFDMA, tail, BDOS_COMMAND_TAIL_SIZE);
     mem_write_banked(DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum), &bdos_initial_user, 1);
     launch_active = true;
 }

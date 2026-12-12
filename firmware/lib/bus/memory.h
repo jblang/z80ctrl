@@ -57,6 +57,19 @@ void mem_bank_addr(uint32_t addr);
 #define mem_bank_addr(addr)
 #endif
 
+/** @brief Read a short buffer in the current Z80 bank mapping.
+ * @param addr First guest address. Reads wrap from FFFFh to 0000h.
+ * @param[out] buf Destination in AVR RAM.
+ * @param len Byte count. Zero skips the transfer. Use mem_read() for 64 KiB.
+ */
+void mem_read16(uint16_t addr, void* buf, uint16_t len);
+/** @brief Write a short buffer in the current Z80 bank mapping.
+ * @param addr First guest address. Writes wrap from FFFFh to 0000h.
+ * @param buf Source in AVR RAM.
+ * @param len Byte count. Zero skips the transfer. Use mem_write() for 64 KiB.
+ */
+void mem_write16(uint16_t addr, const void* buf, uint16_t len);
+
 /** @brief Read Z80 memory in the current bank mapping.
  * @param addr Guest address. Its low 16 bits select the start.
  * @param[out] buf RAM buffer with room for len bytes.
