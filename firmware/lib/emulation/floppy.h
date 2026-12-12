@@ -48,7 +48,7 @@ void floppy_unmount(uint8_t drv);
  * @param filename Image path on FAT.
  * @return One on success, or zero if the drive or image cannot be mounted.
  */
-uint8_t floppy_mount(uint8_t drv, char* filename);
+uint8_t floppy_mount(uint8_t drv, const char* filename);
 /** @brief Change the active drive after flushing its pending write.
  * @param newdrv Drive number, or a value above seven to deselect.
  * If the flush fails the current selection remains active.

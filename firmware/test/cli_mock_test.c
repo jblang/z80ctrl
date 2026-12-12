@@ -237,7 +237,7 @@ uint8_t diskimg_mount(uint8_t drive, const char* name, uint8_t flags)
     }
     return mount_ok;
 }
-uint8_t floppy_mount(uint8_t drive, char* name)
+uint8_t floppy_mount(uint8_t drive, const char* name)
 {
     return diskimg_mount(drive, name, DISKIMG_MNT_CREATE);
 }

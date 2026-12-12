@@ -430,7 +430,14 @@ static void check_short_sector_read(void)
     images[0].length = SECTOR_SIZE + 1;
     images[0].bytes[SECTOR_SIZE] = 0x28;
     assert(floppy_read() == 0x28);
-    assert(floppy_read() == 0);
+    unsigned reads = calls.reads;
+    for (unsigned i = 1; i < SECTOR_SIZE; i++)
+        assert(floppy_read() == 0);
+    assert(calls.reads == reads);
+    assert(floppy_read() == 0x28 && calls.reads == reads + 1);
+    assert(floppy_sector() == 4);
+    for (unsigned i = 0; i < SECTOR_SIZE; i++)
+        assert(floppy_read() == 0);
 }
 
 void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
@@ -447,6 +454,10 @@ static void check_boot_asset(const char* filename)
     assert(!floppy_bootload() && !guest_ram[0]);
     images[1].length = IMAGE_SIZE;
     memset(images[0].bytes, 0xe5, 3);
+    /* Mark the first record and both interleave transitions on track zero. */
+    images[0].bytes[offset(0, 8) + 3] = 8;
+    images[0].bytes[offset(0, 1) + 3] = 1;
+    images[0].bytes[offset(1, 0) + 3] = 32;
     assert(floppy_mount(0, "first.dsk"));
     images[3].length = 0;
     assert(!floppy_bootload());
@@ -458,7 +469,8 @@ static void check_boot_asset(const char* filename)
     fclose(input);
     images[3].length = 256;
     assert(floppy_bootload());
-    assert(!memcmp(guest_ram + 0xff00, images[3].bytes, 256) && guest_ram[0] == 0x5c);
+    assert(!memcmp(guest_ram + 0xff00, images[3].bytes, 256));
+    assert(guest_ram[0] == 8 && guest_ram[12 * 128] == 1 && guest_ram[28 * 128] == 32);
     assert(floppy_mount(0, "second.dsk"));
     images[3].length = 0;
     assert(floppy_bootload() && guest_ram[0] == 0x5d);
