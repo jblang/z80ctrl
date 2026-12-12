@@ -580,8 +580,10 @@ its [selection logic](../../.github/ci/changes.py) run the full suite.
 The workflow runs independent jobs in parallel. Linux builds the Rev 6
 firmware, stages the guest files and builds RomWBW separately. The package
 job combines those outputs, extracts the ZIP and runs integration tests
-against the packaged clients. Windows and macOS run their own checks from
-a checkout with spaces in its path. Windows also builds and boots RomWBW.
+against the packaged clients. Windows and macOS each build and boot RomWBW
+using their own tools. The macOS RomWBW job uses a path without spaces
+because the upstream Makefiles expand some paths without quotes. The other
+cross-platform checks use a checkout with spaces in its path.
 
 | Changed input | Work selected |
 | --- | --- |

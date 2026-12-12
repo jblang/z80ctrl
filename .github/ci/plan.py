@@ -21,12 +21,17 @@ COMPONENTS = ("firmware", "guest", "romwbw")
 def native_jobs(changed):
     for runner, env in (("windows-latest", "host-win"), ("macos-latest", "host")):
         for task in ("firmware", "checks", "guest", "integration", "romwbw"):
-            if env == "host" and task in {"firmware", "romwbw"}:
+            if env == "host" and task == "firmware":
                 continue
-            key = "win_romwbw" if task == "romwbw" else task
-            tools = env == "host-win" and task in {"guest", "integration", "romwbw"}
-            if changed["native"] or changed[key] or (tools and changed["win_tools"]):
-                yield {"task": task, "os": runner, "env": env}
+            key = "native_romwbw" if task == "romwbw" else task
+            selected = changed["native"] or changed[key]
+            if env == "host-win":
+                selected |= changed["win_tools"] and task in {"guest", "integration", "romwbw"}
+                selected |= changed["win_launcher"] and task == "romwbw"
+            if selected:
+                # RomWBW's Unix Makefiles expand absolute paths without quoting them.
+                checkout = "z80ctrl" if env == "host" and task == "romwbw" else "z80ctrl checkout"
+                yield {"task": task, "os": runner, "env": env, "checkout": checkout}
 
 
 def select(changed, push, find):

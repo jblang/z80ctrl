@@ -20,11 +20,11 @@ jobs:
         include: ${{ fromJSON(inputs.jobs) }}
     defaults:
       run:
-        working-directory: z80ctrl checkout
+        working-directory: ${{ matrix.checkout }}
     steps:
       - uses: actions/checkout@v7
         with:
-          path: z80ctrl checkout
+          path: ${{ matrix.checkout }}
           submodules: ${{ matrix.task == 'integration' || matrix.task == 'guest' || matrix.task == 'romwbw' }}
           persist-credentials: false
       - uses: actions/setup-python@v7
@@ -90,8 +90,11 @@ jobs:
                   assert result.returncode and "SHA-256 mismatch" in result.stdout, result.stdout
               finally:
                   archive.write_bytes(original)
-      - name: Build and boot RomWBW with the upstream Windows tools
+      - name: Install GNU Make and SRecord for RomWBW
+        if: matrix.task == 'romwbw' && runner.os == 'macOS'
+        run: brew install make srecord
+      - name: Build and boot RomWBW
         if: matrix.task == 'romwbw'
         env:
           Z80CTRL_SUITE: romwbw
-        run: pio run -e host-win -t integration-all
+        run: pio run -e ${{ matrix.env }} -t integration-all

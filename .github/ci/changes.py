@@ -7,7 +7,7 @@ import subprocess
 
 OUTPUTS = (
     "firmware", "checks", "compare", "guest", "romwbw", "integration",
-    "win_romwbw", "win_tools", "package", "test_package", "audit", "docs", "native",
+    "native_romwbw", "win_launcher", "win_tools", "package", "test_package", "audit", "docs", "native",
 )
 
 # Keep the published asset list aligned with docs/build_pages.py.
@@ -30,7 +30,7 @@ def classify_paths(paths):
         # All host targets load these scripts and the shared PlatformIO config.
         if path in CONFIG or path in HOST_BUILD:
             tasks.update(checks=True, compare=True, guest=True, romwbw=True,
-                         integration=True, win_romwbw=True, docs=True, audit=True)
+                         integration=True, native_romwbw=True, docs=True, audit=True)
         if path in CONFIG or (path.startswith(FIRMWARE) and suffix in {".c", ".h"}):
             tasks.update(firmware=True, checks=True, integration=True, docs=True, audit=True)
 
@@ -39,14 +39,14 @@ def classify_paths(paths):
             if name.name != "romwbw.py":
                 tasks["integration"] = True
             if name.name not in {"guests.py", "monitor.py"}:
-                tasks["win_romwbw"] = True
+                tasks["native_romwbw"] = True
         elif path.startswith("firmware/test/") and suffix in {".c", ".h"}:
             tasks["checks"] = True
         if path in {"firmware/test/host_cases.py", "firmware/scripts/host_checks.py"}:
-            tasks.update(checks=True, integration=True, win_romwbw=True, test_package=True)
+            tasks.update(checks=True, integration=True, native_romwbw=True, test_package=True)
         if (path == "firmware/test/run_integration.py" or
                 path.startswith(("firmware/test/avr_uart_mock/", "firmware/test/memory_transfer_mock/"))):
-            tasks.update(integration=True, win_romwbw=True, test_package=True)
+            tasks.update(integration=True, native_romwbw=True, test_package=True)
 
         if (path.startswith("guest/") and suffix == ".asm") or path in {
             "firmware/scripts/guest_build.py", "firmware/scripts/host_tools.py",
@@ -58,15 +58,15 @@ def classify_paths(paths):
             tasks["checks"] = True  # Also used by the floppy mock.
         if path in {".gitmodules", "guest/RomWBW"}:
             # The ordinary card includes the submodule's ZSDOS license.
-            tasks.update(guest=True, romwbw=True, win_romwbw=True)
+            tasks.update(guest=True, romwbw=True, native_romwbw=True)
         if path == "firmware/scripts/romwbw.py":
-            tasks.update(romwbw=True, win_romwbw=True)
+            tasks.update(romwbw=True, native_romwbw=True)
         if path == "firmware/scripts/python3.c":
-            tasks["win_romwbw"] = True
+            tasks["win_launcher"] = True
         if path.startswith("firmware/scripts/mingw/"):
             tasks["win_tools"] = True
         if path == "firmware/scripts/host_tools.py":
-            tasks["win_romwbw"] = True
+            tasks["native_romwbw"] = True
 
         if (path == "doxygen-main.dox" or path.startswith(("firmware/Doxy", "firmware/doxygen-"))
                 or (path.startswith(FIRMWARE) and suffix == ".dox")):

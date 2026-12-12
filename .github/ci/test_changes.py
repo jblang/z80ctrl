@@ -34,7 +34,7 @@ class ClassifyPathsTests(unittest.TestCase):
 
     def test_harness_change_runs_native_and_packaged_integration(self):
         self.assertEqual(enabled(["firmware/test/integration/board adapter.c"]), {
-            "integration", "test_package", "win_romwbw",
+            "integration", "test_package", "native_romwbw",
         })
 
     def test_guest_assembly_reaches_compare_staging_and_consumers(self):
@@ -42,9 +42,9 @@ class ClassifyPathsTests(unittest.TestCase):
             "compare", "guest", "integration", "package", "test_package",
         })
 
-    def test_submodule_pointer_change_reaches_both_romwbw_builds(self):
+    def test_submodule_pointer_change_reaches_linux_and_native_romwbw_builds(self):
         self.assertEqual(enabled(["guest/RomWBW"]), {
-            "romwbw", "win_romwbw", "package", "test_package", "guest",
+            "romwbw", "native_romwbw", "package", "test_package", "guest",
         })
 
     def test_primary_workflow_and_classifier_changes_run_everything(self):
@@ -62,9 +62,9 @@ class ClassifyPathsTests(unittest.TestCase):
         self.assertEqual(enabled(["hardware/board.kicad_pcb"]), set())
 
     def test_shared_inputs(self):
-        self.assertEqual(enabled(["firmware/scripts/python3.c"]), {"win_romwbw"})
+        self.assertEqual(enabled(["firmware/scripts/python3.c"]), {"win_launcher"})
         self.assertEqual(enabled(["firmware/test/integration/romwbw.py"]),
-                         {"win_romwbw", "test_package"})
+                         {"native_romwbw", "test_package"})
         self.assertEqual(enabled(["guest/assets/SIMHBOOT.BIN"]), {
             "checks", "guest", "integration", "docs", "package", "test_package",
         })

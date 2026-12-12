@@ -124,12 +124,32 @@ class SelectTests(unittest.TestCase):
                 self.assertFalse(selected["publish"])
 
 
+class NativeRomWBWTests(unittest.TestCase):
+    def test_build_and_boot_inputs_run_on_both_platforms(self):
+        for path in ("guest/RomWBW", "firmware/scripts/romwbw.py",
+                     "firmware/test/integration/romwbw.py"):
+            with self.subTest(path=path):
+                jobs = plan.native_jobs(changes.classify_paths([path]))
+                self.assertEqual({(j["os"], j["env"], j["checkout"])
+                                  for j in jobs if j["task"] == "romwbw"}, {
+                    ("macos-latest", "host", "z80ctrl"),
+                    ("windows-latest", "host-win", "z80ctrl checkout"),
+                })
+
+    def test_windows_specific_inputs_skip_macos(self):
+        for path in ("firmware/scripts/python3.c", "firmware/scripts/mingw/config.h"):
+            with self.subTest(path=path):
+                jobs = plan.native_jobs(changes.classify_paths([path]))
+                self.assertEqual([j["os"] for j in jobs if j["task"] == "romwbw"],
+                                 ["windows-latest"])
+
+
 class HistoryTests(unittest.TestCase):
     @patch("plan.api", return_value={"workflow_runs": []})
     def test_no_baseline_runs_full_suite(self, api):
         tasks = plan.resolve(True, 1)
         self.assertEqual(tasks["components"], ["firmware", "guest", "romwbw"])
-        self.assertEqual(len(tasks["hosts"]), 8)
+        self.assertEqual(len(tasks["hosts"]), 9)
         self.assertTrue(tasks["publish"])
         api.assert_called_once()
 
