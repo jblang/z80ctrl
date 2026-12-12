@@ -32,67 +32,94 @@ host commands and artifacts together before clearing ignored build files.
 | `ROMWBW.ROM` | `25aab6f5a3128dce021d09f5bf4662449500ee7daf2be8f04d6ef97f2ef55a7d` |
 | `HD0.IMG` | `fb327a83c60dc8abdd57e5e6f82724ba8683963f5b9a8389eb23d415d415f495` |
 
-## Host replay results
+## What the host reproduced
 
 The [host replay](../guides/developer.md#run-the-host-integration-tests)
-used the two files with the SHA-256 values above. With seeds 0 and 42,
-each run reached eight boot menus across six scenarios. Both runs had
-zero unexpected monitor returns and zero timeouts. Each deliberate
-Ctrl+Y went through the UART receive interrupt and produced the expected
-halt-key return.
+used the default-card hashes above. The firmware sources in `9493b85`
+match `f37047b`. The original six scenarios reached all eight menus for
+each of seeds 0 and 42. This included a pending Ctrl+Y before launch,
+`ls`, alternate initial banks and both CP/M relaunches.
 
-Both CP/M versions left the mapper at F0h at the idle prompt. On direct
-relaunch the first fetch used 10h, the reset vector began `C3 6C 05`,
-and `watch_flag` was clear. The same first fetch occurred after `ls`,
-with a queued Ctrl+Y before launch and with alternate starting banks D7h
-and 39h. The seeds varied the delay after guest prompts. The monitor
-command itself entered through `cli_dispatch`.
+### Unexpected halt-key exits
 
-The intermittent board failure remains open. Capture the UART bytes around
-the final command terminator and compare direct relaunch, DTR reset and
-power cycling on Rev 6. The host currently models immediate bus grants
-and TX service.
+The second unsolicited exit in `guest/build/network-check/hardware.log`
+followed the disk table at `z80ctrl [RCZ80_z80ctrl_ram]`. Both scripts
+were still waiting for the menu. Neither log records the auxiliary RX pin.
 
-## First host experiment
+The [UART receive handler](../../firmware/lib/avr/avr_uart.c) checked
+both channels against the [UART0 halt key](../reference/monitor-commands.md).
+The new `aux` case delivers one byte through the UART1 receive ISR at
+`MD0: TY`, with UART0 idle. The injection point was chosen to match the
+capture. The same input on the board remains unconfirmed.
 
-1. Extend the proposed Z80 runner just far enough to reach the HBIOS boot
-   menu. Mount a disposable FAT image containing the exact ROM and disk.
-   Invoke the production monitor ROM loader, model the two bank windows,
-   and route port I/O through the firmware dispatcher, including UART and
-   DMA at `07h`. Use the production halt-key handling at the UART receive
-   boundary. A flat 64 KiB CPU smoke test misses the bank handoff.
-   [Host integration plan](guest-service-integration-testing.md)
-2. Establish a repeatable good boot with `base 0`, `haltkey ^Y`,
-   `haltsig halt`, and bare `romwbw`. Require the correct banner, unit
-   table and boot prompt. Send a deliberate `19h` once as a positive
-   control and confirm the monitor reports the same halt-key exit.
-3. From the same reset state and working directory, compare bare `romwbw`
-   against `ls` followed by `romwbw`. Wait for the monitor prompt after
-   `ls`, leave the input idle after each launch, and record failures per
-   attempt for each sequence. Next boot slice 3, reach the CCP, send Ctrl+Y
-   at the idle prompt and relaunch. Compare against slice 0 with the same
-   sequence. Distinguish a direct relaunch, an AVR reset via serial DTR,
-   and a power cycle. Preserve guest RAM and mapper state across transitions
-   where the board preserves them.
-4. Give each boot a cycle budget and record the seed and input schedule.
-   Vary one factor at a time: timing of the final UART byte, pending RX at
-   reset, then the bank selected by the previous guest. Count boot prompts,
-   unexpected monitor returns and timeouts separately. Save the first failing
-   replay and its closest passing control.
+| Seeds 0 and 42 | Unmodified firmware | UART0-only halt key |
+| --- | --- | --- |
+| Bare boot | 2 menus in 2 attempts | 2 menus in 2 attempts |
+| UART1 receives 19h during the banner | 2 early returns in 2 attempts | 2 menus in 2 attempts |
 
-## What would distinguish the causes?
+Before the fix, `watch_flag` rose at cycle 769982, PC 1C5Dh, bank F0h.
+The last guest output was `OUT 01h,59h` (Y). After the fix the latch stayed
+clear, the guest read 19h from port 03h at cycle 1585104, and the deliberate
+UART0 Ctrl+Y stopped execution at the menu. Across all seven scenarios
+the updated runner reached 18 of 18 menus with no unexpected returns.
 
-| Hypothesis | Decisive observation to look for |
+### Silent relaunch
+
+The integration adapter resets the emulated CPU instantly. A separate
+[GPIO test](../../firmware/test/bus_reset_mock_test.c) runs the real
+[bus reset sequence](../../firmware/lib/bus/bus.c). After bus release,
+CLK can be high. The first high write then has no effect. The original
+sequence generated two complete pulses from high and three from low.
+Driving CLK low with /RESET asserted gives three complete pulses from
+both starting levels, meeting the [Z80 reset requirement](https://www.zilog.com/docs/z80/um0080.pdf#page=20).
+The clock phase on the failed board launches is unknown.
+
+With the stock Rev 6 flags and AVR GCC 7.3.0, `9493b85` used 88,834
+bytes of flash and 3,934 bytes of static SRAM. The UART change added
+6 bytes of flash and the reset change added 2. Together they used
+88,842 bytes of flash (+8) and 3,934 bytes of static SRAM (+0).
+
+Additional one-off runs used disposable FAT images. Local logs and traces
+are under `guest/build/boot-investigation-fced28f/`.
+
+- The archived `board-prep-f37047b/transfer` ROM matches the default ROM.
+  Its `GSVTEST.IMG` differs from the default disk (SHA-256
+  `4d138878a9130b41dc39c5a249a1ed3e5fb97e7d278298df5426329e88e9fb58`).
+  Using that disk, read-only HD7 and the archived share, replaying the
+  CP/M 2.2 and CP/M 3 command batches at 120000 cycles per byte reproduced
+  the successful CP/M 2.2 reads and CP/M 3 invalid K: errors. After Ctrl+Y,
+  `mount` and `share C /SHARE ro` from `/GSVTEST`, the explicit ROM relaunch
+  reached the menu both times. CP/M 3 left F0h selected for seed 0 and FEh
+  for seed 42. Both relaunches fetched `C3 6C 05` at 0000h in mapping 10h.
+- Passing commands through the UART0 ISR and cooked terminal with CR,
+  LF or CRLF, trying `ls` before launch, and delaying an extra LF until
+  guest cycle 1, 869, 501340 or 1000000 produced eight menus in eight runs.
+  All-FF RAM and two pseudorandom initial RAM fills also booted.
+
+Two injected faults produced the same echo-only symptom. In both runs
+Ctrl+Y recovered the monitor after 100 million guest cycles. Neither
+fault occurred spontaneously in the emulator.
+
+| Fault injected on the host | Distinguishing observations |
 | --- | --- |
-| A received byte or stale halt request stops the AVR run loop | Trace host TX, bytes delivered to the AVR RX handler, and every write and clear of `watch_flag`. At an unexpected exit, identify who last set the flag and whether an actual `19h` was received. Track UART direction so a byte printed in the banner cannot be mistaken for input. |
-| The guest fetches from the wrong RAM bank on relaunch | At ROM-load completion, reset release and first instruction fetch, compare physical page selection, reset-vector bytes and PC against a good boot. Keep the last mapper writes and the active bank when the traces diverge. |
-| The guest or AVR waits indefinitely, or console output alone stops | On timeout, capture the Z80 PC and recent instructions, last port transaction, DMA command and completion status, and last UART TX byte. Determine whether guest instructions still retire, a particular I/O request stays pending, or bytes were produced but never reached the host. |
+| Drop the mapper write of 10h after reset | Mapping stayed at BAh from the ROM load. The first bytes were `ED 73 26`. Fetches continued, PC reached 26F5h at timeout, and there was no guest I/O. |
+| Unassign the console data port 01h | Mapping was 10h. The guest accessed port C0h and completed DMA. PC was 82DCh at timeout with mapping FEh and no UART0 transmission. |
 
-Keep a bounded event history and dump it on failure. If a seed reproduces
-the symptom, minimize the input sequence and make it a regression case
-before changing firmware. If host replay stays clean, use the same sequence
-on the board with a passive UART capture of TX, RX and DTR. For a silent
-stall, add reset, clock, M1 and WAIT to locate the last fetch or bus wait.
-A native host build cannot establish AVR interrupt timing or physical bus
-behavior on its own. Record the failure rate before and after any fix on
-both the reproducer and the board. [Hardware validation guide](../guides/developer.md#validate-on-hardware)
+## Next Rev 6 capture
+
+No board was connected during these tests. The physical failure rates
+before and after the changes remain unknown. On [disposable media](../guides/developer.md#validate-on-hardware),
+compare the original firmware and each change separately. Keep counts
+per sequence for bare boot, `ls` then boot, and relaunch after each
+CP/M version. Separate direct relaunches, DTR resets and power cycles.
+
+1. Capture UART0 RX/TX, UART1 RX and DTR. Test a deliberate 19h on each
+   input separately. For an unsolicited exit, identify the last writer
+   of the latch and record the RX channel and status before reading UDR.
+2. Trigger on /RESET. Count CLK edges, watch /BUSREQ and /BUSACK, and
+   check the write of 10h to port 78h and the physical page at the first
+   /M1 fetch. The expected vector is `JP 056Ch`.
+3. Look for `OUT (C0h),00h` followed by `OUT (78h),F0h`. If /WAIT remains
+   asserted, record the stalled port. If DMA at 07h and console writes
+   at 01h continue, compare UART0 TX at the pin with the host capture.
+   Save the trace before sending a deliberate Ctrl+Y for recovery.

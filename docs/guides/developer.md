@@ -35,7 +35,7 @@ The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows t
 | Change | Start in the source | Host mocks |
 | --- | --- | --- |
 | Startup and command dispatch | [Startup](../../firmware/src/z80ctrl.c), [CLI](../../firmware/src/cli.c), [command table](../../firmware/src/cli_commands.h) | [Dispatch and guest launch](../../firmware/test/cli_mock_test.c) |
-| Bus handoff, port mapping, and guest exit | [Run loop](../../firmware/lib/bus/z80.c), [I/O dispatcher](../../firmware/lib/bus/io.h) | [I/O map and run loop](../../firmware/test/io_mock_test.c) |
+| Bus handoff, port mapping, and guest exit | [Bus control](../../firmware/lib/bus/bus.c), [run loop](../../firmware/lib/bus/z80.c), [I/O dispatcher](../../firmware/lib/bus/io.h) | [Reset timing](../../firmware/test/bus_reset_mock_test.c), [I/O map and run loop](../../firmware/test/io_mock_test.c) |
 | DMA mailbox handling and byte channels | [DMA](../../firmware/lib/emulation/dma.h), [channels](../../firmware/lib/emulation/channel.c), [ACIA](../../firmware/lib/emulation/acia.h) | [DMA](../../firmware/test/dma_mock_test.c), [channels](../../firmware/test/channel_mock_test.c), [ACIA](../../firmware/test/acia_mock_test.c) |
 | Memory transfers and file loading | [Memory](../../firmware/lib/bus/memory.c), [streams](../../firmware/lib/bus/memstream.c), [monitor file commands](../../firmware/src/file.c) | [Memory and file transfers](../../firmware/test/memory_transfer_mock_test.c) |
 | Mounted images and floppy sectors | [Disk-image table](../../firmware/lib/emulation/diskimg.h), [floppy controller](../../firmware/lib/emulation/floppy.c), [SIMH boot code](../../guest/assets/SIMHBOOT.BIN) | [Floppy and disk images](../../firmware/test/floppy_mock_test.c), [block DMA](../../firmware/test/dma_mock_test.c) |
@@ -154,7 +154,10 @@ python3 firmware/test/run_integration.py romwbw --seed 42 --keep
 ```
 
 The runner compares a bare boot with boots after `ls`, a pending Ctrl+Y
-and a different starting bank selection. It also boots CP/M 2.2 and banked
+and a different starting bank selection. The `aux` case injects 19h on
+UART1 during the HBIOS banner. Check `aux.trace` for the guest read on
+port 03h and the later deliberate UART0 halt at the menu.
+The runner also boots CP/M 2.2 and banked
 CP/M 3, sends Ctrl+Y at each `A>` prompt and relaunches RomWBW in the same
 RAM. The seed selects the delay after each prompt and the alternate bank
 register value. Repeat the same seed and package to replay the inputs.
