@@ -34,7 +34,7 @@ image together. [Shared BDOS interface](../reference/dma-and-byte-io.md#shared-b
 | Drive metadata and protection | SNIOS supplies fixed geometry and holds the temporary read-only mask. The AVR validates the export, combines the mask with monitor policy, enforces writes and reports flush failures. |
 | Clock and successful no-ops | RDATE needs a five-byte clock reply from function 105. Login, logoff, password settings, drive reservation and record locks succeed locally. Locks echo the FCB because NDOS copies it back. The file-date query echoes an FCB with empty stamps. Other unrelated commands receive a zero status. |
 
-[Resident driver](../../guest/RomWBW/Source/CPNET/z80ctrl/snios.asm) · [Shared handler](../../firmware/lib/emulation/bdos.c)
+[Resident driver](https://github.com/jblang/RomWBW/blob/63e655c268066c95edfd38fc4c713f67d316aa43/Source/CPNET/z80ctrl/snios.asm) · [Shared handler](../../firmware/lib/emulation/bdos.c)
 
 ## Shared AVR implementation
 

@@ -43,8 +43,8 @@ before its DPH (unit, slice). The removed FATDRV treated a nonzero DPH pointer
 as an occupied drive. This explains the false rejection. The stock NETWORK
 path took about 6.2 seconds to copy the extent to A: and 2.1 seconds to
 copy it back to K:. [Original mapper](https://github.com/jblang/RomWBW/blob/4ac3cc131f08d57a5c80c020a02b6eab0b804abf/Source/CPNET/z80ctrl/fatdrv.asm) ·
-[BIOS drive table](../../guest/RomWBW/Source/CPM3/drvtbl.z80) ·
-[RomWBW unit fields](../../guest/RomWBW/Source/CPM3/diskio.z80)
+[BIOS drive table](https://github.com/jblang/RomWBW/blob/4ac3cc131f08d57a5c80c020a02b6eab0b804abf/Source/CPM3/drvtbl.z80) ·
+[RomWBW unit fields](https://github.com/jblang/RomWBW/blob/4ac3cc131f08d57a5c80c020a02b6eab0b804abf/Source/CPM3/diskio.z80)
 
 **Media and restart checks.** A manual writable mount in slot 7 survived
 RomWBW startup. After unmounting it and starting RomWBW again, the

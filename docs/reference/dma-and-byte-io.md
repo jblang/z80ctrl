@@ -723,7 +723,7 @@ can clear temporary protection. The monitor’s `share` command lists each expor
 Failed closes leave the old export and retain file state for a retry.
 Initialization and shutdown use the SNIOS entry vectors. Both flush the shared file service.
 
-- [Resident driver](../../guest/RomWBW/Source/CPNET/z80ctrl/snios.asm)
+- [Resident driver](https://github.com/jblang/RomWBW/blob/63e655c268066c95edfd38fc4c713f67d316aa43/Source/CPNET/z80ctrl/snios.asm)
 - [Shared mailbox](../../firmware/lib/emulation/bdos.h)
 - [Guest export test](../../guest/cpntest.asm)
 - [CP/NET reference manual](https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf)

@@ -55,7 +55,7 @@ harness. Publishing copied or modified emulator source triggers the GPL's
 source-distribution terms. Sharing a linked executable, including as a CI
 download, also brings corresponding-source obligations for the combined
 program. The AVR firmware builds independently of this host-only dependency.
-[ZXCC license, sections 0–3](../../guest/RomWBW/Tools/unix/zxcc/COPYING)
+[ZXCC license, sections 0–3](https://github.com/jblang/RomWBW/blob/63e655c268066c95edfd38fc4c713f67d316aa43/Tools/unix/zxcc/COPYING)
 
 Reuse the FAT backend for native DMA, BDOS, CP/NET and disk images. Model
 UART queues at the AVR boundary so the production channel and ACIA code
