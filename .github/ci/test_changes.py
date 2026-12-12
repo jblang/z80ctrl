@@ -1,0 +1,83 @@
+"""Focused dependency tests for the changed-path classifier."""
+
+import unittest
+from unittest.mock import patch
+
+import changes
+
+
+def enabled(paths):
+    return {name for name, value in changes.classify_paths(paths).items() if value}
+
+
+class ClassifyPathsTests(unittest.TestCase):
+    def test_empty_change_set_runs_nothing(self):
+        self.assertEqual(enabled([]), set())
+
+    def test_docs_only_does_not_run_builds(self):
+        self.assertEqual(enabled(["docs/guides/host integration.md"]), {"docs"})
+
+    def test_readmes_in_build_trees_only_run_pages(self):
+        for path in ("guest/README.md", "firmware/test/README.md",
+                     "firmware/lib/README"):
+            with self.subTest(path=path):
+                self.assertEqual(enabled([path]), {"docs"})
+
+    def test_firmware_source_reaches_binary_and_runtime_consumers(self):
+        self.assertEqual(enabled(["firmware/lib/bus/memory.c"]), {
+            "firmware", "checks", "integration", "package", "test_package",
+            "audit", "docs",
+        })
+
+    def test_host_mock_change_is_not_an_integration_harness_change(self):
+        self.assertEqual(enabled(["firmware/test/dma_mock_test.c"]), {"checks"})
+
+    def test_harness_change_runs_native_and_packaged_integration(self):
+        self.assertEqual(enabled(["firmware/test/integration/board adapter.c"]), {
+            "integration", "test_package", "win_romwbw",
+        })
+
+    def test_guest_assembly_reaches_compare_staging_and_consumers(self):
+        self.assertEqual(enabled(["guest/example with spaces.asm"]), {
+            "compare", "guest", "integration", "package", "test_package",
+        })
+
+    def test_submodule_pointer_change_reaches_both_romwbw_builds(self):
+        self.assertEqual(enabled(["guest/RomWBW"]), {
+            "romwbw", "win_romwbw", "package", "test_package", "guest",
+        })
+
+    def test_primary_workflow_and_classifier_changes_run_everything(self):
+        for path in (".github/workflows/ci.yml", ".github/ci/changes.py"):
+            with self.subTest(path=path):
+                self.assertEqual(enabled([path]), set(changes.OUTPUTS))
+
+    def test_native_workflow_requests_only_native_job(self):
+        self.assertEqual(enabled([".github/workflows/native.yml"]), {"native"})
+
+    def test_doxygen_and_pages_have_independent_inputs(self):
+        self.assertEqual(enabled(["docs/audit_doxygen.py"]), {"audit"})
+        self.assertEqual(enabled(["doxygen-main.dox"]), {"docs", "audit"})
+        self.assertEqual(enabled(["hardware/board.pdf"]), {"docs"})
+        self.assertEqual(enabled(["hardware/board.kicad_pcb"]), set())
+
+    def test_shared_inputs(self):
+        self.assertEqual(enabled(["firmware/scripts/python3.c"]), {"win_romwbw"})
+        self.assertEqual(enabled(["firmware/test/integration/romwbw.py"]),
+                         {"win_romwbw", "test_package"})
+        self.assertEqual(enabled(["guest/assets/SIMHBOOT.BIN"]), {
+            "checks", "guest", "integration", "docs", "package", "test_package",
+        })
+
+
+class GitPathTests(unittest.TestCase):
+    @patch("changes.subprocess.check_output", return_value=b"one path\0two\nlines\0")
+    def test_git_diff_uses_nul_delimiters_and_no_rename_detection(self, run):
+        self.assertEqual(changes.changed_paths("BASE"), ["one path", "two\nlines"])
+        run.assert_called_once_with([
+            "git", "diff", "--name-only", "--no-renames", "-z", "BASE", "HEAD",
+        ])
+
+
+if __name__ == "__main__":
+    unittest.main()

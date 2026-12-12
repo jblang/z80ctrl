@@ -14,33 +14,99 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build and test the Rev 6 package
+  plan:
+    name: Select changed tasks
+    runs-on: ubuntu-24.04
+    permissions: &read-artifacts
+      contents: read
+      actions: read
+    outputs:
+      tasks: ${{ steps.select.outputs.tasks }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s .github/ci
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .github/ci/plan.py
+
+  components:
+    name: Build ${{ matrix.component }}
+    needs: plan
+    if: fromJSON(needs.plan.outputs.tasks).components[0] != null
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        component: ${{ fromJSON(needs.plan.outputs.tasks).components }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          submodules: true
-      - uses: actions/setup-python@v7
+          submodules: ${{ matrix.component != 'firmware' }}
+      - &python
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Install firmware and guest build tools
+      - &pio
+        run: python -m pip install platformio==6.2.0
+      - name: Build Rev 6
+        if: matrix.component == 'firmware'
         run: |
-          python -m pip install platformio==6.2.0
+          pio run -e rev6
+          mkdir "$RUNNER_TEMP/component"
+          cp firmware/.pio/build/rev6/firmware.hex "$RUNNER_TEMP/component/"
+      - name: Assemble guests and stage card files
+        if: matrix.component == 'guest'
+        run: Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/component" pio run -e host -t sd-card
+      - name: Build RomWBW and stage ROM and disk
+        if: matrix.component == 'romwbw'
+        run: |
           sudo apt-get update
-          # The AVR header checks need Clang with AVR128DB64 support.
-          sudo apt-get install -y --no-install-recommends \
-            clang-22 libclang-rt-22-dev srecord bsdextrautils libncurses-dev unzip
+          sudo apt-get install -y --no-install-recommends srecord bsdextrautils libncurses-dev unzip
+          Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/component" pio run -e host -t romwbw
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.component }}
+          path: ${{ runner.temp }}/component
+          if-no-files-found: error
+
+  checks:
+    name: Host tests and sanitizers
+    needs: plan
+    if: fromJSON(needs.plan.outputs.tasks).checks
+    runs-on: ubuntu-26.04
+    steps:
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - *python
+      - *pio
+      - name: Install Clang and the Rev 6 AVR headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-22 libclang-rt-22-dev
           echo /usr/lib/llvm-22/bin >> "$GITHUB_PATH"
-      - name: Build Rev 6 firmware
-        run: pio run -e rev6
+          pio pkg install -e rev6
       - name: Run host tests and sanitizers
         env:
           Z80CTRL_REQUIRE_AVR_HEADERS: '1'
         run: pio run -e host -t check -t sanitize
-      - name: Check guest compatibility with SjASMPlus
-        run: |
+
+  compare:
+    name: Compare guest binaries with SjASMPlus
+    needs: plan
+    if: fromJSON(needs.plan.outputs.tasks).compare
+    runs-on: ubuntu-26.04
+    steps:
+      - *checkout
+      - *python
+      - *pio
+      - run: |
           curl --fail --silent --show-error --location --retry 3 \
             https://codeload.github.com/z00m128/sjasmplus/tar.gz/refs/tags/v1.21.1 \
             --output "$RUNNER_TEMP/sjasmplus.tar.gz"
@@ -48,149 +114,150 @@ jobs:
           tar -xzf "$RUNNER_TEMP/sjasmplus.tar.gz" -C "$RUNNER_TEMP"
           make -C "$RUNNER_TEMP/sjasmplus-1.21.1" USE_LUA=0
           PATH="$RUNNER_TEMP/sjasmplus-1.21.1:$PATH" pio run -e host -t guest-compare
-      - name: Stage the SD card with RomWBW
-        run: Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/package/sd_card" pio run -e host -t sd-card -t romwbw
+
+  native:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.tasks).native
+    uses: ./.github/workflows/native.yml
+    with:
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.tasks).hosts) }}
+
+  package:
+    name: Boot and test the Rev 6 package
+    needs: [plan, components]
+    if: >-
+      !cancelled() && !failure() &&
+      fromJSON(needs.plan.outputs.tasks).test_package
+    runs-on: ubuntu-26.04
+    permissions: *read-artifacts
+    steps:
+      - *checkout
+      - *python
+      - *pio
+      - name: Get Rev 6 firmware
+        if: fromJSON(needs.plan.outputs.tasks).package
+        uses: actions/download-artifact@v8
+        with:
+          name: firmware
+          path: ${{ runner.temp }}/package/firmware
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.firmware || github.run_id }}
+      - name: Get guest files
+        if: fromJSON(needs.plan.outputs.tasks).package
+        uses: actions/download-artifact@v8
+        with:
+          name: guest
+          path: ${{ runner.temp }}/package/sd_card
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.guest || github.run_id }}
+      - name: Get RomWBW
+        if: fromJSON(needs.plan.outputs.tasks).package
+        uses: actions/download-artifact@v8
+        with:
+          name: romwbw
+          path: ${{ runner.temp }}/package/sd_card
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.romwbw || github.run_id }}
       - name: Package firmware and SD card files
+        if: fromJSON(needs.plan.outputs.tasks).package
         run: |
-          mkdir -p "$RUNNER_TEMP/package/firmware"
-          cp firmware/.pio/build/rev6/firmware.hex "$RUNNER_TEMP/package/firmware/"
           cd "$RUNNER_TEMP/package"
-          python3 -m zipfile -c "$RUNNER_TEMP/z80ctrl-rev6.zip" firmware sd_card
-      - name: Boot and test the extracted package
+          python -m zipfile -c "$RUNNER_TEMP/z80ctrl-rev6.zip" firmware sd_card
+      - name: Get unchanged ZIP for harness tests
+        if: fromJSON(needs.plan.outputs.tasks).reuse.package
+        uses: actions/download-artifact@v8
+        with:
+          name: z80ctrl-rev6.zip
+          path: ${{ runner.temp }}
+          skip-decompress: true
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.package }}
+      - name: Test the extracted package
         run: |
-          python3 -m zipfile -e "$RUNNER_TEMP/z80ctrl-rev6.zip" "$RUNNER_TEMP/extracted"
+          python -m zipfile -e "$RUNNER_TEMP/z80ctrl-rev6.zip" "$RUNNER_TEMP/extracted"
+          test -s "$RUNNER_TEMP/extracted/firmware/firmware.hex"
           export Z80CTRL_CARD="$RUNNER_TEMP/extracted/sd_card"
           pio run -e host -t integration-all
           Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 pio run -e host -t integration-all
-      - name: Upload Rev 6 package
+      - name: Upload tested Rev 6 package
+        if: fromJSON(needs.plan.outputs.tasks).package
         uses: actions/upload-artifact@v7
         with:
           path: ${{ runner.temp }}/z80ctrl-rev6.zip
           archive: false
           if-no-files-found: error
 
-  hosts:
-    name: PlatformIO on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            pio_env: host-win
-          - os: macos-latest
-            pio_env: host
-    defaults:
-      run:
-        working-directory: z80ctrl checkout
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: z80ctrl checkout
-          submodules: true
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - run: python -m pip install platformio==6.2.0
-      - name: Build Rev 6 on Windows
-        if: runner.os == 'Windows'
-        run: pio run -e rev6
-      - name: Build and run the host tests and guest programs
-        run: pio run -e ${{ matrix.pio_env }} -t check -t integration
-      - name: Build and boot RomWBW using the upstream Windows tools
-        if: runner.os == 'Windows'
-        run: pio run -e host-win -t integration-all
-      - name: Check incremental guest builds and reject damaged tool archives
-        shell: python
-        run: |
-          from pathlib import Path
-          import subprocess
-
-          command = ["pio", "run", "-e", "${{ matrix.pio_env }}", "-t", "sd-card"]
-          build = Path("guest/build")
-          programs = list((build / "platformio").iterdir())
-          assert len(programs) == 13
-          def timestamps():
-              return {p.name: p.stat().st_mtime_ns for p in programs}
-
-          before = timestamps()
-          subprocess.run(command, check=True)
-          assert timestamps() == before
-
-          def check_include(filename, expected):
-              source = Path("guest") / filename
-              original = source.read_bytes()
-              before = timestamps()
-              try:
-                  source.write_bytes(original + b"\n        db 0\n")
-                  subprocess.run(command, check=True)
-                  changed = {name for name, t in timestamps().items() if t != before[name]}
-                  assert changed == expected, changed
-                  for name in changed:
-                      staged, = (build / "sd-card").rglob(name)
-                      assert (build / "platformio" / name).read_bytes() == staged.read_bytes(), name
-              finally:
-                  source.write_bytes(original)
-              subprocess.run(command, check=True)
-
-          check_include("test_fixture.asm", {"bdostest.com", "cpntest.prg"})
-          check_include("z80ctrl.asm", set(before) - {"cpmtest.com", "zsdos.bin"})
-          for target in ("z80asm", "mtools"):
-              archive, = Path("firmware/.pio/downloads").glob(f"{target}-*.tar.gz")
-              original = archive.read_bytes()
-              try:
-                  archive.write_bytes(b"damaged")
-                  result = subprocess.run(command[:-1] + [target], stdout=subprocess.PIPE,
-                                          stderr=subprocess.STDOUT, text=True)
-                  assert result.returncode and "SHA-256 mismatch" in result.stdout, result.stdout
-              finally:
-                  archive.write_bytes(original)
-
-  docs:
-    name: Build documentation
-    needs: [build, hosts]
+  audit:
+    name: Audit Doxygen profiles
+    needs: plan
+    if: fromJSON(needs.plan.outputs.tasks).audit
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v7
-        with:
-          python-version: '3.13'
-      - name: Install documentation tools
+      - *checkout
+      - *python
+      - *pio
+      - &doxygen
+        name: Install Doxygen
         run: |
-          python -m pip install platformio==6.2.0 -r docs/requirements.txt
           curl --fail --silent --show-error --location --retry 3 \
             https://github.com/doxygen/doxygen/releases/download/Release_1_18_0/doxygen-1.18.0.linux.bin.tar.gz \
             --output "$RUNNER_TEMP/doxygen.tar.gz"
           echo "14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90  $RUNNER_TEMP/doxygen.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/doxygen.tar.gz" -C "$RUNNER_TEMP" doxygen-1.18.0/bin/doxygen
           echo "$RUNNER_TEMP/doxygen-1.18.0/bin" >> "$GITHUB_PATH"
-      - name: Check links, audit firmware references and build Pages
-        run: |
-          pio run -e host -t audit-doxygen -t pages
-          mv firmware/.pio/build/host/pages "$RUNNER_TEMP/site"
-      - name: Download Rev 6 package for Pages
-        if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
-        uses: actions/download-artifact@v8
+      - run: pio run -e host -t audit-doxygen
+
+  docs:
+    name: Check links and build documentation
+    needs: plan
+    if: fromJSON(needs.plan.outputs.tasks).docs
+    runs-on: ubuntu-24.04
+    steps:
+      - *checkout
+      - *python
+      - *doxygen
+      - run: python -m pip install platformio==6.2.0 -r docs/requirements.txt
+      - run: pio run -e host -t pages
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: documentation
+          path: firmware/.pio/build/host/pages
+          if-no-files-found: error
+
+  pages:
+    name: Assemble Pages with the tested download
+    needs: [plan, components, checks, compare, native, package, audit, docs]
+    if: >-
+      !cancelled() && !failure() && github.event_name == 'push' &&
+      fromJSON(needs.plan.outputs.tasks).publish
+    runs-on: ubuntu-24.04
+    permissions: *read-artifacts
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: documentation
+          path: ${{ runner.temp }}/site
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.docs || github.run_id }}
+      - uses: actions/download-artifact@v8
         with:
           name: z80ctrl-rev6.zip
           path: ${{ runner.temp }}/site/downloads
           skip-decompress: true
-      - name: Check the Pages download
-        if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
-        run: python3 -m zipfile -t "$RUNNER_TEMP/site/downloads/z80ctrl-rev6.zip"
-      - name: Upload Pages artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
-        uses: actions/upload-pages-artifact@v5
+          github-token: ${{ github.token }}
+          run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.package || github.run_id }}
+      - run: python3 -m zipfile -t "$RUNNER_TEMP/site/downloads/z80ctrl-rev6.zip"
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site
 
   deploy:
     name: Publish to GitHub Pages
-    if: github.event_name == 'push' && github.ref == 'refs/heads/platformio'
-    needs: docs
+    needs: pages
+    if: >-
+      !cancelled() && needs.pages.result == 'success' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/platformio'
     runs-on: ubuntu-24.04
     permissions:
       pages: write

@@ -572,21 +572,37 @@ Verify changed examples with the equipment and inputs they specify.
 ## GitHub Actions and Pages
 
 The [Firmware and docs workflow](../../.github/workflows/ci.yml) runs on
-pushes and pull requests to `platformio`. Linux builds Rev 6, runs the
-host suite with and without sanitizers, checks the guest binaries against
-SjASMPlus and stages the SD card with RomWBW. It boots the extracted
-`z80ctrl-rev6.zip` and tests the packaged clients before uploading the ZIP.
-Windows and macOS run the PlatformIO host and guest tests in a checkout
-with spaces in its path. Windows also builds and boots RomWBW. The site
-build waits for these jobs, checks Markdown links and audits the Doxygen profiles.
+pushes and pull requests to `platformio`. It compares the checkout with
+the last successful push to that branch, so a failed or superseded run
+cannot hide changes. The first run and changes to the main workflow or
+its [selection logic](../../.github/ci/changes.py) run the full suite.
+
+The workflow runs independent jobs in parallel. Linux builds the Rev 6
+firmware, stages the guest files and builds RomWBW separately. The package
+job combines those outputs, extracts the ZIP and runs integration tests
+against the packaged clients. Windows and macOS run their own checks from
+a checkout with spaces in its path. Windows also builds and boots RomWBW.
+
+| Changed input | Work selected |
+| --- | --- |
+| Markdown guide | Check links and build the site, including the firmware reference. |
+| Doxygen configuration | Audit the firmware profiles and build the site. |
+| Unit test such as `dma_mock_test.c` | Run host checks on all three platforms and Linux sanitizers. |
+| Guest assembly | Compare all 13 binaries with SjASMPlus, stage the guests, run native checks and test the updated ZIP. |
+| Integration harness | Run the affected native tests and retest the existing ZIP. |
+
+The [planner](../../.github/ci/plan.py) reuses artifacts from successful
+`platformio` pushes only when their inputs still match. It rebuilds missing
+or expired dependencies as needed. When adding build inputs, update the
+selection rules and run `python3 -B -m unittest discover -s .github/ci`.
 
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**
 in the repository. Under **Settings → Environments → github-pages**, allow
-`platformio` under **Deployment branches and tags**. A successful push to
-`platformio` publishes the root README as the home page, the Markdown guides
-as HTML, and the Doxygen reference under `doxygen/`. It also updates the
-[Rev 6 package download](../../README.md#latest-development-build) with the
-ZIP from that workflow run.
+`platformio` under **Deployment branches and tags**. When the site or
+[Rev 6 package](../../README.md#latest-development-build) changes, a push
+publishes both together after all selected jobs pass. A guide edit keeps
+the tested ZIP, and a guest assembly edit keeps the existing site. Pull
+requests never deploy.
 
 The site uses MkDocs NG with the Sumi theme. To preview it, put Doxygen
 1.18.0 on your PATH and install the [documentation dependencies](../requirements.txt)
