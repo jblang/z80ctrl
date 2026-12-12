@@ -67,11 +67,13 @@ failure: db     "DMA failed", 13, 10, 0
 ```
 
 ```sh
-make -C guest ASSEMBLER=z80asm build/z80asm/dmaprobe.prg
-make -C guest ASSEMBLER=sjasmplus build/sjasmplus/dmaprobe.prg
+pio run -e host -t z80asm
+firmware/.pio/build/host/z80asm/z80asm -o guest/dmaprobe.prg guest/dmaprobe.asm
 ```
 
-Copy either `dmaprobe.prg` to the root of the card and run it at the monitor.
+On Windows, build with `-e host-win` and run
+`firmware/.pio/build/host-win/z80asm/z80asm.exe` with the same arguments.
+Copy `guest/dmaprobe.prg` to the root of the card and run it at the monitor.
 
 ```text
 z80ctrl:/>haltsig halt

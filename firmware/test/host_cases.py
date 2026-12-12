@@ -1,4 +1,4 @@
-"""Host programs shared by PlatformIO and the legacy Python runners."""
+"""Integration harness sources and Rev 6 test variants for PlatformIO."""
 
 SOURCES = (
     "test/integration/main.c",

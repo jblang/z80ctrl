@@ -52,7 +52,7 @@ pio run -e host -t romwbw
 
 On Windows, the `host-win` target uses RomWBW's batch and PowerShell
 scripts and bundled tools. PlatformIO supplies the Python interpreter
-for the CP/NET build. Native Windows validation is still pending.
+for the CP/NET build.
 
 ```powershell
 git submodule update --init guest/RomWBW
@@ -66,8 +66,7 @@ images such as `hd1k_cpm22.img` and `hd1k_cpm3.img` are available in
 `guest/RomWBW/Binary/`.
 
 Set `Z80CTRL_SD_CARD_DIR` to stage into another directory. Use a build
-directory since each run replaces the ROM and disk there. The previous
-Unix command `make -C guest romwbw` remains available during migration.
+directory since each run replaces the ROM and disk there.
 
 If you edit the z80ctrl CP/NET transport, rerun the `romwbw` target.
 The build replaces the client libraries in the CP/M 2.2 and CP/M 3 slices

@@ -69,63 +69,18 @@ Set `Z80CTRL_SD_CARD_DIR` to stage elsewhere. The
 [RomWBW ROM and disk image](../docs/guides/romwbw.md#build-the-rom-and-disk-image)
 are built separately.
 
-### Check compatibility with z80asm and SjASMPlus
+### Check compatibility with SjASMPlus
 
-The previous Make builds are still available. For these checks, install
-GNU Make and the assembler you want to test.
-
-- **Debian or Ubuntu.** Install Make and z80asm.
-
-  ```sh
-  sudo apt install make z80asm
-  ```
-
-  - [Debian z80asm package](https://packages.debian.org/sid/z80asm)
-  - [Ubuntu z80asm package](https://packages.ubuntu.com/jammy/z80asm)
-
-- **macOS.** Install [GNU Make](https://formulae.brew.sh/formula/make)
-  and [z80asm](https://formulae.brew.sh/formula/z80asm) with Homebrew.
-
-  ```sh
-  brew install make z80asm
-  ```
-
-  Use `gmake` in place of `make` below.
-
-- **Windows.** Install [Make](https://packages.msys2.org/packages/make)
-  from an MSYS2 shell.
-
-  ```sh
-  pacman -S make
-  ```
-
-  Download the [SjASMPlus Windows ZIP](https://github.com/z00m128/sjasmplus/releases/latest)
-  and put `sjasmplus.exe` on your `PATH`.
-
-From the repository root, run the command for your assembler. For
-z80asm, use this command.
+To check the same sources with another assembler, install
+[SjASMPlus](https://github.com/z00m128/sjasmplus/blob/master/INSTALL.md)
+on your path. On Windows you can use the
+[Windows ZIP](https://github.com/z00m128/sjasmplus/releases/latest)
+and substitute `host-win` for `host`.
 
 ```sh
-make -C guest ASSEMBLER=z80asm
+pio run -e host -t guest-compare
 ```
 
-For SjASMPlus, use this command.
-
-```sh
-make -C guest ASSEMBLER=sjasmplus
-```
-
-Both commands build the native examples and tests, the CP/M tests
-`bdostest.com` and `cpmtest.com`, and the standalone runtime `zsdos.bin` assembled from
-[zsdos.asm](zsdos.asm). The output goes to
-`guest/build/z80asm/` or `guest/build/sjasmplus/`, respectively.
-
-To prepare the SD card layout locally, build the `sd-card` target with
-your assembler. Copy the contents of `guest/build/sd-card/` to the card.
-
-```sh
-make -C guest ASSEMBLER=z80asm sd-card
-```
-
-- [Build the RomWBW files for the same SD card](../docs/guides/romwbw.md#build-the-rom-and-disk-image)
-- [SjASMPlus installation](https://github.com/z00m128/sjasmplus/blob/master/INSTALL.md)
+The check compares the 13 z80asm binaries with fresh SjASMPlus output
+in a temporary directory. It reports the first mismatch and leaves the
+staged SD card untouched.

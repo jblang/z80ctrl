@@ -134,18 +134,9 @@ skip just that device and print a warning. Linux CI sets
 `Z80CTRL_REQUIRE_AVR_HEADERS=1` to require both devices. You can set the
 same variable locally.
 
-The standalone Python runner remains available for comparison.
-Install Python 3 and Clang with ASan, UBSan, and AVR target support. The
-runner can fall back to GCC for the C mocks. Build Rev 6 first so PlatformIO
-installs the AVR headers for Clang's syntax checks. For a toolchain installed
-elsewhere, set `AVR_INCLUDE_DIR` to its include directory containing `avr/io.h`.
-
-```sh
-python3 firmware/test/run_host_tests.py
-```
-
-From `firmware/`, use `python3 test/run_host_tests.py`. On success the runner
-prints `Host regression suite passed.` Check the preceding lines for skips.
+Build Rev 6 first so PlatformIO installs the AVR headers. To use a
+toolchain installed elsewhere, set `AVR_INCLUDE_DIR` to the directory
+containing `avr/io.h`.
 
 ## Build the host tools
 
@@ -191,24 +182,18 @@ and include the boot and CP/NET tests. Set `Z80CTRL_CARD` to test a
 prebuilt card without rebuilding or replacing any of its files.
 Set `Z80CTRL_SUITE`, `Z80CTRL_SEED` or `Z80CTRL_KEEP=1` for the
 [group, seed and retained files](host-integration.md#choose-what-to-run).
-The Python command below uses PlatformIO for fresh z80asm builds.
-
-```sh
-python3 firmware/test/run_integration.py
-```
 
 The default run checks monitor commands, six guest examples and all five
 [guest suites](#guest-test-suites). It also removes a UART alias to verify
 that ACIATEST reports the fault and checks that DSKTEST leaves a short
 floppy intact. Select `monitor` or `guests` to run either group alone.
-For a SjASMPlus build, use `--assembler sjasmplus`.
 
 To exercise the packaged ROM and combo disk, first
 [build RomWBW](romwbw.md#build-the-rom-and-disk-image). Run these checks
 against the staged files under `guest/build/sd-card/romwbw/`.
 
 ```sh
-python3 firmware/test/run_integration.py romwbw --seed 42 --keep
+Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 Z80CTRL_KEEP=1 pio run -e host -t integration
 ```
 
 The runner compares a bare boot with boots after `ls`, a pending Ctrl+Y
@@ -225,10 +210,10 @@ To check all groups against an existing [staged SD card](../../guest/README.md#g
 pass its root directory. The runner copies the inputs to disposable images.
 
 ```sh
-python3 firmware/test/run_integration.py all --card guest/build/sd-card
+Z80CTRL_CARD=guest/build/sd-card pio run -e host -t integration-all
 ```
 
-With `--keep`, the runner prints the directory containing each image,
+With `Z80CTRL_KEEP=1`, the runner prints the directory containing each image,
 console log and trace. A guest that exceeds 100 million Z80 cycles reports
 its PC, recent fetches and bank selections, and the last observed port,
 DMA mailbox and console byte. The model services bus requests and UART
@@ -248,23 +233,11 @@ Use `host-win` on Windows. This target works without RomWBW.
 pio run -e host -t guest
 ```
 
-For compatibility checks, install GNU Make, z80asm and SjASMPlus.
-With Homebrew GNU Make, use
-`gmake` for the two build commands. Compare the PlatformIO binaries with both
-Make builds.
-
-```sh
-make -C guest ASSEMBLER=z80asm
-make -C guest ASSEMBLER=sjasmplus
-for binary in guest/build/platformio/*; do
-    cmp "$binary" "guest/build/z80asm/${binary##*/}" || exit 1
-    cmp "$binary" "guest/build/sjasmplus/${binary##*/}" || exit 1
-done
-```
-
-The Makefile builds into a separate ignored directory for each assembler.
-Use the [assembler setup in the guest README](../../guest/README.md#build-the-guest-software)
-for host-specific setup.
+To check the assembly dialect, install SjASMPlus on your path and run
+`pio run -e host -t guest-compare`. This builds the same sources with the
+pinned z80asm and your copy of SjASMPlus, then compares all 13 binaries
+byte for byte. See the [guest guide](../../guest/README.md#build-the-guest-software)
+for the output directories and SD card layout.
 
 ## Validate on hardware
 
@@ -595,9 +568,9 @@ Verify changed examples with the equipment and inputs they specify.
 ## GitHub Actions and Pages
 
 The [Firmware and docs workflow](../../.github/workflows/ci.yml) runs on
-pushes and pull requests to `platformio`. Linux builds Rev 6, runs both
-host test paths, compares the three guest builds and checks the staged
-RomWBW files against the Make build. It boots the extracted
+pushes and pull requests to `platformio`. Linux builds Rev 6, runs the
+host suite with and without sanitizers, checks the guest binaries against
+SjASMPlus and stages the SD card with RomWBW. It boots the extracted
 `z80ctrl-rev6.zip` and tests the packaged clients before uploading the ZIP.
 Windows and macOS run the PlatformIO host and guest tests in a checkout
 with spaces in its path. Windows also builds and boots RomWBW. The site

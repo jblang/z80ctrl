@@ -51,11 +51,13 @@ suite = os.getenv("Z80CTRL_SUITE", "all" if "integration-all" in COMMAND_LINE_TA
 integration = {"integration", "integration-all"}.intersection(COMMAND_LINE_TARGETS)
 stage_guests = integration and not supplied and suite in ("both", "guests", "all")
 assembler, guests, staged = [], [], []
-if stage_guests or {"z80asm", "guest", "sd-card"}.intersection(COMMAND_LINE_TARGETS):
+if stage_guests or {"z80asm", "guest", "guest-compare", "sd-card"}.intersection(COMMAND_LINE_TARGETS):
     assembler = host_tools.z80asm(host, firmware, build)
     guests, staged = guest_build.register(host, firmware, assembler, card)
 env.AddCustomTarget("z80asm", assembler, None, title="Build z80asm", always_build=False)
 env.AddCustomTarget("guest", guests, None, title="Assemble guest software", always_build=False)
+env.AddCustomTarget("guest-compare", guests, env.Action(guest_build.compare, "Compare guest binaries"),
+                    title="Compare z80asm and SjASMPlus")
 env.AddCustomTarget("sd-card", staged, None, title="Stage SD card files", always_build=False)
 
 

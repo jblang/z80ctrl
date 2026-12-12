@@ -22,6 +22,6 @@ The released R0.16 source still contains the overwrite and sync behavior these c
 
 ## Acceptance
 
-- Build with `pio run -e rev6` and run `python3 firmware/test/run_host_tests.py`. Extend the existing image-backed test with the retry and timestamp cases. Exercise normal short-name directory traversal, rename, write protection, shared native/CP/M opens, and exact CP/NET file length after remount. [FAT image test](../../firmware/test/cpnet_fat_image_test.c)
+- Build with `pio run -e rev6` and run `pio run -e host -t check`. Extend the existing image-backed test with the retry and timestamp cases. Exercise normal short-name directory traversal, rename, write protection, shared native/CP/M opens, and exact CP/NET file length after remount. [FAT image test](../../firmware/test/cpnet_fat_image_test.c)
 - Compare AVR flash and static SRAM with the starting build using the same toolchain and options. Repeat the 130-record alternating read/write test and check for extra opens, directory reads, metadata lookups or syncs during transfer. Report any size or throughput change separately from the build-option work.
 - On a Rev 6 with disposable FAT32 media, verify monitor file access, standalone PIP copy, a network copy through a bundled requester, and a writable disk image across unmount and reboot. Compare source and destination data and check the FAT timestamps on a PC. Record hardware results separately from host results. [Hardware checklist](../guides/developer.md#validate-on-hardware)

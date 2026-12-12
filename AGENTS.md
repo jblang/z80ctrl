@@ -5,14 +5,12 @@ Start at the [documentation index](docs/README.md) and
 from the repository root.
 
 - Firmware changes use `pio run -e rev6` and `pio run -e host -t check`.
-  Compare with `python3 firmware/test/run_host_tests.py` during migration.
   Use `host-win` for PlatformIO host targets on Windows. Follow the
   [hardware checklist](docs/guides/developer.md#validate-on-hardware)
   with disposable media for board and guest integration checks.
-- Guest assembly changes use `pio run -e host -t guest`,
-  `make -C guest ASSEMBLER=z80asm` and
-  `make -C guest ASSEMBLER=sjasmplus`. Compare the three builds
-  byte for byte under the ignored `guest/build/` directory.
+- Guest assembly changes use `pio run -e host -t guest` and
+  `pio run -e host -t guest-compare` with SjASMPlus on the path to check
+  all 13 binaries against the pinned z80asm build.
 - Run `pio run -e host -t integration` for monitor and guest scenarios.
   For [packaged tests](docs/guides/host-integration.md), set `Z80CTRL_CARD`
   to the extracted `sd_card` directory and use `-t integration-all`.

@@ -26,4 +26,4 @@ The existing [host test](../../firmware/test/disasm_mock_test.c) covers
   and buffer bounds. These areas have not received a fresh correctness audit.
 
 Validate the eventual fix with `pio run -e rev6` and
-`python3 firmware/test/run_host_tests.py` from the repository root.
+`pio run -e host -t check` from the repository root.

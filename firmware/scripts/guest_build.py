@@ -37,6 +37,28 @@ def copy_file(target, source, env):
     shutil.copyfile(source[0].get_abspath(), output)
 
 
+def compare(target, source, env):
+    """Check the same guest sources with an independently installed SjASMPlus."""
+    from SCons.Errors import UserError
+
+    assembler = shutil.which("sjasmplus")
+    if not assembler:
+        raise UserError("Install sjasmplus on PATH for the optional guest comparison")
+    guest = Path(env.subst("$PROJECT_TEST_DIR")).parents[1] / "guest"
+    with tempfile.TemporaryDirectory() as scratch:
+        for node in source:
+            binary = Path(node.get_abspath())
+            other = Path(scratch) / binary.name
+            result = subprocess.run([assembler, "--nologo", "-I", ".", f"--raw={other}",
+                                     binary.with_suffix(".asm").name], cwd=guest)
+            if result.returncode:
+                return result.returncode
+            if other.read_bytes() != binary.read_bytes():
+                raise UserError(f"SjASMPlus and z80asm disagree on {binary.name}")
+    print(f"All {len(source)} guest binaries match.")
+    return 0
+
+
 def register(env, firmware, assembler, card):
     """Register the host assembler, guest binaries and SD-card files."""
     from SCons.Action import Action

@@ -5,12 +5,12 @@ firmware service and FatFs. The host integration tests exercise those paths
 on disposable media. The Rev 6 board run uses the same guest programs and
 fixtures to check bank switching, UART timing, RTC, video RAM and SD writes
 on real hardware. The existing host regression suite remains the fast check
-for individual firmware components. [Host regression suite](../../firmware/test/run_host_tests.py)
+for individual firmware components. [Host regression suite](../guides/developer.md#run-the-host-tests)
 
 ## Host implementation and verification
 
-The [integration runner](../../firmware/test/run_integration.py) builds one
-host executable for monitor, guest and RomWBW cases. The two original test
+PlatformIO builds one host executable for the [integration runner](../../firmware/test/run_integration.py)
+to use in monitor, guest and RomWBW cases. The two original test
 groups below passed with GCC and with Clang 22 under ASan and UBSan. A clean
 source tree built the guests with z80asm. The staged package also passed,
 including the two negative controls. A looping PRG exhausted its cycle
@@ -60,11 +60,11 @@ missing path to `share` and check the distinct diagnostics.
 
 ### Assembled guests on an emulated Z80
 
-Build the guest programs with the guest Makefile. Load them through the
+Build the guest programs with `pio run -e host -t guest`. Load them through the
 firmware's PRG and COM loaders, supply guest RAM, route port accesses through
 `iorq_dispatch` and return control on HALT. Set an instruction or cycle
 budget per invocation. On timeout, report the last program counter and the
-captured output. [Guest Makefile](../../guest/Makefile)
+captured output. [Guest build](../../guest/README.md#build-the-guest-software)
 
 Prefer a permissively licensed emulator for the permanent runner. A first
 candidate is the zlib-licensed `chips/z80.h`. Its cycle interface exposes
@@ -129,8 +129,8 @@ emulation and UART input replay. [Boot failure investigation](romwbw-boot-hang.m
 
 1. Record the firmware commit, RomWBW submodule commit, board revision and
    RAM mapper. Build with `pio run -e rev6`, package the guests with
-   `make -C guest sd-card` and build the matching ROM and combo disk with
-   `make -C guest romwbw`. Record flash and static SRAM. Compare the guest
+   `pio run -e host -t sd-card` and build the matching ROM and combo disk with
+   `pio run -e host -t romwbw`. Record flash and static SRAM. Compare the guest
    binaries from both assemblers and check the packaged ROM, disk and
    source revision against the submodule build.
 2. Stage the package and checklist fixtures on the computer. Keep pristine

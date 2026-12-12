@@ -43,13 +43,13 @@ on Linux or macOS, run
 Z80CTRL_SUITE=monitor Z80CTRL_KEEP=1 pio run -e host -t integration
 ```
 
-For the standalone Python commands below, use Python 3.9 or later,
-Clang or GCC, and mtools on your path. You can also set `Z80CTRL_MTOOLS`
-to the absolute path of the PlatformIO-built executable, such as
-`firmware/.pio/build/host/mtools/mtools` under your checkout.
+In PowerShell, set the same options for the Windows target.
 
-```sh
-python3 firmware/test/run_integration.py monitor --keep
+```powershell
+$env:Z80CTRL_SUITE = 'monitor'
+$env:Z80CTRL_KEEP = '1'
+pio run -e host-win -t integration
+Remove-Item Env:Z80CTRL_SUITE, Env:Z80CTRL_KEEP
 ```
 
 Look for `Integration checks passed.` and the directory printed after
@@ -73,18 +73,15 @@ With PlatformIO, set `Z80CTRL_SUITE` to a group name, `Z80CTRL_SEED` to
 a replay seed and `Z80CTRL_KEEP=1` to retain the images, logs and traces.
 The default group is `both` for `integration` and `all` for `integration-all`.
 
-For a fresh guest build, the Python runner uses PlatformIO and the
-[pinned z80asm release](../../guest/README.md#build-the-guest-software) by default.
-Passing `--assembler z80asm` also selects the pinned build. For the older
-Make build with a system SjASMPlus, add `--assembler sjasmplus`.
+For example, run just the guest programs on Linux or macOS with
 
 ```sh
-python3 firmware/test/run_integration.py
+Z80CTRL_SUITE=guests pio run -e host -t integration
 ```
 
 ## Test a package before copying it to a card
 
-Use `--card` to read existing files. Give it the directory containing
+Use `Z80CTRL_CARD` to read existing files. Give it the directory containing
 `examples/`, `tests/`, `zsdos.bin` and `romwbw/`. The runner copies the
 required files to disposable FAT images. Writes during a test stay in
 those images. Each case starts fresh, except that a relaunch within a
@@ -94,20 +91,21 @@ For a [locally staged card](../../guest/README.md#build-the-guest-software)
 with [RomWBW built](romwbw.md#build-the-rom-and-disk-image), run
 
 ```sh
-python3 firmware/test/run_integration.py all --card guest/build/sd-card --keep
+Z80CTRL_CARD=guest/build/sd-card Z80CTRL_KEEP=1 pio run -e host -t integration-all
 ```
 
 For an [extracted Rev 6 package](../../guest/README.md#get-the-guest-binaries),
-substitute the path to its `sd_card` directory. Using `--card` skips guest
-assembly. The host C compiler and mtools are still required.
+substitute the path to its `sd_card` directory. PlatformIO builds the
+harness and mtools and skips all guest and RomWBW builds.
 
 ## Replay a boot
 
 The RomWBW group defaults to `guest/build/sd-card/romwbw/romwbw.rom` and
-`hd0.img` in the same directory. You can also pass `--card` as above.
+`hd0.img` in the same directory. Set `Z80CTRL_CARD` to use another card.
+Use `integration` for a replay so the staged disk stays intact.
 
 ```sh
-python3 firmware/test/run_integration.py romwbw --seed 42 --keep
+Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 Z80CTRL_KEEP=1 pio run -e host -t integration
 ```
 
 Compare `bare.log` with `ls.log` to see the effect of listing the directory
@@ -129,7 +127,7 @@ revision to repeat a run. The default seed is 0.
 
 ## Investigate a failure
 
-- Rerun the failing group with `--keep`. Otherwise the runner removes
+- Rerun the failing group with `Z80CTRL_KEEP=1`. Otherwise the runner removes
   its temporary directory even on failure. Allow extra space for the
   RomWBW group, which makes ten 64 MiB disk images.
 - Read the case's `.log` for console output and `.trace` for diagnostics.

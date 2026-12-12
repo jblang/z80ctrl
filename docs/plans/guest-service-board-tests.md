@@ -120,8 +120,8 @@ card manifest in `verified.sha256`.
 
   ```sh
   pio run -e rev6
-  make -C guest sd-card
-  make -C guest romwbw
+  git submodule update --init guest/RomWBW
+  pio run -e host -t sd-card -t romwbw
   pio run -e rev6 -t upload --upload-port PORT
   ```
 

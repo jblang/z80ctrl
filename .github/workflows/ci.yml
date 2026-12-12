@@ -31,17 +31,15 @@ jobs:
           sudo apt-get update
           # The AVR header checks need Clang with AVR128DB64 support.
           sudo apt-get install -y --no-install-recommends \
-            clang-22 libclang-rt-22-dev z80asm srecord bsdextrautils libncurses-dev unzip
+            clang-22 libclang-rt-22-dev srecord bsdextrautils libncurses-dev unzip
           echo /usr/lib/llvm-22/bin >> "$GITHUB_PATH"
       - name: Build Rev 6 firmware
         run: pio run -e rev6
-      - name: Run the legacy and PlatformIO host suites
+      - name: Run host tests and sanitizers
         env:
           Z80CTRL_REQUIRE_AVR_HEADERS: '1'
-        run: |
-          python3 firmware/test/run_host_tests.py
-          pio run -e host -t check -t sanitize
-      - name: Compare pinned z80asm with system z80asm and SjASMPlus
+        run: pio run -e host -t check -t sanitize
+      - name: Check guest compatibility with SjASMPlus
         run: |
           curl --fail --silent --show-error --location --retry 3 \
             https://codeload.github.com/z00m128/sjasmplus/tar.gz/refs/tags/v1.21.1 \
@@ -49,17 +47,9 @@ jobs:
           echo "f0b6e4e3c18abd7c05aa90f55db5228e5e773dc3c792008c455241309f14aca4  $RUNNER_TEMP/sjasmplus.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/sjasmplus.tar.gz" -C "$RUNNER_TEMP"
           make -C "$RUNNER_TEMP/sjasmplus-1.21.1" USE_LUA=0
-          make -C guest ASSEMBLER=sjasmplus ASM="$RUNNER_TEMP/sjasmplus-1.21.1/sjasmplus"
-          make -C guest ASSEMBLER=z80asm sd-card SD_CARD_DIR="$RUNNER_TEMP/legacy"
-          Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/package/sd_card" pio run -e host -t sd-card
-          diff -qr guest/build/platformio guest/build/sjasmplus
-          diff -qr guest/build/platformio guest/build/z80asm
-          diff -qr "$RUNNER_TEMP/legacy" "$RUNNER_TEMP/package/sd_card"
-      - name: Build and compare the RomWBW packages
-        run: |
-          make -C guest romwbw SD_CARD_DIR="$RUNNER_TEMP/legacy"
-          Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/package/sd_card" pio run -e host -t romwbw
-          diff -qr "$RUNNER_TEMP/legacy" "$RUNNER_TEMP/package/sd_card"
+          PATH="$RUNNER_TEMP/sjasmplus-1.21.1:$PATH" pio run -e host -t guest-compare
+      - name: Stage the SD card with RomWBW
+        run: Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/package/sd_card" pio run -e host -t sd-card -t romwbw
       - name: Package firmware and SD card files
         run: |
           mkdir -p "$RUNNER_TEMP/package/firmware"
@@ -127,17 +117,25 @@ jobs:
           before = timestamps()
           subprocess.run(command, check=True)
           assert timestamps() == before
-          fixture = Path("guest/test_fixture.asm")
-          original = fixture.read_bytes()
-          try:
-              fixture.write_bytes(original.replace(b"0e1h", b"0e2h", 1))
+
+          def check_include(filename, expected):
+              source = Path("guest") / filename
+              original = source.read_bytes()
+              before = timestamps()
+              try:
+                  source.write_bytes(original + b"\n        db 0\n")
+                  subprocess.run(command, check=True)
+                  changed = {name for name, t in timestamps().items() if t != before[name]}
+                  assert changed == expected, changed
+                  for name in changed:
+                      staged, = (build / "sd-card").rglob(name)
+                      assert (build / "platformio" / name).read_bytes() == staged.read_bytes(), name
+              finally:
+                  source.write_bytes(original)
               subprocess.run(command, check=True)
-              changed = {name for name, t in timestamps().items() if t != before[name]}
-              assert changed == {"bdostest.com", "cpntest.prg"}, changed
-              for name in changed:
-                  assert (build / "platformio" / name).read_bytes() == (build / "sd-card/tests" / name).read_bytes()
-          finally:
-              fixture.write_bytes(original)
+
+          check_include("test_fixture.asm", {"bdostest.com", "cpntest.prg"})
+          check_include("z80ctrl.asm", set(before) - {"cpmtest.com", "zsdos.bin"})
           for target in ("z80asm", "mtools"):
               archive, = Path("firmware/.pio/downloads").glob(f"{target}-*.tar.gz")
               original = archive.read_bytes()
