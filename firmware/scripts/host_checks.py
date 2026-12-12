@@ -10,7 +10,8 @@ from host_cases import register_cases
 
 
 DEVICES = (("ATmega1284P", 5), ("AVR128DB64", 104))
-AVR_HEADER_SCRIPTS = ("check_gpio_headers.py", "check_peripheral_headers.py")
+AVR_SOURCES = ("test/avr/gpio_probe.c", "lib/avr/avr_timer.c", "lib/avr/avr_uart.c",
+               "lib/avr/avr_spi.c", "lib/peripherals/chipsel.c")
 GCC_WARNINGS = {
     "-Werror=incompatible-function-pointer-types": "-Werror=incompatible-pointer-types",
     "-Werror=unsequenced": "-Werror=sequence-point",
@@ -40,36 +41,60 @@ def add_test(env, firmware, checks, name, sources, args=(), compat=None):
     return env.AlwaysBuild(env.Alias(str(directory / "run"), program, action))
 
 
-def register_avr_headers(env, firmware, checks):
-    scripts = [str(firmware / "test/avr" / name) for name in AVR_HEADER_SCRIPTS]
-
+def register_avr_headers(env, firmware, standalone):
     def check_headers(target, source, env):
-        process_env = execution_env(env)
-        include = Path(process_env.get(
-            "AVR_INCLUDE_DIR",
-            Path.home() / ".platformio/packages/toolchain-atmelavr/avr/include",
-        ))
+        settings = execution_env(env)
+        required = standalone or settings.get("Z80CTRL_REQUIRE_AVR_HEADERS") == "1"
+        default = Path(env.subst("$PROJECT_PACKAGES_DIR")) / "toolchain-atmelavr/avr/include"
+        include = Path(settings.get("AVR_INCLUDE_DIR", default)).resolve()
+        clang = shutil.which("clang", path=settings.get("PATH"))
         missing = []
-        if not shutil.which("clang", path=process_env.get("PATH")):
+        if not clang:
             missing.append("Clang")
         if not (include / "avr/io.h").is_file():
             missing.append(f"avr/io.h in {include}")
         if missing:
-            required = process_env.get("Z80CTRL_REQUIRE_AVR_HEADERS") == "1"
             prefix = "Cannot run" if required else "Skipping"
-            print(f"{prefix} AVR header checks. Missing {', '.join(missing)}.",
-                  file=sys.stderr, flush=True)
+            print(f"{prefix} AVR header checks. Missing {', '.join(missing)}.", file=sys.stderr)
             return int(required)
 
-        process_env["AVR_INCLUDE_DIR"] = str(include.resolve())
+        gpio, *peripherals = source
+        common = [clang, "-fsyntax-only", "-std=gnu11", "-Wno-unknown-attributes",
+                  "-I", str(firmware / "lib/avr")]
         failed = False
-        for script in source:
-            result = subprocess.run([sys.executable, script.get_abspath()], env=process_env)
+        for device, architecture in DEVICES:
+            # Exercise the macros even if this Clang lacks the target CPU.
+            flags = ["-Wno-macro-redefined", "-I", str(include),
+                     f"-D__AVR_{device}__", f"-D__AVR_ARCH__={architecture}"]
+            result = subprocess.run([*common, *flags, gpio.get_abspath()], env=settings)
+            print(f"{device} GPIO: {'FAIL' if result.returncode else 'PASS'}")
             failed |= result.returncode != 0
+
+            # Probe an empty translation unit so errors in real sources never cause skips.
+            avr = [*common, "--target=avr", f"-mmcu={device.lower()}", "-ffreestanding"]
+            probe = subprocess.run([*avr, "-x", "c", "-"], input="", text=True,
+                                   capture_output=True, env=settings)
+            if probe.returncode:
+                if not required and "unknown target CPU" in probe.stderr:
+                    print(f"Skipping {device} peripheral checks. Clang does not support this CPU.",
+                          file=sys.stderr)
+                    continue
+                sys.stderr.write(probe.stderr)
+                failed = True
+                continue
+
+            flags = ["-O1", "-Wall", "-Wextra", "-Werror", "-isystem", str(include),
+                     "-I", str(firmware / "lib/peripherals"), "-DF_CPU=20000000UL"]
+            for node in peripherals:
+                path = Path(node.get_abspath())
+                result = subprocess.run([*avr, *flags, path], env=settings)
+                print(f"{device} {path.relative_to(firmware)}: {'FAIL' if result.returncode else 'PASS'}")
+                failed |= result.returncode != 0
         return int(failed)
 
+    sources = [str(firmware / name) for name in AVR_SOURCES]
     action = env.Action(check_headers, "Checking AVR device headers")
-    return env.AlwaysBuild(env.Alias(str(checks / "avr-headers"), scripts, action))
+    return env.AddCustomTarget("avr-headers", sources, action, title="Check AVR device headers")
 
 
 def configure_rev6(rev6, firmware):
@@ -129,5 +154,4 @@ def register(env, firmware, build, sanitize):
         nodes.extend(add_test(variant, firmware, checks, name, sources, test_args, compat))
 
     register_cases(run_rev6_mock, firmware)
-    nodes.extend(register_avr_headers(env, firmware, checks))
     return nodes

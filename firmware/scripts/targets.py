@@ -34,6 +34,7 @@ projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"],
 env.Depends(env["PIOBUILDFILES"], compat)
 env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
 
+headers = host_checks.register_avr_headers(env, firmware, "avr-headers" in COMMAND_LINE_TARGETS)
 for name, title in (("check", "Run host regression tests"), ("sanitize", "Run with ASan and UBSan")):
     tests = []
     if name in COMMAND_LINE_TARGETS:
@@ -41,7 +42,7 @@ for name, title in (("check", "Run host regression tests"), ("sanitize", "Run wi
         if name == "sanitize":
             flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
             checks.Append(CCFLAGS=flags, LINKFLAGS=flags)
-        tests = host_checks.register(checks, firmware, build, name == "sanitize")
+        tests = host_checks.register(checks, firmware, build, name == "sanitize") + headers
     env.AddCustomTarget(name, tests, None, title=title)
 
 # A supplied card is read-only. Monitor-only and package checks do not

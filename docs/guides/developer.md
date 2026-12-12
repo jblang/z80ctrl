@@ -136,7 +136,9 @@ same variable locally.
 
 Build Rev 6 first so PlatformIO installs the AVR headers. To use a
 toolchain installed elsewhere, set `AVR_INCLUDE_DIR` to the directory
-containing `avr/io.h`.
+containing `avr/io.h`. To run only the GPIO and peripheral syntax checks
+and require both devices, run `pio run -e host -t avr-headers`. When
+you combine `check` and `sanitize`, they share one set of header checks.
 
 ## Build the host tools
 
