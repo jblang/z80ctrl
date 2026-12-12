@@ -239,7 +239,8 @@ void floppy_control(uint8_t cmd)
         invalidate_sector();
     }
 
-    if ((cmd & C_WRITE_BM) && ctl.sector < NUMSECTORS && !slot->readonly) {
+    if ((cmd & C_WRITE_BM) && ctl.sector < NUMSECTORS &&
+        diskimg_can_write_raw137(slot, tracks[ctl.unit], ctl.sector)) {
         ctl.next_read = 0;
         ctl.status |= S_WRITERDY_BM;
     }

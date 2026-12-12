@@ -13,6 +13,7 @@ static FILE* image;
 static FATFS fs;
 static DWORD fat_time = (46UL << 25) | (12UL << 21) | (9UL << 16);
 static bool fail_sync;
+static bool fail_next_read;
 static unsigned sync_requests;
 
 DSTATUS disk_status(BYTE drive)
@@ -27,6 +28,10 @@ DSTATUS disk_initialize(BYTE drive)
 
 DRESULT disk_read(BYTE drive, BYTE* data, LBA_t lba, UINT count)
 {
+    if (fail_next_read) {
+        fail_next_read = false;
+        return RES_ERROR;
+    }
     if (drive || fseek(image, (long)lba * 512, SEEK_SET) != 0)
         return RES_ERROR;
     return fread(data, 512, count, image) == count ? RES_OK : RES_ERROR;

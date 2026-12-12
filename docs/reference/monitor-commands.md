@@ -148,8 +148,10 @@ keeps disk-image mounting and standalone COM launch commands.
 Setting `FEAT_BDOS_FAT=0` also omits `cpmuser`, `path`, and `bdosdbg`.
 `romwbw` requires `FEAT_ROMWBW=1`, and `boot` requires `FEAT_SIMH_FLOPPY=1`.
 `mount` and `unmount` are available when either Altair or RomWBW
-is enabled. With only RomWBW enabled, `mount` opens existing images and
-can open a read-only image. With only Altair enabled, use a 137-byte-sector
+is enabled. Existing images open read-only if the file or volume is
+write-protected. Close native FAT handles before mounting their images.
+With only RomWBW enabled, `mount` requires an existing image.
+With only Altair enabled, use a 137-byte-sector
 image. A length that fits both layouts is treated as whole Altair tracks.
 [Feature switches](../guides/developer.md#select-firmware-features)
 

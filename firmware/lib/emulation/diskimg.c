@@ -34,6 +34,7 @@
 #include "harvard.h"
 
 #include "diskimg.h"
+#include "fat.h"
 #if FEAT_SIMH_FLOPPY
 #include "floppy.h"
 #endif
@@ -41,7 +42,7 @@
 #if FEAT_DISK_IMAGES
 /** @brief Convert zero-based track and sector coordinates to the byte offset. */
 #define RAW137_OFFSET(track, sector) \
-    (((FSIZE_t)(track) * DISKIMG_RAW137_SPT + (sector)) * DISKIMG_RAW137_SIZE)
+    ((FSIZE_t)((track) * DISKIMG_RAW137_SPT + (sector)) * DISKIMG_RAW137_SIZE)
 /** @brief Bytes in a complete 137-byte-sector track. */
 #define RAW137_TRACK_BYTES ((uint32_t)DISKIMG_RAW137_SPT * DISKIMG_RAW137_SIZE)
 #if FEAT_ROMWBW
@@ -149,30 +150,26 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
     diskimg_slot_t* slot = &slots[unit];
     memset(slot, 0, sizeof *slot);
 
-    /* Open result and whether the selected open mode is read-only. */
-    FRESULT fr;
-    uint8_t readonly = 0;
-    if (FEAT_SIMH_FLOPPY && (flags & DISKIMG_MNT_CREATE)) {
-        fr = ffw_open(&slot->fp, NULL, filename, FA_READ | FA_WRITE | FA_OPEN_ALWAYS);
-    } else {
-        fr = f_open(&slot->fp, filename, FA_READ | FA_WRITE | FA_OPEN_EXISTING);
-        if (fr == FR_DENIED) {
-            fr = f_open(&slot->fp, filename, FA_READ | FA_OPEN_EXISTING);
-            if (fr == FR_OK)
-                readonly = 1;
-        }
-        if (fr != FR_OK && !automatic)
-            printf_P(PSTR("error opening '%s': %S\n"), filename, ffw_error(fr));
-    }
-    if (fr != FR_OK)
-        return 0;
-
-    /* Compare the open file, including directory identity for empty images,
-     * before publishing this slot. Two handles can allocate separate chains. */
-    if (diskimg_has_file(&slot->fp)) {
-        f_close(&slot->fp);
+    /* Resolve aliases and close cached CP/M writers before opening the image
+     * so FatFs sees the committed size and first cluster. */
+    FRESULT fr = fat_guard_mutation(filename, true);
+    if (fr == FR_DENIED) {
         if (!automatic)
             printf_P(PSTR("error: image already mounted\n"));
+        return 0;
+    }
+    uint8_t readonly = 0;
+    if (fr == FR_OK) {
+        BYTE mode = FEAT_SIMH_FLOPPY && (flags & DISKIMG_MNT_CREATE) ? FA_OPEN_ALWAYS : FA_OPEN_EXISTING;
+        fr = f_open(&slot->fp, filename, FA_READ | FA_WRITE | mode);
+        if (fr == FR_DENIED || fr == FR_WRITE_PROTECTED) {
+            fr = f_open(&slot->fp, filename, FA_READ | FA_OPEN_EXISTING);
+            readonly = 1;
+        }
+    }
+    if (fr != FR_OK) {
+        if (!automatic)
+            printf_P(PSTR("error opening '%s': %S\n"), filename, ffw_error(fr));
         return 0;
     }
 
@@ -182,29 +179,28 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
     slot->automatic = automatic;
 #endif
 
-    /* buf holds the signature probe. br is the actual count and read_fr is the read status. */
-    UINT br = 0;
-    uint8_t buf[3] = { 0 };
-    FRESULT read_fr = automatic
-        ? f_read(&slot->fp, buf, sizeof buf, &br)
-        : ffw_read(&slot->fp, buf, sizeof buf, &br);
-
-    /* Full file length and a flag for three leading E5h signature bytes. */
     FSIZE_t fsize = f_size(&slot->fp);
-    uint8_t is_simh_hdr = (read_fr == FR_OK && br == sizeof buf &&
-                           buf[0] == 0xE5 && buf[1] == 0xE5 && buf[2] == 0xE5);
-
 #if FEAT_ROMWBW
     if (detect_floppy(fsize, slot))
         return 1;
 #endif
 
-    /* At a length shared by both layouts, an Altair-only build accepts whole
-     * legacy tracks. Block discovery requires a readable signature probe. */
-    bool exclude_block = !FEAT_ROMWBW || is_simh_hdr ||
-                         ((automatic || !FEAT_SIMH_FLOPPY) && (read_fr != FR_OK || br != sizeof buf));
-    if (fsize >= DISKIMG_BLOCK_SIZE && (fsize % DISKIMG_BLOCK_SIZE) == 0 &&
-        !((fsize % RAW137_TRACK_BYTES) == 0 && exclude_block)) {
+    bool block_aligned = fsize && fsize % DISKIMG_BLOCK_SIZE == 0;
+    bool overlap = block_aligned && fsize % RAW137_TRACK_BYTES == 0;
+    bool is_simh_hdr = false;
+    uint8_t buf[3];
+    if (fsize >= sizeof buf && (!block_aligned || overlap)) {
+        UINT br;
+        fr = f_read(&slot->fp, buf, sizeof buf, &br);
+        if (fr != FR_OK || br != sizeof buf) {
+            if (!automatic)
+                printf_P(PSTR("error reading file: %S\n"), ffw_error(fr == FR_OK ? FR_DISK_ERR : fr));
+            diskimg_unmount(unit);
+            return 0;
+        }
+        is_simh_hdr = buf[0] == 0xe5 && buf[1] == 0xe5 && buf[2] == 0xe5;
+    }
+    if (block_aligned && !(overlap && (!FEAT_ROMWBW || is_simh_hdr))) {
 #if FEAT_ROMWBW
         /* 512-byte block count, capped at the supported file-offset ceiling. */
         uint32_t blocks = (uint32_t)(fsize / DISKIMG_BLOCK_SIZE);
@@ -225,9 +221,7 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 
 #if FEAT_SIMH_FLOPPY
     if (!automatic) {
-        slot->format = read_fr != FR_OK ? DISKIMG_FMT_UNKNOWN
-                     : is_simh_hdr      ? DISKIMG_FMT_SIMH
-                                        : DISKIMG_FMT_ALTAIR;
+        slot->format = is_simh_hdr ? DISKIMG_FMT_SIMH : DISKIMG_FMT_ALTAIR;
         return 1;
     }
 #endif
@@ -257,8 +251,21 @@ __attribute__((noinline)) uint8_t diskimg_init(void)
 }
 #endif
 
+/** @brief Recover a FatFs cursor left between clusters after a disk error.
+ * @param fp Open image handle with FR_DISK_ERR latched.
+ * @return Rewind result. A failed rewind leaves the error latched for retry.
+ */
+static __attribute__((noinline)) FRESULT rewind_after_error(FIL* fp)
+{
+    fp->err = FR_OK;
+    FRESULT fr = f_lseek(fp, 0);
+    if (fr != FR_OK)
+        fp->err = FR_DISK_ERR;
+    return fr;
+}
+
 #if FEAT_SIMH_FLOPPY
-/** @brief Seek to a raw sector, rewinding first after a previous disk I/O error.
+/** @brief Seek to a raw sector, checking for a clipped seek on a full volume.
  * @param fp Open image handle.
  * @param offset Byte offset of the sector.
  * @return FR_OK at the requested position or a FatFs error.
@@ -266,18 +273,12 @@ __attribute__((noinline)) uint8_t diskimg_init(void)
 static FRESULT raw137_seek(FIL* fp, FSIZE_t offset)
 {
     if (f_error(fp) == FR_DISK_ERR) {
-        // FatFs can leave the cursor between clusters after an I/O error.
-        // Rewind to retry from the first cluster of the same mounted image.
-        fp->err = FR_OK;
-        /* Rewind result during recovery from a disk error. */
-        FRESULT fr = ffw_seek(fp, 0);
+        FRESULT fr = rewind_after_error(fp);
         if (fr != FR_OK) {
-            fp->err = FR_DISK_ERR;
+            printf_P(PSTR("error seeking file: %S\n"), ffw_error(fr));
             return fr;
         }
     }
-
-    /* Requested byte offset and resulting seek status. */
     FRESULT fr = ffw_seek(fp, offset);
     if (fr == FR_OK && f_tell(fp) != offset) {
         printf_P(PSTR("disk image seek did not reach requested sector\n"));
@@ -300,10 +301,22 @@ FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t
     return fr == FR_OK ? ffw_read(fp, buf, DISKIMG_RAW137_SIZE, br) : fr;
 }
 
+__attribute__((noinline)) bool diskimg_can_write_raw137(const diskimg_slot_t* slot, uint8_t track, uint8_t sector)
+{
+#if FEAT_ROMWBW
+    /* The 88-DISK ports share block images but must preserve their geometry. */
+    if (slot->blocks && RAW137_OFFSET(track, sector) + DISKIMG_RAW137_SIZE > f_size(&slot->fp))
+        return false;
+#endif
+    return !slot->readonly;
+}
+
 FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw)
 {
     if (!diskimg_is_mounted(unit))
         return FR_NOT_READY;
+    if (!diskimg_can_write_raw137(&slots[unit], track, sector))
+        return FR_DENIED;
     FIL* fp = &slots[unit].fp;
     FRESULT fr = raw137_seek(fp, RAW137_OFFSET(track, sector));
     return fr == FR_OK ? ffw_write(fp, buf, DISKIMG_RAW137_SIZE, bw) : fr;
@@ -339,6 +352,8 @@ static uint8_t prepare_block_io(uint8_t unit, uint32_t lba, uint8_t writing, dis
     if (floppy_flush(unit) != FR_OK)
         return DISKIMG_ERR_IO;
 #endif
+    if (f_error(&slot->fp) == FR_DISK_ERR && rewind_after_error(&slot->fp) != FR_OK)
+        return DISKIMG_ERR_IO;
     if (f_lseek(&slot->fp, (FSIZE_t)lba * DISKIMG_BLOCK_SIZE) != FR_OK)
         return DISKIMG_ERR_IO;
 

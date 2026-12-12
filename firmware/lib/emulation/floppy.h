@@ -71,7 +71,8 @@ void floppy_select(uint8_t newdrv);
 uint8_t floppy_status(void);
 /** @brief Apply head movement, head load/unload, or write preparation.
  * @param cmd Controller command bits. A pending write is flushed first.
- * Empty drives ignore commands. Read-only images reject write preparation.
+ * Empty drives ignore commands. Write preparation requires writable media
+ * and a sector that fits if the image has a fixed block count.
  */
 void floppy_control(uint8_t cmd);
 /** @brief Advance the sector on a mounted drive with a loaded head and report its number.

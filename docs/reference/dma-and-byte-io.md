@@ -261,6 +261,13 @@ when there are more than 16,640 blocks, otherwise 0. Recognized raw
 
 Init scans `/ROMWBW/HD0.IMG` through `HD7.IMG`. Missing numbers leave gaps.
 Each scan refreshes automatic mounts and skips slots owned by the monitor.
+Discovery skips files with open native FAT handles and closes matching
+cached CP/M files before opening an image. A failed signature read on an
+ambiguous image also excludes it from discovery.
+
+The 88-DISK ports can access a mounted block image. A write requires
+the entire 137-byte sector to fit in the image. Only raw Altair and SIMH
+images can grow through these ports.
 
 - [RomWBW image filenames](../guides/romwbw.md#prepare-the-sd-card)
 - [Disk image handler](../../firmware/lib/emulation/diskimg.c)

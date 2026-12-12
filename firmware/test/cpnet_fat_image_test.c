@@ -6,6 +6,7 @@
 #include "ffwrap.h"
 #include "diskio.h"
 #include "diskimg.h"
+#include "floppy.h"
 #include "cpnet.h"
 #include "dma.h"
 #include "export_bdos.h"
@@ -271,6 +272,48 @@ static void verify_shared_path_close_and_size(void)
     assert(f_chdir("/") == FR_OK);
 }
 
+static void check_image_discovery(void)
+{
+    const char* path = "/ROMWBW/HD0.IMG";
+    assert(f_mkdir("/ROMWBW") == FR_OK);
+    fat_mailbox_t writer = native_file(FAT_CMD_OPEN, path, FA_CREATE_NEW | FA_WRITE);
+    assert(writer.status == FR_OK);
+    assert(!floppy_mount(0, "/romwbw/./hd0.img"));
+    assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
+
+    /* Discovery must see the first cluster and size committed by the cached writer. */
+    fcb_t file = make_fcb();
+    fcb_setname(file.fn, "HD0.IMG");
+    uint8_t block[DISKIMG_BLOCK_SIZE];
+    memset(block, 0x5a, sizeof block);
+    assert(cpmfs_user_open("/ROMWBW", 0, &file, false, NULL) == FR_OK);
+    for (unsigned i = 0; i < sizeof block / RECSIZ; i++)
+        assert(cpmfs_transfer_record("/ROMWBW", 0, &file, CPMFS_SEQ_WRITE, block, NULL) == CPMFS_OK);
+    fail_sync = true;
+    assert(diskimg_init() == 0 && !diskimg_is_mounted(0));
+    fail_sync = false;
+    assert(diskimg_init() == 1);
+    FRESULT fr;
+    assert(cpmfs_transfer_record("/ROMWBW", 0, &file, CPMFS_SEQ_WRITE, block, &fr) == CPMFS_ERROR);
+    assert(fr == FR_DENIED);
+    memset(block, 0, sizeof block);
+    fail_next_read = true;
+    assert(diskimg_read_block(0, 0, block) == DISKIMG_ERR_IO);
+    assert(f_error(&diskimg_get(0)->fp) == FR_DISK_ERR);
+    assert(diskimg_read_block(0, 0, block) == DISKIMG_OK && block[sizeof block - 1] == 0x5a);
+    assert(diskimg_unmount(0) == FR_OK);
+
+    writer = native_file(FAT_CMD_OPEN, path, FA_READ | FA_WRITE);
+    assert(writer.status == FR_OK && diskimg_init() == 0 && !diskimg_is_mounted(0));
+    assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
+    assert(f_chmod(path, AM_RDO, AM_RDO) == FR_OK);
+    assert(floppy_mount(0, path) && diskimg_get(0)->readonly);
+    assert(diskimg_write_block(0, 0, block) == DISKIMG_ERR_RO);
+    assert(diskimg_unmount(0) == FR_OK);
+    assert(f_chmod(path, 0, AM_RDO) == FR_OK && f_unlink(path) == FR_OK);
+    assert(f_unlink("/ROMWBW") == FR_OK);
+}
+
 static void check_empty_mounted_image(void)
 {
     assert(diskimg_mount(1, "/SHARE/EMPTY.IMG", DISKIMG_MNT_CREATE));
@@ -345,6 +388,7 @@ int main(int argc, char** argv)
     write_shared_file();
     check_open_image_names();
     check_empty_mounted_image();
+    check_image_discovery();
     FILINFO file;
     assert(f_stat("/SHARE/SAME.BIN", &file) == FR_OK && file.fdate == (WORD)(fat_time >> 16));
     const DWORD updated = (46UL << 25) | (12UL << 21) | (10UL << 16) | (9UL << 11) | (34UL << 5) | 21UL;

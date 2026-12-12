@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "floppy.h"
+#include "fat.h"
 #include "ffwrap.h"
 
 enum {
@@ -39,6 +40,12 @@ static disk_image* get_image(FIL* file)
 {
     assert(file->obj.sclust > 0 && file->obj.sclust <= 4);
     return &images[file->obj.sclust - 1];
+}
+
+FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+{
+    assert(close_cpmfs);
+    return FR_OK;
 }
 
 FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)

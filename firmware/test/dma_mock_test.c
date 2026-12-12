@@ -7,6 +7,7 @@
 
 #include "cpnet.h"
 #include "floppy.h"
+#include "fat.h"
 #include "diskimg.h"
 #include "ff.h"
 #include "mcp23s17.h"
@@ -156,6 +157,12 @@ static void reset_vfiles(void)
     sync_calls = 0;
     force_sync_err = FR_OK;
     dma_function = NULL;
+}
+
+FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+{
+    assert(close_cpmfs);
+    return FR_OK;
 }
 
 FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
@@ -433,12 +440,39 @@ static void test_floppy_sizes(void)
     assert(mb.status == DMA_ST_NOMEDIA);
     exec_disk(DMA_CMD_DISK_WRITE, &mb);
     assert(mb.status == DMA_ST_NOMEDIA);
-    if (!FEAT_SIMH_FLOPPY) {
-        fail_image_probe = true;
-        assert(!diskimg_mount(5, "/OVERLAP.DSK", 0));
-        assert(!diskimg_is_mounted(5));
-        fail_image_probe = false;
-    }
+    fail_image_probe = true;
+    assert(!diskimg_mount(5, "/OVERLAP.DSK", 0));
+    assert(!diskimg_is_mounted(5));
+    assert(!diskimg_mount(5, "/OVERLAP.DSK", DISKIMG_MNT_AUTO));
+    assert(!diskimg_is_mounted(5));
+    /* A known floppy or an unambiguous block count needs no signature. */
+    assert(diskimg_mount(4, "/ROMWBW/fd144.img", 0));
+    assert(f_tell(&diskimg_get(4)->fp) == 0);
+    add_vfile_bytes("/SMALL.IMG", NULL, 4096, 0);
+    assert(diskimg_mount(5, "/SMALL.IMG", DISKIMG_MNT_AUTO));
+    assert(f_tell(&diskimg_get(5)->fp) == 0);
+    fail_image_probe = false;
+#if FEAT_SIMH_FLOPPY
+    /* Sector 28 fits. Sector 29 would grow this block image to 4110 bytes. */
+    floppy_select(5);
+    floppy_control(0x04);
+    for (unsigned i = 0; i <= 28; i++)
+        assert(floppy_sector() == 2 * i);
+    floppy_control(0x80);
+    assert(!(floppy_status() & 1));
+    floppy_write(0xab);
+    assert(floppy_sector() == 58);
+    assert(find_vfile("/SMALL.IMG")->data[28 * 137] == 0xab);
+    floppy_control(0x80);
+    assert(floppy_status() & 1);
+    floppy_write(0xcd);
+    assert(floppy_sector() == 60);
+    UINT written;
+    assert(diskimg_write_raw137(5, 0, 29, guest, &written) == FR_DENIED);
+    assert(diskimg_write_raw137(5, 1, 0, guest, &written) == FR_DENIED);
+    assert(f_size(&diskimg_get(5)->fp) == 4096);
+    floppy_select(0xff);
+#endif
     mb.unit = 4; /* 512-byte floppy */
     exec_disk(DMA_CMD_FLOPPY_INFO, &mb);
     assert(mb.status == DMA_ST_NOMEDIA);

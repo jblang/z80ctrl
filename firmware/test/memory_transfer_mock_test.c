@@ -6,6 +6,7 @@
 #include "avr_uart.h"
 #include "bus.h"
 #include "floppy.h"
+#include "fat.h"
 #include "ihex.h"
 #include "io.h"
 #include "memory.h"
@@ -150,6 +151,12 @@ FRESULT f_write(FIL* fp, const void* buf, UINT len, UINT* written)
         memcpy(file_data + file_position, buf, *written);
     file_position += *written;
     return write_result;
+}
+
+FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+{
+    assert(close_cpmfs);
+    return FR_OK;
 }
 
 FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)

@@ -52,7 +52,7 @@
 /** @brief Exclusive LBA ceiling for 512-byte offsets in the FAT file. */
 #define DISKIMG_MAX_BLOCKS 0x00800000UL
 
-/** @brief Image format unavailable after a probe error. */
+/** @brief No image format assigned. */
 #define DISKIMG_FMT_UNKNOWN 0
 /** @brief Raw 137-byte sectors with the SIMH signature. */
 #define DISKIMG_FMT_SIMH 1
@@ -140,7 +140,7 @@ bool diskimg_has_file(const FIL* file);
 FRESULT diskimg_unmount(uint8_t unit);
 /** @brief Replace a slot's image and detect its layout.
  * First unmounts the old image. A failed flush or close aborts replacement.
- * An image already mounted in another slot is rejected.
+ * Rejects other image and native FAT handles and closes matching CP/M cache entries.
  * For an existing image, access falls back to read-only if a read/write open is denied.
  * @param unit Slot number, 0 through 7.
  * @param filename Image path on FAT.
@@ -165,13 +165,21 @@ uint8_t diskimg_init(void);
  * zero bytes without extending the image.
  */
 FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t* buf, UINT* br);
+/** @brief Check write permission before accepting any bytes from the controller.
+ * @param slot Mounted image.
+ * @param track Zero-based track number.
+ * @param sector Zero-based sector within the track.
+ * @return True for writable media if the sector fits or the image can grow.
+ */
+bool diskimg_can_write_raw137(const diskimg_slot_t* slot, uint8_t track, uint8_t sector);
 /** @brief Write one raw sector through the open FatFs image.
  * @param unit Mounted writable raw-sector image.
  * @param track Zero-based track number.
  * @param sector Zero-based sector within the track.
  * @param buf Source containing 137 bytes.
  * @param[out] bw FatFs byte count if a write is attempted.
- * @return FatFs seek or write result, including FR_DENIED for a short write.
+ * @return FatFs result, including FR_DENIED for a short write, read-only
+ * medium or an attempt to extend a block image.
  */
 FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw);
 #endif
