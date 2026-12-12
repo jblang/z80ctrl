@@ -325,6 +325,12 @@ static void test_numbered_images_and_rw(void)
     mb = (dma_disk_mailbox_t){ .unit = 0, .bufaddr = DMA_MAILBOX_ADDR - 511, .lba = 0 };
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_RANGE);
+    exec_disk(DMA_CMD_DISK_WRITE, &mb);
+    assert(mb.status == DMA_ST_RANGE && sync_calls == 1);
+    mb.bufaddr = DMA_MAILBOX_ADDR - DISKIMG_BLOCK_SIZE;
+    mb.lba = 5;
+    exec_disk(DMA_CMD_DISK_READ, &mb);
+    assert(mb.status == DMA_ST_OK && !memcmp(guest + mb.bufaddr, pattern, sizeof pattern));
 
     mb = (dma_disk_mailbox_t){ .unit = 5, .bufaddr = DATA_BUF, .lba = 0 };
     exec_disk(DMA_CMD_DISK_READ, &mb);
@@ -605,6 +611,24 @@ static void test_sys_rtc_args_and_routing(void)
     amb = (dma_args_mailbox_t){ .bufaddr = 0xFFF0, .maxlen = 64 };
     exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
     assert(amb.status == DMA_ST_RANGE);
+
+    /* The shared mailbox reserves all 12 bytes even for an 8-byte request. */
+    amb = (dma_args_mailbox_t){ .bufaddr = DMA_MAILBOX_ADDR - 30, .maxlen = 31 };
+    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
+    assert(amb.status == DMA_ST_RANGE && amb.argc == 3 && amb.total_len == 31);
+    assert(guest[DMA_MAILBOX_ADDR - 30] == 0xaa && guest[DMA_MAILBOX_ADDR - 1] == 0xaa);
+    amb.bufaddr = DMA_MAILBOX_ADDR + 11;
+    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
+    assert(amb.status == DMA_ST_RANGE && guest[DMA_MAILBOX_ADDR + 11] == 0xaa);
+
+    /* Only the bytes actually copied need to fit on either side. */
+    const uint16_t destinations[] = { DMA_MAILBOX_ADDR - 31, DMA_MAILBOX_ADDR + 12, 0xffe1 };
+    for (unsigned i = 0; i < sizeof destinations / sizeof destinations[0]; i++) {
+        amb = (dma_args_mailbox_t){ .bufaddr = destinations[i], .maxlen = 64 };
+        exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
+        assert(amb.status == DMA_ST_OK && amb.total_len == 31);
+        assert(!memcmp(guest + destinations[i], "copy.prg\0/src/a.bin\0/dst/b.bin", 31));
+    }
 
     amb = (dma_args_mailbox_t){ .bufaddr = 0x2000, .maxlen = 31 };
     exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);

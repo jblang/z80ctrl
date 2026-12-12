@@ -172,7 +172,9 @@ static void handle_get_args(dma_args_mailbox_t* mb)
         mb->status = DMA_ST_OK;
         return;
     }
-    if (total > mb->maxlen || (uint32_t)mb->bufaddr + total > 0x10000UL) {
+    uint32_t end = (uint32_t)mb->bufaddr + total;
+    if (total > mb->maxlen || end > 0x10000UL ||
+        (mb->bufaddr < DMA_MAILBOX_ADDR + DMA_MAILBOX_SIZE && end > DMA_MAILBOX_ADDR)) {
         mb->status = DMA_ST_RANGE;
         return;
     }

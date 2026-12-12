@@ -318,9 +318,9 @@ The routine flushes both physical UART transmitters before changing the rate.
 The output consists of consecutive NUL-terminated strings
 starting with the monitor command token used to launch the `.PRG`.
 If execution has no `.PRG` launch arguments, count and length are zero.
-Insufficient capacity or a write past the end of RAM returns `RANGE`
-and leaves the buffer untouched while returning count and required
-length.
+If the strings exceed capacity, run past the end of RAM, or overlap
+the shared mailbox (`FEF0h–FEFBh`), the firmware returns `RANGE`, count,
+and required length in the mailbox without copying any strings.
 
 - [System and argument handlers](../../firmware/lib/emulation/dma.c)
 

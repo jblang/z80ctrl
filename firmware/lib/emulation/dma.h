@@ -48,6 +48,8 @@
 #define DMA_MAGIC               0xA5
 /** @brief Start of the 12-byte request and result area in mapped guest RAM. */
 #define DMA_MAILBOX_ADDR        0xFEF0
+/** @brief Bytes reserved for the largest request, including for smaller commands. */
+#define DMA_MAILBOX_SIZE        12u
 
 /** @brief Submit a standalone or exported-drive BDOS request. */
 #define DMA_CMD_BDOS            0x50
@@ -141,7 +143,7 @@
 typedef struct __attribute__((packed)) {
     uint8_t unit; /**< Input (+0). Mounted slot 0–7, ignored by initialization. */
     uint8_t status; /**< Output (+1). DMA_ST_* result. */
-    /** Input (+2-3). Block data buffer in mapped guest RAM, at or below FE00h.
+    /** Input (+2-3). Block data buffer in mapped guest RAM, at or below FCF0h.
      */
     uint16_t bufaddr;
     /** Input/output (+4-7). Block number on read or write. Returns the block count for disk
@@ -189,7 +191,7 @@ typedef struct __attribute__((packed)) {
 typedef struct __attribute__((packed)) {
     uint8_t status; /**< Output (+0). DMA_ST_OK or DMA_ST_RANGE. */
     uint8_t argc; /**< Output (+1). Number of argument strings. */
-    uint16_t bufaddr; /**< Input (+2-3). Destination address in mapped guest RAM. */
+    uint16_t bufaddr; /**< Input (+2-3). The copied strings must avoid the shared mailbox. */
     uint16_t maxlen; /**< Input (+4-5). Destination capacity in bytes. */
     /** Output (+6-7). Required byte count including every string terminator.
      */
@@ -248,7 +250,7 @@ typedef struct __attribute__((packed)) {
     uint8_t value; /**< Input/output (+3). Write supplies the register byte. Read returns it. */
 } dma_iox_mailbox_t;
 
-_Static_assert(sizeof(dma_disk_mailbox_t) == 12, "dma_disk_mailbox_t size");
+_Static_assert(sizeof(dma_disk_mailbox_t) == DMA_MAILBOX_SIZE, "dma_disk_mailbox_t size");
 _Static_assert(sizeof(dma_sys_mailbox_t) == 10, "dma_sys_mailbox_t size");
 _Static_assert(sizeof(dma_baud_mailbox_t) == 4, "dma_baud_mailbox_t size");
 _Static_assert(sizeof(dma_args_mailbox_t) == 8, "dma_args_mailbox_t size");
