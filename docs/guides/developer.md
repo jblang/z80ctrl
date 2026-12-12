@@ -601,10 +601,15 @@ selection rules and run `python3 -B -m unittest discover -s .github/ci`.
 Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**
 in the repository. Under **Settings → Environments → github-pages**, allow
 `platformio` under **Deployment branches and tags**. When the site or
-[Rev 6 package](../../README.md#latest-development-build) changes, a push
-publishes both together after all selected jobs pass. A guide edit keeps
-the tested ZIP, and a guest assembly edit keeps the existing site. Pull
-requests never deploy.
+[Rev 6 package](../../README.md#latest-development-build) changes, Pages
+assembly starts as soon as the documentation and tested ZIP are available.
+A guide edit keeps the tested ZIP, and a guest assembly edit keeps the
+existing site.
+
+Publication waits for assembly and the selected Linux checks, including
+host tests, guest binary comparison and the Doxygen audit. Windows and
+macOS checks run independently. A failure on either platform still fails
+the workflow but does not block publication. Pull requests never deploy.
 
 The site uses MkDocs NG with the Sumi theme. To preview it, put Doxygen
 1.18.0 on your PATH and install the [documentation dependencies](../requirements.txt)

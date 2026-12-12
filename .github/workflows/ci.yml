@@ -228,7 +228,7 @@ jobs:
 
   pages:
     name: Assemble Pages with the tested download
-    needs: [plan, components, checks, compare, native, package, audit, docs]
+    needs: [plan, docs, package]
     if: >-
       !cancelled() && !failure() && github.event_name == 'push' &&
       fromJSON(needs.plan.outputs.tasks).publish
@@ -255,9 +255,9 @@ jobs:
 
   deploy:
     name: Publish to GitHub Pages
-    needs: pages
+    needs: [pages, checks, compare, audit]
     if: >-
-      !cancelled() && needs.pages.result == 'success' &&
+      !cancelled() && !failure() && needs.pages.result == 'success' &&
       github.event_name == 'push' && github.ref == 'refs/heads/platformio'
     runs-on: ubuntu-24.04
     permissions:
