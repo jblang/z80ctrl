@@ -24,7 +24,8 @@ def run(workdir, execute, card, seed):
     banks = rng.randrange(256)
     print(f"RomWBW seed {seed}, response delay {delay} cycles, alternate mapper {banks:02x}")
     for scenario in ("bare", "aux", "ls", "pending", "banks", "cpm22", "cpm3"):
-        image = workdir / f"{scenario}.img"
+        # AUX is a reserved device name on Windows, even with an extension.
+        image = workdir / ("uart-aux.img" if scenario == "aux" else f"{scenario}.img")
         shutil.copyfile(template, image)
         output = execute(image, "romwbw", scenario, str(delay), str(banks))
         boots = 2 if scenario.startswith("cpm") else 1

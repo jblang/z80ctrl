@@ -16,6 +16,41 @@ _Static_assert(FF_FS_TINY == 1, "Use the firmware's FatFs configuration");
 
 static uint8_t guest[65536];
 
+/* Create an empty 8 MiB FAT16 volume with two FAT copies. */
+static FILE* make_fat16_image(void)
+{
+    enum { SECTOR_SIZE = 512, SECTORS = 16384, FAT_SECTORS = 32, FAT_COPIES = 2 };
+    const uint8_t boot[SECTOR_SIZE] = {
+        0xeb, 0x3c, 0x90, 'M', 'S', 'D', 'O', 'S', '5', '.', '0',
+        [11] = SECTOR_SIZE & 0xff, SECTOR_SIZE >> 8,
+        [13] = 2,                  /* Sectors per cluster */
+        [14] = 1,                  /* Reserved sectors */
+        [16] = FAT_COPIES,
+        [17] = 0, 2,               /* 512 root entries */
+        [19] = SECTORS & 0xff, SECTORS >> 8,
+        [21] = 0xf8,               /* Fixed disk */
+        [22] = FAT_SECTORS,
+        [24] = 63,                 /* Sectors per track */
+        [26] = 255,                /* Heads */
+        [36] = 0x80, 0, 0x29,      /* Extended boot signature */
+        [43] = 'N', 'O', ' ', 'N', 'A', 'M', 'E', ' ', ' ', ' ', ' ',
+        [54] = 'F', 'A', 'T', '1', '6', ' ', ' ', ' ',
+        [510] = 0x55, 0xaa,
+    };
+    const uint8_t first_fat_sector[SECTOR_SIZE] = { 0xf8, 0xff, 0xff, 0xff };
+    const uint8_t empty_sector[SECTOR_SIZE] = { 0 };
+    FILE* stream = tmpfile();
+    assert(stream);
+    assert(fwrite(boot, sizeof boot, 1, stream) == 1);
+    for (unsigned sector = 1; sector < SECTORS; sector++) {
+        const uint8_t* contents = (sector == 1 || sector == 1 + FAT_SECTORS)
+            ? first_fat_sector : empty_sector;
+        assert(fwrite(contents, SECTOR_SIZE, 1, stream) == 1);
+    }
+    assert(fflush(stream) == 0);
+    return stream;
+}
+
 void mem_read(uint32_t addr, void* buf, uint32_t len)
 {
     assert(addr + len <= sizeof guest);
@@ -291,8 +326,9 @@ static void check_absolute_paths(void)
 
 int main(int argc, char** argv)
 {
-    assert(argc == 2);
-    image = fopen(argv[1], "r+b");
+    assert(argc == 1 || argc == 2);
+    const char* path = argc == 2 ? argv[1] : NULL;
+    image = path ? fopen(path, "r+b") : make_fat16_image();
     assert(image && f_mount(&fs, "", 1) == FR_OK);
     assert(f_mkdir("/SHARE") == FR_OK && cpnet_mount(0, "/SHARE", false));
     check_absolute_paths();
@@ -319,8 +355,11 @@ int main(int argc, char** argv)
     assert(f_stat("/SHARE/_USERS.CPM", &file) == FR_OK && !(file.fattrib & AM_DIR));
 
     cpnet_unmount_all();
-    assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
-    image = fopen(argv[1], "r+b");
+    assert(f_mount(NULL, "", 0) == FR_OK && fflush(image) == 0);
+    if (path) {
+        assert(fclose(image) == 0);
+        image = fopen(path, "r+b");
+    }
     assert(image && f_mount(&fs, "", 1) == FR_OK && cpnet_mount(0, "/SHARE", false));
     verify_user(0);
     verify_user(15);

@@ -10,6 +10,12 @@
 #include "uart.h"
 #include "z80ctrl.h"
 
+#ifdef _WIN32
+#include <fcntl.h>
+/* The firmware's io.h shadows the CRT header that declares _setmode. */
+_CRTIMP int __cdecl _setmode(int fd, int mode);
+#endif
+
 const char z80ctrl_banner[] = "integration";
 const char z80ctrl_copyright[] = "";
 
@@ -82,6 +88,9 @@ static void run_guest(int argc, char** argv)
 int main(int argc, char** argv)
 {
     assert(argc >= 4);
+#ifdef _WIN32
+    assert(_setmode(_fileno(stdout), _O_BINARY) != -1);
+#endif
     setvbuf(stdout, NULL, _IOLBF, 0);
     image = fopen(argv[1], "r+b");
     assert(image && f_mount(&fs, "", 1) == FR_OK);

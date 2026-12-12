@@ -12,3 +12,19 @@ void fdev_setup_stream(FILE* stream, int (*put)(char, FILE*), int (*get)(FILE*),
 void fdev_set_udata(FILE* stream, void* data);
 void* fdev_get_udata(FILE* stream);
 int printf_P(const char* format, ...);
+
+#ifdef _WIN32
+#include <string.h>
+
+/* MinGW lacks strsep. Keep empty components in monitor search paths. */
+static inline char* strsep(char** next, const char* delimiters)
+{
+    char* token = *next;
+    if (token) {
+        char* end = token + strcspn(token, delimiters);
+        *next = *end ? end + 1 : NULL;
+        *end = 0;
+    }
+    return token;
+}
+#endif
