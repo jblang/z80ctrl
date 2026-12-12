@@ -22,10 +22,15 @@ void host_uart_init(void)
         abort();
 }
 
-void host_uart_rx(uint8_t byte)
+void host_uart_rx(uint8_t uart, uint8_t byte)
 {
-    UDR0 = byte;
-    USART0_RX_vect();
+    if (uart == 1) {
+        UDR1 = byte;
+        USART1_RX_vect();
+    } else {
+        UDR0 = byte;
+        USART0_RX_vect();
+    }
 }
 
 void uart_putc(uint8_t uart, uint8_t byte)
@@ -34,7 +39,7 @@ void uart_putc(uint8_t uart, uint8_t byte)
     if (uart & 1) {
         USART1_UDRE_vect();
         UCSR1A |= 1 << TXC0;
-        USART1_RX_vect();
+        host_uart_rx(1, UDR1);
     } else {
         USART0_UDRE_vect();
         UCSR0A |= 1 << TXC0;

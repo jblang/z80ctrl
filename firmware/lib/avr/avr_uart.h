@@ -42,7 +42,7 @@
 #define DEFAULT_BAUD 115200
 #endif
 
-/** @brief RX ISR latch set when a received byte matches watch_key. */
+/** @brief RX ISR latch set when a UART0 byte matches watch_key. */
 extern volatile uint8_t watch_flag;
 /** @brief Byte that requests a guest halt. Zero disables matching. */
 extern volatile uint8_t watch_key;

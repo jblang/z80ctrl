@@ -23,7 +23,7 @@ def run(workdir, execute, card, seed):
     delay = rng.randrange(10000, 100001)
     banks = rng.randrange(256)
     print(f"RomWBW seed {seed}, response delay {delay} cycles, alternate mapper {banks:02x}")
-    for scenario in ("bare", "ls", "pending", "banks", "cpm22", "cpm3"):
+    for scenario in ("bare", "aux", "ls", "pending", "banks", "cpm22", "cpm3"):
         image = workdir / f"{scenario}.img"
         shutil.copyfile(template, image)
         output = execute(image, "romwbw", scenario, str(delay), str(banks))

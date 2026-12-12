@@ -436,14 +436,13 @@ void uart_putc(uint8_t uart, uint8_t d)
 }
 
 /** @brief Read the USART data register and stage the byte from the RX interrupt.
- * Set the halt latch on a matching byte even when a full receive queue drops it.
+ * Check the console halt key even when a full receive queue drops it.
  * @param uart Logical channel owning this interrupt.
  */
 static void uart_rx_next(uint8_t uart)
 {
-    /* Received byte tested against the halt key before queueing. */
     uint8_t d = UART_RX(uart);
-    if (watch_key && d == watch_key)
+    if (uart == 0 && watch_key && d == watch_key)
         watch_flag = 1;
     if (RxFifo[uart].ct < UART_RX_BUFF)
         rxfifo_push(&RxFifo[uart], d);

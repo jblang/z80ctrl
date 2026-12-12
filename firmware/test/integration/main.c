@@ -36,9 +36,9 @@ int printf_P(const char* format, ...)
     return written;
 }
 
-static void boot(const char* selection, unsigned delay)
+static void boot(const char* selection, unsigned delay, bool aux)
 {
-    board_boot(selection, delay);
+    board_boot(selection, delay, aux);
     command("romwbw");
     if (!board_sent_halt() || !watch_flag)
         board_failure("unexpected monitor return");
@@ -49,21 +49,22 @@ static void boot(const char* selection, unsigned delay)
 static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
 {
     fprintf(stderr, "scenario=%s prompt delay=%u cycles\n", scenario, delay);
+    bool aux = !strcmp(scenario, "aux");
     if (!strcmp(scenario, "ls"))
         command("ls");
     else if (!strcmp(scenario, "pending")) {
         /* An earlier halt can leave both the latch and a queued RX byte. */
-        host_uart_rx(watch_key);
+        host_uart_rx(0, watch_key);
         assert(watch_flag);
     } else if (!strcmp(scenario, "banks"))
         assert(io_out(BANK_PORT, initial_banks));
     else if (!strcmp(scenario, "cpm22"))
-        boot("1.0\r", delay);
+        boot("1.0\r", delay, false);
     else if (!strcmp(scenario, "cpm3"))
-        boot("1.3\r", delay);
+        boot("1.3\r", delay, false);
     else
-        assert(!strcmp(scenario, "bare"));
-    boot(NULL, delay);
+        assert(!strcmp(scenario, "bare") || aux);
+    boot(NULL, delay, aux);
 }
 
 static void run_guest(int argc, char** argv)

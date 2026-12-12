@@ -88,7 +88,8 @@ static const char* prompt;
 static const char* selection;
 static const char* input;
 static unsigned matched, deliver_at, delay_cycles;
-static bool sent_halt;
+static bool sent_halt, inject_aux;
+static const char boot_prompt[] = "Boot [H=Help]:";
 
 void host_uart_tx(uint8_t byte)
 {
@@ -101,6 +102,14 @@ void host_uart_tx(uint8_t byte)
     if (prompt[matched])
         return;
     matched = 0;
+    if (inject_aux) {
+        inject_aux = false;
+        host_uart_rx(1, 0x19);
+        fprintf(stderr, "cycle %u UART1 RX=19 watch=%u\n", cycles, watch_flag);
+        assert(uart_peek(1) == 0x19);
+        prompt = boot_prompt;
+        return;
+    }
     deliver_at = cycles + delay_cycles;
     if (selection) {
         input = selection;
@@ -112,10 +121,11 @@ void host_uart_tx(uint8_t byte)
     }
 }
 
-void board_boot(const char* slice, unsigned delay)
+void board_boot(const char* slice, unsigned delay, bool aux)
 {
     trace_reset("before load");
-    prompt = "Boot [H=Help]:";
+    inject_aux = aux;
+    prompt = aux ? "MD0: TY" : boot_prompt;
     matched = 0;
     selection = slice;
     delay_cycles = delay;
@@ -137,8 +147,8 @@ static bool advance(void)
         cycles++;
         if (input && cycles >= deliver_at) {
             uint8_t byte = *input++;
-            host_uart_rx(byte);
-            fprintf(stderr, "cycle %u RX=%02x watch=%u\n", cycles, byte, watch_flag);
+            host_uart_rx(0, byte);
+            fprintf(stderr, "cycle %u UART0 RX=%02x watch=%u\n", cycles, byte, watch_flag);
             if (!*input)
                 input = NULL;
             deliver_at = cycles + 869;
@@ -173,9 +183,11 @@ static bool advance(void)
                 Z80_SET_DATA(pins, 0xff);
                 continue;
             }
-            saw_io = true;
             last_port = address = (uint8_t)addr;
             last_write = (pins & Z80_WR) != 0;
+            if (!saw_io)
+                fprintf(stderr, "cycle %u first guest %s %02x\n", cycles, last_write ? "OUT" : "IN", address);
+            saw_io = true;
             strobes = last_write ? RD : WR;
             if (last_write) {
                 last_data = Z80_GET_DATA(pins);
@@ -221,6 +233,8 @@ void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
         driving = output;
         if (output && (pins & Z80_IORQ) && (pins & Z80_RD)) {
             last_data = latch;
+            if (address == 0x03)
+                fprintf(stderr, "cycle %u guest IN 03=%02x\n", cycles, latch);
             Z80_SET_DATA(pins, latch);
         }
     }
