@@ -116,6 +116,7 @@ jobs:
           PATH="$RUNNER_TEMP/sjasmplus-1.21.1:$PATH" pio run -e host -t guest-compare
 
   native:
+    name: Cross-platform checks
     needs: plan
     if: fromJSON(needs.plan.outputs.tasks).native
     uses: ./.github/workflows/native.yml

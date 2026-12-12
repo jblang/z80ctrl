@@ -1,4 +1,4 @@
-name: Native platform checks
+name: Cross-platform checks
 
 on:
   workflow_call:
