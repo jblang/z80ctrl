@@ -193,7 +193,10 @@ in the archived source lets you select the wiring for your board.
    ```
 
 3. If the board started before you opened the terminal, press Reset to see
-   the startup banner again. When the monitor prints `z80ctrl:/>`, it's
+   the startup banner again. In minicom, with the adapter's DTR wired to
+   board reset, press **Ctrl+A**, release both keys, then press **H**.
+   Minicom's Hangup command toggles DTR and resets z80ctrl. When the
+   monitor prints `z80ctrl:/>`, it's
    ready to accept commands. Try `dir` to see the files on your card.
 
    - [First program from the monitor](monitor.md#run-your-first-program)
