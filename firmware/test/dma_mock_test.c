@@ -85,16 +85,21 @@ typedef struct {
 
 #define MAX_VFILES 16
 static mock_vfile_t vfiles[MAX_VFILES];
+static unsigned mailbox_bytes_read, mailbox_bytes_written;
 
 void mem_read(uint32_t addr, void* buf, uint32_t len)
 {
     assert(addr + len <= sizeof guest);
+    if (addr >= DMA_MAILBOX_ADDR && addr < DMA_MAILBOX_ADDR + DMA_MAILBOX_SIZE)
+        mailbox_bytes_read += len;
     memcpy(buf, guest + addr, len);
 }
 
 void mem_write(uint32_t addr, const void* buf, uint32_t len)
 {
     assert(addr + len <= sizeof guest);
+    if (addr >= DMA_MAILBOX_ADDR && addr < DMA_MAILBOX_ADDR + DMA_MAILBOX_SIZE)
+        mailbox_bytes_written += len;
     memcpy(guest + addr, buf, len);
 }
 
@@ -236,8 +241,15 @@ static void exec_dma_raw(uint8_t cmd, void* mb, size_t sz)
     mem_write(DMA_MAILBOX_ADDR, mb, (uint32_t)sz);
     dma_command(cmd);
     assert(dma_function != NULL);
+    mailbox_bytes_read = mailbox_bytes_written = 0;
     dma_function();
     dma_function = NULL;
+    if (cmd == DMA_CMD_DISK_READ || cmd == DMA_CMD_DISK_WRITE) {
+        assert(mailbox_bytes_read == (FEAT_ROMWBW ? 8 : 0));
+        assert(mailbox_bytes_written == 1);
+    } else if (cmd == DMA_CMD_SYS_INFO || cmd == DMA_CMD_SYS_GET_TIMER || cmd == DMA_CMD_RTC_GET_TIME) {
+        assert(mailbox_bytes_read == 0 && mailbox_bytes_written == sz);
+    }
     mem_read(DMA_MAILBOX_ADDR, mb, (uint32_t)sz);
 }
 

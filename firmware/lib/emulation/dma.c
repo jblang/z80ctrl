@@ -26,6 +26,7 @@
  * @brief Port 07h DMA dispatch, and the 50 Hz guest timer.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -273,27 +274,24 @@ static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
 
 #if FEAT_ROMWBW
 /** @brief Stage one 512-byte block between the image and the current guest mapping.
- * @param unit Mounted image slot.
- * @param lba Guest block address passed to the disk image layer.
- * @param bufaddr Guest address with room through the end of the block.
+ * @param mb Disk request through the LBA field.
  * @param writing Nonzero to write from guest RAM to the image.
  * @return DMA status. Failed reads leave the guest data buffer untouched.
  */
-static __attribute__((noinline)) uint8_t block_io(
-    uint8_t unit, uint32_t lba, uint16_t bufaddr, uint8_t writing)
+static __attribute__((noinline)) uint8_t block_io(const dma_disk_mailbox_t* mb, bool writing)
 {
-    if (bufaddr > DMA_MAILBOX_ADDR - DISKIMG_BLOCK_SIZE)
+    if (mb->bufaddr > DMA_MAILBOX_ADDR - DISKIMG_BLOCK_SIZE)
         return DMA_ST_RANGE;
 
     /* One sector of AVR scratch used in either direction. */
     uint8_t secbuf[DISKIMG_BLOCK_SIZE];
     if (writing) {
-        mem_read(bufaddr, secbuf, sizeof secbuf);
-        return diskimg_write_block(unit, lba, secbuf);
+        mem_read(mb->bufaddr, secbuf, sizeof secbuf);
+        return diskimg_write_block(mb->unit, mb->lba, secbuf);
     }
-    uint8_t st = diskimg_read_block(unit, lba, secbuf);
+    uint8_t st = diskimg_read_block(mb->unit, mb->lba, secbuf);
     if (st == DMA_ST_OK)
-        mem_write(bufaddr, secbuf, sizeof secbuf);
+        mem_write(mb->bufaddr, secbuf, sizeof secbuf);
     return st;
 }
 #endif
@@ -405,8 +403,21 @@ static void execute(void)
         dma_iox_mailbox_t iox;
     } mb;
 
+    /* Block requests end at the LBA. Only status changes in the mailbox. */
+    if (cmd == DMA_CMD_DISK_READ || cmd == DMA_CMD_DISK_WRITE) {
+#if FEAT_ROMWBW
+        mem_read(DMA_MAILBOX_ADDR, &mb.disk, offsetof(dma_disk_mailbox_t, media_id));
+        mb.disk.status = block_io(&mb.disk, cmd == DMA_CMD_DISK_WRITE);
+#else
+        mb.disk.status = DMA_ST_NOMEDIA;
+#endif
+        mem_write(DMA_MAILBOX_ADDR + offsetof(dma_disk_mailbox_t, status),
+                  &mb.disk.status, sizeof mb.disk.status);
+        return;
+    }
+
     uint8_t size = mailbox_size(cmd);
-    if (cmd != DMA_CMD_SYS_GET_TIMER)
+    if (cmd != DMA_CMD_SYS_GET_TIMER && cmd != DMA_CMD_SYS_INFO && cmd != DMA_CMD_RTC_GET_TIME)
         mem_read(DMA_MAILBOX_ADDR, &mb, size);
 
     switch (cmd) {
@@ -454,15 +465,6 @@ static void execute(void)
         break;
     case DMA_CMD_DISK_INFO:
         handle_disk_info(&mb.disk);
-        break;
-    case DMA_CMD_DISK_READ:
-    case DMA_CMD_DISK_WRITE:
-#if FEAT_ROMWBW
-        mb.disk.status = block_io(
-            mb.disk.unit, mb.disk.lba, mb.disk.bufaddr, cmd == DMA_CMD_DISK_WRITE);
-#else
-        mb.disk.status = DMA_ST_NOMEDIA;
-#endif
         break;
     case DMA_CMD_FLOPPY_INFO:
         handle_floppy_info(&mb.disk);
