@@ -121,7 +121,7 @@
  * FEAT_ROMWBW enables 512-byte transfers, numbered image discovery,
  * and the ROM launcher. With FEAT_SIMH_FLOPPY enabled, the 88-DISK controller
  * presents 137-byte sectors as a byte stream and keeps one sector in a
- * cache. Its flush callback runs before another client seeks or closes
+ * cache. @ref floppy_flush() runs before another client seeks or closes
  * the image. A failed flush leaves the sector dirty so a later attempt
  * can retry it. See @ref firmware/lib/emulation/floppy.c.
  *

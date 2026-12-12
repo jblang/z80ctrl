@@ -116,22 +116,6 @@ typedef struct {
 #endif
 } diskimg_slot_t;
 
-#if FEAT_SIMH_FLOPPY
-/** @brief Flush or invalidate controller state before shared file access.
- * @param unit Mounted unit whose cache is being flushed.
- * @param closed True after a successful close, false to flush pending data.
- * @return FatFs status. An error prevents the caller from proceeding.
- */
-typedef FRESULT (*diskimg_flush_hook_t)(uint8_t unit, bool closed);
-
-/** Register the controller callback that writes a unit's dirty sector.
- * Unmount and block I/O call it before closing or seeking the shared file.
- * A flush error aborts the operation so the controller can retry.
- * After a successful close, the callback drops the old sector position.
- * @param hook Controller callback, or NULL to clear the hook.
- */
-void diskimg_set_flush_hook(diskimg_flush_hook_t hook);
-#endif
 /** @brief Borrow read-only metadata for an image slot.
  * @param unit Slot number, 0 through 7.
  * @return Table entry even if unmounted, or NULL for an invalid unit.

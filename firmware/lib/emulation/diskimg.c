@@ -34,6 +34,9 @@
 #include "harvard.h"
 
 #include "diskimg.h"
+#if FEAT_SIMH_FLOPPY
+#include "floppy.h"
+#endif
 
 #if FEAT_DISK_IMAGES
 /** @brief Convert zero-based track and sector coordinates to the byte offset. */
@@ -61,15 +64,6 @@ static const floppy_geom_t floppy_geoms[] PROGMEM = {
 
 /** @brief Image slots and their FatFs objects, one per emulated unit. */
 static diskimg_slot_t slots[DISKIMG_NUM_DRIVES];
-#if FEAT_SIMH_FLOPPY
-/** @brief Controller callback to invoke before conflicting access to the shared file. */
-static diskimg_flush_hook_t flush_hook;
-
-void diskimg_set_flush_hook(diskimg_flush_hook_t hook)
-{
-    flush_hook = hook;
-}
-#endif
 
 const diskimg_slot_t* diskimg_get(uint8_t unit)
 {
@@ -99,23 +93,18 @@ FRESULT diskimg_unmount(uint8_t unit)
     if (!slot->mounted)
         return FR_OK;
 
+    FRESULT fr;
 #if FEAT_SIMH_FLOPPY
-    if (flush_hook) {
-        /* Flush result determines whether the shared file can be closed. */
-        FRESULT fr = flush_hook(unit, false);
-        if (fr != FR_OK)
-            return fr;
-    }
+    fr = floppy_flush(unit);
+    if (fr != FR_OK)
+        return fr;
 #endif
-
-    /* Close result determines whether the slot can be cleared. */
-    FRESULT fr = ffw_close(&slot->fp);
+    fr = ffw_close(&slot->fp);
     if (fr != FR_OK)
         return fr;
 
 #if FEAT_SIMH_FLOPPY
-    if (flush_hook)
-        flush_hook(unit, true);
+    floppy_closed(unit);
 #endif
     memset(slot, 0, sizeof *slot);
     return FR_OK;
@@ -347,7 +336,7 @@ static uint8_t prepare_block_io(uint8_t unit, uint32_t lba, uint8_t writing, dis
         return DISKIMG_ERR_RANGE;
 
 #if FEAT_SIMH_FLOPPY
-    if (flush_hook && flush_hook(unit, false) != FR_OK)
+    if (floppy_flush(unit) != FR_OK)
         return DISKIMG_ERR_IO;
 #endif
     if (f_lseek(&slot->fp, (FSIZE_t)lba * DISKIMG_BLOCK_SIZE) != FR_OK)

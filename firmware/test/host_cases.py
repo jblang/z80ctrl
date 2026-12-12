@@ -92,7 +92,7 @@ def register_cases(run_rev6_mock, firmware):
                   ("-DDEBUG_BDOS=1", "-Werror=return-type"))
     cpmfs_sources = (
         "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/fcb.c",
-        "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+        "lib/emulation/floppy.c", "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     run_rev6_mock("cpmfs", cpmfs_sources, ("-Werror=return-type",))
     run_rev6_mock("cpmfs-exact-mutations", cpmfs_sources,
@@ -116,7 +116,7 @@ def register_cases(run_rev6_mock, firmware):
                   ("-DFEAT_CPNET_FAT_CPM3=0", "-Werror=return-type"))
     run_rev6_mock("cpnet-fat-image", (
         "test/cpnet_fat_image_test.c", "lib/fatfs/ff.c", "lib/bus/memstream.c",
-        "lib/emulation/diskimg.c", *cpnet_common,
+        "lib/emulation/floppy.c", "lib/emulation/diskimg.c", *cpnet_common,
     ), ("-Werror=return-type",))
     fat_sources = (
         "test/fat_mock_test.c", "lib/emulation/fat.c",

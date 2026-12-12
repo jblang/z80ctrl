@@ -344,9 +344,14 @@ static void test_numbered_images_and_rw(void)
     floppy_control(0x80);
     floppy_write(0xDE);
     floppy_write(0xAD);
+    assert(diskimg_read_block(0, 0, guest + DATA_BUF) == DISKIMG_OK);
+    assert(!(floppy_status() & 1) && find_vfile("/CLI/RAW.IMG")->data[0] == 0);
     mb = (dma_disk_mailbox_t){ .unit = 3, .bufaddr = DATA_BUF, .lba = 0 };
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_OK && guest[DATA_BUF] == 0xDE && guest[DATA_BUF + 1] == 0xAD);
+    assert(floppy_read() == 0xDE);
+    assert(diskimg_write_block(3, 0, pattern) == DISKIMG_OK);
+    assert(floppy_read() == pattern[0] && floppy_read() == pattern[1]);
     floppy_select(0xFF);
 #endif
 

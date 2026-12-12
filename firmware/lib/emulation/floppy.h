@@ -31,6 +31,17 @@
 #define EMULATION_FLOPPY_H
 
 #include <stdint.h>
+#include "ff.h"
+
+/** @brief Flush pending data and drop cached bytes before block I/O or close.
+ * @param unit Image slot. Other slots leave the current transfer alone.
+ * @return FR_OK or a write error. On failure the caller must leave the file open.
+ */
+FRESULT floppy_flush(uint8_t unit);
+/** @brief Clear the selected drive's transfer state after a successful close.
+ * @param unit Slot whose image has just been closed.
+ */
+void floppy_closed(uint8_t unit);
 
 /** @brief Load CP/M system sectors from unit zero into banked Z80 memory.
  * Call with the AVR holding the bus and a valid boot image mounted.

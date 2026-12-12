@@ -233,6 +233,30 @@ static void check_drive_switch(void)
     check_saved_sector(&images[0], 3, 2);
     floppy_control(LOAD_HEAD);
     assert(floppy_sector() == 0 && floppy_read() == 0x5d);
+    floppy_select(0);
+    assert(floppy_status() & NOT_TRACK_ZERO);
+    assert(floppy_read() == 0xff);
+    floppy_control(LOAD_HEAD);
+    assert(floppy_sector() == 0 && floppy_sector() == 2 && floppy_sector() == 4);
+    assert(floppy_read() == 0xab && floppy_read() == 0xcd);
+}
+
+static void check_other_unit(void)
+{
+    reset();
+    assert(floppy_mount(0, "first.dsk") && floppy_mount(1, "second.dsk"));
+    position_drive(1, 2, 1);
+    write_partial();
+    floppy_unmount(0);
+    assert(floppy_mount(0, "replacement.dsk"));
+    assert(floppy_bootload());
+    assert(calls.writes == 0 && !(floppy_status() & WRITE_NOT_READY));
+    floppy_write(0xef);
+    assert(floppy_read() == 0xab);
+    floppy_unmount(0);
+    assert(floppy_read() == 0xcd && floppy_read() == 0xef);
+    assert(calls.writes == 1 && calls.written_image == &images[1]);
+    assert(calls.written_offset == offset(2, 1));
 }
 
 static void check_unmount(void)
@@ -488,6 +512,7 @@ int main(int argc, char** argv)
     check_step(STEP_IN);
     check_step(STEP_OUT);
     check_drive_switch();
+    check_other_unit();
     check_unmount();
     check_media_status();
     check_image_replacement();
