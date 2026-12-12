@@ -22,7 +22,7 @@ void (*dma_function)(void);
 volatile uint8_t SREG;
 
 static uint8_t mock_clkdiv = 2;
-static unsigned clk_runs, uart_flushes, sync_calls;
+static unsigned clk_runs, uart_flushes, sync_calls, seek_calls;
 static uint8_t last_uart = 0xff, reject_baud, last_fat_cmd;
 static unsigned bdos_calls;
 static uint32_t last_baud;
@@ -155,6 +155,7 @@ static void reset_vfiles(void)
     }
     memset(guest, 0, sizeof guest);
     sync_calls = 0;
+    seek_calls = 0;
     force_sync_err = FR_OK;
     dma_function = NULL;
 }
@@ -187,6 +188,7 @@ FRESULT f_close(FIL* fp)
 
 FRESULT f_lseek(FIL* fp, FSIZE_t ofs)
 {
+    seek_calls++;
     mock_vfile_t* vf = file_from_fil(fp);
     if (ofs > vf->size)
         return FR_INVALID_PARAMETER;
@@ -378,6 +380,26 @@ static void test_numbered_images_and_rw(void)
     exec_disk(DMA_CMD_DISK_INFO, &mb);
     assert(mb.status == DMA_ST_OK && mb.lba == 8 && mb.flags == DMA_DISK_FLAG_AUTO);
 
+    reset_vfiles();
+}
+
+static void test_sequential_block_io(void)
+{
+    reset_vfiles();
+    add_vfile_bytes("/SEQ.IMG", NULL, 4 * DISKIMG_BLOCK_SIZE, 0);
+    assert(diskimg_mount(0, "/SEQ.IMG", 0));
+    uint8_t block[DISKIMG_BLOCK_SIZE] = { 0x5a };
+    assert(diskimg_write_block(0, 0, block) == DISKIMG_OK);
+    block[0] = 0xa5;
+    assert(diskimg_write_block(0, 1, block) == DISKIMG_OK);
+    assert(!seek_calls && sync_calls == 2);
+
+    assert(diskimg_read_block(0, 0, block) == DISKIMG_OK && block[0] == 0x5a);
+    assert(seek_calls == 1);
+    assert(diskimg_read_block(0, 0x80000001UL, block) == DISKIMG_OK && block[0] == 0xa5);
+    assert(seek_calls == 1);
+    assert(diskimg_read_block(0, 3, block) == DISKIMG_OK && block[0] == 0);
+    assert(seek_calls == 2);
     reset_vfiles();
 }
 
@@ -841,6 +863,7 @@ int main(void)
 {
 #if FEAT_ROMWBW
     test_numbered_images_and_rw();
+    test_sequential_block_io();
     test_floppy_sizes();
 #else
     test_disks_without_romwbw();

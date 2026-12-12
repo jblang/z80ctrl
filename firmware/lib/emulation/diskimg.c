@@ -365,9 +365,13 @@ static uint8_t prepare_block_io(uint8_t unit, uint32_t lba, uint8_t writing, dis
     if (floppy_flush(unit) != FR_OK)
         return DISKIMG_ERR_IO;
 #endif
-    if (f_error(&slot->fp) == FR_DISK_ERR && rewind_after_error(&slot->fp) != FR_OK)
+    /* Only trust the cursor after flushing competing writes and recovering
+     * from disk errors. Sequential transfers already point at the next block. */
+    FIL* fp = &slot->fp;
+    if (f_error(fp) && (f_error(fp) != FR_DISK_ERR || rewind_after_error(fp) != FR_OK))
         return DISKIMG_ERR_IO;
-    if (f_lseek(&slot->fp, (FSIZE_t)lba * DISKIMG_BLOCK_SIZE) != FR_OK)
+    FSIZE_t offset = (FSIZE_t)lba * DISKIMG_BLOCK_SIZE;
+    if (f_tell(fp) != offset && f_lseek(fp, offset) != FR_OK)
         return DISKIMG_ERR_IO;
 
     *out_slot = slot;
