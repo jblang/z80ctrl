@@ -188,6 +188,9 @@ void bus_log(bus_stat status)
 void bus_reset(void)
 {
     RESET_OUTPUT;
+    /* bus_release() can leave CLK high. Start low so all three pulses
+     * have a rising and falling edge while /RESET is asserted. */
+    CLK_LO;
     clk_cycle(3);
     RESET_INPUT;
     if (!bus_request())

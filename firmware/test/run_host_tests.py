@@ -119,6 +119,9 @@ def main():
                     subprocess.run(command, cwd=ROOT, check=True)
                     subprocess.run([executable], check=True)
 
+            run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "bus-reset", (
+                "test/bus_reset_mock_test.c", "lib/bus/bus.c",
+            ))
             run_rev6_mock(compiler, is_clang, compile_flags, build_dir, "memory-transfer", (
                 "test/memory_transfer_mock_test.c", "lib/bus/memory.c", "lib/bus/memstream.c",
                 "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
