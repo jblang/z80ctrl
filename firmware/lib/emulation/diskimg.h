@@ -116,6 +116,16 @@ typedef struct {
 #endif
 } diskimg_slot_t;
 
+/** @brief Test whether a mounted slot provides 512-byte blocks.
+ * @param slot Slot returned by diskimg_get(), possibly NULL.
+ * @return True for a mounted block hard disk or floppy.
+ */
+static inline bool diskimg_is_block(const diskimg_slot_t* slot)
+{
+    return slot && slot->mounted &&
+        (slot->format == DISKIMG_FMT_RAW512_HD || slot->format == DISKIMG_FMT_RAW512_FD);
+}
+
 /** @brief Borrow read-only metadata for an image slot.
  * @param unit Slot number, 0 through 7.
  * @return Table entry even if unmounted, or NULL for an invalid unit.

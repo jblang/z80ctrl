@@ -426,8 +426,7 @@ static void execute(void)
         /* Mounted slot metadata, if the supplied unit exists. */
 #if FEAT_ROMWBW
         const diskimg_slot_t* s = diskimg_get(mb.disk.unit);
-        if (s && s->mounted &&
-            (s->format == DISKIMG_FMT_RAW512_HD || s->format == DISKIMG_FMT_RAW512_FD)) {
+        if (diskimg_is_block(s)) {
             mb.disk.lba = s->blocks;
             mb.disk.media_id = s->media_id;
             mb.disk.dev_attr = s->dev_attr;
