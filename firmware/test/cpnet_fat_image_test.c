@@ -275,12 +275,22 @@ static void check_empty_mounted_image(void)
 {
     assert(diskimg_mount(1, "/SHARE/EMPTY.IMG", DISKIMG_MNT_CREATE));
     assert(!diskimg_get(1)->fp.obj.sclust);
+    /* A second writable handle could allocate a competing first cluster. */
+    assert(!diskimg_mount(2, "/share/./empty.img", DISKIMG_MNT_CREATE));
+    assert(!diskimg_is_mounted(2) && diskimg_is_mounted(1));
+    /* FatFs extends a writable file even on a seek made for a read. */
+    uint8_t sector[DISKIMG_RAW137_SIZE];
+    UINT read;
+    assert(diskimg_read_raw137(1, 0, 5, sector, &read) == FR_OK && read == 0);
+    assert(!diskimg_get(1)->fp.obj.sclust && !f_size(&diskimg_get(1)->fp));
     fcb_t fcb = make_fcb();
     fcb_setname(fcb.fn, "EMPTY.IMG");
     FRESULT fr;
     assert(cpmfs_metadata(F_DELETE, "/SHARE", 0, &fcb, &fr) == CPMFS_ERROR && fr == FR_DENIED);
     assert(native_file(FAT_CMD_OPEN, "/SHARE/./EMPTY.IMG", FA_CREATE_ALWAYS | FA_WRITE).status == FR_DENIED);
     assert(diskimg_unmount(1) == FR_OK);
+    assert(diskimg_mount(2, "/SHARE/EMPTY.IMG", 0));
+    assert(diskimg_unmount(2) == FR_OK);
     assert(native_file(FAT_CMD_UNLINK, "/SHARE/EMPTY.IMG", 0).status == FR_OK);
 }
 

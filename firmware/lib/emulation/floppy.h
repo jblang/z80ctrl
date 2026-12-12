@@ -35,7 +35,8 @@
 /** @brief Load CP/M system sectors from unit zero into banked Z80 memory.
  * Call with the AVR holding the bus and a valid boot image mounted.
  * SIMH boot also copies the ROM stub expected by its BIOS to FF00h.
- * @return One when the loader finishes, or zero for no mount or an I/O failure.
+ * @return One when the loader finishes, or zero for no mount, incompatible
+ * media or an I/O failure.
  */
 int floppy_bootload(void);
 /** @brief Flush and close a drive image and invalidate its selected sector on success.
@@ -54,11 +55,12 @@ uint8_t floppy_mount(uint8_t drv, char* filename);
  */
 void floppy_select(uint8_t newdrv);
 /** @brief Read the selected drive's active-low status bits.
- * @return Active-low controller status, or FFh with no selected drive.
+ * @return Active-low controller status, or FFh with no selected or mounted drive.
  */
 uint8_t floppy_status(void);
 /** @brief Apply head movement, head load/unload, or write preparation.
  * @param cmd Controller command bits. A pending write is flushed first.
+ * Empty drives ignore commands. Read-only images reject write preparation.
  */
 void floppy_control(uint8_t cmd);
 /** @brief Advance the sector on a mounted drive with a loaded head and report its number.
@@ -71,7 +73,8 @@ uint8_t floppy_sector(void);
 void floppy_write(uint8_t data);
 /** @brief Read the next byte from the current sector cache.
  * @return Sector byte, zero after a short sector read or with no selected drive,
- * or FFh for an unavailable sector or I/O failure.
+ * or FFh for an unavailable sector. A failed sector transfer reads as
+ * 137 FFh bytes unless the guest repositions the drive first.
  */
 uint8_t floppy_read(void);
 

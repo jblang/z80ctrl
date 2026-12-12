@@ -102,7 +102,7 @@ FRESULT diskimg_unmount(uint8_t unit)
 #if FEAT_SIMH_FLOPPY
     if (flush_hook) {
         /* Flush result determines whether the shared file can be closed. */
-        FRESULT fr = flush_hook(unit);
+        FRESULT fr = flush_hook(unit, false);
         if (fr != FR_OK)
             return fr;
     }
@@ -113,6 +113,10 @@ FRESULT diskimg_unmount(uint8_t unit)
     if (fr != FR_OK)
         return fr;
 
+#if FEAT_SIMH_FLOPPY
+    if (flush_hook)
+        flush_hook(unit, true);
+#endif
     memset(slot, 0, sizeof *slot);
     return FR_OK;
 }
@@ -173,6 +177,15 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
     }
     if (fr != FR_OK)
         return 0;
+
+    /* Compare the open file, including directory identity for empty images,
+     * before publishing this slot. Two handles can allocate separate chains. */
+    if (diskimg_has_file(&slot->fp)) {
+        f_close(&slot->fp);
+        if (!automatic)
+            printf_P(PSTR("error: image already mounted\n"));
+        return 0;
+    }
 
     slot->mounted = 1;
     slot->readonly = readonly;
@@ -257,18 +270,12 @@ __attribute__((noinline)) uint8_t diskimg_init(void)
 
 #if FEAT_SIMH_FLOPPY
 /** @brief Seek to a raw sector, rewinding first after a previous disk I/O error.
- * @param unit Mounted image slot.
- * @param track Zero-based track.
- * @param sector Zero-based sector within the track.
+ * @param fp Open image handle.
+ * @param offset Byte offset of the sector.
  * @return FR_OK at the requested position or a FatFs error.
  */
-static FRESULT raw137_seek(uint8_t unit, uint8_t track, uint8_t sector)
+static FRESULT raw137_seek(FIL* fp, FSIZE_t offset)
 {
-    if (unit >= DISKIMG_NUM_DRIVES || !slots[unit].mounted)
-        return FR_NOT_READY;
-
-    /* Mounted image handle whose file cursor will be moved. */
-    FIL* fp = &slots[unit].fp;
     if (f_error(fp) == FR_DISK_ERR) {
         // FatFs can leave the cursor between clusters after an I/O error.
         // Rewind to retry from the first cluster of the same mounted image.
@@ -282,7 +289,6 @@ static FRESULT raw137_seek(uint8_t unit, uint8_t track, uint8_t sector)
     }
 
     /* Requested byte offset and resulting seek status. */
-    FSIZE_t offset = RAW137_OFFSET(track, sector);
     FRESULT fr = ffw_seek(fp, offset);
     if (fr == FR_OK && f_tell(fp) != offset) {
         printf_P(PSTR("disk image seek did not reach requested sector\n"));
@@ -293,16 +299,25 @@ static FRESULT raw137_seek(uint8_t unit, uint8_t track, uint8_t sector)
 
 FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t* buf, UINT* br)
 {
-    /* Seek result gates the following transfer. */
-    FRESULT fr = raw137_seek(unit, track, sector);
-    return fr == FR_OK ? ffw_read(&slots[unit].fp, buf, DISKIMG_RAW137_SIZE, br) : fr;
+    *br = 0;
+    if (!diskimg_is_mounted(unit))
+        return FR_NOT_READY;
+    FIL* fp = &slots[unit].fp;
+    FSIZE_t offset = RAW137_OFFSET(track, sector);
+    /* Seeking past EOF on a writable FatFs handle extends the image. */
+    if (offset >= f_size(fp))
+        return FR_OK;
+    FRESULT fr = raw137_seek(fp, offset);
+    return fr == FR_OK ? ffw_read(fp, buf, DISKIMG_RAW137_SIZE, br) : fr;
 }
 
 FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw)
 {
-    /* Seek result gates the following transfer. */
-    FRESULT fr = raw137_seek(unit, track, sector);
-    return fr == FR_OK ? ffw_write(&slots[unit].fp, buf, DISKIMG_RAW137_SIZE, bw) : fr;
+    if (!diskimg_is_mounted(unit))
+        return FR_NOT_READY;
+    FIL* fp = &slots[unit].fp;
+    FRESULT fr = raw137_seek(fp, RAW137_OFFSET(track, sector));
+    return fr == FR_OK ? ffw_write(fp, buf, DISKIMG_RAW137_SIZE, bw) : fr;
 }
 
 #endif
@@ -332,7 +347,7 @@ static uint8_t prepare_block_io(uint8_t unit, uint32_t lba, uint8_t writing, dis
         return DISKIMG_ERR_RANGE;
 
 #if FEAT_SIMH_FLOPPY
-    if (flush_hook && flush_hook(unit) != FR_OK)
+    if (flush_hook && flush_hook(unit, false) != FR_OK)
         return DISKIMG_ERR_IO;
 #endif
     if (f_lseek(&slot->fp, (FSIZE_t)lba * DISKIMG_BLOCK_SIZE) != FR_OK)

@@ -322,6 +322,21 @@ static void test_numbered_images_and_rw(void)
     assert(mb.status == DMA_ST_NOMEDIA);
 
 #if FEAT_SIMH_FLOPPY
+    /* A read-only block image must never acquire dirty 88-DISK data. */
+    floppy_select(2);
+    floppy_control(0x04);
+    assert(floppy_sector() == 0);
+    floppy_control(0x80);
+    assert(floppy_status() & 1);
+    floppy_write(0x42);
+    assert(diskimg_read_block(2, 0, guest + DATA_BUF) == DISKIMG_OK);
+    assert(guest[DATA_BUF] == 0);
+    /* A rescan closes and replaces automatic mounts without a port select. */
+    assert(diskimg_init() & (1u << 2));
+    assert(floppy_status() == 0xa5 && floppy_read() == 0xff);
+    floppy_select(0xff);
+    assert(floppy_status() == 0xff);
+
     /* Cross-interface flush: dirty 88-DISK cache on unit 3 flushes before block read. */
     floppy_select(3);
     floppy_control(0x04);

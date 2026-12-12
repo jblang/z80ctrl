@@ -100,6 +100,7 @@ EXPECTED_OUTPUT = (
     ("rmdir /", "error resolving directory '/': invalid path name"),
     ("rmdir /KEEP*/", "error resolving directory '/KEEP*/': invalid path name"),
     ("mount 4 /ROOT.IMG", ""),
+    ("mount 5 /root.img", "error: image already mounted"),
     ("mount", "E: ROOT.IMG (R/W)"),
     ("unmount 4", ""),
     ("mount", "no disk images mounted"),

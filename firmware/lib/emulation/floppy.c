@@ -147,7 +147,8 @@ static void invalidate_sector(drive* disk)
     discard_sector(disk);
 }
 
-/** @brief Retrieve the active drive or report that no drive is selected.
+/** @brief Report a control or data write with no selected drive.
+ * Port reads use selected directly so probes such as SURVEY stay silent.
  * @param op Operation name in AVR flash for diagnostics.
  * @return Selected drive, or NULL.
  */
@@ -204,6 +205,9 @@ static FRESULT write_sector(void)
     drive* disk = cache.owner;
     UINT written;
     memset(sectorbuf + cache.length, 0, sizeof sectorbuf - cache.length);
+    /* A retry must send the same padded sector. Keep write-ready asserted
+     * until success, but never append later guest data to a failed write. */
+    cache.length = sizeof sectorbuf;
     FRESULT fr = diskimg_write_raw137(drive_index(disk), cache.track, cache.sector, sectorbuf, &written);
     if (fr != FR_OK)
         return fr;
@@ -215,15 +219,19 @@ static FRESULT write_sector(void)
 
 /** @brief Flush or discard cached controller state before another client uses the image.
  * @param unit Block image slot or drive being unmounted.
+ * @param closed True when the image has been successfully closed.
  * @return FR_OK or the sector write error, which leaves the dirty cache intact.
  */
-static FRESULT flush_unit(uint8_t unit)
+static FRESULT flush_unit(uint8_t unit, bool closed)
 {
     if (unit >= NUMDRIVES)
         return FR_OK;
     /* Drive whose slot is about to be accessed or closed. */
     drive* disk = &drives[unit];
-    if (cache.owner == disk) {
+    if (closed) {
+        invalidate_sector(disk);
+        disk->status = 0;
+    } else if (cache.owner == disk) {
         if (cache.dirty)
             return write_sector();
         discard_sector(disk);
@@ -238,8 +246,7 @@ void floppy_unmount(uint8_t drv)
     if (!disk)
         return;
     diskimg_set_flush_hook(flush_unit);
-    if (diskimg_unmount(drv) == FR_OK)
-        invalidate_sector(disk);
+    diskimg_unmount(drv);
 }
 
 uint8_t floppy_mount(uint8_t drv, char* filename)
@@ -249,9 +256,11 @@ uint8_t floppy_mount(uint8_t drv, char* filename)
     if (!disk)
         return 0;
     diskimg_set_flush_hook(flush_unit);
+    /* A direct swap keeps the head loaded but loses the old sector. */
+    uint8_t head = disk->status & (S_HEADLOAD_BM | S_READRDY_BM);
     if (!diskimg_mount(drv, filename, DISKIMG_MNT_CREATE))
         return 0;
-    invalidate_sector(disk);
+    disk->status = head;
     return 1;
 }
 
@@ -277,13 +286,6 @@ void floppy_select(uint8_t newdrv)
         selected = NULL;
     } else {
         selected = &drives[newdrv];
-        if (is_mounted(selected)) {
-            selected->status = S_HEADMOVE_BM | S_ENABLED_BM;
-            if (selected->track == 0)
-                selected->status |= S_TRACK0_BM;
-        } else {
-            selected->status = 0;
-        }
         selected->sector = 0xff;
     }
 }
@@ -291,13 +293,13 @@ void floppy_select(uint8_t newdrv)
 uint8_t floppy_status(void)
 {
     /* Drive that received the guest port operation. */
-    drive* disk = require_selected(PSTR("status"));
-    if (!disk)
+    drive* disk = selected;
+    if (!disk || !is_mounted(disk))
         return 0xFF;
-    /* Active-high conditions with the mount bit refreshed before inversion. */
-    uint8_t status = disk->status & ~S_MOUNTED_BM;
-    if (is_mounted(disk))
-        status |= S_MOUNTED_BM;
+    /* A monitor mount or RomWBW rescan can change media without a select. */
+    uint8_t status = disk->status | S_MOUNTED_BM | S_HEADMOVE_BM | S_ENABLED_BM;
+    if (disk->track == 0)
+        status |= S_TRACK0_BM;
     return ~status;
 }
 
@@ -305,21 +307,21 @@ void floppy_control(uint8_t cmd)
 {
     /* Drive that received the guest port operation. */
     drive* disk = require_selected(PSTR("control"));
-    if (!disk || write_sector() != FR_OK)
+    if (!disk)
+        return;
+    const diskimg_slot_t* slot = diskimg_get(drive_index(disk));
+    if (!slot->mounted || write_sector() != FR_OK)
         return;
 
     if (cmd & C_STEPIN_BM) {
         if (disk->track < NUMTRACKS - 1)
             disk->track++;
-        disk->status &= ~S_TRACK0_BM;
         invalidate_sector(disk);
     }
 
     if (cmd & C_STEPOUT_BM) {
         if (disk->track > 0)
             disk->track--;
-        if (disk->track == 0)
-            disk->status |= S_TRACK0_BM;
         invalidate_sector(disk);
     }
 
@@ -331,7 +333,7 @@ void floppy_control(uint8_t cmd)
         invalidate_sector(disk);
     }
 
-    if ((cmd & C_WRITE_BM) && has_sector(disk)) {
+    if ((cmd & C_WRITE_BM) && disk->sector < NUMSECTORS && !slot->readonly) {
         cache = (sector_cache){ .owner = disk, .track = disk->track, .sector = disk->sector };
         disk->status |= S_WRITERDY_BM;
     }
@@ -340,7 +342,7 @@ void floppy_control(uint8_t cmd)
 uint8_t floppy_sector(void)
 {
     /* Drive that received the guest port operation. */
-    drive* disk = require_selected(PSTR("sector"));
+    drive* disk = selected;
     if (!disk)
         return 0;
     if (write_sector() != FR_OK)
@@ -372,20 +374,30 @@ void floppy_write(uint8_t data)
 uint8_t floppy_read(void)
 {
     /* Drive that received the guest port operation. */
-    drive* disk = require_selected(PSTR("read"));
+    drive* disk = selected;
     if (!disk)
         return 0;
 
-    if (!has_sector(disk) || (cache.dirty && write_sector() != FR_OK))
+    if (!has_sector(disk))
         return 0xff;
+    if (cache.dirty && (cache.next_read || write_sector() != FR_OK)) {
+        /* The failed write still owns the buffer. Finish the failed read
+         * with FFh without retrying the flush in the middle of the transfer. */
+        if (++cache.next_read == sizeof sectorbuf)
+            cache.next_read = 0;
+        return 0xff;
+    }
 
     if ((disk->status & S_WRITERDY_BM) || !cache_matches(disk) ||
         cache.next_read >= sizeof sectorbuf) {
         discard_sector(disk);
         /* Actual sector bytes available. Missing tail bytes read as zero. */
         UINT br;
-        if (diskimg_read_raw137(drive_index(disk), disk->track, disk->sector, sectorbuf, &br) != FR_OK)
-            return 0xff;
+        if (diskimg_read_raw137(drive_index(disk), disk->track, disk->sector, sectorbuf, &br) != FR_OK) {
+            /* A retry on the next IN would shift the remaining bytes of an INIR. */
+            memset(sectorbuf, 0xff, sizeof sectorbuf);
+            br = sizeof sectorbuf;
+        }
         cache = (sector_cache){
             .owner = disk, .track = disk->track, .sector = disk->sector, .length = br
         };
@@ -403,6 +415,10 @@ int floppy_bootload(void)
     /* Image metadata for the fixed boot drive. */
     const diskimg_slot_t* slot = diskimg_get(0);
     if (slot && slot->mounted) {
+        if (slot->format != DISKIMG_FMT_SIMH && slot->format != DISKIMG_FMT_ALTAIR) {
+            printf_P(PSTR("boot error: expected an Altair or SIMH image\n"));
+            return 0;
+        }
         if (cache.owner == &drives[0] && write_sector() != FR_OK)
             return 0;
         // SIMH BIOS expects the bootloader to be there even though we don't use it

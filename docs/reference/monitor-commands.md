@@ -155,9 +155,9 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 
 | Syntax | Behavior |
 | --- | --- |
-| `mount [drive filename]` | List mounted disk images by letter, FAT short filename and access mode. With both arguments, mount the image. Altair-enabled builds can also create a missing image. Drives are A–H (optional colon, either case) or decimal 0–7. |
+| `mount [drive filename]` | List mounted disk images by letter, FAT short filename and access mode. With both arguments, mount the image. Each file can occupy only one slot. Altair-enabled builds can also create a missing image. Drives are A–H (optional colon, either case) or decimal 0–7. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
-| `boot [file]` | Optionally mount a file in slot 0, then boot it as an Altair/SIMH floppy. SIMH-format disks require `/SIMHBOOT.BIN`. |
+| `boot [file]` | Optionally mount a file in slot 0, then boot an Altair or SIMH floppy. SIMH-format disks require `/SIMHBOOT.BIN`. The loader rejects 512-byte block images and unknown formats. |
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `netunmount <drive\|all>` | Remove a directory export or all exports. |

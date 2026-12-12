@@ -119,14 +119,16 @@ typedef struct {
 #if FEAT_SIMH_FLOPPY
 /** @brief Flush or invalidate controller state before shared file access.
  * @param unit Mounted unit whose cache is being flushed.
+ * @param closed True after a successful close, false to flush pending data.
  * @return FatFs status. An error prevents the caller from proceeding.
  */
-typedef FRESULT (*diskimg_flush_hook_t)(uint8_t unit);
+typedef FRESULT (*diskimg_flush_hook_t)(uint8_t unit, bool closed);
 
 /** Register the controller callback that writes a unit's dirty sector.
  * Unmount and block I/O call it before closing or seeking the shared file.
  * A flush error aborts the operation so the controller can retry.
- * @param hook Callback receiving a unit number, or NULL to clear the hook.
+ * After a successful close, the callback drops the old sector position.
+ * @param hook Controller callback, or NULL to clear the hook.
  */
 void diskimg_set_flush_hook(diskimg_flush_hook_t hook);
 #endif
@@ -154,6 +156,7 @@ bool diskimg_has_file(const FIL* file);
 FRESULT diskimg_unmount(uint8_t unit);
 /** @brief Replace a slot's image and detect its layout.
  * First unmounts the old image. A failed flush or close aborts replacement.
+ * An image already mounted in another slot is rejected.
  * For an existing image, access falls back to read-only if a read/write open is denied.
  * @param unit Slot number, 0 through 7.
  * @param filename Image path on FAT.
@@ -174,7 +177,8 @@ uint8_t diskimg_init(void);
  * @param sector Zero-based sector within the track.
  * @param[out] buf Destination for 137 bytes.
  * @param[out] br FatFs byte count on a read. A short read at EOF can return FR_OK.
- * @return FatFs seek or read result.
+ * @return FatFs seek or read result. At or beyond EOF, return FR_OK with
+ * zero bytes without extending the image.
  */
 FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t* buf, UINT* br);
 /** @brief Write one raw sector through the open FatFs image.
