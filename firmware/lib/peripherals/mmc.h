@@ -26,7 +26,7 @@ extern "C" {
 
 /** @brief Set up board I/O, start the timer, and initialize the card at slow SPI speed.
  * Starts with a socket reset delay. Rev 3/4 drive socket power through the expander.
- * Successful initialization switches to fast SPI.
+ * Restores fast SPI after the initialization attempt, including on failure.
  * @return DSTATUS flags after attempting initialization.
  */
 DSTATUS mmc_disk_initialize(void);

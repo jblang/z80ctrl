@@ -65,8 +65,8 @@ CMD("flash", 2, 4, "<from> <filename> [offset] [length]", "flash file to ROM", c
 #endif
 CMD("help", 0, 0, "", "list available commands", cli_help)
 CMD("in", 1, 1, "<addr>", "read a value from a port", cli_in)
-CMD("ioxrd", 2, 2, "<addr> <reg>", "", cli_ioxread)
-CMD("ioxwr", 3, 3, "<addr> <reg> <value>", "", cli_ioxwrite)
+CMD("ioxrd", 1, 1, "<selector>", "", cli_ioxread)
+CMD("ioxwr", 2, 2, "<selector> <value>", "", cli_ioxwrite)
 CMD("loadbin", 2, 4, "<from> <filename> [offset] [length]", "load binary file to memory", cli_loadbin)
 #if FEAT_INTEL_HEX
 CMD("loadhex", 0, 1, "[filename]", "load intel hex file to memory", cli_loadhex)

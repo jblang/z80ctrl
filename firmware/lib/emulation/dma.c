@@ -41,7 +41,6 @@
 #include "rtc.h"
 #endif
 
-#include "mcp23s17.h"
 #include "channel.h"
 #include "dma.h"
 
@@ -72,7 +71,7 @@ static char* const* prg_argv;
 
 static volatile uint8_t tmr_subtick, /**< Ticks elapsed in this second. */
     tmr_irq_flags;                  /**< IRQ enable and pending bits. */
-static volatile uint32_t tmr_ticks, /**< Free-running tick count, read atomically by DMA. */
+static volatile uint32_t tmr_ticks, /**< Free-running tick count shared by DMA and byte I/O. */
     tmr_secs;                       /**< Free-running seconds count, read atomically by DMA. */
 
 void dma_on_z80_start(void)
@@ -115,7 +114,7 @@ static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
 {
     uint8_t div = get_clkdiv();
     uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER |
-                   DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB;
+                   DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB | DMA_SYS_FEAT_IOX;
     if (FEAT_SIMH_FLOPPY)
         feat |= DMA_SYS_FEAT_SIMH_FLOPPY;
     uint8_t nvr = 0;
@@ -243,23 +242,6 @@ static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox
 #endif
 }
 
-/** @brief Read or write a BANK=0 expander register.
- * @param cmd Direct IOX read or write opcode.
- * @param[in,out] mb Chip/register selector and byte/status fields.
- */
-static __attribute__((noinline)) void handle_iox_op(uint8_t cmd, dma_iox_mailbox_t* mb)
-{
-    if (mb->chip < 1 || mb->chip > 7 || mb->reg > OLATB) {
-        mb->status = DMA_ST_RANGE;
-        return;
-    }
-    if (cmd == DMA_CMD_IOX_READ)
-        mb->value = iox_read(mb->chip, mb->reg);
-    else
-        iox_write(mb->chip, mb->reg, mb->value);
-    mb->status = DMA_ST_OK;
-}
-
 /** @brief Update and snapshot timer state in one interrupt-masked section.
  * @param cmd Timer GET or SET opcode.
  * @param[in,out] mb Optional selected updates, then a complete timer snapshot.
@@ -375,9 +357,6 @@ static uint8_t mailbox_size(uint8_t cmd)
     case DMA_CMD_CHAN_CFG:
     case DMA_CMD_CHAN_INFO:
         return sizeof(channel_mailbox_t);
-    case DMA_CMD_IOX_READ:
-    case DMA_CMD_IOX_WRITE:
-        return sizeof(dma_iox_mailbox_t);
     case DMA_CMD_RTC_GET_TIME:
     case DMA_CMD_RTC_SET_TIME:
         return sizeof(dma_rtc_mailbox_t);
@@ -417,7 +396,6 @@ static void execute(void)
         dma_nvram_mailbox_t nvram;
         dma_timer_mailbox_t timer;
         channel_mailbox_t chan;
-        dma_iox_mailbox_t iox;
     } mb;
 
     /* Block requests end at the LBA. Only status changes in the mailbox. */
@@ -465,10 +443,6 @@ static void execute(void)
         break;
     case DMA_CMD_CHAN_INFO:
         channel_info(&mb.chan);
-        break;
-    case DMA_CMD_IOX_READ:
-    case DMA_CMD_IOX_WRITE:
-        handle_iox_op(cmd, &mb.iox);
         break;
     case DMA_CMD_RTC_GET_TIME:
     case DMA_CMD_RTC_SET_TIME:
@@ -545,6 +519,15 @@ void dma_timer_tick_100hz(void)
         if (tmr_irq_flags & DMA_TMR_F_IRQ_EN)
             tmr_irq_flags |= DMA_TMR_F_IRQ_PEND;
     }
+}
+
+uint32_t dma_timer_ticks(void)
+{
+    uint32_t ticks;
+    AVR_ATOMIC_BLOCK {
+        ticks = tmr_ticks;
+    }
+    return ticks;
 }
 
 void dma_timer_reset(void)

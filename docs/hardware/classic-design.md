@@ -151,7 +151,9 @@ different address.
 
 I originally left AUXCS1 and AUXCS2 available for expansion. The I/O
 expander board uses AUXCS1 for its RTC and AUXCS2 for the SPI device
-headers. The later CPU/RAM/RTC companion board also uses AUXCS1 for
+headers. Since AUXCS2 is active at idle, the firmware
+[reserves populated selects](io-expander.md#reserve-populated-spi-headers)
+before SD initialization. The later CPU/RAM/RTC companion board also uses AUXCS1 for
 its RTC, so only one clock chip can be fitted when both boards are in
 the same system.
 

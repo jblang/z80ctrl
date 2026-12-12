@@ -443,12 +443,11 @@ DSTATUS mmc_disk_initialize(void)
     CardType = ty;
     deselect();
 
-    if (ty) { /* Initialization succeded */
-        Stat &= ~STA_NOINIT; /* Clear STA_NOINIT */
-        FCLK_FAST();
-    } else { /* Initialization failed */
+    if (ty)
+        Stat &= ~STA_NOINIT;
+    else
         power_off();
-    }
+    FCLK_FAST(); /* Other devices share this bus even if the card failed. */
 
     return Stat;
 }

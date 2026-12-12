@@ -109,6 +109,11 @@
  * port numbers. @ref channel_mailbox_t explains what each field means on
  * input and on return.
  *
+ * @ref channel_iox_read() and @ref channel_iox_write() route selectors
+ * 00h through 0Fh to the clock and timer and higher selectors to the
+ * expander driver. Reading the low tick byte latches the upper three
+ * bytes separately for each channel.
+ *
  * UART and ACIA bindings share serial endpoints. UART exposes the FIFO
  * status directly. ACIA applies 6850 control bits to the same endpoints.
  * @ref acia_attach() can route either direction to a physical UART or a
@@ -189,8 +194,8 @@
  * The onboard MCP23S17 carries the high Z80 address byte and additional
  * control lines. @ref iox0_read() samples live registers, while
  * @ref iox0_set() changes bits using the firmware's shadow of the last
- * write. For an external expander, @ref iox_write() tracks the register
- * bank if the guest changes IOCON.
+ * write. @ref iox_data_read() and @ref iox_data_write() decode packed
+ * GPIO and SPI selectors. All expanders stay in BANK=0.
  *
  * @section peripheral_storage_clock SD storage and the real-time clock
  *

@@ -9,7 +9,7 @@ from .fixtures import mtools, require
 Z8CTEST = (
     "dma_probe", "sys_info", "clkdiv_roundtrip", "prg_args", "timer_50hz",
     "chan_defaults", "chan_guards", "chan_acia_mode", "chan_altair_alias",
-    "fat_file_io", "chan_fat_stream", "rtc_nvram", "iox_dma_and_chan",
+    "fat_file_io", "chan_fat_stream", "rtc_nvram", "iox_selectors",
     "disk_info_probe", "disk_block_read", "mailbox_move",
 )
 BDOSTEST = (
@@ -65,7 +65,7 @@ def run(workdir, execute, card):
     mtools("mformat", template, "-C", "-f", "1440", "::")
     mtools("mmd", template, "::/EXAMPLES", "::/TESTS", "::/_BDOSTST", "::/_CPNTST")
     mtools("mcopy", template, card / "zsdos.bin", "::/ZSDOS.BIN")
-    examples = ("greet.prg", "args.prg", "cat.prg", "ticks.prg", "clock.prg")
+    examples = ("greet.prg", "args.prg", "cat.prg", "ticks.prg", "clock.prg", "iox.prg")
     tests = ("cpmtest.com", "bdostest.com", "cpntest.prg", "z8ctest.prg", "aciatest.prg", "dsktest.prg")
     mtools("mcopy", template, *(card / "examples" / name for name in examples), "::/EXAMPLES/")
     mtools("mcopy", template, *(card / "tests" / name for name in tests), "::/TESTS/")
@@ -103,6 +103,9 @@ def run(workdir, execute, card):
         require(reasons == ([HALT] if report else []), image,
                 "one HALT message" if report else "a silent return to the monitor", output)
         return image, output
+
+    image, output = launch("iox", "/EXAMPLES/iox.prg")
+    check_tail(image, output, "A0: 0, A1: 0", "A0: 1, A1: 1")
 
     image, output = launch("greet", "break", "watch", "/EXAMPLES/greet.prg", report=False)
     check_status(image, output,
@@ -159,10 +162,14 @@ def run(workdir, execute, card):
     require(output.partition(HALT)[0].endswith(cat_text), image,
             f"the full text with CRLF line endings ({cat_text!r})", output)
 
-    image, output = launch("ticks", "/EXAMPLES/ticks.prg")
+    # Seed ticks with DMA SET_TIMER (LD A,17h / OUT (7),A / HALT).
+    # The example polls port 5 through both the low-byte and full counter wrap.
+    image, output = launch("ticks", "poke fef1 04 00 00 f0 ff ff ff",
+                           "poke 0 3e 17 d3 07 76", "run 0", "/EXAMPLES/ticks.prg", report=False)
     ticks = re.fullmatch(r"Ticks: ([0-9A-F]{8})\nwaiting approx 1 second\nTicks: ([0-9A-F]{8})",
                          "\n".join(guest_lines(output)[-3:]))
     require(ticks is not None, image, "two hexadecimal tick readings around the wait message", output)
+    require(ticks[1] == "FFFFFFF0", image, "the initial DMA tick count", output)
     delta = (int(ticks[2], 16) - int(ticks[1], 16)) & 0xFFFFFFFF
     require(50 <= delta <= 51, image, f"50 simulated timer ticks to elapse (got {delta})", output)
 
@@ -178,6 +185,11 @@ def run(workdir, execute, card):
     root_entries = mtools("mdir", image, "-b", "::/").upper().splitlines()
     require(all(entry.rstrip(b"/") != b"::/_Z8CTST" for entry in root_entries),
             image, "cleanup of /_Z8CTST", output)
+
+    image, output = launch("spi", "z8ctest spi-mock", mode="spi")
+    lines = guest_lines(output)
+    require("PASS: iox_selectors" in lines and not any(line.startswith("FAIL:") for line in lines),
+            image, "a three-byte SPI1 exchange with the simulated ADC", output)
 
     image, output = launch("bdostest", "bdostest.com")
     check_suite(image, output, BDOSTEST, "Summary: 13 passed, 0 failed")

@@ -98,42 +98,35 @@ void cli_date(int argc, char* argv[])
 }
 #endif
 
-/** Validate the shared expander arguments for register reads and writes.
- * @param argv Command vector with hexadecimal address and register operands.
- * @param[out] addr Expander chip address, 1 through 7.
- * @param[out] reg Register number, 00h through 1Fh.
- * @return Whether both operands parsed. Outputs are assigned together on success.
+/** @brief Parse a GPIO selector, excluding SPI functions.
+ * @param arg Hexadecimal selector argument.
+ * @param[out] selector Packed address and GPIO offset.
+ * @return True for a valid selector.
  */
-static bool parse_iox_args(char* argv[], uint8_t* addr, uint8_t* reg)
+static bool parse_iox_selector(const char* arg, uint8_t* selector)
 {
-    uint32_t a, r; /* Parsed chip address and register before narrowing. */
-    if (!parse_hex(argv[1], 7, &a) || a < 1) {
-        printf_P(PSTR("invalid address. must be between 1 and 7\n"));
+    uint32_t value;
+    if (!parse_hex(arg, UINT8_MAX, &value) || !iox_selector_valid(value, IOX_PUEB)) {
+        printf_P(PSTR("invalid IOX GPIO selector\n"));
         return false;
     }
-    if (!parse_hex_err(argv[2], 0x1F, &r))
-        return false;
-    *addr = a;
-    *reg = r;
+    *selector = value;
     return true;
 }
 
 void cli_ioxread(int argc, char* argv[])
 {
     (void)argc;
-    uint8_t addr, reg; /* Expander and register selected for reading. */
-    if (!parse_iox_args(argv, &addr, &reg))
-        return;
-    uint8_t value = iox_read(addr, reg); /* Byte returned by the expander. */
-    printf_P(PSTR("Read %02x from io expander %x register %02x\n"), value, addr, reg);
+    uint8_t selector;
+    if (parse_iox_selector(argv[1], &selector))
+        printf_P(PSTR("IOX %02x = %02x\n"), selector, iox_data_read(2, selector));
 }
 
 void cli_ioxwrite(int argc, char* argv[])
 {
     (void)argc;
-    uint8_t addr, reg; /* Expander and register selected for writing. */
-    uint32_t value;    /* Parsed register byte, checked before narrowing. */
-    if (!parse_iox_args(argv, &addr, &reg) || !parse_hex_err(argv[3], UINT8_MAX, &value))
-        return;
-    iox_write(addr, reg, value);
+    uint8_t selector;
+    uint32_t value;
+    if (parse_iox_selector(argv[1], &selector) && parse_hex_err(argv[2], UINT8_MAX, &value))
+        iox_data_write(2, selector, value);
 }

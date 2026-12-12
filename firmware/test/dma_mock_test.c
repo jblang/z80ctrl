@@ -10,7 +10,6 @@
 #include "fat.h"
 #include "diskimg.h"
 #include "ff.h"
-#include "mcp23s17.h"
 #include "rtc.h"
 #include "channel.h"
 #include "dma.h"
@@ -64,11 +63,8 @@ void rtc_nvram_write(uint8_t idx, uint8_t value)
 }
 #endif
 
-static uint8_t mock_iox_regs[8][0x16];
 static unsigned chan_cfg_calls, chan_info_calls;
 static channel_mailbox_t last_chan_mb;
-uint8_t iox_read(uint8_t chipaddr, uint8_t regaddr) { return mock_iox_regs[chipaddr & 7][regaddr]; }
-void iox_write(uint8_t chipaddr, uint8_t regaddr, uint8_t data) { mock_iox_regs[chipaddr & 7][regaddr] = data; }
 void channel_cfg(channel_mailbox_t* mb) { chan_cfg_calls++; last_chan_mb = *mb; mb->status = DMA_ST_OK; }
 void channel_info(channel_mailbox_t* mb) { chan_info_calls++; last_chan_mb = *mb; mb->status = DMA_ST_OK; }
 void fat_execute(uint16_t addr, uint8_t cmd) { assert(addr == dma_mailbox_address()); last_fat_cmd = cmd; }
@@ -564,7 +560,7 @@ static void test_sys_rtc_args_and_routing(void)
     exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
     assert(sys.status == DMA_ST_OK);
     uint8_t expected_features = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER |
-                                DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB;
+                                DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB | DMA_SYS_FEAT_IOX;
     if (FEAT_SIMH_FLOPPY)
         expected_features |= DMA_SYS_FEAT_SIMH_FLOPPY;
 #ifdef USE_RTC
@@ -746,11 +742,11 @@ static void test_sys_rtc_args_and_routing(void)
     }
     assert(bdos_calls == (FEAT_BDOS_FAT ? 2 : 0));
 
-    /* CHAN_CFG, CHAN_INFO routing and IOX_READ/IOX_WRITE chip/reg checks */
+    /* CHAN_CFG and CHAN_INFO routing */
     chan_cfg_calls = chan_info_calls = 0;
     channel_mailbox_t cmb = {
-        .status = 0xff, .chan = 3, .type = CHANNEL_IOX, .unit = 2,
-        .reg = GPIOA, .flags = CHANNEL_F_AUTO_RESET, .ctrl_port = 0x42, .data_port = 0x43,
+        .status = 0xff, .chan = 3, .type = CHANNEL_IOX, .unit = 0,
+        .reg = 0x22, .flags = CHANNEL_F_AUTO_RESET, .ctrl_port = 0x42, .data_port = 0x43,
     };
     exec_dma_raw(DMA_CMD_CHAN_CFG, &cmb, sizeof cmb);
     assert(chan_cfg_calls == 1 && cmb.status == DMA_ST_OK);
@@ -760,26 +756,12 @@ static void test_sys_rtc_args_and_routing(void)
     exec_dma_raw(DMA_CMD_CHAN_INFO, &cmb, sizeof cmb);
     assert(chan_info_calls == 1 && cmb.status == DMA_ST_OK);
 
-    memset(mock_iox_regs, 0, sizeof mock_iox_regs);
-    dma_iox_mailbox_t imb = { .status = 0xff, .chip = 2, .reg = GPIOA, .value = 0xA5 };
-    exec_dma_raw(DMA_CMD_IOX_WRITE, &imb, sizeof imb);
-    assert(imb.status == DMA_ST_OK && mock_iox_regs[2][GPIOA] == 0xA5);
-
-    imb = (dma_iox_mailbox_t){ .status = 0xff, .chip = 2, .reg = GPIOA, .value = 0x00 };
-    exec_dma_raw(DMA_CMD_IOX_READ, &imb, sizeof imb);
-    assert(imb.status == DMA_ST_OK && imb.value == 0xA5);
-
-    imb = (dma_iox_mailbox_t){ .status = 0xff, .chip = 0, .reg = GPIOA, .value = 0x11 };
-    exec_dma_raw(DMA_CMD_IOX_WRITE, &imb, sizeof imb);
-    assert(imb.status == DMA_ST_RANGE);
-
-    imb = (dma_iox_mailbox_t){ .status = 0xff, .chip = 8, .reg = GPIOA, .value = 0x11 };
-    exec_dma_raw(DMA_CMD_IOX_READ, &imb, sizeof imb);
-    assert(imb.status == DMA_ST_RANGE);
-
-    imb = (dma_iox_mailbox_t){ .status = 0xff, .chip = 1, .reg = OLATB + 1, .value = 0x11 };
-    exec_dma_raw(DMA_CMD_IOX_READ, &imb, sizeof imb);
-    assert(imb.status == DMA_ST_RANGE);
+    /* Retired direct IOX commands use the generic unsupported command path. */
+    for (uint8_t cmd = 0x24; cmd <= 0x25; cmd++) {
+        dma_disk_mailbox_t retired = { .status = 0xff };
+        exec_dma_raw(cmd, &retired, sizeof retired);
+        assert(retired.status == DMA_ST_IO);
+    }
 }
 
 static void test_timer(void)
@@ -837,6 +819,10 @@ static void test_timer(void)
     tmb = (dma_timer_mailbox_t){ .flags = DMA_TMR_F_SET_TICKS, .ticks = 1234, .secs = 999 };
     exec_dma_raw(DMA_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
     assert(tmb.status == DMA_ST_OK && tmb.ticks == 1234 && tmb.secs == 1 && tmb.subtick == 1);
+    SREG = 0x80;
+    assert(dma_timer_ticks() == 1234 && SREG == 0x80);
+    SREG = 0;
+    assert(dma_timer_ticks() == 1234 && SREG == 0);
 
     tmb = (dma_timer_mailbox_t){ .flags = DMA_TMR_F_SET_SECS, .ticks = 0, .secs = 42 };
     exec_dma_raw(DMA_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
@@ -864,6 +850,8 @@ static void test_timer(void)
     dma_timer_tick_100hz();
     dma_timer_tick_100hz();
     assert(dma_timer_irq_pending());
+
+    assert(dma_timer_ticks() == 1236 && dma_timer_irq_pending());
 
     /* Session reset disables IRQ and clears pending, keeping ticks/secs */
     dma_on_z80_start();

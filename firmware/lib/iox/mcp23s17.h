@@ -25,15 +25,15 @@
  * @ingroup peripherals
  * @brief MCP23S17 register definitions and convenience functions.
  *
- * Supply BANK=0 register numbers. The driver translates the address when
- * a prior IOCON write selected BANK=1. Use the iox0_* accessors for the
- * board expander, whose written register values have a firmware shadow.
+ * The onboard expander uses BANK=0 register numbers and a write shadow.
+ * External devices use packed selectors on the IOX channel.
  */
 
 #ifndef HARDWARE_MCP23S17_H
 /** @brief Include guard for MCP23S17 register access. */
 #define HARDWARE_MCP23S17_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /** @brief Interleaved A/B register addresses in BANK=0. */
@@ -122,43 +122,54 @@ enum {
     BANK = (1 << 7) /**< Select separate register banks for A and B. */
 };
 
-/** @brief Initialize board chip selects and SPI, then configure the board expander.
- * Enables hardware addressing and writes SEQOP through the board expander's register
- * shadow.
- */
+/** @brief Initialize SPI and normalize all expanders to BANK=0 with hardware addressing. */
 void iox_init(void);
-/** @brief Read one expander register over SPI.
- * @param chipaddr Hardware address, masked to three bits.
- * @param regaddr BANK=0 register number, at most OLATB.
- * @return Byte received from the register.
- */
-uint8_t iox_read(uint8_t chipaddr, uint8_t regaddr);
-/** @brief Legacy declaration for a two-byte external-expander read.
- * Current code uses iox0_read16() for the onboard expander.
- * @param chipaddr External chip address.
- * @param regaddr Starting BANK=0 register address.
- * @return Register pair.
- */
-uint16_t iox_read16(uint8_t chipaddr, uint8_t regaddr);
-/** @brief Write a register on an external expander.
- * @param chipaddr Hardware address 1–7. Address zero is reserved for iox0_write().
- * @param regaddr BANK=0 register number, at most OLATB.
- * @param data Register value. An IOCON write updates the tracked BANK setting.
- */
-void iox_write(uint8_t chipaddr, uint8_t regaddr, uint8_t data);
 
-/** @brief Legacy declaration for external chip-select setup.
- * @param addr Expander address for the external select lines.
+/** @brief Low nibble of an external IOX selector. */
+enum {
+    IOX_DDRA = 0, /**< Port A direction, one for output. */
+    IOX_DDRB = 1, /**< Port B direction, one for output. */
+    IOX_GPIOA = 2, /**< Port A pins or output latch. */
+    IOX_GPIOB = 3, /**< Port B pins or output latch. */
+    IOX_PUEA = 4, /**< Port A pull-ups. */
+    IOX_PUEB = 5, /**< Port B pull-ups. */
+    IOX_SPIEN = 6, /**< Guest-enabled header pins. */
+    IOX_SPICFG = 7, /**< Length minus one and fast clock flag. */
+    IOX_SPI1 = 8, /**< Header selected by GPB4. */
+    IOX_SPI2 = 9, /**< Header selected by GPB5. */
+    IOX_SPI3 = 10, /**< Header selected by GPB6. */
+    IOX_SPI4 = 11 /**< Header selected by GPB7. */
+};
+
+/** @brief Check a packed selector for monitor or channel access.
+ * @param selector Device address in bits 7–4 and function in bits 3–0.
+ * @param last Highest permitted offset (5 for GPIO, 11 including SPI).
+ * @return True for external addresses and permitted functions.
  */
-void iox_extcs_init(uint8_t addr);
-/** @brief Legacy declaration for asserting an external select.
- * @param c External select number.
+static inline bool iox_selector_valid(uint8_t selector, uint8_t last)
+{
+    return selector >= 0x10 && selector < 0x80 && (selector & 15) <= last;
+}
+
+/** @brief Read the selected external IOX function.
+ * @param channel Channel holding the selector.
+ * @param selector Packed address and function.
+ * @return Data byte or FFh for an invalid selection.
  */
-void iox_extcs_lo(uint8_t c);
-/** @brief Legacy declaration for releasing an external select.
- * @param c External select number.
+uint8_t iox_data_read(uint8_t channel, uint8_t selector);
+/** @brief Write the selected external IOX function, ignoring invalid selections.
+ * @param channel Channel holding the selector.
+ * @param selector Packed address and function.
+ * @param data Byte from the guest.
  */
-void iox_extcs_hi(uint8_t c);
+void iox_data_write(uint8_t channel, uint8_t selector, uint8_t data);
+
+/** @brief Drop any pending transfer owned by a channel.
+ * @param channel Channel being reselected or rebound.
+ */
+void iox_cancel(uint8_t channel);
+/** @brief Clear guest SPI settings and pending data, keeping reserved pins high. */
+void iox_reset(void);
 
 /** @brief Read a live register from the onboard expander.
  * @param reg BANK=0 register address.

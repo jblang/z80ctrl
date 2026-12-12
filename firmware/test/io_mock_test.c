@@ -191,6 +191,8 @@ uint8_t msxkey_scanrow(void) { return 0xc7; }
 void msxkey_setrow(uint8_t row) { msx_row = row; }
 
 /* Other devices are linked into the production tables. */
+void channel_init(void) {}
+void channel_iox_reset(void) {}
 void channel_reset(void) { chan_resets++; }
 #define STUB_CHAN(n)                                                                 \
     uint8_t channel_ctl##n##_read(void) { ctl_reads[n]++; return (uint8_t)(0xa0 + n); } \

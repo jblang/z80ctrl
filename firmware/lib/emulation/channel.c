@@ -27,11 +27,14 @@
  */
 
 #include <stdint.h>
+#include <string.h>
+#include "harvard.h"
 
 #include "io.h"
 #include "mcp23s17.h"
 #include "acia.h"
 #include "channel.h"
+#include "channel_iox.h"
 #include "dma.h"
 #include "fat.h"
 
@@ -46,28 +49,28 @@ _Static_assert(Z80CTRL_CTL0 + 6 == Z80CTRL_CTL3 && Z80CTRL_CTL0 + 7 == Z80CTRL_D
 /** @brief AVR-side state for one control/data channel. */
 typedef struct {
     uint8_t type;     /**< Backend protocol ID. */
-    uint8_t unit;     /**< Serial unit, expander address, or FAT handle. */
-    uint8_t reg;      /**< IOX register selector or backing control byte. */
+    uint8_t unit;     /**< Serial unit, IOX bus zero, or FAT handle. */
+    uint8_t reg;      /**< Packed IOX selector or backing control byte. */
     uint8_t flags;    /**< Accepted channel behavior flags. */
     uint8_t dyn_ctrl; /**< Control port installed by DMA, or FFh. */
     uint8_t dyn_data; /**< Data port installed by DMA, or FFh. */
 } chan_state_t;
 
 /** @brief Bindings restored at guest exit. Port aliases are maintained by the I/O dispatcher. */
-static const chan_state_t default_channels[CHANNEL_COUNT] = {
+static const chan_state_t default_channels[CHANNEL_COUNT] PROGMEM = {
     { CHANNEL_UART, 0, 0, 0, 0xff, 0xff },
     { CHANNEL_UART, 1, 0, 0, 0xff, 0xff },
-    { CHANNEL_IOX,  1, 0, 0, 0xff, 0xff },
+    { CHANNEL_IOX,  0, 0x10, 0, 0xff, 0xff },
     { CHANNEL_NONE, 0, 0, 0, 0xff, 0xff },
 };
 
-/** @brief Current bindings indexed by channel number, initialized to the session defaults. */
-static chan_state_t channels[CHANNEL_COUNT] = {
-    { CHANNEL_UART, 0, 0, 0, 0xff, 0xff },
-    { CHANNEL_UART, 1, 0, 0, 0xff, 0xff },
-    { CHANNEL_IOX,  1, 0, 0, 0xff, 0xff },
-    { CHANNEL_NONE, 0, 0, 0, 0xff, 0xff },
-};
+/** @brief Current bindings indexed by channel number. */
+static chan_state_t channels[CHANNEL_COUNT];
+
+void channel_init(void)
+{
+    memcpy_P(channels, default_channels, sizeof channels);
+}
 
 /** @brief Map a channel to its control endpoint ID.
  * @param ch Channel index.
@@ -128,6 +131,7 @@ static void ctl_write(uint8_t idx, uint8_t data)
         acia_control(ch->unit, data);
         break;
     case CHANNEL_IOX:
+        iox_cancel(idx);
         ch->reg = data;
         break;
     case CHANNEL_FAT:
@@ -151,7 +155,7 @@ static uint8_t dat_read(uint8_t idx)
     case CHANNEL_ACIA:
         return acia_read(ch->unit);
     case CHANNEL_IOX:
-        return iox_read(ch->unit, ch->reg);
+        return channel_iox_read(idx, ch->reg);
     case CHANNEL_FAT:
         return fat_chan_read(ch->unit);
     case CHANNEL_NONE:
@@ -173,7 +177,7 @@ static void dat_write(uint8_t idx, uint8_t data)
         acia_write(ch->unit, data);
         break;
     case CHANNEL_IOX:
-        iox_write(ch->unit, ch->reg, data);
+        channel_iox_write(idx, ch->reg, data);
         break;
     case CHANNEL_FAT:
         fat_chan_write(ch->unit, data);
@@ -210,7 +214,7 @@ static uint8_t unit_valid(uint8_t type, uint8_t unit)
     case CHANNEL_ACIA:
         return unit <= 1u;
     case CHANNEL_IOX:
-        return unit >= 1u && unit <= 7u;
+        return unit == 0;
     case CHANNEL_FAT:
         return unit < FAT_MAX_FILES;
     default:
@@ -295,6 +299,7 @@ void channel_cfg(channel_mailbox_t* mb)
         ch->dyn_data = mb->data_port;
     }
 
+    channel_iox_rebind(mb->chan);
     ch->type = mb->type;
     ch->unit = mb->type == CHANNEL_NONE ? 0 : mb->unit;
     ch->flags = mb->flags & (CHANNEL_F_RO_CTRL | CHANNEL_F_AUTO_RESET);
@@ -315,6 +320,7 @@ void channel_cfg(channel_mailbox_t* mb)
 
 void channel_reset(void)
 {
+    channel_iox_reset();
     /* i selects each channel whose dynamic ports must be removed. */
     for (uint8_t i = 0; i < CHANNEL_COUNT; i++) {
         chan_state_t* ch = &channels[i]; /* The selected channel's live binding. */
@@ -325,7 +331,7 @@ void channel_reset(void)
             iorq_unassign_device_port(ch->dyn_ctrl, cdev);
         if (ch->dyn_data != 0xff)
             iorq_unassign_device_port(ch->dyn_data, ddev);
-        channels[i] = default_channels[i];
     }
+    channel_init();
     iorq_restore_defaults();
 }

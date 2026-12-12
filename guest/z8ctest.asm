@@ -378,6 +378,22 @@ test_timer_set:
         ld      a, 0e4h
         jr      c, restore_ticks_on_failure ; The timer may have advanced since SET
 
+        ; The port snapshot must reflect the DMA write, even without an RTC.
+        ld      c, Z8C_CH2_CTL
+        in      b, (c)                  ; preserve the selector for the default binding test
+        ld      a, Z8C_TMR_TICK0
+        call    z8c_iox_chan_rd
+        ld      a, Z8C_TMR_TICK3
+        call    z8c_iox_chan_rd
+        cp      12h
+        jr      nz, restore_selector
+        ld      a, Z8C_TMR_TICK2
+        call    z8c_iox_chan_rd
+        cp      34h
+restore_selector:
+        out     (c), b
+        jr      nz, restore_ticks_on_failure
+
         ; Restore saved ticks
         call    restore_ticks
         jp      nz, ret_fail
@@ -417,12 +433,16 @@ t_chan_def:
         bit     0, b
         ret     nz
 
-        ld      a, 2                    ; Ch 2: IOX 1 @ 04/05
+        ld      a, 2                    ; Ch 2: IOX bus @ 04/05
         ld      de, 0405h
-        ld      bc, Z8C_CHAN_IOX * 256 + 1
+        ld      bc, Z8C_CHAN_IOX * 256
         call    check_channel_binding
         bit     0, b
         ret     nz
+
+        ld      a, (z8c_mb + 4)
+        cp      10h
+        jp      nz, ret_fail
 
         ld      a, 3                    ; Ch 3: NONE @ FF/FF
         ld      de, 0ffffh
@@ -506,12 +526,14 @@ t_chan_guard:
         cp      Z8C_ST_RANGE
         jp      nz, ret_fail
 
-        ; Reject IOX unit = 0 -> Z8C_ST_RANGE
+        ; Reject IOX unit = 1 -> Z8C_ST_RANGE
         call    z8c_mb_clear
         ld      a, 3
         ld      (z8c_mb + 1), a
         ld      a, Z8C_CHAN_IOX
         ld      (z8c_mb + 2), a
+        ld      a, 1
+        ld      (z8c_mb + 3), a
         ld      a, 0ffh
         ld      (z8c_mb + 6), a
         ld      (z8c_mb + 7), a
@@ -916,7 +938,12 @@ t_rtc_nvram:
         ld      a, 0e1h
         jp      z, ret_fail
 
-        ld      a, (sv_nvsz)
+        ld      c, Z8C_CH2_CTL
+        ld      a, Z8C_RTC_SIZE
+        call    z8c_iox_chan_rd
+        ld      hl, sv_nvsz
+        cp      (hl)                    ; Same capacity through ports and DMA
+        jp      nz, ret_fail
         dec     a                       ; test last NVRAM byte
         ld      (sv_nvidx), a
         call    z8c_nvram_rd
@@ -924,6 +951,11 @@ t_rtc_nvram:
         ld      a, b
         ld      (sv_nvval), a
 
+        ld      c, Z8C_CH2_CTL
+        ld      e, Z8C_RTC_INDEX
+        ld      a, (sv_nvidx)
+        call    z8c_iox_chan_wr
+        ld      a, (sv_nvval)
         xor     0a5h                    ; Change the saved NVRAM byte so a dropped write is detectable
         ld      e, a
         ld      a, (sv_nvidx)
@@ -937,6 +969,12 @@ t_rtc_nvram:
         xor     0a5h
         cp      b
         ld      a, 0e2h
+        jr      nz, restore_nvram_on_failure
+
+        ld      c, Z8C_CH2_CTL
+        ld      a, Z8C_RTC_DATA
+        call    z8c_iox_chan_rd
+        cp      b                       ; DMA wrote the byte, ports must see it
         jr      nz, restore_nvram_on_failure
 
         ; Restore original byte
@@ -978,50 +1016,103 @@ restore_nvram:
         ret
 
 ; ============================================================================
-; Test 13: IOX DMA bounds checks, Ch 2 register select, and read consistency
+; Test 13: Packed selectors. Only "z8ctest spi-mock" enables a header.
 ; ============================================================================
 t_iox:
-        ld      b, 0                    ; chip 0 -> Z8C_ST_RANGE
-        ld      e, Z8C_IOX_IODIRA
-        call    z8c_iox_rd
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
-
-        ld      b, 8                    ; chip 8 -> Z8C_ST_RANGE
-        ld      e, Z8C_IOX_IODIRA
-        call    z8c_iox_rd
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
-
-        ld      b, 1                    ; reg 0x16 (> OLATB) -> Z8C_ST_RANGE
-        ld      e, 16h
-        call    z8c_iox_rd
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
-
-        ; Select register 0x12 on Ch 2 and read register back
+        ld      a, (sv_feat)
+        and     Z8C_FEAT_IOX
+        jp      z, ret_fail
         ld      c, Z8C_CH2_CTL
-        ld      a, Z8C_IOX_GPIOA
-        call    z8c_chan_ctl_out
-        call    z8c_chan_ctl_in
-        cp      Z8C_IOX_GPIOA
-        ld      a, 0e1h
-        jp      nz, ret_fail
-
-        ; Compare DMA IOX_READ(1, IODIRA) with Channel 2 IODIRA read
-        ld      b, 1
-        ld      e, Z8C_IOX_IODIRA
-        call    z8c_iox_rd
-        jp      nz, ret_fail
-        push    de                      ; E = DMA value
-        ld      c, Z8C_CH2_CTL
-        ld      a, Z8C_IOX_IODIRA
+        ld      a, 10h + Z8C_IOX_GPIOA
         call    z8c_iox_chan_rd
-        pop     de
-        cp      e
-        ld      a, 0e2h
+        in      a, (c)
+        cp      12h
+        jp      nz, ret_fail
+
+        ; SPIEN resets to zero. Exercise the block helper without selecting hardware.
+        ld      hl, z8c_mb
+        ld      b, 3
+        ld      a, 10h + Z8C_IOX_SPI1
+        call    z8c_iox_spi
+        ld      a, (z8c_mb + 2)
+        cp      0ffh
+        jp      nz, ret_fail
+        in      a, (c)
+        cp      18h
+        jp      nz, ret_fail
+
+        ld      a, Z8C_TMR_HZ
+        call    z8c_iox_chan_rd
+        cp      Z8C_TMR_FREQ
+        jp      nz, ret_fail
+        ld      a, 7ch                  ; reserved offset
+        call    check_invalid_iox
+        jp      nz, ret_fail
+        ld      a, 80h                  ; address out of range
+        call    check_invalid_iox
+        jp      nz, ret_fail
+        ld      a, 2
+        call    z8c_chan_info
+        jp      nz, ret_fail
+        ld      a, (z8c_mb + 4)
+        cp      80h
+        jp      nz, ret_fail
+
+        ld      hl, tbuf
+        ld      de, 128
+        call    z8c_sys_args
+        jp      nz, ret_fail
+        ld      a, b
+        cp      2
+        jp      nz, ret_pass
+        call    z8c_arg_next
+        ld      hl, p_spi_mock
+        call    cstr_cmp
+        jp      nz, ret_pass
+
+        ; Host fixture only. One select must cover all three ADC bytes.
+        ld      c, Z8C_CH2_CTL
+        ld      e, 10h + Z8C_IOX_SPIEN
+        ld      a, 10h
+        call    z8c_iox_chan_wr
+        in      a, (Z8C_CH2_DAT)
+        cp      10h
+        jp      nz, ret_fail
+        ld      e, 10h + Z8C_IOX_SPICFG
+        ld      a, 2
+        call    z8c_iox_chan_wr
+        ld      hl, spi_sample
+        ld      b, 3
+        ld      a, 10h + Z8C_IOX_SPI1
+        call    z8c_iox_spi
+        ld      a, b
+        or      a
+        jp      nz, ret_fail
+        in      a, (c)
+        cp      18h
+        jp      nz, ret_fail
+        ld      de, spi_sample + 3
+        or      a
+        sbc     hl, de
+        jp      nz, ret_fail
+        ld      hl, (spi_sample)
+        ld      de, 02ffh
+        or      a
+        sbc     hl, de
+        jp      nz, ret_fail
+        ld      a, (spi_sample + 2)
+        cp      0a5h
         jp      nz, ret_fail
         jp      ret_pass
+
+check_invalid_iox:
+        ld      e, a
+        call    z8c_iox_chan_rd
+        cp      0ffh
+        ret     nz
+        in      a, (c)
+        cp      e
+        ret
 
 ; ============================================================================
 ; Test 14: DISK_INFO validation (unit 8 invalid, units 0..7 mounted or no media)
@@ -1279,11 +1370,13 @@ nm_altair:      db "chan_altair_alias", 0
 nm_fat_io:      db "fat_file_io", 0
 nm_chan_fat:    db "chan_fat_stream", 0
 nm_rtc_nvram:   db "rtc_nvram", 0
-nm_iox:         db "iox_dma_and_chan", 0
+nm_iox:         db "iox_selectors", 0
 nm_disk_info:   db "disk_info_probe", 0
 nm_block_read:  db "disk_block_read", 0
 nm_mailbox:     db "mailbox_move", 0
 p_block:        db "block", 0
+p_spi_mock:     db "spi-mock", 0
+spi_sample:     db 1, 80h, 0
 s_block_usage:  db "Usage: z8ctest block <unit 0-7>", 0dh, 0ah, 0
 
 p_dir:          db "/_Z8CTST", 0

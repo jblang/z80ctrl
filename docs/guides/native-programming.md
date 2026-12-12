@@ -108,6 +108,11 @@ the counter in hexadecimal, waits until at least 50 more ticks have
 passed, and prints it again. The numbers you see depend on how long the
 timer has been running.
 
+The program selects `Z8C_TMR_TICK0` on port 4 once before the polling
+loop. Each `in a, (Z8C_CH2_DAT)` reads the low byte and captures the
+upper three bytes for printing. Eight-bit subtraction handles a low-byte
+rollover during the wait. See [timer port access](../reference/dma-and-byte-io.md#timer-port-access).
+
 ```text
 z80ctrl:/EXAMPLES>ticks
 Ticks: 00000000
@@ -135,7 +140,7 @@ the clock's two-digit year. Copy the reading before making another
 call that uses the mailbox.
 
 - [clock.asm](../../guest/clock.asm)
-- [RTC calls and mailbox layout](../reference/guest-assembly.md#rtc-and-iox)
+- [RTC calls and mailbox layout](../reference/guest-assembly.md#rtc-and-nvram)
 
 ### Accessing the I/O expander
 
@@ -161,10 +166,11 @@ A0: 1, A1: 1
 z80ctrl:/EXAMPLES>
 ```
 
-The program sets A0 as an output and leaves A1 as an input. It drives
-A0 low, then high, by writing to `OLATA`. After each write it reads
-bit 1 of `GPIOA` to see what reached A1 through the jumper. When it
-finishes, it returns A0 to input mode.
+The program checks `Z8C_FEAT_IOX`, writes zero to GPIOA (selector
+`12h`) to preload the latch, then writes `01h` to DDRA (`10h`) to drive
+only A0. It writes zero and one to GPIOA and reads bit 1 back from
+the same selector to check the jumper. Finally it clears DDRA to
+return A0 to input mode.
 
 - [iox.asm](../../guest/iox.asm)
 - [I/O expander channel routines](../reference/guest-assembly.md#console-and-byte-io)

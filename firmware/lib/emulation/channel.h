@@ -40,7 +40,7 @@
 #define CHANNEL_UART           1u
 /** @brief The same serial endpoints with 6850 control and status. */
 #define CHANNEL_ACIA           2u
-/** @brief MCP23S17 register access through the selected chip and register. */
+/** @brief RTC, timer, external GPIO and SPI functions with a packed address and offset. */
 #define CHANNEL_IOX            3u
 /** @brief Byte stream through an open native FAT file handle. */
 #define CHANNEL_FAT            4u
@@ -61,10 +61,10 @@ typedef struct __attribute__((packed)) {
     uint8_t status;    /**< Output (+0). DMA_ST_OK (00h), DMA_ST_RANGE (02h), or DMA_ST_RO (03h). */
     uint8_t chan;      /**< Input (+1). Channel index 0 through 3. */
     uint8_t type;      /**< Input/output (+2). Binding type CHANNEL_NONE through CHANNEL_FAT. */
-    /** Input/output (+3). UART/ACIA 0–1, IOX 1–7, FAT 0–3. NONE returns zero.
+    /** Input/output (+3). UART/ACIA 0–1, IOX bus 0, FAT 0–3. NONE returns zero.
      */
     uint8_t unit;
-    /** Input/output (+4). IOX register or ACIA control byte. Other types store it.
+    /** Input/output (+4). Packed IOX selector or ACIA control byte. Other types store it.
      */
     uint8_t reg;
     uint8_t flags;     /**< Input/output (+5). CHANNEL_F_RO_CTRL and CHANNEL_F_AUTO_RESET. */
@@ -78,6 +78,10 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(channel_mailbox_t) == 8, "channel_mailbox_t size");
 
+/** @brief Load the default bindings at startup or after removing dynamic ports. */
+void channel_init(void);
+/** @brief Discard SPI, RTC and timer snapshots and reset guest IOX settings. */
+void channel_iox_reset(void);
 /** @brief Remove dynamic port assignments and restore the default bindings.
  * Called on normal guest exit. Default port mappings are restored where
  * both directions are free.
@@ -97,12 +101,12 @@ void channel_cfg(channel_mailbox_t* mb);
 void channel_info(channel_mailbox_t* mb);
 
 /** @brief Service a channel 0 control read.
- * @return Backend status or selected IOX register, or FFh when unbound.
+ * @return Backend status or packed IOX selector, or FFh when unbound.
  */
 uint8_t channel_ctl0_read(void);
 /** @brief Service a channel 0 control write.
  * The read-only control flag suppresses this operation.
- * @param data Backend control byte or IOX register selector.
+ * @param data Backend control byte or packed IOX selector.
  */
 void channel_ctl0_write(uint8_t data);
 /** @brief Service a channel 0 data read.
@@ -115,12 +119,12 @@ uint8_t channel_dat0_read(void);
 void channel_dat0_write(uint8_t data);
 
 /** @brief Service a channel 1 control read.
- * @return Backend status or selected IOX register, or FFh when unbound.
+ * @return Backend status or packed IOX selector, or FFh when unbound.
  */
 uint8_t channel_ctl1_read(void);
 /** @brief Service a channel 1 control write.
  * The read-only control flag suppresses this operation.
- * @param data Backend control byte or IOX register selector.
+ * @param data Backend control byte or packed IOX selector.
  */
 void channel_ctl1_write(uint8_t data);
 /** @brief Service a channel 1 data read.
@@ -133,12 +137,12 @@ uint8_t channel_dat1_read(void);
 void channel_dat1_write(uint8_t data);
 
 /** @brief Service a channel 2 control read.
- * @return Backend status or selected IOX register, or FFh when unbound.
+ * @return Backend status or packed IOX selector, or FFh when unbound.
  */
 uint8_t channel_ctl2_read(void);
 /** @brief Service a channel 2 control write.
  * The read-only control flag suppresses this operation.
- * @param data Backend control byte or IOX register selector.
+ * @param data Backend control byte or packed IOX selector.
  */
 void channel_ctl2_write(uint8_t data);
 /** @brief Service a channel 2 data read.
@@ -151,12 +155,12 @@ uint8_t channel_dat2_read(void);
 void channel_dat2_write(uint8_t data);
 
 /** @brief Service a channel 3 control read.
- * @return Backend status or selected IOX register, or FFh when unbound.
+ * @return Backend status or packed IOX selector, or FFh when unbound.
  */
 uint8_t channel_ctl3_read(void);
 /** @brief Service a channel 3 control write.
  * The read-only control flag suppresses this operation.
- * @param data Backend control byte or IOX register selector.
+ * @param data Backend control byte or packed IOX selector.
  */
 void channel_ctl3_write(uint8_t data);
 /** @brief Service a channel 3 data read.

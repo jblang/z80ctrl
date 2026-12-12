@@ -290,6 +290,18 @@ void cli_watch(int argc, char* argv[])
     builtins++;
 }
 
+void cli_ioxread(int argc, char* argv[])
+{
+    assert(argc == 2 && !strcmp(argv[1], "12"));
+    builtins++;
+}
+
+void cli_ioxwrite(int argc, char* argv[])
+{
+    assert(argc == 3 && !strcmp(argv[1], "14") && !strcmp(argv[2], "80"));
+    builtins++;
+}
+
 /* The dispatch table also references monitor features outside these tests. */
 #define UNUSED_COMMAND(name) void cli_##name(int argc, char* argv[]) { assert(0); }
 UNUSED_COMMAND(assign)
@@ -307,8 +319,6 @@ UNUSED_COMMAND(disasm)
 UNUSED_COMMAND(do)
 UNUSED_COMMAND(esc)
 UNUSED_COMMAND(in)
-UNUSED_COMMAND(ioxread)
-UNUSED_COMMAND(ioxwrite)
 UNUSED_COMMAND(loadbin)
 UNUSED_COMMAND(loadhex)
 UNUSED_COMMAND(mkdir)
@@ -352,6 +362,11 @@ static void check_dispatch(void)
         assert(strcmp(paths[0], "x.com") == 0);
     assert(strcmp(paths[probes - 1], "x.prg") == 0);
     assert(strncmp(last_message, "unknown command", 15) == 0);
+
+    reset();
+    dispatch("ioxrd 12");
+    dispatch("ioxwr 14 80");
+    assert(builtins == 2 && probes == 0);
 
     reset();
     char line[2 * MAXARGS + 8] = "ascii";

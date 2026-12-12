@@ -92,10 +92,7 @@
 #define DMA_CMD_RTC_NVRAM_READ  0x22
 /** @brief Write one RTC NVRAM byte. */
 #define DMA_CMD_RTC_NVRAM_WRITE 0x23
-/** @brief Read an external MCP23S17 register. */
-#define DMA_CMD_IOX_READ        0x24
-/** @brief Write an external MCP23S17 register. */
-#define DMA_CMD_IOX_WRITE       0x25
+/* 24h and 25h retired with direct expander access. */
 
 /** @brief Command completed (00h). */
 #define DMA_ST_OK               DISKIMG_OK
@@ -127,6 +124,8 @@
 #define DMA_SYS_FEAT_SIMH_FLOPPY     (1u << 5)
 /** @brief Guest can relocate the shared mailbox with DMA_CMD_SET_MB. */
 #define DMA_SYS_FEAT_SET_MB     (1u << 6)
+/** @brief Packed expander selectors on IOX channels. */
+#define DMA_SYS_FEAT_IOX        (1u << 7)
 
 /** @brief Desired timer IRQ enable on SET, current enable on return. */
 #define DMA_TMR_F_IRQ_EN        (1u << 0)
@@ -245,16 +244,6 @@ typedef struct __attribute__((packed)) {
     uint32_t secs;
 } dma_timer_mailbox_t;
 
-/** @brief Four-byte mailbox for direct access to an MCP23S17.
- * @see @ref mailbox_field_labels
- */
-typedef struct __attribute__((packed)) {
-    uint8_t status; /**< Output (+0). DMA_ST_OK or DMA_ST_RANGE. */
-    uint8_t chip; /**< Input (+1). Chip address 1–7. */
-    uint8_t reg; /**< Input (+2). BANK=0 register number 00h–15h. */
-    uint8_t value; /**< Input/output (+3). Write supplies the register byte. Read returns it. */
-} dma_iox_mailbox_t;
-
 _Static_assert(sizeof(dma_disk_mailbox_t) == DMA_MAILBOX_SIZE, "dma_disk_mailbox_t size");
 _Static_assert(sizeof(dma_sys_mailbox_t) == 10, "dma_sys_mailbox_t size");
 _Static_assert(sizeof(dma_baud_mailbox_t) == 4, "dma_baud_mailbox_t size");
@@ -262,7 +251,6 @@ _Static_assert(sizeof(dma_args_mailbox_t) == 8, "dma_args_mailbox_t size");
 _Static_assert(sizeof(dma_rtc_mailbox_t) == 9, "dma_rtc_mailbox_t size");
 _Static_assert(sizeof(dma_nvram_mailbox_t) == 4, "dma_nvram_mailbox_t size");
 _Static_assert(sizeof(dma_timer_mailbox_t) == 12, "dma_timer_mailbox_t size");
-_Static_assert(sizeof(dma_iox_mailbox_t) == 4, "dma_iox_mailbox_t size");
 
 /** @brief Read the port 07h ABI signature without changing any guest state.
  * @return DMA_MAGIC.
@@ -293,6 +281,10 @@ void dma_clear_prg_args(void);
  * Latches an IRQ when enabled. The run loop applies the pending state to /INT.
  */
 void dma_timer_tick_100hz(void);
+/** @brief Read the 32-bit guest tick count atomically without affecting IRQ state.
+ * @return Current tick count modulo 2^32.
+ */
+uint32_t dma_timer_ticks(void);
 /** @brief Disable and clear the timer interrupt while leaving counters running. */
 void dma_timer_reset(void);
 /** @brief Sample the timer's pending IRQ latch.

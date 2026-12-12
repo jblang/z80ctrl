@@ -7,10 +7,11 @@ SOURCES = (
     "src/cli.c", "src/cpm.c", "src/file.c", "src/memory.c",
     "lib/bus/io.c", "lib/bus/z80.c", "lib/bus/memory.c", "lib/bus/memstream.c",
     "lib/emulation/acia.c", "lib/emulation/bdos.c", "lib/emulation/channel.c",
+    "lib/emulation/channel_iox.c",
     "lib/emulation/cpmclock.c", "lib/emulation/cpmfs.c", "lib/emulation/cpnet.c",
     "lib/emulation/diskimg.c", "lib/emulation/dma.c", "lib/emulation/fat.c",
     "lib/emulation/fcb.c", "lib/emulation/floppy.c", "lib/fatfs/ff.c",
-    "lib/peripherals/rtc.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+    "lib/iox/mcp23s17.c", "lib/peripherals/rtc.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
 )
 
 
@@ -52,10 +53,17 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("acia", (
         "test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c",
     ), ("-Werror=return-type",))
-    run_rev6_mock("channel", (
-        "test/channel_mock_test.c", "lib/emulation/channel.c",
+    channel_sources = (
+        "test/iox_mock.c", "lib/iox/mcp23s17.c",
+        "test/channel_mock_test.c", "lib/emulation/channel.c", "lib/emulation/channel_iox.c",
         "lib/emulation/acia.c", "lib/bus/io.c", "lib/util/strutil.c",
-    ), ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type"))
+    )
+    channel_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type")
+    run_rev6_mock("channel", channel_sources, channel_flags)
+    run_rev6_mock("channel-rtc", (*channel_sources, "lib/peripherals/rtc.c"),
+                  (*channel_flags, "-DUSE_RTC", "-DIOX_SPI_MASKS=0xf0,0,0,0,0,0,0x80"))
+    run_rev6_mock("channel-spi", channel_sources,
+                  (*channel_flags, "-DIOX_SPI_MASKS=0xf0,0,0,0,0,0,0x80"))
     run_rev6_mock("floppy", (
         "test/floppy_mock_test.c", "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",

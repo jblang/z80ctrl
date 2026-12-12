@@ -348,16 +348,14 @@ void cli_baud(int argc, char* argv[]);
  *     weekday, hour, minute and second.
  */
 void cli_date(int argc, char* argv[]);
-/** @brief Read one MCP23S17 register and print the resulting byte.
+/** @brief Read one IOX GPIO function and print the resulting byte.
  * @param argc Argument count including the command name.
- * @param argv Command name, hexadecimal expander address (1–7), and
- *     hexadecimal register (00h–1Fh).
+ * @param argv Command name and hexadecimal GPIO selector.
  */
 void cli_ioxread(int argc, char* argv[]);
-/** @brief Write one MCP23S17 register.
+/** @brief Write one IOX GPIO function.
  * @param argc Argument count including the command name.
- * @param argv Command name, hexadecimal expander address (1–7), register
- *     (00h–1Fh), and byte value.
+ * @param argv Command name, hexadecimal GPIO selector and byte value.
  */
 void cli_ioxwrite(int argc, char* argv[]);
 

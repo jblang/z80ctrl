@@ -195,6 +195,12 @@ VCC 0 2 4 6 VCC
 GND 1 3 5 7 GND
 ```
 
+For a GPIO check, leave the headers disconnected and use `ioxrd 10`
+to read U2 port A direction at address 1. A set bit means output.
+With the usual jumpers, `ioxrd 12` and `ioxrd 13` read ports A and B.
+Use `ioxrd 22` and `ioxrd 23` for U3 ports C and D. For an active test,
+follow the [A0–A1 loopback procedure](../guides/native-programming.md#accessing-the-io-expander).
+
 ## SPI connectors
 
 The OR gates at U1 combine four signals from GPIO B on U2 with AUXCS2
@@ -212,6 +218,47 @@ I/O expander and then selecting AUXCS2. That asserts the corresponding
 SPI connector's chip select. When the AVR returns to IOXCS, the OR
 gates release all four chip selects so the AVR can talk to the expander
 again and raise the GPIO line it had pulled low.
+
+### Reserve populated SPI headers
+
+The classic decoder selects AUXCS2 when idle, including during SD
+initialization. Declare attached peripherals in the Rev 6 build **before
+connecting them**. The default build leaves all pins available for GPIO.
+In [firmware/platformio.ini](../../firmware/platformio.ini), enable
+`-DIOX_SPI_MASKS=0x10,0,0,0,0,0,0` for SPI1 on U2 at address 1.
+The seven masks correspond to addresses 1 through 7. In each mask use
+`10h`, `20h`, `40h` and `80h` for SPI1 through SPI4, combining bits for
+multiple devices. Use the actual U2 strap address. Leave U3 at zero.
+
+Build and upload the firmware. It preloads reserved pins high as soon as
+the expanders respond to individual addresses, then makes them outputs.
+The pins stay reserved across guest sessions.
+
+With J11 tied to VCC, an AVR reset during a transfer can leave the
+expander driving a select low. Each return to AUXCS2 during startup can
+then pulse that header until the firmware raises its latch. A pull-up
+cannot override an output driven low. If the backplane carries AVR reset
+on D15, use [J11 pins 1–2](../reference/classic-jumpers.md#rev-2-spi-io-expander-jumpers)
+so the expanders reset with the AVR.
+
+With the peripheral disconnected, verify inactive chip select through
+power-up, reset, SD and RTC traffic with a logic analyzer. Include a
+reset during a transfer. If a select floats while the pin is an input,
+provide an external pull-up on that GPB line. Repeat the check before
+attaching the device.
+
+### Check one SPI transaction
+
+For an MCP3008 on SPI1 at U2 address 1, use the
+[IOX channel](../reference/dma-and-byte-io.md#iox-selectors) from the Z80.
+Write `10h` to selector `16h` and verify it reads back. Write `02h` to
+`17h` for three slow bytes. Select `18h` once, send `01 80 00` and read
+three bytes from the data port. Discard the first. The low two bits of
+the second and all eight bits of the third form the channel 0 sample.
+
+Check for one active select spanning 24 clock cycles per sample, including
+with the guest timer running. Expect readings near 0 at ground and 1023
+at the reference voltage. See [MCP3008 Figure 6-1](https://ww1.microchip.com/downloads/aemDocuments/documents/MSLD/ProductDocuments/DataSheets/MCP3004-MCP3008-Data-Sheet-DS20001295.pdf#page=21).
 
 ## RTC
 

@@ -382,13 +382,21 @@ z80ctrl:/TESTS>
 #### z8ctest — DMA and board services
 
 The [z8ctest suite](../../guest/z8ctest.asm) covers the DMA probe, mailbox relocation and restoration, system information, clock divider changes,
-monitor argument retrieval and buffer limits, and the 50 Hz timer. It
+monitor argument retrieval and buffer limits, and the 50 Hz timer through
+both DMA and byte I/O. It
 checks default channel mappings, rejected configurations, ACIA status, serial
 aliases, and FatFs byte streaming over a relocated channel. File tests
 exercise read, write, seek, metadata, rename, and directory listing. The suite
-also checks RTC reads and one NVRAM byte round trip,
-IOX register access, and 512-byte disk image metadata. One additional check
-reads a known block from an optional fixture.
+also checks RTC reads, NVRAM capacity and a byte round trip across DMA
+and IOX ports, and 512-byte disk image metadata. The IOX check reads
+back selectors, rejects invalid selections and exchanges bytes with a
+disabled SPI header. One additional check reads a known block from an
+optional fixture.
+
+The host harness also runs `z8ctest spi-mock`. This argument enables
+SPI1 on address 1 and expects the simulator's fixed three-byte reply.
+Use the [hardware procedure](../hardware/io-expander.md#check-one-spi-transaction)
+for an actual ADC.
 
 The mailbox check skips on firmware without `SET_MB`. The RTC check skips without RTC firmware support. The FatFs stream check needs a
 successful file test and a free channel 3.

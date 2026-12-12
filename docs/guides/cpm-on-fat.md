@@ -152,6 +152,74 @@ and the games.
 
 - [Microsoft BASIC-80 reference manual](https://bitsavers.org/pdf/microsoft/cpm/Microsoft_BASIC-80_5.0_Reference_1979.pdf)
 
+## Reading the clock from BASIC or Pascal
+
+With either RTC fitted, use the default IOX ports directly. Write the
+field number to port 4, then read its binary value from port 5. In
+MBASIC, `OUT 4,3` followed by `PRINT INP(5)` prints the current hour.
+
+For a consistent time, take a snapshot with selector 7 before reading
+the hour, minute and second. Release it after the last read. The same
+program works with the DS1302 on the CPU/RAM board and the DS1306 on
+the I/O expander.
+
+### MBASIC
+
+Save this program as `CLOCK.BAS` alongside `MBASIC.COM`. From that
+directory at the monitor, run `mbasic clock.bas`.
+
+```basic
+10 OUT 4,7: OUT 5,1
+20 OUT 4,3: H=INP(5)
+30 OUT 4,4: M=INP(5)
+40 OUT 4,5: S=INP(5)
+50 OUT 4,7: OUT 5,0
+60 PRINT H; M; S
+70 SYSTEM
+```
+
+### Turbo Pascal
+
+Save this program as `CLOCK.PAS` in your Turbo Pascal directory.
+Start `turbo` from that directory, choose Run and enter `CLOCK` when
+prompted for the work file.
+
+```pascal
+program Clock;
+var h, m, s: byte;
+begin
+  Port[4] := 7; Port[5] := 1;
+  Port[4] := 3; h := Port[5];
+  Port[4] := 4; m := Port[5];
+  Port[4] := 5; s := Port[5];
+  Port[4] := 7; Port[5] := 0;
+  WriteLn(h, ':', m, ':', s)
+end.
+```
+
+See [RTC port access](../reference/dma-and-byte-io.md#rtc-port-access)
+for the date fields, setting the clock and accessing battery-backed RAM.
+
+## Waiting one second in MBASIC
+
+The board timer runs at 50 Hz even without an RTC. Save this as
+`TICKS.BAS` alongside `MBASIC.COM` and run `mbasic ticks.bas` from
+the monitor. The program prints the elapsed number of ticks.
+
+```basic
+10 OUT 4,12
+20 T=INP(5)
+30 D=(INP(5)-T+256) MOD 256
+40 IF D<50 THEN 30
+50 PRINT D;"ticks"
+60 SYSTEM
+```
+
+Line 10 selects the low byte of the [tick counter](../reference/dma-and-byte-io.md#timer-port-access).
+Line 30 samples it again on each pass. Adding 256 before taking the
+remainder keeps the difference positive when the byte wraps from 255
+to 0. For waits of 256 ticks or longer, use more counter bytes.
+
 ## Drive letters and FAT directories
 
 Drive `A:` is the directory you started the program from. Its absolute

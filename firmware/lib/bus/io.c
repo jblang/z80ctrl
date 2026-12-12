@@ -304,6 +304,7 @@ void iorq_init()
     IORQ_HI;
     clk_stop();
 
+    channel_init();
     iorq_restore_defaults();
 
 #if FEAT_TMS9918 && defined(TMS_BASE)

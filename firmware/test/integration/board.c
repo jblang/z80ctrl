@@ -11,7 +11,9 @@
 #include "chips/z80.h"
 #undef z80_reset
 
+#include "avr_spi.h"
 #include "avr_uart.h"
+#include "chipsel.h"
 #include "board.h"
 #include "bus.h"
 #include "dma.h"
@@ -25,7 +27,7 @@ static uint8_t divider = 2;
 static unsigned cycles, timer_phase;
 static uint8_t address, latch, strobes, high_address;
 static bool driving, memory_request, sampling_interrupt;
-static uint8_t iox[8][32], nvram[31];
+static uint8_t nvram[31];
 static rtc_time_t rtc = {
     .year = 0x26, .month = 0x12, .day = 0x10, .hour = 0x20, .minute = 0x30, .weekday = 5
 };
@@ -261,32 +263,78 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
 
 void mock_gpio_toggle(uint8_t port, uint8_t mask) { abort(); }
 
-void iox0_write(uint8_t reg, uint8_t value)
+/* Run the production IOX driver. Model addressed BANK=0 registers here.
+ * The channel mock separately exercises BANK and HAEN recovery. */
+static uint8_t iox[8][OLATB + 1], opcode, reg, phase, sample_byte;
+static bool expander_selected, sampled;
+static spi_speed_t speed;
+
+bool board_sampled_adc(void) { return sampled; }
+
+void cs_init(void) {}
+void spi_init(void)
 {
-    if (reg == IOX_GPIO(ADDRHI_PORT))
-        high_address = value;
+    speed = SPI_FAST;
+    for (unsigned i = 0; i < 8; ++i)
+        iox[i][IODIRA] = iox[i][IODIRB] = 0xff;
 }
 
-uint8_t iox0_read(uint8_t reg)
+void spi_speed(spi_speed_t value) { speed = value; }
+
+void cs_activate(chipsel_t device)
 {
-    assert(reg == IOX_INTCAP(CTRLX_PORT));
-    return RESET | INTERRUPT | NMI | (pins & Z80_HALT ? 0 : HALT);
+    assert(speed == SPI_FAST);
+    if (device == CS_IOX) {
+        assert(!expander_selected && (sample_byte == 0 || sample_byte == 3));
+        if (sample_byte)
+            sampled = true;
+        sample_byte = phase = 0;
+        expander_selected = true;
+    } else {
+        assert(device == CS_IDLE && expander_selected && phase == 3);
+        expander_selected = false;
+    }
 }
 
-void iox0_set(uint8_t reg, uint8_t mask)
+uint8_t spi_exchange(uint8_t value)
 {
-    if (reg == IOX_GPIO(CTRLX_PORT) && mask == MREQ)
-        memory_request = false;
-    if (reg == IOX_IODIR(CTRLX_PORT) && mask == INTERRUPT)
-        pins &= ~Z80_INT;
-}
-
-void iox0_clear(uint8_t reg, uint8_t mask)
-{
-    if (reg == IOX_GPIO(CTRLX_PORT) && mask == MREQ)
-        memory_request = true;
-    if (reg == IOX_IODIR(CTRLX_PORT) && mask == INTERRUPT)
-        pins |= Z80_INT;
+    if (!expander_selected) {
+        // SPI1 at address 1 returns a known reply to a channel 0 ADC request.
+        static const uint8_t command[] = { 1, 0x80, 0 }, reply[] = { 0xff, 2, 0xa5 };
+        assert(!sampled && !((iox[1][IODIRB] | iox[1][OLATB]) & 0x10) && speed == SPI_SLOW);
+        assert(sample_byte < sizeof command && command[sample_byte] == value);
+        return reply[sample_byte++];
+    }
+    if (++phase == 1) {
+        opcode = value;
+        return 0;
+    }
+    if (phase == 2) {
+        assert(value <= OLATB);
+        reg = value;
+        return 0;
+    }
+    unsigned chip = (opcode >> 1) & 7;
+    uint8_t* regs = iox[chip];
+    if (opcode & 1) {
+        if (!chip && reg == IOX_INTCAP(CTRLX_PORT))
+            return RESET | INTERRUPT | NMI | (pins & Z80_HALT ? 0 : HALT);
+        if (chip == 1 && reg == GPIOA && regs[IODIRA] == 0xfe)
+            return (regs[GPIOA] & ~2) | ((regs[GPIOA] & 1) << 1); // A0 to A1
+        return regs[reg];
+    }
+    regs[reg] = value;
+    if (reg == GPIOA || reg == GPIOB)
+        regs[reg + 2] = value;
+    if (!chip) {
+        if (reg == IOX_GPIO(ADDRHI_PORT))
+            high_address = value;
+        if (reg == IOX_GPIO(CTRLX_PORT))
+            memory_request = !(value & MREQ);
+        if (reg == IOX_IODIR(CTRLX_PORT))
+            pins = value & INTERRUPT ? pins & ~Z80_INT : pins | Z80_INT;
+    }
+    return 0;
 }
 
 void bus_reset(void)
@@ -324,10 +372,8 @@ bus_stat bus_status(void) { abort(); }
 void bus_log(bus_stat status) { abort(); }
 uint8_t get_clkdiv(void) { return divider; }
 void set_clkdiv(uint8_t value) { divider = value; }
-uint8_t iox_read(uint8_t chip, uint8_t reg) { return iox[chip][reg]; }
-void iox_write(uint8_t chip, uint8_t reg, uint8_t value) { iox[chip][reg] = value; }
 void rtc_get(rtc_time_t* value) { *value = rtc; }
 void rtc_set(const rtc_time_t* value) { rtc = *value; }
 uint8_t rtc_nvram_size(void) { return sizeof nvram; }
-uint8_t rtc_nvram_read(uint8_t index) { return nvram[index]; }
-void rtc_nvram_write(uint8_t index, uint8_t value) { nvram[index] = value; }
+uint8_t rtc_nvram_read(uint8_t index) { return index < sizeof nvram ? nvram[index] : 0xff; }
+void rtc_nvram_write(uint8_t index, uint8_t value) { if (index < sizeof nvram) nvram[index] = value; }

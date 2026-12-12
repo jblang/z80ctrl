@@ -19,6 +19,12 @@ FIXTURES = {
 }
 
 EXPECTED_OUTPUT = (
+    ("ioxwr 24 a5", ""),
+    ("ioxrd 24", "IOX 24 = a5"),
+    ("ioxrd 04", "invalid IOX GPIO selector"),
+    ("ioxwr 16 10", "invalid IOX GPIO selector"),
+    ("ioxrd 1 12", "usage: ioxrd <selector>"),
+    ("ioxwr 1 12 00", "usage: ioxwr <selector> <value>"),
     ("break key", "key\t^] (1D)"),
     ("break key ^y", ""),
     ("break off", ""),

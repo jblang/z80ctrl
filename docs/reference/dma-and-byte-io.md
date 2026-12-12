@@ -155,7 +155,7 @@ its address.
 | --- | --- |
 | 00 / 01 | Channel 0 control / data, UART0 console. |
 | 02 / 03 | Channel 1 control / data, UART1 auxiliary serial. |
-| 04 / 05 | Channel 2 control / data, MCP23S17 at chip address 1. |
+| 04 / 05 | Channel 2 control / data, IOX bus 0, initially selector `10h`. |
 | 07 | Unified DMA. |
 | 08 / 09 / 0A | Altair 88-DISK status / control / data. A write to 08 selects the drive. |
 | 10 / 11 and 12 / 13 | Altair aliases for channels 0 and 1. Status ports 10 and 12 are read-only by default. |
@@ -179,15 +179,14 @@ ports for a channel, account for these optional devices and older guests.
 | 0 `NONE` | Ignored | `0xFF` | Ignored. |
 | 1 `UART` | Virtual serial unit 0–1 | Bit 0 RX ready, bit 1 TX space, bit 2 TX idle. | Bit 0 discards queued UART RX bytes. |
 | 2 `ACIA` | Virtual serial unit 0–1 | Bit 0 RDRF, bit 1 TDRE, bit 7 RX interrupt status. Master reset reports zero. | Store the 6850 control byte. Low two bits both set select master reset, bits 5–6 equal to `0x40` suppress RX-ready, and bit 7 enables RX interrupt status. |
-| 3 `IOX` | MCP23S17 chip 1–7 | Selected register. | Select a register. |
+| 3 `IOX` | Bus 0 | Full selector. | Select an address and function. |
 | 4 `FAT` | File handle 0–3 | Bit 0 readable before EOF, bit 1 open for write, bit 7 invalid handle or file/channel error. | Bit 0 clears the channel error latch, bit 1 syncs the file. A FatFs error can remain visible after clearing the latch. |
 
 - Data for `NONE` reads `0xFF` and ignores writes. UART and ACIA data
   share the same attached serial endpoints. Poll RX ready or TX space
   for UART endpoints. File input returns `0x1A` at EOF. Use monitor
   `attach` to change the virtual unit's input or output endpoint.
-- IOX data reads or writes the selected register without auto-increment.
-  Select a register valid for the chip's current bank layout.
+- IOX data accesses the [selected function](#iox-selectors) without changing the selector.
 - FAT data reads or writes one byte and advances the file position.
   Reads at EOF or with an invalid handle return `0xFF`. Use control
   status to tell a real `0xFF` byte from EOF. Close or sync writable
@@ -213,7 +212,7 @@ configuration and returns the same view as `0x19` on success.
 | +1 | `chan` | Input channel 0–3. |
 | +2 | `type` | Binding type 0–4 from the table above. |
 | +3 | `unit` | Binding unit. For `NONE`, the returned unit is zero. |
-| +4 | `reg` | IOX selected register or ACIA control byte. UART, FAT, and NONE store the supplied byte without using it for control. |
+| +4 | `reg` | Packed IOX selector or ACIA control byte. UART, FAT, and NONE store the supplied byte without using it for control. |
 | +5 | `flags` | Bit 0 `RO_CTRL` ignores control writes, and makes a specified control port read-only. Bit 1 `AUTO_RESET` flushes UART RX or clears the FAT channel error latch during configuration. Other bits are cleared. |
 | +6 | `ctrl_port` | Control port. Input `0xFF` keeps the current assignment. |
 | +7 | `data_port` | Data port, assigned read/write. Input `0xFF` keeps the current assignment. |
@@ -235,6 +234,140 @@ both directions are free. Other monitor assignments can remain in place.
 - [Channel handler](../../firmware/lib/emulation/channel.c)
 - [ACIA handler](../../firmware/lib/emulation/acia.c)
 - [Port assignment](../../firmware/lib/bus/io.c)
+
+### IOX selectors
+
+Check bit 7 of `SYS_INFO` byte +1. Channel 2 uses control port `04h`
+and data port `05h` by default. Bind IOX unit 0 to use another channel.
+Write `(address << 4) | offset` to control. Both a control read and
+`CHAN_INFO` field `reg` return that byte, including an invalid selection.
+Selectors `00h–0Ah` access the [RTC](#rtc-port-access) and `0Bh–0Fh`
+access the [50 Hz timer](#timer-port-access).
+Addresses 1–7 match the expander jumpers. The onboard MCP23S17 at
+address 0 remains private. An invalid address or reserved offset replaces the previous selection, reads as
+`FFh` on the data port and ignores data writes without SPI traffic.
+A valid selector does not detect a fitted chip.
+
+#### RTC port access
+
+Use the IOX control/data pair even when the RTC is on the CPU/RAM board.
+For a single field, write its selector to port 4 and read port 5. For
+example, selector 3 returns the hour as an ordinary integer from 0 to 23.
+No DMA setup is needed. These selectors work with either RTC driver.
+See the [MBASIC and Turbo Pascal examples](../guides/cpm-on-fat.md#reading-the-clock-from-basic-or-pascal)
+for a complete time reading.
+
+| Selector (hex) | Function | Data access |
+| --- | --- | --- |
+| 00 | Year | 0–99 for 2000–2099 |
+| 01 | Month | 1–12 |
+| 02 | Day of month | 1–31, subject to month and leap year |
+| 03 | Hour | 0–23 |
+| 04 | Minute | 0–59 |
+| 05 | Second | 0–59 |
+| 06 | Weekday | 1–7, Sunday is 1 by convention |
+| 07 | Snapshot | Read 0 for live, 1 for held. Write 1 to capture, 0 to discard, 2 to apply. |
+| 08 | NVRAM size | Read 31 for DS1302 or 96 for DS1306. |
+| 09 | NVRAM index | Read or write the zero-based index for this channel. Initially `FFh`. |
+| 0A | NVRAM data | Read or immediately write the indexed byte. The index stays fixed. |
+
+Live field reads fetch the current time. To keep a multi-field read
+consistent across midnight, write 1 to selector 7, read the fields, then
+write 0 to selector 7. The physical clock keeps running. Writing 1 again
+replaces the snapshot with a fresh reading.
+
+To set the clock, capture a snapshot, write the desired fields, including
+weekday when changing the date, then write 2 to selector 7. This writes
+the **whole** calendar, including untouched fields at the captured time.
+Read selector 7 again. A successful apply returns to live mode. Invalid
+dates or times leave the snapshot held for correction with no hardware
+write. All seven fields read `FFh` for an invalid calendar. Field writes
+in live mode are ignored.
+
+Only one channel can hold a snapshot. Other channels read `FFh` at
+selectors 0–7 and their writes there are ignored until release. NVRAM
+remains independent. An out-of-range index reads `FFh` from the data
+selector and ignores data writes. A successful channel rebind, Z80 reset
+or normal guest exit discards pending edits and clears the relevant index.
+
+Without RTC support these selectors read `FFh` and ignore writes.
+Selector 8 reports the configured capacity even if the chip is missing.
+The [DMA RTC commands](#rtc-and-nvram-0x200x23) retain their packed BCD
+layout and always access the hardware directly.
+
+#### Timer port access
+
+These read-only selectors work with or without an RTC. Write the selector
+to the control port (`04h` by default) and read the data port (`05h`).
+Data writes have no effect. Reads leave the timer interrupt state alone.
+
+| Selector (hex) | Data read |
+| --- | --- |
+| 0B | Frequency in Hz, currently 50. |
+| 0C | Capture the 32-bit tick count and return bits 0–7. |
+| 0D | Bits 8–15 of the captured count. |
+| 0E | Bits 16–23 of the captured count. |
+| 0F | Bits 24–31 of the captured count. |
+
+For a short delay, select `0Ch` once. Each data read captures a fresh
+count. Subtract the starting low byte modulo 256. This measures intervals
+shorter than 256 ticks (5.12 seconds) if you poll often enough to see
+the target before the elapsed count wraps.
+
+For the full counter, read `0Ch` first, then read the upper bytes in any
+order. Each channel keeps its own snapshot until the next low-byte read.
+The upper bytes start at zero and clear on channel rebind, Z80 reset or
+normal guest exit. The counter itself keeps running. Use the
+[DMA timer commands](#50-hz-timer-0x160x17) to set counters or manage IRQs.
+
+#### External expanders
+
+| Offset (hex) | Function | Data access |
+| --- | --- | --- |
+| 0, 1 | DDRA, DDRB | Direction bits, 1 for output and 0 for input. |
+| 2, 3 | GPIOA, GPIOB | Read pin levels or write the output latch. |
+| 4, 5 | PUEA, PUEB | Set a bit to enable a weak input pull-up. |
+| 6 | SPIEN | Bits 4–7 enable SPI1–SPI4. Read back to check which bits took effect. |
+| 7 | SPICFG | Bits 0–3 give byte count minus one. Bit 4 selects fast SPI. Higher bits read zero and ignore writes. |
+| 8–B | SPI1–SPI4 | Supply transmit bytes or read reply bytes. Disabled headers ignore writes and read as `FFh`. |
+| C–F | Reserved | Ignore writes and read as `FFh`. |
+
+Preload GPIO before changing direction. Keep a local copy of the output
+byte for bit updates because reads sample the pins. At the usual Rev 2
+addresses, GPIO A/B use `12h/13h` and GPIO C/D use `22h/23h`. Only U2
+drives the [SPI headers](../hardware/io-expander.md#spi-connectors).
+Declared select pins always read back as outputs with pull-ups disabled
+and stay high between exchanges, even with SPIEN clear.
+
+SPIEN and SPICFG start at zero. On an expander with no headers reserved
+in the build, both stay at zero and ignore writes. If another channel
+owns the SPI buffer, both settings read `FFh` even on an unpopulated
+expander. **Check for `FFh` before testing enable bits.**
+
+SPI uses mode 0, MSB first, at 156.25 kHz or 5 MHz on Rev 6.
+Select a header once per exchange.
+
+- The AVR collects 1–16 bytes. The last write clocks the entire buffer
+  under one chip select and queues the reply. Writing again discards
+  any unread reply and starts a new command.
+- A read returns one queued byte. With no reply, it pads any missing
+  transmit bytes with `FFh`, performs the exchange and returns byte one.
+  At length one, OUT then IN clocks just one byte. Another IN clocks a new byte.
+- One channel owns the buffer until the last reply byte is read. Other
+  channels can use GPIO. Conflicting SPI reads return `FFh` and writes
+  are ignored, including attempts to change active settings.
+- An accepted control write on the owning channel, even to the same
+  selector, or a successful rebind discards pending bytes without a transfer.
+  Normal guest exit and Z80 reset clear pending data, SPIEN and SPICFG.
+  Stepping through code in the debugger preserves pending transfers.
+
+#### Upgrading IOX programs
+
+Rebuild IOX guests and update monitor scripts. Direct DMA
+opcodes `24h/25h` are retired. IOX unit 0 replaces the chip number and
+the selector replaces raw register numbers. DDR inverts MCP23S17 IODIR
+semantics. Selectors `14h/15h` now control pull-ups on chip 1. Use
+`12h/13h` for latch writes. Guests cannot change IOCON or the register bank.
 
 ## Disks and floppy image info (0x00–0x04)
 
@@ -304,7 +437,7 @@ current values when set rejects a divisor with `RANGE`.
 | Offset | Output |
 | --- | --- |
 | +0 | `DMA_ST_*`. |
-| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT, bit 5 Altair 88-DISK and default 88-2SIO aliases, bit 6 mailbox relocation (`SET_MB`). |
+| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT, bit 5 Altair 88-DISK and default 88-2SIO aliases, bit 6 mailbox relocation (`SET_MB`), bit 7 packed IOX selectors. |
 | +2 | Current clock divisor. |
 | +3 | Baseline divisor captured on entry to normal guest execution. |
 | +4–5 | Z80 clock frequency in kHz as integer `F_CPU / 1000 / divisor`. |
@@ -350,6 +483,8 @@ DMA opcodes `14h` and `15h` are retired. Use the monitor to configure directory 
 
 ## 50 Hz timer (0x16–0x17)
 
+For repeated polling, see [timer port access](#timer-port-access).
+
 `SYS_GET_TIMER` (0x16) returns a snapshot. `SYS_SET_TIMER` (0x17)
 selectively updates counters and supplies the desired IRQ enable state.
 Both use the 12-byte `dma_timer_mailbox_t`. Both return a snapshot
@@ -380,7 +515,9 @@ transactions. The stock RomWBW configuration uses polled mode
 - [Z80 run loop](../../firmware/lib/bus/z80.c)
 - [Timer implementation](../../firmware/lib/emulation/dma.c)
 
-## RTC, NVRAM, and direct IOX (0x20–0x25)
+## RTC and NVRAM (0x20–0x23)
+
+For binary fields over ports 4 and 5, see [RTC port access](#rtc-port-access).
 
 | Opcode | Layout and operation |
 | --- | --- |
@@ -388,8 +525,6 @@ transactions. The stock RomWBW configuration uses polled mode
 | 21 `RTC_SET_TIME` | Same 9-byte mailbox. +1–7 is the requested BCD time. +0 and +8 return status and capacity. |
 | 22 `RTC_NVRAM_READ` | 4-byte `dma_nvram_mailbox_t`. +0 status, +1 input index, +2 output byte, +3 output capacity. |
 | 23 `RTC_NVRAM_WRITE` | Same 4-byte mailbox. +2 is input data, +0 and +3 return status and capacity. |
-| 24 `IOX_READ` | 4-byte `dma_iox_mailbox_t`. +0 status, +1 input chip address 1–7, +2 input register `0x00–0x15`, +3 output byte. |
-| 25 `IOX_WRITE` | Same 4-byte mailbox. +3 is input data. |
 
 BCD time order at +1 through +7 is year (00–99), month (01–12), day
 (01–31), hours (00–23), minutes (00–59), seconds (00–59), and weekday
@@ -401,10 +536,7 @@ indices return `RANGE` and a read returns `0xFF`.
 System info bit 3 reports RTC build support. Without it, RTC and NVRAM
 commands return `NOMEDIA`, capacity zero, zero time on a read, and
 `0xFF` on NVRAM read. A set or read compiled with RTC support cannot
-report an absent chip. Direct IOX commands return `RANGE` for invalid
-chip or register values and do not probe for chip presence. The
-register numbers are for BANK=0. Use the board's
-[IOX setup guide](../hardware/io-expander.md) to check it from the monitor.
+report an absent chip.
 
 ## Native FAT files and directories (0x30–0x41)
 

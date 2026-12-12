@@ -7,6 +7,7 @@
 #include "board.h"
 #include "diskimg.h"
 #include "io.h"
+#include "mcp23s17.h"
 #include "uart.h"
 #include "z80ctrl.h"
 
@@ -101,6 +102,8 @@ int main(int argc, char** argv)
     assert(_setmode(_fileno(stdout), _O_BINARY) != -1);
 #endif
     setvbuf(stdout, NULL, _IOLBF, 0);
+    iox_init();
+    MREQ_HI;
     image = fopen(argv[1], "r+b");
     assert(image && f_mount(&fs, "", 1) == FR_OK);
     if (!strcmp(argv[2], "monitor")) {
@@ -129,6 +132,7 @@ int main(int argc, char** argv)
             if (!strcmp(argv[2], "no-alias"))
                 iorq_unassign_device_port(0x12, Z80CTRL_CTL1);
             run_guest(argc - 3, argv + 3);
+            assert(board_sampled_adc() == !strcmp(argv[2], "spi"));
         }
     }
     for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; unit++)

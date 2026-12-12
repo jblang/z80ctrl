@@ -34,7 +34,7 @@ typedef enum {
     CS_IOX = 0, /**< Select the MCP23S17 bus and external expanders. */
     CS_MMC = 1, /**< Select the SD/MMC socket. */
     CS_RTC = 2, /**< Select the RTC path. */
-    CS_IDLE = 3 /**< Release all selected devices. */
+    CS_IDLE = 3 /**< Classic selects AUXCS2. DB releases all selects. */
 } chipsel_t;
 
 /** @brief Set an idle latch value before enabling the board's select outputs.
@@ -43,7 +43,7 @@ void cs_init(void);
 /** @brief Assert the device's select through the classic decoder or DB GPIO.
  * Complete the current exchange before switching devices. The DB backend releases the
  * previous select before asserting the new one.
- * @param device Device to select, or CS_IDLE to release all devices.
+ * @param device Device to select, or CS_IDLE for the board idle state.
  */
 void cs_activate(chipsel_t device);
 

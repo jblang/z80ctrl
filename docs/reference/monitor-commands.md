@@ -181,7 +181,7 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 | `in <port>`, `out <port> <byte> [byte ...]` | Read an I/O port or write one or more bytes to the same port. Port and bytes are hex. |
 | `attach <channel> <read\|write> <uart0\|uart1\|file>` | Attach ACIA unit 0 or 1 to a UART or FAT filename for one direction. Bind an I/O channel in ACIA mode to expose its registers. |
 | `baud <uart> <rate>` | Set UART 0 or 1 to a decimal baud rate. Adjust the host terminal after changing UART0. |
-| `ioxrd <chip> <reg>`†, `ioxwr <chip> <reg> <byte>`† | Read or write MCP23S17 registers. Hex chip address 1–7, register 00–1F, byte 00–FF. |
+| `ioxrd <selector>`†, `ioxwr <selector> <byte>`† | Read or write [IOX GPIO](dma-and-byte-io.md#iox-selectors). Hex high digit 1–7 selects the chip. Low digits 0/1 select direction (1 drives output), 2/3 pins or latch, 4/5 pull-ups. Even offsets select A, odd B. Byte 00–FF. SPI offsets are unavailable here. |
 | `date [yy mm dd wd hh mm ss]` (`USE_RTC`) | Read the fitted RTC or set seven decimal fields using a valid calendar date, weekday 1–7, and 24-hour time. Partial argument lists display the clock and usage. |
 | `screen [width] [height]` | Show or set console dimensions in decimal characters. Width 40–255 and height 24–255. |
 | `cls` | Clear an ANSI terminal. |

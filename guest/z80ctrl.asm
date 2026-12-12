@@ -63,8 +63,6 @@ Z8C_CMD_RTCGET: equ     20h
 Z8C_CMD_RTCSET: equ     21h
 Z8C_CMD_NVMRD:  equ     22h
 Z8C_CMD_NVMWR:  equ     23h
-Z8C_CMD_IOXRD:  equ     24h
-Z8C_CMD_IOXWR:  equ     25h
 
 Z8C_CMD_FOPEN:  equ     30h
 Z8C_CMD_FCLOSE: equ     31h
@@ -106,6 +104,7 @@ Z8C_FEAT_WBWRTC: equ     08h
 Z8C_FEAT_FAT:   equ     10h
 Z8C_FEAT_SIMH_FLOPPY: equ    20h             ; 88-DISK and default 88-2SIO aliases
 Z8C_FEAT_SET_MB: equ    40h
+Z8C_FEAT_IOX:   equ     80h
 
 Z8C_TMR_IRQ_EN: equ     01h
 Z8C_TMR_IRQPEND: equ     02h
@@ -136,10 +135,43 @@ Z8C_FAT_CH_WR:  equ     02h
 Z8C_FAT_CH_ERR: equ     80h
 
 
-Z8C_IOX_IODIRA: equ     00h
-Z8C_IOX_GPIOA:  equ     12h
-Z8C_IOX_OLATA:  equ     14h
-Z8C_IOX_OLATB:  equ     15h
+; IOX bus selectors 00h..0Ah access the RTC in binary. DMA still uses BCD.
+Z8C_RTC_YEAR:   equ     00h
+Z8C_RTC_MONTH:  equ     01h
+Z8C_RTC_DAY:    equ     02h
+Z8C_RTC_HOUR:   equ     03h
+Z8C_RTC_MINUTE: equ     04h
+Z8C_RTC_SECOND: equ     05h
+Z8C_RTC_WEEKDAY: equ    06h
+Z8C_RTC_CTRL:   equ     07h
+Z8C_RTC_SIZE:   equ     08h
+Z8C_RTC_INDEX:  equ     09h
+Z8C_RTC_DATA:   equ     0ah
+Z8C_RTC_LIVE:   equ     00h
+Z8C_RTC_HOLD:   equ     01h
+Z8C_RTC_APPLY:  equ     02h
+
+; Read TICK0 first to capture all four bytes. Each new TICK0 read refreshes them.
+Z8C_TMR_HZ:     equ     0bh
+Z8C_TMR_TICK0:  equ     0ch
+Z8C_TMR_TICK1:  equ     0dh
+Z8C_TMR_TICK2:  equ     0eh
+Z8C_TMR_TICK3:  equ     0fh
+
+; Add the GPIO or SPI offset to the strapped address times 16.
+Z8C_IOX_DDRA:   equ     00h
+Z8C_IOX_DDRB:   equ     01h
+Z8C_IOX_GPIOA:  equ     02h
+Z8C_IOX_GPIOB:  equ     03h
+Z8C_IOX_PUEA:   equ     04h
+Z8C_IOX_PUEB:   equ     05h
+Z8C_IOX_SPIEN:  equ     06h
+Z8C_IOX_SPICFG: equ     07h
+Z8C_IOX_SPI1:   equ     08h
+Z8C_IOX_SPI2:   equ     09h
+Z8C_IOX_SPI3:   equ     0ah
+Z8C_IOX_SPI4:   equ     0bh
+Z8C_IOX_FAST:   equ     10h
 
 ; FatFs file open flags (ff.h)
 FA_READ:        equ     01h
@@ -321,21 +353,42 @@ z8c_chan_dat_out:
         out     (c), a
         ret
 
-; Read IOX register via consecutive control/data channel ports
-;   IN: C = ctrl port (data port = C+1), A = register; OUT: A = value
+; Read IOX function via consecutive control/data channel ports
+;   IN: C = ctrl port (data port = C+1), A = packed selector; OUT: A = value
 z8c_iox_chan_rd:
-        out     (c), a                  ; Select the expander register on the control port
+        out     (c), a                  ; Select an RTC, timer, GPIO or SPI function
         inc     c
         in      a, (c)
         dec     c                       ; Restore C so the next register access uses the same port pair
         ret
 
-; Write IOX register via consecutive control/data channel ports
-;   IN: C = ctrl port (data port = C+1), E = register, A = value
+; Write IOX function via consecutive control/data channel ports
+;   IN: C = ctrl port (data port = C+1), E = packed selector, A = value
 z8c_iox_chan_wr:
         out     (c), e
         inc     c
         out     (c), a
+        dec     c
+        ret
+
+; Exchange B bytes in place. Set SPIEN and SPICFG first, with matching length.
+;   IN: C = ctrl port, A = packed header selector, B = 1..16, HL = buffer
+;   OUT: B = 0, HL advanced by length, C preserved, AF and D clobbered.
+; Invalid lengths cause no I/O.
+z8c_iox_spi:
+        ld      d, a
+        ld      a, b
+        dec     a
+        cp      16
+        ret     nc
+        out     (c), d                  ; Reselecting before INIR would discard the reply
+        inc     c
+        push    bc
+        push    hl
+        otir
+        pop     hl
+        pop     bc
+        inir
         dec     c
         ret
 
@@ -426,7 +479,7 @@ z8c_chan_cfg:
         jp      z8c_dma_exec
 
 ; ============================================================================
-; RTC, NVRAM & IOX DMA wrappers
+; RTC & NVRAM DMA wrappers
 ; ============================================================================
 
 ; Read RTC BCD clock (Z8C_CMD_RTCGET -> z8c_mb+1..7 BCD, +8 nvram_size)
@@ -467,42 +520,6 @@ z8c_nvram_wr:
         ld      a, e
         ld      (z8c_mb + 2), a
         ld      a, Z8C_CMD_NVMWR
-        jp      z8c_dma_exec
-
-; Read MCP23S17 register via DMA (IN: B = chip 1..7, E = reg -> A = status, E = val)
-z8c_iox_rd:
-        push    bc
-        push    de
-        call    z8c_mb_clear
-        pop     de
-        pop     bc
-        ld      a, b
-        ld      (z8c_mb + 1), a
-        ld      a, e
-        ld      (z8c_mb + 2), a
-        ld      a, Z8C_CMD_IOXRD
-        call    z8c_dma_exec
-        push    af
-        ld      a, (z8c_mb + 3)
-        ld      e, a
-        pop     af
-        ret
-
-; Write MCP23S17 register via DMA (IN: B = chip 1..7, E = reg, A = val -> A = status)
-z8c_iox_wr:
-        push    af
-        push    bc
-        push    de
-        call    z8c_mb_clear
-        pop     de
-        pop     bc
-        ld      a, b
-        ld      (z8c_mb + 1), a
-        ld      a, e
-        ld      (z8c_mb + 2), a
-        pop     af
-        ld      (z8c_mb + 3), a
-        ld      a, Z8C_CMD_IOXWR
         jp      z8c_dma_exec
 
 ; ============================================================================
