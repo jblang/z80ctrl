@@ -20,8 +20,13 @@ pio run -e host -t integration
 ```
 
 This runs the monitor and guest tests.
+To build and boot RomWBW as well, install the
+[RomWBW prerequisites](romwbw.md#build-the-rom-and-disk-image) and run
+`pio run -e host -t integration-all`. This replaces the locally staged
+ROM and disk image.
+
 For an extracted package, set `Z80CTRL_CARD` to its `sd_card` directory.
-The tests then read that directory and skip assembly and staging.
+The tests then read that directory and skip guest and RomWBW builds.
 
 ```powershell
 $env:Z80CTRL_CARD = 'C:\z80ctrl package\sd_card'

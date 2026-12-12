@@ -10,6 +10,7 @@ from SCons.Script import COMMAND_LINE_TARGETS
 import guest_build
 import host_checks
 import host_tools
+import romwbw
 
 Import("env", "projenv")
 
@@ -74,9 +75,12 @@ def run_integration(target, source, env):
     return subprocess.run(command, env=settings).returncode
 
 
+rom_target = romwbw.register(env, host, firmware, build, card)
 dependencies = list(env["PIOMAINPROG"]) + mtools
 if stage_guests:
     dependencies.extend(staged)
+if not supplied and "integration-all" in integration and suite in ("all", "romwbw"):
+    dependencies.extend(rom_target)
 for name, title in (("integration", "Test the monitor and guests"),
-                    ("integration-all", "Include staged RomWBW boot tests")):
+                    ("integration-all", "Include RomWBW boot tests")):
     env.AddCustomTarget(name, dependencies, env.Action(run_integration, title), title=title)

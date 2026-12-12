@@ -37,17 +37,26 @@ setting that fits your I/O map.
 
 ## Build the ROM and disk image
 
-You'll need a case-sensitive filesystem, GNU Make, a C and C++ toolchain,
-ncurses development headers, Python 3, unzip, hexdump, and SRecord. Make
-sure you can run SRecord's `srec_cat` from your shell. The build also
-compiles RomWBW's assembler, ZXCC, and CP/M disk utilities.
+The optional PlatformIO target runs the build scripts from the pinned
+RomWBW submodule. Run it from the z80ctrl repository root.
 
-Run these commands from the z80ctrl repository root. They initialize the
-RomWBW submodule and build the same ROM and disk image as the Rev 6 package.
+On Linux, install GNU Make, a C and C++ toolchain, ncurses development
+headers, Python 3, unzip, hexdump and SRecord. Use a case-sensitive
+filesystem and check that `srec_cat` is on your path. RomWBW builds its
+own assembler, ZXCC and CP/M disk utilities.
 
 ```sh
 git submodule update --init guest/RomWBW
-make -C guest romwbw
+pio run -e host -t romwbw
+```
+
+On Windows, the `host-win` target uses RomWBW's batch and PowerShell
+scripts and bundled tools. PlatformIO supplies the Python interpreter
+for the CP/NET build. Native Windows validation is still pending.
+
+```powershell
+git submodule update --init guest/RomWBW
+pio run -e host-win -t romwbw
 ```
 
 The build copies `RCZ80_z80ctrl_ram.rom` and `hd1k_combo.img` to
@@ -56,11 +65,15 @@ contains a loader prefix followed by several 8 MiB slices. Single-system
 images such as `hd1k_cpm22.img` and `hd1k_cpm3.img` are available in
 `guest/RomWBW/Binary/`.
 
-If you edit the z80ctrl CP/NET transport, rerun `make -C guest romwbw`.
+Set `Z80CTRL_SD_CARD_DIR` to stage into another directory. Use a build
+directory since each run replaces the ROM and disk there. The previous
+Unix command `make -C guest romwbw` remains available during migration.
+
+If you edit the z80ctrl CP/NET transport, rerun the `romwbw` target.
 The build replaces the client libraries in the CP/M 2.2 and CP/M 3 slices
 and copies the updated combo image to the prepared SD card directory.
 
-For the four-bank memory module, build its ROM after running the commands
+For the four-bank memory module on Linux, build its ROM after running the commands
 above. Copy `guest/RomWBW/Binary/RCZ80_z80ctrl.rom` to the card as
 `/ROMWBW/ROMWBW.ROM`.
 

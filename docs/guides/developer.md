@@ -183,8 +183,9 @@ git submodule update --init guest/RomWBW
 pio run -e host -t integration
 ```
 
-Set `Z80CTRL_CARD` to test a prebuilt card without staging anything.
-Use `-t integration-all` to include a previously staged ROM and disk.
+Use `-t integration-all` to [build RomWBW](romwbw.md#build-the-rom-and-disk-image)
+and include the boot tests. Set `Z80CTRL_CARD` to test a
+prebuilt card without rebuilding or replacing any of its files.
 Set `Z80CTRL_SUITE`, `Z80CTRL_SEED` or `Z80CTRL_KEEP=1` for the
 [group, seed and retained files](host-integration.md#choose-what-to-run).
 The Python command below uses PlatformIO for fresh z80asm builds.
