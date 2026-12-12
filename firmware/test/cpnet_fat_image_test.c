@@ -144,7 +144,7 @@ static fat_mailbox_t native_file(uint8_t op, const char* path, uint8_t arg)
         mb.buf2 = 1;
     }
     mem_write(DMA_MAILBOX_ADDR, &mb, sizeof mb);
-    fat_execute(op);
+    fat_execute(DMA_MAILBOX_ADDR, op);
     mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
     return mb;
 }

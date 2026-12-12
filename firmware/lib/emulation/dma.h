@@ -44,9 +44,9 @@
 #include "fat.h"
 #include "rtc.h"
 
-/** @brief Fixed-mailbox ABI signature returned by port 07h. */
+/** @brief DMA ABI signature returned by port 07h. */
 #define DMA_MAGIC               0xA5
-/** @brief Start of the 12-byte request and result area in mapped guest RAM. */
+/** @brief Reset address of the shared request and result area in mapped guest RAM. */
 #define DMA_MAILBOX_ADDR        0xFEF0
 /** @brief Bytes reserved for the largest request, including for smaller commands. */
 #define DMA_MAILBOX_SIZE        12u
@@ -81,6 +81,8 @@
 #define DMA_CMD_CHAN_CFG        0x18
 /** @brief Read a byte channel's current binding. */
 #define DMA_CMD_CHAN_INFO       0x19
+/** @brief Select a mailbox with the next two port writes, low byte first. */
+#define DMA_CMD_SET_MB          0x1A
 
 /** @brief Read BCD time and NVRAM capacity. */
 #define DMA_CMD_RTC_GET_TIME    0x20
@@ -123,6 +125,8 @@
 #define DMA_SYS_FEAT_FAT        (1u << 4)
 /** @brief Altair 88-DISK controller and default serial aliases are available. */
 #define DMA_SYS_FEAT_SIMH_FLOPPY     (1u << 5)
+/** @brief Guest can relocate the shared mailbox with DMA_CMD_SET_MB. */
+#define DMA_SYS_FEAT_SET_MB     (1u << 6)
 
 /** @brief Desired timer IRQ enable on SET, current enable on return. */
 #define DMA_TMR_F_IRQ_EN        (1u << 0)
@@ -143,7 +147,8 @@
 typedef struct __attribute__((packed)) {
     uint8_t unit; /**< Input (+0). Mounted slot 0–7, ignored by initialization. */
     uint8_t status; /**< Output (+1). DMA_ST_* result. */
-    /** Input (+2-3). Block data buffer in mapped guest RAM, at or below FCF0h.
+    /** Input (+2-3). Block buffer must fit in mapped RAM without overlapping
+     * the active mailbox. The reset address allows buffers through FCF0h.
      */
     uint16_t bufaddr;
     /** Input/output (+4-7). Block number on read or write. Returns the block count for disk
@@ -263,8 +268,14 @@ _Static_assert(sizeof(dma_iox_mailbox_t) == 4, "dma_iox_mailbox_t size");
  * @return DMA_MAGIC.
  */
 uint8_t dma_probe(void);
-/** @brief Schedule a command for execution after the dispatcher acquires the bus.
- * @param data Opcode written to port 07h.
+/** @brief Restore the default mailbox and cancel a partial selection on Z80 reset. */
+void dma_mailbox_reset(void);
+/** @brief Get the currently selected mailbox address in mapped guest RAM.
+ * @return Address of the first byte, unchanged until a valid selection completes.
+ */
+uint16_t dma_mailbox_address(void);
+/** @brief Decode a mailbox selection or schedule an ordinary command for bus acquisition.
+ * @param data Opcode or address byte written to port 07h.
  */
 void dma_command(uint8_t data);
 

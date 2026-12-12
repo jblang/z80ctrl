@@ -87,6 +87,7 @@ uint8_t get_haltmask(void)
 
 void z80_reset(uint32_t addr)
 {
+    dma_mailbox_reset();
     sn76489_mute();
     /* JP nn at the reset vector, with a little-endian target operand. */
     uint8_t reset_vect[] = { 0xC3, (addr & 0xFF), ((addr >> 8) & 0xFF) };

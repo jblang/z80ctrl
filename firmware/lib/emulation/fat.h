@@ -133,9 +133,10 @@ FRESULT fat_guard_mutation(const char* path, bool close_cpmfs);
 /** @brief Execute a native FAT request and write back its status and results.
  * Call while the AVR owns the bus. The mailbox and data pointers use the
  * current guest memory mapping.
+ * @param addr Active mailbox address.
  * @param cmd FAT opcode in the 30h–41h range.
  */
-void fat_execute(uint8_t cmd);
+void fat_execute(uint16_t addr, uint8_t cmd);
 
 /** @brief Report status for a native file bound to a byte channel.
  * @param handle Current file handle, 0 through 3.

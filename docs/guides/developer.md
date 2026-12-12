@@ -381,7 +381,7 @@ z80ctrl:/TESTS>
 
 #### z8ctest — DMA and board services
 
-The [z8ctest suite](../../guest/z8ctest.asm) covers the DMA probe, system information, clock divider changes,
+The [z8ctest suite](../../guest/z8ctest.asm) covers the DMA probe, mailbox relocation and restoration, system information, clock divider changes,
 monitor argument retrieval and buffer limits, and the 50 Hz timer. It
 checks default channel mappings, rejected configurations, ACIA status, serial
 aliases, and FatFs byte streaming over a relocated channel. File tests
@@ -390,7 +390,7 @@ also checks RTC reads and one NVRAM byte round trip,
 IOX register access, and 512-byte disk image metadata. One additional check
 reads a known block from an optional fixture.
 
-The RTC check skips without RTC firmware support. The FatFs stream check needs a
+The mailbox check skips on firmware without `SET_MB`. The RTC check skips without RTC firmware support. The FatFs stream check needs a
 successful file test and a free channel 3.
 
 To run the block-read check, create this 1,024-byte image on your computer
@@ -408,7 +408,7 @@ the image. Running `z8ctest` without `block <unit>` skips this check.
 z80ctrl:/TESTS>mount 4 BLKTEST.IMG
 z80ctrl:/TESTS>z8ctest block 4
 ...
-Summary: 15 passed, 0 failed, 0 skipped
+Summary: 16 passed, 0 failed, 0 skipped
 z80ctrl:/TESTS>unmount 4
 z80ctrl:/TESTS>
 ```
@@ -523,8 +523,8 @@ at CP/M's `CALL 0005h` entry point.
 
 ### Interpret the results
 
-A full `z8ctest block <unit>` run reports `Summary: 15 passed, 0 failed, 0 skipped`.
-With the same setup, plain `z8ctest` reports 14 passes and one skip. Check
+A full `z8ctest block <unit>` run reports `Summary: 16 passed, 0 failed, 0 skipped`.
+With the same setup, plain `z8ctest` reports 15 passes and one skip. Check
 a skip against the prerequisites above. For `FAIL: <name> (XX)`, look up the
 test's `nm_*` label and routine in its source. `XX` is a hexadecimal status
 or a test-specific tag. For example, `fat_file_io (08)` during setup signals

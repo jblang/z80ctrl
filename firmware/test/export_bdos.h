@@ -13,7 +13,7 @@ static bdos_mailbox_t export_call(uint8_t func, uint8_t user, uint16_t operand, 
         .func = func, .usernum = user, .de = operand, .dma = EXPORT_DMA, .rodsk = ro,
     };
     mem_write(DMA_MAILBOX_ADDR, &mb, sizeof mb);
-    bdos_execute();
+    bdos_execute(DMA_MAILBOX_ADDR);
     mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
     return mb;
 }

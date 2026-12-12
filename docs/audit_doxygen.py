@@ -218,7 +218,7 @@ def check(profile, options, out, doxygen):
     for name in ("rtc_nvram_read", "rtc_nvram_write"):
         assert member(rtc, name).find("location").get("bodyfile") == (None if profile == "minimal" else expected_rtc)
     dma = preprocessed("firmware/lib/emulation/dma.c")
-    assert ("bdos_execute();" in dma) == (profile != "minimal")
+    assert ("bdos_execute(" in dma) == (profile != "minimal")
     assert ("rtc_get(" in dma) == (profile != "minimal")
     for source, name, body, enabled in (
         ("firmware/lib/bus/memory.h", "mem_bank", "firmware/lib/bus/memory.c", profile == "optional"),

@@ -65,8 +65,10 @@ enum {
     BDOS_REVISION = 1       /**< Revision returned to a matching requester. */
 };
 
-/** @brief Service one synchronous standalone or exported-drive request. */
-void bdos_execute(void);
+/** @brief Service one synchronous standalone or exported-drive request.
+ * @param addr Active mailbox address.
+ */
+void bdos_execute(uint16_t addr);
 /** @brief Snapshot the monitor directory as drive A: for the next launch.
  * @return FR_OK if captured, or the FatFs error.
  */

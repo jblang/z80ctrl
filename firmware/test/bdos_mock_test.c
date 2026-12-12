@@ -334,7 +334,7 @@ static uint16_t command(uint8_t number)
         .usernum = current_user,
     };
     mem_write(DMA_MAILBOX_ADDR, &mailbox, sizeof mailbox);
-    bdos_execute();
+    bdos_execute(DMA_MAILBOX_ADDR);
     mem_read(DMA_MAILBOX_ADDR, &mailbox, sizeof mailbox);
     assert(mailbox.func == number && mailbox.rodsk == read_only &&
         mailbox.de == fcb_address && mailbox.dma == dma_address &&

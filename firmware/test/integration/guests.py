@@ -10,7 +10,7 @@ Z8CTEST = (
     "dma_probe", "sys_info", "clkdiv_roundtrip", "prg_args", "timer_50hz",
     "chan_defaults", "chan_guards", "chan_acia_mode", "chan_altair_alias",
     "fat_file_io", "chan_fat_stream", "rtc_nvram", "iox_dma_and_chan",
-    "disk_info_probe", "disk_block_read",
+    "disk_info_probe", "disk_block_read", "mailbox_move",
 )
 BDOSTEST = (
     "bdos_vectors", "bdos_allocvec", "bdos_make_write", "bdos_open_read",
@@ -145,6 +145,12 @@ def run(workdir, execute, card):
                            "poke 10000 76", "run 0", report=False)
     check_tail(image, output, "K")
 
+    # LD A,1Ah / OUT (7),A four times / HALT selects 1A1Ah and starts
+    # another selection. Launching a fresh PRG must reset both states.
+    image, output = launch("reset-mailbox", "poke 0 3e 1a d3 07 d3 07 d3 07 d3 07 76",
+                           "run 0", "/EXAMPLES/args.prg fresh", report=False)
+    check_tail(image, output, "Args: 1", "0: fresh")
+
     image, output = launch("args", "/EXAMPLES/args.prg one two-words 3")
     check_tail(image, output, "Args: 3", "0: one", "1: two-words", "2: 3")
 
@@ -167,7 +173,7 @@ def run(workdir, execute, card):
     check_tail(image, output, "CP/M BDOS is ready.")
 
     image, output = launch("z8ctest", "mount 4 BLKTEST.IMG", "z8ctest block 4")
-    check_suite(image, output, Z8CTEST, "Summary: 15 passed, 0 failed, 0 skipped")
+    check_suite(image, output, Z8CTEST, "Summary: 16 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, BLOCK_PATH) == block, image, "unchanged block fixture", output)
     root_entries = mtools("mdir", image, "-b", "::/").upper().splitlines()
     require(all(entry.rstrip(b"/") != b"::/_Z8CTST" for entry in root_entries),

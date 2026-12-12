@@ -7,8 +7,8 @@ wrappers for these interfaces.
 
 ## Make a DMA transaction
 
-1. At startup, read port `07h` and check for `A5h`, the fixed-mailbox ABI signature.
-2. Put the command's input fields in the 12 bytes at `FEF0h–FEFBh` in mapped guest RAM.
+1. At startup, read port `07h` and check for `A5h`, the DMA ABI signature.
+2. Put the command's input fields in the active 12-byte mailbox in mapped guest RAM. It defaults to `FEF0h–FEFBh`.
 3. Write the opcode to port `07h`. The AVR takes the bus and completes the request before the Z80 resumes.
 4. Read the result before the next caller reuses the mailbox.
 
@@ -20,8 +20,8 @@ the request from the first input store through the last result load.
 A port read only reports the ABI signature.
 
 Install matching firmware, DMA-using native programs, standalone `zsdos.bin`,
-and RomWBW ROM and CP/NET client together. Older callers that submit mailbox
-address bytes use an incompatible protocol. Existing CP/M applications that
+and RomWBW ROM and CP/NET client together. Older callers that send
+address bytes immediately after a port read use an incompatible protocol. Existing CP/M applications that
 use CALL 5 keep their application interface.
 
 The following native program sends system info and writes a result to
@@ -86,9 +86,31 @@ z80ctrl:/>
 If the serial output is missing, check `assign` and the Rev 6 `J4`
 /WAIT range for ports `0x00`, `0x01`, and `0x07`.
 
+## Move the mailbox (0x1A)
+
+Check bit 6 of `SYS_INFO` byte +1 before using `SET_MB`. Older firmware
+can also return `A5h` and would interpret the address bytes as opcodes.
+
+Write `1Ah`, the low address byte, then the high address byte to port
+`07h`. The next two writes to that port always supply address bytes, even
+if either matches an opcode. Reads always return `A5h` and leave the
+sequence alone. The high byte completes the selection. The next write
+starts a new command.
+
+The 12 bytes must fit in the 64 KiB mapping. Addresses `0000h–FFF4h` are
+valid. Higher addresses leave the previous mailbox selected. The sequence
+has no status reply and leaves RAM untouched. A Z80 reset cancels any
+partial selection and restores `FEF0h`. Stopping and resuming in the
+debugger preserves both the address and any partial selection.
+
+All DMA services share this address, including FAT and BDOS. Prevent other
+callers from writing port `07h` during the selection. If an interrupt handler or operating
+system expects the original mailbox, protect the entire operation until you
+have restored that address with another `SET_MB`.
+
 ## Read results
 
-Mailbox offsets start at `FEF0h`. Every
+Mailbox offsets start at the active address. Every
 field is packed. Multi-byte values are unsigned and little-endian.
 The Z80 guest supplies input fields to the firmware, and the firmware
 returns output fields to the guest. A field can serve both roles
@@ -222,7 +244,7 @@ All five opcodes use the 12-byte `dma_disk_mailbox_t`.
 | --- | --- | --- |
 | +0 | `unit` | Input disk slot 0–7 except for init. |
 | +1 | `status` | Output `DMA_ST_*`. |
-| +2–3 | `bufaddr` | Input address of a 512-byte transfer buffer for read or write. Maximum `0xFCF0`, so the block ends before the mailbox. |
+| +2–3 | `bufaddr` | Input address of a 512-byte transfer buffer for read or write. The block must fit entirely before or after the active mailbox. The highest start is `0xFCF0` with the default mailbox or `0xFE00` if the mailbox ends below it. |
 | +4–7 | `lba` | Input block number for read/write. Output block count for disk info or file length in bytes for floppy info. |
 | +8 | `media_id` | Disk info only. RomWBW media type. |
 | +9 | `dev_attr` | Disk info only. HBIOS device attributes. |
@@ -282,7 +304,7 @@ current values when set rejects a divisor with `RANGE`.
 | Offset | Output |
 | --- | --- |
 | +0 | `DMA_ST_*`. |
-| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT, bit 5 Altair 88-DISK and default 88-2SIO aliases. |
+| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT, bit 5 Altair 88-DISK and default 88-2SIO aliases, bit 6 mailbox relocation (`SET_MB`). |
 | +2 | Current clock divisor. |
 | +3 | Baseline divisor captured on entry to normal guest execution. |
 | +4–5 | Z80 clock frequency in kHz as integer `F_CPU / 1000 / divisor`. |
@@ -319,7 +341,7 @@ The output consists of consecutive NUL-terminated strings
 starting with the monitor command token used to launch the `.PRG`.
 If execution has no `.PRG` launch arguments, count and length are zero.
 If the strings exceed capacity, run past the end of RAM, or overlap
-the shared mailbox (`FEF0h–FEFBh`), the firmware returns `RANGE`, count,
+the active 12-byte mailbox, the firmware returns `RANGE`, count,
 and required length in the mailbox without copying any strings.
 
 - [System and argument handlers](../../firmware/lib/emulation/dma.c)
@@ -519,7 +541,7 @@ applicable FatFs errors as well as service-level validation results.
 
 ## Shared BDOS service (0x50)
 
-Submit opcode 50h on port 07h with the following mailbox at FEF0h. The AVR
+Submit opcode 50h on port 07h with the following fields in the active mailbox. The AVR
 completes the operation before the Z80 resumes. Both the standalone runtime
 and the RomWBW client supply all inputs on each call. Function FFh returns
 revision 1 when the service is available. Set the result to zero before probing.

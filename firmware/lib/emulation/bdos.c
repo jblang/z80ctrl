@@ -550,11 +550,11 @@ static __attribute__((noinline)) uint16_t file_metadata(const char* root, bool d
     return CPMFS_OK;
 }
 
-__attribute__((noinline)) void bdos_execute(void)
+__attribute__((noinline)) void bdos_execute(uint16_t addr)
 {
     bdos_mailbox_t mb;
     fcb_t curfcb;
-    mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
+    mem_read(addr, &mb, sizeof mb);
     mb.ret = CPMFS_ERROR;
     mb.count = 0;
     if (!FEAT_CPNET_FAT && !launch_active)
@@ -778,7 +778,7 @@ reply:
 #endif
 
     /* Aligned copy of the result for writing just the packed return field. */
-    mem_write(DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, ret),
+    mem_write(addr + offsetof(bdos_mailbox_t, ret),
               (const uint8_t*)&mb + offsetof(bdos_mailbox_t, ret), sizeof mb.ret + sizeof mb.count);
 }
 

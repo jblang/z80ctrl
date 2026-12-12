@@ -311,8 +311,9 @@ uint8_t bus_release(void)
     if ((pins & Z80_IORQ) && last_write && last_port == 7) {
         saw_dma = true;
         last_command = last_data;
-        mailbox[0] = *mapped(DMA_MAILBOX_ADDR);
-        mailbox[1] = *mapped(DMA_MAILBOX_ADDR + 1);
+        uint16_t addr = dma_mailbox_address();
+        mailbox[0] = *mapped(addr);
+        mailbox[1] = *mapped(addr + 1);
     }
     return 1;
 }

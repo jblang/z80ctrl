@@ -26,7 +26,7 @@ Call `z8c_dma_probe` or `z8c_dma_require` once at startup before using DMA.
 | `Z8C_ST_RO` (03h) | Write-protected image or unavailable channel port. |
 | `Z8C_ST_NOMEDIA` (04h) | Required image or device service is unavailable. |
 
-Offsets such as `+4..7` are relative to the shared 12-byte mailbox, `z8c_mb`, at `FEF0h`.
+Offsets such as `+4..7` are relative to the default 12-byte mailbox, `z8c_mb`, at `FEF0h`.
 
 - Call `z8c_mb_clear` before setting mailbox inputs. Save any registers
   you need unless the entry specifies that the routine preserves them.
@@ -99,7 +99,7 @@ bindings when control returns to the monitor.
 
 | Mailbox | Result fields |
 | --- | --- |
-| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes. |
+| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`, `Z8C_FEAT_SET_MB`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes. |
 | Timer | `+1` flags (`Z8C_TMR_IRQ_EN`, `Z8C_TMR_IRQPEND`), `+2` frequency in Hz, `+3` ticks into the current second (0–49), `+4..7` tick counter, `+8..11` seconds counter. |
 
 Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h` for 57600 and `19h` for 115200. A reported code of `FFh` means the current rate has no matching code. Save a representable rate before changing it if your program needs to restore it. The [timer example](../../guest/ticks.asm) saves the initial tick count before polling again.
@@ -198,13 +198,25 @@ With `FEAT_ROMWBW=0`, `z8c_disk_init` succeeds with `B=0`, and
 
 ## Raw DMA calls
 
-All callers use `z8c_mb`. One write of the opcode to port `07h` completes the request synchronously.
+The wrappers use the assembly constant `z8c_mb`. To use a different
+address, first call `z8c_sys_info` and check `Z8C_FEAT_SET_MB` at +1.
+Then call `z8c_dma_set_mb` with the new address in `HL`. Prepare requests
+there and issue them with `z8c_dma_raw`. To restore the default, load
+`HL = z8c_mb` and call `z8c_dma_set_mb` again before using the wrappers or
+returning to a caller that expects the default.
+
+The helper masks interrupts for the three writes and restores the previous
+interrupt state. If an interrupt handler uses DMA, keep interrupts disabled
+until the original address is restored. See the
+[selection protocol](dma-and-byte-io.md#move-the-mailbox-0x1a) and
+[guest test](../../guest/z8ctest.asm) for details.
 
 | Call | Parameters | Returns |
 | --- | --- | --- |
 | `z8c_mb_clear` | None | Clears all 12 bytes, returns `HL = z8c_mb` and preserves `DE`. |
 | `z8c_dma_probe` | None | `A` = port byte, Z if it equals `A5h`. |
 | `z8c_dma_require` | None | Returns on a matching signature. Prints a diagnostic and halts on mismatch. |
+| `z8c_dma_set_mb` | `HL` = address (`0000h–FFF4h`). Requires `Z8C_FEAT_SET_MB`. | Clobbers `AF`. No status. An invalid address leaves the selection unchanged. |
 | `z8c_dma_raw` | `A` = opcode | Preserves registers and flags. The command determines where to read the result. |
 | `z8c_dma_exec` | `A` = opcode | `A` = status from +0, Z on success, `HL = z8c_mb`, preserves `DE`. |
 | `z8c_disk_exec` | `A` = disk opcode | `A` = status from +1, Z on success, `HL = z8c_mb`, preserves `DE`. |

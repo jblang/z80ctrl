@@ -330,11 +330,11 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     }
 }
 
-__attribute__((noinline)) void fat_execute(uint8_t cmd)
+__attribute__((noinline)) void fat_execute(uint16_t addr, uint8_t cmd)
 {
     /* AVR-side copy of the guest request and resulting fields. */
     fat_mailbox_t mb;
-    mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
+    mem_read(addr, &mb, sizeof mb);
     mb.reserved = 0;
 
     /* Operation result written to the mailbox status byte. */
@@ -393,7 +393,7 @@ __attribute__((noinline)) void fat_execute(uint8_t cmd)
     }
 
     mb.status = (uint8_t)fr;
-    mem_write(DMA_MAILBOX_ADDR, &mb, sizeof mb);
+    mem_write(addr, &mb, sizeof mb);
 }
 
 uint8_t fat_chan_status(uint8_t handle)

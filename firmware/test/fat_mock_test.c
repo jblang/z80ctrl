@@ -419,7 +419,7 @@ static void put_str(uint16_t addr, const char* s)
 static uint8_t exec_fat(uint8_t cmd, fat_mailbox_t* mb)
 {
     mem_write(DMA_MAILBOX_ADDR, mb, sizeof *mb);
-    fat_execute(cmd);
+    fat_execute(DMA_MAILBOX_ADDR, cmd);
     mem_read(DMA_MAILBOX_ADDR, mb, sizeof *mb);
     return mb->status;
 }

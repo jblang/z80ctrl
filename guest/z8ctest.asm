@@ -100,6 +100,10 @@ main:
         ld      de, nm_block_read
         call    run_test
 
+        ld      hl, t_mailbox
+        ld      de, nm_mailbox
+        call    run_test
+
 test_summary:
         ld      hl, s_summary
         call    z8c_con_puts
@@ -1139,6 +1143,43 @@ block_usage:
         jp      ret_fail
 
 ; ============================================================================
+; Test 16: Move the mailbox to scratch RAM, probe, then restore the default.
+; ============================================================================
+t_mailbox:
+        ld      a, (sv_feat)
+        and     Z8C_FEAT_SET_MB
+        jp      z, ret_skip             ; Older firmware would decode the address as commands
+        ld      a, 0ffh
+        ld      (stbuf), a
+        ld      (z8c_mb), a
+        ld      hl, stbuf
+        call    z8c_dma_set_mb
+        call    z8c_dma_probe
+        push    af
+        ld      a, Z8C_CMD_SYSINFO
+        call    z8c_dma_raw
+        ld      hl, z8c_mb
+        call    z8c_dma_set_mb
+        pop     af
+        jp      nz, ret_fail
+        ld      a, (z8c_mb)
+        cp      0ffh
+        jp      nz, ret_fail
+        ld      a, (stbuf)
+        or      a
+        jp      nz, ret_fail
+        ld      a, (stbuf + 1)
+        ld      hl, sv_feat
+        cp      (hl)
+        jp      nz, ret_fail
+        call    z8c_sys_info            ; Confirm wrappers work again at z8c_mb
+        jp      nz, ret_fail
+        ld      a, (z8c_mb + 1)
+        and     Z8C_FEAT_SET_MB
+        jp      z, ret_fail
+        jp      ret_pass
+
+; ============================================================================
 ; Test utilities & formatting
 ; ============================================================================
 
@@ -1241,6 +1282,7 @@ nm_rtc_nvram:   db "rtc_nvram", 0
 nm_iox:         db "iox_dma_and_chan", 0
 nm_disk_info:   db "disk_info_probe", 0
 nm_block_read:  db "disk_block_read", 0
+nm_mailbox:     db "mailbox_move", 0
 p_block:        db "block", 0
 s_block_usage:  db "Usage: z8ctest block <unit 0-7>", 0dh, 0ah, 0
 

@@ -57,6 +57,12 @@ static const uint32_t baud_table[32] PROGMEM = {
 
 /** @brief Opcode latched until the AVR takes the bus. */
 static uint8_t pending_command;
+/** @brief Shared by all services until Z80 reset or a complete SET_MB. */
+static uint16_t mailbox_addr = DMA_MAILBOX_ADDR;
+/** @brief Address bytes still expected after SET_MB. Zero selects opcode decoding. */
+static uint8_t address_bytes;
+/** @brief First address byte, held until the high byte arrives. */
+static uint8_t address_low;
 /** @brief Reference clock divisor captured when normal guest execution starts. */
 static uint8_t base_clkdiv = 2;
 /** @brief Number of borrowed launch strings, including the program name. */
@@ -108,7 +114,8 @@ static uint8_t uart_baud_code(uint8_t uart)
 static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
 {
     uint8_t div = get_clkdiv();
-    uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_FAT;
+    uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER |
+                   DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB;
     if (FEAT_SIMH_FLOPPY)
         feat |= DMA_SYS_FEAT_SIMH_FLOPPY;
     uint8_t nvr = 0;
@@ -148,6 +155,18 @@ static void handle_set_baud(dma_baud_mailbox_t* mb)
     }
 }
 
+/** @brief Check a nonempty transfer against the active mailbox and end of RAM.
+ * @param addr First byte of the guest buffer.
+ * @param len Transfer length in bytes.
+ * @return True if the entire buffer is available.
+ */
+static bool buffer_fits(uint16_t addr, uint16_t len)
+{
+    if (addr < mailbox_addr)
+        return len <= mailbox_addr - addr;
+    return addr - mailbox_addr >= DMA_MAILBOX_SIZE && addr <= UINT16_MAX - (len - 1u);
+}
+
 /** @brief Copy NUL-terminated launcher strings after validating the entire destination.
  * @param[in,out] mb Guest buffer request, with count, required size, and status returned.
  */
@@ -164,9 +183,7 @@ static void handle_get_args(dma_args_mailbox_t* mb)
         mb->status = DMA_ST_OK;
         return;
     }
-    uint32_t end = (uint32_t)mb->bufaddr + total;
-    if (total > mb->maxlen || end > 0x10000UL ||
-        (mb->bufaddr < DMA_MAILBOX_ADDR + DMA_MAILBOX_SIZE && end > DMA_MAILBOX_ADDR)) {
+    if (total > mb->maxlen || !buffer_fits(mb->bufaddr, total)) {
         mb->status = DMA_ST_RANGE;
         return;
     }
@@ -280,7 +297,7 @@ static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
  */
 static __attribute__((noinline)) uint8_t block_io(const dma_disk_mailbox_t* mb, bool writing)
 {
-    if (mb->bufaddr > DMA_MAILBOX_ADDR - DISKIMG_BLOCK_SIZE)
+    if (!buffer_fits(mb->bufaddr, DISKIMG_BLOCK_SIZE))
         return DMA_ST_RANGE;
 
     /* One sector of AVR scratch used in either direction. */
@@ -378,16 +395,16 @@ static void execute(void)
     uint8_t cmd = pending_command;
     if (cmd == DMA_CMD_BDOS) {
 #if FEAT_BDOS_FAT
-        bdos_execute();
+        bdos_execute(mailbox_addr);
 #else
         /* Result 00FFh and zero directory bytes, including for a revision probe. */
         static const uint8_t unavailable[] PROGMEM = {0xff, 0, 0};
-        mem_write_P(DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, ret), unavailable, sizeof unavailable);
+        mem_write_P(mailbox_addr + offsetof(bdos_mailbox_t, ret), unavailable, sizeof unavailable);
 #endif
         return;
     }
     if (cmd >= FAT_CMD_OPEN && cmd <= FAT_CMD_GETFREE) {
-        fat_execute(cmd);
+        fat_execute(mailbox_addr, cmd);
         return;
     }
 
@@ -406,19 +423,19 @@ static void execute(void)
     /* Block requests end at the LBA. Only status changes in the mailbox. */
     if (cmd == DMA_CMD_DISK_READ || cmd == DMA_CMD_DISK_WRITE) {
 #if FEAT_ROMWBW
-        mem_read(DMA_MAILBOX_ADDR, &mb.disk, offsetof(dma_disk_mailbox_t, media_id));
+        mem_read(mailbox_addr, &mb.disk, offsetof(dma_disk_mailbox_t, media_id));
         mb.disk.status = block_io(&mb.disk, cmd == DMA_CMD_DISK_WRITE);
 #else
         mb.disk.status = DMA_ST_NOMEDIA;
 #endif
-        mem_write(DMA_MAILBOX_ADDR + offsetof(dma_disk_mailbox_t, status),
+        mem_write(mailbox_addr + offsetof(dma_disk_mailbox_t, status),
                   &mb.disk.status, sizeof mb.disk.status);
         return;
     }
 
     uint8_t size = mailbox_size(cmd);
     if (cmd != DMA_CMD_SYS_GET_TIMER && cmd != DMA_CMD_SYS_INFO && cmd != DMA_CMD_RTC_GET_TIME)
-        mem_read(DMA_MAILBOX_ADDR, &mb, size);
+        mem_read(mailbox_addr, &mb, size);
 
     switch (cmd) {
     case DMA_CMD_SYS_INFO:
@@ -474,7 +491,7 @@ static void execute(void)
         break;
     }
 
-    mem_write(DMA_MAILBOX_ADDR, &mb, size);
+    mem_write(mailbox_addr, &mb, size);
 }
 
 uint8_t dma_probe(void)
@@ -482,8 +499,34 @@ uint8_t dma_probe(void)
     return DMA_MAGIC;
 }
 
+void dma_mailbox_reset(void)
+{
+    mailbox_addr = DMA_MAILBOX_ADDR;
+    address_bytes = 0;
+}
+
+uint16_t dma_mailbox_address(void)
+{
+    return mailbox_addr;
+}
+
 void dma_command(uint8_t data)
 {
+    /* Address bytes are data even when they match an opcode. */
+    if (address_bytes) {
+        if (--address_bytes) {
+            address_low = data;
+        } else {
+            uint16_t addr = ((uint16_t)data << 8) | address_low;
+            if (addr <= UINT16_MAX - (DMA_MAILBOX_SIZE - 1))
+                mailbox_addr = addr;
+        }
+        return;
+    }
+    if (data == DMA_CMD_SET_MB) {
+        address_bytes = 2;
+        return;
+    }
     pending_command = data;
     dma_function = execute;
 }

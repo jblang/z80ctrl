@@ -27,7 +27,7 @@
 ; ============================================================================
 Z8C_DMA_PORT:   equ     07h
 Z8C_DMA_MAGIC:  equ     0a5h
-z8c_mb:         equ     0fef0h          ; shared 12-byte DMA mailbox
+z8c_mb:         equ     0fef0h          ; default 12-byte DMA mailbox
 
 Z8C_CH0_CTL:    equ     00h
 Z8C_CH0_DAT:    equ     01h
@@ -57,6 +57,7 @@ Z8C_CMD_TMRGET: equ     16h
 Z8C_CMD_TMRSET: equ     17h
 Z8C_CMD_CHCFG:  equ     18h
 Z8C_CMD_CHINFO: equ     19h
+Z8C_CMD_SET_MB: equ     1ah
 
 Z8C_CMD_RTCGET: equ     20h
 Z8C_CMD_RTCSET: equ     21h
@@ -104,6 +105,7 @@ Z8C_FEAT_TIMER: equ     04h
 Z8C_FEAT_WBWRTC: equ     08h
 Z8C_FEAT_FAT:   equ     10h
 Z8C_FEAT_SIMH_FLOPPY: equ    20h             ; 88-DISK and default 88-2SIO aliases
+Z8C_FEAT_SET_MB: equ    40h
 
 Z8C_TMR_IRQ_EN: equ     01h
 Z8C_TMR_IRQPEND: equ     02h
@@ -213,8 +215,23 @@ z8c_dma_require:
 z8c_dma_missing_msg:
         db      "z80ctrl DMA not available", 0
 
+; Select HL as the active mailbox after checking Z8C_FEAT_SET_MB. Clobbers AF.
+; Restore z8c_mb before calling wrappers or returning to a caller that uses it.
+z8c_dma_set_mb:
+        ld      a, i                    ; Save IFF2 in P/V across the three writes
+        di
+        ld      a, Z8C_CMD_SET_MB
+        out     (Z8C_DMA_PORT), a
+        ld      a, l
+        out     (Z8C_DMA_PORT), a
+        ld      a, h
+        out     (Z8C_DMA_PORT), a
+        ret     po
+        ei
+        ret
+
 ; Execute raw port 07h DMA command
-;   IN:  A = command, parameters in z8c_mb
+;   IN:  A = command, parameters in the active mailbox
 ;   Preserves registers and flags.
 z8c_dma_raw:
         out     (Z8C_DMA_PORT), a       ; The reply is in guest RAM when OUT completes

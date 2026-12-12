@@ -132,6 +132,7 @@ uint8_t bus_release(void) { assert(pending_samples); return 1; }
 void acia_reset(void) {}
 void fat_close_all(void) {}
 void dma_on_z80_start(void) { timer_pending = 0; }
+void dma_mailbox_reset(void) {}
 void dma_timer_reset(void) { timer_pending = 0; }
 uint8_t dma_timer_irq_pending(void) { return timer_pending; }
 static char list_buf[2048];

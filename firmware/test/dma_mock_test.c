@@ -71,8 +71,8 @@ uint8_t iox_read(uint8_t chipaddr, uint8_t regaddr) { return mock_iox_regs[chipa
 void iox_write(uint8_t chipaddr, uint8_t regaddr, uint8_t data) { mock_iox_regs[chipaddr & 7][regaddr] = data; }
 void channel_cfg(channel_mailbox_t* mb) { chan_cfg_calls++; last_chan_mb = *mb; mb->status = DMA_ST_OK; }
 void channel_info(channel_mailbox_t* mb) { chan_info_calls++; last_chan_mb = *mb; mb->status = DMA_ST_OK; }
-void fat_execute(uint8_t cmd) { last_fat_cmd = cmd; }
-void bdos_execute(void) { ++bdos_calls; }
+void fat_execute(uint16_t addr, uint8_t cmd) { assert(addr == dma_mailbox_address()); last_fat_cmd = cmd; }
+void bdos_execute(uint16_t addr) { assert(addr == dma_mailbox_address()); ++bdos_calls; }
 
 
 typedef struct {
@@ -90,7 +90,7 @@ static unsigned mailbox_bytes_read, mailbox_bytes_written;
 void mem_read(uint32_t addr, void* buf, uint32_t len)
 {
     assert(addr + len <= sizeof guest);
-    if (addr >= DMA_MAILBOX_ADDR && addr < DMA_MAILBOX_ADDR + DMA_MAILBOX_SIZE)
+    if (addr - dma_mailbox_address() < DMA_MAILBOX_SIZE)
         mailbox_bytes_read += len;
     memcpy(buf, guest + addr, len);
 }
@@ -98,7 +98,7 @@ void mem_read(uint32_t addr, void* buf, uint32_t len)
 void mem_write(uint32_t addr, const void* buf, uint32_t len)
 {
     assert(addr + len <= sizeof guest);
-    if (addr >= DMA_MAILBOX_ADDR && addr < DMA_MAILBOX_ADDR + DMA_MAILBOX_SIZE)
+    if (addr - dma_mailbox_address() < DMA_MAILBOX_SIZE)
         mailbox_bytes_written += len;
     memcpy(guest + addr, buf, len);
 }
@@ -238,7 +238,7 @@ FRESULT f_sync(FIL* fp)
 
 static void exec_dma_raw(uint8_t cmd, void* mb, size_t sz)
 {
-    mem_write(DMA_MAILBOX_ADDR, mb, (uint32_t)sz);
+    mem_write(dma_mailbox_address(), mb, (uint32_t)sz);
     dma_command(cmd);
     assert(dma_function != NULL);
     mailbox_bytes_read = mailbox_bytes_written = 0;
@@ -250,7 +250,7 @@ static void exec_dma_raw(uint8_t cmd, void* mb, size_t sz)
     } else if (cmd == DMA_CMD_SYS_INFO || cmd == DMA_CMD_SYS_GET_TIMER || cmd == DMA_CMD_RTC_GET_TIME) {
         assert(mailbox_bytes_read == 0 && mailbox_bytes_written == sz);
     }
-    mem_read(DMA_MAILBOX_ADDR, mb, (uint32_t)sz);
+    mem_read(dma_mailbox_address(), mb, (uint32_t)sz);
 }
 
 static void exec_disk(uint8_t cmd, dma_disk_mailbox_t* mb)
@@ -563,7 +563,8 @@ static void test_sys_rtc_args_and_routing(void)
     dma_sys_mailbox_t sys = { .status = 0xff };
     exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
     assert(sys.status == DMA_ST_OK);
-    uint8_t expected_features = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER | DMA_SYS_FEAT_FAT;
+    uint8_t expected_features = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER |
+                                DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB;
     if (FEAT_SIMH_FLOPPY)
         expected_features |= DMA_SYS_FEAT_SIMH_FLOPPY;
 #ifdef USE_RTC
@@ -895,6 +896,88 @@ static void test_timer(void)
     assert(tmb.ticks == 49 && tmb.secs == 0 && tmb.subtick == 0 && tmb.flags == 0);
 }
 
+/* A port scan must never start a request or change the selection in progress. */
+static void select_mailbox(uint16_t addr, uint16_t expected)
+{
+    uint16_t old = dma_mailbox_address();
+    dma_command(DMA_CMD_SET_MB);
+    assert(!dma_function && dma_probe() == DMA_MAGIC);
+    dma_command((uint8_t)addr);
+    assert(!dma_function && dma_probe() == DMA_MAGIC && dma_mailbox_address() == old);
+    dma_command(addr >> 8);
+    assert(!dma_function && dma_probe() == DMA_MAGIC && dma_mailbox_address() == expected);
+}
+
+static void test_mailbox_move(void)
+{
+    reset_vfiles();
+    assert(dma_mailbox_address() == DMA_MAILBOX_ADDR);
+    select_mailbox(0x1a1a, 0x1a1a); /* Both bytes match SET_MB. */
+    select_mailbox(0xfff5, 0x1a1a);
+    select_mailbox(0xffff, 0x1a1a);
+
+    guest[DMA_MAILBOX_ADDR] = 0xaa;
+    dma_sys_mailbox_t sys = { .status = 0xff };
+    exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
+    assert(sys.status == DMA_ST_OK && (sys.features & DMA_SYS_FEAT_SET_MB));
+    assert(guest[DMA_MAILBOX_ADDR] == 0xaa && guest[0x1a1a] == DMA_ST_OK);
+
+    last_fat_cmd = 0;
+    fat_mailbox_t fat = { 0 };
+    exec_dma_raw(FAT_CMD_GETFREE, &fat, sizeof fat);
+    assert(last_fat_cmd == FAT_CMD_GETFREE);
+    bdos_calls = 0;
+    bdos_mailbox_t bdos = { .func = BDOS_PROBE };
+    exec_dma_raw(DMA_CMD_BDOS, &bdos, sizeof bdos);
+    assert(FEAT_BDOS_FAT ? bdos_calls == 1 : bdos.ret == 0xff);
+
+    dma_command(DMA_CMD_SET_MB);
+    dma_command(0xf4);
+    dma_on_z80_start(); /* Resume without a reset between address bytes. */
+    assert(dma_mailbox_address() == 0x1a1a && dma_probe() == DMA_MAGIC);
+    dma_command(0xff);
+    assert(!dma_function && dma_mailbox_address() == 0xfff4);
+    dma_timer_mailbox_t timer = { .status = 0xff };
+    exec_dma_raw(DMA_CMD_SYS_GET_TIMER, &timer, sizeof timer);
+    assert(timer.status == DMA_ST_OK);
+
+    select_mailbox(0, 0);
+    char* argv[] = { "a" };
+    dma_set_prg_args(1, argv);
+    dma_args_mailbox_t args = { .maxlen = 2, .bufaddr = 11 };
+    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &args, sizeof args);
+    assert(args.status == DMA_ST_RANGE);
+    args.bufaddr = 12;
+    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &args, sizeof args);
+    assert(args.status == DMA_ST_OK && !memcmp(guest + 12, "a", 2));
+    dma_clear_prg_args();
+
+#if FEAT_ROMWBW
+    select_mailbox(0x2000, 0x2000);
+    add_vfile_bytes("/MOVE.IMG", NULL, 512, 0);
+    assert(diskimg_mount(0, "/MOVE.IMG", 0));
+    const uint16_t valid[] = { 0x1e00, 0x200c, 0xfe00 };
+    const uint16_t invalid[] = { 0x1e01, 0x200b, 0xfe01 };
+    dma_disk_mailbox_t disk = { 0 };
+    for (unsigned i = 0; i < sizeof valid / sizeof valid[0]; i++) {
+        disk.bufaddr = valid[i];
+        exec_disk(DMA_CMD_DISK_READ, &disk);
+        assert(disk.status == DMA_ST_OK);
+        disk.bufaddr = invalid[i];
+        exec_disk(DMA_CMD_DISK_WRITE, &disk);
+        assert(disk.status == DMA_ST_RANGE);
+    }
+    reset_vfiles();
+#endif
+
+    dma_command(DMA_CMD_SET_MB);
+    dma_command(0x34);
+    dma_mailbox_reset();
+    assert(dma_mailbox_address() == DMA_MAILBOX_ADDR);
+    exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
+    assert(sys.status == DMA_ST_OK);
+}
+
 int main(void)
 {
 #if FEAT_ROMWBW
@@ -906,5 +989,6 @@ int main(void)
 #endif
     test_sys_rtc_args_and_routing();
     test_timer();
+    test_mailbox_move();
     return 0;
 }
