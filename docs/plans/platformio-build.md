@@ -52,8 +52,8 @@ guest sources and RomWBW.
 - [ ] Verify automatic compiler installation, builds, mtools and tests
   with [Windows x86](https://docs.platformio.org/en/latest/platforms/windows_x86.html)
   on a clean native Windows machine, including a checkout with spaces.
-- [ ] Run the [Native](https://docs.platformio.org/en/latest/platforms/native.html)
-  targets on macOS with Clang.
+- [x] Run the [Native](https://docs.platformio.org/en/latest/platforms/native.html)
+  host checks and guest integration tests on macOS with Clang.
 
 ## 2. Define one build graph
 
@@ -136,11 +136,11 @@ selects the platform-specific entry point and stages its results.
 
 ## Cutover
 
-The [workflow](../../.github/workflows/ci.yml) now compares the builds on
-Linux and exercises checkouts with spaces on Windows and macOS. Native
-runs on those two systems are pending. Wine covered the Windows launcher,
-assembler, mocks and packaged tests. It did not run RomWBW's PowerShell
-build. Keep the old entry points until the native jobs pass.
+[Run 7](https://github.com/jblang/z80ctrl/actions/runs/48990563049) passed
+on Linux and macOS. Windows built Rev 6 and ran the host mocks, then
+stopped because Clang did not recognize AVR128DB64. Verify the Windows
+guest tests and RomWBW PowerShell build on the next run. Keep the old
+entry points until the native jobs pass.
 
 Run the existing and proposed builds side by side in CI until the Linux
 and Windows jobs pass. Compare the Rev 6 image and record flash and static

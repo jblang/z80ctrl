@@ -29,10 +29,24 @@ def main():
 
     failed = False
     for device in TARGETS:
+        target = [CLANG, "--target=avr", f"-mmcu={device.lower()}",
+                  "-ffreestanding", "-fsyntax-only"]
+        # Some Clang builds support AVR but lack newer device names. Probe
+        # without project headers so a source error can never cause a skip.
+        probe = subprocess.run([*target, "-x", "c", "-"], input="", text=True,
+                               capture_output=True)
+        if probe.returncode:
+            if ("unknown target CPU" in probe.stderr
+                    and os.environ.get("Z80CTRL_REQUIRE_AVR_HEADERS") != "1"):
+                print(f"Skipping {device} peripheral checks. Clang does not support this CPU.",
+                      file=sys.stderr)
+                continue
+            sys.stderr.write(probe.stderr)
+            failed = True
+            continue
         for source in SOURCES:
             command = [
-                CLANG, "--target=avr", f"-mmcu={device.lower()}",
-                "-ffreestanding", "-fsyntax-only", "-O1", "-std=gnu11",
+                *target, "-O1", "-std=gnu11",
                 "-Wall", "-Wextra", "-Werror",
                 "-Wno-unknown-attributes",
                 "-isystem", str(INCLUDE),

@@ -128,8 +128,11 @@ pio run -e host -t check
 Use `-t sanitize` for a separate ASan and UBSan build on supported hosts.
 This target fails if the compiler lacks sanitizer support. Both targets
 rerun the tests on every invocation. AVR header checks require Clang with
-AVR support and the AVR headers installed by the Rev 6 build. Set
-`Z80CTRL_REQUIRE_AVR_HEADERS=1` to fail on missing prerequisites.
+AVR support and the AVR headers installed by the Rev 6 build. If Clang
+doesn't recognize a device such as AVR128DB64, the peripheral checks
+skip just that device and print a warning. Linux CI sets
+`Z80CTRL_REQUIRE_AVR_HEADERS=1` to require both devices. You can set the
+same variable locally.
 
 The standalone Python runner remains available for comparison.
 Install Python 3 and Clang with ASan, UBSan, and AVR target support. The
