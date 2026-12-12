@@ -198,9 +198,13 @@ void floppy_select(uint8_t newdrv)
 
 uint8_t floppy_status(void)
 {
-    if (!diskimg_is_mounted(ctl.unit))
-        return 0xff;
-    /* A monitor mount or RomWBW rescan can change media without a select. */
+    /* A loaded head implies mounted media because floppy_closed() clears it.
+     * Otherwise a monitor mount or RomWBW rescan can change media without a select. */
+    if (!(ctl.status & S_HEADLOAD_BM)) {
+        const diskimg_slot_t* slot = diskimg_get(ctl.unit);
+        if (!slot || !slot->mounted)
+            return 0xff;
+    }
     uint8_t status = ctl.status | S_MOUNTED_BM | S_HEADMOVE_BM | S_ENABLED_BM;
     if (tracks[ctl.unit] == 0)
         status |= S_TRACK0_BM;
@@ -243,12 +247,13 @@ void floppy_control(uint8_t cmd)
 
 uint8_t floppy_sector(void)
 {
-    if (flush_sector() != FR_OK)
+    /* Skip the flush call frame on clean sector polls. */
+    if (ctl.written && flush_sector() != FR_OK)
         return 0xff;
     if (!(ctl.status & S_HEADLOAD_BM))
         return 0;
     discard_sector();
-    ctl.sector = ctl.sector >= NUMSECTORS - 1 ? 0 : ctl.sector + 1;
+    ctl.sector = (ctl.sector + 1) % NUMSECTORS;
     return ctl.sector << 1;
 }
 
