@@ -70,12 +70,25 @@ make -C guest/RomWBW/Source/HBIOS ROM=RCZ80_z80ctrl
 
 ## Prepare the SD card
 
-Extract the Rev 6 package on your computer and copy the contents of
-`sd_card/` to the root of your FAT32 card. For a local build, use the
-contents of `guest/build/sd-card/`.
+Extract the Rev 6 package on your computer. The card files are in
+`sd_card/`, or in `guest/build/sd-card/` for a local build.
 [Download the latest Rev 6 package](https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip)
 
-On an existing installation, use the ROM built for the same DMA ABI as the firmware. To retain a disk image with your own files, back it up and update the CP/NET client from the matching combo image. The client libraries are `CPN12Z8C.LBR` for CP/M 2.2 and `CPN3Z8C.LBR` for CP/M 3. Extract the matching library again if you already have a client installed. [Client installation](cpnet.md#install-and-map-the-drive)
+On an empty FAT32 card, copy the package contents to the root. To upgrade
+a populated card, power down the board and mount the card on the computer.
+Move the existing `/ROMWBW/ROMWBW.ROM` and `/ROMWBW/HD0.IMG` into a new
+backup directory, for example `/BACKUP/WBW001/`. Keep their filenames
+together there so you can identify the pair and recover files from the old
+disk. Use a fresh backup directory for each upgrade.
+
+Install the matching new ROM and combo image under the two standard names
+shown below. Compare both card files against the build, then safely unmount
+the card. A bare `romwbw` at the monitor now starts the updated ROM and
+discovers the new disk in slot 0. The backup directory is outside the scan.
+
+If you also use the older disk with the new firmware, update its CP/NET
+client from the matching combo image. The libraries are `CPN12Z8C.LBR` for
+CP/M 2.2 and `CPN3Z8C.LBR` for CP/M 3. [Client installation](cpnet.md#install-and-map-the-drive)
 
 These are the files RomWBW uses.
 

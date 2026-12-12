@@ -12,9 +12,8 @@ files on another. In this case both ends are on the same board. The Z80
 runs the client, and the AVR serves the files through the z80ctrl DMA
 port at `07h`. You'll need the ROM and disk image from the
 [z80ctrl build of RomWBW](romwbw.md). The CP/M 2.2 and CP/M 3 disks
-each include their own client. The stock Rev 6 firmware enables directory exports. With
-`FEAT_CPNET_FAT=0` or `FEAT_BDOS_FAT=0`, FATDRV reports that the service is
-unavailable and the guest keeps its local disk mappings.
+each include their own client. The stock Rev 6 firmware enables directory
+exports through `FEAT_BDOS_FAT` and `FEAT_CPNET_FAT`.
 [Feature switches](developer.md#select-firmware-features)
 
 - [Digital Research CP/NET reference manual](https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf)
@@ -51,20 +50,26 @@ and boot the CP/M 2.2 or CP/M 3 slice.
 
 ## Install and map the drive
 
-On the matching CP/M 2.2 or CP/M 3 boot disk, start in user area 0 and run
-the mapper. The image includes the required loader files there.
+From the boot drive in user area 0, load the requester once per session.
+Run `CPNETLDR` on CP/M 2.2 or `NDOS3` on CP/M 3. The CP/M 2.2 loader
+reads the supplied `CCP.SPR`, `NDOS.SPR` and `SNIOS.SPR` from that drive.
+
+On either system, use the stock `NETWORK` command to assign an unused
+guest drive letter. Here K: refers to export C: on server 0. Read a known
+file to check the export end to end.
 
 ```text
-A>FATDRV K:=C:
+A>NETWORK K:=C:[0]
 A>TYPE K:HELLO.TXT
 Hello from the SD card.
 ```
 
-Choose an unassigned local letter. FATDRV checks the export, loads the
-requester if needed and sets the mapping to server node 0. Repeating the
-same assignment is safe. Use `CPNETSTS` to display the mapping, and
-`PIP A:=K:HELLO.TXT` to copy the file to A. Keep the supplied SPR files on
-the current drive for the CP/M 2.2 loader.
+Use `PIP A:=K:HELLO.TXT` to copy the file to the boot drive.
+
+To display the mapping with `CPNETSTS` on a fresh combo disk, extract the
+utility into user area 0 first. Run `NULU 4:CPN12Z8C` on CP/M 2.2 or
+`NULU 4:CPN3Z8C` on CP/M 3. At the NULU prompt enter `-E CPNETSTS.COM`
+and then `-X`. Run `CPNETSTS` at the CP/M prompt.
 
 ## Build or locate the client archives
 

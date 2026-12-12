@@ -10,9 +10,9 @@ follow the usual CP/M disk path. [Guest service enhancements](guest-service-enha
 ## From a mapped drive to the FAT directory
 
 The monitor exports a directory, for example with `share C /SHARE`.
-On either CP/M slice, `FATDRV K:=C:` checks that C exists and K is
-available, installs the requester if necessary and records the mapping in
-NDOS. Repeating the mapping succeeds. When an application reads K, NDOS
+CPNETLDR on CP/M 2.2 or NDOS3 on CP/M 3 installs the matching requester.
+On either slice, the stock `NETWORK K:=C:[0]` command records the mapping
+in NDOS. When an application reads K, NDOS
 routes the request to SNIOS. When it reads a local drive, NDOS passes the
 call to local BDOS. [CP/NET setup](../guides/cpnet.md)
 
@@ -27,7 +27,7 @@ image together. [Shared BDOS interface](../reference/dma-and-byte-io.md#shared-b
 
 | Guest responsibility | Why it belongs there |
 | --- | --- |
-| Drive assignment | NDOS decides whether a CALL 5 operation goes to the local BDOS or an export. Its resident table holds K → server 0, drive C. FATDRV changes this table. A local-only copy issues no export record requests. |
+| Drive assignment | NDOS decides whether a CALL 5 operation goes to the local BDOS or an export. Its resident table holds K → server 0, drive C. NETWORK changes this table. A local-only copy issues no export record requests. |
 | Operation numbers and arguments | The same number can mean different things to the two operating systems. ZSDOS 99 means set the six-byte calendar. CP/NET 99 means truncate a file. The guests select distinct wire operations. Sequential read, write and most file calls use their BDOS numbers directly. |
 | Send and receive | NDOS calls SNDMSG and later RCVMSG, sometimes with different addresses. SNIOS checks the header and payload bounds, keeps one reply, echoes the function, fills in the node IDs and length, and copies it to the receive destination. The largest reply is 170 bytes for the header, status, 36-byte FCB and one 128-byte record. Each mapped record needs one AVR submission. |
 | Directory results | The AVR scans FAT once. ZSDOS needs a sector with a timestamp slot. NDOS accepts a single entry for ordinary searches and needs a label, sectors and slot numbers for a full CP/M 3 search. The shared service returns a slot and byte count. SNIOS uses the count as the reply size. |
@@ -108,8 +108,7 @@ staged on the AVR stack. Peak stack use still needs measurement.
 | Standalone ZSDOS runtime on disk | 3,645 B | 3,645 B | 0 B |
 
 The SPR and RSX headers give resident sizes before disk padding. The CP/M 2.2
-loader reserves five 256-byte pages for SNIOS, up from two. FATDRV is
-transient. SNIOS occupies Z80 RAM and consumes no AVR flash.
+loader reserves five 256-byte pages for SNIOS, up from two. SNIOS occupies Z80 RAM and consumes no AVR flash.
 
 ### What removing a DMA entry point saves
 
