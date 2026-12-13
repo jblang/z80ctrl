@@ -303,13 +303,13 @@ void cli_watch(int argc, char* argv[])
 
 void cli_ioxread(int argc, char* argv[])
 {
-    assert(argc == 2 && !strcmp(argv[1], "12"));
+    assert(argc == 2 && !strcmp(argv[1], "23"));
     builtins++;
 }
 
 void cli_ioxwrite(int argc, char* argv[])
 {
-    assert(argc == 3 && !strcmp(argv[1], "14") && !strcmp(argv[2], "80"));
+    assert(argc == 3 && !strcmp(argv[1], "25") && !strcmp(argv[2], "80"));
     builtins++;
 }
 
@@ -375,8 +375,8 @@ static void check_dispatch(void)
     assert(strncmp(last_message, "unknown command", 15) == 0);
 
     reset();
-    dispatch("ioxrd 12");
-    dispatch("ioxwr 14 80");
+    dispatch("ioxrd 23");
+    dispatch("ioxwr 25 80");
     assert(builtins == 2 && probes == 0);
 
     reset();

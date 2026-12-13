@@ -195,10 +195,12 @@ VCC 0 2 4 6 VCC
 GND 1 3 5 7 GND
 ```
 
-For a GPIO check, leave the headers disconnected and use `ioxrd 10`
-to read U2 port A direction at address 1. A set bit means output.
-With the usual jumpers, `ioxrd 12` and `ioxrd 13` read ports A and B.
-Use `ioxrd 22` and `ioxrd 23` for U3 ports C and D. For an active test,
+For a GPIO check, leave the headers disconnected. With the usual jumpers,
+use `ioxwr 20 01` to select U2, then `ioxrd 21` to read port A direction.
+A set bit means output. Read ports A and B with `ioxrd 23` and `ioxrd 24`.
+If U3 is fitted, select it with `ioxwr 20 02` and repeat the same reads
+for ports C and D. Use `ioxrd 20` to check the selected address. This
+reads the firmware setting and cannot detect a missing chip. For an active test,
 follow the [A0–A1 loopback procedure](../guides/native-programming.md#accessing-the-io-expander).
 
 ## SPI connectors
@@ -228,7 +230,9 @@ In [firmware/platformio.ini](../../firmware/platformio.ini), enable
 `-DIOX_SPI_MASKS=0x10,0,0,0,0,0,0` for SPI1 on U2 at address 1.
 The seven masks correspond to addresses 1 through 7. In each mask use
 `10h`, `20h`, `40h` and `80h` for SPI1 through SPI4, combining bits for
-multiple devices. Use the actual U2 strap address. Leave U3 at zero.
+multiple devices. Strap U2 to an odd address (1, 3, 5 or 7) and set the
+mask at that address. Use a zero **mask** for U3 and all even addresses.
+An even address with a nonzero mask still reserves the pins but cannot use SPI.
 
 Build and upload the firmware. It preloads reserved pins high as soon as
 the expanders respond to individual addresses, then makes them outputs.
@@ -251,8 +255,9 @@ attaching the device.
 
 For an MCP3008 on SPI1 at U2 address 1, use the
 [z80ctrl ports](../reference/dma-and-byte-io.md#z80ctrl-selectors) from the Z80.
-Write `10h` to selector `16h` and verify it reads back. Write `02h` to
-`17h` for three slow bytes. Select `18h` once, send `01 80 00` and read
+Write `01h` to selector `20h` (GPIOSEL) to select U2.
+Write `10h` to selector `28h` (SPIEN) and verify it reads back.
+Write `02h` to `29h` for three slow bytes. Select `2Ah` once, send `01 80 00` and read
 three bytes from the data port. Discard the first. The low two bits of
 the second and all eight bits of the third form the channel 0 sample.
 

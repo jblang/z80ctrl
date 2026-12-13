@@ -44,7 +44,7 @@
 #include "tms9918.h"
 #endif
 #include "cpmfs.h"
-#include "ctrl_ports.h"
+#include "control.h"
 #include "dma.h"
 #include "fat.h"
 #include "avr_uart.h"
@@ -88,7 +88,7 @@ uint8_t get_haltmask(void)
 void z80_reset(uint32_t addr)
 {
     dma_mailbox_reset();
-    ctrl_ports_reset();
+    ctrl_reset();
     sn76489_mute();
     /* JP nn at the reset vector, with a little-endian target operand. */
     uint8_t reset_vect[] = { 0xC3, (addr & 0xFF), ((addr >> 8) & 0xFF) };
@@ -187,7 +187,7 @@ void z80_run(void)
     dma_timer_reset();
     z80_sync_irq();
     acia_reset();
-    ctrl_ports_reset();
+    ctrl_reset();
 #if FEAT_BDOS_FAT
     FRESULT closed = cpmfs_close_all();
     if (closed != FR_OK)

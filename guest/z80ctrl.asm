@@ -116,41 +116,43 @@ Z8C_ACIA_TDRE:  equ     02h
 Z8C_ACIA_RESET: equ     03h
 
 ; z80ctrl selectors 00h..0Ah access the RTC in binary. DMA still uses BCD.
-Z8C_RTC_YEAR:   equ     00h
-Z8C_RTC_MONTH:  equ     01h
-Z8C_RTC_DAY:    equ     02h
-Z8C_RTC_HOUR:   equ     03h
-Z8C_RTC_MINUTE: equ     04h
-Z8C_RTC_SECOND: equ     05h
+; Read SECOND first to latch the calendar. Write SECOND last to commit it.
+; Use FFh to skip a field. Invalid values are ignored. Only seconds 0-59 commit.
+; Keep reads and writes separate. A calendar read discards pending writes.
+Z8C_RTC_SECOND: equ     00h
+Z8C_RTC_MINUTE: equ     01h
+Z8C_RTC_HOUR:   equ     02h
+Z8C_RTC_DAY:    equ     03h
+Z8C_RTC_MONTH:  equ     04h
+Z8C_RTC_YEAR:   equ     05h
 Z8C_RTC_WEEKDAY: equ    06h
-Z8C_RTC_CTRL:   equ     07h
 Z8C_RTC_SIZE:   equ     08h
 Z8C_RTC_INDEX:  equ     09h
 Z8C_RTC_DATA:   equ     0ah
-Z8C_RTC_LIVE:   equ     00h
-Z8C_RTC_HOLD:   equ     01h
-Z8C_RTC_APPLY:  equ     02h
 
 ; Read TICK0 first to capture all four bytes. Each new TICK0 read refreshes them.
-Z8C_TMR_HZ:     equ     0bh
-Z8C_TMR_TICK0:  equ     0ch
-Z8C_TMR_TICK1:  equ     0dh
-Z8C_TMR_TICK2:  equ     0eh
-Z8C_TMR_TICK3:  equ     0fh
+Z8C_TMR_HZ:     equ     10h
+Z8C_TMR_TICK0:  equ     11h
+Z8C_TMR_TICK1:  equ     12h
+Z8C_TMR_TICK2:  equ     13h
+Z8C_TMR_TICK3:  equ     14h
 
-; Add the GPIO or SPI offset to the strapped address times 16.
-Z8C_IOX_DDRA:   equ     00h
-Z8C_IOX_DDRB:   equ     01h
-Z8C_IOX_GPIOA:  equ     02h
-Z8C_IOX_GPIOB:  equ     03h
-Z8C_IOX_PUEA:   equ     04h
-Z8C_IOX_PUEB:   equ     05h
-Z8C_IOX_SPIEN:  equ     06h
-Z8C_IOX_SPICFG: equ     07h
-Z8C_IOX_SPI1:   equ     08h
-Z8C_IOX_SPI2:   equ     09h
-Z8C_IOX_SPI3:   equ     0ah
-Z8C_IOX_SPI4:   equ     0bh
+; Write GPIOSEL with the strapped address 1-7 for both GPIO and SPI.
+Z8C_IOX_GPIOSEL: equ    20h
+Z8C_IOX_DDRA:   equ     21h
+Z8C_IOX_DDRB:   equ     22h
+Z8C_IOX_GPIOA:  equ     23h
+Z8C_IOX_GPIOB:  equ     24h
+Z8C_IOX_PUEA:   equ     25h
+Z8C_IOX_PUEB:   equ     26h
+
+; Only odd addresses support SPI. Each chip keeps its own settings.
+Z8C_IOX_SPIEN:  equ     28h
+Z8C_IOX_SPICFG: equ     29h
+Z8C_IOX_SPI1:   equ     2ah
+Z8C_IOX_SPI2:   equ     2bh
+Z8C_IOX_SPI3:   equ     2ch
+Z8C_IOX_SPI4:   equ     2dh
 Z8C_IOX_FAST:   equ     10h
 
 ; FatFs file open flags (ff.h)
@@ -317,7 +319,7 @@ z8c_con_crlf:
         ret
 
 ; Read a z80ctrl register via the selector and data ports
-;   IN: C = selector port (data port = C+1), A = packed selector; OUT: A = value
+;   IN: C = selector port (data port = C+1), A = register selector; OUT: A = value
 z8c_ctrl_rd:
         out     (c), a                  ; Select an RTC, timer, GPIO or SPI function
         inc     c
@@ -326,7 +328,7 @@ z8c_ctrl_rd:
         ret
 
 ; Write a z80ctrl register via the selector and data ports
-;   IN: C = selector port (data port = C+1), E = packed selector, A = value
+;   IN: C = selector port (data port = C+1), E = register selector, A = value
 z8c_ctrl_wr:
         out     (c), e
         inc     c
@@ -335,7 +337,7 @@ z8c_ctrl_wr:
         ret
 
 ; Exchange B bytes in place. Set SPIEN and SPICFG first, with matching length.
-;   IN: C = selector port, A = packed header selector, B = 1..16, HL = buffer
+;   IN: C = selector port, A = SPI1-4 selector, B = 1..16, HL = buffer
 ;   OUT: B = 0, HL advanced by length, C preserved, AF and D clobbered.
 ; Invalid lengths cause no I/O.
 z8c_iox_spi:

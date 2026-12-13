@@ -21,23 +21,14 @@ within each family.
 | E0h–F7h | FAT | 18 | 6 |
 | F8h–FFh | Future services | 0 | 8 |
 
-Leave FFh undefined if possible. A second option sets bit 7 on existing
-DMA codes. That simplifies decoding and leaves only 00h–7Fh for byte I/O.
+Leave FFh undefined if possible. The [byte selector map](../reference/dma-and-byte-io.md#z80ctrl-selectors)
+uses 00h–0Ah for RTC, 10h–14h for the timer and 20h–2Dh for IOX.
+GPIOSEL at 20h selects the chip for GPIO (21h–26h) and SPI (28h–2Dh).
+Only odd addresses support SPI. This leaves 30h–BFh free alongside the
+proposed DMA range.
 
-Keep 00h–0Ah for RTC and 0Bh–0Fh for the timer. Compare these byte layouts
-before choosing an encoding.
-
-* Keep the high nibble as the MCP23S17 address. Chips 1–7 occupy 10h–7Fh
-  with offsets 0–5 for GPIO and 6–Bh for SPI. This leaves 80h–BFh contiguous
-  plus 28 scattered slots at Ch–Fh. On each IOX card U2 handles A/B and
-  all four SPI headers, while U3 handles C/D. Fixing U2 to odd addresses
-  would free another 18 slots on the three even addresses, at the cost of
-  constraining jumper settings. One SPI controller serves four headers.
-* Pack four SPI controllers into 10h–2Fh in blocks of eight, with a mapping
-  from controller to configured chip. Use 40h OR (chip << 3) OR register for
-  GPIO at 48h–7Fh. That leaves 30h–47h and 80h–BFh contiguous. Compare the
-  extra mapping, guest arithmetic and AVR size against the need for more
-  contiguous selectors. Avoid assigning unrelated services in the gaps.
+Another option sets bit 7 on existing DMA codes. That simplifies decoding
+and leaves only 00h–7Fh for byte I/O.
 
 ## Protocol questions and validation
 

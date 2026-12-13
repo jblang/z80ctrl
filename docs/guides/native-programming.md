@@ -133,11 +133,15 @@ z80ctrl:/EXAMPLES>clock.prg
 z80ctrl:/EXAMPLES>
 ```
 
-When `z8c_rtc_get` returns with Z set, the library's mailbox contains
-the year, month, day, hour, minute, and second in six packed BCD bytes
-starting at `z8c_mb + 1`. The example prints them in that order, with
-the clock's two-digit year. Copy the reading before making another
-call that uses the mailbox.
+The example reads selectors 0 through 5 in order with `z8c_ctrl_rd`.
+Reading seconds captures the whole calendar. Minutes, hours, day, month
+and year all come from that reading, even if the clock passes midnight.
+The program stores the binary fields in reverse order so it can print
+the year first. Read seconds again for a fresh date and time.
+
+When setting the clock, **write seconds last**. Write weekday, year,
+month, day, hour and minute, then write seconds to commit the full
+calendar. Finish the write sequence before reading any calendar field.
 
 - [clock.asm](../../guest/clock.asm)
 - [RTC calls and mailbox layout](../reference/guest-assembly.md#rtc-and-nvram)
@@ -166,11 +170,11 @@ A0: 1, A1: 1
 z80ctrl:/EXAMPLES>
 ```
 
-The program checks `Z8C_FEAT_CTRL`, writes zero to GPIOA (selector
-`12h`) to preload the latch, then writes `01h` to DDRA (`10h`) to drive
-only A0. It writes zero and one to GPIOA and reads bit 1 back from
-the same selector to check the jumper. Finally it clears DDRA to
-return A0 to input mode.
+The program checks `Z8C_FEAT_CTRL` and selects chip 1 by writing 1 to
+GPIOSEL (`20h`). It writes zero to GPIOA (`23h`) to preload the latch,
+then writes `01h` to DDRA (`21h`) to drive only A0. It writes zero and
+one to GPIOA and reads bit 1 back from the same selector to check the
+jumper. Finally it clears DDRA to return A0 to input mode.
 
 - [iox.asm](../../guest/iox.asm)
 - [I/O expander port routines](../reference/guest-assembly.md#console-and-byte-io)

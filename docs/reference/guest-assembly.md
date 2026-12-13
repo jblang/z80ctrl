@@ -50,7 +50,8 @@ Offsets such as `+4..7` are relative to the default 12-byte mailbox, `z8c_mb`, a
 Run `assign` to list port mappings and `attach` to list serial attachments.
 Use the default addresses with the bundled guests. To build a native
 program for a relocated `z80ctrl` block, set `Z8C_CTRL_SEL` to the new base.
-The library derives the data and DMA ports from it.
+The library derives the data and DMA ports from it. Check
+`Z8C_FEAT_SIMH_FLOPPY` before accessing the 88-DISK ports.
 
 Console helpers use ACIA0. On any pair, test `Z8C_ACIA_RDRF` before
 reading and `Z8C_ACIA_TDRE` before writing. For example, read status at
@@ -64,17 +65,27 @@ reading and `Z8C_ACIA_TDRE` before writing. For example, read status at
 | `z8c_con_putc` | Wait for transmit space and write one console byte. | `A` = byte | No result. Preserves `AF, BC, DE, HL`. |
 | `z8c_con_puts` | Print a string without appending a newline. | `HL` = string | `HL` points to the terminator. Preserves `BC, DE`. |
 | `z8c_con_crlf` | Print carriage return followed by line feed. | None | No result. Preserves `AF, BC, DE, HL`. |
-| `z8c_ctrl_rd` | Select and read a z80ctrl register. | `C` = selector port, `A` = packed selector. | `A` = data byte. |
-| `z8c_ctrl_wr` | Select and write a z80ctrl register. | `C` = selector port, `E` = packed selector, `A` = data byte. | No result. |
-| `z8c_iox_spi` | Select once and exchange a buffer in place. | `C` = selector port, `A` = packed SPI1–4 selector, `HL` = buffer, `B` = length 1–16 matching SPICFG. | `B` = 0, `HL` past reply, `C` preserved. Clobbers `AF` and `D`. Invalid lengths perform no I/O. |
+| `z8c_ctrl_rd` | Select and read a z80ctrl register. | `C` = selector port, `A` = register selector. | `A` = data byte. |
+| `z8c_ctrl_wr` | Select and write a z80ctrl register. | `C` = selector port, `E` = register selector, `A` = data byte. | No result. |
+| `z8c_iox_spi` | Select once and exchange a buffer in place. | `C` = selector port, `A` = SPI1–4 selector, `HL` = buffer, `B` = length 1–16 matching SPICFG. | `B` = 0, `HL` past reply, `C` preserved. Clobbers `AF` and `D`. Invalid lengths perform no I/O. |
 
-These helpers require consecutive ports with data at `C+1`. Check
-`Z8C_FEAT_CTRL` before using them. For external expanders, add an offset such as
-`Z8C_IOX_GPIOA` to the address times 16. For SPI, first write
-`Z8C_IOX_SPIEN` and `Z8C_IOX_SPICFG` on that expander. Read both back.
-Verify the enable bit and length before transferring.
-Use the [selector table](dma-and-byte-io.md#z80ctrl-selectors)
-for pin direction, timing and transaction boundaries.
+Check `Z8C_FEAT_CTRL` in the `z8c_sys_info` result before using the
+selector helpers. Set `C` to `Z8C_CTRL_SEL`. The data port is at `C+1`.
+If an interrupt handler also uses the ports, protect the entire sequence
+from chip selection through the last data byte.
+
+For GPIO, write the jumper address (1–7) to `Z8C_IOX_GPIOSEL`, then use
+`Z8C_IOX_DDRA` through `Z8C_IOX_PUEB` directly. See the
+[selector table](dma-and-byte-io.md#external-expanders) for pin direction
+and pull-ups.
+
+For SPI, select U2 with the same `Z8C_IOX_GPIOSEL` register. Use an odd
+address (1, 3, 5 or 7) with [reserved pins](../hardware/io-expander.md#reserve-populated-spi-headers).
+Write and read back `Z8C_IOX_SPIEN` and `Z8C_IOX_SPICFG` to verify the
+enable bit and length. Pass `Z8C_IOX_SPI1` through `Z8C_IOX_SPI4` to
+`z8c_iox_spi`. Each odd chip retains its own settings until reset or
+normal guest exit. Writing a selector cancels any partial exchange or
+unread reply.
 
 ## System and timer
 
@@ -104,15 +115,26 @@ returns the low byte and saves the upper bytes for selectors
 
 ## RTC and NVRAM
 
-For [binary RTC port access](dma-and-byte-io.md#rtc-port-access) use
+Check `Z8C_FEAT_WBWRTC` for RTC and NVRAM support. For
+[binary RTC port access](dma-and-byte-io.md#rtc-port-access), also check
+`Z8C_FEAT_CTRL` and use
 `z8c_ctrl_rd` and `z8c_ctrl_wr` with `C = Z8C_CTRL_SEL`.
-Pass the selector directly, without adding a chip address.
+Read `Z8C_RTC_SECOND` first to capture the calendar. Increment the selector
+through `Z8C_RTC_YEAR` to read one consistent date and time. Weekday
+comes from the same reading. Read seconds again to refresh all fields.
+
+Write `Z8C_RTC_SECOND` last to commit the whole calendar. For a complete
+update, write selectors 6 down to 0. Keep calendar reads and writes
+separate. Reading a calendar field discards pending writes. Use `FFh` to
+skip selectors 1–6. Invalid values are ignored. Writing `FFh` to seconds
+keeps the edits pending until you write valid seconds (0–59). An impossible
+date at commit discards the edits and leaves the RTC unchanged.
 
 | Selectors | Meaning |
 | --- | --- |
-| `Z8C_RTC_YEAR`, `Z8C_RTC_MONTH`, `Z8C_RTC_DAY` | Year within 2000–2099, month and day. |
-| `Z8C_RTC_HOUR`, `Z8C_RTC_MINUTE`, `Z8C_RTC_SECOND`, `Z8C_RTC_WEEKDAY` | 24-hour time and weekday 1–7. |
-| `Z8C_RTC_CTRL` | Write `Z8C_RTC_HOLD` to capture the clock, `Z8C_RTC_LIVE` to discard or `Z8C_RTC_APPLY` to commit. Check for `Z8C_RTC_LIVE` after applying. |
+| `Z8C_RTC_SECOND`, `Z8C_RTC_MINUTE`, `Z8C_RTC_HOUR` | Selectors 0–2, 24-hour time. |
+| `Z8C_RTC_DAY`, `Z8C_RTC_MONTH`, `Z8C_RTC_YEAR` | Selectors 3–5, day, month and year within 2000–2099. |
+| `Z8C_RTC_WEEKDAY` | Selector 6, weekday 1–7. |
 | `Z8C_RTC_SIZE`, `Z8C_RTC_INDEX`, `Z8C_RTC_DATA` | Capacity, zero-based index and NVRAM byte. |
 
 The following DMA calls use packed BCD clock fields.
@@ -124,9 +146,9 @@ The following DMA calls use packed BCD clock fields.
 | `z8c_nvram_rd` | Read one persistent RTC RAM byte. | `A` = zero-based index | Status, `B` = byte, `C` = NVRAM size. |
 | `z8c_nvram_wr` | Write one persistent RTC RAM byte. | `A` = zero-based index, `E` = byte | Status and NVRAM size at `+3`. |
 
-Check `Z8C_FEAT_SIMH_FLOPPY` before accessing the 88-DISK ports.
-
-Check `Z8C_FEAT_WBWRTC` in the system feature mask before using the RTC or NVRAM. An index equal to or greater than the NVRAM size returns `Z8C_ST_RANGE`.
+For NVRAM indices at or above the reported size, the DMA calls return
+`Z8C_ST_RANGE`. Through the selector ports, the data register reads
+`FFh` and ignores writes at those indices.
 
 ## Native SD files
 

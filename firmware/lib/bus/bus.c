@@ -36,7 +36,7 @@
 #include "strutil.h"
 
 #include "bus.h"
-#include "mcp23s17.h"
+#include "control.h"
 
 void clk_cycle(uint8_t cycles)
 {

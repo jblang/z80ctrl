@@ -154,14 +154,12 @@ and the games.
 
 ## Reading the clock from BASIC or Pascal
 
-With either RTC fitted, use the default `z80ctrl` ports directly. Write the
-field number to port 5, then read its binary value from port 6. In
-MBASIC, `OUT 5,3` followed by `PRINT INP(6)` prints the current hour.
-
-For a consistent time, take a snapshot with selector 7 before reading
-the hour, minute and second. Release it after the last read. The same
-program works with the DS1302 on the CPU/RAM board and the DS1306 on
-the I/O expander.
+Read seconds first. That one read saves the whole date and time so a
+minute or day change between reads can't mix two readings. Write the
+field number to port 5 and read its binary value from port 6. Use
+selectors 0, 1 and 2 for seconds, minutes and hours. Continue with
+3, 4 and 5 for day, month and year. Reading seconds again refreshes
+all the fields. Both the DS1302 and DS1306 work the same way.
 
 ### MBASIC
 
@@ -169,13 +167,11 @@ Save this program as `CLOCK.BAS` alongside `MBASIC.COM`. From that
 directory at the monitor, run `mbasic clock.bas`.
 
 ```basic
-10 OUT 5,7: OUT 6,1
-20 OUT 5,3: H=INP(6)
-30 OUT 5,4: M=INP(6)
-40 OUT 5,5: S=INP(6)
-50 OUT 5,7: OUT 6,0
-60 PRINT H; M; S
-70 SYSTEM
+10 OUT 5,0: S=INP(6)
+20 OUT 5,1: M=INP(6)
+30 OUT 5,2: H=INP(6)
+40 PRINT H; M; S
+50 SYSTEM
 ```
 
 ### Turbo Pascal
@@ -188,17 +184,17 @@ prompted for the work file.
 program Clock;
 var h, m, s: byte;
 begin
-  Port[5] := 7; Port[6] := 1;
-  Port[5] := 3; h := Port[6];
-  Port[5] := 4; m := Port[6];
-  Port[5] := 5; s := Port[6];
-  Port[5] := 7; Port[6] := 0;
+  Port[5] := 0; s := Port[6];
+  Port[5] := 1; m := Port[6];
+  Port[5] := 2; h := Port[6];
   WriteLn(h, ':', m, ':', s)
 end.
 ```
 
-See [RTC port access](../reference/dma-and-byte-io.md#rtc-port-access)
-for the date fields, setting the clock and accessing battery-backed RAM.
+To set the clock, write the fields in reverse order and **write seconds
+last**. That last write sets the whole calendar. Keep reads and writes
+separate. See [RTC port access](../reference/dma-and-byte-io.md#rtc-port-access)
+for field ranges and battery-backed RAM.
 
 ## Waiting one second in MBASIC
 
@@ -207,7 +203,7 @@ The board timer runs at 50 Hz even without an RTC. Save this as
 the monitor. The program prints the elapsed number of ticks.
 
 ```basic
-10 OUT 5,12
+10 OUT 5,17
 20 T=INP(6)
 30 D=(INP(6)-T+256) MOD 256
 40 IF D<50 THEN 30
@@ -215,7 +211,8 @@ the monitor. The program prints the elapsed number of ticks.
 60 SYSTEM
 ```
 
-Line 10 selects the low byte of the [tick counter](../reference/dma-and-byte-io.md#timer-port-access).
+Line 10 selects the low byte of the [tick counter](../reference/dma-and-byte-io.md#timer-port-access)
+using decimal 17 (hexadecimal `11h`).
 Line 30 samples it again on each pass. Adding 256 before taking the
 remainder keeps the difference positive when the byte wraps from 255
 to 0. For waits of 256 ticks or longer, use more counter bytes.

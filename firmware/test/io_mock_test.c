@@ -12,7 +12,7 @@
 #include "tms9918.h"
 #include "z80.h"
 #include "acia.h"
-#include "ctrl_ports.h"
+#include "control.h"
 #include "dma.h"
 #include "fat.h"
 
@@ -194,7 +194,7 @@ void acia_init(void)
     iorq_assign(ACIA_PORT(1), ACIA1_CTL);
 }
 bool acia_attached(uint8_t unit) { return unit < 2; }
-void ctrl_ports_reset(void) { ctrl_resets++; }
+void ctrl_reset(void) { ctrl_resets++; }
 uint8_t ctrl_sel_read(void) { return 0x90; }
 uint8_t ctrl_dat_read(void) { return 0x91; }
 void ctrl_sel_write(uint8_t d) { last_data = d; }

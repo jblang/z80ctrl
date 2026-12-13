@@ -26,14 +26,12 @@
  * @brief MCP23S17 register definitions and convenience functions.
  *
  * The onboard expander uses BANK=0 register numbers and a write shadow.
- * External devices use packed selectors on the z80ctrl selector and data ports.
  */
 
 #ifndef HARDWARE_MCP23S17_H
 /** @brief Include guard for MCP23S17 register access. */
 #define HARDWARE_MCP23S17_H
 
-#include <stdbool.h>
 #include <stdint.h>
 
 /** @brief Interleaved A/B register addresses in BANK=0. */
@@ -108,8 +106,6 @@ enum {
 /** @brief Select the OLAT register for port letter P, expanding P before token pasting. */
 #define IOX_OLAT(P) IOX_OLAT_P(P)
 
-
-
 /** @brief Bit masks for the expander configuration register. */
 enum {
     INTCC = (1 << 0), /**< Legacy name for IOCON bit zero. The current driver leaves this bit alone. */
@@ -122,50 +118,23 @@ enum {
     BANK = (1 << 7) /**< Select separate register banks for A and B. */
 };
 
-/** @brief Initialize SPI and normalize all expanders to BANK=0 with hardware addressing. */
-void iox_init(void);
-
-/** @brief Low nibble of an external IOX selector. */
-enum {
-    IOX_DDRA = 0, /**< Port A direction, one for output. */
-    IOX_DDRB = 1, /**< Port B direction, one for output. */
-    IOX_GPIOA = 2, /**< Port A pins or output latch. */
-    IOX_GPIOB = 3, /**< Port B pins or output latch. */
-    IOX_PUEA = 4, /**< Port A pull-ups. */
-    IOX_PUEB = 5, /**< Port B pull-ups. */
-    IOX_SPIEN = 6, /**< Guest-enabled header pins. */
-    IOX_SPICFG = 7, /**< Length minus one and fast clock flag. */
-    IOX_SPI1 = 8, /**< Header selected by GPB4. */
-    IOX_SPI2 = 9, /**< Header selected by GPB5. */
-    IOX_SPI3 = 10, /**< Header selected by GPB6. */
-    IOX_SPI4 = 11 /**< Header selected by GPB7. */
-};
-
-/** @brief Check a packed selector for monitor or guest access.
- * @param selector Device address in bits 7–4 and function in bits 3–0.
- * @param last Highest permitted offset (5 for GPIO, 11 including SPI).
- * @return True for external addresses and permitted functions.
+/** @brief Initialize SPI and normalize all expanders to BANK=0 with hardware addressing.
+ * @param high_outputs Return the GPB pins to drive high for each external address.
  */
-static inline bool iox_selector_valid(uint8_t selector, uint8_t last)
-{
-    return selector >= 0x10 && selector < 0x80 && (selector & 15) <= last;
-}
+void iox_init_chips(uint8_t (*high_outputs)(uint8_t chip));
 
-/** @brief Read the selected external IOX function.
- * @param selector Packed address and function.
- * @return Data byte or FFh for an invalid selection.
+/** @brief Read a physical register.
+ * @param chip Hardware address 0–7.
+ * @param reg BANK=0 register number.
+ * @return Register byte.
  */
-uint8_t iox_data_read(uint8_t selector);
-/** @brief Write the selected external IOX function, ignoring invalid selections.
- * @param selector Packed address and function.
- * @param data Byte from the guest.
+uint8_t iox_read(uint8_t chip, uint8_t reg);
+/** @brief Write a physical register. Use iox0_write() for shadowed onboard writes.
+ * @param chip Hardware address 0–7.
+ * @param reg BANK=0 register number.
+ * @param data Byte to send.
  */
-void iox_data_write(uint8_t selector, uint8_t data);
-
-/** @brief Discard partial transmit data and unread SPI replies. */
-void iox_cancel(void);
-/** @brief Clear guest SPI settings and pending data, keeping reserved pins high. */
-void iox_reset(void);
+void iox_write(uint8_t chip, uint8_t reg, uint8_t data);
 
 /** @brief Read a live register from the onboard expander.
  * @param reg BANK=0 register address.

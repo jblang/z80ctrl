@@ -31,7 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "mcp23s17.h"
+#include "control.h"
 #include "rtc.h"
 #include "avr_uart.h"
 
@@ -100,13 +100,13 @@ void cli_date(int argc, char* argv[])
 
 /** @brief Parse a GPIO selector, excluding SPI functions.
  * @param arg Hexadecimal selector argument.
- * @param[out] selector Packed address and GPIO offset.
+ * @param[out] selector GPIO register or chip selector.
  * @return True for a valid selector.
  */
 static bool parse_iox_selector(const char* arg, uint8_t* selector)
 {
     uint32_t value;
-    if (!parse_hex(arg, UINT8_MAX, &value) || !iox_selector_valid(value, IOX_PUEB)) {
+    if (!parse_hex(arg, UINT8_MAX, &value) || !iox_gpio_valid(value)) {
         printf_P(PSTR("invalid IOX GPIO selector\n"));
         return false;
     }
@@ -119,7 +119,7 @@ void cli_ioxread(int argc, char* argv[])
     (void)argc;
     uint8_t selector;
     if (parse_iox_selector(argv[1], &selector))
-        printf_P(PSTR("IOX %02x = %02x\n"), selector, iox_data_read(selector));
+        printf_P(PSTR("IOX %02x = %02x\n"), selector, iox_gpio_read(selector));
 }
 
 void cli_ioxwrite(int argc, char* argv[])
@@ -128,5 +128,5 @@ void cli_ioxwrite(int argc, char* argv[])
     uint8_t selector;
     uint32_t value;
     if (parse_iox_selector(argv[1], &selector) && parse_hex_err(argv[2], UINT8_MAX, &value))
-        iox_data_write(selector, value);
+        iox_gpio_write(selector, value);
 }

@@ -181,13 +181,30 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 | `in <port>`, `out <port> <byte> [byte ...]` | Read an I/O port or write one or more bytes to the same port. Port and bytes are hex. |
 | `attach [unit r\|w\|rw uart0\|uart1\|none\|file]` | List ACIA attachments or connect unit 0–3. Use `r` for guest input, `w` for guest output or `rw` for both directions on a UART or `none`. Give each file its own direction. |
 | `baud <uart> <rate>` | Set UART 0 or 1 to a decimal baud rate. Adjust the host terminal after changing UART0. |
-| `ioxrd <selector>`†, `ioxwr <selector> <byte>`† | Read or write [IOX GPIO](dma-and-byte-io.md#z80ctrl-selectors). Hex high digit 1–7 selects the chip. Low digits 0/1 select direction (1 drives output), 2/3 pins or latch, 4/5 pull-ups. Even offsets select A, odd B. Byte 00–FF. SPI offsets are unavailable here. |
+| `ioxrd <selector>`†, `ioxwr <selector> <byte>`† | Read or write [IOX GPIO](dma-and-byte-io.md#external-expanders). Selectors and data bytes are hexadecimal. See [IOX chip selection](#iox-chip-selection). |
 | `date [yy mm dd wd hh mm ss]` (`USE_RTC`) | Read the fitted RTC or set seven decimal fields using a valid calendar date, weekday 1–7, and 24-hour time. Partial argument lists display the clock and usage. |
 | `screen [width] [height]` | Show or set console dimensions in decimal characters. Width 40–255 and height 24–255. |
 | `cls` | Clear an ANSI terminal. |
 | `ascii <byte> [byte ...]`† | Send hexadecimal character bytes to the console. |
 | `esc <suffix> [suffix ...]`† | Send each suffix preceded by ESC. |
 | `about`, `help` | Show credits or list visible commands. |
+
+### IOX chip selection
+
+Use `ioxwr 20 01` to select chip 1 and `ioxrd 20` to check the selection.
+This reports the selected address even when the chip is absent. Use
+addresses 1–7. Any other address disables access until you select a valid
+chip. The monitor shares GPIOSEL with the guest, so writing selector
+`20` while debugging cancels any pending SPI exchange.
+
+| Function | Port A selector | Port B selector |
+| --- | --- | --- |
+| Direction (1 for output, 0 for input) | `21` | `22` |
+| Read pins or write the output latch | `23` | `24` |
+| Pull-ups (1 to enable) | `25` | `26` |
+
+For example, `ioxrd 23` reads port A on the selected chip. These commands
+accept only GPIOSEL and the six GPIO registers.
 
 ### Port assignments
 

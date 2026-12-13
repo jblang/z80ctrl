@@ -153,7 +153,7 @@ its address.
 
 | Ports (hex) | Use |
 | --- | --- |
-| 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer and IOX (initially `10h`), data, then DMA. |
+| 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer, GPIO and SPI (initially `20h`), data, then DMA. |
 | 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
 | 10 / 11 | ACIA0, UART0 console. |
 | 12 / 13 | ACIA1, UART1 auxiliary serial or reader/punch. |
@@ -202,55 +202,73 @@ use the native FAT DMA calls.
 
 ### z80ctrl selectors
 
-Check bit 7 of `SYS_INFO` byte +1. Write `(address << 4) | offset` to
-port `05h` and transfer data at `06h`. Reading `05h` returns the last
-selector, including an invalid selection.
-Selectors `00h–0Ah` access the [RTC](#rtc-port-access) and `0Bh–0Fh`
-access the [50 Hz timer](#timer-port-access).
-Addresses 1–7 match the expander jumpers. The onboard MCP23S17 at
-address 0 remains private. An invalid address or reserved offset replaces the previous selection, reads as
-`FFh` on the data port and ignores data writes without SPI traffic.
-A valid selector does not detect a fitted chip.
+Check bit 7 of `SYS_INFO` byte +1 for the selector and data ports.
+Bit 3 indicates RTC support. With the default port assignments, write
+the selector to port `05h`, then read or write data at port `06h`.
+Reading port `05h` returns the last selector, including an invalid one.
+Reset and normal guest exit select `20h` (GPIOSEL) and chip 1.
+
+| Range | Function | Selector |
+| --- | --- | --- |
+| `00h–06h` | [RTC calendar](#rtc-port-access) | Seconds through year, then weekday |
+| `08h–0Ah` | [RTC NVRAM](#rtc-port-access) | Size, index and data |
+| `10h–14h` | [50 Hz timer](#timer-port-access) | Frequency and four counter bytes |
+| `20h–26h` | [GPIO](#external-expanders) | GPIOSEL and six registers on chip 1–7 |
+| `28h–2Dh` | [SPI](#spi-controllers) | Enable, configuration and four headers on the odd chip selected by GPIOSEL |
+
+GPIOSEL selects the chip for both GPIO and SPI. It reads back the last
+address written, even if the address is invalid. With an address outside
+1–7, all other IOX registers read `FFh` and ignore writes. Select a valid
+chip to resume access.
+
+Reserved selectors (`07h`, `0Bh–0Fh`, `15h–1Fh`, `27h`, `2Eh–FFh`)
+read `FFh` and ignore data writes. Writing **any** selector cancels a
+pending SPI exchange, including an unread reply.
 
 #### RTC port access
 
-Use the `z80ctrl` selector and data ports even when the RTC is on the CPU/RAM board.
-For a single field, write its selector to port 5 and read port 6. For
-example, selector 3 returns the hour as an ordinary integer from 0 to 23.
-No DMA setup is needed. These selectors work with either RTC driver.
-See the [MBASIC and Turbo Pascal examples](../guides/cpm-on-fat.md#reading-the-clock-from-basic-or-pascal)
-for a complete time reading.
+**Read seconds first. Write seconds last.** Keep calendar reads and
+writes separate. They use the same buffer, so a calendar read discards
+any pending writes.
+
+To read the clock, select `00h` at port `05h` and read port `06h`.
+That read captures the whole calendar. Select `01h` through `05h` in
+turn and read the data port after each selection. Weekday at `06h`
+comes from the same reading. Reading seconds again refreshes all fields.
+See the [MBASIC and Turbo Pascal examples](../guides/cpm-on-fat.md#reading-the-clock-from-basic-or-pascal).
 
 | Selector (hex) | Function | Data access |
 | --- | --- | --- |
-| 00 | Year | 0–99 for 2000–2099 |
-| 01 | Month | 1–12 |
-| 02 | Day of month | 1–31, subject to month and leap year |
-| 03 | Hour | 0–23 |
-| 04 | Minute | 0–59 |
-| 05 | Second | 0–59 |
+| 00 | Second | 0–59. Read to latch the calendar. Write to commit it. |
+| 01 | Minute | 0–59 |
+| 02 | Hour | 0–23 |
+| 03 | Day of month | 1–31, subject to month and leap year |
+| 04 | Month | 1–12 |
+| 05 | Year | 0–99 for 2000–2099 |
 | 06 | Weekday | 1–7, Sunday is 1 by convention |
-| 07 | Snapshot | Read 0 for live, 1 for held. Write 1 to capture, 0 to discard, 2 to apply. |
+| 07 | Reserved | Reads return `FFh`. Writes are ignored. |
 | 08 | NVRAM size | Read 31 for DS1302 or 96 for DS1306. |
 | 09 | NVRAM index | Read or write the zero-based index. Initially `FFh`. |
 | 0A | NVRAM data | Read or immediately write the indexed byte. The index stays fixed. |
 
-Live field reads fetch the current time. To keep a multi-field read
-consistent across midnight, write 1 to selector 7, read the fields, then
-write 0 to selector 7. The physical clock keeps running. Writing 1 again
-replaces the snapshot with a fresh reading.
+To set the clock, write the binary fields in order from `06h` down to
+`00h`. Select each field at port `05h` and write its value to port `06h`.
+The first valid field write captures the current calendar, preserving
+any fields you omit. Include the weekday when changing the date. Writing
+seconds writes the entire calendar to the RTC in one burst.
 
-To set the clock, capture a snapshot, write the desired fields, including
-weekday when changing the date, then write 2 to selector 7. This writes
-the **whole** calendar, including untouched fields at the captured time.
-Read selector 7 again. A successful apply returns to live mode. Invalid
-dates or times leave the snapshot held for correction with no hardware
-write. All seven fields read `FFh` for an invalid calendar. Field writes
-in live mode are ignored.
+Use `FFh` to leave any field at selectors 1–6 unchanged. The firmware
+ignores all out-of-range values, preserving any earlier valid writes.
+Writing `FFh` or any other invalid value to seconds leaves the write
+pending. Only seconds in the range 0–59 end the sequence. If the combined
+calendar is invalid, the firmware discards the pending fields and leaves the RTC
+unchanged. Start a new write sequence to retry. To check the result,
+read seconds first and then the remaining fields. An invalid calendar
+read from the RTC returns `FFh` for all seven fields.
 
 NVRAM access is independent of the calendar snapshot. An out-of-range
 index reads `FFh` from the data selector and ignores writes. Z80 reset
-or normal guest exit discards pending edits and clears the index.
+or normal guest exit clears the latch, pending edits and the index.
 
 Without RTC support these selectors read `FFh` and ignore writes.
 Selector 8 reports the configured capacity even if the chip is missing.
@@ -265,18 +283,18 @@ Data writes have no effect. Reads leave the timer interrupt state alone.
 
 | Selector (hex) | Data read |
 | --- | --- |
-| 0B | Frequency in Hz, currently 50. |
-| 0C | Capture the 32-bit tick count and return bits 0–7. |
-| 0D | Bits 8–15 of the captured count. |
-| 0E | Bits 16–23 of the captured count. |
-| 0F | Bits 24–31 of the captured count. |
+| 10 | Frequency in Hz, currently 50. |
+| 11 | Capture the 32-bit tick count and return bits 0–7. |
+| 12 | Bits 8–15 of the captured count. |
+| 13 | Bits 16–23 of the captured count. |
+| 14 | Bits 24–31 of the captured count. |
 
-For a short delay, select `0Ch` once. Each data read captures a fresh
+For a short delay, select `11h` once. Each data read captures a fresh
 count. Subtract the starting low byte modulo 256. This measures intervals
 shorter than 256 ticks (5.12 seconds) if you poll often enough to see
 the target before the elapsed count wraps.
 
-For the full counter, read `0Ch` first, then read the upper bytes in any
+For the full counter, read `11h` first, then read the upper bytes in any
 order. The snapshot lasts until the next low-byte read.
 The upper bytes start at zero and clear on Z80 reset or
 normal guest exit. The counter itself keeps running. Use the
@@ -284,28 +302,50 @@ normal guest exit. The counter itself keeps running. Use the
 
 #### External expanders
 
-| Offset (hex) | Function | Data access |
+Write the MCP23S17 jumper address to GPIOSEL once, then use the same
+six registers until you switch chips. Address 0 belongs to the onboard
+chip and remains private. Selecting an address does not detect a fitted chip.
+
+For example, to read GPIOA on chip 2 using the default ports, write
+`20h` to port `05h`, then `02h` to port `06h`. Write `23h` to port
+`05h` and read the pins from port `06h`.
+
+| Selector (hex) | Function | Data access |
 | --- | --- | --- |
-| 0, 1 | DDRA, DDRB | Direction bits, 1 for output and 0 for input. |
-| 2, 3 | GPIOA, GPIOB | Read pin levels or write the output latch. |
-| 4, 5 | PUEA, PUEB | Set a bit to enable a weak input pull-up. |
-| 6 | SPIEN | Bits 4–7 enable SPI1–SPI4. Read back to check which bits took effect. |
-| 7 | SPICFG | Bits 0–3 give byte count minus one. Bit 4 selects fast SPI. Higher bits read zero and ignore writes. |
-| 8–B | SPI1–SPI4 | Supply transmit bytes or read reply bytes. Disabled headers ignore writes and read as `FFh`. |
-| C–F | Reserved | Ignore writes and read as `FFh`. |
+| 20 | GPIOSEL | Read or select the external chip, 1–7. |
+| 21, 22 | DDRA, DDRB | Direction bits, 1 for output and 0 for input. |
+| 23, 24 | GPIOA, GPIOB | Read pin levels or write the output latch. |
+| 25, 26 | PUEA, PUEB | Set a bit to enable a weak input pull-up. |
 
 Preload GPIO before changing direction. Keep a local copy of the output
 byte for bit updates because reads sample the pins. At the usual Rev 2
-addresses, GPIO A/B use `12h/13h` and GPIO C/D use `22h/23h`. Only U2
-drives the [SPI headers](../hardware/io-expander.md#spi-connectors).
+addresses, selectors `23h/24h` access GPIO A/B with GPIOSEL set to 1
+and GPIO C/D with GPIOSEL set to 2. Only U2 drives the
+[SPI headers](../hardware/io-expander.md#spi-connectors).
 Declared select pins always read back as outputs with pull-ups disabled
 and stay high between exchanges, even with SPIEN clear.
 
-SPIEN and SPICFG start at zero. On an expander with no headers reserved
-in the build, both stay at zero and ignore writes.
+#### SPI controllers
+
+Each IOX board has four SPI headers on U2. Select U2 by writing its
+odd address (1, 3, 5 or 7) to GPIOSEL (`20h`). Each odd chip keeps its
+own SPIEN and SPICFG settings when you change GPIOSEL.
+
+| Selector (hex) | Function | Data access |
+| --- | --- | --- |
+| 28 | SPIEN | Bits 4–7 enable SPI1–SPI4. Read back to check which bits took effect. |
+| 29 | SPICFG | Bits 0–3 give byte count minus one. Bit 4 selects fast SPI. Higher bits read zero and ignore writes. |
+| 2A–2D | SPI1–SPI4 | Supply transmit bytes or read reply bytes. Disabled headers ignore writes and read as `FFh`. |
+
+SPIEN and SPICFG start at zero. On even chips and chips without
+[reserved SPI pins](../hardware/io-expander.md#reserve-populated-spi-headers),
+both read zero and ignore writes. All four headers stay disabled.
 
 SPI uses mode 0, MSB first, at 156.25 kHz or 5 MHz on Rev 6.
-Select a header once per exchange.
+Select a header once per exchange. Send the command and read the
+reply through the data port without writing the selector again.
+Keep interrupt handlers that use the selector or data port out of
+this sequence.
 
 - The AVR collects 1–16 bytes. The last write clocks the entire buffer
   under one chip select and queues the reply. Writing again discards
@@ -314,19 +354,35 @@ Select a header once per exchange.
   transmit bytes with `FFh`, performs the exchange and returns byte one.
   At length one, OUT then IN clocks just one byte. Another IN clocks a new byte.
 - Writing the selector, even with the same value, discards pending
-  bytes without a transfer.
+  bytes without a transfer. Writing GPIOSEL from the monitor also
+  discards pending bytes.
   Normal guest exit and Z80 reset clear pending data, SPIEN and SPICFG.
   Stepping through code in the debugger preserves pending transfers.
 
 #### Upgrading IOX programs
 
-Rebuild guests that use the RTC, timer or IOX ports. Update direct port
-access from `04h/05h` to `05h/06h`. DMA remains at `07h`. All three move
-together with [`assign`](monitor-commands.md#port-assignments).
-Direct DMA opcodes `24h/25h` are retired. Write the packed chip and
-register selector to `05h`, then read or write `06h`. DDR inverts MCP23S17 IODIR
-semantics. Selectors `14h/15h` now control pull-ups on chip 1. Use
-`12h/13h` for latch writes. Guests cannot change IOCON or the register bank.
+**Install matching firmware and guests together.** The feature bit reports
+port availability and cannot distinguish these layouts. The old packed
+selector `20h` set chip 2's port A direction. It now selects a chip.
+Update monitor scripts as well as guest programs before driving pins.
+
+RTC field selectors 0–5 now run from seconds to year. For an old
+year-first selector `n` in
+that range, use `5 - n` for reads and writes. Remove the old commands
+to selector 7. Read seconds first and write seconds last. Weekday, NVRAM
+and the DMA calendar layout are unchanged.
+
+Update direct port access from `04h/05h` to `05h/06h`. DMA remains at
+`07h`. All three move together with [`assign`](monitor-commands.md#port-assignments).
+Direct DMA opcodes `24h/25h` are retired. DDR inverts MCP23S17 IODIR
+semantics. Guests cannot change IOCON or the register bank.
+
+Update timer selectors from `0Bh–0Fh` to `10h–14h`. Replace packed IOX
+selectors in monitor scripts and guests with a chip selection followed
+by fixed register selectors. For SPI, check that U2 has an odd address
+and that the [firmware mask](../hardware/io-expander.md#reserve-populated-spi-headers)
+matches its jumpers. For SPI1 on chip 3, write 3 to `20h`, configure
+`28h/29h` and exchange bytes through `2Ah`.
 
 ## Disks and floppy image info (0x00–0x04)
 

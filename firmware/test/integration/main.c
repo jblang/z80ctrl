@@ -7,7 +7,7 @@
 #include "board.h"
 #include "diskimg.h"
 #include "io.h"
-#include "mcp23s17.h"
+#include "control.h"
 #include "uart.h"
 #include "z80ctrl.h"
 

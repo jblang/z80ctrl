@@ -172,6 +172,13 @@ def run(workdir, execute, card):
     image, output = launch("clock", "/EXAMPLES/clock.prg")
     check_tail(image, output, "26-12-10 20:30:00")
 
+    # OUT selectors 6 down to 0 and the corresponding binary fields from 0020h.
+    # Seconds commit the calendar. Read it back with the installed clock example.
+    image, output = launch("clock-set", "poke 20 05 18 02 1d 17 3a 25",
+                           "poke 0 21 20 00 01 05 06 ed 41 7e d3 06 23 05 f2 06 00 76",
+                           "run 0", "/EXAMPLES/clock.prg", report=False)
+    check_tail(image, output, "24-02-29 23:58:37")
+
     image, output = launch("cpmtest", "cpmtest.com")
     check_tail(image, output, "CP/M BDOS is ready.")
 
@@ -218,7 +225,7 @@ def run(workdir, execute, card):
     # Move all three z80ctrl ports and capture the DMA signature, timer frequency
     # and SYS_INFO route byte on ACIA2. A DMA request must preserve the selector.
     image, output = launch("z80ctrl-moved", "assign 20 z80ctrl", "attach 2 w Z80CTRL.TXT",
-                           "poke 0 db 22 d3 15 3e 0b d3 20 3e 10 d3 22",  # probe, select Hz, SYS_INFO
+                           "poke 0 db 22 d3 15 3e 10 d3 20 3e 10 d3 22",  # probe, select Hz, SYS_INFO
                            "poke c db 21 d3 15 3a f9 fe d3 15 76",     # Hz and mailbox +9
                            "run 0")
     require(mtools("mtype", image, "::/TESTS/Z80CTRL.TXT") == bytes((0xa5, 50, 0x39)),

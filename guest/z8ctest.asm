@@ -696,39 +696,59 @@ restore_nvram:
         ret
 
 ; ============================================================================
-; Test 8: Packed selectors. Only "z8ctest spi-mock" enables a header.
+; Test 8: GPIOSEL selects both GPIO and SPI. Only "z8ctest spi-mock" enables a header.
 ; ============================================================================
 t_iox:
         ld      a, (sv_feat)
         and     Z8C_FEAT_CTRL
         jp      z, ret_skip
         ld      c, Z8C_CTRL_SEL
-        ld      a, 10h + Z8C_IOX_GPIOA
-        call    z8c_ctrl_rd
-        in      a, (c)
-        cp      12h
+        ld      e, Z8C_IOX_GPIOSEL
+        xor     a                       ; chip zero is private
+        call    z8c_ctrl_wr
+        ld      a, Z8C_IOX_GPIOA
+        call    check_invalid_iox
         jp      nz, ret_fail
+        ld      a, Z8C_IOX_SPIEN
+        call    check_invalid_iox
+        jp      nz, ret_fail
+
+        ld      e, Z8C_IOX_GPIOSEL
+        ld      a, 2                    ; even addresses are GPIO only
+        call    z8c_ctrl_wr
+        in      a, (Z8C_CTRL_DAT)
+        cp      2
+        jp      nz, ret_fail
+        ld      e, Z8C_IOX_SPIEN
+        ld      a, 0f0h
+        call    z8c_ctrl_wr
+        in      a, (Z8C_CTRL_DAT)
+        or      a
+        jp      nz, ret_fail
+        ld      e, Z8C_IOX_GPIOSEL
+        ld      a, 1
+        call    z8c_ctrl_wr
 
         ; SPIEN resets to zero. Exercise the block helper without selecting hardware.
         ld      hl, z8c_mb
         ld      b, 3
-        ld      a, 10h + Z8C_IOX_SPI1
+        ld      a, Z8C_IOX_SPI1
         call    z8c_iox_spi
         ld      a, (z8c_mb + 2)
         cp      0ffh
         jp      nz, ret_fail
         in      a, (c)
-        cp      18h
+        cp      2ah
         jp      nz, ret_fail
 
         ld      a, Z8C_TMR_HZ
         call    z8c_ctrl_rd
         cp      Z8C_TMR_FREQ
         jp      nz, ret_fail
-        ld      a, 7ch                  ; reserved offset
+        ld      a, 27h                  ; reserved selector
         call    check_invalid_iox
         jp      nz, ret_fail
-        ld      a, 80h                  ; address out of range
+        ld      a, 48h                  ; former packed GPIO selector
         call    check_invalid_iox
         jp      nz, ret_fail
         ld      hl, tbuf
@@ -745,24 +765,24 @@ t_iox:
 
         ; Host fixture only. One select must cover all three ADC bytes.
         ld      c, Z8C_CTRL_SEL
-        ld      e, 10h + Z8C_IOX_SPIEN
+        ld      e, Z8C_IOX_SPIEN
         ld      a, 10h
         call    z8c_ctrl_wr
         in      a, (Z8C_CTRL_DAT)
         cp      10h
         jp      nz, ret_fail
-        ld      e, 10h + Z8C_IOX_SPICFG
+        ld      e, Z8C_IOX_SPICFG
         ld      a, 2
         call    z8c_ctrl_wr
         ld      hl, spi_sample
         ld      b, 3
-        ld      a, 10h + Z8C_IOX_SPI1
+        ld      a, Z8C_IOX_SPI1
         call    z8c_iox_spi
         ld      a, b
         or      a
         jp      nz, ret_fail
         in      a, (c)
-        cp      18h
+        cp      2ah
         jp      nz, ret_fail
         ld      de, spi_sample + 3
         or      a

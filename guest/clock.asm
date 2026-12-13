@@ -4,45 +4,65 @@
 
         ld      sp, z8c_mb
         call    z8c_dma_require
-        call    z8c_rtc_get
+        call    z8c_sys_info
+        jr      nz, clock_error
+        ld      a, (z8c_mb + 1)
+        and     Z8C_FEAT_WBWRTC + Z8C_FEAT_CTRL
+        cp      Z8C_FEAT_WBWRTC + Z8C_FEAT_CTRL
         jr      nz, clock_error
 
-        ld      hl, z8c_mb + 1          ; year, month, day
+        ld      c, Z8C_CTRL_SEL
+        ld      b, Z8C_RTC_SECOND       ; seconds latch the remaining fields
+        ld      hl, calendar + 5        ; store in display order, year first
+read_field:
+        ld      a, b
+        call    z8c_ctrl_rd
+        cp      0ffh
+        jr      z, clock_error
+        ld      (hl), a
+        dec     hl
+        inc     b
+        ld      a, b
+        cp      Z8C_RTC_YEAR + 1
+        jr      c, read_field
+
+        ld      hl, calendar            ; year, month, day
         ld      b, 3
         ld      c, '-'
         call    print_fields
 
         ld      a, ' '
         call    z8c_con_putc
-        ld      hl, z8c_mb + 4          ; hours, minutes, seconds
+        ld      hl, calendar + 3        ; hours, minutes, seconds
         ld      b, 3
         ld      c, ':'
         call    print_fields
         call    z8c_con_crlf
         halt
 
-; Print B packed BCD fields from HL with separator C.
+; Print B binary fields from HL with separator C and two digits per field.
 print_fields:
+        ld      d, '0'
         ld      a, (hl)
-        rrca
-        rrca
-        rrca
-        rrca
-        call    print_digit             ; tens digit from the high nibble
-        ld      a, (hl)
-        call    print_digit
+count_tens:
+        cp      10
+        jr      c, print_pair
+        sub     10
+        inc     d
+        jr      count_tens
+print_pair:
+        ld      e, a
+        ld      a, d
+        call    z8c_con_putc
+        ld      a, e
+        add     a, '0'
+        call    z8c_con_putc
         inc     hl
         dec     b
         ret     z
         ld      a, c
         call    z8c_con_putc
         jr      print_fields
-
-; Print the packed BCD digit in the low nibble of A.
-print_digit:
-        and     0fh
-        add     a, '0'
-        jp      z8c_con_putc
 
 clock_error:
         ld      hl, clock_error_msg
@@ -51,4 +71,5 @@ clock_error:
 
         include "z80ctrl.asm"
 
+calendar:       ds 6
 clock_error_msg: db "Cannot read the clock.", 0dh, 0ah, 0

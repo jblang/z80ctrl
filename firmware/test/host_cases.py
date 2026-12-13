@@ -7,7 +7,7 @@ SOURCES = (
     "src/cli.c", "src/cpm.c", "src/file.c", "src/memory.c",
     "lib/bus/io.c", "lib/bus/z80.c", "lib/bus/memory.c", "lib/bus/memstream.c",
     "lib/emulation/acia.c", "lib/emulation/bdos.c",
-    "lib/emulation/ctrl_ports.c",
+    "lib/emulation/control.c",
     "lib/emulation/cpmclock.c", "lib/emulation/cpmfs.c", "lib/emulation/cpnet.c",
     "lib/emulation/diskimg.c", "lib/emulation/dma.c", "lib/emulation/fat.c",
     "lib/emulation/fcb.c", "lib/emulation/floppy.c", "lib/fatfs/ff.c",
@@ -53,17 +53,18 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("acia", (
         "test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c",
     ), ("-Werror=return-type",))
-    ctrl_ports_sources = (
+    control_sources = (
         "test/iox_mock.c", "lib/iox/mcp23s17.c",
-        "test/ctrl_ports_mock_test.c", "lib/emulation/ctrl_ports.c",
+        "test/control_mock_test.c", "lib/emulation/control.c",
         "lib/emulation/acia.c", "lib/bus/io.c", "lib/util/strutil.c",
     )
-    ctrl_ports_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type")
-    run_rev6_mock("ctrl_ports", ctrl_ports_sources, ctrl_ports_flags)
-    run_rev6_mock("ctrl_ports-rtc", (*ctrl_ports_sources, "lib/peripherals/rtc.c"),
-                  (*ctrl_ports_flags, "-DUSE_RTC", "-DIOX_SPI_MASKS=0xf0,0,0,0,0,0,0x80"))
-    run_rev6_mock("ctrl_ports-spi", ctrl_ports_sources,
-                  (*ctrl_ports_flags, "-DIOX_SPI_MASKS=0xf0,0,0,0,0,0,0x80"))
+    control_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type")
+    run_rev6_mock("control", control_sources, control_flags)
+    # Include an even address to verify that a reserved pin alone cannot enable SPI.
+    run_rev6_mock("control-rtc", (*control_sources, "lib/peripherals/rtc.c"),
+                  (*control_flags, "-DUSE_RTC", "-DIOX_SPI_MASKS=0xf0,0x20,0x20,0,0x40,0,0x80"))
+    run_rev6_mock("control-spi", control_sources,
+                  (*control_flags, "-DIOX_SPI_MASKS=0,0,0,0,0,0,0xf0"))
     run_rev6_mock("floppy", (
         "test/floppy_mock_test.c", "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",

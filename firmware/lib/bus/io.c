@@ -43,7 +43,7 @@
 #include "tms9918.h"
 #endif
 #include "acia.h"
-#include "ctrl_ports.h"
+#include "control.h"
 #include "dma.h"
 
 void (*dma_function)(void) = NULL;

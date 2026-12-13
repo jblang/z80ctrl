@@ -90,8 +90,12 @@ Rev 5 and Rev 6.
 ## Rev 2 SPI I/O expander jumpers
 
 The MCP23S17 on the main z80ctrl board uses address 0. Give each
-additional expander chip a distinct address from 1 through 7. Fit a
-jumper on each of the three address headers for a chip. With the
+additional expander chip a distinct address from 1 through 7. For
+[SPI headers](../hardware/io-expander.md#reserve-populated-spi-headers),
+give U2 an odd address (1, 3, 5 or 7) by fitting JP1 on pins 1–2.
+GPIO works at any external address.
+
+Fit a jumper on each of the three address headers for a chip. With the
 board facing you and the bus headers at the bottom, fit the jumper
 on the upper two pins (2–3) to set a bit to 0 or the lower two pins
 (1–2) to set it to 1.
