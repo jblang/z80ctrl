@@ -219,6 +219,11 @@ fault occurred spontaneously in the emulator.
 
 ## Next Rev 6 capture
 
+The old captures used console data port 01h and auxiliary data port 03h.
+With the [current default assignments](../reference/dma-and-byte-io.md#default-ports),
+trigger on 11h for ACIA0 and 13h for ACIA1. Save the output of `assign`
+and `attach` with the trace.
+
 On [disposable media](../guides/developer.md#validate-on-hardware),
 keep separate counts for direct relaunches, DTR resets and power cycles.
 On firmware with [signal watches](../reference/monitor-commands.md#execution-and-debugging),
@@ -236,5 +241,5 @@ Use `break key` to check the current shortcut. It defaults to **Ctrl+]**
    physical page at the first /M1 fetch. The expected vector is `JP 056Ch`.
 3. Look for `OUT (C0h),00h` followed by `OUT (78h),F0h`. If /WAIT remains
    asserted, record the stalled port. If DMA at 07h and console writes
-   at 01h continue, compare UART0 TX at the pin with the host capture.
+   at 11h continue, compare UART0 TX at the pin with the host capture.
    Save the trace before pressing the configured halt key for recovery.

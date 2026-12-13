@@ -130,7 +130,9 @@ Applications using the older record-only calls still write complete
 128-byte records. A read pads a partial final record with `1Ah` in the
 transfer buffer. In a packaged CP/M 3 PIP round trip, a 129-byte input produced
 a 256-byte copy. Applications that explicitly request and set the last-record
-byte count can preserve all 129 bytes.
+byte count can preserve all 129 bytes. Keep the original length if you
+need to recover an exact binary from a padded copy. A trailing `1Ah`
+can also be part of the data.
 
 The CP/M 3 full directory view spans up to 256 sectors. The first sector
 has a directory label in its first slot, and all other slots can hold

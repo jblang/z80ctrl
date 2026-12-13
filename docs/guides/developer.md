@@ -10,7 +10,7 @@ documentation, C, and Z80 assembly.
 - [Source map](#source-map) and [handlers and matching tests](#handlers-and-matching-tests)
 - [Build Rev 6](#build-rev-6) and [run the host tests](#run-the-host-tests)
 - [Build the host tools](#build-the-host-tools)
-- [Run the host integration tests](#run-the-host-integration-tests)
+- [Run the host integration tests](#run-the-host-integration-tests) and [verify a guest release](#verify-a-guest-release)
 - [Build the guest programs](#build-the-guest-programs)
 - [Validate on hardware](#validate-on-hardware) and [run the guest test suites](#guest-test-suites)
 - [Generate the firmware reference](#generate-the-firmware-reference) and [check documentation changes](#check-documentation-changes)
@@ -52,6 +52,48 @@ For the path from /WAIT through I/O dispatch to DMA execution, see the
 [generated firmware reference](#generate-the-firmware-reference).
 When changing a guest service, check its [wire layout and status codes](../reference/dma-and-byte-io.md)
 and the [assembly calling conventions](../reference/guest-assembly.md).
+
+### Monitor and memory helpers
+
+Each row in [cli_commands.h](../../firmware/src/cli_commands.h) supplies the
+strings, handler and operand counts for one command. The dispatcher generates
+three tables in the same order in AVR flash. Keep a feature guard around the
+whole row. An empty help string hides an alias even in compact help builds.
+Check argument limits and aliases in the dispatch mock with the feature
+enabled and disabled.
+
+- Use [parse_uint](../../firmware/lib/util/strutil.h) for a bounded number
+  and its `_err` variant when the monitor should print the diagnostic.
+  `filename_with_suffix` checks the destination size before writing.
+- [ffw_write_exact](../../firmware/lib/util/ffwrap.h) reports a short write
+  as `FR_DENIED` even when FatFs returns success. Use `ffw_write` to print
+  the error as well. A partial write can leave bytes in the file.
+- Hold the bus for the whole [memory transfer](../../firmware/lib/bus/memory.h).
+  `mem_read16` and `mem_write16` use the current mapping and wrap through
+  address zero. Check a service's buffer limits before calling them.
+  The banked routines add `base_addr` and leave the last 64 KiB window
+  selected. Use a `_P` writer for data in AVR program memory.
+
+### Follow a CP/M file copy
+
+Standalone ZSDOS and RomWBW's SNIOS use the same
+[BDOS handler](../../firmware/lib/emulation/bdos.c). On RomWBW, NDOS routes
+local drives to the system BDOS. A mapped drive goes through SNIOS, which
+submits one [50h request](../reference/dma-and-byte-io.md#shared-bdos-service-0x50)
+per 128-byte record. A local disk copy can issue block DMA without issuing
+any mapped record requests.
+
+Both clients share [two FAT file slots and one directory cursor](../../firmware/lib/emulation/cpmfs.c).
+The slots keep the source and destination open while a copy alternates
+reads and writes. The record handler stages one record on the AVR stack
+and normally writes back only changed FCB fields. Metadata calls avoid
+that record buffer.
+
+The [warm copy test](../../firmware/test/cpmfs_mock_test.c) copies 130
+records across a 16 KiB boundary, alternating reads and writes. After opening both files,
+the loop should add no opens, directory reads, metadata lookups or syncs.
+The test closes and reopens the copy and checks the data. For board
+timings, use the same card, clock and payload and include the final close.
 
 ## Build Rev 6
 
@@ -97,8 +139,15 @@ with the usual `rev6` command. [PlatformIO configuration](../../firmware/platfor
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
 | `DEBUG_BDOS=1` | Adds the `bdosdbg` monitor command. Requires `FEAT_BDOS_FAT`. |
 
-Altair and RomWBW can be selected independently. Native FAT file access
-and the primary serial console are available in every combination.
+In the [flag definitions](../../firmware/lib/emulation/emulation_config.h),
+`FEAT_CPNET_FAT` defaults to `FEAT_BDOS_FAT` and
+`FEAT_CPNET_FAT_CPM3` defaults to `FEAT_CPNET_FAT`. Explicitly enabling
+either child with its parent disabled causes a build error. The six
+`FEAT_BDOS_FAT_*` options also default to the BDOS setting.
+
+Altair and RomWBW can be selected independently. Disabling both removes
+the image slots and the `mount` and `unmount` commands. Native FAT file
+access and the primary serial console are available in every combination.
 
 For a one-off build in a POSIX shell, pass the flags on the command line.
 This example keeps RomWBW disk images and native FAT while dropping Altair,
@@ -115,6 +164,13 @@ configuration file.
 In a build with `DEBUG_BDOS=1`, tracing starts off. At the monitor,
 `bdosdbg on` starts tracing standalone and exported-drive file requests,
 and `bdosdbg off` stops it.
+
+When changing a flag, compare stock, the single override and combinations
+that share the affected code. Use the same toolchain and board settings.
+Record linked flash and static SRAM in bytes and check which handlers,
+strings and buffers disappeared. Account for stack use separately. Exercise
+discovery and a real request with the same packaged guests in both builds.
+Check that a disabled operation fails before changing any files.
 
 ## Run the host tests
 
@@ -227,6 +283,27 @@ signals [on the board](#validate-on-hardware).
 The [host adapter](../../firmware/test/integration/board.c) uses Andre
 Weissflog's [Z80 core](../../firmware/test/integration/chips/z80.h), vendored
 with its zlib license from [chips revision 7ef8776](https://github.com/floooh/chips/blob/7ef8776f637a6424ac615da64de6b968b06de791/chips/z80.h).
+
+### Verify a guest release
+
+Start with a fresh recursive checkout of the release revision. Check that
+the RomWBW pin can be fetched and matches the revision in the extracted
+card's `romwbw/source.txt`. Compare the following files with the build
+outputs before booting a writable copy.
+
+| In the ZIP under `sd_card/` | Compare with |
+| --- | --- |
+| `zsdos.bin` | `guest/build/platformio/zsdos.bin` |
+| `ZSDOS/SOURCE/ZSDOS.ASM` and `LICENSE.TXT` | `guest/zsdos.asm` and `guest/RomWBW/Source/ZSDOS/license.txt` |
+| `romwbw/romwbw.rom` and `hd0.img` | `RCZ80_z80ctrl_ram.rom` and `hd1k_combo.img` in `guest/RomWBW/Binary/` |
+
+For a [requester change](romwbw.md#build-the-rom-and-disk-image), rebuild
+incrementally after changing SNIOS. Compare user 0's `SNIOS.SPR` on slice 0
+and `NDOS3.COM` on slice 3 with the rebuilt clients and the matching
+[user 4 libraries](cpnet.md#build-or-locate-the-client-archives). Test the
+[extracted package](host-integration.md#test-a-package-before-copying-it-to-a-card)
+with `integration-all`. The two share cases read a file through the clients
+installed on the disk.
 
 ## Build the guest programs
 

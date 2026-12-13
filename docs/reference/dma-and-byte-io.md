@@ -802,6 +802,12 @@ retain the per-file CP/M size limit. FAT short writes report disk-full errors.
 
 ## RomWBW SNIOS replies
 
+NDOS routes mapped drives to SNIOS and local drives to the local BDOS.
+SNIOS handles the CP/NET packet on the Z80. The AVR accepts the
+[shared BDOS request](#shared-bdos-service-0x50) instead of the former
+packet send and receive opcodes C0h and C1h. Update both requesters on
+an older [combo disk](../guides/romwbw.md#prepare-the-sd-card).
+
 NDOS passes a request address in BC to SNDMSG. SNIOS submits at most one
 shared BDOS call, saves the reply in 170 bytes of resident Z80 memory and
 copies it to the address in BC on RCVMSG. A new send replaces the pending

@@ -1,18 +1,49 @@
 # Guest service board tests
 
-Use the **stock Rev 6 build** for this run. One firmware upload and one matching SD card exercise the guest services, disk controllers and monitor together. The host suite already covers disabled features, dependency errors and most invalid requests. The board run checks physical bus and bank switching, serial I/O, RTC, video RAM, real SD writes and recovery after a reboot.
+## Where to resume
 
-## Choose the revision
+The [December 11 run](#hardware-run-on-2026-12-11) covered the shared
+BDOS service at `f37047b`. The replacement disk fixed drive mapping on
+banked CP/M 3. Both slices passed the 130-record PIP round trip and warm
+boot checks. The [first-fetch fix](romwbw-boot-hang.md#where-to-resume)
+subsequently resolved the silent relaunch failure.
 
-| Firmware under test | Matching RomWBW pin | What to run |
-| --- | --- | --- |
-| `65cdd93` — the eight local `platformio` commits after the tested upstream revision `b178968` | `db674da` | Run the common checks and the packet-client instructions below. This signs off the local `platformio` tip itself. |
-| `f37047b` — the cumulative `guest-services` candidate, eight further commits | `4ac3cc1` | Original shared-mailbox run, recorded below. |
-| `f37047b` with the updated disk | `63e655c` | Tested the packaged loader and NETWORK on both slices using the same firmware. |
+The December 12 Rev 6 logs record 11 native, 13 BDOS and eight floppy
+passes, CPNTEST success, two ACIA passes and a loopback skip. Both slices
+read a network file and the clock. These local logs
+(`guest/build/rev6-hardware-nhNiGY/session.log` and `final-run.log`)
+predate the selector changes in `828a0df`. They do not establish the
+behavior of the current IOX hardware interface.
 
-Build in a checkout of the chosen revision. Documentation-only and formatting commits share the same run as the code they describe. Each uses a different ZSDOS header and CP/NET requester. Keep separate card copies and serial logs if testing both. The previous upstream download is useful as a known-good recovery image.
+At `828a0df`, the staged card passed `integration-all` on the host.
+The [published RomWBW commit](https://github.com/jblang/RomWBW/commit/c58179c357aa2ac28471c0d1de763cabd63b2d17)
+matched the pin and the card manifest. The ROM, disk, runtime, ZSDOS
+source and license matched the local build inputs or outputs. Both
+installed requesters matched their builds and user 4 archives. A fresh
+recursive checkout and extracted release ZIP still need verification.
 
-**Run record** — Date: ______  Firmware SHA: ______  RomWBW SHA: ______  Rev 6 board / RAM mapper: ______  RTC / TMS / UART1 loopback: ______  SD card: ______  Z80 clock divider: ______  Serial log: ______
+Use the checklist below for a fresh stock run. Its boxes describe that
+run only. Prioritize these gaps in the earlier evidence.
+
+- Repeat the [GREET breakpoint and step](../guides/monitor.md#debugging)
+  with the current break and watch settings. The earlier attempt stalled
+  with HALT disabled. Capture any unexpected returns separately in the
+  [UART investigation](romwbw-boot-hang.md#next-rev-6-capture).
+- Save and rename an edited file, then verify it after remount. Time
+  standalone sequential reads and the alternating copy through close.
+  Repeat both PIP directions with the same card and clock for a comparison
+  with the packet build (`65cdd93`, RomWBW `db674da`). Use separate
+  matching card contents for each build.
+- Check CPNETSTS on CP/M 2.2 and the offline HD7 to HD5 rename. Check
+  wired UART1 loopback and the TMS9918A font when equipped.
+- Use the stock timings for the [reduced-build comparison](firmware-feature-flags.md).
+  Keep a record of the [guest release checks](../guides/developer.md#verify-a-guest-release)
+  with the tested revisions.
+
+Defer the [IOX hardware checks](iox-interface.md) until the expander is available.
+
+Record the date, both commit IDs, board and mapper, RTC, video and UART1
+setup, card, clock divider and serial log for each run.
 
 ## Hardware run on 2026-12-11
 
@@ -125,7 +156,7 @@ card manifest in `verified.sha256`.
   pio run -e rev6 -t upload --upload-port PORT
   ```
 
-- [ ] Copy the **contents** of `guest/build/sd-card/` to a disposable FAT32 card. Keep a pristine copy of each disk image on the computer. Check the root for `ZSDOS.BIN`, and `/ROMWBW` for `ROMWBW.ROM` and `HD0.IMG`. The cumulative candidate also needs root files `FONT.BIN` (2,048 bytes) and `SIMHBOOT.BIN` (256 bytes).
+- [ ] Copy the **contents** of `guest/build/sd-card/` to a disposable FAT32 card. Keep a pristine copy of each disk image on the computer. Check the root for `ZSDOS.BIN`, and `/ROMWBW` for `ROMWBW.ROM` and `HD0.IMG`. The stock build also needs root files `FONT.BIN` (2,048 bytes) and `SIMHBOOT.BIN` (256 bytes).
 - [ ] Prepare these fixtures on the computer. Run the snippet in a **new empty directory** and copy its directories to the card root, merging `TESTS` with the packaged tests. Keep the computer copy for the final comparison. The binary spans 130 CP/M records, crosses the 16 KiB extent boundary and contains embedded `1Ah` bytes.
 
   ```python
@@ -170,7 +201,7 @@ z80ctrl:/TESTS>netunmount all
 | --- | --- |
 | ☐ Mount and native DMA | `mount` lists E, the image name and access mode. `z8ctest block 4` reports 11 passes with the documented hardware. This includes the known 512-byte block, timer, clock divider, arguments, FAT and byte I/O. Record any hardware-dependent skip. |
 | ☐ Standalone ZSDOS | `cpmtest` prints `CP/M BDOS is ready.`; `bdostest` reports 13 passes and zero failures, including random I/O, write protection and leap-day file stamps. Both return to the monitor. |
-| ☐ Exported drive | At `65cdd93`, `cpntest` reports 12 packet-service passes. At `f37047b`, it prints `CPNTEST PASS` after checking discovery, one record, EOF and deletion on export A. |
+| ☐ Exported drive | `cpntest` prints `CPNTEST PASS` after checking discovery, one record, EOF and deletion on export A. |
 | ☐ Serial and floppy | UART1 loopback yields three ACIA passes at the standard baud settings. Without the jumper, run plain `aciatest`, expect two passes and one skip. `dsktest 0` reports eight passes and zero skips. Compare `DSKTST.DSK` to the host original after unmounting to confirm that the written sectors were restored. |
 
 ## Exercise standalone applications, dates and guest handoff
@@ -186,10 +217,9 @@ z80ctrl:/TESTS>netunmount all
 
 Keep C exported as `/SHARE`. Use `base 0`, then `romwbw`. Find the combo disk's **HBIOS unit** in the boot menu. Boot slice **0** for CP/M 2.2 and **3** for banked CP/M 3. For example, unit 1 takes `1.0` and `1.3`. Run the following on **each** slice, starting on the boot drive in user 0. [Boot menu](../guides/romwbw.md#start-the-rom-and-choose-a-disk-slice)
 
-| Target | Map the drive |
-| --- | --- |
-| Local `platformio`, packet requester | On 2.2 open `NULU 4:CPN12Z8C`; on 3 open `NULU 4:CPN3Z8C`. In NULU extract with `-E *.*`, then `-X`. Run `CPNETLDR` on 2.2 or `NDOS3` on 3, then `LOGIN` and `NETWORK K:=C:[0]`. |
-| Updated shared-mailbox disk | Fresh-boot each slice. In user 0 run `CPNETLDR` (2.2) or `NDOS3` (3), then `NETWORK K:=C:[0]`. Run `TYPE K:HELLO.TXT` and verify the text. To inspect the mapping, extract `CPNETSTS.COM` from the matching user-4 library and run it. |
+Use the [packaged requester](../guides/cpnet.md#install-and-map-the-drive)
+on each slice. Run `CPNETLDR` (2.2) or `NDOS3` (3), then `NETWORK K:=C:[0]`.
+Extract `CPNETSTS.COM` from the matching user-4 library to inspect the mapping.
 
 - [ ] Run `DIR A:`, `DIR K:` and `TYPE K:HELLO.TXT`. See the local disk on A and the prepared files and text on K. On the RTC-equipped board compare `RDATE` with the monitor time; on 2.2 also try `WDATE` through HBIOS. Record whether seconds advance.
 - [ ] Run this round trip, timing each direction through the return of the prompt. On **CP/M 3** use `BACK3.BIN` for the final destination so the 2.2 result survives. `[O]` selects binary copying in PIP.
@@ -200,19 +230,18 @@ Keep C exported as `/SHARE`. Use `base 0`, then `romwbw`. Find the combo disk's 
   A>PIP K:BACK22.BIN=A:SECOND.BIN[O]
   ```
 
-- [ ] At the idle CCP prompt, warm boot with Ctrl+C. Repeat `DIR K:` and `TYPE K:HELLO.TXT`. On CP/M 3 also run its directory utility on K and repeat a copy after the warm boot. Record hangs, changed mappings, missing entries or corruption. The banked run exercises a path the single-bank emulator could only approximate.
+- [ ] At the idle CCP prompt, warm boot with Ctrl+C. Repeat `DIR K:` and `TYPE K:HELLO.TXT`. On CP/M 3 also run its directory utility on K and repeat a copy after the warm boot. Record hangs, changed mappings, missing entries or corruption.
 - [ ] On CP/M 3, copy `K:SHORT.BIN` to A and back to a fresh `K:TAIL.BIN` with stock PIP. The original is 129 bytes. The recorded PIP behavior is a 256-byte result whose first 129 bytes match. Keep this outcome distinct from the byte-exact 130-record test.
 - [ ] Return to the monitor and re-export C with `share C /SHARE ro`. Boot again, map K, read `HELLO.TXT`, and try `PIP K:DENIED.BIN=A:LOCAL.BIN[O]`. Expect a write error, the original still readable, and no destination file. Return to the monitor, restore `share C /SHARE` and verify a fresh destination can be written.
 - [ ] After a cold start, re-establish the monitor export, boot the same card and map K again. Verify the copies persisted. On the computer, compare **both** `BACK22.BIN` and `BACK3.BIN` byte for byte against the saved host `EXTENT.BIN`. Record sizes and hashes. Use the same board, clock, card and payload for any comparison with the packet firmware.
 
 ## Boot media, monitor and video
 
-- [ ] **SIMH boot and persistence, both revisions.** Boot the disposable `/TESTS/CPMTEST.DSK`. List A, copy a known file under a fresh name with PIP and wait for the CP/M prompt. Return to the monitor, unmount 0, boot the image again and read the copy. If you use original Altair disks, also boot a known-good Altair image. [Disk boot procedure](../guides/simh-disk-images.md#boot-an-altair-or-simh-disk)
-- [ ] **Configured RomWBW disks, local `platformio` only.** Start with just the packaged `HD0.IMG` and verify it boots. Add a copy of `hd1k_cpm22.img` as `/ROMWBW/CPM22.IMG`. In `/ROMWBW/DISKS.CFG`, put `0 HD0.IMG` and `1 CPM22.IMG ro` on separate lines. Boot again and check the second disk is discovered and listed read-only at the monitor.
-- [ ] **Numbered RomWBW discovery, cumulative candidate.** Put a copy of a valid second block image at `/ROMWBW/HD7.IMG`, leaving 1–6 absent. Mark that file read-only using its FAT attribute. Boot and check for both Z8CDSK slots. At the monitor check their names and R/O or R/W modes. Manually mount a differently named writable image in slot 7 and start RomWBW again; the manual name should persist. Unmount 7 and rescan by starting RomWBW again; `HD7.IMG` should return read-only. Rename that file to `HD5.IMG` while the card is offline and check that the next cold boot discovers 5. An old `DISKS.CFG` pointing at another filename should have no effect. [Image naming and migration](../guides/romwbw.md#prepare-the-sd-card)
-- [ ] **SIMH bootstrap errors, cumulative candidate.** Temporarily rename root `SIMHBOOT.BIN` and boot the known-good SIMH image. Expect a serial load error and the monitor prompt. Repeat with a 255-byte copy, then restore the 256-byte original and verify boot. With the valid bootstrap present, boot a separate truncated copy containing only the first 137 bytes of the SIMH image. It must return to the monitor before running CP/M. A genuine Altair image can boot with the SIMH asset absent.
-- [ ] **Monitor tools, cumulative candidate.** Check `help` includes descriptions and the enabled transfer and debugger commands. Use GREET for a breakpoint, watched opcode, disassembly and single step. Confirm normal execution resumes after clearing the watches. Load a known Intel HEX fixture and inspect its bytes; do one terminal file-transfer round trip and compare bytes. [Debugger transcript](../guides/monitor.md#debugging) · [Serial transfer procedure](../guides/developer.md#serial-file-transfers)
-- [ ] **TMS9918A, when fitted, cumulative candidate.** Cold boot with the supplied font. At `base 0`, use `tmsdump 208 20f`; the first eight bytes for glyph A should read `38 44 44 44 7C 44 44 00` from offset `0x208` in the stock font. Change those eight bytes in a disposable 2,048-byte copy, cold boot again, and verify the new bytes. Try a missing or short font and confirm a serial diagnostic and usable monitor, then restore the original. Stock startup enters text mode. If verifying tile initialization on the physical VDP, temporarily change the single startup call to `tms_init(TMS_TILE)` in a scratch build, repeat the VRAM check and restore stock firmware. The automated mode tests cover bitmap, blank and multicolor font skipping. [TMS initialization](../../firmware/lib/peripherals/tms9918.c)
+- [ ] **SIMH boot and persistence.** Boot the disposable `/TESTS/CPMTEST.DSK`. List A, copy a known file under a fresh name with PIP and wait for the CP/M prompt. Return to the monitor, unmount 0, boot the image again and read the copy. If you use original Altair disks, also boot a known-good Altair image. [Disk boot procedure](../guides/simh-disk-images.md#boot-an-altair-or-simh-disk)
+- [ ] **Numbered RomWBW discovery.** Put a copy of a valid second block image at `/ROMWBW/HD7.IMG`, leaving 1–6 absent. Mark that file read-only using its FAT attribute. Boot and check for both Z8CDSK slots. At the monitor check their names and R/O or R/W modes. Manually mount a differently named writable image in slot 7 and start RomWBW again; the manual name should persist. Unmount 7 and rescan by starting RomWBW again; `HD7.IMG` should return read-only. Rename that file to `HD5.IMG` while the card is offline and check that the next cold boot discovers 5. An old `DISKS.CFG` pointing at another filename should have no effect. [Image naming and migration](../guides/romwbw.md#prepare-the-sd-card)
+- [ ] **SIMH bootstrap errors.** Temporarily rename root `SIMHBOOT.BIN` and boot the known-good SIMH image. Expect a serial load error and the monitor prompt. Repeat with a 255-byte copy, then restore the 256-byte original and verify boot. With the valid bootstrap present, boot a separate truncated copy containing only the first 137 bytes of the SIMH image. It must return to the monitor before running CP/M. A genuine Altair image can boot with the SIMH asset absent.
+- [ ] **Monitor tools.** Check `help` includes descriptions and the enabled transfer and debugger commands. Use GREET for a breakpoint, watched opcode, disassembly and single step. Confirm normal execution resumes after clearing the watches. Load a known Intel HEX fixture and inspect its bytes; do one terminal file-transfer round trip and compare bytes. [Debugger transcript](../guides/monitor.md#debugging) · [Serial transfer procedure](../guides/developer.md#serial-file-transfers)
+- [ ] **TMS9918A, when fitted.** Cold boot with the supplied font. At `base 0`, use `tmsdump 208 20f`; the first eight bytes for glyph A should read `38 44 44 44 7C 44 44 00` from offset `0x208` in the stock font. Change those eight bytes in a disposable 2,048-byte copy, cold boot again, and verify the new bytes. Try a missing or short font and confirm a serial diagnostic and usable monitor, then restore the original. Stock startup enters text mode. If verifying tile initialization on the physical VDP, temporarily change the single startup call to `tms_init(TMS_TILE)` in a scratch build, repeat the VRAM check and restore stock firmware. The automated mode tests cover bitmap, blank and multicolor font skipping. [TMS initialization](../../firmware/lib/peripherals/tms9918.c)
 
 ## Sign off
 

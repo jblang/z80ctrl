@@ -2,6 +2,15 @@
 
 Upgrade the bundled FatFs R0.15 patch 1 to **R0.16 with upstream patches 1 and 2** in a dedicated change. The previous upgrade landed on November 28, 2023. Patch 2 includes a FAT volume-size validation fix relevant to removable SD media. [Previous upgrade](https://github.com/jblang/z80ctrl/commit/d693761b1e7465e04c8ac29b955cbd2c149323e3) · [Release notes](https://elm-chan.org/fsw/ff/updates.html) · [Patch instructions](https://elm-chan.org/fsw/ff/patches.html)
 
+## Existing coverage
+
+The [image test](../../firmware/test/cpnet_fat_image_test.c) already checks
+that a failed close reaches `CTRL_SYNC` again on retry. It checks a
+129-byte file and its modification time across remount in a separate
+case. Extend the retry case to verify the same file's bytes and length
+after remount. Add raw directory-entry checks for replacement and ordinary
+writes before changing the library.
+
 ## Import and integration
 
 1. Record the starting revision, clean Rev 6 build size and host test results. The isolated FatFs fixes in `b178968` measure 87,806 bytes of flash and 3,761 bytes of static SRAM on Rev 6. Rebuild the actual starting revision before the upgrade. Compare the current library against its upstream R0.15 patch 1 source to identify local edits, including configuration and platform glue.

@@ -281,8 +281,11 @@ an archive. Standalone ZSDOS accepts modification dates from 1980 through
 2077. Ordinary FAT writes take their timestamps from the board clock,
 which supports 2000 through 2077.
 
-Programs that require DateStamper, creation or access dates, or direct
-access to directory sectors need a disk-image environment.
+ZXD reads the stamps in directory listings. COPY and LBREXT use ZSDOS
+function 103 to set the modification time. Function 102 is unsupported.
+For FILEDATE or date-based backups with DATSWEEP, use a disk image with
+DateStamper installed. Programs that need creation or access dates or
+direct access to directory sectors also need a disk-image environment.
 
 ## Program compatibility
 
@@ -310,8 +313,11 @@ from that ZIP to the root of the card. Earlier firmware used the name
 `bdos.bin`. Install the matching `zsdos.bin` when updating the monitor.
 The monitor looks in its current directory first, then in the root.
 If you keep a runtime alongside an application, update that copy too,
-or keep one copy in the root. You can run `cpmtest.com` again to
-try it out.
+or keep one copy in the root. A stale local runtime can prevent a COM
+from starting even when the root copy is current. The monitor checks the
+first runtime it finds and stops if its header, load address or size is
+invalid or if the COM would overlap it. Move the stale copy aside and
+try `cpmtest.com` again.
 
 To assemble the runtime yourself, follow the
 [guest build instructions](../../guest/README.md#build-the-guest-software).

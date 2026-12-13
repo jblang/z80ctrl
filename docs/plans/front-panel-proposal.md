@@ -6,6 +6,20 @@ The desire is to have a front panel similar to the Altair 8800 but customized fo
 
 - [Tayda project box](https://www.taydaelectronics.com/project-plastic-box-04.html)
 
+### Next steps
+
+1. Decide whether R/D is a button or a maintained switch. The layout
+   shows a button. Find room for the four serial LEDs or drop them from
+   the first prototype.
+2. Map the eight data switches and twelve other controls to external IOX
+   pins. Direct wiring needs at least two 16-bit expanders. Account for
+   [reserved SPI selects](../hardware/io-expander.md#reserve-populated-spi-headers)
+   and keep the onboard expander private.
+3. Prototype debouncing and a single press of STEP with the existing
+   [monitor debugger](../guides/monitor.md#debugging). Check that holding
+   the button does not advance a second time. Verify the buffered bus
+   display separately before laying out the board.
+
 ### Layout
 
 ```
