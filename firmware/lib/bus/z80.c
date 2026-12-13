@@ -85,8 +85,19 @@ uint8_t get_haltmask(void)
     return halt_mask;
 }
 
+/** @brief M1 fetch expected when the debugger resumes. */
+enum {
+    FETCH_START, /**< First byte of an instruction. */
+    FETCH_INDEX, /**< Following one or more DD or FD prefixes. */
+    FETCH_FINAL  /**< Final opcode after CB or ED. */
+};
+
+/** @brief Retain prefix state across debugger stops. */
+static uint8_t fetch_state;
+
 void z80_reset(uint32_t addr)
 {
+    fetch_state = FETCH_START;
     dma_mailbox_reset();
     ctrl_reset();
     sn76489_mute();
@@ -148,6 +159,7 @@ static void report_signals(uint8_t asserted)
 
 void z80_run(void)
 {
+    fetch_state = FETCH_START;
     // configure IO extender to interrupt on halt condition
     iox0_write(IOX_INTCON(CTRLX_PORT), 0xff);
     iox0_write(IOX_DEFVAL(CTRLX_PORT), 0xff);
@@ -200,8 +212,25 @@ void z80_run(void)
         ;
 }
 
-/** @brief Test whether op is a prefix that suppresses the next opcode boundary. */
-#define MULTIBYTE(op) ((op) == 0xCB || (op) == 0xDD || (op) == 0xED || (op) == 0xFD)
+/** @brief Advance the prefix state on an M1 read and report an instruction start.
+ * @param op Byte on the data bus during the fetch.
+ * @return True for the first fetch, including the first prefix.
+ */
+static bool instruction_start(uint8_t op)
+{
+    uint8_t previous = fetch_state;
+    /* CB and ED consume one more M1, even if its data looks like a prefix.
+     * After DD/FD CB both the displacement and opcode are ordinary reads. */
+    if (previous == FETCH_FINAL)
+        fetch_state = FETCH_START;
+    else if (op == 0xdd || op == 0xfd)
+        fetch_state = FETCH_INDEX;
+    else if (op == 0xed || (op == 0xcb && previous == FETCH_START))
+        fetch_state = FETCH_FINAL;
+    else
+        fetch_state = FETCH_START;
+    return previous == FETCH_START;
+}
 
 /** @brief Process watch and breakpoint matches for an I/O or memory cycle.
  * @param type Debugger event ID.
@@ -230,7 +259,6 @@ void z80_debug(uint32_t cycles)
     /* /RD and /WR levels before the pulse, used to detect a falling edge. */
     uint8_t last_rd;
     uint8_t last_wr;
-    static uint8_t ignore_m1; /* Carry opcode-prefix state across debugger stops. */
     watch_flag = 0;
 
     if (cycles > 0)
@@ -257,31 +285,27 @@ void z80_debug(uint32_t cycles)
                 if (debug_hit(type, status.addr & 0xff, status, &cycles))
                     break;
             } else if (!RD_STATUS) {
-                if (!M1_STATUS) {
-                    if (!ignore_m1) {
-                        /* A watched opcode needs the bus for instruction disassembly. */
-                        bool watch_op = range_contains(&watches[OPFETCH], status.addr);
-                        if (watch_op) {
+                if (!M1_STATUS && instruction_start(status.data)) {
+                    /* A watched opcode needs the bus for instruction disassembly. */
+                    bool watch_op = range_contains(&watches[OPFETCH], status.addr);
+                    if (watch_op) {
 #if FEAT_DISASM
-                            if (bus_request())
-                                disasm_mem(status.addr, status.addr);
-                            else
-                                printf_P(PSTR("bus request timed out"));
+                        if (bus_request())
+                            disasm_mem(status.addr, status.addr);
+                        else
+                            printf_P(PSTR("bus request timed out"));
 #else
-                            printf_P(PSTR("%04x: %02x\n"), status.addr, status.data);
+                        printf_P(PSTR("%04x: %02x\n"), status.addr, status.data);
 #endif
-                            uart_flush();
-                        }
-                        if (range_contains(&breaks[OPFETCH], status.addr) && cycles-- == 0) {
-                            if (watch_op)
-                                printf_P(PSTR("opfetch break at %04x\n"), status.addr);
-                            ignore_m1 = MULTIBYTE(status.data);
-                            break;
-                        }
-                        if (FEAT_DISASM && watch_op)
-                            bus_release();
+                        uart_flush();
                     }
-                    ignore_m1 = MULTIBYTE(status.data);
+                    if (range_contains(&breaks[OPFETCH], status.addr) && cycles-- == 0) {
+                        if (watch_op)
+                            printf_P(PSTR("opfetch break at %04x\n"), status.addr);
+                        break;
+                    }
+                    if (FEAT_DISASM && watch_op)
+                        bus_release();
                 }
                 if (debug_hit(MEMRD, status.addr, status, &cycles))
                     break;

@@ -1,13 +1,13 @@
 # Open plans
 
-Suggested order after reviewing `828a0df` on 2026-12-12. Start with the
-reproducible display bug. Group the next two checks into one Rev 6
-session so the board, clock and disposable card stay the same. Collect
+Suggested order after reviewing `828a0df` on 2026-12-12. Group the first
+three checks into one Rev 6 session so the board, clock and disposable
+card stay the same. Collect
 the file-copy baseline before changing FatFs or compiler settings.
 
 | Order | Plan | Status and next step |
 | ---: | --- | --- |
-| 1 | [Disassembler](disassembler-review.md) | Two host cases lose negative displacements. Add regression tests and distinguish an absent offset from a signed byte. Review the rest of the decoder separately. |
+| 1 | [Disassembler](disassembler-review.md) | Decoder and host review complete. Check stepping and opcode watches after indexed CB instructions on Rev 6. |
 | 2 | [RomWBW boot](romwbw-boot-hang.md#next-rev-6-capture) | Early bank selection fixed the silent launch. Capture both UARTs and DTR during repeated boots to investigate the separate unsolicited halt-key exits. |
 | 3 | [Guest service board tests](guest-service-board-tests.md#where-to-resume) | Both requesters passed copy tests on the earlier disk. Repeat the debugger check and fill the gaps in persistence, timing and peripheral coverage on the current build. |
 | 4 | [FatFs upgrade](fatfs-upgrade.md) | The tree still uses R0.15 patch 1. Identify local changes and extend the retry and timestamp tests before importing R0.16 and its patches in isolation. |
@@ -18,5 +18,5 @@ the file-copy baseline before changing FatFs or compiler settings.
 | 9 | [IOX hardware](iox-interface.md) | Deferred until the expander is available. Verify select levels through reset with devices disconnected, then exercise GPIO, SPI and both RTC drivers. |
 | 10 | [Front panel](front-panel-proposal.md) | Reconcile the controls with the layout and budget IOX pins. Save the input and STEP prototype for when the expander is available. |
 
-The disassembler and console work can proceed without a board. A failure
+The console work can proceed without a board. A failure
 in a hardware check need only hold up work that depends on that result.

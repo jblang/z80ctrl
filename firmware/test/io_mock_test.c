@@ -27,7 +27,7 @@ static uint8_t last_data, msx_row;
 static const uint8_t* pending_samples;
 static size_t samples_left;
 static uint8_t timer_pending;
-static uint8_t asserted;
+static uint8_t asserted, fetch_byte;
 static unsigned irq_latch_writes, irq_asserts, irq_releases;
 volatile uint8_t watch_flag;
 
@@ -122,7 +122,8 @@ void iox0_write(uint8_t reg, uint8_t data)
 uint8_t iox0_read(uint8_t reg) { assert(reg == IOX_INTCAP(CTRLX_PORT)); return ~asserted; }
 bus_stat bus_status(void)
 {
-    return (bus_stat){ .flags = control, .xflags = (uint8_t)~(asserted | M1), .addr = 0x1000 };
+    return (bus_stat){ .flags = control, .xflags = (uint8_t)~(asserted | M1),
+        .addr = 0x1000, .data = fetch_byte };
 }
 void bus_log(bus_stat status) { assert(status.addr == 0x1000); }
 void disasm_mem(uint32_t start, uint32_t end) { assert(start == 0x1000 && end == start); }
@@ -451,6 +452,33 @@ static void check_stops(void)
     }
 }
 
+/* Stop after each M1 so prefix state must survive a return to the monitor.
+ * A watched opfetch reports only the first M1 of each instruction. */
+static void check_fetch(uint8_t byte, bool first)
+{
+    fetch_byte = byte;
+    control = RD | WR;
+    mock_reset_list();
+    z80_debug(1);
+    assert((strstr(list_buf, "opfetch break") != NULL) == first);
+}
+
+static void check_prefixes(void)
+{
+    watches[OPFETCH] = breaks[OPFETCH] = breaks[MEMRD] = (range)RANGE_ALL;
+    check_fetch(0xdd, true);
+    check_fetch(0xfd, false);
+    check_fetch(0xcb, false);
+    /* The next two bytes are non-M1 reads. */
+    check_fetch(0x00, true);
+    check_fetch(0xcb, true);
+    check_fetch(0xdd, false);
+    check_fetch(0xfd, true);
+    check_fetch(0xed, false);
+    check_fetch(0xcb, false);
+    check_fetch(0xc9, true);
+}
+
 int main(void)
 {
     bus_in = 0xff;
@@ -460,5 +488,6 @@ int main(void)
     check_device_lookup_and_listing();
     check_timer_irq();
     check_stops();
+    check_prefixes();
     return 0;
 }

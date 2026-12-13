@@ -1,36 +1,40 @@
-# Disassembler follow-up
+# Disassembler review
 
-Fix indexed-displacement formatting first. Review the rest of the decoder
-separately.
+The decoder and host review are complete. The remaining check is to
+single-step indexed CB instructions on a Rev 6 board and confirm that
+the next instruction appears in the opcode watch.
 
-## Reproduced on the host
+## Correctness
 
-At `828a0df`, a direct call to `disasm_ctx()` consumed the correct number
-of bytes in each case.
+The [decoder](../../firmware/lib/util/disasm.c) now distinguishes bare
+indirect jumps from operands with a signed displacement. Indexed CB
+instructions always operate on memory. Rotates, shifts, RES and SET can
+also copy the result to an ordinary register. BIT ignores the register
+field. The output follows the notation in
+[Decoding Z80 Opcodes](https://www.z80.info/decoding.htm).
 
-| Input (hex) | Current output | Expected output |
-| --- | --- | --- |
-| `DD 7E FF` | `ld a, (ix)` | `ld a, (ix-1)` |
-| `FD CB 80 46` | `bit 0, (iy)` | `bit 0, (iy-128)` |
-| `DD E9` | `jp (ix)` | `jp (ix)` |
+| Bytes | Output |
+| --- | --- |
+| `DD 7E FF` | `ld a, (ix-1)` |
+| `FD CB 80 46` and `FD CB 80 44` | `bit 0, (iy-128)` |
+| `DD E9` | `jp (ix)` |
+| `FD CB 80 BC` | `ld h, res 7, (iy-128)` |
+| `ED 4E` and `ED 6E` | `im 0` |
+| `ED 77` and `ED 7F` | `nop8` |
 
-In [disasm.c](../../firmware/lib/util/disasm.c), `operand()` emits an IX/IY
-displacement only when `offset >= 0`. `disasm_ctx()` initializes `offset` to `-1` for
-an omitted displacement, so a fix must distinguish absence from a real
-negative offset. Preserve bare indirect operands such as `jp (ix)`.
+The interrupt mode aliases follow the hardware observations in
+[The Undocumented Z80 Documented, chapter 3](https://www.z80.info/zip/z80-documented.pdf#page=13).
+The [debugger](../../firmware/lib/bus/z80.c) now distinguishes a repeated
+index prefix from a final CB or ED opcode that happens to look like a
+prefix. In the indexed CB form, the displacement and final opcode are
+ordinary memory reads. The next M1 starts a new instruction.
 
-The existing [host test](../../firmware/test/disasm_mock_test.c) covers
-`bit 0, (ix+5)` and repeated prefixes, but has no negative-offset case.
+The [disassembler tests](../../firmware/test/disasm_mock_test.c) cover
+every signed displacement for both index registers, byte consumption,
+termination, opcode map bounds and a seven-byte instruction crossing
+FFFFh. The [I/O mock](../../firmware/test/io_mock_test.c) checks
+opcode boundaries across debugger stops.
 
-## Next steps
-
-- Turn the examples above into host regressions for ordinary and DD/FD-CB forms.
-- Represent displacement presence separately from its signed value, then
-  update formatting and the corresponding docstring.
-- Add focused cases for IX and IY offsets `-128`, `-1`, `0`, and `127`, plus
-  bare indirect jumps. Check output, byte consumption, and termination.
-- During the broader review, examine prefix handling, operand substitution,
-  and buffer bounds. These areas have not received a fresh correctness audit.
-
-Validate the eventual fix with `pio run -e rev6` and
-`pio run -e host -t check` from the repository root.
+Four consecutive DD or FD prefixes print as `nop` to bound the input
+callback at seven bytes. The debugger follows the full prefix chain,
+so a listing can disagree with stepping on a longer run.

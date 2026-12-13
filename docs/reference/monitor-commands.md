@@ -80,7 +80,7 @@ depends on the installed RAM and the current `base`.
 | `reset [addr]`† | Reset without entering the run loop. Defaults to address 0. |
 | `debug [addr]`, `c`† | Start or continue debugger execution until a breakpoint or halt condition. An address resets and starts at that address. |
 | `step [count]`, `s`† | Advance through the debugger using a decimal count, default 1. For single-instruction stepping, set an `opfetch` breakpoint across the address space. |
-| `disasm <start> [end]` (`FEAT_DISASM`) | Disassemble memory using hex addresses. The default end is start plus `0Fh`. |
+| `disasm <start> [end]` (`FEAT_DISASM`) | Disassemble memory using hex addresses. The default end is start plus `0Fh`. The end limits the start of the last instruction. |
 | `bus` | Print a bus snapshot. |
 | `break [type] [start] [end]` | Stop on a matching bus condition in the debugger. Use `break` alone to list address breakpoints, stop signals and the UART0 halt key. |
 | `break <signal> [state]` | Stop when the selected signal is asserted during execution or debugging. HALT and RESET start enabled. INT and NMI start disabled. |
@@ -128,7 +128,9 @@ For address-based `break` and `watch` conditions use `memrd`, `memwr`, `iord`,
 `iowr`, or `opfetch`. The handler also accepts `bus` and displays the
 range in its status, but the current debugger loop has no matching
 `bus` event. Addresses are hexadecimal. I/O conditions match the low eight
-address bits.
+address bits. An `opfetch` condition matches the first byte of each
+instruction, including the first prefix. Use `memrd` to match reads
+of later bytes as well.
 
 | Arguments to `break` or `watch` | Effect |
 | --- | --- |
