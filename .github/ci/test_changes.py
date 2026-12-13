@@ -32,6 +32,11 @@ class ClassifyPathsTests(unittest.TestCase):
     def test_host_mock_change_is_not_an_integration_harness_change(self):
         self.assertEqual(enabled(["firmware/test/dma_mock_test.c"]), {"checks"})
 
+    def test_disassembler_fixture_runs_without_rebuilding_the_package(self):
+        for path in ("firmware/test/fixtures/z80ops.asm", "firmware/test/integration/disasm.py"):
+            with self.subTest(path=path):
+                self.assertEqual(enabled([path]), {"integration"})
+
     def test_harness_change_runs_native_and_packaged_integration(self):
         self.assertEqual(enabled(["firmware/test/integration/board adapter.c"]), {
             "integration", "test_package", "native_romwbw",

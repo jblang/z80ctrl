@@ -34,7 +34,10 @@ def classify_paths(paths):
         if path in CONFIG or (path.startswith(FIRMWARE) and suffix in {".c", ".h"}):
             tasks.update(firmware=True, checks=True, integration=True, docs=True, audit=True)
 
-        if path.startswith("firmware/test/integration/") and suffix in {".c", ".h", ".py"}:
+        if path in {"firmware/test/fixtures/z80ops.asm", "firmware/test/integration/disasm.py"}:
+            # Only the local integration suite assembles the opcode fixture.
+            tasks["integration"] = True
+        elif path.startswith("firmware/test/integration/") and suffix in {".c", ".h", ".py"}:
             tasks["test_package"] = True
             if name.name != "romwbw.py":
                 tasks["integration"] = True

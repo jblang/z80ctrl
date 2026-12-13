@@ -10,7 +10,7 @@ import tempfile
 # Keep the source checkout clean when importing the local runner modules.
 sys.dont_write_bytecode = True
 
-from integration import guests, monitor, romwbw
+from integration import disasm, guests, monitor, romwbw
 from integration.fixtures import missing_mtools
 
 
@@ -36,6 +36,8 @@ def run(args, workdir):
 
     if args.suite in ("all", "both", "monitor"):
         monitor.run(workdir, execute)
+    if args.suite in ("all", "both", "disasm") and args.z80asm:
+        disasm.run(workdir, execute, args.z80asm)
     if args.suite in ("all", "both", "guests"):
         guests.run(workdir, execute, args.card)
     if args.suite in ("all", "romwbw"):
@@ -45,14 +47,17 @@ def run(args, workdir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", nargs="?", default="both",
-                        choices=("monitor", "guests", "both", "romwbw", "all"),
+                        choices=("monitor", "disasm", "guests", "both", "romwbw", "all"),
                         help="default: monitor and guests. all includes packaged RomWBW")
     parser.add_argument("--seed", type=int, default=0, help="RomWBW replay seed (default 0)")
     parser.add_argument("--card", type=Path, help="read staged artifacts from an existing SD-card directory")
     parser.add_argument("--runner", type=Path, required=True, help="prebuilt C integration executable")
+    parser.add_argument("--z80asm", type=Path, help="assemble and check the disassembler fixture")
     parser.add_argument("--keep", action="store_true", help="retain images, binaries, output and traces")
     args = parser.parse_args()
-    if args.suite != "monitor" and not args.card:
+    if args.suite == "disasm" and not args.z80asm:
+        parser.error("supply --z80asm for the disassembler test")
+    if args.suite not in ("monitor", "disasm") and not args.card:
         parser.error("supply --card with the staged files for this suite")
 
     workdir = Path(tempfile.mkdtemp(prefix="z80ctrl-integration-"))

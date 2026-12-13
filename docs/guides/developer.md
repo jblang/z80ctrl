@@ -612,7 +612,7 @@ or a test-specific tag. For example, `fat_file_io (08)` during setup signals
 an existing scratch directory. If a floppy write check reports `E5`, the
 suite could not verify restoration. Keep the image for inspection.
 
-Use the [instruction fixture](../../guest/z80ops.asm) to check disassembler changes.
+Use the [instruction fixture](../../firmware/test/fixtures/z80ops.asm) to check disassembler changes.
 
 ## Generate the firmware reference
 

@@ -32,7 +32,7 @@ projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"],
                CPPDEFINES=["__AVR_ATmega1284P__", ("F_CPU", "20000000UL"), "USE_RTC",
                            ("IOX_SPI_MASKS", "0x10,0,0,0,0,0,0"),
                            ("FEAT_XYMODEM", 0), ("FEAT_INTEL_HEX", 0),
-                           ("FEAT_DISASM", 0), ("FEAT_TMS9918", 0)])
+                           ("FEAT_TMS9918", 0)])
 env.Depends(env["PIOBUILDFILES"], compat)
 env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
 
@@ -94,9 +94,12 @@ supplied = os.getenv("Z80CTRL_CARD")
 suite = os.getenv("Z80CTRL_SUITE", "all" if "integration-all" in COMMAND_LINE_TARGETS else "both")
 integration = {"integration", "integration-all"}.intersection(COMMAND_LINE_TARGETS)
 stage_guests = integration and not supplied and suite in ("both", "guests", "all")
+test_disasm = integration and (suite == "disasm" or (not supplied and suite in ("both", "all")))
+guest_targets = {"guest", "guest-compare", "sd-card"}.intersection(COMMAND_LINE_TARGETS)
 assembler, guests, staged = [], [], []
-if stage_guests or {"z80asm", "guest", "guest-compare", "sd-card"}.intersection(COMMAND_LINE_TARGETS):
+if test_disasm or stage_guests or guest_targets or "z80asm" in COMMAND_LINE_TARGETS:
     assembler = host_tools.z80asm(host, firmware, build)
+if stage_guests or guest_targets:
     guests, staged = guest_build.register(host, firmware, assembler, card)
 env.AddCustomTarget("z80asm", assembler, None, title="Build z80asm", always_build=False)
 env.AddCustomTarget("guest", guests, None, title="Assemble guest software", always_build=False)
@@ -115,6 +118,8 @@ def run_integration(target, source, env):
     command = [sys.executable, str(firmware / "test/run_integration.py"), suite,
                "--runner", source[0].get_abspath(), "--card", str(supplied or card),
                "--seed", os.getenv("Z80CTRL_SEED", "0")]
+    if test_disasm:
+        command.extend(["--z80asm", assembler.get_abspath()])
     if os.getenv("Z80CTRL_KEEP") == "1":
         command.append("--keep")
     settings = dict(os.environ, Z80CTRL_MTOOLS=mtools[0].get_abspath())
@@ -123,6 +128,8 @@ def run_integration(target, source, env):
 
 rom_target = romwbw.register(env, host, firmware, build, card)
 dependencies = list(env["PIOMAINPROG"]) + mtools
+if test_disasm:
+    dependencies.append(assembler)
 if stage_guests:
     dependencies.extend(staged)
 if not supplied and "integration-all" in integration and suite in ("all", "romwbw"):
