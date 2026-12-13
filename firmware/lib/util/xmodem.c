@@ -42,6 +42,7 @@
 #include <util/delay.h>
 
 #include "ffwrap.h"
+#include "fat.h"
 
 #include "avr_uart.h"
 
@@ -290,7 +291,8 @@ static bool open_receive_file(FIL* file, const char* name, int argc, char* argv[
 {
     if (*next_arg < argc)
         name = argv[(*next_arg)++];
-    return f_open(file, name, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK;
+    return fat_guard_mutation(name, true) == FR_OK &&
+        f_open(file, name, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK;
 }
 
 /** @brief Trim padding when a YMODEM length is available and close the file.

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "avr_uart.h"
+#include "fat.h"
 #include "xmodem.h"
 
 enum {
@@ -65,6 +66,12 @@ void uart_putc(uint8_t uart, uint8_t data)
     assert(event->reply == data);
     input = event->bytes;
     input_left = event->length;
+}
+
+FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+{
+    assert(close_cpmfs);
+    return !strcmp(path, "locked.bin") ? FR_LOCKED : FR_OK;
 }
 
 FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
@@ -385,6 +392,13 @@ static void check_cancel_and_errors(void)
     expect_cancel();
     receive(0, NULL, -4);
     assert(open_count == 1 && files[0].closes == 1 && files[0].length == 32);
+
+    reset();
+    char* locked[] = { "locked.bin" };
+    send_data('C', 1, 128, true);
+    expect_cancel();
+    receive(1, locked, -4);
+    assert(open_attempts == 0);
 
     reset();
     open_result = FR_DENIED;

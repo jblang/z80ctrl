@@ -67,6 +67,7 @@ const char* ffw_splitpath(char* path, const char** parent);
  */
 bool ffw_same_file(const FIL* a, const FIL* b);
 /** @brief Open a FatFs file and optionally wrap its handle in an AVR stdio stream.
+ * FA_CREATE_ALWAYS checks for conflicting open files before truncation.
  * @param fil Caller-owned FatFs handle to initialize.
  * @param file Optional caller-owned stdio stream. The handle must stay alive and open
  * while the stream is in use.

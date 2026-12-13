@@ -39,6 +39,7 @@
 #include "harvard.h"
 
 #include "ffwrap.h"
+#include "fat.h"
 #include "strutil.h"
 
 /** @brief Copy a file in sector-sized chunks and close any opened handles.
@@ -217,7 +218,10 @@ bool ffw_same_file(const FIL* a, const FIL* b)
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
 {
     /* Result of opening the FatFs file before creating its stdio wrapper. */
-    FRESULT fr = ffw_check(f_open(fil, filename, mode), PSTR("error opening '%s': %S\n"), filename, NULL);
+    FRESULT fr = mode & FA_CREATE_ALWAYS ? fat_guard_mutation(filename, true) : FR_OK;
+    if (fr == FR_OK)
+        fr = f_open(fil, filename, mode);
+    ffw_check(fr, PSTR("error opening '%s': %S\n"), filename, NULL);
     if (fr == FR_OK && file != NULL) {
         fdev_setup_stream(file, fatfs_putchar, fatfs_getchar, _FDEV_SETUP_RW);
         fdev_set_udata(file, fil);
@@ -255,12 +259,16 @@ FRESULT ffw_seek(FIL* fil, FSIZE_t ofs)
 FRESULT ffw_delete(const TCHAR* path, const TCHAR* dummy)
 {
     (void)dummy;
-    return ffw_check(f_unlink(path), PSTR("error deleting '%s': %S\n"), path, NULL);
+    FRESULT fr = fat_guard_mutation(path, true);
+    return ffw_check(fr == FR_OK ? f_unlink(path) : fr, PSTR("error deleting '%s': %S\n"), path, NULL);
 }
 
 FRESULT ffw_rename(const TCHAR* path_old, const TCHAR* path_new)
 {
-    return ffw_check(f_rename(path_old, path_new), PSTR("error renaming '%s' to '%s': %S\n"), path_old, path_new);
+    FRESULT fr = fat_guard_mutation(path_old, true);
+    if (fr == FR_OK)
+        fr = f_rename(path_old, path_new);
+    return ffw_check(fr, PSTR("error renaming '%s' to '%s': %S\n"), path_old, path_new);
 }
 
 FRESULT ffw_copy(const TCHAR* path_old, const TCHAR* path_new)
