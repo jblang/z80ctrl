@@ -45,11 +45,9 @@ void cli_disasm(int argc, char* argv[])
     uint32_t start, end; /* Inclusive disassembly bounds in the guest address space. */
     if (!parse_hex_err(argv[1], UINT16_MAX, &start))
         return;
-    if (argc < 3)
-        end = start + 0xf;
-    else if (!parse_hex_err(argv[2], UINT16_MAX, &end))
+    if (argc >= 3 && !parse_hex_err(argv[2], UINT16_MAX, &end))
         return;
-    disasm_mem(start, end);
+    disasm_mem(start, argc < 3 ? start + 0xf : end);
 }
 
 #endif

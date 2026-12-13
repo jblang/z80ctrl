@@ -23,7 +23,7 @@
 /**
  * @file
  * @ingroup utilities
- * @brief String parsing and bounded filename extension interfaces.
+ * @brief String parsing, formatting and bounded filename extension interfaces.
  */
 
 #ifndef UTIL_STRING_H
@@ -35,6 +35,20 @@
 #include <string.h>
 
 #include "harvard.h"
+
+/** @brief Offsets that map nibble values 10–15 to the requested letter case. */
+enum {
+    HEX_UPPER = 'A' - 10, /**< Uppercase A–F for Intel HEX records. */
+    HEX_LOWER = 'a' - 10  /**< Lowercase a–f for disassembled operands. */
+};
+
+/** @brief Append two hexadecimal digits, high nibble first, without a terminator.
+ * @param output Cursor with room for two characters.
+ * @param value Byte to format.
+ * @param letter_offset HEX_UPPER or HEX_LOWER.
+ * @return Cursor immediately after the two digits.
+ */
+char* append_hex_byte(char* output, uint8_t value, uint8_t letter_offset);
 
 /** @brief Append a filename suffix unless it is already present, ignoring case.
  * @param dest Nonoverlapping destination buffer.

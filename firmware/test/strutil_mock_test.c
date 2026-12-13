@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "strutil.h"
@@ -10,6 +11,20 @@ int printf_P(const char* format, ...)
     (void)format;
     errors++;
     return 0;
+}
+
+static void check_hex_output(void)
+{
+    for (unsigned value = 0; value <= 0xff; value++) {
+        char expected[5];
+        sprintf(expected, "%02X%02x", value, value);
+        char output[] = "....!";
+        char* p = append_hex_byte(output, value, HEX_UPPER);
+        assert(p == output + 2 && output[2] == '.');
+        p = append_hex_byte(p, value, HEX_LOWER);
+        assert(p == output + 4 && *p == '!');
+        assert(!memcmp(output, expected, 4));
+    }
 }
 
 static void check_parse_uint(void)
@@ -71,6 +86,7 @@ static void check_misc(void)
 
 int main(void)
 {
+    check_hex_output();
     check_parse_uint();
     check_pgm_strings();
     check_misc();

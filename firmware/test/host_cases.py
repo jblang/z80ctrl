@@ -153,8 +153,8 @@ def register_cases(run_rev6_mock, firmware):
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     ), test_args=(firmware.parent / "guest/assets/FONT.BIN",))
     run_rev6_mock("disasm", (
-        "test/disasm_mock_test.c", "lib/util/disasm.c",
-    ), ("-Dsprintf_P=sprintf", "-Werror=return-type", "-Werror=unsequenced"))
+        "test/disasm_mock_test.c", "lib/util/disasm.c", "lib/util/strutil.c",
+    ), ("-Werror=return-type", "-Werror=unsequenced"))
     run_rev6_mock("strutil", (
         "test/strutil_mock_test.c", "lib/util/strutil.c",
     ), ("-Werror=return-type",))

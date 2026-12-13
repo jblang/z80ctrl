@@ -23,7 +23,7 @@
 /**
  * @file
  * @ingroup utilities
- * @brief String parsing and bounded filename extension helpers.
+ * @brief String parsing, formatting and bounded filename extension helpers.
  */
 
 #include <ctype.h>
@@ -32,7 +32,26 @@
 #include <stdlib.h>
 
 #include "strutil.h"
+#include "compiler.h"
 #include "harvard.h"
+
+/** @brief Format one hexadecimal digit.
+ * @param n Nibble value from 0 to 15.
+ * @param letter_offset HEX_UPPER or HEX_LOWER.
+ * @return ASCII digit or letter.
+ */
+static char hex_digit(uint8_t n, uint8_t letter_offset)
+{
+    return n + (n < 10 ? '0' : letter_offset);
+}
+
+/* Keep one writer even when only the disassembler needs it. */
+NOINLINE char* append_hex_byte(char* output, uint8_t value, uint8_t letter_offset)
+{
+    *output++ = hex_digit(value >> 4, letter_offset);
+    *output++ = hex_digit(value & 0x0f, letter_offset);
+    return output;
+}
 
 /* The suffix lives in program memory on AVR. */
 uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_P suffix)

@@ -106,20 +106,6 @@ uint8_t fromhex(char hex)
         return 255;
 }
 
-/** @brief Encode a nibble as one uppercase hexadecimal digit.
- * @param nyb Value 0–15.
- * @return ASCII digit, or zero for an out-of-range value.
- */
-uint8_t tohex(uint8_t nyb)
-{
-    if (nyb <= 9)
-        return '0' + nyb;
-    else if (0xa <= nyb && nyb <= 0xf)
-        return 'A' + nyb - 10;
-    else
-        return 0;
-}
-
 /** @brief Decode two already-validated hexadecimal digits.
  * @param digits Two readable characters, high digit first.
  * @return Decoded byte.
@@ -252,18 +238,6 @@ ihex_res load_ihex(FILE* file)
 /** @brief Maximum data bytes per record emitted by save_ihex(). */
 #define BYTESPERLINE 16
 
-/** @brief Append one byte as two uppercase hexadecimal characters.
- * @param dst Output cursor with room for two characters.
- * @param val Byte to encode.
- * @return Updated output cursor.
- */
-static char* put_hex_byte(char* dst, uint8_t val)
-{
-    *dst++ = tohex(val >> 4);
-    *dst++ = tohex(val & 0xf);
-    return dst;
-}
-
 /** @brief Format a byte array as one Intel HEX record without a line ending.
  * @param bin Input payload of count bytes.
  * @param ihex Destination with room for 12 plus twice count bytes.
@@ -280,16 +254,16 @@ void bin_to_ihex(uint8_t* bin, char* ihex, uint16_t addr, uint8_t count)
     char* p = ihex;
 
     *p++ = ':';
-    p = put_hex_byte(p, count);
-    p = put_hex_byte(p, addr >> 8);
-    p = put_hex_byte(p, addr & 0xff);
-    p = put_hex_byte(p, type);
+    p = append_hex_byte(p, count, HEX_UPPER);
+    p = append_hex_byte(p, addr >> 8, HEX_UPPER);
+    p = append_hex_byte(p, addr & 0xff, HEX_UPPER);
+    p = append_hex_byte(p, type, HEX_UPPER);
     /* Zero-based payload offset in the binary buffer. */
     for (uint8_t i = 0; i < count; i++) {
-        p = put_hex_byte(p, bin[i]);
+        p = append_hex_byte(p, bin[i], HEX_UPPER);
         check += bin[i];
     }
-    p = put_hex_byte(p, ~check + 1);
+    p = append_hex_byte(p, ~check + 1, HEX_UPPER);
     *p = '\0';
 }
 

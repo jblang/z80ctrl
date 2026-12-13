@@ -32,26 +32,36 @@
 
 #include <stdint.h>
 
+/** @brief Buffer size for a full instruction such as `ld h, res 7, (iy-128)`, including the NUL. */
+#define DISASM_TEXT_SIZE 24
+
 /** @brief Decode and format one Z80 instruction from a caller-supplied byte source.
- * Consumes up to four consecutive DDh or FDh bytes. A run of four such prefixes is printed
- * as nop.
- * @param input Callback that returns the next byte and advances the source. It must supply
- * up to seven readable bytes and has no EOF result.
+ * A decode reads at most seven bytes. Three index prefixes can precede
+ * a four-byte ED instruction. A fourth consecutive DD or FD ends the
+ * decode as `nop` and leaves the next byte untouched. The debugger
+ * follows the full prefix chain when stepping.
+ * @param output Writable buffer of at least DISASM_TEXT_SIZE bytes.
+ * @param input Callback that returns the next byte and advances the source.
+ * Every byte value is valid, so the callback cannot signal EOF.
  * @param ctx Caller-owned context passed unchanged to input.
- * @param output Writable output buffer. Provide the 64 bytes used by disasm_mem().
- * @return Formatted instruction length in bytes excluding the trailing NUL.
+ * @return Number of characters written, excluding the NUL. Count calls to
+ * input to determine how many instruction bytes were consumed.
  */
-uint8_t disasm_ctx(uint8_t (*input)(void*), void* ctx, char* output);
+uint8_t disasm_ctx(char* output, uint8_t (*input)(void*), void* ctx);
+
 /** @brief Decode one instruction using a byte callback without context.
+ * @param output Writable buffer of at least DISASM_TEXT_SIZE bytes.
  * @param input Callback with the same byte consumption contract as disasm_ctx().
- * @param output Writable 64-byte output buffer.
  * @return Length of the formatted instruction excluding the NUL.
  */
-uint8_t disasm(uint8_t (*input)(void), char* output);
+uint8_t disasm(char* output, uint8_t (*input)(void));
+
 /** @brief Print addresses, instruction bytes, ASCII, and mnemonics from Z80 memory.
+ * The displayed address continues past FFFFh while memory reads wrap to
+ * 0000h in the current bank mapping.
  * @param start First instruction address. The caller controls the memory bus.
- * @param end Last allowed instruction start address, inclusive. Fetches occur in 256-byte
- * chunks and can read beyond end.
+ * @param end Last allowed instruction start address, inclusive. Both the
+ * final instruction and the 16-byte read window may extend past this address.
  */
 void disasm_mem(uint32_t start, uint32_t end);
 

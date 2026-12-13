@@ -11,6 +11,7 @@ INPUT                  = doxygen-main.dox \
                          firmware/src firmware/include firmware/lib
 RECURSIVE              = YES
 FILE_PATTERNS          = *.c *.h *.dox
+EXAMPLE_PATH           = firmware/lib/util
 EXCLUDE                = firmware/lib/fatfs/ff.c \
                          firmware/lib/fatfs/ff.h \
                          firmware/lib/fatfs/ffsystem.c \
@@ -58,6 +59,6 @@ PREDEFINED             = BOARD_REV=6 F_CPU=20000000L \
                          "PROGMEM=" "NOINLINE=" "__attribute__(x)=" "ISR(name)=void name(void)"
 EXPAND_AS_DEFINED      = FEAT_DISK_IMAGES AVR_SPI_CLASSIC _USE_WRITE _USE_IOCTL _USE_ISDIO \
                          CMD DEBUG_TYPES DEBUG_ENUM IO_INT IO_EXT \
-                         MEMSTREAM_NOINLINE UART_RX0_VECTOR UART_RX1_VECTOR \
+                         MEMSTREAM_NOINLINE DISASM_INLINE UART_RX0_VECTOR UART_RX1_VECTOR \
                          UART_TX0_VECTOR UART_TX1_VECTOR DECLARE_ACIA_HANDLERS DEFINE_ACIA_HANDLERS \
                          DEFINE_MEM_WRITE_PAGE IHEX_RESULTS IHEX_RC_ENUM
