@@ -25,7 +25,7 @@ def run(workdir, execute, card, seed):
     delay = rng.randrange(10000, 100001)
     banks = rng.randrange(256)
     print(f"RomWBW seed {seed}, response delay {delay} cycles, alternate mapper {banks:02x}")
-    for scenario in ("bare", "aux", "ls", "pending", "banks", "cpm22", "cpm3", "share22", "share3"):
+    for scenario in ("bare", "acia", "sparse", "aux", "ls", "pending", "banks", "cpm22", "cpm3", "share22", "share3"):
         # AUX is a reserved device name on Windows, even with an extension.
         image = workdir / ("uart-aux.img" if scenario == "aux" else f"{scenario}.img")
         shutil.copyfile(template, image)
@@ -38,6 +38,11 @@ def run(workdir, execute, card, seed):
                        "MD0: TYPE=RAM", "Disk 1      Z8CDSK0:", "Boot [H=Help]:"):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
         require("breaking due to" not in output, image, "silent return on the halt key", output)
+        ports = {"acia": (16, 18, 20, 22), "sparse": (16, 22)}.get(scenario, (16, 18))
+        require(output.count("\nZ8CSER") == boots * len(ports), image, "attached ACIA count", output)
+        for unit, port in enumerate(ports):
+            marker = f"Z8CSER{unit}: IO=0x{port:02X}"
+            require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
         if scenario == "ls":
             require("ROMWBW/" in output, image, "ROMWBW in the root listing", output)
         if scenario == "cpm22":

@@ -57,7 +57,13 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
 {
     fprintf(stderr, "scenario=%s prompt delay=%u cycles\n", scenario, delay);
     bool aux = !strcmp(scenario, "aux");
-    if (!strcmp(scenario, "ls"))
+    if (!strcmp(scenario, "acia")) {
+        command("attach 2 w OUTPUT.TXT");
+        command("attach 3 rw uart1");
+    } else if (!strcmp(scenario, "sparse")) {
+        command("assign 20 acia1");
+        command("attach 3 rw uart1");
+    } else if (!strcmp(scenario, "ls"))
         command("ls");
     else if (!strcmp(scenario, "pending")) {
         /* An earlier halt can leave both the latch and a queued RX byte. */

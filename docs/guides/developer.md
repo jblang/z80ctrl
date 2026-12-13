@@ -186,7 +186,8 @@ Set `Z80CTRL_SUITE`, `Z80CTRL_SEED` or `Z80CTRL_KEEP=1` for the
 [group, seed and retained files](host-integration.md#choose-what-to-run).
 
 The default run checks monitor commands, six guest examples and all five
-[guest suites](#guest-test-suites). It checks that DSKTEST leaves a short
+[guest suites](#guest-test-suites). It also transfers data between ACIA files through
+a monitor-assigned port and checks that DSKTEST leaves a short
 floppy intact. Select `monitor` or `guests` to run either group alone.
 
 To exercise the packaged ROM and combo disk, first

@@ -138,11 +138,17 @@ revision to repeat a run. The default seed is 0.
 
 - Rerun the failing group with `Z80CTRL_KEEP=1`. Otherwise the runner removes
   its temporary directory even on failure. Allow extra space for the
-  RomWBW group, which makes ten 64 MiB disk images.
+  RomWBW group, which makes twelve 64 MiB disk images.
 - Read the case's `.log` for console output and `.trace` for diagnostics.
   The `.img` file contains the filesystem after the run. A successful
   monitor test can have an empty trace.
-- The short-floppy case checks that DSKTEST refuses the image and leaves
+- `acia-files` reads from a relocated ACIA2 into ACIA3 after a conflicting
+  move fails. `acia-conflict` and `acia-guard` check port reservations and
+  file protection. `zsdos-serial` runs `cpmtest.com serial` with redirected
+  files to check IOBYTE routing and buffered input across console switches.
+- The `acia` boot checks all four RomWBW serial units. `sparse` moves ACIA1
+  and attaches ACIA3, leaving HBIOS units 0 and 1 on `10h` and `16h`.
+  The short-floppy case checks that DSKTEST refuses the image and leaves
   its bytes unchanged.
 - At 100 million guest cycles the runner reports recent instruction fetches,
   bank selections and available I/O details. A separate 90-second limit

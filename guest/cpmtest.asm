@@ -1,6 +1,20 @@
 ; Exercise the ZSDOS CALL 5 ABI from an ordinary CP/M program.
         org     0100h
 
+        ; Only "cpmtest serial" uses redirected ports on the test card.
+        ld      hl,005dh                ; Uppercase first argument in the default FCB
+        ld      de,serial_arg
+        ld      b,8
+check_arg:
+        ld      a,(de)
+        cp      (hl)
+        jr      nz,check_runtime
+        inc     de
+        inc     hl
+        djnz    check_arg
+        jp      serial_test
+
+check_runtime:
         ld      c,48                    ; Get the ZSDOS version word in HL
         call    5
         ld      de,5311h                ; ZSDOS signature 53h, version 1.1
@@ -137,3 +151,44 @@ clock_buffer:   ds 6,6dh
 runtime_msg:    db "ZSDOS runtime check failed.",0dh,0ah,'$'
 ready_msg:      db "CP/M BDOS is ready.", 0dh, 0ah, '$'
 no_drive_msg:   db "CP/M BDOS did not report drive A:.", 0dh, 0ah, '$'
+
+; Exercise ZSDOS routing using only public CP/M calls and page zero.
+; The host checks the resulting punch and list files.
+serial_arg:     db "SERIAL  "
+serial_test:
+        call    reader_to_punch         ; Default reader and punch on ACIA1
+        ld      e,0e4h                  ; CON0, RDR1, PUN2, LST3
+        ld      c,8
+        call    5
+        call    reader_to_punch
+        ld      e,'L'
+        ld      c,5
+        call    5
+        ld      c,11                    ; Buffer the first byte on console 0
+        call    5
+        ld      e,0e5h                  ; Switch to console 1
+        ld      c,8
+        call    5
+        call    console_to_punch        ; Next byte on ACIA1, not the buffered byte
+        ld      a,0e4h
+        ld      (3),a                   ; Switch back without BDOS
+        call    console_to_punch        ; Recover the original byte
+        ld      e,0e6h                  ; Direct console output on ACIA2
+        ld      c,8
+        call    5
+        ld      e,'C'
+        ld      c,6
+        call    5
+        jp      0
+
+reader_to_punch:
+        ld      c,3
+        jr      read_and_punch
+console_to_punch:
+        ld      e,0ffh
+        ld      c,6
+read_and_punch:
+        call    5
+        ld      e,a
+        ld      c,4
+        jp      5
