@@ -112,15 +112,15 @@ _Static_assert(sizeof(fat_stat_t) == 22, "fat_stat_t must be 22 bytes");
 
 /** Release the guest's native FAT handles at guest exit or explicit close-all.
  * The firmware owns the FatFs objects. It attempts to close every open file
- * and directory, invalidates the handles and clears the file error latches.
+ * and directory, invalidates the handles.
  * Close errors are not reported by this bulk cleanup.
  * @ingroup guest
  */
 void fat_close_all(void);
-/** @brief Check whether a native handle conflicts with an open FAT file.
+/** @brief Check a file against open native handles and ACIA attachments.
  * @param file Open file to compare.
  * @param writing Whether the new operation requires write access.
- * @return FR_LOCKED for a conflicting native handle, otherwise FR_OK.
+ * @return FR_LOCKED for a conflicting handle or attachment, otherwise FR_OK.
  */
 FRESULT fat_check_open(const FIL* file, bool writing);
 /** @brief Check a file before changing its data or directory entry.
@@ -137,29 +137,5 @@ FRESULT fat_guard_mutation(const char* path, bool close_cpmfs);
  * @param cmd FAT opcode in the 30h–41h range.
  */
 void fat_execute(uint16_t addr, uint8_t cmd);
-
-/** @brief Report status for a native file bound to a byte channel.
- * @param handle Current file handle, 0 through 3.
- * @return Bit 0 for readable data before EOF, bit 1 for write access,
- * and bit 7 for a closed or invalid handle or a latched file error.
- */
-uint8_t fat_chan_status(uint8_t handle);
-/** @brief Read one byte at the file handle's current position.
- * @param handle Current file handle, 0 through 3.
- * @return Data byte, or FFh on EOF, invalid handle, or error. Read status
- * to distinguish a data byte of FFh from the other cases.
- */
-uint8_t fat_chan_read(uint8_t handle);
-/** @brief Write one byte at the file handle's current position.
- * @param handle Current file handle, 0 through 3.
- * @param data Byte to write. A short or failed write latches an error.
- */
-void fat_chan_write(uint8_t handle, uint8_t data);
-/** @brief Clear a channel error latch or sync the corresponding FAT file.
- * @param handle Current file handle, 0 through 3.
- * @param data Bit 0 clears the channel latch. Bit 1 syncs and latches
- * an error on failure. FatFs errors can remain visible after clearing the latch.
- */
-void fat_chan_control(uint8_t handle, uint8_t data);
 
 #endif

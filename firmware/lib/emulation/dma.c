@@ -41,7 +41,7 @@
 #include "rtc.h"
 #endif
 
-#include "channel.h"
+#include "acia.h"
 #include "dma.h"
 
 /** @brief RomWBW baud rates indexed by the five-bit SER_BAUD code.
@@ -114,9 +114,11 @@ static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
 {
     uint8_t div = get_clkdiv();
     uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER |
-                   DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB | DMA_SYS_FEAT_IOX;
-    if (FEAT_SIMH_FLOPPY)
+                   DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB | DMA_SYS_FEAT_CTRL;
+#if FEAT_SIMH_FLOPPY
+    if (iorq_at(DISK_PORT) == EMU_88DSK_STATUS)
         feat |= DMA_SYS_FEAT_SIMH_FLOPPY;
+#endif
     uint8_t nvr = 0;
 #ifdef USE_RTC
     feat |= DMA_SYS_FEAT_WBWRTC;
@@ -130,7 +132,7 @@ static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
     mb->uart_baud[0] = uart_baud_code(0);
     mb->uart_baud[1] = uart_baud_code(1);
     mb->nvram_size = nvr;
-    mb->reserved = 0;
+    mb->acia_routes = acia_routes();
 }
 
 /** @brief Drain UART TX queues and attempt to apply a requested baud code.
@@ -354,9 +356,6 @@ static uint8_t mailbox_size(uint8_t cmd)
     case DMA_CMD_SYS_GET_TIMER:
     case DMA_CMD_SYS_SET_TIMER:
         return sizeof(dma_timer_mailbox_t);
-    case DMA_CMD_CHAN_CFG:
-    case DMA_CMD_CHAN_INFO:
-        return sizeof(channel_mailbox_t);
     case DMA_CMD_RTC_GET_TIME:
     case DMA_CMD_RTC_SET_TIME:
         return sizeof(dma_rtc_mailbox_t);
@@ -395,7 +394,6 @@ static void execute(void)
         dma_rtc_mailbox_t rtc;
         dma_nvram_mailbox_t nvram;
         dma_timer_mailbox_t timer;
-        channel_mailbox_t chan;
     } mb;
 
     /* Block requests end at the LBA. Only status changes in the mailbox. */
@@ -437,12 +435,6 @@ static void execute(void)
     case DMA_CMD_SYS_GET_TIMER:
     case DMA_CMD_SYS_SET_TIMER:
         handle_timer_op(cmd, &mb.timer);
-        break;
-    case DMA_CMD_CHAN_CFG:
-        channel_cfg(&mb.chan);
-        break;
-    case DMA_CMD_CHAN_INFO:
-        channel_info(&mb.chan);
         break;
     case DMA_CMD_RTC_GET_TIME:
     case DMA_CMD_RTC_SET_TIME:

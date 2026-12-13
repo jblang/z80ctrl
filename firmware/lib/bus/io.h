@@ -25,7 +25,7 @@
  * @ingroup bus
  * @brief Z80 I/O request dispatch and port maps.
  *
- * Read and write maps are indexed independently by the low eight address bits.
+ * One register ID per low address byte covers reads and writes.
  *
  * iorq_dispatch() services a cycle while the Z80 drives its address and strobes.
  *
@@ -51,21 +51,23 @@
 /** IDs used in the port maps, generated in dispatch-table order. */
 typedef enum {
 /** Emit the enum ID for an AVR-handled device. */
-#define IO_INT(id, name, desc, read_fn, write_fn) id,
+#define IO_INT(id, name, width, read_fn, write_fn) id,
 /** Emit the enum ID for a device that responds on the Z80 bus. */
-#define IO_EXT(id, name, desc, observe_fn, write_fn) id,
+#define IO_EXT(id, name, width, observe_fn, write_fn) id,
 #include "io_devices.h"
 #undef IO_INT
 #undef IO_EXT
     DEV_INVALID /**< One past the last assignable ID, also returned on failed name lookup. */
 } device_type;
 
-/** @brief Directions selected for a port assignment. */
-typedef enum {
-    IORQ_READ = 1, /**< Change the read map. */
-    IORQ_WRITE,    /**< Change the write map. */
-    IORQ_RW       /**< Change both maps. */
-} device_mode;
+/** @brief Default base of the selector, data and DMA block. */
+#define CTRL_PORT 0x05
+/** @brief Default base of the SIMH disk block. */
+#define DISK_PORT 0x08
+/** @brief Default status port for ACIA unit n. */
+#define ACIA_PORT(n) (0x10 + 2 * (n))
+/** @brief First register ID for ACIA unit n. */
+#define ACIA_DEVICE(n) (ACIA0_CTL + 2 * (n))
 
 /** @brief Probe external ports, then assign built-in devices to free default ports.
  * Call with the AVR holding the bus. The probe temporarily starts the clock
@@ -87,52 +89,22 @@ uint8_t iorq_dispatch();
  * @return Device ID, or DEV_INVALID on a miss.
  */
 uint8_t iorq_deviceid(char* name);
-/** @brief Set the selected read and write maps for a port.
- * @param port Low eight bits of the I/O address.
- * @param mode Direction or directions to assign.
- * @param device Device ID to install, or DEV_UNASSIGNED to clear a mapping.
- * @return The supplied device on success. A read map owned by an external
- * device rejects an internal assignment before either map changes and
- * returns the existing ID.
+/** @brief Move a complete device or clear the block containing a port.
+ * @param port First low address byte, or any byte of the block to clear.
+ * @param device First register ID or DEV_UNASSIGNED.
+ * @return False on conflict, address wrap or invalid device. No partial changes.
  */
-uint8_t iorq_assign(uint8_t port, device_mode mode, device_type device);
-/** @brief Check whether a port is reserved against automatic assignment.
- * @param port Low eight bits of the I/O address.
- * @return True if either direction belongs to an external device or DMA.
+bool iorq_assign(uint8_t port, device_type device);
+/** @brief Find a mapped register.
+ * @param device Register ID.
+ * @return Port number or -1 if absent.
  */
-bool iorq_port_protected(uint8_t port);
-/** @brief Look for a device in either direction of a port.
- * @param port Low eight bits of the I/O address.
- * @param device Device ID to match.
- * @return True if the read or write map contains the device.
+int16_t iorq_find(device_type device);
+/** @brief Identify a register for fixed-address guest discovery.
+ * @param port Low address byte.
+ * @return Register ID or DEV_UNASSIGNED.
  */
-bool iorq_port_has_device(uint8_t port, device_type device);
-/** @brief Check whether a device can claim both directions of a port.
- * @param port Low eight bits of the I/O address.
- * @param device Device ID that would claim the port.
- * @return True if the port is unprotected and each direction is free or
- * already assigned to this device.
- */
-bool iorq_port_available(uint8_t port, device_type device);
-/** @brief Find the lowest port assigned to a device in either direction.
- * @param device Device ID to match.
- * @return Port number, or -1 if the device has no assignment.
- */
-int16_t iorq_find_device(device_type device);
-/** @brief Clear only the directions bound to the given device on one port.
- * @param port Low eight bits of the I/O address.
- * @param device Device ID to remove.
- */
-void iorq_unassign_device_port(uint8_t port, device_type device);
-/** @brief Remove every port assignment for a device.
- * @param device Device ID to remove in both maps.
- */
-void iorq_unassign_device(device_type device);
-/** @brief Restore default device assignments on ports free in both directions.
- * The legacy status aliases at 10h and 12h are installed as read-only.
- */
-void iorq_restore_defaults(void);
-
+uint8_t iorq_at(uint8_t port);
 /** @brief Issue an I/O write cycle as AVR bus master.
  * @param addr Low eight address bits to drive.
  * @param value Byte to drive on the data lines during /IORQ and /WR.

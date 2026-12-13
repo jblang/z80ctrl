@@ -1,8 +1,8 @@
-/* Exercise the channel and MCP23S17 together at the SPI wire boundary. */
+/* Exercise the IOX ports and MCP23S17 together at the SPI wire boundary. */
 #include <assert.h>
 #include <stdint.h>
 #include "avr_spi.h"
-#include "channel.h"
+#include "ctrl_ports.h"
 #include "chipsel.h"
 #include "dma.h"
 #include "mcp23s17.h"
@@ -139,25 +139,25 @@ static void test_selectors(void)
     const uint8_t gpio[] = { IODIRA, IODIRB, GPIOA, GPIOB, GPPUA, GPPUB };
     for (unsigned s = 0; s < 256; s++) {
         uint8_t chip = s >> 4, offset = s & 15;
-        channel_ctl2_write(0x12);
+        ctrl_sel_write(0x12);
         unsigned before = frames;
-        channel_ctl2_write(s);
-        assert(channel_ctl2_read() == s);
+        ctrl_sel_write(s);
+        assert(ctrl_sel_read() == s);
         if (chip == 0) {
             // Neither RTC nor timer selectors may reach the onboard MCP.
-            uint8_t data = channel_dat2_read();
+            uint8_t data = ctrl_dat_read();
             if (offset >= 0x0b)
                 assert(data == (offset == 0x0b ? 50 : 0));
 #ifndef USE_RTC
             else
                 assert(data == 0xff);
 #endif
-            channel_dat2_write(0x35);
-            assert(frames == before && channel_ctl2_read() == s);
+            ctrl_dat_write(0x35);
+            assert(frames == before && ctrl_sel_read() == s);
             continue;
         }
         if (chip >= 1 && chip <= 7 && offset < 6) {
-            channel_dat2_write(0x35);
+            ctrl_dat_write(0x35);
             assert(opcode == (0x40 | chip << 1) && reg == gpio[offset]);
             uint8_t expected = 0x35;
             if (offset == 1 || offset == 3)
@@ -166,125 +166,102 @@ static void test_selectors(void)
                 expected &= ~masks[chip];
             uint8_t wire = offset < 2 ? ~expected : expected;
             assert(regs[chip][reg] == wire);
-            assert(channel_dat2_read() == expected);
+            assert(ctrl_dat_read() == expected);
             assert(opcode == (0x41 | chip << 1) && (reg ^ 1) == gpio[offset]);
             assert(frames == before + 2);
         } else if (chip >= 1 && chip <= 7 && (offset == 6 || offset == 7)) {
-            assert(channel_dat2_read() == 0);
-            channel_dat2_write(0xff);
+            assert(ctrl_dat_read() == 0);
+            ctrl_dat_write(0xff);
             uint8_t config = masks[chip] ? 0x1f : 0;
-            assert(channel_dat2_read() == (offset == 6 ? masks[chip] : config));
-            channel_dat2_write(0);
+            assert(ctrl_dat_read() == (offset == 6 ? masks[chip] : config));
+            ctrl_dat_write(0);
             assert(frames == before);
         } else {
-            channel_dat2_write(0x35);
-            assert(channel_dat2_read() == 0xff);
+            ctrl_dat_write(0x35);
+            assert(ctrl_dat_read() == 0xff);
             assert(frames == before);
         }
-        assert(channel_ctl2_read() == s && !selected);
+        assert(ctrl_sel_read() == s && !selected);
     }
 }
 
 #ifdef IOX_SPI_MASKS
 static void set(uint8_t selector, uint8_t data)
 {
-    channel_ctl2_write(selector);
-    channel_dat2_write(data);
+    ctrl_sel_write(selector);
+    ctrl_dat_write(data);
 }
 
 static void test_spi(void)
 {
     assert(!pulses);
     set(0x16, 0x10);
-    channel_ctl2_write(0x18);
-    channel_dat2_write(0x43);
+    ctrl_sel_write(0x18);
+    ctrl_dat_write(0x43);
     assert(pulses == 1 && count == 1 && last_pin == 0x10 && last_speed == SPI_SLOW);
-    assert(channel_dat2_read() == (0x43 ^ 0x55) && pulses == 1);
-    assert(channel_dat2_read() == 0xaa && pulses == 2 && tx[0] == 0xff);
+    assert(ctrl_dat_read() == (0x43 ^ 0x55) && pulses == 1);
+    assert(ctrl_dat_read() == 0xaa && pulses == 2 && tx[0] == 0xff);
     set(0x19, 0);
-    assert(channel_dat2_read() == 0xff && pulses == 2);
+    assert(ctrl_dat_read() == 0xff && pulses == 2);
 
     // One CS pulse around the complete three-byte ADC command.
     set(0x17, 2);
     set(0x18, 1);
-    channel_dat2_write(0x80);
+    ctrl_dat_write(0x80);
     assert(!active && pulses == 2);
-    channel_dat2_write(0);
+    ctrl_dat_write(0);
     assert(!active && pulses == 3 && count == 3);
     assert(tx[0] == 1 && tx[1] == 0x80 && tx[2] == 0);
-    assert(channel_dat2_read() == 0x54);
-    assert(channel_dat2_read() == 0xd5);
-    assert(channel_dat2_read() == 0x55 && pulses == 3);
+    assert(ctrl_dat_read() == 0x54);
+    assert(ctrl_dat_read() == 0xd5);
+    assert(ctrl_dat_read() == 0x55 && pulses == 3);
 
-    channel_dat2_write(7);
-    assert(channel_dat2_read() == (7 ^ 0x55));
+    ctrl_dat_write(7);
+    assert(ctrl_dat_read() == (7 ^ 0x55));
     assert(tx[1] == 0xff && tx[2] == 0xff && pulses == 4);
-    channel_dat2_write(8);  // Abandon the unread reply.
-    assert(channel_dat2_read() == (8 ^ 0x55) && pulses == 5);
-    channel_ctl2_write(0x18);
-    assert(channel_dat2_read() == 0xaa && pulses == 6);
+    ctrl_dat_write(8);  // Abandon the unread reply.
+    assert(ctrl_dat_read() == (8 ^ 0x55) && pulses == 5);
+    ctrl_sel_write(0x18);
+    assert(ctrl_dat_read() == 0xaa && pulses == 6);
     set(0x18, 1);
-    channel_ctl2_write(0x18);
-    assert(channel_dat2_read() == 0xaa && tx[0] == 0xff && pulses == 7);
+    ctrl_sel_write(0x18);
+    assert(ctrl_dat_read() == 0xaa && tx[0] == 0xff && pulses == 7);
 
-    // A competing channel may still use GPIO. Rejected bindings leave ownership intact.
-    channel_mailbox_t mb = { .chan = 3, .type = CHANNEL_IOX, .reg = 0x18,
-                             .ctrl_port = 0xff, .data_port = 0xff };
-    channel_cfg(&mb);
-    assert(mb.status == DMA_ST_OK && channel_dat3_read() == 0xff);
-    channel_dat3_write(0);
-    channel_ctl3_write(0x16);
-    assert(channel_dat3_read() == 0xff);
-    channel_ctl3_write(0x17);
-    assert(channel_dat3_read() == 0xff);
-    channel_dat3_write(0);
-    channel_ctl3_write(0x13);
-    channel_dat3_write(5);
-    assert(channel_dat3_read() == 0xf5 && pulses == 7);
-    mb.chan = 2;
-    mb.unit = 1;
-    channel_cfg(&mb);
-    assert(mb.status == DMA_ST_RANGE);
-    assert(channel_dat2_read() == 0xaa && channel_dat2_read() == 0xaa && pulses == 7);
-    channel_ctl3_write(0x17);
-    assert(channel_dat3_read() == 2);
-    channel_dat2_write(1);
-    channel_dat3_write(0);
-    mb.unit = 0;
-    channel_cfg(&mb);
-    assert(mb.status == DMA_ST_OK && channel_dat3_read() == 2);
-    channel_ctl3_write(0x18);
-    assert(channel_dat3_read() == 0xaa && count == 3 && pulses == 8);
-    assert(regs[1][OLATB] == 0xf5);
-    channel_ctl3_write(0x17);
+    // Reselecting a register cancels a partial transaction.
+    set(0x13, 5);
+    assert(ctrl_dat_read() == 0xf5);
+    ctrl_sel_write(0x18);
+    assert(ctrl_dat_read() == 0xaa && count == 3 && pulses == 8);
 
     set(0x16, 0xff);
     set(0x17, 0x1f);
     for (unsigned h = 0; h < 4; h++) {
-        channel_ctl2_write(0x18 + h);
+        ctrl_sel_write(0x18 + h);
         for (unsigned i = 0; i < 16; i++)
-            channel_dat2_write(i);
+            ctrl_dat_write(i);
         assert(last_pin == (0x10 << h) && last_speed == SPI_FAST && count == 16);
         for (unsigned i = 0; i < 16; i++)
-            assert(tx[i] == i && channel_dat2_read() == (i ^ 0x55));
+            assert(tx[i] == i && ctrl_dat_read() == (i ^ 0x55));
         assert(pulses == 9 + h);
     }
     set(0x76, 0xff);
-    assert(channel_dat2_read() == 0x80);
+    assert(ctrl_dat_read() == 0x80);
     set(0x7b, 0);
     assert(count == 1 && last_speed == SPI_SLOW);
-    channel_reset();
-    channel_ctl2_write(0x17);
-    assert(channel_dat2_read() == 0);
-    channel_ctl2_write(0x76);
-    assert(channel_dat2_read() == 0);
-    channel_ctl2_write(0x7b);
-    assert(channel_dat2_read() == 0xff && pulses == 13 && !active);
+    ctrl_ports_reset();
+    ctrl_sel_write(0x17);
+    assert(ctrl_dat_read() == 0);
+    ctrl_sel_write(0x76);
+    assert(ctrl_dat_read() == 0);
+    ctrl_sel_write(0x7b);
+    assert(ctrl_dat_read() == 0xff && pulses == 13 && !active);
     set(0x16, 0x10);
     set(0x17, 2);
     set(0x18, 1);
-    channel_iox_reset();
-    assert(channel_dat2_read() == 0xff && pulses == 13 && !active);
+    ctrl_ports_reset();
+    assert(ctrl_sel_read() == 0x10);
+    ctrl_sel_write(0x18);
+    assert(ctrl_dat_read() == 0xff && pulses == 13 && !active);
     assert(regs[1][OLATB] == 0xf5 && (regs[7][OLATB] & 0x80));
 }
 #endif

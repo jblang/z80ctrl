@@ -1,6 +1,6 @@
 # IOX hardware validation
 
-The [IOX port reference](../reference/dma-and-byte-io.md#iox-selectors)
+The [z80ctrl port reference](../reference/dma-and-byte-io.md#z80ctrl-selectors)
 covers the implemented protocol, including the RTC and timer at selectors
 `00h–0Fh`. Only the onboard MCP23S17 stays private. The
 [upgrade notes](../reference/dma-and-byte-io.md#upgrading-iox-programs)

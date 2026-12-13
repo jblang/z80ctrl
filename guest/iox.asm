@@ -7,21 +7,21 @@
         call    z8c_sys_info
         jr      nz, done
         ld      a, (z8c_mb + 1)
-        and     Z8C_FEAT_IOX
+        and     Z8C_FEAT_CTRL
         jr      z, done
-        ld      c, Z8C_CH2_CTL
+        ld      c, Z8C_CTRL_SEL
         ld      e, 10h + Z8C_IOX_GPIOA
         xor     a                       ; set the latch before enabling output
-        call    z8c_iox_chan_wr
+        call    z8c_ctrl_wr
         ld      e, 10h + Z8C_IOX_DDRA
         ld      a, 1                    ; drive only A0
-        call    z8c_iox_chan_wr
+        call    z8c_ctrl_wr
 
         ld      b, 0                    ; B is the latch value for this pass (0 then 1)
 set_output:
         ld      e, 10h + Z8C_IOX_GPIOA
         ld      a, b
-        call    z8c_iox_chan_wr
+        call    z8c_ctrl_wr
 
         ld      hl, output_msg
         call    z8c_con_puts
@@ -32,7 +32,7 @@ set_output:
         call    z8c_con_puts
 
         ld      a, 10h + Z8C_IOX_GPIOA
-        call    z8c_iox_chan_rd         ; Read the pins, including the signal looped back from A0
+        call    z8c_ctrl_rd             ; Read the pins, including the signal looped back from A0
         and     02h                     ; keep only the loopback input on A1
         rrca
         add     a, '0'
@@ -46,7 +46,7 @@ set_output:
 
         ld      e, 10h + Z8C_IOX_DDRA
         xor     a                       ; return A0 to input mode
-        call    z8c_iox_chan_wr
+        call    z8c_ctrl_wr
 done:   halt
 
         include "z80ctrl.asm"

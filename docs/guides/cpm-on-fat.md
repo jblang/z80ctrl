@@ -154,9 +154,9 @@ and the games.
 
 ## Reading the clock from BASIC or Pascal
 
-With either RTC fitted, use the default IOX ports directly. Write the
-field number to port 4, then read its binary value from port 5. In
-MBASIC, `OUT 4,3` followed by `PRINT INP(5)` prints the current hour.
+With either RTC fitted, use the default `z80ctrl` ports directly. Write the
+field number to port 5, then read its binary value from port 6. In
+MBASIC, `OUT 5,3` followed by `PRINT INP(6)` prints the current hour.
 
 For a consistent time, take a snapshot with selector 7 before reading
 the hour, minute and second. Release it after the last read. The same
@@ -169,11 +169,11 @@ Save this program as `CLOCK.BAS` alongside `MBASIC.COM`. From that
 directory at the monitor, run `mbasic clock.bas`.
 
 ```basic
-10 OUT 4,7: OUT 5,1
-20 OUT 4,3: H=INP(5)
-30 OUT 4,4: M=INP(5)
-40 OUT 4,5: S=INP(5)
-50 OUT 4,7: OUT 5,0
+10 OUT 5,7: OUT 6,1
+20 OUT 5,3: H=INP(6)
+30 OUT 5,4: M=INP(6)
+40 OUT 5,5: S=INP(6)
+50 OUT 5,7: OUT 6,0
 60 PRINT H; M; S
 70 SYSTEM
 ```
@@ -188,11 +188,11 @@ prompted for the work file.
 program Clock;
 var h, m, s: byte;
 begin
-  Port[4] := 7; Port[5] := 1;
-  Port[4] := 3; h := Port[5];
-  Port[4] := 4; m := Port[5];
-  Port[4] := 5; s := Port[5];
-  Port[4] := 7; Port[5] := 0;
+  Port[5] := 7; Port[6] := 1;
+  Port[5] := 3; h := Port[6];
+  Port[5] := 4; m := Port[6];
+  Port[5] := 5; s := Port[6];
+  Port[5] := 7; Port[6] := 0;
   WriteLn(h, ':', m, ':', s)
 end.
 ```
@@ -207,9 +207,9 @@ The board timer runs at 50 Hz even without an RTC. Save this as
 the monitor. The program prints the elapsed number of ticks.
 
 ```basic
-10 OUT 4,12
-20 T=INP(5)
-30 D=(INP(5)-T+256) MOD 256
+10 OUT 5,12
+20 T=INP(6)
+30 D=(INP(6)-T+256) MOD 256
 40 IF D<50 THEN 30
 50 PRINT D;"ticks"
 60 SYSTEM

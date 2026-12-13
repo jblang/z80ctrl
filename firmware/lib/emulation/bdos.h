@@ -36,7 +36,7 @@
 #include "emulation_config.h"
 
 /** @brief Runtime file signature, including the transport revision. */
-#define BDOS_SIGNATURE "Z8ZS\x05"
+#define BDOS_SIGNATURE "Z8ZS\x06"
 /** @brief Size of the signature, revision and little-endian load address. */
 #define BDOS_HEADER_SIZE 7
 

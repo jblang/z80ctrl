@@ -8,8 +8,7 @@ from .fixtures import mtools, require
 
 Z8CTEST = (
     "dma_probe", "sys_info", "clkdiv_roundtrip", "prg_args", "timer_50hz",
-    "chan_defaults", "chan_guards", "chan_acia_mode", "chan_altair_alias",
-    "fat_file_io", "chan_fat_stream", "rtc_nvram", "iox_selectors",
+    "fat_file_io", "rtc_nvram", "iox_selectors",
     "disk_info_probe", "disk_block_read", "mailbox_move",
 )
 BDOSTEST = (
@@ -19,9 +18,7 @@ BDOSTEST = (
     "bdos_delete",
 )
 ACIATEST = (
-    "acia_master_rst", "acia_init_tdre", "acia_ctrl_sync", "acia_ro_ctrl",
-    "acia_relocate", "acia_tx_console", "uart_status_bits", "uart_rx_flush",
-    "uart_altair_map", "uart1_baud_rt",
+    "acia_pairs", "acia_loopback", "uart1_baud_rt",
 )
 DSKTEST = (
     "dsk_unmounted", "dsk_select_stat", "dsk_home_step", "dsk_head_sector",
@@ -51,9 +48,8 @@ def check_status(image, output, breaks, watches):
             "separate break and watch settings", output)
 
 
-def check_suite(image, output, names, summary, failure=None):
-    expected = [f"PASS: {name}" if failure is None or name != failure[0]
-                else f"FAIL: {name} ({failure[1]})" for name in names]
+def check_suite(image, output, names, summary):
+    expected = [f"PASS: {name}" for name in names]
     expected.append(summary)
     actual = [line for line in guest_lines(output) if line.startswith(STATUS_PREFIXES)]
     require(actual == expected, image, "suite results:\n" + "\n".join(expected), output)
@@ -142,9 +138,9 @@ def run(workdir, execute, card):
         require(f"\topfetch\t{expected}" in output, image, f"opfetch {expected}", output)
         check_tail(image, output, "Hello from my program!")
 
-    # LD A,'K' / OUT (1),A / HALT at a nonzero base. Leave a different
+    # LD A,'K' / OUT (11h),A / HALT at a nonzero base. Leave a different
     # window selected with HALT at its reset vector, as a long ROM load can.
-    image, output = launch("reset-bank", "base 20000", "poke 0 3e 4b d3 01 76",
+    image, output = launch("reset-bank", "base 20000", "poke 0 3e 4b d3 11 76",
                            "poke 10000 76", "run 0", report=False)
     check_tail(image, output, "K")
 
@@ -163,7 +159,7 @@ def run(workdir, execute, card):
             f"the full text with CRLF line endings ({cat_text!r})", output)
 
     # Seed ticks with DMA SET_TIMER (LD A,17h / OUT (7),A / HALT).
-    # The example polls port 5 through both the low-byte and full counter wrap.
+    # The example polls port 6 through both the low-byte and full counter wrap.
     image, output = launch("ticks", "poke fef1 04 00 00 f0 ff ff ff",
                            "poke 0 3e 17 d3 07 76", "run 0", "/EXAMPLES/ticks.prg", report=False)
     ticks = re.fullmatch(r"Ticks: ([0-9A-F]{8})\nwaiting approx 1 second\nTicks: ([0-9A-F]{8})",
@@ -180,7 +176,7 @@ def run(workdir, execute, card):
     check_tail(image, output, "CP/M BDOS is ready.")
 
     image, output = launch("z8ctest", "mount 4 BLKTEST.IMG", "z8ctest block 4")
-    check_suite(image, output, Z8CTEST, "Summary: 16 passed, 0 failed, 0 skipped")
+    check_suite(image, output, Z8CTEST, "Summary: 11 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, BLOCK_PATH) == block, image, "unchanged block fixture", output)
     root_entries = mtools("mdir", image, "-b", "::/").upper().splitlines()
     require(all(entry.rstrip(b"/") != b"::/_Z8CTST" for entry in root_entries),
@@ -200,16 +196,12 @@ def run(workdir, execute, card):
     require(mtools("mdir", image, "-b", "::/_CPNTST") == b"", image, "empty /_CPNTST", output)
 
     image, output = launch("aciatest", "aciatest loopback")
-    check_suite(image, output, ACIATEST, "Summary: 10 passed, 0 failed, 0 skipped")
+    check_suite(image, output, ACIATEST, "Summary: 3 passed, 0 failed, 0 skipped")
     require("  [ACIA0 TX OK]" in guest_lines(output), image, "the ACIA0 transmit message", output)
 
     image, output = launch("dsktest", "mount 0 DSKTST.DSK", "dsktest 0")
     check_suite(image, output, DSKTEST, "Summary: 8 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, FLOPPY_PATH) == floppy, image, "byte-for-byte floppy restoration", output)
-
-    image, output = launch("aciatest-no-alias", "aciatest loopback", mode="no-alias")
-    check_suite(image, output, ACIATEST, "Summary: 9 passed, 1 failed, 0 skipped",
-                failure=("uart_altair_map", "FF"))
 
     short = floppy[:(32 + 6) * 137 - 1]
     image, output = launch("dsktest-short-floppy", "mount 0 DSKTST.DSK", "dsktest 0", short_floppy=short)

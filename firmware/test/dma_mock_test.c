@@ -11,8 +11,9 @@
 #include "diskimg.h"
 #include "ff.h"
 #include "rtc.h"
-#include "channel.h"
+#include "acia.h"
 #include "dma.h"
+#include "io.h"
 
 enum { DATA_BUF = 0x8000 };
 
@@ -63,10 +64,14 @@ void rtc_nvram_write(uint8_t idx, uint8_t value)
 }
 #endif
 
-static unsigned chan_cfg_calls, chan_info_calls;
-static channel_mailbox_t last_chan_mb;
-void channel_cfg(channel_mailbox_t* mb) { chan_cfg_calls++; last_chan_mb = *mb; mb->status = DMA_ST_OK; }
-void channel_info(channel_mailbox_t* mb) { chan_info_calls++; last_chan_mb = *mb; mb->status = DMA_ST_OK; }
+#if FEAT_SIMH_FLOPPY
+uint8_t iorq_at(uint8_t port)
+{
+    assert(port == DISK_PORT);
+    return EMU_88DSK_STATUS;
+}
+#endif
+uint8_t acia_routes(void) { return 9; }
 void fat_execute(uint16_t addr, uint8_t cmd) { assert(addr == dma_mailbox_address()); last_fat_cmd = cmd; }
 void bdos_execute(uint16_t addr) { assert(addr == dma_mailbox_address()); ++bdos_calls; }
 
@@ -558,9 +563,9 @@ static void test_sys_rtc_args_and_routing(void)
 
     dma_sys_mailbox_t sys = { .status = 0xff };
     exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
-    assert(sys.status == DMA_ST_OK);
+    assert(sys.status == DMA_ST_OK && sys.acia_routes == 9);
     uint8_t expected_features = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER |
-                                DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB | DMA_SYS_FEAT_IOX;
+                                DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB | DMA_SYS_FEAT_CTRL;
     if (FEAT_SIMH_FLOPPY)
         expected_features |= DMA_SYS_FEAT_SIMH_FLOPPY;
 #ifdef USE_RTC
@@ -742,22 +747,10 @@ static void test_sys_rtc_args_and_routing(void)
     }
     assert(bdos_calls == (FEAT_BDOS_FAT ? 2 : 0));
 
-    /* CHAN_CFG and CHAN_INFO routing */
-    chan_cfg_calls = chan_info_calls = 0;
-    channel_mailbox_t cmb = {
-        .status = 0xff, .chan = 3, .type = CHANNEL_IOX, .unit = 0,
-        .reg = 0x22, .flags = CHANNEL_F_AUTO_RESET, .ctrl_port = 0x42, .data_port = 0x43,
-    };
-    exec_dma_raw(DMA_CMD_CHAN_CFG, &cmb, sizeof cmb);
-    assert(chan_cfg_calls == 1 && cmb.status == DMA_ST_OK);
-    assert(last_chan_mb.chan == 3 && last_chan_mb.type == CHANNEL_IOX && last_chan_mb.data_port == 0x43);
-
-    cmb.status = 0xff;
-    exec_dma_raw(DMA_CMD_CHAN_INFO, &cmb, sizeof cmb);
-    assert(chan_info_calls == 1 && cmb.status == DMA_ST_OK);
-
-    /* Retired direct IOX commands use the generic unsupported command path. */
-    for (uint8_t cmd = 0x24; cmd <= 0x25; cmd++) {
+    /* Retired channel and IOX commands return the generic error. */
+    const uint8_t retired_cmds[] = { 0x18, 0x19, 0x24, 0x25 };
+    for (unsigned i = 0; i < sizeof retired_cmds; i++) {
+        uint8_t cmd = retired_cmds[i];
         dma_disk_mailbox_t retired = { .status = 0xff };
         exec_dma_raw(cmd, &retired, sizeof retired);
         assert(retired.status == DMA_ST_IO);

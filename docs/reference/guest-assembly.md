@@ -12,7 +12,7 @@ and NZ on failure. Branch on Z/NZ immediately after the call.
 
 | Service | Status family |
 | --- | --- |
-| System, peripheral, channel, disk | `Z8C_ST_*` |
+| System, peripheral, disk | `Z8C_ST_*` |
 | Native SD files | FatFs `FR_*` |
 | Byte I/O | See the [individual calls](#console-and-byte-io). |
 
@@ -23,7 +23,7 @@ Call `z8c_dma_probe` or `z8c_dma_require` once at startup before using DMA.
 | `Z8C_ST_OK` (00h) | Success. |
 | `Z8C_ST_IO` (01h) | I/O error or unsupported command. |
 | `Z8C_ST_RANGE` (02h) | Invalid parameter, address range or block number. |
-| `Z8C_ST_RO` (03h) | Write-protected image or unavailable channel port. |
+| `Z8C_ST_RO` (03h) | Write-protected image. |
 | `Z8C_ST_NOMEDIA` (04h) | Required image or device service is unavailable. |
 
 Offsets such as `+4..7` are relative to the default 12-byte mailbox, `z8c_mb`, at `FEF0h`.
@@ -41,14 +41,21 @@ Offsets such as `+4..7` are relative to the default 12-byte mailbox, `z8c_mb`, a
 
 | Default ports | Device |
 | --- | --- |
-| `00h/01h` | Channel 0 control/data, UART0 console |
-| `02h/03h` | Channel 1 control/data, UART1 auxiliary serial |
-| `04h/05h` | Channel 2 control/data, IOX bus 0, initial selector `10h` |
-| `07h` | DMA command port |
-| `08h–0Ah` | Altair 88-DISK controller for 137-byte sectors |
-| `10h/11h`, `12h/13h` | Altair aliases for channels 0 and 1, with read-only control ports |
+| `05h–07h` | `z80ctrl` selector (`Z8C_CTRL_SEL`), data (`Z8C_CTRL_DAT`) and DMA (`Z8C_DMA_PORT`) |
+| `08h–0Ah` | Optional Altair 88-DISK controller for 137-byte sectors |
+| `10h/11h` | ACIA0 status/control and data, UART0 console |
+| `12h/13h` | ACIA1, UART1 reader/punch |
+| `14h/15h`, `16h/17h` | ACIA2 and ACIA3, free until attached or assigned |
 
-Run `assign` at the monitor to list mappings. Channel 3 has no default ports. The console helpers use ports `00h/01h` and expect UART-compatible status bits.
+Run `assign` to list port mappings and `attach` to list serial attachments.
+Use the default addresses with the bundled guests. To build a native
+program for a relocated `z80ctrl` block, set `Z8C_CTRL_SEL` to the new base.
+The library derives the data and DMA ports from it.
+
+Console helpers use ACIA0. On any pair, test `Z8C_ACIA_RDRF` before
+reading and `Z8C_ACIA_TDRE` before writing. For example, read status at
+`Z8C_ACIA1_CTL` and send a byte to `Z8C_ACIA1_DAT`. See the
+[control bits and reset behavior](dma-and-byte-io.md#acia-serial-ports).
 
 | Call | What it does | Parameters | Returns |
 | --- | --- | --- | --- |
@@ -57,43 +64,17 @@ Run `assign` at the monitor to list mappings. Channel 3 has no default ports. Th
 | `z8c_con_putc` | Wait for transmit space and write one console byte. | `A` = byte | No result. Preserves `AF, BC, DE, HL`. |
 | `z8c_con_puts` | Print a string without appending a newline. | `HL` = string | `HL` points to the terminator. Preserves `BC, DE`. |
 | `z8c_con_crlf` | Print carriage return followed by line feed. | None | No result. Preserves `AF, BC, DE, HL`. |
-| `z8c_chan_ctl_in` | Read the channel control or status register. | `C` = control port | `A` = register byte. |
-| `z8c_chan_ctl_out` | Write a control byte to the bound device. | `C` = control port, `A` = byte | No result. |
-| `z8c_chan_dat_in` | Read one byte from the bound device. | `C` = data port | `A` = byte. Check device readiness first when required. |
-| `z8c_chan_dat_out` | Write one byte to the bound device. | `C` = data port, `A` = byte | No result. Check device readiness first when required. |
-| `z8c_chan_info` | Query a channel binding and its current ports. | `A` = channel 0–3 | Status and channel fields at `+1..7`. |
-| `z8c_chan_cfg` | Bind a channel and optionally assign ports. | Channel fields at `+1..7`. Use `FFh` in either port field to keep that assignment. | Status and resulting channel fields. A port conflict returns `Z8C_ST_RO`. |
-| `z8c_iox_chan_rd` | Select and read an IOX function. | `C` = control port, `A` = packed selector. | `A` = data byte. |
-| `z8c_iox_chan_wr` | Select and write an IOX function. | `C` = control port, `E` = packed selector, `A` = data byte. | No result. |
-| `z8c_iox_spi` | Select once and exchange a buffer in place. | `C` = control port, `A` = packed SPI1–4 selector, `HL` = buffer, `B` = length 1–16 matching SPICFG. | `B` = 0, `HL` past reply, `C` preserved. Clobbers `AF` and `D`. Invalid lengths perform no I/O. |
+| `z8c_ctrl_rd` | Select and read a z80ctrl register. | `C` = selector port, `A` = packed selector. | `A` = data byte. |
+| `z8c_ctrl_wr` | Select and write a z80ctrl register. | `C` = selector port, `E` = packed selector, `A` = data byte. | No result. |
+| `z8c_iox_spi` | Select once and exchange a buffer in place. | `C` = selector port, `A` = packed SPI1–4 selector, `HL` = buffer, `B` = length 1–16 matching SPICFG. | `B` = 0, `HL` past reply, `C` preserved. Clobbers `AF` and `D`. Invalid lengths perform no I/O. |
 
 These helpers require consecutive ports with data at `C+1`. Check
-`Z8C_FEAT_IOX` before using them. For external expanders, add an offset such as
+`Z8C_FEAT_CTRL` before using them. For external expanders, add an offset such as
 `Z8C_IOX_GPIOA` to the address times 16. For SPI, first write
 `Z8C_IOX_SPIEN` and `Z8C_IOX_SPICFG` on that expander. Read both back.
-If either returns `FFh`, another channel owns the buffer. Retry setup
-later. Otherwise verify the enable bit and length before transferring.
-Use the [selector table](dma-and-byte-io.md#iox-selectors)
+Verify the enable bit and length before transferring.
+Use the [selector table](dma-and-byte-io.md#z80ctrl-selectors)
 for pin direction, timing and transaction boundaries.
-
-| Mailbox offset | Channel field |
-| --- | --- |
-| `+1` | Channel number. |
-| `+2` | Type: `Z8C_CHAN_NONE`, `Z8C_CHAN_UART`, `Z8C_CHAN_ACIA`, `Z8C_CHAN_IOX`, or `Z8C_CHAN_FAT`. |
-| `+3` | Unit: UART 0–1, IOX bus 0, or open FatFs handle. |
-| `+4` | Packed IOX selector or control byte. |
-| `+5` | Flags. `Z8C_CHAN_RO_CTL` ignores control writes. On binding, `Z8C_CHAN_AUTORST` flushes pending UART input or clears the FatFs error latch. |
-| `+6`, `+7` | Control port, data port. |
-
-The [channel handler](../../firmware/lib/emulation/channel.c) resets guest
-bindings when control returns to the monitor.
-
-| Binding | Control-port read | Control-port write |
-| --- | --- | --- |
-| UART | Bits 0–2 are `Z8C_UART_RXRDY`, `Z8C_UART_TXRDY`, `Z8C_UART_TXIDLE`. | Bit 0 discards queued input. |
-| ACIA | 6850-style status including `Z8C_ACIA_RDRF` and `Z8C_ACIA_TDRE`. | Write the 6850 control byte. `Z8C_ACIA_RESET` performs a master reset. |
-| IOX | Packed selector. | Select a function and discard pending bytes. |
-| FatFs | `Z8C_FAT_CH_RDY` for readable data, `Z8C_FAT_CH_WR` for a writable handle, `Z8C_FAT_CH_ERR` on error. | Bit 0 clears the channel error latch. Bit 1 syncs the file. |
 
 ## System and timer
 
@@ -109,14 +90,14 @@ bindings when control returns to the monitor.
 
 | Mailbox | Result fields |
 | --- | --- |
-| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`, `Z8C_FEAT_SET_MB`, `Z8C_FEAT_IOX`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes. |
+| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`, `Z8C_FEAT_SET_MB`, `Z8C_FEAT_CTRL`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes, `+9` ACIA routes (two bits per unit starting with ACIA0, 0 detached or moved, 1 UART0, 2 UART1, 3 file or split). |
 | Timer | `+1` flags (`Z8C_TMR_IRQ_EN`, `Z8C_TMR_IRQPEND`), `+2` frequency in Hz, `+3` ticks into the current second (0–49), `+4..7` tick counter, `+8..11` seconds counter. |
 
 Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h` for 57600 and `19h` for 115200. A reported code of `FFh` means the current rate has no matching code. Save a representable rate before changing it if your program needs to restore it.
 
 For [timer polling](dma-and-byte-io.md#timer-port-access), select
 `Z8C_TMR_HZ` to read the frequency. Select `Z8C_TMR_TICK0` once on
-`Z8C_CH2_CTL`, then use `in a, (Z8C_CH2_DAT)` for each sample. The read
+`Z8C_CTRL_SEL`, then use `in a, (Z8C_CTRL_DAT)` for each sample. The read
 returns the low byte and saves the upper bytes for selectors
 `Z8C_TMR_TICK1` through `Z8C_TMR_TICK3`. The
 [timer example](../../guest/ticks.asm) uses both forms of access.
@@ -124,7 +105,7 @@ returns the low byte and saves the upper bytes for selectors
 ## RTC and NVRAM
 
 For [binary RTC port access](dma-and-byte-io.md#rtc-port-access) use
-`z8c_iox_chan_rd` and `z8c_iox_chan_wr` with `C = Z8C_CH2_CTL`.
+`z8c_ctrl_rd` and `z8c_ctrl_wr` with `C = Z8C_CTRL_SEL`.
 Pass the selector directly, without adding a chip address.
 
 | Selectors | Meaning |
@@ -143,7 +124,7 @@ The following DMA calls use packed BCD clock fields.
 | `z8c_nvram_rd` | Read one persistent RTC RAM byte. | `A` = zero-based index | Status, `B` = byte, `C` = NVRAM size. |
 | `z8c_nvram_wr` | Write one persistent RTC RAM byte. | `A` = zero-based index, `E` = byte | Status and NVRAM size at `+3`. |
 
-Check `Z8C_FEAT_SIMH_FLOPPY` before accessing the 88-DISK ports or the default 88-2SIO serial aliases.
+Check `Z8C_FEAT_SIMH_FLOPPY` before accessing the 88-DISK ports.
 
 Check `Z8C_FEAT_WBWRTC` in the system feature mask before using the RTC or NVRAM. An index equal to or greater than the NVRAM size returns `Z8C_ST_RANGE`.
 

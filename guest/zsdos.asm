@@ -78,7 +78,7 @@ bdos_reply:     equ     bdos_func+7             ; AVR returns the BDOS result lo
 dma_port:       equ     07h                     ; z80ctrl DMA command port
 dma_bdos:       equ     50h                     ; Submit a standalone BDOS request
                 org     kernel-3-7              ; Allow for bootstrap jump and seven-byte file header
-                db      'Z8ZS',5                ; Runtime signature and layout revision
+                db      'Z8ZS',6                ; Runtime signature and layout revision
                 dw      bootstrap               ; First payload byte and execution address
 bootstrap:
                 jp      cboot
@@ -101,6 +101,7 @@ putstv:         dw      put_mtime               ; Set-file-stamps hook
 ; END z80ctrl: Runtime header and service vectors -------------------------
 
 ramlow:         equ     0
+iobyte:         equ     ramlow+0003h
 contc:          equ     03h                     ; Key to generate warm boot
 conth:          equ     08h                     ; Backspace
 tab:            equ     09h                     ; Tab
@@ -506,7 +507,20 @@ cmnd06:         inc     e                       ; Test if get char if avail
                 jr      z,getch                 ; Yes, wait for input char
                 jp      conout                  ; Else print char
 
-dcio2:          ld      a,(lastch)              ; Check for buffered char
+; Return the selected console's typeahead slot in HL. Read 0003h each
+; time because programs can change IOBYTE without calling function 8.
+console_slot:   ld      a,(iobyte)
+                and     3
+                push    de
+                ld      e,a
+                ld      d,0
+                ld      hl,lastch
+                add     hl,de
+                pop     de
+                ld      a,(hl)
+                ret
+
+dcio2:          call    console_slot
                 or      a
                 ld      a,0001b                 ; ..preset ready
                 call    z,const                 ; Get console status
@@ -518,11 +532,11 @@ dcio1:          call    dcio2                   ; Get console status
                                                 ; Else fall thru
 ; Get Character from Console
 
-getch:          ld      hl,lastch               ; Check ZSDOS type ahead for char
-                ld      a,(hl)
+getch:          call    console_slot
                 ld      (hl),0                  ; Reset last character
                 or      a                       ; ..set flags
-                call    z,conin                 ; Get character (and test it  jww)
+                call    z,conin                 ; Preserves HL for gcons2
+                and     7fh                     ; Remove buffered flag
 
 ; Test Character
 ;  Exit Carry=0: CR,LF,TAB,CONTH or >= Space
@@ -541,11 +555,11 @@ getch:          ld      hl,lastch               ; Check ZSDOS type ahead for cha
 
 ; Set I/O Status Byte
 
-cmnd08:         ld      (ramlow+0003h),a        ; And save it in RAM and fall through
+cmnd08:         ld      (iobyte),a        ; And save it in RAM and fall through
 
 ; Get I/O Status Byte
 
-cmnd07:         ld      a,(ramlow+0003h)        ; Get I/O byte from RAM
+cmnd07:         ld      a,(iobyte)        ; Get I/O byte from RAM
                 ret
 
 ; Buffered Console Read
@@ -789,7 +803,8 @@ cmnd11:         call    dcio2                   ; Get character present status
                 jr      nz,cmnd11               ; ..check for another character if not
                 jp      error5                  ; Else jump to warm boot & clear ERMODE
 
-gcons2:         ld      (lastch),a              ; Save character
+gcons2:         set     7,a                     ; NUL is also a valid input byte
+                ld      (hl),a                  ; Save for this console only
                 ld      a,1                     ; Character present code
                 ret                             ; Return to caller
 
@@ -812,7 +827,7 @@ mcrlf:          db      cr,lf,'$'               ; String for the console's CR/LF
 tabcnt:         db      0                       ; Current output column for tab expansion
 tabcx1:         db      0                       ; Starting column for buffered line editing
 fcontp:         db      0                       ; Ctrl-P printer echo flag
-lastch:         db      0                       ; One character of console typeahead
+lastch:         db      0,0,0,0                 ; One typeahead byte per ACIA, bit 7 = full
 saved_de:       dw      0                       ; Caller's DE and SP, saved at CALL 5 entry
 saved_sp:       dw      0
 funct:          db      0                       ; BDOS function number before table translation
@@ -829,76 +844,91 @@ stack_top:
 
 ; END z80ctrl: Kernel workspace and FAT drive geometry --------------------
 
-; BEGIN z80ctrl: Console BIOS for z80ctrl byte channels -------------------
+; BEGIN z80ctrl: Console BIOS for four ACIAs -----------------------------
 
-; Console routines adapted from the SIMH BIOS by Peter Schorn.
-; z80ctrl channel 0/1 UART ports
-constat:        equ     0                       ; ch0 UART0 status port
-condata:        equ     1                       ; ch0 UART0 data port
-punstat:        equ     2                       ; ch1 UART1 status port
-pundata:        equ     3                       ; ch1 UART1 data port
+; The four IOBYTE fields select ACIA0..3 for CON, RDR, PUN and LST.
+; Rotate the requested field into bits 0..1 before calling acia_port.
+acia_port:      and     3
+                add     a,a
+                add     a,10h                   ; Even status port, data at port + 1
+                ld      c,a
+                ret
 
-; masks for SIO controller (constat, punstat)
-mout:           equ     02h                     ; output allowed mask
+const:          push    bc
+                ld      a,(iobyte)
+                call    acia_port
+                in      a,(c)
+                rrca                            ; RDRF to carry
+                sbc     a,a                     ; FFh ready, 00h empty
+                pop     bc
+                ret
 
-; console status
-const:
-                in      a,(constat)             ; get console status
-                rra                             ; I bit into carry
-                ld      a,0                     ; prepare no character available
-                ret     nc                      ; I bit clear means no character, done
-                dec     a                       ; character available, result is 0ffh
-                ret                             ; done
-
-; console input
 conin:
-bconin:
-                in      a,(constat)             ; get console status
-                rra                             ; I bit into carry
-                jp      nc,bconin               ; jump back if no character available
-                in      a,(condata)             ; read character
-                and     7fh                     ; clear bit 8
+bconin:         ld      a,(iobyte)
+                call    acia_input
+                and     7fh                     ; Strip parity only on the console
                 ret
 
-; console output
+reader:         ld      a,(iobyte)
+                rrca
+                rrca
+acia_input:     push    bc
+                call    acia_port
+wait_input:     in      a,(c)
+                bit     0,a
+                jr      z,wait_input
+                inc     c
+                in      a,(c)
+                pop     bc
+                ret
+
 conout:
-bconout:
-                in      a,(constat)             ; get console status
-                and     mout                    ; mask output bit
-                jp      z,bconout               ; jump back if not ready for output
-                ld      a,c                     ; prepare character for output
-                out     (condata),a             ; do it
+bconout:        ld      a,(iobyte)
+                jr      acia_output
+
+punch:          ld      a,(iobyte)
+                rrca
+                rrca
+                rrca
+                rrca
+                jr      acia_output
+
+list:           call    list_unit
+acia_output:    push    bc
+                ld      b,c                     ; Save the character while C holds the port
+                call    acia_port
+wait_output:    in      a,(c)
+                bit     1,a
+                jr      z,wait_output
+                inc     c
+                out     (c),b
+                pop     bc
                 ret
 
-; list/punch output
-list:                                           ; list aliased to punch
-punch:
-                in      a,(punstat)             ; get punch status
-                and     mout                    ; mask output bit
-                jp      z,punch                 ; jump back if not ready for output
-                ld      a,c                     ; prepare character for output
-                out     (pundata),a             ; do it
+list_unit:      ld      a,(iobyte)
+                rlca
+                rlca
                 ret
 
-; list status
-prstat:
-                xor     a
+prstat:         push    bc
+                call    list_unit
+                call    acia_port
+                in      a,(c)
+                rrca
+                rrca                            ; TDRE to carry
+                sbc     a,a
+                pop     bc
                 ret
 
-; reader input
-reader:         in      a,(punstat)             ; get reader status
-                rra                             ; I bit into carry
-                jp      nc,reader               ; jump back if no character available
-                in      a,(pundata)             ; read character
-                ret
-
-; END z80ctrl: Console BIOS for z80ctrl byte channels ---------------------
+; END z80ctrl: Console BIOS for four ACIAs -------------------------------
 
 ; BEGIN z80ctrl: Standalone boot and raw disk BIOS returns ----------------
 
 cboot:          ld      sp,0ffffh               ; Start the program stack at the top of guest RAM
                 ld      a,(bdos_func+1)         ; Initial user supplied by the loader
                 ld      (user),a
+                ld      a,54h                   ; ACIA0 console, ACIA1 reader/punch/list
+                ld      (iobyte),a
                 ld      a,0c3h                  ; Install JP opcodes in CP/M page zero
                 ld      (0),a
                 ld      (5),a

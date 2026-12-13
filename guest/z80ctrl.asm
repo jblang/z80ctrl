@@ -20,25 +20,25 @@
 ; DEALINGS IN THE SOFTWARE.
 
 ; @file z80ctrl.asm: Z80 assembly client library for port 0x07 DMA and
-;                    programmable Control/Data byte-I/O channels
+;                    ACIA pairs and the z80ctrl block
 
 ; ============================================================================
 ; Ports, DMA signature & shared mailbox
 ; ============================================================================
-Z8C_DMA_PORT:   equ     07h
+Z8C_CTRL_SEL:   equ     05h
+Z8C_CTRL_DAT:   equ     Z8C_CTRL_SEL + 1
+Z8C_DMA_PORT:   equ     Z8C_CTRL_SEL + 2
 Z8C_DMA_MAGIC:  equ     0a5h
 z8c_mb:         equ     0fef0h          ; default 12-byte DMA mailbox
 
-Z8C_CH0_CTL:    equ     00h
-Z8C_CH0_DAT:    equ     01h
-Z8C_CH1_CTL:    equ     02h
-Z8C_CH1_DAT:    equ     03h
-Z8C_CH2_CTL:    equ     04h
-Z8C_CH2_DAT:    equ     05h
-Z8C_ALT0_CTL:   equ     10h
-Z8C_ALT0_DAT:   equ     11h
-Z8C_ALT1_CTL:   equ     12h
-Z8C_ALT1_DAT:   equ     13h
+Z8C_ACIA0_CTL:  equ     10h
+Z8C_ACIA0_DAT:  equ     11h
+Z8C_ACIA1_CTL:  equ     12h
+Z8C_ACIA1_DAT:  equ     13h
+Z8C_ACIA2_CTL:  equ     14h
+Z8C_ACIA2_DAT:  equ     15h
+Z8C_ACIA3_CTL:  equ     16h
+Z8C_ACIA3_DAT:  equ     17h
 
 ; ============================================================================
 ; Unified port 07h DMA opcodes
@@ -55,8 +55,6 @@ Z8C_CMD_BAUD:   equ     12h
 Z8C_CMD_ARGS:   equ     13h
 Z8C_CMD_TMRGET: equ     16h
 Z8C_CMD_TMRSET: equ     17h
-Z8C_CMD_CHCFG:  equ     18h
-Z8C_CMD_CHINFO: equ     19h
 Z8C_CMD_SET_MB: equ     1ah
 
 Z8C_CMD_RTCGET: equ     20h
@@ -86,7 +84,7 @@ Z8C_CMD_FGETFREE: equ    41h
 Z8C_CMD_BDOS:   equ     50h             ; shared standalone and exported-drive service
 
 ; ============================================================================
-; Status, feature, timer, channel, CP/NET, IOX, and FatFs constants
+; Status, feature, timer, ACIA, CP/NET, IOX, and FatFs constants
 ; ============================================================================
 Z8C_ST_OK:      equ     00h
 Z8C_ST_IO:      equ     01h
@@ -102,9 +100,9 @@ Z8C_FEAT_UART:  equ     02h
 Z8C_FEAT_TIMER: equ     04h
 Z8C_FEAT_WBWRTC: equ     08h
 Z8C_FEAT_FAT:   equ     10h
-Z8C_FEAT_SIMH_FLOPPY: equ    20h             ; 88-DISK and default 88-2SIO aliases
+Z8C_FEAT_SIMH_FLOPPY: equ    20h             ; 88-DISK controller
 Z8C_FEAT_SET_MB: equ    40h
-Z8C_FEAT_IOX:   equ     80h
+Z8C_FEAT_CTRL:  equ     80h
 
 Z8C_TMR_IRQ_EN: equ     01h
 Z8C_TMR_IRQPEND: equ     02h
@@ -113,29 +111,11 @@ Z8C_TMR_SETTICK: equ     04h
 Z8C_TMR_SETSECS: equ     08h
 Z8C_TMR_FREQ:   equ     50
 
-Z8C_CHAN_NONE:  equ     00h
-Z8C_CHAN_UART:  equ     01h
-Z8C_CHAN_ACIA:  equ     02h
-Z8C_CHAN_IOX:   equ     03h
-Z8C_CHAN_FAT:   equ     04h
-
-Z8C_CHAN_RO_CTL: equ     01h
-Z8C_CHAN_AUTORST: equ    02h
-
-Z8C_UART_RXRDY: equ     01h
-Z8C_UART_TXRDY: equ     02h
-Z8C_UART_TXIDLE: equ     04h
-
 Z8C_ACIA_RDRF:  equ     01h
 Z8C_ACIA_TDRE:  equ     02h
 Z8C_ACIA_RESET: equ     03h
 
-Z8C_FAT_CH_RDY: equ     01h
-Z8C_FAT_CH_WR:  equ     02h
-Z8C_FAT_CH_ERR: equ     80h
-
-
-; IOX bus selectors 00h..0Ah access the RTC in binary. DMA still uses BCD.
+; z80ctrl selectors 00h..0Ah access the RTC in binary. DMA still uses BCD.
 Z8C_RTC_YEAR:   equ     00h
 Z8C_RTC_MONTH:  equ     01h
 Z8C_RTC_DAY:    equ     02h
@@ -290,34 +270,34 @@ z8c_disk_exec:
         ret
 
 ; ============================================================================
-; Byte-I/O channel primitives
+; ACIA and z80ctrl primitives
 ; ============================================================================
 
-; Return non-zero (A = bit 0) if Channel 0 RX byte is ready
+; Return non-zero (A = bit 0) if ACIA0 RX byte is ready
 z8c_con_stat:
-        in      a, (Z8C_CH0_CTL)
-        and     Z8C_UART_RXRDY
+        in      a, (Z8C_ACIA0_CTL)
+        and     Z8C_ACIA_RDRF
         ret
 
-; Read 1 byte from Channel 0 (blocking); returns byte in A
+; Read 1 byte from ACIA0 (blocking); returns byte in A
 z8c_con_getc:
         call    z8c_con_stat
         jr      z, z8c_con_getc
-        in      a, (Z8C_CH0_DAT)
+        in      a, (Z8C_ACIA0_DAT)
         ret
 
-; Write byte in A to Channel 0 (blocking); preserves AF, BC, DE, HL
+; Write byte in A to ACIA0 (blocking); preserves AF, BC, DE, HL
 z8c_con_putc:
         push    af
 z8c_wait_tx:
-        in      a, (Z8C_CH0_CTL)
+        in      a, (Z8C_ACIA0_CTL)
         bit     1, a
         jr      z, z8c_wait_tx
         pop     af
-        out     (Z8C_CH0_DAT), a
+        out     (Z8C_ACIA0_DAT), a
         ret
 
-; Write NUL-terminated string at HL to Channel 0
+; Write NUL-terminated string at HL to ACIA0
 z8c_con_puts:
         ld      a, (hl)
         or      a
@@ -326,7 +306,7 @@ z8c_con_puts:
         inc     hl
         jr      z8c_con_puts
 
-; Write CR/LF to Channel 0; preserves AF, BC, DE, HL
+; Write CR/LF to ACIA0; preserves AF, BC, DE, HL
 z8c_con_crlf:
         push    af
         ld      a, 0dh
@@ -336,35 +316,18 @@ z8c_con_crlf:
         pop     af
         ret
 
-; Raw channel register/data I/O (C = port)
-z8c_chan_ctl_in:
-        in      a, (c)
-        ret
-
-z8c_chan_ctl_out:
-        out     (c), a
-        ret
-
-z8c_chan_dat_in:
-        in      a, (c)
-        ret
-
-z8c_chan_dat_out:
-        out     (c), a
-        ret
-
-; Read IOX function via consecutive control/data channel ports
-;   IN: C = ctrl port (data port = C+1), A = packed selector; OUT: A = value
-z8c_iox_chan_rd:
+; Read a z80ctrl register via the selector and data ports
+;   IN: C = selector port (data port = C+1), A = packed selector; OUT: A = value
+z8c_ctrl_rd:
         out     (c), a                  ; Select an RTC, timer, GPIO or SPI function
         inc     c
         in      a, (c)
         dec     c                       ; Restore C so the next register access uses the same port pair
         ret
 
-; Write IOX function via consecutive control/data channel ports
-;   IN: C = ctrl port (data port = C+1), E = packed selector, A = value
-z8c_iox_chan_wr:
+; Write a z80ctrl register via the selector and data ports
+;   IN: C = selector port (data port = C+1), E = packed selector, A = value
+z8c_ctrl_wr:
         out     (c), e
         inc     c
         out     (c), a
@@ -372,7 +335,7 @@ z8c_iox_chan_wr:
         ret
 
 ; Exchange B bytes in place. Set SPIEN and SPICFG first, with matching length.
-;   IN: C = ctrl port, A = packed header selector, B = 1..16, HL = buffer
+;   IN: C = selector port, A = packed header selector, B = 1..16, HL = buffer
 ;   OUT: B = 0, HL advanced by length, C preserved, AF and D clobbered.
 ; Invalid lengths cause no I/O.
 z8c_iox_spi:
@@ -393,7 +356,7 @@ z8c_iox_spi:
         ret
 
 ; ============================================================================
-; System, Timer & Channel DMA wrappers (results in z8c_mb, HL = z8c_mb)
+; System and timer DMA wrappers (results in z8c_mb, HL = z8c_mb)
 ; ============================================================================
 
 ; Query system info (Z8C_CMD_SYSINFO -> z8c_mb+0..9)
@@ -462,20 +425,6 @@ z8c_tmr_get:
 ; Set 50 Hz timer (caller populates z8c_mb+1 flags, +4..7 ticks, +8..11 secs)
 z8c_tmr_set:
         ld      a, Z8C_CMD_TMRSET
-        jp      z8c_dma_exec
-
-; Query byte-I/O channel info (IN: A = channel 0..3 -> z8c_mb+0..7)
-z8c_chan_info:
-        push    af
-        call    z8c_mb_clear
-        pop     af
-        ld      (z8c_mb + 1), a
-        ld      a, Z8C_CMD_CHINFO
-        jp      z8c_dma_exec
-
-; Configure byte-I/O channel (caller populates z8c_mb+1..7)
-z8c_chan_cfg:
-        ld      a, Z8C_CMD_CHCFG
         jp      z8c_dma_exec
 
 ; ============================================================================

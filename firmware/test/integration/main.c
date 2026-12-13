@@ -106,6 +106,7 @@ int main(int argc, char** argv)
     MREQ_HI;
     image = fopen(argv[1], "r+b");
     assert(image && f_mount(&fs, "", 1) == FR_OK);
+    iorq_init();
     if (!strcmp(argv[2], "monitor")) {
         for (int i = 3; i < argc; ++i) {
             printf("> %s\n", argv[i]);
@@ -113,7 +114,6 @@ int main(int argc, char** argv)
         }
     } else {
         host_uart_init();
-        iorq_init();
         if (!strcmp(argv[2], "romwbw")) {
             assert(argc == 6);
             command("base 0");
@@ -129,8 +129,6 @@ int main(int argc, char** argv)
                 command("watch halt on");
             replay(argv[3], strtoul(argv[4], NULL, 10), strtoul(argv[5], NULL, 10));
         } else {
-            if (!strcmp(argv[2], "no-alias"))
-                iorq_unassign_device_port(0x12, Z80CTRL_CTL1);
             run_guest(argc - 3, argv + 3);
             assert(board_sampled_adc() == !strcmp(argv[2], "spi"));
         }

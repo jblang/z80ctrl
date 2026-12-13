@@ -34,7 +34,7 @@ their ports without waiting for z80ctrl. With the default assignments,
 a port assignment, check that every port the AVR handles still falls
 within the selected range.
 
-- [Default I/O port assignments](dma-and-byte-io.md#default-ports-and-byte-channels)
+- [Default I/O port assignments](dma-and-byte-io.md#default-ports)
 - [Jumper setup for RomWBW on Rev 6](../guides/romwbw.md#choose-the-rom-for-your-hardware)
 
 ## JP1 and JP2 on Rev 1 to Rev 4

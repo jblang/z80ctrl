@@ -4,14 +4,14 @@
 
         ld      sp, 0ffffh
         ld      a, Z8C_TMR_HZ
-        out     (Z8C_CH2_CTL), a
-        in      a, (Z8C_CH2_DAT)
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_DAT)
         cp      Z8C_TMR_FREQ
         jr      nz, timer_error
 
         ld      a, Z8C_TMR_TICK0
-        out     (Z8C_CH2_CTL), a
-        in      a, (Z8C_CH2_DAT)        ; latch the full count
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_DAT)        ; latch the full count
         ld      e, a                    ; keep the starting low byte
         call    print_ticks
         ld      hl, wait_msg
@@ -19,9 +19,9 @@
 
 ; Select once, then poll with a single IN. Subtraction wraps modulo 256.
         ld      a, Z8C_TMR_TICK0
-        out     (Z8C_CH2_CTL), a
+        out     (Z8C_CTRL_SEL), a
 wait_second:
-        in      a, (Z8C_CH2_DAT)
+        in      a, (Z8C_CTRL_DAT)
         sub     e
         cp      Z8C_TMR_FREQ
         jr      c, wait_second
@@ -35,10 +35,10 @@ print_ticks:
         ld      hl, tick_msg
         call    z8c_con_puts
         ld      b, Z8C_TMR_TICK3
-        ld      c, Z8C_CH2_CTL
+        ld      c, Z8C_CTRL_SEL
 print_high:
         out     (c), b
-        in      a, (Z8C_CH2_DAT)
+        in      a, (Z8C_CTRL_DAT)
         call    print_byte
         dec     b
         ld      a, b

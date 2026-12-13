@@ -11,14 +11,16 @@
 #include "msxkey.h"
 #include "tms9918.h"
 #include "z80.h"
-#include "channel.h"
+#include "acia.h"
+#include "ctrl_ports.h"
 #include "dma.h"
 #include "fat.h"
 
 static uint8_t address, bus_in, bus_latch, control;
 static bool driving;
+static uint8_t occupied = 0x76;
 static unsigned bus_outputs, busrq_lo_calls;
-static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, cpmfs_closes, chan_resets;
+static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, cpmfs_closes, ctrl_resets;
 static unsigned ctl_reads[4], ctl_writes[4], dat_reads[4], dat_writes[4];
 static unsigned irq_syncs;
 static uint8_t last_data, msx_row;
@@ -61,7 +63,7 @@ uint8_t mock_gpio_read(uint8_t port)
             watch_flag = 1;
         return WAIT;
     case C:
-        return driving ? bus_latch : bus_in;
+        return driving ? bus_latch : (address == occupied ? 0x35 : bus_in);
     case D:
         return control;
     default:
@@ -153,11 +155,6 @@ int printf_P(const char* format, ...)
             fmt[j++] = '%';
             fmt[j++] = 's';
             i++;
-        } else if (format[i] == '%' && format[i + 1] == '-' &&
-                   format[i + 2] == '8' && format[i + 3] == 'S') {
-            memcpy(fmt + j, "%-8s", 4);
-            j += 4;
-            i += 3;
         } else {
             fmt[j++] = format[i];
         }
@@ -191,18 +188,26 @@ uint8_t msxkey_scanrow(void) { return 0xc7; }
 void msxkey_setrow(uint8_t row) { msx_row = row; }
 
 /* Other devices are linked into the production tables. */
-void channel_init(void) {}
-void channel_iox_reset(void) {}
-void channel_reset(void) { chan_resets++; }
-#define STUB_CHAN(n)                                                                 \
-    uint8_t channel_ctl##n##_read(void) { ctl_reads[n]++; return (uint8_t)(0xa0 + n); } \
-    void channel_ctl##n##_write(uint8_t data) { ctl_writes[n]++; last_data = data; } \
-    uint8_t channel_dat##n##_read(void) { dat_reads[n]++; return (uint8_t)(0xb0 + n); } \
-    void channel_dat##n##_write(uint8_t data) { dat_writes[n]++; last_data = data; }
-STUB_CHAN(0)
-STUB_CHAN(1)
-STUB_CHAN(2)
-STUB_CHAN(3)
+void acia_init(void)
+{
+    iorq_assign(ACIA_PORT(0), ACIA0_CTL);
+    iorq_assign(ACIA_PORT(1), ACIA1_CTL);
+}
+bool acia_attached(uint8_t unit) { return unit < 2; }
+void ctrl_ports_reset(void) { ctrl_resets++; }
+uint8_t ctrl_sel_read(void) { return 0x90; }
+uint8_t ctrl_dat_read(void) { return 0x91; }
+void ctrl_sel_write(uint8_t d) { last_data = d; }
+void ctrl_dat_write(uint8_t d) { last_data = d; }
+#define STUB_ACIA(n)                                                                 \
+    uint8_t acia_ctl##n##_read(void) { ctl_reads[n]++; return (uint8_t)(0xa0 + n); } \
+    void acia_ctl##n##_write(uint8_t data) { ctl_writes[n]++; last_data = data; } \
+    uint8_t acia_dat##n##_read(void) { dat_reads[n]++; return (uint8_t)(0xb0 + n); } \
+    void acia_dat##n##_write(uint8_t data) { dat_writes[n]++; last_data = data; }
+STUB_ACIA(0)
+STUB_ACIA(1)
+STUB_ACIA(2)
+STUB_ACIA(3)
 uint8_t floppy_status(void) { assert(0); return 0; }
 uint8_t floppy_sector(void) { assert(0); return 0; }
 uint8_t floppy_read(void) { assert(0); return 0; }
@@ -232,87 +237,32 @@ static uint8_t request(uint8_t port, uint8_t signals, uint8_t data)
     return result;
 }
 
-static void check_channel_ports_and_helpers(void)
+static void check_serial_ports(void)
 {
-    /* Quadrant 0 channels 0..2 at 0x00..0x05 */
-    assert(request(0x00, WR, 0xff) == 0xa0 && ctl_reads[0] == 1 && bus_outputs == 1);
-    request(0x00, RD, 0x11);
-    assert(ctl_writes[0] == 1 && last_data == 0x11 && bus_outputs == 0);
-    assert(request(0x01, WR, 0xff) == 0xb0 && dat_reads[0] == 1 && bus_outputs == 1);
-    request(0x01, RD, 0x22);
-    assert(dat_writes[0] == 1 && last_data == 0x22 && bus_outputs == 0);
-
-    assert(request(0x02, WR, 0xff) == 0xa1 && ctl_reads[1] == 1 && bus_outputs == 1);
-    request(0x02, RD, 0x33);
-    assert(ctl_writes[1] == 1 && last_data == 0x33);
-    assert(request(0x03, WR, 0xff) == 0xb1 && dat_reads[1] == 1);
-    request(0x03, RD, 0x44);
-    assert(dat_writes[1] == 1 && last_data == 0x44);
-
-    assert(request(0x04, WR, 0xff) == 0xa2 && ctl_reads[2] == 1);
-    request(0x04, RD, 0x55);
-    assert(ctl_writes[2] == 1 && last_data == 0x55);
-    assert(request(0x05, WR, 0xff) == 0xb2 && dat_reads[2] == 1);
-    request(0x05, RD, 0x66);
-    assert(dat_writes[2] == 1 && last_data == 0x66);
-
-    /* Port 0x06 is unassigned. */
-    assert(request(0x06, WR, 0xff) == 0xff && bus_outputs == 0);
-    request(0x06, RD, 0x77);
-
-#if FEAT_SIMH_FLOPPY
-    /* Legacy Altair 88-2SIO aliases at 0x10..0x13 (0x10/0x12 read-only) */
-    assert(request(0x10, WR, 0xff) == 0xa0 && ctl_reads[0] == 2 && bus_outputs == 1);
-    request(0x10, RD, 0x03);
-    assert(ctl_writes[0] == 1 && bus_outputs == 0);
-    assert(request(0x11, WR, 0xff) == 0xb0 && dat_reads[0] == 2);
-    request(0x11, RD, 0x88);
-    assert(dat_writes[0] == 2 && last_data == 0x88);
-
-    assert(request(0x12, WR, 0xff) == 0xa1 && ctl_reads[1] == 2 && bus_outputs == 1);
-    request(0x12, RD, 0x03);
-    assert(ctl_writes[1] == 1 && bus_outputs == 0);
-    assert(request(0x13, WR, 0xff) == 0xb1 && dat_reads[1] == 2);
-    request(0x13, RD, 0x99);
-    assert(dat_writes[1] == 2 && last_data == 0x99);
-#else
-    const uint8_t ports[] = {0x08, 0x09, 0x0a, 0x10, 0x11, 0x12, 0x13};
-    for (unsigned i = 0; i < sizeof ports; ++i) {
-        assert(request(ports[i], WR, 0xff) == 0xff && bus_outputs == 0);
-        assert(iorq_port_available(ports[i], Z80CTRL_CTL3));
+    for (uint8_t i = 0; i < ACIA_COUNT; i++) {
+        assert(request(i, WR, 0xff) == 0xff && !bus_outputs);
+        uint8_t port = ACIA_PORT(i);
+        if (i >= 2) {
+            assert(!iorq_at(port) && !iorq_at(port + 1));
+            assert(iorq_assign(port, ACIA_DEVICE(i)));
+        }
+        assert(request(port, WR, 0xff) == 0xa0 + i && ctl_reads[i] == 1 && bus_outputs);
+        request(port, RD, 0x11);
+        assert(ctl_writes[i] == 1 && last_data == 0x11 && !bus_outputs);
+        assert(request(port + 1, WR, 0xff) == 0xb0 + i && dat_reads[i] == 1 && bus_outputs);
+        request(port + 1, RD, 0x22);
+        assert(dat_writes[i] == 1 && last_data == 0x22 && !bus_outputs);
     }
-#endif
-
-    /* Legacy ACIA ports 0x40..0x41 and 0x80..0x81 are unassigned by default. */
-    assert(request(0x40, WR, 0xff) == 0xff && bus_outputs == 0);
-    assert(request(0x41, WR, 0xff) == 0xff && bus_outputs == 0);
-    assert(request(0x80, WR, 0xff) == 0xff && bus_outputs == 0);
-    assert(request(0x81, WR, 0xff) == 0xff && bus_outputs == 0);
-    request(0x80, RD, 0x03);
-    assert(ctl_writes[0] == 1);
-
-    /* Helper checks */
-    assert(iorq_port_protected(0x07));
-    assert(iorq_port_protected(TMS_BASE) == FEAT_TMS9918);
-    assert(!iorq_port_protected(0x00));
-    assert(!iorq_port_protected(0x08));
-    assert(iorq_find_device(Z80CTRL_CTL0) == 0x00);
-    assert(iorq_find_device(Z80CTRL_CTL2) == 0x04);
-    assert(iorq_find_device(Z80CTRL_CTL3) == -1);
-    assert(iorq_port_available(0x40, Z80CTRL_CTL3));
-    assert(iorq_port_available(0x00, Z80CTRL_CTL0));
-    assert(iorq_port_available(0x10, Z80CTRL_CTL0));
-    assert(!iorq_port_available(0x00, Z80CTRL_CTL3));
-    assert(!iorq_port_available(0x07, Z80CTRL_CTL3));
-    assert(iorq_port_available(0x08, Z80CTRL_CTL3) == !FEAT_SIMH_FLOPPY);
-    assert(iorq_port_available(TMS_BASE, Z80CTRL_CTL3) == !FEAT_TMS9918);
-
-    iorq_unassign_device(Z80CTRL_CTL2);
-    assert(iorq_find_device(Z80CTRL_CTL2) == -1);
-    assert(request(0x04, WR, 0xff) == 0xff && bus_outputs == 0);
-    iorq_restore_defaults();
-    assert(iorq_find_device(Z80CTRL_CTL2) == 0x04);
-    assert(request(0x04, WR, 0xff) == 0xa2 && bus_outputs == 1);
+    assert(request(4, WR, 0xff) == 0xff && !bus_outputs);
+    assert(request(5, WR, 0xff) == 0x90);
+    request(5, RD, 0x55);
+    assert(last_data == 0x55);
+    assert(request(6, WR, 0xff) == 0x91);
+    request(6, RD, 0x66);
+    assert(last_data == 0x66);
+    if (!FEAT_SIMH_FLOPPY)
+        for (uint8_t i = 8; i <= 10; i++)
+            assert(request(i, WR, 0xff) == 0xff && !bus_outputs);
 }
 
 static void check_other_ports(void)
@@ -325,7 +275,7 @@ static void check_other_ports(void)
     }
 
     assert(request(0x75, WR, 0xff) == 0xff && bus_outputs == 0);
-    iorq_assign(0x76, IORQ_RW, EXT_UNKNOWN);
+    assert(!iorq_assign(0x76, DEV_UNASSIGNED));
     assert(request(0x76, WR, 0x35) == 0x35 && bus_outputs == 0);
     assert(status_reads == FEAT_TMS9918);
 
@@ -351,36 +301,72 @@ static void check_other_ports(void)
 
 static void check_device_lookup_and_listing(void)
 {
-    assert((iorq_deviceid("dskstat") != DEV_INVALID) == FEAT_SIMH_FLOPPY);
+    assert((iorq_deviceid("floppy") != DEV_INVALID) == FEAT_SIMH_FLOPPY);
     assert(iorq_deviceid("none") == DEV_UNASSIGNED);
-    assert(iorq_deviceid("Z8CCTL0") == Z80CTRL_CTL0);
-    assert(iorq_deviceid("z8cdat3") == Z80CTRL_DAT3);
-    assert(iorq_deviceid("uart0d") == DEV_INVALID);
-    assert(iorq_deviceid("z8cdev") == DEV_INVALID);
-    assert(iorq_deviceid("msxrow") == EMU_MSXKEY_ROW);
-    assert((iorq_deviceid("tmsreg") != DEV_INVALID) == FEAT_TMS9918);
-    assert(iorq_deviceid("sn76489") == EXT_SN76489);
-    assert(iorq_deviceid("z80ctrl") == Z80CTRL_DMA);
-    assert(iorq_deviceid("sctim") == DEV_INVALID);
-    assert(iorq_deviceid("unknown_dev") == DEV_INVALID);
-
-    iorq_assign(0x60, IORQ_READ, Z80CTRL_CTL3);
-    iorq_assign(0x61, IORQ_WRITE, Z80CTRL_DAT3);
-    iorq_assign(0xfe, IORQ_RW, EXT_SN76489);
-    iorq_assign(0xff, IORQ_RW, EXT_SN76489);
-
+    assert(iorq_deviceid("ACIA0") == ACIA0_CTL);
+    assert(iorq_deviceid("acia3dat") == DEV_INVALID);
+    assert(iorq_deviceid("msxkey") == EMU_MSXKEY_COL);
+    assert(iorq_deviceid("z80ctrl") == CTRL_SEL);
+    assert(iorq_deviceid("iox") == DEV_INVALID);
+    assert(iorq_deviceid("ctrl") == DEV_INVALID);
+    assert(iorq_deviceid("disk") == DEV_INVALID);
+    assert(iorq_deviceid("extern") == DEV_INVALID);
+    assert(iorq_deviceid("") == DEV_INVALID);
+    assert(!iorq_assign(0x20, ACIA3_DAT));
+    assert(!iorq_assign(0xff, ACIA3_CTL));
+    assert(!iorq_assign(0x75, ACIA3_CTL));  // External device at 76h
+    assert(!iorq_assign(0x77, CTRL_SEL));    // Write-only bank register
+    assert(!iorq_assign(0x11, DEV_UNASSIGNED)); // Active ACIA
+    assert(!iorq_assign(0x0e, CTRL_SEL));   // Only the third port is occupied
+    assert(!iorq_assign(0xfe, CTRL_SEL));
+    assert(!iorq_assign(0x20, CTRL_DMA));
+    assert(iorq_at(5) == CTRL_SEL && iorq_at(6) == CTRL_DAT && iorq_at(7) == CTRL_DMA);
+    assert(iorq_assign(0x20, CTRL_SEL));
+    assert(!iorq_at(5) && !iorq_at(6) && !iorq_at(7));
+    assert(request(0x20, WR, 0xff) == 0x90 && request(0x21, WR, 0xff) == 0x91);
+    assert(request(0x22, WR, 0xff) == DMA_MAGIC);
+    assert(iorq_assign(0x22, DEV_UNASSIGNED));
+    assert(!iorq_at(0x20) && !iorq_at(0x21) && !iorq_at(0x22));
+    assert(iorq_assign(5, CTRL_SEL));
+    assert(iorq_assign(0x60, ACIA3_CTL));
+    assert(!iorq_at(0x16) && !iorq_at(0x17));
+    assert(iorq_at(0x60) == ACIA3_CTL && iorq_at(0x61) == ACIA3_DAT);
+    assert(iorq_assign(0x61, DEV_UNASSIGNED));
+    assert(!iorq_at(0x60) && !iorq_at(0x61));
+    assert(iorq_assign(0x60, ACIA3_CTL));
+    assert(iorq_assign(0x61, ACIA3_CTL));
+    assert(!iorq_at(0x60) && iorq_at(0x62) == ACIA3_DAT);
+#if FEAT_SIMH_FLOPPY
+    assert(!iorq_assign(0xfe, EMU_88DSK_STATUS));
+    assert(!iorq_assign(0x0e, EMU_88DSK_STATUS));
+    assert(iorq_at(0x0a) == EMU_88DSK_DATA && !iorq_at(0x0e));
+    assert(iorq_assign(0x40, EMU_88DSK_STATUS));
+    assert(iorq_at(0x42) == EMU_88DSK_DATA && !iorq_at(0x09));
+#endif
     mock_reset_list();
     iorq_list();
-    assert(strstr(list_buf, "   0C ") == NULL);
-    assert(strstr(list_buf, "   0F ") == NULL);
-    assert(strstr(list_buf, "   40 ") == NULL);
-    assert(strstr(list_buf, "   80 ") == NULL);
-    assert(strstr(list_buf, "   00 RW z8cctl0") != NULL);
-    assert((strstr(list_buf, "   10 R  z8cctl0") != NULL) == FEAT_SIMH_FLOPPY);
-    assert((strstr(list_buf, "   12 R  z8cctl1") != NULL) == FEAT_SIMH_FLOPPY);
-    assert(strstr(list_buf, "   60 R  z8cctl3") != NULL);
-    assert(strstr(list_buf, "   61  W z8cdat3") != NULL);
-    assert(strstr(list_buf, "FE-FF RW sn76489") != NULL);
+    assert(strstr(list_buf, "05-07 z80ctrl"));
+#if FEAT_SIMH_FLOPPY
+    assert(strstr(list_buf, "40-42 floppy"));
+#endif
+    assert(strstr(list_buf, "10-11 acia0"));
+    assert(strstr(list_buf, "12-13 acia1"));
+    assert(strstr(list_buf, "61-62 acia3"));
+    assert(strstr(list_buf, "   FF sn76489"));
+
+    // An external response on just one port suppresses the whole default.
+    bus_in = 0xff;
+    occupied = 0x11;
+    iorq_init();
+    assert(!iorq_at(0x10) && iorq_at(0x11) == EXT_UNKNOWN);
+    occupied = 0x0a;
+    iorq_init();
+    assert(!iorq_at(8) && !iorq_at(9) && iorq_at(10) == EXT_UNKNOWN);
+    for (occupied = 5; occupied <= 7; occupied++) {
+        iorq_init();
+        for (uint8_t port = 5; port <= 7; port++)
+            assert(iorq_at(port) == (port == occupied ? EXT_UNKNOWN : DEV_UNASSIGNED));
+    }
 }
 
 static void check_timer_irq(void)
@@ -399,7 +385,7 @@ static void check_timer_irq(void)
     /* ACK releases the first interrupt. Session teardown releases the second. */
     assert(irq_asserts == 2 && irq_releases == 2 && !timer_pending);
     assert(irq_sync_function == NULL);
-    assert(cpmfs_closes == 2 * FEAT_BDOS_FAT && chan_resets == 2);
+    assert(cpmfs_closes == 2 * FEAT_BDOS_FAT && ctrl_resets == 2);
     pending_samples = NULL;
 }
 
@@ -469,7 +455,7 @@ int main(void)
 {
     bus_in = 0xff;
     iorq_init();
-    check_channel_ports_and_helpers();
+    check_serial_ports();
     check_other_ports();
     check_device_lookup_and_listing();
     check_timer_irq();

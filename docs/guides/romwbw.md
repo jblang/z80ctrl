@@ -175,7 +175,15 @@ the RAM disk by mistake or to ask for a slice the image doesn't contain.
 If you're typing commands at the CP/M prompt, you're already using the
 RomWBW console driver. In both builds, HBIOS polls the serial ports
 through `z8cser` (`INTMODE = 0`) and accesses the disks through
-`z8cdsk`. To see the 50 Hz system clock at work, run `TIMER` twice.
+`z8cdsk`. Rebuild the ROM when upgrading from the old serial ports.
+At startup `z8cser` reads `SYS_INFO` to find attached ACIAs at their default
+addresses in `10h–17h`. It skips moved or detached pairs and numbers the
+remaining devices consecutively. Keep ACIA0
+on UART0 for the console. Change [attachments](../reference/monitor-commands.md#serial-attachments)
+before booting. HBIOS sets a physical baud rate only when both directions
+use the same UART.
+
+To see the 50 Hz system clock at work, run `TIMER` twice.
 The second reading should be higher than the first.
 
 You can also read the time of day if you have a DS1302 and the stock

@@ -19,7 +19,7 @@
 ; FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 ; DEALINGS IN THE SOFTWARE.
 
-; @file z8ctest.asm: Self-checking suite for z80ctrl DMA and byte-I/O channels
+; @file z8ctest.asm: Self-checking suite for z80ctrl DMA and byte I/O
 
         org     0feh
         dw      0100h                   ; .prg load/entry address
@@ -60,28 +60,8 @@ main:
         ld      de, nm_timer_50hz
         call    run_test
 
-        ld      hl, t_chan_def
-        ld      de, nm_chan_def
-        call    run_test
-
-        ld      hl, t_chan_guard
-        ld      de, nm_chan_guard
-        call    run_test
-
-        ld      hl, t_chan_acia
-        ld      de, nm_chan_acia
-        call    run_test
-
-        ld      hl, t_altair
-        ld      de, nm_altair
-        call    run_test
-
         ld      hl, t_fat_io
         ld      de, nm_fat_io
-        call    run_test
-
-        ld      hl, t_chan_fat
-        ld      de, nm_chan_fat
         call    run_test
 
         ld      hl, t_rtc_nvram
@@ -378,23 +358,26 @@ test_timer_set:
         ld      a, 0e4h
         jr      c, restore_ticks_on_failure ; The timer may have advanced since SET
 
+        ld      a, (sv_feat)
+        and     Z8C_FEAT_CTRL
+        jr      z, timer_restore
         ; The port snapshot must reflect the DMA write, even without an RTC.
-        ld      c, Z8C_CH2_CTL
-        in      b, (c)                  ; preserve the selector for the default binding test
+        ld      c, Z8C_CTRL_SEL
+        in      b, (c)
         ld      a, Z8C_TMR_TICK0
-        call    z8c_iox_chan_rd
+        call    z8c_ctrl_rd
         ld      a, Z8C_TMR_TICK3
-        call    z8c_iox_chan_rd
+        call    z8c_ctrl_rd
         cp      12h
         jr      nz, restore_selector
         ld      a, Z8C_TMR_TICK2
-        call    z8c_iox_chan_rd
+        call    z8c_ctrl_rd
         cp      34h
 restore_selector:
         out     (c), b
         jr      nz, restore_ticks_on_failure
 
-        ; Restore saved ticks
+timer_restore:
         call    restore_ticks
         jp      nz, ret_fail
         jp      ret_pass
@@ -416,214 +399,7 @@ restore_ticks:
         jp      z8c_tmr_set
 
 ; ============================================================================
-; Test 6: Default channel bindings 0..3 and invalid channel 4
-; ============================================================================
-t_chan_def:
-        xor     a                       ; Ch 0: UART 0 @ 00/01
-        ld      de, 0001h
-        ld      bc, Z8C_CHAN_UART * 256 + 0
-        call    check_channel_binding
-        bit     0, b
-        ret     nz
-
-        ld      a, 1                    ; Ch 1: UART 1 @ 02/03
-        ld      de, 0203h
-        ld      bc, Z8C_CHAN_UART * 256 + 1
-        call    check_channel_binding
-        bit     0, b
-        ret     nz
-
-        ld      a, 2                    ; Ch 2: IOX bus @ 04/05
-        ld      de, 0405h
-        ld      bc, Z8C_CHAN_IOX * 256
-        call    check_channel_binding
-        bit     0, b
-        ret     nz
-
-        ld      a, (z8c_mb + 4)
-        cp      10h
-        jp      nz, ret_fail
-
-        ld      a, 3                    ; Ch 3: NONE @ FF/FF
-        ld      de, 0ffffh
-        ld      bc, Z8C_CHAN_NONE * 256 + 0
-        call    check_channel_binding
-        bit     0, b
-        ret     nz
-
-        ld      a, 4
-        call    z8c_chan_info
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
-        jp      ret_pass
-
-; Helper: check chan A has type=B, unit=C, ctl=D, dat=E; sets B=1 on fail
-check_channel_binding:
-        push    bc
-        push    de
-        call    z8c_chan_info
-        pop     de
-        pop     bc
-        jr      nz, bad_channel_binding
-        ld      a, (z8c_mb + 2)
-        cp      b
-        ld      a, 0e1h
-        jr      nz, bad_channel_binding
-        ld      a, (z8c_mb + 3)
-        cp      c
-        ld      a, 0e2h
-        jr      nz, bad_channel_binding
-        ld      a, (z8c_mb + 6)
-        cp      d
-        ld      a, 0e3h
-        jr      nz, bad_channel_binding
-        ld      a, (z8c_mb + 7)
-        cp      e
-        ld      a, 0e4h
-        jr      nz, bad_channel_binding
-        ld      b, 0
-        ret
-bad_channel_binding:
-        jp      ret_fail
-
-; ============================================================================
-; Test 7: Channel configuration guardrails
-; ============================================================================
-t_chan_guard:
-        ; Binding a channel must leave port 07h assigned to DMA.
-        call    z8c_mb_clear
-        ld      a, 3
-        ld      (z8c_mb + 1), a
-        ld      a, 07h
-        ld      (z8c_mb + 6), a
-        ld      a, 0ffh
-        ld      (z8c_mb + 7), a
-        call    z8c_chan_cfg
-        cp      Z8C_ST_RO
-        jp      nz, ret_fail
-
-        ; Reject ctrl_port == data_port -> Z8C_ST_RANGE
-        call    z8c_mb_clear
-        ld      a, 3
-        ld      (z8c_mb + 1), a
-        ld      a, 20h
-        ld      (z8c_mb + 6), a
-        ld      (z8c_mb + 7), a
-        call    z8c_chan_cfg
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
-
-        ; Reject invalid channel type 5 -> Z8C_ST_RANGE
-        call    z8c_mb_clear
-        ld      a, 3
-        ld      (z8c_mb + 1), a
-        ld      a, 5
-        ld      (z8c_mb + 2), a
-        ld      a, 0ffh
-        ld      (z8c_mb + 6), a
-        ld      (z8c_mb + 7), a
-        call    z8c_chan_cfg
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
-
-        ; Reject IOX unit = 1 -> Z8C_ST_RANGE
-        call    z8c_mb_clear
-        ld      a, 3
-        ld      (z8c_mb + 1), a
-        ld      a, Z8C_CHAN_IOX
-        ld      (z8c_mb + 2), a
-        ld      a, 1
-        ld      (z8c_mb + 3), a
-        ld      a, 0ffh
-        ld      (z8c_mb + 6), a
-        ld      (z8c_mb + 7), a
-        call    z8c_chan_cfg
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
-        jp      ret_pass
-
-; ============================================================================
-; Test 8: ACIA channel mode on Ch 3 (ports 0x20/0x21)
-; ============================================================================
-t_chan_acia:
-        ld      a, 3
-        call    z8c_chan_info
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 2)
-        cp      Z8C_CHAN_NONE
-        jp      nz, ret_skip
-        ld      a, (z8c_mb + 6)
-        ld      hl, z8c_mb + 7
-        and     (hl)
-        cp      0ffh
-        jp      nz, ret_skip
-
-        call    z8c_mb_clear
-        ld      a, 3
-        ld      (z8c_mb + 1), a
-        ld      a, Z8C_CHAN_ACIA
-        ld      (z8c_mb + 2), a
-        ld      a, 1                    ; UART1
-        ld      (z8c_mb + 3), a
-        ld      a, Z8C_ACIA_RESET
-        ld      (z8c_mb + 4), a
-        ld      a, 20h
-        ld      (z8c_mb + 6), a
-        ld      a, 21h
-        ld      (z8c_mb + 7), a
-        call    z8c_chan_cfg
-        jp      nz, ret_fail
-        ld      a, 1
-        ld      (ch3_bound), a
-
-        ; After Master Reset 0x03, ACIA status must read 0x00
-        ld      c, 20h
-        call    z8c_chan_ctl_in
-        or      a
-        ld      a, 0e1h
-        jp      nz, ret_fail
-
-        ; Enable ACIA (0x15): TDRE (bit 1) must be set
-        ld      a, 15h
-        call    z8c_chan_ctl_out
-        call    z8c_chan_ctl_in
-        bit     1, a
-        ld      a, 0e2h
-        jp      z, ret_fail
-
-        ; Write 0x55 and verify CHAN_INFO reflects reg == 0x55
-        ld      a, 55h
-        call    z8c_chan_ctl_out
-        ld      a, 3
-        call    z8c_chan_info
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 4)
-        cp      55h
-        ld      a, 0e3h
-        jp      nz, ret_fail
-        jp      ret_pass
-
-; ============================================================================
-; Test 9: SIMH/Altair alias port 0x10 TX ready matches Ch 0 (0x00)
-; ============================================================================
-t_altair:
-        ld      a, (sv_feat)
-        and     Z8C_FEAT_SIMH_FLOPPY
-        jp      z, ret_skip
-        in      a, (Z8C_ALT0_CTL)
-        cp      0ffh
-        jp      z, ret_fail
-        and     Z8C_UART_TXRDY
-        ld      b, a
-        in      a, (Z8C_CH0_CTL)
-        and     Z8C_UART_TXRDY
-        cp      b
-        ld      a, 0e1h
-        jp      nz, ret_fail
-        jp      ret_pass
-
-; ============================================================================
-; Test 10: Native FatFs directory, file, seek, stat, rename, getcwd, getfree
+; Test 6: Native FatFs directory, file, seek, stat, rename, getcwd, getfree
 ; ============================================================================
 t_fat_io:
         ld      hl, p_dir
@@ -770,8 +546,8 @@ t_fat_io:
         or      l
         ld      a, 0eah
         jp      z, fat_fail_clean
-        ld      a, 1
-        ld      (fat_ready), a
+        call    fat_cleanup
+        jp      nz, ret_fail
         jp      ret_pass
 
 fat_fail_clean:
@@ -826,109 +602,13 @@ fat_clean_msg:
         ret
 
 ; ============================================================================
-; Test 11: Dynamic relocation + CHANNEL_FAT streaming on Ch 3 (0x22/0x23)
-; ============================================================================
-t_chan_fat:
-        ld      a, (fat_ready)
-        or      a
-        jp      z, ret_skip
-        ld      a, (ch3_bound)
-        or      a
-        jr      nz, open_stream_file
-        call    fat_cleanup
-        jp      nz, ret_fail
-        jp      ret_skip
-open_stream_file:
-        ld      hl, p_file2
-        ld      a, FA_READ
-        call    z8c_fat_open
-        jp      nz, close_stream_on_failure
-        ld      a, b
-        ld      (file_handle), a
-
-        ; Move Ch 3 to CHANNEL_FAT on 0x22/0x23 (relocating from 0x20/0x21)
-        call    z8c_mb_clear
-        ld      a, 3
-        ld      (z8c_mb + 1), a
-        ld      a, Z8C_CHAN_FAT
-        ld      (z8c_mb + 2), a
-        ld      a, (file_handle)
-        ld      (z8c_mb + 3), a
-        ld      a, Z8C_CHAN_AUTORST
-        ld      (z8c_mb + 5), a
-        ld      a, 22h
-        ld      (z8c_mb + 6), a
-        ld      a, 23h
-        ld      (z8c_mb + 7), a
-        call    z8c_chan_cfg
-        jp      nz, close_stream_on_failure
-
-        ; Old dynamic port 0x20 must now be unassigned (0xFF)
-        ld      c, 20h
-        call    z8c_chan_ctl_in
-        cp      0ffh
-        ld      a, 0e1h
-        jp      nz, close_stream_on_failure
-
-        ; Stream bytes via 0x22/0x23 while bit 0 (RDY) is set & bit 7 (ERR) clear
-        ld      hl, tbuf
-        ld      b, 0
-read_stream_byte:
-        ld      c, 22h
-        call    z8c_chan_ctl_in
-        bit     7, a
-        ld      a, 0e2h
-        jr      nz, close_stream_on_failure
-        ld      c, 22h
-        call    z8c_chan_ctl_in
-        bit     0, a
-        jr      z, check_stream_eof
-        ld      a, b
-        cp      32                      ; Keep a stuck ready bit from overrunning the read buffer
-        ld      a, 0e3h
-        jr      nc, close_stream_on_failure
-        ld      c, 23h
-        call    z8c_chan_dat_in
-        ld      (hl), a
-        inc     hl
-        inc     b
-        jr      read_stream_byte
-
-check_stream_eof:
-        ld      a, b
-        cp      18
-        ld      a, 0e4h
-        jr      nz, close_stream_on_failure
-        ld      hl, tbuf
-        ld      de, p_payload
-        ld      b, 18
-        call    mem_cmp
-        ld      a, 0e5h
-        jr      nz, close_stream_on_failure
-
-        ; Closing handle must make 0x22 return error bit 0x80
-        call    fat_close_file
-        jr      nz, close_stream_on_failure
-        ld      c, 22h
-        call    z8c_chan_ctl_in
-        cp      80h
-        ld      a, 0e6h
-        jr      nz, close_stream_on_failure
-
-        call    fat_cleanup
-        jp      nz, ret_fail
-        jp      ret_pass
-
-close_stream_on_failure:
-        jp      fat_fail_clean
-
-; ============================================================================
-; Test 12: RTC GET_TIME + NVRAM read/write/restore + range check
+; Test 7: RTC GET_TIME + NVRAM read/write/restore + range check
 ; ============================================================================
 t_rtc_nvram:
         ld      a, (sv_feat)
-        and     Z8C_FEAT_WBWRTC
-        jp      z, ret_skip
+        and     Z8C_FEAT_WBWRTC + Z8C_FEAT_CTRL
+        cp      Z8C_FEAT_WBWRTC + Z8C_FEAT_CTRL
+        jp      nz, ret_skip
 
         call    z8c_rtc_get
         jp      nz, ret_fail
@@ -938,9 +618,9 @@ t_rtc_nvram:
         ld      a, 0e1h
         jp      z, ret_fail
 
-        ld      c, Z8C_CH2_CTL
+        ld      c, Z8C_CTRL_SEL
         ld      a, Z8C_RTC_SIZE
-        call    z8c_iox_chan_rd
+        call    z8c_ctrl_rd
         ld      hl, sv_nvsz
         cp      (hl)                    ; Same capacity through ports and DMA
         jp      nz, ret_fail
@@ -951,10 +631,10 @@ t_rtc_nvram:
         ld      a, b
         ld      (sv_nvval), a
 
-        ld      c, Z8C_CH2_CTL
+        ld      c, Z8C_CTRL_SEL
         ld      e, Z8C_RTC_INDEX
         ld      a, (sv_nvidx)
-        call    z8c_iox_chan_wr
+        call    z8c_ctrl_wr
         ld      a, (sv_nvval)
         xor     0a5h                    ; Change the saved NVRAM byte so a dropped write is detectable
         ld      e, a
@@ -971,9 +651,9 @@ t_rtc_nvram:
         ld      a, 0e2h
         jr      nz, restore_nvram_on_failure
 
-        ld      c, Z8C_CH2_CTL
+        ld      c, Z8C_CTRL_SEL
         ld      a, Z8C_RTC_DATA
-        call    z8c_iox_chan_rd
+        call    z8c_ctrl_rd
         cp      b                       ; DMA wrote the byte, ports must see it
         jr      nz, restore_nvram_on_failure
 
@@ -1016,15 +696,15 @@ restore_nvram:
         ret
 
 ; ============================================================================
-; Test 13: Packed selectors. Only "z8ctest spi-mock" enables a header.
+; Test 8: Packed selectors. Only "z8ctest spi-mock" enables a header.
 ; ============================================================================
 t_iox:
         ld      a, (sv_feat)
-        and     Z8C_FEAT_IOX
-        jp      z, ret_fail
-        ld      c, Z8C_CH2_CTL
+        and     Z8C_FEAT_CTRL
+        jp      z, ret_skip
+        ld      c, Z8C_CTRL_SEL
         ld      a, 10h + Z8C_IOX_GPIOA
-        call    z8c_iox_chan_rd
+        call    z8c_ctrl_rd
         in      a, (c)
         cp      12h
         jp      nz, ret_fail
@@ -1042,7 +722,7 @@ t_iox:
         jp      nz, ret_fail
 
         ld      a, Z8C_TMR_HZ
-        call    z8c_iox_chan_rd
+        call    z8c_ctrl_rd
         cp      Z8C_TMR_FREQ
         jp      nz, ret_fail
         ld      a, 7ch                  ; reserved offset
@@ -1051,13 +731,6 @@ t_iox:
         ld      a, 80h                  ; address out of range
         call    check_invalid_iox
         jp      nz, ret_fail
-        ld      a, 2
-        call    z8c_chan_info
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 4)
-        cp      80h
-        jp      nz, ret_fail
-
         ld      hl, tbuf
         ld      de, 128
         call    z8c_sys_args
@@ -1071,16 +744,16 @@ t_iox:
         jp      nz, ret_pass
 
         ; Host fixture only. One select must cover all three ADC bytes.
-        ld      c, Z8C_CH2_CTL
+        ld      c, Z8C_CTRL_SEL
         ld      e, 10h + Z8C_IOX_SPIEN
         ld      a, 10h
-        call    z8c_iox_chan_wr
-        in      a, (Z8C_CH2_DAT)
+        call    z8c_ctrl_wr
+        in      a, (Z8C_CTRL_DAT)
         cp      10h
         jp      nz, ret_fail
         ld      e, 10h + Z8C_IOX_SPICFG
         ld      a, 2
-        call    z8c_iox_chan_wr
+        call    z8c_ctrl_wr
         ld      hl, spi_sample
         ld      b, 3
         ld      a, 10h + Z8C_IOX_SPI1
@@ -1107,7 +780,7 @@ t_iox:
 
 check_invalid_iox:
         ld      e, a
-        call    z8c_iox_chan_rd
+        call    z8c_ctrl_rd
         cp      0ffh
         ret     nz
         in      a, (c)
@@ -1115,7 +788,7 @@ check_invalid_iox:
         ret
 
 ; ============================================================================
-; Test 14: DISK_INFO validation (unit 8 invalid, units 0..7 mounted or no media)
+; Test 9: DISK_INFO validation (unit 8 invalid, units 0..7 mounted or no media)
 ; ============================================================================
 t_disk_info:
         ld      a, 8
@@ -1149,7 +822,7 @@ next_disk_unit:
         jp      ret_pass
 
 ; ============================================================================
-; Test 15: Read a known 512-byte image block with "z8ctest block <unit>".
+; Test 10: Read a known 512-byte image block with "z8ctest block <unit>".
 ; The two-block fixture has a zero block, then ascending and descending bytes.
 ; ============================================================================
 t_block_read:
@@ -1234,7 +907,7 @@ block_usage:
         jp      ret_fail
 
 ; ============================================================================
-; Test 16: Move the mailbox to scratch RAM, probe, then restore the default.
+; Test 11: Move the mailbox to scratch RAM, probe, then restore the default.
 ; ============================================================================
 t_mailbox:
         ld      a, (sv_feat)
@@ -1363,12 +1036,7 @@ nm_sys_info:    db "sys_info", 0
 nm_clkdiv:      db "clkdiv_roundtrip", 0
 nm_prg_args:    db "prg_args", 0
 nm_timer_50hz:  db "timer_50hz", 0
-nm_chan_def:    db "chan_defaults", 0
-nm_chan_guard:  db "chan_guards", 0
-nm_chan_acia:   db "chan_acia_mode", 0
-nm_altair:      db "chan_altair_alias", 0
 nm_fat_io:      db "fat_file_io", 0
-nm_chan_fat:    db "chan_fat_stream", 0
 nm_rtc_nvram:   db "rtc_nvram", 0
 nm_iox:         db "iox_selectors", 0
 nm_disk_info:   db "disk_info_probe", 0
@@ -1397,8 +1065,6 @@ start_tick_low: dw 0
 saved_ticks:    ds 4
 file_handle:    db 0ffh
 dir_handle:     db 0ffh
-fat_ready:      db 0
-ch3_bound:      db 0
 sv_nvsz:        db 0
 sv_nvidx:       db 0
 sv_nvval:       db 0

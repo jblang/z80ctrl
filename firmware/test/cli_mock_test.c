@@ -128,7 +128,7 @@ FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
         uint8_t* header = data;
         memcpy(header, BDOS_SIGNATURE, 5);
         if (stale_runtime)
-            header[4] = 3; /* Runtime from before modification-time writes. */
+            header[4] = 5; /* Runtime using the old serial ports. */
         header[5] = runtime_address;
         header[6] = runtime_address >> 8;
         *read = len;
@@ -249,7 +249,18 @@ FRESULT diskimg_unmount(uint8_t drive)
 }
 void floppy_unmount(uint8_t drive) { diskimg_unmount(drive); }
 int floppy_bootload(void) { bootloads++; return 0; }
-void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename) {}
+static unsigned listed, attached;
+void acia_list(void) { listed++; }
+bool acia_attach(uint8_t port, uint8_t dir, uint8_t mode, const char* filename)
+{
+    assert(port == 3);
+    if (mode == ACIA_FILE)
+        assert(dir == ACIA_INPUT && !strcmp(filename, "TEXT.TXT"));
+    else
+        assert(mode == ACIA_UART1 && dir <= ACIA_INPUT);
+    attached++;
+    return true;
+}
 bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
 {
     net_mounts++;
@@ -727,6 +738,13 @@ static void check_line_input(void)
 int main(void)
 {
     check_dispatch();
+    dispatch("attach");
+    dispatch("attach 3 rw uart1");
+    dispatch("attach 3 r TEXT.TXT");
+    assert(listed == 1 && attached == 3);
+    dispatch("attach 4 r uart0");
+    dispatch("attach 3 rw TEXT.TXT");
+    assert(attached == 3);
     dispatch("help");
     assert(help_has_about && !help_has_reset);
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));

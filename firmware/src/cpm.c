@@ -96,20 +96,24 @@ void cli_romwbw(int argc, char* argv[])
 
 void cli_attach(int argc, char* argv[])
 {
-    (void)argc;
-    uint32_t port; /* Decimal ACIA interface number. */
-    /* The lookup index is the ACIA output (0) or input (1) selector. */
-    int8_t dir = find_pgm_string(argv[2], PSTR("write\0read\0"), 2);
-    if (!parse_dec(argv[1], 1, &port) || dir < 0) {
-        printf_P(PSTR("usage: attach [0|1] [read|write] [uart0|uart1|filename]\n"));
+    if (argc == 1) {
+        acia_list();
         return;
     }
-    /* A UART match supplies the backend unit. Otherwise mode selects FAT
-     * file access and filename points to the supplied path. */
-    int8_t uart_idx = find_pgm_string(argv[3], PSTR("uart0\0uart1\0"), 2);
-    uint8_t mode = uart_idx >= 0 ? (uint8_t)uart_idx : ACIA_FILE;
-    char* filename = uart_idx >= 0 ? NULL : argv[3];
-    acia_attach(port, dir, mode, filename);
+    uint32_t port;
+    if (argc == 4 && parse_dec(argv[1], ACIA_COUNT - 1, &port)) {
+        int8_t dir = find_pgm_string(argv[2], PSTR("w\0r\0rw\0"), 3);
+        int8_t target = find_pgm_string(argv[3], PSTR("none\0uart0\0uart1\0"), 3);
+        if (dir >= 0 && (dir != 2 || target >= 0)) {
+            uint8_t mode = target < 0 ? ACIA_FILE : target;
+            if (dir != ACIA_INPUT && !acia_attach(port, ACIA_OUTPUT, mode, argv[3]))
+                return;
+            if (dir != ACIA_OUTPUT)
+                acia_attach(port, ACIA_INPUT, mode, argv[3]);
+            return;
+        }
+    }
+    printf_P(PSTR("usage: attach [0-3 r|w|rw uart0|uart1|none|file]\n"));
 }
 
 #if FEAT_DISK_IMAGES || FEAT_CPNET_FAT

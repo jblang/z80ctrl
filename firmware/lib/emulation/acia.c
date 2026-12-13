@@ -23,204 +23,242 @@
 /**
  * @file
  * @ingroup guest
- * @brief 6850 ACIA emulation over the AVR UARTs.
+ * @brief 6850 ACIA emulation over AVR UARTs and files.
  */
 
-#include <stdint.h>
-
-#include "ff.h"
-
-#include "avr_uart.h"
-
-#include "ffwrap.h"
-#include "harvard.h"
+#include <string.h>
 
 #include "acia.h"
+#include "avr_uart.h"
+#include "cpmfs.h"
+#include "diskimg.h"
+#include "fat.h"
+#include "ffwrap.h"
+#include "harvard.h"
+#include "io.h"
 
-/** @brief One direction of a virtual serial interface. */
+/** @brief One direction of an emulated ACIA. */
 typedef struct {
-    FIL file;     /**< FAT handle owned by the endpoint in file mode. */
-    uint8_t mode; /**< Physical UART number, file mode, or unattached. */
+    FIL file;          /**< Open only in file mode. */
+    char name[13];     /**< FAT 8.3 basename for the monitor. */
+    uint8_t mode;      /**< ACIA_UART0, ACIA_UART1, ACIA_FILE or ACIA_UNATTACHED. */
 } endpoint_t;
 
-/** @brief Input and output routing indexed by virtual unit and direction. */
-static endpoint_t endpoints[2][2] = {
-    [0] = { [ACIA_OUTPUT] = { .mode = ACIA_UART0 }, [ACIA_INPUT] = { .mode = ACIA_UART0 } },
-    [1] = { [ACIA_OUTPUT] = { .mode = ACIA_UART1 }, [ACIA_INPUT] = { .mode = ACIA_UART1 } },
-};
+/** @brief Independent receive and transmit attachments. Zero means disconnected. */
+static endpoint_t endpoints[ACIA_COUNT][2];
+/** @brief Latched 6850 control bits for each pair. */
+static uint8_t ctrl[ACIA_COUNT];
 
-/** @brief Stored 6850 control byte for each virtual unit. */
-static uint8_t ctrl[2] = { 0, 0 };
+void acia_init(void)
+{
+    for (uint8_t i = 0; i < 2; i++)
+        if (iorq_assign(ACIA_PORT(i), ACIA_DEVICE(i)))
+            endpoints[i][ACIA_INPUT].mode = endpoints[i][ACIA_OUTPUT].mode = ACIA_UART0 + i;
+}
+
+bool acia_attached(uint8_t unit)
+{
+    return endpoints[unit][ACIA_INPUT].mode || endpoints[unit][ACIA_OUTPUT].mode;
+}
 
 void acia_reset(void)
 {
-    ctrl[0] = 0;
-    ctrl[1] = 0;
-}
-
-/** @brief CP/M end-of-file byte returned by file-backed serial input. */
-#define EOF_CHAR 0x1A
-
-/** @brief Resolve the endpoint for an emulated unit and direction.
- * @param port Virtual unit, checked for range.
- * @param dir ACIA_INPUT or ACIA_OUTPUT.
- * @return Endpoint pointer or NULL for an invalid unit.
- */
-static endpoint_t* get_endpoint(uint8_t port, uint8_t dir)
-{
-    if (port > 1) {
-        printf_P(PSTR("error: valid port numbers are 0-1\n"));
-        return NULL;
+    memset(ctrl, 0, sizeof ctrl);
+    for (uint8_t i = 0; i < ACIA_COUNT; i++) {
+        endpoint_t* out = &endpoints[i][ACIA_OUTPUT];
+        if (out->mode == ACIA_FILE && f_sync(&out->file) != FR_OK)
+            printf_P(PSTR("error syncing ACIA%u output\n"), i);
     }
-    return &endpoints[port][dir];
 }
 
-/** @brief Close a file attachment and disable the selected endpoint.
- * @param port Virtual unit.
- * @param dir Direction to detach.
+uint8_t acia_routes(void)
+{
+    uint8_t routes = 0;
+    for (uint8_t i = ACIA_COUNT; i-- > 0;) {
+        uint8_t in = endpoints[i][ACIA_INPUT].mode;
+        uint8_t out = endpoints[i][ACIA_OUTPUT].mode;
+        routes <<= 2;
+        if (iorq_at(ACIA_PORT(i)) == ACIA_DEVICE(i))
+            routes |= in == out ? in : ACIA_FILE;
+    }
+    return routes;
+}
+
+bool acia_conflict(const FIL* file, bool writing)
+{
+    for (uint8_t i = 0; i < ACIA_COUNT; i++) {
+        for (uint8_t dir = 0; dir < 2; dir++) {
+            const endpoint_t* ep = &endpoints[i][dir];
+            if (ep->mode == ACIA_FILE && (writing || dir == ACIA_OUTPUT) &&
+                ffw_same_file(file, &ep->file))
+                return true;
+        }
+    }
+    return false;
+}
+
+/** @brief Replace an endpoint after checking file ownership.
+ * @param ep Current endpoint.
+ * @param mode New route.
+ * @param filename File path, if any.
+ * @param writing Open for append instead of input.
+ * @return True if the route is installed.
  */
-static void unattach(uint8_t port, uint8_t dir)
+static bool replace_endpoint(endpoint_t* ep, uint8_t mode, const char* filename, bool writing)
 {
-    endpoint_t* ep = get_endpoint(port, dir); /* Endpoint selected for this operation. */
-    if (!ep)
-        return;
-    if (ep->mode == ACIA_FILE)
-        ffw_close(&ep->file);
-    ep->mode = ACIA_UNATTACHED;
+    FIL next;
+    if (mode == ACIA_FILE) {
+        // A guest stopped in the debugger can still have dirty CP/M records.
+        if (FEAT_BDOS_FAT && cpmfs_close_cache() != FR_OK) {
+            printf_P(PSTR("error closing CP/M files\n"));
+            return false;
+        }
+        uint8_t flags = writing ? FA_WRITE | FA_OPEN_APPEND : FA_READ;
+        if (!filename || ffw_open(&next, NULL, filename, flags) != FR_OK)
+            return false;
+        if (writing && ep->mode == ACIA_FILE && ffw_same_file(&next, &ep->file))
+            return ffw_close(&next) == FR_OK;
+        if (diskimg_has_file(&next) || fat_check_open(&next, writing) != FR_OK) {
+            ffw_close(&next);
+            printf_P(PSTR("file in use\n"));
+            return false;
+        }
+    }
+    if (ep->mode == ACIA_FILE) {
+        FRESULT fr = ffw_close(&ep->file);
+        // An invalidated volume has no live handle to retry.
+        if (fr != FR_OK && fr != FR_INVALID_OBJECT) {
+            if (mode == ACIA_FILE)
+                ffw_close(&next);
+            return false;
+        }
+    }
+    if (mode == ACIA_FILE) {
+        ep->file = next;
+        const char* base = filename;
+        for (const char* p = filename; *p; p++)
+            if (*p == '/' || *p == '\\' || *p == ':')
+                base = p + 1;
+        strncpy(ep->name, base, sizeof ep->name - 1);
+    }
+    ep->mode = mode;
+    return true;
 }
 
-void acia_attach(uint8_t port, uint8_t dir, uint8_t mode, char* filename)
+bool acia_attach(uint8_t port, uint8_t dir, uint8_t mode, const char* filename)
 {
-    endpoint_t* ep = get_endpoint(port, dir); /* Endpoint selected for this operation. */
-    if (!ep)
-        return;
-    if (ep->mode == ACIA_FILE)
-        unattach(port, dir);
+    if (port >= ACIA_COUNT || dir > ACIA_INPUT || mode > ACIA_FILE)
+        return false;
 
-    ep->mode = mode;
-    if (mode == ACIA_FILE) {
-        if (ffw_open(&ep->file, NULL, filename, (dir == ACIA_INPUT ? FA_READ : FA_WRITE) | FA_OPEN_ALWAYS) != FR_OK)
-            ep->mode = ACIA_UNATTACHED;
+    uint8_t device = ACIA_DEVICE(port);
+    int16_t base = iorq_find(device);
+    if (base < 0) {
+        if (!mode)
+            return true;
+        // Reserve both ports before an append can create a file.
+        if (!iorq_assign(ACIA_PORT(port), device)) {
+            printf_P(PSTR("ACIA%u ports in use\n"), port);
+            return false;
+        }
+    }
+    bool ok = replace_endpoint(&endpoints[port][dir], mode, filename, dir == ACIA_OUTPUT);
+    if (!ok && base < 0)
+        iorq_assign(ACIA_PORT(port), DEV_UNASSIGNED);
+    if (ok && !acia_attached(port)) {
+        ctrl[port] = 0;
+        iorq_assign(base, DEV_UNASSIGNED);
+    }
+    return ok;
+}
+
+/** @brief Print one attachment without storing device names in SRAM.
+ * @param ep Direction to display.
+ */
+static void print_endpoint(const endpoint_t* ep)
+{
+    if (ep->mode == ACIA_FILE)
+        printf_P(PSTR("%s"), ep->name);
+    else if (ep->mode == ACIA_UNATTACHED)
+        printf_P(PSTR("none"));
+    else
+        printf_P(PSTR("uart%u"), ep->mode - ACIA_UART0);
+}
+
+void acia_list(void)
+{
+    for (uint8_t i = 0; i < ACIA_COUNT; i++) {
+        printf_P(PSTR("acia%u read "), i);
+        print_endpoint(&endpoints[i][ACIA_INPUT]);
+        printf_P(PSTR(" write "));
+        print_endpoint(&endpoints[i][ACIA_OUTPUT]);
+        putchar('\n');
     }
 }
 
 uint8_t acia_read(uint8_t port)
 {
-    endpoint_t* ep = get_endpoint(port, ACIA_INPUT); /* Endpoint selected for this operation. */
-    if (!ep)
+    if (port >= ACIA_COUNT)
         return 0;
+    endpoint_t* ep = &endpoints[port][ACIA_INPUT];
     if (ep->mode == ACIA_FILE) {
-        UINT br; /* Count distinguishes a byte read from EOF. */
-        uint8_t data; /* Byte read from the FAT endpoint. */
-        if (ffw_read(&ep->file, &data, 1, &br) != FR_OK)
+        UINT count;
+        uint8_t data;
+        if (ffw_read(&ep->file, &data, 1, &count) != FR_OK)
             return 0;
-        return br == 0 ? EOF_CHAR : data;
+        return count ? data : 0x1a;
     }
-    if (ep->mode != ACIA_UNATTACHED)
-        return uart_getc(ep->mode);
-    return 0;
+    return ep->mode ? uart_getc(ep->mode - ACIA_UART0) : 0;
 }
 
 void acia_write(uint8_t port, uint8_t data)
 {
-    endpoint_t* ep = get_endpoint(port, ACIA_OUTPUT); /* Endpoint selected for this operation. */
-    if (!ep)
+    if (port >= ACIA_COUNT)
         return;
+    endpoint_t* ep = &endpoints[port][ACIA_OUTPUT];
     if (ep->mode == ACIA_FILE) {
-        UINT bw; /* Actual byte count reported by FatFs. */
-        ffw_write(&ep->file, &data, 1, &bw);
-    } else if (ep->mode != ACIA_UNATTACHED) {
-        uart_putc(ep->mode, data);
+        UINT count;
+        ffw_write(&ep->file, &data, 1, &count);
+    } else if (ep->mode) {
+        uart_putc(ep->mode - ACIA_UART0, data);
     }
 }
 
 void acia_control(uint8_t port, uint8_t data)
 {
-    if (port > 1)
-        return;
-    ctrl[port] = data;
-}
-
-uint8_t acia_get_control(uint8_t port)
-{
-    return port <= 1 ? ctrl[port] : 0;
-}
-
-/** @brief Report readiness for a file or buffered UART input.
- * @param in Input endpoint, which may be NULL.
- * @return One for file input or a queued UART byte, otherwise zero.
- */
-static uint8_t endpoint_rx_ready(const endpoint_t* in)
-{
-    if (!in)
-        return 0;
-    if (in->mode == ACIA_FILE)
-        return 1;
-    if (in->mode != ACIA_UNATTACHED)
-        return uart_testrx(in->mode) > 0 ? 1 : 0;
-    return 0;
-}
-
-/** @brief Apply the emulated 6850 RTS setting to receive readiness.
- * @param port Valid virtual unit.
- * @param in Resolved input endpoint.
- * @return One when the backend is ready and RTS permits reception.
- */
-static uint8_t rx_ready(uint8_t port, const endpoint_t* in)
-{
-    if ((ctrl[port] & 0x60) == 0x40) /* ACIA_RTSOFF pauses RX */
-        return 0;
-    return endpoint_rx_ready(in);
+    if (port < ACIA_COUNT)
+        ctrl[port] = data;
 }
 
 uint8_t acia_status(uint8_t port)
 {
-    endpoint_t* in = get_endpoint(port, ACIA_INPUT); /* Receive endpoint. */
-    endpoint_t* out = get_endpoint(port, ACIA_OUTPUT); /* Transmit endpoint. */
-    if (!in || !out)
+    enum { MASTER_RESET = 0x03, TX_CONTROL = 0x60, RTS_HIGH = 0x40, RX_IRQ = 0x80 };
+    if (port >= ACIA_COUNT)
         return 0;
-    if ((ctrl[port] & 0x03) == 0x03)
+    uint8_t control = ctrl[port];
+    if ((control & MASTER_RESET) == MASTER_RESET) {
+        // A 6850 probe expects zero after reset. SIMH CP/M writes 03h
+        // and immediately polls, without a second initialization write.
+        ctrl[port] = 0;
         return 0;
-
-    uint8_t status = 0; /* Accumulated 6850 status bits. */
-    if (out->mode == ACIA_FILE)
-        status |= (1 << 1);
-    else if (out->mode != ACIA_UNATTACHED)
-        status |= (uart_txfree(out->mode) > 0) << 1;
-
-    uint8_t rx = rx_ready(port, in); /* RX-ready after applying the RTS setting. */
-    status |= rx;
-    if (rx && (ctrl[port] & 0x80))
-        status |= 0x80;
+    }
+    uint8_t in = endpoints[port][ACIA_INPUT].mode;
+    uint8_t out = endpoints[port][ACIA_OUTPUT].mode;
+    uint8_t status = 0;
+    if (out == ACIA_FILE || (out && uart_txfree(out - ACIA_UART0)))
+        status |= 2;
+    if ((control & TX_CONTROL) != RTS_HIGH && (in == ACIA_FILE || (in && uart_testrx(in - ACIA_UART0))))
+        status |= 1 | (control & RX_IRQ);
     return status;
 }
 
-uint8_t acia_uart_status(uint8_t port)
-{
-    endpoint_t* in = get_endpoint(port, ACIA_INPUT); /* Receive endpoint. */
-    endpoint_t* out = get_endpoint(port, ACIA_OUTPUT); /* Transmit endpoint. */
-    if (!in || !out)
-        return 0;
+/** @brief Generate port callbacks for ACIA unit n. */
+#define DEFINE_ACIA_HANDLERS(n)                                         \
+    uint8_t acia_ctl##n##_read(void) { return acia_status(n); }         \
+    void acia_ctl##n##_write(uint8_t d) { acia_control(n, d); }         \
+    uint8_t acia_dat##n##_read(void) { return acia_read(n); }           \
+    void acia_dat##n##_write(uint8_t d) { acia_write(n, d); }
 
-    uint8_t status = endpoint_rx_ready(in); /* UART status bits, starting with RX-ready. */
-    if (out->mode == ACIA_FILE)
-        status |= (1 << 1) | (1 << 2);
-    else if (out->mode != ACIA_UNATTACHED) {
-        if (uart_txfree(out->mode) > 0)
-            status |= (1 << 1);
-        if (uart_testtx(out->mode) == 0)
-            status |= (1 << 2);
-    }
-    return status;
-}
-
-void acia_uart_control(uint8_t port, uint8_t data)
-{
-    endpoint_t* in = get_endpoint(port, ACIA_INPUT); /* Receive endpoint. */
-    if (!in || !(data & 0x01))
-        return;
-    if (in->mode != ACIA_FILE && in->mode != ACIA_UNATTACHED) {
-        while (uart_testrx(in->mode) > 0)
-            (void)uart_getc(in->mode);
-    }
-}
+DEFINE_ACIA_HANDLERS(0)
+DEFINE_ACIA_HANDLERS(1)
+DEFINE_ACIA_HANDLERS(2)
+DEFINE_ACIA_HANDLERS(3)

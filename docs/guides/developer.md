@@ -25,7 +25,7 @@ The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows t
 | [firmware/src](../../firmware/src) | Startup, command dispatch, file and memory operations, and CP/M and RomWBW loaders. |
 | [firmware/include](../../firmware/include) | Shared monitor declarations and limits. |
 | [lib/bus](../../firmware/lib/bus) | Board signal definitions, clock and bus handoff, memory transfers, debugger, and port routing. |
-| [lib/emulation](../../firmware/lib/emulation) | Byte channels, DMA, Altair floppy, block images, FAT handles, standalone BDOS, and CP/NET. |
+| [lib/emulation](../../firmware/lib/emulation) | ACIA and z80ctrl ports, DMA, Altair floppy, block images, FAT handles, standalone BDOS, and CP/NET. |
 | [lib/avr](../../firmware/lib/avr) | GPIO, UART, SPI, and timer backends for the ATmega1284P and AVR128DB64. |
 | [lib/peripherals](../../firmware/lib/peripherals) and [lib/iox](../../firmware/lib/iox) | SD card, chip selects, RTC, video, sound, flash, and MCP23S17. |
 | [lib/fatfs](../../firmware/lib/fatfs) | Bundled FatFs, its configuration, and the disk I/O adapter. |
@@ -37,7 +37,7 @@ The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows t
 | --- | --- | --- |
 | Startup and command dispatch | [Startup](../../firmware/src/z80ctrl.c), [CLI](../../firmware/src/cli.c), [command table](../../firmware/src/cli_commands.h) | [Dispatch and guest launch](../../firmware/test/cli_mock_test.c) |
 | Bus handoff, port mapping, and guest exit | [Bus control](../../firmware/lib/bus/bus.c), [run loop](../../firmware/lib/bus/z80.c), [I/O dispatcher](../../firmware/lib/bus/io.h) | [Reset timing](../../firmware/test/bus_reset_mock_test.c), [I/O map and run loop](../../firmware/test/io_mock_test.c) |
-| DMA mailbox handling and byte channels | [DMA](../../firmware/lib/emulation/dma.h), [channels](../../firmware/lib/emulation/channel.c), [ACIA](../../firmware/lib/emulation/acia.h) | [DMA](../../firmware/test/dma_mock_test.c), [channels](../../firmware/test/channel_mock_test.c), [ACIA](../../firmware/test/acia_mock_test.c) |
+| DMA mailbox handling and byte I/O | [DMA](../../firmware/lib/emulation/dma.h), [z80ctrl ports](../../firmware/lib/emulation/ctrl_ports.c), [ACIA](../../firmware/lib/emulation/acia.h) | [DMA](../../firmware/test/dma_mock_test.c), [z80ctrl ports](../../firmware/test/ctrl_ports_mock_test.c), [ACIA](../../firmware/test/acia_mock_test.c) |
 | Memory transfers and file loading | [Memory](../../firmware/lib/bus/memory.c), [streams](../../firmware/lib/bus/memstream.c), [monitor file commands](../../firmware/src/file.c) | [Memory and file transfers](../../firmware/test/memory_transfer_mock_test.c) |
 | Mounted images and floppy sectors | [Disk-image table](../../firmware/lib/emulation/diskimg.h), [floppy controller](../../firmware/lib/emulation/floppy.c), [SIMH boot code](../../guest/assets/SIMHBOOT.BIN) | [Floppy and disk images](../../firmware/test/floppy_mock_test.c), [block DMA](../../firmware/test/dma_mock_test.c) |
 | FAT handles, BDOS, and CP/NET | [FAT](../../firmware/lib/emulation/fat.h), [BDOS](../../firmware/lib/emulation/bdos.c), [CP/NET](../../firmware/lib/emulation/cpnet.c), [shared file mapping](../../firmware/lib/emulation/cpmfs.c), [FCB handling](../../firmware/lib/emulation/fcb.c) | [FAT](../../firmware/test/fat_mock_test.c), [BDOS](../../firmware/test/bdos_mock_test.c), [CP/M files](../../firmware/test/cpmfs_mock_test.c), [CP/NET](../../firmware/test/cpnet_mock_test.c) |
@@ -81,7 +81,7 @@ with the usual `rev6` command. [PlatformIO configuration](../../firmware/platfor
 | `FEAT_BDOS_FAT=0` | Removes standalone COM launch and AVR BDOS, including CP/NET and its CP/M 3 extensions. |
 | `FEAT_CPNET_FAT=0` | Removes FAT directory exports, including their CP/M 3 extensions. Standalone BDOS keeps drive A and the utility path. |
 | `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
-| `FEAT_SIMH_FLOPPY=0` | Removes the Altair/SIMH disk controller, `boot`, and the default 88-2SIO port aliases. |
+| `FEAT_SIMH_FLOPPY=0` | Removes the Altair/SIMH disk controller and `boot`. The four ACIA pairs remain available. |
 | `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and 512-byte block DMA. |
 | `FEAT_BDOS_FAT_WILDCARD_MUTATIONS=0` | Restricts rename and attribute updates to exact filenames. Wildcard listing and deletion still work. |
 | `FEAT_BDOS_FAT_SUBMIT_SCAN=0` | Skips the submit-file scan after standalone drive reset. A successful reset returns zero. |
@@ -186,8 +186,7 @@ Set `Z80CTRL_SUITE`, `Z80CTRL_SEED` or `Z80CTRL_KEEP=1` for the
 [group, seed and retained files](host-integration.md#choose-what-to-run).
 
 The default run checks monitor commands, six guest examples and all five
-[guest suites](#guest-test-suites). It also removes a UART alias to verify
-that ACIATEST reports the fault and checks that DSKTEST leaves a short
+[guest suites](#guest-test-suites). It checks that DSKTEST leaves a short
 floppy intact. Select `monitor` or `guests` to run either group alone.
 
 To exercise the packaged ROM and combo disk, first
@@ -202,7 +201,7 @@ The runner compares a bare boot with boots after `ls`, a pending **Ctrl+]**
 and a different starting bank selection. The `aux` case restores the
 original capture's halt byte (19h) and injects it on UART1 during the
 HBIOS banner. Check `uart-aux.trace` for the guest read on
-port 03h and the later deliberate UART0 halt at the menu.
+port 13h and the later deliberate UART0 halt at the menu.
 The runner also boots CP/M 2.2 and banked
 CP/M 3, sends **Ctrl+]** at each `A>` prompt and relaunches RomWBW in the same
 RAM. Separate cases read a shared file through each system's CP/NET client.
@@ -345,9 +344,8 @@ with the original and confirm that the returned empty file is zero bytes.
 Load the firmware you want to validate on your z80ctrl board. The suites
 expect the port `07h` DMA interface and [default port assignments](../reference/guest-assembly.md#console-and-byte-io).
 Run `break halt on` and `break reset off` to stop on HALT alone.
-Use UART0 as the console and leave
-UART1 on its default serial attachment. The channel tests need channel 3
-and ports `20h–25h` free.
+Leave the default attachments in place. Use UART0 as the console,
+UART1 for ACIA1, and leave ACIA2 and ACIA3 detached.
 
 Copy the [SD-card files](../../guest/README.md#get-the-guest-binaries) from
 the Rev 6 package to the card. This puts `z8ctest.prg`, `bdostest.com`,
@@ -383,12 +381,10 @@ z80ctrl:/TESTS>
 
 The [z8ctest suite](../../guest/z8ctest.asm) covers the DMA probe, mailbox relocation and restoration, system information, clock divider changes,
 monitor argument retrieval and buffer limits, and the 50 Hz timer through
-both DMA and byte I/O. It
-checks default channel mappings, rejected configurations, ACIA status, serial
-aliases, and FatFs byte streaming over a relocated channel. File tests
+both DMA and byte I/O. File tests
 exercise read, write, seek, metadata, rename, and directory listing. The suite
 also checks RTC reads, NVRAM capacity and a byte round trip across DMA
-and IOX ports, and 512-byte disk image metadata. The IOX check reads
+and z80ctrl ports, and 512-byte disk image metadata. The IOX check reads
 back selectors, rejects invalid selections and exchanges bytes with a
 disabled SPI header. One additional check reads a known block from an
 optional fixture.
@@ -398,8 +394,7 @@ SPI1 on address 1 and expects the simulator's fixed three-byte reply.
 Use the [hardware procedure](../hardware/io-expander.md#check-one-spi-transaction)
 for an actual ADC.
 
-The mailbox check skips on firmware without `SET_MB`. The RTC check skips without RTC firmware support. The FatFs stream check needs a
-successful file test and a free channel 3.
+The mailbox check skips on firmware without `SET_MB`. The RTC check skips without RTC firmware support.
 
 To run the block-read check, create this 1,024-byte image on your computer
 and copy it to the test directory on the SD card.
@@ -416,7 +411,7 @@ the image. Running `z8ctest` without `block <unit>` skips this check.
 z80ctrl:/TESTS>mount 4 BLKTEST.IMG
 z80ctrl:/TESTS>z8ctest block 4
 ...
-Summary: 16 passed, 0 failed, 0 skipped
+Summary: 11 passed, 0 failed, 0 skipped
 z80ctrl:/TESTS>unmount 4
 z80ctrl:/TESTS>
 ```
@@ -449,23 +444,22 @@ before reusing a fixture. Z8CTEST creates and cleans up its own `/_Z8CTST`.
 
 #### aciatest — ACIA and UART
 
-The [aciatest suite](../../guest/aciatest.asm) checks ACIA reset and status bits, read-only control, channel
-relocation, console output, UART status, serial aliases, and UART1 baud
-changes and restoration. Look for `[ACIA0 TX OK]` on the console. The default
-run gives nine passes and one skip with a standard setup. A custom UART1
-baud rate without a RomWBW code causes the baud-change check to skip too.
+The [aciatest suite](../../guest/aciatest.asm) checks the default routes,
+the ACIA0 and ACIA1 status ports, reset followed by polling, explicit initialization,
+and UART1 baud changes and restoration. Look for `[ACIA0 TX OK]`.
+If the pair check fails, the suite stops before loopback or baud changes.
+The default run gives two passes and one skip. A custom UART1 baud
+rate without a RomWBW code causes the baud-change check to skip too.
 
-To run all ten checks, disconnect other UART1 equipment, connect UART1 TX to
-UART1 RX, and run `aciatest loopback`. The RX flush check sends a byte and
-waits for it to reach the receive queue before verifying that a flush empties
-the queue. The alias check also sends through the UART1 alias and receives
-through the primary port, then reverses direction.
+To run all three checks, disconnect other UART1 equipment, connect UART1
+TX to UART1 RX, and run `aciatest loopback`. The loopback check sends a
+byte, tests the receive IRQ flag, pauses and resumes RX with RTS, then
+verifies the byte.
 
 #### dsktest — Altair 88-DISK
 
 With `FEAT_SIMH_FLOPPY=0`, `dsktest` reports that the controller is unavailable and exits
-before accessing its ports. The native `z8ctest` and `aciatest` suites skip
-their Altair serial alias checks in that profile.
+before accessing its ports.
 
 The eight checks in [dsktest](../../guest/dsktest.asm) cover unmounted and mounted status, drive selection, head
 movement, sector wraparound, and sector writes and restoration. One write
@@ -531,8 +525,8 @@ at CP/M's `CALL 0005h` entry point.
 
 ### Interpret the results
 
-A full `z8ctest block <unit>` run reports `Summary: 16 passed, 0 failed, 0 skipped`.
-With the same setup, plain `z8ctest` reports 15 passes and one skip. Check
+A full `z8ctest block <unit>` run reports `Summary: 11 passed, 0 failed, 0 skipped`.
+With the same setup, plain `z8ctest` reports 10 passes and one skip. Check
 a skip against the prerequisites above. For `FAIL: <name> (XX)`, look up the
 test's `nm_*` label and routine in its source. `XX` is a hexadecimal status
 or a test-specific tag. For example, `fat_file_io (08)` during setup signals
@@ -567,7 +561,7 @@ guide links, which are relative to the default HTML output directory.
 
 | Audit directory | Configuration and checks |
 | --- | --- |
-| `rev6` | Stock ATmega1284P build with DS1302. Checks the Rev 5/6 WAIT expression, classic SPI, generated UART, timer and channel handlers, SD write and ioctl, and 1 KiB XMODEM transmit. Checks the five groups, source links, and search index. |
+| `rev6` | Stock ATmega1284P build with DS1302. Checks the Rev 5/6 WAIT expression, classic SPI, generated UART, timer and ACIA handlers, SD write and ioctl, and 1 KiB XMODEM transmit. Checks the five groups, source links, and search index. |
 | `rev4` | Classic Rev 3/4 WAIT expression and I/O expander paths for SD card detection and power. |
 | `avr128db64` | AVR library and chip select files only. Checks SPI0, GPIO latch access, chip selects, and the UART and timer interrupt vectors. |
 | `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC implementation linked from the declarations, the `date` command, and RTC DMA. |

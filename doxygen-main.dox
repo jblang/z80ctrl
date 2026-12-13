@@ -7,7 +7,7 @@
  *
  * - @ref monitor for startup, command dispatch, and program launch.
  * - @ref bus for Z80 execution, /WAIT dispatch, and memory transfers.
- * - @ref guest for DMA, byte channels, and storage services.
+ * - @ref guest for DMA, byte I/O, and storage services.
  * - @ref peripherals for AVR drivers and board peripherals.
  * - @ref utilities for parsers, file transfers, and terminal I/O.
  *
@@ -57,9 +57,10 @@
  * selects which I/O addresses assert /WAIT. The run loop calls
  * @ref iorq_dispatch() when it sees /WAIT low.
  *
- * The dispatcher uses the low address byte and separate read and write maps.
+ * The low address byte selects one register for reads and writes.
+ * @ref iorq_assign() moves or releases a complete device at a time.
  * On a read it can drive an internal device's reply or sample an external
- * device. Ordinary byte-channel writes reach the bound backend in that cycle.
+ * device. Serial writes reach the attached device in that cycle.
  * A write to the DMA port can schedule @ref dma_function for execution
  * while the AVR owns the bus. See @ref firmware/lib/bus/io.h for the port
  * map and @ref guest for the mailbox sequence.
@@ -101,24 +102,17 @@
  * the opcode. In `Input/output (+4-7)`, bytes 4 through 7 are counted
  * from the start of the structure being described.
  *
- * @section device_channels Byte channels
+ * @section device_ports Serial and z80ctrl ports
  *
- * Each channel has a control port and a data port. A control read reports
- * backend status or the selected register. A data read or write transfers
- * one byte. @ref channel_cfg() selects the backend and can assign new
- * port numbers. @ref channel_mailbox_t explains what each field means on
- * input and on return.
+ * Each of the four ACIAs has a status/control port and a data port.
+ * @ref acia_attach() routes each direction to a physical UART or file.
+ * @ref acia_routes() reports attached pairs at their default ports through SYS_INFO.
  *
- * @ref channel_iox_read() and @ref channel_iox_write() route selectors
- * 00h through 0Fh to the clock and timer and higher selectors to the
- * expander driver. Reading the low tick byte latches the upper three
- * bytes separately for each channel.
- *
- * UART and ACIA bindings share serial endpoints. UART exposes the FIFO
- * status directly. ACIA applies 6850 control bits to the same endpoints.
- * @ref acia_attach() can route either direction to a physical UART or a
- * file. Use the <a href="../../../docs/reference/dma-and-byte-io.md#default-ports-and-byte-channels">byte-I/O reference</a>
- * for default ports and guest-side control bits.
+ * The z80ctrl block contains the selector, data and DMA ports at 05h–07h.
+ * @ref ctrl_dat_read() and @ref ctrl_dat_write() route selectors 00h through
+ * 0Fh to the RTC and timer and higher selectors to the expander driver.
+ * Reading the low tick byte latches the upper three bytes.
+ * See the <a href="../../../docs/reference/dma-and-byte-io.md#default-ports">byte-I/O reference</a>.
  *
  * @section device_storage Mounted images and FAT handles
  *
@@ -132,8 +126,6 @@
  *
  * @ref fat_execute() gives native guests access to files and directories
  * on the SD card. File and directory handles have separate number spaces.
- * A file handle can also back a byte channel. Both paths use the same
- * file position, so reads and writes through either path advance it.
  *
  * FatFs reaches the SD card through @ref firmware/lib/fatfs/diskio.c and
  * @ref firmware/lib/peripherals/mmc.c.
@@ -163,7 +155,7 @@
  * @section device_cleanup Guest exit
  *
  * On exit, @ref z80_run() clears the timer IRQ state, resets the ACIA
- * control bytes and channel bindings, closes CP/M files and native FAT
+ * control bytes and IOX state, closes CP/M files and native FAT
  * handles, and retakes the bus for the monitor.
  * See @ref fat_close_all() for handle cleanup.
  */

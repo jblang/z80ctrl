@@ -26,7 +26,7 @@
  * @brief MCP23S17 register definitions and convenience functions.
  *
  * The onboard expander uses BANK=0 register numbers and a write shadow.
- * External devices use packed selectors on the IOX channel.
+ * External devices use packed selectors on the z80ctrl selector and data ports.
  */
 
 #ifndef HARDWARE_MCP23S17_H
@@ -141,7 +141,7 @@ enum {
     IOX_SPI4 = 11 /**< Header selected by GPB7. */
 };
 
-/** @brief Check a packed selector for monitor or channel access.
+/** @brief Check a packed selector for monitor or guest access.
  * @param selector Device address in bits 7–4 and function in bits 3–0.
  * @param last Highest permitted offset (5 for GPIO, 11 including SPI).
  * @return True for external addresses and permitted functions.
@@ -152,22 +152,18 @@ static inline bool iox_selector_valid(uint8_t selector, uint8_t last)
 }
 
 /** @brief Read the selected external IOX function.
- * @param channel Channel holding the selector.
  * @param selector Packed address and function.
  * @return Data byte or FFh for an invalid selection.
  */
-uint8_t iox_data_read(uint8_t channel, uint8_t selector);
+uint8_t iox_data_read(uint8_t selector);
 /** @brief Write the selected external IOX function, ignoring invalid selections.
- * @param channel Channel holding the selector.
  * @param selector Packed address and function.
  * @param data Byte from the guest.
  */
-void iox_data_write(uint8_t channel, uint8_t selector, uint8_t data);
+void iox_data_write(uint8_t selector, uint8_t data);
 
-/** @brief Drop any pending transfer owned by a channel.
- * @param channel Channel being reselected or rebound.
- */
-void iox_cancel(uint8_t channel);
+/** @brief Discard partial transmit data and unread SPI replies. */
+void iox_cancel(void);
 /** @brief Clear guest SPI settings and pending data, keeping reserved pins high. */
 void iox_reset(void);
 

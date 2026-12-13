@@ -177,17 +177,66 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 
 | Syntax | Behavior |
 | --- | --- |
-| `assign [port r\|w\|rw device]` | List mappings unless all three arguments are given. Port is hex. Use `none` to clear a direction. An internal device cannot replace an externally assigned port. |
+| `assign [base device]` | List occupied ports or move a complete device to a hexadecimal base. Use `none` to release the block containing a port. |
 | `in <port>`, `out <port> <byte> [byte ...]` | Read an I/O port or write one or more bytes to the same port. Port and bytes are hex. |
-| `attach <channel> <read\|write> <uart0\|uart1\|file>` | Attach ACIA unit 0 or 1 to a UART or FAT filename for one direction. Bind an I/O channel in ACIA mode to expose its registers. |
+| `attach [unit r\|w\|rw uart0\|uart1\|none\|file]` | List ACIA attachments or connect unit 0–3. Use `r` for guest input, `w` for guest output or `rw` for both directions on a UART or `none`. Give each file its own direction. |
 | `baud <uart> <rate>` | Set UART 0 or 1 to a decimal baud rate. Adjust the host terminal after changing UART0. |
-| `ioxrd <selector>`†, `ioxwr <selector> <byte>`† | Read or write [IOX GPIO](dma-and-byte-io.md#iox-selectors). Hex high digit 1–7 selects the chip. Low digits 0/1 select direction (1 drives output), 2/3 pins or latch, 4/5 pull-ups. Even offsets select A, odd B. Byte 00–FF. SPI offsets are unavailable here. |
+| `ioxrd <selector>`†, `ioxwr <selector> <byte>`† | Read or write [IOX GPIO](dma-and-byte-io.md#z80ctrl-selectors). Hex high digit 1–7 selects the chip. Low digits 0/1 select direction (1 drives output), 2/3 pins or latch, 4/5 pull-ups. Even offsets select A, odd B. Byte 00–FF. SPI offsets are unavailable here. |
 | `date [yy mm dd wd hh mm ss]` (`USE_RTC`) | Read the fitted RTC or set seven decimal fields using a valid calendar date, weekday 1–7, and 24-hour time. Partial argument lists display the clock and usage. |
 | `screen [width] [height]` | Show or set console dimensions in decimal characters. Width 40–255 and height 24–255. |
 | `cls` | Clear an ANSI terminal. |
 | `ascii <byte> [byte ...]`† | Send hexadecimal character bytes to the console. |
 | `esc <suffix> [suffix ...]`† | Send each suffix preceded by ESC. |
 | `about`, `help` | Show credits or list visible commands. |
+
+### Port assignments
+
+Each device occupies one contiguous block for both reads and writes.
+`assign 20 acia2` puts status/control at `20h` and data at `21h`.
+It frees any previous mapping. If any port belongs to another device or
+the block would cross `FFh`, the entire move fails. `assign 21 none`
+releases both ports of that pair if neither direction is attached.
+
+| Device | Default ports (hex) |
+| --- | --- |
+| `z80ctrl` | 05 selector, 06 data, 07 DMA |
+| `floppy` | 08–0A for the optional 88-DISK controller |
+| `acia0`, `acia1` | 10–11 and 12–13 |
+| `acia2`, `acia3` | 14–15 and 16–17 on first attachment |
+| `msxkey` | A9–AA when enabled |
+
+`assign 20 z80ctrl` moves the RTC, timer and IOX selector to `20h`, data to
+`21h` and DMA to `22h`. Clearing any of the three releases the entire block.
+Use `assign 05 z80ctrl` to restore the defaults before running bundled guests.
+
+Startup reserves ports that respond to the bus probe, configured bank
+and sound ports, and both ports of detected video hardware. The monitor
+cannot move or clear hardware. The probe can miss hardware that reads as
+`FFh`. Check the board addresses and [J4 range](classic-jumpers.md#j4-io-wait-address)
+before moving a device. Bundled guests use the default addresses.
+
+### Serial attachments
+
+`attach` uses the assigned pair or claims both default ports before opening
+a file. If the ports are occupied, use `assign` to reserve a free pair first.
+Detaching the last direction releases both ports, including a custom mapping.
+An attached pair can move but cannot be cleared with `assign`.
+
+For example, use ACIA1 at `12h/13h` as a reader and punch
+with an existing input file and a separate output file.
+
+```text
+attach 1 r INPUT.TXT
+attach 1 w OUTPUT.TXT
+attach
+```
+
+Input starts at the beginning and returns `1Ah` at EOF. Output appends,
+creating the file if needed. Normal guest exit syncs output and leaves
+both files open at their current positions. The listing shows basenames.
+Use `attach 1 rw none` to close both or `attach 1 rw uart1` to restore
+the default. Detach files before editing or removing them on the card.
+Units sharing a UART share the same receive queue and baud rate.
 
 - [Device names](../../firmware/lib/bus/io_devices.h)
 - [Port handlers](../../firmware/src/io.c)

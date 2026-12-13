@@ -23,30 +23,30 @@
 /**
  * @file
  * @ingroup guest
- * @brief IOX data port and per-channel state.
+ * @brief Selector and data registers of the z80ctrl block. DMA uses dma.h.
  */
 
-#ifndef EMULATION_CHANNEL_IOX_H
-/** @brief Include guard for the IOX channel backend. */
-#define EMULATION_CHANNEL_IOX_H
-
+#ifndef EMULATION_CTRL_PORTS_H
+/** @brief Include guard for the z80ctrl ports. */
+#define EMULATION_CTRL_PORTS_H
 #include <stdint.h>
 
-/** @brief Read the selected function without advancing the selector.
- * @param idx Channel index.
- * @param reg Packed selector.
- * @return Selected byte or FFh for an unavailable function.
+/** @brief Read back the current selector.
+ * @return Last selector written, including invalid selectors.
  */
-uint8_t channel_iox_read(uint8_t idx, uint8_t reg);
-/** @brief Write the selected function.
- * @param idx Channel index.
- * @param reg Packed selector.
- * @param data Byte from the data port.
+uint8_t ctrl_sel_read(void);
+/** @brief Select a function and discard pending SPI bytes.
+ * @param data Packed selector.
  */
-void channel_iox_write(uint8_t idx, uint8_t reg, uint8_t data);
-/** @brief Discard pending SPI bytes, snapshots and NVRAM index on rebind.
- * @param idx Channel being rebound.
+void ctrl_sel_write(uint8_t data);
+/** @brief Read a byte from the selected function.
+ * @return Selected byte or FFh if unavailable.
  */
-void channel_iox_rebind(uint8_t idx);
-
+uint8_t ctrl_dat_read(void);
+/** @brief Write a byte to the selected function.
+ * @param data Byte from the guest.
+ */
+void ctrl_dat_write(uint8_t data);
+/** @brief Reset guest selector and IOX settings and discard pending snapshots and transfers. */
+void ctrl_ports_reset(void);
 #endif

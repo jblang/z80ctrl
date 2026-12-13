@@ -25,7 +25,7 @@ address bytes immediately after a port read use an incompatible protocol. Existi
 use CALL 5 keep their application interface.
 
 The following native program sends system info and writes a result to
-UART0 through the default byte channel. Save it as `guest/dmaprobe.asm`
+UART0 through ACIA0. Save it as `guest/dmaprobe.asm`
 and build it from the host repository root.
 
 ```asm
@@ -51,11 +51,11 @@ next_byte:
         jr      z, done
         ld      b, a
 wait_tx:
-        in      a, (00h)
+        in      a, (10h)
         bit     1, a            ; UART0 has TX space
         jr      z, wait_tx
         ld      a, b
-        out     (01h), a
+        out     (11h), a
         inc     hl
         jr      next_byte
 done:
@@ -84,7 +84,7 @@ z80ctrl:/>
 ```
 
 If the serial output is missing, check `assign` and the Rev 6 `J4`
-/WAIT range for ports `0x00`, `0x01`, and `0x07`.
+/WAIT range for ports `07h`, `10h` and `11h`.
 
 ## Move the mailbox (0x1A)
 
@@ -134,14 +134,14 @@ sentinel, for example `0xFF`.
 | `OK` | 00 | Completed. |
 | `IO` | 01 | I/O failure or unsupported opcode. |
 | `RANGE` | 02 | Invalid value, address range, or block number. |
-| `RO` | 03 | Write-protected media or unavailable channel port. |
+| `RO` | 03 | Write-protected media. |
 | `NOMEDIA` | 04 | No matching image or service in this build. |
 
 - [Bus dispatch](../../firmware/lib/bus/io.h)
 - [DMA handler](../../firmware/lib/emulation/dma.c)
 - [DMA declarations](../../firmware/lib/emulation/dma.h)
 
-## Default ports and byte channels
+## Default ports
 
 The dispatcher uses the low eight address bits. The default console, disk,
 and DMA ports fit in Quadrant 0. On Rev 6, selecting only `00h–3Fh` on
@@ -153,94 +153,58 @@ its address.
 
 | Ports (hex) | Use |
 | --- | --- |
-| 00 / 01 | Channel 0 control / data, UART0 console. |
-| 02 / 03 | Channel 1 control / data, UART1 auxiliary serial. |
-| 04 / 05 | Channel 2 control / data, IOX bus 0, initially selector `10h`. |
-| 07 | Unified DMA. |
-| 08 / 09 / 0A | Altair 88-DISK status / control / data. A write to 08 selects the drive. |
-| 10 / 11 and 12 / 13 | Altair aliases for channels 0 and 1. Status ports 10 and 12 are read-only by default. |
-| 06, 0B–0F, 14–3F | No default firmware assignment in Quadrant 0. |
+| 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer and IOX (initially `10h`), data, then DMA. |
+| 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
+| 10 / 11 | ACIA0, UART0 console. |
+| 12 / 13 | ACIA1, UART1 auxiliary serial or reader/punch. |
+| 14 / 15 | ACIA2, free until attached or assigned. |
+| 16 / 17 | ACIA3, free until attached or assigned. |
+| 00–04, 0B–0F, 18–3F | No default firmware assignment in Quadrant 0. |
 
-With `FEAT_SIMH_FLOPPY=0`, ports 08–0A and 10–13 have no default firmware assignment.
-
-Channel 3 starts with type `NONE` and no assigned ports. When choosing
-ports for a channel, account for these optional devices and older guests.
+All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
 
 | Ports (hex) | Compatibility |
 | --- | --- |
 | 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Standalone BDOS, native files, and CP/NET now share port 07. |
-| 40–41, 80–81 | Legacy ACIA addresses. To use either pair, bind a channel in ACIA mode, assign its ports, and select a matching /WAIT range. |
+| 40–41, 80–81 | Legacy ACIA addresses. To use either pair, move an ACIA to that base and select a matching /WAIT range. |
 | 78–7C | External RomWBW bank-switch hardware. The ROMless `MM_Z80CTRL` configuration uses 78. |
 | A9–AA | MSX keyboard column and row when enabled. AVR emulation requires /WAIT coverage here. |
 | BE–BF, FF | Optional TMS9918A video ports and SN76489 sound port, respectively. |
 
-| Channel type | Unit | Control read | Control write |
-| --- | --- | --- | --- |
-| 0 `NONE` | Ignored | `0xFF` | Ignored. |
-| 1 `UART` | Virtual serial unit 0–1 | Bit 0 RX ready, bit 1 TX space, bit 2 TX idle. | Bit 0 discards queued UART RX bytes. |
-| 2 `ACIA` | Virtual serial unit 0–1 | Bit 0 RDRF, bit 1 TDRE, bit 7 RX interrupt status. Master reset reports zero. | Store the 6850 control byte. Low two bits both set select master reset, bits 5–6 equal to `0x40` suppress RX-ready, and bit 7 enables RX interrupt status. |
-| 3 `IOX` | Bus 0 | Full selector. | Select an address and function. |
-| 4 `FAT` | File handle 0–3 | Bit 0 readable before EOF, bit 1 open for write, bit 7 invalid handle or file/channel error. | Bit 0 clears the channel error latch, bit 1 syncs the file. A FatFs error can remain visible after clearing the latch. |
+### ACIA serial ports
 
-- Data for `NONE` reads `0xFF` and ignores writes. UART and ACIA data
-  share the same attached serial endpoints. Poll RX ready or TX space
-  for UART endpoints. File input returns `0x1A` at EOF. Use monitor
-  `attach` to change the virtual unit's input or output endpoint.
-- IOX data accesses the [selected function](#iox-selectors) without changing the selector.
-- FAT data reads or writes one byte and advances the file position.
-  Reads at EOF or with an invalid handle return `0xFF`. Use control
-  status to tell a real `0xFF` byte from EOF. Close or sync writable
-  handles through DMA to check the resulting FatFs status.
+The base port reads status and writes control. The next port reads or
+writes one byte. Poll bit 0 before reading and bit 1 before writing.
 
-At the monitor, `assign` shows current mappings. For example,
-`assign 20 rw z8cctl3` and `assign 21 rw z8cdat3` attach channel 3's
-control/data endpoints at ports `0x20/0x21`. Use `assign PORT rw none`
-to remove a mapping. These commands assign endpoints. Use DMA `0x18`
-to set the channel type and unit. Leave the DMA port assigned to
-`z80ctrl` in both directions.
+| Status bit | Meaning |
+| --- | --- |
+| 0 (RDRF) | Input is ready. A file stays ready and returns `1Ah` at EOF. |
+| 1 (TDRE) | The UART has transmit space or an output file is attached. |
+| 7 (IRQ) | RX-ready with receive interrupts enabled. This is a status flag only. |
 
-### Configure and query a channel (0x18–0x19)
+On a mapped pair, a detached direction never signals ready. A direct read returns zero
+and a direct write is discarded. Control bits 5–6 set to `40h` suppress
+receive readiness. Bit 7 enables the receive IRQ flag. Writing both low
+bits set requests a master reset. The first status read then returns
+zero and clears reset, so SIMH CP/M can poll for transmit space without
+a second control write. A new control write also replaces reset.
+The control byte does not set the physical baud rate.
 
-`CHAN_CFG` (0x18) and `CHAN_INFO` (0x19) use the 8-byte
-`channel_mailbox_t`. `0x18` reads the
-configuration and returns the same view as `0x19` on success.
-`0x19` takes only the channel index at +1.
+Use [`attach`](monitor-commands.md#io-and-terminal) to select UARTs
+or files and [`assign`](monitor-commands.md#port-assignments) to move whole pairs. The four controls reset
+on normal guest exit. Attachments and file positions persist.
+`SYS_INFO` byte +9 reports the routes.
 
-| Offset | Field | Use |
-| --- | --- | --- |
-| +0 | `status` | Output `DMA_ST_*`. |
-| +1 | `chan` | Input channel 0–3. |
-| +2 | `type` | Binding type 0–4 from the table above. |
-| +3 | `unit` | Binding unit. For `NONE`, the returned unit is zero. |
-| +4 | `reg` | Packed IOX selector or ACIA control byte. UART, FAT, and NONE store the supplied byte without using it for control. |
-| +5 | `flags` | Bit 0 `RO_CTRL` ignores control writes, and makes a specified control port read-only. Bit 1 `AUTO_RESET` flushes UART RX or clears the FAT channel error latch during configuration. Other bits are cleared. |
-| +6 | `ctrl_port` | Control port. Input `0xFF` keeps the current assignment. |
-| +7 | `data_port` | Data port, assigned read/write. Input `0xFF` keeps the current assignment. |
+Rebuild native guests, ZSDOS and RomWBW together with the firmware.
+The old serial ports at `00h–03h` are free. The programmable channel
+commands `18h` and `19h` are retired. For program-controlled file I/O
+use the native FAT DMA calls.
 
-The port outputs prefer the dynamic assignments made by `0x18`, then
-report the lowest assigned port for that endpoint, or `0xFF` if it has
-none. An invalid channel, type, unit, or pair of identical explicit
-ports returns `RANGE`. A port used by a different device in either
-direction returns `RO`. External devices and ports assigned to unified
-DMA are protected. Use an unused port or one already owned by the same
-endpoint.
+### z80ctrl selectors
 
-Replacing a dynamic assignment removes its previous port. Existing
-default or monitor aliases on other ports still reach the channel.
-On exit from normal guest execution, firmware removes dynamic channel
-assignments, restores default bindings, and restores default ports where
-both directions are free. Other monitor assignments can remain in place.
-
-- [Channel handler](../../firmware/lib/emulation/channel.c)
-- [ACIA handler](../../firmware/lib/emulation/acia.c)
-- [Port assignment](../../firmware/lib/bus/io.c)
-
-### IOX selectors
-
-Check bit 7 of `SYS_INFO` byte +1. Channel 2 uses control port `04h`
-and data port `05h` by default. Bind IOX unit 0 to use another channel.
-Write `(address << 4) | offset` to control. Both a control read and
-`CHAN_INFO` field `reg` return that byte, including an invalid selection.
+Check bit 7 of `SYS_INFO` byte +1. Write `(address << 4) | offset` to
+port `05h` and transfer data at `06h`. Reading `05h` returns the last
+selector, including an invalid selection.
 Selectors `00h–0Ah` access the [RTC](#rtc-port-access) and `0Bh–0Fh`
 access the [50 Hz timer](#timer-port-access).
 Addresses 1–7 match the expander jumpers. The onboard MCP23S17 at
@@ -250,8 +214,8 @@ A valid selector does not detect a fitted chip.
 
 #### RTC port access
 
-Use the IOX control/data pair even when the RTC is on the CPU/RAM board.
-For a single field, write its selector to port 4 and read port 5. For
+Use the `z80ctrl` selector and data ports even when the RTC is on the CPU/RAM board.
+For a single field, write its selector to port 5 and read port 6. For
 example, selector 3 returns the hour as an ordinary integer from 0 to 23.
 No DMA setup is needed. These selectors work with either RTC driver.
 See the [MBASIC and Turbo Pascal examples](../guides/cpm-on-fat.md#reading-the-clock-from-basic-or-pascal)
@@ -268,7 +232,7 @@ for a complete time reading.
 | 06 | Weekday | 1–7, Sunday is 1 by convention |
 | 07 | Snapshot | Read 0 for live, 1 for held. Write 1 to capture, 0 to discard, 2 to apply. |
 | 08 | NVRAM size | Read 31 for DS1302 or 96 for DS1306. |
-| 09 | NVRAM index | Read or write the zero-based index for this channel. Initially `FFh`. |
+| 09 | NVRAM index | Read or write the zero-based index. Initially `FFh`. |
 | 0A | NVRAM data | Read or immediately write the indexed byte. The index stays fixed. |
 
 Live field reads fetch the current time. To keep a multi-field read
@@ -284,11 +248,9 @@ dates or times leave the snapshot held for correction with no hardware
 write. All seven fields read `FFh` for an invalid calendar. Field writes
 in live mode are ignored.
 
-Only one channel can hold a snapshot. Other channels read `FFh` at
-selectors 0–7 and their writes there are ignored until release. NVRAM
-remains independent. An out-of-range index reads `FFh` from the data
-selector and ignores data writes. A successful channel rebind, Z80 reset
-or normal guest exit discards pending edits and clears the relevant index.
+NVRAM access is independent of the calendar snapshot. An out-of-range
+index reads `FFh` from the data selector and ignores writes. Z80 reset
+or normal guest exit discards pending edits and clears the index.
 
 Without RTC support these selectors read `FFh` and ignore writes.
 Selector 8 reports the configured capacity even if the chip is missing.
@@ -298,7 +260,7 @@ layout and always access the hardware directly.
 #### Timer port access
 
 These read-only selectors work with or without an RTC. Write the selector
-to the control port (`04h` by default) and read the data port (`05h`).
+to the selector port (`05h` by default) and read the data port (`06h`).
 Data writes have no effect. Reads leave the timer interrupt state alone.
 
 | Selector (hex) | Data read |
@@ -315,8 +277,8 @@ shorter than 256 ticks (5.12 seconds) if you poll often enough to see
 the target before the elapsed count wraps.
 
 For the full counter, read `0Ch` first, then read the upper bytes in any
-order. Each channel keeps its own snapshot until the next low-byte read.
-The upper bytes start at zero and clear on channel rebind, Z80 reset or
+order. The snapshot lasts until the next low-byte read.
+The upper bytes start at zero and clear on Z80 reset or
 normal guest exit. The counter itself keeps running. Use the
 [DMA timer commands](#50-hz-timer-0x160x17) to set counters or manage IRQs.
 
@@ -340,9 +302,7 @@ Declared select pins always read back as outputs with pull-ups disabled
 and stay high between exchanges, even with SPIEN clear.
 
 SPIEN and SPICFG start at zero. On an expander with no headers reserved
-in the build, both stay at zero and ignore writes. If another channel
-owns the SPI buffer, both settings read `FFh` even on an unpopulated
-expander. **Check for `FFh` before testing enable bits.**
+in the build, both stay at zero and ignore writes.
 
 SPI uses mode 0, MSB first, at 156.25 kHz or 5 MHz on Rev 6.
 Select a header once per exchange.
@@ -353,19 +313,18 @@ Select a header once per exchange.
 - A read returns one queued byte. With no reply, it pads any missing
   transmit bytes with `FFh`, performs the exchange and returns byte one.
   At length one, OUT then IN clocks just one byte. Another IN clocks a new byte.
-- One channel owns the buffer until the last reply byte is read. Other
-  channels can use GPIO. Conflicting SPI reads return `FFh` and writes
-  are ignored, including attempts to change active settings.
-- An accepted control write on the owning channel, even to the same
-  selector, or a successful rebind discards pending bytes without a transfer.
+- Writing the selector, even with the same value, discards pending
+  bytes without a transfer.
   Normal guest exit and Z80 reset clear pending data, SPIEN and SPICFG.
   Stepping through code in the debugger preserves pending transfers.
 
 #### Upgrading IOX programs
 
-Rebuild IOX guests and update monitor scripts. Direct DMA
-opcodes `24h/25h` are retired. IOX unit 0 replaces the chip number and
-the selector replaces raw register numbers. DDR inverts MCP23S17 IODIR
+Rebuild guests that use the RTC, timer or IOX ports. Update direct port
+access from `04h/05h` to `05h/06h`. DMA remains at `07h`. All three move
+together with [`assign`](monitor-commands.md#port-assignments).
+Direct DMA opcodes `24h/25h` are retired. Write the packed chip and
+register selector to `05h`, then read or write `06h`. DDR inverts MCP23S17 IODIR
 semantics. Selectors `14h/15h` now control pull-ups on chip 1. Use
 `12h/13h` for latch writes. Guests cannot change IOCON or the register bank.
 
@@ -437,13 +396,17 @@ current values when set rejects a divisor with `RANGE`.
 | Offset | Output |
 | --- | --- |
 | +0 | `DMA_ST_*`. |
-| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT, bit 5 Altair 88-DISK and default 88-2SIO aliases, bit 6 mailbox relocation (`SET_MB`), bit 7 packed IOX selectors. |
+| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT, bit 5 Altair 88-DISK, bit 6 mailbox relocation (`SET_MB`), bit 7 z80ctrl selector and data ports. |
 | +2 | Current clock divisor. |
 | +3 | Baseline divisor captured on entry to normal guest execution. |
 | +4–5 | Z80 clock frequency in kHz as integer `F_CPU / 1000 / divisor`. |
 | +6, +7 | UART0 and UART1 baud codes, or `0xFF` for rates outside the table. |
 | +8 | RTC NVRAM size in bytes, or zero in a build without RTC. |
-| +9 | Reserved, returned as zero. |
+| +9 | Two bits per ACIA, starting with ACIA0 in bits 0–1. Value 0 means detached or away from its default pair, 1 UART0, 2 UART1, 3 a file or different attachments in each direction. Default `09h`. |
+
+Bit 5 reports the disk controller at its default ports. Bit 7 indicates
+that the selector and data ports are two and one ports below DMA,
+respectively. It stays set when the entire `z80ctrl` block moves.
 
 `SYS_SET_BAUD` (0x12) uses a 4-byte `dma_baud_mailbox_t`. +0 is
 output status, +1 is UART number 0 or 1, +2 is the requested RomWBW
@@ -517,7 +480,7 @@ transactions. The stock RomWBW configuration uses polled mode
 
 ## RTC and NVRAM (0x20–0x23)
 
-For binary fields over ports 4 and 5, see [RTC port access](#rtc-port-access).
+For binary fields over ports 5 and 6, see [RTC port access](#rtc-port-access).
 
 | Opcode | Layout and operation |
 | --- | --- |
@@ -708,9 +671,19 @@ CP/M 3 clock. [Service declaration](../../firmware/lib/emulation/bdos.h)
 ## Standalone ZSDOS
 
 Applications enter at 0005h with the function in C and its operand in DE.
-Use the matching seven-byte runtime header `Z8ZS`, revision 05h and a
+Use the matching seven-byte runtime header `Z8ZS`, revision 06h and a
 little-endian load address. The bootstrap loads at F0FDh, the ZSDOS header at
 F100h, the CALL 5 target at F106h and the BIOS jump table at FF00h.
+
+The I/O byte at `0003h` selects an ACIA number (0–3) for each device.
+Bits 0–1 select the console, 2–3 the reader, 4–5 the punch and 6–7 the
+list device. The default `54h` uses ACIA0 for the console and ACIA1 for
+the other three. BDOS functions 7 and 8 read and write the byte.
+ZSDOS keeps one buffered input byte per console, including across changes
+to `0003h`. For example, `E4h` routes console, reader, punch and list to ACIA0,
+ACIA1, ACIA2 and ACIA3 respectively. Attach the required directions
+before starting a program. A request for a detached direction waits
+indefinitely.
 
 Console I/O, DMA and user selection, BDOS identification, function 36 record
 arithmetic and the fixed-disk vector run on the Z80. ZSDOS functions 98 and

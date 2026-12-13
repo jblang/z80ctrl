@@ -12,7 +12,7 @@
 #endif
 
 #ifndef FEAT_SIMH_FLOPPY
-/** @brief Include Altair 88-DISK, its bootstrap, and the default 88-2SIO port aliases. */
+/** @brief Include Altair 88-DISK and its bootstrap. */
 #define FEAT_SIMH_FLOPPY 1
 #endif
 

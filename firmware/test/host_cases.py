@@ -6,8 +6,8 @@ SOURCES = (
     "src/term.c", "src/io.c", "src/z80.c", "src/hardware.c", "src/coleco.c",
     "src/cli.c", "src/cpm.c", "src/file.c", "src/memory.c",
     "lib/bus/io.c", "lib/bus/z80.c", "lib/bus/memory.c", "lib/bus/memstream.c",
-    "lib/emulation/acia.c", "lib/emulation/bdos.c", "lib/emulation/channel.c",
-    "lib/emulation/channel_iox.c",
+    "lib/emulation/acia.c", "lib/emulation/bdos.c",
+    "lib/emulation/ctrl_ports.c",
     "lib/emulation/cpmclock.c", "lib/emulation/cpmfs.c", "lib/emulation/cpnet.c",
     "lib/emulation/diskimg.c", "lib/emulation/dma.c", "lib/emulation/fat.c",
     "lib/emulation/fcb.c", "lib/emulation/floppy.c", "lib/fatfs/ff.c",
@@ -26,7 +26,7 @@ def register_cases(run_rev6_mock, firmware):
     ))
     cli_sources = (
         "test/cli_mock_test.c", "test/memory16_mock.c", "src/cli.c", "src/cpm.c", "src/memory.c",
-        "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/cpmclock.c",
+        "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/cpmclock.c",
         "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     run_rev6_mock("cli", cli_sources)
@@ -53,17 +53,17 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("acia", (
         "test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c",
     ), ("-Werror=return-type",))
-    channel_sources = (
+    ctrl_ports_sources = (
         "test/iox_mock.c", "lib/iox/mcp23s17.c",
-        "test/channel_mock_test.c", "lib/emulation/channel.c", "lib/emulation/channel_iox.c",
+        "test/ctrl_ports_mock_test.c", "lib/emulation/ctrl_ports.c",
         "lib/emulation/acia.c", "lib/bus/io.c", "lib/util/strutil.c",
     )
-    channel_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type")
-    run_rev6_mock("channel", channel_sources, channel_flags)
-    run_rev6_mock("channel-rtc", (*channel_sources, "lib/peripherals/rtc.c"),
-                  (*channel_flags, "-DUSE_RTC", "-DIOX_SPI_MASKS=0xf0,0,0,0,0,0,0x80"))
-    run_rev6_mock("channel-spi", channel_sources,
-                  (*channel_flags, "-DIOX_SPI_MASKS=0xf0,0,0,0,0,0,0x80"))
+    ctrl_ports_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type")
+    run_rev6_mock("ctrl_ports", ctrl_ports_sources, ctrl_ports_flags)
+    run_rev6_mock("ctrl_ports-rtc", (*ctrl_ports_sources, "lib/peripherals/rtc.c"),
+                  (*ctrl_ports_flags, "-DUSE_RTC", "-DIOX_SPI_MASKS=0xf0,0,0,0,0,0,0x80"))
+    run_rev6_mock("ctrl_ports-spi", ctrl_ports_sources,
+                  (*ctrl_ports_flags, "-DIOX_SPI_MASKS=0xf0,0,0,0,0,0,0x80"))
     run_rev6_mock("floppy", (
         "test/floppy_mock_test.c", "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
@@ -87,7 +87,7 @@ def register_cases(run_rev6_mock, firmware):
     ))
     bdos_sources = (
         "test/bdos_mock_test.c", "test/memory16_mock.c",
-        "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/cpmclock.c", "lib/emulation/fcb.c",
+        "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/cpmclock.c", "lib/emulation/fcb.c",
         "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     run_rev6_mock("bdos", bdos_sources, ("-Werror=return-type",))
@@ -98,7 +98,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("bdos-trace", bdos_sources,
                   ("-DDEBUG_BDOS=1", "-Werror=return-type"))
     cpmfs_sources = (
-        "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/fcb.c",
+        "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/fcb.c",
         "lib/emulation/floppy.c", "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     run_rev6_mock("cpmfs", cpmfs_sources, ("-Werror=return-type",))
@@ -111,7 +111,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("cpmclock-rtc", clock_sources, ("-DUSE_RTC",))
     cpnet_common = (
         "test/memory16_mock.c",
-        "lib/emulation/cpnet.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "lib/emulation/cpmclock.c", "lib/peripherals/rtc.c",
+        "lib/emulation/cpnet.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/cpmclock.c", "lib/peripherals/rtc.c",
         "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     cpnet_sources = ("test/cpnet_mock_test.c", "lib/bus/memstream.c", *cpnet_common)
@@ -127,7 +127,7 @@ def register_cases(run_rev6_mock, firmware):
         "lib/emulation/floppy.c", "lib/emulation/diskimg.c", *cpnet_common,
     ), ("-Werror=return-type",))
     fat_sources = (
-        "test/fat_mock_test.c", "test/memory16_mock.c", "lib/emulation/fat.c",
+        "test/fat_mock_test.c", "test/memory16_mock.c", "lib/emulation/fat.c", "test/acia_stub.c",
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     fat_flags = ("-Werror=return-type",)

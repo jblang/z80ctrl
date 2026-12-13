@@ -4,9 +4,25 @@
 #include "avr_uart.h"
 #include "ffwrap.h"
 #include "acia.h"
+#include "cpmfs.h"
+#include "diskimg.h"
+#include "fat.h"
+#include "io.h"
+
+static uint8_t ports[256];
+uint8_t iorq_at(uint8_t port) { return ports[port]; }
+int16_t iorq_find(device_type id)
+{
+    uint8_t* p = memchr(ports, id, sizeof ports);
+    return p ? p - ports : -1;
+}
+bool iorq_assign(uint8_t port, device_type id)
+{
+    ports[port] = id;
+    return true;
+}
 
 static uint16_t mock_rx[2];
-static uint16_t mock_tx[2];
 static uint16_t mock_txfree[2];
 static uint8_t mock_rx_byte[2];
 static uint8_t mock_last_tx[2];
@@ -20,7 +36,6 @@ static uint8_t file_written[8];
 static size_t file_written_len;
 
 uint16_t uart_testrx(uint8_t uart) { return mock_rx[uart & 1]; }
-uint16_t uart_testtx(uint8_t uart) { return mock_tx[uart & 1]; }
 uint16_t uart_txfree(uint8_t uart) { return mock_txfree[uart & 1]; }
 
 uint8_t uart_getc(uint8_t uart)
@@ -41,11 +56,10 @@ void uart_putc(uint8_t uart, uint8_t d)
 FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
 {
     (void)file;
-    (void)filename;
-    (void)mode;
     if (open_result != FR_OK)
         return open_result;
-    fil->obj.sclust = 1;
+    assert(mode == FA_READ || mode == (FA_WRITE | FA_OPEN_APPEND));
+    fil->obj.sclust = filename[0];
     file_pos = 0;
     return FR_OK;
 }
@@ -86,9 +100,21 @@ int printf_P(const char* format, ...)
     return 0;
 }
 
+FRESULT cpmfs_close_cache(void) { return FR_OK; }
+FRESULT fat_check_open(const FIL* file, bool writing)
+{
+    return acia_conflict(file, writing) ? FR_LOCKED : FR_OK;
+}
+
+static unsigned syncs;
+FRESULT f_sync(FIL* fil) { assert(fil->obj.sclust); syncs++; return FR_OK; }
+bool diskimg_has_file(const FIL* file) { return file->obj.sclust == 'd'; }
+bool ffw_same_file(const FIL* a, const FIL* b) { return a->obj.sclust == b->obj.sclust; }
+
 int main(void)
 {
-    /* Legacy default state before guest writes ACIA control. */
+    acia_init();
+    assert(acia_routes() == 9 && !acia_status(2) && !acia_status(3));
     mock_rx[0] = 0;
     mock_rx[1] = 0;
     mock_txfree[0] = 64;
@@ -140,11 +166,22 @@ int main(void)
     assert(acia_read(1) == 0x1A);
     acia_write(1, 0xAA);
     assert(file_written_len == 1 && file_written[0] == 0xAA);
+    assert(acia_attach(1, ACIA_OUTPUT, ACIA_FILE, "out.txt"));
+    assert(acia_attach(1, ACIA_INPUT, ACIA_FILE, "in.txt"));
+    assert(acia_read(1) == 0x55); // Reattaching input rewinds it.
     acia_control(1, 0x03);
     assert(acia_status(1) == 0x00);
     acia_control(1, 0x02);
     assert(acia_status(1) == 0x03);
 
+    assert(acia_conflict(&(FIL){ .obj.sclust = 'i' }, true));
+    assert(!acia_conflict(&(FIL){ .obj.sclust = 'i' }, false));
+    acia_attach(2, ACIA_INPUT, ACIA_FILE, "out.txt");
+    acia_attach(2, ACIA_OUTPUT, ACIA_FILE, "in.txt");
+    acia_attach(3, ACIA_OUTPUT, ACIA_FILE, "disk.img");
+    assert(!acia_status(2) && !acia_status(3));
+    acia_reset();
+    assert(syncs == 1 && acia_status(1) == 3);
     acia_attach(1, ACIA_INPUT, ACIA_UNATTACHED, NULL);
     acia_attach(1, ACIA_OUTPUT, ACIA_UNATTACHED, NULL);
     assert(acia_status(1) == 0x00);
@@ -177,34 +214,20 @@ int main(void)
     acia_attach(1, ACIA_OUTPUT, ACIA_UART1, NULL);
     acia_control(0, 0x03);
     acia_control(1, 0x03);
-    assert(acia_get_control(0) == 0x03 && acia_get_control(1) == 0x03 && acia_get_control(2) == 0x00);
-    assert(acia_status(0) == 0x00 && acia_status(1) == 0x00);
-    acia_reset();
-    assert(acia_get_control(0) == 0x00 && acia_get_control(1) == 0x00);
-    assert(acia_status(0) == 0x03 && acia_status(1) == 0x02);
+    assert(acia_status(0) == 0 && acia_status(1) == 0);
+    assert(acia_status(0) == 3 && acia_status(1) == 2);
 
-    /* Raw buffered UART channel status and RX flush control */
-    mock_rx[0] = 2;
-    mock_txfree[0] = 64;
-    mock_tx[0] = 0;
-    assert(acia_uart_status(0) == 0x07); /* RX ready | TX free | TX idle */
-    mock_tx[0] = 5;
-    mock_txfree[0] = 0;
-    assert(acia_uart_status(0) == 0x01); /* RX ready only */
-    acia_uart_control(0, 0x00);
-    assert(mock_rx[0] == 2);
-    acia_uart_control(0, 0x01); /* flush RX */
-    assert(mock_rx[0] == 0);
-    mock_tx[0] = 0;
-    mock_txfree[0] = 64;
-    assert(acia_uart_status(0) == 0x06);
-
-    acia_attach(1, ACIA_INPUT, ACIA_FILE, "in.txt");
-    acia_attach(1, ACIA_OUTPUT, ACIA_FILE, "out.txt");
-    assert(acia_uart_status(1) == 0x07);
-    acia_attach(1, ACIA_INPUT, ACIA_UNATTACHED, NULL);
-    acia_attach(1, ACIA_OUTPUT, ACIA_UNATTACHED, NULL);
-    assert(acia_uart_status(1) == 0x00);
-
+    acia_attach(2, ACIA_INPUT, ACIA_UART1, NULL);
+    acia_attach(2, ACIA_OUTPUT, ACIA_UART0, NULL);
+    acia_attach(3, ACIA_INPUT, ACIA_UART0, NULL);
+    acia_attach(3, ACIA_OUTPUT, ACIA_UART0, NULL);
+    assert(acia_routes() == 0x79);
+    mock_rx[1] = 1;
+    mock_rx_byte[1] = 'X';
+    assert(acia_dat2_read() == 'X' && acia_dat3_read() == 'Z');
+    open_result = FR_NO_FILE;
+    acia_attach(2, ACIA_OUTPUT, ACIA_FILE, "missing");
+    acia_dat2_write('K');
+    assert(mock_last_tx[0] == 'K');
     return 0;
 }

@@ -142,7 +142,7 @@ card manifest in `verified.sha256`.
   ```
 
 - [ ] For the application checks, copy `MBASIC.COM`, `ZXD.COM`, `COPY.COM`, `LBREXT.COM` and `TD.COM` from `guest/RomWBW/Source/RomDsk/ROM_896KB/` to `/TOOLS`. Copy `guest/RomWBW/Source/Images/d_nzcom/u0/RCP.LBR` to `/WORK`. Supply a known bootable SIMH system disk as `/TESTS/CPMTEST.DSK`. The zero-filled `DSKTST.DSK` is for sector tests. [SIMH boot media](../guides/simh-disk-images.md#boot-an-altair-or-simh-disk)
-- [ ] Open a 115200-baud UART0 log. Start at `base 0`, set `break halt on`, `break reset off` and `watch halt on`, and record `clkdiv`. Check `dir` and `help`. Keep the default guest port assignments, UART1 on its default attachment, and channel 3 and ports 20h–25h free. Use **Ctrl+]** to leave a running OS **after** its write command has returned to the prompt. Unmount images and power down before moving the card.
+- [ ] Open a 115200-baud UART0 log. Start at `base 0`, set `break halt on`, `break reset off` and `watch halt on`, and record `clkdiv`. Check `dir` and `help`. Keep the default guest port assignments, UART1 on its default attachment, and ACIA2 and ACIA3 detached. Use **Ctrl+]** to leave a running OS **after** its write command has returned to the prompt. Unmount images and power down before moving the card.
 
 ## Run the bundled suites on the board
 
@@ -168,10 +168,10 @@ z80ctrl:/TESTS>netunmount all
 
 | Check | Pass on the board |
 | --- | --- |
-| ☐ Mount and native DMA | `mount` lists E, the image name and access mode. `z8ctest block 4` reports 15 passes with the documented hardware. This includes the known 512-byte block, timer, clock divider, arguments, FAT and byte-channel I/O. Record any hardware-dependent skip. |
+| ☐ Mount and native DMA | `mount` lists E, the image name and access mode. `z8ctest block 4` reports 11 passes with the documented hardware. This includes the known 512-byte block, timer, clock divider, arguments, FAT and byte I/O. Record any hardware-dependent skip. |
 | ☐ Standalone ZSDOS | `cpmtest` prints `CP/M BDOS is ready.`; `bdostest` reports 13 passes and zero failures, including random I/O, write protection and leap-day file stamps. Both return to the monitor. |
 | ☐ Exported drive | At `65cdd93`, `cpntest` reports 12 packet-service passes. At `f37047b`, it prints `CPNTEST PASS` after checking discovery, one record, EOF and deletion on export A. |
-| ☐ Serial and floppy | UART1 loopback yields ten ACIA passes at the standard baud settings. Without the jumper, run plain `aciatest`, expect nine passes and one skip. `dsktest 0` reports eight passes and zero skips. Compare `DSKTST.DSK` to the host original after unmounting to confirm that the written sectors were restored. |
+| ☐ Serial and floppy | UART1 loopback yields three ACIA passes at the standard baud settings. Without the jumper, run plain `aciatest`, expect two passes and one skip. `dsktest 0` reports eight passes and zero skips. Compare `DSKTST.DSK` to the host original after unmounting to confirm that the written sectors were restored. |
 
 ## Exercise standalone applications, dates and guest handoff
 

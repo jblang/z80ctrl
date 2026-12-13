@@ -108,8 +108,8 @@ the counter in hexadecimal, waits until at least 50 more ticks have
 passed, and prints it again. The numbers you see depend on how long the
 timer has been running.
 
-The program selects `Z8C_TMR_TICK0` on port 4 once before the polling
-loop. Each `in a, (Z8C_CH2_DAT)` reads the low byte and captures the
+The program selects `Z8C_TMR_TICK0` on port 5 once before the polling
+loop. Each `in a, (Z8C_CTRL_DAT)` reads the low byte and captures the
 upper three bytes for printing. Eight-bit subtraction handles a low-byte
 rollover during the wait. See [timer port access](../reference/dma-and-byte-io.md#timer-port-access).
 
@@ -166,11 +166,11 @@ A0: 1, A1: 1
 z80ctrl:/EXAMPLES>
 ```
 
-The program checks `Z8C_FEAT_IOX`, writes zero to GPIOA (selector
+The program checks `Z8C_FEAT_CTRL`, writes zero to GPIOA (selector
 `12h`) to preload the latch, then writes `01h` to DDRA (`10h`) to drive
 only A0. It writes zero and one to GPIOA and reads bit 1 back from
 the same selector to check the jumper. Finally it clears DDRA to
 return A0 to input mode.
 
 - [iox.asm](../../guest/iox.asm)
-- [I/O expander channel routines](../reference/guest-assembly.md#console-and-byte-io)
+- [I/O expander port routines](../reference/guest-assembly.md#console-and-byte-io)

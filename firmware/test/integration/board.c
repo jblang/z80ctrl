@@ -17,6 +17,7 @@
 #include "board.h"
 #include "bus.h"
 #include "dma.h"
+#include "io.h"
 #include "rtc.h"
 #include "uart.h"
 
@@ -236,8 +237,8 @@ void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
         driving = output;
         if (output && (pins & Z80_IORQ) && (pins & Z80_RD)) {
             last_data = latch;
-            if (address == 0x03)
-                fprintf(stderr, "cycle %u guest IN 03=%02x\n", cycles, latch);
+            if (address == 0x13)
+                fprintf(stderr, "cycle %u guest IN 13=%02x\n", cycles, latch);
             Z80_SET_DATA(pins, latch);
         }
     }
@@ -264,7 +265,7 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
 void mock_gpio_toggle(uint8_t port, uint8_t mask) { abort(); }
 
 /* Run the production IOX driver. Model addressed BANK=0 registers here.
- * The channel mock separately exercises BANK and HAEN recovery. */
+ * The IOX mock separately exercises BANK and HAEN recovery. */
 static uint8_t iox[8][OLATB + 1], opcode, reg, phase, sample_byte;
 static bool expander_selected, sampled;
 static spi_speed_t speed;
@@ -356,7 +357,7 @@ uint8_t bus_release(void)
 {
     /* Capture completion while the mailbox is still in the issuing bank.
      * Disk status is byte 1, system status is byte 0. */
-    if ((pins & Z80_IORQ) && last_write && last_port == 7) {
+    if ((pins & Z80_IORQ) && last_write && iorq_at(last_port) == CTRL_DMA) {
         saw_dma = true;
         last_command = last_data;
         uint16_t addr = dma_mailbox_address();

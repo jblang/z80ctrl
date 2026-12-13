@@ -123,12 +123,10 @@ void cli_boot(int argc, char* argv[]);
 void cli_romwbw(int argc, char* argv[]);
 #endif
 
-/** @brief Route one direction of a virtual ACIA to a UART or FAT file.
- *
- * Replaces only the chosen direction and closes its previous file attachment.
+/** @brief List or change ACIA attachments. Files require a single direction.
  * @param argc Argument count including the command name.
- * @param argv Command name, interface 0 or 1, read or write, and uart0, uart1,
- *     or a filename.
+ * @param argv Command name, optionally followed by unit 0–3, r/w/rw and
+ *     uart0, uart1, none or a FAT filename.
  */
 void cli_attach(int argc, char* argv[]);
 #if FEAT_DISK_IMAGES
@@ -303,13 +301,9 @@ void cli_exec(char* filename);
 void cli_do(int argc, char* argv[]);
 
 /* io.c */
-/** @brief Print the Z80 port map or assign a port to a device for reads, writes, or both.
- *
- * Supply all three arguments for an assignment. Read assignments for
- * externally driven ports are protected.
+/** @brief List the port map or move a complete device.
  * @param argc Argument count including the command name.
- * @param argv Command name followed by optional hexadecimal port, direction
- *     r/w/rw, and device name.
+ * @param argv Command name followed by optional hexadecimal base and device name.
  */
 void cli_assign(int argc, char* argv[]);
 /** @brief Write successive bytes to a single Z80 I/O port.

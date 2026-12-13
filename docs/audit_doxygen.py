@@ -14,12 +14,12 @@ import xml.etree.ElementTree as ET
 config = Path("firmware/Doxyfile").read_text()
 stock = shlex.split(re.search(r"^PREDEFINED[ \t]*=[ \t]*(.+)", config.replace(chr(92) + "\n", " "), re.M).group(1))
 profiles = {
-    "rev6": (set(), {}, 20),
-    "rev4": (set(), {"BOARD_REV": "4"}, 20),
-    "ds1306": ({"DS1302_RTC"}, {"DS1306_RTC": "1"}, 20),
+    "rev6": (set(), {}, 22),
+    "rev4": (set(), {"BOARD_REV": "4"}, 22),
+    "ds1306": ({"DS1302_RTC"}, {"DS1306_RTC": "1"}, 22),
     "optional": ({"BANK_PORT"}, {"BANK_BASE": "0x78", "BENCHMARK": "1", "SST_FLASH": "1",
-                                "DEBUG_BDOS": "1"}, 21),
-    "minimal": ({"BANK_PORT", "USE_RTC", "DS1302_RTC", "TMS_BASE", "SN76489_PORT", "MSX_KEY_BASE"}, {"FEAT_ROMWBW": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0", "FEAT_CPNET_FAT": "0", "FEAT_CPNET_FAT_CPM3": "0"}, 12),
+                                "DEBUG_BDOS": "1"}, 23),
+    "minimal": ({"BANK_PORT", "USE_RTC", "DS1302_RTC", "TMS_BASE", "SN76489_PORT", "MSX_KEY_BASE"}, {"FEAT_ROMWBW": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0", "FEAT_CPNET_FAT": "0", "FEAT_CPNET_FAT_CPM3": "0"}, 14),
     "avr128db64": ({"__AVR_ATmega1284P__"}, {"__AVR_AVR128DB64__": "1"}, None),
 }
 groups = {
@@ -36,8 +36,8 @@ avr_sources = {src for src in full_sources if src.startswith("firmware/lib/avr/"
                or Path(src).stem == "chipsel"}
 debug_ids = re.findall(r'^\s*X\((\w+),', Path("firmware/lib/bus/z80.h").read_text(), re.M) + ["DEBUGCNT"]
 io_rows = '''
-#define IO_INT(id, name, desc, read_fn, write_fn) id
-#define IO_EXT(id, name, desc, observe_fn, write_fn) id
+#define IO_INT(id, name, width, read_fn, write_fn) id
+#define IO_EXT(id, name, width, observe_fn, write_fn) id
 #include "io_devices.h"
 '''
 
@@ -174,7 +174,7 @@ def check(profile, options, out, doxygen):
     for port in range(4):
         for kind in ("ctl", "dat"):
             for direction in ("read", "write"):
-                implementation("firmware/lib/emulation/channel.c", f"channel_{kind}{port}_{direction}")
+                implementation("firmware/lib/emulation/acia.c", f"acia_{kind}{port}_{direction}")
     for source, functions in (
         ("firmware/lib/fatfs/diskio.c", ("disk_write", "disk_ioctl")),
         ("firmware/lib/peripherals/mmc.c", ("mmc_disk_write", "mmc_disk_ioctl")),
@@ -233,7 +233,7 @@ def check(profile, options, out, doxygen):
 
     if profile == "rev6":
         search = "".join(path.read_text() for path in (html / "search").glob("all_*.js"))
-        for name in ("get_haltmask", "mem_stream_from_file", "channel_mailbox_t"):
+        for name in ("get_haltmask", "mem_stream_from_file", "acia_status"):
             assert f"['{name}'" in search, name
 
         group_inputs = {group: [] for group in groups.values()}

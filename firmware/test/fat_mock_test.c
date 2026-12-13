@@ -614,54 +614,9 @@ static void test_guards_limits_and_wraps(void)
     fat_close_all();
 }
 
-static void test_byte_channel(void)
-{
-    fat_mailbox_t mb;
-    reset_fs();
-
-    assert(fat_chan_status(0) == 0x80);
-    assert(fat_chan_read(0) == 0xFF);
-
-    put_str(PATH1_BUF, "CHAN.BIN");
-    mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH1_BUF };
-    assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK);
-    uint8_t h = mb.handle;
-    assert(cpmfs_invalidations == FEAT_BDOS_FAT);
-
-    assert(fat_chan_status(h) == 0x02); /* writable, at EOF */
-    fat_chan_write(h, 'A');
-    fat_chan_write(h, 'Z');
-    assert(cpmfs_invalidations == 3 * FEAT_BDOS_FAT);
-    fat_chan_control(h, 0x02); /* sync */
-    assert(fat_chan_status(h) == 0x02);
-
-    mb = (fat_mailbox_t){ .handle = h, .ofs = 0 };
-    assert(exec_fat(FAT_CMD_SEEK, &mb) == FR_OK);
-    assert(fat_chan_status(h) == 0x03); /* readable + writable */
-    assert(fat_chan_read(h) == 'A');
-    assert(fat_chan_status(h) == 0x03);
-    assert(fat_chan_read(h) == 'Z');
-    assert(fat_chan_status(h) == 0x02); /* EOF clears readable bit */
-    assert(fat_chan_read(h) == 0xFF);
-
-    /* Write-only handle triggers error on read, cleared via bit 0 control */
-    put_str(PATH2_BUF, "WO.BIN");
-    fat_mailbox_t wmb = { .flags = FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH2_BUF };
-    assert(exec_fat(FAT_CMD_OPEN, &wmb) == FR_OK);
-    uint8_t wh = wmb.handle;
-    assert(fat_chan_read(wh) == 0xFF);
-    assert((fat_chan_status(wh) & 0x80) != 0);
-    fat_chan_control(wh, 0x01); /* clear sticky error */
-    assert(fat_chan_status(wh) == 0x02);
-
-    fat_close_all();
-    assert(fat_chan_status(h) == 0x80);
-}
-
 int main(void)
 {
     test_file_and_dir_ops();
     test_guards_limits_and_wraps();
-    test_byte_channel();
     return 0;
 }

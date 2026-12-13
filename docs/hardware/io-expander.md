@@ -250,7 +250,7 @@ attaching the device.
 ### Check one SPI transaction
 
 For an MCP3008 on SPI1 at U2 address 1, use the
-[IOX channel](../reference/dma-and-byte-io.md#iox-selectors) from the Z80.
+[z80ctrl ports](../reference/dma-and-byte-io.md#z80ctrl-selectors) from the Z80.
 Write `10h` to selector `16h` and verify it reads back. Write `02h` to
 `17h` for three slow bytes. Select `18h` once, send `01 80 00` and read
 three bytes from the data port. Discard the first. The low two bits of

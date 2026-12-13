@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "acia.h"
 #include "cpmfs.h"
 #include "diskimg.h"
 #include "ffwrap.h"
@@ -42,7 +43,6 @@
 typedef struct {
     FIL fp;    /**< Open FatFs file and current file position. */
     bool open; /**< Whether the guest handle is valid. */
-    bool err;  /**< Byte-channel error latch, separate from the FatFs file error. */
 } file_slot_t;
 
 /** @brief Firmware-owned directory cursor for a native handle. */
@@ -75,7 +75,6 @@ void fat_close_all(void)
                 invalidate_writer(fp);
             file_slots[i].open = false;
         }
-        file_slots[i].err = false;
     }
     /* i indexes the native directory slots. */
     for (uint8_t i = 0; i < FAT_MAX_DIRS; i++) {
@@ -101,6 +100,8 @@ static FRESULT prepare_fat_mutation(void)
 
 FRESULT fat_check_open(const FIL* file, bool writing)
 {
+    if (acia_conflict(file, writing))
+        return FR_LOCKED;
     for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
         const file_slot_t* slot = &file_slots[i];
         if (slot->open && (writing || (slot->fp.flag & FA_WRITE)) &&
@@ -257,7 +258,6 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
             return FR_DENIED;
         }
         file_slots[slot].open = true;
-        file_slots[slot].err = false;
         mb->handle = slot;
         mb->ofs = (uint32_t)f_size(fp);
         return FR_OK;
@@ -353,7 +353,6 @@ __attribute__((noinline)) void fat_execute(uint16_t addr, uint8_t cmd)
                 if (fr == FR_OK)
                     invalidate_writer(fp);
                 file_slots[mb.handle].open = false;
-                file_slots[mb.handle].err = false;
             } else if (cmd == FAT_CMD_SEEK) {
                 fr = mb.ofs > f_size(fp) && (fp->flag & FA_WRITE) ? prepare_fat_mutation() : FR_OK;
                 if (fr == FR_OK)
@@ -394,72 +393,4 @@ __attribute__((noinline)) void fat_execute(uint16_t addr, uint8_t cmd)
 
     mb.status = (uint8_t)fr;
     mem_write16(addr, &mb, sizeof mb);
-}
-
-uint8_t fat_chan_status(uint8_t handle)
-{
-    if (handle >= FAT_MAX_FILES || !file_slots[handle].open)
-        return 0x80;
-    /* Native file object bound to the byte channel. */
-    FIL* fp = &file_slots[handle].fp;
-    /* Accumulated FAT channel status bits. */
-    uint8_t st = 0;
-    if ((fp->flag & FA_READ) && !f_eof(fp))
-        st |= 0x01;
-    if (fp->flag & FA_WRITE)
-        st |= 0x02;
-    if (file_slots[handle].err || f_error(fp))
-        st |= 0x80;
-    return st;
-}
-
-uint8_t fat_chan_read(uint8_t handle)
-{
-    if (handle >= FAT_MAX_FILES || !file_slots[handle].open)
-        return 0xFF;
-    /* Native file object bound to the byte channel. */
-    FIL* fp = &file_slots[handle].fp;
-    if (!(fp->flag & FA_READ)) {
-        file_slots[handle].err = true;
-        return 0xFF;
-    }
-    /* Readback byte, actual count br, and read result fr. */
-    uint8_t data = 0xFF;
-    UINT br = 0;
-    FRESULT fr = f_read(fp, &data, 1, &br);
-    if (fr != FR_OK) {
-        file_slots[handle].err = true;
-        return 0xFF;
-    }
-    return br == 1 ? data : 0xFF;
-}
-
-void fat_chan_write(uint8_t handle, uint8_t data)
-{
-    if (handle >= FAT_MAX_FILES || !file_slots[handle].open)
-        return;
-    /* Native file object bound to the byte channel. */
-    FIL* fp = &file_slots[handle].fp;
-    /* Actual write count and write status. Either can indicate a failed byte transfer. */
-    UINT bw = 0;
-    FRESULT fr = prepare_fat_mutation();
-    if (fr == FR_OK)
-        fr = f_write(fp, &data, 1, &bw);
-    if (fr != FR_OK || bw != 1)
-        file_slots[handle].err = true;
-}
-
-void fat_chan_control(uint8_t handle, uint8_t data)
-{
-    if (handle >= FAT_MAX_FILES || !file_slots[handle].open)
-        return;
-    if (data & 0x01)
-        file_slots[handle].err = false;
-    if (data & 0x02) {
-        FIL* fp = &file_slots[handle].fp;
-        if (f_sync(fp) != FR_OK)
-            file_slots[handle].err = true;
-        else
-            invalidate_writer(fp);
-    }
 }

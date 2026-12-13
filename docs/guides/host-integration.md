@@ -142,10 +142,8 @@ revision to repeat a run. The default seed is 0.
 - Read the case's `.log` for console output and `.trace` for diagnostics.
   The `.img` file contains the filesystem after the run. A successful
   monitor test can have an empty trace.
-- In `aciatest-no-alias.log`, the expected `FAIL: uart_altair_map (FF)`
-  confirms that ACIATEST detects a missing port. The short-floppy case
-  checks that DSKTEST refuses the image and leaves its bytes unchanged.
-  The runner reports a failure if either safeguard stops working.
+- The short-floppy case checks that DSKTEST refuses the image and leaves
+  its bytes unchanged.
 - At 100 million guest cycles the runner reports recent instruction fetches,
   bank selections and available I/O details. A separate 90-second limit
   applies to each host process. A host timeout may leave a partial log.

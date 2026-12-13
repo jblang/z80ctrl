@@ -38,27 +38,20 @@
 
 void cli_assign(int argc, char* argv[])
 {
-    if (argc < 4) {
+    if (argc == 1) {
         iorq_list();
-        printf_P(PSTR("\n\nusage: %s <port> <r|w|rw> <device>\n"), argv[0]);
         return;
     }
-    uint32_t port; /* Hex operand for the low eight bits of the I/O address. */
-    /* Position in the direction list, or -1 if the token is invalid. */
-    int8_t mode_idx = find_pgm_string(argv[2], PSTR("r\0w\0rw\0"), 3);
-    if (!parse_hex(argv[1], UINT8_MAX, &port) || mode_idx < 0) {
-        printf_P(PSTR("usage: %s <port> <r|w|rw> <device>\n"), argv[0]);
+    uint32_t port;
+    if (argc != 3 || !parse_hex(argv[1], UINT8_MAX, &port)) {
+        printf_P(PSTR("usage: assign <base> <device>\n"));
         return;
     }
-    uint8_t mode = mode_idx + 1;           /* IORQ_READ, IORQ_WRITE or IORQ_RW. */
-    uint8_t device = iorq_deviceid(argv[3]); /* Device ID from the monitor name. */
-    if (device == DEV_INVALID) {
+    uint8_t device = iorq_deviceid(argv[2]);
+    if (device == DEV_INVALID)
         printf_P(PSTR("error: invalid device name\n"));
-        return;
-    }
-
-    if (iorq_assign(port, mode, device) != device)
-        printf_P(PSTR("error: port in use by external device\n"));
+    else if (!iorq_assign(port, device))
+        printf_P(PSTR("error: port range unavailable or ACIA still attached\n"));
 }
 
 void cli_out(int argc, char* argv[])

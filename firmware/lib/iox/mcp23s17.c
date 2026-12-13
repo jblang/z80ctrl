@@ -142,8 +142,6 @@ static uint8_t gpio_reg(uint8_t offset)
 static uint8_t spi_config[7];
 /** @brief Guest-enabled subset of each expander's reserved pins. */
 static uint8_t spi_enabled[7];
-/** @brief Channel holding a partial command or unread reply, FFh when free. */
-static uint8_t owner = 0xff;
 /** @brief In-place transmit and receive buffer for one assertion of CS. */
 static uint8_t bytes[16];
 /** @brief Next byte to collect or deliver. */
@@ -151,13 +149,11 @@ static uint8_t pos;
 /** @brief True while the buffer contains received bytes. */
 static bool replying;
 
-void iox_cancel(uint8_t channel)
+void iox_cancel(void)
 {
 #ifdef IOX_SPI_MASKS
-    if (owner == channel)
-        owner = 0xff;
-#else
-    (void)channel;
+    pos = 0;
+    replying = false;
 #endif
 }
 
@@ -165,7 +161,7 @@ void iox_reset(void)
 {
 #ifdef IOX_SPI_MASKS
     memset(spi_config, 0, sizeof spi_config);
-    owner = 0xff;
+    iox_cancel();
     memset(spi_enabled, 0, sizeof spi_enabled);
 #endif
 }
@@ -191,19 +187,16 @@ static void exchange(uint8_t chip, uint8_t pin, uint8_t len, bool fast)
 }
 
 /** @brief Access one SPI setting or buffered header.
- * @param channel Requesting channel.
  * @param chip External address.
  * @param offset SPIEN, SPICFG or SPI1–4 offset.
  * @param write True for an OUT.
  * @param data Transmitted byte for an OUT.
  * @return Selected setting, reply byte or FFh if unavailable.
  */
-static uint8_t spi_access(uint8_t channel, uint8_t chip, uint8_t offset, bool write, uint8_t data)
+static uint8_t spi_access(uint8_t chip, uint8_t offset, bool write, uint8_t data)
 {
     uint8_t index = chip - 1;
     uint8_t pins = reserved_pins(chip);
-    if (owner != 0xff && owner != channel)
-        return 0xff;
     if (!pins)
         return offset <= IOX_SPICFG ? 0 : 0xff;
     if (offset == IOX_SPICFG) {
@@ -222,11 +215,8 @@ static uint8_t spi_access(uint8_t channel, uint8_t chip, uint8_t offset, bool wr
 
     uint8_t config = spi_config[index];
     uint8_t len = (config & 15) + 1;
-    if (owner == 0xff || (write && replying)) {
-        owner = channel;
-        pos = 0;
-        replying = false;
-    }
+    if (write && replying)
+        iox_cancel();
     if (write) {
         bytes[pos++] = data;
         if (pos < len)
@@ -243,31 +233,31 @@ static uint8_t spi_access(uint8_t channel, uint8_t chip, uint8_t offset, bool wr
     }
     uint8_t result = bytes[pos++];
     if (pos == len)
-        owner = 0xff;
+        iox_cancel();
     return result;
 }
 
-uint8_t iox_data_read(uint8_t channel, uint8_t selector)
+uint8_t iox_data_read(uint8_t selector)
 {
     if (!iox_selector_valid(selector, IOX_SPI4))
         return 0xff;
     uint8_t chip = selector >> 4;
     uint8_t offset = selector & 15;
     if (offset >= IOX_SPIEN)
-        return spi_access(channel, chip, offset, false, 0);
+        return spi_access(chip, offset, false, 0);
     uint8_t reg = gpio_reg(offset);
     uint8_t data = read_reg(chip, reg);
     return reg <= IODIRB ? ~data : data;
 }
 
-void iox_data_write(uint8_t channel, uint8_t selector, uint8_t data)
+void iox_data_write(uint8_t selector, uint8_t data)
 {
     if (!iox_selector_valid(selector, IOX_SPI4))
         return;
     uint8_t chip = selector >> 4;
     uint8_t offset = selector & 15;
     if (offset >= IOX_SPIEN) {
-        spi_access(channel, chip, offset, true, data);
+        spi_access(chip, offset, true, data);
         return;
     }
     uint8_t reg = gpio_reg(offset);

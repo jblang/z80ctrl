@@ -39,7 +39,6 @@
 #include <stdint.h>
 
 #include "bdos.h"
-#include "channel.h"
 #include "diskimg.h"
 #include "fat.h"
 #include "rtc.h"
@@ -77,10 +76,7 @@
 #define DMA_CMD_SYS_GET_TIMER   0x16
 /** @brief Update selected timer counters and IRQ state, then return a snapshot. */
 #define DMA_CMD_SYS_SET_TIMER   0x17
-/** @brief Configure a byte channel and return its current binding. */
-#define DMA_CMD_CHAN_CFG        0x18
-/** @brief Read a byte channel's current binding. */
-#define DMA_CMD_CHAN_INFO       0x19
+/* 18h and 19h retired with programmable channels. */
 /** @brief Select a mailbox with the next two port writes, low byte first. */
 #define DMA_CMD_SET_MB          0x1A
 
@@ -100,7 +96,7 @@
 #define DMA_ST_IO               DISKIMG_ERR_IO
 /** @brief Invalid value, address range, or block number (02h). */
 #define DMA_ST_RANGE            DISKIMG_ERR_RANGE
-/** @brief Write-protected media or unavailable channel port (03h). */
+/** @brief Write-protected media (03h). */
 #define DMA_ST_RO               DISKIMG_ERR_RO
 /** @brief Image absent or incompatible, or service disabled (04h). */
 #define DMA_ST_NOMEDIA          DISKIMG_ERR_NOMEDIA
@@ -120,12 +116,12 @@
 #define DMA_SYS_FEAT_WBWRTC     (1u << 3)
 /** @brief Native FAT interface is present. */
 #define DMA_SYS_FEAT_FAT        (1u << 4)
-/** @brief Altair 88-DISK controller and default serial aliases are available. */
+/** @brief Altair 88-DISK controller is mapped at 08h–0Ah. */
 #define DMA_SYS_FEAT_SIMH_FLOPPY     (1u << 5)
 /** @brief Guest can relocate the shared mailbox with DMA_CMD_SET_MB. */
 #define DMA_SYS_FEAT_SET_MB     (1u << 6)
-/** @brief Packed expander selectors on IOX channels. */
-#define DMA_SYS_FEAT_IOX        (1u << 7)
+/** @brief z80ctrl selector and data are the two ports immediately below DMA. */
+#define DMA_SYS_FEAT_CTRL       (1u << 7)
 
 /** @brief Desired timer IRQ enable on SET, current enable on return. */
 #define DMA_TMR_F_IRQ_EN        (1u << 0)
@@ -174,7 +170,7 @@ typedef struct __attribute__((packed)) {
     /** Output (+6-7). RomWBW baud code for each UART, or FFh for an unlisted rate. */
     uint8_t uart_baud[2];
     uint8_t nvram_size; /**< Output (+8). RTC NVRAM capacity in bytes, zero without RTC. */
-    uint8_t reserved; /**< Output (+9). Reserved, zero. */
+    uint8_t acia_routes; /**< Output (+9). Two bits per ACIA, see acia_routes(). */
 } dma_sys_mailbox_t;
 
 /** @brief Four-byte mailbox for setting a physical UART rate.

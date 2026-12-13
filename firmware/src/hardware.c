@@ -119,7 +119,7 @@ void cli_ioxread(int argc, char* argv[])
     (void)argc;
     uint8_t selector;
     if (parse_iox_selector(argv[1], &selector))
-        printf_P(PSTR("IOX %02x = %02x\n"), selector, iox_data_read(2, selector));
+        printf_P(PSTR("IOX %02x = %02x\n"), selector, iox_data_read(selector));
 }
 
 void cli_ioxwrite(int argc, char* argv[])
@@ -128,5 +128,5 @@ void cli_ioxwrite(int argc, char* argv[])
     uint8_t selector;
     uint32_t value;
     if (parse_iox_selector(argv[1], &selector) && parse_hex_err(argv[2], UINT8_MAX, &value))
-        iox_data_write(2, selector, value);
+        iox_data_write(selector, value);
 }
