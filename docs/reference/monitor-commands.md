@@ -194,8 +194,9 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 Use `ioxwr 20 01` to select chip 1 and `ioxrd 20` to check the selection.
 This reports the selected address even when the chip is absent. Use
 addresses 1–7. Any other address disables access until you select a valid
-chip. The monitor shares GPIOSEL with the guest, so writing selector
-`20` while debugging cancels any pending SPI exchange.
+chip. The monitor shares GPIOSEL with the guest.
+[SPI DMA](dma-and-byte-io.md#iox-spi-transfer-0x26) uses the chip address
+in each request.
 
 | Function | Port A selector | Port B selector |
 | --- | --- | --- |

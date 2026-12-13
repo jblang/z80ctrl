@@ -266,11 +266,12 @@ void mock_gpio_toggle(uint8_t port, uint8_t mask) { abort(); }
 
 /* Run the production IOX driver. Model addressed BANK=0 registers here.
  * The IOX mock separately exercises BANK and HAEN recovery. */
-static uint8_t iox[8][OLATB + 1], opcode, reg, phase, sample_byte;
-static bool expander_selected, sampled;
+static uint8_t iox[8][OLATB + 1], opcode, reg, phase;
+static bool expander_selected;
+static unsigned spi_byte, spi_transfers;
 static spi_speed_t speed;
 
-bool board_sampled_adc(void) { return sampled; }
+unsigned board_spi_transfers(void) { return spi_transfers; }
 
 void cs_init(void) {}
 void spi_init(void)
@@ -286,10 +287,12 @@ void cs_activate(chipsel_t device)
 {
     assert(speed == SPI_FAST);
     if (device == CS_IOX) {
-        assert(!expander_selected && (sample_byte == 0 || sample_byte == 3));
-        if (sample_byte)
-            sampled = true;
-        sample_byte = phase = 0;
+        assert(!expander_selected);
+        if (spi_byte) {
+            assert(spi_byte == (spi_transfers ? 256 : 3));
+            spi_transfers++;
+        }
+        spi_byte = phase = 0;
         expander_selected = true;
     } else {
         assert(device == CS_IDLE && expander_selected && phase == 3);
@@ -300,11 +303,15 @@ void cs_activate(chipsel_t device)
 uint8_t spi_exchange(uint8_t value)
 {
     if (!expander_selected) {
-        // SPI1 at address 1 returns a known reply to a channel 0 ADC request.
-        static const uint8_t command[] = { 1, 0x80, 0 }, reply[] = { 0xff, 2, 0xa5 };
-        assert(!sampled && !((iox[1][IODIRB] | iox[1][OLATB]) & 0x10) && speed == SPI_SLOW);
-        assert(sample_byte < sizeof command && command[sample_byte] == value);
-        return reply[sample_byte++];
+        // SPI1 at address 1 models a slow ADC read then a fast 256-byte read.
+        assert(!((iox[1][IODIRB] | iox[1][OLATB]) & 0x10));
+        if (!spi_transfers) {
+            static const uint8_t command[] = { 1, 0x80, 0 }, reply[] = { 0xff, 2, 0xa5 };
+            assert(speed == SPI_SLOW && spi_byte < sizeof command && command[spi_byte] == value);
+            return reply[spi_byte++];
+        }
+        assert(spi_transfers == 1 && speed == SPI_FAST && spi_byte < 256 && value == 0xff);
+        return spi_byte++;
     }
     if (++phase == 1) {
         opcode = value;
@@ -356,7 +363,7 @@ uint8_t bus_request(void) { return 1; }
 uint8_t bus_release(void)
 {
     /* Capture completion while the mailbox is still in the issuing bank.
-     * Disk status is byte 1, system status is byte 0. */
+     * Disk and SPI status is byte 1, system status is byte 0. */
     if ((pins & Z80_IORQ) && last_write && iorq_at(last_port) == CTRL_DMA) {
         saw_dma = true;
         last_command = last_data;

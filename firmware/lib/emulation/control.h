@@ -36,7 +36,7 @@
  * @return Last selector written, including invalid selectors.
  */
 uint8_t ctrl_sel_read(void);
-/** @brief Select a function and discard pending SPI bytes.
+/** @brief Select a function.
  * @param data Register selector.
  */
 void ctrl_sel_write(uint8_t data);
@@ -48,7 +48,7 @@ uint8_t ctrl_dat_read(void);
  * @param data Byte from the guest.
  */
 void ctrl_dat_write(uint8_t data);
-/** @brief Reset guest selector and IOX settings and discard pending snapshots and transfers. */
+/** @brief Reset the guest selector and GPIO chip and discard pending snapshots. */
 void ctrl_reset(void);
 
 /** @brief Initialize the expanders with the configured SPI header pins held high. */
@@ -65,17 +65,13 @@ enum {
     IOX_PUEB = 0x26     /**< Port B pull-ups. */
 };
 
-/** @brief Fixed z80ctrl selectors for SPI on odd GPIO chip addresses. */
-enum {
-    IOX_SPIEN = 0x28,  /**< Guest-enabled header pins. */
-    IOX_SPICFG = 0x29, /**< Length minus one and fast clock flag. */
-    IOX_SPI1 = 0x2a,   /**< Header selected by GPB4. */
-    IOX_SPI2 = 0x2b,   /**< Header selected by GPB5. */
-    IOX_SPI3 = 0x2c,   /**< Header selected by GPB6. */
-    IOX_SPI4 = 0x2d    /**< Header selected by GPB7. */
-};
+/** @brief Return the GPB pins reserved for SPI headers.
+ * @param chip Validated external address, 1 through 7.
+ * @return GPB4–7 mask, zero for GPIO-only builds.
+ */
+uint8_t iox_reserved_pins(uint8_t chip);
 
-/** @brief Check for a GPIO selector available to the monitor.
+/** @brief Check for a GPIO selector available to guests and the monitor.
  * @param selector Register number on the z80ctrl ports.
  * @return True for the six GPIO registers and GPIOSEL.
  */
@@ -84,14 +80,14 @@ static inline bool iox_gpio_valid(uint8_t selector)
     return selector >= IOX_GPIOSEL && selector <= IOX_PUEB;
 }
 
-/** @brief Read a GPIO register from the monitor.
+/** @brief Read a GPIO register.
  * @param selector GPIOSEL or a GPIO register.
  * @return Data byte or FFh for an invalid selection.
  */
 uint8_t iox_gpio_read(uint8_t selector);
-/** @brief Write a GPIO register from the monitor, ignoring invalid selections.
+/** @brief Write a GPIO register, ignoring invalid selections.
  * @param selector GPIOSEL or a GPIO register.
- * @param data Byte from the monitor.
+ * @param data Byte to write.
  */
 void iox_gpio_write(uint8_t selector, uint8_t data);
 

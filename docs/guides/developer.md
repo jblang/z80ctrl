@@ -38,7 +38,7 @@ The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows t
 | Startup and command dispatch | [Startup](../../firmware/src/z80ctrl.c), [CLI](../../firmware/src/cli.c), [command table](../../firmware/src/cli_commands.h) | [Dispatch and guest launch](../../firmware/test/cli_mock_test.c) |
 | Bus handoff, port mapping, and guest exit | [Bus control](../../firmware/lib/bus/bus.c), [run loop](../../firmware/lib/bus/z80.c), [I/O dispatcher](../../firmware/lib/bus/io.h) | [Reset timing](../../firmware/test/bus_reset_mock_test.c), [I/O map and run loop](../../firmware/test/io_mock_test.c) |
 | DMA mailbox handling and byte I/O | [DMA](../../firmware/lib/emulation/dma.h), [z80ctrl ports](../../firmware/lib/emulation/control.c), [ACIA](../../firmware/lib/emulation/acia.h) | [DMA](../../firmware/test/dma_mock_test.c), [z80ctrl ports](../../firmware/test/control_mock_test.c), [ACIA](../../firmware/test/acia_mock_test.c) |
-| IOX GPIO and SPI | [Selector handling](../../firmware/lib/emulation/control.c), [MCP23S17 driver](../../firmware/lib/iox/mcp23s17.c) | [Expander startup and SPI transfers](../../firmware/test/iox_mock.c) |
+| IOX GPIO and SPI | [GPIO](../../firmware/lib/emulation/control.c), [SPI DMA](../../firmware/lib/emulation/dma.c), [MCP23S17 driver](../../firmware/lib/iox/mcp23s17.c) | [Expander and SPI bus](../../firmware/test/iox_mock.c), [DMA requests](../../firmware/test/dma_mock_test.c) |
 | Memory transfers and file loading | [Memory](../../firmware/lib/bus/memory.c), [streams](../../firmware/lib/bus/memstream.c), [monitor file commands](../../firmware/src/file.c) | [Memory and file transfers](../../firmware/test/memory_transfer_mock_test.c) |
 | Mounted images and floppy sectors | [Disk-image table](../../firmware/lib/emulation/diskimg.h), [floppy controller](../../firmware/lib/emulation/floppy.c), [SIMH boot code](../../guest/assets/SIMHBOOT.BIN) | [Floppy and disk images](../../firmware/test/floppy_mock_test.c), [block DMA](../../firmware/test/dma_mock_test.c) |
 | FAT handles, BDOS, and CP/NET | [FAT](../../firmware/lib/emulation/fat.h), [BDOS](../../firmware/lib/emulation/bdos.c), [CP/NET](../../firmware/lib/emulation/cpnet.c), [shared file mapping](../../firmware/lib/emulation/cpmfs.c), [FCB handling](../../firmware/lib/emulation/fcb.c) | [FAT](../../firmware/test/fat_mock_test.c), [BDOS](../../firmware/test/bdos_mock_test.c), [CP/M files](../../firmware/test/cpmfs_mock_test.c), [CP/NET](../../firmware/test/cpnet_mock_test.c) |
@@ -464,12 +464,12 @@ both DMA and byte I/O. File tests
 exercise read, write, seek, metadata, rename, and directory listing. The suite
 also checks RTC reads, NVRAM capacity and a byte round trip across DMA
 and z80ctrl ports, and 512-byte disk image metadata. The IOX check
-checks the shared chip selection, rejects chip 0, verifies that even
-chips cannot enable SPI and exercises a disabled SPI header. One additional
-check reads a known block from an optional fixture.
+rejects GPIO chip 0, checks reserved selectors and verifies that an SPI
+DMA request to an even chip fails without changing the buffer or GPIOSEL.
 
-The host harness also runs `z8ctest spi-mock`. This argument enables
-SPI1 on chip 1 and expects the simulator's fixed three-byte reply.
+The host harness also runs `z8ctest spi-mock`. Use this argument only in
+the simulator. It checks the three-byte ADC reply at the slow clock and
+a 256-byte read at the fast clock, both on SPI1 at address 1.
 Use the [hardware procedure](../hardware/io-expander.md#check-one-spi-transaction)
 for an actual ADC.
 

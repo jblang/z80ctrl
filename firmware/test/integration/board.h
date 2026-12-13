@@ -8,5 +8,5 @@
  * halt byte as UART1 guest data during the HBIOS banner. */
 void board_boot(const char* const* responses, unsigned delay, bool aux);
 bool board_sent_halt(void);
-bool board_sampled_adc(void);
+unsigned board_spi_transfers(void);
 void board_failure(const char* reason);

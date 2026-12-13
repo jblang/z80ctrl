@@ -177,4 +177,5 @@ one to GPIOA and reads bit 1 back from the same selector to check the
 jumper. Finally it clears DDRA to return A0 to input mode.
 
 - [iox.asm](../../guest/iox.asm)
-- [I/O expander port routines](../reference/guest-assembly.md#console-and-byte-io)
+- [GPIO port routines](../reference/guest-assembly.md#console-and-byte-io)
+- [SPI DMA and ADC example](../reference/guest-assembly.md#iox-spi)

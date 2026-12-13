@@ -118,7 +118,7 @@ depending on the opcode.
 Initialize unused fields to zero and the applicable output status to a
 sentinel, for example `0xFF`.
 
-- Disk commands return status at mailbox **+1**. System info returns it
+- Disk and SPI commands return status at mailbox **+1**. System info returns it
   at mailbox **+0**. BDOS returns a word at **+7**. Most other commands use +0.
 - An invalid secondary buffer can return an error in the mailbox.
   Address zero is RAM unless a command explicitly treats it as
@@ -153,7 +153,7 @@ its address.
 
 | Ports (hex) | Use |
 | --- | --- |
-| 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer, GPIO and SPI (initially `20h`), data, then DMA. |
+| 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer and GPIO (initially `20h`), data, then DMA. |
 | 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
 | 10 / 11 | ACIA0, UART0 console. |
 | 12 / 13 | ACIA1, UART1 auxiliary serial or reader/punch. |
@@ -214,16 +214,14 @@ Reset and normal guest exit select `20h` (GPIOSEL) and chip 1.
 | `08h–0Ah` | [RTC NVRAM](#rtc-port-access) | Size, index and data |
 | `10h–14h` | [50 Hz timer](#timer-port-access) | Frequency and four counter bytes |
 | `20h–26h` | [GPIO](#external-expanders) | GPIOSEL and six registers on chip 1–7 |
-| `28h–2Dh` | [SPI](#spi-controllers) | Enable, configuration and four headers on the odd chip selected by GPIOSEL |
 
-GPIOSEL selects the chip for both GPIO and SPI. It reads back the last
-address written, even if the address is invalid. With an address outside
-1–7, all other IOX registers read `FFh` and ignore writes. Select a valid
-chip to resume access.
+GPIOSEL reads back the last address written, even if the address is
+invalid. With an address outside 1–7, the other GPIO registers read
+`FFh` and ignore writes. Select a valid chip to resume access.
+[SPI DMA](#iox-spi-transfer-0x26) takes its own chip address.
 
-Reserved selectors (`07h`, `0Bh–0Fh`, `15h–1Fh`, `27h`, `2Eh–FFh`)
-read `FFh` and ignore data writes. Writing **any** selector cancels a
-pending SPI exchange, including an unread reply.
+Reserved selectors (`07h`, `0Bh–0Fh`, `15h–1Fh`, `27h–FFh`) read `FFh`
+and ignore data writes.
 
 #### RTC port access
 
@@ -323,41 +321,7 @@ addresses, selectors `23h/24h` access GPIO A/B with GPIOSEL set to 1
 and GPIO C/D with GPIOSEL set to 2. Only U2 drives the
 [SPI headers](../hardware/io-expander.md#spi-connectors).
 Declared select pins always read back as outputs with pull-ups disabled
-and stay high between exchanges, even with SPIEN clear.
-
-#### SPI controllers
-
-Each IOX board has four SPI headers on U2. Select U2 by writing its
-odd address (1, 3, 5 or 7) to GPIOSEL (`20h`). Each odd chip keeps its
-own SPIEN and SPICFG settings when you change GPIOSEL.
-
-| Selector (hex) | Function | Data access |
-| --- | --- | --- |
-| 28 | SPIEN | Bits 4–7 enable SPI1–SPI4. Read back to check which bits took effect. |
-| 29 | SPICFG | Bits 0–3 give byte count minus one. Bit 4 selects fast SPI. Higher bits read zero and ignore writes. |
-| 2A–2D | SPI1–SPI4 | Supply transmit bytes or read reply bytes. Disabled headers ignore writes and read as `FFh`. |
-
-SPIEN and SPICFG start at zero. On even chips and chips without
-[reserved SPI pins](../hardware/io-expander.md#reserve-populated-spi-headers),
-both read zero and ignore writes. All four headers stay disabled.
-
-SPI uses mode 0, MSB first, at 156.25 kHz or 5 MHz on Rev 6.
-Select a header once per exchange. Send the command and read the
-reply through the data port without writing the selector again.
-Keep interrupt handlers that use the selector or data port out of
-this sequence.
-
-- The AVR collects 1–16 bytes. The last write clocks the entire buffer
-  under one chip select and queues the reply. Writing again discards
-  any unread reply and starts a new command.
-- A read returns one queued byte. With no reply, it pads any missing
-  transmit bytes with `FFh`, performs the exchange and returns byte one.
-  At length one, OUT then IN clocks just one byte. Another IN clocks a new byte.
-- Writing the selector, even with the same value, discards pending
-  bytes without a transfer. Writing GPIOSEL from the monitor also
-  discards pending bytes.
-  Normal guest exit and Z80 reset clear pending data, SPIEN and SPICFG.
-  Stepping through code in the debugger preserves pending transfers.
+and stay high between exchanges.
 
 #### Upgrading IOX programs
 
@@ -379,10 +343,13 @@ semantics. Guests cannot change IOCON or the register bank.
 
 Update timer selectors from `0Bh–0Fh` to `10h–14h`. Replace packed IOX
 selectors in monitor scripts and guests with a chip selection followed
-by fixed register selectors. For SPI, check that U2 has an odd address
-and that the [firmware mask](../hardware/io-expander.md#reserve-populated-spi-headers)
-matches its jumpers. For SPI1 on chip 3, write 3 to `20h`, configure
-`28h/29h` and exchange bytes through `2Ah`.
+by fixed register selectors.
+
+Replace SPI selectors `28h–2Dh` and `z8c_iox_spi` with
+[`z8c_spi_xfer`](guest-assembly.md#iox-spi). Each request specifies
+the chip, header, speed and exact byte count. Supply any dummy bytes
+in the buffer. The firmware no longer keeps partial commands or unread
+replies across port accesses.
 
 ## Disks and floppy image info (0x00–0x04)
 
@@ -556,6 +523,33 @@ System info bit 3 reports RTC build support. Without it, RTC and NVRAM
 commands return `NOMEDIA`, capacity zero, zero time on a read, and
 `0xFF` on NVRAM read. A set or read compiled with RTC support cannot
 report an absent chip.
+
+## IOX SPI transfer (0x26)
+
+`SPI_XFER` exchanges one buffer in place using `dma_spi_mailbox_t`.
+[Reserve the populated headers](../hardware/io-expander.md#reserve-populated-spi-headers)
+in the firmware build before connecting devices. The stock build reserves none.
+
+| Offset | Field | Use |
+| --- | --- | --- |
+| +0 | `chip` | U2 jumper address 1, 3, 5 or 7. |
+| +1 | `status` | Output. Initialize to `FFh` to detect a skipped request. |
+| +2..3 | `bufaddr` | Address of the transmit bytes in mapped RAM. The reply replaces them. |
+| +4 | `header` | Header number 1–4 for SPI1–SPI4 (GPB4–GPB7). |
+| +5 | `len` | Byte count 1–255. `00h` transfers 256 bytes. |
+| +6 | `flags` | Zero for 156.25 kHz or `01h` for 5 MHz on Rev 6. Other bits must be zero. |
+
+The AVR reads the buffer, clocks all bytes in mode 0, MSB first, under
+one chip select, then releases the device before writing the reply.
+Supply `FFh` where the device needs extra clocks to return data.
+The selector and GPIOSEL remain unchanged.
+
+Check status at **+1** after each request. Older firmware returns
+`IO` for the unknown opcode. Invalid fields, address wrap or overlap
+with any of the 12 active mailbox bytes return `RANGE`. A valid request
+for an unreserved header returns `NOMEDIA`. Rejected requests leave the
+buffer untouched and never select a header. `OK` means the AVR clocked
+the bytes. SPI cannot confirm that the peripheral is present.
 
 ## Native FAT files and directories (0x30–0x41)
 

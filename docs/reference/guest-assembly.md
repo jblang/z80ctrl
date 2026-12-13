@@ -67,7 +67,6 @@ reading and `Z8C_ACIA_TDRE` before writing. For example, read status at
 | `z8c_con_crlf` | Print carriage return followed by line feed. | None | No result. Preserves `AF, BC, DE, HL`. |
 | `z8c_ctrl_rd` | Select and read a z80ctrl register. | `C` = selector port, `A` = register selector. | `A` = data byte. |
 | `z8c_ctrl_wr` | Select and write a z80ctrl register. | `C` = selector port, `E` = register selector, `A` = data byte. | No result. |
-| `z8c_iox_spi` | Select once and exchange a buffer in place. | `C` = selector port, `A` = SPI1–4 selector, `HL` = buffer, `B` = length 1–16 matching SPICFG. | `B` = 0, `HL` past reply, `C` preserved. Clobbers `AF` and `D`. Invalid lengths perform no I/O. |
 
 Check `Z8C_FEAT_CTRL` in the `z8c_sys_info` result before using the
 selector helpers. Set `C` to `Z8C_CTRL_SEL`. The data port is at `C+1`.
@@ -78,14 +77,6 @@ For GPIO, write the jumper address (1–7) to `Z8C_IOX_GPIOSEL`, then use
 `Z8C_IOX_DDRA` through `Z8C_IOX_PUEB` directly. See the
 [selector table](dma-and-byte-io.md#external-expanders) for pin direction
 and pull-ups.
-
-For SPI, select U2 with the same `Z8C_IOX_GPIOSEL` register. Use an odd
-address (1, 3, 5 or 7) with [reserved pins](../hardware/io-expander.md#reserve-populated-spi-headers).
-Write and read back `Z8C_IOX_SPIEN` and `Z8C_IOX_SPICFG` to verify the
-enable bit and length. Pass `Z8C_IOX_SPI1` through `Z8C_IOX_SPI4` to
-`z8c_iox_spi`. Each odd chip retains its own settings until reset or
-normal guest exit. Writing a selector cancels any partial exchange or
-unread reply.
 
 ## System and timer
 
@@ -149,6 +140,40 @@ The following DMA calls use packed BCD clock fields.
 For NVRAM indices at or above the reported size, the DMA calls return
 `Z8C_ST_RANGE`. Through the selector ports, the data register reads
 `FFh` and ignores writes at those indices.
+
+## IOX SPI
+
+| Call | What it does | Parameters | Returns |
+| --- | --- | --- | --- |
+| `z8c_spi_xfer` | Exchange one buffer in place under one chip select. | `A` = U2 address (1, 3, 5 or 7), `C` = header 1–4, `D` = `Z8C_SPI_SLOW` or `Z8C_SPI_FAST`, `B` = byte count 1–255 or zero for 256, `HL` = buffer. | Status, `HL = z8c_mb`. Preserves `BC, DE`. |
+
+[Reserve the header](../hardware/io-expander.md#reserve-populated-spi-headers)
+in the firmware build. The call fills the [DMA mailbox](dma-and-byte-io.md#iox-spi-transfer-0x26)
+and leaves GPIOSEL alone. An unreserved header returns `Z8C_ST_NOMEDIA`.
+On success the buffer holds one received byte per transmitted byte.
+Set `B` to `Z8C_SPI_LEN_256` (zero) for a full 256-byte exchange.
+
+For an [MCP3008 channel 0 read](../hardware/io-expander.md#check-one-spi-transaction),
+load `sample` with `01 80 00` before each call.
+
+```asm
+        ld      a, 1                    ; U2 address
+        ld      c, 1                    ; SPI1
+        ld      d, Z8C_SPI_SLOW
+        ld      b, 3
+        ld      hl, sample
+        call    z8c_spi_xfer
+        ret     nz
+        ld      a, (sample + 1)
+        and     3
+        ld      h, a
+        ld      a, (sample + 2)
+        ld      l, a                    ; HL = 10-bit sample
+        xor     a                       ; Return success
+        ret
+
+sample: db      1, 80h, 0
+```
 
 ## Native SD files
 
@@ -250,7 +275,7 @@ until the original address is restored. See the
 | `z8c_dma_set_mb` | `HL` = address (`0000h–FFF4h`). Requires `Z8C_FEAT_SET_MB`. | Clobbers `AF`. No status. An invalid address leaves the selection unchanged. |
 | `z8c_dma_raw` | `A` = opcode | Preserves registers and flags. The command determines where to read the result. |
 | `z8c_dma_exec` | `A` = opcode | `A` = status from +0, Z on success, `HL = z8c_mb`, preserves `DE`. |
-| `z8c_disk_exec` | `A` = disk opcode | `A` = status from +1, Z on success, `HL = z8c_mb`, preserves `DE`. |
+| `z8c_disk_exec` | `A` = disk or SPI opcode | `A` = status from +1, Z on success, `HL = z8c_mb`, preserves `DE`. |
 
 ## Standalone CP/M applications
 

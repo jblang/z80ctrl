@@ -32,16 +32,19 @@
 #include <string.h>
 
 #include "avr_atomic.h"
+#include "avr_spi.h"
 #include "avr_uart.h"
 #include "bus.h"
 #include "harvard.h"
 #include "io.h"
+#include "mcp23s17.h"
 #include "memory.h"
 #ifdef USE_RTC
 #include "rtc.h"
 #endif
 
 #include "acia.h"
+#include "control.h"
 #include "dma.h"
 
 /** @brief RomWBW baud rates indexed by the five-bit SER_BAUD code.
@@ -244,6 +247,44 @@ static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox
 #endif
 }
 
+/** @brief Exchange a complete SPI message under one chip select.
+ * @param mb Header, clock and in-place buffer.
+ * @return DMA status. Rejected requests leave the buffer and pins untouched.
+ */
+static __attribute__((noinline)) uint8_t spi_xfer(const dma_spi_mailbox_t* mb)
+{
+    uint8_t chip = mb->chip;
+    uint16_t len = mb->len ? mb->len : DMA_SPI_MAX_LEN;
+    if (!(chip & 1) || chip > 7 || mb->header < 1 || mb->header > 4 ||
+        (mb->flags & ~DMA_SPI_F_FAST) || !buffer_fits(mb->bufaddr, len))
+        return DMA_ST_RANGE;
+
+#ifdef IOX_SPI_MASKS
+    uint8_t pins = iox_reserved_pins(chip);
+    uint8_t pin = 0x10u << (mb->header - 1);
+    if (!(pins & pin))
+        return DMA_ST_NOMEDIA;
+
+    // Guest memory access also uses the SPI bus for the onboard expander.
+    uint8_t bytes[DMA_SPI_MAX_LEN];
+    mem_read16(mb->bufaddr, bytes, len);
+    uint8_t idle = iox_read(chip, OLATB) | pins;
+    // Releasing IOXCS returns the decoder to AUXCS2 and asserts the header.
+    iox_write(chip, OLATB, idle & ~pin);
+    if (!(mb->flags & DMA_SPI_F_FAST))
+        spi_speed(SPI_SLOW);
+    for (uint16_t i = 0; i < len; i++)
+        bytes[i] = spi_exchange(bytes[i]);
+    if (!(mb->flags & DMA_SPI_F_FAST))
+        spi_speed(SPI_FAST);
+    iox_write(chip, OLATB, idle);
+    mem_write16(mb->bufaddr, bytes, len);
+    return DMA_ST_OK;
+#else
+    return DMA_ST_NOMEDIA;
+#endif
+}
+
 /** @brief Update and snapshot timer state in one interrupt-masked section.
  * @param cmd Timer GET or SET opcode.
  * @param[in,out] mb Optional selected updates, then a complete timer snapshot.
@@ -393,6 +434,7 @@ static void execute(void)
         dma_args_mailbox_t args;
         dma_rtc_mailbox_t rtc;
         dma_nvram_mailbox_t nvram;
+        dma_spi_mailbox_t spi;
         dma_timer_mailbox_t timer;
     } mb;
 
@@ -406,6 +448,14 @@ static void execute(void)
 #endif
         mem_write16(mailbox_addr + offsetof(dma_disk_mailbox_t, status),
                     &mb.disk.status, sizeof mb.disk.status);
+        return;
+    }
+
+    if (cmd == DMA_CMD_SPI_XFER) {
+        mem_read16(mailbox_addr, &mb.spi, sizeof mb.spi);
+        mb.spi.status = spi_xfer(&mb.spi);
+        mem_write16(mailbox_addr + offsetof(dma_spi_mailbox_t, status),
+                    &mb.spi.status, sizeof mb.spi.status);
         return;
     }
 

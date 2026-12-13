@@ -254,11 +254,10 @@ attaching the device.
 ### Check one SPI transaction
 
 For an MCP3008 on SPI1 at U2 address 1, use the
-[z80ctrl ports](../reference/dma-and-byte-io.md#z80ctrl-selectors) from the Z80.
-Write `01h` to selector `20h` (GPIOSEL) to select U2.
-Write `10h` to selector `28h` (SPIEN) and verify it reads back.
-Write `02h` to `29h` for three slow bytes. Select `2Ah` once, send `01 80 00` and read
-three bytes from the data port. Discard the first. The low two bits of
+[`z8c_spi_xfer` example](../reference/guest-assembly.md#iox-spi).
+Send `01 80 00` at the slow clock in one [DMA request](../reference/dma-and-byte-io.md#iox-spi-transfer-0x26).
+Check the status before reading the reply from the same buffer.
+Discard the first byte. The low two bits of
 the second and all eight bits of the third form the channel 0 sample.
 
 Check for one active select spanning 24 clock cycles per sample, including

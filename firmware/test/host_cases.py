@@ -60,9 +60,9 @@ def register_cases(run_rev6_mock, firmware):
     )
     control_flags = ("-DMSX_KEY_BASE=0xA9", "-DSN76489_PORT=0xFF", "-Werror=return-type")
     run_rev6_mock("control", control_sources, control_flags)
-    # Include an even address to verify that a reserved pin alone cannot enable SPI.
+    spi_masks = "-DIOX_SPI_MASKS=0xf0,0x20,0x20,0,0x40,0,0x80"
     run_rev6_mock("control-rtc", (*control_sources, "lib/peripherals/rtc.c"),
-                  (*control_flags, "-DUSE_RTC", "-DIOX_SPI_MASKS=0xf0,0x20,0x20,0,0x40,0,0x80"))
+                  (*control_flags, "-DUSE_RTC", spi_masks))
     run_rev6_mock("control-spi", control_sources,
                   (*control_flags, "-DIOX_SPI_MASKS=0,0,0,0,0,0,0xf0"))
     run_rev6_mock("floppy", (
@@ -76,6 +76,9 @@ def register_cases(run_rev6_mock, firmware):
     )
     dma_flags = ("-DF_CPU=20000000UL", "-Werror=return-type")
     run_rev6_mock("dma", dma_sources, dma_flags)
+    run_rev6_mock("dma-spi", (
+        *dma_sources, "test/iox_mock.c", "lib/iox/mcp23s17.c", "lib/emulation/control.c",
+    ), (*dma_flags, spi_masks))
     run_rev6_mock("dma-no-bdos", dma_sources, (*dma_flags, "-DFEAT_BDOS_FAT=0"))
     run_rev6_mock("dma-no-altair", dma_sources, (*dma_flags, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("dma-no-romwbw", dma_sources, (*dma_flags, "-DFEAT_ROMWBW=0"))

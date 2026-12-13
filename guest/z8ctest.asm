@@ -696,7 +696,7 @@ restore_nvram:
         ret
 
 ; ============================================================================
-; Test 8: GPIOSEL selects both GPIO and SPI. Only "z8ctest spi-mock" enables a header.
+; Test 8: GPIO selectors and SPI DMA. Only "z8ctest spi-mock" clocks a header.
 ; ============================================================================
 t_iox:
         ld      a, (sv_feat)
@@ -709,38 +709,31 @@ t_iox:
         ld      a, Z8C_IOX_GPIOA
         call    check_invalid_iox
         jp      nz, ret_fail
-        ld      a, Z8C_IOX_SPIEN
+        ld      a, 2ah                  ; retired SPI1 selector
         call    check_invalid_iox
         jp      nz, ret_fail
 
         ld      e, Z8C_IOX_GPIOSEL
-        ld      a, 2                    ; even addresses are GPIO only
-        call    z8c_ctrl_wr
-        in      a, (Z8C_CTRL_DAT)
-        cp      2
-        jp      nz, ret_fail
-        ld      e, Z8C_IOX_SPIEN
-        ld      a, 0f0h
-        call    z8c_ctrl_wr
-        in      a, (Z8C_CTRL_DAT)
-        or      a
-        jp      nz, ret_fail
-        ld      e, Z8C_IOX_GPIOSEL
         ld      a, 1
         call    z8c_ctrl_wr
 
-        ; SPIEN resets to zero. Exercise the block helper without selecting hardware.
-        ld      hl, z8c_mb
+        ; Even addresses are GPIO only. Reject before touching the buffer.
+        ld      a, 2
+        ld      c, 1
+        ld      d, Z8C_SPI_SLOW
         ld      b, 3
-        ld      a, Z8C_IOX_SPI1
-        call    z8c_iox_spi
-        ld      a, (z8c_mb + 2)
-        cp      0ffh
+        ld      hl, spi_sample
+        call    z8c_spi_xfer
+        cp      Z8C_ST_RANGE
         jp      nz, ret_fail
-        in      a, (c)
-        cp      2ah
+        ld      a, (spi_sample)
+        cp      1
+        jp      nz, ret_fail
+        in      a, (Z8C_CTRL_DAT)
+        cp      1
         jp      nz, ret_fail
 
+        ld      c, Z8C_CTRL_SEL
         ld      a, Z8C_TMR_HZ
         call    z8c_ctrl_rd
         cp      Z8C_TMR_FREQ
@@ -764,29 +757,15 @@ t_iox:
         jp      nz, ret_pass
 
         ; Host fixture only. One select must cover all three ADC bytes.
-        ld      c, Z8C_CTRL_SEL
-        ld      e, Z8C_IOX_SPIEN
-        ld      a, 10h
-        call    z8c_ctrl_wr
-        in      a, (Z8C_CTRL_DAT)
-        cp      10h
-        jp      nz, ret_fail
-        ld      e, Z8C_IOX_SPICFG
-        ld      a, 2
-        call    z8c_ctrl_wr
-        ld      hl, spi_sample
+        ld      a, 1
+        ld      c, 1
+        ld      d, Z8C_SPI_SLOW
         ld      b, 3
-        ld      a, Z8C_IOX_SPI1
-        call    z8c_iox_spi
-        ld      a, b
-        or      a
+        ld      hl, spi_sample
+        call    z8c_spi_xfer
         jp      nz, ret_fail
-        in      a, (c)
-        cp      2ah
-        jp      nz, ret_fail
-        ld      de, spi_sample + 3
-        or      a
-        sbc     hl, de
+        in      a, (Z8C_CTRL_SEL)
+        cp      48h                     ; DMA leaves the byte selector alone
         jp      nz, ret_fail
         ld      hl, (spi_sample)
         ld      de, 02ffh
@@ -796,6 +775,28 @@ t_iox:
         ld      a, (spi_sample + 2)
         cp      0a5h
         jp      nz, ret_fail
+
+        ; The mock returns 00..FF under a second select. B=0 clocks 256 bytes.
+        ld      hl, tbuf
+        ld      b, Z8C_SPI_LEN_256
+spi_fill:
+        ld      (hl), 0ffh
+        inc     hl
+        djnz    spi_fill
+        ld      hl, tbuf
+        ld      a, 1
+        ld      c, 1
+        ld      d, Z8C_SPI_FAST
+        call    z8c_spi_xfer
+        jp      nz, ret_fail
+        ld      hl, tbuf
+        xor     a
+spi_check:
+        cp      (hl)
+        jp      nz, ret_fail
+        inc     hl
+        inc     a
+        jr      nz, spi_check
         jp      ret_pass
 
 check_invalid_iox:

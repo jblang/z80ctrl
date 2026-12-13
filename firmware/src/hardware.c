@@ -98,7 +98,7 @@ void cli_date(int argc, char* argv[])
 }
 #endif
 
-/** @brief Parse a GPIO selector, excluding SPI functions.
+/** @brief Parse a GPIO selector.
  * @param arg Hexadecimal selector argument.
  * @param[out] selector GPIO register or chip selector.
  * @return True for a valid selector.

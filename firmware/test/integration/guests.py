@@ -197,7 +197,7 @@ def run(workdir, execute, card):
     image, output = launch("spi", "z8ctest spi-mock", mode="spi")
     lines = guest_lines(output)
     require("PASS: iox_selectors" in lines and not any(line.startswith("FAIL:") for line in lines),
-            image, "a three-byte SPI1 exchange with the simulated ADC", output)
+            image, "SPI DMA for the ADC sample and a 256-byte read", output)
 
     image, output = launch("bdostest", "bdostest.com")
     check_suite(image, output, BDOSTEST, "Summary: 13 passed, 0 failed")

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "control.h"
 #include "cpnet.h"
 #include "floppy.h"
 #include "fat.h"
@@ -248,6 +249,8 @@ static void exec_dma_raw(uint8_t cmd, void* mb, size_t sz)
     if (cmd == DMA_CMD_DISK_READ || cmd == DMA_CMD_DISK_WRITE) {
         assert(mailbox_bytes_read == (FEAT_ROMWBW ? 8 : 0));
         assert(mailbox_bytes_written == 1);
+    } else if (cmd == DMA_CMD_SPI_XFER) {
+        assert(mailbox_bytes_read == 7 && mailbox_bytes_written == 1);
     } else if (cmd == DMA_CMD_SYS_INFO || cmd == DMA_CMD_SYS_GET_TIMER || cmd == DMA_CMD_RTC_GET_TIME) {
         assert(mailbox_bytes_read == 0 && mailbox_bytes_written == sz);
     }
@@ -889,6 +892,72 @@ static void select_mailbox(uint16_t addr, uint16_t expected)
     assert(!dma_function && dma_probe() == DMA_MAGIC && dma_mailbox_address() == expected);
 }
 
+#ifdef IOX_SPI_MASKS
+void test_iox_startup(void);
+unsigned iox_frames(void);
+void check_spi_exchange(const dma_spi_mailbox_t* mb, const uint8_t* sent);
+#endif
+
+static void test_spi_dma(void)
+{
+    select_mailbox(0x2000, 0x2000);
+#ifdef IOX_SPI_MASKS
+    test_iox_startup();
+    ctrl_sel_write(IOX_GPIOSEL);
+    ctrl_dat_write(2);
+    unsigned before = iox_frames();
+#endif
+    // Even a reserved GPB5 on chip 2 must never select a header.
+    const dma_spi_mailbox_t invalid[] = {
+        {0, 0xff, DATA_BUF, 1, 1, 0},
+        {2, 0xff, DATA_BUF, 2, 1, 0},
+        {9, 0xff, DATA_BUF, 1, 1, 0},
+        {1, 0xff, DATA_BUF, 0, 1, 0},
+        {1, 0xff, DATA_BUF, 5, 1, 0},
+        {1, 0xff, DATA_BUF, 1, 1, 2},
+        {1, 0xff, 0x1f01, 1, 0, 0},
+        {1, 0xff, 0x200b, 1, 1, 0},
+        {1, 0xff, 0xff01, 1, 0, 0},
+    };
+    guest[DATA_BUF] = 0x42;
+    for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        dma_spi_mailbox_t mb = invalid[i];
+        exec_dma_raw(DMA_CMD_SPI_XFER, &mb, sizeof mb);
+        assert(mb.status == DMA_ST_RANGE && guest[DATA_BUF] == 0x42);
+    }
+
+    // Raw wire layout. Chip 3 has no SPI1 even in the SPI build.
+    uint8_t raw[] = { 3, 0xff, 0, 0x80, 1, 3, 0 };
+    exec_dma_raw(0x26, raw, sizeof raw);
+    assert(raw[1] == DMA_ST_NOMEDIA && guest[DATA_BUF] == 0x42);
+#ifdef IOX_SPI_MASKS
+    assert(iox_frames() == before);
+    const dma_spi_mailbox_t valid[] = {
+        {1, 0xff, 0x1f00, 1, 0, DMA_SPI_F_FAST},
+        {1, 0xff, 0x200c, 2, 1, 0},
+        {1, 0xff, 0xff00, 3, 0, 0},
+        {1, 0xff, 0x0000, 4, 1, DMA_SPI_F_FAST},
+        {3, 0xff, DATA_BUF, 2, 17, 0},
+        {5, 0xff, DATA_BUF, 3, 255, DMA_SPI_F_FAST},
+        {7, 0xff, DATA_BUF, 4, 3, 0},
+    };
+    for (unsigned i = 0; i < sizeof valid / sizeof valid[0]; i++) {
+        dma_spi_mailbox_t mb = valid[i];
+        unsigned len = mb.len ? mb.len : 256;
+        uint8_t sent[DMA_SPI_MAX_LEN];
+        for (unsigned j = 0; j < len; j++)
+            guest[mb.bufaddr + j] = sent[j] = i + j;
+        exec_dma_raw(DMA_CMD_SPI_XFER, &mb, sizeof mb);
+        assert(mb.status == DMA_ST_OK);
+        check_spi_exchange(&mb, sent);
+        for (unsigned j = 0; j < len; j++)
+            assert(guest[mb.bufaddr + j] == (sent[j] ^ 0x55));
+        assert(ctrl_sel_read() == IOX_GPIOSEL && ctrl_dat_read() == 2);
+    }
+#endif
+    dma_mailbox_reset();
+}
+
 static void test_mailbox_move(void)
 {
     reset_vfiles();
@@ -970,6 +1039,7 @@ int main(void)
 #endif
     test_sys_rtc_args_and_routing();
     test_timer();
+    test_spi_dma();
     test_mailbox_move();
     return 0;
 }

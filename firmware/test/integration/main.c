@@ -136,7 +136,7 @@ int main(int argc, char** argv)
             replay(argv[3], strtoul(argv[4], NULL, 10), strtoul(argv[5], NULL, 10));
         } else {
             run_guest(argc - 3, argv + 3);
-            assert(board_sampled_adc() == !strcmp(argv[2], "spi"));
+            assert(board_spi_transfers() == (!strcmp(argv[2], "spi") ? 2 : 0));
         }
     }
     for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; unit++)

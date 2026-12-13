@@ -61,6 +61,7 @@ Z8C_CMD_RTCGET: equ     20h
 Z8C_CMD_RTCSET: equ     21h
 Z8C_CMD_NVMRD:  equ     22h
 Z8C_CMD_NVMWR:  equ     23h
+Z8C_CMD_SPI_XFER: equ   26h
 
 Z8C_CMD_FOPEN:  equ     30h
 Z8C_CMD_FCLOSE: equ     31h
@@ -137,7 +138,7 @@ Z8C_TMR_TICK1:  equ     12h
 Z8C_TMR_TICK2:  equ     13h
 Z8C_TMR_TICK3:  equ     14h
 
-; Write GPIOSEL with the strapped address 1-7 for both GPIO and SPI.
+; Write GPIOSEL with the strapped address 1-7 for GPIO.
 Z8C_IOX_GPIOSEL: equ    20h
 Z8C_IOX_DDRA:   equ     21h
 Z8C_IOX_DDRB:   equ     22h
@@ -146,14 +147,10 @@ Z8C_IOX_GPIOB:  equ     24h
 Z8C_IOX_PUEA:   equ     25h
 Z8C_IOX_PUEB:   equ     26h
 
-; Only odd addresses support SPI. Each chip keeps its own settings.
-Z8C_IOX_SPIEN:  equ     28h
-Z8C_IOX_SPICFG: equ     29h
-Z8C_IOX_SPI1:   equ     2ah
-Z8C_IOX_SPI2:   equ     2bh
-Z8C_IOX_SPI3:   equ     2ch
-Z8C_IOX_SPI4:   equ     2dh
-Z8C_IOX_FAST:   equ     10h
+; SPI DMA uses the header number (1-4) and a separate clock flag.
+Z8C_SPI_SLOW:   equ     00h
+Z8C_SPI_FAST:   equ     01h
+Z8C_SPI_LEN_256: equ    0
 
 ; FatFs file open flags (ff.h)
 FA_READ:        equ     01h
@@ -261,13 +258,13 @@ z8c_dma_exec:
         or      a
         ret
 
-; Execute DMA disk command with status byte at mailbox +1
+; Execute a disk or SPI command with status byte at mailbox +1
 ;   IN:  A = command, parameters in z8c_mb
 ;   OUT: A = status, Z set iff 0, HL = z8c_mb. Preserves DE.
 z8c_disk_exec:
         out     (Z8C_DMA_PORT), a
         ld      hl, z8c_mb
-        ld      a, (z8c_mb + 1)         ; Disk commands keep the unit at +0 and return status at +1
+        ld      a, (z8c_mb + 1)         ; Keep the disk unit or SPI chip at +0
         or      a
         ret
 
@@ -321,7 +318,7 @@ z8c_con_crlf:
 ; Read a z80ctrl register via the selector and data ports
 ;   IN: C = selector port (data port = C+1), A = register selector; OUT: A = value
 z8c_ctrl_rd:
-        out     (c), a                  ; Select an RTC, timer, GPIO or SPI function
+        out     (c), a                  ; Select an RTC, timer, or GPIO function
         inc     c
         in      a, (c)
         dec     c                       ; Restore C so the next register access uses the same port pair
@@ -333,27 +330,6 @@ z8c_ctrl_wr:
         out     (c), e
         inc     c
         out     (c), a
-        dec     c
-        ret
-
-; Exchange B bytes in place. Set SPIEN and SPICFG first, with matching length.
-;   IN: C = selector port, A = SPI1-4 selector, B = 1..16, HL = buffer
-;   OUT: B = 0, HL advanced by length, C preserved, AF and D clobbered.
-; Invalid lengths cause no I/O.
-z8c_iox_spi:
-        ld      d, a
-        ld      a, b
-        dec     a
-        cp      16
-        ret     nc
-        out     (c), d                  ; Reselecting before INIR would discard the reply
-        inc     c
-        push    bc
-        push    hl
-        otir
-        pop     hl
-        pop     bc
-        inir
         dec     c
         ret
 
@@ -430,7 +406,7 @@ z8c_tmr_set:
         jp      z8c_dma_exec
 
 ; ============================================================================
-; RTC & NVRAM DMA wrappers
+; RTC, NVRAM and SPI DMA wrappers
 ; ============================================================================
 
 ; Read RTC BCD clock (Z8C_CMD_RTCGET -> z8c_mb+1..7 BCD, +8 nvram_size)
@@ -472,6 +448,21 @@ z8c_nvram_wr:
         ld      (z8c_mb + 2), a
         ld      a, Z8C_CMD_NVMWR
         jp      z8c_dma_exec
+
+; Exchange one IOX SPI message in place under one chip select.
+;   IN: A = U2 address (1, 3, 5, 7), C = header 1-4, D = Z8C_SPI_SLOW or Z8C_SPI_FAST
+;       HL = buffer, B = byte count 1..255 or 0 for 256
+;   OUT: A = status, Z on success, HL = z8c_mb. Preserves BC and DE.
+z8c_spi_xfer:
+        ld      (z8c_mb), a
+        ld      a, 0ffh                 ; Detect a skipped DMA request
+        ld      (z8c_mb + 1), a
+        ld      (z8c_mb + 2), hl
+        ld      (z8c_mb + 4), bc
+        ld      a, d
+        ld      (z8c_mb + 6), a
+        ld      a, Z8C_CMD_SPI_XFER
+        jp      z8c_disk_exec
 
 ; ============================================================================
 ; Disk & CP/NET DMA wrappers
