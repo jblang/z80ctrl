@@ -40,6 +40,7 @@
 
 #include "memory.h"
 
+#include "compiler.h"
 #include "harvard.h"
 
 #include "floppy.h"
@@ -272,7 +273,7 @@ void floppy_write(uint8_t data)
 /** @brief Fill one complete transfer, including padding for a short sector.
  * Keep the FatFs call frame off the per-byte read path.
  */
-static __attribute__((noinline)) void load_sector(void)
+static NOINLINE void load_sector(void)
 {
     UINT read;
     discard_sector();

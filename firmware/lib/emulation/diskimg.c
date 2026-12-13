@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "ffwrap.h"
+#include "compiler.h"
 #include "harvard.h"
 
 #include "diskimg.h"
@@ -248,7 +249,7 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 }
 
 #if FEAT_ROMWBW
-__attribute__((noinline)) uint8_t diskimg_init(void)
+NOINLINE uint8_t diskimg_init(void)
 {
     char path[sizeof "/ROMWBW/HD0.IMG"];
     strcpy_P(path, PSTR("/ROMWBW/HD0.IMG"));
@@ -270,7 +271,7 @@ __attribute__((noinline)) uint8_t diskimg_init(void)
  * @param fp Open image handle with FR_DISK_ERR latched.
  * @return Rewind result. A failed rewind leaves the error latched for retry.
  */
-static __attribute__((noinline)) FRESULT rewind_after_error(FIL* fp)
+static NOINLINE FRESULT rewind_after_error(FIL* fp)
 {
     fp->err = FR_OK;
     FRESULT fr = f_lseek(fp, 0);
@@ -316,7 +317,7 @@ FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t
     return fr == FR_OK ? ffw_read(fp, buf, DISKIMG_RAW137_SIZE, br) : fr;
 }
 
-__attribute__((noinline)) bool diskimg_can_write_raw137(const diskimg_slot_t* slot, uint8_t track, uint8_t sector)
+NOINLINE bool diskimg_can_write_raw137(const diskimg_slot_t* slot, uint8_t track, uint8_t sector)
 {
 #if FEAT_ROMWBW
     /* The 88-DISK ports share block images but must preserve their geometry. */

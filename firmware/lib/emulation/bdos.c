@@ -44,6 +44,7 @@
 #include "memory.h"
 
 #include "ffwrap.h"
+#include "compiler.h"
 #include "harvard.h"
 
 #include "bdos.h"
@@ -427,8 +428,8 @@ static void write_record_fcb(uint16_t address, const fcb_t* fcb, const uint8_t* 
  * @param fr FatFs detail for diagnostics and extended errors.
  * @return BDOS error word.
  */
-static __attribute__((noinline)) uint16_t file_error(const char* root, const bdos_mailbox_t* mb,
-                                      fcb_t* curfcb, uint8_t flags, uint8_t st, FRESULT fr)
+static NOINLINE uint16_t file_error(const char* root, const bdos_mailbox_t* mb,
+                                    fcb_t* curfcb, uint8_t flags, uint8_t st, FRESULT fr)
 {
     uint8_t cmd = mb->func;
     if (st != CPMFS_ERROR)
@@ -463,8 +464,8 @@ static __attribute__((noinline)) uint16_t file_error(const char* root, const bdo
  * @param flags Access and record direction bits from the function table.
  * @return BDOS record status.
  */
-static __attribute__((noinline)) uint16_t record_io(const char* root, const bdos_mailbox_t* mb,
-                                                    fcb_t* curfcb, uint8_t flags)
+static NOINLINE uint16_t record_io(const char* root, const bdos_mailbox_t* mb,
+                                   fcb_t* curfcb, uint8_t flags)
 {
     if (mb->dma > UINT16_MAX - (RECSIZ - 1))
         return error_result(mb, curfcb, FR_INVALID_PARAMETER);
@@ -505,8 +506,8 @@ static __attribute__((noinline)) uint16_t record_io(const char* root, const bdos
  * @param drive_ro Effective protection used when opening files.
  * @return BDOS metadata status.
  */
-static __attribute__((noinline)) uint16_t file_metadata(const char* root, bool drive_ro,
-                                      const bdos_mailbox_t* mb, fcb_t* curfcb, uint8_t flags)
+static NOINLINE uint16_t file_metadata(const char* root, bool drive_ro,
+                                       const bdos_mailbox_t* mb, fcb_t* curfcb, uint8_t flags)
 {
     uint8_t cmd = mb->func;
     if (cmd == F_RANDREC) {
@@ -550,7 +551,7 @@ static __attribute__((noinline)) uint16_t file_metadata(const char* root, bool d
     return CPMFS_OK;
 }
 
-__attribute__((noinline)) void bdos_execute(uint16_t addr)
+NOINLINE void bdos_execute(uint16_t addr)
 {
     bdos_mailbox_t mb;
     fcb_t curfcb;

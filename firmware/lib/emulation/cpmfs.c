@@ -38,6 +38,7 @@
 #include "diskimg.h"
 #include "fat.h"
 #include "ffwrap.h"
+#include "compiler.h"
 #include "harvard.h"
 
 #if FEAT_BDOS_FAT
@@ -1436,7 +1437,7 @@ uint8_t cpmfs_search_result(const dir_t** data, uint8_t* bytes)
     return slot;
 }
 
-__attribute__((noinline)) uint8_t cpmfs_metadata(uint8_t op, const char* root, uint8_t user, fcb_t* fcb, FRESULT* out_fr)
+NOINLINE uint8_t cpmfs_metadata(uint8_t op, const char* root, uint8_t user, fcb_t* fcb, FRESULT* out_fr)
 {
     FRESULT fr = FR_OK;
     uint8_t status = CPMFS_ERROR;

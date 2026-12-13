@@ -29,14 +29,15 @@
 #include <string.h>
 
 #include "memstream.h"
+#include "compiler.h"
 #include "harvard.h"
 
 #if defined(__GNUC__) && !defined(__clang__)
 /** @brief Keep a single out-of-line stream routine in GCC builds. */
-#define MEMSTREAM_NOINLINE __attribute__((noinline, noclone))
+#define MEMSTREAM_NOINLINE NOINLINE __attribute__((noclone))
 #else
 /** @brief Keep stream routines out of line on compilers without noclone. */
-#define MEMSTREAM_NOINLINE __attribute__((noinline))
+#define MEMSTREAM_NOINLINE NOINLINE
 #endif
 
 bool mem_load_asset(const char* path, mem_writefunc_t writefn, uint16_t addr, uint16_t size)

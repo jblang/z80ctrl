@@ -35,6 +35,7 @@
 #include "avr_spi.h"
 #include "avr_uart.h"
 #include "bus.h"
+#include "compiler.h"
 #include "harvard.h"
 #include "io.h"
 #include "mcp23s17.h"
@@ -251,7 +252,7 @@ static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox
  * @param mb Header, clock and in-place buffer.
  * @return DMA status. Rejected requests leave the buffer and pins untouched.
  */
-static __attribute__((noinline)) uint8_t spi_xfer(const dma_spi_mailbox_t* mb)
+static NOINLINE uint8_t spi_xfer(const dma_spi_mailbox_t* mb)
 {
     uint8_t chip = mb->chip;
     uint16_t len = mb->len ? mb->len : DMA_SPI_MAX_LEN;
@@ -320,7 +321,7 @@ static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
  * @param writing Nonzero to write from guest RAM to the image.
  * @return DMA status. Failed reads leave the guest data buffer untouched.
  */
-static __attribute__((noinline)) uint8_t block_io(const dma_disk_mailbox_t* mb, bool writing)
+static NOINLINE uint8_t block_io(const dma_disk_mailbox_t* mb, bool writing)
 {
     if (!buffer_fits(mb->bufaddr, DISKIMG_BLOCK_SIZE))
         return DMA_ST_RANGE;

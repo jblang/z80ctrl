@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "acia.h"
+#include "compiler.h"
 #include "cpmfs.h"
 #include "diskimg.h"
 #include "ffwrap.h"
@@ -154,7 +155,7 @@ static FRESULT check_file_guard(const char* path, bool mutating, bool native_rea
  * @param[in,out] mb Mailbox receiving file size and attributes.
  * @return FR_OK or FR_INVALID_PARAMETER for a result that would wrap.
  */
-static __attribute__((noinline)) FRESULT write_stat_to_guest(
+static NOINLINE FRESULT write_stat_to_guest(
     uint16_t dst, const FILINFO* fno, fat_mailbox_t* mb)
 {
     if (dst != 0 && (uint32_t)dst + sizeof(fat_stat_t) > 0x10000UL)
@@ -181,7 +182,7 @@ static __attribute__((noinline)) FRESULT write_stat_to_guest(
  * @param writing True to write from guest RAM, false to read into guest RAM.
  * @return FatFs status. A checked short write reports an error with the partial count.
  */
-static __attribute__((noinline)) FRESULT rw_op(fat_mailbox_t* mb, FIL* fp, bool writing)
+static NOINLINE FRESULT rw_op(fat_mailbox_t* mb, FIL* fp, bool writing)
 {
     if ((uint32_t)mb->buf1 + mb->buf2 > 0x10000UL) {
         mb->buf2 = 0;
@@ -209,7 +210,7 @@ static __attribute__((noinline)) FRESULT rw_op(fat_mailbox_t* mb, FIL* fp, bool 
  * @param cmd Path-based FAT opcode.
  * @return FatFs result or a parameter error.
  */
-static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
+static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
 {
     /* Validated path operand, or current-directory scratch for GETCWD. */
     char path[FAT_PATH_MAX];
@@ -330,7 +331,7 @@ static __attribute__((noinline)) FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     }
 }
 
-__attribute__((noinline)) void fat_execute(uint16_t addr, uint8_t cmd)
+NOINLINE void fat_execute(uint16_t addr, uint8_t cmd)
 {
     /* AVR-side copy of the guest request and resulting fields. */
     fat_mailbox_t mb;
