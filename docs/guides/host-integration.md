@@ -19,7 +19,7 @@ git submodule update --init guest/RomWBW
 pio run -e host -t integration
 ```
 
-This runs the monitor and guest tests.
+This runs the monitor, disassembler and guest tests.
 To build and boot RomWBW as well, install the
 [RomWBW prerequisites](romwbw.md#build-the-rom-and-disk-image) and run
 `pio run -e host -t integration-all`. This replaces the locally staged
@@ -64,14 +64,17 @@ use invalid paths to check the error messages.
 | Group | What it checks | Files needed |
 | --- | --- | --- |
 | `monitor` | File commands, image mounts and directory shares | The runner creates the files |
+| `disasm` | Monitor listing of the [instruction fixture](disassembler.md#check-the-assembler-listing) | The runner assembles the fixture with z80asm |
 | `guests` | Native examples, a standalone CP/M program and the [guest suites](developer.md#guest-test-suites) | Fresh build or staged guest binaries |
-| `both` (default) | Monitor and guests | Same as `guests` |
+| `both` (default) | Monitor, disassembler and guests | Same as `guests` |
 | `romwbw` | Boot menu, CP/M 2.2 and banked CP/M 3, relaunches and CP/NET reads | Staged ROM and combo disk |
-| `all` | All three groups | Guest binaries, ROM and combo disk |
+| `all` | All four groups | Guest binaries, ROM and combo disk |
 
 With PlatformIO, set `Z80CTRL_SUITE` to a group name, `Z80CTRL_SEED` to
 a replay seed and `Z80CTRL_KEEP=1` to retain the images, logs and traces.
 The default group is `both` for `integration` and `all` for `integration-all`.
+With `Z80CTRL_CARD` set, `both` and `all` skip the disassembler fixture
+so package tests need no assembler.
 
 For example, run just the guest programs on Linux or macOS with
 

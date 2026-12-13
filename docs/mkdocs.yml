@@ -47,6 +47,8 @@ nav:
     - AVR drivers: firmware/lib/avr/README.md
   - Development:
     - Developer guide: docs/guides/developer.md
+    - Z80 disassembler: docs/guides/disassembler.md
+    - Disassembler measurements: docs/reference/disassembler-size.md
     - Firmware API: doxygen/index.html
     - Host integration tests: docs/guides/host-integration.md
     - Documentation style: docs/guides/style-guide.md

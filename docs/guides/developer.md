@@ -12,6 +12,7 @@ documentation, C, and Z80 assembly.
 - [Build the host tools](#build-the-host-tools)
 - [Run the host integration tests](#run-the-host-integration-tests) and [verify a guest release](#verify-a-guest-release)
 - [Build the guest programs](#build-the-guest-programs)
+- [Edit the Z80 disassembler](disassembler.md)
 - [Validate on hardware](#validate-on-hardware) and [run the guest test suites](#guest-test-suites)
 - [Generate the firmware reference](#generate-the-firmware-reference) and [check documentation changes](#check-documentation-changes)
 - [GitHub Actions and Pages](#github-actions-and-pages)
@@ -242,10 +243,12 @@ prebuilt card without rebuilding or replacing any of its files.
 Set `Z80CTRL_SUITE`, `Z80CTRL_SEED` or `Z80CTRL_KEEP=1` for the
 [group, seed and retained files](host-integration.md#choose-what-to-run).
 
-The default run checks monitor commands, six guest examples and all five
-[guest suites](#guest-test-suites). It also transfers data between ACIA files through
-a monitor-assigned port and checks that DSKTEST leaves a short
-floppy intact. Select `monitor` or `guests` to run either group alone.
+The default run checks monitor commands, the
+[disassembler fixture](disassembler.md#check-the-assembler-listing), six guest examples
+and all five [guest suites](#guest-test-suites). It also transfers data
+between ACIA files through a monitor-assigned port and checks that DSKTEST
+leaves a short floppy intact. Select `monitor`, `disasm` or `guests` to
+run one group alone.
 
 To exercise the packaged ROM and combo disk, first
 [build RomWBW](romwbw.md#build-the-rom-and-disk-image). Run these checks
@@ -612,7 +615,12 @@ or a test-specific tag. For example, `fat_file_io (08)` during setup signals
 an existing scratch directory. If a floppy write check reports `E5`, the
 suite could not verify restoration. Keep the image for inspection.
 
-Use the [instruction fixture](../../firmware/test/fixtures/z80ops.asm) to check disassembler changes.
+## Edit the Z80 disassembler
+
+Use the [disassembler guide](disassembler.md) to trace an instruction,
+edit the opcode map and check the monitor listing and debugger.
+The [Rev 6 measurements](../reference/disassembler-size.md) cover flash,
+stack use and the alternatives tested during optimization.
 
 ## Generate the firmware reference
 

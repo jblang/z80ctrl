@@ -41,5 +41,7 @@ revision. If you already have a working system, see
 
 - [Test the monitor and guest software without a board](guides/host-integration.md)
 - [Developer guide](guides/developer.md)
+- [Z80 disassembler developer guide](guides/disassembler.md)
+- [Disassembler size and performance on Rev 6](reference/disassembler-size.md)
 - [AVR driver interfaces](../firmware/lib/avr/README.md)
 - [Repository instructions for coding agents](../AGENTS.md)
