@@ -24,10 +24,12 @@
  * port map and enabled video and sound hardware, installs the timer hook and
  * mounts the SD card.
  * @ref cli_start() uses @ref cli_exec() to try `autoexec.z8c` before
- * entering the interactive loop. Both console and batch input pass each
- * accepted line from @ref cli_readline() to @ref cli_dispatch().
+ * entering the interactive loop. @ref term_readline() edits prompt input
+ * and @ref cli_readline() reads batch lines. Both pass accepted lines to
+ * @ref cli_dispatch().
  *
- * Dispatch splits the line in place and matches the first token against
+ * With Intel HEX enabled, dispatch sends lines starting with a colon to
+ * @ref load_ihex_line(). It splits commands in place and matches the first token against
  * the names in @ref firmware/src/cli_commands.h. Each row gives the operand
  * count, help text and handler. For example, `dump` accepts up to two
  * operands and calls @ref cli_dump() in @ref firmware/src/memory.c. The
@@ -226,9 +228,10 @@
  *
  * @section utility_transfers Loading and saving
  *
- * @ref load_ihex() accepts 16-bit records and writes valid data records to
- * Z80 memory even when it encounters malformed records. @ref save_ihex()
- * turns an address range back into a stream of records.
+ * @ref load_ihex() applies extended segment and linear addresses while loading
+ * data, then restores the incoming base. @ref load_ihex_line() keeps address
+ * changes at the prompt until EOF restores the bank saved by @ref cli_base().
+ * @ref save_ihex() writes a 16-bit range as data and EOF records.
  * @ref xm_receive() and @ref xm_transmit() use raw UART 0 for file transfer.
  * Their contracts explain packet padding, transfer counts, and what can
  * remain on disk after a failure.

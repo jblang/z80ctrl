@@ -12,12 +12,12 @@ SOURCES = (
     "lib/emulation/diskimg.c", "lib/emulation/dma.c", "lib/emulation/fat.c",
     "lib/emulation/fcb.c", "lib/emulation/floppy.c", "lib/fatfs/ff.c",
     "lib/iox/mcp23s17.c", "lib/peripherals/rtc.c",
-    "lib/util/disasm.c", "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/term.c",
+    "lib/util/disasm.c", "lib/util/ffwrap.c", "lib/util/ihex.c", "lib/util/strutil.c", "lib/util/term.c",
 )
 
 DEFINES = [
     "__AVR_ATmega1284P__", ("F_CPU", "20000000UL"), "USE_RTC",
     ("IOX_SPI_MASKS", "0x10,0,0,0,0,0,0"),
-    ("FEAT_XYMODEM", 0), ("FEAT_ZMODEM", 0), ("FEAT_INTEL_HEX", 0),
+    ("FEAT_XYMODEM", 0), ("FEAT_ZMODEM", 0),
     ("FEAT_TMS9918", 0),
 ]

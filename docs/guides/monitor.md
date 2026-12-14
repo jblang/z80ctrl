@@ -198,9 +198,42 @@ Hello from my program!
 z80ctrl:/>
 ```
 
-For an Intel HEX file, use `loadhex FILE.HEX`. Its records specify the
-addresses. The monitor reports the loaded range, then you can use
-`run` with the program's entry address.
+You can paste an Intel HEX record right at the prompt. Press **Enter**
+to write the bytes at the address in the record. This example writes
+`12 AB CD` at `1234h` relative to the current `base`, then reads them
+back with `savehex`.
+
+```text
+z80ctrl:/>:0312340012ABCD2D
+z80ctrl:/>savehex 1234 1236
+:0312340012ABCD2D
+:00000001FF
+z80ctrl:/>
+```
+
+You can paste an extended address record to change banks. On a board
+with 512 KiB of RAM, the following example sets the usual base to
+`10000h`, switches to `20000h` and writes three bytes at `21234h`.
+The end-of-file record restores the last base you set with `base`.
+
+```text
+z80ctrl:/>base 10000
+z80ctrl:/>:020000040002F8
+z80ctrl:/>base
+current base address is 20000
+z80ctrl:/>:03123400ABCDEF50
+z80ctrl:/>:00000001FF
+z80ctrl:/>base
+current base address is 10000
+z80ctrl:/>
+```
+
+For several lines, type `loadhex` before pasting. The console accepts
+79 characters per line, enough for 34 data bytes. If a line is longer,
+the monitor discards it. Use `loadhex FILE.HEX` on the SD card for
+records with up to 255 data bytes. Either way, the monitor reports the physical
+address range it wrote and restores the base that was active when you
+started `loadhex`. Select the program's bank with `base` before you run it.
 
 - [Memory command reference](../reference/monitor-commands.md#memory-and-file-transfer)
 - [Native z80ctrl programming](native-programming.md)

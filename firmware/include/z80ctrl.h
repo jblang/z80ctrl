@@ -63,7 +63,8 @@ void cli_bench(int argc, char* argv[]);
 
 /* cli.c */
 /** @brief Dispatch one mutable line from a console or script.
- * @param[in,out] buf NUL-terminated command text. Tokenization replaces separators
+ * @param[in,out] buf NUL-terminated command text or Intel HEX record.
+ * Records are decoded in place. Tokenization replaces separators
  * with NULs. Built-in dispatch also writes the canonical name into the first token.
  *
  * Handlers borrow argv and its strings until they return. See
@@ -236,7 +237,7 @@ void cli_del(int argc, char* argv[]);
 /** @brief Load Intel HEX records into Z80 memory and print the byte count and address range.
  *
  * Read from the console when the path is omitted. A blank console line cancels
- * loading.
+ * loading. Restore the incoming memory base on return.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional input path.
  */
@@ -371,7 +372,8 @@ void cli_ioxwrite(int argc, char* argv[]);
 /* memory.c */
 /** @brief Report or change the base address used by banked memory commands.
  *
- * Available with BANK_PORT or BANK_BASE.
+ * Available with BANK_PORT or BANK_BASE. Setting the base also selects the bank
+ * restored by an Intel HEX end-of-file record at the prompt.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional hexadecimal address aligned
  *     to 64 KiB.

@@ -140,7 +140,7 @@ usual `rev6` command.
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
 | `FEAT_XYMODEM=1` | Adds `rx` for XMODEM or YMODEM reception and `sx` for XMODEM transmission. |
 | `FEAT_ZMODEM=0` | Removes `sz`, `rz`, and automatic ZMODEM reception. |
-| `FEAT_INTEL_HEX=0` | Removes `loadhex` and `savehex`. Binary load and save remain available. |
+| `FEAT_INTEL_HEX=0` | Removes Intel HEX input at the prompt, `loadhex` and `savehex`. Binary load and save remain available. |
 | `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
 | `DEBUG_BDOS=1` | Adds the `bdosdbg` monitor command. Requires `FEAT_BDOS_FAT`. |

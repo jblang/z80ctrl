@@ -27,8 +27,11 @@
  */
 
 #include <stdint.h>
+#include <string.h>
+#include "bus.h"
 #include "memory.h"
 
+#include "compiler.h"
 #include "harvard.h"
 
 #include "ihex.h"
@@ -41,18 +44,59 @@
 enum ihex_rectype {
     IHEX_DATA = 0, /**< Data bytes at the record's 16-bit address. */
     IHEX_EOF, /**< End-of-file marker with zero count and address. */
-    IHEX_ESA, /**< Extended segment address record, unsupported. */
-    IHEX_SSA, /**< Start segment address record, unsupported. */
-    IHEX_ELA, /**< Extended linear address record, unsupported. */
-    IHEX_SLA /**< Start linear address record, unsupported. */
+    IHEX_ESA, /**< Extended segment address in 16-byte paragraphs. */
+    IHEX_SSA, /**< Start segment address, validated and ignored. */
+    IHEX_ELA, /**< Extended linear address in 64 KiB banks. */
+    IHEX_SLA /**< Start linear address, validated and ignored. */
 };
+
+/** @brief Exclusive address limit of the selected mapper.
+ * The classic register selects 16 pages of 32 KiB. The four-register
+ * mapper selects 64 pages of 16 KiB.
+ */
+#ifdef BANK_PORT
+#define IHEX_LIMIT 0x80000UL
+#elif defined(BANK_BASE)
+#define IHEX_LIMIT 0x100000UL
+#else
+#define IHEX_LIMIT 0x10000UL
+#endif
+
+/** @brief Last bank explicitly selected by the base command, initially zero. */
+static uint8_t prompt_bank;
+/** @brief Suppress writes after a rejected prompt address until resynchronized. */
+static bool prompt_blocked;
+
+void ihex_remember_base(void)
+{
+    prompt_bank = base_addr >> 16;
+    prompt_blocked = false;
+}
+
+/** @brief Recognize a base change even if its payload or checksum is missing.
+ * @param line Record prefix containing at least nine characters.
+ * @return True for an extended segment or linear address header.
+ */
+static bool address_header(const char* line)
+{
+    return line[0] == ':' && line[7] == '0' && (line[8] == '2' || line[8] == '4');
+}
+
+void ihex_discard_line(const char* line)
+{
+    if (address_header(line))
+        prompt_blocked = true;
+}
 
 /** @brief Result names and their matching program-memory messages. */
 #define IHEX_RESULTS(X)                                  \
-    X(IHEX_OK, "ok") /**< Record is valid. */ \
-    X(IHEX_FORMAT, "invalid record format") /**< Invalid syntax, address range, or EOF record. */ \
+    X(IHEX_OK, "") /**< Record is valid. */ \
+    X(IHEX_END, "") /**< Valid end-of-file marker. */ \
+    X(IHEX_FORMAT, "invalid record format") /**< Invalid syntax or record fields. */ \
     X(IHEX_COUNT, "byte count mismatch") /**< Payload count disagrees with record length. */ \
     X(IHEX_CKSUM, "checksum mismatch") /**< Record checksum does not sum to zero. */ \
+    X(IHEX_RANGE, "address out of range") /**< Address exceeds the available mapping. */ \
+    X(IHEX_NOBASE, "need valid base address") /**< A previous address record failed. */ \
     X(IHEX_RECTYPE, "unsupported record type") /**< Record type is unsupported. */
 
 /** @brief Result of checking an Intel HEX record. */
@@ -69,114 +113,132 @@ enum ihex_rc {
  */
 
 /** @brief Error text corresponding to result codes. */
-const char ihex_rc_text[] PROGMEM =
+static const char ihex_rc_text[] PROGMEM =
 #define IHEX_RC_TEXT(id, text) text "\0"
     IHEX_RESULTS(IHEX_RC_TEXT)
 #undef IHEX_RC_TEXT
     ;
 _Static_assert(IHEX_RECTYPE + 1 == IHEX_RC_COUNT, "ihex_rc enum");
 
-/**
- * Decoded Intel HEX record
- */
-typedef struct {
-    uint8_t count; /**< Payload length in bytes. */
-    uint16_t addr; /**< Record address from the two-byte header. */
-    uint8_t type; /**< Record type byte. */
-    uint8_t rc; /**< Validation result. */
-} ihex_rec;
-
-/** @brief Characters in a record before payload digits and line ending. */
-#define IHEX_RECORD_OVERHEAD 11
-/** @brief Characters in a maximum-size record including CRLF. */
-#define IHEX_MAX_LINE (IHEX_RECORD_OVERHEAD + 2 * UINT8_MAX + 2)
-
 /** @brief Decode one case-insensitive hexadecimal digit.
  * @param hex ASCII character to decode.
  * @return Value 0–15, or 255 for an invalid digit.
  */
-uint8_t fromhex(char hex)
+static NOINLINE uint8_t fromhex(uint8_t hex)
 {
     if ('0' <= hex && hex <= '9')
         return hex - '0';
-    else if ('A' <= hex && hex <= 'F')
-        return hex - 'A' + 10;
-    else if ('a' <= hex && hex <= 'f')
+    hex |= 0x20; /* Fold ASCII A–F to lowercase. */
+    if ('a' <= hex && hex <= 'f')
         return hex - 'a' + 10;
-    else
-        return 255;
+    return 255;
 }
 
-/** @brief Decode two already-validated hexadecimal digits.
- * @param digits Two readable characters, high digit first.
- * @return Decoded byte.
- */
-static uint8_t hex_byte(const char* digits)
-{
-    return fromhex(digits[0]) << 4 | fromhex(digits[1]);
-}
-
-/** @brief Parse a data or EOF record and verify its checksum.
- * @param ihex Record characters, optionally ending in LF or CRLF.
+/** @brief Decode one record and write its data only after validation.
+ * Keep the header checks shared by the prompt and loadhex on AVR.
+ * @param[in,out] ihex Record characters, optionally ending in LF or CRLF.
  * @param len Number of characters, excluding any NUL.
- * @param bin Destination with room for 255 bytes. Discard on a rejected record.
- * @return Decoded header and status.
+ * @param[in,out] blocked Reject data after a bad address until a valid address arrives.
+ * @param[in,out] result Accumulate physical write bounds and totals for a stream, or NULL at the prompt.
+ * @return IHEX_OK, IHEX_END or a diagnostic code.
  */
-static ihex_rec ihex_to_bin(const char* ihex, size_t len, uint8_t* bin)
+static NOINLINE uint8_t load_record(char* ihex, size_t len, bool* blocked, ihex_res* result)
 {
-    /* Decoded header under construction, defaulting to a format error. */
-    ihex_rec record = { .rc = IHEX_FORMAT };
-    if (len > 0 && ihex[len - 1] == '\n') {
+    if (len < 9 || ihex[0] != ':')
+        return IHEX_FORMAT;
+    if (address_header(ihex))
+        *blocked = true;
+    if (ihex[len - 1] == '\n') {
         len--;
-        if (len > 0 && ihex[len - 1] == '\r')
+        if (ihex[len - 1] == '\r')
             len--;
     }
-    if (len < IHEX_RECORD_OVERHEAD || ihex[0] != ':')
-        return record;
+    if (len < IHEX_RECORD_OVERHEAD)
+        return IHEX_FORMAT;
 
-    /* Character offset during digit validation. */
-    for (size_t i = 1; i < len; i++)
-        if (fromhex(ihex[i]) > 0xf)
-            return record;
+    /* Decode header, payload and checksum over the consumed text. The first
+     * digit is at index 1, so each pair at i and i+1 produces byte i/2. */
+    uint8_t* bin = (uint8_t*)ihex;
+    uint8_t sum = 0;
+    for (size_t i = 1; i < len; i += 2) {
+        uint8_t hi = fromhex(ihex[i]);
+        if (hi > 15)
+            return IHEX_FORMAT;
+        if (i + 1 == len)
+            return IHEX_COUNT;
+        uint8_t lo = fromhex(ihex[i + 1]);
+        if (lo > 15)
+            return IHEX_FORMAT;
+        uint8_t value = (hi << 4) | lo;
+        bin[i / 2] = value;
+        sum += value;
+    }
+    uint8_t count = bin[0];
+    if (len != IHEX_RECORD_OVERHEAD + 2u * count)
+        return IHEX_COUNT;
+    if (sum)
+        return IHEX_CKSUM;
 
-    record.count = hex_byte(ihex + 1);
-    if (len != IHEX_RECORD_OVERHEAD + 2u * record.count) {
-        record.rc = IHEX_COUNT;
-        return record;
+    uint16_t addr = (uint16_t)bin[1] << 8 | bin[2];
+    uint8_t type = bin[3];
+    if (type == IHEX_DATA) {
+        if (*blocked)
+            return IHEX_NOBASE;
+        if (!count)
+            return IHEX_OK;
+        uint32_t start = base_addr + addr;
+        uint32_t end = start + count - 1;
+        /* The last byte must fit both the record's 16-bit window and the mapper. */
+        if (addr > UINT16_MAX - (count - 1u) || end >= IHEX_LIMIT)
+            return IHEX_RANGE;
+        mem_write_banked(addr, bin + 4, count);
+        if (result) {
+            result->total += count;
+            if (start < result->min)
+                result->min = start;
+            if (end > result->max)
+                result->max = end;
+        }
+        return IHEX_OK;
     }
-    record.addr = (uint16_t)hex_byte(ihex + 3) << 8 | hex_byte(ihex + 5);
-    record.type = hex_byte(ihex + 7);
-    /* Running record checksum including the decoded header. */
-    uint8_t sum = record.count + (record.addr >> 8) + (record.addr & 0xff) + record.type;
-    /* Zero-based payload offset in the binary buffer. */
-    for (uint8_t i = 0; i < record.count; i++) {
-        bin[i] = hex_byte(ihex + 9 + 2u * i);
-        sum += bin[i];
-    }
-    sum += hex_byte(ihex + len - 2);
-    if (sum != 0) {
-        record.rc = IHEX_CKSUM;
-        return record;
-    }
+    /* All standard non-data records require offset zero. */
+    if (type > IHEX_SLA)
+        return IHEX_RECTYPE;
+    if (addr)
+        return IHEX_FORMAT;
+    if (type == IHEX_EOF)
+        return count ? IHEX_FORMAT : IHEX_END;
+    if (type == IHEX_SSA || type == IHEX_SLA)
+        return count == 4 ? IHEX_OK : IHEX_FORMAT;
 
-    if (record.type == IHEX_DATA) {
-        if ((uint32_t)record.addr + record.count <= 0x10000UL)
-            record.rc = IHEX_OK;
-    } else if (record.type == IHEX_EOF) {
-        if (record.count == 0 && record.addr == 0)
-            record.rc = IHEX_OK;
-    } else {
-        record.rc = IHEX_RECTYPE;
-    }
-    return record;
+    /* Only extended segment and linear addresses change the base. */
+    if (count != 2)
+        return IHEX_FORMAT;
+    uint32_t value = (uint16_t)bin[4] << 8 | bin[5];
+    uint32_t base = type == IHEX_ESA ? value << 4 : value << 16;
+    if (base >= IHEX_LIMIT)
+        return IHEX_RANGE;
+    base_addr = base;
+    *blocked = false;
+    return IHEX_OK;
 }
 
-/** @brief Read through LF or stream exhaustion, keeping only the prefix that fits.
+void load_ihex_line(char* line)
+{
+    uint8_t rc = load_record(line, strlen(line), &prompt_blocked, NULL);
+    if (rc == IHEX_END) {
+        base_addr = (uint32_t)prompt_bank << 16;
+        prompt_blocked = false;
+    } else if (rc != IHEX_OK)
+        printf_P(PSTR("error: %S\n"), skip_strings(ihex_rc_text, rc));
+}
+
+/** @brief Read a file line through LF or stream exhaustion.
  * @param file Open input stream.
  * @param line Record buffer with capacity IHEX_MAX_LINE.
- * @return Stored byte count, or zero when no input remains.
+ * @return Stored byte count, zero at end of input, or -1 on a file error.
  */
-static size_t read_ihex_line(FILE* file, char line[IHEX_MAX_LINE])
+static int read_ihex_line(FILE* file, char line[IHEX_MAX_LINE])
 {
     /* Characters retained in the line buffer. */
     size_t len = 0;
@@ -189,63 +251,62 @@ static size_t read_ihex_line(FILE* file, char line[IHEX_MAX_LINE])
         if (c == '\n')
             break;
     }
-    return len;
+    return ferror(file) ? -1 : (int)len;
 }
 
-ihex_res load_ihex(FILE* file)
+void load_ihex(FILE* file, ihex_res* result)
 {
-    /* Input record text, without a required terminator. */
-    char ihex[IHEX_MAX_LINE];
-    /* Decoded record payload. */
-    uint8_t bin[UINT8_MAX];
+    /* A nested load may start in the middle of a pasted HEX sequence. */
+    uint32_t previous = base_addr;
+    bool blocked = false;
+    /* Only file input needs room for a 255-byte record. */
+    bool console = file == stdin;
+    char ihex[console ? TERM_LINE_SIZE : IHEX_MAX_LINE];
     /* One-based line number for diagnostics. */
     uint16_t line = 0;
     /* Write bounds, accepted byte count and rejected record count. */
-    ihex_res result;
-    result.min = 0xffff;
-    result.max = 0;
-    result.total = 0;
-    result.errors = 0;
+    *result = (ihex_res){ .min = UINT32_MAX };
     for (;;) {
         /* Characters retained for this record. */
-        size_t len = read_ihex_line(file, ihex);
-        if (len == 0)
+        int len = console ? term_readline(file, ihex) : read_ihex_line(file, ihex);
+        if (len == -1) {
+            if (!console) {
+                printf_P(PSTR("error reading file\n"));
+                result->errors++;
+            }
+            break;
+        }
+        if (!len)
             break;
         line++;
-        /* Decoded record and validation status. */
-        ihex_rec record = ihex_to_bin(ihex, len, bin);
-        if (record.rc != IHEX_OK) {
-            printf_P(PSTR("error: %S on line %d\n"), skip_strings(ihex_rc_text, record.rc), line);
-            result.errors++;
+        if (len == TERM_OVERFLOW) {
+            if (address_header(ihex))
+                blocked = true;
+            printf_P(PSTR("error: line %u is too long\n"), line);
+            result->errors++;
             continue;
         }
-        if (record.type == IHEX_EOF)
+        uint8_t rc = load_record(ihex, len, &blocked, result);
+        if (rc == IHEX_END)
             break;
-        if (record.count == 0)
-            continue;
-
-        mem_write_banked(record.addr, bin, record.count);
-        result.total += record.count;
-        if (record.addr < result.min)
-            result.min = record.addr;
-        /* Last address written by this record. */
-        uint16_t end = record.addr + (record.count - 1);
-        if (end > result.max)
-            result.max = end;
+        if (rc != IHEX_OK) {
+            printf_P(PSTR("error: %S on line %u\n"), skip_strings(ihex_rc_text, rc), line);
+            result->errors++;
+        }
     }
-    return result;
+    base_addr = previous;
 }
 
 /** @brief Maximum data bytes per record emitted by save_ihex(). */
 #define BYTESPERLINE 16
 
-/** @brief Format a byte array as one Intel HEX record without a line ending.
+/** @brief Format one Intel HEX record with a trailing LF and NUL.
  * @param bin Input payload of count bytes.
- * @param ihex Destination with room for 12 plus twice count bytes.
+ * @param ihex Destination with room for 13 plus twice count bytes.
  * @param addr 16-bit address. Use zero for a count of zero.
  * @param count Payload length, or zero to emit EOF.
  */
-void bin_to_ihex(uint8_t* bin, char* ihex, uint16_t addr, uint8_t count)
+static void bin_to_ihex(const uint8_t* bin, char* ihex, uint16_t addr, uint8_t count)
 {
     /* Data versus EOF record type. */
     uint8_t type = count > 0 ? IHEX_DATA : IHEX_EOF;
@@ -264,34 +325,38 @@ void bin_to_ihex(uint8_t* bin, char* ihex, uint16_t addr, uint8_t count)
         p = append_hex_byte(p, bin[i], HEX_UPPER);
         check += bin[i];
     }
-    p = append_hex_byte(p, ~check + 1, HEX_UPPER);
+    p = append_hex_byte(p, -check, HEX_UPPER);
+    *p++ = '\n';
     *p = '\0';
 }
 
-int save_ihex(uint32_t start, uint16_t end, FILE* file)
+NOINLINE int save_ihex(uint32_t start, uint16_t end, FILE* file)
 {
-    /* Payload size of the next record. */
-    uint8_t count;
     /* Memory bytes for the next record. */
     uint8_t bin[BYTESPERLINE];
-    /* Encoded record and its NUL terminator. */
-    char ihex[BYTESPERLINE * 2 + 12];
+    /* Encoded record, LF and NUL terminator. */
+    char ihex[BYTESPERLINE * 2 + IHEX_RECORD_OVERHEAD + 2];
+    uint16_t addr = start;
+    uint8_t count = BYTESPERLINE; /* Zero selects the final EOF record. */
     while (!term_cancelled) {
-        if (end - start + 1 > BYTESPERLINE)
-            count = BYTESPERLINE;
-        else
-            count = end - start + 1;
-        mem_read_banked(start, bin, count);
-        bin_to_ihex(bin, ihex, start, count);
-        if (fprintf_P(file, PSTR("%s\n"), ihex) == EOF)
-            return EOF;
-        start += count;
-        if (start > end) {
-            bin_to_ihex(bin, ihex, 0, 0);
-            if (fprintf_P(file, PSTR("%s\n"), ihex) == EOF)
-                return EOF;
-            break;
+        /* The distance to the last byte fits in 16 bits even for all 64 KiB. */
+        uint16_t span = end - addr;
+        if (count) {
+            if (span < BYTESPERLINE)
+                count = span + 1;
+            mem_read_banked(addr, bin, count);
         }
+        bin_to_ihex(bin, ihex, addr, count);
+        for (char* p = ihex; *p; ++p)
+            if (fputc(*p, file) == EOF)
+                return EOF;
+        if (!count)
+            break;
+        if (span < BYTESPERLINE) {
+            count = 0;
+            addr = 0;
+        } else
+            addr += count;
     }
     return 0;
 }

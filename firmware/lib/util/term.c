@@ -19,9 +19,6 @@
 #include "avr_uart.h"
 #include "term.h"
 
-/** @brief Cooked input buffer capacity, including the final LF. */
-#define LINE_BUFF 80
-
 volatile bool term_cancelled;
 
 /** @brief Consume Ctrl+C and leave other keystrokes in the console queue.
@@ -65,74 +62,92 @@ static void term_erase_char(FILE* stream, char** cp)
     (*cp)--;
 }
 
+int term_readline(FILE* stream, char b[TERM_LINE_SIZE])
+{
+    /* A CRLF paste must not turn the LF into a blank line that cancels loadhex. */
+    static bool after_cr;
+    bool overflow = false;
+    /* Current UART byte, edit cursor and Ctrl-R replay cursor. */
+    uint8_t c;
+    char *cp, *cp2;
+    for (cp = b;;) {
+        // block for character
+        while (uart_testrx(0) == 0)
+            ;
+        c = uart_getc(0);
+        if (after_cr && c == '\n') {
+            after_cr = false;
+            continue;
+        }
+        after_cr = c == '\r';
+        if (after_cr)
+            c = '\n';
+        if (c == '\n') {
+            term_putchar(c, stream);
+            *cp = '\0';
+            return overflow ? TERM_OVERFLOW : cp - b;
+        }
+        if (c == ('c' & 0x1f)) {
+            term_cancelled = true;
+            return -1;
+        }
+        if (overflow)
+            continue;
+        if (c == '\t')
+            c = ' ';
+
+        if ((c >= (uint8_t)' ' && c <= (uint8_t)'\x7e') || c >= (uint8_t)'\xa0') {
+            if (cp == b + TERM_LINE_SIZE - 1) {
+                overflow = true;
+                term_putchar('\a', stream);
+            } else {
+                *cp++ = c;
+                term_putchar(c, stream);
+            }
+            continue;
+        }
+
+        switch (c) {
+        case '\b':
+        case '\x7f':
+            if (cp > b)
+                term_erase_char(stream, &cp);
+            break;
+
+        case 'r' & 0x1f:
+            term_putchar('\r', stream);
+            for (cp2 = b; cp2 < cp; cp2++)
+                term_putchar(*cp2, stream);
+            break;
+
+        case 'u' & 0x1f:
+            while (cp > b)
+                term_erase_char(stream, &cp);
+            break;
+
+        case 'w' & 0x1f:
+            while (cp > b && cp[-1] != ' ')
+                term_erase_char(stream, &cp);
+            break;
+        }
+    }
+}
+
 int term_getchar(FILE* stream)
 {
-    /* Raw UART byte or cooked byte returned to stdio. */
-    uint8_t c;
-    /* End of the current edit and the replay cursor for Ctrl-R. */
-    char *cp, *cp2;
     /* Edited line with final LF and no NUL terminator. */
-    static char b[LINE_BUFF];
+    static char b[TERM_LINE_SIZE];
     /* Next cooked character to return, or NULL while waiting for a new line. */
     static char* rxp;
 
-    if (rxp == 0)
-        for (cp = b;;) {
-            // block for character
-            while (uart_testrx(0) == 0)
-                ;
-            c = uart_getc(0);
-            /* behaviour similar to Unix stty ICRNL */
-            if (c == '\r')
-                c = '\n';
-            if (c == '\n') {
-                *cp = c;
-                term_putchar(c, stream);
-                rxp = b;
-                break;
-            } else if (c == '\t')
-                c = ' ';
-
-            if ((c >= (uint8_t)' ' && c <= (uint8_t)'\x7e') || c >= (uint8_t)'\xa0') {
-                if (cp == b + LINE_BUFF - 1)
-                    term_putchar('\a', stream);
-                else {
-                    *cp++ = c;
-                    term_putchar(c, stream);
-                }
-                continue;
-            }
-
-            switch (c) {
-            case 'c' & 0x1f:
-                term_cancelled = true;
-                return -1;
-
-            case '\b':
-            case '\x7f':
-                if (cp > b)
-                    term_erase_char(stream, &cp);
-                break;
-
-            case 'r' & 0x1f:
-                term_putchar('\r', stream);
-                for (cp2 = b; cp2 < cp; cp2++)
-                    term_putchar(*cp2, stream);
-                break;
-
-            case 'u' & 0x1f:
-                while (cp > b)
-                    term_erase_char(stream, &cp);
-                break;
-
-            case 'w' & 0x1f:
-                while (cp > b && cp[-1] != ' ')
-                    term_erase_char(stream, &cp);
-                break;
-            }
-        }
-
-    c = *rxp++;
+    if (rxp == NULL) {
+        int len = term_readline(stream, b);
+        if (len < 0)
+            return -1;
+        b[len] = '\n';
+        rxp = b;
+    }
+    uint8_t c = *rxp++;
     if (c == '\n')
         rxp = 0;
 

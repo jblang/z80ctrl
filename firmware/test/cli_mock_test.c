@@ -15,8 +15,9 @@
 #include "z80.h"
 #include "z80ctrl.h"
 #include "dma.h"
-#include "avr_uart.h"
+#include "console_mock.h"
 #include "term.h"
+#include "ihex.h"
 
 static uart_rx_hook_t rx_hook;
 
@@ -769,9 +770,88 @@ static void check_memory_arguments(void)
     assert(base_addr == 0xf0000 && writes == 0);
 }
 
+static void check_hex_input(void)
+{
+    reset();
+#if FEAT_INTEL_HEX
+    dispatch("base 30000");
+    dispatch(":020000040002F8");
+    assert(base_addr == 0x20000);
+    dispatch("base");
+    dispatch("base 101");
+    dispatch(":020000020100FB");
+    assert(base_addr == 0x1000 && !writes);
+    last_message = NULL;
+    dispatch(":040000032000123493");
+    dispatch(":0400000500021234AF");
+    assert(base_addr == 0x1000 && !writes && !last_message && !launches);
+#endif
+    dispatch(":0312340012aBCd2D\r\n");
+#if FEAT_INTEL_HEX
+    assert(writes == 3 && !memcmp(memory + 0x2234, "\x12\xab\xcd", 3));
+    dispatch(":00000001FF");
+    assert(base_addr == 0x30000 && writes == 3 && !last_message && !probes && !launches);
+    dispatch(":020000040001F9");
+    dispatch("base 20000");
+    dispatch(":020000040000FA");
+    dispatch(":00000001FF");
+    assert(base_addr == 0x20000);
+    dispatch("base 0");
+    const char* invalid[] = {
+        ":031234000000002D", ":0312340012ABCD2D extra", ":02FFFF00ABCD88", ":0400000500000000F6",
+    };
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        last_message = NULL;
+        dispatch(invalid[i]);
+        assert(last_message && !strncmp(last_message, "error:", 6));
+        assert(writes == 3 && !probes && !launches);
+    }
+
+    dispatch(":020000040008F2");
+    dispatch(":0101000001FD");
+    assert(!base_addr && writes == 3);
+    dispatch("base 0");
+    dispatch(":0101000001FD");
+    assert(writes == 4);
+
+    /* A 34-byte record fits exactly. One more character must reject the entire line. */
+    reset();
+    char paste[96] = ":22000000";
+    memset(paste + 9, '0', 68);
+    strcpy(paste + 77, "DE\r");
+    char line[TERM_LINE_SIZE];
+    console = paste;
+    assert(term_readline(stdin, line) == 79);
+    cli_dispatch(line);
+    assert(writes == 34 && !last_message && !probes);
+
+    strcpy(paste + 79, "X\r\npoke 20 44\n");
+    console = paste;
+    assert(term_readline(stdin, line) == TERM_OVERFLOW);
+    assert(writes == 34 && !probes);
+    assert(term_readline(stdin, line) == 10);
+    cli_dispatch(line);
+    assert(writes == 35 && memory[0x20] == 0x44);
+#else
+    assert(!writes && !strncmp(last_message, "unknown command", 15));
+#endif
+}
+
 static void check_line_input(void)
 {
     reset();
+    console = "x\b1\r\003";
+    assert(term_getchar(stdin) == '1' && term_getchar(stdin) == '\n');
+    assert(term_getchar(stdin) == -1 && term_cancelled);
+    term_cancelled = false;
+    char input[96] = "poke 20 77";
+    memset(input + 10, ' ', 69);
+    strcpy(input + 79, "extra\r\nOK\n");
+    console = input;
+    assert(term_getchar(stdin) == -1 && !term_cancelled);
+    assert(term_getchar(stdin) == 'O' && term_getchar(stdin) == 'K');
+    assert(term_getchar(stdin) == '\n');
+
     FILE* stream = tmpfile();
     assert(stream != NULL);
     for (int i = 0; i < MAXBUF - 1; i++)
@@ -836,6 +916,7 @@ int main(void)
     check_programs();
     check_limits();
     check_memory_arguments();
+    check_hex_input();
     check_line_input();
     return 0;
 }

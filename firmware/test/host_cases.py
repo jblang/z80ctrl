@@ -13,7 +13,7 @@ def register_cases(run_rev6_mock, firmware):
     cli_sources = (
         "test/cli_mock_test.c", "lib/util/term.c", "test/memory16_mock.c", "src/cli.c", "src/cpm.c", "src/memory.c",
         "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/cpmclock.c",
-        "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+        "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/ihex.c", "lib/util/strutil.c",
     )
     run_rev6_mock("cli", cli_sources)
     run_rev6_mock("cli-xymodem", cli_sources, ("-DFEAT_XYMODEM=1",))
@@ -132,7 +132,7 @@ def register_cases(run_rev6_mock, firmware):
                   (*fat_sources, "lib/emulation/diskimg.c"), (*fat_flags, *native_flags))
     run_rev6_mock("ihex", (
         "test/ihex_mock_test.c", "lib/util/term.c", "lib/util/ihex.c", "lib/util/strutil.c",
-    ), ("-Dfprintf_P=fprintf",))
+    ))
     run_rev6_mock("rtc-ds1302", (
         "test/rtc_ds1302_mock_test.c", "lib/peripherals/rtc_ds1302.c", "lib/peripherals/rtc.c",
     ), ("-DDS1302_RTC",))

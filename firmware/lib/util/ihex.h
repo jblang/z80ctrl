@@ -33,12 +33,17 @@
 #include <stdint.h>
 #include <stdio.h>
 
+/** @brief Record characters excluding the payload and line ending. */
+#define IHEX_RECORD_OVERHEAD 11
+/** @brief Capacity for a maximum-size record and CRLF. */
+#define IHEX_MAX_LINE (IHEX_RECORD_OVERHEAD + 2 * UINT8_MAX + 2)
+
 /** @brief Summary of data records written to Z80 memory. */
 typedef struct {
-    uint16_t min; /**< Lowest byte address written, or FFFFh if no data was written. */
-    uint16_t max; /**< Highest byte address written, or zero if no data was written. */
-    uint16_t total; /**< Bytes written, including overlaps, counted modulo 65536. */
-    uint8_t errors; /**< Rejected records, counted modulo 256. */
+    uint32_t min; /**< Lowest physical address written, or UINT32_MAX for no data. */
+    uint32_t max; /**< Highest physical address written, or zero for no data. */
+    uint32_t total; /**< Bytes written, including overlaps. */
+    uint16_t errors; /**< Number of errors encountered. */
 } ihex_res;
 
 /** @brief Write an inclusive 16-bit Z80 memory range as Intel HEX data and EOF records.
@@ -49,15 +54,28 @@ typedef struct {
  * @return Zero on success or Ctrl+C, or EOF on a stream failure. A partial HEX stream may remain.
  */
 int save_ihex(uint32_t start, uint16_t end, FILE* file);
+/** @brief Remember the newly selected 64 KiB-aligned monitor base for prompt EOF. */
+void ihex_remember_base(void);
+/** @brief Block subsequent prompt data if a discarded line tried to change the base.
+ * @param line Prefix of an overlong console line, at least nine characters.
+ */
+void ihex_discard_line(const char* line);
+/** @brief Apply one monitor record to banked Z80 memory with the bus held.
+ * Extended addresses change the active base. EOF restores the last explicit base.
+ * Ignore valid start addresses and report invalid records without writing memory.
+ * @param[in,out] line NUL-terminated Intel HEX text, decoded in place.
+ */
+void load_ihex_line(char* line);
 /** @brief Load valid Intel HEX data records into banked Z80 memory.
  *
- * Reads through a valid Intel HEX EOF record, Ctrl+C or the end of the stream. Reports and skips
- * malformed records and unsupported types, and preserves earlier writes. Only 16-bit data
- * addresses are supported.
- * @param file Open input stream owned by the caller. The caller ensures the AVR can access
+ * Reads through a valid Intel HEX EOF record, console cancellation (blank line or Ctrl+C),
+ * or the end of the stream. Reports and skips malformed records and unsupported
+ * types, preserving earlier writes. Extended addresses select absolute bases.
+ * Valid start addresses are ignored. Restore the incoming base on every exit.
+ * @param file stdin for edited console input, or an open file. The caller ensures the AVR can access
  * the bus.
- * @return Counts and inclusive address bounds of writes already performed.
+ * @param[out] result Receives counts and inclusive address bounds of completed writes.
  */
-ihex_res load_ihex(FILE* file);
+void load_ihex(FILE* file, ihex_res* result);
 
 #endif

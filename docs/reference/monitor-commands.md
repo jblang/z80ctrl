@@ -11,8 +11,9 @@ Enter commands at the `z80ctrl:/>` prompt. See the
   scripts. Running Z80 programs and serial transfers handle their own input.
 - The monitor matches command names without regard to case. It splits
   arguments on spaces, tabs, or line endings. Use names without spaces.
-  The line buffer holds 255 characters plus its terminator, and at most
-  127 tokens including the command name.
+  Console lines can contain up to 79 characters. Script lines can contain
+  up to 255 characters and 127 tokens including the command name.
+  The monitor discards overlong lines in full.
 - The monitor tries built-ins, a local `.COM`, then a local `.PRG`.
   For an unqualified program name it next searches for a `.COM` in
   the directories listed by `path`. With `FEAT_BDOS_FAT=0` the monitor searches only
@@ -61,13 +62,14 @@ depends on the installed RAM and the current `base`.
 
 | Syntax | Behavior |
 | --- | --- |
-| `base [addr]` (`BANK_PORT` or `BANK_BASE`) | Display or set the physical memory base, in multiples of `10000h`. |
+| `base [addr]` (`BANK_PORT` or `BANK_BASE`) | Display the active physical memory base. With an address, set the active and saved base to a multiple of `10000h`. |
 | `dump [start] [end]`, `d`† | Dump memory as hex and ASCII. Without a start, continue from the saved dump position. With no end or end 0, use the screen size. |
 | `fill <start> <end> <byte>` | Fill an inclusive range. `asc` and `desc` select repeating ascending or descending byte patterns. |
 | `poke <addr> [byte ...]` | Write successive bytes. With an address alone, prompt for each byte. Enter a blank line to skip it or `x` to return to the monitor. |
 | `loadbin <addr> <file> [offset] [length]` | Load bytes into RAM. A zero or omitted length reads the rest of the file. |
 | `savebin <start> <end> <file>` | Save bytes from RAM to the SD card. |
-| `loadhex [file]` (`FEAT_INTEL_HEX`) | Load Intel HEX into RAM and print the count, address range, and any record errors. Without a file, accept Intel HEX on the console. A blank line cancels console input. |
+| `:<Intel HEX record body>` (`FEAT_INTEL_HEX`) | Apply one [Intel HEX record](#intel-hex-records) at the prompt. Address changes persist until another address, a `base` setting or an end-of-file record. |
+| `loadhex [file]` (`FEAT_INTEL_HEX`) | Load Intel HEX and report the byte count, physical address range and errors. Without a file, read the console until EOF, a blank line or **Ctrl+C**. Restore the incoming base on every exit. |
 | `savehex <start> <end> [file]` (`FEAT_INTEL_HEX`) | Write Intel HEX from a 16-bit address range, using the console when no file is given. |
 | `rz` | Receive a CRC-16 ZMODEM batch on UART 0. [Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) uses `sz -vv -b -w 1024`, which sends this command automatically. Truncates incoming names to 8.3 in the current directory, skips existing files and reports both conditions after the batch. |
 | `sz <file> [file ...]` | [Send SD files to Minicom](../guides/monitor.md#send-to-minicom-with-zmodem) as a CRC-16 ZMODEM batch on UART 0. Sends each filename without its path. The host handles duplicate names. |
@@ -78,6 +80,37 @@ depends on the installed RAM and the current `base`.
 - [File handlers](../../firmware/src/file.c)
 - [ZMODEM](../../firmware/lib/util/zmodem.c)
 - [X/Ymodem](../../firmware/lib/util/xmodem.c)
+
+### Intel HEX records
+
+Both input methods start at the active base. An extended address replaces
+that base. It applies to subsequent records until changed.
+
+The 80-byte console buffer holds 79 characters plus the line terminator.
+That allows up to 34 data bytes per record at the prompt or in console
+`loadhex`. Use `loadhex <file>` for records with up to 255 data bytes.
+
+| Type | Effect |
+| --- | --- |
+| `00` data | Write at the active base plus the 16-bit record offset. The last offset must fit in `FFFFh`. |
+| `01` end of file | At the prompt, restore the last successful `base <addr>` setting, initially zero. During `loadhex`, end the load and restore the base active at entry. |
+| `02` extended segment | Set the base to the unsigned 16-bit payload multiplied by `10h`. |
+| `03` start segment | Validate and ignore the entry point. |
+| `04` extended linear | Set the base to the unsigned 16-bit payload multiplied by `10000h`. |
+| `05` start linear | Validate and ignore the entry point. |
+
+Types `02` and `04` require offset zero and two bytes, high byte first.
+Types `03` and `05` require offset zero and four bytes. They leave the base
+and program counter unchanged. Use `run [addr]` to start execution.
+
+The monitor checks the format, checksum and mapped address range before
+writing. The mapper limits are 512 KiB with `BANK_PORT`, 1 MiB with `BANK_BASE` and 64 KiB
+without banking. Installed RAM may be smaller.
+
+After a rejected extended address, the monitor skips data until it gets a
+valid address or EOF. At the prompt, `base <addr>` also clears this error.
+An active segment base can fall inside a bank. End the paste or select a
+64 KiB-aligned base before starting the Z80.
 
 ## Execution and debugging
 

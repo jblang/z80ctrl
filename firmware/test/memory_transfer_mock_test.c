@@ -246,12 +246,17 @@ int save_ihex(uint32_t start, uint16_t end, FILE* stream)
 {
     assert(start == UINT16_MAX && end == UINT16_MAX);
     calls.hex_saves++;
-    return 0;
+    if (stream == stdout) {
+        assert(rx_hook);
+        return 0;
+    }
+    assert(stream == device_stream && !rx_hook);
+    return write_result == FR_OK ? 0 : EOF;
 }
 
 int printf_P(const char* format, ...)
 {
-    if (strcmp(format, "error writing file: %S\n") == 0)
+    if (strcmp(format, "error writing file: %S\n") == 0 || strcmp(format, "error writing file") == 0)
         calls.write_errors++;
     return 0;
 }
@@ -387,6 +392,15 @@ static void check_save_ranges(void)
     assert(memcmp(file_data, ram, 257) == 0);
     cli_savehex(4, valid_hex);
     assert(calls.opens == 2 && calls.closes == 2 && calls.hex_saves == 1);
+
+    write_result = FR_DISK_ERR;
+    cli_savehex(4, valid_hex);
+    assert(calls.hex_saves == 2 && calls.write_errors == 1 && calls.closes == 3);
+
+    char* console_hex[] = { "savehex", "ffff", "ffff", NULL };
+    cli_savehex(3, console_hex);
+    assert(calls.hex_saves == 3 && !rx_hook && calls.opens == 3 && calls.closes == 3);
+    assert(calls.write_errors == 1);
 }
 
 static void check_stdio(void)

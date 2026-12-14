@@ -156,17 +156,19 @@ void cli_loadhex(int argc, char* argv[])
     ihex_res result; /* Byte count, address span and errors from the parser. */
     if (argc < 2) {
         printf_P(PSTR("loading from console; enter blank line to cancel\n"));
-        result = load_ihex(stdin);
+        load_ihex(stdin, &result);
     } else {
         printf_P(PSTR("loading from %s\n"), argv[1]);
         if (ffw_open(&fil, &file, argv[1], FA_READ) != FR_OK)
             return;
-        result = load_ihex(&file);
+        load_ihex(&file, &result);
         ffw_close(&fil);
     }
-    printf_P(PSTR("loaded %d bytes total from %04x-%04x"), result.total, result.min, result.max);
+    printf_P(PSTR("loaded %lu bytes total"), (unsigned long)result.total);
+    if (result.total)
+        printf_P(PSTR(" from %05lx-%05lx"), (unsigned long)result.min, (unsigned long)result.max);
     if (result.errors > 0)
-        printf_P(PSTR(" with %d errors"), result.errors);
+        printf_P(PSTR(" with %u errors"), result.errors);
     printf_P(PSTR("\n"));
 }
 
@@ -177,19 +179,21 @@ void cli_savehex(int argc, char* argv[])
     uint32_t start, end; /* Inclusive bounds of the data to encode. */
     if (!parse_addr_range(argv[1], argv[2], UINT16_MAX, &start, &end))
         return;
+    FILE* dest = stdout;
     if (argc == 4) {
         if (ffw_open(&fil, &file, argv[3], FA_WRITE | FA_CREATE_ALWAYS) != FR_OK)
             return;
-        if (save_ihex(start, end, &file) == EOF)
-            printf_P(PSTR("error writing file"));
-        ffw_close(&fil);
-    } else {
+        dest = &file;
+    } else
         term_watch_ctrl_c(true);
-        int result = save_ihex(start, end, stdout);
+
+    int result = save_ihex(start, end, dest);
+    if (argc != 4)
         term_watch_ctrl_c(false);
-        if (result == EOF)
-            printf_P(PSTR("error writing file"));
-    }
+    if (result == EOF)
+        printf_P(PSTR("error writing file"));
+    if (argc == 4)
+        ffw_close(&fil);
 }
 
 #endif

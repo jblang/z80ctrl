@@ -27,9 +27,10 @@
  *
  * Console and script input use the same dispatch path.
  *
- * 1. cli_readline() reads a bounded line and drains overlong input.
- * 2. cli_dispatch() splits it on whitespace and matches built-ins
- *    case-insensitively. cli_commands.h supplies names and operand counts.
+ * 1. term_readline() edits console input. cli_readline() reads script lines.
+ * 2. cli_dispatch() handles Intel HEX records before splitting commands
+ *    on whitespace. It matches built-ins case-insensitively using the
+ *    names and operand counts in cli_commands.h.
  * 3. A built-in receives a temporary argv pointing into the mutable line.
  *    Those strings remain valid until its handler returns.
  * 4. An unmatched name is tried as a CP/M .COM, then as a native .PRG.
@@ -45,8 +46,10 @@
 #include "z80.h"
 #include "dma.h"
 
+#include "compiler.h"
 #include "ffwrap.h"
 #include "harvard.h"
+#include "ihex.h"
 #include "strutil.h"
 #include "term.h"
 
@@ -211,11 +214,19 @@ cli_command_t cli_find_command(const char* commands, const char* name)
     return cmd;
 }
 
-void cli_dispatch(char* buf)
+/** @brief Apply a HEX record or split and run a monitor command.
+ * @param[in,out] buf Mutable input line.
+ * @param[out] argv Scratch space for command arguments and the NULL sentinel.
+ */
+static NOINLINE void dispatch_line(char* buf, char* argv[MAXARGS])
 {
-    /* argv holds pointers into buf. argc counts tokens so far, and arg is
-     * the current token. One argv slot is reserved for the NULL sentinel. */
-    char* argv[MAXARGS];
+#if FEAT_INTEL_HEX
+    if (buf[0] == ':') {
+        load_ihex_line(buf);
+        return;
+    }
+#endif
+    /* Each token points into buf. Reserve one slot for the NULL sentinel. */
     int argc = 0;
     for (char* arg = strtok(buf, WHITESPACE); arg != NULL; arg = strtok(NULL, WHITESPACE)) {
         if (argc == MAXARGS - 1) {
@@ -253,6 +264,13 @@ void cli_dispatch(char* buf)
     printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
 }
 
+void cli_dispatch(char* buf)
+{
+    /* Keep argv in the caller so AVR can use short offsets for dispatch_line's locals. */
+    char* argv[MAXARGS];
+    dispatch_line(buf, argv);
+}
+
 int cli_readline(FILE* stream, char* buf, size_t capacity)
 {
     if (capacity < 2 || fgets(buf, capacity, stream) == NULL)
@@ -280,7 +298,7 @@ int cli_readline(FILE* stream, char* buf, size_t capacity)
 void cli_loop(void)
 {
     FRESULT fr;       /* Whether the current directory was available for the prompt. */
-    char buf[MAXBUF]; /* Current directory, then the mutable line passed to dispatch. */
+    char buf[MAXBUF]; /* Keep the full directory path even on an 80-column console. */
     for (;;) {
         if (term_cancelled) {
             term_cancelled = false;
@@ -291,7 +309,13 @@ void cli_loop(void)
         if (fr)
             buf[0] = '\0';
         printf_P(PSTR("z80ctrl:%s>"), buf);
-        if (cli_readline(stdin, buf, sizeof buf) > 0)
+        int len = term_readline(stdin, buf);
+        if (len == TERM_OVERFLOW) {
+#if FEAT_INTEL_HEX
+            ihex_discard_line(buf);
+#endif
+            printf_P(PSTR("command line is too long\n"));
+        } else if (len > 0)
             cli_dispatch(buf);
     }
 }

@@ -28,12 +28,12 @@
  * term_init() connects the standard streams to this console. Use its
  * callbacks from foreground code with UART interrupts enabled.
  *
- * Input is echoed and collected until CR or LF. The shared 80-byte buffer
- * holds 79 characters and a final LF. Later reads consume that buffered line.
+ * The prompt, console HEX input and stdio all accept 79 characters per
+ * line. An overlong line is discarded through its line ending.
  *
  * | Key | Effect during line entry |
  * | --- | --- |
- * | CR or LF | Finish the line with LF |
+ * | CR, LF or CRLF | Finish one line |
  * | Backspace or Delete | Erase the previous character |
  * | Ctrl-U | Erase the entire line |
  * | Ctrl-W | Erase back to the preceding space |
@@ -50,6 +50,11 @@
 #include <stdbool.h>
 #include <stdio.h>
 
+/** @brief Console line capacity including the final LF or NUL. */
+#define TERM_LINE_SIZE 80
+/** @brief The editor discarded an overlong line. */
+#define TERM_OVERFLOW (-2)
+
 /** @brief Set on Ctrl+C during a cancellable listing. Clear at the monitor prompt. */
 extern volatile bool term_cancelled;
 /** @brief Let the UART 0 receive interrupt consume Ctrl+C during long listings.
@@ -64,11 +69,18 @@ void term_watch_ctrl_c(bool enable);
  * @return Zero after queuing the output. May wait for UART transmit space.
  */
 int term_putchar(char c, FILE* stream);
+/** @brief Edit a console line directly in the caller's buffer.
+ * @param stream Stream used for local echo. Finish any pending stdio line first.
+ * @param[out] b Edited text without the line ending. On overflow only the
+ * prefix is available for diagnostics. Never execute it.
+ * @return Text length, -1 on Ctrl-C, or TERM_OVERFLOW for a discarded line.
+ */
+int term_readline(FILE* stream, char b[TERM_LINE_SIZE]);
 /** @brief Read one byte from the cooked UART 0 console.
  * Waits for a complete line when the shared input buffer is empty.
  * See the file overview for editing keys and interrupt requirements.
  * @param stream Stream used for local echo.
- * @return An unsigned byte as int, or -1 when Ctrl-C aborts line entry.
+ * @return An unsigned byte as int, or -1 on Ctrl-C or an overlong line.
  */
 int term_getchar(FILE* stream);
 /** @brief Initialize both UARTs at DEFAULT_BAUD and connect stdin, stdout, and stderr to the cooked UART 0 stream.

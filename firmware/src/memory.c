@@ -39,6 +39,7 @@
 #include "tms9918.h"
 
 #include "harvard.h"
+#include "ihex.h"
 #include "strutil.h"
 #include "term.h"
 
@@ -56,8 +57,12 @@ void cli_base(int argc, char* argv[])
             printf_P(PSTR("base address must be hexadecimal and within 00000-FFFFF\n"));
         else if ((addr & 0xffff) != 0)
             printf_P(PSTR("base address must be a multiple of 0x10000\n"));
-        else
+        else {
             base_addr = addr;
+#if FEAT_INTEL_HEX
+            ihex_remember_base();
+#endif
+        }
     } else {
         printf_P(PSTR("current base address is %05lX\n"), base_addr);
     }
