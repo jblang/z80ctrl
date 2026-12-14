@@ -60,7 +60,7 @@ through the USB-to-TTL adapter.
 If you have another AVR ISP programmer, you can use the same bootloader
 command with a few changes to the PlatformIO configuration.
 
-1. In the `[env:classic-bootloader]` section of `firmware/platformio.ini`,
+1. In the `[env:classic-bootloader]` section of `firmware/avr.ini`,
    set `upload_protocol` to the name AVRDUDE uses for your programmer.
 
 2. Replace the USBasp `upload_flags` with the port and speed options your
@@ -73,7 +73,7 @@ command with a few changes to the PlatformIO configuration.
 
 3. Connect your programmer and run the bootloader command above.
 
-- [z80ctrl PlatformIO configuration](../../firmware/platformio.ini)
+- [z80ctrl PlatformIO configuration](../../firmware/avr.ini)
 - [PlatformIO bootloader programming](https://docs.platformio.org/en/latest/platforms/atmelavr.html#bootloader-programming)
 
 ## Build and upload on Rev 6
@@ -137,7 +137,7 @@ selected.
 
 If you use the DS1306+ on the I/O expander, follow these steps.
 
-1. Open `firmware/platformio.ini` and find `build_flags` under `[common]`.
+1. Open `firmware/avr.ini` and find `build_flags` under `[common]`.
 
 2. Change `-DDS1302_RTC=1` to `-DDS1306_RTC=1`. Leave `-DUSE_RTC=1`
    in place for either clock.
@@ -145,7 +145,7 @@ If you use the DS1306+ on the I/O expander, follow these steps.
 3. Build and upload the monitor. Once you have a prompt, type `date`
    to read the clock.
 
-- [PlatformIO build flags](../../firmware/platformio.ini)
+- [PlatformIO build flags](../../firmware/avr.ini)
 - [CPU, RAM, and RTC companion board assembly](../hardware/cpu-ram-rtc.md)
 - [I/O expander board assembly](../hardware/io-expander.md)
 

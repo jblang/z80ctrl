@@ -105,9 +105,10 @@ and build the firmware.
 pio run -e rev6
 ```
 
-The root [PlatformIO shim](../../platformio.ini) uses the source, libraries,
-and workspace under `firmware/`. The same build command works from that
-directory. The [firmware configuration](../../firmware/platformio.ini) selects
+You can build from the [repository root](../../platformio.ini) or the
+[`firmware/` directory](../../firmware/platformio.ini). Both projects load
+the same [AVR settings](../../firmware/avr.ini) and
+[host settings](../../firmware/host.ini). The Rev 6 environment selects
 the ATmega1284P at 20 MHz, `BANK_PORT=0x78`, and the optional peripherals.
 The build writes `firmware/.pio/build/rev6/firmware.hex` and prints the flash
 and static RAM footprint.
@@ -118,7 +119,7 @@ The stock `rev6` image enables all guest services and uses ZMODEM for
 serial file transfers. X/YMODEM and developer diagnostics default off.
 To customize the build,
 uncomment the desired flags under `[common]` in
-[`firmware/platformio.ini`](../../firmware/platformio.ini). This section
+[`firmware/avr.ini`](../../firmware/avr.ini). This section
 also sets the firmware upload and serial monitor defaults. Board revision
 and I/O expander wiring stay under `[env:rev6]`. Build or upload with the
 usual `rev6` command.
@@ -721,9 +722,14 @@ cross-platform checks use a checkout with spaces in its path.
 | --- | --- |
 | Markdown guide | Check links and build the site, including the firmware reference. |
 | Doxygen configuration | Audit the firmware profiles and build the site. |
-| Unit test such as `dma_mock_test.c` | Run host checks on all three platforms and Linux sanitizers. |
+| Firmware source or [AVR build flags](../../firmware/avr.ini) | Build Rev 6, run host and integration checks, audit and build the docs, and test the ZIP with existing guest and RomWBW artifacts. |
+| Unit test such as `dma_mock_test.c` or [test variants](../../firmware/test/host_cases.py) | Run host checks on all three platforms and Linux sanitizers. |
 | Guest assembly | Compare all 13 binaries with SjASMPlus, stage the guests, run native checks and test the updated ZIP. |
-| Integration harness | Run the affected native tests and retest the existing ZIP. |
+| Integration harness or its [sources and flags](../../firmware/test/integration/build.py) | Run the affected native tests and retest the existing ZIP. |
+
+Keep AVR flags in `firmware/avr.ini`. Changes to either `platformio.ini`
+or the [host configuration](../../firmware/host.ini) affect all host
+targets, including guest assembly and RomWBW builds.
 
 The [planner](../../.github/ci/plan.py) reuses artifacts from successful
 `platformio` pushes only when their inputs still match. It rebuilds missing

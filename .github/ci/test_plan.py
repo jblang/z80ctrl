@@ -59,6 +59,18 @@ class SelectTests(unittest.TestCase):
         self.assertEqual(selected["reuse"], {"guest": 41, "romwbw": 42})
         self.assertEqual(calls, ["guest", "romwbw"])
 
+    def test_avr_flags_reuse_guest_and_romwbw_on_push(self):
+        changeset = changes.classify_paths(["firmware/avr.ini"])
+        artifacts = {"guest": 41, "romwbw": 42}
+        selected, _ = self.select(changeset, push=True, artifacts=artifacts)
+        self.assertEqual(selected["components"], ["firmware"])
+        self.assertEqual(selected["reuse"], artifacts)
+        self.assertFalse(selected["compare"])
+        self.assertTrue(selected["test_package"])
+        self.assertTrue(selected["publish"])
+        self.assertEqual({job["task"] for job in selected["hosts"]},
+                         {"firmware", "checks", "integration"})
+
     def test_missing_unchanged_components_rebuild_without_selecting_checks(self):
         changeset = changed(guest=True, package=True, test_package=True)
         selected, calls = self.select(changeset, artifacts={"romwbw": 7})

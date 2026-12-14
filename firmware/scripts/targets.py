@@ -8,14 +8,19 @@ import sys
 from tempfile import TemporaryDirectory
 
 from SCons.Script import COMMAND_LINE_TARGETS
-import guest_build
-import host_checks
-import host_tools
-import romwbw
 
 Import("env", "projenv")
 
 firmware = Path(env.subst("$PROJECT_TEST_DIR")).parent
+# SCons restores sys.path between the pre- and post-build scripts.
+sys.path.insert(0, str(firmware / "test"))
+
+import guest_build
+import host_checks
+import host_tools
+import romwbw
+from integration.build import DEFINES
+
 build = Path(env.subst("$BUILD_DIR"))
 card = Path(os.getenv("Z80CTRL_SD_CARD_DIR", firmware.parent / "guest/build/sd-card")).resolve()
 
@@ -28,11 +33,7 @@ host = env.Clone()
 host.Replace(CCFLAGS=["-O1", "-g"], CPPPATH=[], CPPDEFINES=[])
 compat = host_checks.configure_rev6(projenv, firmware)
 projenv.Prepend(CPPPATH=[str(firmware / "test/avr_uart_mock")])
-projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"],
-               CPPDEFINES=["__AVR_ATmega1284P__", ("F_CPU", "20000000UL"), "USE_RTC",
-                           ("IOX_SPI_MASKS", "0x10,0,0,0,0,0,0"),
-                           ("FEAT_XYMODEM", 0), ("FEAT_ZMODEM", 0), ("FEAT_INTEL_HEX", 0),
-                           ("FEAT_TMS9918", 0)])
+projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"], CPPDEFINES=DEFINES)
 env.Depends(env["PIOBUILDFILES"], compat)
 env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
 

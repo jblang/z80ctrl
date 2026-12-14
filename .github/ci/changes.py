@@ -12,8 +12,8 @@ OUTPUTS = (
 
 # Keep the published asset list aligned with docs/build_pages.py.
 ASSETS = {".bin", ".com", ".csv", ".gif", ".jpg", ".pdf", ".png", ".prg", ".svg"}
-CONFIG = {"platformio.ini", "firmware/platformio.ini"}
-HOST_BUILD = {"firmware/scripts/host.py", "firmware/scripts/targets.py"}
+SHARED_CONFIG = {"platformio.ini", "firmware/platformio.ini"}
+HOST_BUILD = {"firmware/host.ini", "firmware/scripts/host.py", "firmware/scripts/targets.py"}
 FIRMWARE = ("firmware/src/", "firmware/include/", "firmware/lib/")
 
 
@@ -27,11 +27,12 @@ def classify_paths(paths):
         if path == ".github/workflows/native.yml":
             tasks["native"] = True
 
-        # All host targets load these scripts and the shared PlatformIO config.
-        if path in CONFIG or path in HOST_BUILD:
+        # Both PlatformIO entry points load the AVR and host environments.
+        if path in SHARED_CONFIG or path in HOST_BUILD:
             tasks.update(checks=True, compare=True, guest=True, romwbw=True,
                          integration=True, native_romwbw=True, docs=True, audit=True)
-        if path in CONFIG or (path.startswith(FIRMWARE) and suffix in {".c", ".h"}):
+        if (path in SHARED_CONFIG or path == "firmware/avr.ini"
+                or (path.startswith(FIRMWARE) and suffix in {".c", ".h"})):
             tasks.update(firmware=True, checks=True, integration=True, docs=True, audit=True)
 
         if path in {"firmware/test/fixtures/z80ops.asm", "firmware/test/integration/disasm.py"}:
@@ -43,9 +44,10 @@ def classify_paths(paths):
                 tasks["integration"] = True
             if name.name not in {"guests.py", "monitor.py"}:
                 tasks["native_romwbw"] = True
-        elif path.startswith("firmware/test/") and suffix in {".c", ".h"}:
+        elif path == "firmware/test/host_cases.py" or (
+                path.startswith("firmware/test/") and suffix in {".c", ".h"}):
             tasks["checks"] = True
-        if path in {"firmware/test/host_cases.py", "firmware/scripts/host_checks.py"}:
+        if path == "firmware/scripts/host_checks.py":
             tasks.update(checks=True, integration=True, native_romwbw=True, test_package=True)
         if (path == "firmware/test/run_integration.py" or
                 path.startswith(("firmware/test/avr_uart_mock/", "firmware/test/memory_transfer_mock/"))):

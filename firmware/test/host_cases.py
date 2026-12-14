@@ -1,19 +1,4 @@
-"""Integration harness sources and Rev 6 test variants for PlatformIO."""
-
-SOURCES = (
-    "test/integration/main.c",
-    "test/integration/board.c", "test/integration/uart.c",
-    "src/term.c", "src/io.c", "src/z80.c", "src/hardware.c", "src/coleco.c",
-    "src/cli.c", "src/cpm.c", "src/file.c", "src/memory.c",
-    "lib/bus/io.c", "lib/bus/z80.c", "lib/bus/memory.c", "lib/bus/memstream.c",
-    "lib/emulation/acia.c", "lib/emulation/bdos.c",
-    "lib/emulation/control.c",
-    "lib/emulation/cpmclock.c", "lib/emulation/cpmfs.c", "lib/emulation/cpnet.c",
-    "lib/emulation/diskimg.c", "lib/emulation/dma.c", "lib/emulation/fat.c",
-    "lib/emulation/fcb.c", "lib/emulation/floppy.c", "lib/fatfs/ff.c",
-    "lib/iox/mcp23s17.c", "lib/peripherals/rtc.c",
-    "lib/util/disasm.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
-)
+"""Rev 6 unit test variants for PlatformIO."""
 
 
 def register_cases(run_rev6_mock, firmware):

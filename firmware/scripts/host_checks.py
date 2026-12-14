@@ -6,9 +6,6 @@ import shutil
 import subprocess
 import sys
 
-from host_cases import register_cases
-
-
 DEVICES = (("ATmega1284P", 5), ("AVR128DB64", 104))
 AVR_SOURCES = ("test/avr/gpio_probe.c", "lib/avr/avr_timer.c", "lib/avr/avr_uart.c",
                "lib/avr/avr_spi.c", "lib/peripherals/chipsel.c")
@@ -122,6 +119,8 @@ def configure_rev6(rev6, firmware):
 
 def register(env, firmware, build, sanitize):
     """Return the always-run nodes for a host check configuration."""
+    from host_cases import register_cases
+
     checks = build / "host-checks" / ("sanitize" if sanitize else "check")
     nodes = []
     for device, architecture in DEVICES:

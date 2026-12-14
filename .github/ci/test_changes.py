@@ -29,8 +29,21 @@ class ClassifyPathsTests(unittest.TestCase):
             "audit", "docs",
         })
 
+    def test_platformio_entry_points_cover_both_environment_files(self):
+        avr = enabled(["firmware/avr.ini"])
+        host = enabled(["firmware/host.ini"])
+        self.assertEqual(avr, enabled(["firmware/lib/bus/memory.c"]))
+        self.assertEqual(host, enabled(["firmware/scripts/targets.py"]))
+        self.assertTrue({"guest", "compare", "romwbw", "native_romwbw"} <= host)
+        self.assertNotIn("firmware", host)
+        for path in ("platformio.ini", "firmware/platformio.ini"):
+            with self.subTest(path=path):
+                self.assertEqual(enabled([path]), avr | host)
+
     def test_host_mock_change_is_not_an_integration_harness_change(self):
-        self.assertEqual(enabled(["firmware/test/dma_mock_test.c"]), {"checks"})
+        for path in ("firmware/test/dma_mock_test.c", "firmware/test/host_cases.py"):
+            with self.subTest(path=path):
+                self.assertEqual(enabled([path]), {"checks"})
 
     def test_disassembler_fixture_runs_without_rebuilding_the_package(self):
         for path in ("firmware/test/fixtures/z80ops.asm", "firmware/test/integration/disasm.py"):
@@ -38,9 +51,11 @@ class ClassifyPathsTests(unittest.TestCase):
                 self.assertEqual(enabled([path]), {"integration"})
 
     def test_harness_change_runs_native_and_packaged_integration(self):
-        self.assertEqual(enabled(["firmware/test/integration/board adapter.c"]), {
-            "integration", "test_package", "native_romwbw",
-        })
+        for name in ("board adapter.c", "build.py"):
+            with self.subTest(name=name):
+                self.assertEqual(enabled(["firmware/test/integration/" + name]), {
+                    "integration", "test_package", "native_romwbw",
+                })
 
     def test_guest_assembly_reaches_compare_staging_and_consumers(self):
         self.assertEqual(enabled(["guest/example with spaces.asm"]), {

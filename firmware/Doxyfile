@@ -44,7 +44,7 @@ WARN_IF_INCOMPLETE_DOC = YES
 WARN_NO_PARAMDOC       = YES
 WARN_AS_ERROR          = NO
 
-# Mirror the stock Rev 6 profile in firmware/platformio.ini. Doxygen reads
+# Mirror the stock Rev 6 profile in firmware/avr.ini. Doxygen reads
 # FatFs feature flags from diskio.h and parses AVR declarations without avr-libc.
 ENABLE_PREPROCESSING   = YES
 MACRO_EXPANSION        = YES

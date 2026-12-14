@@ -7,9 +7,9 @@ Import("env")
 
 sys.dont_write_bytecode = True
 firmware = Path(env.subst("$PROJECT_TEST_DIR")).parent
-sys.path[:0] = [str(firmware / "test"), str(firmware / "scripts")]
+sys.path.insert(0, str(firmware / "test"))
 
-from host_cases import SOURCES
+from integration.build import SOURCES
 
 env.Replace(PROJECT_SRC_DIR=str(firmware), PROGNAME="integration",
             SRC_FILTER=[f"+<{source}>" for source in SOURCES])

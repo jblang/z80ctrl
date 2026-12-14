@@ -226,7 +226,7 @@ again and raise the GPIO line it had pulled low.
 The classic decoder selects AUXCS2 when idle, including during SD
 initialization. Declare attached peripherals in the Rev 6 build **before
 connecting them**. The default build leaves all pins available for GPIO.
-In [firmware/platformio.ini](../../firmware/platformio.ini), enable
+In [firmware/avr.ini](../../firmware/avr.ini), enable
 `-DIOX_SPI_MASKS=0x10,0,0,0,0,0,0` for SPI1 on U2 at address 1.
 The seven masks correspond to addresses 1 through 7. In each mask use
 `10h`, `20h`, `40h` and `80h` for SPI1 through SPI4, combining bits for
