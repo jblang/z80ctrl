@@ -48,6 +48,7 @@
 #include "ffwrap.h"
 #include "harvard.h"
 #include "strutil.h"
+#include "term.h"
 
 #include "z80ctrl.h"
 
@@ -142,8 +143,9 @@ cli_command_t cli_parse_command(const char* start)
 void cli_help(int argc, char* argv[])
 {
     cli_command_t cmd; /* Current flash table entry, with next as the cursor. */
+    term_watch_ctrl_c(true);
     cmd.next = cli_commands;
-    for (unsigned i = 0; cmd.next != NULL; ++i) {
+    for (unsigned i = 0; cmd.next != NULL && !term_cancelled; ++i) {
         cmd = cli_parse_command(cmd.next);
 #if FEAT_HELP_DESCRIPTIONS
         if (strlen_P(cmd.desc) != 0) // hide commands with no description
@@ -153,6 +155,7 @@ void cli_help(int argc, char* argv[])
             printf_P(PSTR("%S %S\n"), cmd.name, cmd.args);
 #endif
     }
+    term_watch_ctrl_c(false);
 }
 
 /** @brief Try to run a native .PRG with its two-byte little-endian load address.
@@ -279,6 +282,11 @@ void cli_loop(void)
     FRESULT fr;       /* Whether the current directory was available for the prompt. */
     char buf[MAXBUF]; /* Current directory, then the mutable line passed to dispatch. */
     for (;;) {
+        if (term_cancelled) {
+            term_cancelled = false;
+            clearerr(stdin);
+            printf_P(PSTR("^C\n"));
+        }
         fr = f_getcwd(buf, MAXBUF);
         if (fr)
             buf[0] = '\0';

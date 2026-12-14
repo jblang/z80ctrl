@@ -40,6 +40,7 @@
 
 #include "harvard.h"
 #include "strutil.h"
+#include "term.h"
 
 #include "z80ctrl.h"
 
@@ -89,6 +90,7 @@ static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
         end = start + (screenheight - 3) * buflen;
 
     /* j prints the per-byte offsets in the hexadecimal and ASCII headings. */
+    term_watch_ctrl_c(true);
     printf_P(PSTR("ADDR   "));
     for (uint8_t j = 0; j < buflen; j++) {
         printf_P(PSTR("+%X "), j);
@@ -103,7 +105,8 @@ static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
 
     /* i is the current row address. Each j selects a byte of the row for
      * the hex or ASCII column, and the ASCII pass advances i. */
-    for (uint32_t i = start; i <= end;) {
+    uint32_t i = start;
+    while (i <= end && !term_cancelled) {
         printf_P(PSTR("%05lX  "), base_addr + i);
         reader(i, buf, buflen);
         for (uint8_t j = 0; j < buflen; j++) {
@@ -117,7 +120,8 @@ static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
             printf_P(PSTR("%c"), printable_char(buf[j], '.'));
         printf_P(PSTR("\n"));
     }
-    start = end + buflen;
+    term_watch_ctrl_c(false);
+    start = term_cancelled ? i : end + buflen;
 }
 
 void cli_dump(int argc, char* argv[])

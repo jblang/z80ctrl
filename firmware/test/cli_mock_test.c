@@ -15,6 +15,16 @@
 #include "z80.h"
 #include "z80ctrl.h"
 #include "dma.h"
+#include "avr_uart.h"
+#include "term.h"
+
+static uart_rx_hook_t rx_hook;
+
+void uart_set_rx_hook(uart_rx_hook_t hook, void* context)
+{
+    assert(!context && !!hook != !!rx_hook);
+    rx_hook = hook;
+}
 
 uint32_t base_addr;
 uint8_t screenwidth = 80;
@@ -42,7 +52,7 @@ static const char* library_com;
 
 static char loaded[MAXBUF], builtin_arg[MAXBUF];
 static const char* last_message;
-static bool help_has_about, help_has_reset;
+static bool help_has_about, help_has_reset, help_has_type, help_has_cat;
 static uint8_t active_prg_argc, captured_prg_argc;
 static char* const* active_prg_argv;
 static char captured_prg_args[4][MAXBUF];
@@ -50,6 +60,7 @@ static bool prg_args_cleared;
 
 static void reset(void)
 {
+    term_cancelled = false;
     com_present = prg_present = false;
     mount_ok = true;
     probes = launches = loads = reads = writes = bootloads = 0;
@@ -186,8 +197,11 @@ int printf_P(const char* format, ...)
         va_list args;
         va_start(args, format);
         const char* name = va_arg(args, const char*);
+        assert(rx_hook);
         help_has_about |= !strcmp(name, "about");
         help_has_reset |= !strcmp(name, "reset");
+        help_has_type |= !strcmp(name, "type");
+        help_has_cat |= !strcmp(name, "cat");
         va_end(args);
     }
     return 0;
@@ -278,6 +292,7 @@ void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
 
 void cli_rx(int argc, char* argv[])
 {
+    assert(!rx_hook);
     assert(!strcmp(argv[0], "rx") && !argv[argc]);
     assert(argc == 1 || (argc == 2 && !strcmp(argv[1], "NOTE.TXT")));
     builtins++;
@@ -285,6 +300,7 @@ void cli_rx(int argc, char* argv[])
 
 void cli_sx(int argc, char* argv[])
 {
+    assert(!rx_hook);
     assert(argc == 2 && !strcmp(argv[0], "sx") && !argv[2]);
     assert(!strcmp(argv[1], "NOTE.TXT"));
     builtins++;
@@ -292,14 +308,24 @@ void cli_sx(int argc, char* argv[])
 
 void cli_rz(int argc, char* argv[])
 {
+    assert(!rx_hook);
     assert(argc == 1 && !strcmp(argv[0], "rz") && !argv[1]);
     builtins++;
 }
 
 void cli_sz(int argc, char* argv[])
 {
+    assert(!rx_hook);
     assert(argc == 3 && !strcmp(argv[0], "sz") && !argv[3]);
     assert(!strcmp(argv[1], "A.COM") && !strcmp(argv[2], "/DIR/B.BIN"));
+    builtins++;
+}
+
+void cli_type(int argc, char* argv[])
+{
+    assert(!strcmp(argv[0], "type") || !strcmp(argv[0], "cat"));
+    assert(argc == 3 && !argv[3]);
+    assert(!strcmp(argv[1], "A.txt") && !strcmp(argv[2], "/DIR/B.BIN"));
     builtins++;
 }
 
@@ -377,6 +403,7 @@ static void dispatch(const char* text)
     assert(strlen(text) < sizeof line);
     strcpy(line, text);
     cli_dispatch(line);
+    assert(!rx_hook);
 }
 
 static void check_dispatch(void)
@@ -402,6 +429,11 @@ static void check_dispatch(void)
     reset();
     dispatch("ioxrd 23");
     dispatch("ioxwr 25 80");
+    assert(builtins == 2 && probes == 0);
+
+    reset();
+    dispatch("TyPe A.txt /DIR/B.BIN");
+    dispatch("CAT A.txt /DIR/B.BIN");
     assert(builtins == 2 && probes == 0);
 
     reset();
@@ -772,6 +804,7 @@ int main(void)
     assert(attached == 3);
     dispatch("help");
     assert(help_has_about && !help_has_reset);
+    assert(help_has_type && !help_has_cat);
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
     reset();
     dispatch("rx");
@@ -789,9 +822,9 @@ int main(void)
     dispatch("sz A.COM /DIR/B.BIN");
     assert(builtins == FEAT_ZMODEM);
     const char* commands[] = { "rz file", "sz", "disasm", "loadhex a b", "sx", "sx a b",
-                               "tmsreg a", "cpmuser a b" };
+                               "tmsreg a", "cpmuser a b", "type", "cat" };
     const bool enabled[] = { FEAT_ZMODEM, FEAT_ZMODEM, FEAT_DISASM, FEAT_INTEL_HEX,
-                             FEAT_XYMODEM, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT_INITIAL_USER };
+                             FEAT_XYMODEM, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT_INITIAL_USER, true, true };
     for (unsigned i = 0; i < sizeof enabled / sizeof enabled[0]; i++) {
         reset();
         dispatch(commands[i]);

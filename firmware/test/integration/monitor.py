@@ -9,6 +9,8 @@ FIXTURES = {
     "/WIPE1.BAK": b"remove first root match\n",
     "/WIPE2.BAK": b"remove second root match\n",
     "/ROOT.IMG": bytes(range(256)) * 4,
+    "/KEEPONE/EMPTY.TXT": b"",
+    "/KEEPONE/MIXED.TXT": b"x" * 63 + b"\r\nLF\n\nCR\r\rend\r",
     "/TESTS/SAME.TXT": b"keep the nested copy\n",
     "/TESTS/WIPE1.BAK": b"keep the nested match\n",
     "/TESTS/COPY.BIN": bytes(range(256)) * 3 + b"\0\xff\0",
@@ -103,6 +105,9 @@ EXPECTED_OUTPUT = (
     ("break int off", ""),
     ("break nmi off", ""),
     ("cd /TESTS", ""),
+    ("type SAME.TXT", "keep the nested copy"),
+    ("cat MISSING.TXT /KEEPONE/EMPTY.TXT /SAME.TXT",
+     "error opening 'MISSING.TXT': file not found\nremove the root copy"),
     ("dir", ("NEST/", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
     ("dir /", ("TESTS/", "EMPTY/", "KEEPONE/", "SAME.TXT", "WIPE1.BAK", "WIPE2.BAK", "ROOT.IMG")),
     ("dir /TESTS/NEST/", ("INNER.TXT", "HIDE.BIN")),
@@ -124,6 +129,9 @@ EXPECTED_OUTPUT = (
     ("share B /COPY.BIN", "error mounting B: '/COPY.BIN' is a file. Specify a directory."),
     ("share B /MISSING", "error mounting B:: file not found"),
     ("share", "no network drives mounted"),
+    # Split CRLF across reads. Host stdout receives LF before AVR console expansion.
+    ("cat /KEEPONE/MIXED.TXT COPY.BIN",
+     b"x" * 63 + b"\nLF\n\nCR\n\nend\n" + FIXTURES["/TESTS/COPY.BIN"].replace(b"\r", b"\n")),
 )
 
 
@@ -134,7 +142,7 @@ def _check_output(transcript):
     blocks[0] = blocks[0][2:]
     for block, (expected_command, expected) in zip(blocks, EXPECTED_OUTPUT):
         command, _, output = block.partition("\n")
-        actual = output.strip()
+        actual = output.encode("latin1") if isinstance(expected, bytes) else output.strip()
         if isinstance(expected, tuple):
             names, _, count = actual.rpartition("\n")
             actual = (sorted(names.split()), count)

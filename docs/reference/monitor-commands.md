@@ -6,6 +6,9 @@ Enter commands at the `z80ctrl:/>` prompt. See the
 
 ## Command lines and paths
 
+- **Ctrl+C** stops `type`, `cat`, `dir`, `ls`, `help`, `dump`, `d`, `tmsdump`,
+  `disasm` and console output from `savehex`. It also stops any enclosing
+  scripts. Running Z80 programs and serial transfers handle their own input.
 - The monitor matches command names without regard to case. It splits
   arguments on spaces, tabs, or line endings. Use names without spaces.
   The line buffer holds 255 characters plus its terminator, and at most
@@ -31,6 +34,7 @@ Enter commands at the `z80ctrl:/>` prompt. See the
 | `dir [path]`, `ls [path]` | List names in columns with `/` after directories. Both use the same handler and output. Give a directory or a file pattern such as `/TESTS/*.PRG`. |
 | `cd <path>`, `chdir <path>`† | Change the current SD directory. |
 | `mkdir <path> [path ...]`, `md`† | Create each specified directory. |
+| `type <file> [file ...]`, `cat`† | Display files in order without adding separators or a final newline. CR, LF and CRLF each produce one CRLF on the console. Other bytes, including terminal escape sequences, pass through unchanged. |
 | `copy <source> [source ...] <dest>`, `cp`† | Copy files to new destinations. An existing destination file produces an error. |
 | `ren <source> [source ...] <dest>`, `move`†, `mv`† | Rename or move files or directories. |
 | `del <path> [path ...]`, `era`†, `rm`†, `rd`†, `rmdir`† | Delete files or empty directories. All aliases use the same deletion handler. |

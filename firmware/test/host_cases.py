@@ -6,12 +6,12 @@ def register_cases(run_rev6_mock, firmware):
         "test/bus_reset_mock_test.c", "lib/bus/bus.c",
     ))
     run_rev6_mock("memory-transfer", (
-        "test/memory_transfer_mock_test.c", "lib/bus/memory.c", "lib/bus/memstream.c",
+        "test/memory_transfer_mock_test.c", "lib/util/term.c", "lib/bus/memory.c", "lib/bus/memstream.c",
         "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
         "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
     ))
     cli_sources = (
-        "test/cli_mock_test.c", "test/memory16_mock.c", "src/cli.c", "src/cpm.c", "src/memory.c",
+        "test/cli_mock_test.c", "lib/util/term.c", "test/memory16_mock.c", "src/cli.c", "src/cpm.c", "src/memory.c",
         "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/cpmclock.c",
         "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
@@ -131,7 +131,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("fat-native",
                   (*fat_sources, "lib/emulation/diskimg.c"), (*fat_flags, *native_flags))
     run_rev6_mock("ihex", (
-        "test/ihex_mock_test.c", "lib/util/ihex.c", "lib/util/strutil.c",
+        "test/ihex_mock_test.c", "lib/util/term.c", "lib/util/ihex.c", "lib/util/strutil.c",
     ), ("-Dfprintf_P=fprintf",))
     run_rev6_mock("rtc-ds1302", (
         "test/rtc_ds1302_mock_test.c", "lib/peripherals/rtc_ds1302.c", "lib/peripherals/rtc.c",
@@ -144,7 +144,7 @@ def register_cases(run_rev6_mock, firmware):
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     ), test_args=(firmware.parent / "guest/assets/FONT.BIN",))
     run_rev6_mock("disasm", (
-        "test/disasm_mock_test.c", "lib/util/disasm.c", "lib/util/strutil.c",
+        "test/disasm_mock_test.c", "lib/util/term.c", "lib/util/disasm.c", "lib/util/strutil.c",
     ), ("-Werror=return-type", "-Werror=unsequenced"))
     run_rev6_mock("strutil", (
         "test/strutil_mock_test.c", "lib/util/strutil.c",

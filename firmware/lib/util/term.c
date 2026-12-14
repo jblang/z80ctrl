@@ -22,6 +22,27 @@
 /** @brief Cooked input buffer capacity, including the final LF. */
 #define LINE_BUFF 80
 
+volatile bool term_cancelled;
+
+/** @brief Consume Ctrl+C and leave other keystrokes in the console queue.
+ * @param context Unused.
+ * @param byte Newly received UART 0 byte.
+ * @return One if the byte was Ctrl+C.
+ */
+static uint8_t cancel_output(void* context, uint8_t byte)
+{
+    (void)context;
+    if (byte != ('C' & 0x1f))
+        return 0;
+    term_cancelled = true;
+    return 1;
+}
+
+void term_watch_ctrl_c(bool enable)
+{
+    uart_set_rx_hook(enable ? cancel_output : NULL, NULL);
+}
+
 int term_putchar(char c, FILE* stream)
 {
 
@@ -84,6 +105,7 @@ int term_getchar(FILE* stream)
 
             switch (c) {
             case 'c' & 0x1f:
+                term_cancelled = true;
                 return -1;
 
             case '\b':
@@ -117,6 +139,7 @@ int term_getchar(FILE* stream)
     return c;
 }
 
+#ifdef __AVR__
 /** @brief AVR stdio stream shared by the three standard streams after term_init(). */
 FILE term_stream = FDEV_SETUP_STREAM(term_putchar, term_getchar, _FDEV_SETUP_RW);
 
@@ -126,3 +149,4 @@ void term_init()
     uart_init(1, DEFAULT_BAUD);
     stderr = stdout = stdin = &term_stream;
 }
+#endif

@@ -18,6 +18,7 @@ mock_uart_portmux_t PORTMUX;
 #endif
 
 #include "../lib/avr/avr_uart.c"
+#include "../lib/util/term.c"
 
 static uint8_t capture(void* context, uint8_t byte)
 {
@@ -120,6 +121,22 @@ int main(void)
     assert(uart_peek(0) == 0x19);
     assert(uart_getc(0) == 0x19);
     assert(uart_testrx(0) == 0);
+
+    /* Only Ctrl+C on the console interrupts a listing. */
+    term_watch_ctrl_c(true);
+    UART_RX(1) = 3;
+    UART_RX1_VECTOR();
+    UART_RX(0) = 'x';
+    UART_RX0_VECTOR();
+    assert(!term_cancelled && uart_getc(1) == 3);
+    UART_RX(0) = 3;
+    UART_RX0_VECTOR();
+    assert(term_cancelled && uart_testrx(0) == 1 && uart_getc(0) == 'x');
+    term_watch_ctrl_c(false);
+    term_cancelled = false;
+    UART_RX(0) = 3;
+    UART_RX0_VECTOR();
+    assert(!term_cancelled && uart_getc(0) == 3);
 
     for (uint16_t i = 0; i < UART_RX_BUFF + 1; i++) {
         uint8_t b = (uint8_t)(i & 0xFF);

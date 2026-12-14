@@ -207,6 +207,11 @@ void cli_mkdir(int argc, char* argv[]);
  *     pattern.
  */
 void cli_dir(int argc, char* argv[]);
+/** @brief Display FAT files on stdout, treating CR, LF and CRLF as newlines.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by one or more file paths.
+ */
+void cli_type(int argc, char* argv[]);
 /** @brief Copy FAT files, expanding wildcards in the source arguments.
  *
  * Use a directory destination for multiple matches.

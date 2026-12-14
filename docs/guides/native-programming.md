@@ -94,9 +94,12 @@ Hello from the SD card.
 z80ctrl:/EXAMPLES>
 ```
 
-`cat` passes the filename to `z8c_fat_open`. A name like `NOTE.TXT`
+Include `.prg` to run the Z80 example. With just `cat`, the monitor
+displays the file itself.
+
+`cat.prg` passes the filename to `z8c_fat_open`. A name like `NOTE.TXT`
 starts in the monitor's current directory. A path beginning with `/`
-starts at the root of the card. Once the file is open, `cat` passes its
+starts at the root of the card. Once the file is open, `cat.prg` passes its
 handle in `A`, the buffer address in `HL`, and the buffer size in `DE`
 to `z8c_fat_read`. On success, `BC` holds the number of bytes read.
 A short read is valid, and a count of zero marks the end of the file.

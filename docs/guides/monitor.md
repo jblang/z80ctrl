@@ -11,6 +11,15 @@ and a FAT32 SD card.
 
 - [Monitor command reference](../reference/monitor-commands.md)
 
+Press **Ctrl+C** to cancel a line you're typing or stop a long listing
+such as `cat`, `dir` or `dump`. The monitor finishes the current row or
+block before returning to the prompt. If the listing came from a script,
+the rest of the script is skipped.
+
+While the Z80 runs, **Ctrl+C** goes to the program. Use **Ctrl+]** to
+stop it with the default halt key. During a serial file transfer, use
+the transfer program's cancel command.
+
 ## Run your first program
 
 Get `sd_card/examples/greet.prg` from the [Rev 6 package](../../guest/README.md#get-the-guest-binaries)

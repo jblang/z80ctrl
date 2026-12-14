@@ -46,12 +46,12 @@ typedef struct {
  * access the bus.
  * @param end Last address, inclusive.
  * @param file Open output stream owned by the caller.
- * @return Zero on success, or EOF on a stream failure. A partial HEX stream may remain.
+ * @return Zero on success or Ctrl+C, or EOF on a stream failure. A partial HEX stream may remain.
  */
 int save_ihex(uint32_t start, uint16_t end, FILE* file);
 /** @brief Load valid Intel HEX data records into banked Z80 memory.
  *
- * Reads through a valid Intel HEX EOF record or the end of the stream. Reports and skips
+ * Reads through a valid Intel HEX EOF record, Ctrl+C or the end of the stream. Reports and skips
  * malformed records and unsupported types, and preserves earlier writes. Only 16-bit data
  * addresses are supported.
  * @param file Open input stream owned by the caller. The caller ensures the AVR can access

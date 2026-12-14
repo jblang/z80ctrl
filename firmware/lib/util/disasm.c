@@ -103,6 +103,7 @@
 #include "compiler.h"
 #include "harvard.h"
 #include "strutil.h"
+#include "term.h"
 
 #include "disasm.h"
 #include "disasm_opcodes.h"
@@ -908,7 +909,7 @@ void disasm_mem(uint32_t start, uint32_t end)
     /* The last instruction may extend past end. Check for 32-bit wrap
      * against the previous instruction, even when the listing starts at 0. */
     uint32_t previous = start;
-    while (previous <= start && start <= end) {
+    while (previous <= start && start <= end && !term_cancelled) {
         previous = start;
         state.addr = (uint16_t)start;
         state.instr_len = 0;

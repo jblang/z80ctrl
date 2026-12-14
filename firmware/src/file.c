@@ -41,6 +41,7 @@
 #include "ihex.h"
 #include "harvard.h"
 #include "strutil.h"
+#include "term.h"
 #include "xmodem.h"
 #include "zmodem.h"
 
@@ -84,7 +85,8 @@ void cli_dir(int argc, char* argv[])
 
     uint8_t maxcnt = screenwidth / 13; /* Number of entry columns per row. */
     UINT cnt = 0;                      /* Entries printed, across all rows. */
-    while (fr == FR_OK && finfo.fname[0]) {
+    term_watch_ctrl_c(true);
+    while (fr == FR_OK && finfo.fname[0] && !term_cancelled) {
         if (cnt % maxcnt == 0 && cnt != 0)
             printf_P(PSTR("\n"));
         strcpy(buf, finfo.fname);
@@ -94,14 +96,41 @@ void cli_dir(int argc, char* argv[])
         cnt++;
         fr = f_findnext(&dir, &finfo);
     }
+    term_watch_ctrl_c(false);
+    f_closedir(&dir);
+    if (term_cancelled)
+        return;
     if (fr != FR_OK)
         printf_P(PSTR("\nerror reading directory: %S\n"), ffw_error(fr));
     else if (cnt)
         printf_P(PSTR("\n%u item(s)\n"), cnt);
     else
         printf_P(PSTR("file not found\n"));
+}
 
-    f_closedir(&dir);
+void cli_type(int argc, char* argv[])
+{
+    FIL fil;
+    uint8_t buf[64];
+    UINT count;
+    term_watch_ctrl_c(true);
+    for (int i = 1; i < argc && !term_cancelled; i++) {
+        if (ffw_open(&fil, NULL, argv[i], FA_READ) != FR_OK)
+            continue;
+        /* stdout expands LF to CRLF. Skip the LF after a CR even
+         * when the pair spans two reads. */
+        bool after_cr = false;
+        while (!term_cancelled && ffw_read(&fil, buf, sizeof buf, &count) == FR_OK && count) {
+            for (UINT j = 0; j < count; j++) {
+                uint8_t c = buf[j];
+                if (c != '\n' || !after_cr)
+                    putchar(c == '\r' ? '\n' : c);
+                after_cr = c == '\r';
+            }
+        }
+        ffw_close(&fil);
+    }
+    term_watch_ctrl_c(false);
 }
 
 void cli_copy(int argc, char* argv[])
@@ -155,7 +184,10 @@ void cli_savehex(int argc, char* argv[])
             printf_P(PSTR("error writing file"));
         ffw_close(&fil);
     } else {
-        if (save_ihex(start, end, stdout) == EOF)
+        term_watch_ctrl_c(true);
+        int result = save_ihex(start, end, stdout);
+        term_watch_ctrl_c(false);
+        if (result == EOF)
             printf_P(PSTR("error writing file"));
     }
 }
@@ -286,7 +318,7 @@ void cli_exec(char* filename)
         return;
     if (ffw_open(&fil, &file, filename, FA_READ) == FR_OK) {
         int result; /* Distinguish a valid line, overlong line and end of input. */
-        while ((result = cli_readline(&file, buf, sizeof buf)) != 0) {
+        while (!term_cancelled && (result = cli_readline(&file, buf, sizeof buf)) != 0) {
             if (result < 0)
                 continue;
             if (buf[0] == '\0')

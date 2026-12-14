@@ -47,7 +47,17 @@
 #ifndef HARDWARE_TERM_H
 /** @brief Include guard for the cooked terminal interface. */
 #define HARDWARE_TERM_H
+#include <stdbool.h>
 #include <stdio.h>
+
+/** @brief Set on Ctrl+C during a cancellable listing. Clear at the monitor prompt. */
+extern volatile bool term_cancelled;
+/** @brief Let the UART 0 receive interrupt consume Ctrl+C during long listings.
+ * @param enable Install the Ctrl+C hook on entry or remove it on return.
+ * Only use while the monitor owns the console and no transfer hook is active.
+ */
+void term_watch_ctrl_c(bool enable);
+
 /** @brief Write one byte to the UART 0 console, expanding LF to CRLF.
  * @param c Byte to write.
  * @param stream Stream supplied by avr-libc to the callback.

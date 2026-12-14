@@ -32,6 +32,7 @@ CMD("boot", 0, 1, "[filename]", "boot from specified disk image", cli_boot)
 CMD("bus", 0, 0, "", "display low-level bus status", cli_bus)
 CMD("break", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | key [value] | off]", "configure breakpoints, stop signals and the halt key", cli_break)
 CMD("c", 0, 1, "[addr]", "", cli_debug)
+CMD("cat", 1, CLI_ANY, "<file> [file ...]", "", cli_type)
 CMD("cd", 1, 1, "<path>", "change directory", cli_chdir)
 CMD("chdir", 1, 1, "<path>", "", cli_chdir)
 CMD("clkdiv", 0, 1, "[divisor]", "set Z80 clock divider", cli_clkdiv)
@@ -124,6 +125,7 @@ CMD("tmsdump", 0, 2, "[from] [to]", "dump tms memory in hex and ascii", cli_tmsd
 CMD("tmsfill", 3, 3, "<from> <to> <value>", "fill tms memory with byte", cli_tmsfill)
 CMD("tmslbin", 2, 4, "<from> <filename> [offset] [length]", "load binary file to tms memory", cli_tmslbin)
 #endif
+CMD("type", 1, CLI_ANY, "<file> [file ...]", "display file contents (alias cat)", cli_type)
 #if FEAT_DISK_IMAGES
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
 #endif

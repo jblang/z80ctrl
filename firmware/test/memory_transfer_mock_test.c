@@ -14,6 +14,16 @@
 #include "tms9918.h"
 #include "xmodem.h"
 #include "z80ctrl.h"
+#include "term.h"
+
+static bool cancel_on_read;
+static uart_rx_hook_t rx_hook;
+
+void uart_set_rx_hook(uart_rx_hook_t hook, void* context)
+{
+    assert(!context && !!hook != !!rx_hook);
+    rx_hook = hook;
+}
 
 static uint8_t ram[0x100000];
 static uint8_t vram[512];
@@ -41,6 +51,8 @@ static struct {
 
 static void reset(void)
 {
+    term_cancelled = false;
+    cancel_on_read = false;
     memset(&calls, 0, sizeof calls);
     base_addr = 0;
     bank = 0;
@@ -131,6 +143,8 @@ void tms_write(uint32_t addr, const void* buf, uint32_t len)
 FRESULT f_read(FIL* fp, void* buf, UINT len, UINT* read)
 {
     calls.file_reads++;
+    if (cancel_on_read)
+        assert(rx_hook && rx_hook(NULL, 3));
     *read = 0;
     if (read_result != FR_OK)
         return read_result;
@@ -399,6 +413,24 @@ static void check_stdio(void)
     assert(ffw_close(&file) == FR_OK);
 }
 
+static void check_type(void)
+{
+    char* args[] = { "type", "data.bin", "next.txt" };
+    reset();
+    read_result = FR_DISK_ERR;
+    cli_type(2, args);
+    assert(calls.file_reads == 1 && calls.closes == 1 && calls.closed_modes == FA_READ);
+
+    reset();
+    file_size = sizeof file_data;
+    memset(file_data, ' ', file_size);
+    file_data[63] = '\n';
+    cancel_on_read = true;
+    cli_type(3, args);
+    assert(calls.opens == 1 && calls.file_reads == 1 && calls.closes == 1);
+    assert(term_cancelled && !rx_hook);
+}
+
 static void check_copy(FRESULT result, unsigned closed_modes, unsigned closes)
 {
     assert(ffw_copy("source.bin", "dest.bin") == result);
@@ -536,6 +568,7 @@ static void check_short_xmodem_write(void)
 int main(void)
 {
     check_stdio();
+    check_type();
     check_copies();
     check_short_binary_save();
     check_short_dma_write();

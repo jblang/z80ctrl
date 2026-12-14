@@ -38,6 +38,7 @@
 #include "disasm.h"
 #include "harvard.h"
 #include "strutil.h"
+#include "term.h"
 
 #if FEAT_DISASM
 void cli_disasm(int argc, char* argv[])
@@ -47,7 +48,9 @@ void cli_disasm(int argc, char* argv[])
         return;
     if (argc >= 3 && !parse_hex_err(argv[2], UINT16_MAX, &end))
         return;
+    term_watch_ctrl_c(true);
     disasm_mem(start, argc < 3 ? start + 0xf : end);
+    term_watch_ctrl_c(false);
 }
 
 #endif

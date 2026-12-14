@@ -33,6 +33,7 @@
 
 #include "ihex.h"
 #include "strutil.h"
+#include "term.h"
 
 /**
  * Record types for Intel HEX files
@@ -275,7 +276,7 @@ int save_ihex(uint32_t start, uint16_t end, FILE* file)
     uint8_t bin[BYTESPERLINE];
     /* Encoded record and its NUL terminator. */
     char ihex[BYTESPERLINE * 2 + 12];
-    for (;;) {
+    while (!term_cancelled) {
         if (end - start + 1 > BYTESPERLINE)
             count = BYTESPERLINE;
         else
