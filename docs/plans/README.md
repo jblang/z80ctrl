@@ -18,6 +18,7 @@ the file-copy baseline before changing FatFs or compiler settings.
 | 9 | [System port pair](system-port-pair.md) | Deferred. Identify a workload that needs port 07h freed before changing discovery and every bundled DMA client. |
 | 10 | [IOX hardware](iox-interface.md) | Deferred until the expander is available. Verify select levels through reset with devices disconnected, then exercise GPIO, SPI and both RTC drivers. |
 | 11 | [Front panel](front-panel-proposal.md) | Reconcile the controls with the layout and budget IOX pins. Save the input and STEP prototype for when the expander is available. |
+| 12 | [SIMH pseudo-device](simh-pseudo-device.md) | Leave FEh unmapped by default. Use `attach 1 rw none` and `assign fe simh` to test a CP/M 2.2 round trip with `R.COM` and `W.COM`. Protect physical UART routes. Add simple commands next. Defer banking, interrupts and URL fetching. Revisit [HDSK](simh-pseudo-device.md#after-banking--optional-hdsk-port) after banking. |
 
 The console work can proceed without a board. A failure
 in a hardware check need only hold up work that depends on that result.
