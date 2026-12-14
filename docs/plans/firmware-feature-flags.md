@@ -27,27 +27,3 @@ and DMA interfaces. Measure a fresh baseline for any new switch.
 | --- | --- | --- |
 | `FEAT_BDOS_FAT_FULL_DIRECTORY` | On | The earlier prototype returned a single matching file in slot zero and saved 158 flash and 130 static SRAM bytes by moving a sector to the stack. The current standalone directory sector includes modification stamps used by ZXD. Specify what a reduced sector returns and test ZXD, Search Next, extent limits and peak stack use. CP/M 3 labeled searches already have a separate switch. |
 | `DEBUG_BENCHMARK` | Off | Proposed name for the legacy `BENCHMARK` developer command. The existing handler uses the retired timer API and fails to compile when enabled. Port the timing code and verify its readings on a board before exposing it as a supported flag. |
-
-## AVR compiler and linker settings
-
-On an earlier 101,316-byte baseline, linker relaxation saved 854 flash bytes,
-shared call prologues saved 5,484 and the combined link saved 6,442. On
-the 92,472-byte shared BDOS build, the combined link used 87,364 flash
-bytes (−5,108) with static SRAM at 3,949 bytes in both builds. Stock
-retains its existing flags. Measure record-loop throughput on a Rev 6
-before adopting a setting that changes call overhead.
-
-## Review large local buffers on Rev 6
-
-Look for functions where a large local array makes AVR-GCC repeatedly
-adjust the frame pointer to reach small variables. Try allocating the
-array on the caller's stack and passing it to a `NOINLINE` helper, as in
-[`zm_receive`](../../firmware/lib/util/zmodem.c). In isolation, this change
-across the four X/YMODEM and ZMODEM transfer paths reduced flash from
-84,462 to 83,664 bytes (−798) against `036ba28`. Static SRAM stayed at
-3,869 bytes (+0).
-
-Check the generated instructions and measure each candidate with the
-same toolchain, flags and features. Compare flash, static SRAM and peak
-stack use including the extra call. Time frequent operations such as
-sequential record I/O before keeping a change.
