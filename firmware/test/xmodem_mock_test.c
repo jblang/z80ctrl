@@ -342,6 +342,12 @@ static void check_metadata(void)
     send_packet(NAK, 0, data, sizeof data, true, false); // Unterminated fields.
     header(data, "bad.bin", "4294967296");
     send_packet(NAK, 0, data, sizeof data, true, false);
+    header(data, "bad.bin", "18446744073709551616");
+    send_packet(NAK, 0, data, sizeof data, true, false);
+    header(data, "bad.bin", "+123");
+    send_packet(NAK, 0, data, sizeof data, true, false);
+    header(data, "bad.bin", "123x");
+    send_packet(NAK, 0, data, sizeof data, true, false);
 
     header(data, "bare.bin", "");
     send_packet(NAK, 0, data, sizeof data, true, false);

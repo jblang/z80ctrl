@@ -70,8 +70,8 @@
 #endif
 
 #ifndef FEAT_XYMODEM
-/** @brief Transfer files through the monitor using X/YMODEM. */
-#define FEAT_XYMODEM 1
+/** @brief Enable the optional rx and sx monitor commands for X/YMODEM. */
+#define FEAT_XYMODEM 0
 #endif
 
 #ifndef FEAT_ZMODEM

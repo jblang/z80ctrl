@@ -18,7 +18,7 @@ profiles = {
     "rev4": (set(), {"BOARD_REV": "4"}, 22),
     "ds1306": ({"DS1302_RTC"}, {"DS1306_RTC": "1"}, 22),
     "optional": ({"BANK_PORT"}, {"BANK_BASE": "0x78", "BENCHMARK": "1", "SST_FLASH": "1",
-                                "DEBUG_BDOS": "1"}, 23),
+                                "DEBUG_BDOS": "1", "FEAT_XYMODEM": "1"}, 23),
     "minimal": ({"BANK_PORT", "USE_RTC", "DS1302_RTC", "TMS_BASE", "SN76489_PORT", "MSX_KEY_BASE"}, {"FEAT_ROMWBW": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0", "FEAT_CPNET_FAT": "0", "FEAT_CPNET_FAT_CPM3": "0"}, 14),
     "avr128db64": ({"__AVR_ATmega1284P__"}, {"__AVR_AVR128DB64__": "1"}, None),
 }
@@ -201,9 +201,9 @@ def check(profile, options, out, doxygen):
     assert "const int bufsz = 1024;" in xmodem and "const int bufsz = 128;" not in xmodem
     cli = preprocessed("firmware/src/cli.c")
     handler_list = cli.split("static cli_handler_t const cli_functions[]", 1)[1].split("};", 1)[0]
-    for handler in ("cli_about", "cli_dump"):
+    for handler in ("cli_about", "cli_dump", "cli_rz", "cli_sz"):
         assert f"{handler}," in handler_list, (profile, handler)
-    for handler in ("cli_bench", "cli_erase", "cli_flash", "cli_bdosdbg"):
+    for handler in ("cli_bench", "cli_erase", "cli_flash", "cli_bdosdbg", "cli_rx", "cli_sx"):
         assert (f"{handler}," in handler_list) == (profile == "optional"), (profile, handler)
     for handler in ("cli_boot", "cli_romwbw", "cli_mount", "cli_unmount", "cli_date", "cli_base", "cli_tmsreg", "cli_share", "cli_netunmount", "cli_path", "cli_cpmuser"):
         assert (f"{handler}," in handler_list) == (profile != "minimal"), (profile, handler)

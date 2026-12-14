@@ -31,6 +31,7 @@ def register_cases(run_rev6_mock, firmware):
         "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     run_rev6_mock("cli", cli_sources)
+    run_rev6_mock("cli-xymodem", cli_sources, ("-DFEAT_XYMODEM=1",))
     run_rev6_mock("cli-bdos-only", cli_sources, ("-DFEAT_CPNET_FAT=0",))
     run_rev6_mock("cli-reduced", cli_sources,
                   ("-DFEAT_DISASM=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",

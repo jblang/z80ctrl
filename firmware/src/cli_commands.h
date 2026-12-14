@@ -96,6 +96,9 @@ CMD("romwbw", 0, 1, "[filename]", "load and run RomWBW ROM image", cli_romwbw)
 #endif
 CMD("run", 0, 1, "[addr]", "execute code at address", cli_run)
 CMD("reset", 0, 1, "[addr]", "", cli_reset)
+#if FEAT_XYMODEM
+CMD("rx", 0, CLI_ANY, "[file ...]", "receive files via x/ymodem", cli_rx)
+#endif
 #if FEAT_ZMODEM
 CMD("rz", 0, 0, "", "receive new files via zmodem", cli_rz)
 #endif
@@ -109,6 +112,9 @@ CMD("s", 0, 1, "[cycles]", "", cli_step)
 CMD("share", 0, 3, "[drive] [directory] [ro]", "list or share FAT directories", cli_share)
 #endif
 CMD("step", 0, 1, "[cycles]", "step processor N cycles (alias s)", cli_step)
+#if FEAT_XYMODEM
+CMD("sx", 1, 1, "<file>", "send file via xmodem", cli_sx)
+#endif
 #if FEAT_ZMODEM
 CMD("sz", 1, CLI_ANY, "<file> [file ...]", "send files via zmodem", cli_sz)
 #endif
@@ -122,7 +128,3 @@ CMD("tmslbin", 2, 4, "<from> <filename> [offset] [length]", "load binary file to
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
 #endif
 CMD("watch", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | off]", "trace bus events or report signal stops", cli_watch)
-#if FEAT_XYMODEM
-CMD("xmrx", 0, CLI_ANY, "[filename]", "receive file(s) via x/ymodem", cli_xmrx)
-CMD("xmtx", 1, 1, "<filename>", "send file via x/ymodem", cli_xmtx)
-#endif

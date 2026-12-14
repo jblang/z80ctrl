@@ -291,12 +291,12 @@ void cli_sz(int argc, char* argv[]);
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional local output filenames.
  */
-void cli_xmrx(int argc, char* argv[]);
+void cli_rx(int argc, char* argv[]);
 /** @brief Send a FAT file on the console serial port using XMODEM.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by the input path.
  */
-void cli_xmtx(int argc, char* argv[]);
+void cli_sx(int argc, char* argv[]);
 /** @brief Read, echo and dispatch lines from a FAT batch file.
  *
  * Overlong lines are discarded and processing resumes on the following line.

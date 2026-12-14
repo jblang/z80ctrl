@@ -101,9 +101,16 @@ the monitor cancels the transfer.
 
 At the monitor, use `cd` to select the destination directory. Leave the
 prompt empty, press **Ctrl+A** then **S**, choose **zmodem**, and select
-one or more files. Use plain FAT 8.3 names without spaces or paths.
-Existing files are skipped. When the prompt returns, use `dir` to check
-the files. If a transfer fails, check for a partial file before retrying.
+one or more files. Use plain filenames without spaces or paths and with
+at most one dot separating the name and extension.
+
+The monitor keeps the first eight characters of the name and the first
+three of the extension. For example, `developer.md` becomes `DEVELOPE.MD`.
+If any names were shortened, the monitor prints a warning after the batch.
+If two names shorten to the same 8.3 name, the first file wins. The monitor
+skips any file whose destination already exists and reports skips separately.
+Use `dir` to check the saved names. If a transfer fails, check for a partial
+file before retrying.
 
 #### Send to Minicom with ZMODEM
 
@@ -121,19 +128,6 @@ directory. Only the filename goes to the host, so directory paths on
 the SD card stay local. The host receiver decides how to handle existing
 files. The monitor waits for an acknowledgment after each block of up
 to 1 KiB. The `-w 1024` setting applies only to uploads from Minicom.
-
-#### Transfer with XMODEM or YMODEM
-
-1. At the monitor, enter `xmrx NOTE.TXT`. Pick a different name if you already have
-   a file called `NOTE.TXT` in this directory. When the monitor starts
-   waiting, select XMODEM send in your terminal program and choose a
-   small text file.
-2. When the prompt returns, enter `dir NOTE.TXT` to find the received
-   file. To send it back to the host, enter `xmtx NOTE.TXT`, then start
-   XMODEM receive in your terminal program.
-
-For several files, enter `xmrx` without a filename and use YMODEM batch
-send. Press Ctrl+X twice to cancel a transfer.
 
 - [Serial transfer command reference](../reference/monitor-commands.md#memory-and-file-transfer)
 

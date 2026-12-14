@@ -52,6 +52,11 @@
  */
 int modem_read_byte(uint16_t timeout);
 
+/** @brief Write a raw byte to UART 0.
+ * @param c Byte to enqueue without terminal conversion.
+ */
+void modem_put_byte(uint8_t c);
+
 /** @brief Read the optional decimal file length from YMODEM or ZMODEM metadata.
  * @param payload Header bytes starting with a NUL-terminated name.
  * @param length Available payload bytes.

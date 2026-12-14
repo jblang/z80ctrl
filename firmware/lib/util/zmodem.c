@@ -23,6 +23,7 @@
 #include <util/crc16.h>
 
 #include "avr_uart.h"
+#include "compiler.h"
 #include "fat.h"
 #include "ffwrap.h"
 #include "strutil.h"
@@ -66,8 +67,8 @@ static void send_hex(uint8_t byte)
 {
     char digits[2];
     append_hex_byte(digits, byte, HEX_LOWER);
-    uart_putc(0, digits[0]);
-    uart_putc(0, digits[1]);
+    modem_put_byte(digits[0]);
+    modem_put_byte(digits[1]);
 }
 
 /** @brief Quote control bytes including ZDLE and either parity of XON/XOFF.
@@ -76,10 +77,10 @@ static void send_hex(uint8_t byte)
 static void send_quoted(uint8_t byte)
 {
     if (!(byte & 0x60)) {
-        uart_putc(0, ZDLE);
+        modem_put_byte(ZDLE);
         byte ^= 0x40;
     }
-    uart_putc(0, byte);
+    modem_put_byte(byte);
 }
 
 /** @brief Use binary headers for outgoing data and hex for session control.
@@ -92,10 +93,10 @@ static void send_header(uint8_t type, uint32_t position)
     bool binary = type == ZFILE || type == ZDATA;
     void (*encode)(uint8_t) = binary ? send_quoted : send_hex;
     if (!binary)
-        uart_putc(0, '*');
-    uart_putc(0, '*');
-    uart_putc(0, ZDLE);
-    uart_putc(0, binary ? ZBIN : ZHEX);
+        modem_put_byte('*');
+    modem_put_byte('*');
+    modem_put_byte(ZDLE);
+    modem_put_byte(binary ? ZBIN : ZHEX);
     encode(type);
     for (uint8_t i = 0; i < 4; i++) {
         encode(position);
@@ -106,10 +107,10 @@ static void send_header(uint8_t type, uint32_t position)
     encode(crc);
     if (binary)
         return;
-    uart_putc(0, '\r');
-    uart_putc(0, '\n');
+    modem_put_byte('\r');
+    modem_put_byte('\n');
     if (type != ZFIN && type != ZACK)
-        uart_putc(0, XON);
+        modem_put_byte(XON);
 }
 
 /** @brief Identify an unquoted flow control byte.
@@ -153,9 +154,10 @@ static int unquote(int c)
  */
 static int hex_byte(void)
 {
-    int value = 0;
+    uint8_t value = 0;
     for (uint8_t i = 0; i < 2; i++) {
-        int c = wire();
+        /* The timeout value (-2) also fails the digit checks as a byte. */
+        uint8_t c = wire();
         if (c >= '0' && c <= '9')
             c -= '0';
         else if ((c | 32) >= 'a' && (c | 32) <= 'f')
@@ -219,7 +221,7 @@ typedef struct {
     bool quoted;    /**< Previous byte was ZDLE. */
     uint8_t end;    /**< End marker while reading the trailer. */
     uint8_t left;   /**< CRC bytes still expected. */
-    int status;     /**< Zero while filling, end marker or error when done. */
+    int8_t status;  /**< Zero while filling, end marker or error when done. */
 } window_t;
 
 /** @brief Decode one raw byte into the current window without blocking.
@@ -275,7 +277,7 @@ static uint8_t capture(void* context, uint8_t byte)
  * @param w Decoder with no active interrupt hook.
  * @return Verified end marker or negative error.
  */
-static int receive_window(window_t* w)
+static int8_t receive_window(window_t* w)
 {
     while (!w->status) {
         int byte = modem_read_byte(2000);
@@ -286,19 +288,42 @@ static int receive_window(window_t* w)
     return w->status;
 }
 
-/** @brief Reject paths, drive prefixes and names FatFs could shorten at a space.
- * @param name NUL-terminated filename from verified metadata.
- * @return Whether to pass the name to FatFs for 8.3 validation.
+/** @brief Check a single filename and optionally shorten it for reception.
+ * @param name NUL-terminated basename.
+ * @param dest Receive destination (13 bytes), or NULL to validate a send name.
+ * @return Zero for an exact name, ZM_TRUNCATED for a shortened name or
+ * CANCEL for a path, a malformed name or a send name outside 8.3.
  */
-static bool local_name(const char* name)
+static int8_t local_name(const char* name, char* dest)
 {
-    size_t len = strlen(name);
-    if (!len || len > 12 || name[0] == '.' || name[len - 1] == '.')
-        return false;
-    for (; *name; name++)
+    if (!*name || *name == '.')
+        return CANCEL;
+    int8_t status = 0;
+    bool extension = false;
+    uint8_t left = 8;
+    for (; *name; name++) {
+        /* Check even the bytes we discard so a path cannot become a local file. */
         if (*name <= ' ' || *name == '/' || *name == '\\' || *name == ':')
-            return false;
-    return true; /* FatFs enforces the remaining 8.3 rules. */
+            return CANCEL;
+        if (*name == '.') {
+            if (extension || !name[1])
+                return CANCEL;
+            extension = true;
+            left = 3;
+        } else if (left) {
+            left--;
+        } else {
+            if (!dest)
+                return CANCEL;
+            status = ZM_TRUNCATED;
+            continue;
+        }
+        if (dest)
+            *dest++ = *name;
+    }
+    if (dest)
+        *dest = 0;
+    return status; /* FatFs checks the remaining character restrictions. */
 }
 
 /** @brief Alternate receive buffers during a data frame.
@@ -307,12 +332,12 @@ static bool local_name(const char* name)
  * @param limit Advertised length or the maximum file size.
  * @return Zero on frame completion or a negative error.
  */
-static int data_frame(FIL* file, uint8_t buf[2][WINDOW], FSIZE_t limit)
+static int8_t data_frame(FIL* file, uint8_t buf[2][WINDOW], FSIZE_t limit)
 {
     uint8_t index = 0;
     window_t w = { .buf = buf[index] };
     for (;;) {
-        int end = receive_window(&w);
+        int8_t end = receive_window(&w);
         if (end < 0)
             return end;
         UINT count = w.used;
@@ -354,14 +379,14 @@ static void drain(void)
 static void cancel_session(void)
 {
     for (uint8_t i = 0; i < 8; i++)
-        uart_putc(0, ZDLE);
+        modem_put_byte(ZDLE);
     drain();
 }
 
 /** @brief Batch state and current ZMODEM destination. */
 typedef struct {
     bool active;    /**< A file is open and needs closing on cancellation. */
-    bool skipped;   /**< An existing file was skipped during this batch. */
+    uint8_t warnings; /**< Skipped files and shortened names in this batch. */
     uint8_t retries; /**< Attempts left at the current offset. */
     FIL file;       /**< Open FAT file while active. */
     FSIZE_t limit;  /**< Advertised size or the largest possible offset. */
@@ -375,10 +400,10 @@ typedef struct {
  * @param buf Scratch window for metadata.
  * @return Zero after replying, BAD for a retry, or CANCEL on failure.
  */
-static int receive_offer(batch_t* batch, int type, uint8_t* buf)
+static int8_t receive_offer(batch_t* batch, int type, uint8_t* buf)
 {
     window_t info = { .buf = buf };
-    int end = receive_window(&info);
+    int8_t end = receive_window(&info);
     if (end != ZCRCW)
         return end == CANCEL ? CANCEL : BAD;
     if (type == ZSINIT) {
@@ -386,18 +411,21 @@ static int receive_offer(batch_t* batch, int type, uint8_t* buf)
         return 0;
     }
 
-    if (!modem_file_info(buf, info.used, &batch->known, &batch->limit) || !local_name((char*)buf))
+    /* Parse the original metadata before reusing its window for data. */
+    if (!modem_file_info(buf, info.used, &batch->known, &batch->limit))
         return CANCEL;
+    int8_t status = local_name((char*)buf, batch->name);
+    if (status < 0)
+        return CANCEL;
+    batch->warnings |= status;
     if (!batch->known)
         batch->limit = (FSIZE_t)-1;
 
-    /* The first data frame reuses the metadata buffer. */
-    strcpy(batch->name, (char*)buf);
     if (fat_guard_mutation(batch->name, true) != FR_OK)
         return CANCEL;
     FRESULT fr = f_open(&batch->file, batch->name, FA_WRITE | FA_CREATE_NEW);
     if (fr == FR_EXIST) {
-        batch->skipped = true;
+        batch->warnings |= ZM_SKIPPED;
         send_header(ZSKIP, 0);
         return 0;
     }
@@ -423,7 +451,7 @@ static void request_file(void)
  * @param buf Alternating receive windows.
  * @return Zero on success or a negative error.
  */
-static int receive_data(batch_t* batch, int type, uint32_t pos, uint8_t buf[2][WINDOW])
+static int8_t receive_data(batch_t* batch, int type, uint32_t pos, uint8_t buf[2][WINDOW])
 {
     FIL* file = &batch->file;
     if (pos != f_tell(file))
@@ -438,7 +466,7 @@ static int receive_data(batch_t* batch, int type, uint32_t pos, uint8_t buf[2][W
         return 0;
     }
 
-    int status = data_frame(file, buf, batch->limit);
+    int8_t status = data_frame(file, buf, batch->limit);
     if (pos != f_tell(file))
         batch->retries = RETRIES;
     return status;
@@ -449,7 +477,7 @@ static int receive_data(batch_t* batch, int type, uint32_t pos, uint8_t buf[2][W
  * @param buf Receive windows shared by metadata and data frames.
  * @return Zero to continue, ZFIN on completion, or a negative error.
  */
-static int receive_frame(batch_t* batch, uint8_t buf[2][WINDOW])
+static int8_t receive_frame(batch_t* batch, uint8_t buf[2][WINDOW])
 {
     uint32_t pos;
     int type = header(&pos);
@@ -459,7 +487,15 @@ static int receive_frame(batch_t* batch, uint8_t buf[2][WINDOW])
         if (batch->active)
             return CANCEL;
         send_header(ZFIN, 0);
-        return wire() == 'O' && wire() == 'O' ? ZFIN : CANCEL;
+        /* Section 8.3 allows the final OO to time out after both ZFINs. */
+        for (uint8_t i = 0; i < 2; i++) {
+            int c = wire();
+            if (c < 0)
+                break;
+            if (c != 'O')
+                return CANCEL;
+        }
+        return ZFIN;
     }
     if (batch->active) {
         if (type == ZDATA || type == ZEOF)
@@ -475,17 +511,20 @@ static int receive_frame(batch_t* batch, uint8_t buf[2][WINDOW])
     return BAD;
 }
 
-int zm_receive(void)
+/** @brief Receive a batch using the caller's two windows.
+ * @param buf Alternating windows shared by the foreground and UART ISR.
+ * @return Status as for zm_receive().
+ */
+static NOINLINE int receive_batch(uint8_t buf[2][WINDOW])
 {
-    uint8_t buf[2][WINDOW];
     batch_t batch = { .retries = RETRIES };
-    int status;
+    int8_t status;
     for (;;) {
         status = receive_frame(&batch, buf);
         if (status == 0)
             continue;
         if (status == ZFIN)
-            return batch.skipped;
+            return batch.warnings;
         if (status != BAD || !--batch.retries)
             break;
 
@@ -500,6 +539,14 @@ int zm_receive(void)
     if (batch.active && f_close(&batch.file) == FR_OK)
         f_unlink(batch.name);
     return status == OVERFLOW ? -2 : -1;
+}
+
+int zm_receive(void)
+{
+    /* Keep large buffers in the caller so AVR can address the worker's
+     * small locals with short frame-relative instructions. */
+    uint8_t buf[2][WINDOW];
+    return receive_batch(buf);
 }
 
 /** @brief Send one subpacket and require a reply before the next frame.
@@ -517,14 +564,14 @@ static void send_block(const uint8_t* data, UINT size, bool escape_all)
         if (escape_all || flow(byte) || low == ZDLE || low == 0x10 || low == '\r')
             send_quoted(byte);
         else
-            uart_putc(0, byte);
+            modem_put_byte(byte);
     }
-    uart_putc(0, ZDLE);
-    uart_putc(0, ZCRCW);
+    modem_put_byte(ZDLE);
+    modem_put_byte(ZCRCW);
     crc = _crc_xmodem_update(crc, ZCRCW);
     send_quoted(crc >> 8);
     send_quoted(crc);
-    uart_putc(0, XON);
+    modem_put_byte(XON);
 }
 
 /** @brief Build a NUL-separated basename and decimal length at the end of the buffer.
@@ -539,7 +586,7 @@ static uint8_t* file_info(uint8_t* end, const char* path, FSIZE_t size)
     for (; *path; path++)
         if (*path == '/' || *path == '\\' || *path == ':')
             name = path + 1;
-    if (!local_name(name))
+    if (local_name(name, NULL) != 0)
         return NULL;
 
     *--end = 0;
@@ -558,7 +605,7 @@ static uint8_t* file_info(uint8_t* end, const char* path, FSIZE_t size)
  * @param offset Receives the requested starting position.
  * @return ZRPOS, ZSKIP or CANCEL.
  */
-static int send_offer(const uint8_t* info, UINT len, uint32_t* offset)
+static int8_t send_offer(const uint8_t* info, UINT len, uint32_t* offset)
 {
     for (uint8_t tries = 0; tries < RETRIES; tries++) {
         send_header(ZFILE, 1UL << 24); /* ZCBIN */
@@ -662,9 +709,14 @@ static bool exchange(uint8_t request, uint8_t expected, uint32_t* flags)
     return false;
 }
 
-int zm_send(int count, char* paths[])
+/** @brief Send a batch using the caller's scratch window.
+ * @param count Number of source files.
+ * @param paths Source paths in transfer order.
+ * @param buf Storage shared by metadata and data frames.
+ * @return Status as for zm_send().
+ */
+static NOINLINE int send_batch(int count, char* paths[], uint8_t* buf)
 {
-    uint8_t buf[WINDOW];
     uint32_t capabilities;
     bool skipped = false;
     for (int i = 0; i < count; i++) {
@@ -675,7 +727,7 @@ int zm_send(int count, char* paths[])
             return -1;
         }
         uint8_t* info = file_info(buf + WINDOW, paths[i], f_size(&file));
-        int status = CANCEL;
+        int8_t status = CANCEL;
         uint32_t offset;
         if (info && (i || exchange(ZRQINIT, ZRINIT, &capabilities)))
             status = send_offer(info, buf + WINDOW - info, &offset);
@@ -693,7 +745,14 @@ int zm_send(int count, char* paths[])
         cancel_session();
         return -1;
     }
-    uart_putc(0, 'O');
-    uart_putc(0, 'O');
-    return skipped;
+    modem_put_byte('O');
+    modem_put_byte('O');
+    return skipped ? ZM_SKIPPED : 0;
+}
+
+int zm_send(int count, char* paths[])
+{
+    /* Keep the window out of send_batch's stack frame as in zm_receive. */
+    uint8_t buf[WINDOW];
+    return send_batch(count, paths, buf);
 }

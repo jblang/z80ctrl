@@ -65,10 +65,10 @@ depends on the installed RAM and the current `base`.
 | `savebin <start> <end> <file>` | Save bytes from RAM to the SD card. |
 | `loadhex [file]` (`FEAT_INTEL_HEX`) | Load Intel HEX into RAM and print the count, address range, and any record errors. Without a file, accept Intel HEX on the console. A blank line cancels console input. |
 | `savehex <start> <end> [file]` (`FEAT_INTEL_HEX`) | Write Intel HEX from a 16-bit address range, using the console when no file is given. |
-| `rz` (`FEAT_ZMODEM`) | Receive a CRC-16 ZMODEM batch on UART 0. [Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) uses `sz -vv -b -w 1024`, which sends this command automatically. Creates new 8.3 files in the current directory and skips existing files. |
-| `sz <file> [file ...]` (`FEAT_ZMODEM`) | [Send SD files to Minicom](../guides/monitor.md#send-to-minicom-with-zmodem) as a CRC-16 ZMODEM batch on UART 0. Sends each filename without its path. The host handles duplicate names. |
-| `xmrx [file ...]` (`FEAT_XYMODEM`) | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
-| `xmtx <file>` (`FEAT_XYMODEM`) | Send the file to the terminal's XMODEM receiver. |
+| `rz` | Receive a CRC-16 ZMODEM batch on UART 0. [Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) uses `sz -vv -b -w 1024`, which sends this command automatically. Truncates incoming names to 8.3 in the current directory, skips existing files and reports both conditions after the batch. |
+| `sz <file> [file ...]` | [Send SD files to Minicom](../guides/monitor.md#send-to-minicom-with-zmodem) as a CRC-16 ZMODEM batch on UART 0. Sends each filename without its path. The host handles duplicate names. |
+| `rx [file ...]` (optional, `FEAT_XYMODEM=1`) | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
+| `sx <file>` (optional, `FEAT_XYMODEM=1`) | Send the file to the terminal's XMODEM receiver. |
 
 - [Memory handlers](../../firmware/src/memory.c)
 - [File handlers](../../firmware/src/file.c)

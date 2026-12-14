@@ -276,6 +276,20 @@ bool diskimg_has_file(const FIL* file) { (void)file; return false; }
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
 
+void cli_rx(int argc, char* argv[])
+{
+    assert(!strcmp(argv[0], "rx") && !argv[argc]);
+    assert(argc == 1 || (argc == 2 && !strcmp(argv[1], "NOTE.TXT")));
+    builtins++;
+}
+
+void cli_sx(int argc, char* argv[])
+{
+    assert(argc == 2 && !strcmp(argv[0], "sx") && !argv[2]);
+    assert(!strcmp(argv[1], "NOTE.TXT"));
+    builtins++;
+}
+
 void cli_rz(int argc, char* argv[])
 {
     assert(argc == 1 && !strcmp(argv[0], "rz") && !argv[1]);
@@ -356,8 +370,6 @@ UNUSED_COMMAND(screen)
 UNUSED_COMMAND(step)
 UNUSED_COMMAND(tmsreg)
 UNUSED_COMMAND(tmslbin)
-UNUSED_COMMAND(xmrx)
-UNUSED_COMMAND(xmtx)
 
 static void dispatch(const char* text)
 {
@@ -762,14 +774,24 @@ int main(void)
     assert(help_has_about && !help_has_reset);
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
     reset();
+    dispatch("rx");
+    assert(builtins == FEAT_XYMODEM);
+    reset();
+    dispatch("rx NOTE.TXT");
+    assert(builtins == FEAT_XYMODEM);
+    reset();
+    dispatch("sx NOTE.TXT");
+    assert(builtins == FEAT_XYMODEM);
+    reset();
     dispatch("rz\n");
     assert(builtins == FEAT_ZMODEM);
     reset();
     dispatch("sz A.COM /DIR/B.BIN");
     assert(builtins == FEAT_ZMODEM);
-    const char* commands[] = { "rz file", "sz", "disasm", "loadhex a b", "xmtx", "tmsreg a", "cpmuser a b" };
-    const bool enabled[] = { FEAT_ZMODEM, FEAT_ZMODEM, FEAT_DISASM, FEAT_INTEL_HEX, FEAT_XYMODEM,
-                             FEAT_TMS9918, FEAT_BDOS_FAT_INITIAL_USER };
+    const char* commands[] = { "rz file", "sz", "disasm", "loadhex a b", "sx", "sx a b",
+                               "tmsreg a", "cpmuser a b" };
+    const bool enabled[] = { FEAT_ZMODEM, FEAT_ZMODEM, FEAT_DISASM, FEAT_INTEL_HEX,
+                             FEAT_XYMODEM, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT_INITIAL_USER };
     for (unsigned i = 0; i < sizeof enabled / sizeof enabled[0]; i++) {
         reset();
         dispatch(commands[i]);

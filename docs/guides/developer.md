@@ -114,8 +114,9 @@ and static RAM footprint.
 
 ### Select firmware features
 
-The stock `rev6` image enables all guest services and monitor features.
-Firmware developer diagnostics default off. To customize the build,
+The stock `rev6` image enables all guest services and uses ZMODEM for
+serial file transfers. X/YMODEM and developer diagnostics default off.
+To customize the build,
 uncomment the desired flags under `[common]` in
 [`firmware/platformio.ini`](../../firmware/platformio.ini). This section
 also sets the firmware upload and serial monitor defaults. Board revision
@@ -136,7 +137,7 @@ usual `rev6` command.
 | `FEAT_BDOS_FAT_PATH=0` | Removes the monitor utility path and support-file fallback. Local COM and FAT drive lookups still work. |
 | `FEAT_BDOS_FAT_INITIAL_USER=0` | Removes `cpmuser`. Standalone programs start as user zero and can change users through BDOS. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
-| `FEAT_XYMODEM=0` | Removes `xmrx` and `xmtx`. |
+| `FEAT_XYMODEM=1` | Adds `rx` for XMODEM or YMODEM reception and `sx` for XMODEM transmission. |
 | `FEAT_ZMODEM=0` | Removes `sz`, `rz`, and automatic ZMODEM reception. |
 | `FEAT_INTEL_HEX=0` | Removes `loadhex` and `savehex`. Binary load and save remain available. |
 | `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
@@ -393,7 +394,7 @@ read and write a disposable file.
 
 After each transfer, check that the monitor prompt reappears without
 pressing Enter. In particular, watch for a missing prompt when Minicom
-returns to the terminal after `sz` or `xmrx`.
+returns to the terminal after `sz` or `rx`.
 
 For ZMODEM, [set up Minicom](monitor.md#send-from-minicom-with-zmodem)
 with `sz -vv -b -w 1024` at 115200 baud. With an empty monitor prompt,
@@ -417,18 +418,19 @@ code takes back the decoder when FatFs returns. Only verified data
 goes to the file. If a write fails after an acknowledgment, the receiver
 cancels the batch and tries to remove the incomplete file.
 
-Use a terminal with XMODEM and YMODEM support. At the monitor, run
-`xmrx RX128.BIN` and send a 33,792-byte file in XMODEM 128-byte mode.
-Repeat with `xmrx RX1K.BIN` and a 263,168-byte file in XMODEM-1K mode.
+For the following checks, [enable `FEAT_XYMODEM=1`](#select-firmware-features)
+and use a terminal with XMODEM and YMODEM support. At the monitor, run
+`rx RX128.BIN` and send a 33,792-byte file in XMODEM 128-byte mode.
+Repeat with `rx RX1K.BIN` and a 263,168-byte file in XMODEM-1K mode.
 These sizes force packet numbers through 255, 0, and 1. Send each file
-back with `xmtx RX128.BIN` or `xmtx RX1K.BIN` and use XMODEM receive
+back with `sx RX128.BIN` or `sx RX1K.BIN` and use XMODEM receive
 on the host. Save the returned files under new names and compare them
 byte for byte with the originals. Both sizes are multiples of 1,024,
 so padding cannot account for a difference.
 
-For a YMODEM batch, run `xmrx` without a filename and send `YMDATA.BIN`
+For a YMODEM batch, run `rx` without a filename and send `YMDATA.BIN`
 (1,024 bytes) and `EMPTY.BIN` (zero bytes). Check both names with `dir`.
-Send each back with `xmtx` and XMODEM receive. Compare the data file
+Send each back with `sx` and XMODEM receive. Compare the data file
 with the original and confirm that the returned empty file is zero bytes.
 
 ### RTC, video, and bus timing
@@ -677,11 +679,11 @@ guide links, which are relative to the default HTML output directory.
 
 | Audit directory | Configuration and checks |
 | --- | --- |
-| `rev6` | Stock ATmega1284P build with DS1302. Checks the Rev 5/6 WAIT expression, classic SPI, generated UART, timer and ACIA handlers, SD write and ioctl, and 1 KiB XMODEM transmit. Checks the five groups, source links, and search index. |
+| `rev6` | Stock ATmega1284P build with DS1302. Checks the Rev 5/6 WAIT expression, classic SPI, generated UART, timer and ACIA handlers, SD write and ioctl, and ZMODEM commands. Checks the five groups, source links, and search index. |
 | `rev4` | Classic Rev 3/4 WAIT expression and I/O expander paths for SD card detection and power. |
 | `avr128db64` | AVR library and chip select files only. Checks SPI0, GPIO latch access, chip selects, and the UART and timer interrupt vectors. |
 | `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC implementation linked from the declarations, the `date` command, and RTC DMA. |
-| `optional` | Rev 6 with `BANK_BASE`, `BENCHMARK` and `SST_FLASH`. Checks the four-bank implementation, benchmark and flash commands, and flash write. |
+| `optional` | Rev 6 with `BANK_BASE`, `BENCHMARK`, `SST_FLASH`, `DEBUG_BDOS` and `FEAT_XYMODEM`. Checks the four-bank implementation, optional commands, 1 KiB XMODEM transmit and flash write. |
 | `minimal` | Rev 6 with banking, RTC, video, sound, MSX keyboard and both Altair emulation and AVR BDOS (including CP/NET) disabled. Checks the absence of gated command entries and implementation bodies. |
 | `host` | Host versions of the atomic and program-memory headers, with `__AVR__` undefined. |
 

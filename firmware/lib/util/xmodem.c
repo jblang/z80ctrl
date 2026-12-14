@@ -34,13 +34,16 @@
  * @brief X and Y modem transmit and receive functions.
  */
 
+#include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <util/crc16.h>
 #include <util/delay.h>
 
+#include "compiler.h"
 #include "xmodem.h"
 #include "ffwrap.h"
 #include "fat.h"
@@ -82,10 +85,7 @@ int modem_read_byte(uint16_t timeout)
     return uart_getc(0);
 }
 
-/** @brief Write a raw byte to UART 0.
- * @param c Byte to enqueue without terminal conversion.
- */
-void outbyte(char c)
+void modem_put_byte(uint8_t c)
 {
     uart_putc(0, c);
 }
@@ -150,9 +150,9 @@ static void flushinput(void)
 static void cancel(void)
 {
     flushinput();
-    outbyte(CAN);
-    outbyte(CAN);
-    outbyte(CAN);
+    modem_put_byte(CAN);
+    modem_put_byte(CAN);
+    modem_put_byte(CAN);
 }
 
 /*
@@ -193,14 +193,14 @@ Reference: http://pauillac.inria.fr/~doligez/zmodem/ymodem.txt
  */
 
 /** @brief Phase of the X/Ymodem receive state machine. */
-typedef enum {
+enum {
     RX_INITIAL, /**< Waiting for the first packet or an empty XMODEM transfer. */
     RX_XMODEM_DATA, /**< Receiving XMODEM data. */
     RX_YMODEM_FIRST_DATA, /**< YMODEM header acknowledged while waiting for the first data packet. */
     RX_YMODEM_DATA, /**< Receiving YMODEM data. */
     RX_YMODEM_EOT, /**< Waiting for the second YMODEM EOT. */
     RX_YMODEM_NEXT, /**< Waiting for the next YMODEM header or empty batch terminator. */
-} receive_state;
+};
 
 /** @brief Read and validate a numbered packet after consuming its start byte.
  * @param packet Buffer for two sequence bytes, size payload bytes, and the trailer.
@@ -252,17 +252,11 @@ bool modem_file_info(const uint8_t* payload, size_t length,
     if (*field < '0' || *field > '9')
         return false;
 
-    /* Length accumulated with an overflow check. */
-    FSIZE_t value = 0;
-    do {
-        /* Next decimal digit. */
-        uint8_t digit = *field++ - '0';
-        if (value > ((FSIZE_t)-1 - digit) / 10)
-            return false;
-        value = 10 * value + digit;
-    } while (*field >= '0' && *field <= '9');
-
-    if (*field != 0 && *field != ' ')
+    /* strtoul stops within the NUL-terminated field checked above. */
+    char* tail;
+    errno = 0;
+    unsigned long value = strtoul((const char*)field, &tail, 10);
+    if (errno == ERANGE || value > (FSIZE_t)-1 || (*tail != 0 && *tail != ' '))
         return false;
     *size = value;
     *size_known = true;
@@ -322,14 +316,18 @@ static int add_transfer_bytes(int total, UINT bytes)
     return total + bytes;
 }
 
-int xm_receive(int argc, char* argv[])
+/** @brief Run the X/YMODEM receiver with the packet outside its stack frame.
+ * @param argc Number of local filename overrides.
+ * @param argv Local filename overrides in transfer order.
+ * @param packet Storage for the sequence bytes, payload and trailer.
+ * @return Byte count or an error as for xm_receive().
+ */
+static NOINLINE int receive_files(int argc, char* argv[], uint8_t* packet)
 {
-    /* Sequence bytes, maximum payload, and maximum trailer. */
-    uint8_t packet[2 + 1024 + 2];
     /* Data window inside the receive packet. */
     const uint8_t* payload = packet + 2;
     /* Current protocol phase. */
-    receive_state state = RX_INITIAL;
+    uint8_t state = RX_INITIAL;
     /* Pending synchronization byte, or zero to wait without sending one. */
     uint8_t request = 'C';
     /* Next data block number, modulo 256. */
@@ -337,7 +335,7 @@ int xm_receive(int argc, char* argv[])
     /* Current receive integrity check. */
     bool crc = true;
     /* Consecutive synchronization timeouts and remaining packet retries. */
-    int timeouts = 0, retries = MAXRETRANS;
+    uint8_t timeouts = 0, retries = MAXRETRANS;
     /* Accepted payload bytes and index of the next local filename override. */
     int total = 0, next_arg = 0;
     /* Failure code returned after protocol and file cleanup. */
@@ -355,7 +353,7 @@ int xm_receive(int argc, char* argv[])
     flushinput();
     for (;;) {
         if (request)
-            outbyte(request);
+            modem_put_byte(request);
         /* Incoming start marker or synchronization byte, or timeout. */
         int c = modem_read_byte(10000);
         if (c < 0) {
@@ -384,12 +382,12 @@ int xm_receive(int argc, char* argv[])
             request = 0;
             if (state == RX_YMODEM_FIRST_DATA || state == RX_YMODEM_DATA) {
                 state = RX_YMODEM_EOT;
-                outbyte(NAK);
+                modem_put_byte(NAK);
                 continue;
             }
             if (state == RX_YMODEM_NEXT) {
                 // The sender missed the previous EOT acknowledgment.
-                outbyte(ACK);
+                modem_put_byte(ACK);
                 request = crc ? 'C' : NAK;
                 continue;
             }
@@ -408,14 +406,14 @@ int xm_receive(int argc, char* argv[])
                 break;
             }
             if (state == RX_YMODEM_EOT) {
-                outbyte(ACK);
+                modem_put_byte(ACK);
                 state = RX_YMODEM_NEXT;
                 retries = MAXRETRANS;
                 request = crc ? 'C' : NAK;
                 continue;
             }
             flushinput();
-            outbyte(ACK);
+            modem_put_byte(ACK);
             return total;
         }
 
@@ -432,7 +430,7 @@ int xm_receive(int argc, char* argv[])
         if ((state == RX_INITIAL || state == RX_YMODEM_NEXT) && number == 0) {
             if (payload[0] == 0) {
                 flushinput();
-                outbyte(ACK);
+                modem_put_byte(ACK);
                 return total;
             }
             if (!modem_file_info(payload, block_size, &size_known, &size))
@@ -445,7 +443,7 @@ int xm_receive(int argc, char* argv[])
             state = RX_YMODEM_FIRST_DATA;
             expected = 1;
             retries = MAXRETRANS;
-            outbyte(ACK);
+            modem_put_byte(ACK);
             request = crc ? 'C' : NAK;
             continue;
         }
@@ -458,7 +456,7 @@ int xm_receive(int argc, char* argv[])
                 result = -3;
                 break;
             }
-            outbyte(ACK);
+            modem_put_byte(ACK);
             if (state == RX_YMODEM_FIRST_DATA)
                 request = crc ? 'C' : NAK;
             continue;
@@ -487,7 +485,7 @@ int xm_receive(int argc, char* argv[])
         total = add_transfer_bytes(total, written);
         expected++;
         retries = MAXRETRANS;
-        outbyte(ACK);
+        modem_put_byte(ACK);
         continue;
 
     reject:
@@ -497,18 +495,26 @@ int xm_receive(int argc, char* argv[])
         }
         flushinput();
         if (!request)
-            outbyte(NAK);
+            modem_put_byte(NAK);
     }
 
     if (file_open)
         f_close(&file);
     if (result == -1) {
         flushinput();
-        outbyte(ACK);
+        modem_put_byte(ACK);
     } else {
         cancel();
     }
     return result;
+}
+
+int xm_receive(int argc, char* argv[])
+{
+    /* Keep large buffers in the caller so AVR can address the worker's
+     * small locals with short frame-relative instructions. */
+    uint8_t packet[2 + 1024 + 2];
+    return receive_files(argc, argv, packet);
 }
 
 /** @brief Wait for the remote receiver to select an integrity check.
@@ -518,7 +524,7 @@ int xm_receive(int argc, char* argv[])
 static int wait_for_sync(bool* crc)
 {
     /* Attempt index for the current phase. */
-    for (int retry = 0; retry < MAX_SYNC_RETRIES; ++retry) {
+    for (uint8_t retry = 0; retry < MAX_SYNC_RETRIES; ++retry) {
         /* Incoming start marker or synchronization byte, or timeout. */
         int c = modem_read_byte(10000);
         if (c == 'C') {
@@ -530,7 +536,7 @@ static int wait_for_sync(bool* crc)
             return 0;
         }
         if (c == CAN && modem_read_byte(1000) == CAN) {
-            outbyte(ACK);
+            modem_put_byte(ACK);
             flushinput();
             return -1; /* canceled by remote */
         }
@@ -547,16 +553,16 @@ static int wait_for_sync(bool* crc)
 static int send_packet(const uint8_t* xbuff, int pkt_len)
 {
     /* Attempt index for the current phase. */
-    for (int retry = 0; retry < MAXRETRANS; ++retry) {
+    for (uint8_t retry = 0; retry < MAXRETRANS; ++retry) {
         /* Byte index in the encoded packet. */
         for (int i = 0; i < pkt_len; ++i)
-            outbyte(xbuff[i]);
+            modem_put_byte(xbuff[i]);
         /* Received raw byte or timeout result. */
         int c = modem_read_byte(1000);
         if (c == ACK)
             return 1;
         if (c == CAN && modem_read_byte(1000) == CAN) {
-            outbyte(ACK);
+            modem_put_byte(ACK);
             flushinput();
             return -1; /* canceled by remote */
         }
@@ -565,10 +571,13 @@ static int send_packet(const uint8_t* xbuff, int pkt_len)
     return -4; /* xmit error */
 }
 
-int xm_transmit(FIL* file)
+/** @brief Send an open file using the caller's packet buffer.
+ * @param file Source file at the first byte to send.
+ * @param xbuff Storage for the header, payload and trailer.
+ * @return Byte count or an error as for xm_transmit().
+ */
+static NOINLINE int send_file(FIL* file, uint8_t* xbuff)
 {
-    /* Transmit packet with start marker, sequence bytes, payload and trailer. */
-    uint8_t xbuff[1030]; /* 1024 for XModem 1k + 3 head chars + 2 crc + nul */
     /* Integrity mode negotiated with the receiver. */
     bool crc = false;
     /* Synchronization result returned immediately if negative. */
@@ -609,8 +618,8 @@ int xm_transmit(FIL* file)
             /* Last EOT reply or a negative timeout. */
             int c = -1;
             /* Attempt index for the current phase. */
-            for (int retry = 0; retry < 10; ++retry) {
-                outbyte(EOT);
+            for (uint8_t retry = 0; retry < 10; ++retry) {
+                modem_put_byte(EOT);
                 if ((c = modem_read_byte(2000)) == ACK)
                     break;
             }
@@ -635,4 +644,11 @@ int xm_transmit(FIL* file)
         ++packetno;
         len = add_transfer_bytes(len, bufsz);
     }
+}
+
+int xm_transmit(FIL* file)
+{
+    /* Keep the packet out of send_file's stack frame as in xm_receive. */
+    uint8_t packet[1030];
+    return send_file(file, packet);
 }

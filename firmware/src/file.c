@@ -229,8 +229,12 @@ static void zmodem_status(int result)
         printf_P(PSTR("ZMODEM needs sz -w 1024\n"));
     else if (result < 0)
         printf_P(PSTR("ZMODEM transfer failed\n"));
-    else if (result > 0)
-        printf_P(PSTR("ZMODEM skipped files\n"));
+    else {
+        if (result & ZM_TRUNCATED)
+            printf_P(PSTR("Warning! Filename truncated to 8.3\n"));
+        if (result & ZM_SKIPPED)
+            printf_P(PSTR("ZMODEM skipped files\n"));
+    }
 }
 
 void cli_rz(int argc, char* argv[])
@@ -238,7 +242,10 @@ void cli_rz(int argc, char* argv[])
     (void)argc;
     (void)argv;
     /* sz has already sent ZRQINIT. Keep the console quiet until ZFIN. */
-    zmodem_status(zm_receive());
+    int result = zm_receive();
+    if (result > 0)
+        resume_terminal();
+    zmodem_status(result);
 }
 
 void cli_sz(int argc, char* argv[])
@@ -250,14 +257,14 @@ void cli_sz(int argc, char* argv[])
 #endif
 
 #if FEAT_XYMODEM
-void cli_xmrx(int argc, char* argv[])
+void cli_rx(int argc, char* argv[])
 {
     printf_P(PSTR("waiting for transfer to begin; press ^X twice to cancel\n"));
     xm_receive(argc - 1, &argv[1]);
     resume_terminal();
 }
 
-void cli_xmtx(int argc, char* argv[])
+void cli_sx(int argc, char* argv[])
 {
     (void)argc;
     FIL fil; /* Read-only source file for the XMODEM sender. */
