@@ -1,8 +1,14 @@
 # Working on z80ctrl
 
 Start at the [documentation index](docs/README.md) and
-[developer guide](docs/guides/developer.md). Run these checks
-from the repository root.
+[developer guide](docs/guides/developer.md).
+
+Run builds, tests, and documentation checks from the repository root
+inside the sandbox. Do not request elevated access for routine checks.
+If PlatformIO cannot write to `~/.platformio`, set `PLATFORMIO_CORE_DIR`
+to a fresh directory under `/tmp`. Copy the required cached platforms
+and packages into its `platforms/` and `packages/` directories. You can
+symlink the installed AVR toolchain into `packages/` to avoid copying it.
 
 - Firmware changes use `pio run -e rev6` and `pio run -e host -t check`.
   Use `host-win` for PlatformIO host targets on Windows. Follow the
