@@ -33,7 +33,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("cli", cli_sources)
     run_rev6_mock("cli-bdos-only", cli_sources, ("-DFEAT_CPNET_FAT=0",))
     run_rev6_mock("cli-reduced", cli_sources,
-                  ("-DFEAT_DISASM=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0",
+                  ("-DFEAT_DISASM=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",
                    "-DFEAT_HELP_DESCRIPTIONS=0", "-DFEAT_TMS9918=0",
                    "-DFEAT_BDOS_FAT_PATH=0", "-DFEAT_BDOS_FAT_INITIAL_USER=0"))
     run_rev6_mock("cli-no-bdos", cli_sources, ("-DFEAT_BDOS_FAT=0",))
@@ -89,6 +89,10 @@ def register_cases(run_rev6_mock, firmware):
     ), (*dma_flags, "-DUSE_RTC"))
     run_rev6_mock("xmodem", (
         "test/xmodem_mock_test.c", "lib/util/xmodem.c", "lib/util/ffwrap.c",
+    ))
+    run_rev6_mock("zmodem", (
+        "test/zmodem_mock_test.c", "lib/util/zmodem.c", "lib/util/xmodem.c",
+        "lib/util/ffwrap.c", "lib/util/strutil.c",
     ))
     bdos_sources = (
         "test/bdos_mock_test.c", "test/memory16_mock.c",

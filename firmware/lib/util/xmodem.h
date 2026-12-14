@@ -43,7 +43,24 @@
 /** @brief Include guard for X/Ymodem transfers. */
 #define UTIL_XMODEM_H
 
+#include <stdbool.h>
 #include "ff.h"
+
+/** @brief Read a raw byte from UART 0, polling at one-millisecond intervals.
+ * @param timeout Approximate timeout in milliseconds, or zero for an indefinite wait.
+ * @return Unsigned byte as int, or -2 on timeout.
+ */
+int modem_read_byte(uint16_t timeout);
+
+/** @brief Read the optional decimal file length from YMODEM or ZMODEM metadata.
+ * @param payload Header bytes starting with a NUL-terminated name.
+ * @param length Available payload bytes.
+ * @param size_known Receives whether a length was present.
+ * @param size Receives the length, or zero if absent.
+ * @return False for a malformed field or a length that will not fit FSIZE_t.
+ */
+bool modem_file_info(const uint8_t* payload, size_t length,
+                     bool* size_known, FSIZE_t* size);
 
 /** @brief Receive XMODEM or a YMODEM batch from raw UART 0 into FAT files.
  *

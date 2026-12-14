@@ -96,6 +96,9 @@ CMD("romwbw", 0, 1, "[filename]", "load and run RomWBW ROM image", cli_romwbw)
 #endif
 CMD("run", 0, 1, "[addr]", "execute code at address", cli_run)
 CMD("reset", 0, 1, "[addr]", "", cli_reset)
+#if FEAT_ZMODEM
+CMD("rz", 0, 0, "", "receive new files via zmodem", cli_rz)
+#endif
 CMD("savebin", 3, 3, "<from> <to> <file>", "save binary file from memory", cli_savebin)
 #if FEAT_INTEL_HEX
 CMD("savehex", 2, 3, "<from> <to> [file]", "save intel hex file from memory", cli_savehex)
@@ -106,6 +109,9 @@ CMD("s", 0, 1, "[cycles]", "", cli_step)
 CMD("share", 0, 3, "[drive] [directory] [ro]", "list or share FAT directories", cli_share)
 #endif
 CMD("step", 0, 1, "[cycles]", "step processor N cycles (alias s)", cli_step)
+#if FEAT_ZMODEM
+CMD("sz", 1, CLI_ANY, "<file> [file ...]", "send files via zmodem", cli_sz)
+#endif
 #if FEAT_TMS9918 && defined(TMS_BASE)
 CMD("tmsreg", 0, 0, "", "report tms registers", cli_tmsreg)
 CMD("tmsdump", 0, 2, "[from] [to]", "dump tms memory in hex and ascii", cli_tmsdump)

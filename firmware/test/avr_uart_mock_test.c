@@ -19,6 +19,12 @@ mock_uart_portmux_t PORTMUX;
 
 #include "../lib/avr/avr_uart.c"
 
+static uint8_t capture(void* context, uint8_t byte)
+{
+    *(uint8_t*)context = byte;
+    return byte != 0;
+}
+
 int main(void)
 {
     SREG = 0;
@@ -136,6 +142,21 @@ int main(void)
     assert(uart_testrx(0) == 0);
 
     SREG = 0x80;
+    uint8_t received = 0;
+    uart_set_rx_hook(capture, &received);
+    assert(SREG == 0x80);
+    UART_RX(0) = 42;
+    UART_RX0_VECTOR();
+    UART_RX(1) = 7;
+    UART_RX1_VECTOR();
+    assert(received == 42 && !uart_testrx(0) && uart_getc(1) == 7);
+    UART_RX(0) = 0;
+    UART_RX0_VECTOR();
+    assert(received == 0 && uart_testrx(0) == 1);
+    uart_set_rx_hook(NULL, NULL);
+    UART_RX(0) = 1;
+    UART_RX0_VECTOR();
+    assert(received == 0 && uart_getc(0) == 0 && uart_getc(0) == 1);
     uart_putc(0, 'C');
     assert(SREG == 0x80);
     assert(!uart_init(0, 0) && uart_testtx(0) == 1);

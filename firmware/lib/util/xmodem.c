@@ -41,6 +41,7 @@
 #include <util/crc16.h>
 #include <util/delay.h>
 
+#include "xmodem.h"
 #include "ffwrap.h"
 #include "fat.h"
 
@@ -68,11 +69,7 @@
 /** @brief Select 1024-byte transmit packets in the standard build. */
 #define TRANSMIT_XMODEM_1K
 
-/** @brief Read a raw byte from UART 0, polling at one-millisecond intervals.
- * @param timeout Approximate timeout in milliseconds, or zero for an indefinite wait.
- * @return Unsigned byte as int, or -2 on timeout.
- */
-int inbyte(uint16_t timeout) // msec timeout
+int modem_read_byte(uint16_t timeout)
 {
     while (uart_testrx(0) == 0) {
         _delay_ms(1);
@@ -144,7 +141,7 @@ static int check(int crc, const uint8_t* buf, int sz)
  */
 static void flushinput(void)
 {
-    while (inbyte(1000) >= 0)
+    while (modem_read_byte(1000) >= 0)
         ;
 }
 
@@ -219,7 +216,7 @@ static bool receive_packet(uint8_t* packet, int size, bool crc)
     /* Packet byte position. */
     for (int i = 0; i < length; i++) {
         /* Received raw byte or timeout result. */
-        int c = inbyte(1000);
+        int c = modem_read_byte(1000);
         if (c < 0)
             return false;
         packet[i] = c;
@@ -227,15 +224,8 @@ static bool receive_packet(uint8_t* packet, int size, bool crc)
     return (packet[0] ^ packet[1]) == UINT8_MAX && check(crc, packet + 2, size);
 }
 
-/** @brief Read the optional decimal file length from a YMODEM block-zero payload.
- * @param payload Header bytes starting with a NUL-terminated name.
- * @param length Available payload bytes.
- * @param size_known Receives whether a length was present.
- * @param size Receives the length, or zero if absent.
- * @return False for a malformed field or a length that will not fit FSIZE_t.
- */
-static bool parse_ymodem_header(const uint8_t* payload, size_t length,
-                                bool* size_known, FSIZE_t* size)
+bool modem_file_info(const uint8_t* payload, size_t length,
+                     bool* size_known, FSIZE_t* size)
 {
     /* One-past-end pointer for the header payload. */
     const uint8_t* end = payload + length;
@@ -367,7 +357,7 @@ int xm_receive(int argc, char* argv[])
         if (request)
             outbyte(request);
         /* Incoming start marker or synchronization byte, or timeout. */
-        int c = inbyte(10000);
+        int c = modem_read_byte(10000);
         if (c < 0) {
             if (++timeouts < MAX_SYNC_RETRIES)
                 continue;
@@ -383,7 +373,7 @@ int xm_receive(int argc, char* argv[])
 
         timeouts = 0;
         if (c == CAN) {
-            c = inbyte(1000);
+            c = modem_read_byte(1000);
             if (c == CAN) {
                 result = -1; // Remote cancellation.
                 break;
@@ -445,7 +435,7 @@ int xm_receive(int argc, char* argv[])
                 outbyte(ACK);
                 return total;
             }
-            if (!parse_ymodem_header(payload, block_size, &size_known, &size))
+            if (!modem_file_info(payload, block_size, &size_known, &size))
                 goto reject;
             if (!open_receive_file(&file, (const char*)payload, argc, argv, &next_arg)) {
                 result = -4;
@@ -530,7 +520,7 @@ static int wait_for_sync(bool* crc)
     /* Attempt index for the current phase. */
     for (int retry = 0; retry < MAX_SYNC_RETRIES; ++retry) {
         /* Incoming start marker or synchronization byte, or timeout. */
-        int c = inbyte(10000);
+        int c = modem_read_byte(10000);
         if (c == 'C') {
             *crc = true;
             return 0;
@@ -539,7 +529,7 @@ static int wait_for_sync(bool* crc)
             *crc = false;
             return 0;
         }
-        if (c == CAN && inbyte(1000) == CAN) {
+        if (c == CAN && modem_read_byte(1000) == CAN) {
             outbyte(ACK);
             flushinput();
             return -1; /* canceled by remote */
@@ -562,10 +552,10 @@ static int send_packet(const uint8_t* xbuff, int pkt_len)
         for (int i = 0; i < pkt_len; ++i)
             outbyte(xbuff[i]);
         /* Received raw byte or timeout result. */
-        int c = inbyte(1000);
+        int c = modem_read_byte(1000);
         if (c == ACK)
             return 1;
-        if (c == CAN && inbyte(1000) == CAN) {
+        if (c == CAN && modem_read_byte(1000) == CAN) {
             outbyte(ACK);
             flushinput();
             return -1; /* canceled by remote */
@@ -621,7 +611,7 @@ int xm_transmit(FIL* file)
             /* Attempt index for the current phase. */
             for (int retry = 0; retry < 10; ++retry) {
                 outbyte(EOT);
-                if ((c = inbyte(2000)) == ACK)
+                if ((c = modem_read_byte(2000)) == ACK)
                     break;
             }
             flushinput();

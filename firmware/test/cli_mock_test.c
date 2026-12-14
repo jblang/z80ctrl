@@ -276,6 +276,19 @@ bool diskimg_has_file(const FIL* file) { (void)file; return false; }
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
 
+void cli_rz(int argc, char* argv[])
+{
+    assert(argc == 1 && !strcmp(argv[0], "rz") && !argv[1]);
+    builtins++;
+}
+
+void cli_sz(int argc, char* argv[])
+{
+    assert(argc == 3 && !strcmp(argv[0], "sz") && !argv[3]);
+    assert(!strcmp(argv[1], "A.COM") && !strcmp(argv[2], "/DIR/B.BIN"));
+    builtins++;
+}
+
 void cli_ascii(int argc, char* argv[])
 {
     builtins++;
@@ -748,8 +761,15 @@ int main(void)
     dispatch("help");
     assert(help_has_about && !help_has_reset);
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
-    const char* commands[] = { "disasm", "loadhex a b", "xmtx", "tmsreg a", "cpmuser a b" };
-    const bool enabled[] = { FEAT_DISASM, FEAT_INTEL_HEX, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT_INITIAL_USER };
+    reset();
+    dispatch("rz\n");
+    assert(builtins == FEAT_ZMODEM);
+    reset();
+    dispatch("sz A.COM /DIR/B.BIN");
+    assert(builtins == FEAT_ZMODEM);
+    const char* commands[] = { "rz file", "sz", "disasm", "loadhex a b", "xmtx", "tmsreg a", "cpmuser a b" };
+    const bool enabled[] = { FEAT_ZMODEM, FEAT_ZMODEM, FEAT_DISASM, FEAT_INTEL_HEX, FEAT_XYMODEM,
+                             FEAT_TMS9918, FEAT_BDOS_FAT_INITIAL_USER };
     for (unsigned i = 0; i < sizeof enabled / sizeof enabled[0]; i++) {
         reset();
         dispatch(commands[i]);

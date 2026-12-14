@@ -72,7 +72,7 @@ const char z80ctrl_copyright[] PROGMEM =
     "\nMIT License"
     "\n"
 #endif
-#if FEAT_XYMODEM
+#if FEAT_XYMODEM || FEAT_ZMODEM
     "\nX/Ymodem Protocol (https://www.menie.org/georges/embedded/#xmodem)"
     "\nCopyright 2001-2010 Georges Menie"
     "\nCopyright 2018-2023 J.B. Langston"

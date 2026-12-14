@@ -31,7 +31,7 @@ projenv.Prepend(CPPPATH=[str(firmware / "test/avr_uart_mock")])
 projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"],
                CPPDEFINES=["__AVR_ATmega1284P__", ("F_CPU", "20000000UL"), "USE_RTC",
                            ("IOX_SPI_MASKS", "0x10,0,0,0,0,0,0"),
-                           ("FEAT_XYMODEM", 0), ("FEAT_INTEL_HEX", 0),
+                           ("FEAT_XYMODEM", 0), ("FEAT_ZMODEM", 0), ("FEAT_INTEL_HEX", 0),
                            ("FEAT_TMS9918", 0)])
 env.Depends(env["PIOBUILDFILES"], compat)
 env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])

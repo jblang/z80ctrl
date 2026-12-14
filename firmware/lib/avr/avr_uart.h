@@ -59,6 +59,18 @@ uint8_t uart_init(uint8_t uart, uint32_t baud);
  * @return Configured rate in bits per second, or zero before initialization.
  */
 uint32_t uart_get_baud(uint8_t uart);
+/** @brief Optional UART 0 interrupt consumer. Return nonzero to consume a byte
+ * or zero to queue it normally. Keep work bounded and never block in the ISR.
+ */
+typedef uint8_t (*uart_rx_hook_t)(void* context, uint8_t byte);
+
+/** @brief Atomically redirect incoming console bytes during foreground I/O.
+ * @param hook Interrupt consumer, or NULL to restore normal buffering.
+ * @param context Borrowed state, valid until the hook is removed. Access it
+ * only from the hook while installed. Previously queued bytes stay queued.
+ */
+void uart_set_rx_hook(uart_rx_hook_t hook, void* context);
+
 /** @brief Check the receive queue without consuming a byte.
  * @param uart Logical channel 0 or 1.
  * @return Number of queued receive bytes at the time of the read.

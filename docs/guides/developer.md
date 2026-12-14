@@ -30,7 +30,7 @@ The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows t
 | [lib/avr](../../firmware/lib/avr) | GPIO, UART, SPI, and timer backends for the ATmega1284P and AVR128DB64. |
 | [lib/peripherals](../../firmware/lib/peripherals) and [lib/iox](../../firmware/lib/iox) | SD card, chip selects, RTC, video, sound, flash, and MCP23S17. |
 | [lib/fatfs](../../firmware/lib/fatfs) | Bundled FatFs, its configuration, and the disk I/O adapter. |
-| [lib/util](../../firmware/lib/util) | Terminal helpers, FatFs wrappers, Intel HEX, X/Ymodem, disassembler, and string parsing. |
+| [lib/util](../../firmware/lib/util) | Terminal helpers, FatFs wrappers, Intel HEX, X/Ymodem, ZMODEM, disassembler, and string parsing. |
 
 ## Handlers and matching tests
 
@@ -44,7 +44,7 @@ The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows t
 | Mounted images and floppy sectors | [Disk-image table](../../firmware/lib/emulation/diskimg.h), [floppy controller](../../firmware/lib/emulation/floppy.c), [SIMH boot code](../../guest/assets/SIMHBOOT.BIN) | [Floppy and disk images](../../firmware/test/floppy_mock_test.c), [block DMA](../../firmware/test/dma_mock_test.c) |
 | FAT handles, BDOS, and CP/NET | [FAT](../../firmware/lib/emulation/fat.h), [BDOS](../../firmware/lib/emulation/bdos.c), [CP/NET](../../firmware/lib/emulation/cpnet.c), [shared file mapping](../../firmware/lib/emulation/cpmfs.c), [FCB handling](../../firmware/lib/emulation/fcb.c) | [FAT](../../firmware/test/fat_mock_test.c), [BDOS](../../firmware/test/bdos_mock_test.c), [CP/M files](../../firmware/test/cpmfs_mock_test.c), [CP/NET](../../firmware/test/cpnet_mock_test.c) |
 | Serial, SPI, timer, and GPIO drivers | [AVR interfaces and pin routing](../../firmware/lib/avr/README.md), [chip selects](../../firmware/lib/peripherals/chipsel.c) | [UART](../../firmware/test/avr_uart_mock_test.c), [SPI](../../firmware/test/avr_spi_mock_test.c), [timer](../../firmware/test/avr_timer_mock_test.c), [header checks](../../firmware/test/avr) |
-| Transfer formats and parsing | [Intel HEX](../../firmware/lib/util/ihex.c), [X/Ymodem](../../firmware/lib/util/xmodem.c), [disassembler](../../firmware/lib/util/disasm.c), [strings](../../firmware/lib/util/strutil.c) | [HEX](../../firmware/test/ihex_mock_test.c), [X/Ymodem](../../firmware/test/xmodem_mock_test.c), [disassembly](../../firmware/test/disasm_mock_test.c), [strings](../../firmware/test/strutil_mock_test.c) |
+| Transfer formats and parsing | [Intel HEX](../../firmware/lib/util/ihex.c), [X/Ymodem](../../firmware/lib/util/xmodem.c), [ZMODEM](../../firmware/lib/util/zmodem.c), [disassembler](../../firmware/lib/util/disasm.c), [strings](../../firmware/lib/util/strutil.c) | [HEX](../../firmware/test/ihex_mock_test.c), [X/Ymodem](../../firmware/test/xmodem_mock_test.c), [ZMODEM](../../firmware/test/zmodem_mock_test.c), [disassembly](../../firmware/test/disasm_mock_test.c), [strings](../../firmware/test/strutil_mock_test.c) |
 | RTC and video | [RTC drivers](../../firmware/lib/peripherals), [TMS9918A](../../firmware/lib/peripherals/tms9918.c) | [DS1302](../../firmware/test/rtc_ds1302_mock_test.c), [DS1306](../../firmware/test/rtc_ds1306_mock_test.c), [multicolor names](../../firmware/test/tms_multicolor_mock_test.c) |
 | ZSDOS and CP/NET clock calls | [Guest clock adapter](../../firmware/lib/emulation/cpmclock.c) | [Clock calls](../../firmware/test/cpmclock_mock_test.c) |
 
@@ -116,9 +116,11 @@ and static RAM footprint.
 
 The stock `rev6` image enables all guest services and monitor features.
 Firmware developer diagnostics default off. To customize the build,
-uncomment the desired flags in the
-`[env:rev6]` section of `firmware/platformio.ini`. Then build or upload
-with the usual `rev6` command. [PlatformIO configuration](../../firmware/platformio.ini)
+uncomment the desired flags under `[common]` in
+[`firmware/platformio.ini`](../../firmware/platformio.ini). This section
+also sets the firmware upload and serial monitor defaults. Board revision
+and I/O expander wiring stay under `[env:rev6]`. Build or upload with the
+usual `rev6` command.
 
 | Override | Effect on the build |
 | --- | --- |
@@ -135,6 +137,7 @@ with the usual `rev6` command. [PlatformIO configuration](../../firmware/platfor
 | `FEAT_BDOS_FAT_INITIAL_USER=0` | Removes `cpmuser`. Standalone programs start as user zero and can change users through BDOS. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
 | `FEAT_XYMODEM=0` | Removes `xmrx` and `xmtx`. |
+| `FEAT_ZMODEM=0` | Removes `sz`, `rz`, and automatic ZMODEM reception. |
 | `FEAT_INTEL_HEX=0` | Removes `loadhex` and `savehex`. Binary load and save remain available. |
 | `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
@@ -387,6 +390,32 @@ For a standalone BDOS change, use the matching `zsdos.bin` and follow the
 read and write a disposable file.
 
 ### Serial file transfers
+
+After each transfer, check that the monitor prompt reappears without
+pressing Enter. In particular, watch for a missing prompt when Minicom
+returns to the terminal after `sz` or `xmrx`.
+
+For ZMODEM, [set up Minicom](monitor.md#send-from-minicom-with-zmodem)
+with `sz -vv -b -w 1024` at 115200 baud. With an empty monitor prompt,
+send a batch containing an empty file, a 1,024-byte file and a 65,539-byte
+binary file with all 256 byte values. Verify the exact lengths and contents
+on the disposable card. Change the source files and send them again to
+check that the originals stay intact.
+
+Use an empty Minicom download directory and [send the three files
+back](monitor.md#send-to-minicom-with-zmodem) with one `sz` command.
+Check that Minicom starts receiving automatically and compare the
+downloads byte for byte with the originals. The sender reuses one
+1 KiB stack buffer for metadata and file data. It waits for an
+acknowledgment after each block and honors smaller receiver windows.
+
+The receiver advertises a 1 KiB window and full duplex so `sz` honors
+`-w`. It uses two 1 KiB buffers on the stack. Before acknowledging a
+full window, it directs UART 0 input into the spare buffer. During the
+write the interrupt handler decodes escapes and checks CRCs. Foreground
+code takes back the decoder when FatFs returns. Only verified data
+goes to the file. If a write fails after an acknowledgment, the receiver
+cancels the batch and tries to remove the incomplete file.
 
 Use a terminal with XMODEM and YMODEM support. At the monitor, run
 `xmrx RX128.BIN` and send a 33,792-byte file in XMODEM 128-byte mode.

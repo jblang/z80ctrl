@@ -74,6 +74,11 @@
 #define FEAT_XYMODEM 1
 #endif
 
+#ifndef FEAT_ZMODEM
+/** @brief Send and receive ZMODEM batches at the monitor prompt. */
+#define FEAT_ZMODEM 1
+#endif
+
 #ifndef FEAT_INTEL_HEX
 /** @brief Load and save Intel HEX through the monitor. */
 #define FEAT_INTEL_HEX 1

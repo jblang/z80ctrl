@@ -28,6 +28,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <util/delay.h>
 
 #include "ff.h"
 
@@ -35,11 +36,13 @@
 #include "sst39sf0x0.h"
 #include "tms9918.h"
 
+#include "compiler.h"
 #include "ffwrap.h"
 #include "ihex.h"
 #include "harvard.h"
 #include "strutil.h"
 #include "xmodem.h"
+#include "zmodem.h"
 
 #include "z80ctrl.h"
 
@@ -205,11 +208,53 @@ void cli_savebin(int argc, char* argv[])
     mem_savebin(mem_read_banked, argv[3], start, end - start + 1);
 }
 
+#if FEAT_ZMODEM || FEAT_XYMODEM
+/** @brief Give Minicom time to reclaim the port after our final OO or ACK.
+ * Start the prompt on a fresh line without consuming queued keystrokes.
+ */
+static NOINLINE void resume_terminal(void)
+{
+    _delay_ms(100);
+    putchar('\n');
+}
+#endif
+
+#if FEAT_ZMODEM
+/** @brief Report transfer problems after releasing the console.
+ * @param result Status returned by the ZMODEM sender or receiver.
+ */
+static void zmodem_status(int result)
+{
+    if (result == -2)
+        printf_P(PSTR("ZMODEM needs sz -w 1024\n"));
+    else if (result < 0)
+        printf_P(PSTR("ZMODEM transfer failed\n"));
+    else if (result > 0)
+        printf_P(PSTR("ZMODEM skipped files\n"));
+}
+
+void cli_rz(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+    /* sz has already sent ZRQINIT. Keep the console quiet until ZFIN. */
+    zmodem_status(zm_receive());
+}
+
+void cli_sz(int argc, char* argv[])
+{
+    int result = zm_send(argc - 1, argv + 1);
+    resume_terminal();
+    zmodem_status(result);
+}
+#endif
+
 #if FEAT_XYMODEM
 void cli_xmrx(int argc, char* argv[])
 {
     printf_P(PSTR("waiting for transfer to begin; press ^X twice to cancel\n"));
     xm_receive(argc - 1, &argv[1]);
+    resume_terminal();
 }
 
 void cli_xmtx(int argc, char* argv[])

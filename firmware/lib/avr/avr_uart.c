@@ -435,6 +435,19 @@ void uart_putc(uint8_t uart, uint8_t d)
     }
 }
 
+/** @brief Optional consumer of UART 0 input during a foreground transfer. */
+static uart_rx_hook_t rx_hook;
+/** @brief Borrowed state for the active receive hook. */
+static void* rx_context;
+
+void uart_set_rx_hook(uart_rx_hook_t hook, void* context)
+{
+    AVR_ATOMIC_BLOCK {
+        rx_hook = hook;
+        rx_context = context;
+    }
+}
+
 /** @brief Read the USART data register and stage the byte from the RX interrupt.
  * Check the console halt key even when a full receive queue drops it.
  * @param uart Logical channel owning this interrupt.
@@ -444,6 +457,8 @@ static void uart_rx_next(uint8_t uart)
     uint8_t d = UART_RX(uart);
     if (uart == 0 && watch_key && d == watch_key)
         watch_flag = 1;
+    if (uart == 0 && rx_hook && rx_hook(rx_context, d))
+        return;
     if (RxFifo[uart].ct < UART_RX_BUFF)
         rxfifo_push(&RxFifo[uart], d);
 }

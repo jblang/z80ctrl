@@ -81,8 +81,48 @@ z80ctrl:/>
 
 ### Transfer a file over serial
 
-If your terminal program supports XMODEM, you can copy a file without
-removing the SD card.
+#### Send from Minicom with ZMODEM
+
+You can send files from Minicom at an empty monitor prompt without
+typing a receive command. Minicom's `sz` program sends `rz` and Return
+for you. Install `lrzsz` on the host if you don't already have `sz`.
+
+Set up Minicom once for this connection.
+
+1. Press **Ctrl+A** then **O**. In **File transfer protocols**, change
+   the **upload** entry for ZMODEM to `sz -vv -b -w 1024`.
+2. In **Serial port setup**, turn off hardware and software flow control.
+   Save the configuration.
+
+The `-w 1024` setting is important. While the board writes one block to
+the SD card, the sender can fill the other 1 KiB buffer and must then wait.
+Without it, `sz` can keep sending past the advertised buffer size and
+the monitor cancels the transfer.
+
+At the monitor, use `cd` to select the destination directory. Leave the
+prompt empty, press **Ctrl+A** then **S**, choose **zmodem**, and select
+one or more files. Use plain FAT 8.3 names without spaces or paths.
+Existing files are skipped. When the prompt returns, use `dir` to check
+the files. If a transfer fails, check for a partial file before retrying.
+
+#### Send to Minicom with ZMODEM
+
+Install `lrzsz` on the host and enable automatic ZMODEM downloads in
+Minicom. At the monitor prompt, enter `sz TEST.COM` to send a file from
+the SD card. To send several files in one transfer, list their paths
+on the same line.
+
+```text
+sz TEST.COM EMPTY BLOCK.BIN
+```
+
+Minicom starts `rz` automatically and saves the files in its download
+directory. Only the filename goes to the host, so directory paths on
+the SD card stay local. The host receiver decides how to handle existing
+files. The monitor waits for an acknowledgment after each block of up
+to 1 KiB. The `-w 1024` setting applies only to uploads from Minicom.
+
+#### Transfer with XMODEM or YMODEM
 
 1. At the monitor, enter `xmrx NOTE.TXT`. Pick a different name if you already have
    a file called `NOTE.TXT` in this directory. When the monitor starts

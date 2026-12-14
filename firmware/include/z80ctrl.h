@@ -277,6 +277,16 @@ void cli_tmslbin(int argc, char* argv[]);
  * @param argv Command name, hexadecimal start and end, and the output path.
  */
 void cli_savebin(int argc, char* argv[]);
+/** @brief Receive a ZMODEM batch initiated by the sender's rz command.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
+void cli_rz(int argc, char* argv[]);
+/** @brief Send a ZMODEM batch from the SD card to the host.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by one or more FAT paths.
+ */
+void cli_sz(int argc, char* argv[]);
 /** @brief Receive files on the console serial port using XMODEM or YMODEM.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional local output filenames.
