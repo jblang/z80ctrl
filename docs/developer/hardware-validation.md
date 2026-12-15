@@ -133,7 +133,7 @@ with the original and confirm that the returned empty file is zero bytes.
   the last repeats `a0`–`bf`. Restore the normal startup call and firmware.
 - On a Rev 6 with a 20 MHz AVR, set `clkdiv 10` and check for a 2 MHz
   Z80 clock during execution. With a scope or logic analyzer, watch the signals shown on the
-  [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf). Probe
+  [Rev 6 schematic](../../hardware/rev6/z80ctrl_schematic_REV6.pdf). Probe
   `/BUSREQ`, `/BUSACK`, and the memory strobes during a monitor memory
   operation. The Z80 should release the bus before the AVR asserts a
   memory strobe.

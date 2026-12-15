@@ -279,7 +279,7 @@ https://docs.platformio.org/en/latest/platforms/atmelavr.html#bootloader-program
 [Rev 6 package]: ../../README.md#latest-development-build
 [select the firmware features]: #select-firmware-features
 [Rev 6 schematic with the serial pinout]:
-  ../../hardware/classic/z80ctrl_schematic_REV6.pdf
+  ../../hardware/rev6/z80ctrl_schematic_REV6.pdf
 [Classic Rev 6 assembly]: ../hardware/classic-assembly-rev6.md
 [open the serial console]: #open-the-serial-console
 [firmware/avr.ini]: ../../firmware/avr.ini

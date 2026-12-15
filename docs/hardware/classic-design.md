@@ -178,8 +178,8 @@ https://hackaday.io/project/19000-a-4-4ics-z80-homemade-computer-on-breadboard
 [reserves populated selects]: io-expander.md#reserve-populated-spi-headers
 [Rev 3 KiCad schematic]:
 https://github.com/jblang/z80ctrl/blob/e8d1801c84eab857f697c6b7877866e3a1432b85/hardware/z80ctrl.sch
-[Rev 4 schematic]: ../../hardware/classic/z80ctrl_schematic_REV4.pdf
+[Rev 4 schematic]: ../../hardware/rev4/z80ctrl_schematic_REV4.pdf
 [Rev 5 KiCad schematic]:
 https://github.com/jblang/z80ctrl/blob/e99314025e2c7656c6d2d48baf104601556d0d9d/hardware/z80ctrl.sch
-[Rev 6 schematic]: ../../hardware/classic/z80ctrl_schematic_REV6.pdf
+[Rev 6 schematic]: ../../hardware/rev6/z80ctrl_schematic_REV6.pdf
 [Known classic board issues]: known-issues.md

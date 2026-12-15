@@ -171,13 +171,13 @@ upload.
 - [Classic z80ctrl jumper reference]
 - [Rev 6 firmware installation]
 
-[Rev 6 schematic]: ../../hardware/classic/z80ctrl_schematic_REV6.pdf
+[Rev 6 schematic]: ../../hardware/rev6/z80ctrl_schematic_REV6.pdf
 [Assembled classic Rev 6 board]: ../../board.jpg
 [Hardware selection]: getting-started.md
 [Rev 6 Gerber files]:
   https://cdn.hackaday.io/files/1583386774332992/z80ctrl_rev6_gerber.zip
 [OSH Park project]: https://oshpark.com/shared_projects/c4PDDUt2
-[KiCad design files]: ../../hardware/classic
-[z80ctrl_bom_rev6]: ../../hardware/classic/z80ctrl_bom_REV6.csv
+[KiCad design files]: ../../hardware/rev6
+[z80ctrl_bom_rev6]: ../../hardware/rev6/z80ctrl_bom_REV6.csv
 [Classic z80ctrl jumper reference]: ../reference/classic-jumpers.md
 [Rev 6 firmware installation]: ../guides/firmware-installation.md

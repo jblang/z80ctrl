@@ -7,7 +7,7 @@ tables here point to both the code and the host tests that exercise it.
 
 ## Source map
 
-The [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf) shows the GPIO connections, /WAIT signal, and bus ownership wiring.
+The [Rev 6 schematic](../../hardware/rev6/z80ctrl_schematic_REV6.pdf) shows the GPIO connections, /WAIT signal, and bus ownership wiring.
 
 | Location | Responsibility |
 | --- | --- |

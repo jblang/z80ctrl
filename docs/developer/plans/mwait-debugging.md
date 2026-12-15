@@ -28,7 +28,7 @@ uses a low `/WAIT` to enter the I/O dispatcher. A debugger with `MWAIT`
 enabled must check the request type before it calls that dispatcher.
 
 - [Classic I/O and memory wait circuit history](../../hardware/classic-design.md#iorq-handling)
-- [Rev 6 schematic](../../../hardware/classic/z80ctrl_schematic_REV6.pdf)
+- [Rev 6 schematic](../../../hardware/rev6/z80ctrl_schematic_REV6.pdf)
 - [Rev 5 and Rev 6 bus signal definitions](../../../firmware/lib/bus/bus_rev56.h)
 - [Z80 bus request and acknowledge timing](https://www.zilog.com/docs/z80/z80cpu_um.pdf#page=33)
 

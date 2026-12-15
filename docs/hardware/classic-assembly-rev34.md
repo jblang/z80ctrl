@@ -13,6 +13,7 @@ can reuse.
 ![Assembled classic Rev 4 board]
 
 - [Rev 3 schematic (KiCad)][rev-3-schematic-kicad]
+- [Rev 4 schematic (KiCad)][rev-4-schematic-kicad]
 - [Rev 4 schematic (PDF)][rev-4-schematic-pdf]
 
 ## Bill of materials
@@ -181,10 +182,10 @@ upload.
 [Hardware selection]: getting-started.md
 [Assembled classic Rev 4 board]:
 https://raw.githubusercontent.com/jblang/z80ctrl/a26dc75e766ed82623af0d7a40666c0655a4c1d3/board.jpg
-[rev-3-schematic-kicad]:
-https://github.com/jblang/z80ctrl/blob/e8d1801c84eab857f697c6b7877866e3a1432b85/hardware/z80ctrl.sch
-[rev-4-schematic-pdf]: ../../hardware/classic/z80ctrl_schematic_REV4.pdf
-[z80ctrl_bom_rev4]: ../../hardware/classic/z80ctrl_bom_REV4.csv
+[rev-3-schematic-kicad]: ../../hardware/rev3/z80ctrl.sch
+[rev-4-schematic-kicad]: ../../hardware/rev4/z80ctrl.sch
+[rev-4-schematic-pdf]: ../../hardware/rev4/z80ctrl_schematic_REV4.pdf
+[z80ctrl_bom_rev4]: ../../hardware/rev4/z80ctrl_bom_REV4.csv
 [tools and supplies]: getting-started.md#before-you-solder
 [Classic z80ctrl jumper reference]: ../reference/classic-jumpers.md
 [Firmware installation]: ../guides/firmware-installation.md

@@ -130,8 +130,8 @@ boards use that pin.
 [SPI headers]: ../hardware/io-expander.md#reserve-populated-spi-headers
 [I/O expander initial jumper settings]:
   ../hardware/io-expander.md#initial-jumper-settings
-[Rev 4 schematic]: ../../hardware/classic/z80ctrl_schematic_REV4.pdf
-[Rev 6 schematic]: ../../hardware/classic/z80ctrl_schematic_REV6.pdf
+[Rev 4 schematic]: ../../hardware/rev4/z80ctrl_schematic_REV4.pdf
+[Rev 6 schematic]: ../../hardware/rev6/z80ctrl_schematic_REV6.pdf
 [Initial setup for Rev 3 and Rev 4]:
   ../hardware/classic-assembly-rev34.md#set-the-jumpers
 [Initial setup for Rev 6]: ../hardware/classic-assembly-rev6.md#set-the-jumpers

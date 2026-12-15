@@ -107,5 +107,5 @@ https://github.com/jblang/z80ctrl/commit/a63ba71ef79e5b377e0e71f283d078b99fb8724
 https://github.com/jblang/z80ctrl/blob/e99314025e2c7656c6d2d48baf104601556d0d9d/hardware/z80ctrl.sch
 [Archived Rev 5 KiCad board]:
 https://github.com/jblang/z80ctrl/blob/e99314025e2c7656c6d2d48baf104601556d0d9d/hardware/z80ctrl.kicad_pcb
-[Rev 6 schematic PDF]: ../../hardware/classic/z80ctrl_schematic_REV6.pdf
-[Rev 6 KiCad board]: ../../hardware/classic/z80ctrl.kicad_pcb
+[Rev 6 schematic PDF]: ../../hardware/rev6/z80ctrl_schematic_REV6.pdf
+[Rev 6 KiCad board]: ../../hardware/rev6/z80ctrl.kicad_pcb
