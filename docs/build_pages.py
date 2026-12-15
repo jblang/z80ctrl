@@ -19,6 +19,7 @@ try:
     from mkdocs.commands.build import build
     from mkdocs.config import load_config
     from mkdocs.plugins import BasePlugin
+    from mkdocs.structure.files import File
     from mkdocs.utils import get_relative_url
     import pymdownx.superfences
 except ModuleNotFoundError as error:
@@ -28,8 +29,8 @@ from check_links import ROOT, slug
 
 
 ASSET_SUFFIXES = {".bin", ".com", ".csv", ".gif", ".jpg", ".pdf", ".png", ".prg", ".svg"}
-
 DRAFTS = "docs/drafts/"
+GETTING_STARTED = "docs/getting-started/"
 
 
 def git(*args):
@@ -39,9 +40,11 @@ def git(*args):
 class RepositoryLinks(Treeprocessor):
     """Send links outside the published site to the corresponding Git revision."""
 
-    def __init__(self, source, files, repository, revision):
+    def __init__(self, source, current, guide_views, files, repository, revision):
         super().__init__()
         self.source = source
+        self.current = current
+        self.guide_views = guide_views
         self.files = files
         self.repository = repository
         self.revision = revision
@@ -56,10 +59,12 @@ class RepositoryLinks(Treeprocessor):
                 continue
             target = (ROOT / self.source.parent / unquote(url.path)).resolve().relative_to(ROOT)
             name = target.as_posix()
-            if self.files.get_file_from_path(name):
-                continue
-            if target.name == "README" and self.files.get_file_from_path(name + ".md"):
-                element.set(attribute, url._replace(path=url.path + ".md").geturl())
+            local = self.files.get_file_from_path(self.guide_views.get(name, name))
+            if not local and target.name == "README":
+                local = self.files.get_file_from_path(name + ".md")
+            if local:
+                path = get_relative_url(local.src_uri, self.current)
+                element.set(attribute, url._replace(path=quote(path)).geturl())
                 continue
             view = "tree" if (ROOT / target).is_dir() else "blob"
             if element.tag == "img":
@@ -85,7 +90,6 @@ class ProjectPages(BasePlugin):
         self.revision = git("rev-parse", "HEAD").strip()
         self.extensions = config.markdown_extensions
         config.mdx_configs["toc"] = {"slugify": lambda text, separator: slug(text)}
-
         for item in config.nav:
             if isinstance(item, dict) and isinstance(item.get("Blog"), str):
                 index = Path(item["Blog"])
@@ -98,17 +102,35 @@ class ProjectPages(BasePlugin):
                 item["Blog"] = [{"Archive": index.as_posix()}, *posts]
 
     def on_files(self, files, *, config):
+        # Getting Started views share the Markdown of their canonical guides.
+        menu = next(item["Getting Started"] for item in config.nav if "Getting Started" in item)
+        self.start_pages = {uri for entry in menu for uri in entry.values() if uri.endswith(".md")}
+        self.guide_views = {}
+        for uri in sorted(self.start_pages):
+            if uri.startswith(GETTING_STARTED):
+                source_uri = "docs/" + uri.removeprefix(GETTING_STARTED)
+                source = files.get_file_from_path(source_uri)
+                if source is None:
+                    raise ValueError(f"Missing source for {uri}: {source_uri}")
+                self.guide_views[source_uri] = uri
+                files.append(File.generated(config, uri, abs_src_path=source.abs_src_path))
+
         # Only the root README is an index. Keep existing nested README URLs.
         for file in files:
             if file.src_uri.endswith("/README.md"):
                 file.dest_uri = file.url = file.src_uri.removesuffix(".md") + ".html"
 
     def on_page_markdown(self, markdown, *, page, config, files):
-        if page.file.src_uri.startswith(DRAFTS):
+        current = source = page.file.src_uri
+        if current.startswith(GETTING_STARTED):
+            source = "docs/" + current.removeprefix(GETTING_STARTED)
+            page.canonical_url = files.get_file_from_path(source).page.canonical_url
+            page.meta["print"] = False
+        if current.startswith((DRAFTS, GETTING_STARTED)):
             page.meta["noindex"] = True
-        links = RepositoryLinks(Path(page.file.src_uri), files, self.repository, self.revision)
+        views = self.guide_views if current in self.start_pages else {}
+        links = RepositoryLinks(Path(source), current, views, files, self.repository, self.revision)
         config.markdown_extensions = [*self.extensions, LinkExtension(links)]
-
 
     def on_post_page(self, output, *, page, config):
         # Doxygen has its own navigation. Keep the guide open alongside it.
@@ -166,7 +188,7 @@ def main():
         index_path = args.output / "search/search_index.json"
         index = json.loads(index_path.read_text(encoding="utf-8"))
         index["docs"] = [entry for entry in index["docs"]
-                         if not entry["location"].startswith(DRAFTS)]
+                         if not entry["location"].startswith((DRAFTS, GETTING_STARTED))]
         index_path.write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
 
 

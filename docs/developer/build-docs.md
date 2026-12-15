@@ -30,6 +30,11 @@ tracked Markdown files in `docs/blog/` at build time. Name posts
 its entry in the Development sidebar along with the [open](plans/README.md)
 and [completed](plans/complete/README.md) plan indexes.
 
+To include a guide in Getting Started, use its source path with
+`docs/getting-started/` in place of `docs/` in that menu. The build renders
+the same Markdown with the Getting Started sidebar. Keep the guide's
+ordinary path in Guides for direct links and search results.
+
 ## Check documentation changes
 
 Run `pio run -e host -t check-links` from the repository root. This check

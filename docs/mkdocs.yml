@@ -8,8 +8,8 @@ theme:
 use_directory_urls: false
 strict: true
 not_in_nav: |
-  /docs/drafts/
   /docs/README.md
+  /docs/drafts/
   /firmware/lib/avr/README.md
   /guest/README.md
 validation:
@@ -22,12 +22,12 @@ nav:
   - Home: README.md
   - Getting Started:
     - What you can do with z80ctrl: docs/overview.md
-    - Hardware selection: docs/hardware/getting-started.html
-    - Firmware installation: docs/guides/firmware-installation.html
-    - Monitor guide: docs/guides/monitor.html
-    - Running CP/M programs: docs/guides/cpm-on-fat.html
+    - Hardware selection: docs/getting-started/hardware/getting-started.md
+    - Firmware installation: docs/getting-started/guides/firmware-installation.md
+    - Monitor guide: docs/getting-started/guides/monitor.md
+    - Running CP/M programs: docs/getting-started/guides/cpm-on-fat.md
     - Guides: docs/guides/monitor.html
-    - Navigate by task: docs/guides/task-index.html
+    - Navigate by task: docs/getting-started/guides/task-index.md
   - Guides:
     - Software:
       - Monitor: docs/guides/monitor.md
