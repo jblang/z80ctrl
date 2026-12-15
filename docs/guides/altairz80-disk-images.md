@@ -227,4 +227,4 @@ https://ftpmirror.infania.net/sites/www.gaby.de/cpm/manuals/archive/cpm22htm/ind
 [Disk slots and image protection]: ../../firmware/lib/emulation/diskimg.c
 [Altair floppy controller]: ../../firmware/lib/emulation/floppy.c
 [Test that disk writes survive a reboot]:
-  developer.md#disk-writes-across-a-reboot
+  ../developer/hardware-validation.md#disk-writes-across-a-reboot

@@ -1,11 +1,14 @@
 # MWAIT debugging firmware plan
 
-Add a debugger mode that stops the Z80 on memory requests while its clock
-keeps running. Start on a classic Rev 6 board with its existing hardware
-clock, then support a clock supplied by another board. Rev 5 has the same
-wait circuit and can use the same firmware path once it has been checked on
-hardware. Rev 4 used J9 to route an AVR pin to a different memory-wait
-circuit and is outside this plan.
+The monitor normally single-steps the Z80 by controlling its clock.
+If another board supplies the clock, the Z80 could still stop at each
+memory request if z80ctrl held it in a wait state. The idea is to try
+this on Rev 6 with its own hardware clock running first, then try an
+external clock.
+
+Rev 5 has the same wait circuit and could use the same firmware once
+it's been checked on hardware. Rev 4 used J9 to route an AVR pin to
+a different memory-wait circuit, so this plan covers Rev 5 and Rev 6.
 
 ## How the wait circuit works
 
@@ -24,9 +27,9 @@ wait, or a wait asserted by another board. The normal run loop currently
 uses a low `/WAIT` to enter the I/O dispatcher. A debugger with `MWAIT`
 enabled must check the request type before it calls that dispatcher.
 
-- [Classic I/O and memory wait circuit history](../hardware/classic-design.md#iorq-handling)
-- [Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf)
-- [Rev 5 and Rev 6 bus signal definitions](../../firmware/lib/bus/bus_rev56.h)
+- [Classic I/O and memory wait circuit history](../../hardware/classic-design.md#iorq-handling)
+- [Rev 6 schematic](../../../hardware/classic/z80ctrl_schematic_REV6.pdf)
+- [Rev 5 and Rev 6 bus signal definitions](../../../firmware/lib/bus/bus_rev56.h)
 - [Z80 bus request and acknowledge timing](https://www.zilog.com/docs/z80/z80cpu_um.pdf#page=33)
 
 ## Rev 6 bring-up
@@ -92,9 +95,9 @@ mode is unavailable on boards without the Rev 5/6 circuit.
   debugger returns control. Re-entering `debug` or `step` can arm
   `MWAIT` again for the next session.
 
-- [Debugger and run loops](../../firmware/lib/bus/z80.c)
-- [Bus ownership helpers](../../firmware/lib/bus/bus.c)
-- [I/O and DMA handoff](../../firmware/lib/bus/io.c)
+- [Debugger and run loops](../../../firmware/lib/bus/z80.c)
+- [Bus ownership helpers](../../../firmware/lib/bus/bus.c)
+- [I/O and DMA handoff](../../../firmware/lib/bus/io.c)
 
 ## External clock support
 
@@ -135,9 +138,9 @@ original source's control.
   the mode, and what a breakpoint or step means when the clock keeps
   running.
 
-- [Firmware builds and testing](../guides/developer.md#build-rev-6)
-- [Bus timing checks](../guides/developer.md#rtc-video-and-bus-timing)
-- [Monitor command table](../../firmware/src/cli_commands.h)
-- [Monitor command dispatch mock](../../firmware/test/cli_mock_test.c)
-- [Monitor debugging guide](../guides/monitor.md#debugging)
-- [Monitor command reference](../reference/monitor-commands.md#execution-and-debugging)
+- [Firmware builds and testing](../firmware-build.md#build-rev-6)
+- [Bus timing checks](../hardware-validation.md#rtc-video-and-bus-timing)
+- [Monitor command table](../../../firmware/src/cli_commands.h)
+- [Monitor command dispatch mock](../../../firmware/test/cli_mock_test.c)
+- [Monitor debugging guide](../../guides/monitor.md#debugging)
+- [Monitor command reference](../../reference/monitor-commands.md#execution-and-debugging)

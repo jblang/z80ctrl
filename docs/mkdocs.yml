@@ -7,6 +7,10 @@ theme:
   palette: auto
 use_directory_urls: false
 strict: true
+not_in_nav: |
+  /docs/README.md
+  /firmware/lib/avr/README.md
+  /guest/README.md
 validation:
   links:
     anchors: warn
@@ -16,43 +20,79 @@ markdown_extensions:
 nav:
   - Home: README.md
   - Getting Started:
-    - Overview: docs/overview.md
-    - Navigate by task: docs/README.md
+    - What you can do with z80ctrl: docs/overview.md
     - Hardware selection: docs/hardware/getting-started.html
-    - Firmware installation: docs/guides/firmware-installation.md
-  - Hardware:
-    - Hardware selection: docs/hardware/getting-started.md
-    - Rev 6 assembly: docs/hardware/classic-assembly-rev6.md
-    - Rev 3 and 4 assembly: docs/hardware/classic-assembly-rev34.md
-    - Jumpers: docs/reference/classic-jumpers.md
-    - CPU, RAM and RTC: docs/hardware/cpu-ram-rtc.md
-    - I/O expander: docs/hardware/io-expander.md
-    - Known issues: docs/hardware/known-issues.md
-    - Classic design: docs/hardware/classic-design.md
-    - Next generation: docs/hardware/nextgen-design.md
-    - WAIT logic: docs/reference/nextgen-wait-logic.md
-    - Breadboard: docs/hardware/breadboard.md
+    - Firmware installation: docs/guides/firmware-installation.html
+    - Monitor guide: docs/guides/monitor.html
+    - Running CP/M programs: docs/guides/cpm-on-fat.html
+    - Guides: docs/guides/monitor.html
+    - Navigate by task: docs/guides/task-index.html
   - Guides:
-    - Monitor: docs/guides/monitor.md
-    - CP/M on FAT: docs/guides/cpm-on-fat.md
-    - AltairZ80 disk images: docs/guides/altairz80-disk-images.md
-    - RomWBW: docs/guides/romwbw.md
-    - CP/NET: docs/guides/cpnet.md
-    - Native programming: docs/guides/native-programming.md
-    - Guest software: guest/README.md
+    - Software:
+      - Monitor: docs/guides/monitor.md
+      - CP/M on FAT: docs/guides/cpm-on-fat.md
+      - AltairZ80 disk images: docs/guides/altairz80-disk-images.md
+      - RomWBW: docs/guides/romwbw.md
+      - CP/NET: docs/guides/cpnet.md
+      - Native programming: docs/guides/native-programming.md
+      - Firmware installation: docs/guides/firmware-installation.md
+    - Hardware:
+      - Hardware selection: docs/hardware/getting-started.md
+      - Rev 6 assembly: docs/hardware/classic-assembly-rev6.md
+      - Rev 3 and 4 assembly: docs/hardware/classic-assembly-rev34.md
+      - CPU, RAM and RTC: docs/hardware/cpu-ram-rtc.md
+      - I/O expander: docs/hardware/io-expander.md
+      - Known issues: docs/hardware/known-issues.md
+      - Classic design: docs/hardware/classic-design.md
+      - Breadboard: docs/hardware/breadboard.md
+    - Navigate by task: docs/guides/task-index.md
   - Reference:
     - Monitor commands: docs/reference/monitor-commands.md
+    - Jumpers: docs/reference/classic-jumpers.md
     - Assembly library: docs/reference/guest-assembly.md
     - DMA and byte I/O: docs/reference/dma-and-byte-io.md
-    - AVR drivers: firmware/lib/avr/README.md
   - Development:
-    - Developer guide: docs/guides/developer.md
+    - Developer guide: docs/developer/README.md
+    - Firmware architecture: docs/developer/firmware-architecture.md
+    - Firmware builds and unit tests: docs/developer/firmware-build.md
+    - Host integration tests: docs/developer/host-integration.md
+    - Rev 6 hardware checks: docs/developer/hardware-validation.md
+    - Guest test suites: docs/developer/guest-tests.md
     - Z80 disassembler: docs/guides/disassembler.md
-    - Disassembler measurements: docs/reference/disassembler-size.md
-    - Firmware API: doxygen/index.html
-    - Host integration tests: docs/guides/host-integration.md
-    - Documentation style: docs/guides/style-guide.md
+    - Documentation builds: docs/developer/build-docs.md
+    - CI and release packaging: docs/developer/ci-and-releases.md
+    - Style guide: docs/developer/style-guide.md
+    - Plans:
+      - Open plans:
+        - Index and priorities: docs/developer/plans/README.md
+        - RomWBW halt-key exits: docs/developer/plans/romwbw-boot-hang.md
+        - Guest service board tests: docs/developer/plans/guest-service-board-tests.md
+        - FatFs upgrade: docs/developer/plans/fatfs-upgrade.md
+        - Firmware feature flags: docs/developer/plans/firmware-feature-flags.md
+        - Firmware optimization: docs/developer/plans/firmware-optimization.md
+        - Interactive host console: docs/developer/plans/guest-service-integration-testing.md
+        - MWAIT debugger: docs/developer/plans/mwait-debugging.md
+        - System port pair: docs/developer/plans/system-port-pair.md
+        - IOX hardware validation: docs/developer/plans/iox-interface.md
+        - Front panel: docs/developer/plans/front-panel-proposal.md
+        - SIMH pseudo-device: docs/developer/plans/simh-pseudo-device.md
+        - Next-generation board design: docs/developer/plans/nextgen-design.md
+      - Completed plans:
+        - Index and outcomes: docs/developer/plans/complete/README.md
+        - Firmware code review: docs/developer/plans/complete/firmware-code-review.md
+        - Firmware refactoring: docs/developer/plans/complete/firmware-refactoring.md
+        - RomWBW reset bank on Rev 6: docs/developer/plans/complete/romwbw-boot-hang.md
+        - Disassembler review: docs/developer/plans/complete/disassembler-review.md
+        - Disassembler size and performance: docs/developer/plans/complete/disassembler-size.md
+        - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/romwbw-cpnet.md
+        - CP/M FAT directory enhancements: docs/developer/plans/complete/zsdos-cpnet-fat.md
+        - RomWBW FAT drives: docs/developer/plans/complete/romwbw-fat-drives.md
+        - Host integration tests: docs/developer/plans/complete/test-harness.md
+        - PlatformIO migration: docs/developer/plans/complete/platformio-build.md
+        - Documentation overhaul: docs/developer/plans/complete/documentation-overhaul.md
+        - Firmware Doxygen reference: docs/developer/plans/complete/doxygen.md
     - License: LICENSE.md
+    - Firmware API: doxygen/index.html
   - Blog: docs/blog/README.md
   - GitHub: https://github.com/jblang/z80ctrl
 plugins:

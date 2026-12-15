@@ -1,7 +1,7 @@
 # Working on z80ctrl
 
 Start at the [documentation index](docs/README.md) and
-[developer guide](docs/guides/developer.md).
+[developer guide](docs/developer/README.md).
 
 Run builds, tests, and documentation checks from the repository root
 inside the sandbox. Do not request elevated access for routine checks.
@@ -12,13 +12,13 @@ symlink the installed AVR toolchain into `packages/` to avoid copying it.
 
 - Firmware changes use `pio run -e rev6` and `pio run -e host -t check`.
   Use `host-win` for PlatformIO host targets on Windows. Follow the
-  [hardware checklist](docs/guides/developer.md#validate-on-hardware)
+  [hardware checklist](docs/developer/hardware-validation.md)
   with disposable media for board and guest integration checks.
 - Guest assembly changes use `pio run -e host -t guest` and
   `pio run -e host -t guest-compare` with SjASMPlus on the path to check
   all 13 binaries against the pinned z80asm build.
 - Run `pio run -e host -t integration` for monitor and guest scenarios.
-  For [packaged tests](docs/guides/host-integration.md), set `Z80CTRL_CARD`
+  For [packaged tests](docs/developer/host-integration.md), set `Z80CTRL_CARD`
   to the extracted `sd_card` directory and use `-t integration-all`.
 - Monitor command changes need the handler in [firmware/src](firmware/src),
   [command table](firmware/src/cli_commands.h),
@@ -27,7 +27,7 @@ symlink the installed AVR toolchain into `packages/` to avoid copying it.
 - DMA layout changes need the [service header and handler](firmware/lib/emulation),
   [assembly library](guest/z80ctrl.asm), [wire reference](docs/reference/dma-and-byte-io.md),
   [guest call reference](docs/reference/guest-assembly.md),
-  and affected [host mocks](firmware/test) and [guest suites](docs/guides/developer.md#guest-test-suites)
+  and affected [host mocks](firmware/test) and [guest suites](docs/developer/guest-tests.md)
   checked together. HBIOS changes belong in the `guest/RomWBW/` submodule.
   See the [RomWBW build guide](docs/guides/romwbw.md#build-the-rom-and-disk-image).
 - Documentation changes use `pio run -e host -t check-links` or
@@ -35,8 +35,11 @@ symlink the installed AVR toolchain into `packages/` to avoid copying it.
   reference and `-t pages` for a local site preview.
   Verify changed examples with the equipment and inputs they name. Use
   serial port placeholders.
-  Keep procedures and reference material in the guides or references so
-  completed plans can be removed without breaking documentation links.
+  Keep current procedures and reference material in the guides or references.
+  Track [open plans](docs/developer/plans/README.md) under `docs/developer/plans/`.
+  When a plan is complete, move it to
+  [`docs/developer/plans/complete/`](docs/developer/plans/complete/README.md),
+  keep the original plan and its outcome in the same document, and update both indexes.
 
 ## Compatibility and protocol changes
 

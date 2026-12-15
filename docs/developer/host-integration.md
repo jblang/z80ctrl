@@ -1,16 +1,17 @@
-# Test the monitor and guest software without a board
+# Host integration tests
 
-You can run the monitor's file commands, try the bundled guest programs
-and boot RomWBW on your computer. The integration tests compile the monitor
-and firmware services for your host and run Z80 code on an emulated CPU.
-The tests supply the commands and keystrokes automatically. There is no
-interactive prompt, firmware upload or serial connection.
+You can boot RomWBW or try the monitor's file commands without a
+z80ctrl board. The tests compile the monitor and its firmware services
+for your computer, then run the guest programs on an emulated Z80.
+The test script types the commands and sends the keystrokes. You can
+follow the session in its console log, from the monitor prompt all
+the way to a file listing in CP/M.
 
 ## Run the monitor and guests with PlatformIO
 
 Start at the repository root. On Linux or macOS install GCC or Clang.
 On Windows use `host-win` in place of `host` for PlatformIO's MinGW toolchain.
-PlatformIO [builds z80asm and GNU mtools](developer.md#build-the-host-tools)
+PlatformIO [builds z80asm and GNU mtools](#build-the-host-tools)
 from verified release archives. Staging the guests also needs the ZSDOS
 license from RomWBW.
 
@@ -21,7 +22,7 @@ pio run -e host -t integration
 
 This runs the monitor, disassembler and guest tests.
 To build and boot RomWBW as well, install the
-[RomWBW prerequisites](romwbw.md#build-the-rom-and-disk-image) and run
+[RomWBW prerequisites](../guides/romwbw.md#build-the-rom-and-disk-image) and run
 `pio run -e host -t integration-all`. This replaces the locally staged
 ROM and disk image.
 
@@ -33,6 +34,37 @@ $env:Z80CTRL_CARD = 'C:\z80ctrl package\sd_card'
 pio run -e host-win -t integration-all
 Remove-Item Env:Z80CTRL_CARD
 ```
+
+## Build the host tools
+
+Which host tools you'll need depends on what you're running. To
+assemble the guest programs you need z80asm. To run the integration
+tests you need GNU mtools, which the tests use to put files on their
+disposable FAT images and read them back afterward. If you're testing
+a prebuilt card or just the monitor, you can skip the assembler.
+
+PlatformIO builds each tool the first time it's needed. To build both
+ahead of time, run this from the repository root, using `host-win` on
+Windows.
+
+```sh
+pio run -e host -t z80asm -t mtools
+```
+
+The first build downloads the official
+[z80asm 1.8](https://download.savannah.nongnu.org/releases/z80asm/z80asm-1.8.tar.gz)
+and [GNU mtools 4.0.50](https://ftp.gnu.org/gnu/mtools/mtools-4.0.50.tar.gz)
+source archives as needed. The [build script](../../firmware/scripts/host_tools.py)
+checks each archive against its pinned SHA-256 digest before use. Linux
+and macOS use the release's `configure` script to detect C library features.
+Windows uses the [MinGW configuration](../../firmware/scripts/mingw/config.h)
+and needs no Unix shell. SCons compiles both tools on all three hosts.
+
+For offline use, keep the two `.tar.gz` files in `firmware/.pio/downloads/`
+or copy them there with their original names. Install the PlatformIO
+platforms and compilers before going offline. Cleaning a build leaves
+the download cache intact. If a checksum fails, remove just the named
+archive and retry with network access.
 
 ## Try the monitor first
 
@@ -52,20 +84,24 @@ pio run -e host-win -t integration
 Remove-Item Env:Z80CTRL_SUITE, Env:Z80CTRL_KEEP
 ```
 
-Look for `Integration checks passed.` and the directory printed after
-`Retained`. Open `monitor.log` there. The test changes to `/TESTS`, lists
-both that directory and the root, then copies, moves and deletes files.
-It checks the resulting `monitor.img` with mtools. For example, deleting
-`/SAME.TXT` must leave `/TESTS/SAME.TXT` intact. Some commands deliberately
-use invalid paths to check the error messages.
+When you see `Integration checks passed.`, look for the directory
+name after `Retained`. Open `monitor.log` there and you can follow
+the monitor as it changes to `/TESTS`, lists that directory and the
+root, then copies, moves and deletes files. Some commands use bad
+paths on purpose so you can see the error messages.
+
+The runner also uses mtools to look inside `monitor.img` afterward.
+For example, there are two files called `SAME.TXT`, one in the root
+and one in `/TESTS`. When the monitor deletes `/SAME.TXT`, the copy
+in `/TESTS` should still be there.
 
 ## Choose what to run
 
 | Group | What it checks | Files needed |
 | --- | --- | --- |
 | `monitor` | File commands, image mounts and directory shares | The runner creates the files |
-| `disasm` | Monitor listing of the [instruction fixture](disassembler.md#check-the-assembler-listing) | The runner assembles the fixture with z80asm |
-| `guests` | Native examples, a standalone CP/M program and the [guest suites](developer.md#guest-test-suites) | Fresh build or staged guest binaries |
+| `disasm` | Monitor listing of the [instruction fixture](#check-the-assembler-listing) | The runner assembles the fixture with z80asm |
+| `guests` | Native examples, a standalone CP/M program and the [guest suites](guest-tests.md) | Fresh build or staged guest binaries |
 | `both` (default) | Monitor, disassembler and guests | Same as `guests` |
 | `romwbw` | Boot menu, CP/M 2.2 and banked CP/M 3, relaunches and CP/NET reads | Staged ROM and combo disk |
 | `all` | All four groups | Guest binaries, ROM and combo disk |
@@ -82,6 +118,26 @@ For example, run just the guest programs on Linux or macOS with
 Z80CTRL_SUITE=guests pio run -e host -t integration
 ```
 
+### Check the assembler listing
+
+Run just the disassembler scenario without building the guest programs.
+
+```sh
+Z80CTRL_SUITE=disasm pio run -e host -t integration
+```
+
+The [integration test](../../firmware/test/integration/disasm.py)
+assembles [z80ops.asm](../../firmware/test/fixtures/z80ops.asm) with
+the pinned z80asm, copies the binary onto a disposable FAT image and
+runs `loadbin` and `disasm`. It checks the address, bytes, ASCII and
+instruction text on each line. Expect 694 matching instructions with
+the current fixture. The two bytes at `NN` are data.
+
+When extending the fixture, keep the symbols `N`, `NN`, `IND` and `DIS`.
+The test reads their values from the assembler's symbol file. For
+`$+DIS` it subtracts two to measure from the end of JR or DJNZ.
+It also normalizes case, spacing and the spelling of RST 0 and 8.
+
 ## Test a package before copying it to a card
 
 Use `Z80CTRL_CARD` to read existing files. Give it the directory containing
@@ -91,7 +147,7 @@ those images. Each case starts fresh, except that a relaunch within a
 case keeps the previous guest's RAM and disk state.
 
 For a [locally staged card](../../guest/README.md#build-the-guest-software)
-with [RomWBW built](romwbw.md#build-the-rom-and-disk-image), run
+with [RomWBW built](../guides/romwbw.md#build-the-rom-and-disk-image), run
 
 ```sh
 Z80CTRL_CARD=guest/build/sd-card Z80CTRL_KEEP=1 pio run -e host -t integration-all
@@ -119,6 +175,11 @@ the directory before boot. In `cpm3.log`, look for the boot menu, the
 selection `1.3`, the CP/M prompt and a second boot menu. The runner sends
 **Ctrl+]** to leave CP/M and again to stop the second boot.
 
+In the `aux` case, the runner sends the halt byte from the original
+capture (19h) on UART1 during the HBIOS banner. In `uart-aux.trace`
+you can see the guest read port 13h and, later, the deliberate halt on
+UART0 at the menu.
+
 The `share22` and `share3` cases check the CP/NET clients on the combo
 disk. Each case shares a temporary `/SHARE` directory as drive C on the
 server, boots CP/M and starts `CPNETLDR` or `NDOS3`. In the log, look for
@@ -128,7 +189,7 @@ the complete line `Hello from the SD card.` read from the shared file.
 In `cpm3.trace`, check both `at reset` lines for `banks=10 vector=c3 6c 05`
 with the dev.24 RAM ROM. The Rev 6 adapter checks the mapping at reset
 because the board can fetch the opcode at zero before the AVR gets
-the bus back. The [nonzero base check](developer.md#bank-boundary-and-guest-launch)
+the bus back. The [nonzero base check](hardware-validation.md#bank-boundary-and-guest-launch)
 runs as `reset-bank` in the guest group.
 
 `RX=1d` is **Ctrl+]** in hexadecimal. A value of `watch=1`
@@ -153,11 +214,14 @@ revision to repeat a run. The default seed is 0.
   and attaches ACIA3, leaving HBIOS units 0 and 1 on `10h` and `16h`.
   The short-floppy case checks that DSKTEST refuses the image and leaves
   its bytes unchanged.
-- At 100 million guest cycles the runner reports recent instruction fetches,
-  bank selections and available I/O details. A separate 90-second limit
-  applies to each host process. A host timeout may leave a partial log.
+- At 100 million guest cycles the runner reports the PC, recent instruction fetches,
+  bank selections and the last observed port, DMA mailbox and console byte.
+  A separate 90-second limit applies to each host process. A host timeout may leave a partial log.
 
-For compiler settings and details of the emulated board, see the
-[developer guide](developer.md#run-the-host-integration-tests).
-Use the [hardware checks](developer.md#validate-on-hardware) for electrical
-signals, interrupt timing and real SD media.
+The [host adapter](../../firmware/test/integration/board.c) uses Andre
+Weissflog's [Z80 core](../../firmware/test/integration/chips/z80.h), vendored
+with its zlib license from [chips revision 7ef8776](https://github.com/floooh/chips/blob/7ef8776f637a6424ac615da64de6b968b06de791/chips/z80.h).
+
+The model services bus requests and UART transmit interrupts immediately.
+Use the [hardware checks](hardware-validation.md) for electrical signals,
+interrupt timing and real SD media.

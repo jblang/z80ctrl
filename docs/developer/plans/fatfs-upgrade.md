@@ -1,22 +1,29 @@
 # FatFs upgrade
 
-Upgrade the bundled FatFs R0.15 patch 1 to **R0.16 with upstream patches 1 and 2** in a dedicated change. The previous upgrade landed on November 28, 2023. Patch 2 includes a FAT volume-size validation fix relevant to removable SD media. [Previous upgrade](https://github.com/jblang/z80ctrl/commit/d693761b1e7465e04c8ac29b955cbd2c149323e3) · [Release notes](https://elm-chan.org/fsw/ff/updates.html) · [Patch instructions](https://elm-chan.org/fsw/ff/patches.html)
+z80ctrl still uses FatFs R0.15 patch 1 from the [November 28, 2023
+upgrade](https://github.com/jblang/z80ctrl/commit/d693761b1e7465e04c8ac29b955cbd2c149323e3).
+The proposed update is R0.16 with both upstream patches. The second
+patch fixes how FatFs checks the size of a FAT volume, which matters
+when you can swap SD cards. Make the library upgrade a change of its
+own. [Release notes](https://elm-chan.org/fsw/ff/updates.html) · [Patch instructions](https://elm-chan.org/fsw/ff/patches.html)
 
 ## Existing coverage
 
-The [image test](../../firmware/test/cpnet_fat_image_test.c) already checks
-that a failed close reaches `CTRL_SYNC` again on retry. It checks a
-129-byte file and its modification time across remount in a separate
-case. Extend the retry case to verify the same file's bytes and length
-after remount. Add raw directory-entry checks for replacement and ordinary
-writes before changing the library.
+Suppose a file fails to close and a second try succeeds. The [image
+test](../../../firmware/test/cpnet_fat_image_test.c) checks that the
+second close reaches `CTRL_SYNC`. There's a separate case that writes
+a 129-byte file, remounts the image and checks the file and its
+modification time. Before upgrading, remount the image in the retry
+case too and check the length and contents of the file that failed to
+close. Also check the raw directory entries after ordinary writes and
+after replacing an existing file.
 
 ## Import and integration
 
 1. Record the starting revision, clean Rev 6 build size and host test results. The isolated FatFs fixes in `b178968` measure 87,806 bytes of flash and 3,761 bytes of static SRAM on Rev 6. Rebuild the actual starting revision before the upgrade. Compare the current library against its upstream R0.15 patch 1 source to identify local edits, including configuration and platform glue.
 2. Import the corresponding library files from the official archive, retain copyright notices, then apply the two official patches to `ff.c` in order. Keep the upstream import and the project-specific changes separately reviewable. Record archive and patch URLs and SHA-256 digests with the vendored version so the resulting source can be reproduced. [Release archive](https://elm-chan.org/fsw/ff/arc/ff16.zip) · [Official patches](https://elm-chan.org/fsw/ff/patches.html)
-3. Start from the R0.16 configuration template and transfer the project's settings. Verify the matching revision IDs in `ff.h` and `ffconf.h`. Keep 512-byte sectors, one volume, CP437 short names, current-directory support, RTC modification times and the shared tiny-mode sector buffer. Leave exFAT, LFN and the new creation-time API disabled in the stock build. Check the changed `f_utime` contract against current callers. [Project configuration](../../firmware/lib/fatfs/ffconf.h) · [Migration notes](https://elm-chan.org/fsw/ff/updates.html)
-4. Reconcile upstream disk I/O declarations with the existing SD backend and its ioctl commands. Check `get_fattime`, the AVR wrapper, host mocks, and every caller using FatFs internals. In particular, confirm that the fields used to identify an open file and detect remounts still have the same meaning. Test relative and absolute aliases of one file, including empty files whose first cluster is zero. [Disk adapter](../../firmware/lib/fatfs/diskio.c) · [Wrappers](../../firmware/lib/util/ffwrap.c) · [Native open-file conflicts](../../firmware/lib/emulation/fat.c) · [CP/M cache](../../firmware/lib/emulation/cpmfs.c)
+3. Start from the R0.16 configuration template and transfer the project's settings. Verify the matching revision IDs in `ff.h` and `ffconf.h`. Keep 512-byte sectors, one volume, CP437 short names, current-directory support, RTC modification times and the shared tiny-mode sector buffer. Leave exFAT, LFN and the new creation-time API disabled in the stock build. Check the changed `f_utime` contract against current callers. [Project configuration](../../../firmware/lib/fatfs/ffconf.h) · [Migration notes](https://elm-chan.org/fsw/ff/updates.html)
+4. Reconcile upstream disk I/O declarations with the existing SD backend and its ioctl commands. Check `get_fattime`, the AVR wrapper, host mocks, and every caller using FatFs internals. In particular, confirm that the fields used to identify an open file and detect remounts still have the same meaning. Test relative and absolute aliases of one file, including empty files whose first cluster is zero. [Disk adapter](../../../firmware/lib/fatfs/diskio.c) · [Wrappers](../../../firmware/lib/util/ffwrap.c) · [Native open-file conflicts](../../../firmware/lib/emulation/fat.c) · [CP/M cache](../../../firmware/lib/emulation/cpmfs.c)
 
 ## Local changes to carry forward
 
@@ -31,6 +38,6 @@ The released R0.16 source still contains the overwrite and sync behavior these c
 
 ## Acceptance
 
-- Build with `pio run -e rev6` and run `pio run -e host -t check`. Extend the existing image-backed test with the retry and timestamp cases. Exercise normal short-name directory traversal, rename, write protection, shared native/CP/M opens, and exact CP/NET file length after remount. [FAT image test](../../firmware/test/cpnet_fat_image_test.c)
+- Build with `pio run -e rev6` and run `pio run -e host -t check`. Extend the existing image-backed test with the retry and timestamp cases. Exercise normal short-name directory traversal, rename, write protection, shared native/CP/M opens, and exact CP/NET file length after remount. [FAT image test](../../../firmware/test/cpnet_fat_image_test.c)
 - Compare AVR flash and static SRAM with the starting build using the same toolchain and options. Repeat the 130-record alternating read/write test and check for extra opens, directory reads, metadata lookups or syncs during transfer. Report any size or throughput change separately from the build-option work.
-- On a Rev 6 with disposable FAT32 media, verify monitor file access, standalone PIP copy, a network copy through a bundled requester, and a writable disk image across unmount and reboot. Compare source and destination data and check the FAT timestamps on a PC. Record hardware results separately from host results. [Hardware checklist](../guides/developer.md#validate-on-hardware)
+- On a Rev 6 with disposable FAT32 media, verify monitor file access, standalone PIP copy, a network copy through a bundled requester, and a writable disk image across unmount and reboot. Compare source and destination data and check the FAT timestamps on a PC. Record hardware results separately from host results. [Hardware checklist](../hardware-validation.md)

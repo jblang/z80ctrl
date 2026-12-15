@@ -188,7 +188,7 @@ https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Docum
 [Start RomWBW]: romwbw.md#start-the-rom-and-choose-a-disk-slice
 [RomWBW build instructions]: romwbw.md#build-the-rom-and-disk-image
 [Packet protocol]: ../reference/dma-and-byte-io.md#romwbw-snios-replies
-[Build instructions]: developer.md#build-rev-6
+[Build instructions]: ../developer/firmware-build.md#build-rev-6
 [Guest request and reply layouts]:
   ../reference/dma-and-byte-io.md#romwbw-snios-replies
 [CP/NET firmware]: ../../firmware/lib/emulation/cpnet.c

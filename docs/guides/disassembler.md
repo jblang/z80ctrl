@@ -1,22 +1,22 @@
-# Z80 disassembler developer guide
+# Z80 disassembler
 
-The [monitor](../reference/monitor-commands.md#execution-and-debugging)
-uses one decoder for two jobs. A `disasm` listing needs the address of
-each successive instruction. An `opfetch` watch needs just the instruction
-at the current fetch. Both depend on reading exactly the right bytes.
-For example, `ld a, (ix-1)` needs a displacement byte, but `jp (ix)`
-leaves the next byte for the following instruction.
+Look at `ld a, (ix-1)` and `jp (ix)` in a monitor listing. Both
+instructions refer to IX, but only the load has a displacement byte.
+If the decoder reads one more byte for the jump, it has just consumed
+the first byte of the next instruction. This matters in two places in
+the [monitor](../reference/monitor-commands.md#execution-and-debugging).
+`disasm` has to find the next instruction in a listing, and an
+`opfetch` watch has to decode the instruction the Z80 is fetching.
 
-Z80 opcodes encode whole families of instructions in a few bits.
-[disasm_opcodes.h](../../firmware/lib/util/disasm_opcodes.h) describes
-each family once using names like `LD`, `HL` and `MEM_WORD`.
-[disasm.c](../../firmware/lib/util/disasm.c) turns those definitions into
-compact flash tables at compile time. The [Rev 6 measurements](../reference/disassembler-size.md)
-explain the tradeoffs behind these priorities, in order of importance.
-
-1. Minimize compiled code size, including the tables in flash.
-2. Keep opcode definitions clear to read and edit.
-3. Keep the compile-time macros simple where those goals allow.
+The Z80 uses a few bits of the opcode to distinguish members of an
+instruction family. That lets [disasm_opcodes.h](../../firmware/lib/util/disasm_opcodes.h)
+describe a whole family in one entry, using names like `LD`, `HL` and
+`MEM_WORD`. At compile time [disasm.c](../../firmware/lib/util/disasm.c)
+turns those entries into compact tables in AVR flash. In choosing how
+to represent them, the first consideration is the size of the compiled
+code and tables. Next comes how easy it is to read and edit the opcode
+definitions, then how simple the macros can be. The [Rev 6 measurements](../developer/plans/complete/disassembler-size.md)
+show what those choices cost.
 
 - [Follow one instruction](#follow-one-instruction)
 - [Call the decoder](#call-the-decoder) and [step across prefixes](#step-across-prefixes)
@@ -26,9 +26,11 @@ explain the tradeoffs behind these priorities, in order of importance.
 
 ## Follow one instruction
 
-Take `DD 2A 34 12`. The DD prefix selects IX. Without it, 2Ah loads
-HL from a memory address. Both versions use the same entry in the
-base opcode map.
+Here's how the four bytes `DD 2A 34 12` turn into `ld ix, (1234h)`.
+Ordinarily 2Ah loads HL from a memory address. DD tells the decoder
+to use IX, so it can look up the ordinary load instruction first and
+change just the register. The last two bytes give the address, low
+byte first.
 
 | Function | Bytes read here | Result |
 | --- | --- | --- |
@@ -105,7 +107,7 @@ an instruction. Both the last instruction and a refill can extend past
 the requested end. As the decoder consumes each byte, the callback
 prints it in hex and appends a printable character or `.` to the ASCII
 column. After decoding, `disasm_mem` prints the padding, ASCII column
-and instruction text. The [Rev 6 measurements](../reference/disassembler-size.md#memory-reads-and-stack-use)
+and instruction text. The [Rev 6 measurements](../developer/plans/complete/disassembler-size.md#memory-reads-and-stack-use)
 cover the extra stack used when the callback prints an immediate byte.
 
 The bus address wraps at FFFFh within the current mapping. The listing
@@ -255,7 +257,7 @@ The arrays start at byte offsets 40 and 48 in `luts`.
 | 22h | 4 | 40 + 4 → MEM_WORD | 48 + 4 → HL | `ld (1234h), ix` |
 
 Storing both directions costs eight bytes each for the base and ED
-maps. [Sharing the two directions](../reference/disassembler-size.md#named-lookup-tables)
+maps. [Sharing the two directions](../developer/plans/complete/disassembler-size.md#named-lookup-tables)
 saves six bytes overall on Rev 6 once the extra decoding code is counted.
 
 ### Add a spelling
@@ -287,7 +289,7 @@ The compiler checks that the last table starts within the first 256
 bytes. The six-bit slot and four-byte maximum length bound `slot_offset`
 at `63 * 4 = 252`. Their sum can exceed 255, so `append_literal` adds
 the two offsets to the pointer separately. See the
-[Rev 6 comparison](../reference/disassembler-size.md#literal-tables).
+[Rev 6 comparison](../developer/plans/complete/disassembler-size.md#literal-tables).
 
 Keep the IX/IY pairs and the H/L halves in the order checked by the
 static assertions. Two tokens can have the same spelling but different
@@ -384,7 +386,7 @@ Both operand slots share `append_operand`. On optimized AVR builds,
 `DISASM_INLINE` keeps the immediate and displacement formatters inside
 that function. `NOINLINE` keeps `append_operand`, `append_literal` and
 `disasm_next_byte` separate so each has one copy. Recheck the
-[linked sizes](../reference/disassembler-size.md#disassembler-inlining)
+[linked sizes](../developer/plans/complete/disassembler-size.md#disassembler-inlining)
 when changing these helpers or the AVR toolchain.
 
 ## Build the flash tables
@@ -474,8 +476,8 @@ template fields can refer to another table.
 
 ## Test a change
 
-Run the [Rev 6 build](developer.md#build-rev-6) and
-[host checks](developer.md#run-the-host-tests) from the repository root.
+Run the [Rev 6 build](../developer/firmware-build.md#build-rev-6) and
+[host checks](../developer/firmware-build.md#run-the-host-tests) from the repository root.
 Use `host-win` for host targets on Windows.
 
 ```sh
@@ -510,13 +512,13 @@ When extending the fixture, keep the symbols `N`, `NN`, `IND` and `DIS`.
 The test reads their values from the assembler's symbol file. For
 `$+DIS` it subtracts two to measure from the end of JR or DJNZ.
 It also normalizes case, spacing and the spelling of RST 0 and 8.
-Use [the runner options](host-integration.md#choose-what-to-run) to
+Use [the runner options](../developer/host-integration.md#choose-what-to-run) to
 retain a failing image and listing. Package runs with `Z80CTRL_CARD`
 skip this fixture in the `both` and `all` groups.
 
 ### Check indexed CB stepping on Rev 6
 
-Use the [hardware checklist](developer.md#validate-on-hardware) with
+Use the [hardware checklist](../developer/hardware-validation.md) with
 disposable media and scratch guest RAM. This check overwrites the reset
 vector. Start at zero so the [debugger](../../firmware/lib/bus/z80.c)
 doesn't need a jump to the test address.
@@ -529,6 +531,6 @@ doesn't need a jump to the test address.
 4. Enter `step` once. Expect `nop` and a stop at 0004h. Clear the test
    breakpoint and watch when done.
 
-The [simulated stepping comparison](../reference/disassembler-size.md#verification)
+The [simulated stepping comparison](../developer/plans/complete/disassembler-size.md#verification)
 covers the same boundary. Board timing and peak stack use remain
 unmeasured.

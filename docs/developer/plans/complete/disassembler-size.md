@@ -1,5 +1,9 @@
 # Z80 disassembler size and performance on Rev 6
 
+**Complete.** Commit `81563a2` reduced the size of the corrected
+[decoder](disassembler-review.md). Commit `b7f2179` added the assembler
+listing comparison.
+
 The optimized firmware uses **1,722 fewer bytes of flash** than the
 corrected decoder. That recovers the 132 bytes spent on correctness
 and frees **1,590 bytes** relative to the starting image.
@@ -7,8 +11,8 @@ Static SRAM stays at 3,865 bytes. Most of the saving is in `disasm_mem`,
 where the compiler inlines much of the decoder. A smaller read window
 helps cut its local stack frame from 341 to 56 bytes.
 
-Use the [developer guide](../guides/disassembler.md) to change an opcode
-or run the tests. This reference explains how to measure a change and
+The [developer guide](../../firmware-architecture.md#z80-disassembler) links
+to the decoder interface, opcode map and tests. This record explains how to measure a change and
 which alternatives are worth revisiting.
 
 - [Design priorities](#design-priorities) and [measurement method](#measurement-method)
@@ -34,11 +38,11 @@ listed here from highest to lowest.
    Count instructions, flash tables and library routines together. A
    smaller table can cost more in the code needed to read it.
 2. **Clarity of expression for opcode definitions.** Keep instruction
-   families recognizable in [disasm_opcodes.h](../../firmware/lib/util/disasm_opcodes.h).
+   families recognizable in [disasm_opcodes.h](../../../../firmware/lib/util/disasm_opcodes.h).
    An editor can write `JP, Y_LOOKUP(CONDITION), WORD` or one instruction
    per line without calculating table addresses or packing token bits.
 3. **Simplicity of compile-time code (macros).** Keep layout details in
-   [disasm.c](../../firmware/lib/util/disasm.c). Multiple passes over the
+   [disasm.c](../../../../firmware/lib/util/disasm.c). Multiple passes over the
    same definitions are worth the complexity when they produce compact
    tables, catch invalid entries and keep each opcode readable.
 
@@ -153,7 +157,7 @@ All eight dispatch variants passed the decoder host test.
 
 ## Named lookup tables
 
-The [flash layout](../guides/disassembler.md#build-the-flash-tables)
+The [flash layout](../../../../firmware/lib/util/disasm.c)
 uses 108 bytes for 36 three-field templates and 288 for lookup tables.
 A four-byte unit lets every table reference fit in one byte.
 Eight short tables need only four entries each. A two-entry pattern
@@ -186,7 +190,7 @@ decoder inputs and 177,586 listing lines in the [host comparisons](#verification
 
 ## Literal tables
 
-The [spelling list](../guides/disassembler.md#add-a-spelling) keeps
+The [spelling list](../../../../firmware/lib/util/disasm_opcodes.h) keeps
 each word independent. The token encodes its length and slot, so
 `append_literal` can copy exactly the required bytes without searching
 for an end marker. The 123 spellings take 328 bytes.
@@ -257,7 +261,7 @@ on prefix values.
 
 A local number formatter can remove `sprintf_P`, but it must still
 print lowercase operands and uppercase Intel HEX records. The
-[string utility](../../firmware/lib/util/strutil.h) accepts the
+[string utility](../../../../firmware/lib/util/strutil.h) accepts the
 letter offset as a byte and returns the next output position.
 
 **Prototype comparison.** This isolates the choice between two
@@ -336,7 +340,7 @@ when changing the toolchain or reorganizing the decoder.
 
 ## Memory reads and stack use
 
-An [opcode watch](../guides/disassembler.md#step-across-prefixes)
+An [opcode watch](../../../reference/monitor-commands.md#execution-and-debugging)
 disassembles a single instruction. Even the longest supported
 instruction consumes at most seven bytes. A 16-byte window cuts a
 watch from 256 bytes of bus traffic to 16 while letting successive
@@ -365,7 +369,7 @@ Address width matters independently of bus width. A prototype that
 also streamed hex and deferred register lookup saved 48 bytes by
 combining those changes with a 16-bit display cursor. A seven-byte
 instruction at FFFFh would then put the next line at `00006`.
-The [listing contract](../guides/disassembler.md#print-a-memory-listing)
+The [listing contract](../../../../firmware/test/disasm_mock_test.c)
 requires `10006`, even though the bus reads address 0006h. Narrowing
 the count as well saved 66 bytes in total but truncated long ranges.
 
@@ -396,12 +400,12 @@ on a board remain unmeasured.
 
 ## Verification
 
-The [regular tests](../guides/disassembler.md#test-a-change) check
+The [regular tests](../../firmware-architecture.md#z80-disassembler) check
 the decoder's text, length, input consumption, output bounds and
 listing addresses. They cover all signed displacements and byte and
-word immediate values. The [bus mock](../../firmware/test/io_mock_test.c)
+word immediate values. The [bus mock](../../../../firmware/test/io_mock_test.c)
 checks instruction boundaries across debugger stops. The
-[assembler comparison](../guides/disassembler.md#check-the-assembler-listing)
+[assembler comparison](../../host-integration.md#check-the-assembler-listing)
 matched 694 instructions, including addresses, bytes, ASCII and text.
 
 Separate host comparisons checked the corrected and optimized builds
@@ -418,7 +422,7 @@ The harnesses accounted for the new position of the output buffer in
 Additional experiments checked specific risks in the prototypes.
 These one-off comparisons are separate from the regular suite.
 
-- The stepping harness connected the [Z80 core](../../firmware/test/integration/chips/z80.h)
+- The stepping harness connected the [Z80 core](../../../../firmware/test/integration/chips/z80.h)
   to the debugger through mocked bus signals. Both index prefixes,
   256 displacements and 256 CB opcodes gave 131,072 cases. Each
   reached the following NOP at 0004h.
@@ -429,5 +433,5 @@ These one-off comparisons are separate from the regular suite.
   normalized accumulator and port notation, parity names and relative
   targets.
 
-The [Rev 6 stepping procedure](../guides/disassembler.md#check-indexed-cb-stepping-on-rev-6)
+The [Rev 6 stepping procedure](../../hardware-validation.md#check-indexed-cb-stepping-on-rev-6)
 remains the hardware check for the opcode watch and the next stop.

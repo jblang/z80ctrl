@@ -18,6 +18,7 @@ try:
     from mkdocs.commands.build import build
     from mkdocs.config import load_config
     from mkdocs.plugins import BasePlugin
+    from mkdocs.utils import get_relative_url
     import pymdownx.superfences
 except ModuleNotFoundError as error:
     sys.exit(f'{error}. Install the Pages tools with "{sys.executable}" -m pip install -r docs/requirements.txt')
@@ -102,6 +103,13 @@ class ProjectPages(BasePlugin):
     def on_page_markdown(self, markdown, *, page, config, files):
         links = RepositoryLinks(Path(page.file.src_uri), files, self.repository, self.revision)
         config.markdown_extensions = [*self.extensions, LinkExtension(links)]
+
+
+    def on_post_page(self, output, *, page, config):
+        # Doxygen has its own navigation. Keep the guide open alongside it.
+        api_url = get_relative_url("doxygen/index.html", page.url)
+        anchor = f'<a href="{api_url}"'
+        return output.replace(anchor, f'{anchor} target="_blank" rel="noopener"')
 
 
 def stage_sources(directory):

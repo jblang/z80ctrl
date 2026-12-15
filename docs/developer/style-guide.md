@@ -2,15 +2,55 @@
 
 ## General guidance
 
-- Render links inline when they fit naturally into the flow of a paragraph.
-- Related links that would disrupt the flow of a paragraph should be
-  presented in a bullet list following the paragraph. Inline links should
-  not be repeated in this list.
+- Use RCBus for both the bus and the wider ecosystem. In new documentation,
+  describe z80ctrl and compatible hardware as “RCBus-compatible.” Use RC2014
+  when naming a specific product, such as the RC2014 Backplane Pro, or a
+  named resource, such as the RC2014 discussion group.
+- Preserve historical blog articles as originally published. When a link
+  moves, update only its destination. Keep a dated update log at the end of
+  the article with a brief note about which link changed and why.
+
+## Organizing the documentation
+
+- Open the project README with one sentence about what z80ctrl is. Give each
+  important capability a short bullet of its own, link to the relevant guide,
+  and keep the getting-started links together.
+- Open the documentation README with a short introduction. Give each section
+  a bullet explaining what readers will find there and linking into it.
+- Keep the detailed task index on its own guide page. Start each bullet with
+  a verb, give it one task, and link directly to the relevant section. Break
+  up long lists under headings readers would look for, such as “Files and
+  serial transfers” or “Debugging.”
+- Put current procedures in guides, command syntax and interface details in
+  references, and proposed work in plans. If a developer guide grows to cover
+  several independent jobs, give each its own page and link to them from the
+  developer README.
+- When a page or section moves, update incoming links, the task index, and
+  the sidebar to point directly to its new location.
 
 ## User-facing guides
 
+Write for someone reading the Markdown on an 80-column z80ctrl terminal.
+Wrap prose and lists at 79 columns. Keep a long URL, command, or line of
+literal output intact if wrapping would break it. Developer guides have more
+latitude. Consider wide reference tables separately when reviewing layout.
+
+Use reference-style links. Link words that read naturally in the sentence,
+such as “Copy the files from the [Rev 6 package].” Put the link definitions
+at the end of the file. If related reading would interrupt a procedure, put
+those links in a short list after it.
+
+Use the early project blog posts as a model for walkthroughs. Tell readers
+what to try, what they should see, and what the result means. Give background
+where it helps them understand the task. Once the introduction explains where
+a disk collection came from, move on to choosing a disk and booting it.
+
+Use the names readers see at the prompt. For example, show `mount B: WORK.DSK`
+and call the drive `B:` throughout the walkthrough. Explain numeric drive IDs
+in the protocol reference where a caller needs them.
+
 User guides should use a conversational but concise tone similar to K&R.
-This excerpt from [cpm-on-fat.md](cpm-on-fat.md) was handwritten by the
+This excerpt from [cpm-on-fat.md](../guides/cpm-on-fat.md) was handwritten by the
 author and should serve to further set the tone:
 
 >The most convenient way to run CP/M programs on z80ctrl is to run
@@ -95,3 +135,5 @@ scope, longer names are often justified. Name CLI handlers after the
 primary command. In the [command table](../../firmware/src/cli_commands.h),
 `copy` and its alias `cp` both use `cli_copy`.
 Exported functions should have a prefix; static ones can skip it.
+
+[Rev 6 package]: ../../README.md#latest-development-build

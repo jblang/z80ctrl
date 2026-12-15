@@ -92,7 +92,7 @@ card untouched.
 [native programming guide]: ../docs/guides/native-programming.md
 [assembly library]: z80ctrl.asm
 [Guest assembly library reference]: ../docs/reference/guest-assembly.md
-[Guest test suites]: ../docs/guides/developer.md#guest-test-suites
+[Guest test suites]: ../docs/developer/guest-tests.md
 [Run CP/M programs directly from the SD card]: ../docs/guides/cpm-on-fat.md
 [Download the latest Rev 6 package]:
   https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
@@ -105,7 +105,7 @@ https://github.com/jblang/RomWBW/blob/be6c515459f5074bfda0ee293c3d31397cb5db44/S
   https://docs.platformio.org/en/latest/core/installation/index.html
 [z80asm 1.8 from Savannah]:
   https://download.savannah.nongnu.org/releases/z80asm/z80asm-1.8.tar.gz
-[host tool cache]: ../docs/guides/developer.md#build-the-host-tools
+[host tool cache]: ../docs/developer/host-integration.md#build-the-host-tools
 [shared library]: z80ctrl.asm
 [RomWBW ROM and disk image]:
   ../docs/guides/romwbw.md#build-the-rom-and-disk-image

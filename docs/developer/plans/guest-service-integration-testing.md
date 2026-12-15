@@ -1,19 +1,19 @@
 # Interactive host console
 
-The scripted monitor, guest and banked RomWBW cases run in
-[PlatformIO and CI](../guides/developer.md#run-the-host-integration-tests).
-The [host guide](../guides/host-integration.md) covers replay and failure
-diagnostics. The remaining work is live terminal input. Physical testing
-is tracked in the [Rev 6 checklist](guest-service-board-tests.md).
+It would be handy to boot RomWBW on a computer, return to the monitor
+and try a second boot by hand. The [host tests](complete/test-harness.md#outcome)
+already do this in [PlatformIO](../host-integration.md) and [CI](../ci-and-releases.md),
+but a script supplies every keystroke. The proposed console would let you
+type monitor commands and run guest programs in the same terminal,
+keeping RAM, bank selection and the mounted FAT image between commands.
 
-Let a developer use the monitor, run guest programs and boot RomWBW by
-hand in one terminal session without a board. Keep RAM, bank state and the
-mounted FAT image across commands so a developer can investigate what
-happens on a second launch in the same session.
+You can already [replay a scripted session](../host-integration.md) to
+investigate a failure. For checks that need a physical board, see the
+[Rev 6 checklist](guest-service-board-tests.md).
 
-Today the [host executable](../../firmware/test/integration/main.c) sends
+Today the [host executable](../../../firmware/test/integration/main.c) sends
 commands straight to `cli_dispatch`. The board model matches output prompts
-and injects timed replies. A [boot experiment](romwbw-boot-hang.md#silent-relaunch)
+and injects timed replies. A [boot experiment](complete/romwbw-boot-hang.md#silent-relaunch)
 also passed scripted commands through UART0 and the firmware's cooked
 terminal input. All eight trials reached the menu, including variations
 with CR, LF, CRLF and a delayed LF. Live keyboard input is still missing.
@@ -22,13 +22,13 @@ with CR, LF, CRLF and a delayed LF. Live keyboard input is still missing.
 
 - Add a PlatformIO target such as `pio run -e host -t interactive`
   (`host-win` on Windows). Reuse the existing executable and
-  [image fixtures](../../firmware/test/integration/fixtures.py). Check that
+  [image fixtures](../../../firmware/test/integration/fixtures.py). Check that
   the child process can use the terminal directly on each platform.
 - Seed a disposable writable FAT image from the staged card or the
   extracted `sd_card` selected by `Z80CTRL_CARD`. Leave the source files
   untouched. Allow an explicit choice to keep and reopen a session image.
-- Use the [firmware terminal](../../firmware/lib/util/term.c) for line
-  editing and the [monitor](../../firmware/src/cli.c) for command dispatch.
+- Use the [firmware terminal](../../../firmware/lib/util/term.c) for line
+  editing and the [monitor](../../../firmware/src/cli.c) for command dispatch.
   Handle EOF explicitly since `cli_loop` repeats on EOF.
   Flush prompts even when they have no trailing newline.
 - While the Z80 runs, poll the keyboard without blocking emulation. Feed
@@ -54,8 +54,8 @@ with CR, LF, CRLF and a delayed LF. Live keyboard input is still missing.
 4. Repeat on Linux, macOS and Windows. Confirm that `integration` and
    `integration-all` still run unattended with their original limits.
    Document the verified launch, exit and image options in the
-   [host integration guide](../guides/host-integration.md).
+   [host integration guide](../host-integration.md).
 
 If a relaunch fails, capture the input sequence and timing, RAM seed,
-bank mapping and first instruction fetch for a [scripted replay](../guides/host-integration.md#replay-a-boot).
+bank mapping and first instruction fetch for a [scripted replay](../host-integration.md#replay-a-boot).
 Reset timing and UART noise still need confirmation on the Rev 6 board.

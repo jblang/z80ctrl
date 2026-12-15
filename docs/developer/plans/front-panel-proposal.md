@@ -2,7 +2,7 @@
 
 ### Proposal
 
-The desire is to have a front panel similar to the Altair 8800 but customized for the z80ctrl/RC2014 and using low-cost parts. The layout would fit on a small project box. Tayda also has inexpensive switches and buttons that I plan to use for the front panel.
+The desire is to have a front panel similar to the Altair 8800 but customized for a z80ctrl system on the RCBus and using low-cost parts. The layout would fit on a small project box. Tayda also has inexpensive switches and buttons that I plan to use for the front panel.
 
 - [Tayda project box](https://www.taydaelectronics.com/project-plastic-box-04.html)
 
@@ -13,10 +13,10 @@ The desire is to have a front panel similar to the Altair 8800 but customized fo
    the first prototype.
 2. Map the eight data switches and twelve other controls to external IOX
    pins. Direct wiring needs at least two 16-bit expanders. Account for
-   [reserved SPI selects](../hardware/io-expander.md#reserve-populated-spi-headers)
+   [reserved SPI selects](../../hardware/io-expander.md#reserve-populated-spi-headers)
    and keep the onboard expander private.
 3. Prototype debouncing and a single press of STEP with the existing
-   [monitor debugger](../guides/monitor.md#debugging). Check that holding
+   [monitor debugger](../../guides/monitor.md#debugging). Check that holding
    the button does not advance a second time. Verify the buffered bus
    display separately before laying out the board.
 
@@ -97,5 +97,5 @@ CLK- CLK  CLK+      R/D  RST  BRK CONT STEP
 The z80blinken KiCad files show a separate board that displays the
 state of the bus using LEDs.
 
-- [z80blinken schematic](../../hardware/z80blinken/z80blinken.pdf)
-- [z80blinken PCB render](../../hardware/z80blinken/z80blinken-front.png)
+- [z80blinken schematic](../../../hardware/z80blinken/z80blinken.pdf)
+- [z80blinken PCB render](../../../hardware/z80blinken/z80blinken-front.png)

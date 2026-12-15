@@ -1,9 +1,11 @@
 # SIMH AltairZ80 pseudo-device on Rev 6
 
-**First priority is a complete SD card round trip with `R.COM` and
-`W.COM` on CP/M 2.2.** Deliver it independently. Add the simpler FEh
-commands next. Banking, interrupts and URL fetching can each follow
-later in any order. Consider the separate HDSK port only after banking.
+The first thing to get working is a file copy you can do entirely
+from the CP/M 2.2 prompt. Use `R.COM` to bring a file in from the SD
+card and `W.COM` to write a copy back out. That round trip is worth
+delivering on its own. The simpler FEh commands come next. Banking,
+interrupts and URL fetching can follow in any order. The separate
+HDSK port can wait until banking works.
 
 ## First milestone — R.COM and W.COM
 
@@ -14,9 +16,9 @@ Leave the pseudo-device **unassigned by default**. Neither startup nor
 defaults independent of the pseudo-device.
 
 - [ ] Register `simh` as a one-port internal device in
-  [io_devices.h](../../firmware/lib/bus/io_devices.h). Use the existing
-  [assign command](../reference/monitor-commands.md#port-assignments)
-  and omit a default mapping in [iorq_init](../../firmware/lib/bus/io.c).
+  [io_devices.h](../../../firmware/lib/bus/io_devices.h). Use the existing
+  [assign command](../../reference/monitor-commands.md#port-assignments)
+  and omit a default mapping in [iorq_init](../../../firmware/lib/bus/io.c).
   Keep the assignment across guest resets and returns to the monitor.
 - [ ] For stock clients starting with the default UART1 routes, use
   `attach 1 rw none` and `assign fe simh` before boot. After the test,
@@ -24,7 +26,7 @@ defaults independent of the pseudo-device.
   the default routes. Allow other addresses for custom clients. Moving
   the device cannot redirect a guest's hardcoded FEh requests.
 - [ ] Check for physical devices at FEh and verify the Rev 6
-  [J4 setting](../reference/classic-jumpers.md#j4-io-wait-address).
+  [J4 setting](../../reference/classic-jumpers.md#j4-io-wait-address).
   The usual 00h–3Fh range misses FEh. Select all I/O (pins 11–12)
   to cover FEh, the console, ACIA1 and the floppy ports together.
   `assign` changes the firmware map only.
@@ -32,7 +34,7 @@ defaults independent of the pseudo-device.
 ### Transfer workload
 
 With the proposed mapping enabled,
-[boot a disposable CP/M 2.2 disk](../guides/altairz80-disk-images.md).
+[boot a disposable CP/M 2.2 disk](../../guides/altairz80-disk-images.md).
 Import a FAT file with `R.COM`, then use `W.COM` to export the CP/M
 copy to a separate FAT directory without returning to the monitor.
 Use the stock Z80, unbanked RAM and ACIA1 file attachments. This test
@@ -66,18 +68,18 @@ run under CP/M 2.2. `URL.COM` requested version 004 or later and quit.
 - [ ] Start with version and reset (06h, 0Eh), reader and punch
   (03h–05h, 10h–11h), path separator and wildcard listing (1Ch–1Dh).
   Reply to 06h with `SIMH003` and a terminating zero. Handle the
-  [bootstrap](../../guest/assets/SIMHBOOT.BIN) sequence of repeated 0Eh,
+  [bootstrap](../../../guest/assets/SIMHBOOT.BIN) sequence of repeated 0Eh,
   16h and 12h. Return zero for unbanked memory on 12h. Initially accept
   CPU selection (13h, 14h), timer stop (16h) and idle (1Bh) as no-ops.
   Confirm single-file transfers first, then wildcard batches.
 - [ ] Replay `R SRC/*.TXT` with two matches. READ sends 1Dh twice before
   the first IN, then repeats 1Dh before each subsequent byte. Advance
   only on IN. Preserve the prefix, pattern and position across 04h and
-  05h. [FatFs](../../firmware/lib/fatfs/ff.c) stores a pointer to the
+  05h. [FatFs](../../../firmware/lib/fatfs/ff.c) stores a pointer to the
   pattern in `f_findfirst`, so keep it separate from the attach buffer.
-- [ ] Add a small parser under [emulation](../../firmware/lib/emulation).
+- [ ] Add a small parser under [emulation](../../../firmware/lib/emulation).
   Test idle IN, unsupported commands, interrupted replies and reset mid-command.
-- [ ] Use the [dispatcher's deferred callback](../../firmware/lib/bus/io.c)
+- [ ] Use the [dispatcher's deferred callback](../../../firmware/lib/bus/io.c)
   to read filenames from guest RAM after acquiring the bus. Prepare
   replies before the next IN. Set failure as the initial result since
   a bus timeout skips the callback. Check that a failed read request
@@ -87,9 +89,9 @@ run under CP/M 2.2. `URL.COM` requested version 004 or later and quit.
 
 ### ACIA1 file attachments
 
-Check [ACIA1](../../firmware/lib/emulation/acia.c) input and output
+Check [ACIA1](../../../firmware/lib/emulation/acia.c) input and output
 independently on every FEh tape command, including after a debugger
-stop. Use the existing [serial attachment](../reference/monitor-commands.md#serial-attachments)
+stop. Use the existing [serial attachment](../../reference/monitor-commands.md#serial-attachments)
 code and file handles. ACIA0 continues to serve the console.
 
 | Current attachment in the requested direction | Action on 04h (input) or 10h (output) |
@@ -150,7 +152,7 @@ after detach.
   Later reads return zero. Preserve embedded 1Ah bytes. `W.COM` replaces
   the destination after the ownership checks. Ordinary monitor
   attachments retain append mode and the existing ACIA status behavior.
-- [ ] Extend the [ACIA mock](../../firmware/test/acia_mock_test.c) with
+- [ ] Extend the [ACIA mock](../../../firmware/test/acia_mock_test.c) with
   UART0 and UART1 refusals, mixed routes, file replacement in both
   directions, monitor changes during a stop, control writes before
   attach, EOF and rewind, replacing a longer file, failed opens, short
@@ -159,7 +161,7 @@ after detach.
 
 ### Verify the first milestone
 
-- [ ] In the [I/O mock](../../firmware/test/io_mock_test.c), check startup
+- [ ] In the [I/O mock](../../../firmware/test/io_mock_test.c), check startup
   with FEh free and with external hardware present. Verify listing,
   assignment, relocation and removal. A failed move must preserve the
   previous mapping. Check that plain `boot` leaves FEh and ACIA1 alone.
@@ -168,7 +170,7 @@ after detach.
   Check that replacing the only attached file never unassigns ACIA1
   and that ACIA0 still serves the console. Clear `simh` and check for
   a clean parser on reassignment.
-- [ ] Run the [host checks and integration tests](../guides/developer.md#run-the-host-tests)
+- [ ] Run the [host checks](../firmware-build.md#run-the-host-tests) and [integration tests](../host-integration.md)
   and repeat the CP/M 2.2 transfers with the packaged firmware assets,
   disposable disks and actual clients on Rev 6. Compare binary transfers
   containing all byte values and text files of 0, 127, 128 and 129 bytes
@@ -191,13 +193,13 @@ timer or driver changes, leave it for a separate follow-up.
 
 ### CPU speed and elapsed time
 
-- [ ] Reuse the [clock divider and restart path](../../firmware/lib/emulation/dma.c).
+- [ ] Reuse the [clock divider and restart path](../../../firmware/lib/emulation/dma.c).
   On a 20 MHz Rev 6, verify `CPU 2` and `CPU 4` select divisors 10 and 5.
   Map the zero request from `CPU M` to the maximum configured speed.
   For other requests select a supported divider within board limits.
   Report the actual rate, check it on the clock pin and restore the
   monitor divider on exit. Check that CPU type requests leave it alone.
-- [ ] Derive monotonic milliseconds from the [AVR timer](../../firmware/lib/avr/avr_timer.c).
+- [ ] Derive monotonic milliseconds from the [AVR timer](../../../firmware/lib/avr/avr_timer.c).
   The SD callback runs at 100 Hz and guest ticks at 50 Hz. Include the
   fractional tick or use a finer timebase. Preserve SD timeouts, guest
   timer settings and Z80 PWM. Measure the cost on sequential file I/O.
@@ -209,7 +211,7 @@ timer or driver changes, leave it for a separate follow-up.
 
 ### RTC
 
-- [ ] Reuse [cpmclock.c](../../firmware/lib/emulation/cpmclock.c). Latch
+- [ ] Reuse [cpmclock.c](../../../firmware/lib/emulation/cpmclock.c). Latch
   six BCD bytes (year through second) for ZSDOS or a little-endian day
   number (1 on 1978-01-01) and three BCD time bytes for CP/M 3. Add the
   inverse day conversion for setting CP/M 3 time. Use the deferred
@@ -239,7 +241,7 @@ timer or driver changes, leave it for a separate follow-up.
 At `COMMON=C000h`, ten private 48 KiB regions and one shared 16 KiB
 region occupy 496 KiB. Use the last 16 KiB for the live copy of the
 selected bank's middle region. This uses all sixteen physical pages of
-the [two-window mapper](../hardware/cpu-ram-rtc.md#512kb-ram).
+the [two-window mapper](../../hardware/cpu-ram-rtc.md#512kb-ram).
 Start at `base 0` so the normal reset mapping, 10h at port 78h, already
 selects bank 0 and preserves the boot code at FF00h.
 
@@ -254,14 +256,14 @@ selects bank 0 and preserves the boot code at FF00h.
 2. Map the outgoing storage page low and copy 16 KiB from 8000h to
    0000h or 4000h. Map the incoming storage page low and copy its half
    back to 8000h. Use a small AVR buffer with
-   [mem_read16 and mem_write16](../../firmware/lib/bus/memory.c).
+   [mem_read16 and mem_write16](../../../firmware/lib/bus/memory.c).
 3. Map the incoming lower page, update the cached mapper byte and logical
    bank, then release the bus. Each change copies 32 KiB total, with no
    SD traffic. The live copy is authoritative until the next switch.
 
 - [ ] Initialize unused bank contents deterministically for tests. Reject
   conflicting base settings before loading. Verify the first fetch in
-  [z80_reset](../../firmware/lib/bus/z80.c) and restore the active mapping
+  [z80_reset](../../../firmware/lib/bus/z80.c) and restore the active mapping
   before resuming after monitor memory access.
 - [ ] Open SIMH [defines 16 banks and masks the selector](https://github.com/open-simh/simh/blob/master/AltairZ80/altairz80_defs.h).
   Test whether the BIOS accepts a count of ten. For ten, range-check
@@ -276,7 +278,7 @@ selects bank 0 and preserves the boot code at FF00h.
   as shown in the [CP/M 3 System Guide, figures 1-2 and 1-3](https://www.cpm.z80.de/manuals/cpm3-sys.pdf).
 
 - [ ] Extend the memory and I/O mocks. In the
-  [host board model](../../firmware/test/integration/board.c), run a probe
+  [host board model](../../../firmware/test/integration/board.c), run a probe
   from common RAM. Verify distinct patterns in every bank across 7FFFh,
   8000h and BFFFh, shared writes at C000h and FFFFh, adjacent half-pages,
   repeated selections and a return to bank 0.
@@ -293,7 +295,7 @@ board can deliver before claiming compatibility with a stock MP/M II XIOS.
 
 - [ ] Trace the guest's interrupt mode, interval and handler. Implement
   start, stop and interval changes independently of the
-  [native timer IRQ](../reference/dma-and-byte-io.md#50-hz-timer-0x160x17).
+  [native timer IRQ](../../reference/dma-and-byte-io.md#50-hz-timer-0x160x17).
   Test the SIMH defaults of 100 ms and FC00h, including zero interval
   selecting the default. For arbitrary handlers, test a guest-provided
   vector or trampoline. Identify any XIOS change the guest needs.
@@ -307,8 +309,8 @@ board can deliver before claiming compatibility with a stock MP/M II XIOS.
 ### URL.COM through an ESP8266 on UART1
 
 The ESP8266 board is available for testing. Confirm its firmware, baud
-rate and [secondary serial routing](../reference/classic-jumpers.md#j6-power-serial-and-reset-links-on-rev-5-and-rev-6).
-Use physical [UART1](../../firmware/lib/avr/avr_uart.h) for the module
+rate and [secondary serial routing](../../reference/classic-jumpers.md#j6-power-serial-and-reset-links-on-rev-5-and-rev-6).
+Use physical [UART1](../../../firmware/lib/avr/avr_uart.h) for the module
 while the emulated ACIA1 endpoints serve FAT files. Keep UART0 available
 for the console and **Ctrl+]**.
 
@@ -358,14 +360,14 @@ Derive the layout from the test image before reusing any transfer code.
   directory listing and a file copy. Record the image geometry and status
   bytes. Compare the copy after remounting.
 - [ ] If pursued, leave FDh unmapped by default and use a separate
-  `assign fd hdsk` mapping. Reuse the [disk image slots](../../firmware/lib/emulation/diskimg.h)
+  `assign fd hdsk` mapping. Reuse the [disk image slots](../../../firmware/lib/emulation/diskimg.h)
   and their file ownership, write protection and flush handling. Define
   how HDSK0 selects a slot while floppy A: occupies slot 0. Match the
   reported sector size and preserve neighboring records on partial
   512-byte block writes.
 - [ ] Verify the transfer timing. SIMH executes a pending read or write
   on the status IN. The old `drive_dma_result()` returned success before
-  the transfer ran. The [current dispatcher](../../firmware/lib/bus/io.c)
+  the transfer ran. The [current dispatcher](../../../firmware/lib/bus/io.c)
   also supplies the IN byte before acquiring the bus for DMA. Inject a
   failed seek and a short transfer and check the status the BIOS reads.
   A reset before IN must never commit a pending write.

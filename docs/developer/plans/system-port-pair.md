@@ -1,9 +1,11 @@
 # One z80ctrl system port pair
 
-Deferred. The `z80ctrl` block already moves as a unit with selector at 05h,
-data at 06h and DMA at 07h. Sharing the selector with DMA commands would
-free 07h, at the cost of changing clients that use the current DMA port.
-ACIA pairs and the optional 88-DSK controller keep their own interfaces.
+The selector, data and DMA ports already move together as one
+`z80ctrl` block. By default they're at 05h, 06h and 07h. If you
+could write a DMA command to the selector port, you'd get 07h back
+for another device. The price would be changing the programs that
+already use 07h for DMA. That change is deferred. The ACIA pairs and
+the optional 88-DSK controller would keep their own interfaces.
 
 ## Selector budget
 
@@ -21,7 +23,7 @@ within each family.
 | E0h–F7h | FAT | 18 | 6 |
 | F8h–FFh | Future services | 0 | 8 |
 
-Leave FFh undefined if possible. The [byte selector map](../reference/dma-and-byte-io.md#z80ctrl-selectors)
+Leave FFh undefined if possible. The [byte selector map](../../reference/dma-and-byte-io.md#z80ctrl-selectors)
 uses 00h–0Ah for RTC, 10h–14h for the timer and 20h–26h for GPIO.
 SPI uses DMA opcode 26h. This leaves selectors 27h–BFh free alongside the
 proposed DMA range.

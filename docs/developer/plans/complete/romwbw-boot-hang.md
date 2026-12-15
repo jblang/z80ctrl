@@ -1,19 +1,23 @@
-# Intermittent RomWBW boot failures on Rev 6
+# RomWBW reset bank on Rev 6
 
-## Where to resume
+**Complete.** Commit `b73f36d` fixed the silent launch.
 
-The [Rev 6 comparison](#rev-6-comparison-on-2026-12-12) reproduced the
-echo-only hang and isolated it to the first opcode fetch. The
-[guest reset](../../firmware/lib/bus/z80.c) now selects the companion
-board's starting bank before releasing the bus. All 28 launches with
-this change reached the menu, including seven after CP/M 3. Use the
-[short hardware check](../guides/developer.md#bank-boundary-and-guest-launch)
-to test that ordering without a ROM or disk.
+## First opcode fetch
 
-Keep the [unexpected halt-key exits](#unexpected-halt-key-exits) separate.
-The [original board results](guest-service-board-tests.md#hardware-run-on-2026-12-11)
-have no UART1 capture. See the [next Rev 6 capture](#next-rev-6-capture)
-for the remaining checks.
+On Rev 6 it was possible to type `romwbw`, see the command echo and
+get no further output. The [December 12 comparison](#rev-6-comparison-on-2026-12-12)
+traced that hang to the very first instruction fetch. The Z80 could
+fetch its opcode before the AVR had selected the starting RAM bank.
+The [reset code](../../../../firmware/lib/bus/z80.c) now selects the bank
+on the companion board before giving the bus back. All 28 launches
+with that change reached the menu, including seven after CP/M 3.
+You can check the order of events with a [short program in RAM](../../hardware-validation.md#bank-boundary-and-guest-launch)
+without loading a ROM or mounting a disk.
+
+Some earlier launches [returned to the monitor during the boot banner](#unexpected-halt-key-exits).
+The [original run](../guest-service-board-tests.md#hardware-run-on-2026-12-11)
+didn't capture UART1. The [halt-key follow-up](../romwbw-boot-hang.md)
+tracks the remaining board check.
 
 - `9493b85` added the host harness and has the same production firmware as
   the board baseline, `f37047b`.
@@ -23,7 +27,7 @@ for the remaining checks.
 - [CI run 16](https://github.com/jblang/z80ctrl/actions/runs/49008589398)
   passed the nine RomWBW scenarios on Linux, Windows and macOS with
   RomWBW `63e655c`. The two additional cases exercise CP/NET. Use the
-  [PlatformIO replay instructions](../guides/host-integration.md#replay-a-boot)
+  [PlatformIO replay instructions](../../host-integration.md#replay-a-boot)
   for the maintained harness. The host still cannot establish the clock
   phase or UART1 input on a failed board launch.
 
@@ -37,7 +41,7 @@ directory or `uart-aux.trace` from a current replay.
 
 Loading the 384 KiB RAM ROM leaves the mapper at BAh. Bank A starts with
 `ED 73 26`. Bank 0 starts with `C3 6C 05` (`JP 056Ch`). The old firmware
-selected 10h after [bus_reset](../../firmware/lib/bus/bus.c) returned.
+selected 10h after [bus_reset](../../../../firmware/lib/bus/bus.c) returned.
 By then the clocks used to acquire the bus had already let the Z80 fetch
 its first opcode. The next read came from the newly selected bank.
 
@@ -66,7 +70,7 @@ registers left by CP/M 3 at seed 42, HL was zero and B was 02h.
 The Z80 wrote 01h over the jump at cycle 22 and ran for 100 million
 cycles without I/O. CP/M 2.2 left HL at E664h and the menu returned.
 This explains how the same faulty launch could also appear to succeed.
-The [host adapter](../../firmware/test/integration/board.c) now checks
+The [host adapter](../../../../firmware/test/integration/board.c) now checks
 the mapping at reset, before the run loop starts.
 
 ### Board trials
@@ -130,7 +134,7 @@ In a later minicom session, resetting z80ctrl with **Ctrl+A**, then **H**
 restored operation temporarily. The operator recalled running other
 monitor commands before hangs. On one occasion `ls` may have been the
 only preceding command. The exact sequence and last output were not
-captured. [Serial console and reset](../guides/firmware-installation.md#open-the-serial-console)
+captured. [Serial console and reset](../../../guides/firmware-installation.md#open-the-serial-console)
 
 Use stock AVR revision `f37047b`, 10 MHz Z80 clock (`clkdiv=2`), the
 512 KiB RAM mapper with two 32 KiB windows at port `78h`, and the
@@ -146,7 +150,7 @@ host commands and artifacts together before clearing ignored build files.
 
 ## Earlier host experiments
 
-The [host replay](../guides/developer.md#run-the-host-integration-tests)
+The [host replay](../../host-integration.md#replay-a-boot)
 used the default-card hashes above. The firmware sources in `9493b85`
 match `f37047b`. The original six scenarios reached all eight menus for
 each of seeds 0 and 42. This included a pending Ctrl+Y before launch,
@@ -158,8 +162,8 @@ The second unsolicited exit in `guest/build/network-check/hardware.log`
 followed the disk table at `z80ctrl [RCZ80_z80ctrl_ram]`. Both scripts
 were still waiting for the menu. Neither log records the auxiliary RX pin.
 
-The [UART receive handler](../../firmware/lib/avr/avr_uart.c) checked
-both channels against the [UART0 halt key](../reference/monitor-commands.md).
+The [UART receive handler](../../../../firmware/lib/avr/avr_uart.c) checked
+both channels against the [UART0 halt key](../../../reference/monitor-commands.md).
 The new `aux` case delivers one byte through the UART1 receive ISR at
 `MD0: TY`, with UART0 idle. The injection point was chosen to match the
 capture. The same input on the board remains unconfirmed.
@@ -178,8 +182,8 @@ the updated runner reached 18 of 18 menus with no unexpected returns.
 ### Silent relaunch
 
 The integration adapter resets the emulated CPU instantly. A separate
-[GPIO test](../../firmware/test/bus_reset_mock_test.c) runs the real
-[bus reset sequence](../../firmware/lib/bus/bus.c). After bus release,
+[GPIO test](../../../../firmware/test/bus_reset_mock_test.c) runs the real
+[bus reset sequence](../../../../firmware/lib/bus/bus.c). After bus release,
 CLK can be high. The first high write then has no effect. The original
 sequence generated two complete pulses from high and three from low.
 Driving CLK low with /RESET asserted gives three complete pulses from
@@ -217,16 +221,16 @@ fault occurred spontaneously in the emulator.
 | Drop the mapper write of 10h after reset | Mapping stayed at BAh from the ROM load. The first bytes were `ED 73 26`. Fetches continued, PC reached 26F5h at timeout, and there was no guest I/O. |
 | Unassign the console data port 01h | Mapping was 10h. The guest accessed port C0h and completed DMA. PC was 82DCh at timeout with mapping FEh and no UART0 transmission. |
 
-## Next Rev 6 capture
+## Original capture plan
 
 The old captures used console data port 01h and auxiliary data port 03h.
-With the [current default assignments](../reference/dma-and-byte-io.md#default-ports),
+With the [current default assignments](../../../reference/dma-and-byte-io.md#default-ports),
 trigger on 11h for ACIA0 and 13h for ACIA1. Save the output of `assign`
 and `attach` with the trace.
 
-On [disposable media](../guides/developer.md#validate-on-hardware),
+On [disposable media](../../hardware-validation.md),
 keep separate counts for direct relaunches, DTR resets and power cycles.
-On firmware with [signal watches](../reference/monitor-commands.md#execution-and-debugging),
+On firmware with [signal watches](../../../reference/monitor-commands.md#execution-and-debugging),
 run `watch halt on` and `watch reset on` after each AVR reset or power
 cycle. Key stops are silent, so use the serial capture and halt latch
 to identify them. The original builds printed the key stop reason.

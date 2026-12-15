@@ -2,6 +2,6 @@
 
 This directory contains the host test runner, mocks, and AVR header checks.
 
-- [Run the host tests](../../docs/guides/developer.md#run-the-host-tests)
-- [Run the integration tests and read the traces](../../docs/guides/host-integration.md)
-- [Rev 6 hardware checks](../../docs/guides/developer.md#validate-on-hardware)
+- [Run the host tests](../../docs/developer/firmware-build.md#run-the-host-tests)
+- [Run the integration tests and read the traces](../../docs/developer/host-integration.md)
+- [Rev 6 hardware checks](../../docs/developer/hardware-validation.md)

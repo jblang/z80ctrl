@@ -11,7 +11,7 @@
  * - @ref peripherals for AVR drivers and board peripherals.
  * - @ref utilities for parsers, file transfers, and terminal I/O.
  *
- * Use the <a href="../../../docs/guides/developer.md#handlers-and-matching-tests">developer guide</a>
+ * Use the <a href="../../../docs/developer/firmware-architecture.md#handlers-and-matching-tests">firmware architecture guide</a>
  * to trace a request through the source and find the matching tests. See the
  * <a href="../../../docs/reference/dma-and-byte-io.md">DMA and byte-I/O reference</a>
  * for the guest wire protocol, and the <a href="../../../docs/reference/guest-assembly.md">assembly library reference</a>

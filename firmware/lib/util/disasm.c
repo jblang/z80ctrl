@@ -462,7 +462,7 @@ static const lookup_t luts PROGMEM = {
 
 /* Instruction decoding ---------------------------------------------------- */
 
-/* See docs/reference/disassembler-size.md for the Rev 6 inlining trials. */
+/* See docs/developer/plans/complete/disassembler-size.md for the Rev 6 inlining trials. */
 #if defined(__AVR__) && defined(__OPTIMIZE__)
 /** @brief Inline selected decoder and numeric helpers in optimized AVR builds. */
 #define DISASM_INLINE inline __attribute__((always_inline))
