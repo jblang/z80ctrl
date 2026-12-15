@@ -53,6 +53,7 @@ nav:
     - Host integration tests: docs/guides/host-integration.md
     - Documentation style: docs/guides/style-guide.md
     - License: LICENSE.md
+  - Blog: docs/blog/README.md
   - GitHub: https://github.com/jblang/z80ctrl
 plugins:
   - search:

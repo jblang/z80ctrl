@@ -82,6 +82,17 @@ class ProjectPages(BasePlugin):
         self.extensions = config.markdown_extensions
         config.mdx_configs["toc"] = {"slugify": lambda text, separator: slug(text)}
 
+        for item in config.nav:
+            if isinstance(item, dict) and isinstance(item.get("Blog"), str):
+                index = Path(item["Blog"])
+                blog = Path(config.docs_dir) / index.parent
+                posts = [
+                    post.relative_to(config.docs_dir).as_posix()
+                    for post in sorted(blog.glob("*.md"), reverse=True)
+                    if post.name != index.name
+                ]
+                item["Blog"] = [{"Archive": index.as_posix()}, *posts]
+
     def on_files(self, files, *, config):
         # Only the root README is an index. Keep existing nested README URLs.
         for file in files:
