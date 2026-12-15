@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)")
 LINK = re.compile(r"(?<!\\)\]\(\s*(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))*))")
 REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*(?:<([^>]+)>|(\S+))")
+REFERENCE_LABEL = re.compile(r"^ {0,3}\[[^\]]+\]:[ \t]*$")
 HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 EXPLICIT_ANCHOR = re.compile(r'<a\s+[^>]*(?:id|name)=["\']([^"\']+)["\']')
 
@@ -94,8 +95,15 @@ def main():
         path = ROOT / name
         if not path.is_file():
             continue
+        label = ""
+        label_line = 0
         for number, line in prose(path):
-            reference = REFERENCE.match(line)
+            # A reference destination may start on the line after its label.
+            if REFERENCE_LABEL.fullmatch(line):
+                label, label_line = line, number
+                continue
+            reference = REFERENCE.match(label + line if number == label_line + 1 else line)
+            label = ""
             matches = [reference] if reference else LINK.finditer(line)
             for match in matches:
                 link = match[1] or match[2]
