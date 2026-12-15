@@ -1,32 +1,30 @@
 # Original breadboard prototype
 
-I built the first version of z80ctrl on a breadboard. The
-[video walkthrough](https://www.youtube.com/watch?v=M8EIAxMpA-o)
-shows the original circuit. The parts list and wiring below are for
-that prototype. The PCB design changed considerably, so you'll likely
-need software from February 2018 or earlier, such as the
-[January source snapshot](https://github.com/jblang/z80ctrl/tree/6857b9d9fda4b8f31b19988aa2b541eee19937ae).
+I built the first version of z80ctrl on a breadboard. The [video walkthrough]
+shows the original circuit. The parts list and wiring below are for that
+prototype. The PCB design changed considerably, so you'll likely need software
+from February 2018 or earlier, such as the [January source snapshot].
 
 ## Bill of Materials
 
-- Zilog [Z84C0010PEG](http://www.mouser.com/ds/2/450/ps0178-19386.pdf) 10 MHz Z80 CPU
-- Alliance [AS6C4008](http://www.mouser.com/ds/2/12/AS6C4008-1265427.pdf) 512 KiB SRAM chip
-- Atmel [ATmega1284p](http://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42719-ATmega1284P_Datasheet.pdf) AVR microcontroller
-- Microchip [MCP23S18](http://ww1.microchip.com/downloads/en/DeviceDoc/22103a.pdf) SPI I/O expander
-- [74HCT74](http://www.ti.com/general/docs/lit/getliterature.tsp?genericPartNumber=SN74HCT74&fileType=pdf) dual D-type flip-flop
-- [LM1117](http://www.ti.com/lit/ds/symlink/lm1117.pdf) 3.3 V regulator
-- Silicon Labs [CP2102](https://www.silabs.com/documents/public/data-sheets/CP2102-9.pdf) USB-to-TTL serial breakout
-- Pololu [ls01a](https://www.pololu.com/product/2595) four-channel level shifter
-- Pololu [sdc01a](https://www.pololu.com/product/2597) microSD breakout
+- Zilog [Z84C0010PEG] 10 MHz Z80 CPU
+- Alliance [AS6C4008] 512 KiB SRAM chip
+- Atmel [ATmega1284p] AVR microcontroller
+- Microchip [MCP23S18] SPI I/O expander
+- [74HCT74] dual D-type flip-flop
+- [LM1117] 3.3 V regulator
+- Silicon Labs [CP2102] USB-to-TTL serial breakout
+- Pololu [ls01a] four-channel level shifter
+- Pololu [sdc01a] microSD breakout
 - 20 MHz crystal with 20 pF load capacitors for the AVR
 - 0.1 µF bypass capacitors and 10 µF filter capacitors
 
 ## Connections
 
-I built the prototype on two full-size breadboards using Dupont jumper
-wires. Each row in the tables gives the pins to connect together. The
-number in parentheses is the pin number on that part. An asterisk
-marks a connection explained after the table.
+I built the prototype on two full-size breadboards using Dupont jumper wires.
+Each row in the tables gives the pins to connect together. The number in
+parentheses is the pin number on that part. An asterisk marks a connection
+explained after the table.
 
 ### Memory, Address, and Control Busses
 
@@ -95,8 +93,8 @@ marks a connection explained after the table.
 
 1. PB2 connects to HALT# through a diode (`PB2 ->|- HALT#`). A momentary
    pushbutton also connects PB2 to ground.
-2. The 20 MHz full-swing crystal connects to XTAL1 and XTAL2 on the AVR.
-   Each pin also has a 20 pF load capacitor to ground.
+2. The 20 MHz full-swing crystal connects to XTAL1 and XTAL2 on the AVR. Each
+   pin also has a 20 pF load capacitor to ground.
 3. Each chip has a 0.1 µF bypass capacitor from 5 V to ground.
 
 ### SD Card
@@ -115,8 +113,8 @@ marks a connection explained after the table.
 |             | LV (10) | VDD (2)  | OUTPUT*      | 3V    |
 | GND (11)    |         | GND (1)  | GND*         | GND   |
 
-The regulator's input and output pins each have a 10 µF filter
-capacitor to ground.
+The regulator's input and output pins each have a 10 µF filter capacitor to
+ground.
 
 ### Serial Adapter
 
@@ -129,5 +127,20 @@ capacitor to ground.
 | GND (11)    | GND    | GND      |
 
 The 0.1 µF capacitor connects RESET# to DTR (`RESET# -||- DTR`). A 10 kΩ
-resistor pulls RESET# up to 5 V, and a momentary pushbutton connects
-it to ground.
+resistor pulls RESET# up to 5 V, and a momentary pushbutton connects it to
+ground.
+
+[video walkthrough]: https://www.youtube.com/watch?v=M8EIAxMpA-o
+[January source snapshot]:
+https://github.com/jblang/z80ctrl/tree/6857b9d9fda4b8f31b19988aa2b541eee19937ae
+[Z84C0010PEG]: http://www.mouser.com/ds/2/450/ps0178-19386.pdf
+[AS6C4008]: http://www.mouser.com/ds/2/12/AS6C4008-1265427.pdf
+[ATmega1284p]:
+http://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42719-ATmega1284P_Datasheet.pdf
+[MCP23S18]: http://ww1.microchip.com/downloads/en/DeviceDoc/22103a.pdf
+[74HCT74]:
+http://www.ti.com/general/docs/lit/getliterature.tsp?genericPartNumber=SN74HCT74&fileType=pdf
+[LM1117]: http://www.ti.com/lit/ds/symlink/lm1117.pdf
+[CP2102]: https://www.silabs.com/documents/public/data-sheets/CP2102-9.pdf
+[ls01a]: https://www.pololu.com/product/2595
+[sdc01a]: https://www.pololu.com/product/2597

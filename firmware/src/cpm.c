@@ -29,7 +29,7 @@
  *
  * | Entry point | Preparation |
  * | --- | --- |
- * | cli_boot() | Boot the Altair/SIMH image mounted in unit 0 |
+ * | cli_boot() | Boot the AltairZ80 or original Altair image mounted in unit 0 |
  * | cli_romwbw() | Load the ROM image at address zero |
  * | cli_runcom() | Load a CP/M program at 0100h and prepare its command tail and FCBs |
  *

@@ -45,7 +45,7 @@ void floppy_closed(uint8_t unit);
 
 /** @brief Load CP/M system sectors from unit zero into banked Z80 memory.
  * Call with the AVR holding the bus and a valid boot image mounted.
- * SIMH boot also copies the ROM stub expected by its BIOS to FF00h.
+ * Booting an AltairZ80 image also copies the bootstrap its BIOS expects to FF00h.
  * @return One when the loader finishes, or zero for no mount, incompatible
  * media or an I/O failure.
  */

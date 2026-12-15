@@ -48,7 +48,7 @@
 #if FEAT_SIMH_FLOPPY
 #include "memstream.h"
 
-/** @brief Controller track limit, including SIMH extensions beyond the original 77 tracks. */
+/** @brief Controller track limit, including AltairZ80 images beyond the original 77 tracks. */
 #define NUMTRACKS DISKIMG_RAW137_TRACKS
 /** @brief Sectors per raw track. */
 #define NUMSECTORS DISKIMG_RAW137_SPT

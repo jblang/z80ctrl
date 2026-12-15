@@ -22,7 +22,7 @@ revision. If you already have a working system, see
 - [Monitor user guide](guides/monitor.md)
 - [Monitor command reference](reference/monitor-commands.md)
 - [Run CP/M programs directly from the SD card](guides/cpm-on-fat.md)
-- [SIMH and Altair disk images](guides/simh-disk-images.md)
+- [SIMH and Altair disk images](guides/altairz80-disk-images.md)
 - [RomWBW boot and CP/M disk selection](guides/romwbw.md)
 - [SD card file access through CP/NET](guides/cpnet.md)
 - [Native z80ctrl programming](guides/native-programming.md)

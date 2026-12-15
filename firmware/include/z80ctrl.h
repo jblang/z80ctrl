@@ -106,7 +106,7 @@ void cli_coleco(int argc, char* argv[]);
 
 /* cpm.c */
 #if FEAT_SIMH_FLOPPY
-/** @brief Boot the mounted Altair/SIMH floppy in unit 0.
+/** @brief Boot the mounted AltairZ80 or original Altair floppy in unit 0.
  *
  * A failed mount or bootstrap load leaves execution in the monitor.
  * @param argc Argument count including the command name.

@@ -1,31 +1,29 @@
 # Classic Rev 6 assembly
 
-Use these steps if your PCB is marked Rev 6. The photo shows the
-finished board with a Pololu SD breakout. As you work, use the parts
-list to find the right component and the
-[Rev 6 schematic](../../hardware/classic/z80ctrl_schematic_REV6.pdf)
-to check its orientation. The backplane and the CPU and RAM cards are separate
-from the z80ctrl board itself.
+The Rev 6 board in the photo has a Pololu SD breakout. You can also fit the
+Adafruit breakout, which uses the other row of holes at J7. Check that your PCB
+says Rev 6 before using the parts list below. The [Rev 6 schematic] shows which
+way the parts go. The CPU and RAM plug into the backplane alongside z80ctrl.
 
-![Assembled classic Rev 6 board](../../board.jpg)
+![Assembled classic Rev 6 board]
 
-- [Hardware selection](getting-started.md)
+- [Hardware selection]
 
-To have a board made, use the Rev 6 Gerber files or check the revision
-of the KiCad design before exporting your own. Once you have the PCB,
-use the parts list below to order the components.
+To have a board made, use the Rev 6 Gerber files or check the revision of the
+KiCad design before exporting your own. Once you have the PCB, use the parts
+list below to order the components.
 
-- [Rev 6 Gerber files](https://cdn.hackaday.io/files/1583386774332992/z80ctrl_rev6_gerber.zip)
-- [OSH Park project](https://oshpark.com/shared_projects/c4PDDUt2)
-- [KiCad design files](../../hardware/classic)
+- [Rev 6 Gerber files]
+- [OSH Park project]
+- [KiCad design files]
 
 ## Rev 6 bill of materials
 
-The quantities here are for one board. Check the part numbers on the
-chips and choose one SD breakout. All pin headers use 2.54 mm spacing.
+The quantities here are for one board. Check the part numbers on the chips and
+choose one SD breakout. All pin headers use 2.54 mm spacing.
 
-The [Rev 6 bill of materials (CSV)](../../hardware/classic/z80ctrl_bom_REV6.csv)
-includes supplier part numbers for Mouser or DigiKey.
+The [Rev 6 bill of materials (CSV)][z80ctrl_bom_rev6] includes supplier part
+numbers for Mouser or DigiKey.
 
 | Reference | Quantity | Part |
 | --- | ---: | --- |
@@ -51,69 +49,65 @@ includes supplier part numbers for Mouser or DigiKey.
 
 ## Assemble the board
 
-Check the bare board for damaged pads, blocked holes, or copper
-joining pads that should be separate. Then check the two pads at
-`C1` with a multimeter in resistance or continuity mode. One pad
-is power and the other is ground. First touch the probes together
-so you know how your meter indicates a short. If you get the same
-reading across the pads, find the cause before going further. Keep
-the board disconnected from the backplane and any other power
-source during this check.
+Check the bare board for damaged pads, blocked holes, or copper joining pads
+that should be separate. Then check the two pads at `C1` with a multimeter in
+resistance or continuity mode. One pad is power and the other is ground. First
+touch the probes together so you know how your meter indicates a short. If you
+get the same reading across the pads, find the cause before going further. Keep
+the board disconnected from the backplane and any other power source during
+this check.
 
-Fit the lowest parts first so the board can rest flat while you
-solder. Touch the iron to the component lead and pad together, then
-feed a little solder into the joint. The solder should flow around
-the lead and onto the pad. Check for solder bridges to neighbouring
-pads before trimming the leads. Keep the chips out of their sockets
-until you've finished the soldering and checked the board again.
+Fit the lowest parts first so the board can rest flat while you solder. Touch
+the iron to the component lead and pad together, then feed a little solder into
+the joint. The solder should flow around the lead and onto the pad. Check for
+solder bridges to neighbouring pads before trimming the leads. Keep the chips
+out of their sockets until you've finished the soldering and checked the board
+again.
 
 ### 1. Fit the resistors and diodes
 
-Fit the **10 kΩ** resistor at `R1` and the five **1 kΩ** resistors at
-`R2` through `R6`. It's worth measuring the two values before you mix
-them on the bench. The resistors work either way around. Bend each pair
-of leads to match the holes so the body lies close to the board.
+Fit the **10 kΩ** resistor at `R1` and the five **1 kΩ** resistors at `R2`
+through `R6`. It's worth measuring the two values before you mix them on the
+bench. The resistors work either way around. Bend each pair of leads to match
+the holes so the body lies close to the board.
 
-Fit a `1N4148` diode at `D1` and another at `D3`. The dark band on
-the body marks the cathode. Match it to the bar or `K` marking on the
-board at each diode position.
+Fit a `1N4148` diode at `D1` and another at `D3`. The dark band on the body
+marks the cathode. Match it to the bar or `K` marking on the board at each
+diode position.
 
-Be sure to populate all four resistors, `R3` through `R6`, before fitting
-the SD breakout. The breakout covers that area of the board and makes
-reaching the resistors difficult once it's in place.
+Be sure to populate all four resistors, `R3` through `R6`, before fitting the
+SD breakout. The breakout covers that area of the board and makes reaching the
+resistors difficult once it's in place.
 
 ### 2. Fit the capacitors, crystal, and buttons
 
-Fit the two **18 pF** capacitors at `C2` and `C3`, beside the
-`20 MHz` crystal at `Y1`. Fit the five **100 nF** capacitors
-(`0.1 µF` in the BOM) at `C1`, `C4`, `C5`, `C6`, and `C7`.
-The ceramic capacitors and the two-lead crystal can go either way
-around. Keep their leads short enough that the parts sit neatly
+Fit the two **18 pF** capacitors at `C2` and `C3`, beside the `20 MHz` crystal
+at `Y1`. Fit the five **100 nF** capacitors (`0.1 µF` in the BOM) at `C1`,
+`C4`, `C5`, `C6`, and `C7`. The ceramic capacitors and the two-lead crystal can
+go either way around. Keep their leads short enough that the parts sit neatly
 against the board.
 
-Fit the two pushbuttons. `SW1` is Reset and `SW2` is Halt. Check
-that each switch sits flat before soldering all its pins. Fit the
-LED at `D2`, with its short leg in the square pad. The flat on the
-rim of the LED usually marks the same side, which helps if the legs
-have already been trimmed.
+Fit the two pushbuttons. `SW1` is Reset and `SW2` is Halt. Check that each
+switch sits flat before soldering all its pins. Fit the LED at `D2`, with its
+short leg in the square pad. The flat on the rim of the LED usually marks the
+same side, which helps if the legs have already been trimmed.
 
 ### 3. Fit the sockets
 
-Use the socket and chip table in step 6 to find the correct socket for
-each position. Line up the notch at the end of each socket with the
-notch on the PCB outline. That gives you the same orientation mark
-when you insert the chip later. Solder a pin in each of two opposite
-corners first and make sure the socket lies flat before doing the rest.
+Use the socket and chip table in step 6 to find the correct socket for each
+position. Line up the notch at the end of each socket with the notch on the PCB
+outline. That gives you the same orientation mark when you insert the chip
+later. Solder a pin in each of two opposite corners first and make sure the
+socket lies flat before doing the rest.
 
 ### 4. Fit the headers
 
-The photo shows which headers face out from the edge of the board.
-Fit each header in its holes and solder one pin at each end to hold
-it in place. On the bench, check that the plastic bodies of J1 and J2
-sit flat against the PCB and that both rows of pins point straight
-out past the edge. If a header is crooked, reheat the end joints and
-straighten it. Solder all the pins on both headers before plugging
-the board into the backplane.
+The photo shows which headers face out from the edge of the board. Fit each
+header in its holes and solder one pin at each end to hold it in place. On the
+bench, check that the plastic bodies of J1 and J2 sit flat against the PCB and
+that both rows of pins point straight out past the edge. If a header is
+crooked, reheat the end joints and straighten it. Solder all the pins on both
+headers before plugging the board into the backplane.
 
 | Position | What goes there |
 | --- | --- |
@@ -124,25 +118,23 @@ the board into the backplane.
 
 ### 5. Fit the SD breakout at J7
 
-Use **one** of the two rows at J7. The board labels a Pololu row and
-an Adafruit row. The boards can physically fit in the wrong row even
-though their pinouts differ. Before soldering, check that the power
-and ground pins on the breakout line up with the corresponding pads
-in the Rev 6 schematic. The Pololu breakout is shown in the photo.
+Both rows at J7 will take a header, but they put power and ground on different
+pins. Find the row marked for your breakout, Pololu or Adafruit, and check its
+power and ground pins against the schematic. Leave the other row empty.
 
-Check that the resistors underneath are in place and their joints
-have been inspected. Then tack an end pin of the breakout header,
-make sure the board sits clear of the resistors and the card slot
-is accessible, and solder the remaining pins.
+Take one last look at the joints on R3 through R6 while you can still get at
+them. Tack one end of the breakout header, check that the board clears the
+resistors and that you can get the card in and out, then solder the remaining
+pins.
 
 ### 6. Inspect the board and insert the chips
 
-Look over the solder side under good light. Pay particular attention
-to the socket pins and bus headers, where a bridge can be easy to
-miss. Remove loose lead clippings and repeat the short check across
-the two `C1` joints before inserting the chips. The meter may beep
-briefly while the capacitors charge. If it keeps indicating a short,
-look for a bridge or a stray clipping before applying power.
+Look over the solder side under good light. Pay particular attention to the
+socket pins and bus headers, where a bridge can be easy to miss. Remove loose
+lead clippings and repeat the short check across the two `C1` joints before
+inserting the chips. The meter may beep briefly while the capacitors charge. If
+it keeps indicating a short, look for a bridge or a stray clipping before
+applying power.
 
 Match the part number on each chip to its socket in the table below.
 
@@ -153,28 +145,39 @@ Match the part number on each chip to its socket in the table below.
 | U3 | 14-pin DIP | 74HCT00 |
 | U4 | 28-pin DIP | MCP23S17 |
 
-Line up the chip's notch or pin 1 mark with the PCB outline and start
-both rows of pins together. If a row splays outward, ease it inward before
-pressing the chip into the socket. When the chip is seated, look
-along both sides to check that no legs folded underneath it.
+Line up the chip's notch or pin 1 mark with the PCB outline and start both rows
+of pins together. If a row splays outward, ease it inward before pressing the
+chip into the socket. When the chip is seated, look along both sides to check
+that no legs folded underneath it.
 
 ## Set the jumpers
 
-For the first setup, put a single jumper on **J4 pins 11–12**. This
-is the pair nearest the SD breakout, as shown in the photo. It enables
-wait states for **all I/O addresses**.
+For the first setup, put a single jumper on **J4 pins 11–12**. This is the pair
+nearest the SD breakout, as shown in the photo. It enables wait states for
+**all I/O addresses**.
 
-Leave **J6** open when the backplane supplies power and the USB serial
-adapter is plugged directly into the card. Leave **J3**, the ISP
-programming header, clear of jumper blocks.
+Leave **J6** open when the backplane supplies power and the USB serial adapter
+is plugged directly into the card. Leave **J3**, the ISP programming header,
+clear of jumper blocks.
 
-With the backplane off, check its pin 1 marking against the `Pin 1`
-mark on the card before inserting it. Watch both rows of pins so
-they go into the correct sockets without shifting by one position.
+With the backplane off, check its pin 1 marking against the `Pin 1` mark on the
+card before inserting it. Watch both rows of pins so they go into the correct
+sockets without shifting by one position.
 
-Once the board is assembled, you can install the monitor. If you fitted
-a factory-new AVR, it needs a bootloader programmed before the first
-serial upload.
+Once the board is assembled, you can install the monitor. If you fitted a
+factory-new AVR, it needs a bootloader programmed before the first serial
+upload.
 
-- [Classic z80ctrl jumper reference](../reference/classic-jumpers.md)
-- [Rev 6 firmware installation](../guides/firmware-installation.md)
+- [Classic z80ctrl jumper reference]
+- [Rev 6 firmware installation]
+
+[Rev 6 schematic]: ../../hardware/classic/z80ctrl_schematic_REV6.pdf
+[Assembled classic Rev 6 board]: ../../board.jpg
+[Hardware selection]: getting-started.md
+[Rev 6 Gerber files]:
+  https://cdn.hackaday.io/files/1583386774332992/z80ctrl_rev6_gerber.zip
+[OSH Park project]: https://oshpark.com/shared_projects/c4PDDUt2
+[KiCad design files]: ../../hardware/classic
+[z80ctrl_bom_rev6]: ../../hardware/classic/z80ctrl_bom_REV6.csv
+[Classic z80ctrl jumper reference]: ../reference/classic-jumpers.md
+[Rev 6 firmware installation]: ../guides/firmware-installation.md

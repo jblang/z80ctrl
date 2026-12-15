@@ -41,9 +41,9 @@
 
 /** @brief Shared image slots numbered 0 through 7. */
 #define DISKIMG_NUM_DRIVES 8
-/** @brief Bytes in one raw Altair or SIMH sector. */
+/** @brief Bytes in one raw 137-byte floppy sector. */
 #define DISKIMG_RAW137_SIZE 137u
-/** @brief Sectors in one raw Altair or SIMH track. */
+/** @brief Sectors in one raw AltairZ80 or original Altair track. */
 #define DISKIMG_RAW137_SPT 32u
 /** @brief Maximum tracks addressable by the 88-DISK controller. */
 #define DISKIMG_RAW137_TRACKS 254u
@@ -54,9 +54,9 @@
 
 /** @brief No image format assigned. */
 #define DISKIMG_FMT_UNKNOWN 0
-/** @brief Raw 137-byte sectors with the SIMH signature. */
+/** @brief Raw 137-byte sectors with the AltairZ80 image signature. */
 #define DISKIMG_FMT_SIMH 1
-/** @brief Raw 137-byte sectors without the SIMH signature. */
+/** @brief Raw 137-byte sectors without the AltairZ80 image signature. */
 #define DISKIMG_FMT_ALTAIR 2
 /** @brief Raw 512-byte hard disk image. */
 #define DISKIMG_FMT_RAW512_HD 3

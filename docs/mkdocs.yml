@@ -35,7 +35,7 @@ nav:
   - Guides:
     - Monitor: docs/guides/monitor.md
     - CP/M on FAT: docs/guides/cpm-on-fat.md
-    - SIMH disk images: docs/guides/simh-disk-images.md
+    - AltairZ80 disk images: docs/guides/altairz80-disk-images.md
     - RomWBW: docs/guides/romwbw.md
     - CP/NET: docs/guides/cpnet.md
     - Native programming: docs/guides/native-programming.md

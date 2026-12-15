@@ -32,7 +32,7 @@ defaults independent of the pseudo-device.
 ### Transfer workload
 
 With the proposed mapping enabled,
-[boot a disposable CP/M 2.2 disk](../guides/simh-disk-images.md).
+[boot a disposable CP/M 2.2 disk](../guides/altairz80-disk-images.md).
 Import a FAT file with `R.COM`, then use `W.COM` to export the CP/M
 copy to a separate FAT directory without returning to the monitor.
 Use the stock Z80, unbanked RAM and ACIA1 file attachments. This test

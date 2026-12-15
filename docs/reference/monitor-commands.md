@@ -1,32 +1,30 @@
 # Monitor commands
 
-Enter commands at the `z80ctrl:/>` prompt. See the
-[monitor guide](../guides/monitor.md) for worked examples and
-[firmware installation](../guides/firmware-installation.md) for upload instructions.
+Enter commands at the `z80ctrl:/>` prompt. See the [monitor guide] for worked
+examples and [firmware installation] for upload instructions.
 
 ## Command lines and paths
 
 - **Ctrl+C** stops `type`, `cat`, `dir`, `ls`, `help`, `dump`, `d`, `tmsdump`,
   `disasm` and console output from `savehex`. It also stops any enclosing
   scripts. Running Z80 programs and serial transfers handle their own input.
-- The monitor matches command names without regard to case. It splits
-  arguments on spaces, tabs, or line endings. Use names without spaces.
-  Console lines can contain up to 79 characters. Script lines can contain
-  up to 255 characters and 127 tokens including the command name.
-  The monitor discards overlong lines in full.
-- The monitor tries built-ins, a local `.COM`, then a local `.PRG`.
-  For an unqualified program name it next searches for a `.COM` in
-  the directories listed by `path`. With `FEAT_BDOS_FAT=0` the monitor searches only
-  built-ins and local `.PRG` files.
-  Include the desired extension when a built-in or another executable
-  shares the same base name.
-- Use 8.3 names on the SD card. Leading `/` means the SD root. Relative
-  paths begin at the monitor's current directory. Use `.` for the current
-  directory and `..` for its parent.
+- The monitor matches command names without regard to case. It splits arguments
+  on spaces, tabs, or line endings. Use names without spaces. Console lines can
+  contain up to 79 characters. Script lines can contain up to 255 characters
+  and 127 tokens including the command name. The monitor discards overlong
+  lines in full.
+- The monitor tries built-ins, a local `.COM`, then a local `.PRG`. For an
+  unqualified program name it next searches for a `.COM` in the directories
+  listed by `path`. With `FEAT_BDOS_FAT=0` the monitor searches only built-ins
+  and local `.PRG` files. Include the desired extension when a built-in or
+  another executable shares the same base name.
+- Use 8.3 names on the SD card. Leading `/` means the SD root. Relative paths
+  begin at the monitor's current directory. Use `.` for the current directory
+  and `..` for its parent.
 - Angle brackets mark required arguments. Square brackets mark optional
   arguments. A dagger (†) marks an entry omitted from `help`, including
-  aliases. With `FEAT_HELP_DESCRIPTIONS=0`, help lists names and arguments only.
-  Guards in parentheses are firmware build definitions.
+  aliases. With `FEAT_HELP_DESCRIPTIONS=0`, help lists names and arguments
+  only. Guards in parentheses are firmware build definitions.
 
 ## Files, directories, and scripts
 
@@ -41,18 +39,17 @@ Enter commands at the `z80ctrl:/>` prompt. See the
 | `del <path> [path ...]`, `era`†, `rm`†, `rd`†, `rmdir`† | Delete files or empty directories. All aliases use the same deletion handler. |
 | `do <script>` | Echo and execute monitor commands from a text file. Startup tries `AUTOEXEC.Z8C` at the SD root. |
 
-`dir`, `ls`, `copy`, `ren`, and `del` use FatFs patterns in the final
-path component. Use `*` for a run of characters and `?` for one character.
-For multiple sources, use an existing destination directory to keep
-each source name. Match a trailing separator to an actual directory.
+`dir`, `ls`, `copy`, `ren`, and `del` use FatFs patterns in the final path
+component. Use `*` for a run of characters and `?` for one character. For
+multiple sources, use an existing destination directory to keep each source
+name. Match a trailing separator to an actual directory.
 
-Put one command on each script line. Whitespace-only lines are skipped.
-The script uses the current directory for relative paths, even when the
-script file is elsewhere. Command errors can print a message while the
-script continues.
+Put one command on each script line. Whitespace-only lines are skipped. The
+script uses the current directory for relative paths, even when the script file
+is elsewhere. Command errors can print a message while the script continues.
 
-- [File handlers](../../firmware/src/file.c)
-- [Path and wildcard helpers](../../firmware/lib/util/ffwrap.c)
+- [File handlers]
+- [Path and wildcard helpers]
 
 ## Memory and file transfer
 
@@ -76,19 +73,19 @@ depends on the installed RAM and the current `base`.
 | `rx [file ...]` (optional, `FEAT_XYMODEM=1`) | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
 | `sx <file>` (optional, `FEAT_XYMODEM=1`) | Send the file to the terminal's XMODEM receiver. |
 
-- [Memory handlers](../../firmware/src/memory.c)
-- [File handlers](../../firmware/src/file.c)
-- [ZMODEM](../../firmware/lib/util/zmodem.c)
-- [X/Ymodem](../../firmware/lib/util/xmodem.c)
+- [Memory handlers]
+- [File handlers]
+- [ZMODEM]
+- [X/Ymodem]
 
 ### Intel HEX records
 
-Both input methods start at the active base. An extended address replaces
-that base. It applies to subsequent records until changed.
+Both input methods start at the active base. An extended address replaces that
+base. It applies to subsequent records until changed.
 
-The 80-byte console buffer holds 79 characters plus the line terminator.
-That allows up to 34 data bytes per record at the prompt or in console
-`loadhex`. Use `loadhex <file>` for records with up to 255 data bytes.
+The 80-byte console buffer holds 79 characters plus the line terminator. That
+allows up to 34 data bytes per record at the prompt or in console `loadhex`.
+Use `loadhex <file>` for records with up to 255 data bytes.
 
 | Type | Effect |
 | --- | --- |
@@ -99,18 +96,18 @@ That allows up to 34 data bytes per record at the prompt or in console
 | `04` extended linear | Set the base to the unsigned 16-bit payload multiplied by `10000h`. |
 | `05` start linear | Validate and ignore the entry point. |
 
-Types `02` and `04` require offset zero and two bytes, high byte first.
-Types `03` and `05` require offset zero and four bytes. They leave the base
-and program counter unchanged. Use `run [addr]` to start execution.
+Types `02` and `04` require offset zero and two bytes, high byte first. Types
+`03` and `05` require offset zero and four bytes. They leave the base and
+program counter unchanged. Use `run [addr]` to start execution.
 
 The monitor checks the format, checksum and mapped address range before
-writing. The mapper limits are 512 KiB with `BANK_PORT`, 1 MiB with `BANK_BASE` and 64 KiB
-without banking. Installed RAM may be smaller.
+writing. The mapper limits are 512 KiB with `BANK_PORT`, 1 MiB with `BANK_BASE`
+and 64 KiB without banking. Installed RAM may be smaller.
 
-After a rejected extended address, the monitor skips data until it gets a
-valid address or EOF. At the prompt, `base <addr>` also clears this error.
-An active segment base can fall inside a bank. End the paste or select a
-64 KiB-aligned base before starting the Z80.
+After a rejected extended address, the monitor skips data until it gets a valid
+address or EOF. At the prompt, `base <addr>` also clears this error. An active
+segment base can fall inside a bank. End the paste or select a 64 KiB-aligned
+base before starting the Z80.
 
 ## Execution and debugging
 
@@ -131,8 +128,8 @@ An active segment base can fall inside a bank. End the paste or select a
 | `coleco <rom> [bios]` | Load BIOS at `0000h` and cartridge at `8000h`, then run with clock divisor 5 and reset stop. Default BIOS file is `COLECO.ROM`. |
 | `bench [count]`† (`BENCHMARK`) | Development-only timings for bus, memory, and FAT operations. The hexadecimal repeat count defaults to 1. |
 
-Use `halt`, `reset`, `int` or `nmi` as the signal name. Omit the state to
-query a setting and append `on` or `off` to change it.
+Use `halt`, `reset`, `int` or `nmi` as the signal name. Omit the state to query
+a setting and append `on` or `off` to change it.
 
 | Signal | Stop execution | Report the stop |
 | --- | --- | --- |
@@ -143,19 +140,18 @@ query a setting and append `on` or `off` to change it.
 
 For example, `break int on` stops on an asserted interrupt request, including
 one from the guest timer. Add `watch int on` to print the reason. A signal
-watch alone never stops the Z80. Address breakpoints print their reason
-only when a watch of the same type covers the stopped address. Pressing
-the halt key always returns quietly.
+watch alone never stops the Z80. Address breakpoints print their reason only
+when a watch of the same type covers the stopped address. Pressing the halt key
+always returns quietly.
 
-`break off` clears address breakpoints and leaves the stop signals and
-halt key alone. `watch off` clears all address and signal watches.
+`break off` clears address breakpoints and leaves the stop signals and halt key
+alone. `watch off` clears all address and signal watches.
 
-In older scripts, replace `haltkey` with `break key`. If the old shortcut
-used a printable character, choose a control code instead. You can omit
-the command when using the default key. The signal switches
-replace `haltsig`. Each command changes one signal. To migrate a script
-that sets HALT and RESET, use the commands in order. These commands leave
-INT and NMI unchanged.
+In older scripts, replace `haltkey` with `break key`. If the old shortcut used
+a printable character, choose a control code instead. You can omit the command
+when using the default key. The signal switches replace `haltsig`. Each command
+changes one signal. To migrate a script that sets HALT and RESET, use the
+commands in order. These commands leave INT and NMI unchanged.
 
 | Previous command | First command | Second command |
 | --- | --- | --- |
@@ -165,12 +161,11 @@ INT and NMI unchanged.
 | `haltsig none` | `break halt off` | `break reset off` |
 
 For address-based `break` and `watch` conditions use `memrd`, `memwr`, `iord`,
-`iowr`, or `opfetch`. The handler also accepts `bus` and displays the
-range in its status, but the current debugger loop has no matching
-`bus` event. Addresses are hexadecimal. I/O conditions match the low eight
-address bits. An `opfetch` condition matches the first byte of each
-instruction, including the first prefix. Use `memrd` to match reads
-of later bytes as well.
+`iowr`, or `opfetch`. The handler also accepts `bus` and displays the range in
+its status, but the current debugger loop has no matching `bus` event.
+Addresses are hexadecimal. I/O conditions match the low eight address bits. An
+`opfetch` condition matches the first byte of each instruction, including the
+first prefix. Use `memrd` to match reads of later bytes as well.
 
 | Arguments to `break` or `watch` | Effect |
 | --- | --- |
@@ -180,28 +175,27 @@ of later bytes as well.
 | `type off` | Clear the specified type. |
 | `off` | Clear address breakpoints for `break`, or all watches for `watch`. |
 
-- [Debugger commands](../../firmware/src/z80.c)
-- [Z80 debugger](../../firmware/lib/bus/z80.c)
+- [Debugger commands]
+- [Z80 debugger]
 
 ## Disk images and directory exports
 
 The `share` and `netunmount` commands require CP/NET. The BDOS-only profile
-keeps disk-image mounting and standalone COM launch commands.
-Setting `FEAT_BDOS_FAT=0` also omits `cpmuser`, `path`, and `bdosdbg`.
-`romwbw` requires `FEAT_ROMWBW=1`, and `boot` requires `FEAT_SIMH_FLOPPY=1`.
-`mount` and `unmount` are available when either Altair or RomWBW
-is enabled. Existing images open read-only if the file or volume is
-write-protected. Close native FAT handles before mounting their images.
-With only RomWBW enabled, `mount` requires an existing image.
-With only Altair enabled, use a 137-byte-sector
+keeps disk-image mounting and standalone COM launch commands. Setting
+`FEAT_BDOS_FAT=0` also omits `cpmuser`, `path`, and `bdosdbg`. `romwbw`
+requires `FEAT_ROMWBW=1`, and `boot` requires `FEAT_SIMH_FLOPPY=1`. `mount` and
+`unmount` are available when either Altair or RomWBW is enabled. Existing
+images open read-only if the file or volume is write-protected. Close native
+FAT handles before mounting their images. With only RomWBW enabled, `mount`
+requires an existing image. With only Altair enabled, use a 137-byte-sector
 image. A length that fits both layouts is treated as whole Altair tracks.
-[Feature switches](../guides/developer.md#select-firmware-features)
+[Feature switches]
 
 | Syntax | Behavior |
 | --- | --- |
 | `mount [drive filename]` | List mounted disk images by letter, FAT short filename and access mode. With both arguments, mount the image. Each file can occupy only one slot. Altair-enabled builds can also create a missing image. Drives are A–H (optional colon, either case) or decimal 0–7. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
-| `boot [file]` | Optionally mount a file in slot 0, then boot an Altair or SIMH floppy. SIMH-format disks require `/SIMHBOOT.BIN`. The loader rejects 512-byte block images and unknown formats. |
+| `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `netunmount <drive\|all>` | Remove a directory export or all exports. |
@@ -209,11 +203,11 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 | `path [/dir1;/dir2;...]` (`FEAT_BDOS_FAT_PATH`) | Display the CP/M search path, or replace it with up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
 | `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`DEBUG_BDOS=1`). |
 
-- [Run CP/M programs directly from the SD card](../guides/cpm-on-fat.md)
-- [SIMH and Altair disk images](../guides/simh-disk-images.md)
-- [RomWBW boot guide](../guides/romwbw.md)
-- [CP/NET file access](../guides/cpnet.md)
-- [Disk and CP/NET handlers](../../firmware/src/cpm.c)
+- [Run CP/M programs directly from the SD card]
+- [AltairZ80 disk images]
+- [RomWBW boot guide]
+- [CP/NET file access]
+- [Disk and CP/NET handlers]
 
 ## I/O and terminal
 
@@ -233,12 +227,10 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 
 ### IOX chip selection
 
-Use `ioxwr 20 01` to select chip 1 and `ioxrd 20` to check the selection.
-This reports the selected address even when the chip is absent. Use
-addresses 1–7. Any other address disables access until you select a valid
-chip. The monitor shares GPIOSEL with the guest.
-[SPI DMA](dma-and-byte-io.md#iox-spi-transfer-0x26) uses the chip address
-in each request.
+Use `ioxwr 20 01` to select chip 1 and `ioxrd 20` to check the selection. This
+reports the selected address even when the chip is absent. Use addresses 1–7.
+Any other address disables access until you select a valid chip. The monitor
+shares GPIOSEL with the guest. [SPI DMA] uses the chip address in each request.
 
 | Function | Port A selector | Port B selector |
 | --- | --- | --- |
@@ -252,10 +244,10 @@ accept only GPIOSEL and the six GPIO registers.
 ### Port assignments
 
 Each device occupies one contiguous block for both reads and writes.
-`assign 20 acia2` puts status/control at `20h` and data at `21h`.
-It frees any previous mapping. If any port belongs to another device or
-the block would cross `FFh`, the entire move fails. `assign 21 none`
-releases both ports of that pair if neither direction is attached.
+`assign 20 acia2` puts status/control at `20h` and data at `21h`. It frees any
+previous mapping. If any port belongs to another device or the block would
+cross `FFh`, the entire move fails. `assign 21 none` releases both ports of
+that pair if neither direction is attached.
 
 | Device | Default ports (hex) |
 | --- | --- |
@@ -269,21 +261,21 @@ releases both ports of that pair if neither direction is attached.
 `21h` and DMA to `22h`. Clearing any of the three releases the entire block.
 Use `assign 05 z80ctrl` to restore the defaults before running bundled guests.
 
-Startup reserves ports that respond to the bus probe, configured bank
-and sound ports, and both ports of detected video hardware. The monitor
-cannot move or clear hardware. The probe can miss hardware that reads as
-`FFh`. Check the board addresses and [J4 range](classic-jumpers.md#j4-io-wait-address)
-before moving a device. Bundled guests use the default addresses.
+Startup reserves ports that respond to the bus probe, configured bank and sound
+ports, and both ports of detected video hardware. The monitor cannot move or
+clear hardware. The probe can miss hardware that reads as `FFh`. Check the
+board addresses and [J4 range] before moving a device. Bundled guests use the
+default addresses.
 
 ### Serial attachments
 
-`attach` uses the assigned pair or claims both default ports before opening
-a file. If the ports are occupied, use `assign` to reserve a free pair first.
+`attach` uses the assigned pair or claims both default ports before opening a
+file. If the ports are occupied, use `assign` to reserve a free pair first.
 Detaching the last direction releases both ports, including a custom mapping.
 An attached pair can move but cannot be cleared with `assign`.
 
-For example, use ACIA1 at `12h/13h` as a reader and punch
-with an existing input file and a separate output file.
+For example, use ACIA1 at `12h/13h` as a reader and punch with an existing
+input file and a separate output file.
 
 ```text
 attach 1 r INPUT.TXT
@@ -292,16 +284,16 @@ attach
 ```
 
 Input starts at the beginning and returns `1Ah` at EOF. Output appends,
-creating the file if needed. Normal guest exit syncs output and leaves
-both files open at their current positions. The listing shows basenames.
-Use `attach 1 rw none` to close both or `attach 1 rw uart1` to restore
-the default. Detach files before editing or removing them on the card.
-Units sharing a UART share the same receive queue and baud rate.
+creating the file if needed. Normal guest exit syncs output and leaves both
+files open at their current positions. The listing shows basenames. Use
+`attach 1 rw none` to close both or `attach 1 rw uart1` to restore the default.
+Detach files before editing or removing them on the card. Units sharing a UART
+share the same receive queue and baud rate.
 
-- [Device names](../../firmware/lib/bus/io_devices.h)
-- [Port handlers](../../firmware/src/io.c)
-- [Hardware handlers](../../firmware/src/hardware.c)
-- [Terminal handlers](../../firmware/src/term.c)
+- [Device names]
+- [Port handlers]
+- [Hardware handlers]
+- [Terminal handlers]
 
 ## Optional video and flash
 
@@ -316,4 +308,27 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 | `erase <addr\|all>` | `SST_FLASH` | Erase a flash sector or the whole chip. |
 | `flash <addr> <file> [offset] [length]` | `SST_FLASH` | Write binary data to SST flash. |
 
-- [Command table and build guards](../../firmware/src/cli_commands.h)
+- [Command table and build guards]
+
+[monitor guide]: ../guides/monitor.md
+[firmware installation]: ../guides/firmware-installation.md
+[File handlers]: ../../firmware/src/file.c
+[Path and wildcard helpers]: ../../firmware/lib/util/ffwrap.c
+[Memory handlers]: ../../firmware/src/memory.c
+[ZMODEM]: ../../firmware/lib/util/zmodem.c
+[X/Ymodem]: ../../firmware/lib/util/xmodem.c
+[Debugger commands]: ../../firmware/src/z80.c
+[Z80 debugger]: ../../firmware/lib/bus/z80.c
+[Feature switches]: ../guides/firmware-installation.md#select-firmware-features
+[Run CP/M programs directly from the SD card]: ../guides/cpm-on-fat.md
+[AltairZ80 disk images]: ../guides/altairz80-disk-images.md
+[RomWBW boot guide]: ../guides/romwbw.md
+[CP/NET file access]: ../guides/cpnet.md
+[Disk and CP/NET handlers]: ../../firmware/src/cpm.c
+[SPI DMA]: dma-and-byte-io.md#iox-spi-transfer-0x26
+[J4 range]: classic-jumpers.md#j4-io-wait-address
+[Device names]: ../../firmware/lib/bus/io_devices.h
+[Port handlers]: ../../firmware/src/io.c
+[Hardware handlers]: ../../firmware/src/hardware.c
+[Terminal handlers]: ../../firmware/src/term.c
+[Command table and build guards]: ../../firmware/src/cli_commands.h

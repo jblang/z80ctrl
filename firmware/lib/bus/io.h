@@ -62,7 +62,7 @@ typedef enum {
 
 /** @brief Default base of the selector, data and DMA block. */
 #define CTRL_PORT 0x05
-/** @brief Default base of the SIMH disk block. */
+/** @brief Default base of the Altair 88-DISK controller ports. */
 #define DISK_PORT 0x08
 /** @brief Default status port for ACIA unit n. */
 #define ACIA_PORT(n) (0x10 + 2 * (n))
