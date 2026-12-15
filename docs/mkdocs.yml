@@ -8,6 +8,7 @@ theme:
 use_directory_urls: false
 strict: true
 not_in_nav: |
+  /docs/drafts/
   /docs/README.md
   /firmware/lib/avr/README.md
   /guest/README.md
@@ -58,7 +59,6 @@ nav:
     - Host integration tests: docs/developer/host-integration.md
     - Rev 6 hardware checks: docs/developer/hardware-validation.md
     - Guest test suites: docs/developer/guest-tests.md
-    - Z80 disassembler: docs/guides/disassembler.md
     - Documentation builds: docs/developer/build-docs.md
     - CI and release packaging: docs/developer/ci-and-releases.md
     - Style guide: docs/developer/style-guide.md

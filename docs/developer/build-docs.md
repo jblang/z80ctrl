@@ -22,7 +22,8 @@ READMEs, assets and a fresh Doxygen reference. It runs MkDocs NG in strict
 mode and points source links to the Git revision being built. Stage new
 pages and assets with Git before building. Edit
 [`docs/mkdocs.yml`](../mkdocs.yml) to add a page to the menus. Search
-also indexes Markdown pages outside the menus. The blog sidebar picks up
+also indexes Markdown pages outside the menus, except for article drafts.
+Keep drafts in `docs/drafts/` to preview them by direct URL. The blog sidebar picks up
 tracked Markdown files in `docs/blog/` at build time. Name posts
 `YYYY-MM-DD-title.md` to list them newest first and add the post to the
 [blog archive](../blog/README.md). When adding or completing a plan, update

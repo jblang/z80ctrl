@@ -2,6 +2,7 @@
 """Build the MkDocs NG site from tracked Markdown, assets and the Doxygen reference."""
 
 import argparse
+import json
 import logging
 import os
 from pathlib import Path
@@ -27,6 +28,8 @@ from check_links import ROOT, slug
 
 
 ASSET_SUFFIXES = {".bin", ".com", ".csv", ".gif", ".jpg", ".pdf", ".png", ".prg", ".svg"}
+
+DRAFTS = "docs/drafts/"
 
 
 def git(*args):
@@ -101,6 +104,8 @@ class ProjectPages(BasePlugin):
                 file.dest_uri = file.url = file.src_uri.removesuffix(".md") + ".html"
 
     def on_page_markdown(self, markdown, *, page, config, files):
+        if page.file.src_uri.startswith(DRAFTS):
+            page.meta["noindex"] = True
         links = RepositoryLinks(Path(page.file.src_uri), files, self.repository, self.revision)
         config.markdown_extensions = [*self.extensions, LinkExtension(links)]
 
@@ -156,6 +161,13 @@ def main():
                              site_dir=str(args.output.resolve()))
         config.plugins["z80ctrl"] = ProjectPages()
         build(config)
+
+        # The bundled search plugin indexes pages even when omitted from navigation.
+        index_path = args.output / "search/search_index.json"
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        index["docs"] = [entry for entry in index["docs"]
+                         if not entry["location"].startswith(DRAFTS)]
+        index_path.write_text(json.dumps(index, separators=(",", ":")), encoding="utf-8")
 
 
 if __name__ == "__main__":

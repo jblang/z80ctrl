@@ -1,5 +1,7 @@
 # Z80 disassembler
 
+**Article draft in progress.** See the [article outline](disassembler-outline.md).
+
 Look at `ld a, (ix-1)` and `jp (ix)` in a monitor listing. Both
 instructions refer to IX, but only the load has a displacement byte.
 If the decoder reads one more byte for the jump, it has just consumed
@@ -525,7 +527,7 @@ doesn't need a jump to the test address.
 
 1. Place `DD CB 05 46 00` at 0000h. This tests bit 0 at `(ix+5)`
    and puts a NOP at 0004h.
-2. Follow the [debugger procedure](monitor.md#debugging) to set
+2. Follow the [debugger procedure](../guides/monitor.md#debugging) to set
    `break opfetch` and `watch opfetch 0 4`.
 3. Enter `debug 0`. The first stop should show `bit 0, (ix+5)` at 0000h.
 4. Enter `step` once. Expect `nop` and a stop at 0004h. Clear the test
