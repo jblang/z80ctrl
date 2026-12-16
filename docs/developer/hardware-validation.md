@@ -6,7 +6,8 @@ or a backup copy of your card. Keep a pristine copy of every disk image
 used in a write test. Use `unmount` before removing an image used by the
 firmware. Open the monitor at 115200 baud and check that `dir` lists the
 card. Choose the checks below for the code you changed. For DMA and guest
-services, also run the [guest test suites](guest-tests.md).
+services, also run the [guest test suites](guest-tests.md). For standalone
+BDOS changes, use the [direct CP/M launch check](guest-tests.md#direct-cpm-launch).
 
 ## Disk writes across a reboot
 
@@ -98,11 +99,6 @@ different bank selected with a HALT at address zero. If the monitor
 restores the base bank too late, the first fetch gets that HALT and
 the prompt returns without the `K`.
 
-For a standalone BDOS change, use the matching `zsdos.bin` and follow the
-[direct CP/M launch check](guest-tests.md#direct-cpm-launch). Also launch a known
-`.COM` that takes a filename and confirm it can use that argument to
-read and write a disposable file.
-
 ## Check indexed CB stepping on Rev 6
 
 Use scratch guest RAM. This check overwrites the reset vector so the
@@ -154,6 +150,24 @@ For a YMODEM batch, run `rx` without a filename and send `YMDATA.BIN`
 Send each back with `sx` and XMODEM receive. Compare the data file
 with the original and confirm that the returned empty file is zero bytes.
 
+## Check one SPI transaction
+
+[Reserve the SPI header] and check the idle select before connecting the
+MCP3008. The firmware preloads the reserved pins high once the expanders
+respond to individual addresses, then makes the pins outputs. If the select
+glitches at startup, check the latch and direction writes against the
+[MCP23S17 register definitions].
+
+For an MCP3008 on SPI1 at U2 address 1, use the [`z8c_spi_xfer`
+example][z8c_spi_xfer-example]. Send `01 80 00` at the slow clock in one [DMA
+request]. Check the status before reading the reply from the same buffer.
+Discard the first byte. The low two bits of the second and all eight bits of
+the third form the channel 0 sample.
+
+Check for one active select spanning 24 clock cycles per sample, including with
+the guest timer running. Expect readings near 0 at ground and 1023 at the
+reference voltage. See [MCP3008 Figure 6-1].
+
 ## RTC, video, and bus timing
 
 - With a DS1302 fitted, set the clock with `date yy mm dd wd hh mm ss`.
@@ -174,3 +188,9 @@ with the original and confirm that the returned empty file is zero bytes.
 [AltairZ80 CP/M 2.2 disks]:
   ../guides/altairz80-disk-images.md#boot-an-altairz80-image
 [SPL]: https://github.com/jblang/spl
+[Reserve the SPI header]: ../hardware/io-expander.md#reserve-populated-spi-headers
+[z8c_spi_xfer-example]: ../reference/guest-assembly.md#iox-spi
+[DMA request]: ../reference/dma-and-byte-io.md#iox-spi-transfer-0x26
+[MCP3008 Figure 6-1]:
+https://ww1.microchip.com/downloads/aemDocuments/documents/MSLD/ProductDocuments/DataSheets/MCP3004-MCP3008-Data-Sheet-DS20001295.pdf#page=21
+[MCP23S17 register definitions]: ../../firmware/lib/iox/mcp23s17.h

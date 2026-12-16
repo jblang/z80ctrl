@@ -13,14 +13,15 @@ Run `break halt on` and `break reset off` to stop on HALT alone.
 Leave the default attachments in place. Use UART0 as the console,
 UART1 for ACIA1, and leave ACIA2 and ACIA3 detached.
 
-Copy the [SD-card files](../../guest/README.md#get-the-guest-binaries) from
-the Rev 6 package to the card. This puts `z8ctest.prg`, `bdostest.com`,
-`cpntest.prg`, `aciatest.prg`, `dsktest.prg`, and `cpmtest.com` in `/TESTS`. If you
-[build locally](../../guest/README.md#build-the-guest-software), copy those files from the
-assembler's output directory to `/TESTS` and `zsdos.bin` to the card root.
-On the disposable card, prepare two empty directories and assign their
-server drives at the monitor. The transcript assumes server drives A: and
-B: are available.
+Copy the [prepared card files](../../guest/README.md#get-the-guest-binaries)
+or [stage a card from source](../../guest/README.md#stage-an-sd-card).
+Check that the five suites and `cpmtest.com` are in `/TESTS` and that
+`zsdos.bin` is in the card root.
+
+On a disposable card, create two empty directories. Use server drive B:
+for `bdostest` and A: for `cpntest`. The commands below run each suite
+with its default options. The sections that follow cover optional checks
+that require a disk image or additional hardware.
 
 ```text
 z80ctrl:/>mkdir /_BDOSTST
@@ -45,22 +46,25 @@ z80ctrl:/TESTS>
 
 ### z8ctest — DMA and board services
 
-The [z8ctest suite](../../guest/z8ctest.asm) covers the DMA probe, mailbox relocation and restoration, system information, clock divider changes,
-monitor argument retrieval and buffer limits, and the 50 Hz timer through
-both DMA and byte I/O. File tests
-exercise read, write, seek, metadata, rename, and directory listing. The suite
-also checks RTC reads, NVRAM capacity and a byte round trip across DMA
-and z80ctrl ports, and 512-byte disk image metadata. The IOX check
-rejects GPIO chip 0, checks reserved selectors and verifies that an SPI
-DMA request to an even chip fails without changing the buffer or GPIOSEL.
+The [z8ctest suite](../../guest/z8ctest.asm) checks the following services.
+
+- DMA discovery, mailbox relocation and restoration, system information,
+  clock divider changes, monitor arguments and buffer limits.
+- The 50 Hz timer through DMA and byte I/O, RTC reads, NVRAM capacity
+  and a byte round trip through DMA and the z80ctrl ports.
+- FAT reads, writes, seeks, metadata, renames and directory listings,
+  plus metadata for disk images with 512-byte blocks.
+- IOX rejection of GPIO chip 0 and reserved selectors. An SPI request to
+  an even chip must fail without changing the buffer or GPIOSEL.
 
 The host harness also runs `z8ctest spi-mock`. Use this argument only in
 the simulator. It checks the three-byte ADC reply at the slow clock and
 a 256-byte read at the fast clock, both on SPI1 at address 1.
-Use the [hardware procedure](../hardware/io-expander.md#check-one-spi-transaction)
+Use the [hardware procedure](hardware-validation.md#check-one-spi-transaction)
 for an actual ADC.
 
-The mailbox check skips on firmware without `SET_MB`. The RTC check skips without RTC firmware support.
+The mailbox check skips on firmware without `SET_MB`. The RTC check skips
+without RTC firmware support.
 
 To run the block-read check, create this 1,024-byte image on your computer
 and copy it to the test directory on the SD card.
@@ -91,22 +95,15 @@ numbers, rename, attributes, deletion, and write protection. It also
 checks that function 102 preserves the DMA buffer, function 103 accepts a
 leap-day modification stamp, and an invalid date leaves that stamp intact
 in the next directory search.
-Export the empty `/_BDOSTST` directory read/write as server drive B:. The suite
-selects return-to-caller error handling so it can exercise write protection
-and continue with the other checks.
+The suite selects return-to-caller error handling so it can test write
+protection and continue with the other checks.
 
 ### cpntest — exported-drive DMA
 
-Export the empty `/_CPNTST` directory read/write as server drive A. The
-guest verifies the service revision and the export with a marker, then creates
-a file, writes a record, reopens it, verifies all 128 bytes and EOF, and
-removes it. The last line reports `CPNTEST PASS` or `CPNTEST FAIL`.
-[Guest test](../../guest/cpntest.asm)
-
-BDOSTEST and CPNTEST check their mapped directory before writing test files
-and leave both exports mounted. Use `unshare B` and `unshare A` at the
-monitor when finished. After an interrupted run, inspect any leftover files
-before reusing a fixture. Z8CTEST creates and cleans up its own `/_Z8CTST`.
+The [cpntest suite](../../guest/cpntest.asm) checks the service revision
+and verifies the export with a marker. It creates a file, writes a record,
+reopens the file, verifies all 128 bytes and EOF, then removes the file.
+The last line reports `CPNTEST PASS` or `CPNTEST FAIL`.
 
 ### aciatest — ACIA and UART
 
@@ -124,19 +121,20 @@ verifies the byte.
 
 ### dsktest — Altair 88-DISK
 
-With `FEAT_SIMH_FLOPPY=0`, `dsktest` reports that the controller is unavailable and exits
-before accessing its ports.
+The eight checks in [dsktest](../../guest/dsktest.asm) cover mounted and
+unmounted status, drive selection, head movement, sector wraparound and
+sector writes and restoration. One write test checks that moving the head
+flushes a pending sector.
 
-The eight checks in [dsktest](../../guest/dsktest.asm) cover unmounted and mounted status, drive selection, head
-movement, sector wraparound, and sector writes and restoration. One write
-test verifies that moving the head flushes a pending sector. Running
-`dsktest` without an argument skips the three write checks. If no `.dsk`
-is mounted, only the unmounted-unit check runs. That check skips if all
-eight units are mounted.
+- Without an argument, `dsktest` skips the three write checks.
+- With no disk mounted, only the unmounted-unit check runs. That check
+  skips if all eight units are mounted.
+- With `FEAT_SIMH_FLOPPY=0`, the suite reports that the controller is
+  unavailable and exits before accessing its ports.
 
 For write checks, use a disposable, writable `.dsk` image. From your test
 directory, copy an existing AltairZ80 or original Altair image with
-`cp /DISKS/SIMH/CPM2.DSK DSKTST.DSK`, if available. You can also make a blank
+`cp /SIMH/CPM2.DSK DSKTST.DSK`, if available. You can also make a blank
 77-track image on your computer and copy it to the test directory.
 
 ```sh
@@ -151,8 +149,7 @@ The monitor's `mount` can create an empty file if the name is mistyped.
 
 Choose a free numeric drive from 0–7. Give `mount` the drive and filename,
 then give `dsktest` the same drive number. `mount` accepts a filename relative
-to the current directory or an absolute path from the SD card root. Use
-`share` to export an SD directory to CP/NET.
+to the current directory or an absolute path from the SD card root.
 
 ```text
 z80ctrl:/TESTS>mount 0 DSKTST.DSK
@@ -173,9 +170,9 @@ behind.
 
 ## Direct CP/M launch
 
-Use `cpmtest.com` from `/TESTS` and `zsdos.bin` from the card root. To
-set the files up from a local build, follow the [standalone COM guide](../guides/cpm-on-fat.md#run-a-standalone-com-program).
-The monitor checks the program's directory for `zsdos.bin` before the root.
+To check the standalone loader without running the full BDOS suite,
+run `cpmtest.com` from `/TESTS`. Leave the matching `zsdos.bin` in the card
+root.
 
 ```text
 z80ctrl:/>cd /TESTS
@@ -188,6 +185,10 @@ z80ctrl:/TESTS>
 The [test program](../../guest/cpmtest.asm) loads at `0100h`, checks the
 drive login vector, and prints through the [BDOS runtime](../../guest/zsdos.asm)
 at CP/M's `CALL 0005h` entry point.
+To check filename arguments, also launch a known `.COM` that takes a
+filename and confirm it can read and write a disposable file. See the
+[standalone runtime](zsdos-runtime.md#from-the-monitor-to-0100h) for
+runtime lookup and argument setup.
 
 ## Interpret the results
 
@@ -198,3 +199,8 @@ test's `nm_*` label and routine in its source. `XX` is a hexadecimal status
 or a test-specific tag. For example, `fat_file_io (08)` during setup signals
 an existing scratch directory. If a floppy write check reports `E5`, the
 suite could not verify restoration. Keep the image for inspection.
+
+BDOSTEST and CPNTEST check their mapped directory before writing test files
+and leave both exports mounted. Use `unshare B` and `unshare A` at the
+monitor when finished. After an interrupted run, inspect any leftover files
+before reusing a fixture. Z8CTEST creates and cleans up its own `/_Z8CTST`.

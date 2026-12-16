@@ -75,8 +75,9 @@ with a few changes to the PlatformIO configuration.
 ## Build and upload on Rev 6
 
 The Rev 6 firmware in this repository is set up for the CPU, RAM, and RTC
-companion board. If you're using the clock on the I/O expander, [choose its
-driver] before you build. Otherwise you can use the supplied settings.
+companion board. If you have an I/O expander, [choose its RTC driver] if
+you use its clock and [reserve SPI chip selects] for any peripherals you
+plan to connect. Make these changes before you build.
 
 If you're using the [Rev 6 package], you'll find the compiled monitor in
 `firmware/firmware.hex` and its matching SD card files in `sd_card/`. Extract
@@ -195,6 +196,25 @@ If you use the DS1306+ on the I/O expander, follow these steps.
 - [CPU, RAM, and RTC companion board assembly]
 - [I/O expander board assembly]
 
+### Reserve SPI chip selects
+
+Leave SPI peripherals disconnected while you configure the I/O expander.
+In [firmware/avr.ini], find `build_flags` under `[env:rev6]`. For SPI1 on U2
+at address 1, remove the leading semicolon from this line.
+
+```ini
+-DIOX_SPI_MASKS=0x10,0,0,0,0,0,0
+```
+
+The seven entries correspond to expander addresses 1 through 7. Set the
+entry for U2 to `0x10` for SPI1, `0x20` for SPI2, `0x40` for SPI3 or `0x80`
+for SPI4. Combine the bits for multiple headers. Leave the entries for U3
+and all even addresses at zero. An even address with a nonzero mask still
+reserves the pins but cannot use SPI.
+
+[Build and upload the monitor][Rev 6], then [check the idle chip selects]
+before attaching any peripherals.
+
 ## Build and upload on Rev 3 and Rev 4
 
 The bus wiring changed between these boards and Rev 6. The Makefile in the
@@ -274,7 +294,10 @@ joints.
 [z80ctrl PlatformIO configuration]: ../../firmware/avr.ini
 [PlatformIO bootloader programming]:
 https://docs.platformio.org/en/latest/platforms/atmelavr.html#bootloader-programming
-[choose its driver]: #rtc-firmware-selection
+[choose its RTC driver]: #rtc-firmware-selection
+[reserve SPI chip selects]: #reserve-spi-chip-selects
+[check the idle chip selects]:
+  ../hardware/io-expander.md#reserve-populated-spi-headers
 [Rev 6 package]: ../../README.md#latest-development-build
 [select the firmware features]: #select-firmware-features
 [Rev 6 schematic with the serial pinout]:

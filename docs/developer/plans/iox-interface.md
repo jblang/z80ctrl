@@ -23,7 +23,7 @@ Use disposable media and the [Rev 6 hardware checklist](../hardware-validation.m
   Capture power-up and an AVR reset mid-transfer. With J11 tied to VCC,
   check how long a retained low GPB output can select a header.
   Verify selects stay inactive through SD and RTC traffic.
-- Check [one MCP3008 exchange](../../hardware/io-expander.md#check-one-spi-transaction)
+- Check [one MCP3008 exchange](../hardware-validation.md#check-one-spi-transaction)
   with timer interrupts enabled. Verify slow and fast clocks with a logic
   analyzer using a device rated for the selected clock. Include a fast
   request after a failed SD initialization.

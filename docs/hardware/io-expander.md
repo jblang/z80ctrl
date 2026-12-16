@@ -222,18 +222,11 @@ GPIO line it had pulled low.
 ### Reserve populated SPI headers
 
 The classic decoder selects AUXCS2 when idle, including during SD
-initialization. Declare attached peripherals in the Rev 6 build **before
-connecting them**. The default build leaves all pins available for GPIO. In
-[firmware/avr.ini], enable `-DIOX_SPI_MASKS=0x10,0,0,0,0,0,0` for SPI1 on U2 at
-address 1. The seven masks correspond to addresses 1 through 7. In each mask
-use `10h`, `20h`, `40h` and `80h` for SPI1 through SPI4, combining bits for
-multiple devices. Strap U2 to an odd address (1, 3, 5 or 7) and set the mask at
-that address. Use a zero **mask** for U3 and all even addresses. An even
-address with a nonzero mask still reserves the pins but cannot use SPI.
-
-Build and upload the firmware. It preloads reserved pins high as soon as the
-expanders respond to individual addresses, then makes them outputs. The pins
-stay reserved across guest sessions.
+initialization. The standard Rev 6 firmware leaves all pins available for
+GPIO. **Before connecting an SPI peripheral**, strap U2 to an odd address
+(1, 3, 5 or 7) and [reserve its chip select in the firmware]. Build and
+upload the monitor with the peripheral disconnected. The reserved pins
+stay high when idle, even between programs.
 
 With J11 tied to VCC, an AVR reset during a transfer can leave the expander
 driving a select low. Each return to AUXCS2 during startup can then pulse that
@@ -246,17 +239,8 @@ reset, SD and RTC traffic with a logic analyzer. Include a reset during a
 transfer. If a select floats while the pin is an input, provide an external
 pull-up on that GPB line. Repeat the check before attaching the device.
 
-### Check one SPI transaction
-
-For an MCP3008 on SPI1 at U2 address 1, use the [`z8c_spi_xfer`
-example][z8c_spi_xfer-example]. Send `01 80 00` at the slow clock in one [DMA
-request]. Check the status before reading the reply from the same buffer.
-Discard the first byte. The low two bits of the second and all eight bits of
-the third form the channel 0 sample.
-
-Check for one active select spanning 24 clock cycles per sample, including with
-the guest timer running. Expect readings near 0 at ground and 1023 at the
-reference voltage. See [MCP3008 Figure 6-1].
+If you have an MCP3008, you can [check the SPI connection] by reading
+a known voltage on channel 0.
 
 ## RTC
 
@@ -266,7 +250,6 @@ clock running when the backplane is off.
 
 - [DS1306 datasheet]
 - [MCP23S17 datasheet]
-- [MCP23S17 register definitions]
 
 [Assembled Rev 2 SPI I/O expander with two GPIO headers fitted]:
   ../../hardware/iox/board.jpg
@@ -289,14 +272,12 @@ clock running when the backplane is off.
 [I/O expander access from a Z80 program]:
   ../guides/native-programming.md#accessing-the-io-expander
 [a0-a1-loopback]: ../guides/native-programming.md#accessing-the-io-expander
-[firmware/avr.ini]: ../../firmware/avr.ini
+[reserve its chip select in the firmware]:
+  ../guides/firmware-installation.md#reserve-spi-chip-selects
 [j11-pins-1-2]: ../reference/classic-jumpers.md#rev-2-spi-io-expander-jumpers
-[z8c_spi_xfer-example]: ../reference/guest-assembly.md#iox-spi
-[DMA request]: ../reference/dma-and-byte-io.md#iox-spi-transfer-0x26
-[MCP3008 Figure 6-1]:
-https://ww1.microchip.com/downloads/aemDocuments/documents/MSLD/ProductDocuments/DataSheets/MCP3004-MCP3008-Data-Sheet-DS20001295.pdf#page=21
+[check the SPI connection]:
+  ../developer/hardware-validation.md#check-one-spi-transaction
 [DS1306 datasheet]:
 https://www.analog.com/media/en/technical-documentation/data-sheets/ds1306.pdf
 [MCP23S17 datasheet]:
   https://ww1.microchip.com/downloads/en/DeviceDoc/20001952C.pdf
-[MCP23S17 register definitions]: ../../firmware/lib/iox/mcp23s17.h

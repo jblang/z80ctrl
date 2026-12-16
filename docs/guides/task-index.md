@@ -43,9 +43,7 @@
 ### Serial console and installation troubleshooting
 
 - [Open the serial console].
-- [Troubleshoot a firmware upload].
-- [Troubleshoot the serial console].
-- [Troubleshoot SD card access].
+- [Troubleshoot uploads, the serial console or SD card access].
 
 ## Use the monitor
 
@@ -186,11 +184,7 @@
 [Upload the monitor for Rev 3 or 4]:
   firmware-installation.md#build-and-upload-on-rev-3-and-rev-4
 [Open the serial console]: firmware-installation.md#open-the-serial-console
-[Troubleshoot a firmware upload]:
-  firmware-installation.md#installation-troubleshooting
-[Troubleshoot the serial console]:
-  firmware-installation.md#installation-troubleshooting
-[Troubleshoot SD card access]:
+[Troubleshoot uploads, the serial console or SD card access]:
   firmware-installation.md#installation-troubleshooting
 [Look up a monitor command]: ../reference/monitor-commands.md
 [Write a monitor script]: monitor.md#write-scripts
@@ -255,8 +249,7 @@
 [Read the RTC from MBASIC]: cpm-on-fat.md#mbasic
 [Read the RTC from Turbo Pascal]: cpm-on-fat.md#turbo-pascal
 [Try GPIO loopback]: native-programming.md#accessing-the-io-expander
-[Reserve SPI chip selects]:
-  ../hardware/io-expander.md#reserve-populated-spi-headers
+[Reserve SPI chip selects]: firmware-installation.md#reserve-spi-chip-selects
 [Read an MCP3008 using SPI DMA]: ../reference/guest-assembly.md#iox-spi
 [Update an older IOX program]:
   ../reference/dma-and-byte-io.md#upgrading-iox-programs

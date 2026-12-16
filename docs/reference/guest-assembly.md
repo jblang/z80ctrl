@@ -307,7 +307,7 @@ clock interface]
 [binary RTC port access]: dma-and-byte-io.md#rtc-port-access
 [Reserve the header]: ../hardware/io-expander.md#reserve-populated-spi-headers
 [DMA mailbox]: dma-and-byte-io.md#iox-spi-transfer-0x26
-[MCP3008 channel 0 read]: ../hardware/io-expander.md#check-one-spi-transaction
+[MCP3008 channel 0 read]: ../developer/hardware-validation.md#check-one-spi-transaction
 [22-byte result buffer]: ../../firmware/lib/emulation/fat.h
 [File-reading example]: ../../guest/cat.asm
 [Disk formats]: ../../firmware/lib/emulation/diskimg.h
