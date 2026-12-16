@@ -1,14 +1,26 @@
-# Style Guide
+# Documentation style guide
 
-## General guidance
+Start with what the reader wants to do and what they already have. A reader
+who wants to boot CP/M from the prepared card can start at the monitor.
+A reader building a different ROM needs the toolchain and memory map.
+Give each a direct route to the first useful step.
 
-- Use RCBus for both the bus and the wider ecosystem. In new documentation,
-  describe z80ctrl and compatible hardware as “RCBus-compatible.” Use RC2014
-  when naming a specific product, such as the RC2014 Backplane Pro, or a
-  named resource, such as the RC2014 discussion group.
-- Preserve historical blog articles as originally published. When a link
-  moves, update only its destination. Keep a dated update log at the end of
-  the article with a brief note about which link changed and why.
+For examples of the project's voice, read the [writing samples](writing-samples.md).
+For C and assembly, follow the [coding style guide](coding-style.md).
+
+## Choose a home for the information
+
+| Reader's question | Where to answer it |
+| --- | --- |
+| What can I do with this board? | The [overview](../overview.md) introduces capabilities and helps readers choose between them. |
+| Where do I start? | The [documentation index](../README.md) introduces each section. The [task index](../guides/task-index.md) links directly to individual user tasks. Point contributors to the [developer guide](README.md) for build and test work. |
+| How do I use it? | In `docs/guides/`, walk through a task with the supplied software. Include likely problems and how to recover. |
+| How do I install or customize the firmware? | The [installation guide](../guides/firmware-installation.md) covers upgrades, feature switches and configuration for specific boards. |
+| How do I choose, assemble or connect boards? | Use [hardware guides](../hardware/getting-started.md) for board selection, wiring, assembly and physical checks before use. |
+| Which values can I use? | Put full [command syntax](../reference/monitor-commands.md), [jumper settings](../reference/classic-jumpers.md), [register conventions](../reference/guest-assembly.md) and [wire layouts](../reference/dma-and-byte-io.md) in `docs/reference/`. |
+| How does it work, and how can I change or test it? | Use `docs/developer/` for architecture, implementation, building components from source, regression tests, hardware validation and release checks. Give independent tasks their own pages. |
+| What work is proposed or already tried? | Use [open plans](plans/README.md) for agreed work and [completed plans](plans/complete/README.md) for decisions and results. Keep current procedures in the guides. |
+| Where can I tell the story of a project? | Write in `docs/drafts/` and follow the [blog publishing workflow](build-docs.md#publish-a-blog-post) when ready. |
 
 ## Organizing the documentation
 
@@ -21,14 +33,59 @@
   a verb, give it one task, and link directly to the relevant section. Break
   up long lists under headings readers would look for, such as “Files and
   serial transfers” or “Debugging.”
-- Put current procedures in guides, command syntax and interface details in
-  references, and proposed work in plans. If a developer guide grows to cover
-  several independent jobs, give each its own page and link to them from the
-  developer README.
-- When a page or section moves, update incoming links, the task index, and
-  the sidebar to point directly to its new location.
+
+When moving a page or section, update incoming links, the task index and
+the [sidebar](../mkdocs.yml) to point directly to the new location. Follow
+the [site instructions](build-docs.md#add-pages-to-the-site) for new pages
+and [check links](build-docs.md#check-documentation-changes) from the root.
+
+## Terminology
+
+Use RCBus for both the bus and the wider ecosystem. In new documentation,
+describe z80ctrl and compatible hardware as “RCBus-compatible.” Use RC2014
+when naming a specific product, such as the RC2014 Backplane Pro, or a
+named resource, such as the RC2014 discussion group.
+
+Use the names readers see at the prompt. For example, show `mount B: WORK.DSK`
+and call the drive `B:` throughout the walkthrough. Explain numeric drive IDs
+in the protocol reference where a caller needs them. Use placeholders for
+serial ports.
 
 ## User-facing guides
+
+Write in a conversational but concise tone similar to K&R. Use the
+[handwritten CP/M introduction](writing-samples.md#introducing-a-feature)
+and the [early blog posts](../blog/README.md) as models. Give background
+where it helps readers understand the task. Once the introduction explains
+where a disk collection came from, move on to choosing a disk and booting it.
+
+Explanatory paragraphs are fine but should generally be kept short enough
+to quickly read and understand without losing one's place. If a paragraph
+is presenting options or ordered steps, prefer lists. If a table would
+make the information easier for a human to parse, use one.
+
+### Keep a walkthrough focused
+
+Assume the stock Rev 6 firmware and prepared SD card unless the task needs
+another setup. Omit steps the package already takes care of. Show what to
+try, what readers should see, what the result means and how to finish
+safely. Keep essential warnings beside the relevant step.
+
+- **Boot RomWBW.** Name the required companion board and show how to find
+  the disk number, choose a slice and [share a file](../guides/romwbw.md#share-sd-card-files-with-cpnet).
+  Leave alternative bank layouts and ROM builds in the [port guide](romwbw-port.md).
+- **Try an AltairZ80 disk.** [Run the supplied factorial program](../guides/altairz80-disk-images.md#run-a-program-from-the-second-disk)
+  and show the result. Recompiling it to test whether a write survives a
+  reboot belongs in [hardware validation](hardware-validation.md#rebuild-a-program-on-the-second-disk).
+- **Connect an SPI peripheral.** Keep the [idle select check](../hardware/io-expander.md#reserve-populated-spi-headers)
+  with the wiring instructions. Link to [firmware configuration](../guides/firmware-installation.md#reserve-spi-chip-selects)
+  and keep [transaction timing checks](hardware-validation.md#check-one-spi-transaction)
+  in the developer guide.
+- **Write a native program.** The [assembly walkthrough](../guides/native-programming.md#write-a-first-program)
+  explains the load address because the reader must set it. Link to the
+  [library reference](../reference/guest-assembly.md) for the full interface.
+
+### Layout and links
 
 Write for someone reading the Markdown on an 80-column z80ctrl terminal.
 Wrap prose and lists at 79 columns. Keep a long URL, command, or line of
@@ -40,32 +97,9 @@ such as “Copy the files from the [Rev 6 package].” Put the link definitions
 at the end of the file. If related reading would interrupt a procedure, put
 those links in a short list after it.
 
-Use the early project blog posts as a model for walkthroughs. Tell readers
-what to try, what they should see, and what the result means. Give background
-where it helps them understand the task. Once the introduction explains where
-a disk collection came from, move on to choosing a disk and booting it.
+### Examples and transcripts
 
-Use the names readers see at the prompt. For example, show `mount B: WORK.DSK`
-and call the drive `B:` throughout the walkthrough. Explain numeric drive IDs
-in the protocol reference where a caller needs them.
-
-User guides should use a conversational but concise tone similar to K&R.
-This excerpt from [cpm-on-fat.md](../guides/cpm-on-fat.md) was handwritten by the
-author and should serve to further set the tone:
-
->The most convenient way to run CP/M programs on z80ctrl is to run
->them directly from the monitor. Simply copy the .COM and other
->supporting files from the program to a directory on your SD card and
->type the name of the program in the monitor. It will run with access
->to the files in that directory on the A: drive. Since CP/M doesn't
->support directories, you can only see the files in that directory,
->but it's possible to mount other directories on other drive letters
->(more on that later).
-
-Explanatory paragraphs are fine but should generally be kept short enough
-to quickly read and understand without losing one's place. If a paragraph
-is presenting options or ordered steps, prefer lists. If a table would
-make the information easier for a human to parse, use one.
+Verify examples with the equipment and inputs they specify.
 
 For interactive monitor, CP/M, and BASIC examples, prefer full transcripts
 in a code block. Include the prompts so readers can see where to type each
@@ -77,63 +111,27 @@ the code blocks.
 For host shell commands that readers will copy and run, put just the
 commands in the code block. Describe any expected output afterward.
 
-Incidentally, this style guide is also starting out handwritten by
-@jblang. Keep it that way unless explicitly told to modify it.
-
 ## Developer-facing guides
 
-Developer-facing guides should maintain the same general tone as a user
-guide and assume proficiency with the target programming language (C for
-firmware, Z80 assembly for guest software). They should explain z80ctrl-
-specific concepts, interfaces, and implementation rather than foundational
-concepts.
+Use the same tone as a user guide. Assume proficiency in the target
+language (C for firmware, Z80 assembly for guest software). Explain
+z80ctrl-specific concepts, interfaces and implementation. Give independent
+tasks their own pages and link to them from the [developer guide](README.md).
 
 ## Reference material
 
-Reference material should be written in a terse, matter of fact style.
-Prefer tables and lists to walls of text.
+Write in a terse, matter-of-fact style. Prefer tables and lists to walls
+of text.
+
+## Blog posts
+
+Keep historical articles as published. After the publication date, repair
+only broken link destinations. Append a dated note explaining which link
+changed and why. See [how to publish a post](build-docs.md#publish-a-blog-post).
 
 ## Plans
 
-Plans written by agents should follow the style prescribed by the agent's
-planning skill and are not bound by this style guide.
-
-## Assembly Code
-
-Short comments to the side of each assembly instruction that explain the
-intent behind the code are welcome, but don't feel obligated to comment
-every line. Obvious instructions that a Z80 programmer would understand
-at a glance don't need further explanation. Prefer descriptive labels to
-inscrutable ones explained in comments.
-
-Use spaces for indentation. Line up labels, opcodes, operands and short
-trailing comments with the surrounding code. Put a longer explanation on
-its own line above the instructions it covers.
-
-Introduce a callable routine with its purpose. Document the registers and
-flags its caller relies on, including the meaning of success and failure.
-Inside the routine, explain choices that are easy to miss. For example,
-the [guest test fixture](../../guest/test_fixture.asm) explains why it
-pops a saved result into BC so the flags from cleanup survive. In a test,
-describe the observable behavior and how it restores any state it changes.
-
-When adapting upstream assembly, keep its attribution and mark each local
-code change with matching `; BEGIN z80ctrl: <purpose>` and
-`; END z80ctrl: <purpose>` comments. Give both fences the same descriptive
-name, as in the [ZSDOS runtime](../../guest/zsdos.asm).
-
-Examples should be concise and implement only enough functionality to
-illustrate the concept at hand.
-
-## C code
-
-Follow the style of an existing file when making edits. K&R is the
-intended indentation style but exceptions may be made when warranted.
-When creating new files, adopt the general style of neighboring files.
-Prefer short names for local variables in short functions; for larger
-scope, longer names are often justified. Name CLI handlers after the
-primary command. In the [command table](../../firmware/src/cli_commands.h),
-`copy` and its alias `cp` both use `cli_copy`.
-Exported functions should have a prefix; static ones can skip it.
+Use the [plan guidelines](plans/README.md#how-to-keep-a-plan) and the agent's
+planning skill when applicable. Plans are exempt from this style guide.
 
 [Rev 6 package]: ../../README.md#latest-development-build

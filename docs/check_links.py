@@ -20,9 +20,13 @@ EXPLICIT_ANCHOR = re.compile(r'<a\s+[^>]*(?:id|name)=["\']([^"\']+)["\']')
 
 
 def prose(path):
+    return prose_lines(path.read_text(encoding="utf-8").splitlines())
+
+
+def prose_lines(lines):
     """Yield numbered lines outside fenced and indented code blocks."""
     fence = ""
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(lines, 1):
         marker = FENCE.match(line)
         if fence:
             if (marker and marker[1].startswith(fence)
@@ -32,6 +36,24 @@ def prose(path):
             fence = marker[1]
         elif not line.startswith(("    ", "\t")):
             yield number, line
+
+
+def destinations(lines):
+    """Yield each Markdown destination's line number and column range."""
+    label = ""
+    label_line = 0
+    for number, line in prose_lines(lines):
+        if REFERENCE_LABEL.fullmatch(line):
+            label, label_line = line, number
+            continue
+        prefix = label if number == label_line + 1 else ""
+        label = ""
+        reference = REFERENCE.match(prefix + line)
+        matches = [reference] if reference else LINK.finditer(line)
+        for match in matches:
+            start, end = match.span(1 if match[1] is not None else 2)
+            if start != end:
+                yield number, start - len(prefix), end - len(prefix)
 
 
 def slug(heading):
@@ -95,21 +117,12 @@ def main():
         path = ROOT / name
         if not path.is_file():
             continue
-        label = ""
-        label_line = 0
-        for number, line in prose(path):
-            # A reference destination may start on the line after its label.
-            if REFERENCE_LABEL.fullmatch(line):
-                label, label_line = line, number
-                continue
-            reference = REFERENCE.match(label + line if number == label_line + 1 else line)
-            label = ""
-            matches = [reference] if reference else LINK.finditer(line)
-            for match in matches:
-                link = match[1] or match[2]
-                if link and (error := check(path, link)):
-                    print(f"{name}:{number}: {error}: {link}", file=sys.stderr)
-                    failures += 1
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for number, start, end in destinations(lines):
+            link = lines[number - 1][start:end]
+            if error := check(path, link):
+                print(f"{name}:{number}: {error}: {link}", file=sys.stderr)
+                failures += 1
     if failures:
         return 1
     print("Relative Markdown links, images, and heading fragments passed.")

@@ -1,0 +1,96 @@
+# Working with a coding agent
+
+The [repository instructions](../../AGENTS.md) apply to every task. Keep
+questions and reviews read-only unless the user asks for edits. For changes,
+inspect the working tree and identify the relevant files before writing.
+
+## Decide whether to plan
+
+A focused fix, a guide correction or a change with an agreed approach can
+usually proceed directly. A plan is useful when there are design choices to
+settle, dependent milestones to sequence or work to hand off. For example,
+changing a DMA layout may require a decision about compatibility before
+updating firmware, guest code and packaged clients.
+
+- If the user asks for a plan, start with the [plan guidelines](plans/README.md#how-to-keep-a-plan).
+  A request to plan alone doesn't authorize implementation.
+- If a new plan seems warranted, suggest a planning session and explain
+  which questions it would resolve. Get agreement before creating a plan.
+  If the user wants to proceed directly, respect that choice.
+- If continuing work covered by an open plan, update that plan. Keep it
+  current during implementation and record the outcome before archiving it.
+
+## Limit a task to specific files
+
+Run the [edit checker](../../.github/ci/edits.py) from the repository root
+with Python and Git. It records the starting revision and fingerprints of
+local changes in a temporary file. This scope check also applies to tasks
+that need no Markdown plan.
+
+For example, before correcting the monitor guide, capture the scope filename
+in a shell variable. Keep the same shell for the checks below.
+
+```sh
+task=$(python3 -B .github/ci/edits.py --start docs/guides/monitor.md)
+```
+
+List exact repository-relative filenames after `--start`. Include both paths
+of a rename. For an agreed plan, include the plan and the index, sidebar and
+link changes needed for the work. Include the archive destination and
+completed index if finishing the plan. Scope each file individually, even
+when several appear in the same directory.
+
+- **User work.** Inspect staged, unstaged and untracked changes. Ask before
+  editing files with existing user changes. Preserve those changes. For each
+  explicitly authorized file, add `--approved PATH` to the start command.
+  The same rule applies to the [handwritten samples](writing-samples.md) and to
+  [repairs to published posts](ci-and-releases.md#check-edits).
+- **Expanded scope.** Get permission before adding a file to a task in
+  progress. Pass `--approved PATH` for each additional approved path to
+  the final check. Keep the original scope file throughout the task.
+- **Unexpected changes.** Inspect and report them. Leave unrelated work
+  intact. The checker detects changes after a write and cannot grant
+  permission or restrict filesystem access.
+
+After the edit, review the diff and new files, run the applicable
+[checks](../../AGENTS.md#required-checks) and verify the scope.
+
+```sh
+python3 -B .github/ci/edits.py --task "$task"
+```
+
+The checker covers tracked and non-ignored untracked files. It sees the
+RomWBW submodule as one path. Review changes within it separately.
+For a standalone style check against `HEAD`, run
+`python3 -B .github/ci/edits.py`.
+
+## Continue in the same session
+
+For a new task that touches your own uncommitted work, pass the previous
+scope file with `--previous`. List only the files needed for the new request.
+For example, after the monitor guide check above, a second request to
+edit that guide can start with this command.
+
+```sh
+next=$(python3 -B .github/ci/edits.py --start docs/guides/monitor.md --previous "$task")
+```
+
+Use this only when you know the earlier edits are yours. The first successful
+task check records file fingerprints. A new task can recognize a file that
+started clean and still matches that result in the same checkout and revision.
+Changes to the index or file contents invalidate the match. Earlier permission
+to edit user work or protected files never carries over. If ownership is
+unclear, ask before editing. Finish with the new scope file.
+
+```sh
+python3 -B .github/ci/edits.py --task "$next"
+```
+
+## Run PlatformIO in the sandbox
+
+Run builds, tests and documentation checks from the repository root.
+If PlatformIO cannot write to `~/.platformio`, set `PLATFORMIO_CORE_DIR`
+to a fresh directory under `/tmp`. Copy the required cached platforms and
+packages into its `platforms/` and `packages/` directories. You can symlink
+the installed AVR toolchain into `packages/` to avoid copying it.
+Use the same toolchain and settings for baseline and final measurements.

@@ -32,6 +32,26 @@ The [planner](../../.github/ci/plan.py) reuses artifacts from successful
 or expired dependencies as needed. When adding build inputs, update the
 selection rules and run `python3 -B -m unittest discover -s .github/ci`.
 
+## Check edits
+
+Before selecting build jobs, CI runs the [edit checker](../../.github/ci/edits.py)
+against the pull request base or the previous tip of an existing branch.
+See the [agent workflow](agent-workflow.md#limit-a-task-to-specific-files)
+for local scope and style checks.
+
+The [style checks](../check_style.py) cover wrapping and reference links in
+user guides, assembly indentation and adaptation fences, and monitor handler
+names. They check added or replaced lines in context. Review tone, terminology
+and examples against the [documentation style guide](style-guide.md) and
+check code against the [C and assembly conventions](coding-style.md).
+
+After the date in a post's filename, the checker rejects deletion, renaming
+and changes to the article. For a broken link, replace the destination and
+add a paragraph such as `*Updated: 2026-12-15 Fixed the moved CP/NET link.*`
+after the last paragraph or update and before any reference definitions.
+The checker tests local targets in the resulting checkout. Verify external
+links separately. CI uses the Chicago calendar date.
+
 ## Publish to GitHub Pages
 
 When the site or [Rev 6 package](../../README.md#latest-development-build) changes, Pages

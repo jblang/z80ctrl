@@ -1,73 +1,121 @@
 # Working on z80ctrl
 
-Start at the [documentation index](docs/README.md) and
-[developer guide](docs/developer/README.md).
+## Before starting
 
-Run builds, tests, and documentation checks from the repository root
-inside the sandbox. Do not request elevated access for routine checks.
-If PlatformIO cannot write to `~/.platformio`, set `PLATFORMIO_CORE_DIR`
-to a fresh directory under `/tmp`. Copy the required cached platforms
-and packages into its `platforms/` and `packages/` directories. You can
-symlink the installed AVR toolchain into `packages/` to avoid copying it.
+1. For questions and reviews, leave files alone unless asked to edit.
+   Check `git status --short --untracked-files=all` and inspect existing work.
+2. Start at the [documentation index](docs/README.md) and
+   [developer guide](docs/developer/README.md). Before editing, read and
+   apply the [documentation style guide](docs/developer/style-guide.md)
+   for prose and the [coding style guide](docs/developer/coding-style.md)
+   for C and assembly.
+3. Decide [whether to plan](#when-to-plan). Identify the exact files needed,
+   including tests, docs and any agreed plan updates. Follow the
+   [scope rules](#editing-rules) before writing.
+4. Run `python3 -B .github/ci/edits.py --start PATH ...` once per editing
+   task from the root. Keep the printed filename for the final check.
+   Use `--approved PATH` only with explicit permission. See the
+   [agent workflow](docs/developer/agent-workflow.md) for scope changes
+   and `--previous` for your own verified edits in the same session.
+5. Before changing the AVR image, build Rev 6 and record the starting
+   [flash and static SRAM](#flash-and-sram), including any local changes.
 
-- Firmware changes use `pio run -e rev6` and `pio run -e host -t check`.
-  Use `host-win` for PlatformIO host targets on Windows. Follow the
-  [hardware checklist](docs/developer/hardware-validation.md)
-  with disposable media for board and guest integration checks.
-- Guest assembly changes use `pio run -e host -t guest` and
-  `pio run -e host -t guest-compare` with SjASMPlus on the path to check
-  all 13 binaries against the pinned z80asm build.
-- Run `pio run -e host -t integration` for monitor and guest scenarios.
-  For [packaged tests](docs/developer/host-integration.md), set `Z80CTRL_CARD`
-  to the extracted `sd_card` directory and use `-t integration-all`.
-- Monitor command changes need the handler in [firmware/src](firmware/src),
-  [command table](firmware/src/cli_commands.h),
-  [command reference](docs/reference/monitor-commands.md), and
-  [dispatch mock](firmware/test/cli_mock_test.c) checked together.
-- DMA layout changes need the [service header and handler](firmware/lib/emulation),
-  [assembly library](guest/z80ctrl.asm), [wire reference](docs/reference/dma-and-byte-io.md),
-  [guest call reference](docs/reference/guest-assembly.md),
-  and affected [host mocks](firmware/test) and [guest suites](docs/developer/guest-tests.md)
-  checked together. HBIOS changes belong in the `guest/RomWBW/` submodule.
-  See the [RomWBW build guide](docs/developer/romwbw-port.md#build-the-rom-and-disk-image).
-- Documentation changes use `pio run -e host -t check-links` or
-  `python3 docs/check_links.py`. Use `-t audit-doxygen` for the firmware
-  reference and `-t pages` for a local site preview.
-  Verify changed examples with the equipment and inputs they name. Use
-  serial port placeholders.
-  Keep current procedures and reference material in the guides or references.
-  Track [open plans](docs/developer/plans/README.md) under `docs/developer/plans/`.
-  When a plan is complete, move it to
-  [`docs/developer/plans/complete/`](docs/developer/plans/complete/README.md),
-  keep the original plan and its outcome in the same document, and update both indexes.
+## When to plan
 
-## Compatibility and protocol changes
+- Handle routine, well-defined changes directly without a written plan.
+- If the user hasn't requested a plan and the work warrants one, **suggest
+  a planning session**. Explain which decisions, dependencies or risks need
+  discussion. Wait for agreement before creating a plan.
+- When asked to plan or resume planned work, follow the
+  [plan guidelines](docs/developer/plans/README.md#how-to-keep-a-plan).
+  Create or update the plan before implementation. Keep decisions, evidence
+  and the next action current at milestones and before pausing.
 
-- Before public release, an unreleased z80ctrl interface can change incompatibly
-  when the benefit justifies updating its callers. Favor a design worth supporting
-  long term. Explain the tradeoff and update affected bundled callers and docs
-  together. Once an interface ships publicly, preserve compatibility by default
-  and account for how existing users will upgrade when considering a break.
-- Before expanding a compatibility layer, name a representative application
-  or workload and the observable result it needs. Use that case to decide
-  which behavior to implement and to verify it.
+## When to delegate
+
+Higher-cost agents, especially Astra, should delegate well-defined tasks
+to a capable lower-cost model when the savings justify the handoff. Select
+the model explicitly. For example, use Luna to trace callers, check links
+across guides or add tests for specified behavior.
+
+Give each agent a clear deliverable and only the context and file access
+needed within the approved scope. Avoid overlapping edits. Keep design
+decisions, integration and final verification with the lead agent. Handle
+small tasks directly if delegation would cost more.
+
+## Find the right files
+
+- For user tasks, start with the [task index](docs/guides/task-index.md).
+- For implementation, use the [source map](docs/developer/firmware-architecture.md#source-map)
+  and [handlers and mocks](docs/developer/firmware-build.md#handlers-and-matching-tests).
+- Confirm current behavior in source and tests. Search plans, drafts and
+  blog posts separately for proposals and history.
+
+## Editing rules
+
+- Edit only files directly needed for the request. Skip unrelated cleanup.
+  Ask before expanding scope or touching existing user work. Honor prior
+  approval and preserve staged changes.
+- Read the [handwritten samples](docs/developer/writing-samples.md) for
+  tone before writing guides. Preserve them verbatim. Get explicit permission
+  before changing the sample file. Update the style guides only when asked
+  or as part of agreed work on documentation or coding standards.
+- Keep [blog drafts](docs/developer/build-docs.md#publish-a-blog-post) in
+  `docs/drafts/` until ready to publish. After the publication date, only
+  repair verified broken links with explicit permission. Change just the
+  destination and append a dated note explaining the repair.
+- [Choose the right page](docs/developer/style-guide.md#choose-a-home-for-the-information).
+  Assume stock Rev 6 firmware and the prepared SD card in walkthroughs
+  unless the task specifies otherwise. Does the reader need this detail?
+  Is this step necessary on that setup? Would a direct link suffice?
+
+## Compatibility and protocols
+
+- For unreleased interfaces, justify breaking changes and update bundled
+  callers and docs together. Preserve released interfaces by default and
+  explain how existing users can upgrade if a break is necessary.
+- Before expanding compatibility, name a representative application and
+  the observable behavior it needs. Use that workload for verification.
 - For protocol changes, exercise discovery and a representative request
-  using the firmware and guest artifacts users install. If a client ships
-  inside a disk image or archive, test the packaged copy. Check that an
-  incremental rebuild replaces it when its source changes.
+  with installed firmware and guests. Test clients inside packaged images
+  or archives. Check that incremental builds replace changed clients.
 
 ## Flash and SRAM
 
-- For changes that affect the AVR firmware image, record the Rev 6 flash and
-  static SRAM totals before and after the change. Use the same toolchain,
-  flags, and enabled features. Name the baseline and report both totals and
-  signed deltas in bytes. For a task in a dirty tree, use its starting state
-  so the comparison measures that task's contribution.
-- Keep size reviews within the requested feature or PR. Look first for
-  redundant code, data, and buffers it introduces. When proposing a cut,
-  give the measured saving and explain which application behavior or
-  performance would change.
-- Preserve correctness and prioritize speed on frequent operations such as
-  sequential record I/O. Prefer simple code on uncommon paths. Justify extra
-  flash or SRAM on a hot path with measurements. Static SRAM totals exclude
-  the stack and heap, so call out changes that materially increase peak use.
+Compare linked Rev 6 builds with the same toolchain, flags and features.
+Name the baseline and report both totals and signed byte deltas. Static
+SRAM excludes stack and heap. Flag material increases in peak use.
+
+Keep size reviews within the change. Check for redundant code, data and
+buffers first. Quantify savings and behavior or speed costs. Preserve
+correctness and sequential record I/O speed. Measure extra flash or SRAM
+on frequent paths and prefer simple code on uncommon paths.
+
+## Required checks
+
+Run checks from the repository root inside the sandbox. Never request
+elevated access for routine checks. Use the [PlatformIO cache workaround](docs/developer/agent-workflow.md#run-platformio-in-the-sandbox)
+if needed. On Windows, use `host-win` in place of `host`.
+
+| Change | Verify |
+| --- | --- |
+| AVR firmware | `pio run -e rev6` and `pio run -e host -t check`. |
+| Guest assembly | `pio run -e host -t guest` and `pio run -e host -t guest-compare` with [SjASMPlus](guest/README.md#check-compatibility-with-sjasmplus) on PATH. |
+| Monitor command | Check the [handler](firmware/src), [table](firmware/src/cli_commands.h), [reference](docs/reference/monitor-commands.md) and [dispatch mock](firmware/test/cli_mock_test.c) together. |
+| DMA layout | Check [service headers and handlers](firmware/lib/emulation), [guest library](guest/z80ctrl.asm), [wire format](docs/reference/dma-and-byte-io.md), [calling conventions](docs/reference/guest-assembly.md), [mocks](firmware/test) and [guest suites](docs/developer/guest-tests.md). |
+| Monitor or guest scenarios | `pio run -e host -t integration`. For [packages](docs/developer/host-integration.md#test-a-package-before-copying-it-to-a-card), set `Z80CTRL_CARD` to the extracted `sd_card` and use `-t integration-all`. |
+| HBIOS | Work in the `guest/RomWBW/` submodule and [verify the port](docs/developer/romwbw-port.md#verify-a-change). |
+| Board integration | Follow the [hardware checklist](docs/developer/hardware-validation.md) with disposable media. |
+| Documentation | `python3 docs/check_links.py` or `pio run -e host -t check-links`. Verify examples with the named equipment and inputs. Use [Doxygen and Pages checks](docs/developer/build-docs.md) as applicable. |
+| CI or edit checker | `python3 -B -m unittest discover -s .github/ci`. |
+
+## Before finishing
+
+1. Review staged, unstaged and new files against the request and applicable guides.
+2. If working from a plan, record the outcome and [archive it](docs/developer/plans/README.md#finish-and-archive)
+   when complete, then recheck links. Leave it open with the next step
+   if required work remains.
+3. Run `python3 -B .github/ci/edits.py --task FILE` with the original scope
+   file. Report unexpected changes and preserve the user's work.
+4. Summarize the changes, check results, skipped checks, limitations and
+   applicable measurements.

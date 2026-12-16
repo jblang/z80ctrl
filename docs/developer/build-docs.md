@@ -30,23 +30,47 @@ adds the Rev 6 ZIP when it publishes the site.
 
 ## Add pages to the site
 
+Use the [style guide](style-guide.md#choose-a-home-for-the-information)
+to decide where a new page belongs.
 The [Pages build](../build_pages.py) stages tracked Markdown, extensionless
 READMEs, assets and a fresh Doxygen reference. It runs MkDocs NG in strict
 mode and points source links to the Git revision being built. Stage new
 pages and assets with Git before building. Edit
 [`docs/mkdocs.yml`](../mkdocs.yml) to add a page to the menus. Search
 also indexes Markdown pages outside the menus, except for article drafts.
-Keep drafts in `docs/drafts/` to preview them by direct URL. The blog sidebar picks up
-tracked Markdown files in `docs/blog/` at build time. Name posts
-`YYYY-MM-DD-title.md` to list them newest first and add the post to the
-[blog archive](../blog/README.md). When adding or completing a plan, update
-its entry in the Development sidebar along with the [open](plans/README.md)
-and [completed](plans/complete/README.md) plan indexes.
+When adding or completing a plan, update its entry in the Development
+sidebar along with the [open](plans/README.md) and
+[completed](plans/complete/README.md) plan indexes.
 
 To include a guide in Getting Started, use its source path with
 `docs/getting-started/` in place of `docs/` in that menu. The build renders
 the same Markdown with the Getting Started sidebar. Keep the guide's
 ordinary path in Guides for direct links and search results.
+
+## Publish a blog post
+
+Write and revise the article in `docs/drafts/`. Tracked drafts stay out
+of the blog archive, sidebar and site search. Anyone with the direct URL
+can still read a draft once the site rebuilds.
+
+When the article is ready to publish, make these changes together.
+
+1. Move the draft to `docs/blog/YYYY-MM-DD-title.md`. Use the actual
+   publication date in the filename and byline. A future date won't
+   delay publication.
+2. Add the date and linked title to the [blog archive](../blog/README.md),
+   newest first. Update links to the old draft and check images and links
+   from the new location. The build generates the sidebar from filenames.
+3. [Check the links](#check-documentation-changes) and commit the move,
+   archive entry, assets and link changes together.
+
+Once the commit reaches `platformio` by push or merge, the
+[Pages workflow](ci-and-releases.md#publish-to-github-pages) rebuilds and
+deploys the site automatically after the required checks pass. There is
+no separate publishing step.
+
+After the publication date, [only repair broken links](ci-and-releases.md#check-edits)
+and append a dated note identifying the link and the reason for the change.
 
 ## Generate the firmware reference
 

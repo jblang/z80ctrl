@@ -10,6 +10,7 @@ pio run -e host -t check
 
 ## Firmware and guest software
 
+- Follow the [coding conventions](coding-style.md) for C and Z80 assembly.
 - [Firmware architecture](firmware-architecture.md) explains how the AVR
   and Z80 share the bus. Start with the [source map](firmware-architecture.md#source-map)
   to find a subsystem or look up the [AVR driver interfaces](../../firmware/lib/avr/README.md).
@@ -36,17 +37,21 @@ to physical media, use the [Rev 6 hardware checks](hardware-validation.md).
 
 ## Documentation
 
-Follow the [style guide](style-guide.md) for prose, C and assembly. The
-[coding agent instructions](../../AGENTS.md) list the checks for each change.
+Use the [documentation style guide](style-guide.md) to choose where a
+topic belongs and the [handwritten samples](writing-samples.md) for tone.
+The [coding agent instructions](../../AGENTS.md) list the checks for each change.
 
 - [Check links](build-docs.md#check-documentation-changes) and
   [preview the site locally](build-docs.md#preview-the-site-locally).
-- [Add a page to the site](build-docs.md#add-pages-to-the-site).
+- [Add a page to the site](build-docs.md#add-pages-to-the-site) or
+  [publish a blog post](build-docs.md#publish-a-blog-post).
 - [Generate the firmware reference](build-docs.md#generate-the-firmware-reference)
   and [audit conditional builds](build-docs.md#audit-conditional-code).
 
 ## Project maintenance
 
+- [Agent workflow](agent-workflow.md) covers scope checks, when to plan
+  and how to run PlatformIO in the sandbox.
 - [CI and release packaging](ci-and-releases.md) describes how the workflows
   select jobs and publish the Rev 6 package. Before release, [test the ZIP](host-integration.md#test-a-package-before-copying-it-to-a-card)
   and [verify the guest files](ci-and-releases.md#verify-a-guest-release).

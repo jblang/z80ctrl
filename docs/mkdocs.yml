@@ -65,9 +65,12 @@ nav:
       - Guest test suites: docs/developer/guest-tests.md
       - Rev 6 hardware checks: docs/developer/hardware-validation.md
     - Project maintenance:
+      - Agent workflow: docs/developer/agent-workflow.md
+      - Documentation style: docs/developer/style-guide.md
+      - Writing samples: docs/developer/writing-samples.md
+      - Coding style: docs/developer/coding-style.md
       - Documentation builds: docs/developer/build-docs.md
       - CI and release packaging: docs/developer/ci-and-releases.md
-      - Style guide: docs/developer/style-guide.md
     - Plans:
       - Open plans:
         - Index and priorities: docs/developer/plans/README.md
@@ -96,6 +99,8 @@ nav:
         - Host integration tests: docs/developer/plans/complete/test-harness.md
         - PlatformIO migration: docs/developer/plans/complete/platformio-build.md
         - Documentation overhaul: docs/developer/plans/complete/documentation-overhaul.md
+        - Task plan workflow: docs/developer/plans/complete/task-plan-workflow.md
+        - Blog publishing workflow: docs/developer/plans/complete/blog-publishing.md
         - Firmware Doxygen reference: docs/developer/plans/complete/doxygen.md
     - License: LICENSE.md
   - Blog: docs/blog/README.md
