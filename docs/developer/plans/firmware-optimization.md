@@ -46,7 +46,7 @@ sequential record I/O before keeping a change.
 The [stock build](../../../firmware/platformio.ini) enables shared call
 prologues (`-mcall-prologues`) and relaxation (`-mrelax` and `-Wl,--relax`).
 Compare stock with all three flags removed on the same board, card and
-clock. Time [sequential record I/O](../firmware-architecture.md#follow-a-cpm-file-copy)
+clock. Time [sequential record I/O](../hardware-validation.md#time-a-cpm-file-copy)
 through final close and verify the copies. Repeat the [disassembler size
 comparison](complete/disassembler-size.md#measurement-method) with
 each pair of settings to see how much of the decoder saving remains.

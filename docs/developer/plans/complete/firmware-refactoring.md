@@ -2,7 +2,7 @@
 
 **Complete.** The command table landed in `44f2617`. The subsequent
 helper and module changes are documented in the
-[developer guide](../../firmware-architecture.md#monitor-and-memory-helpers). The project
+[developer guide](../../monitor-implementation.md#command-dispatch). The project
 retired this plan in `90899f6`.
 
 ## Original scope

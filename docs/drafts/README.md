@@ -128,7 +128,7 @@ Follow with the board-tested 130-record copy between directories. Run
 Check the preserved modification date with ZXD. Show how two open files
 let alternating reads and writes cross a 16 KiB extent boundary. Leave
 the booted CP/NET session to the RomWBW article.
-[Drive letters](../guides/cpm-on-fat.md#drive-letters-and-fat-directories) · [Utilities and dates](../guides/cpm-on-fat.md#users-utilities-and-dates) · [Copy test](../developer/firmware-architecture.md#follow-a-cpm-file-copy).
+[Drive letters](../guides/cpm-on-fat.md#drive-letters-and-fat-directories) · [Utilities and dates](../guides/cpm-on-fat.md#users-utilities-and-dates) · [Copy test](../developer/firmware-build.md#cpm-record-io-regression).
 
 - **2019-12-02** — First AVR BDOS implementation for standalone CP/M programs. [`60cae82`](https://github.com/jblang/z80ctrl/commit/60cae821c7b05f5ed8e32a32f53c89691f1323fd)
 - **2019-12-05** — Revised the first implementation, including directory and record behavior. Authored on 2019-12-03. [`cabc1bc`](https://github.com/jblang/z80ctrl/commit/cabc1bc0853d6d86b4ea66fda9239b1d9332f41c)

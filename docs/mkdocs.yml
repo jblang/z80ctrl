@@ -11,7 +11,6 @@ not_in_nav: |
   /docs/README.md
   /docs/drafts/
   /firmware/lib/avr/README.md
-  /guest/README.md
 validation:
   links:
     anchors: warn
@@ -54,16 +53,22 @@ nav:
     - DMA and byte I/O: docs/reference/dma-and-byte-io.md
   - Development:
     - Developer guide: docs/developer/README.md
-    - Firmware architecture: docs/developer/firmware-architecture.md
-    - RomWBW port: docs/developer/romwbw-port.md
-    - Standalone ZSDOS runtime: docs/developer/zsdos-runtime.md
-    - Firmware builds and unit tests: docs/developer/firmware-build.md
-    - Host integration tests: docs/developer/host-integration.md
-    - Rev 6 hardware checks: docs/developer/hardware-validation.md
-    - Guest test suites: docs/developer/guest-tests.md
-    - Documentation builds: docs/developer/build-docs.md
-    - CI and release packaging: docs/developer/ci-and-releases.md
-    - Style guide: docs/developer/style-guide.md
+    - Firmware and guest software:
+      - Firmware architecture: docs/developer/firmware-architecture.md
+      - Monitor implementation: docs/developer/monitor-implementation.md
+      - RomWBW port: docs/developer/romwbw-port.md
+      - Standalone ZSDOS runtime: docs/developer/zsdos-runtime.md
+      - Firmware API: doxygen/index.html
+    - Build and test:
+      - Firmware builds and unit tests: docs/developer/firmware-build.md
+      - Guest software and builds: guest/README.md
+      - Host integration tests: docs/developer/host-integration.md
+      - Guest test suites: docs/developer/guest-tests.md
+      - Rev 6 hardware checks: docs/developer/hardware-validation.md
+    - Project maintenance:
+      - Documentation builds: docs/developer/build-docs.md
+      - CI and release packaging: docs/developer/ci-and-releases.md
+      - Style guide: docs/developer/style-guide.md
     - Plans:
       - Open plans:
         - Index and priorities: docs/developer/plans/README.md
@@ -94,7 +99,6 @@ nav:
         - Documentation overhaul: docs/developer/plans/complete/documentation-overhaul.md
         - Firmware Doxygen reference: docs/developer/plans/complete/doxygen.md
     - License: LICENSE.md
-    - Firmware API: doxygen/index.html
   - Blog: docs/blog/README.md
   - GitHub: https://github.com/jblang/z80ctrl
 plugins:

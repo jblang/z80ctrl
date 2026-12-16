@@ -22,7 +22,7 @@ you disabled are still there.
    Verify that rejected updates leave the file intact.
 2. Run BDOSTEST, CPNTEST, ZXD and stock PIP where supported. Compare the
    130-record copies byte for byte and time both directions through final
-   close. Check the [warm copy test](../firmware-architecture.md#follow-a-cpm-file-copy)
+   close. Check the [warm copy test](../firmware-build.md#cpm-record-io-regression)
    for extra filesystem operations and measure peak stack use during transfers.
 3. Repeat the [bootstrap and video checks](guest-service-board-tests.md#boot-media-monitor-and-video)
    for builds that change either feature. Record equipment-dependent skips.

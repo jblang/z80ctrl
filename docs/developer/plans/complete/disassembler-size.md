@@ -11,7 +11,7 @@ Static SRAM stays at 3,865 bytes. Most of the saving is in `disasm_mem`,
 where the compiler inlines much of the decoder. A smaller read window
 helps cut its local stack frame from 341 to 56 bytes.
 
-The [developer guide](../../firmware-architecture.md#z80-disassembler) links
+The [developer guide](../../monitor-implementation.md#z80-disassembler) links
 to the decoder interface, opcode map and tests. This record explains how to measure a change and
 which alternatives are worth revisiting.
 
@@ -400,7 +400,7 @@ on a board remain unmeasured.
 
 ## Verification
 
-The [regular tests](../../firmware-architecture.md#z80-disassembler) check
+The [regular tests](../../monitor-implementation.md#z80-disassembler) check
 the decoder's text, length, input consumption, output bounds and
 listing addresses. They cover all signed displacements and byte and
 word immediate values. The [bus mock](../../../../firmware/test/io_mock_test.c)

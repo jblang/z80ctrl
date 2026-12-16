@@ -1,5 +1,16 @@
 # Documentation builds
 
+## Check documentation changes
+
+Run `pio run -e host -t check-links` from the repository root. This check
+also runs before `pages`. For a standalone check with only Python and Git,
+run `python3 docs/check_links.py`. Both commands check relative links,
+images and heading fragments in Markdown files and extensionless READMEs.
+Check external links separately.
+Verify changed examples with the equipment and inputs they specify.
+
+## Preview the site locally
+
 Run these commands from the repository root. Put Doxygen
 1.18.0 on your PATH and install the [documentation dependencies](../requirements.txt)
 in the Python environment that runs PlatformIO. Use Python 3.11.5 or newer.
@@ -16,6 +27,8 @@ Open [the local preview](http://127.0.0.1:8000/) to use search. Press Ctrl+C
 to stop the server. Rerun the Pages target after an edit, then refresh
 the browser. The [deployment workflow](ci-and-releases.md#publish-to-github-pages)
 adds the Rev 6 ZIP when it publishes the site.
+
+## Add pages to the site
 
 The [Pages build](../build_pages.py) stages tracked Markdown, extensionless
 READMEs, assets and a fresh Doxygen reference. It runs MkDocs NG in strict
@@ -34,15 +47,6 @@ To include a guide in Getting Started, use its source path with
 `docs/getting-started/` in place of `docs/` in that menu. The build renders
 the same Markdown with the Getting Started sidebar. Keep the guide's
 ordinary path in Guides for direct links and search results.
-
-## Check documentation changes
-
-Run `pio run -e host -t check-links` from the repository root. This check
-also runs before `pages`. For a standalone check with only Python and Git,
-run `python3 docs/check_links.py`. Both commands check relative links,
-images and heading fragments in Markdown files and extensionless READMEs.
-Check external links separately.
-Verify changed examples with the equipment and inputs they specify.
 
 ## Generate the firmware reference
 

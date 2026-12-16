@@ -104,17 +104,8 @@ check that the originals stay intact.
 Use an empty Minicom download directory and [send the three files
 back](../guides/monitor.md#send-to-minicom-with-zmodem) with one `sz` command.
 Check that Minicom starts receiving automatically and compare the
-downloads byte for byte with the originals. The sender reuses one
-1 KiB stack buffer for metadata and file data. It waits for an
-acknowledgment after each block and honors smaller receiver windows.
-
-The receiver advertises a 1 KiB window and full duplex so `sz` honors
-`-w`. It uses two 1 KiB buffers on the stack. Before acknowledging a
-full window, it directs UART 0 input into the spare buffer. During the
-write the interrupt handler decodes escapes and checks CRCs. Foreground
-code takes back the decoder when FatFs returns. Only verified data
-goes to the file. If a write fails after an acknowledgment, the receiver
-cancels the batch and tries to remove the incomplete file.
+downloads byte for byte with the originals. For the buffer sizes and UART
+handoff, see [ZMODEM transfers](monitor-implementation.md#zmodem-transfers).
 
 For the following checks, [enable `FEAT_XYMODEM=1`](../guides/firmware-installation.md#select-firmware-features)
 and use a terminal with XMODEM and YMODEM support. At the monitor, run

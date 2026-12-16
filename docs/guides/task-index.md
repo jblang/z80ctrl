@@ -121,11 +121,9 @@
 
 ## Program the Z80
 
-### Guest programs and assembly routines
+### Native programs and assembly routines
 
 - [Write a native PRG].
-- [Assemble the guest programs].
-- [Stage an SD card from source].
 - [Read a FAT file from assembly].
 - [Look up library calls and register conventions].
 
@@ -149,52 +147,13 @@
 - [Submit a DMA request].
 - [Relocate the mailbox].
 
-## Build and test a change
-
-### Firmware and AVR drivers
-
-- [Find the firmware handler and its tests].
-- [Look up the AVR driver interfaces].
-- [Build Rev 6].
-- [Run the host checks].
-
-### Z80 disassembler
-
-- [Find the disassembler interface and opcode map].
-- [Compare the monitor output with the assembler listing].
-- [Check indexed CB stepping on Rev 6].
-
-### Guest builds and release checks
-
-- [Compare guest binaries with SjASMPlus].
-- [Build the RomWBW ROM, disk and CP/NET clients].
-- [Test the files in a release ZIP].
-- [Verify a guest release].
-
-### Integration tests on the host and Rev 6
-
-- [Test the monitor and guests without a board].
-- [Replay a RomWBW boot].
-- [Check a change on hardware].
-- [Run the guest suites on Rev 6].
-
-## Work on the documentation
-
-- [Check documentation links].
-- [Build the documentation site].
-- [Preview the site locally].
-- [Generate the firmware API reference].
-- [Audit documentation for conditional builds].
-- [Check the project style guide].
-- [Read the instructions for coding agents].
-
 ## Follow the project
 
 - [Read the project blog].
+- [Find the code behind a feature].
+- [Build and test a change].
+- [Work on the documentation].
 - [Find open work].
-- [Review the next-generation board design and its WAIT logic].
-- [Review the SIMH file-transfer proposal].
-- [Review the interactive host console proposal].
 - [Look up completed work and measurements].
 
 [See what you can do with z80ctrl]: ../overview.md
@@ -291,8 +250,6 @@
 [Access shared files from a CP/M user area]: cpnet.md#use-files-and-user-areas
 [Diagnose a missing shared file]: cpnet.md#troubleshooting
 [Write a native PRG]: native-programming.md#write-a-first-program
-[Assemble the guest programs]: ../../guest/README.md#build-the-guest-software
-[Stage an SD card from source]: ../../guest/README.md#stage-an-sd-card
 [Read a FAT file from assembly]:
   native-programming.md#reading-a-file-from-the-sd-card
 [Look up library calls and register conventions]:
@@ -311,46 +268,10 @@
   ../reference/dma-and-byte-io.md#make-a-dma-transaction
 [Submit a DMA request]: ../reference/dma-and-byte-io.md#make-a-dma-transaction
 [Relocate the mailbox]: ../reference/dma-and-byte-io.md#move-the-mailbox-0x1a
-[Find the firmware handler and its tests]:
-  ../developer/firmware-architecture.md#handlers-and-matching-tests
-[Look up the AVR driver interfaces]: ../../firmware/lib/avr/README.md
-[Build Rev 6]: ../developer/firmware-build.md#build-rev-6
-[Run the host checks]: ../developer/firmware-build.md#run-the-host-tests
-[Find the disassembler interface and opcode map]:
-  ../developer/firmware-architecture.md#z80-disassembler
-[Compare the monitor output with the assembler listing]:
-  ../developer/host-integration.md#check-the-assembler-listing
-[Check indexed CB stepping on Rev 6]:
-  ../developer/hardware-validation.md#check-indexed-cb-stepping-on-rev-6
-[Compare guest binaries with SjASMPlus]:
-  ../../guest/README.md#check-compatibility-with-sjasmplus
-[Build the RomWBW ROM, disk and CP/NET clients]:
-  romwbw.md#build-the-rom-and-disk-image
-[Test the files in a release ZIP]:
-  ../developer/host-integration.md#test-a-package-before-copying-it-to-a-card
-[Verify a guest release]:
-  ../developer/ci-and-releases.md#verify-a-guest-release
-[Test the monitor and guests without a board]: ../developer/host-integration.md
-[Replay a RomWBW boot]: ../developer/host-integration.md#replay-a-boot
-[Check a change on hardware]: ../developer/hardware-validation.md
-[Run the guest suites on Rev 6]: ../developer/guest-tests.md
-[Check documentation links]:
-  ../developer/build-docs.md#check-documentation-changes
-[Build the documentation site]: ../developer/build-docs.md
-[Preview the site locally]: ../developer/build-docs.md
-[Generate the firmware API reference]:
-  ../developer/build-docs.md#generate-the-firmware-reference
-[Audit documentation for conditional builds]:
-  ../developer/build-docs.md#audit-conditional-code
-[Check the project style guide]: ../developer/style-guide.md
-[Read the instructions for coding agents]: ../../AGENTS.md
 [Read the project blog]: ../blog/README.md
+[Find the code behind a feature]: ../developer/README.md#firmware-and-guest-software
+[Build and test a change]: ../developer/README.md#build-and-test
+[Work on the documentation]: ../developer/README.md#documentation
 [Find open work]: ../developer/plans/README.md
-[Review the next-generation board design and its WAIT logic]:
-  ../developer/plans/nextgen-design.md
-[Review the SIMH file-transfer proposal]:
-  ../developer/plans/simh-pseudo-device.md
-[Review the interactive host console proposal]:
-  ../developer/plans/guest-service-integration-testing.md
 [Look up completed work and measurements]:
   ../developer/plans/complete/README.md

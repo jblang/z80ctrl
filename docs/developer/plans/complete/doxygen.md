@@ -99,7 +99,7 @@ read. [Memory stream implementation](https://github.com/jblang/z80ctrl/blob/caa4
   behavior depends on interrupt context, state, timing, or ownership.
 
 Audit one subsystem at a time. Check interface descriptions against callers
-and use the matching tests to confirm behavior. [Handlers and matching tests](../../firmware-architecture.md#handlers-and-matching-tests)
+and use the matching tests to confirm behavior. [Handlers and matching tests](../../firmware-build.md#handlers-and-matching-tests)
 
 | Subsystem | What to verify in the source and rendered reference |
 | --- | --- |
