@@ -3,15 +3,15 @@
 **Complete.** Commit `15b8a08` moved file requests to the shared BDOS
 mailbox. Commit `f23d9d8` restored stock `NETWORK` drive mapping on both
 slices. The proposed `FATDRV` command below was superseded. See the
-[implementation and tests](#outcome) and [CP/NET setup](../../../guides/cpnet.md).
+[implementation and tests](#outcome) and [CP/NET setup](../../../guides/romwbw.md#share-sd-card-files-with-cpnet).
 
-Make a monitor-exported FAT directory available as an ordinary drive in a booted RomWBW CP/M 2.2 or CP/M 3 system. Keep CP/NET's resident drive routing and replace its Z80-to-AVR packet exchange with direct file operations. A user who has exported `/SHARE` as server drive C should be able to map it to K with one CP/M command, run `PIP A:=K:FILE.BIN`, and still use K at the next prompt. Keep `RDATE` working on boards with an RTC. [Current setup](../../../guides/cpnet.md)
+Make a monitor-exported FAT directory available as an ordinary drive in a booted RomWBW CP/M 2.2 or CP/M 3 system. Keep CP/NET's resident drive routing and replace its Z80-to-AVR packet exchange with direct file operations. A user who has exported `/SHARE` as server drive C should be able to map it to K with one CP/M command, run `PIP A:=K:FILE.BIN`, and still use K at the next prompt. Keep `RDATE` working on boards with an RTC. [Current setup](../../../guides/romwbw.md#share-sd-card-files-with-cpnet)
 
 ## Where to change the requester
 
 1. Follow a local read, a mapped read and a return to the command prompt in each bundled requester. Identify where NDOS has resolved the logical drive and still has the application's file control block (FCB) and DMA addresses. Insert the direct call there. By the time SNIOS receives `SNDMSG`, NDOS has already copied the request into a packet. Replacing SNIOS alone would leave that copy on every record. [Current transport](https://github.com/jblang/RomWBW/blob/4ac3cc131f08d57a5c80c020a02b6eab0b804abf/Source/CPNET/z80ctrl/snios.asm)
 2. Preserve the CP/M 2.2 resident NDOS/SNIOS installation and CCP reload, and the CP/M 3 resident system extension. Keep local calls on their existing BDOS path. The RomWBW build packages a binary NDOS for 2.2 and patches a binary NDOS3 for 3. Match available requester source to the shipped versions and verify relocation before editing. If a binary patch is needed, verify its input bytes and relocation entries at build time. Confine the changes to the z80ctrl client builds. [Client build](https://github.com/jblang/RomWBW/blob/4ac3cc131f08d57a5c80c020a02b6eab0b804abf/Source/CPNET/Makefile) · [Existing CP/M 3 patcher](https://github.com/jblang/RomWBW/blob/4ac3cc131f08d57a5c80c020a02b6eab0b804abf/Source/CPNET/z80ctrl/mkndos3.py)
-3. Give both clients the same installation and mapping command. Proposed syntax is `FATDRV K:=C:` after `share C /SHARE`. On a second invocation, reuse the resident installation to add or inspect a mapping. Check the export and detect an occupied letter before changing the table. Keep local boot drives usable on failure. Package the matching guest components on each RomWBW disk. [RomWBW build guide](../../../guides/romwbw.md#build-the-rom-and-disk-image)
+3. Give both clients the same installation and mapping command. Proposed syntax is `FATDRV K:=C:` after `share C /SHARE`. On a second invocation, reuse the resident installation to add or inspect a mapping. Check the export and detect an occupied letter before changing the table. Keep local boot drives usable on failure. Package the matching guest components on each RomWBW disk. [RomWBW build guide](../../romwbw-port.md#build-the-rom-and-disk-image)
 
 ## Direct file operations
 
@@ -54,7 +54,7 @@ CPNETLDR on CP/M 2.2 or NDOS3 on CP/M 3 installs the matching requester.
 On either slice, the stock `NETWORK K:=C:[0]` command records the mapping
 in NDOS. When an application reads K, NDOS
 routes the request to SNIOS. When it reads a local drive, NDOS passes the
-call to local BDOS. [CP/NET setup](../../../guides/cpnet.md)
+call to local BDOS. [CP/NET setup](../../../guides/romwbw.md#share-sd-card-files-with-cpnet)
 
 ZSDOS and SNIOS submit opcode `50h` with the drive, user, operand and data
 address in the 12-byte mailbox at `FEF0h`. The AVR resolves the drive,
@@ -108,7 +108,7 @@ FAT’s read-only attribute protects an image. This retires `DISKS.CFG` and
 its line and file buffers on the initialization stack. Stock saved 744 flash
 and 2 static SRAM bytes. With Altair off the change was 88,532 → 87,640
 flash and 3,764 → 3,762 static SRAM (−892 / −2). With RomWBW off both links
-used 89,126 / 3,870 bytes. [SD card layout and migration](../../../guides/romwbw.md#prepare-the-sd-card)
+used 89,126 / 3,870 bytes. [SD card layout and migration](../../../reference/monitor-commands.md#romwbw-disk-images)
 
 ### Rev 6 and Z80 size
 

@@ -6,6 +6,8 @@ can do, or use the [task index] to find a particular procedure.
 
 - **Software guides** — [Install the firmware], [run your first program], or
   [write a native Z80 program].
+- **CP/M** — [Run a COM file from the SD card], [boot an AltairZ80 floppy],
+  or [start RomWBW and share files with CP/NET].
 - **Hardware guides** — [Choose boards for your system] and find the assembly
   instructions for your revision.
 - **Reference** — Look up [monitor command arguments] or the [registers used by
@@ -21,6 +23,9 @@ can do, or use the [task index] to find a particular procedure.
 [Install the firmware]: guides/firmware-installation.md
 [run your first program]: guides/monitor.md#run-your-first-program
 [write a native Z80 program]: guides/native-programming.md
+[Run a COM file from the SD card]: guides/cpm-on-fat.md
+[boot an AltairZ80 floppy]: guides/altairz80-disk-images.md
+[start RomWBW and share files with CP/NET]: guides/romwbw.md
 [monitor command arguments]: reference/monitor-commands.md
 [registers used by guest assembly routines]: reference/guest-assembly.md
 [developer guide]: developer/README.md

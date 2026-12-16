@@ -219,6 +219,9 @@ So now I have an editor that will open the file I give it, a way to get the
 file back to my PC and a place to put it. Maybe I ought to write the next post
 in ZDE. Nah, I'll probably just have AI do it.
 
+*Updated 2026-12-15. The CP/NET link now points to the file-sharing
+instructions in the RomWBW guide.*
+
 [wrote about using z80ctrl to program a flash ROM]:
   2018-06-28-transparent-paging.md
 [new board]: ../developer/plans/nextgen-design.md
@@ -234,7 +237,7 @@ in ZDE. Nah, I'll probably just have AI do it.
 [one hard disk image]:
   ../guides/romwbw.md#start-the-rom-and-choose-a-disk-slice
 [same file requests]: ../reference/dma-and-byte-io.md#shared-bdos-service-0x50
-[CP/NET]: ../guides/cpnet.md
+[CP/NET]: ../guides/romwbw.md#share-sd-card-files-with-cpnet
 [run CP/M programs directly from the monitor]: ../guides/cpm-on-fat.md
 [announced that feature in 2019]:
   2019-12-22-new-features.md#seamless-cpm-integration

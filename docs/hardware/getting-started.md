@@ -60,11 +60,9 @@ use that CPU card without buying the companion board.
   `0000h`, with the lower 32 KiB enabled after you remove the ROM card. This
   gives the monitor all 64 KiB for native z80ctrl programs and CP/M software
   that fits in that memory.
-- **Z80 CPU v2.1 and a compatible 512 KiB ROM/512 KiB RAM module.** Check the
-  module's bank switching before choosing the firmware and RomWBW builds. The
-  builds for the companion board expect a different bank register. In this
-  configuration the separate CPU and memory cards take the place of the
-  companion board.
+- **Z80 CPU v2.1 and a compatible 512 KiB ROM/512 KiB RAM module.** The
+  separate CPU and memory cards take the place of the companion board.
+  This module needs firmware configured for its bank registers.
 
 Start with z80ctrl, the CPU, and RAM on the backplane. Leave the standard
 RC2014 clock, serial, ROM, and CompactFlash cards out. z80ctrl supplies the
@@ -73,7 +71,7 @@ clock and console itself and loads software from the SD card into RAM.
 - [RC2014 Z80 CPU v2.1]
 - [RC2014 64 KiB RAM module and its jumpers]
 - [RC2014 512 KiB ROM/512 KiB RAM module]
-- [RomWBW configurations for different banking hardware]
+- [Firmware bank settings for the memory modules]
 
 ## Assembly guides by revision
 
@@ -120,8 +118,8 @@ https://smallcomputercentral.com/rcbus/sc100-series/sc113-modular-backplane-rc20
   https://rc2014.co.uk/modules/64k-ram/
 [RC2014 512 KiB ROM/512 KiB RAM module]:
   https://rc2014.co.uk/modules/512k-rom-512k-ram-module/
-[RomWBW configurations for different banking hardware]:
-  ../guides/romwbw.md#choose-the-rom-for-your-hardware
+[Firmware bank settings for the memory modules]:
+  ../developer/romwbw-port.md#boot-and-bank-switching
 [Classic Rev 6 assembly]: classic-assembly-rev6.md
 [Classic Rev 3 and Rev 4 assembly]: classic-assembly-rev34.md
 [Rev 1, Rev 2, and Rev 5 hardware notes]: known-issues.md

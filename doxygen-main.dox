@@ -155,7 +155,7 @@
  * Guest directory entries carry file and label data. Native FAT metadata
  * calls expose FAT modification dates. For the protocol details, see the
  * <a href="../../../docs/reference/dma-and-byte-io.md">DMA wire reference</a>
- * and the <a href="../../../docs/guides/cpnet.md">CP/NET guide</a>.
+ * and the <a href="../../../docs/guides/romwbw.md#share-sd-card-files-with-cpnet">CP/NET guide</a>.
  *
  * @section device_cleanup Guest exit
  *

@@ -60,7 +60,7 @@ ROM, card, and clock used so the throughput figures can be reproduced.
 | `share` and `unshare` | Let the monitor assign, list, and remove exports. For example, `share C /WORK ro` exports a directory read-only. RomWBW can map it to a local letter such as `K:`. |
 | `mount` and `unmount` | Accept image slots 0–7 or drive letters A–H, in either case, with an optional colon. Bare `mount` lists the letters, FAT short filenames, and access modes. |
 
-[Monitor command reference](../../../reference/monitor-commands.md) · [RomWBW sharing guide](../../../guides/cpnet.md)
+[Monitor command reference](../../../reference/monitor-commands.md) · [RomWBW sharing guide](../../../guides/romwbw.md#share-sd-card-files-with-cpnet)
 
 ### Translate CP/M file operations to FAT
 
@@ -133,7 +133,7 @@ requesters together. The polled HBIOS disk, serial, timer, and RTC paths use
 the mailbox directly. Interrupt-enabled builds stage requests in private
 buffers. Track changes from driver source through ROMs and from requester
 source through client archives, affected slices, and the combo disk image.
-[RomWBW build guide](../../../guides/romwbw.md#build-the-rom-and-disk-image)
+[RomWBW build guide](../../romwbw-port.md#build-the-rom-and-disk-image)
 
 ## Follow-up decisions
 

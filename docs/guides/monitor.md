@@ -370,4 +370,4 @@ z80ctrl:/>
 [RTC firmware selection]: firmware-installation.md#rtc-firmware-selection
 [AltairZ80 disk images]: altairz80-disk-images.md
 [standalone CP/M programs]: cpm-on-fat.md
-[CP/NET under RomWBW]: cpnet.md
+[CP/NET under RomWBW]: romwbw.md#share-sd-card-files-with-cpnet

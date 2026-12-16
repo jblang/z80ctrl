@@ -34,7 +34,7 @@ assignment, check that every port the AVR handles still falls within the
 selected range.
 
 - [Default I/O port assignments]
-- [Jumper setup for RomWBW on Rev 6]
+- [Boot RomWBW on Rev 6]
 
 ## JP1 and JP2 on Rev 1 to Rev 4
 
@@ -124,8 +124,7 @@ boards use that pin.
 - [Initial setup for Rev 6]
 
 [Default I/O port assignments]: dma-and-byte-io.md#default-ports
-[Jumper setup for RomWBW on Rev 6]:
-  ../guides/romwbw.md#choose-the-rom-for-your-hardware
+[Boot RomWBW on Rev 6]: ../guides/romwbw.md
 [Known Rev 1 hardware issues]: ../hardware/known-issues.md#rev1-board
 [SPI headers]: ../hardware/io-expander.md#reserve-populated-spi-headers
 [I/O expander initial jumper settings]:

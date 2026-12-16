@@ -102,18 +102,18 @@
 
 ### RomWBW boot and disk slices
 
-- [Choose the RomWBW ROM for your memory board].
+- [Prepare an SD card to boot RomWBW].
 - [Set up numbered disk images].
 - [Boot a CP/M slice].
+- [Choose an operating system].
+- [Look up a boot menu program].
 
 ### CP/NET file sharing
 
 - [Export an SD directory through CP/NET].
 - [Map a CP/NET drive in CP/M 2.2 or CP/M 3].
-- [Make a CP/NET export read-only].
-- [Check the length of a file copied through CP/NET].
-- [Access shared files from a CP/M user area].
-- [Diagnose a missing shared file].
+- [Copy a file between CP/M and the SD card].
+- [Manage writable and read-only exports].
 
 ## Program the Z80
 
@@ -172,7 +172,7 @@
 [Update an older standalone CP/M runtime]:
   cpm-on-fat.md#run-a-standalone-com-program
 [Upgrade RomWBW while keeping the old disk image]:
-  romwbw.md#prepare-the-sd-card
+  ../reference/monitor-commands.md#romwbw-disk-images
 [Choose firmware features, including optional X/YMODEM transfers]:
   firmware-installation.md#select-firmware-features
 [Select the driver for your RTC]:
@@ -228,17 +228,15 @@
   ../reference/monitor-commands.md#disk-images-and-directory-exports
 [Unmount a disk image]:
   ../reference/monitor-commands.md#disk-images-and-directory-exports
-[Choose the RomWBW ROM for your memory board]:
-  romwbw.md#choose-the-rom-for-your-hardware
-[Set up numbered disk images]: romwbw.md#prepare-the-sd-card
+[Prepare an SD card to boot RomWBW]: romwbw.md
+[Set up numbered disk images]: ../reference/monitor-commands.md#romwbw-disk-images
 [Boot a CP/M slice]: romwbw.md#start-the-rom-and-choose-a-disk-slice
-[Export an SD directory through CP/NET]: cpnet.md#export-a-directory
-[Map a CP/NET drive in CP/M 2.2 or CP/M 3]: cpnet.md#install-and-map-the-drive
-[Make a CP/NET export read-only]: cpnet.md#manage-exports
-[Check the length of a file copied through CP/NET]:
-  cpnet.md#use-files-and-user-areas
-[Access shared files from a CP/M user area]: cpnet.md#use-files-and-user-areas
-[Diagnose a missing shared file]: cpnet.md#troubleshooting
+[Choose an operating system]: romwbw.md#operating-systems-on-the-prepared-disk
+[Look up a boot menu program]: romwbw.md#boot-menu-programs
+[Export an SD directory through CP/NET]: romwbw.md#export-a-directory
+[Map a CP/NET drive in CP/M 2.2 or CP/M 3]: romwbw.md#start-cpnet-and-map-the-drive
+[Copy a file between CP/M and the SD card]: romwbw.md#copy-a-file-in-either-direction
+[Manage writable and read-only exports]: romwbw.md#manage-exports
 [Write a native PRG]: native-programming.md#write-a-first-program
 [Read a FAT file from assembly]:
   native-programming.md#reading-a-file-from-the-sd-card

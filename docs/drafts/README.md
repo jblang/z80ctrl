@@ -96,7 +96,7 @@ Map it with `NETWORK`, copy a file to the local image with PIP and read
 it back. Draw the two paths taken by that one copy. K: goes through
 NDOS and the resident SNIOS to the AVR's shared BDOS service. A: goes
 through the block driver to the disk image.
-[RomWBW guide](../guides/romwbw.md) · [CP/NET setup](../guides/cpnet.md#install-and-map-the-drive).
+[RomWBW guide](../guides/romwbw.md) · [CP/NET setup](../guides/romwbw.md#start-cpnet-and-map-the-drive).
 
 ### z80ctrl firmware and tests
 

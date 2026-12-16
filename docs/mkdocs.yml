@@ -33,7 +33,6 @@ nav:
       - CP/M on FAT: docs/guides/cpm-on-fat.md
       - AltairZ80 disk images: docs/guides/altairz80-disk-images.md
       - RomWBW: docs/guides/romwbw.md
-      - CP/NET: docs/guides/cpnet.md
       - Native programming: docs/guides/native-programming.md
       - Firmware installation: docs/guides/firmware-installation.md
     - Hardware:

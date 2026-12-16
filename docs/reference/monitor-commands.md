@@ -180,16 +180,21 @@ first prefix. Use `memrd` to match reads of later bytes as well.
 
 ## Disk images and directory exports
 
-The monitor includes `share` and `unshare` when either standalone BDOS or
-CP/NET is enabled. Standalone programs use the launch directory as A: and
-can use shares on B: through H:. CP/NET can use shares on A: through H:.
-The `cpmuser` and `path` commands apply to standalone launches. `romwbw`
-requires `FEAT_ROMWBW=1`, and `boot` requires `FEAT_SIMH_FLOPPY=1`. `mount` and
-`unmount` are available when either Altair or RomWBW is enabled. Existing
-images open read-only if the file or volume is write-protected. Close native
-FAT handles before mounting their images. With only RomWBW enabled, `mount`
-requires an existing image. With only Altair enabled, use a 137-byte-sector
-image. A length that fits both layouts is treated as whole Altair tracks.
+A mounted image supplies a whole disk. An export makes a FAT directory
+available as individual files. Image slots and exports use independent
+drive letters.
+
+- **Disk images.** `boot` requires `FEAT_SIMH_FLOPPY=1` and `romwbw` requires
+  `FEAT_ROMWBW=1`. Either enables `mount` and `unmount`.
+- **Directory exports.** Either standalone BDOS or CP/NET enables `share`
+  and `unshare`. Standalone programs use the launch directory as `A:` and
+  exports on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`.
+  The `cpmuser` and `path` commands apply to standalone launches.
+
+Close native FAT handles before mounting an image. Write-protected files
+and volumes open read-only. With only RomWBW enabled, `mount` requires an
+existing image. With only Altair enabled, use a 137-byte-sector image.
+A length that fits both layouts is treated as whole Altair tracks.
 [Feature switches]
 
 | Syntax | Behavior |
@@ -209,6 +214,25 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 - [RomWBW boot guide]
 - [CP/NET file access]
 - [Disk and CP/NET handlers]
+
+### RomWBW disk images
+
+RomWBW discovers numbered images in `/ROMWBW/` when it starts.
+`HD0.IMG` occupies slot 0. To add another disk, copy its image to
+`HD1.IMG` through `HD7.IMG` in that directory. Slot numbers can have
+gaps. To use a different filename for a session, mount it in the monitor
+before running `romwbw`. A manual mount takes precedence over the
+numbered file in that slot.
+
+On cards that used `DISKS.CFG`, copy each image to its numbered filename.
+For entries marked `ro`, set the image file's FAT read-only attribute.
+
+To upgrade a card you already use, power off the board and open the card
+on your computer. Move `/ROMWBW/ROMWBW.ROM` and `/ROMWBW/HD0.IMG` into a
+fresh backup directory outside `/ROMWBW/` so you can recover files from
+the old disk. Copy the matching pair from the new package's `sd_card/romwbw/`
+into `/ROMWBW/`, verify the copies and eject the card. If you keep using
+the old disk for CP/NET, install the [matching client files](../developer/romwbw-port.md#cpnet-client-archives).
 
 ## I/O and terminal
 
@@ -324,7 +348,7 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 [Run CP/M programs directly from the SD card]: ../guides/cpm-on-fat.md
 [AltairZ80 disk images]: ../guides/altairz80-disk-images.md
 [RomWBW boot guide]: ../guides/romwbw.md
-[CP/NET file access]: ../guides/cpnet.md
+[CP/NET file access]: ../guides/romwbw.md#share-sd-card-files-with-cpnet
 [Disk and CP/NET handlers]: ../../firmware/src/cpm.c
 [SPI DMA]: dma-and-byte-io.md#iox-spi-transfer-0x26
 [J4 range]: classic-jumpers.md#j4-io-wait-address

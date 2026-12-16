@@ -4,6 +4,8 @@
 The [implementation record](#verification-record)
 covers the final runs and skipped checks. The port map below predates
 the [current DMA and byte-I/O interface](../../../reference/dma-and-byte-io.md).
+The [RomWBW port guide](../../romwbw-port.md#copy-between-local-and-mapped-drives)
+follows a file copy through the shipped HBIOS and CP/NET drivers.
 
 ## 1. Goal & Scope
 
@@ -332,12 +334,12 @@ The z80ctrl port supports RomWBW with CP/M 2.2, ZSDOS, and CP/M 3. Its HBIOS
 drivers use programmable byte-I/O channels and a shared port `0x07` for DMA.
 Standalone `.COM` and `.PRG` programs use the same firmware services. The
 implementation and its Rev 6 acceptance run are complete.
-[RomWBW boot guide](../../../guides/romwbw.md) · [CP/NET guide](../../../guides/cpnet.md)
+[RomWBW boot guide](../../../guides/romwbw.md) · [CP/NET guide](../../../guides/romwbw.md#share-sd-card-files-with-cpnet)
 
 ### RomWBW checkout and boot
 
 - The RomWBW fork's `z80ctrl` branch lives in the separate, gitignored
-  `guest/RomWBW/` checkout. The [build guide](../../../guides/romwbw.md#build-the-rom-and-disk-image)
+  `guest/RomWBW/` checkout. The [build guide](../../romwbw-port.md#build-the-rom-and-disk-image)
   names the source revision and tools. The port follows RomWBW's module, device data block (`DDB`), and
   cascading configuration conventions. [RomWBW fork](https://github.com/jblang/RomWBW/tree/z80ctrl)
 - `RCZ80_z80ctrl` uses `MM_Z2` with 512 KiB ROM and 512 KiB RAM.
@@ -408,9 +410,7 @@ for opcode layouts and result values.
   The RomWBW fork builds the 8080-compatible DMA SNIOS for `CPN12Z8C.LBR`
   and uses `mkndos3.py` to install it in `NDOS3.COM` for `CPN3Z8C.LBR`.
   [CP/NET engine](https://github.com/jblang/z80ctrl/blob/df954436820602d70b3940436db3ce66c29653ff/firmware/lib/emulation/cpnet.c) · [CP/NET declarations](https://github.com/jblang/z80ctrl/blob/df954436820602d70b3940436db3ce66c29653ff/firmware/lib/emulation/cpnet.h)
-- The [CP/NET setup guide](../../../guides/cpnet.md) gives the archive
-  extraction, client startup, drive mapping, and clock check for each
-  CP/M version.
+- The [CP/NET setup guide](../../../guides/romwbw.md#share-sd-card-files-with-cpnet) covers client startup, drive mapping, and copying files on both CP/M versions.
 
 ### Rev 6 compatibility details
 

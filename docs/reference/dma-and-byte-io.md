@@ -966,10 +966,10 @@ file service.
 [DMA timer commands]: #50-hz-timer-0x160x17
 [SPI headers]: ../hardware/io-expander.md#spi-connectors
 [z8c_spi_xfer]: guest-assembly.md#iox-spi
-[RomWBW image filenames]: ../guides/romwbw.md#prepare-the-sd-card
+[RomWBW image filenames]: monitor-commands.md#romwbw-disk-images
 [Disk image handler]: ../../firmware/lib/emulation/diskimg.c
 [System and argument handlers]: ../../firmware/lib/emulation/dma.c
-[Manage exports]: ../guides/cpnet.md#manage-exports
+[Manage exports]: ../guides/romwbw.md#manage-exports
 [timer port access]: #timer-port-access
 [Z80 run loop]: ../../firmware/lib/bus/z80.c
 [Timer implementation]: ../../firmware/lib/emulation/dma.c
@@ -986,7 +986,7 @@ file service.
 [BDOS adapter]: ../../firmware/lib/emulation/bdos.c
 [Shared CP/M filesystem]: ../../firmware/lib/emulation/cpmfs.h
 [shared BDOS request]: #shared-bdos-service-0x50
-[combo disk]: ../guides/romwbw.md#prepare-the-sd-card
+[combo disk]: ../developer/romwbw-port.md#cpnet-client-archives
 [Resident driver]:
 https://github.com/jblang/RomWBW/blob/63e655c268066c95edfd38fc4c713f67d316aa43/Source/CPNET/z80ctrl/snios.asm
 [Shared mailbox]: ../../firmware/lib/emulation/bdos.h

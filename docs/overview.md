@@ -33,37 +33,35 @@ below. With a compatible banked memory board you can also run RomWBW.
 ### Direct CP/M on FAT
 
 If you have a CP/M application on your computer and just want to run it, copy
-its `.COM` file and the matching `zsdos.bin` to the card. Then type the
-application's filename at the monitor. The program sees the directory you
-started it from as drive `A:`. For instance, if you run MBASIC from a directory
-called `BASIC`, that's where you'll find the files you save when you take the
-card back to your computer.
+its `.COM` file and any files it needs to a directory on the prepared card.
+Leave `zsdos.bin` in the root. Type the application’s name at the monitor
+from its directory. The program sees that directory as drive `A:`. If you
+run MBASIC in a directory called `BASIC`, that’s where you’ll find the
+files you save when you take the card back to your computer.
 
 You can give each application a directory of its own and assign other
-directories to additional drive letters. Many CP/M programs get everything they
-need by calling the part of the operating system called BDOS. z80ctrl supplies
-those calls through `zsdos.bin`. If your program needs a particular BIOS or
-reads disk sectors directly, you'll want to boot a full CP/M system.
+directories to additional drive letters. If a program needs a particular
+BIOS or reads disk sectors directly, boot a full CP/M system.
 
 - [Run CP/M programs directly from the SD card]
 - [CP/M operating system manual]
 
 ### RomWBW
 
-RomWBW comes with several operating systems on one disk image. From the boot
-menu you can pick CP/M 2.2, banked CP/M 3, or ZSDOS. The same image has a
-word-processing disk with WordStar and ZDE. The wider RomWBW distribution has
-disks of games and programming tools, including HI-TECH C and Turbo Pascal.
+With the Rev 6 z80ctrl and the 512 KiB CPU/RAM/RTC companion board, you
+can start RomWBW from the prepared SD card. Its boot menu lets you choose
+among several operating systems on one disk image, including CP/M 2.2,
+banked CP/M 3 and ZSDOS. The same image has a word-processing disk with
+WordStar and ZDE.
 
-RomWBW also has drivers for many of the video and sound cards used with these
-machines. Which drivers you need depends on the cards you've installed. To get
-started, you'll need the ROM from the z80ctrl fork that matches your banked
-memory board and a disk image from the same build.
+If you’d like to edit a file on your computer and use it in CP/M, [CP/NET]
+lets you give a directory on the card a CP/M drive letter. Your CP/M tools
+can open those files by name while the rest of the system runs from the
+disk image.
 
 - [RomWBW setup for z80ctrl]
 - [RomWBW software catalog]
 - [RomWBW hardware support]
-- [RomWBW releases]
 
 ### AltairZ80 disk images
 
@@ -91,15 +89,6 @@ starts with a few lines of assembly that print a greeting.
 
 - [Native z80ctrl programming]
 - [Guest assembly library reference]
-
-## FAT file access from a booted CP/M system
-
-Say you're working in CP/M under RomWBW and want to edit some source files on
-your computer. With [CP/NET] you can keep them in a directory on the SD card
-and give that directory a CP/M drive letter. Your CP/M tools can then open the
-files by name, and you can put the card back in your computer to edit them.
-Native programs and CP/M programs run directly from the monitor can use those
-same files too.
 
 ## Monitor and hardware tools
 
@@ -133,14 +122,13 @@ https://ftpmirror.infania.net/sites/www.gaby.de/cpm/manuals/archive/cpm22htm/ind
 [RomWBW setup for z80ctrl]: guides/romwbw.md
 [RomWBW software catalog]: https://wwarthen.github.io/RomWBW/Catalog/
 [RomWBW hardware support]: https://wwarthen.github.io/RomWBW/Hardware/
-[RomWBW releases]: https://github.com/wwarthen/RomWBW/releases
 [Peter Schorn's collection]: https://schorn.ch/altair_4.php
 [AltairZ80 disk images]: guides/altairz80-disk-images.md
 [AltairZ80 simulator manual and sample software]:
 https://bitsavers.trailing-edge.com/simh.trailing-edge.com_201206/pdf/altairz80_doc.pdf#page=15
 [Native z80ctrl programming]: guides/native-programming.md
 [Guest assembly library reference]: reference/guest-assembly.md
-[CP/NET]: guides/cpnet.md
+[CP/NET]: guides/romwbw.md#share-sd-card-files-with-cpnet
 [Monitor tutorials]: guides/monitor.md
 [SPI I/O expander board assembly]: hardware/io-expander.md
 [Monitor commands for optional hardware]:

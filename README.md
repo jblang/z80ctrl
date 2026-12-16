@@ -52,7 +52,7 @@ See the [license and third-party attribution].
 [AltairZ80 disk images]: docs/guides/altairz80-disk-images.md
 [RomWBW]: docs/guides/romwbw.md
 [directly from a FAT32 SD card]: docs/guides/cpm-on-fat.md
-[CP/NET]: docs/guides/cpnet.md
+[CP/NET]: docs/guides/romwbw.md#share-sd-card-files-with-cpnet
 [Serial monitor]: docs/guides/monitor.md
 [file management]: docs/guides/monitor.md#file-management
 [ZMODEM file transfers]: docs/guides/monitor.md#transfer-a-file-over-serial

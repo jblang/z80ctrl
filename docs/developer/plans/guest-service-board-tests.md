@@ -148,7 +148,7 @@ card manifest in `verified.sha256`.
 
 ## Prepare the board and disposable card
 
-- [ ] Record `git rev-parse --short HEAD` and `git submodule status guest/RomWBW`. Build the checked-out firmware, guest programs, ROM and combo disk. From the repo root, run the following commands. Use the ROM and bank settings for your memory module. [RomWBW build and jumper settings](../../guides/romwbw.md#choose-the-rom-for-your-hardware)
+- [ ] Record `git rev-parse --short HEAD` and `git submodule status guest/RomWBW`. Build the checked-out firmware, guest programs, ROM and combo disk. From the repo root, run the following commands. Use the ROM and bank settings for your memory module. [RomWBW bank settings](../romwbw-port.md#boot-and-bank-switching) · [Rev 6 J4 jumper](../../reference/classic-jumpers.md#j4-io-wait-address)
 
   ```sh
   pio run -e rev6
@@ -218,7 +218,7 @@ z80ctrl:/TESTS>unshare all
 
 Keep C exported as `/SHARE`. Use `base 0`, then `romwbw`. Find the combo disk's **HBIOS unit** in the boot menu. Boot slice **0** for CP/M 2.2 and **3** for banked CP/M 3. For example, unit 1 takes `1.0` and `1.3`. Run the following on **each** slice, starting on the boot drive in user 0. [Boot menu](../../guides/romwbw.md#start-the-rom-and-choose-a-disk-slice)
 
-Use the [packaged requester](../../guides/cpnet.md#install-and-map-the-drive)
+Use the [packaged requester](../../guides/romwbw.md#start-cpnet-and-map-the-drive)
 on each slice. Run `CPNETLDR` (2.2) or `NDOS3` (3), then `NETWORK K:=C:[0]`.
 Extract `CPNETSTS.COM` from the matching user-4 library to inspect the mapping.
 
@@ -239,7 +239,7 @@ Extract `CPNETSTS.COM` from the matching user-4 library to inspect the mapping.
 ## Boot media, monitor and video
 
 - [ ] **AltairZ80 boot and persistence.** Boot the disposable `/TESTS/CPMTEST.DSK`. List A, copy a known file under a fresh name with PIP and wait for the CP/M prompt. Return to the monitor, unmount 0, boot the image again and read the copy. If you use original Altair disks, also boot a known-good Altair image. [Disk boot procedure](../../guides/altairz80-disk-images.md#boot-an-altairz80-image)
-- [ ] **Numbered RomWBW discovery.** Put a copy of a valid second block image at `/ROMWBW/HD7.IMG`, leaving 1–6 absent. Mark that file read-only using its FAT attribute. Boot and check for both Z8CDSK slots. At the monitor check their names and R/O or R/W modes. Manually mount a differently named writable image in slot 7 and start RomWBW again; the manual name should persist. Unmount 7 and rescan by starting RomWBW again; `HD7.IMG` should return read-only. Rename that file to `HD5.IMG` while the card is offline and check that the next cold boot discovers 5. An old `DISKS.CFG` pointing at another filename should have no effect. [Image naming and migration](../../guides/romwbw.md#prepare-the-sd-card)
+- [ ] **Numbered RomWBW discovery.** Put a copy of a valid second block image at `/ROMWBW/HD7.IMG`, leaving 1–6 absent. Mark that file read-only using its FAT attribute. Boot and check for both Z8CDSK slots. At the monitor check their names and R/O or R/W modes. Manually mount a differently named writable image in slot 7 and start RomWBW again; the manual name should persist. Unmount 7 and rescan by starting RomWBW again; `HD7.IMG` should return read-only. Rename that file to `HD5.IMG` while the card is offline and check that the next cold boot discovers 5. An old `DISKS.CFG` pointing at another filename should have no effect. [Image naming and migration](../../reference/monitor-commands.md#romwbw-disk-images)
 - [ ] **AltairZ80 bootstrap errors.** Temporarily rename root `SIMHBOOT.BIN` and boot the known-good AltairZ80 image. Expect a serial load error and the monitor prompt. Repeat with a 255-byte copy, then restore the 256-byte original and verify boot. With the valid bootstrap present, boot a separate truncated copy containing only the first 137 bytes of the AltairZ80 image. It must return to the monitor before running CP/M. A genuine Altair image can boot without `SIMHBOOT.BIN`.
 - [ ] **Monitor tools.** Check `help` includes descriptions and the enabled transfer and debugger commands. Use GREET for a breakpoint, watched opcode, disassembly and single step. Confirm normal execution resumes after clearing the watches. Load a known Intel HEX fixture and inspect its bytes; do one terminal file-transfer round trip and compare bytes. [Debugger transcript](../../guides/monitor.md#debugging) · [Serial transfer procedure](../hardware-validation.md#serial-file-transfers)
 - [ ] **TMS9918A, when fitted.** Cold boot with the supplied font. At `base 0`, use `tmsdump 208 20f`; the first eight bytes for glyph A should read `38 44 44 44 7C 44 44 00` from offset `0x208` in the stock font. Change those eight bytes in a disposable 2,048-byte copy, cold boot again, and verify the new bytes. Try a missing or short font and confirm a serial diagnostic and usable monitor, then restore the original. Stock startup enters text mode. If verifying tile initialization on the physical VDP, temporarily change the single startup call to `tms_init(TMS_TILE)` in a scratch build, repeat the VRAM check and restore stock firmware. The automated mode tests cover bitmap, blank and multicolor font skipping. [TMS initialization](../../../firmware/lib/peripherals/tms9918.c)

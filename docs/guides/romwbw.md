@@ -1,210 +1,276 @@
-# RomWBW boot guide
+# RomWBW on z80ctrl
 
-[RomWBW] gives you a choice of operating systems each time you turn on the Z80.
-You can boot CP/M 2.2, try CP/M 3 or ZSDOS, or use applications such as
-WordStar and ZDE, all from the same hard disk image. RomWBW divides that image
-into sections called *slices*. Each slice appears to CP/M as a separate disk.
+Start with the prepared SD card files in the [z80ctrl Rev 6 package].
+They include RomWBW and a bootable CP/M disk for a Rev 6 z80ctrl with
+the [512 KiB CPU/RAM/RTC companion board]. The matching [monitor firmware]
+is `firmware/firmware.hex` in the same ZIP.
 
-RomWBW also has drivers for a range of video and sound cards. The z80ctrl
-version adds drivers for the board's serial ports and for disk images on the SD
-card. Here we'll boot CP/M 2.2 on a Rev 6 z80ctrl with the 512 KiB CPU/RAM/RTC
-companion board. The Rev 6 package includes the ROM and disk image for this
-setup. Start with [SD card preparation] if you're using the package.
-
-- [RomWBW project]
-- [RomWBW user guide]
-- [z80ctrl RomWBW fork]
-
-If you're building your own AVR firmware, enable `FEAT_ROMWBW` so the monitor
-can load the ROM and the Z80 can read its disk. The stock Rev 6 build already
-includes both. [Feature switches]
-
-## Choose the ROM for your hardware
-
-There are two builds of the ROM. Which one you need depends on how your memory
-board switches banks.
-
-| RomWBW target | Memory board | Banking setting in the AVR firmware |
-| --- | --- | --- |
-| `RCZ80_z80ctrl_ram` (`MM_Z80CTRL`) | ROMless 512 KiB RAM with two 32 KiB windows, as on the [companion board](../hardware/cpu-ram-rtc.md). | Stock Rev 6 `BANK_PORT=0x78`. |
-| `RCZ80_z80ctrl` (`MM_Z2`) | Compatible 512 KiB ROM and 512 KiB RAM module with four 16 KiB windows and a bank-enable register. | Use `BANK_BASE=0x78` for a module decoded at `0x78`–`0x7C` and remove `BANK_PORT` from that build. If your module uses a different base address, set `BANK_BASE` to match. |
-
-For this setup, put the [Rev 6 J4 jumper] in the `00h–3Fh` position. The AVR
-will then respond to the default serial ports and the DMA port at `07h`. The
-bank decoder and the optional TMS9918A video and SN76489 sound chips have ports
-outside this range, so they can respond without the AVR holding /WAIT. If
-you've reassigned ports, choose the jumper setting that fits your I/O map.
-
-## Build the ROM and disk image
-
-If you'd like to build the ROM and disk yourself, the PlatformIO `romwbw`
-target runs the build scripts from the version of RomWBW included as a
-submodule. Run the commands from the z80ctrl repository root.
-
-On Linux, install GNU Make, a C and C++ toolchain, ncurses development headers,
-Python 3, unzip, hexdump and SRecord. Use a case-sensitive filesystem and check
-that `srec_cat` is on your path. RomWBW builds its own assembler, ZXCC and CP/M
-disk utilities.
-
-```sh
-git submodule update --init guest/RomWBW
-pio run -e host -t romwbw
-```
-
-On Windows, the `host-win` target uses RomWBW's batch and PowerShell scripts
-and bundled tools. PlatformIO supplies the Python interpreter for the CP/NET
-build.
-
-```powershell
-git submodule update --init guest/RomWBW
-pio run -e host-win -t romwbw
-```
-
-The build copies `RCZ80_z80ctrl_ram.rom` and `hd1k_combo.img` to
-`guest/build/sd-card/romwbw/` as `romwbw.rom` and `hd0.img`. The combo image
-contains a loader prefix followed by several 8 MiB slices. Single-system images
-such as `hd1k_cpm22.img` and `hd1k_cpm3.img` are available in
-`guest/RomWBW/Binary/`.
-
-Set `Z80CTRL_SD_CARD_DIR` to stage into another directory. Use a build
-directory since each run replaces the ROM and disk there.
-
-If you edit the z80ctrl CP/NET transport, rerun the `romwbw` target. The build
-replaces the client libraries in the CP/M 2.2 and CP/M 3 slices and copies the
-updated combo image to the prepared SD card directory.
-
-For the four-bank memory module on Linux, build its ROM after running the
-commands above. Copy `guest/RomWBW/Binary/RCZ80_z80ctrl.rom` to the card as
-`/ROMWBW/ROMWBW.ROM`.
-
-```sh
-make -C guest/RomWBW/Source/HBIOS ROM=RCZ80_z80ctrl
-```
-
-## Prepare the SD card
-
-Extract the Rev 6 package on your computer. The card files are in `sd_card/`,
-or in `guest/build/sd-card/` for a local build. [Download the latest Rev 6
-package]
-
-On an empty FAT32 card, copy the package contents to the root. To upgrade a
-populated card, power down the board and mount the card on the computer. Move
-the existing `/ROMWBW/ROMWBW.ROM` and `/ROMWBW/HD0.IMG` into a new backup
-directory, for example `/BACKUP/WBW001/`. Keep their filenames together there
-so you can identify the pair and recover files from the old disk. Use a fresh
-backup directory for each upgrade.
-
-Install the matching new ROM and combo image under the two standard names shown
-below. Compare both card files against the build, then safely unmount the card.
-A bare `romwbw` at the monitor now starts the updated ROM and discovers the new
-disk in slot 0. The backup directory is outside the scan.
-
-If you also use the older disk with the new firmware, update its CP/NET client
-from the matching combo image. The libraries are `CPN12Z8C.LBR` for CP/M 2.2
-and `CPN3Z8C.LBR` for CP/M 3. [Client installation]
-
-These are the files RomWBW uses.
-
-```text
-/
-└── ROMWBW/
-    ├── ROMWBW.ROM
-    └── HD0.IMG
-```
-
-When you type `romwbw`, the monitor loads `ROMWBW.ROM`. When RomWBW initializes
-its disks, z80ctrl looks in `/ROMWBW/` for images named `HD0.IMG` through
-`HD7.IMG`. The number in the filename tells it which slot to use. For example,
-the combo disk is already in slot 0. To add a CP/M 2.2 disk in slot 1, copy
-`hd1k_cpm22.img` to `/ROMWBW/HD1.IMG`. You can leave gaps between the numbers.
-
-If your card used `DISKS.CFG`, rename or copy each image to its numbered
-filename. For any entry that used `ro`, set the FAT read-only attribute on the
-image. The firmware ignores the old configuration file.
-
-To use another filename for a session, mount it in the monitor before starting
-RomWBW. Manual mounts take precedence when disk initialization rescans the
-numbered images. [Monitor mount command]
+Extract the ZIP on your computer. Copy **the contents of `sd_card/`**
+to the root of an empty FAT32 card. You should see `/ROMWBW/ROMWBW.ROM`
+and `/ROMWBW/HD0.IMG` on the card.
 
 ## Start the ROM and choose a disk slice
 
-At the monitor, select the initial RAM mapping and start RomWBW. To return to
-the monitor, wait for disk writes to finish and press **Ctrl+]**.
+At the z80ctrl prompt, enter `romwbw`. When the device list appears,
+look for `Z8CDSK0:`, the disk image on your SD card. In this example
+it is disk 1.
 
 ```text
-z80ctrl:/>base 0
 z80ctrl:/>romwbw
-...
-Boot [H=Help]:
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x12 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Thu 2026-12-10 20:30:00 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
 ```
 
-To start a ROM elsewhere on the card, give its path to the monitor, as in
-`romwbw /path/file.rom`.
-
-RomWBW prints a table of devices before it asks `Boot [H=Help]:`. Look for the
-`Z8CDSK` entry for your combo disk. Use the unit number in that table. It can
-differ from the digit in the image filename because RomWBW also numbers devices
-such as the RAM disk.
-
-If the combo disk is unit 1, enter `1.0` to boot slice 0. RomWBW reports the
-disk unit and slice, then CP/M 2.2 prints its banner. At the CP/M prompt, try
-listing the files.
+Each *slice* in the disk image acts as a separate disk. At
+`Boot [H=Help]:`, enter the disk number followed by `.0` to boot
+CP/M 2.2 from slice 0. Here the command is `1.0`. Enter `H` at this
+prompt to see the other [boot menu programs](#boot-menu-programs).
 
 ```text
 Boot [H=Help]: 1.0
-...
-A>DIR
-...
+
+Booting Disk Unit 1, Slice 0, Sector 0x00000800...
+
+Volume "CP/M 2.2" [0xD000-0xFE00, entry @ 0xE600]...
+
+CBIOS v3.7.0-dev.24 [WBW]
+
+Configuring Drives...
+
+  A:=Z8CDSK0:0
+  B:=MD0:0
+  C:=Z8CDSK0:1
+  D:=Z8CDSK0:2
+  E:=Z8CDSK0:3
+  F:=Z8CDSK0:4
+  G:=Z8CDSK0:5
+  H:=Z8CDSK0:6
+  I:=Z8CDSK0:7
+
+  1907 Disk Buffer Bytes Free
+
+CP/M-80 v2.2, 54.0K TPA
+
 A>
 ```
 
-On the next boot, use the same unit number with a different slice to try
-another operating system.
+At `A>`, you’re running CP/M. Drive `A:` is the slice you booted and
+`B:` is the RAM disk. Enter `DIR` to list the programs on `A:`. The
+[CP/M 2.2 disk catalog] describes them. To return to z80ctrl, wait for
+the CP/M prompt, then press **Ctrl+]**.
 
-| Combo slice | What appears |
-| --- | --- |
-| 0 | CP/M 2.2 banner and an `A>` prompt. |
-| 1 | ZSDOS startup and command prompt. |
-| 3 | CP/M V3.0 loader, banked CP/M 3 banner, and an `A>` prompt. |
+To copy files between this disk and a directory on the SD card, follow
+the [CP/NET file sharing steps].
 
-If you're using a single-system image, boot slice 0. If RomWBW says a disk is
-unbootable, look at the device table again. It's easy to select the RAM disk by
-mistake or to ask for a slice the image doesn't contain.
+## Operating systems on the prepared disk
 
-## Check the console, timer, and RTC
+To try another system, start `romwbw` again and enter `S` at the boot
+prompt. The `Un.Sl` column shows what to type for each slice. For example,
+`1.3` boots CP/M 3 from disk 1.
 
-If you're typing commands at the CP/M prompt, you're already using the RomWBW
-console driver. In both builds, HBIOS polls the serial ports through `z8cser`
-(`INTMODE = 0`) and accesses the disks through `z8cdsk`. Rebuild the ROM when
-upgrading from the old serial ports. At startup `z8cser` reads `SYS_INFO` to
-find attached ACIAs at their default addresses in `10h–17h`. It skips moved or
-detached pairs and numbers the remaining devices consecutively. Keep ACIA0 on
-UART0 for the console. Change [attachments] before booting. HBIOS sets a
-physical baud rate only when both directions use the same UART.
+```text
+Boot [H=Help]: S
 
-To see the 50 Hz system clock at work, run `TIMER` twice. The second reading
-should be higher than the first.
+Un.Sl Label
+----- ----------------
+1.0   CP/M 2.2
+1.1   ZSDOS 1.1
+1.2   NZ-COM
+1.3   CP/M 3
+1.4   ZPM3
+1.5   Word Processing
+```
 
-You can also read the time of day if you have a DS1302 and the stock Rev 6 RTC
-configuration. Try `date` at the monitor before you boot, then `WDATE` at the
-CP/M 2.2 prompt. Both read the same clock. `WDATE` reaches it through the HBIOS
-driver `z8crtc`. RomWBW's `RTC.COM` is for clocks connected directly to the Z80
-bus.
+| Slice | System | What you can do with it |
+| --- | --- | --- |
+| 0 | [CP/M 2.2] | Boot this slice to run classic CP/M programs and follow the file-sharing example below. |
+| 1 | [ZSDOS 1.1 (Z-System)] | Run CP/M 2.2 applications with file date and time stamps. This slice pairs ZSDOS with the ZCPR-DJ command prompt. |
+| 2 | [NZ-COM] | Try a customizable command prompt with aliases for frequently used commands. This slice starts ZSDOS, then loads the ZCPR 3.4 environment automatically. |
+| 3 | [CP/M 3 (CP/M Plus)] | Digital Research’s successor to CP/M 2.2 uses banked memory to give applications more room. It also includes an interactive help system. |
+| 4 | [ZPM3] | Run CP/M 3 programs alongside ZCPR3 command-line utilities. Most utilities live in user area 15, and you can launch them from any user area. |
+| 5 | [Word Processing] | This slice holds WordStar 4 and the ZDE text editor. From the CP/M 2.2 session above, its files are on drive G:. |
 
-Once CP/M is running, you can also give it a drive letter for an ordinary
-directory on the SD card using [CP/NET].
+RomWBW’s user guide covers [booting from disk][guide to booting from disk]
+and the [combo disk contents].
 
-[RomWBW]: https://github.com/wwarthen/RomWBW
-[SD card preparation]: #prepare-the-sd-card
-[RomWBW project]: https://github.com/wwarthen/RomWBW
-[RomWBW user guide]: https://wwarthen.github.io/RomWBW/UserGuide/
-[z80ctrl RomWBW fork]: https://github.com/jblang/RomWBW/tree/z80ctrl
-[Feature switches]: firmware-installation.md#select-firmware-features
-[Rev 6 J4 jumper]: ../reference/classic-jumpers.md#j4-io-wait-address
-[Download the latest Rev 6 package]:
-  https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
-[Client installation]: cpnet.md#install-and-map-the-drive
-[Monitor mount command]:
-  ../reference/monitor-commands.md#disk-images-and-directory-exports
-[attachments]: ../reference/monitor-commands.md#serial-attachments
-[CP/NET]: cpnet.md
+## Share SD card files with CP/NET
+
+CP/NET lets CP/M open a directory on the SD card as a drive. Here you’ll
+use `K:` for that directory and `A:` for the CP/M boot disk.
+
+### Export a directory
+
+On your computer, open the prepared card and create a directory named
+`SHARE` alongside `ROMWBW`. In `SHARE`, save a plain text file named
+`HELLO.TXT` containing the line `Hello from the SD card.`
+
+Put the card back in the board. At the z80ctrl monitor, share the directory
+as server drive `C:`. Enter `share` to check the assignment. `(R/W)` means
+CP/M can read and write files there.
+
+```text
+z80ctrl:/>share C /SHARE
+mounted C: -> /SHARE
+z80ctrl:/>share
+C: /SHARE (R/W)
+```
+
+### Start CP/NET and map the drive
+
+At the monitor, enter `romwbw`. Boot one of the two disk slices below,
+then run its CP/NET loader once per session. You’ll find it on the boot
+drive (`A:`) in the default user area (0).
+
+| System | Boot entry when the SD disk is unit 1 | Command at `A>` | Startup message |
+| --- | --- | --- | --- |
+| CP/M 2.2 | `1.0` | `CPNETLDR` | `CP/NET 1.2 loading complete.` |
+| CP/M 3 | `1.3` | `NDOS3` | `NDOS3 Started.` |
+
+Map the shared directory to an unused CP/M drive letter. Here `K:` is the
+letter you’ll type in CP/M, and `C:[0]` selects the monitor’s share on
+server 0. Read the file to check the mapping.
+
+```text
+A>NETWORK K:=C:[0]
+A>TYPE K:HELLO.TXT
+Hello from the SD card.
+```
+
+If `TYPE` can’t find the file, check `dir /SHARE` and `share` at the
+monitor. The first should list `HELLO.TXT` and the second should show
+`C: /SHARE`. When you boot CP/M again, repeat the loader and `NETWORK`
+commands.
+
+### Copy a file in either direction
+
+`PIP` takes the destination first. To copy the shared file to the boot
+drive under the same name, enter the following at the CP/M prompt.
+
+```text
+A>PIP A:=K:HELLO.TXT
+A>TYPE A:HELLO.TXT
+Hello from the SD card.
+```
+
+To write a file back to the SD card, give the copy a new name.
+
+```text
+A>PIP K:BACK.TXT=A:HELLO.TXT
+```
+
+When CP/M returns to its prompt, press **Ctrl+]** to return to the
+monitor. Enter `dir /SHARE`. You should see both `HELLO.TXT` and `BACK.TXT`.
+
+If you switch CP/M user areas, you’ll still see the same files on `K:`.
+For binary files, keep the original byte count. `PIP` copies in 128-byte
+records, so a 129-byte file copied to CP/M 3 and back can occupy 256 bytes.
+
+### Manage exports
+
+You can share several SD card directories at once. For example, keep
+`/SHARE` read-only for originals and use `/WORK` for files you want to
+write. At the z80ctrl monitor, create `/WORK` if needed, then give it a
+free server drive letter from `A:` through `H:`.
+
+```text
+z80ctrl:/>mkdir /WORK
+z80ctrl:/>share C /SHARE ro
+mounted C: -> /SHARE
+z80ctrl:/>share D /WORK
+mounted D: -> /WORK
+z80ctrl:/>share
+C: /SHARE (R/O)
+D: /WORK (R/W)
+```
+
+After booting CP/M and loading CP/NET, map the two directories and copy
+a file from the read-only drive to the writable one.
+
+```text
+A>NETWORK K:=C:[0]
+A>NETWORK L:=D:[0]
+A>PIP L:=K:HELLO.TXT
+```
+
+Back at the monitor, `dir /WORK` should list `HELLO.TXT`. To allow writes
+to `/SHARE` again, enter `share C /SHARE` and check for `(R/W)` with
+`share`. Use `unshare C` to remove just that export or `unshare all` to
+remove every export. The files stay on the SD card.
+
+## Boot menu programs
+
+At the RomWBW boot prompt, enter `H` to see the menu. To start a program
+from ROM, enter its letter and press Enter.
+
+```text
+Boot [H=Help]: H
+
+  <u>[.<s>]   - Boot from Disk <Unit>[.<Slice>]
+  D           - Device Inventory
+  S           - Slice Inventory
+  W           - RomWBW Configure
+  O           - Hardware Monitor
+  M           - Monitor
+  C           - CP/M 2.2
+  Z           - Z-System
+  N           - Network Boot
+  B           - BASIC
+  T           - Tasty BASIC
+  F           - Forth
+  P           - Play a Game
+  X           - XModem Flash Updater
+  U           - User App
+  I <u> [<b>] - Console Interface <Unit> [<Baud>]
+  V [<v>]     - View/Set HBIOS Diagnostic [Verbosity>]
+  R           - Reboot System
+```
+
+| Key | What it does | More information |
+| --- | --- | --- |
+| `D`, `S` | View the attached devices (`D`) or the disk and slice numbers you can boot (`S`). | [Device inventory](https://wwarthen.github.io/RomWBW/UserGuide/#listing-device-inventory) · [Disk slices](https://wwarthen.github.io/RomWBW/UserGuide/#hard-disk-slices) |
+| `W` | Change RomWBW settings stored in the clock’s battery-backed memory. | [Configuration options](https://wwarthen.github.io/RomWBW/UserGuide/#setting-nvram-options) |
+| `O`, `M` | On z80ctrl, the hardware monitor entry (`O`) returns to the boot loader. Use `M` for the RomWBW monitor to inspect memory or load a program. | [RomWBW monitor commands](https://wwarthen.github.io/RomWBW/Applications/#monitor-commands) |
+| `C`, `Z` | Start CP/M 2.2 (`C`) or Z-System (`Z`) directly from ROM. | [ROM CP/M 2.2](https://wwarthen.github.io/RomWBW/Applications/#cpm-22) · [ROM Z-System](https://wwarthen.github.io/RomWBW/Applications/#z-system) |
+| `N` | Boot from a network server with a supported Ethernet module. | [Network boot requirements](https://wwarthen.github.io/RomWBW/UserGuide/#network-boot) |
+| `B` | Run Microsoft BASIC for the NASCOM. | [BASIC](https://wwarthen.github.io/RomWBW/Applications/#basic) |
+| `T` | Run Tasty BASIC, a small BASIC interpreter with integer arithmetic and single-letter variables. | [Tasty BASIC commands](https://wwarthen.github.io/RomWBW/Applications/#tastybasic) |
+| `F` | Use CamelForth to evaluate expressions and define new Forth words interactively. | [Forth](https://wwarthen.github.io/RomWBW/Applications/#forth) |
+| `P` | Play 2048, a sliding-tile puzzle for a color ANSI terminal. | [2048 controls](https://wwarthen.github.io/RomWBW/Applications/#play-a-game-2048) |
+| `X` | Open the XModem updater for boards with flash ROM. On the z80ctrl companion board, the ROM image lives on the SD card. | [XModem Flash Updater](https://wwarthen.github.io/RomWBW/Applications/#xmodem-flash-updater) |
+| `U` | Launch the sample user application. Press a key to return to the boot loader. | [User application](https://wwarthen.github.io/RomWBW/Applications/#user-application) |
+| `I`, `V`, `R` | Select the console and baud rate (`I`), change diagnostic output (`V`), or restart RomWBW (`R`). | [Boot loader settings](https://wwarthen.github.io/RomWBW/UserGuide/#system-management) |
+
+[z80ctrl Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+[512 KiB CPU/RAM/RTC companion board]: ../hardware/cpu-ram-rtc.md
+[monitor firmware]: firmware-installation.md
+[CP/M 2.2 disk catalog]: https://wwarthen.github.io/RomWBW/Catalog/#cpm-22
+[CP/M 2.2]: https://wwarthen.github.io/RomWBW/UserGuide/#digital-research-cpm-22
+[ZSDOS 1.1 (Z-System)]: https://wwarthen.github.io/RomWBW/UserGuide/#z-system
+[NZ-COM]: https://wwarthen.github.io/RomWBW/UserGuide/#nzcom-automatic-z-system
+[CP/M 3 (CP/M Plus)]: https://wwarthen.github.io/RomWBW/UserGuide/#digital-research-cpm-3
+[ZPM3]: https://wwarthen.github.io/RomWBW/UserGuide/#zpm3
+[Word Processing]: https://wwarthen.github.io/RomWBW/Catalog/#word-processing
+[CP/NET file sharing steps]: #share-sd-card-files-with-cpnet
+[guide to booting from disk]: https://wwarthen.github.io/RomWBW/UserGuide/#starting-operating-systems-from-disk
+[combo disk contents]: https://wwarthen.github.io/RomWBW/UserGuide/#combo-hard-disk-image
