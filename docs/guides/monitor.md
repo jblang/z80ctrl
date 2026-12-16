@@ -6,27 +6,12 @@ stop the Z80 to see what it's doing. Type `help` for a list of the commands
 your board supports. In the examples below, you type the commands after the `>`
 prompt.
 
-To try the examples, you'll need a [working serial console] and a FAT32 SD
-card.
-
-- [Monitor command reference]
-
-If a directory listing or memory dump is scrolling past the part you wanted to
-see, press **Ctrl+C**. The monitor finishes the row or block it's printing and
-gives you the prompt back. This works with `cat`, too. If a script started the
-listing, the monitor skips the rest of the script. If you press **Ctrl+C**
-while typing a command, it cancels the line.
-
-Once you've started a Z80 program, **Ctrl+C** goes to that program. The default
-key for getting back to the monitor is **Ctrl+]**. During a serial file
-transfer, use the transfer program's cancel command.
-
 ## Run your first program
 
-Get `sd_card/examples/greet.prg` from the [Rev 6 package] or [build it
-locally]. Copy it to the root of the SD card and start the board with the card
-in place. At the monitor, enter `dir /GREET.PRG` to check that the file is
-there.
+Once you have a [working serial console], copy `sd_card/examples/greet.prg`
+from the [Rev 6 package] to the root of a FAT32 SD card. Start the board with
+the card in place. At the monitor, enter `dir /GREET.PRG` to check that the
+file is there.
 
 Then type `greet` to run it. The program prints a greeting and executes a Z80
 `HALT` instruction to return to the monitor.
@@ -40,17 +25,15 @@ Hello from my program!
 z80ctrl:/>
 ```
 
-To stop a running program yourself, press **Ctrl+]**. The monitor returns
-quietly by default. Type `watch halt on` to report when a program executes
-HALT. Use `watch halt off` to silence those messages again. The halt key always
-returns quietly.
-
-Keep `GREET.PRG` on the card for the next examples.
+Keep `GREET.PRG` on the card for the next examples. If you need to stop a
+running program yourself, press **Ctrl+]**. The monitor returns quietly.
+**Ctrl+C** goes to the running program.
 
 If the monitor lists the file but the program hangs, check that your RAM board
 responds at `0000h` and that J4 is in the All I/O addresses position used for
 initial setup.
 
+- [Monitor command reference]
 - [Classic jumper settings]
 - [Console and SD card troubleshooting]
 
@@ -87,6 +70,10 @@ z80ctrl:/>rd /TEMP
 z80ctrl:/>
 ```
 
+Press **Ctrl+C** to stop a long listing, memory dump or `cat` command.
+If a script started the listing, the monitor skips the rest of the script.
+While you’re typing a command, **Ctrl+C** cancels the line.
+
 - [File and directory command reference]
 
 ### Transfer a file over serial
@@ -104,10 +91,8 @@ Set up Minicom once for this connection.
 2. In **Serial port setup**, turn off hardware and software flow control. Save
    the configuration.
 
-Why the `-w 1024`? The AVR has two 1 KiB buffers for the transfer. While it
-writes one to the SD card, it can receive data in the other. Once both are
-full, the sender has to wait. Without the window setting, `sz` can send more
-than the AVR has room for and the monitor will cancel the transfer.
+The `-w 1024` setting keeps Minicom from sending data faster than z80ctrl
+can save it. If the monitor cancels an upload, check this setting first.
 
 At the monitor, use `cd` to select the destination directory. Leave the prompt
 empty, press **Ctrl+A** then **S**, choose **zmodem**, and select one or more
@@ -119,8 +104,8 @@ the extension. For example, `developer.md` becomes `DEVELOPE.MD`. If any names
 were shortened, the monitor prints a warning after the batch. If two names
 shorten to the same 8.3 name, the first file wins. The monitor skips any file
 whose destination already exists and reports skips separately. Use `dir` to
-check the saved names. If a transfer fails, check for a partial file before
-retrying.
+check the saved names. To cancel a transfer, use Minicom’s cancel
+command. Check for a partial file before retrying.
 
 #### Send to Minicom with ZMODEM
 
@@ -129,22 +114,21 @@ At the monitor prompt, enter `sz TEST.COM` to send a file from the SD card. To
 send several files in one transfer, list their paths on the same line.
 
 ```text
-sz TEST.COM EMPTY BLOCK.BIN
+z80ctrl:/>sz TEST.COM EMPTY BLOCK.BIN
 ```
 
 Minicom starts `rz` automatically and saves the files in its download
 directory. Only the filename goes to the host, so directory paths on the SD
-card stay local. The host receiver decides how to handle existing files. The
-monitor waits for an acknowledgment after each block of up to 1 KiB. The
-`-w 1024` setting applies only to uploads from Minicom.
+card stay local. Minicom handles duplicate filenames.
+The `-w 1024` setting applies only to uploads from Minicom.
 
 - [Serial transfer command reference]
 
 ### Write scripts
 
-A monitor script runs commands from a plain-text file, one command per line. To
-boot CP/M with the AltairZ80 images, put `app.dsk` and `cpm2.dsk` in `/SIMH` on
-the SD card and save these commands as `/SIMH/BOOT.Z8C`.
+A monitor script runs commands from a plain-text file, one command per line.
+If you’ve set up the [AltairZ80 disk images], you can boot CP/M with a
+single command. Save these two lines as `/SIMH/BOOT.Z8C` on the card.
 
 ```text
 mount B: /SIMH/app.dsk
@@ -159,7 +143,6 @@ Relative paths in scripts start in the monitor's current directory. The
 absolute paths in this example also work if you save the script as
 `/AUTOEXEC.Z8C` to boot CP/M automatically at startup.
 
-- [AltairZ80 image setup and CP/M walkthrough]
 - [Script command reference]
 
 ## Memory and program loading
@@ -179,18 +162,19 @@ z80ctrl:/>base 0
 z80ctrl:/>loadbin 1000 /GREET.PRG 2
 z80ctrl:/>dump 1000 1005
 ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
-01000  31 FF FF 21  22 14 CD 5E  10 76 21 16  14 E5 06 0C   1..!"..^.v!.....
+01000  31 FF FF 21  B8 13 CD 81  10 76 21 F0  FE E5 06 0C   1..!.....v!.....
 z80ctrl:/>
 ```
 
 `base 0` selects the initial RAM mapping on firmware with banking support. The
 dump starts with `31 FF FF`, which encodes `LD SP,FFFFh`. Use `disasm` to see
-the first two instructions, then run the loaded program.
+the first two instructions, then run the loaded program. The address in
+the second instruction points to the greeting and may vary between builds.
 
 ```text
 z80ctrl:/>disasm 1000 1003
 01000 31 ff ff    1..  ld sp, 0ffffh
-01003 21 22 14    !".  ld hl, 1422h
+01003 21 b8 13    !..  ld hl, 13b8h
 z80ctrl:/>run 1000
 Hello from my program!
 z80ctrl:/>
@@ -237,33 +221,14 @@ program's bank with `base` before you run it.
 
 ## Debugging
 
-The monitor normally stops the Z80 on either HALT or RESET. Type `break` to
-list address breakpoints, stop signals and the halt key. Type `watch` to list
-address watches and see which signal stops print a reason. Use
-`break reset off` to ignore RESET while keeping HALT enabled, then
-`break reset on` to restore it. These settings apply to both full-speed
-execution and debugging.
-
-Each signal has its own watch. For example, `watch reset on` reports RESET
-stops independently of `watch halt on`. To investigate an interrupt, use
-`break int on` and `watch int on` together. Use `break nmi on` and
-`watch nmi on` for a non-maskable interrupt. Both interrupt breakpoints start
-disabled.
-
-Type `break key` to check the UART0 halt key. The default **Ctrl+]** appears as
-`^] (1D)`, with the hexadecimal ASCII value in parentheses. Choose a control
-code from `01` through `1F` or ASCII Delete (`7F`). To use Delete, enter
-`break key ^?` or `break key 7F`. Your terminal must send the single byte `7F`
-for this to work. Use `break key off` to disable the shortcut or `break key ^]`
-to restore the default.
-
-Let's stop `GREET.PRG` just as the Z80 is about to execute its first
-instruction. Load it at `1000h` as in the preceding example. The first two
-commands below clear address breakpoints and watches. They leave the stop
-signals and halt key unchanged. The `break opfetch` command tells the monitor
-to stop when the Z80 fetches an instruction at the given address.
+Let’s stop `GREET.PRG` at its first instruction. Select the original bank
+and reload the program in case you tried the Intel HEX examples. Clear any
+old address breakpoints and watches, then set a breakpoint on the first
+instruction fetch at `1000h`.
 
 ```text
+z80ctrl:/>base 0
+z80ctrl:/>loadbin 1000 /GREET.PRG 2
 z80ctrl:/>break off
 z80ctrl:/>watch off
 z80ctrl:/>break opfetch 1000
@@ -282,7 +247,7 @@ the program.
 z80ctrl:/>break opfetch
 z80ctrl:/>watch opfetch 1000 1005
 z80ctrl:/>step
-01003 21 22 14    !".  ld hl, 1422h
+01003 21 b8 13    !..  ld hl, 13b8h
 opfetch break at 1003
 z80ctrl:/>
 ```
@@ -298,6 +263,18 @@ z80ctrl:/>run
 Hello from my program!
 z80ctrl:/>
 ```
+
+### Stop signals and the halt key
+
+Type `break` to see which signals stop the Z80 and `watch` to see which
+stops print a reason. By default, HALT and RESET stop execution quietly.
+Try `watch halt on` and run `greet` again to see the reason. Use
+`watch halt off` to turn the message off.
+
+Type `break key` to check the shortcut for returning to the monitor. If your
+program needs **Ctrl+]**, you can use **Delete** instead with `break key ^?`.
+Your terminal must send the single byte `7F` for this to work. Enter
+`break key ^]` to restore the default.
 
 - [Execution and debugging command reference]
 
@@ -330,9 +307,9 @@ register assignments.
 
 ## Disk images and directory exports
 
-To give CP/M a second disk, put a spare copy of a compatible image in the root
-of the card as `WORK.DSK`. Type `mount` to see which drives are in use. If
-`B:` is free, check the filename and mount the image there.
+To give AltairZ80 CP/M a second disk, put a spare copy of an AltairZ80
+floppy image in the root of the card as `WORK.DSK`. Type `mount` to see which
+drives are in use. If `B:` is free, check the filename and mount it there.
 
 ```text
 z80ctrl:/>dir /WORK.DSK
@@ -344,13 +321,14 @@ B: WORK.DSK (R/W)
 z80ctrl:/>
 ```
 
-You can now boot from `A:` and use both disks. When you're back at the
+Boot the system disk on `A:` as in [AltairZ80 disk images]. Back at the
 monitor, run `unmount B:` to flush and close the image before moving or
 replacing it.
 
-A directory export gives a CP/M program access to individual files on the FAT
-card. To try one, choose a new directory name and a free server drive letter.
-Here we'll share `/SHARE` as `C:`.
+A directory export lets you work with individual files on the SD card.
+You can use it with [standalone CP/M programs] or [CP/NET under RomWBW].
+Choose a new directory name and a free drive letter. Here we’ll share
+`/SHARE` as `C:`.
 
 ```text
 z80ctrl:/>mkdir /SHARE
@@ -370,15 +348,9 @@ unmounted C:
 z80ctrl:/>
 ```
 
-- [AltairZ80 disk images]
-- [RomWBW boot and disk selection]
-- [Run CP/M programs directly from the SD card]
-- [SD card file access through CP/NET]
-
-[working serial console]: firmware-installation.md
+[working serial console]: firmware-installation.md#open-the-serial-console
 [Monitor command reference]: ../reference/monitor-commands.md
-[Rev 6 package]: ../../guest/README.md#get-the-guest-binaries
-[build it locally]: ../../guest/README.md#build-the-guest-software
+[Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
 [Classic jumper settings]: ../reference/classic-jumpers.md#j4-io-wait-address
 [Console and SD card troubleshooting]:
   firmware-installation.md#installation-troubleshooting
@@ -386,8 +358,6 @@ z80ctrl:/>
   ../reference/monitor-commands.md#files-directories-and-scripts
 [Serial transfer command reference]:
   ../reference/monitor-commands.md#memory-and-file-transfer
-[AltairZ80 image setup and CP/M walkthrough]:
-  altairz80-disk-images.md#boot-an-altairz80-image
 [Script command reference]:
   ../reference/monitor-commands.md#files-directories-and-scripts
 [Memory command reference]:
@@ -399,6 +369,5 @@ z80ctrl:/>
   ../reference/monitor-commands.md#io-and-terminal
 [RTC firmware selection]: firmware-installation.md#rtc-firmware-selection
 [AltairZ80 disk images]: altairz80-disk-images.md
-[RomWBW boot and disk selection]: romwbw.md
-[Run CP/M programs directly from the SD card]: cpm-on-fat.md
-[SD card file access through CP/NET]: cpnet.md
+[standalone CP/M programs]: cpm-on-fat.md
+[CP/NET under RomWBW]: cpnet.md

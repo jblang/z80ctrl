@@ -10,8 +10,9 @@ services, also run the [guest test suites](guest-tests.md).
 
 ## Disk writes across a reboot
 
-1. At the monitor, run `boot CPMTEST.DSK` with a
-   writable copy of a known-good AltairZ80 CP/M image.
+1. Put `SIMHBOOT.BIN` in the card root. At the monitor, run
+   `boot CPMTEST.DSK` with a writable copy of a known-good AltairZ80
+   CP/M image.
 2. In CP/M, run `PIP CHECK.TXT=SOURCE.TXT`, using an existing text file
    as the source. Wait for the CP/M prompt, then press **Ctrl+]**.
 3. At the monitor, run `unmount 0` and boot the same image again. In
@@ -19,6 +20,37 @@ services, also run the [guest test suites](guest-tests.md).
 4. With a second writable image mounted as drive B, repeat the copy
    with `PIP B:CHECK.TXT=A:SOURCE.TXT`. Unmount and remount unit 1
    before verifying the copy on B.
+
+### Rebuild a program on the second disk
+
+For a write test that also exercises the compiler and linker, boot the
+[AltairZ80 CP/M 2.2 disks] with a disposable copy of `app.dsk` on `B:`.
+Run `B:FAC` with input `5` to check the supplied binary. It should print
+`120`. Press **Ctrl+C** to return to CP/M.
+
+The application disk includes the [SPL] compiler, the factorial source and
+the language manual. To inspect them, enter `WM B:FAC.SPL` or `WM B:SPL.TXT`
+at the `A>` prompt. In WordMaster, **Ctrl+C** pages forward and **Ctrl+R**
+pages back. Press **Esc**, then **Q** and **Y** to quit without saving.
+
+Build a second copy under a new name so the original stays intact.
+`SPL` writes `FAC.REL` on `B:`, and Link-80 on `A:` links it into
+`B:FACNEW.COM`.
+
+```text
+A>B:
+B>SPL FAC
+...
+No errors. Code = 848. Free memory = 29093.
+
+B>A:L80 FAC,FACNEW/N/E
+...
+B>
+```
+
+Return to the monitor with **Ctrl+]**, unmount both disks, then repeat
+the mount and boot sequence. Run `B:FACNEW` from the `A>` prompt and
+confirm that `5` still gives `120`.
 
 ## Time a CP/M file copy
 
@@ -138,3 +170,7 @@ with the original and confirm that the returned empty file is zero bytes.
   `/BUSREQ`, `/BUSACK`, and the memory strobes during a monitor memory
   operation. The Z80 should release the bus before the AVR asserts a
   memory strobe.
+
+[AltairZ80 CP/M 2.2 disks]:
+  ../guides/altairz80-disk-images.md#boot-an-altairz80-image
+[SPL]: https://github.com/jblang/spl

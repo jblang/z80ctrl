@@ -57,9 +57,7 @@
 
 ### Files and serial transfers
 
-- [Copy a file].
-- [Rename a file].
-- [Delete a file].
+- [Copy, rename or delete a file].
 - [Display a file with `type` or `cat`][files-directories-and-scripts].
 - [Stop a listing with Ctrl+C].
 - [Send files from Minicom with ZMODEM].
@@ -197,9 +195,7 @@
 [Look up a monitor command]: ../reference/monitor-commands.md
 [Write a monitor script]: monitor.md#write-scripts
 [Run a monitor script at startup]: monitor.md#write-scripts
-[Copy a file]: monitor.md#file-management
-[Rename a file]: monitor.md#file-management
-[Delete a file]: monitor.md#file-management
+[Copy, rename or delete a file]: monitor.md#file-management
 [files-directories-and-scripts]:
   ../reference/monitor-commands.md#files-directories-and-scripts
 [Stop a listing with Ctrl+C]:
@@ -215,7 +211,7 @@
 [Single-step a program]: monitor.md#debugging
 [Set a breakpoint]: monitor.md#debugging
 [Set a watch]: monitor.md#debugging
-[Change the halt key]: monitor.md#debugging
+[Change the halt key]: monitor.md#stop-signals-and-the-halt-key
 [Move a device to another I/O port]:
   ../reference/monitor-commands.md#port-assignments
 [Attach an emulated ACIA to a UART or file]:
