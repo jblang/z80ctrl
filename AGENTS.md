@@ -29,7 +29,7 @@ symlink the installed AVR toolchain into `packages/` to avoid copying it.
   [guest call reference](docs/reference/guest-assembly.md),
   and affected [host mocks](firmware/test) and [guest suites](docs/developer/guest-tests.md)
   checked together. HBIOS changes belong in the `guest/RomWBW/` submodule.
-  See the [RomWBW build guide](docs/guides/romwbw.md#build-the-rom-and-disk-image).
+  See the [RomWBW build guide](docs/developer/romwbw-port.md#build-the-rom-and-disk-image).
 - Documentation changes use `pio run -e host -t check-links` or
   `python3 docs/check_links.py`. Use `-t audit-doxygen` for the firmware
   reference and `-t pages` for a local site preview.

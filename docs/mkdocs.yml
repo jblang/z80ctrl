@@ -55,6 +55,8 @@ nav:
   - Development:
     - Developer guide: docs/developer/README.md
     - Firmware architecture: docs/developer/firmware-architecture.md
+    - RomWBW port: docs/developer/romwbw-port.md
+    - Standalone ZSDOS runtime: docs/developer/zsdos-runtime.md
     - Firmware builds and unit tests: docs/developer/firmware-build.md
     - Host integration tests: docs/developer/host-integration.md
     - Rev 6 hardware checks: docs/developer/hardware-validation.md

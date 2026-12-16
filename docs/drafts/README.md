@@ -333,7 +333,7 @@ the AVR image stayed the same and repeat the build without edits.
 Use the [migration record](../developer/plans/complete/platformio-build.md) to explain
 how `host` and `host-win` build the pinned assembler, how `guest-compare`
 checks all 13 binaries against SjASMPlus and why the separate
-[`romwbw` target](../guides/romwbw.md#build-the-rom-and-disk-image)
+[`romwbw` target](../developer/romwbw-port.md#build-the-rom-and-disk-image)
 still calls the upstream build scripts. Leave the emulated boot to the
 next article.
 

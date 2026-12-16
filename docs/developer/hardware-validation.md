@@ -20,6 +20,16 @@ services, also run the [guest test suites](guest-tests.md).
    with `PIP B:CHECK.TXT=A:SOURCE.TXT`. Unmount and remount unit 1
    before verifying the copy on B.
 
+## Time a CP/M file copy
+
+Use the [RomWBW local and mapped drives](romwbw-port.md#copy-between-local-and-mapped-drives)
+to time PIP in both directions with a 130-record binary file (16,640 bytes).
+Keep the board, card, Z80 clock and source file the same between runs.
+Time each copy until the CP/M prompt returns so the measurement includes
+the final close. Compare the returned file with the source byte for byte.
+The [Rev 6 board results](plans/guest-service-board-tests.md#hardware-run-on-2026-12-11)
+give timings for this workload on CP/M 2.2 and CP/M 3.
+
 ## Bank boundary and guest launch
 
 With banked RAM fitted, use a scratch area spanning addresses `0FFFD` to

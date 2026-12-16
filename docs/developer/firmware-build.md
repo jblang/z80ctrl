@@ -51,3 +51,14 @@ you combine `check` and `sanitize`, they share one set of header checks.
 Use the [guest build guide](../../guest/README.md#build-the-guest-software)
 to assemble the 13 Z80 programs and compare the binaries with SjASMPlus.
 For the ROM and combo disk, follow the [RomWBW build instructions](../guides/romwbw.md#build-the-rom-and-disk-image).
+
+## CP/M record I/O regression
+
+The [CP/M file test](../../firmware/test/cpmfs_mock_test.c) exercises the two
+open file slots used for [mapped-drive copies](romwbw-port.md#copy-between-local-and-mapped-drives).
+In `test_warm_pair_and_seek`, the mock opens the source, creates the
+destination, then alternates reads and writes for 130 records. That crosses
+a 16 KiB extent boundary. The open, directory-read, metadata-lookup and sync
+counts must all stay at their starting values throughout that loop. The test
+also reads the first and last records by number, closes the cache, reopens
+the copy and checks its length and every byte against the source.

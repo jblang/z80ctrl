@@ -132,7 +132,7 @@ selects the platform-specific entry point and stages its results.
   `python3` directly. Pass the PlatformIO interpreter through to
   `mkndos3.py` and test without a system Python alias.
 - [x] On Unix retain RomWBW's upstream Make recipes and
-  [their prerequisites](../../../guides/romwbw.md#build-the-rom-and-disk-image)
+  [their prerequisites](../../romwbw-port.md#build-the-rom-and-disk-image)
   for this optional target. Building ordinary guests must never invoke them.
 - [x] Preserve the release layout, including `firmware/firmware.hex`,
   `sd_card/romwbw/romwbw.rom`, `hd0.img`, the source revision and licenses.

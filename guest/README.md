@@ -108,6 +108,6 @@ https://github.com/jblang/RomWBW/blob/be6c515459f5074bfda0ee293c3d31397cb5db44/S
 [host tool cache]: ../docs/developer/host-integration.md#build-the-host-tools
 [shared library]: z80ctrl.asm
 [RomWBW ROM and disk image]:
-  ../docs/guides/romwbw.md#build-the-rom-and-disk-image
+  ../docs/developer/romwbw-port.md#build-the-rom-and-disk-image
 [SjASMPlus]: https://github.com/z00m128/sjasmplus/blob/master/INSTALL.md
 [Windows ZIP]: https://github.com/z00m128/sjasmplus/releases/latest

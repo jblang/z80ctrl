@@ -9,7 +9,9 @@ pio run -e host -t check
 ```
 
 - [Firmware architecture](firmware-architecture.md) — [source map](firmware-architecture.md#source-map) and [handlers and matching tests](firmware-architecture.md#handlers-and-matching-tests)
-- [Firmware builds and unit tests](firmware-build.md) — see also [guest builds](../../guest/README.md#build-the-guest-software) and [RomWBW builds](../guides/romwbw.md#build-the-rom-and-disk-image)
+- [Firmware builds and unit tests](firmware-build.md) — see also [guest builds](../../guest/README.md#build-the-guest-software) and [RomWBW builds](romwbw-port.md#build-the-rom-and-disk-image)
+- [RomWBW port](romwbw-port.md)
+- [Standalone ZSDOS runtime](zsdos-runtime.md)
 - [Host integration tests](host-integration.md)
 - [Rev 6 hardware checks](hardware-validation.md)
 - [Guest test suites](guest-tests.md)
