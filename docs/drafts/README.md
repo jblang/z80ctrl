@@ -1,5 +1,8 @@
 # Blog article plan
 
+[Back from the Dead](../blog/2026-12-15-back-from-the-dead.md) covers the
+`platformio` branch from January 2024 through December 14, 2026.
+
 Reviewed on 2026-12-14 against the [17 archived posts](../blog/README.md),
 the history of `platformio` through `29e2a10`, the default branch
 `origin/master` through `d1d8e71` and the RomWBW fork through `c58179c`.

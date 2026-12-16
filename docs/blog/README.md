@@ -1,7 +1,9 @@
 # z80ctrl project blog
 
-Development updates from the early years of z80ctrl. The [documentation index](../README.md) links to current build and usage guides.
+Development updates from the z80ctrl project. The [documentation index]
+links to current build and usage guides.
 
+- 2026-12-15 — [Back from the Dead](2026-12-15-back-from-the-dead.md)
 - 2020-10-03 — [z80ctrl Rev 6 and CPU/RAM/RTC Board](2020-10-03-z80ctrl-rev-6-and-cpuramrtc-board.md)
 - 2019-12-22 — [New Features](2019-12-22-new-features.md)
 - 2019-01-04 — [One Year of z80ctrl](2019-01-04-one-year-of-z80ctrl.md)
@@ -19,3 +21,5 @@ Development updates from the early years of z80ctrl. The [documentation index](.
 - 2018-05-24 — [DMA Disk Transfers](2018-05-24-dma-disk-transfers.md)
 - 2018-05-22 — [New and Improved!](2018-05-22-new-and-improved.md)
 - 2018-05-20 — [Getting Ready for Prime Time](2018-05-20-getting-ready-for-prime-time.md)
+
+[documentation index]: ../README.md
