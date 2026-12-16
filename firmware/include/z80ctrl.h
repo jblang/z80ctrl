@@ -176,7 +176,7 @@ void cli_share(int argc, char* argv[]);
  * @param argc Argument count including the command name.
  * @param argv Command name followed by a drive (A–H or 0–7) or all.
  */
-void cli_netunmount(int argc, char* argv[]);
+void cli_unshare(int argc, char* argv[]);
 #endif
 /** @brief Try to launch a recognized CP/M .COM from the monitor.
  * @param argc Argument count including the requested program name.

@@ -57,7 +57,7 @@ ROM, card, and clock used so the throughput figures can be reproduced.
 | `path` | Start empty. Accept up to four absolute directories of 39 characters each. For example, `path /ZSDOS;/TOOLS` searches those directories in order. Use `path ;` to clear the list or put a setting in `/AUTOEXEC.Z8C` to apply it at startup. |
 | Program and support-file lookup | Try a built-in, a local COM, a local PRG, then a COM on the path. An unqualified exact BDOS open tries the selected drive, then the path. A path hit stays read-only even if the program copies its file control block (FCB). An explicit drive bypasses the path. Network opens stay on their export. |
 | `cpmuser` | Accept standalone users 0–31 and CP/NET users 0–15. All users of a drive see the same directory. Enumerate it once for an all-user search. Treat `_USERS.CPM` as an ordinary name. |
-| `share` and `netunmount` | Let the monitor assign, list, and remove exports. For example, `share C /WORK ro` exports a directory read-only. RomWBW can map it to a local letter such as `K:`. |
+| `share` and `unshare` | Let the monitor assign, list, and remove exports. For example, `share C /WORK ro` exports a directory read-only. RomWBW can map it to a local letter such as `K:`. |
 | `mount` and `unmount` | Accept image slots 0–7 or drive letters A–H, in either case, with an optional colon. Bare `mount` lists the letters, FAT short filenames, and access modes. |
 
 [Monitor command reference](../../../reference/monitor-commands.md) · [RomWBW sharing guide](../../../guides/cpnet.md)

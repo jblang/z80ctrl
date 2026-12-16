@@ -339,7 +339,7 @@ void cli_share(int argc, char* argv[])
     cpnet_mount(drv, argv[2], argc == 4);
 }
 
-void cli_netunmount(int argc, char* argv[])
+void cli_unshare(int argc, char* argv[])
 {
     (void)argc;
     if (strcasecmp_P(argv[1], PSTR("all")) == 0) {
@@ -348,7 +348,7 @@ void cli_netunmount(int argc, char* argv[])
     }
     int8_t drv = parse_drive(argv[1]);
     if (drv < 0) {
-        printf_P(PSTR("usage: netunmount <drive|all>\n"));
+        printf_P(PSTR("usage: unshare <drive|all>\n"));
         return;
     }
     cpnet_unmount(drv);

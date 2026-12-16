@@ -104,7 +104,7 @@ removes it. The last line reports `CPNTEST PASS` or `CPNTEST FAIL`.
 [Guest test](../../guest/cpntest.asm)
 
 BDOSTEST and CPNTEST check their mapped directory before writing test files
-and leave both exports mounted. Use `netunmount B` and `netunmount A` at the
+and leave both exports mounted. Use `unshare B` and `unshare A` at the
 monitor when finished. After an interrupted run, inspect any leftover files
 before reusing a fixture. Z8CTEST creates and cleans up its own `/_Z8CTST`.
 

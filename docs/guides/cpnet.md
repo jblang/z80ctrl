@@ -105,8 +105,8 @@ server drive from `A` through `H`, or use its number from 0 through 7. A
 relative path starts in the monitor's current directory, so you can share the
 directory you're in with `.` or its parent with `..`. Type `share` by itself to
 see each shared directory and whether you can write to it. When you're through,
-`netunmount C` removes the share we used here. To remove all shares, type
-`netunmount all`.
+`unshare C` removes the share we used here. To remove all shares, type
+`unshare all`.
 
 If you want CP/M to be able to read the files but you're keeping the originals
 on the card, use `share C /SHARE ro` at the monitor. Logging out and back in or

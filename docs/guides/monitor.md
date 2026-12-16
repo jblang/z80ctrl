@@ -365,7 +365,7 @@ When you're finished using the directory from CP/M, remove the export at the
 monitor.
 
 ```text
-z80ctrl:/>netunmount C
+z80ctrl:/>unshare C
 unmounted C:
 z80ctrl:/>
 ```

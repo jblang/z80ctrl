@@ -180,7 +180,7 @@ first prefix. Use `memrd` to match reads of later bytes as well.
 
 ## Disk images and directory exports
 
-The `share` and `netunmount` commands require CP/NET. The BDOS-only profile
+The `share` and `unshare` commands require CP/NET. The BDOS-only profile
 keeps disk-image mounting and standalone COM launch commands. Setting
 `FEAT_BDOS_FAT=0` also omits `cpmuser`, `path`, and `bdosdbg`. `romwbw`
 requires `FEAT_ROMWBW=1`, and `boot` requires `FEAT_SIMH_FLOPPY=1`. `mount` and
@@ -198,7 +198,7 @@ image. A length that fits both layouts is treated as whole Altair tracks.
 | `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
-| `netunmount <drive\|all>` | Remove a directory export or all exports. |
+| `unshare <drive\|all>` | Remove a directory export or all exports. |
 | `cpmuser [0-31]` (`FEAT_BDOS_FAT_INITIAL_USER`) | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
 | `path [/dir1;/dir2;...]` (`FEAT_BDOS_FAT_PATH`) | Display the CP/M search path, or replace it with up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
 | `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`DEBUG_BDOS=1`). |

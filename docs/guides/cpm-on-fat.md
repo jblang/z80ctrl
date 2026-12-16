@@ -231,7 +231,7 @@ drives `B:` through `H:` this way. Use 8.3 filenames. When you're through with
 the assignment, remove it at the monitor.
 
 ```text
-z80ctrl:/CCGAMES/DISK1>netunmount B
+z80ctrl:/CCGAMES/DISK1>unshare B
 unmounted B:
 z80ctrl:/CCGAMES/DISK1>
 ```

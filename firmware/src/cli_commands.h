@@ -80,9 +80,6 @@ CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
 #endif
 CMD("move", 2, CLI_ANY, "<from> <to>", "", cli_ren)
 CMD("mv", 2, CLI_ANY, "<from> <to>", "", cli_ren)
-#if FEAT_CPNET_FAT
-CMD("netunmount", 1, 1, "<drive|all>", "unmount a CP/NET drive", cli_netunmount)
-#endif
 CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
 #if FEAT_BDOS_FAT && FEAT_BDOS_FAT_PATH
 CMD("path", 0, 1, "[/dir1;/dir2;...]", "set or display the CP/M search path", cli_path)
@@ -128,5 +125,8 @@ CMD("tmslbin", 2, 4, "<from> <filename> [offset] [length]", "load binary file to
 CMD("type", 1, CLI_ANY, "<file> [file ...]", "display file contents (alias cat)", cli_type)
 #if FEAT_DISK_IMAGES
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
+#endif
+#if FEAT_CPNET_FAT
+CMD("unshare", 1, 1, "<drive|all>", "stop sharing FAT directories", cli_unshare)
 #endif
 CMD("watch", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | off]", "trace bus events or report signal stops", cli_watch)

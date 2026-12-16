@@ -195,7 +195,7 @@ z80ctrl:/TESTS>aciatest loopback
 z80ctrl:/TESTS>mount 0 DSKTST.DSK
 z80ctrl:/TESTS>dsktest 0
 z80ctrl:/TESTS>unmount A:
-z80ctrl:/TESTS>netunmount all
+z80ctrl:/TESTS>unshare all
 ```
 
 | Check | Pass on the board |

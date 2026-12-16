@@ -515,7 +515,7 @@ static void check_net_exports(void)
     dispatch("share");
     if (!FEAT_CPNET_FAT) {
         assert(!strncmp(last_message, "unknown command", 15));
-        dispatch("netunmount all");
+        dispatch("unshare all");
         assert(!strncmp(last_message, "unknown command", 15));
         return;
     }
@@ -533,9 +533,12 @@ static void check_net_exports(void)
     dispatch("share I: /SHARE");
     assert(net_mounts == 3 && strncmp(last_message, "usage:", 6) == 0);
 
-    dispatch("netunmount h:");
+    dispatch("unshare I:");
+    assert(!strcmp(last_message, "usage: unshare <drive|all>\n"));
+    assert(net_unmounts == 0 && net_unmount_alls == 0);
+    dispatch("unshare h:");
     assert(net_unmounts == 1 && net_drive == 7);
-    dispatch("netunmount all");
+    dispatch("unshare all");
     assert(net_unmount_alls == 1);
 }
 
