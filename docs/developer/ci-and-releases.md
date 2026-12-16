@@ -9,12 +9,10 @@ first run uses the full suite, as does a change to the main workflow
 or its [selection logic](../../.github/ci/changes.py).
 
 On Linux, the Rev 6 firmware, staged guest files and RomWBW can all
-build in parallel. The package job puts them together in the ZIP, then
-extracts it and boots the clients from that copy. Windows and macOS
-also build and boot RomWBW with their own tools. The macOS RomWBW
-checkout uses a path without spaces because some upstream Makefiles
-expand paths without quoting them. The other cross-platform jobs use
-a checkout with spaces in its path.
+build in parallel. Windows and macOS also build and boot RomWBW with
+their own tools. The macOS RomWBW checkout uses a path without spaces
+because some upstream Makefiles expand paths without quoting them. The
+other cross-platform jobs use a checkout with spaces in its path.
 
 | Changed input | Work selected |
 | --- | --- |
@@ -36,18 +34,32 @@ selection rules and run `python3 -B -m unittest discover -s .github/ci`.
 
 ## Publish to GitHub Pages
 
-Set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**
-in the repository. Under **Settings → Environments → github-pages**, allow
-`platformio` under **Deployment branches and tags**. When the site or
-[Rev 6 package](../../README.md#latest-development-build) changes, Pages
-assembly starts as soon as the documentation and tested ZIP are available.
-A guide edit keeps the tested ZIP, and a guest assembly edit keeps the
-existing site.
+When the site or [Rev 6 package](../../README.md#latest-development-build) changes, Pages
+assembly needs both the documentation and the tested ZIP. On a guide-only
+edit it can reuse the previous ZIP. On a guest assembly edit it can reuse
+the firmware, RomWBW and the built documentation.
 
-Publication waits for assembly and the selected Linux checks, including
-host tests, guest binary comparison and the Doxygen audit. Windows and
-macOS checks run independently. A failure on either platform still fails
-the workflow but does not block publication. Pull requests never deploy.
+```mermaid
+flowchart TD
+    accTitle: Artifacts and checks for a platformio push to GitHub Pages
+    fw["Rev 6 firmware.hex"] --> zip["z80ctrl-rev6.zip"]
+    guest["Staged guest files"] --> zip
+    rom["RomWBW ROM and combo disk"] --> zip
+    zip --> test["Extract ZIP and test sd_card/"]
+    test -->|Tested ZIP| pages["Assemble Pages site"]
+    docs["Built documentation"] --> pages
+    pages --> deploy["Deploy Pages"]
+    checks["Host tests and sanitizers,<br/>guest comparison, Doxygen audit"] -.->|When selected| deploy
+```
+
+The package test boots clients from the extracted card files. Pages puts
+that same ZIP in `downloads/`. Windows and macOS checks run independently.
+A failure on either platform still fails the workflow but does not block
+publication. Pull requests never deploy.
+
+To enable deployment in the repository, set **Settings → Pages → Build and
+deployment → Source** to **GitHub Actions**. Under **Settings → Environments
+→ github-pages**, allow `platformio` under **Deployment branches and tags**.
 
 ## Verify a guest release
 
@@ -62,10 +74,10 @@ outputs before booting a writable copy.
 | `ZSDOS/SOURCE/ZSDOS.ASM` and `LICENSE.TXT` | `guest/zsdos.asm` and `guest/RomWBW/Source/ZSDOS/license.txt` |
 | `romwbw/romwbw.rom` and `hd0.img` | `RCZ80_z80ctrl_ram.rom` and `hd1k_combo.img` in `guest/RomWBW/Binary/` |
 
-For a [requester change](../guides/romwbw.md#build-the-rom-and-disk-image), rebuild
+For a [requester change](romwbw-port.md#verify-a-change), rebuild
 incrementally after changing SNIOS. Compare user 0's `SNIOS.SPR` on slice 0
 and `NDOS3.COM` on slice 3 with the rebuilt clients and the matching
-[user 4 libraries](../guides/cpnet.md#build-or-locate-the-client-archives). Test the
+[user 4 libraries](romwbw-port.md#cpnet-client-archives). Test the
 [extracted package](host-integration.md#test-a-package-before-copying-it-to-a-card)
 with `integration-all`. The two share cases read a file through the clients
 installed on the disk.

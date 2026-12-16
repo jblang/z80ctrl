@@ -1,11 +1,45 @@
 # Host integration tests
 
-You can boot RomWBW or try the monitor's file commands without a
-z80ctrl board. The tests compile the monitor and its firmware services
-for your computer, then run the guest programs on an emulated Z80.
-The test script types the commands and sends the keystrokes. You can
-follow the session in its console log, from the monitor prompt all
-the way to a file listing in CP/M.
+Run the monitor, guest programs and RomWBW without a z80ctrl board.
+The test runner supplies the commands and keystrokes. Follow the session
+in the console log from the monitor prompt to a file listing in CP/M.
+
+Start with the [monitor alone](#try-the-monitor-first), [build and run the
+guests](#run-the-monitor-and-guests-with-platformio) or [test an extracted
+release](#test-a-package-before-copying-it-to-a-card).
+
+## How the host runs a guest
+
+The [monitor, port dispatcher and file services] are compiled from the
+checkout running the test. The runner executes guest programs on an
+emulated Z80, using binaries from the locally staged card or an extracted
+package.
+
+```mermaid
+flowchart TD
+    accTitle: How the integration runner executes a guest and stores its writes
+    subgraph runner["Host test executable"]
+        monitor["Monitor"] -->|Loads and runs| cpu["Guest on emulated Z80"]
+        cpu -->|Port I/O via board.c| io["Firmware device handlers"]
+        monitor -->|Loads files| fs["FatFs"]
+        io -->|File requests| fs
+    end
+    fs <-->|Sector I/O| image["Disposable FAT image for one case"]
+    card["Staged or packaged guest files"] -->|Copied with mtools| image
+```
+
+The [file-backed disk adapter] sends reads and writes to the case's
+`.img` file. For a RomWBW boot, `/ROMWBW/HD0.IMG` is a file *inside*
+that FAT volume. Each case starts fresh. A relaunch within one case
+keeps the guest RAM and disk contents from the first boot.
+
+The [host adapter](../../firmware/test/integration/board.c) uses Andre
+Weissflog's [Z80 core](../../firmware/test/integration/chips/z80.h), vendored
+with its zlib license from [chips revision 7ef8776](https://github.com/floooh/chips/blob/7ef8776f637a6424ac615da64de6b968b06de791/chips/z80.h).
+
+The model services bus requests and UART transmit interrupts immediately.
+Use the [hardware checks](hardware-validation.md) for electrical signals,
+interrupt timing and real SD media.
 
 ## Run the monitor and guests with PlatformIO
 
@@ -22,49 +56,12 @@ pio run -e host -t integration
 
 This runs the monitor, disassembler and guest tests.
 To build and boot RomWBW as well, install the
-[RomWBW prerequisites](../guides/romwbw.md#build-the-rom-and-disk-image) and run
+[RomWBW prerequisites](romwbw-port.md#build-the-rom-and-disk-image) and run
 `pio run -e host -t integration-all`. This replaces the locally staged
 ROM and disk image.
 
-For an extracted package, set `Z80CTRL_CARD` to its `sd_card` directory.
-The tests then read that directory and skip guest and RomWBW builds.
-
-```powershell
-$env:Z80CTRL_CARD = 'C:\z80ctrl package\sd_card'
-pio run -e host-win -t integration-all
-Remove-Item Env:Z80CTRL_CARD
-```
-
-## Build the host tools
-
-Which host tools you'll need depends on what you're running. To
-assemble the guest programs you need z80asm. To run the integration
-tests you need GNU mtools, which the tests use to put files on their
-disposable FAT images and read them back afterward. If you're testing
-a prebuilt card or just the monitor, you can skip the assembler.
-
-PlatformIO builds each tool the first time it's needed. To build both
-ahead of time, run this from the repository root, using `host-win` on
-Windows.
-
-```sh
-pio run -e host -t z80asm -t mtools
-```
-
-The first build downloads the official
-[z80asm 1.8](https://download.savannah.nongnu.org/releases/z80asm/z80asm-1.8.tar.gz)
-and [GNU mtools 4.0.50](https://ftp.gnu.org/gnu/mtools/mtools-4.0.50.tar.gz)
-source archives as needed. The [build script](../../firmware/scripts/host_tools.py)
-checks each archive against its pinned SHA-256 digest before use. Linux
-and macOS use the release's `configure` script to detect C library features.
-Windows uses the [MinGW configuration](../../firmware/scripts/mingw/config.h)
-and needs no Unix shell. SCons compiles both tools on all three hosts.
-
-For offline use, keep the two `.tar.gz` files in `firmware/.pio/downloads/`
-or copy them there with their original names. Install the PlatformIO
-platforms and compilers before going offline. Cleaning a build leaves
-the download cache intact. If a checksum fails, remove just the named
-archive and retry with network access.
+To run these checks on files from a release ZIP, use the
+[package test](#test-a-package-before-copying-it-to-a-card).
 
 ## Try the monitor first
 
@@ -118,6 +115,13 @@ For example, run just the guest programs on Linux or macOS with
 Z80CTRL_SUITE=guests pio run -e host -t integration
 ```
 
+`acia-files` reads from a relocated ACIA2 into ACIA3 after a conflicting
+move fails. `acia-conflict` and `acia-guard` check port reservations and
+file protection. `zsdos-serial` runs `cpmtest.com serial` with redirected
+files to check IOBYTE routing and buffered input across console switches.
+The short-floppy case checks that DSKTEST refuses the image and leaves
+its bytes unchanged.
+
 ### Check the assembler listing
 
 Run just the disassembler scenario without building the guest programs.
@@ -140,22 +144,26 @@ It also normalizes case, spacing and the spelling of RST 0 and 8.
 
 ## Test a package before copying it to a card
 
-Use `Z80CTRL_CARD` to read existing files. Give it the directory containing
-`examples/`, `tests/`, `zsdos.bin` and `romwbw/`. The runner copies the
-required files to disposable FAT images. Writes during a test stay in
-those images. Each case starts fresh, except that a relaunch within a
-case keeps the previous guest's RAM and disk state.
+Set `Z80CTRL_CARD` to the directory containing `examples/`, `tests/`,
+`zsdos.bin` and `romwbw/`. PlatformIO builds the harness and mtools.
+The runner copies the supplied guest files to a disposable FAT image for
+each case.
 
 For a [locally staged card](../../guest/README.md#build-the-guest-software)
-with [RomWBW built](../guides/romwbw.md#build-the-rom-and-disk-image), run
+with [RomWBW built](romwbw-port.md#build-the-rom-and-disk-image), run
 
 ```sh
 Z80CTRL_CARD=guest/build/sd-card Z80CTRL_KEEP=1 pio run -e host -t integration-all
 ```
 
 For an [extracted Rev 6 package](../../guest/README.md#get-the-guest-binaries),
-substitute the path to its `sd_card` directory. PlatformIO builds the
-harness and mtools and skips all guest and RomWBW builds.
+substitute the path to its `sd_card` directory. For example, in PowerShell
+
+```powershell
+$env:Z80CTRL_CARD = 'C:\z80ctrl package\sd_card'
+pio run -e host-win -t integration-all
+Remove-Item Env:Z80CTRL_CARD
+```
 
 ## Replay a boot
 
@@ -174,6 +182,9 @@ each return. Compare `bare.log` with `ls.log` to see the effect of listing
 the directory before boot. In `cpm3.log`, look for the boot menu, the
 selection `1.3`, the CP/M prompt and a second boot menu. The runner sends
 **Ctrl+]** to leave CP/M and again to stop the second boot.
+
+The `acia` boot checks all four RomWBW serial units. `sparse` moves ACIA1
+and attaches ACIA3, leaving HBIOS units 0 and 1 on `10h` and `16h`.
 
 In the `aux` case, the runner sends the halt byte from the original
 capture (19h) on UART1 during the HBIOS banner. In `uart-aux.trace`
@@ -206,22 +217,40 @@ revision to repeat a run. The default seed is 0.
 - Read the case's `.log` for console output and `.trace` for diagnostics.
   The `.img` file contains the filesystem after the run. A successful
   monitor test can have an empty trace.
-- `acia-files` reads from a relocated ACIA2 into ACIA3 after a conflicting
-  move fails. `acia-conflict` and `acia-guard` check port reservations and
-  file protection. `zsdos-serial` runs `cpmtest.com serial` with redirected
-  files to check IOBYTE routing and buffered input across console switches.
-- The `acia` boot checks all four RomWBW serial units. `sparse` moves ACIA1
-  and attaches ACIA3, leaving HBIOS units 0 and 1 on `10h` and `16h`.
-  The short-floppy case checks that DSKTEST refuses the image and leaves
-  its bytes unchanged.
 - At 100 million guest cycles the runner reports the PC, recent instruction fetches,
   bank selections and the last observed port, DMA mailbox and console byte.
   A separate 90-second limit applies to each host process. A host timeout may leave a partial log.
 
-The [host adapter](../../firmware/test/integration/board.c) uses Andre
-Weissflog's [Z80 core](../../firmware/test/integration/chips/z80.h), vendored
-with its zlib license from [chips revision 7ef8776](https://github.com/floooh/chips/blob/7ef8776f637a6424ac615da64de6b968b06de791/chips/z80.h).
+## Build the host tools
 
-The model services bus requests and UART transmit interrupts immediately.
-Use the [hardware checks](hardware-validation.md) for electrical signals,
-interrupt timing and real SD media.
+Which host tools you'll need depends on what you're running. To
+assemble the guest programs you need z80asm. To run the integration
+tests you need GNU mtools, which the tests use to put files on their
+disposable FAT images and read them back afterward. If you're testing
+a prebuilt card or just the monitor, you can skip the assembler.
+
+PlatformIO builds each tool the first time it's needed. To build both
+ahead of time, run this from the repository root, using `host-win` on
+Windows.
+
+```sh
+pio run -e host -t z80asm -t mtools
+```
+
+The first build downloads the official
+[z80asm 1.8](https://download.savannah.nongnu.org/releases/z80asm/z80asm-1.8.tar.gz)
+and [GNU mtools 4.0.50](https://ftp.gnu.org/gnu/mtools/mtools-4.0.50.tar.gz)
+source archives as needed. The [build script](../../firmware/scripts/host_tools.py)
+checks each archive against its pinned SHA-256 digest before use. Linux
+and macOS use the release's `configure` script to detect C library features.
+Windows uses the [MinGW configuration](../../firmware/scripts/mingw/config.h)
+and needs no Unix shell. SCons compiles both tools on all three hosts.
+
+For offline use, keep the two `.tar.gz` files in `firmware/.pio/downloads/`
+or copy them there with their original names. Install the PlatformIO
+platforms and compilers before going offline. Cleaning a build leaves
+the download cache intact. If a checksum fails, remove just the named
+archive and retry with network access.
+
+[monitor, port dispatcher and file services]: ../../firmware/test/integration/build.py
+[file-backed disk adapter]: ../../firmware/test/fat_image.h
