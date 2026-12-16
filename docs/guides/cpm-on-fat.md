@@ -5,12 +5,12 @@ from the monitor. Simply copy the .COM and other supporting files from the
 program to a directory on your SD card and type the name of the program in the
 monitor. It will run with access to the files in that directory on the A:
 drive. Since CP/M doesn't support directories, you can only see the files in
-that directory, but it's possible to mount other directories on other drive
-letters with CP/NET enabled.
+that directory, but you can use the monitor’s `share` command to give other
+directories their own drive letters.
 
 The stock Rev 6 firmware has both AVR BDOS and CP/NET. If you build with BDOS
-alone, you can still run programs from drive A: and keep shared utilities on
-the monitor's search path. If you turn BDOS off (`FEAT_BDOS_FAT=0`), you'll
+alone, you can still share directories on B: through H: and keep utilities
+on the monitor's search path. If you turn BDOS off (`FEAT_BDOS_FAT=0`), you'll
 need to boot a CP/M disk image to run a .COM file. [Firmware feature switches]
 
 ## Run a standalone COM program

@@ -135,8 +135,8 @@ feature and `0` disables it.
 
 | Override | Effect on the build |
 | --- | --- |
-| `FEAT_BDOS_FAT=0` | Removes standalone COM launch and AVR BDOS. |
-| `FEAT_CPNET_FAT=0` | Removes FAT directory exports. Standalone BDOS keeps drive A and the utility path. |
+| `FEAT_BDOS_FAT=0` | Removes standalone COM launch. Set `FEAT_CPNET_FAT=1` to keep RomWBW CP/NET file access. |
+| `FEAT_CPNET_FAT=0` | Disables the CP/NET server. Standalone programs can still use directories assigned with `share`. |
 | `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
 | `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and 512-byte block DMA. |
@@ -152,12 +152,11 @@ feature and `0` disables it.
 | `FEAT_INTEL_HEX=0` | Removes Intel HEX input at the prompt, `loadhex` and `savehex`. Binary load and save remain available. |
 | `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
-| `DEBUG_BDOS=1` | Adds `bdosdbg on` and `bdosdbg off` to trace standalone and exported-drive requests. Tracing starts off. Requires `FEAT_BDOS_FAT`. |
+| `DEBUG_BDOS=1` | Adds `bdosdbg on` and `bdosdbg off` to trace standalone and exported-drive requests. Tracing starts off. Requires standalone BDOS or CP/NET. |
 
-Disabling BDOS also disables CP/NET and the six `FEAT_BDOS_FAT_*` options by
-default. Disabling CP/NET in turn disables its CP/M 3 extensions. The build
-fails if you explicitly enable CP/NET without BDOS or its CP/M 3 extensions
-without CP/NET. [Flag definitions]
+CP/NET defaults to the standalone BDOS setting. Set either feature explicitly
+to build it on its own. Both provide `share` and `unshare`. CP/M 3 extensions
+require CP/NET. [Flag definitions]
 
 You can build either disk controller on its own. If you leave out both Altair
 and RomWBW, the monitor no longer needs image slots, so `mount` and `unmount`

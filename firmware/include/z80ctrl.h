@@ -154,6 +154,7 @@ void cli_path(int argc, char* argv[]);
  * @param argv Command name followed by an optional decimal user number from 0–31.
  */
 void cli_cpmuser(int argc, char* argv[]);
+#endif
 #if DEBUG_BDOS
 /** @brief Report the BDOS trace setting and optionally change it.
  * @param argc Argument count including the command name.
@@ -161,9 +162,8 @@ void cli_cpmuser(int argc, char* argv[]);
  */
 void cli_bdosdbg(int argc, char* argv[]);
 #endif
-#endif
-#if FEAT_CPNET_FAT
-/** @brief List CP/NET drive mounts or export a FAT directory to one drive.
+#if FEAT_CPM_FAT
+/** @brief List shared directories or export a FAT directory to one drive.
  *
  * With just a drive, export the current directory. With just a directory, use
  * drive A.
@@ -172,7 +172,7 @@ void cli_bdosdbg(int argc, char* argv[]);
  *     drive and directory with an optional ro flag.
  */
 void cli_share(int argc, char* argv[]);
-/** @brief Remove a CP/NET directory export.
+/** @brief Remove one or all directory exports.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by a drive (A–H or 0–7) or all.
  */

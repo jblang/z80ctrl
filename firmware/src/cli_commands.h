@@ -20,7 +20,7 @@ CMD("attach", 0, 3, "[unit r|w|rw uart0|uart1|none|file]", "route ACIA input and
 CMD("base", 0, 1, "<addr>", "set the base memory address", cli_base)
 #endif
 CMD("baud", 2, 2, "<uart> <baud>", "configure UART baud rate", cli_baud)
-#if FEAT_BDOS_FAT && DEBUG_BDOS
+#if DEBUG_BDOS
 CMD("bdosdbg", 0, 1, "[on|off]", "", cli_bdosdbg)
 #endif
 #ifdef BENCHMARK
@@ -106,7 +106,7 @@ CMD("savehex", 2, 3, "<from> <to> [file]", "save intel hex file from memory", cl
 #endif
 CMD("screen", 0, 2, "[width] [height]", "set screen size", cli_screen)
 CMD("s", 0, 1, "[cycles]", "", cli_step)
-#if FEAT_CPNET_FAT
+#if FEAT_CPM_FAT
 CMD("share", 0, 3, "[drive] [directory] [ro]", "list or share FAT directories", cli_share)
 #endif
 CMD("step", 0, 1, "[cycles]", "step processor N cycles (alias s)", cli_step)
@@ -126,7 +126,7 @@ CMD("type", 1, CLI_ANY, "<file> [file ...]", "display file contents (alias cat)"
 #if FEAT_DISK_IMAGES
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
 #endif
-#if FEAT_CPNET_FAT
+#if FEAT_CPM_FAT
 CMD("unshare", 1, 1, "<drive|all>", "stop sharing FAT directories", cli_unshare)
 #endif
 CMD("watch", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | off]", "trace bus events or report signal stops", cli_watch)

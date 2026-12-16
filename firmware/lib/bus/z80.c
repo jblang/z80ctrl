@@ -200,7 +200,7 @@ void z80_run(void)
     z80_sync_irq();
     acia_reset();
     ctrl_reset();
-#if FEAT_BDOS_FAT
+#if FEAT_CPM_FAT
     FRESULT closed = cpmfs_close_all();
     if (closed != FR_OK)
         printf_P(PSTR("CP/M file close failed (%u)\n"), closed);

@@ -146,7 +146,7 @@ EXPECTED_OUTPUT = (
     ("mount", "no disk images mounted"),
     ("share B /COPY.BIN", "error mounting B: '/COPY.BIN' is a file. Specify a directory."),
     ("share B /MISSING", "error mounting B:: file not found"),
-    ("share", "no network drives mounted"),
+    ("share", "no directories shared"),
     # Split CRLF across reads. Host stdout receives LF before AVR console expansion.
     ("cat /KEEPONE/MIXED.TXT COPY.BIN",
      b"x" * 63 + b"\nLF\n\nCR\n\nend\n" + FIXTURES["/TESTS/COPY.BIN"].replace(b"\r", b"\n")),

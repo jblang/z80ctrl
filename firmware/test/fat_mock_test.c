@@ -575,19 +575,19 @@ static void test_guards_limits_and_wraps(void)
     unsigned prev_closes = cpmfs_cache_closes;
     cpmfs_close_result = FR_DISK_ERR;
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH1_BUF };
-    if (FEAT_BDOS_FAT) {
+    if (FEAT_CPM_FAT) {
         assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DISK_ERR);
     } else {
         assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK);
         assert(exec_fat(FAT_CMD_CLOSE, &mb) == FR_OK);
     }
-    assert(cpmfs_cache_closes == prev_closes + FEAT_BDOS_FAT);
+    assert(cpmfs_cache_closes == prev_closes + FEAT_CPM_FAT);
     assert(cpmfs_invalidations == 0);
     cpmfs_close_result = FR_OK;
     prev_closes = cpmfs_cache_closes;
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK && mb.handle == 0);
-    assert(cpmfs_cache_closes == prev_closes + FEAT_BDOS_FAT);
+    assert(cpmfs_cache_closes == prev_closes + FEAT_CPM_FAT);
 
     mb = (fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_LOCKED);

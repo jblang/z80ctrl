@@ -180,9 +180,10 @@ first prefix. Use `memrd` to match reads of later bytes as well.
 
 ## Disk images and directory exports
 
-The `share` and `unshare` commands require CP/NET. The BDOS-only profile
-keeps disk-image mounting and standalone COM launch commands. Setting
-`FEAT_BDOS_FAT=0` also omits `cpmuser`, `path`, and `bdosdbg`. `romwbw`
+The monitor includes `share` and `unshare` when either standalone BDOS or
+CP/NET is enabled. Standalone programs use the launch directory as A: and
+can use shares on B: through H:. CP/NET can use shares on A: through H:.
+The `cpmuser` and `path` commands apply to standalone launches. `romwbw`
 requires `FEAT_ROMWBW=1`, and `boot` requires `FEAT_SIMH_FLOPPY=1`. `mount` and
 `unmount` are available when either Altair or RomWBW is enabled. Existing
 images open read-only if the file or volume is write-protected. Close native

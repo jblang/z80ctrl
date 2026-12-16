@@ -54,7 +54,7 @@
 #include "cpnet.h"
 #include "fcb.h"
 
-#if FEAT_BDOS_FAT
+#if FEAT_CPM_FAT
 /** @brief Address of the default CP/M filename fields. */
 #define DEFFCB 0x5c
 /** @brief Address of the default DMA buffer, which initially holds the command tail. */
@@ -100,11 +100,8 @@ static bool launch_active;
  */
 static bool standalone(void)
 {
-    return !FEAT_CPNET_FAT || launch_active;
+    return FEAT_BDOS_FAT && (!FEAT_CPNET_FAT || launch_active);
 }
-
-/** @brief Drive A plus any drives addressable through the export table. */
-#define BDOS_DRIVE_COUNT (FEAT_CPNET_FAT ? CPNET_MAX_DRIVES : 1)
 
 /** @brief Drive that owns the search cursor, or UINT8_MAX without a search. */
 static uint8_t search_drive = UINT8_MAX;
@@ -175,11 +172,7 @@ static uint16_t search_result(const bdos_mailbox_t* mb, const fcb_t* fcb, FRESUL
  */
 static const char* drive_root(uint8_t drive)
 {
-#if FEAT_CPNET_FAT
     return standalone() && drive == 0 ? launch_root : cpnet_drive_root(drive);
-#else
-    return drive == 0 ? launch_root : NULL;
-#endif
 }
 
 /** @brief Combine guest and monitor protection, masking export A during standalone use.
@@ -188,13 +181,10 @@ static const char* drive_root(uint8_t drive)
  */
 static uint8_t readonly_vector(uint8_t guest)
 {
-#if FEAT_CPNET_FAT
     uint8_t exports = cpnet_readonly_drives();
     if (standalone())
         exports &= ~1u;
-    guest |= exports;
-#endif
-    return guest;
+    return guest | exports;
 }
 
 /** @brief Mark a valid drive as logged in.
@@ -210,15 +200,11 @@ static void login_drive(uint8_t drive)
  */
 static uint8_t mounted_drives(void)
 {
-#if FEAT_CPNET_FAT
     uint8_t mask = standalone();
     for (uint8_t drive = standalone(); drive < CPNET_MAX_DRIVES; drive++)
         if (cpnet_drive_root(drive))
             mask |= 1u << drive;
     return mask;
-#else
-    return 1;
-#endif
 }
 
 /** @brief Check logged-in, available drives for a submit file.
@@ -230,7 +216,7 @@ static FRESULT submit_present(bool* present)
     *present = false;
     if (!FEAT_BDOS_FAT_SUBMIT_SCAN)
         return FR_OK;
-    for (uint8_t drive = 0; drive < BDOS_DRIVE_COUNT; drive++) {
+    for (uint8_t drive = 0; drive < CPNET_MAX_DRIVES; drive++) {
         if (!(logged_drives & (1u << drive)))
             continue;
         bool submit;
@@ -252,7 +238,7 @@ static FRESULT submit_present(bool* present)
 static FRESULT reset_selected(uint8_t drives)
 {
     FRESULT result = FR_OK;
-    for (uint8_t drive = 0; drive < BDOS_DRIVE_COUNT; drive++) {
+    for (uint8_t drive = 0; drive < CPNET_MAX_DRIVES; drive++) {
         if (!(drives & (1u << drive)))
             continue;
         const char* root = drive_root(drive);
@@ -635,7 +621,7 @@ NOINLINE void bdos_execute(uint16_t addr)
                 mb.ret = 0x04ff;
             goto reply;
         }
-        if (drv < BDOS_DRIVE_COUNT) {
+        if (drv < CPNET_MAX_DRIVES) {
             uint8_t bit = 1u << drv;
             logged_drives |= bit;
             drive_ro |= (readonly_vector(mb.rodsk) & bit) != 0;

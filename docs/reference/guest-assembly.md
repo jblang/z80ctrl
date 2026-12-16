@@ -281,9 +281,9 @@ test] for details.
 COM programs call 0005h with the function number in C and its operand in DE.
 Functions 12 and 48 identify CP/M 2.2 and ZSDOS 1.1. The runtime submits file
 requests through the shared mailbox during a COM launch. A native program can
-use `Z8C_CMD_BDOS` with `z8c_dma_raw` and the [shared BDOS mailbox]. With
-`FEAT_BDOS_FAT=0`, opcode 50h returns 00FFh and a zero byte count, including
-for the revision probe. [Runtime interface]
+use `Z8C_CMD_BDOS` with `z8c_dma_raw` and the [shared BDOS mailbox]. Outside a standalone launch this requires CP/NET.
+With both features disabled, opcode 50h returns 00FFh and a zero byte count,
+including for the revision probe. [Runtime interface]
 
 Function 32 selects or queries user numbers 0–31. Each user number accesses the
 same files in the selected drive's FAT directory. [Drive and user behavior]

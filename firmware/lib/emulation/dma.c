@@ -414,7 +414,7 @@ static void execute(void)
 {
     uint8_t cmd = pending_command;
     if (cmd == DMA_CMD_BDOS) {
-#if FEAT_BDOS_FAT
+#if FEAT_CPM_FAT
         bdos_execute(mailbox_addr);
 #else
         /* Result 00FFh and zero directory bytes, including for a revision probe. */

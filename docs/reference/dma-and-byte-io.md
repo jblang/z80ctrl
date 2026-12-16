@@ -695,12 +695,11 @@ probing.
 | +11 | 1 | Standalone function 45 error mode |
 
 During a monitor COM launch, drive A resolves to the launch directory and B
-through H resolve to exports. Outside that launch, A through H all resolve to
-exports. With `FEAT_CPNET_FAT=0`, only the standalone launch accepts opcode
-50h, and only drive A is available. Outside the launch every 50h request,
-including the revision probe, returns 00FFh with a zero byte count. The
-`FEAT_BDOS_FAT=0` build returns this same reply on every 50h request, writing
-only the three bytes at +7 through +9. Native FAT, RTC, the DMA port probe and
+through H resolve to exports. When CP/NET is enabled, requests outside a
+standalone launch use exports on A through H. With CP/NET disabled, requests
+outside a standalone launch, including the revision probe, return 00FFh with
+a zero byte count. With both features disabled every 50h request returns that
+reply, writing only the three bytes at +7 through +9. Native FAT, RTC, the DMA port probe and
 disk-image commands remain available.
 
 FCB operations use their BDOS numbers. Functions 98 and 99 on the wire close

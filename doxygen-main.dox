@@ -139,7 +139,7 @@
  *
  * The standalone CP/M runtime submits file and clock operations with one
  * OUT of opcode 50h to port 07h, handled by @ref bdos_execute(). Drive A: uses the launch
- * directory. Drives B: through H: use configured CP/NET exports.
+ * directory. Drives B: through H: use directories exported by the monitor.
  * @ref bdos_mailbox_t carries the DE operand, record buffer, and return
  * value. Supported user numbers share the same files on each drive.
  *

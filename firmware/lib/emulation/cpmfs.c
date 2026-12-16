@@ -41,7 +41,7 @@
 #include "compiler.h"
 #include "harvard.h"
 
-#if FEAT_BDOS_FAT
+#if FEAT_CPM_FAT
 /** @brief Number of simultaneously cached open files. */
 #define FILE_SLOTS 2
 /** @brief Byte span covered by a physical directory entry. */

@@ -40,7 +40,7 @@
 /** @brief Capacity of a resolved export path, including its NUL. */
 #define CPNET_ROOT_MAX   CPMFS_ROOT_MAX
 
-#if FEAT_CPNET_FAT
+#if FEAT_CPM_FAT
 /** @brief Get the FAT directory for an exported drive.
  * @param drive Zero-based drive number.
  * @return Borrowed path, or NULL for an empty or invalid slot.

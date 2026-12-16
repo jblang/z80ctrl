@@ -17,6 +17,8 @@ def register_cases(run_rev6_mock, firmware):
     )
     run_rev6_mock("cli", cli_sources)
     run_rev6_mock("cli-xymodem", cli_sources, ("-DFEAT_XYMODEM=1",))
+    cpnet_only = ("-DFEAT_BDOS_FAT=0", "-DFEAT_CPNET_FAT=1")
+    run_rev6_mock("cli-cpnet-only", cli_sources, cpnet_only)
     run_rev6_mock("cli-bdos-only", cli_sources, ("-DFEAT_CPNET_FAT=0",))
     run_rev6_mock("cli-reduced", cli_sources,
                   ("-DFEAT_DISASM=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",
@@ -111,6 +113,7 @@ def register_cases(run_rev6_mock, firmware):
     )
     cpnet_sources = ("test/cpnet_mock_test.c", "lib/bus/memstream.c", *cpnet_common)
     run_rev6_mock("cpnet", cpnet_sources, ("-Werror=return-type",))
+    run_rev6_mock("cpnet-only", cpnet_sources, cpnet_only)
     run_rev6_mock("cpnet-rtc-trace", cpnet_sources,
                   ("-DUSE_RTC", "-DDEBUG_BDOS=1", "-Werror=return-type"))
     run_rev6_mock("cpnet-read-clock", cpnet_sources,

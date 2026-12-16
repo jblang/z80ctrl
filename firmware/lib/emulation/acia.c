@@ -109,7 +109,7 @@ static bool replace_endpoint(endpoint_t* ep, uint8_t mode, const char* filename,
     FIL next;
     if (mode == ACIA_FILE) {
         // A guest stopped in the debugger can still have dirty CP/M records.
-        if (FEAT_BDOS_FAT && cpmfs_close_cache() != FR_OK) {
+        if (FEAT_CPM_FAT && cpmfs_close_cache() != FR_OK) {
             printf_P(PSTR("error closing CP/M files\n"));
             return false;
         }

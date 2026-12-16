@@ -386,7 +386,7 @@ static void check_timer_irq(void)
     /* ACK releases the first interrupt. Session teardown releases the second. */
     assert(irq_asserts == 2 && irq_releases == 2 && !timer_pending);
     assert(irq_sync_function == NULL);
-    assert(cpmfs_closes == 2 * FEAT_BDOS_FAT && ctrl_resets == 2);
+    assert(cpmfs_closes == 2 * FEAT_CPM_FAT && ctrl_resets == 2);
     pending_samples = NULL;
 }
 

@@ -62,7 +62,7 @@ static dir_slot_t dir_slots[FAT_MAX_DIRS];
  */
 static void invalidate_writer(const FIL* fp)
 {
-    if (FEAT_BDOS_FAT && (fp->flag & FA_WRITE))
+    if (FEAT_CPM_FAT && (fp->flag & FA_WRITE))
         cpmfs_invalidate();
 }
 
@@ -91,7 +91,7 @@ void fat_close_all(void)
  */
 static FRESULT prepare_fat_mutation(void)
 {
-    if (!FEAT_BDOS_FAT)
+    if (!FEAT_CPM_FAT)
         return FR_OK;
     FRESULT fr = cpmfs_close_cache();
     if (fr == FR_OK)
@@ -126,7 +126,7 @@ static FRESULT probe_file(const char* path, bool writing, bool close_cpmfs)
         return fr == FR_NO_FILE ? FR_OK : fr;
     fr = diskimg_has_file(&probe) ? FR_DENIED :
         fat_check_open(&probe, writing);
-    if (FEAT_BDOS_FAT && fr == FR_OK && close_cpmfs)
+    if (FEAT_CPM_FAT && fr == FR_OK && close_cpmfs)
         fr = cpmfs_close_file(&probe, !writing);
     FRESULT closed = f_close(&probe);
     return fr == FR_OK ? closed : fr;

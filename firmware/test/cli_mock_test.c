@@ -469,7 +469,7 @@ static void check_trace_commands(void)
 
     reset();
     dispatch("bdosdbg on");
-#if FEAT_BDOS_FAT && DEBUG_BDOS
+#if DEBUG_BDOS
     assert(bdos_debug == 1);
     dispatch("bdosdbg off");
     assert(bdos_debug == 0);
@@ -513,7 +513,7 @@ static void check_net_exports(void)
 {
     reset();
     dispatch("share");
-    if (!FEAT_CPNET_FAT) {
+    if (!FEAT_CPM_FAT) {
         assert(!strncmp(last_message, "unknown command", 15));
         dispatch("unshare all");
         assert(!strncmp(last_message, "unknown command", 15));

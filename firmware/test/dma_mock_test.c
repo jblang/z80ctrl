@@ -741,14 +741,14 @@ static void test_sys_rtc_args_and_routing(void)
         memset(&mb, 0xa5, sizeof mb);
         mb.func = bdos_ops[i];
         bdos_mailbox_t expected_mb = mb;
-        if (!FEAT_BDOS_FAT) {
+        if (!FEAT_CPM_FAT) {
             expected_mb.ret = 0xff;
             expected_mb.count = 0;
         }
         exec_dma_raw(DMA_CMD_BDOS, &mb, sizeof mb);
         assert(!memcmp(&mb, &expected_mb, sizeof mb));
     }
-    assert(bdos_calls == (FEAT_BDOS_FAT ? 2 : 0));
+    assert(bdos_calls == (FEAT_CPM_FAT ? 2 : 0));
 
     /* Retired channel and IOX commands return the generic error. */
     const uint8_t retired_cmds[] = { 0x18, 0x19, 0x24, 0x25 };
@@ -979,7 +979,7 @@ static void test_mailbox_move(void)
     bdos_calls = 0;
     bdos_mailbox_t bdos = { .func = BDOS_PROBE };
     exec_dma_raw(DMA_CMD_BDOS, &bdos, sizeof bdos);
-    assert(FEAT_BDOS_FAT ? bdos_calls == 1 : bdos.ret == 0xff);
+    assert(FEAT_CPM_FAT ? bdos_calls == 1 : bdos.ret == 0xff);
 
     dma_command(DMA_CMD_SET_MB);
     dma_command(0xf4);

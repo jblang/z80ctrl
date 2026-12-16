@@ -38,7 +38,7 @@
 
 #include "cpnet.h"
 
-#if FEAT_CPNET_FAT
+#if FEAT_CPM_FAT
 
 /** @brief Directory path for each export. An empty path denotes an available slot. */
 static char roots[CPNET_MAX_DRIVES][CPNET_ROOT_MAX];
@@ -68,7 +68,7 @@ static FRESULT release_export(uint8_t drive)
 /** @brief Print the supported range of export drives. */
 static void invalid_drive(void)
 {
-    printf_P(PSTR("error: valid CP/NET drives are A-H (0-%d)\n"), CPNET_MAX_DRIVES - 1);
+    printf_P(PSTR("error: valid share drives are A-H (0-%d)\n"), CPNET_MAX_DRIVES - 1);
 }
 
 bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
@@ -126,14 +126,14 @@ void cpnet_unmount_all(void)
     for (uint8_t drive = 0; drive < CPNET_MAX_DRIVES; drive++) {
         FRESULT fr = release_export(drive);
         if (fr != FR_OK) {
-            printf_P(PSTR("error unmounting CP/NET drives: %S\n"), ffw_error(fr));
+            printf_P(PSTR("error removing shares: %S\n"), ffw_error(fr));
             return;
         }
     }
     /* Commit all removals together after every close succeeds. */
     memset(roots, 0, sizeof roots);
     readonly_drives = 0;
-    printf_P(PSTR("unmounted all CP/NET drives\n"));
+    printf_P(PSTR("removed all shares\n"));
 }
 
 void cpnet_list_mounts(void)
@@ -149,6 +149,6 @@ void cpnet_list_mounts(void)
         }
     }
     if (!any)
-        printf_P(PSTR("no network drives mounted\n"));
+        printf_P(PSTR("no directories shared\n"));
 }
 #endif

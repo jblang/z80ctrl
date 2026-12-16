@@ -116,7 +116,7 @@ void cli_attach(int argc, char* argv[])
     printf_P(PSTR("usage: attach [0-3 r|w|rw uart0|uart1|none|file]\n"));
 }
 
-#if FEAT_DISK_IMAGES || FEAT_CPNET_FAT
+#if FEAT_DISK_IMAGES || FEAT_CPM_FAT
 /** @brief Parse a monitor drive designator.
  * @param arg NUL-terminated drive letter A–H with an optional colon, or digit 0–7.
  * @return Zero-based drive number, or -1 if the argument is not a drive.
@@ -304,6 +304,7 @@ void cli_cpmuser(int argc, char* argv[])
 }
 
 #endif
+#endif
 
 #if DEBUG_BDOS
 void cli_bdosdbg(int argc, char* argv[])
@@ -317,7 +318,7 @@ void cli_bdosdbg(int argc, char* argv[])
 }
 #endif
 
-#if FEAT_CPNET_FAT
+#if FEAT_CPM_FAT
 void cli_share(int argc, char* argv[])
 {
     if (argc == 1) {
@@ -355,7 +356,7 @@ void cli_unshare(int argc, char* argv[])
 }
 #endif
 
-
+#if FEAT_BDOS_FAT
 /** Load an entire CP/M image into its allowed region of banked Z80 memory.
  * @param name Image path on FAT.
  * @param first_address First permitted address, also used for a headerless image.

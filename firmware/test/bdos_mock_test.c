@@ -744,10 +744,6 @@ static void check_shared_paths(void)
     entries[3].attr |= AM_SYS;
     assert(command(F_OPEN) == BDOS_ERROR);
     guest[FCB_ADDRESS] = 2;
-    if (!FEAT_CPNET_FAT) {
-        assert(command(F_OPEN) == 0x04ff);
-        return;
-    }
     assert(command(F_OPEN) == BDOS_SUCCESS && !(get_fcb().fn[6] & 0x80));
     assert(command(F_WRITE) == BDOS_SUCCESS);
 }
@@ -768,8 +764,8 @@ static void check_allocation_and_reset(void)
     mock_drives[1] = "/B";
     current_drive = 1;
     fcb_address = UINT16_MAX; /* The vector is in guest code, so AVR ignores DE. */
-    assert(command(DRV_ALLOCVEC) == (FEAT_CPNET_FAT ? BDOS_SUCCESS : BDOS_ERROR));
-    assert(command(DRV_LOGINVEC) == (FEAT_CPNET_FAT ? 3 : 1));
+    assert(command(DRV_ALLOCVEC) == BDOS_SUCCESS);
+    assert(command(DRV_LOGINVEC) == 3);
     current_drive = 0;
     fcb_address = FCB_ADDRESS;
 
@@ -968,10 +964,8 @@ int main(void)
     check_record_writeback();
     check_shared_paths();
     check_allocation_and_reset();
-    if (FEAT_CPNET_FAT) {
-        check_multidrive_and_guards();
-        check_selective_reset();
-    }
+    check_multidrive_and_guards();
+    check_selective_reset();
     check_fixed_launch_root();
     check_file_dates();
     check_missing_clock();

@@ -20,14 +20,17 @@
 #define FEAT_DISK_IMAGES (FEAT_ROMWBW || FEAT_SIMH_FLOPPY)
 
 #ifndef FEAT_BDOS_FAT
-/** @brief Enable the AVR BDOS service and standalone COM program loader. */
+/** @brief Enable standalone CP/M programs with FAT-backed BDOS. */
 #define FEAT_BDOS_FAT 1
 #endif
 
 #ifndef FEAT_CPNET_FAT
-/** @brief Enable monitor directory exports and the RomWBW CP/NET server. */
+/** @brief Enable the RomWBW CP/NET file service. */
 #define FEAT_CPNET_FAT FEAT_BDOS_FAT
 #endif
+
+/** @brief Include the shared FAT file service and monitor directory exports. */
+#define FEAT_CPM_FAT (FEAT_BDOS_FAT || FEAT_CPNET_FAT)
 
 #ifndef FEAT_CPNET_FAT_CPM3
 /** @brief Include exact lengths, truncation and labeled full-directory searches on exports. */
@@ -36,7 +39,7 @@
 
 #ifndef FEAT_BDOS_FAT_WILDCARD_MUTATIONS
 /** @brief Allow wildcard renames and attribute changes on FAT-backed CP/M drives. */
-#define FEAT_BDOS_FAT_WILDCARD_MUTATIONS FEAT_BDOS_FAT
+#define FEAT_BDOS_FAT_WILDCARD_MUTATIONS FEAT_CPM_FAT
 #endif
 
 #ifndef FEAT_BDOS_FAT_SUBMIT_SCAN
@@ -99,14 +102,10 @@
 #define DEBUG_BDOS 0
 #endif
 
-#if FEAT_CPNET_FAT && !FEAT_BDOS_FAT
-#error "FEAT_CPNET_FAT requires FEAT_BDOS_FAT"
-#endif
-
 #if FEAT_CPNET_FAT_CPM3 && !FEAT_CPNET_FAT
 #error "FEAT_CPNET_FAT_CPM3 requires FEAT_CPNET_FAT"
 #endif
 
-#if DEBUG_BDOS && !FEAT_BDOS_FAT
-#error "DEBUG_BDOS requires FEAT_BDOS_FAT"
+#if DEBUG_BDOS && !FEAT_CPM_FAT
+#error "DEBUG_BDOS requires FEAT_BDOS_FAT or FEAT_CPNET_FAT"
 #endif
