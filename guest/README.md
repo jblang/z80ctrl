@@ -100,7 +100,7 @@ card untouched.
 [Upstream source and notices]:
 https://github.com/jblang/RomWBW/blob/be6c515459f5074bfda0ee293c3d31397cb5db44/Source/ZSDOS/zsdos.z80
 [Standalone compatibility]:
-  ../docs/guides/cpm-on-fat.md#users-utilities-and-dates
+  ../docs/guides/cpm-on-fat.md#file-dates
 [PlatformIO Core]:
   https://docs.platformio.org/en/latest/core/installation/index.html
 [z80asm 1.8 from Savannah]:

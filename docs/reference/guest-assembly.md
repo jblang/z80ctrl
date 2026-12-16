@@ -279,11 +279,13 @@ test] for details.
 ## Standalone CP/M applications
 
 COM programs call 0005h with the function number in C and its operand in DE.
-Functions 12 and 48 identify CP/M 2.2 and ZSDOS 1.1. The runtime submits file
-requests through the shared mailbox during a COM launch. A native program can
-use `Z8C_CMD_BDOS` with `z8c_dma_raw` and the [shared BDOS mailbox]. Outside a standalone launch this requires CP/NET.
-With both features disabled, opcode 50h returns 00FFh and a zero byte count,
-including for the revision probe. [Runtime interface]
+Functions 12 and 48 identify CP/M 2.2 and ZSDOS 1.1. The [standalone runtime]
+submits file requests through the [shared BDOS mailbox]. See the
+[runtime interface] for supported calls.
+
+Native programs can submit `Z8C_CMD_BDOS` with `z8c_dma_raw` when CP/NET is
+enabled. Without CP/NET, requests outside a standalone COM launch return
+00FFh and a zero byte count, including the revision probe.
 
 Function 32 selects or queries user numbers 0–31. Each user number accesses the
 same files in the selected drive's FAT directory. [Drive and user behavior]
@@ -314,6 +316,7 @@ clock interface]
 [selection protocol]: dma-and-byte-io.md#move-the-mailbox-0x1a
 [guest test]: ../../guest/z8ctest.asm
 [shared BDOS mailbox]: dma-and-byte-io.md#shared-bdos-service-0x50
-[Runtime interface]: dma-and-byte-io.md#standalone-zsdos
-[Drive and user behavior]: ../guides/cpm-on-fat.md#users-utilities-and-dates
+[standalone runtime]: ../developer/zsdos-runtime.md
+[runtime interface]: dma-and-byte-io.md#standalone-zsdos
+[Drive and user behavior]: ../guides/cpm-on-fat.md#drive-letters-and-fat-directories
 [Standalone clock interface]: dma-and-byte-io.md#standalone-zsdos

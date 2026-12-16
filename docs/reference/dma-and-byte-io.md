@@ -227,8 +227,7 @@ writes.
 To read the clock, select `00h` at port `05h` and read port `06h`. That read
 captures the whole calendar. Select `01h` through `05h` in turn and read the
 data port after each selection. Weekday at `06h` comes from the same reading.
-Reading seconds again refreshes all fields. See the [MBASIC and Turbo Pascal
-examples].
+Reading seconds again refreshes all fields.
 
 | Selector (hex) | Function | Data access |
 | --- | --- | --- |
@@ -268,6 +267,36 @@ reports the configured capacity even if the chip is missing. The [DMA RTC
 commands] retain their packed BCD layout and always access the hardware
 directly.
 
+##### Read the clock in MBASIC
+
+Save this program as `CLOCK.BAS` alongside `MBASIC.COM`. From that directory at
+the monitor, run `mbasic clock.bas`.
+
+```basic
+10 OUT 5,0: S=INP(6)
+20 OUT 5,1: M=INP(6)
+30 OUT 5,2: H=INP(6)
+40 PRINT H; M; S
+50 SYSTEM
+```
+
+##### Read the clock in Turbo Pascal
+
+Save this program as `CLOCK.PAS` in your Turbo Pascal directory. Start `turbo`
+from that directory, choose Run and enter `CLOCK` when prompted for the work
+file.
+
+```pascal
+program Clock;
+var h, m, s: byte;
+begin
+  Port[5] := 0; s := Port[6];
+  Port[5] := 1; m := Port[6];
+  Port[5] := 2; h := Port[6];
+  WriteLn(h, ':', m, ':', s)
+end.
+```
+
 #### Timer port access
 
 These read-only selectors work with or without an RTC. Write the selector to
@@ -291,6 +320,21 @@ For the full counter, read `11h` first, then read the upper bytes in any order.
 The snapshot lasts until the next low-byte read. The upper bytes start at zero
 and clear on Z80 reset or normal guest exit. The counter itself keeps running.
 Use the [DMA timer commands] to set counters or manage IRQs.
+
+##### Wait one second in MBASIC
+
+The board timer runs at 50 Hz even without an RTC. Save this as `TICKS.BAS`
+alongside `MBASIC.COM` and run `mbasic ticks.bas` from the monitor. The program
+prints the elapsed number of ticks.
+
+```basic
+10 OUT 5,17
+20 T=INP(6)
+30 D=(INP(6)-T+256) MOD 256
+40 IF D<50 THEN 30
+50 PRINT D;"ticks"
+60 SYSTEM
+```
 
 #### External expanders
 
@@ -694,12 +738,14 @@ probing.
 | +10 | 1 | Temporary read-only mask, bit 0 for A |
 | +11 | 1 | Standalone function 45 error mode |
 
-During a monitor COM launch, drive A resolves to the launch directory and B
-through H resolve to exports. When CP/NET is enabled, requests outside a
-standalone launch use exports on A through H. With CP/NET disabled, requests
-outside a standalone launch, including the revision probe, return 00FFh with
-a zero byte count. With both features disabled every 50h request returns that
-reply, writing only the three bytes at +7 through +9. Native FAT, RTC, the DMA port probe and
+| Execution context | Drives available to opcode 50h |
+| --- | --- |
+| [Standalone COM launch] | A is the launch directory. B through H use monitor exports. |
+| Outside a COM launch with CP/NET enabled | A through H use monitor exports. |
+| Outside a COM launch with CP/NET disabled | None. All requests, including the revision probe, return 00FFh and a zero byte count. |
+
+With both services disabled, the AVR writes only the failure result and
+byte count at +7 through +9. Native FAT, RTC, the DMA port probe and
 disk-image commands remain available.
 
 FCB operations use their BDOS numbers. Functions 98 and 99 on the wire close
@@ -916,8 +962,6 @@ file service.
 [attach]: monitor-commands.md#io-and-terminal
 [assign]: monitor-commands.md#port-assignments
 [SPI DMA]: #iox-spi-transfer-0x26
-[MBASIC and Turbo Pascal examples]:
-  ../guides/cpm-on-fat.md#reading-the-clock-from-basic-or-pascal
 [DMA RTC commands]: #rtc-and-nvram-0x200x23
 [DMA timer commands]: #50-hz-timer-0x160x17
 [SPI headers]: ../hardware/io-expander.md#spi-connectors
@@ -935,8 +979,9 @@ file service.
 [FatFs handler]: ../../firmware/lib/emulation/fat.c
 [Mailbox and record declarations]: ../../firmware/lib/emulation/fat.h
 [FatFs definitions]: ../../firmware/lib/fatfs/ff.h
+[Standalone COM launch]: ../developer/zsdos-runtime.md#bdos-mailbox-layout
 [Service declaration]: ../../firmware/lib/emulation/bdos.h
-[Direct launch settings]: ../guides/cpm-on-fat.md#users-utilities-and-dates
+[Direct launch settings]: ../guides/cpm-on-fat.md#file-dates
 [ZSDOS runtime and DPB]: ../../guest/zsdos.asm
 [BDOS adapter]: ../../firmware/lib/emulation/bdos.c
 [Shared CP/M filesystem]: ../../firmware/lib/emulation/cpmfs.h

@@ -170,7 +170,7 @@
 [Copy the runtime, guests, font and AltairZ80 bootstrap to the card]:
   ../../guest/README.md#get-the-guest-binaries
 [Update an older standalone CP/M runtime]:
-  cpm-on-fat.md#upgrade-an-older-sd-card
+  cpm-on-fat.md#run-a-standalone-com-program
 [Upgrade RomWBW while keeping the old disk image]:
   romwbw.md#prepare-the-sd-card
 [Choose firmware features, including optional X/YMODEM transfers]:
@@ -246,8 +246,8 @@
   ../reference/guest-assembly.md
 [Measure elapsed time]: native-programming.md#measuring-elapsed-time
 [Read the RTC from assembly]: native-programming.md#reading-the-real-time-clock
-[Read the RTC from MBASIC]: cpm-on-fat.md#mbasic
-[Read the RTC from Turbo Pascal]: cpm-on-fat.md#turbo-pascal
+[Read the RTC from MBASIC]: ../reference/dma-and-byte-io.md#read-the-clock-in-mbasic
+[Read the RTC from Turbo Pascal]: ../reference/dma-and-byte-io.md#read-the-clock-in-turbo-pascal
 [Try GPIO loopback]: native-programming.md#accessing-the-io-expander
 [Reserve SPI chip selects]: firmware-installation.md#reserve-spi-chip-selects
 [Read an MCP3008 using SPI DMA]: ../reference/guest-assembly.md#iox-spi

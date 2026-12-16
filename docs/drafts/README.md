@@ -128,7 +128,7 @@ Follow with the board-tested 130-record copy between directories. Run
 Check the preserved modification date with ZXD. Show how two open files
 let alternating reads and writes cross a 16 KiB extent boundary. Leave
 the booted CP/NET session to the RomWBW article.
-[Drive letters](../guides/cpm-on-fat.md#drive-letters-and-fat-directories) · [Utilities and dates](../guides/cpm-on-fat.md#users-utilities-and-dates) · [Copy test](../developer/firmware-build.md#cpm-record-io-regression).
+[Drive letters](../guides/cpm-on-fat.md#drive-letters-and-fat-directories) · [File dates](../guides/cpm-on-fat.md#file-dates) · [Copy test](../developer/firmware-build.md#cpm-record-io-regression).
 
 - **2019-12-02** — First AVR BDOS implementation for standalone CP/M programs. [`60cae82`](https://github.com/jblang/z80ctrl/commit/60cae821c7b05f5ed8e32a32f53c89691f1323fd)
 - **2019-12-05** — Revised the first implementation, including directory and record behavior. Authored on 2019-12-03. [`cabc1bc`](https://github.com/jblang/z80ctrl/commit/cabc1bc0853d6d86b4ea66fda9239b1d9332f41c)
@@ -534,7 +534,7 @@ Try the same BASIC listing with each clock's matching firmware.
 Use a TMS9918A, MSX-BASIC and a J4 setting that covers both the RTC
 and emulated MSX keyboard. Include a short console-only MBASIC version
 for anyone without the video board.
-[BASIC clock](../guides/cpm-on-fat.md#reading-the-clock-from-basic-or-pascal) · [RTC selectors](../reference/dma-and-byte-io.md#rtc-port-access) · [J4 settings](../reference/classic-jumpers.md#j4-io-wait-address).
+[BASIC clock](../reference/dma-and-byte-io.md#read-the-clock-in-mbasic) · [RTC selectors](../reference/dma-and-byte-io.md#rtc-port-access) · [J4 settings](../reference/classic-jumpers.md#j4-io-wait-address).
 
 - **2019-01-01 and 2019-01-03** — Added MSX keyboard support and then tick marks on the clock face. [`f9d8e7a`](https://github.com/jblang/z80ctrl/commit/f9d8e7a37e192c53b08b8d8cfbf789daf95f1697) [`aa36ebd`](https://github.com/jblang/z80ctrl/commit/aa36ebdfa2bcde9ec009e3765a54144b7d2f00b9)
 - **2020-11-26** — Adapted the RTC and graphical clock programs for the DS1306 and DS1302. [`45d1bc6`](https://github.com/jblang/z80ctrl/commit/45d1bc6fdd7e1e4119afcd7a0af1088aaf52f2e9) [`466d6ba`](https://github.com/jblang/z80ctrl/commit/466d6baf21e84658cd577b9ff4ae17ce1cf89e82)
