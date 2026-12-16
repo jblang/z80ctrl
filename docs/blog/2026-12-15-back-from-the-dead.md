@@ -2,16 +2,6 @@
 
 2026-12-15 · J.B. Langston
 
-In June of 2018, I [wrote about using z80ctrl to program a flash ROM] with
-RomWBW. There was one minor inconvenience involved in actually running it.
-
-> You will have to remove the z80ctrl module and replace it with the clock
-> module and SIO/2 module in order to use RomWBW for now.
-
-Spoiler: You can put the z80ctrl back in now.
-
-## Whatever happened to z80ctrl?
-
 If you've been watching the project on GitHub for the past few years, you'd be
 forgiven for thinking it was dead. The last commit to `master` was in February
 of 2024 to revise the [new board] I was designing using the [AVR128DB64].
@@ -34,10 +24,18 @@ otherwise still be on my to-do list.
 I know some in the retro community [strongly object] to the use of AI in our
 hobby and in the world at large. To each their own, but z80ctrl wouldn't exist
 if I didn't enjoy mashing up old and new, and I find AI to be an incredibly
-useful tool. I find the [tools] running some of the AI companies considerably
-less useful. Both can be true.
+useful tool. I find the [tools] running the AI companies considerably less
+useful. Both can be true.
 
 ## RomWBW without a ROM
+
+In June of 2018, I [wrote about using z80ctrl to program a flash ROM] with
+RomWBW. There was one minor inconvenience involved in actually running it.
+
+> You will have to remove the z80ctrl module and replace it with the clock
+> module and SIO/2 module in order to use RomWBW for now.
+
+You can put the z80ctrl back in now.
 
 The last time I [blogged about z80ctrl], I'd just finished Rev 6 and a
 companion board with a Z80, 512 KiB of banked RAM and a real-time clock.
@@ -49,7 +47,9 @@ interface. The [CPU/RAM/RTC board](../hardware/cpu-ram-rtc.md) provides the Z80
 CPU, 512 KiB of banked RAM, and a DS1302+ RTC. Together with an [extended RCBus
 backplane], they form a computer that should be able to run RomWBW. All that
 was missing was the software support I never got around to developing until
-now. Here's part of RomWBW's sign-on message.
+now.
+
+Here's part of RomWBW's sign-on message:
 
 ```text
 z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
