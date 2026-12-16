@@ -13,7 +13,7 @@ for remaining work and the [developer guide](../../README.md) for current proced
 | [Firmware code review](firmware-code-review.md) | Findings, fixes and Rev 6 verification |
 | [Firmware refactoring](firmware-refactoring.md) | Shared monitor command definitions and helpers |
 | [RomWBW reset bank on Rev 6](romwbw-boot-hang.md) | Selecting the bank before the first opcode fetch fixed the silent launch. All 28 launches reached the menu. |
-| [Firmware build options](../firmware-feature-flags.md#original-proposal) | Implemented switches and Rev 6 size comparisons |
+| [Firmware feature flags](firmware-feature-flags.md) | Added monitor, disk and CP/M switches. Recorded linked Rev 6 sizes and verified both CP/M 3 modes in emulation. |
 | [Z80 disassembler review](disassembler-review.md) | Correct indexed decoding and debugger instruction boundaries |
 | [Disassembler size and performance](disassembler-size.md) | Saved 1,722 bytes of Rev 6 flash relative to the corrected decoder |
 

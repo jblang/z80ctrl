@@ -74,23 +74,23 @@ nav:
     - Plans:
       - Open plans:
         - Index and priorities: docs/developer/plans/README.md
-        - RomWBW halt-key exits: docs/developer/plans/romwbw-boot-hang.md
+        - Loose ends: docs/developer/plans/loose-ends.md
         - Guest service board tests: docs/developer/plans/guest-service-board-tests.md
-        - FatFs upgrade: docs/developer/plans/fatfs-upgrade.md
-        - Firmware feature flags: docs/developer/plans/firmware-feature-flags.md
         - Firmware optimization: docs/developer/plans/firmware-optimization.md
+        - FatFs upgrade: docs/developer/plans/fatfs-upgrade.md
         - Interactive host console: docs/developer/plans/guest-service-integration-testing.md
         - MWAIT debugger: docs/developer/plans/mwait-debugging.md
-        - System port pair: docs/developer/plans/system-port-pair.md
-        - IOX hardware validation: docs/developer/plans/iox-interface.md
         - Front panel: docs/developer/plans/front-panel-proposal.md
         - SIMH pseudo-device: docs/developer/plans/simh-pseudo-device.md
+        - System port pair: docs/developer/plans/system-port-pair.md
+        - IOX hardware validation: docs/developer/plans/iox-interface.md
         - Next-generation board design: docs/developer/plans/nextgen-design.md
       - Completed plans:
         - Index and outcomes: docs/developer/plans/complete/README.md
         - Firmware code review: docs/developer/plans/complete/firmware-code-review.md
         - Firmware refactoring: docs/developer/plans/complete/firmware-refactoring.md
         - RomWBW reset bank on Rev 6: docs/developer/plans/complete/romwbw-boot-hang.md
+        - Firmware feature flags: docs/developer/plans/complete/firmware-feature-flags.md
         - Disassembler review: docs/developer/plans/complete/disassembler-review.md
         - Disassembler size and performance: docs/developer/plans/complete/disassembler-size.md
         - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/romwbw-cpnet.md

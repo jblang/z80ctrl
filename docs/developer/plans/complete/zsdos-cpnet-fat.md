@@ -143,7 +143,7 @@ source through client archives, affected slices, and the combo disk image.
   them. [RomWBW FAT drives](romwbw-fat-drives.md)
 - **FatFs upgrade and configurable builds.** Track the library upgrade and
   permanent feature switches independently so their size and application
-  effects can be measured separately. [FatFs upgrade](../fatfs-upgrade.md) · [Firmware build options](../firmware-feature-flags.md)
+  effects can be measured separately. [FatFs upgrade](../fatfs-upgrade.md) · [Firmware build options](firmware-feature-flags.md)
 
 ## Outcome
 
@@ -173,7 +173,7 @@ fresh link before estimating the effect of changing the current firmware.
 | Semicolon-separated monitor path | 95,848 | 4,383 | −290 | −4 |
 | Drive letters and mounted-image listing | 96,162 | 4,383 | +314 | 0 |
 | Optional BDOS and CP/NET tracing, both disabled | 94,834 | 4,381 | −1,328 | −2 |
-| [File and interface review](../firmware-feature-flags.md#historical-packet-tracing) | 94,784 | 4,381 | −50 | 0 |
+| [File and interface review](firmware-feature-flags.md#historical-packet-tracing) | 94,784 | 4,381 | −50 | 0 |
 | Runtime filename `zsdos.bin` | 94,788 | 4,383 | +4 | +2 |
 | Empty startup utility path | 94,786 | 4,376 | −2 | −7 |
 

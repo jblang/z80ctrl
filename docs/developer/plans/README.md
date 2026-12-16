@@ -4,31 +4,44 @@ See [how to keep a plan](#how-to-keep-a-plan) when starting or resuming work.
 See [completed plans](complete/README.md) for earlier implementations,
 measurements and test results.
 
-The [next-generation board design](nextgen-design.md) describes the
-AVR128DB64 board. Its PCB still needs testing on hardware.
+Reviewed 2026-12-16 at `e2bfc10`. The December 12 guest tests on Rev 6
+predate the latest IOX and directory sharing changes. Use the same board,
+clock and disposable card for the checks below. Time the stock file copy
+before changing FatFs, feature switches or compiler settings.
 
-The order below comes from the December 12 review of `828a0df`.
-You can do the first three checks in one Rev 6 session with the same
-board, clock and disposable card. Time the file copy then, while you
-still have the original FatFs and compiler settings to compare against.
+## Next Rev 6 session
 
-| Order | Plan | Status and next step |
-| ---: | --- | --- |
-| 1 | [Disassembler](../hardware-validation.md#check-indexed-cb-stepping-on-rev-6) | Decoder and host review complete. Check stepping and opcode watches after indexed CB instructions on Rev 6. See the [compiler comparison](firmware-optimization.md#avr-compiler-and-linker-settings) for the decoder size follow-up. |
-| 2 | [RomWBW halt-key exits](romwbw-boot-hang.md) | Capture both UARTs and DTR during repeated boots to identify what triggered the unexpected returns to the monitor. |
-| 3 | [Guest service board tests](guest-service-board-tests.md#where-to-resume) | Both requesters passed copy tests on the earlier disk. Repeat the debugger check and fill the gaps in persistence, timing and peripheral coverage on the current build. |
-| 4 | [FatFs upgrade](fatfs-upgrade.md) | The tree still uses R0.15 patch 1. Identify local changes and extend the retry and timestamp tests before importing R0.16 and its patches in isolation. |
-| 5 | [Firmware feature flags](firmware-feature-flags.md) | Repeat the stock and reduced builds on Rev 6 before deciding on additional switches. Earlier [size comparisons](firmware-feature-flags.md#rev-6-size) are recorded in the plan. |
-| 6 | [Firmware optimization](firmware-optimization.md) | Measure peak stack use during ZMODEM reception on Rev 6. Review large local buffers and check how compiler settings affect flash and record I/O speed. |
-| 7 | [Interactive host console](guest-service-integration-testing.md) | Automated integration is in place. Try live keyboard input and terminal recovery on a disposable image while preserving unattended test limits. |
-| 8 | [MWAIT debugger](mwait-debugging.md) | Verify the existing debugger first. Scope memory waits and bus handoffs on Rev 6 with the onboard clock before adding monitor controls or external clock support. |
-| 9 | [System port pair](system-port-pair.md) | Deferred. Identify a workload that needs port 07h freed before changing discovery and every bundled DMA client. |
-| 10 | [IOX hardware](iox-interface.md) | Deferred until the expander is available. Verify select levels through reset with devices disconnected, then exercise GPIO, SPI and both RTC drivers. |
-| 11 | [Front panel](front-panel-proposal.md) | Reconcile the controls with the layout and budget IOX pins. Save the input and STEP prototype for when the expander is available. |
-| 12 | [SIMH pseudo-device](simh-pseudo-device.md) | Leave FEh unmapped by default. Use `attach 1 rw none` and `assign fe simh` to test a CP/M 2.2 round trip with `R.COM` and `W.COM`. Protect physical UART routes. Add simple commands next. Defer banking, interrupts and URL fetching. Revisit [HDSK](simh-pseudo-device.md#after-banking--optional-hdsk-port) after banking. |
+| Plan | What to check |
+| --- | --- |
+| [Loose ends](loose-ends.md) | Check stepping and opcode watches after an indexed CB instruction. Capture both UARTs and DTR during RomWBW boots to investigate two unexpected halt-key exits. |
+| [Guest service board tests](guest-service-board-tests.md#where-to-resume) | Repeat the GREET debugger check. Verify persistence, copy times, both requesters and the available peripherals, then [compare reduced builds](guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6). |
+| [Firmware optimization](firmware-optimization.md) | Measure peak stack use during ZMODEM reception. Check large local buffers and compare compiler settings for flash use and record I/O speed. |
 
-The console work can proceed without a board. A failure
-in a hardware check need only hold up work that depends on that result.
+Use the reduced-build results to decide whether to pursue the
+[two proposed build options](loose-ends.md#two-proposed-build-options).
+
+## Work you can start without a board
+
+| Plan | Next step |
+| --- | --- |
+| [FatFs upgrade](fatfs-upgrade.md) | Compare the vendored R0.15 patch 1 with upstream. Test remount after a failed close and inspect raw timestamps before importing R0.16 and its patches. |
+| [Interactive host console](guest-service-integration-testing.md) | The runner still supplies scripted input. Try live keyboard input and terminal recovery on a disposable image while preserving unattended test limits. |
+
+## Design proposals
+
+| Plan | Next step |
+| --- | --- |
+| [MWAIT debugger](mwait-debugging.md) | Verify the stock debugger first. Trace memory waits and bus handoffs on Rev 6 with its own clock before trying an external clock. |
+| [Front panel](front-panel-proposal.md) | Resolve the R/D switch and serial LED layout, then count the available IOX pins. The STEP prototype needs the expander. |
+| [SIMH pseudo-device](simh-pseudo-device.md) | Add an optional `simh` device. Leave FEh unassigned by default and protect physical UART routes. Test a CP/M 2.2 round trip using `R.COM` and `W.COM`. |
+
+## Waiting for hardware or a workload
+
+| Plan | When to resume |
+| --- | --- |
+| [System port pair](system-port-pair.md) | When a program or device needs port 07h freed, weigh that need against changing discovery and every bundled DMA client. |
+| [IOX hardware validation](iox-interface.md) | With an expander, check header selects through reset with peripherals disconnected. Then test GPIO, SPI and both RTC drivers. |
+| [Next-generation board](nextgen-design.md) | When an AVR128DB64 board is available, check the PCB and WAIT logic. The driver tests run on the host and the breadboard target remains disabled. |
 
 ## How to keep a plan
 

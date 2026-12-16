@@ -29,7 +29,7 @@ run only. Prioritize these gaps in the earlier evidence.
 - Repeat the [GREET breakpoint and step](../../guides/monitor.md#debugging)
   with the current break and watch settings. The earlier attempt stalled
   with HALT disabled. Capture any unexpected returns separately in the
-  [UART investigation](romwbw-boot-hang.md#next-rev-6-capture).
+  [UART investigation](loose-ends.md#romwbw-halt-key-exits).
 - Save and rename an edited file, then verify it after remount. Time
   standalone sequential reads and the alternating copy through close.
   Repeat both PIP directions with the same card and clock for a comparison
@@ -37,7 +37,7 @@ run only. Prioritize these gaps in the earlier evidence.
   matching card contents for each build.
 - Check CPNETSTS on CP/M 2.2 and the offline HD7 to HD5 rename. Check
   wired UART1 loopback and the TMS9918A font when equipped.
-- Use the stock timings for the [reduced-build comparison](firmware-feature-flags.md).
+- Use the stock timings for the [reduced-build comparison](#compare-stock-and-reduced-builds-on-rev-6).
   Keep a record of the [guest release checks](../ci-and-releases.md#verify-a-guest-release)
   with the tested revisions.
 
@@ -243,6 +243,32 @@ Extract `CPNETSTS.COM` from the matching user-4 library to inspect the mapping.
 - [ ] **AltairZ80 bootstrap errors.** Temporarily rename root `SIMHBOOT.BIN` and boot the known-good AltairZ80 image. Expect a serial load error and the monitor prompt. Repeat with a 255-byte copy, then restore the 256-byte original and verify boot. With the valid bootstrap present, boot a separate truncated copy containing only the first 137 bytes of the AltairZ80 image. It must return to the monitor before running CP/M. A genuine Altair image can boot without `SIMHBOOT.BIN`.
 - [ ] **Monitor tools.** Check `help` includes descriptions and the enabled transfer and debugger commands. Use GREET for a breakpoint, watched opcode, disassembly and single step. Confirm normal execution resumes after clearing the watches. Load a known Intel HEX fixture and inspect its bytes; do one terminal file-transfer round trip and compare bytes. [Debugger transcript](../../guides/monitor.md#debugging) · [Serial transfer procedure](../hardware-validation.md#serial-file-transfers)
 - [ ] **TMS9918A, when fitted.** Cold boot with the supplied font. At `base 0`, use `tmsdump 208 20f`; the first eight bytes for glyph A should read `38 44 44 44 7C 44 44 00` from offset `0x208` in the stock font. Change those eight bytes in a disposable 2,048-byte copy, cold boot again, and verify the new bytes. Try a missing or short font and confirm a serial diagnostic and usable monitor, then restore the original. Stock startup enters text mode. If verifying tile initialization on the physical VDP, temporarily change the single startup call to `tms_init(TMS_TILE)` in a scratch build, repeat the VRAM check and restore stock firmware. The automated mode tests cover bitmap, blank and multicolor font skipping. [TMS initialization](../../../firmware/lib/peripherals/tms9918.c)
+
+## Compare stock and reduced builds on Rev 6
+
+Use the stock run above as the baseline. Try each
+[override](../../guides/firmware-installation.md#select-firmware-features)
+on its own, then try combinations where two features share code. Keep the
+toolchain and board settings the same. Record the flags, linked flash and
+static SRAM totals and signed differences from stock in bytes. Check the
+link map for handlers, strings or buffers left over from disabled features.
+
+1. Use the [board fixtures](#prepare-the-board-and-disposable-card)
+   with the same board, card, Z80 clock and packaged guests. Repeat the
+   run with `FEAT_CPNET_FAT_CPM3=0`. Compare the label query, file
+   operations and RDATE with the [earlier emulator results](complete/firmware-feature-flags.md#verification-at-handoff).
+   Verify that rejected updates leave the file intact.
+2. Check the two configurations covered by the [host tests](../../../firmware/test/host_cases.py)
+   since `989233f`. With `FEAT_CPNET_FAT=0`, verify that standalone
+   programs can still use shared directories. With `FEAT_BDOS_FAT=0`
+   and `FEAT_CPNET_FAT=1`, verify that both RomWBW requesters can still
+   map and copy files without the standalone COM loader.
+3. Run BDOSTEST, CPNTEST, ZXD and stock PIP where supported. Compare the
+   130-record copies byte for byte and time both directions through final
+   close. Check the [warm copy test](../firmware-build.md#cpm-record-io-regression)
+   for extra filesystem operations and measure peak stack use during transfers.
+4. Repeat the [bootstrap and video checks](#boot-media-monitor-and-video)
+   for builds that change either feature. Record equipment-dependent skips.
 
 ## Sign off
 

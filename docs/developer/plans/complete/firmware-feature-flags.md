@@ -1,38 +1,23 @@
 # Firmware feature flags
 
-The [firmware installation guide](../../guides/firmware-installation.md#select-firmware-features)
-lists the supported switches, defaults and build commands. The
-[implementation outcome](#outcome-at-f37047b) and [Rev 6 sizes](#rev-6-size)
-at `f37047b` predate the current ACIA, IOX and DMA interfaces.
+**Complete · 2026-12-16.** The Rev 6 build supports individual monitor
+and CP/M switches. The [size comparisons](#rev-6-size) and [test results](#verification-at-handoff)
+describe `f37047b`. See the [installation guide](../../../guides/firmware-installation.md#select-firmware-features)
+for current defaults.
 
-## Compare stock and reduced builds on Rev 6
+## Outcome
 
-Start with a stock Rev 6 build so you have something to measure each
-switch against. Try each override on its own, then try combinations
-where two features use some of the same code. Keep the toolchain and
-board settings the same. Record the flags and the linked flash and
-static SRAM totals in bytes. For each reduced build, look in the link
-map to see whether any handlers, strings or buffers for the features
-you disabled are still there.
+Commits `8d1548d`, `71f5110` and `d250c87` made monitor tools, disk
+controllers and BDOS features selectable. The font and bootstrap moved
+to the card in `2eeb9f1`. The shared BDOS handler (`15b8a08`) replaced
+the packet service, so the proposed packet switch became unnecessary.
+Host tests and emulated copies passed with the CP/M 3 extensions both
+enabled and disabled.
 
-1. Use the [board fixtures](guest-service-board-tests.md#prepare-the-board-and-disposable-card)
-   with the same board, card, Z80 clock and packaged guests. Run stock first,
-   then repeat with `FEAT_CPNET_FAT_CPM3=0`. Compare the label query, file
-   operations and RDATE with the [earlier emulator results](#verification-at-handoff).
-   Verify that rejected updates leave the file intact.
-2. Run BDOSTEST, CPNTEST, ZXD and stock PIP where supported. Compare the
-   130-record copies byte for byte and time both directions through final
-   close. Check the [warm copy test](../firmware-build.md#cpm-record-io-regression)
-   for extra filesystem operations and measure peak stack use during transfers.
-3. Repeat the [bootstrap and video checks](guest-service-board-tests.md#boot-media-monitor-and-video)
-   for builds that change either feature. Record equipment-dependent skips.
-
-## Decide which additional flags justify their cost
-
-| Proposed flag | Default | Work needed before enabling configuration |
-| --- | --- | --- |
-| `FEAT_BDOS_FAT_FULL_DIRECTORY` | On | Revisit the [standalone directory prototype](#cpm-options). Check that ZXD can still read modification stamps. Test Search Next, extent limits and peak stack use. |
-| `DEBUG_BENCHMARK` | Off | Proposed name for the legacy `BENCHMARK` developer command. The existing handler uses the retired timer API and fails to compile when enabled. Port the timing code and verify its readings on a board before exposing it as a supported flag. |
+Since those measurements, X/YMODEM became opt-in (`4e01bf1`) and
+CP/NET can run without standalone BDOS (`989233f`). The [Rev 6 comparison](../guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6)
+remains open for current firmware. The [two proposed switches](../loose-ends.md#two-proposed-build-options)
+remain undecided.
 
 ## Original proposal
 
@@ -94,7 +79,7 @@ by default, packed in flash or read from the SD card.
   bytes. Function 103 added 424 flash bytes for COPY and LBREXT. An earlier
   read-only prototype added 1,114 flash and 8 static SRAM bytes.
 - The proposal kept compact FCB writeback and the two-file cache. The
-  [shared-handler measurements](complete/romwbw-fat-drives.md#shared-avr-implementation)
+  [shared-handler measurements](romwbw-fat-drives.md#shared-avr-implementation)
   cover the fast-relog, partial-close, lock-check and writeback experiments.
 - On the † baseline, linker relaxation saved 854 flash bytes, shared call
   prologues saved 5,484 and the combined link saved 6,442. These were
@@ -137,8 +122,8 @@ bytes** (95,976 / 4,385). All five remain part of the native guest API.
 Test-only callers include useful public operations such as writing files,
 enumerating directories and binding a byte channel to a FAT handle. Keep
 those uses in mind when deciding on build switches. The measurements cover
-the guest entry points only. [DMA reference](../../reference/dma-and-byte-io.md) ·
-[Guest calls](../../reference/guest-assembly.md)
+the guest entry points only. [DMA reference](../../../reference/dma-and-byte-io.md) ·
+[Guest calls](../../../reference/guest-assembly.md)
 
 ## Outcome at f37047b
 
@@ -201,7 +186,7 @@ These earlier builds isolate the cost of adding each switch and the saving
 from turning it off at that point. Both numbers in each cell are bytes of
 flash / static SRAM. Each row compares builds at the same stage. The
 stock comparison above includes the subsequent disk-discovery change.
-[Numbered RomWBW disk images](complete/romwbw-fat-drives.md#numbered-romwbw-disk-images)
+[Numbered RomWBW disk images](romwbw-fat-drives.md#numbered-romwbw-disk-images)
 
 | Switch introduced | Starting build | Same features after change | New switch off | Off versus starting build |
 | --- | ---: | ---: | ---: | ---: |

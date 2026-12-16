@@ -33,7 +33,7 @@ Prove which memory bank holds each pointer while the AVR owns the bus on CP/M 3.
 1. Take baseline measurements from the current packet build. On Rev 6, use the same toolchain, options, Z80 clock, card and binary input for both paths. Record AVR flash and static SRAM, guest resident size, elapsed copy time in each direction and DMA submissions per 128-byte record. Count Z80 packet-buffer copies separately from AVR record transfers.
 2. Prototype open/create, sequential read/write, close and the ordinary directory search needed by DIR and PIP. Copy a multi-extent binary between a local drive and K in both directions with stock PIP, compare the bytes, and run `DIR K:` after a warm boot. Repeat on both CP/M versions, including banked CP/M 3. Confirm local-only copies issue zero direct-file requests. Use these results to settle the wire layout and report measured savings before porting the remaining calls.
 3. Run directory and random-access tests, an editor save/rename, a read-only write attempt, reset and remap, and `RDATE` with and without a working RTC. Compare empty, 128-byte and 129-byte binaries on FAT after remount. Exercise a flush failure and retry with the image-backed host test. Verify the standalone launcher still sees its exports. [FAT image test](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/test/cpnet_fat_image_test.c) · [Hardware checklist](../../hardware-validation.md)
-4. Once both requesters pass, remove the z80ctrl AVR SEND/RECV dispatcher, pending reply and 261-byte packet buffer. Reserve the old opcodes so an older client fails cleanly. Deliver the replacement firmware and RomWBW client libraries together. Replace packet-specific tests and instructions with the direct contract, and reconcile the packet-related [build-options plan](../firmware-feature-flags.md) with the measured implementation.
+4. Once both requesters pass, remove the z80ctrl AVR SEND/RECV dispatcher, pending reply and 261-byte packet buffer. Reserve the old opcodes so an older client fails cleanly. Deliver the replacement firmware and RomWBW client libraries together. Replace packet-specific tests and instructions with the direct contract, and reconcile the packet-related [build-options plan](firmware-feature-flags.md) with the measured implementation.
 5. Run `pio run -e rev6`, `python3 firmware/test/run_host_tests.py`, both guest assembler builds and their byte comparison, the RomWBW client archive and disk builds, and `python3 docs/check_links.py`. Publish the measured flash, SRAM and throughput deltas alongside the board results. [Developer guide](../../README.md) · [Guest assembly reference](../../../reference/guest-assembly.md)
 
 ## Outcome
@@ -139,7 +139,7 @@ SD-card assets and boot check brought stock to **88,834 / 3,934 bytes**,
 a total saving of **5,952 flash and 442 static SRAM bytes** from `65cdd93`. Retiring the AVR packet buffer and second FAT
 directory cursor accounts for much of the SRAM reduction. One record is
 staged on the AVR stack. Peak stack use still needs measurement.
-[Feature selection and sizes](../firmware-feature-flags.md#rev-6-size)
+[Feature selection and sizes](firmware-feature-flags.md#rev-6-size)
 
 | Z80 component | Packet baseline | Current | Change |
 | --- | ---: | ---: | ---: |
@@ -182,7 +182,7 @@ wrapper.
 The earlier audit lists each opcode and the measured cost of the five
 host-test-only operations. The shared handler retired packet send and receive
 (`C0h` and `C1h`), reducing the inventory from 40 opcodes to 38.
-[Original DMA caller audit](../firmware-feature-flags.md#dma-caller-audit)
+[Original DMA caller audit](firmware-feature-flags.md#dma-caller-audit)
 
 ### Verification and follow-up at handoff
 

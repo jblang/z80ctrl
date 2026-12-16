@@ -16,7 +16,7 @@ without loading a ROM or mounting a disk.
 
 Some earlier launches [returned to the monitor during the boot banner](#unexpected-halt-key-exits).
 The [original run](../guest-service-board-tests.md#hardware-run-on-2026-12-11)
-didn't capture UART1. The [halt-key follow-up](../romwbw-boot-hang.md)
+didn't capture UART1. The [halt-key follow-up](../loose-ends.md#romwbw-halt-key-exits)
 tracks the remaining board check.
 
 - `9493b85` added the host harness and has the same production firmware as

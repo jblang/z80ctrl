@@ -43,7 +43,7 @@ sequential record I/O before keeping a change.
 
 ## AVR compiler and linker settings
 
-The [stock build](../../../firmware/platformio.ini) enables shared call
+The [stock build](../../../firmware/avr.ini) enables shared call
 prologues (`-mcall-prologues`) and relaxation (`-mrelax` and `-Wl,--relax`).
 Compare stock with all three flags removed on the same board, card and
 clock. Time [sequential record I/O](../hardware-validation.md#time-a-cpm-file-copy)

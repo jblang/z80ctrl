@@ -18,8 +18,8 @@ The build writes `firmware/.pio/build/rev6/firmware.hex` and prints the flash
 and static RAM footprint.
 
 See the [firmware installation guide](../guides/firmware-installation.md#select-firmware-features)
-for build options and the [feature flag plan](plans/firmware-feature-flags.md)
-for size measurements and board checks.
+for build options. The [earlier size measurements] cover the switches at
+`f37047b`. To compare current builds, use the [Rev 6 board tests].
 
 ## Run the host tests
 
@@ -72,3 +72,6 @@ a 16 KiB extent boundary. The open, directory-read, metadata-lookup and sync
 counts must all stay at their starting values throughout that loop. The test
 also reads the first and last records by number, closes the cache, reopens
 the copy and checks its length and every byte against the source.
+
+[earlier size measurements]: plans/complete/firmware-feature-flags.md#rev-6-size
+[Rev 6 board tests]: plans/guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6
