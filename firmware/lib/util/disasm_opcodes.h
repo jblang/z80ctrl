@@ -5,7 +5,7 @@
  * @ingroup utilities
  * @brief Z80 spellings, special tokens, opcode groups and instruction tables.
  *
- * BASE is the default opcode map. CB and ED select separate maps.
+ * BASE is the default opcode map. CB and ED select alternate maps.
  * DD and FD select IX or IY for operand substitution in the BASE and
  * CB maps. ED ignores them.
  *
@@ -145,61 +145,177 @@ enum {
 
 // [literal-lists]
 /* Bit numbers and interrupt modes */
-L1(N0, "0") L1(N1, "1") L1(N2, "2") L1(N3, "3")
-L1(N4, "4") L1(N5, "5") L1(N6, "6") L1(N7, "7")
+L1(N0, "0")
+L1(N1, "1")
+L1(N2, "2")
+L1(N3, "3")
+L1(N4, "4")
+L1(N5, "5")
+L1(N6, "6")
+L1(N7, "7")
 
 /* Single-letter registers */
-L1(B, "b") L1(C, "c") L1(D, "d") L1(E, "e")
-L1(H, "h") L1(L, "l") L1(A, "a") L1(I, "i") L1(R, "r")
+L1(B, "b")
+L1(C, "c")
+L1(D, "d")
+L1(E, "e")
+L1(H, "h")
+L1(L, "l")
+L1(A, "a")
+L1(I, "i")
+L1(R, "r")
 
-/* These mnemonics and conditions occur only in LUTs, so they can
- * use token values below LUT_LIMIT. Their eight L2 entries put LD,
- * the first fixed two-letter token, exactly at LUT_LIMIT (72). */
-L2(CP, "cp") L2(DI, "di") L2(EI, "ei") L2(EX, "ex")
+/* Arithmetic and comparison */
+L3(ADD, "add")
+L3(ADC_, "adc")
+L3(SUB, "sub")
+L3(SBC, "sbc")
+L2(CP, "cp")
+L3(INC, "inc")
+L3(DEC, "dec")
+L3(NEG, "neg")
+
+/* Interrupt enable and disable */
+L2(DI, "di")
+L2(EI, "ei")
+
+/* Register exchange */
+L2(EX, "ex")
+L3(EXX, "exx")
 
 /* Conditions (C also names a register) */
-L2(NZ, "nz") L1(Z, "z") L2(NC, "nc")
-L2(PO, "po") L2(PE, "pe") L1(P, "p") L1(M, "m")
+L2(NZ, "nz")
+L1(Z, "z")
+L2(NC, "nc")
+L2(PO, "po")
+L2(PE, "pe")
+L1(P, "p")
+L1(M, "m")
 
-/* Load, logic and rotates */
-L2(LD, "ld") L2(OR, "or") L2(RL, "rl") L2(RR, "rr")
+/* Load and stack operations
+ * CP, DI, EI, EX and the four two-letter conditions occur only in LUTs.
+ * They fill the first eight L2 slots so LD starts at LUT_LIMIT (72). */
+L2(LD, "ld")
+L4(PUSH, "push")
+L3(POP, "pop")
 
-/* Register pairs and index registers */
-L2(BC, "bc") L2(DE, "de") L2(HL, "hl") L2(FIXED_HL, "hl")
-L2(SP_, "sp") L2(AF, "af") L2(IX, "ix") L2(IY, "iy")
-L2(MEM_IX, "ix") L2(MEM_IY, "iy")
+/* Block transfers and searches */
+L3(LDI, "ldi")
+L3(LDD, "ldd")
+L4(LDIR, "ldir")
+L4(LDDR, "lddr")
+L3(CPI, "cpi")
+L3(CPD, "cpd")
+L4(CPIR, "cpir")
+L4(CPDR, "cpdr")
 
-/* Remaining mnemonics */
-L3(ADC_, "adc") L3(ADD, "add") L3(AND, "and") L3(BIT, "bit")
-L4(CALL, "call") L3(CCF, "ccf") L3(CPD, "cpd") L4(CPDR, "cpdr")
-L3(CPI, "cpi") L4(CPIR, "cpir") L3(CPL, "cpl")
-L3(DAA, "daa") L3(DEC, "dec") L4(DJNZ, "djnz") L3(EXX, "exx")
-L4(HALT_, "halt") L2(IM, "im") L2(IN, "in") L3(INC, "inc")
-L3(IND, "ind") L4(INDR, "indr") L3(INI, "ini") L4(INIR, "inir")
-L2(JP, "jp") L2(JR, "jr")
-L3(LDD, "ldd") L4(LDDR, "lddr") L3(LDI, "ldi") L4(LDIR, "ldir")
-L3(NEG, "neg") L3(NOP, "nop")
-L4(OTDR, "otdr") L4(OTIR, "otir") L3(OUT, "out") L4(OUTD, "outd")
-L4(OUTI, "outi") L3(POP, "pop") L4(PUSH, "push") L3(RES, "res")
-L3(RET, "ret") L4(RETI, "reti") L4(RETN, "retn")
-L3(RLA, "rla") L3(RLC, "rlc") L4(RLCA, "rlca") L3(RLD, "rld")
-L3(RRA, "rra") L3(RRC, "rrc") L4(RRCA, "rrca") L3(RRD, "rrd")
-L3(RST, "rst") L3(SBC, "sbc") L3(SCF, "scf") L3(SET, "set")
-L3(SLA, "sla") L3(SRA, "sra") L3(SRL, "srl") L3(SLL, "sll")
-L3(SUB, "sub") L3(XOR, "xor") L4(NOP8, "nop8")
+/* Logical operations */
+L3(AND, "and")
+L3(XOR, "xor")
+L2(OR, "or")
+L3(CPL, "cpl")
 
-/* Index halves and alternate AF */
-L3(IXH, "ixh") L3(IXL, "ixl") L3(IYH, "iyh") L3(IYL, "iyl")
+/* Decimal adjust and carry flag */
+L3(DAA, "daa")
+L3(SCF, "scf")
+L3(CCF, "ccf")
+
+/* Accumulator rotates */
+L4(RLCA, "rlca")
+L4(RRCA, "rrca")
+L3(RLA, "rla")
+L3(RRA, "rra")
+
+/* Rotates and shifts */
+L3(RLC, "rlc")
+L3(RRC, "rrc")
+L2(RL, "rl")
+L2(RR, "rr")
+L3(SLA, "sla")
+L3(SRA, "sra")
+L3(SLL, "sll")
+L3(SRL, "srl")
+
+/* Digit rotates */
+L3(RLD, "rld")
+L3(RRD, "rrd")
+
+/* Bit operations */
+L3(BIT, "bit")
+L3(RES, "res")
+L3(SET, "set")
+
+/* Jumps, calls and returns */
+L2(JP, "jp")
+L2(JR, "jr")
+L4(DJNZ, "djnz")
+L4(CALL, "call")
+L3(RET, "ret")
+L3(RST, "rst")
+
+/* Interrupt mode and returns */
+L2(IM, "im")
+L4(RETI, "reti")
+L4(RETN, "retn")
+
+/* CPU control */
+L4(HALT_, "halt")
+L3(NOP, "nop")
+L4(NOP8, "nop8")
+
+/* Port input and output */
+L2(IN, "in")
+L3(OUT, "out")
+
+/* Block input and output */
+L3(INI, "ini")
+L3(IND, "ind")
+L4(INIR, "inir")
+L4(INDR, "indr")
+L4(OUTI, "outi")
+L4(OUTD, "outd")
+L4(OTIR, "otir")
+L4(OTDR, "otdr")
+
+/* Register pairs and stack pointer */
+L2(BC, "bc")
+L2(DE, "de")
+L2(HL, "hl")
+L2(FIXED_HL, "hl")
+L2(SP_, "sp")
+L2(AF, "af")
 L3(AF_ALT, "af'")
 
-/* Ports, memory and indirect jumps */
-L3(PORT_C, "(c)") L4(MEM_BC, "(bc)") L4(MEM_DE, "(de)")
-L4(MEM_HL, "(hl)") L4(JP_IX, "(ix)") L4(JP_IY, "(iy)")
+/* Index registers and their halves */
+L2(IX, "ix")
+L2(IY, "iy")
+L3(IXH, "ixh")
+L3(IXL, "ixl")
+L3(IYH, "iyh")
+L3(IYL, "iyl")
+
+/* Indexed memory and indirect jumps */
+L2(MEM_IX, "ix")
+L2(MEM_IY, "iy")
+L4(JP_IX, "(ix)")
+L4(JP_IY, "(iy)")
+
+/* Indirect port and memory operands */
+L3(PORT_C, "(c)")
+L4(MEM_BC, "(bc)")
+L4(MEM_DE, "(de)")
+L4(MEM_HL, "(hl)")
 L4(MEM_SP, "(sp)")
 
 /* Restart vectors */
-L3(H00, "00h") L3(H08, "08h") L3(H10, "10h") L3(H18, "18h")
-L3(H20, "20h") L3(H28, "28h") L3(H30, "30h") L3(H38, "38h")
+L3(H00, "00h")
+L3(H08, "08h")
+L3(H10, "10h")
+L3(H18, "18h")
+L3(H20, "20h")
+L3(H28, "28h")
+L3(H30, "30h")
+L3(H38, "38h")
 // [literal-lists]
 
 #else /* DISASM_OPCODE_MAP */
