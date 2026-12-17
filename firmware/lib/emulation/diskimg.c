@@ -235,6 +235,21 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 #endif
 
     FRESULT fr = detect_format(slot);
+#if FEAT_ROMWBW && FF_USE_FASTSEEK
+    if (fr == FR_OK && slot->format == DISKIMG_FMT_RAW512_HD) {
+        /* Two extent pairs plus the size and terminator. FatFs replaces
+         * the capacity with the used or required length on every build. */
+        static DWORD maps[DISKIMG_NUM_DRIVES][6];
+        maps[unit][0] = sizeof maps[unit] / sizeof maps[unit][0];
+        slot->fp.cltbl = maps[unit];
+        fr = f_lseek(&slot->fp, CREATE_LINKMAP);
+        if (fr != FR_OK) {
+            slot->fp.cltbl = NULL;
+            if (fr == FR_NOT_ENOUGH_CORE)
+                fr = FR_OK;
+        }
+    }
+#endif
     if (fr != FR_OK) {
         if (!automatic)
             printf_P(PSTR("error reading file: %S\n"), ffw_error(fr));

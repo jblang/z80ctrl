@@ -29,6 +29,9 @@ static unsigned bdos_calls;
 static uint32_t last_baud;
 static uint32_t configured_baud[2] = {115200, 115200};
 static FRESULT force_sync_err;
+#if FF_USE_FASTSEEK
+static FRESULT map_result;
+#endif
 static bool fail_image_probe;
 
 uint8_t get_clkdiv(void) { return mock_clkdiv; }
@@ -195,6 +198,13 @@ FRESULT f_close(FIL* fp)
 
 FRESULT f_lseek(FIL* fp, FSIZE_t ofs)
 {
+#if FF_USE_FASTSEEK
+    if (ofs == CREATE_LINKMAP) {
+        assert(fp->cltbl && fp->cltbl[0] == 6);
+        fp->cltbl[0] = map_result == FR_NOT_ENOUGH_CORE ? 8 : 4;
+        return map_result;
+    }
+#endif
     seek_calls++;
     mock_vfile_t* vf = file_from_fil(fp);
     if (ofs > vf->size)
@@ -404,6 +414,35 @@ static void test_numbered_images_and_rw(void)
 
     reset_vfiles();
 }
+
+#if FF_USE_FASTSEEK
+static void test_image_maps(void)
+{
+    reset_vfiles();
+    add_vfile_bytes("/ONE.IMG", NULL, 4 * DISKIMG_BLOCK_SIZE, 0);
+    add_vfile_bytes("/TWO.IMG", NULL, 4 * DISKIMG_BLOCK_SIZE, 1);
+    assert(diskimg_mount(0, "/ONE.IMG", 0));
+    assert(diskimg_mount(1, "/TWO.IMG", 0));
+    const FIL* one = &diskimg_get(0)->fp;
+    const FIL* two = &diskimg_get(1)->fp;
+    assert(one->cltbl && two->cltbl && one->cltbl != two->cltbl);
+    uint8_t block[DISKIMG_BLOCK_SIZE] = { 0x42 };
+    assert(diskimg_write_block(0, 3, block) == DISKIMG_OK && sync_calls == 1);
+    assert(diskimg_write_block(1, 3, block) == DISKIMG_ERR_RO);
+
+    map_result = FR_NOT_ENOUGH_CORE;
+    assert(diskimg_mount(0, "/ONE.IMG", 0));
+    assert(!one->cltbl && two->cltbl);
+    block[0] = 0;
+    assert(diskimg_read_block(0, 3, block) == DISKIMG_OK && block[0] == 0x42);
+    map_result = FR_DISK_ERR;
+    assert(!diskimg_mount(0, "/ONE.IMG", DISKIMG_MNT_AUTO));
+    assert(!diskimg_is_mounted(0) && !one->cltbl);
+    map_result = FR_OK;
+    assert(diskimg_mount(0, "/ONE.IMG", 0) && one->cltbl);
+    reset_vfiles();
+}
+#endif
 
 static void test_sequential_block_io(void)
 {
@@ -1032,6 +1071,9 @@ int main(void)
 {
 #if FEAT_ROMWBW
     test_numbered_images_and_rw();
+#if FF_USE_FASTSEEK
+    test_image_maps();
+#endif
     test_sequential_block_io();
     test_floppy_sizes();
 #else

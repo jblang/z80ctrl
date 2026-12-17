@@ -204,6 +204,10 @@ FRESULT f_close(FIL* fp)
 
 FRESULT f_lseek(FIL* fp, FSIZE_t ofs)
 {
+#if FF_USE_FASTSEEK
+    if (ofs == CREATE_LINKMAP && fp->cltbl)
+        return FR_NOT_ENOUGH_CORE;
+#endif
     mock_file_t* mf = file_from_fil(fp);
     if (ofs > mf->size)
         return FR_INVALID_PARAMETER;

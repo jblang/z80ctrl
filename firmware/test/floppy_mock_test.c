@@ -84,6 +84,10 @@ FRESULT f_close(FIL* file)
 FRESULT f_lseek(FIL* file, FSIZE_t offset)
 {
     get_image(file);
+#if FF_USE_FASTSEEK
+    if (offset == CREATE_LINKMAP && file->cltbl)
+        return FR_NOT_ENOUGH_CORE;
+#endif
     calls.seeks++;
     if (f_error(file) != FR_OK)
         return f_error(file);

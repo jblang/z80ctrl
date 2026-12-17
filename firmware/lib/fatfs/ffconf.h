@@ -41,8 +41,12 @@
 #define FF_USE_MKFS 0
 /* This option switches f_mkfs() function. (0:Disable or 1:Enable) */
 
-/** @brief Enable the cluster link-map form of seek. Disabled here. */
+/** @brief Enable cluster link maps unless the build omits RomWBW. */
+#if defined(FEAT_ROMWBW) && !FEAT_ROMWBW
 #define FF_USE_FASTSEEK 0
+#else
+#define FF_USE_FASTSEEK 1
+#endif
 /* This option switches fast seek function. (0:Disable or 1:Enable) */
 
 /** @brief Enable f_expand() for allocating contiguous file space. Disabled here. */

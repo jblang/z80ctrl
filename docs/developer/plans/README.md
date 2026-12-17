@@ -15,7 +15,7 @@ before changing FatFs, feature switches or compiler settings.
 | --- | --- |
 | [Automated board checks](loose-ends.md#automated-board-checks) | Verify the runner's upload and return to UART0 on the next firmware update. Watch for a missing prompt after Z8CTEST. |
 | [Guest service board tests](guest-service-board-tests.md#where-to-resume) | Check editor save and rename, standalone sequential reads and the available peripherals. Compare PIP times with the packet build and [reduced builds](guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6). |
-| [Firmware optimization](firmware-optimization.md#romwbw-block-timing) | Compare a host-tested RomWBW change against the recorded seek and whole-copy times on both slices. |
+| [Firmware optimization](firmware-optimization.md#evaluate-fatfs-fast-seek) | Compare mapping at mount with mapping on first access for multiple disk images. Include both CP/M prompts and both copy directions. |
 
 Use the reduced-build results to decide whether to pursue the
 [directory buffer option](loose-ends.md#two-proposed-build-options).
@@ -24,7 +24,7 @@ Use the reduced-build results to decide whether to pursue the
 
 | Plan | Next step |
 | --- | --- |
-| [Firmware optimization](firmware-optimization.md#evaluate-fatfs-fast-seek) | Compare FatFs fast seek with stock RomWBW positioning. Include map setup time, flash and SRAM. Follow with standalone BDOS on FAT, CP/NET and Altair disk operations. |
+| [Firmware optimization](firmware-optimization.md#evaluate-fatfs-fast-seek) | Use the accepted fast seek build to test deferred map creation. Follow with standalone BDOS on FAT, CP/NET and Altair disk operations. |
 | [FatFs upgrade](fatfs-upgrade.md) | Compare the vendored R0.15 patch 1 with upstream. Test remount after a failed close and inspect raw timestamps before importing R0.16 and its patches. |
 | [Loose ends](loose-ends.md#macos-and-windows) | Run the new tests on macOS and check the suite and live console on Windows. |
 

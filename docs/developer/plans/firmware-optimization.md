@@ -1,28 +1,28 @@
 # Firmware optimization
 
-**Open · 2026-12-16.** Focus on [RomWBW disk images](#file-operation-priorities).
-In three host runs of the CP/M 3 copy into A, eight backward seeks
-each required 101 sector reads. The [compiler comparison](#local-optimization-of-the-bus-modules)
-found no clear improvement in whole-copy times. Keep stock flags as
-the baseline. Defer another broad flag sweep until the final comparison.
+**Open · 2026-12-17.** Keep [FatFs fast seek](#evaluate-fatfs-fast-seek)
+for RomWBW hard disk images. It cut the mean time for two PIP copies
+by 45.5% on slice 3 and 5.7% on slice 0 on regular firmware.
+The boot menu appeared 0.417 s later on both slices. The
+cost was 812 bytes of flash and 236 bytes of static SRAM. The
+[compiler comparison](#local-optimization-of-the-bus-modules)
+found no clear whole-copy improvement. Keep stock compiler flags.
 
-**Next.** Test [FatFs fast seek](#evaluate-fatfs-fast-seek) on the host
-for the [repeated 14-block reads](#romwbw-host-profile) on slice 3.
-Compare setup time, sector reads during seeks and whole-copy times.
-Verify promising results on hardware on both slices.
+**Next.** Check the cost of mapping multiple images at discovery,
+especially for unused drives and files with more than two extents.
+Compare building a map on the first block request with building it
+at mount. Include time to the first CP/M prompt and through both
+copies. Keep sync after every block write. Then profile a longer
+standalone BDOS transfer.
 
-**Baseline.** The [integrated benchmarks](#integrated-benchmarks)
-and [stock workload timings](#stock-workload-timings) are ready for
-the first experiment. Keep the code and test inputs fixed when
-comparing a candidate with stock.
-
-**Handoff.** The two local archives at the repository root are
-ignored by Git. Start with
-`firmware-optimization-handoff-20261216.zip` and read `HANDOFF.md`.
-Use `firmware-optimization-20261216.zip` for full traces, board
-reports and build artifacts. Use the `integrated/` reports in the
-handoff. The earlier diagnostic
-patches in `study/` and `primitives/` are historical.
+**Handoff.** The benchmark infrastructure is committed at `016ca8e`.
+Use the mapped build as the baseline for further experiments.
+The local `firmware-optimization-handoff-20261217.zip` contains
+the source changes and measurements. Read `HANDOFF.md`
+and see `fastseek/` for the comparison and `integrated/` for the
+[stock diagnostics](#integrated-benchmarks). The earlier full traces
+and build artifacts are in `firmware-optimization-20261216.zip`.
+Both archives are ignored by Git.
 
 ## Original plan
 
@@ -217,25 +217,97 @@ with fragmented images.
 
 ### Evaluate FatFs fast seek
 
-Stock disables `FF_USE_FASTSEEK`. Enabling it adds a pointer to every
-`FIL`. FatFs clears the pointer on open. To use fast seek, z80ctrl must
-provide a cluster map in `FIL.cltbl` and call `f_lseek` with
-`CREATE_LINKMAP` for the open image. Building the map walks the file's
-cluster chain once. The [FatFs implementation](../../../firmware/lib/fatfs/ff.c)
-needs two 32-bit words per contiguous extent plus two words for the
-table, or 16 bytes for a contiguous image.
+At `016ca8e`, stock disabled `FF_USE_FASTSEEK`. The option adds a
+pointer to every `FIL`. FatFs clears the pointer on open. The
+[disk image handler](../../../firmware/lib/emulation/diskimg.c) supplies a
+cluster map in `FIL.cltbl` and calls `f_lseek` with `CREATE_LINKMAP`
+on each fixed-size hard disk mount. This walks the cluster chain once.
+Ordinary files and floppy images retain normal seeks. Only the
+[configuration](../../../firmware/lib/fatfs/ffconf.h) changed in FatFs.
 
-1. Compare stock with the option enabled alone to isolate its flash
-   and SRAM cost. Then test a bounded map for a fixed-size RomWBW
-   image in z80ctrl. Keep other file handles on ordinary seeks.
-2. Check contiguous and fragmented images. If the table is too small,
-   detach it and use ordinary seeks. Preserve real I/O errors, rebuild
-   the map after remount and verify writes after sync and reopen.
-3. Count sectors read during positioning. Fast seek can reduce the
-   work per seek while leaving the request sequence unchanged. Measure
-   map creation, first copy and repeated copies separately. Report how
-   many copies recover the setup cost. Compare both directions on both
-   slices with the [integrated baseline](#integrated-benchmarks).
+| Regular build | Flash bytes | Δ | Static SRAM bytes | Δ |
+| --- | ---: | ---: | ---: | ---: |
+| Stock `cbeb0bb5e55d` | 82,314 | 0 | 3,867 | 0 |
+| Option alone `a1d3790a5771` | 83,018 | +704 | 3,911 | +44 |
+| Option and maps `93d4c8909706` | 83,126 | +812 | 4,103 | +236 |
+
+Each of eight slots reserves 24 bytes for two extent pairs, the length
+and a terminator. With three or more extents, map construction still
+walks the chain. The caller detaches the undersized map and uses
+ordinary seeks. Other failures abort the mount. The linked `f_lseek`
+local frame grew from 6 to 14 bytes. The mount frame stayed at 5 bytes.
+These figures exclude saved registers and nested calls. With RomWBW
+disabled, both HEX files matched at 80,908 flash and 3,803 static
+SRAM bytes.
+
+**Host.** Three traced runs used one extent and read 197 sectors to
+build the map per discovery (mean 0.358 ms). The [stock request
+counts](#romwbw-host-profile) and seek counts held. The 20, 12, 12
+and 5 seeks during the four copies each required zero sector reads.
+Stock had read 92, 50, 831 and 314 sectors respectively. Host copy
+times showed no clear gain. Three more rehearsals per regular build
+repeated both copies on the same mount and verified both returned
+files for each slice.
+
+An additional host test interleaved allocations on a FAT12 image.
+It wrote and reread six blocks in reverse order across a remount for
+one, two and three extents. The first two used maps and the third
+fell back. Mock tests covered independent drives, read-only images,
+fallback, remount and a map read error.
+
+A FAT32 host test mounted three 51,380,224-byte images at once.
+Each used four sectors per cluster. The images had one, two and
+three extents respectively. Discovery read 197 sectors per image
+to build the maps, including the image that fell back. Reading
+blocks 51,232 and 51,230 took two sector reads on each mapped
+image and 204 on the third. Writes to three positions in each
+image survived rediscovery. An unused image still incurs the
+entire scan during discovery.
+
+**Hardware.** Three regular runs per build passed all copies,
+readback and cleanup on the prepared card. Times are arithmetic
+means in seconds. The prompt and session intervals start with
+`romwbw`. They include the runner's 0.2 s menu delay. A session
+ends when the second PIP command returns, before deleting the
+local copy. PIP timings start when the runner sends Enter.
+
+| Interval | Stock slice 0 | Mapped slice 0 | Stock slice 3 | Mapped slice 3 |
+| --- | ---: | ---: | ---: | ---: |
+| Boot menu | 2.320 | 2.737 | 2.320 | 2.737 |
+| First CP/M prompt | 4.110 | 4.465 | 5.546 | 4.603 |
+| K to A | 3.462 | 3.256 | 4.613 | 2.363 |
+| A to K | 2.726 | 2.578 | 2.197 | 1.351 |
+| Both copies | 6.188 | 5.834 | 6.810 | 3.714 |
+| Session | 14.185 | 14.011 | 16.053 | 10.904 |
+
+Slice 3 (CP/M 3) reached the first prompt 0.943 s sooner despite the
+menu delay. K to A took 48.8% less time and A to K took 38.5% less.
+The session took 32.1% less time. Across three runs, the two copies
+together took 3.692–3.745 s with the map and 6.786–6.842 s on stock.
+
+Slice 0 (CP/M 2.2) reached the first prompt 0.354 s later. K to A
+took 5.9% less time and A to K took 5.4% less. Together the copies
+roughly covered the prompt delay. They took 5.823–5.857 s with the
+map and 6.181–6.195 s on stock. Including setup commands, the session
+saved 0.174 s (1.2%). The menu interval includes ROM loading and
+guest startup, so its change only estimates the extra discovery cost.
+BDOSTEST averaged 0.605 s and Altair PIP 3.313 s against 0.619 and
+3.308 s. Their ranges overlapped.
+
+**Seek timing.** Three additional board runs of diagnostic image
+`b4cdb55b65f7` passed with the same seek counts as stock. On slice 3,
+eight backward seeks into A averaged 0.486 ms combined, down from
+2,168.4 ms. The three on the return took 0.182 ms, down from
+813.3 ms. On slice 0, the corresponding totals dropped from 104.2
+to 0.759 ms and from 56.4 to 0.274 ms. The diagnostic image used
+96,376 flash and 4,286 static SRAM bytes (+822 and +236 against
+stock diagnostics). See `fastseek/comparison.csv` for every sample.
+
+**Decision.** Keep the two-extent map and build it at mount. The
+slice 3 gains justify the extra flash and SRAM. Preserve sync after
+each block write. The board tests used one prepared image. Test
+deferring map creation separately with multiple images. The original
+board firmware was restored and all 131,072 flash bytes verified.
 
 ### RomWBW block timing
 
