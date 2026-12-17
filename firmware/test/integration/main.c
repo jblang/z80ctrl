@@ -217,7 +217,12 @@ int main(int argc, char** argv)
                 board_pulse(NMI);
             if (!strcmp(argv[2], "reset"))
                 board_pulse(RESET);
+            bool benchmark = !strcmp(argv[2], "bench") || !strcmp(argv[2], "bench-bad");
+            if (benchmark)
+                board_benchmark(!strcmp(argv[2], "bench-bad"));
             run_guest(argc - 3, argv + 3);
+            if (benchmark)
+                board_benchmark_report();
             assert(board_spi_transfers() == (!strcmp(argv[2], "spi") ? 2 : 0));
         }
     }

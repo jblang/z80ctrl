@@ -128,7 +128,7 @@ base before starting the Z80.
 | `watch <signal> [state]` | Report stops caused by the selected signal. Each signal has its own watch, off by default. |
 | `clkdiv [divider]` | Display or set the decimal clock divisor 2–255. At 20 MHz, `clkdiv 4` selects 5 MHz. |
 | `coleco <rom> [bios]` | Load BIOS at `0000h` and cartridge at `8000h`, then run with clock divisor 5 and reset stop. Default BIOS file is `COLECO.ROM`. |
-| `bench [count]`† (`BENCHMARK`) | Development-only timings for bus, memory, and FAT operations. The hexadecimal repeat count defaults to 1. |
+| `bench [micro\|debug\|records\|bdos\|floppy\|report]`† (`BENCHMARK`) | With no argument, [time port I/O and memory transfers](../developer/hardware-validation.md#time-bus-operations) and start counting guest requests. [Use `micro` for bus and file operations, `debug` to reset and step the Z80, or `records`, `bdos` and `floppy` for file workloads](../developer/hardware-validation.md#time-debugger-operations-and-sequential-records). Use `report` to stop counting and print dispatch times. |
 
 Use `halt`, `reset`, `int` or `nmi` as the signal name. Omit the state to query
 a setting and append `on` or `off` to change it.

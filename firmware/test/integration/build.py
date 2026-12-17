@@ -4,7 +4,7 @@ SOURCES = (
     "test/integration/main.c", "test/integration/console.c",
     "test/integration/board.c", "test/integration/uart.c", "test/integration/ihex.c",
     "test/integration/rz80.c", "lib/bus/bus.c",
-    "src/term.c", "src/io.c", "src/z80.c", "src/hardware.c", "src/coleco.c",
+    "src/benchmark.c", "src/benchmark_micro.c", "src/term.c", "src/io.c", "src/z80.c", "src/hardware.c", "src/coleco.c",
     "src/z80ctrl.c", "src/cli.c", "src/cpm.c", "src/file.c", "src/memory.c",
     "lib/bus/io.c", "lib/bus/z80.c", "lib/bus/memory.c", "lib/bus/memstream.c",
     "lib/emulation/acia.c", "lib/emulation/bdos.c",

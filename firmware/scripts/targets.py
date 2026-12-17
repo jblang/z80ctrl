@@ -34,13 +34,18 @@ host.Replace(CCFLAGS=["-O1", "-g"], CPPPATH=[], CPPDEFINES=[])
 compat = host_checks.configure_rev6(projenv, firmware)
 projenv.Prepend(CPPPATH=[str(firmware / "test/avr_uart_mock"), str(firmware / "test/integration")])
 projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"], CPPDEFINES=DEFINES)
+if os.getenv("Z80CTRL_SUITE") == "benchmark":
+    projenv.Append(CPPDEFINES=["BENCHMARK"])
 env.Depends(env["PIOBUILDFILES"], compat)
 env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
 
 
-def test_board_runner(target, source, env):
-    return subprocess.run([sys.executable, "-B", str(firmware / "test/test_board.py")],
-                          cwd=firmware.parent).returncode
+def test_host_tools(target, source, env):
+    tests = ["test_module_sizes", "test_avr_flags"]
+    if sys.platform == "linux" and sys.version_info >= (3, 11):
+        tests.append("test_board")
+    return subprocess.run([sys.executable, "-B", "-m", "unittest", *tests],
+                          cwd=firmware / "test").returncode
 
 
 headers = host_checks.register_avr_headers(env, firmware, "avr-headers" in COMMAND_LINE_TARGETS)
@@ -53,8 +58,8 @@ for name, title in (("check", "Run host regression tests"), ("sanitize", "Run wi
             flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
             checks.Append(CCFLAGS=flags, LINKFLAGS=flags)
         tests = host_checks.register(checks, firmware, build, name == "sanitize") + headers
-        if name == "check" and sys.platform == "linux" and sys.version_info >= (3, 11):
-            action = env.Action(test_board_runner, "Test the Rev 6 runner without hardware")
+        if name == "check":
+            action = env.Action(test_host_tools, "Test host tools without hardware")
     env.AddCustomTarget(name, tests, action, title=title)
 
 
@@ -106,7 +111,7 @@ integration = {"integration", "integration-all"}.intersection(COMMAND_LINE_TARGE
 interactive = "interactive" in COMMAND_LINE_TARGETS
 image = os.getenv("Z80CTRL_IMAGE")
 seed_image = interactive and not (image and Path(image).exists())
-stage_guests = not supplied and (seed_image or (integration and suite in ("both", "guests", "all")))
+stage_guests = not supplied and (seed_image or (integration and suite in ("both", "guests", "all", "benchmark")))
 test_disasm = integration and (suite == "disasm" or (not supplied and suite in ("both", "all")))
 guest_targets = {"guest", "guest-compare", "sd-card"}.intersection(COMMAND_LINE_TARGETS)
 assembler, guests, staged = [], [], []

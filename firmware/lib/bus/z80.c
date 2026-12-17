@@ -49,6 +49,9 @@
 #include "fat.h"
 #include "avr_uart.h"
 #include "z80.h"
+#ifdef BENCHMARK
+#include "../../include/benchmark.h"
+#endif
 #ifdef Z80CTRL_HOST
 #include "console.h"
 #endif
@@ -307,6 +310,9 @@ static void debug_loop(uint32_t cycles)
                     /* A watched opcode needs the bus for instruction disassembly. */
                     bool watch_op = range_contains(&watches[OPFETCH], status.addr);
                     if (watch_op) {
+#ifdef BENCHMARK
+                        bench_tick_t start = bench_start();
+#endif
 #if FEAT_DISASM
                         if (bus_request())
                             disasm_mem(status.addr, status.addr);
@@ -315,9 +321,15 @@ static void debug_loop(uint32_t cycles)
 #else
                         printf_P(PSTR("%04x: %02x\n"), status.addr, status.data);
 #endif
+#ifdef BENCHMARK
+                        bench_watch(bench_elapsed(start));
+#endif
                         uart_flush();
                     }
                     if (range_contains(&breaks[OPFETCH], status.addr) && cycles-- == 0) {
+#ifdef BENCHMARK
+                        bench_stop_addr = status.addr;
+#endif
                         if (watch_op)
                             printf_P(PSTR("opfetch break at %04x\n"), status.addr);
                         break;

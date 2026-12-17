@@ -35,6 +35,9 @@
 #include "harvard.h"
 
 #include "diskimg.h"
+#ifdef BENCHMARK
+#include "../../include/benchmark.h"
+#endif
 #include "fat.h"
 #if FEAT_SIMH_FLOPPY
 #include "floppy.h"
@@ -372,8 +375,17 @@ static uint8_t prepare_block_io(uint8_t unit, uint32_t lba, uint8_t writing, dis
     if (f_error(fp) && (f_error(fp) != FR_DISK_ERR || rewind_after_error(fp) != FR_OK))
         return DISKIMG_ERR_IO;
     FSIZE_t offset = (FSIZE_t)lba * DISKIMG_BLOCK_SIZE;
-    if (f_tell(fp) != offset && f_lseek(fp, offset) != FR_OK)
-        return DISKIMG_ERR_IO;
+    if (f_tell(fp) != offset) {
+#ifdef BENCHMARK
+        bench_disk_op_t direction = offset < f_tell(fp) ? BENCH_BACK : BENCH_FORWARD;
+        bench_position_t start = bench_position();
+#endif
+        if (f_lseek(fp, offset) != FR_OK)
+            return DISKIMG_ERR_IO;
+#ifdef BENCHMARK
+        bench_disk(direction, start);
+#endif
+    }
 
     *out_slot = slot;
     return DISKIMG_OK;
@@ -399,9 +411,17 @@ uint8_t diskimg_write_block(uint8_t unit, uint32_t lba, const uint8_t* buf)
         return st;
 
     UINT bw = 0;
-    return (ffw_write_exact(&slot->fp, buf, DISKIMG_BLOCK_SIZE, &bw) == FR_OK &&
-            f_sync(&slot->fp) == FR_OK)
-        ? DISKIMG_OK : DISKIMG_ERR_IO;
+    if (ffw_write_exact(&slot->fp, buf, DISKIMG_BLOCK_SIZE, &bw) != FR_OK)
+        return DISKIMG_ERR_IO;
+#ifdef BENCHMARK
+    bench_position_t start = bench_position();
+#endif
+    if (f_sync(&slot->fp) != FR_OK)
+        return DISKIMG_ERR_IO;
+#ifdef BENCHMARK
+    bench_disk(BENCH_SYNC, start);
+#endif
+    return DISKIMG_OK;
 }
 #endif
 #else

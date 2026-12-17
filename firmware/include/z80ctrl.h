@@ -52,12 +52,9 @@
 #define AUTOEXEC "autoexec.z8c"
 
 /* benchmark.c */
-/** @brief Time bus, RAM and FatFs operations with interrupts disabled during each sample.
- *
- * Available with BENCHMARK. File timings use /cpm2.dsk.
+/** @brief Time bus and file operations, debugger execution or guest requests.
  * @param argc Argument count including the command name.
- * @param argv Command name followed by an optional hexadecimal repetition
- *     count.
+ * @param argv Command name optionally followed by micro, debug, records, bdos, floppy or report.
  */
 void cli_bench(int argc, char* argv[]);
 

@@ -1,4 +1,4 @@
-"""Run the Rev 6 smoke test over UART0 or rehearse it on a disposable image."""
+"""Run Rev 6 tests over UART0 or rehearse them on a disposable image."""
 
 import argparse
 from contextlib import contextmanager
@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+from statistics import mean
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,9 @@ def arguments():
     parser.add_argument("--prepare-only", action="store_true", help="skip the test after setup or update")
     parser.add_argument("--upload", action="store_true", help="build, upload and verify rev6 before testing")
     parser.add_argument("--repeat", type=int, default=1, help="repeat complete successful runs")
+    diagnostics = parser.add_mutually_exclusive_group()
+    diagnostics.add_argument("--benchmark", action="store_true", help="run the diagnostic benchmark batch")
+    diagnostics.add_argument("--timed-smoke", action="store_true", help="collect benchmark timings during smoke tests")
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error("Specify a positive repeat count")
@@ -52,6 +56,12 @@ def arguments():
         parser.error("--prepare-only requires setup or update")
     if args.upload and (args.prepare_only or args.action in ("rehearse", "recover", "retire")):
         parser.error("--upload requires a hardware test")
+    if args.benchmark or args.timed_smoke:
+        option = "--benchmark" if args.benchmark else "--timed-smoke"
+        if args.action not in ("run", "rehearse"):
+            parser.error(f"{option} requires run or rehearse")
+        if args.upload:
+            parser.error(f"{option} requires an installed diagnostic build")
     args.state = args.state.resolve()
     return args
 
@@ -115,29 +125,68 @@ def live(args):
     return log["history"][-1]
 
 
+def summarize_benchmarks(samples, *, per_operation=False):
+    def stats(values):
+        return {"mean": mean(values), "range": [min(values), max(values)]}
+
+    first = samples[0]
+    rows = {}
+    for name, row in first["benchmark"].items():
+        measurements = [sample["benchmark"][name] for sample in samples]
+        counts = [measurement["count"] for measurement in measurements]
+        rows[name] = summary = {"unit": row["unit"],
+                                "total": stats([measurement["total"] for measurement in measurements])}
+        if min(counts) == max(counts):
+            summary["count"] = counts[0]
+        if per_operation:
+            summary["count_range"] = [min(counts), max(counts)]
+            means = [measurement["total"] / count for measurement, count in zip(measurements, counts) if count]
+            if means:
+                summary["per_operation"] = stats(means)
+    return {
+        "samples": len(samples),
+        "rows": rows,
+        "command_seconds": {
+            command: stats([sample["command_seconds"][command] for sample in samples])
+            for command in first["command_seconds"]
+        },
+    }
+
+
 def run(args, profile, image=None):
-    from rev6.checks import Smoke
+    from rev6.checks import Benchmark, Smoke
     from rev6.console import connect
 
+    samples = []
     for index in range(args.repeat):
         name = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1000000000:09}"
         folder = args.state / "runs" / name
         folder.mkdir(parents=True)
         print(f"Recording {folder}", flush=True)
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        checks = Benchmark.steps if args.benchmark else (
+            *(Smoke.timed_steps if args.timed_smoke else Smoke.steps), "cleanup"
+        )
         report = {"checkout_revision": head, "upload_requested": args.upload,
                   "started": name, "marker": profile["marker"], "inputs": profile["inputs"],
                   "mode": "rehearsal" if image else "UART0", "status": "failed",
-                  "checks": dict.fromkeys((*Smoke.steps, "cleanup"), "not run")}
+                  "checks": dict.fromkeys(checks, "not run")}
         start = time.monotonic()
         try:
             with connect(args, profile, folder, image, index) as console:
-                Smoke(console, profile, report, folder, image).run()
+                if args.benchmark:
+                    Benchmark(console, report, image).run()
+                else:
+                    Smoke(console, profile, report, folder, image, timed=args.timed_smoke).run()
+            if args.benchmark or args.timed_smoke:
+                samples.append(report)
             report["status"] = "passed"
         except BaseException as exc:
             report["error"] = str(exc) or type(exc).__name__
             raise
         finally:
+            if samples:
+                report["benchmark_summary"] = summarize_benchmarks(samples, per_operation=not args.benchmark)
             report["seconds"] = round(time.monotonic() - start, 3)
             save(folder / "report.json", report)
             print(f"{report['mode']} {report['status']} in {report['seconds']} s", flush=True)
@@ -174,8 +223,9 @@ def main():
             return
         if args.action not in ("recover", "retire") and not (args.prepare_only and args.volume):
             import serial
-            require(hasattr(serial, "Serial") and shutil.which("sz") and shutil.which("rz"),
-                    "Install pyserial and lrzsz")
+            require(hasattr(serial, "Serial"), "Install pyserial")
+            if not args.benchmark:
+                require(shutil.which("sz") and shutil.which("rz"), "Install lrzsz")
         if args.action != "run":
             prepare(args)
             if args.prepare_only or args.action in ("recover", "retire"):

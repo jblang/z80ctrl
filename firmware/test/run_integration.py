@@ -43,6 +43,8 @@ def run(args, workdir):
         disasm.run(workdir, execute, args.z80asm)
     if args.suite in ("all", "both", "guests"):
         guests.run(workdir, execute, args.card)
+    if args.suite == "benchmark":
+        guests.benchmark(workdir, execute, args.card)
     if args.suite in ("all", "romwbw"):
         romwbw.run(workdir, execute, args.card, args.seed)
     if os.name == "posix" and args.suite in ("all", "both", "monitor"):
@@ -54,7 +56,7 @@ def run(args, workdir):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", nargs="?", default="both",
-                        choices=("monitor", "disasm", "guests", "both", "romwbw", "all"),
+                        choices=("monitor", "disasm", "guests", "both", "romwbw", "all", "benchmark"),
                         help="default: monitor and guests. all includes packaged RomWBW")
     parser.add_argument("--seed", type=int, default=0, help="RomWBW replay seed (default 0)")
     parser.add_argument("--card", type=Path, help="read staged artifacts from an existing SD-card directory")

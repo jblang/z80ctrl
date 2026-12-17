@@ -53,6 +53,9 @@
 #include "cpmfs.h"
 #include "cpnet.h"
 #include "fcb.h"
+#ifdef BENCHMARK
+#include "../../include/benchmark.h"
+#endif
 
 #if FEAT_CPM_FAT
 /** @brief Address of the default CP/M filename fields. */
@@ -759,6 +762,11 @@ NOINLINE void bdos_execute(uint16_t addr)
         break;
     }
 reply:
+#ifdef BENCHMARK
+    bench_bdos(mb.func);
+    if (mb.ret == CPMFS_OK && (mb.func == F_READ || mb.func == F_WRITE))
+        bench_record(mb.func == F_WRITE, curfcb.fn);
+#endif
 #if DEBUG_BDOS
     if (bdos_debug)
         log_op(PSTR("After"), &mb, log_fcb);

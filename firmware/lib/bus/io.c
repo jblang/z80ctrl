@@ -45,6 +45,9 @@
 #include "acia.h"
 #include "control.h"
 #include "dma.h"
+#ifdef BENCHMARK
+#include "../../include/benchmark.h"
+#endif
 
 void (*dma_function)(void) = NULL;
 void (*irq_sync_function)(void) = NULL;
@@ -245,9 +248,13 @@ void iorq_init()
 
 uint8_t iorq_dispatch()
 {
+#ifdef BENCHMARK
+    bench_tick_t start = bench_dispatch_start();
+#endif
     uint8_t devid = ports[ADDRLO_READ];
     uint8_t data; /* Preserve the cycle's value through DMA and bus handoff. */
-    if (!GET_RD) {
+    bool read = !GET_RD;
+    if (read) {
         // set pullups in case no device is present
         DATA_WRITE(UNASSIGNED_PORT_VALUE);
         if (devid < EXT_UNKNOWN) {
@@ -293,6 +300,10 @@ uint8_t iorq_dispatch()
         DATA_INPUT;
         BUSRQ_HI;
     }
+#ifdef BENCHMARK
+    uint32_t elapsed = bench_dispatch_elapsed(start);
+    bench_dispatch(devid, read, data, elapsed);
+#endif
     return data;
 }
 

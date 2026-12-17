@@ -1,5 +1,6 @@
-"""The stock Rev 6 smoke sequence. Host rehearsals never count as board runs."""
+"""Rev 6 smoke checks and diagnostic benchmarks."""
 
+from contextlib import contextmanager
 from datetime import datetime
 import re
 from pathlib import Path
@@ -8,7 +9,7 @@ import tempfile
 import time
 
 from integration.fixtures import mtools
-from integration.guests import ACIATEST, BDOSTEST, Z8CTEST
+from integration.guests import ACIATEST, BDOSTEST, BOARD_BENCH_ROWS, GUEST_BENCH_ROWS, Z8CTEST
 from .console import HALT, MENU, MONITOR, identify
 from .media import SIZE, WORK, digest, require, test_data
 
@@ -16,6 +17,22 @@ from .media import SIZE, WORK, digest, require, test_data
 OUTPUTS = ("RAM.BIN", "RAM.HEX", "NET0.BIN", "NET3.BIN")
 WIRE = ("WIRE.TXT", "WIRE.BIN")
 GREET = b"Hello from my program!"
+DEBUG_BENCH_ROWS = {"debug-step": 16, "debug-break": 128, "debug-watch": 16}
+MICRO_BENCH_ROWS = dict.fromkeys((
+    "empty", "wait", "busack", "busrq", "ioxint", "rd", "wr", "addrlo-read", "addrlo-write",
+    "addrhi-read", "addrhi-write", "addr-read", "addr-write", "mreq", "iorq", "mreq-pair",
+    "data-turn", "data-write", "wr-pair", "rd-pair", "data-read",
+), 128) | {
+    "write512": 16, "sync": 16, "write128": 64, "close-dirty": 1, "stat": 8, "open": 8,
+    "close-clean": 8, "read128": 64, "read137": 32, "read512-0": 16, "read512-3": 16,
+    "back-0": 3, "back-3": 3, "forward-0": 3, "forward-3": 3,
+}
+BDOS_BENCH_ROWS = dict.fromkeys(f"bdos-{name}" for name in ("open", "close", "search", "read", "write"))
+FLOPPY_BENCH_ROWS = dict.fromkeys(f"floppy-{name}" for name in ("read", "write", "control"))
+RECORD_BENCH_ROWS = {"dma-read": 130, "dma-write": 130} | dict.fromkeys(
+    f"{direction}-{name}" for direction in ("ka", "ak")
+    for name in ("read", "write", "back", "forward", "sync")
+)
 
 
 def check_hex(contents, expected):
@@ -77,10 +94,107 @@ def check_suite(reply, names, skip=()):
     require(results == expected and b"0 failed" in reply, f"Unexpected guest results: {reply!r}")
 
 
+def check_debugger(settings):
+    for key in ("break", "watch"):
+        enabled = re.findall(r"^\s*(\w+)\s+enabled$", settings[key], re.M)
+        require(enabled == (["halt", "reset"] if key == "break" else [])
+                and settings[key].count("disabled") == (8 if key == "break" else 10),
+                "Start with stock debugger settings")
+
+
+def benchmark_rows(reply, expected, unit, *, positive=False, allow_zero=False):
+    rows = {}
+    for line in reply.strip().splitlines():
+        match = re.fullmatch(rb"BENCH (cycles|ns) ([a-z0-9-]+) ([0-9]+) ([0-9]+)", line)
+        require(match, f"Unexpected benchmark output: {line!r}")
+        kind, name = (field.decode() for field in match.groups()[:2])
+        count, total = map(int, match.groups()[2:])
+        require(kind == unit and name not in rows and name in expected
+                and expected[name] in (None, count)
+                and (not positive or (count > 0 and total > 0) or (allow_zero and count == total == 0)),
+                f"Unexpected benchmark row: {line!r}")
+        rows[name] = {"unit": unit, "count": count, "total": total}
+    require(rows.keys() == expected.keys(), f"Missing benchmark rows: {expected.keys() - rows.keys()}")
+    return rows
+
+
+def record_rows(reply, unit):
+    rows = benchmark_rows(reply, RECORD_BENCH_ROWS, unit, positive=True, allow_zero=True)
+    for direction in ("ka", "ak"):
+        read, write, back, forward, sync = (rows[f"{direction}-{name}"]
+                                           for name in ("read", "write", "back", "forward", "sync"))
+        require(read["count"] > 0 and (direction != "ka" or write["count"] > 0)
+                and sync["count"] == write["count"]
+                and back["count"] + forward["count"] <= read["count"] + write["count"]
+                and back["total"] + forward["total"] + sync["total"] <= read["total"] + write["total"],
+                f"Inconsistent CP/NET benchmark rows for {direction}")
+    return rows
+
+
+class Benchmark:
+    steps = ("preflight", "benchmark", "report")
+
+    def __init__(self, console, report, image):
+        self.c = console
+        self.report = report
+        self.unit = "ns" if image else "cycles"
+
+    def preflight(self):
+        c = self.c
+        require(c.cwd == "/", "Start at the root monitor prompt")
+        settings = self.report["settings"] = {}
+        for command, wanted in (("base", b"current base address is 00000"),
+                                ("clkdiv", b"(clkdiv=2)"),
+                                ("mount", b"no disk images mounted"),
+                                ("share", b"no directories shared"),
+                                ("break", b"^] (1D)"), ("watch", b"watch status")):
+            settings[command] = c.monitor(command, wanted).decode()
+        check_debugger(settings)
+
+    def run(self):
+        checks = self.report["checks"]
+        checks["preflight"] = "failed"
+        self.preflight()
+        checks["preflight"] = "passed"
+        checks["benchmark"] = "failed"
+        seconds = self.report["command_seconds"] = {}
+
+        def monitor(command):
+            start = time.monotonic()
+            try:
+                return self.c.monitor(command)
+            finally:
+                seconds[command] = time.monotonic() - start
+
+        try:
+            rows = benchmark_rows(monitor("bench"), BOARD_BENCH_ROWS, self.unit)
+            for mode, expected in (("benchio", b"PASS: SELECTOR 4096"),
+                                   ("bench", b"PASS: SYS_INFO 4096")):
+                reply = monitor("/TESTS/Z8CTEST.PRG " + mode)
+                require(reply.strip() == expected, f"Unexpected Z8CTEST {mode} results: {reply!r}")
+            checks["benchmark"] = "passed"
+        finally:
+            # The report command disarms measurement even if a guest fails.
+            if self.c.cwd == "/":
+                checks["report"] = "failed"
+                try:
+                    guest_rows = benchmark_rows(monitor("bench report"), GUEST_BENCH_ROWS, self.unit)
+                    checks["report"] = "passed"
+                except Exception as exc:
+                    self.report["benchmark_report_error"] = str(exc)
+                    if checks["benchmark"] == "passed":
+                        raise
+            else:
+                checks["report"] = "incomplete: no confirmed root monitor prompt"
+        require(checks["report"] == "passed", checks["report"])
+        self.report["benchmark"] = rows | guest_rows
+
+
 class Smoke:
     steps = ("clock", "monitor", "files", "memory", "debugger", "guests", "simh", "romwbw", "transfer")
+    timed_steps = (*steps[:2], "micro", *steps[2:])
 
-    def __init__(self, console, profile, report, folder, image):
+    def __init__(self, console, profile, report, folder, image, *, timed=False):
         self.c = console
         self.profile = profile
         self.report = report
@@ -91,6 +205,12 @@ class Smoke:
         self.ready = False
         self.timings = []
         self.marker = profile["marker"].encode()
+        self.timed = timed
+        if timed:
+            self.steps = self.timed_steps
+            self.unit = "ns" if image else "cycles"
+            report["benchmark"] = {}
+            report["command_seconds"] = {}
 
     def run(self):
         status = self.report["checks"]
@@ -140,15 +260,40 @@ class Smoke:
         require("acia1 read uart1 write uart1" in settings["attach"] and
                 all(p in settings["assign"] for p in ("08-0A floppy", "10-11 acia0", "12-13 acia1")),
                 "Expected stock ACIA and floppy assignments")
-        for key in ("break", "watch"):
-            enabled = re.findall(r"^\s*(\w+)\s+enabled$", settings[key], re.M)
-            require(enabled == (["halt", "reset"] if key == "break" else [])
-                    and settings[key].count("disabled") == (8 if key == "break" else 10),
-                    "Start with stock debugger settings")
+        check_debugger(settings)
         require(c.listing(self.work) == self.baseline, "Unexpected files in " + self.work)
         require(not (c.listing() & {"_BDOSTST/", "_Z8CTST/"}), "Guest scratch directories in use")
         self.ready = True
         c.quiet("base 0", "break halt on", "break reset off")
+
+    def timed_monitor(self, command):
+        start = time.monotonic()
+        try:
+            return self.c.monitor(command)
+        finally:
+            self.report["command_seconds"][command] = time.monotonic() - start
+
+    def micro(self):
+        rows = benchmark_rows(self.timed_monitor("bench micro"), MICRO_BENCH_ROWS, self.unit, positive=True)
+        require(self.c.listing(self.work) == self.baseline, "Scratch files remain after bench micro")
+        self.report["benchmark"].update(rows)
+
+    @contextmanager
+    def measure(self, mode, parse, prefix=""):
+        c = self.c
+        try:
+            c.quiet("bench " + mode)
+            yield
+        except BaseException:
+            if c.cwd:
+                try:
+                    c.monitor("bench report")
+                except Exception as exc:
+                    self.report["benchmark_report_error"] = str(exc)
+            raise
+        require(c.cwd, "No confirmed monitor prompt for bench report")
+        rows = parse(c.monitor("bench report"), self.unit)
+        self.report["benchmark"].update({prefix + name: row for name, row in rows.items()})
 
     def files(self):
         c = self.c
@@ -185,6 +330,16 @@ class Smoke:
 
     def debugger(self):
         c = self.c
+        if self.timed:
+            reply = self.timed_monitor("bench debug")
+            lines = reply.strip().splitlines()
+            for address, line in zip(range(0x1091, 0x10A1), lines[:16]):
+                require(line.lower().split() == [f"{address:05x}".encode(), b"00", b".", b"nop"],
+                        f"Unexpected debugger benchmark instruction: {line!r}")
+            require(len(lines) >= 17 and lines[16].lower() == b"opfetch break at 10a0",
+                    f"Unexpected debugger benchmark stop: {reply!r}")
+            rows = benchmark_rows(b"\n".join(lines[17:]), DEBUG_BENCH_ROWS, self.unit, positive=True)
+            self.report["benchmark"].update(rows)
         c.monitor("loadbin 1000 /EXAMPLES/GREET.PRG 2")
         listing = c.monitor("disasm 1000 1005").splitlines()
         require(len(listing) == 2 and listing[0].startswith(b"01000 31 ")
@@ -208,7 +363,14 @@ class Smoke:
         c.monitor("cpmtest", b"CP/M BDOS is ready.")
         c.quiet("mkdir /_BDOSTST")
         c.monitor("share B /_BDOSTST", b"mounted B:")
-        check_suite(c.monitor("bdostest"), BDOSTEST)
+        if self.timed:
+            def parse(reply, unit):
+                return benchmark_rows(reply, BDOS_BENCH_ROWS, unit, positive=True)
+
+            with self.measure("bdos", parse):
+                check_suite(self.timed_monitor("bdostest"), BDOSTEST)
+        else:
+            check_suite(c.monitor("bdostest"), BDOSTEST)
         c.monitor("unshare B", b"unmounted B:")
         c.quiet("rmdir /_BDOSTST")
 
@@ -220,48 +382,72 @@ class Smoke:
     def simh(self):
         c = self.c
         require({"CPMTEST.DSK", "SECOND.DSK"} <= c.listing(), "Missing SIMH images")
-        for reading in (False, True):
-            c.quiet("mount B: SECOND.DSK")
-            c.guest("boot CPMTEST.DSK", b"CP/M Version 2.2")
-            if reading:
-                reply, _ = c.guest("TYPE B:CHECK.TXT")
-                require(reply.partition(b"\n")[2].strip() == source, "Second disk text mismatch")
-                c.guest("DIR A:CHECK.TXT", b"No file")
-                c.guest("ERA B:CHECK.TXT")
-                c.guest("DIR B:CHECK.TXT", b"No file")
-            else:
-                c.guest("DIR B:CHECK.TXT", b"No file")
-                reply, _ = c.guest("TYPE A:EX.SUB", b"EX8080")
-                source = reply.partition(b"\n")[2].strip()
-                c.guest("PIP B:CHECK.TXT=A:EX.SUB")
-            self.leave()
-            c.quiet("unmount B:", "unmount A:")
+        c.quiet("mount B: SECOND.DSK")
+        if self.timed:
+            def parse(reply, unit):
+                return benchmark_rows(reply, FLOPPY_BENCH_ROWS, unit, positive=True)
+
+            with self.measure("floppy", parse):
+                source = self.simh_copy()
+        else:
+            source = self.simh_copy()
+        c.quiet("unmount B:", "unmount A:", "mount B: SECOND.DSK")
+        c.guest("boot CPMTEST.DSK", b"CP/M Version 2.2")
+        reply, _ = c.guest("TYPE B:CHECK.TXT")
+        require(reply.partition(b"\n")[2].strip() == source, "Second disk text mismatch")
+        c.guest("DIR A:CHECK.TXT", b"No file")
+        c.guest("ERA B:CHECK.TXT")
+        c.guest("DIR B:CHECK.TXT", b"No file")
+        self.leave()
+        c.quiet("unmount B:", "unmount A:")
+
+    def simh_copy(self):
+        c = self.c
+        c.guest("boot CPMTEST.DSK", b"CP/M Version 2.2")
+        c.guest("DIR B:CHECK.TXT", b"No file")
+        reply, _ = c.guest("TYPE A:EX.SUB", b"EX8080")
+        command = "PIP B:CHECK.TXT=A:EX.SUB"
+        _, elapsed = c.guest(command)
+        if self.timed:
+            self.report["command_seconds"][command] = elapsed
+        self.leave()
+        return reply.partition(b"\n")[2].strip()
 
     def romwbw(self):
         c = self.c
         c.monitor("share C " + self.work, b"mounted C:")
         c.monitor("share", b"C: /TESTS/WORK (R/W)")
         for n, loader, message in [(0, "CPNETLDR", b"loading complete"), (3, "NDOS3", b"NDOS3 Started")]:
-            menu, _ = c.guest("romwbw", b"RomWBW HBIOS", MENU)
-            units = re.findall(rb"Disk\s+(\d+)\s+Z8CDSK0:", menu)
-            require(len(units) == 1, f"Missing combo disk: {menu[-400:]!r}")
-            time.sleep(0.2)
-            c.guest(f"{units[0].decode()}.{n}", b"CP/M v3.0 [BANKED]" if n else b"CP/M-80 v2.2")
-            c.guest("DIR PIP.COM", b"PIP ")
-            self.no_local()
-            c.guest(loader, message)
-            c.guest("NETWORK K:=C:[0]")
-            c.guest("TYPE K:MARK.TXT", self.marker)
-            for command, direction in (("PIP A:LOCAL.BIN=K:DATA.BIN[O]", "K to A"),
-                                       (f"PIP K:NET{n}.BIN=A:LOCAL.BIN[O]", "A to K")):
-                _, elapsed = c.guest(command)
-                self.timings.append({"slice": n, "direction": direction, "seconds": round(elapsed, 4),
-                                     "bytes_per_second": round(SIZE / elapsed)})
-            c.guest("ERA A:LOCAL.BIN")
-            self.no_local()
-            self.leave()
+            if self.timed:
+                with self.measure("records", record_rows, prefix=f"slice-{n}-"):
+                    self.romwbw_slice(n, loader, message)
+            else:
+                self.romwbw_slice(n, loader, message)
         c.quiet("unmount 0")
         c.monitor("unshare C", b"unmounted C:")
+
+    def romwbw_slice(self, n, loader, message):
+        c = self.c
+        menu, _ = c.guest("romwbw", b"RomWBW HBIOS", MENU)
+        units = re.findall(rb"Disk\s+(\d+)\s+Z8CDSK0:", menu)
+        require(len(units) == 1, f"Missing combo disk: {menu[-400:]!r}")
+        time.sleep(0.2)
+        c.guest(f"{units[0].decode()}.{n}", b"CP/M v3.0 [BANKED]" if n else b"CP/M-80 v2.2")
+        c.guest("DIR PIP.COM", b"PIP ")
+        self.no_local()
+        c.guest(loader, message)
+        c.guest("NETWORK K:=C:[0]")
+        c.guest("TYPE K:MARK.TXT", self.marker)
+        for command, direction in (("PIP A:LOCAL.BIN=K:DATA.BIN[O]", "K to A"),
+                                   (f"PIP K:NET{n}.BIN=A:LOCAL.BIN[O]", "A to K")):
+            _, elapsed = c.guest(command)
+            self.timings.append({"slice": n, "direction": direction, "seconds": round(elapsed, 4),
+                                 "bytes_per_second": round(SIZE / elapsed)})
+            if self.timed:
+                self.report["command_seconds"][f"slice-{n} {command}"] = elapsed
+        c.guest("ERA A:LOCAL.BIN")
+        self.no_local()
+        self.leave()
 
     def no_local(self):
         reply, _ = self.c.guest("DIR A:LOCAL.BIN")

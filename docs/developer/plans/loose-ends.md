@@ -200,8 +200,8 @@ reached the menu, including seven after CP/M 3.
 ## Two proposed build options
 
 After comparing the [stock and reduced builds] on the same board, card
-and clock, decide whether to pursue either option.
-Record the reason for keeping or dropping each one. Neither is a
+and clock, decide whether to offer the directory buffer option.
+Neither proposal is a
 [supported switch](../../guides/firmware-installation.md#select-firmware-features).
 
 - **`FEAT_BDOS_FAT_FULL_DIRECTORY` (default on).** The [standalone
@@ -209,10 +209,9 @@ Record the reason for keeping or dropping each one. Neither is a
   of static SRAM by moving a 128-byte result to the stack. Check peak
   stack use, Search Next, extent limits and whether ZXD can still read
   modification stamps before offering the reduced mode.
-- **`DEBUG_BENCHMARK` (default off).** The legacy
-  [`BENCHMARK` command](../../../firmware/src/benchmark.c) still calls the
-  retired timer API and fails to build when enabled. It would need a
-  timer update and a check of its readings on the board.
+- **`DEBUG_BENCHMARK` (dropped).** The [diagnostic build](../hardware-validation.md#time-bus-operations)
+  uses the existing `BENCHMARK` option. It replaces the obsolete timer
+  calls and uses fixed batch sizes for comparisons.
 
 [runner tests]: ../../../firmware/test/test_board.py
 [board runner]: ../hardware-validation.md#run-the-checks

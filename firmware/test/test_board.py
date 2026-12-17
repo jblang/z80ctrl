@@ -1,6 +1,6 @@
 """Regression checks for the Rev 6 runner. No serial device or mounted card required."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta
 from io import BytesIO, StringIO
 import json
@@ -9,12 +9,14 @@ from pathlib import Path
 import shutil
 import tempfile
 import unittest
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 from rev6 import media, update
-from rev6.checks import Smoke, check_clock, check_hex
+from integration.guests import ACIATEST, BDOSTEST, Z8CTEST
+from rev6.checks import (BDOS_BENCH_ROWS, BOARD_BENCH_ROWS, GUEST_BENCH_ROWS, MICRO_BENCH_ROWS,
+                         Benchmark, Smoke, benchmark_rows, check_clock, check_hex, record_rows)
 from rev6.console import Console, MONITOR, connect, identify, uart
-from run_board import main, run, select_profile
+from run_board import arguments, main, run, select_profile, summarize_benchmarks
 
 
 class CardConsole:
@@ -487,7 +489,7 @@ class ConsoleTests(unittest.TestCase):
     def test_bad_card_report_stops_before_writes(self):
         profile = {"marker": "TEST", "inputs": {}}
         with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
-            args = Mock(state=Path(state), repeat=2, upload=False)
+            args = Mock(state=Path(state), repeat=2, upload=False, benchmark=False, timed_smoke=False)
             with patch("rev6.console.connect", side_effect=RuntimeError("Wrong card")):
                 with self.assertRaisesRegex(RuntimeError, "Wrong card"):
                     run(args, profile)
@@ -495,6 +497,249 @@ class ConsoleTests(unittest.TestCase):
             result = json.loads(report.read_text())
             self.assertEqual(result["status"], "failed")
             self.assertEqual(set(result["checks"].values()), {"not run"})
+
+    def benchmark_console(self, unit, total, selector=b"PASS: SELECTOR 4096"):
+        def rows(expected):
+            return "\n".join(f"BENCH {unit} {name} {count} {total}"
+                             for name, count in expected.items()).encode()
+
+        console = Mock(cwd="/")
+        console.monitor.side_effect = [
+            b"current base address is 00000", b"(clkdiv=2)", b"no disk images mounted",
+            b"no directories shared", b"^] (1D)\nhalt enabled\nreset enabled\n" + b"disabled\n" * 8,
+            b"watch status\n" + b"disabled\n" * 10,
+            rows(BOARD_BENCH_ROWS), selector, b"PASS: SYS_INFO 4096", rows(GUEST_BENCH_ROWS),
+        ]
+        return console
+
+    def test_benchmark_reports_successful_repetitions(self):
+        profile = {"marker": "TEST", "inputs": {}}
+        with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
+            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=True)
+            consoles = [self.benchmark_console("ns", total) for total in (9, 12, 15)]
+            with patch("rev6.console.connect") as connect:
+                sessions = [MagicMock() for _ in consoles]
+                for session, console in zip(sessions, consoles):
+                    session.__enter__.return_value = console
+                connect.side_effect = sessions
+                run(args, profile, image=Path("test.img"))
+            reports = [json.loads(p.read_text()) for p in (args.state / "runs").glob("*/report.json")]
+            report = max(reports, key=lambda result: result["benchmark_summary"]["samples"])
+            self.assertEqual(len(reports), 3)
+            self.assertEqual(report["mode"], "rehearsal")
+            self.assertEqual(report["status"], "passed")
+            self.assertEqual(report["benchmark"]["timer"], {"unit": "ns", "count": 1, "total": 15})
+            self.assertEqual(report["benchmark_summary"]["rows"]["sys-info"],
+                             {"unit": "ns", "count": 4096, "total": {"mean": 12, "range": [9, 15]}})
+            commands = ["bench", "/TESTS/Z8CTEST.PRG benchio", "/TESTS/Z8CTEST.PRG bench", "bench report"]
+            self.assertEqual(set(report["command_seconds"]), set(commands))
+            self.assertEqual([call.args[0] for call in consoles[-1].monitor.call_args_list[6:]], commands)
+
+    def test_failed_guest_still_disarms_and_excludes_batch(self):
+        c = self.benchmark_console("cycles", 123, b"PASS: SELECTOR 4096\nUnexpected text")
+        replies = list(c.monitor.side_effect)
+        c.monitor.side_effect = replies[:8] + [b"BENCH cycles selector-out 4096 123"]
+        profile = {"marker": "TEST", "inputs": {}}
+        with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
+            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=True)
+            first, second = MagicMock(), MagicMock()
+            first.__enter__.return_value = self.benchmark_console("cycles", 12)
+            second.__enter__.return_value = c
+            with patch("rev6.console.connect", side_effect=[first, second]) as connect:
+                with self.assertRaisesRegex(RuntimeError, "Z8CTEST benchio"):
+                    run(args, profile)
+                self.assertEqual(connect.call_count, 2)
+            reports = [json.loads(p.read_text()) for p in (args.state / "runs").glob("*/report.json")]
+        report, = [result for result in reports if result["status"] == "failed"]
+        c.monitor.assert_called_with("bench report")
+        self.assertNotIn("benchmark", report)
+        self.assertEqual(report["benchmark_summary"]["samples"], 1)
+        self.assertEqual(report["benchmark_summary"]["rows"]["timer"]["total"]["mean"], 12)
+        self.assertIn("Missing benchmark rows", report["benchmark_report_error"])
+
+    def test_bad_benchmark_rows_disarm_without_running_guests(self):
+        c = self.benchmark_console("cycles", 123)
+        replies = list(c.monitor.side_effect)
+        c.monitor.side_effect = replies[:6] + [replies[6] + b"\nBENCH cycles timer 1 123", replies[-1]]
+        report = {"checks": {}}
+        with self.assertRaisesRegex(RuntimeError, "Unexpected benchmark row"):
+            Benchmark(c, report, None).run()
+        self.assertEqual([call.args[0] for call in c.monitor.call_args_list[6:]], ["bench", "bench report"])
+        self.assertNotIn("benchmark", report)
+
+    def test_timed_smoke_arguments(self):
+        for options in (["--timed-smoke"], ["rehearse", "--cpm2", "test.dsk", "--timed-smoke"]):
+            with patch("sys.argv", ["run_board.py", *options]):
+                self.assertTrue(arguments().timed_smoke)
+        for options in (["--benchmark"], ["--upload"], ["update"]):
+            with patch("sys.argv", ["run_board.py", "--timed-smoke", *options]), \
+                    redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                arguments()
+
+    def test_timed_debugger_checks_listing_stop_and_samples(self):
+        bench = b"\n".join(f"{addr:05X} 00          .    NOP".encode() for addr in range(0x1091, 0x10A1))
+        bench += (b"\nopfetch break at 10a0\nBENCH ns debug-step 16 32\n"
+                  b"BENCH ns debug-break 128 64\nBENCH ns debug-watch 16 96\n")
+        listing = b"01000 31 text\n01003 21 text"
+        c = Mock()
+        c.monitor.side_effect = [bench, b"", listing, *listing.splitlines(), b"Hello from my program!"]
+        report = {}
+        Smoke(c, {"marker": "TEST"}, report, None, Path("test.img"), timed=True).debugger()
+        self.assertEqual(report["benchmark"]["debug-watch"], {"unit": "ns", "count": 16, "total": 96})
+        self.assertEqual(c.monitor.call_args_list[1], call("loadbin 1000 /EXAMPLES/GREET.PRG 2"))
+
+        for wrong in (bench.replace(b"01091", b"01090"), bench.replace(b"NOP", b"NOP8"),
+                      bench.replace(b"at 10a0", b"at 10a1"), bench.replace(b"16 96", b"16 0"),
+                      bench.replace(b"128 64", b"127 64")):
+            c = Mock()
+            c.monitor.return_value = wrong
+            with self.assertRaises(RuntimeError):
+                Smoke(c, {"marker": "TEST"}, {}, None, Path("test.img"), timed=True).debugger()
+            c.monitor.assert_called_once_with("bench debug")
+
+    def test_timed_romwbw_reports_each_slice(self):
+        c = Mock(cwd="/TESTS")
+        c.monitor.return_value = self.record_report
+        c.guest.return_value = (b"Disk 0 Z8CDSK0:", 0.25)
+        report = {}
+        smoke = Smoke(c, {"marker": "TEST"}, report, None, None, timed=True)
+        with patch.object(smoke, "no_local"), patch("rev6.checks.time.sleep"):
+            smoke.romwbw()
+        rows = report["benchmark"]
+        self.assertEqual(len(rows), 24)
+        for n in (0, 3):
+            self.assertEqual(rows[f"slice-{n}-dma-read"]["total"], 200)
+            self.assertEqual(rows[f"slice-{n}-ka-sync"]["count"], 5)
+            self.assertEqual(rows[f"slice-{n}-ak-write"], {"unit": "cycles", "count": 0, "total": 0})
+        self.assertEqual([entry[0] for entry in c.mock_calls if entry[1] == ("bench records",)
+                          or entry[1] == ("bench report",)], ["quiet", "monitor", "quiet", "monitor"])
+        self.assertEqual(len(report["command_seconds"]), 4)
+
+    record_report = (b"BENCH cycles dma-read 130 200\nBENCH cycles dma-write 130 300\n"
+                     b"BENCH cycles ka-read 130 3000\nBENCH cycles ka-write 5 500\n"
+                     b"BENCH cycles ka-back 3 150\nBENCH cycles ka-forward 2 100\nBENCH cycles ka-sync 5 300\n"
+                     b"BENCH cycles ak-read 5 300\nBENCH cycles ak-write 0 0\n"
+                     b"BENCH cycles ak-back 2 100\nBENCH cycles ak-forward 0 0\nBENCH cycles ak-sync 0 0")
+
+    def test_record_report_rejects_missing_and_inconsistent_operations(self):
+        for original, invalid in ((b"\nBENCH cycles ak-sync 0 0", b""),
+                                  (b"ka-write 5 500", b"ka-write 0 0"),
+                                  (b"ka-sync 5 300", b"ka-sync 4 300"),
+                                  (b"ka-sync 5 300", b"ka-sync 5 4000"),
+                                  (b"ak-read 5 300", b"ak-read 0 0"),
+                                  (b"ak-back 2 100", b"ak-back 6 100"),
+                                  (b"ak-forward 0 0", b"ak-forward 0 10"),
+                                  (b"ak-forward 0 0", b"ak-forward 1 0"),
+                                  (b"dma-read 130 200", b"dma-read 129 200")):
+            with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
+                record_rows(self.record_report.replace(original, invalid), "cycles")
+
+    def test_variable_rows_require_positive_counts_and_totals(self):
+        for count, total in ((0, 0), (0, 123), (1, 0)):
+            with self.subTest(count=count, total=total), self.assertRaises(RuntimeError):
+                benchmark_rows(f"BENCH ns floppy-read {count} {total}".encode(),
+                               {"floppy-read": None}, "ns", positive=True)
+
+    def test_timed_micro_requires_all_rows_and_restores_work_directory(self):
+        valid = b"\n".join(f"BENCH ns {name} {count} 24".encode() for name, count in MICRO_BENCH_ROWS.items())
+        c = Mock()
+        c.monitor.return_value = valid
+        c.listing.return_value = {"MARK.TXT", "DATA.BIN"}
+        report = {}
+        smoke = Smoke(c, {"marker": "TEST"}, report, None, Path("test.img"), timed=True)
+        smoke.micro()
+        self.assertEqual(len(report["benchmark"]), 36)
+        self.assertEqual(smoke.steps[:4], ("clock", "monitor", "micro", "files"))
+        c.listing.assert_called_once_with("/TESTS/WORK")
+        c.listing.return_value.add("TEMP.BIN")
+        with self.assertRaisesRegex(RuntimeError, "Scratch files remain"):
+            smoke.micro()
+        c.monitor.return_value = valid.rpartition(b"\n")[0]
+        with self.assertRaisesRegex(RuntimeError, "Missing benchmark rows"):
+            smoke.micro()
+
+    def test_timed_bdos_measures_only_the_guest_suite(self):
+        c = Mock(cwd="/TESTS")
+
+        def suite(names):
+            return b"\n".join(f"{'SKIP' if name == 'acia_loopback' else 'PASS'}: {name}".encode()
+                              for name in names) + b"\n0 failed"
+
+        rows = b"\n".join(f"BENCH cycles {name} 2 24".encode() for name in BDOS_BENCH_ROWS)
+        replies = {"z8ctest block 4": suite(Z8CTEST), "aciatest": suite(ACIATEST),
+                   "bdostest": suite(BDOSTEST), "bench report": rows}
+        c.monitor.side_effect = lambda command, *args: replies.get(command)
+        report = {}
+        Smoke(c, {"marker": "TEST"}, report, None, None, timed=True).guests()
+        self.assertEqual(c.mock_calls[-5:], [call.quiet("bench bdos"), call.monitor("bdostest"),
+                         call.monitor("bench report"), call.monitor("unshare B", b"unmounted B:"),
+                         call.quiet("rmdir /_BDOSTST")])
+        self.assertEqual(report["benchmark"].keys(), BDOS_BENCH_ROWS.keys())
+        self.assertIn("bdostest", report["command_seconds"])
+
+    def test_timed_simh_measures_first_boot_through_leave(self):
+        c = Mock(cwd="/TESTS")
+        c.listing.return_value = {"CPMTEST.DSK", "SECOND.DSK"}
+        c.guest.return_value = (b"echo\nEX8080", 0.125)
+        c.monitor.return_value = (b"BENCH cycles floppy-read 12 123\nBENCH cycles floppy-write 2 120\n"
+                                  b"BENCH cycles floppy-control 8 200")
+        report = {}
+        Smoke(c, {"marker": "TEST"}, report, None, None, timed=True).simh()
+        boot = call.guest("boot CPMTEST.DSK", b"CP/M Version 2.2")
+        end = c.mock_calls.index(call.monitor("bench report"))
+        self.assertEqual(c.mock_calls[1:4], [call.quiet("mount B: SECOND.DSK"), call.quiet("bench floppy"), boot])
+        self.assertEqual(c.mock_calls[end - 1], call.expect(MONITOR))
+        self.assertEqual(c.mock_calls[end + 2], boot)
+        self.assertEqual(report["benchmark"]["floppy-read"]["count"], 12)
+        self.assertEqual(report["command_seconds"]["PIP B:CHECK.TXT=A:EX.SUB"], 0.125)
+
+    def test_variable_count_summary_uses_per_run_means(self):
+        def sample(count, total):
+            return {"benchmark": {"ak-write": {"unit": "ns", "count": count, "total": total},
+                                  "ak-sync": {"unit": "ns", "count": 0, "total": 0}},
+                    "command_seconds": {}}
+
+        rows = summarize_benchmarks([sample(0, 0), sample(2, 8), sample(6, 120)], per_operation=True)["rows"]
+        self.assertEqual(rows["ak-write"]["count_range"], [0, 6])
+        self.assertEqual(rows["ak-write"]["per_operation"], {"mean": 12, "range": [4, 20]})
+        self.assertNotIn("per_operation", rows["ak-sync"])
+
+    def test_failed_romwbw_disarms_only_at_monitor(self):
+        for cwd in (None, "/TESTS"):
+            with self.subTest(cwd=cwd):
+                c = Mock(cwd=cwd)
+                smoke = Smoke(c, {"marker": "TEST"}, {}, None, None, timed=True)
+                with patch.object(smoke, "romwbw_slice", side_effect=RuntimeError("Copy failed")):
+                    with self.assertRaisesRegex(RuntimeError, "Copy failed"):
+                        smoke.romwbw()
+                self.assertEqual(call("bench report") in c.monitor.call_args_list, bool(cwd))
+
+    def test_timed_smoke_summary_excludes_failed_repetition(self):
+        profile = {"marker": "TEST", "inputs": {}}
+
+        def smoke(console, profile, report, folder, image, *, timed):
+            self.assertTrue(timed)
+            total = next(totals)
+            report["benchmark"] = {"debug-step": {"unit": "ns", "count": 16, "total": total}}
+            report["command_seconds"] = {"bench debug": total / 10}
+            test = Mock()
+            if total == 30:
+                test.run.side_effect = RuntimeError("Cleanup failed")
+            return test
+
+        totals = iter((10, 20, 30))
+        with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
+            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=False, timed_smoke=True)
+            with patch("rev6.console.connect"), patch("rev6.checks.Smoke", side_effect=smoke) as test:
+                test.timed_steps = Smoke.timed_steps
+                with self.assertRaisesRegex(RuntimeError, "Cleanup failed"):
+                    run(args, profile, image=Path("test.img"))
+            reports = [json.loads(p.read_text()) for p in (args.state / "runs").glob("*/report.json")]
+        failed, = [result for result in reports if result["status"] == "failed"]
+        summary = failed["benchmark_summary"]
+        self.assertEqual(summary["samples"], 2)
+        self.assertEqual(summary["rows"]["debug-step"]["total"], {"mean": 15, "range": [10, 20]})
+        self.assertEqual(summary["command_seconds"]["bench debug"], {"mean": 1.5, "range": [1, 2]})
 
     def test_timeout_cannot_send_cleanup_commands(self):
         report = {"checks": dict.fromkeys((*Smoke.steps, "cleanup"), "not run")}

@@ -86,6 +86,24 @@ z80ctrl:/TESTS>unmount 4
 z80ctrl:/TESTS>
 ```
 
+#### Benchmark SYS_INFO
+
+Run `/TESTS/Z8CTEST.PRG bench` from the monitor prompt to issue 4,096
+`SYS_INFO` requests. The guest checks the status, required feature bits,
+clock dividers and reported CPU frequency after each request. It prints
+`PASS: SYS_INFO 4096` after all replies pass or `FAIL: SYS_INFO` on the
+first bad reply. The batch skips the regular suite and needs no shares.
+
+Run `/TESTS/Z8CTEST.PRG benchio` to check selector dispatch without DMA.
+Each of 4,096 writes has a matching read. Expect `PASS: SELECTOR 4096`.
+The first mismatch stops the batch with `FAIL: SELECTOR`.
+
+For a whole-command timing, measure from the final carriage return to
+the next monitor prompt. This includes loading the guest and printing
+the result. The [host benchmark] also times the request loop. Use the
+[diagnostic build](hardware-validation.md#time-bus-operations) for
+individual operations.
+
 ### bdostest — FAT-backed BDOS calls
 
 The [bdostest suite](../../guest/bdostest.asm) uses CALL 5 to verify drive
@@ -204,3 +222,5 @@ BDOSTEST and CPNTEST check their mapped directory before writing test files
 and leave both exports mounted. Use `unshare B` and `unshare A` at the
 monitor when finished. After an interrupted run, inspect any leftover files
 before reusing a fixture. Z8CTEST creates and cleans up its own `/_Z8CTST`.
+
+[host benchmark]: host-integration.md#time-sys_info-requests

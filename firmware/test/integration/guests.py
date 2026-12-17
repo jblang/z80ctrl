@@ -24,6 +24,11 @@ DSKTEST = (
     "dsk_unmounted", "dsk_select_stat", "dsk_home_step", "dsk_head_sector",
     "dsk_rw_trk0", "dsk_rw_trk1", "dsk_multi_sec", "dsk_reselect",
 )
+BOARD_BENCH_ROWS = {"timer": 1, **dict.fromkeys((
+    "port-in", "port-out", "read-byte", "write-byte", "read-record", "write-record",
+    "read-page", "write-page", "read-bank", "write-bank", "read-window", "write-window",
+), 256)}
+GUEST_BENCH_ROWS = dict.fromkeys(("selector-out", "selector-in", "sys-info"), 4096)
 HALT = "breaking due to halt signal"
 FLOPPY_PATH = "::/TESTS/DSKTST.DSK"
 BLOCK_PATH = "::/TESTS/BLKTEST.IMG"
@@ -109,6 +114,63 @@ def check_debugger(launch):
                         "A 4111 41 A iorq wr wait", "iowr break at 4111",
                         "4110 02 iorq rd wait", "iord break at 4110", "abce 02 mreq wr"]
             and "0ABCD  41 02" in output, image, "one dispatch per waited I/O cycle", output)
+
+
+def benchmark(workdir, execute, card):
+    """Reject corrupted replies before collecting three independent batches."""
+    template = workdir / "benchmark.img"
+    mtools("mformat", template, "-C", "-f", "1440", "::")
+    mtools("mmd", template, "::/TESTS", "::/_BDOSTST", "::/_CPNTST")
+    mtools("mcopy", template, card / "tests/z8ctest.prg", "::/TESTS/")
+
+    # No HD0.IMG on this card. A late failure must leave no scratch file.
+    scratch = workdir / "micro-failure.img"
+    shutil.copyfile(template, scratch)
+    mtools("mmd", scratch, "::/TESTS/WORK")
+    path = "::/TESTS/WORK/Z8TIME.TMP"
+    output = execute(scratch, "monitor", "bench micro")
+    require("BENCH ns data-read " in output and "FAIL:" in output and "BENCH ns write512 " not in output,
+            scratch, "incomplete file timings rejected", output)
+    mtools("mtype", scratch, path, missing=True)
+    existing = card / "tests/z8ctest.prg"
+    mtools("mcopy", scratch, existing, path)
+    output = execute(scratch, "monitor", "bench micro")
+    require("FAIL:" in output and mtools("mtype", scratch, path) == existing.read_bytes(),
+            scratch, "existing scratch file preserved", output)
+
+    def batch(name, mode, expected):
+        image = workdir / f"{name}.img"
+        shutil.copyfile(template, image)
+        output = execute(image, mode, "watch halt on", "bench", "z8ctest benchio",
+                         "z8ctest bench", "bench report")
+        status = [line for line in output.splitlines() if line.startswith(STATUS_PREFIXES)]
+        require(status == expected and output.splitlines().count(HALT) == 2,
+                image, f"{expected} and one HALT per guest", output)
+        return output
+
+    bad = batch("bad-reply", "bench-bad", ["FAIL: SELECTOR", "FAIL: SYS_INFO", "FAIL: incomplete benchmark"])
+    require(not re.search(r"^BENCH ns (selector-|sys-info)", bad, re.M), template,
+            "no timings for incomplete guest batches", bad)
+    samples = []
+    counts = {**BOARD_BENCH_ROWS, **GUEST_BENCH_ROWS}
+    timings = {name: [] for name in counts}
+    for i in range(3):
+        output = batch(f"batch-{i + 1}", "bench", ["PASS: SELECTOR 4096", "PASS: SYS_INFO 4096"])
+        rows = re.findall(r"^BENCH ns ([a-z-]+) (\d+) (\d+)$", output, re.M)
+        require(len(rows) == len(counts) and {name: int(n) for name, n, _ in rows} == counts,
+                template, "one timing per operation with the expected count", output)
+        for name, n, total in rows:
+            require(int(total) > 0 or name == "timer", template, "positive timing", output)
+            timings[name].append(int(total) / int(n))
+        times = re.findall(r"^SYS_INFO 4096 (\d+\.\d+) s$", output, re.M)
+        require(len(times) == 1 and float(times[0]) > 0, template, "one SYS_INFO timing", output)
+        samples.append(float(times[0]) * 1e6 / 4096)
+        print(f"4096 requests in {times[0]} s, {samples[-1]:.3f} us/request")
+    for name, values in timings.items():
+        print(f"{name:14} {sum(values) / len(values):9.1f} ns/op mean, "
+              f"range {min(values):.1f} to {max(values):.1f}")
+    print(f"Host SYS_INFO mean {sum(samples) / len(samples):.3f} us/request, "
+          f"range {min(samples):.3f} to {max(samples):.3f}")
 
 
 def run(workdir, execute, card):

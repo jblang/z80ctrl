@@ -64,6 +64,155 @@ Keep `Z80CTRL_CPM2` local to the rehearsal command. The runner tests in
 `pio run -e host -t check` use their own disk images to check card
 handling, recovery and serial error paths.
 
+### Time bus operations
+
+Use a prepared card with the [Z8CTEST benchmarks](guest-tests.md#benchmark-sys_info).
+Start with the [host suite](host-integration.md#time-sys_info-requests).
+Rehearse the same commands on the host before installing a diagnostic
+image. Run these commands together so the runner still includes `bench`.
+
+```sh
+Z80CTRL_SUITE=benchmark pio run -e host -t integration
+Z80CTRL_MTOOLS=firmware/.pio/build/host/mtools/mtools \
+    python -B firmware/test/run_board.py rehearse --benchmark --repeat 3 \
+    --card guest/build/sd-card --cpm2 PATH/TO/cpm2.dsk
+```
+
+[Build the diagnostic images](firmware-build.md#compare-avr-compiler-and-linker-options)
+and record the HEX checksum. Upload and verify each image separately.
+Leave out `--upload` because it rebuilds the regular firmware.
+
+```sh
+python -B firmware/test/run_board.py run --benchmark --repeat 3
+```
+
+The runner checks the card marker, base address, clock, disks, shares
+and debugger settings. It sends these commands at the root prompt.
+
+```text
+bench
+/TESTS/Z8CTEST.PRG benchio
+/TESTS/Z8CTEST.PRG bench
+bench report
+```
+
+The first command checks Timer1 against a 512-cycle delay on the AVR.
+It times 256 operations per case. The idle port must read FFh. Writes
+to the bank register must select the expected data. Memory tests cover
+one byte and 128-byte records within a page and across 256-byte,
+32 KiB and 64 KiB boundaries. The command checks the data and adjacent
+bytes, restores the memory and selects the first window. Loading
+the two guests then overwrites guest RAM.
+
+The guests check 4,096 selector writes, reads and `SYS_INFO` calls each.
+`bench report` stops counting and rejects incomplete or overflowed
+batches. It measures dispatch through bus handoff, including any DMA
+work. Use a bus trace for the guest's wait time.
+
+Each `BENCH` line gives the unit, operation, count and total. Divide
+the total by the count for cycles per operation on hardware or
+nanoseconds on the host. Values include timer overhead. The `timer`
+row measures an empty interval. Use `benchmark` in `report.json` for
+raw values, `command_seconds` for command times including UART traffic
+and `benchmark_summary` for means and ranges across successful runs
+in this invocation. Use the regular firmware for final [smoke test]
+and copy-time comparisons.
+
+### Time debugger operations and sequential records
+
+`--timed-smoke` adds bus, file and debugger timings to the [smoke test]
+on diagnostic firmware. It uses the existing guests and disposable card.
+Rehearse first with the same host build as the [bus tests](#time-bus-operations).
+
+```sh
+Z80CTRL_SUITE=benchmark pio run -e host -t integration
+Z80CTRL_MTOOLS=firmware/.pio/build/host/mtools/mtools \
+    python -B firmware/test/run_board.py rehearse --timed-smoke --repeat 3 \
+    --card guest/build/sd-card --cpm2 PATH/TO/cpm2.dsk
+```
+
+After verifying the diagnostic image on the board, run the same checks
+over UART0. Allow about a minute per repetition.
+
+```sh
+python -B firmware/test/run_board.py run --timed-smoke --repeat 3
+```
+
+**Bus and file operations.** The runner sends `bench micro` before the
+file tests. At base zero with the Z80 stopped, the AVR checks bus
+ownership, samples the signals and restores the address. Each bus
+row measures 128 operations, eight per iteration. A pair includes
+both edges. The request strobes stay inactive during /RD and /WR
+pulses. The `data-read` test selects memory for the whole batch.
+The `empty` row shows the cost of timing a batch with no bus access.
+Check the linked instructions before subtracting overhead. The
+compiler can unroll the empty loop differently.
+
+Leave `/TESTS/WORK/Z8TIME.TMP` absent. The command creates this file
+exclusively, allocates 8 KiB, then times public FatFs calls. It syncs
+each aligned 512-byte write and closes after 64 sequential 128-byte
+writes. It also checks both patterns, times 128-byte and 137-byte
+reads, checks the size and removes the file. If interrupted, check
+for a leftover file before repeating. A separate read-only handle on
+`/ROMWBW/HD0.IMG` measures 512-byte reads and 16-block seeks back
+and forth at blocks 2,080 and 51,232.
+
+**Debugger.** `bench debug` resets the Z80 and steps through NOPs at
+1000h. Start at base zero with address breakpoints and watches disabled.
+The command restores the reset vector, scratch memory and debugger
+settings. The previous guest cannot resume. The runner checks the
+listing at 1091h–10A0h and the final stop, then checks GREET as usual.
+
+| Row | What the time includes | Count |
+| --- | --- | ---: |
+| `debug-step` | Release the bus, stop at the next opcode and reclaim the bus. | 16 steps |
+| `debug-break` | Count eight opcode breakpoint hits per call, including one release and reclaim per call. | 128 hits |
+| `debug-watch` | Obtain the bus and format and queue one disassembly line. Timing ends before waiting for the UART to drain. | 16 listings |
+
+**Standalone BDOS.** The runner wraps BDOSTEST in `bench bdos` and
+`bench report`. The five `bdos-` rows cover open, close, first and
+next search combined, sequential read and sequential write. They
+include unsuccessful calls and EOF probes. Check `command_seconds`
+for the entire suite, which also exercises other BDOS functions.
+
+**Altair floppy.** The runner sends `bench floppy` before the first
+SIMH boot and `bench report` after leaving CP/M. The `floppy-` rows
+count data reads, data writes and status or control accesses through
+the copy. They include any disk work performed during dispatch.
+Use the separate PIP command time for the copy alone. The runner
+remounts the second disk and checks the result outside the interval.
+
+**Sequential transfers.** The runner starts `bench records` before
+booting each CP/M slice and uses `bench report` after returning to the
+monitor. Each slice must complete 130 sequential reads from `DATA.BIN`
+and 130 writes to the PIP destination. PIP writes under a temporary
+extension before renaming the file. The count excludes marker reads,
+EOF probes and close. The runner verifies the final contents of both
+files after close. A failed verification or cleanup excludes the run
+from the averages.
+
+Use `slice-0-dma-read`, `slice-0-dma-write` and the corresponding
+`slice-3` rows in `report.json`. Each interval covers IORQ dispatch
+through the DMA handoff, including the record identification check.
+The `ka-` and `ak-` rows under each slice measure local disk activity
+during K to A and A to K respectively. After the marker read, three
+carriage returns delimit the two commands. Block reads and writes
+include positioning and sync. The `back`, `forward` and `sync` rows
+measure those calls separately within the block totals. Count them
+only once.
+
+**Interpreting results.** For each timed row, `benchmark_summary`
+records the count range and the mean and range of the per-run totals.
+The `per_operation` statistics average each run's total divided by its
+count. Runs with no calls contribute only to the totals. Timer1 uses
+a divide-by-64 clock for the file and floppy tests. Before each batch
+the firmware forces a wrap and checks that the overflow
+interrupt counts it. At 20 MHz a single request can span nearly
+53.5 seconds. An unserviced overflow, a saturated counter or a total
+that exceeds 32 bits invalidates the batch. The reported totals are
+CPU cycles. Use `copies` for complete PIP times, including guest work
+and close.
+
 ## Prepare the card
 
 Start with a dedicated FAT32 card [initialized from the distribution].

@@ -15,16 +15,16 @@ before changing FatFs, feature switches or compiler settings.
 | --- | --- |
 | [Automated board checks](loose-ends.md#automated-board-checks) | Verify the runner's upload and return to UART0 on the next firmware update. Watch for a missing prompt after Z8CTEST. |
 | [Guest service board tests](guest-service-board-tests.md#where-to-resume) | Check editor save and rename, standalone sequential reads and the available peripherals. Compare PIP times with the packet build and [reduced builds](guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6). |
-| [Firmware optimization](firmware-optimization.md#time-hot-path-operations-on-hardware) | Check timer calibration and guest latency with `SYS_INFO` after the host run. Establish the hardware baseline, then compare [AVR settings](firmware-optimization.md#avr-compiler-and-linker-settings) before and after code changes. |
+| [Firmware optimization](firmware-optimization.md#romwbw-block-timing) | Compare a host-tested RomWBW change against the recorded seek and whole-copy times on both slices. |
 
 Use the reduced-build results to decide whether to pursue the
-[two proposed build options](loose-ends.md#two-proposed-build-options).
+[directory buffer option](loose-ends.md#two-proposed-build-options).
 
 ## Work you can start without a board
 
 | Plan | Next step |
 | --- | --- |
-| [Firmware optimization](firmware-optimization.md#establish-the-benchmarks) | Time a batch of `SYS_INFO` requests, check the replies and reconcile [module sizes](firmware-optimization.md#report-linked-size-by-module) with the linked AVR image. Rehearse the CP/M copies and cleanup. |
+| [Firmware optimization](firmware-optimization.md#evaluate-fatfs-fast-seek) | Compare FatFs fast seek with stock RomWBW positioning. Include map setup time, flash and SRAM. Follow with standalone BDOS on FAT, CP/NET and Altair disk operations. |
 | [FatFs upgrade](fatfs-upgrade.md) | Compare the vendored R0.15 patch 1 with upstream. Test remount after a failed close and inspect raw timestamps before importing R0.16 and its patches. |
 | [Loose ends](loose-ends.md#macos-and-windows) | Run the new tests on macOS and check the suite and live console on Windows. |
 

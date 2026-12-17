@@ -34,12 +34,31 @@ start:
 ; Test runner
 ; ============================================================================
 main:
+        call    z8c_dma_probe
+        jr      nz, suite_no_dma
+        call    get_bench_arg
+        jr      nz, suite_no_bench
+        push    de
+        ld      hl, p_bench
+        call    cstr_cmp
+        pop     de
+        jp      z, run_bench
+        ld      hl, p_benchio
+        call    cstr_cmp
+        jp      z, run_benchio
+suite_no_bench:
+        call    ret_pass
+        jr      suite_start
+suite_no_dma:
+        call    ret_fail
+suite_start:
+        push    af
         ld      hl, s_banner
         call    z8c_con_puts
+        pop     af
 
-        ld      hl, t_dma_probe
         ld      de, nm_dma_probe
-        call    run_test
+        call    report_test
         ld      a, (n_fail)
         or      a
         jp      nz, test_summary
@@ -102,6 +121,57 @@ test_summary:
         call    z8c_con_crlf
         halt
 
+; Set Z and return DE pointing at argv[1] if GET_ARGS finds exactly two arguments.
+get_bench_arg:
+        ld      hl, tbuf
+        ld      de, 128
+        call    z8c_sys_args
+        ret     nz
+        ld      a, b
+        cp      2
+        ret     nz
+        jp      z8c_arg_next
+
+run_bench:
+        ld      de, 4096
+bench_sys_info:
+        push    de
+        call    t_sys_info
+        pop     de
+        ld      a, b
+        or      a
+        jr      nz, bench_failed
+        dec     de
+        ld      a, d
+        or      e
+        jr      nz, bench_sys_info
+        ld      hl, s_bench_pass
+        jr      bench_done
+bench_failed:
+        ld      hl, s_bench_fail
+        jr      bench_done
+
+run_benchio:
+        ld      bc, Z8C_CTRL_SEL
+        ld      de, 1000h               ; D counts 16 sweeps, E holds the selector
+bench_selector:
+        out     (c), e
+        in      a, (c)
+        cp      e
+        jr      nz, benchio_failed
+        inc     e                       ; Wrap after checking all 256 selectors
+        jr      nz, bench_selector
+        dec     d
+        jr      nz, bench_selector
+        ld      hl, s_benchio_pass
+        jr      bench_done
+benchio_failed:
+        ld      hl, s_benchio_fail
+bench_done:
+        call    z8c_con_puts
+        call    z8c_con_crlf
+        halt
+
 ; Execute test function HL with name string DE
 ;   Test returns: B = 0 (PASS), B = 1 (FAIL, A = detail), B = 2 (SKIP)
 ; Call the test at HL and report its name from DE. B gives pass, fail or skip (0, 1, 2).
@@ -109,6 +179,7 @@ run_test:
         push    de
         call    call_test
         pop     de
+report_test:
         ld      c, a                    ; save failure detail byte
         ld      a, b
         or      a
@@ -164,14 +235,6 @@ ret_skip:
         ld      b, 2
         xor     a
         ret
-
-; ============================================================================
-; Test 1: Port 0x07 magic probe
-; ============================================================================
-t_dma_probe:
-        call    z8c_dma_probe
-        jr      z, ret_pass
-        jp      ret_fail
 
 ; ============================================================================
 ; Test 2: SYS_INFO fields
@@ -1051,6 +1114,10 @@ s_passed:       db " passed, ", 0
 s_failed:       db " failed, ", 0
 s_skipped:      db " skipped", 0
 s_cleanup:      db "ERROR: cleanup /_Z8CTST failed", 0dh, 0ah, 0
+s_bench_pass:   db "PASS: SYS_INFO 4096", 0
+s_bench_fail:   db "FAIL: SYS_INFO", 0
+s_benchio_pass: db "PASS: SELECTOR 4096", 0
+s_benchio_fail: db "FAIL: SELECTOR", 0
 
 nm_dma_probe:   db "dma_probe", 0
 nm_sys_info:    db "sys_info", 0
@@ -1064,6 +1131,8 @@ nm_disk_info:   db "disk_info_probe", 0
 nm_block_read:  db "disk_block_read", 0
 nm_mailbox:     db "mailbox_move", 0
 p_block:        db "block", 0
+p_bench:        db "bench", 0
+p_benchio:      db "benchio", 0
 p_spi_mock:     db "spi-mock", 0
 spi_sample:     db 1, 80h, 0
 s_block_usage:  db "Usage: z8ctest block <unit 0-7>", 0dh, 0ah, 0

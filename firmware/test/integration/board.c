@@ -2,6 +2,11 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <time.h>
+#endif
 
 /* The monitor exports its own z80_reset(address). */
 #define z80_reset rz80_reset
@@ -49,6 +54,48 @@ static uint8_t last_port, last_data, last_command, mailbox[2], last_tx;
 static bool last_write, saw_io, saw_dma, saw_tx;
 static uint8_t mapper_writes[HISTORY];
 static unsigned mapper_count;
+
+/* Time the batch with two clock reads, including guest validation between
+ * requests. Start after loading the PRG and stop before console output. */
+enum { BATCH_SIZE = 4096, BAD_REPLY = BATCH_SIZE / 2 };
+static bool benchmark, corrupt_reply;
+static unsigned requests, selector_reads;
+static double started, finished;
+
+double board_seconds(void)
+{
+#ifdef _WIN32
+    LARGE_INTEGER ticks, frequency;
+    if (!QueryPerformanceFrequency(&frequency) || !QueryPerformanceCounter(&ticks))
+        board_failure("performance counter unavailable");
+    return (double)ticks.QuadPart / frequency.QuadPart;
+#else
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now))
+        board_failure("monotonic clock unavailable");
+    return now.tv_sec + now.tv_nsec * 1e-9;
+#endif
+}
+
+void board_benchmark(bool corrupt)
+{
+    benchmark = true;
+    corrupt_reply = corrupt;
+}
+
+void board_benchmark_report(void)
+{
+    unsigned expected = corrupt_reply ? BAD_REPLY : BATCH_SIZE;
+    if (selector_reads != expected)
+        board_failure("unexpected selector read count");
+    if (requests != expected)
+        board_failure("unexpected SYS_INFO request count");
+    if (!corrupt_reply) {
+        if (finished <= started)
+            board_failure("missing SYS_INFO timing");
+        printf("SYS_INFO %u %.9f s\n", requests, finished - started);
+    }
+}
 
 static void select_banks(uint8_t value)
 {
@@ -217,8 +264,11 @@ static void clock_edge(void)
             last_data = last_write ? p->data_out : 0xff;
             if (last_write && last_port == BANK_PORT)
                 select_banks(last_data);
-            if (last_write && iorq_at(last_port) == CTRL_DMA)
+            if (last_write && iorq_at(last_port) == CTRL_DMA) {
                 dma_pending = true;
+                if (benchmark && last_data == DMA_CMD_SYS_INFO && !requests)
+                    started = board_seconds();
+            }
             p->data_in = 0xff;
             p->wait_n = !p->busreq_n;
         }
@@ -340,6 +390,11 @@ void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
         driving = output;
         if (output && !cpu.pins.iorq_n && !cpu.pins.rd_n) {
             last_data = cpu.pins.data_in = latch;
+            /* Change only what reaches the guest, after the AVR supplied the byte. */
+            if (benchmark && iorq_at(last_port) == CTRL_SEL) {
+                if (++selector_reads == BAD_REPLY && corrupt_reply)
+                    cpu.pins.data_in ^= 1;
+            }
             if (!console_active && last_port == 0x13)
                 fprintf(stderr, "cycle %u guest IN 13=%02x\n", cycles, latch);
         }
@@ -366,6 +421,13 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
             saw_dma = true;
             last_command = last_data;
             uint16_t addr = dma_mailbox_address();
+            if (benchmark && last_command == DMA_CMD_SYS_INFO) {
+                if (++requests == BATCH_SIZE)
+                    finished = board_seconds();
+                /* Clear the required feature bits before the guest reads them. */
+                if (corrupt_reply && requests == BAD_REPLY)
+                    *mapped(addr + 1) = 0;
+            }
             mailbox[0] = *mapped(addr);
             mailbox[1] = *mapped(addr + 1);
         }

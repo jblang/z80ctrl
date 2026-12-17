@@ -21,6 +21,71 @@ See the [firmware installation guide](../guides/firmware-installation.md#select-
 for build options. The [earlier size measurements] cover the switches at
 `f37047b`. To compare current builds, use the [Rev 6 board tests].
 
+### Measure flash and static SRAM by module
+
+Run the [size report] with a PlatformIO AVR environment. Add
+`--symbols` to see which linked symbols account for each row.
+
+```sh
+python3 firmware/scripts/module_sizes.py rev6
+```
+
+The tool builds the selected image and a temporary copy with
+`-ffat-lto-objects`. It uses the extra object files to match names to
+source files only if the two HEX files are identical. All byte counts
+come from the original ELF. The totals must match `avr-size`.
+
+The report ranks z80ctrl modules by flash use. It lists FatFs separately
+and includes it in the totals. Inlined code counts
+with its caller. Names that match several files share a separate row.
+Unmatched symbols, padding and other gaps count as unattributed.
+Initialized data occupies both flash and SRAM. Static SRAM excludes
+the stack and heap.
+
+### Compare AVR compiler and linker options
+
+Run the [flag comparison](../../firmware/scripts/avr_flags.py) from the
+repository root with PlatformIO on PATH. Choose a new output directory
+for each run.
+
+```sh
+python3 -B firmware/scripts/avr_flags.py --list
+python3 -B firmware/scripts/avr_flags.py --output /tmp/avr-screen
+```
+
+Add `--extended` to either command to include alternative LTO partitions,
+inlining limits, AVR branch costs, linker section order and individual
+optimization passes. Use the default list for the shorter comparison.
+
+The script captures the Rev 6 build commands and replays them with the
+packaged toolchain. It checks the stock HEX against PlatformIO before
+comparing release builds. Each directory contains the ELF, HEX and
+commands for one configuration. Use `results.csv` for signed deltas and
+SHA-256 hashes. Skip duplicate images in board tests.
+
+Use `--candidate NAME` once per candidate to limit the comparison.
+The script always includes `stock`, which preserves PlatformIO's
+per-file optimization levels. Use `Os` to compile every module at
+`-Os`. Other named trials start from that uniform setting so that
+local optimizations cannot carry over. The `O2-hot` and `O3-hot` builds change
+only the compilation of `bus/io.c`, `bus/memory.c`, `bus/z80.c`,
+`emulation/dma.c` and `util/disasm.c`. The link still uses `-Os`.
+
+For [board timings](hardware-validation.md#time-bus-operations), build
+separate images with `--benchmark`. The size deltas in that run use
+the instrumented stock image as their baseline.
+
+```sh
+python3 -B firmware/scripts/avr_flags.py --benchmark --output /tmp/avr-timing \
+    --candidate strict-x+O2-bus-io \
+    --candidate strict-x+no-loop-invariants+O2-bus-io
+```
+
+Both builds keep the default LTO partitioning. The size options apply
+to compilation and linking. Only `lib/bus/io.c` uses `-O2`. Append
+`+O2-bus-z80` to either name to include the debugger loop in
+`lib/bus/z80.c`. The rest of the build keeps `-Os`.
+
 ## Run the host tests
 
 PlatformIO builds the C tests with the native compiler on Linux or macOS.
@@ -74,4 +139,5 @@ also reads the first and last records by number, closes the cache, reopens
 the copy and checks its length and every byte against the source.
 
 [earlier size measurements]: plans/complete/firmware-feature-flags.md#rev-6-size
+[size report]: ../../firmware/scripts/module_sizes.py
 [Rev 6 board tests]: plans/guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6

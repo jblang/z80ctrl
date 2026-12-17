@@ -13,4 +13,7 @@ void board_pulse(uint8_t signal);
 void board_boot(const char* const* responses, unsigned delay, bool aux);
 bool board_sent_halt(void);
 unsigned board_spi_transfers(void);
+double board_seconds(void);
+void board_benchmark(bool corrupt);
+void board_benchmark_report(void);
 void board_failure(const char* reason);

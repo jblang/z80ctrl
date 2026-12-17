@@ -24,7 +24,7 @@ CMD("baud", 2, 2, "<uart> <baud>", "configure UART baud rate", cli_baud)
 CMD("bdosdbg", 0, 1, "[on|off]", "", cli_bdosdbg)
 #endif
 #ifdef BENCHMARK
-CMD("bench", 0, 1, "", "", cli_bench)
+CMD("bench", 0, 1, "[micro|debug|records|bdos|floppy|report]", "", cli_bench)
 #endif
 #if FEAT_SIMH_FLOPPY
 CMD("boot", 0, 1, "[filename]", "boot from specified disk image", cli_boot)

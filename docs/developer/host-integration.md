@@ -108,9 +108,10 @@ Z80CTRL_SUITE=monitor Z80CTRL_KEEP=1 pio run -e host -t integration
 | `monitor` | [Monitor and file commands], image mounts, directory shares, debugger and console input | The runner creates the files |
 | `disasm` | [Comparison with the assembler listing] | The runner assembles the instruction fixture |
 | `guests` | [Guest programs] and the [guest suites] | Built or supplied guest binaries |
+| `benchmark` | [Time SYS_INFO requests], selector dispatch, port I/O and memory transfers | Z8CTEST with `bench` and `benchio` |
 | `romwbw` | [Boots and relaunches], CP/M 2.2, banked CP/M 3 and CP/NET reads | RomWBW ROM and combo disk |
 | `both` | `monitor`, `disasm` and `guests` | Same as `guests` |
-| `all` | All four groups | Guest binaries, ROM and combo disk |
+| `all` | `both` and `romwbw` | Guest binaries, ROM and combo disk |
 
 With `Z80CTRL_CARD` set, `both` and `all` skip `disasm` so you can test
 the supplied binaries without building z80asm.
@@ -121,6 +122,35 @@ guest control keys, saved images and terminal recovery. The `both` group
 adds GREET's debugger stops and ACIA trace. The `all` group boots both
 CP/M versions in that session. Set `Z80CTRL_BOOT_IDLE` to the number of
 seconds to wait at the first boot menu. The default is 0.2 seconds.
+
+### Time SYS_INFO requests
+
+```sh
+Z80CTRL_SUITE=benchmark pio run -e host -t integration
+```
+
+The runner checks that `bench micro` cleans up its scratch file when
+the disk image is missing and preserves an existing file with the
+same name. It then flips one bit in selector read 2,048 and clears the feature
+bits in `SYS_INFO` reply 2,048. Both guests must stop at the bad reply
+and `bench report` must reject the incomplete batch. The runner then
+times three fresh batches of 4,096 requests. Each batch must also
+pass the [port and memory checks](hardware-validation.md#time-bus-operations)
+and 4,096 selector round trips. Each guest must stop on HALT.
+The runner checks every operation count and prints the mean and range
+in nanoseconds per operation, including the timer overhead. The `timer`
+row gives the shortest of 64 empty measurements.
+
+The separate loop timing in microseconds per request starts at the
+first emulated DMA port write for `SYS_INFO` and ends
+when the AVR releases /BUSRQ for the last reply. This includes emulation
+and guest checks between requests. Loading the program and printing the
+result happen outside the interval. Compare runs on the same host.
+Run [the same guest on hardware] to check the board separately.
+
+Use this build to [rehearse bus, file and debugger timings](hardware-validation.md#time-debugger-operations-and-sequential-records)
+with the two CP/M slices. The rehearsal needs the staged card and
+the system disk used by the board tests.
 
 ### Check monitor and file operations
 
@@ -299,6 +329,8 @@ archive and retry with network access.
 [Comparison with the assembler listing]: #check-the-assembler-listing
 [Guest programs]: #check-the-guest-programs
 [guest suites]: guest-tests.md
+[Time SYS_INFO requests]: #time-sys_info-requests
+[the same guest on hardware]: guest-tests.md#benchmark-sys_info
 [Boots and relaunches]: #replay-a-boot
 [terminal tests]: ../../firmware/test/integration/test_terminal.py
 [disassembler test]: ../../firmware/test/integration/disasm.py
