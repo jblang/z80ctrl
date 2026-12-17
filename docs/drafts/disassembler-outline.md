@@ -74,9 +74,8 @@ versions].
 - Choose a short excerpt from the linked AVR disassembly for the size
   comparison. Show which decoder operation the compiler put inside
   `disasm_mem`.
-- If the article includes a single-step demonstration on the physical
-  Rev 6, capture the [indexed CB stepping check] on the board. The
-  existing result for that check is from the simulator.
+- For a single-step demonstration, use the [Rev 6 stepping results].
+  Both indexed forms stopped at 0004h and the unindexed form at 0002h.
 
 [assembled instruction fixture]: ../../firmware/test/fixtures/z80ops.asm
 [indexed decoding fixes]: ../developer/plans/complete/disassembler-review.md#correctness
@@ -86,5 +85,5 @@ versions].
 [experiment with both versions]: ../developer/plans/complete/disassembler-size.md#named-lookup-tables
 [assembler comparison]: ../developer/host-integration.md#check-the-assembler-listing
 [verification record]: ../developer/plans/complete/disassembler-size.md#verification
-[indexed CB stepping check]:
-  ../developer/hardware-validation.md#check-indexed-cb-stepping-on-rev-6
+[Rev 6 stepping results]:
+  ../developer/plans/complete/interactive-host-console-and-debugger.md#indexed-cb-stepping

@@ -23,13 +23,14 @@ source and license matched the local build inputs or outputs. Both
 installed requesters matched their builds and user 4 archives. A fresh
 recursive checkout and extracted release ZIP still need verification.
 
+On December 16 the [GREET debugger check](complete/interactive-host-console-and-debugger.md#rev-6-serial-tests)
+passed on Rev 6 with HALT enabled. The silent breakpoint at 1000h,
+watched step to 1003h and single greeting on resume all matched the
+[walkthrough](../../guides/monitor.md#debugging).
+
 Use the checklist below for a fresh stock run. Its boxes describe that
 run only. Prioritize these gaps in the earlier evidence.
 
-- Repeat the [GREET breakpoint and step](../../guides/monitor.md#debugging)
-  with the current break and watch settings. The earlier attempt stalled
-  with HALT disabled. Capture any unexpected returns separately in the
-  [UART investigation](loose-ends.md#romwbw-halt-key-exits).
 - Save and rename an edited file, then verify it after remount. Time
   standalone sequential reads and the alternating copy through close.
   Repeat both PIP directions with the same card and clock for a comparison
@@ -148,6 +149,11 @@ card manifest in `verified.sha256`.
 
 ## Prepare the board and disposable card
 
+This checklist uses the full set of packaged tests and examples. Skip
+the smoke test's `setup` command, which moves `/TESTS`, `/EXAMPLES` and
+`/_BDOSTST` into a backup. If the card is already set up for the smoke
+test, [retire that installation] or use a separate disposable card.
+
 - [ ] Record `git rev-parse --short HEAD` and `git submodule status guest/RomWBW`. Build the checked-out firmware, guest programs, ROM and combo disk. From the repo root, run the following commands. Use the ROM and bank settings for your memory module. [RomWBW bank settings](../romwbw-port.md#boot-and-bank-switching) · [Rev 6 J4 jumper](../../reference/classic-jumpers.md#j4-io-wait-address)
 
   ```sh
@@ -173,7 +179,10 @@ card manifest in `verified.sha256`.
   Path("TESTS/DSKTST.DSK").write_bytes(bytes(77 * 32 * 137))
   ```
 
-- [ ] For the application checks, copy `MBASIC.COM`, `ZXD.COM`, `COPY.COM`, `LBREXT.COM` and `TD.COM` from `guest/RomWBW/Source/RomDsk/ROM_896KB/` to `/TOOLS`. Copy `guest/RomWBW/Source/Images/d_nzcom/u0/RCP.LBR` to `/WORK`. Supply a known bootable AltairZ80 system image as `/TESTS/CPMTEST.DSK`. The zero-filled `DSKTST.DSK` is for sector tests. [AltairZ80 boot media](../../guides/altairz80-disk-images.md#boot-an-altairz80-image)
+- [ ] For the application checks, copy `MBASIC.COM`, `ZXD.COM`, `COPY.COM`, `LBREXT.COM` and `TD.COM` from `guest/RomWBW/Source/RomDsk/ROM_896KB/` to `/TOOLS`. Copy `guest/RomWBW/Source/Images/d_nzcom/u0/RCP.LBR` to `/WORK`.
+- [ ] Extract `cpm2.dsk` from the [AltairZ80 archive]. Make two writable
+  copies on the card, `/TESTS/CPMTEST.DSK` and `/TESTS/SECOND.DSK`.
+  Keep the zero-filled `DSKTST.DSK` for the sector tests.
 - [ ] Open a 115200-baud UART0 log. Start at `base 0`, set `break halt on`, `break reset off` and `watch halt on`, and record `clkdiv`. Check `dir` and `help`. Keep the default guest port assignments, UART1 on its default attachment, and ACIA2 and ACIA3 detached. Use **Ctrl+]** to leave a running OS **after** its write command has returned to the prompt. Unmount images and power down before moving the card.
 
 ## Run the bundled suites on the board
@@ -207,7 +216,8 @@ z80ctrl:/TESTS>unshare all
 
 ## Exercise standalone applications, dates and guest handoff
 
-- [ ] With the companion board fitted, run the [bank-boundary check](../hardware-validation.md#bank-boundary-and-guest-launch) before launching a guest. At base zero, the bytes across `0FFFDh–10003h` should read `55 AA AA AA AA AA 66`. This checks the physical mapper used by banked CP/M 3.
+- [ ] With the companion board fitted, [run GREET in banked RAM].
+  Combine the RomWBW boots with the requester checks below.
 - [ ] From `/WORK`, run `share C ../SHARE/./`, then `share`. Expect C to list `/SHARE` as R/W. Try replacing C with `/SHARE/HELLO.TXT`. Expect a directory error and the original C export to remain usable. The monitor has separate lists for image mounts and FAT directory exports.
 - [ ] Set `path /TOOLS` and `cpmuser 3`. From `/WORK`, start `mbasic`. Enter `OPEN "O",1,"NOTE.TXT"`, `PRINT #1,"written on the board"`, `CLOSE 1` and `SYSTEM`. Run `cpmuser 0`, then `/EXAMPLES/CAT.PRG NOTE.TXT`. Expect the line in `/WORK/NOTE.TXT`, and the same file visible to both users. This alternates standalone CALL 5 and native FAT DMA. If you use a CP/M editor, open the file, save an edit, and rename it. You can also edit it with MBASIC by saving a two-line program in ASCII mode, reloading it, changing a line and saving a second copy. Verify the edit after a cold restart. [Standalone application behavior](../../guides/cpm-on-fat.md#find-shared-utilities)
 - [ ] With an RTC fitted, read `date` at the monitor, then `td.com` from `/WORK`. Use `td.com set` to set a known valid time and confirm it with monitor `date`. Restore local time. Create a fresh file and use `zxd.com` to check its FAT modification time to the minute. A battery-backed clock should continue across power-off.
@@ -238,10 +248,19 @@ Extract `CPNETSTS.COM` from the matching user-4 library to inspect the mapping.
 
 ## Boot media, monitor and video
 
-- [ ] **AltairZ80 boot and persistence.** Boot the disposable `/TESTS/CPMTEST.DSK`. List A, copy a known file under a fresh name with PIP and wait for the CP/M prompt. Return to the monitor, unmount 0, boot the image again and read the copy. If you use original Altair disks, also boot a known-good Altair image. [Disk boot procedure](../../guides/altairz80-disk-images.md#boot-an-altairz80-image)
+- [ ] **AltairZ80 boot and persistence.** [Check disk writes across a reboot](../hardware-validation.md#simh-floppy-disks).
+  If you use original Altair disks, also boot a known-good Altair image.
 - [ ] **Numbered RomWBW discovery.** Put a copy of a valid second block image at `/ROMWBW/HD7.IMG`, leaving 1–6 absent. Mark that file read-only using its FAT attribute. Boot and check for both Z8CDSK slots. At the monitor check their names and R/O or R/W modes. Manually mount a differently named writable image in slot 7 and start RomWBW again; the manual name should persist. Unmount 7 and rescan by starting RomWBW again; `HD7.IMG` should return read-only. Rename that file to `HD5.IMG` while the card is offline and check that the next cold boot discovers 5. An old `DISKS.CFG` pointing at another filename should have no effect. [Image naming and migration](../../reference/monitor-commands.md#romwbw-disk-images)
 - [ ] **AltairZ80 bootstrap errors.** Temporarily rename root `SIMHBOOT.BIN` and boot the known-good AltairZ80 image. Expect a serial load error and the monitor prompt. Repeat with a 255-byte copy, then restore the 256-byte original and verify boot. With the valid bootstrap present, boot a separate truncated copy containing only the first 137 bytes of the AltairZ80 image. It must return to the monitor before running CP/M. A genuine Altair image can boot without `SIMHBOOT.BIN`.
-- [ ] **Monitor tools.** Check `help` includes descriptions and the enabled transfer and debugger commands. Use GREET for a breakpoint, watched opcode, disassembly and single step. Confirm normal execution resumes after clearing the watches. Load a known Intel HEX fixture and inspect its bytes; do one terminal file-transfer round trip and compare bytes. [Debugger transcript](../../guides/monitor.md#debugging) · [Serial transfer procedure](../hardware-validation.md#serial-file-transfers)
+- [ ] **Monitor and debugger.** Check that `help` lists the enabled transfer
+  and debugger commands with descriptions. Check [breakpoints and watches](../hardware-validation.md#breakpoints-and-watches).
+- [ ] **Intel HEX and serial transfer.** Reload GREET with
+  `loadbin 1000 /EXAMPLES/GREET.PRG 2`. Save the first 16 bytes with
+  `savehex 1000 100f GREET.HEX`. Record `dump 1000 100f`, clear the
+  range with `fill 1000 100f 0` and run `loadhex GREET.HEX`. Compare the
+  second dump with the first. [Send a file](../../guides/monitor.md#send-from-minicom-with-zmodem)
+  and [receive it back](../../guides/monitor.md#send-to-minicom-with-zmodem)
+  over ZMODEM. Compare the returned file byte for byte.
 - [ ] **TMS9918A, when fitted.** Cold boot with the supplied font. At `base 0`, use `tmsdump 208 20f`; the first eight bytes for glyph A should read `38 44 44 44 7C 44 44 00` from offset `0x208` in the stock font. Change those eight bytes in a disposable 2,048-byte copy, cold boot again, and verify the new bytes. Try a missing or short font and confirm a serial diagnostic and usable monitor, then restore the original. Stock startup enters text mode. If verifying tile initialization on the physical VDP, temporarily change the single startup call to `tms_init(TMS_TILE)` in a scratch build, repeat the VRAM check and restore stock firmware. The automated mode tests cover bitmap, blank and multicolor font skipping. [TMS initialization](../../../firmware/lib/peripherals/tms9918.c)
 
 ## Compare stock and reduced builds on Rev 6
@@ -282,3 +301,7 @@ cmp TESTS/DSKTST.DSK "$card/TESTS/DSKTST.DSK"
 ```
 
 Record copy times separately from correctness. Finish with the stock firmware, restored assets and clock, and archive the host comparisons with the transcript.
+
+[retire that installation]: ../hardware-validation.md#backups-and-recovery
+[AltairZ80 archive]: ../../guides/altairz80-disk-images.md#boot-an-altairz80-image
+[run GREET in banked RAM]: ../hardware-validation.md#bank-isolation-and-guest-launch

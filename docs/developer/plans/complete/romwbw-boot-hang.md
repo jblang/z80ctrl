@@ -11,8 +11,8 @@ fetch its opcode before the AVR had selected the starting RAM bank.
 The [reset code](../../../../firmware/lib/bus/z80.c) now selects the bank
 on the companion board before giving the bus back. All 28 launches
 with that change reached the menu, including seven after CP/M 3.
-You can check the order of events with a [short program in RAM](../../hardware-validation.md#bank-boundary-and-guest-launch)
-without loading a ROM or mounting a disk.
+The [Rev 6 debugger tests](interactive-host-console-and-debugger.md#bank-selection-at-reset)
+also verified the first fetch with a short program in RAM.
 
 Some earlier launches [returned to the monitor during the boot banner](#unexpected-halt-key-exits).
 The [original run](../guest-service-board-tests.md#hardware-run-on-2026-12-11)
@@ -228,8 +228,8 @@ With the [current default assignments](../../../reference/dma-and-byte-io.md#def
 trigger on 11h for ACIA0 and 13h for ACIA1. Save the output of `assign`
 and `attach` with the trace.
 
-On [disposable media](../../hardware-validation.md),
-keep separate counts for direct relaunches, DTR resets and power cycles.
+Use disposable media as described in [Hardware Validation](../../hardware-validation.md).
+Keep separate counts for direct relaunches, DTR resets and power cycles.
 On firmware with [signal watches](../../../reference/monitor-commands.md#execution-and-debugging),
 run `watch halt on` and `watch reset on` after each AVR reset or power
 cycle. Key stops are silent, so use the serial capture and halt latch

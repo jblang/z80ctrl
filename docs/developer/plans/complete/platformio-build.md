@@ -155,6 +155,6 @@ include and a missing tool on each host. Verify that a failed build cannot
 publish a stale package. Check macOS host builds with Clang.
 
 Switch CI, repository instructions and user guides together. Retire
-superseded entry points only after their replacements pass. Keep the
-[hardware validation](../../hardware-validation.md) for
-the packaged firmware and guests. Publish current commands in the guides.
+superseded entry points only after their replacements pass. Follow
+[Hardware Validation](../../hardware-validation.md) for the packaged
+firmware and guests. Publish current commands in the guides.

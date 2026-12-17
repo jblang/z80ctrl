@@ -1,26 +1,153 @@
 # Loose ends
 
-**Open · 2026-12-16.** Start with the indexed CB check on a stock Rev 6.
-If you have a logic analyzer, capture both UARTs during the same session.
+**Open · 2026-12-16.** Run the native console checks on macOS and Windows.
+For the remaining board checks, choose the equipment you have available.
+Record the revision, configuration and result with each check.
 
-## Original plan
+## macOS and Windows
 
-At `e2bfc10` the [decoder review](complete/disassembler-review.md),
-[RomWBW reset fix](complete/romwbw-boot-hang.md) and
-[build options](complete/firmware-feature-flags.md) each had independent
-follow-ups. Record the revision and result of each check here. Keep the
-[stock and reduced builds](guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6)
-together so they use the same card, clock and guests.
+The existing PlatformIO tests ran on macOS. The new console and Intel
+HEX tests still need a native run there. The MinGW cross-build linked
+on Linux. Windows has yet to run the tests or the live console.
 
-## Indexed CB stepping
+Run `check`, `integration` and the [packaged integration suite] on each
+system. Use `host` on macOS and `host-win` on Windows. Record the OS,
+terminal and revision. The redirected input tests cover EOF at the
+prompt and during guest execution. On macOS the pseudoterminal tests
+also check terminal recovery after an interrupt and a failed mount.
 
-The [simulated debugger](complete/disassembler-size.md#verification) reached
-the next NOP in all 131,072 cases. On Rev 6, follow the
-[indexed CB procedure](../hardware-validation.md#check-indexed-cb-stepping-on-rev-6)
-in scratch RAM. Save the opcode watch output. The first stop should show
-`bit 0, (ix+5)` at 0000h and one step should stop at `nop` at 0004h.
-The [compiler comparison](firmware-optimization.md#avr-compiler-and-linker-settings)
-covers the separate size question.
+Check the [interactive target] directly on each system. Set `Z80CTRL_CARD`
+to the extracted Rev 6 `sd_card` directory and `Z80CTRL_IMAGE` to a new
+file outside that directory.
+
+1. Edit `ls` with Backspace and check for a single echo. Follow the
+   [debugger procedure] using `loadbin 1000 /EXAMPLES/GREET.PRG 2`.
+2. Create a HEX fixture from GREET with `savehex 1000 100f IN.HEX`.
+   Clear those bytes with `fill 1000 100f 0`, run `loadhex IN.HEX` and
+   `savehex 1000 100f OUT.HEX`. Compare the records with `type IN.HEX`
+   and `type OUT.HEX`. Both files should contain the same data and EOF
+   records.
+3. Pause at the RomWBW menu. Boot `1.0`, run `DIR` and check that
+   Ctrl+C reaches CP/M. Press Ctrl+], run `ls`, boot `1.3` and run
+   `DIR` again. Try a custom halt key. Each halt should leave one
+   clean prompt.
+4. Check that `quit` restores the terminal. Reopen the saved image and
+   read back `OUT.HEX`. Quit, unset `Z80CTRL_IMAGE` and start a temporary
+   session. The HEX files should be absent and the source card unchanged.
+   On Windows, also check terminal recovery after interrupting the
+   runner and after a failed mount.
+
+If a live boot fails, keep the transcript, keystrokes, timing and the
+card or saved image used to reproduce it. Try the corresponding
+[scripted boot] with the same ROM and disk. Record the seed printed by
+the runner and keep the trace showing the bank mapping and first fetch.
+Only scripted boots provide those diagnostics.
+
+[interactive target]: ../host-integration.md#start-the-monitor
+[debugger procedure]: ../../guides/monitor.md#debugging
+[packaged integration suite]: ../host-integration.md#test-a-package-before-copying-it-to-a-card
+[scripted boot]: ../host-integration.md#replay-a-boot
+
+## Rev 6 follow-ups from completed plans
+
+### Automated board checks
+
+- **Firmware upload.** The [runner tests] simulated the upload. On the
+  next planned Rev 6 firmware update, use the [board runner] with
+  `run --upload` on a prepared card. Check `upload.log` for AVRDUDE
+  verification. The runner should reopen UART0, confirm the card marker
+  and finish the smoke test and cleanup without intervention.
+- **Missing prompt after Z8CTEST.** In one [Rev 6 run], all 11 checks
+  passed but the monitor prompt didn't return within 15 seconds. If it
+  happens again, save `uart.log`, `events.log` and `report.json`. Capture
+  HALT and UART0 before reopening the port, since reopening it can reset
+  the board. Check for leftover mounts and files before repeating the test.
+
+### Installation and peripherals
+
+- **USBasp.** The [installation review] checked the bootloader command
+  with a dry run. On a factory-new ATmega1284P, follow the [first-time
+  installation procedure]. Verify the bootloader by uploading the
+  monitor through UART0 and checking the startup banner.
+- **RTC and serial ports.** With a battery fitted, check that the clock
+  and RomWBW `NVSW` settings survive a power cycle. Use the [guest service
+  board tests] for UART1 loopback, the RTC and file timestamps. The
+  [IOX checks] cover the expander loopback and SPI headers.
+- **Sound and video cards.** The [RomWBW board runs] skipped expansion
+  jumper checks, `TUNE` in timer mode and `VGMPLAY` with `hbios_tmr`.
+  Record the cards, jumper settings and playback results when available.
+- **TMS9918A multicolor mode.** The [host test] checked all 768 entries.
+  To verify the table on a physical VDP, use a temporary build with
+  `tms_init(TMS_MULTICOLOR)` in [z80ctrl.c]. At `base 0`, run
+  `tmsdump 3800 3aff`. Expect six groups of four identical 32-byte rows.
+  The first group repeats `00`–`1f` and the last repeats `a0`–`bf`.
+  Restore the stock firmware afterwards.
+
+### Clock and bus timing
+
+The [firmware review] accepted the host timer and I/O tests without
+physical timing measurements. On a Rev 6 with a 20 MHz AVR, note the
+current divider, set `clkdiv 10` and check for a 2 MHz Z80 clock during
+execution. With a scope or logic analyzer, probe `/BUSREQ`, `/BUSACK`
+and the memory strobes shown on the [Rev 6 schematic]. During a monitor
+memory operation, the Z80 should release the bus before the AVR asserts
+a memory strobe. Restore the original divider.
+
+### Disassembler and file service measurements
+
+The [decoder comparison] counted stack bytes through entry to `printf_P`.
+Measure peak stack use and elapsed time on the board for a fixed listing.
+Record the address range, input bytes, baud rate and output destination.
+The [mapped file service] also stages a record on the AVR stack. Measure
+peak use during a mapped copy, including the final close. Use the
+[stack measurement method] and the same card and clock as the
+[guest service board tests].
+
+## Four-window mapper
+
+The Rev 6 debugger stopped at the first opcode on the stock mapper.
+The host models only that mapper. The `BANK_BASE` sources compiled with
+AVR GCC, but the firmware has to take the bus after reset to set the
+banks on a [four-window module]. Check whether that handoff clocks the
+Z80 past the first instruction.
+
+1. Build Rev 6 with `BANK_PORT` omitted and `BANK_BASE` set to the first
+   mapper port (`0x78` for ports 78h–7Ch). Record the build and port.
+2. Note the current base. Select a 64 KiB window of scratch RAM with
+   `base`. Write two NOPs and a HALT with `poke 0 00 00 76` and verify
+   the bytes with `dump 0 2`.
+3. Clear address breakpoints and watches with `break off` and `watch off`.
+   Set `break opfetch` and `watch opfetch 0 2`. Run `debug 0`, then `step`.
+   Expect stops at 0000h and 0001h. A first stop at 0001h means the
+   debugger missed the first NOP. Record both stops and the disassembly,
+   including any mismatch with the bytes in RAM.
+4. Clear the test breakpoint and watch and restore the original base.
+
+The [alternate RomWBW ROM] also needs a run on this module. Use the
+`MM_Z2` build with matching AVR settings and a disposable copy of the
+disk image. Record the device list, disk number and boot results for
+CP/M 2.2 and banked CP/M 3.
+
+## Optional Rev 6 debugger traces
+
+The [serial tests](complete/interactive-host-console-and-debugger.md#rev-6-serial-tests)
+confirmed the bus sample and the first opcode breakpoint on the stock
+mapper. No pending firmware change depends on these captures. If either
+result becomes intermittent, use a logic analyzer and record the
+firmware revision, mapper and clock divider.
+
+- **Incorrect address or control signals.** Capture the expander setup
+  and the SPI read for `bus` after `poke abcd 41` in scratch RAM at base
+  zero. Check that the AVR sets BANK=0 and SEQOP=1. The paired read
+  should return ABh from GPIOB first, then the control bits from GPIOA.
+- **Missed first instruction.** During the [indexed CB check], trace
+  CLK, /RESET, /BUSRQ, /BUSACK, /M1, /MREQ, /RD and the address lines.
+  With CLK initially high and again with CLK initially low, check for
+  three complete clocks while /RESET is low. After reset, the first
+  opcode fetch at 0000h should begin before the AVR asserts /BUSRQ.
+  On the 512 KiB companion board, repeat at base 20000h. Capture the
+  bank select outputs to distinguish physical banks at the same Z80
+  address. Compare with the [banked launch] and restore base zero.
 
 ## RomWBW halt-key exits
 
@@ -30,10 +157,11 @@ only. Injecting the halt byte on UART1 reproduced the exit on the host,
 and restricting the halt key to UART0 fixed that case. What triggered
 the two exits on the board is still unknown.
 
-1. On [disposable media], record the output of `assign`, `attach` and
-   `break key`. The original run used Ctrl+Y. The current default is
-   Ctrl+]. Enable `watch halt on` and `watch reset on` after each AVR reset
-   so a HALT or RESET signal can be distinguished from a key stop.
+1. Use disposable media as described in [Hardware Validation]. Record
+   the output of `assign`, `attach` and `break key`. The original run
+   used Ctrl+Y. The current default is Ctrl+]. Enable `watch halt on`
+   and `watch reset on` after each AVR reset so a HALT or RESET signal
+   can be distinguished from a key stop.
 2. Capture UART0 RX/TX, UART1 RX and DTR together. Send the configured
    halt byte on each input separately. Only UART0 should stop the Z80.
    Then repeat the boots without sending a halt byte. Keep
@@ -49,7 +177,8 @@ reached the menu, including seven after CP/M 3.
 
 ## Two proposed build options
 
-After the board comparison, decide whether to pursue either option.
+After comparing the [stock and reduced builds] on the same board, card
+and clock, decide whether to pursue either option.
 Record the reason for keeping or dropping each one. Neither is a
 [supported switch](../../guides/firmware-installation.md#select-firmware-features).
 
@@ -63,6 +192,26 @@ Record the reason for keeping or dropping each one. Neither is a
   retired timer API and fails to build when enabled. It would need a
   timer update and a check of its readings on the board.
 
+[runner tests]: ../../../firmware/test/test_board.py
+[board runner]: ../hardware-validation.md#run-the-checks
+[Rev 6 run]: complete/automated-rev6-validation.md#outcome-and-limitations
+[installation review]: complete/documentation-overhaul.md#hardware-and-installation
+[first-time installation procedure]: ../../guides/firmware-installation.md#first-time-bootloader-programming
+[guest service board tests]: guest-service-board-tests.md#where-to-resume
+[IOX checks]: iox-interface.md#remaining-board-checks
+[RomWBW board runs]: complete/romwbw-cpnet.md#earlier-rev-6-and-emulator-runs
+[host test]: ../../../firmware/test/tms_multicolor_mock_test.c
+[z80ctrl.c]: ../../../firmware/src/z80ctrl.c
+[firmware review]: complete/firmware-code-review.md#rev-6-hardware-checklist
+[Rev 6 schematic]: ../../../hardware/rev6/z80ctrl_schematic_REV6.pdf
+[decoder comparison]: complete/disassembler-size.md#memory-reads-and-stack-use
+[mapped file service]: complete/romwbw-fat-drives.md#rev-6-and-z80-size
+[stack measurement method]: firmware-optimization.md#measure-peak-stack-use-during-zmodem-reception
+[four-window module]: ../romwbw-port.md#boot-and-bank-switching
+[alternate RomWBW ROM]: ../romwbw-port.md#alternate-rom-for-the-four-window-module
+[indexed CB check]: complete/interactive-host-console-and-debugger.md#indexed-cb-stepping
+[banked launch]: complete/interactive-host-console-and-debugger.md#bank-selection-at-reset
+[stock and reduced builds]: guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6
 [serial logs]: complete/romwbw-boot-hang.md#evidence-to-preserve
-[disposable media]: ../hardware-validation.md
+[Hardware Validation]: ../hardware-validation.md
 [silent boot failure]: complete/romwbw-boot-hang.md#first-opcode-fetch

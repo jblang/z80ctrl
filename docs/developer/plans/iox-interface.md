@@ -10,7 +10,7 @@ cover retired DMA commands and the new GPIO layout.
 
 ## Remaining board checks
 
-Use disposable media and the [Rev 6 hardware checklist](../hardware-validation.md).
+Use disposable media and follow [Hardware Validation](../hardware-validation.md).
 
 - Check discovery and [A0–A1 loopback](../../guides/native-programming.md#accessing-the-io-expander)
   from the installed card. Check direction, output preload and pull-ups

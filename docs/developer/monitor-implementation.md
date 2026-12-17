@@ -88,8 +88,7 @@ receive windows, file contents and return to the monitor on a Rev 6 board.
 [disk image layer]: ../../firmware/lib/emulation/diskimg.c
 [floppy controller]: ../../firmware/lib/emulation/floppy.c
 [RomWBW loader]: romwbw-port.md
-[check disk writes across a reboot]:
-  hardware-validation.md#disk-writes-across-a-reboot
+[check disk writes across a reboot]: hardware-validation.md#simh-floppy-disks
 [opcode map]: ../../firmware/lib/util/disasm_opcodes.h
 [decoder]: ../../firmware/lib/util/disasm.c
 [C interface]: ../../firmware/lib/util/disasm.h

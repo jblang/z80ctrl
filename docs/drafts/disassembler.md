@@ -520,9 +520,9 @@ skip this fixture in the `both` and `all` groups.
 
 ### Check indexed CB stepping on Rev 6
 
-Use the [hardware checklist](../developer/hardware-validation.md) with
-disposable media and scratch guest RAM. This check overwrites the reset
-vector. Start at zero so the [debugger](../../firmware/lib/bus/z80.c)
+Follow [Hardware Validation] with disposable media and scratch guest RAM.
+This check overwrites the reset vector. Start at zero so the
+[debugger](../../firmware/lib/bus/z80.c)
 doesn't need a jump to the test address.
 
 1. Place `DD CB 05 46 00` at 0000h. This tests bit 0 at `(ix+5)`
@@ -536,3 +536,5 @@ doesn't need a jump to the test address.
 The [simulated stepping comparison](../developer/plans/complete/disassembler-size.md#verification)
 covers the same boundary. Board timing and peak stack use remain
 unmeasured.
+
+[Hardware Validation]: ../developer/hardware-validation.md

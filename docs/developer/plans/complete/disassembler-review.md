@@ -2,8 +2,8 @@
 
 **Complete.** Commit `9ace449` corrected indexed decoding and debugger
 boundaries. See the [size and performance record](disassembler-size.md)
-for the optimization that followed. The [Rev 6 stepping check](../../hardware-validation.md#check-indexed-cb-stepping-on-rev-6)
-remains a separate hardware test.
+for the optimization that followed. The [Rev 6 serial tests](interactive-host-console-and-debugger.md#indexed-cb-stepping)
+confirmed the instruction boundaries for IX, IY and unindexed CB operations.
 
 ## Correctness
 

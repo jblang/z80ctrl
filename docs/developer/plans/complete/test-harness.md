@@ -98,7 +98,7 @@ the guest loaders to emulated I/O. Neither was tracked in Git.
 ## Outcome
 
 Commit `9493b85` added the automated host tests. By `90899f6`, CI also exercised the packaged guests and RomWBW. The
-[interactive console](../guest-service-integration-testing.md)
+[interactive console and debugger](interactive-host-console-and-debugger.md)
 and [board checks](../guest-service-board-tests.md) have their own plans.
 
 A file opened by a guest crosses the Z80 loader, the I/O dispatcher, the

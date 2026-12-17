@@ -19,7 +19,7 @@ The ROM and AVR firmware must agree on how the board switches memory banks.
 | RomWBW configuration | Memory layout |
 | --- | --- |
 | [RCZ80_z80ctrl_ram] (packaged Rev 6 ROM) | `MM_Z80CTRL`, ROMless 512 KiB RAM. HBIOS writes port `78h` to switch the lower 32 KiB and keeps bank 15 in the upper 32 KiB as common memory. The AVR uses `BANK_PORT`. |
-| [RCZ80_z80ctrl] (awaiting a hardware test) | `MM_Z2`, 512 KiB ROM and 512 KiB RAM. The module has four 16 KiB windows and a bank-enable register. Omit `BANK_PORT` and set the AVR's `BANK_BASE` to the module's first port (`0x78` for a module decoded at `78h–7Ch`). |
+| [RCZ80_z80ctrl] (alternate ROM) | `MM_Z2`, 512 KiB ROM and 512 KiB RAM. The module has four 16 KiB windows and a bank-enable register. Omit `BANK_PORT` and set the AVR's `BANK_BASE` to the module's first port (`0x78` for a module decoded at `78h–7Ch`). |
 
 With `FEAT_ROMWBW` enabled, the [monitor loader] streams
 `/ROMWBW/ROMWBW.ROM` into banked memory starting at offset zero, calls
@@ -27,8 +27,6 @@ With `FEAT_ROMWBW` enabled, the [monitor loader] streams
 window selected. On the Rev 6 companion board, the Z80 can fetch its first
 opcode while the AVR is clocking it toward bus acknowledgement after reset.
 The [reset code] selects the starting bank **before** it releases the bus.
-If a relaunch goes silent before the banner, check the first fetch with
-the [bank and reset test].
 
 ## HBIOS drivers and AVR services
 
@@ -182,7 +180,7 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 
 | What changed | What to check |
 | --- | --- |
-| ROM startup or HBIOS disk driver | The [boot replay] checks discovery of `Z8CDSK0:`, boots CP/M 2.2 and banked CP/M 3, and relaunches the ROM. For reset timing on the board, use the [bank and reset test]. |
+| ROM startup or HBIOS disk driver | The [boot replay] checks discovery of `Z8CDSK0:`, boots CP/M 2.2 and banked CP/M 3, and relaunches the ROM. On the companion board, [boot both slices] in one session. |
 | CP/NET requester | Run the suite after an incremental build. The `share22` and `share3` cases start the clients from their respective disk slices and read `K:HELLO.TXT` through a mapped drive. |
 | AVR file handling | The [record I/O regression] checks for extra filesystem operations in the copy loop. To measure throughput on Rev 6, [time a CP/M file copy]. |
 | RTC or system timer | On a Rev 6 with the DS1302 fitted, compare the monitor’s `date` with `WDATE` on CP/M 2.2. For the separate 50 Hz system clock, run `TIMER` twice and compare the readings. |
@@ -190,7 +188,7 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [RomWBW boot guide]: ../guides/romwbw.md
 [monitor loader]: ../../firmware/src/cpm.c
 [reset code]: ../../firmware/lib/bus/z80.c
-[bank and reset test]: hardware-validation.md#bank-boundary-and-guest-launch
+[boot both slices]: hardware-validation.md#romwbw-disk-slices-and-cpnet
 [RCZ80_z80ctrl_ram]: https://github.com/jblang/RomWBW/blob/c58179c357aa2ac28471c0d1de763cabd63b2d17/Source/HBIOS/Config/RCZ80_z80ctrl_ram.asm
 [RCZ80_z80ctrl]: https://github.com/jblang/RomWBW/blob/c58179c357aa2ac28471c0d1de763cabd63b2d17/Source/HBIOS/Config/RCZ80_z80ctrl.asm
 [HBIOS]: https://github.com/jblang/RomWBW/blob/c58179c357aa2ac28471c0d1de763cabd63b2d17/Source/HBIOS/hbios.asm

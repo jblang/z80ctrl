@@ -304,7 +304,7 @@ archive and retry with network access.
 [disassembler test]: ../../firmware/test/integration/disasm.py
 [z80ops.asm]: ../../firmware/test/fixtures/z80ops.asm
 [guest tests]: ../../firmware/test/integration/guests.py
-[selected bank]: hardware-validation.md#bank-boundary-and-guest-launch
+[selected bank]: hardware-validation.md#bank-isolation-and-guest-launch
 [boot tests]: ../../firmware/test/integration/romwbw.py
 [host build]: ../../firmware/test/integration/build.py
 [disk adapter]: ../../firmware/test/fat_image.h

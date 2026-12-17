@@ -22,7 +22,7 @@ The integration tests on `platformio` used RomWBW revision `db674da`.
 
 Use a Rev 6 and disposable media for the board checks. Record the firmware,
 ROM, card, and clock used so the throughput figures can be reproduced.
-[Hardware checklist](../../hardware-validation.md)
+[Hardware Validation](../../hardware-validation.md)
 
 | Check | Acceptance criterion |
 | --- | --- |

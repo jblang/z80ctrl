@@ -1,6 +1,6 @@
 # Rev 6 firmware optimization
 
-Start with the stock build and the [hardware checklist](../hardware-validation.md).
+Start with the stock build and follow [Hardware Validation](../hardware-validation.md).
 At `4e01bf1`, Rev 6 used 81,496 bytes of flash and 3,863 bytes of static
 SRAM. Repeat the baseline on the revision under test. Record the toolchain,
 flags and enabled features so each comparison isolates one change.

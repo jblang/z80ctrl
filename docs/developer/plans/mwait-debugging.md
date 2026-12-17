@@ -139,7 +139,7 @@ original source's control.
   running.
 
 - [Firmware builds and testing](../firmware-build.md#build-rev-6)
-- [Bus timing checks](../hardware-validation.md#rtc-video-and-bus-timing)
+- [Clock and bus timing](loose-ends.md#clock-and-bus-timing)
 - [Monitor command table](../../../firmware/src/cli_commands.h)
 - [Monitor command dispatch mock](../../../firmware/test/cli_mock_test.c)
 - [Monitor debugging guide](../../guides/monitor.md#debugging)

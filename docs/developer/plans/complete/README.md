@@ -30,6 +30,8 @@ for remaining work and the [developer guide](../../README.md) for current proced
 | Plan | Outcome |
 | --- | --- |
 | [Host test harness](test-harness.md) | Automated monitor, guest and RomWBW integration tests |
+| [Interactive host console and debugger](interactive-host-console-and-debugger.md) | Booted both CP/M versions in one Linux session. Verified first-fetch breakpoints, stepping and I/O traces on the host and stock Rev 6. |
+| [Automated Rev 6 validation](automated-rev6-validation.md) | Ten smoke tests passed in 64–68 seconds each, including timed CP/NET copies, ZMODEM readback and cleanup. Card backups were verified separately. |
 | [PlatformIO migration](platformio-build.md) | One build system for firmware, guest programs and host tests |
 | [Documentation overhaul](documentation-overhaul.md) | Wiki import, task guides and reference material |
 | [Task plan workflow](task-plan-workflow.md) | Added guidelines for starting, updating and archiving a plan and applied them to this example. |

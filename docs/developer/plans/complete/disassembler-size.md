@@ -433,5 +433,6 @@ These one-off comparisons are separate from the regular suite.
   normalized accumulator and port notation, parity names and relative
   targets.
 
-The [Rev 6 stepping procedure](../../hardware-validation.md#check-indexed-cb-stepping-on-rev-6)
-remains the hardware check for the opcode watch and the next stop.
+The [Rev 6 serial tests](interactive-host-console-and-debugger.md#indexed-cb-stepping)
+confirmed that the opcode watch displayed the complete instruction and
+one step reached the following NOP.

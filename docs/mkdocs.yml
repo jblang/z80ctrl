@@ -63,7 +63,7 @@ nav:
       - Guest software and builds: guest/README.md
       - Run and test z80ctrl on your computer: docs/developer/host-integration.md
       - Guest test suites: docs/developer/guest-tests.md
-      - Rev 6 hardware checks: docs/developer/hardware-validation.md
+      - Hardware Validation: docs/developer/hardware-validation.md
     - Project maintenance:
       - Agent workflow: docs/developer/agent-workflow.md
       - Documentation style: docs/developer/style-guide.md
@@ -77,7 +77,6 @@ nav:
         - Guest service board tests: docs/developer/plans/guest-service-board-tests.md
         - Firmware optimization: docs/developer/plans/firmware-optimization.md
         - FatFs upgrade: docs/developer/plans/fatfs-upgrade.md
-        - Interactive host console: docs/developer/plans/guest-service-integration-testing.md
         - MWAIT debugger: docs/developer/plans/mwait-debugging.md
         - Front panel: docs/developer/plans/front-panel-proposal.md
         - SIMH pseudo-device: docs/developer/plans/simh-pseudo-device.md
@@ -96,6 +95,8 @@ nav:
         - CP/M FAT directory enhancements: docs/developer/plans/complete/zsdos-cpnet-fat.md
         - RomWBW FAT drives: docs/developer/plans/complete/romwbw-fat-drives.md
         - Host integration tests: docs/developer/plans/complete/test-harness.md
+        - Interactive host console and debugger: docs/developer/plans/complete/interactive-host-console-and-debugger.md
+        - Automated Rev 6 validation: docs/developer/plans/complete/automated-rev6-validation.md
         - PlatformIO migration: docs/developer/plans/complete/platformio-build.md
         - Documentation overhaul: docs/developer/plans/complete/documentation-overhaul.md
         - Task plan workflow: docs/developer/plans/complete/task-plan-workflow.md
