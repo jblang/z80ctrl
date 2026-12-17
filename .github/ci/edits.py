@@ -65,6 +65,12 @@ def read_scope(filename):
     return state
 
 
+def blog_post(name):
+    """Match the posts included in the blog sidebar by docs/build_pages.py."""
+    path = Path(name)
+    return path.parent == Path("docs/blog") and path.match("*.md") and path.name != "README.md"
+
+
 def start(paths, approved, previous):
     base = git("rev-parse", "HEAD").decode().strip()
     dirty = {name: fingerprint(name) for name in changes(base)}
@@ -76,11 +82,11 @@ def start(paths, approved, previous):
         carried = [name for name, digest in state["verified"].items()
                    if dirty.get(name) == digest]
     for name in paths:
-        if (name == "docs/developer/writing-samples.md" or check_style.published(name)
+        if (name == "docs/developer/writing-samples.md" or blog_post(name)
                 or (name in dirty and name not in carried)) and name not in approved:
             sys.exit(f"{name}: get explicit permission before editing this file")
     initial = {name: check_style.line_ids(lines(name)) for name in dirty
-               if check_style.applies(name) and not check_style.published(name)}
+               if check_style.applies(name)}
     with tempfile.NamedTemporaryFile(mode="w", prefix="z80ctrl-", suffix=".json",
                                      delete=False) as file:
         json.dump(dict(root=os.getcwd(), base=base, paths=paths + approved, initial=initial,

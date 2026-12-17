@@ -1,54 +1,10 @@
 """Mechanical checks from the documentation and coding style guides."""
 
-from datetime import date
 from difflib import SequenceMatcher
 import hashlib
-from pathlib import Path
 import re
 
-from check_links import LINK, REFERENCE, REFERENCE_LABEL, check, destinations, prose_lines
-
-
-def published(name):
-    post = re.fullmatch(r"docs/blog/(\d{4}-\d\d-\d\d)-[^/]+\.md", name)
-    return post is not None and post[1] < date.today().isoformat()
-
-
-def post_parts(lines):
-    """Keep link labels, titles, code and surrounding text intact."""
-    body = lines.copy()
-    targets = []
-    for number, start, end in reversed(list(destinations(lines))):
-        line = body[number - 1]
-        if line[:start].count("`") % 2:
-            continue
-        targets.append(line[start:end])
-        body[number - 1] = line[:start] + "\0" + line[end:]
-    return body, targets
-
-
-def post_errors(name, before, after):
-    original, old = post_parts(before)
-    body, new = post_parts(after)
-    # An update goes after the article and earlier updates, before definitions.
-    end = next((i for i, line in enumerate(original)
-                if REFERENCE.match(line) or REFERENCE_LABEL.fullmatch(line)), len(original))
-    while end and not original[end - 1].strip():
-        end -= 1
-    extra = len(body) - len(original)
-    note = "\n".join(body[end:end + extra])
-    if (extra <= 0 or body[:end] + body[end + extra:] != original or old == new
-            or len(old) != len(new)
-            or not re.fullmatch(r"\n\*Updated:? \d{4}-\d\d-\d\d\.? [^*\n]+(?:\n[^*\n]+)*\*", note)):
-        yield 1, "published post: only repair broken destinations and append a dated *Updated* note"
-        return
-    for source, target in zip(old, new):
-        if source == target:
-            continue
-        if not re.match(r"https?://", source) and not check(Path(name), source):
-            yield 1, f"original link still resolves: {source}"
-        if error := check(Path(name), target):
-            yield 1, f"{error}: {target}"
+from check_links import LINK, REFERENCE, REFERENCE_LABEL, prose_lines
 
 
 def guide_errors(lines, changed):
@@ -100,11 +56,6 @@ def line_ids(lines):
 
 
 def errors(name, before, after, initial=None):
-    if published(name):
-        if before is not None and before != after:
-            yield from post_errors(name, before, after)
-        return
-
     old, new = (before or [], after) if initial is None else (initial, line_ids(after))
     changed = set()
     for op, _, _, start, end in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
@@ -128,5 +79,4 @@ def errors(name, before, after, initial=None):
 def applies(name):
     return (name.endswith(".asm") or name == "firmware/src/cli_commands.h"
             or name in {"README.md", "docs/README.md", "docs/overview.md"}
-            or (name.startswith(("docs/guides/", "docs/hardware/")) and name.endswith(".md"))
-            or published(name))
+            or (name.startswith(("docs/guides/", "docs/hardware/")) and name.endswith(".md")))

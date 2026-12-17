@@ -28,11 +28,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: python3 -B -m unittest discover -s .github/ci
-      - name: Check changed lines and published posts
+      - name: Check style of changed lines
         if: github.event_name == 'pull_request' || !github.event.created
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          TZ: America/Chicago
         run: python3 -B .github/ci/edits.py --base "$BASE"
       - id: select
         env:

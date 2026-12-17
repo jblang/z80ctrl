@@ -1,6 +1,5 @@
 """Exercise agent checks in disposable repositories, including dirty starts."""
 
-from datetime import date
 import os
 from pathlib import Path
 import subprocess
@@ -14,7 +13,6 @@ from edits import check_style
 
 POST = "docs/blog/2018-05-20-post.md"
 SAMPLES = "docs/developer/writing-samples.md"
-NOTE = "\n*Updated: 2026-12-15 Repaired the broken guide link.*\n"
 
 
 class EditTests(unittest.TestCase):
@@ -24,8 +22,7 @@ class EditTests(unittest.TestCase):
         self.root = Path(directory.name)
         self.git("init", "-q")
         self.write("docs/guides/first.md", "Unrelated [inline](link).\n")
-        self.write(POST, "Use [the guide](old.md).\n")
-        self.write("docs/blog/new.md", "# Guide\n")
+        self.write(POST, "Original article.\n")
         self.write("other", "original")
         self.commit()
 
@@ -157,37 +154,29 @@ class EditTests(unittest.TestCase):
         self.write("guest/new.asm", "        ret\n")
         self.run_check()
 
-    def test_link_repair_requires_broken_target_and_log(self):
-        self.write(POST, "Use [the guide](new.md).\n")
-        self.run_check(error="dated")
-        self.write(POST, "Use [the guide](new.md).\n" + NOTE)
+    def test_blog_revisions_pass_local_and_ci_style_checks(self):
+        self.write(POST, "Revised article with [a link](../guides/first.md).\n")
         self.run_check()
-        self.write("docs/blog/old.md", "still here")
-        self.run_check(error="still resolves")
+        self.commit()
+        self.run_check("--base", "HEAD^")
 
-    def test_prose_deletion_and_rename_are_blocked_even_with_permission(self):
+    def test_blog_edits_require_approval_for_each_task(self):
+        other = self.start("other")
         task = self.start(POST, "--approved", POST)
-        self.write(POST, "Use [a different guide](new.md).\n" + NOTE)
-        self.run_check("--task", task, error="published post")
-        self.git("mv", POST, "docs/blog/renamed.md")
-        self.run_check(error="published post")
+        self.write(POST, "Revised article.\n")
+        self.run_check("--task", other, error="Outside task scope: " + POST)
+        self.run_check("--task", task)
+        self.run_check("--start", POST, "--previous", task, error="permission")
+
+    def test_blog_scope_matches_the_sidebar_regardless_of_date(self):
+        for name in ("docs/blog/2099-01-01-post.md", "docs/blog/undated.md"):
+            self.run_check("--start", name, error="permission")
+        self.start("docs/blog/README.md", "docs/drafts/post.md")
 
 
 class StyleTests(unittest.TestCase):
     def errors(self, name, after, before=""):
         return list(check_style.errors(name, before.splitlines(), after.splitlines()))
-
-    def test_publication_day_and_archive_index(self):
-        for name in (f"docs/blog/{date.today()}-post.md", "docs/blog/README.md"):
-            self.assertFalse(check_style.published(name))
-
-    def test_link_reference_and_previous_note(self):
-        article = "Use [this].\n" + NOTE
-        old = article + "\n[this]:\n  https://example.org/old"
-        new = article + NOTE + "\n[this]:\n  https://example.org/new"
-        self.assertFalse(self.errors(POST, new, old))
-        self.assertTrue(self.errors(POST, new.replace("new", "old"), old))
-        self.assertTrue(self.errors(POST, new.replace("this", "that"), old))
 
     def test_examples_and_tables(self):
         text = "\n".join(["~~~sh", "[literal](example)", "x" * 100, "~~~",
