@@ -63,7 +63,8 @@ uint8_t mock_gpio_read(uint8_t port)
             watch_flag = 1;
         return WAIT;
     case C:
-        return driving ? bus_latch : (address == occupied ? 0x35 : bus_in);
+        /* Immediately after enabling output, PINC can still show the pull-ups. */
+        return driving ? 0xff : (address == occupied ? 0x35 : bus_in);
     case D:
         return control;
     default:
@@ -235,6 +236,8 @@ static uint8_t request(uint8_t port, uint8_t signals, uint8_t data)
     busrq_lo_calls = 0;
     uint8_t result = iorq_dispatch();
     assert(!driving);
+    if (bus_outputs)
+        assert(result == bus_latch);
     return result;
 }
 

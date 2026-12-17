@@ -359,6 +359,7 @@ void bus_reset(void)
         board_failure("wrong bank for reset fetch");
 }
 
+void bus_reset_pulse(void) { bus_reset(); }
 uint8_t bus_request(void) { return 1; }
 uint8_t bus_release(void)
 {

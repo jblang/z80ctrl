@@ -76,32 +76,24 @@ void cli_reset(int argc, char* argv[])
     z80_reset(addr);
 }
 
-/** Apply a reset only when the run or debug command supplies an address.
- * @param argc Argument count including the command name.
- * @param argv Command name and optional hexadecimal reset destination.
- * @return True when execution may proceed, false for an invalid address.
- */
-static bool parse_optional_reset(int argc, char* argv[])
+void cli_run(int argc, char* argv[])
 {
     if (argc >= 2) {
         uint32_t addr; /* Validated reset destination for the new run. */
         if (!parse_hex_err(argv[1], 0xfffffUL, &addr))
-            return false;
+            return;
         z80_reset(addr);
     }
-    return true;
-}
-
-void cli_run(int argc, char* argv[])
-{
-    if (parse_optional_reset(argc, argv))
-        z80_run();
+    z80_run();
 }
 
 void cli_debug(int argc, char* argv[])
 {
-    if (parse_optional_reset(argc, argv))
+    uint32_t addr;
+    if (argc < 2)
         z80_debug(1);
+    else if (parse_hex_err(argv[1], 0xfffffUL, &addr))
+        z80_debug_from(addr);
 }
 
 void cli_step(int argc, char* argv[])

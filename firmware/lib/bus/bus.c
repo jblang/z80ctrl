@@ -119,7 +119,7 @@ bus_stat bus_status(void)
     bus_stat status; /* Full snapshot assembled for the caller. */
     /* The expander read supplies the high address byte in its low byte
      * and the expander control byte in its high byte. */
-    uint16_t iox = iox0_read16(IOX_GPIO(CTRLX_PORT));
+    uint16_t iox = iox0_read16(IOX_GPIO(ADDRHI_PORT));
     status.flags = (CTRL1_READ & CTRL1_MASK) | (CTRL2_READ & CTRL2_MASK);
     status.xflags = iox >> 8;
     status.data = DATA_READ;
@@ -185,7 +185,7 @@ void bus_log(bus_stat status)
     putchar('\n');
 }
 
-void bus_reset(void)
+void bus_reset_pulse(void)
 {
     RESET_OUTPUT;
     /* bus_release() can leave CLK high. Start low so all three pulses
@@ -193,6 +193,11 @@ void bus_reset(void)
     CLK_LO;
     clk_cycle(3);
     RESET_INPUT;
+}
+
+void bus_reset(void)
+{
+    bus_reset_pulse();
     if (!bus_request())
         printf_P(PSTR("bus request timed out"));
 }

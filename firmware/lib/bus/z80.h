@@ -131,5 +131,10 @@ void z80_run(void);
  * and one both stopping on the first match.
  */
 void z80_debug(uint32_t cycles);
+/** @brief Reset and start debugging at the first fetch.
+ * The four-window mapper still needs a bus handoff after reset.
+ * @param addr Start address, with the same vector rules as z80_reset().
+ */
+void z80_debug_from(uint32_t addr);
 
 #endif

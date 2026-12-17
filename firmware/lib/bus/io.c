@@ -246,6 +246,7 @@ void iorq_init()
 uint8_t iorq_dispatch()
 {
     uint8_t devid = ports[ADDRLO_READ];
+    uint8_t data; /* Preserve the cycle's value through DMA and bus handoff. */
     if (!GET_RD) {
         // set pullups in case no device is present
         DATA_WRITE(UNASSIGNED_PORT_VALUE);
@@ -253,21 +254,27 @@ uint8_t iorq_dispatch()
             /* Internal read callback supplies the byte driven by the AVR. */
             device_read_fn read_func = pgm_read_ptr(&device_read[devid]);
             if (read_func != NULL) {
-                DATA_WRITE(read_func());
+                /* The input pins can still show pull-ups just after DATA_OUTPUT. */
+                data = read_func();
+                DATA_WRITE(data);
                 DATA_OUTPUT;
-            }
+            } else
+                data = DATA_READ;
         } else {
             /* Optional observer receives the external device's bus byte. */
             device_observe_fn observe_func = pgm_read_ptr(&device_observe[devid - EXT_UNKNOWN]);
+            data = DATA_READ;
             if (observe_func != NULL)
-                observe_func(DATA_READ);
+                observe_func(data);
         }
-    } else if (!GET_WR) {
-        device_write_fn write_func = pgm_read_ptr(&device_write[devid]); /* Write handler or NULL. */
-        if (write_func != NULL)
-            write_func(DATA_READ);
+    } else {
+        data = DATA_READ;
+        if (!GET_WR) {
+            device_write_fn write_func = pgm_read_ptr(&device_write[devid]); /* Write handler or NULL. */
+            if (write_func != NULL)
+                write_func(data);
+        }
     }
-    uint8_t data = DATA_READ; /* Preserve the cycle's value through DMA and bus handoff. */
     if (dma_function) {
         if (bus_request())
             dma_function();

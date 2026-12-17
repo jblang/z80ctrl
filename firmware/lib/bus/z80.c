@@ -95,7 +95,10 @@ enum {
 /** @brief Retain prefix state across debugger stops. */
 static uint8_t fetch_state;
 
-void z80_reset(uint32_t addr)
+/** @brief Prepare the guest state and vector while the AVR owns the bus.
+ * @param addr Reset destination as for z80_reset().
+ */
+static void prepare_reset(uint32_t addr)
 {
     fetch_state = FETCH_START;
     dma_mailbox_reset();
@@ -111,6 +114,11 @@ void z80_reset(uint32_t addr)
      * to /BUSACK. Select the reset vector before releasing the bus. */
     mem_bank_addr(base_addr);
 #endif
+}
+
+void z80_reset(uint32_t addr)
+{
+    prepare_reset(addr);
     bus_release();
     bus_reset();
 #ifdef BANK_BASE
@@ -254,7 +262,10 @@ static bool debug_hit(uint8_t type, uint16_t addr, bus_stat status, uint32_t* cy
     return false;
 }
 
-void z80_debug(uint32_t cycles)
+/** @brief Clock the released bus until a stop, then reclaim it.
+ * @param cycles Breakpoint hit count as for z80_debug().
+ */
+static void debug_loop(uint32_t cycles)
 {
     /* /RD and /WR levels before the pulse, used to detect a falling edge. */
     uint8_t last_rd;
@@ -264,7 +275,6 @@ void z80_debug(uint32_t cycles)
     if (cycles > 0)
         cycles--; // 0 based counter makes comparison cheaper
 
-    bus_release();
     for (;;) {
         last_rd = GET_RD;
         last_wr = GET_WR;
@@ -317,4 +327,28 @@ void z80_debug(uint32_t cycles)
     }
     while (!bus_request())
         ;
+}
+
+void z80_debug(uint32_t cycles)
+{
+    bus_release();
+    debug_loop(cycles);
+}
+
+void z80_debug_from(uint32_t addr)
+{
+#ifdef BANK_BASE
+    /* The four-window mapper requires bus ownership after reset. */
+    z80_reset(addr);
+    z80_debug(1);
+#else
+    prepare_reset(addr);
+#if FEAT_TMS9918 && defined(TMS_BASE)
+    tms_config();
+#endif
+    bus_release();
+    /* Requesting the bus here would clock past the first M1. */
+    bus_reset_pulse();
+    debug_loop(1);
+#endif
 }

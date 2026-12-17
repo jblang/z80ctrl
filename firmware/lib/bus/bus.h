@@ -306,6 +306,10 @@ uint8_t bus_request(void);
  * @retval 0 The bounded poll expired with the AVR drivers already released.
  */
 uint8_t bus_release(void);
+/** @brief Pulse /RESET for three clocks with the bus released.
+ * Leave the clock low so the caller can observe the first fetch.
+ */
+void bus_reset_pulse(void);
 /** @brief Assert /RESET for three clock pulses and request ownership.
  * Uses software clock pulses. Reports a bus request timeout to the console.
  */

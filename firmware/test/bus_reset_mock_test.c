@@ -73,6 +73,11 @@ static unsigned pulses_for_reset(bool initially_high)
     clock_high = initially_high;
     reset_active = bus_requested = false;
     reset_pulses = 0;
+    bus_reset_pulse();
+    assert(reset_pulses == 3 && !clock_high && !reset_active && !bus_requested);
+
+    clock_high = initially_high;
+    reset_pulses = 0;
     bus_reset();
     assert(!reset_active && bus_requested);
     return reset_pulses;

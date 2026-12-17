@@ -81,7 +81,7 @@ void iorq_list();
  * Call while the Z80 drives the cycle. The file overview describes port
  * handling, DMA handoff, and bus release.
  *
- * @return Byte sampled from the data bus after the port handler and before DMA.
+ * @return Byte driven by the AVR for an internal read, or sampled from the bus otherwise.
  */
 uint8_t iorq_dispatch();
 /** @brief Look up a monitor device name.

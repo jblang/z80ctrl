@@ -127,6 +127,7 @@ void test_iox_startup(void)
     iox0_write(GPIOA, 0xab);
     assert(regs[0][GPINTENB] == 0x87);
     assert(iox0_read16(GPIOA) == 0x42ab);
+    assert(iox0_read16(GPIOB) == 0xab42);
     for (unsigned i = 1; i <= 7; i++) {
         assert(regs[i][IOCONA] == (HAEN | SEQOP));
         assert(regs[i][OLATB] == (0x09 | masks[i]));
