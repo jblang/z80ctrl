@@ -39,8 +39,8 @@
  *
  * Each opcode group in disasm_opcodes.h shares a three-byte template.
  * For example, GROUP_LD_REG starts at opcode 40h. ROW_LD_REG indexes
- * the same row in each of the three columns in templates[]. Its fields
- * are LD, LUT_REG8 and REG_Z.
+ * the same row in each of the three columns in opcodes.templates[].
+ * Its fields are LD, LUT_REG8 and REG_Z.
  *
  * resolve_field() interprets each field once. REG_Z selects REG8 by z.
  * Values below LUT_LIMIT select a lookup table (LUT) by its offset
@@ -283,7 +283,7 @@ enum {
 
 /* Opcode definitions ------------------------------------------------------ */
 
-/** @brief Select the opcode rows for the five passes below.
+/** @brief Select the opcode rows for the four passes below.
  * Each pass supplies its own TEMPLATE, LUT8 and LUT4 macros.
  */
 #define DISASM_OPCODE_MAP
@@ -405,20 +405,29 @@ enum {
 
 _Static_assert((int)LUT_REG8 < FIRST_LUT4, "REG_Z requires LUT8(REG8, ...)");
 
+/** @brief Lookup tables and instruction templates in one flash object. */
+typedef struct {
+    lookup_t luts; /**< Named arrays of resolved tokens. */
+    uint8_t templates[FIELD_COUNT * TEMPLATE_COUNT]; /**< One column per field. */
+} opcode_tables_t;
+
 /** @brief Select a named table using y. */
 #define Y_LOOKUP(name) LUT_##name
 
-/** @brief Pass 4 stores each field in a column of TEMPLATE_COUNT bytes.
- * Row 2 uses offsets 2, 38 and 74 for the mnemonic and its two operands.
+/** @brief Pass 4 initializes the lookup tables and templates together.
+ * Designated initializers let each group supply both in opcode map order.
  */
-static const uint8_t templates[FIELD_COUNT * TEMPLATE_COUNT] PROGMEM = {
-#define LUT8(name, ...)
-#define LUT4(name, ...)
-/** @brief Emit one instruction template at its opcode-derived index. */
+static const opcode_tables_t opcodes PROGMEM = {
+/** @brief Store all eight tokens in y order. */
+#define LUT8(name, y0, y1, y2, y3, y4, y5, y6, y7) \
+    .luts.wide.name = { y0, y1, y2, y3, y4, y5, y6, y7 },
+/** @brief Store the four tokens selected by the low two bits of y. */
+#define LUT4(name, y0, y1, y2, y3) .luts.narrow.name = { y0, y1, y2, y3 },
+/** @brief Store each field at the opcode-derived row in its column. */
 #define TEMPLATE(index, valid_start, op, arg1, arg2) \
-    [MNEMONIC * TEMPLATE_COUNT + (index)] = op, \
-    [OPERAND1 * TEMPLATE_COUNT + (index)] = arg1, \
-    [OPERAND2 * TEMPLATE_COUNT + (index)] = arg2,
+    .templates[MNEMONIC * TEMPLATE_COUNT + (index)] = op, \
+    .templates[OPERAND1 * TEMPLATE_COUNT + (index)] = arg1, \
+    .templates[OPERAND2 * TEMPLATE_COUNT + (index)] = arg2,
 #include "disasm_opcodes.h"
 #undef TEMPLATE
 #undef LUT4
@@ -427,23 +436,8 @@ static const uint8_t templates[FIELD_COUNT * TEMPLATE_COUNT] PROGMEM = {
 };
 
 /* The final step past operand 2 must also fit in the loop counter. */
-_Static_assert(sizeof templates + TEMPLATE_COUNT - 1 <= UINT8_MAX,
+_Static_assert(sizeof opcodes.templates + TEMPLATE_COUNT - 1 <= UINT8_MAX,
                "template offset exceeds one byte");
-
-/** @brief Pass 5 fills each named array with final tokens in index order. */
-static const lookup_t luts PROGMEM = {
-/** @brief Skip templates while emitting the LUTs. */
-#define TEMPLATE(index, valid_start, op, arg1, arg2)
-/** @brief Store all eight tokens in y order. */
-#define LUT8(name, y0, y1, y2, y3, y4, y5, y6, y7) \
-    .wide.name = { y0, y1, y2, y3, y4, y5, y6, y7 },
-/** @brief Store the four tokens selected by the low two bits of y. */
-#define LUT4(name, y0, y1, y2, y3) .narrow.name = { y0, y1, y2, y3 },
-#include "disasm_opcodes.h"
-#undef LUT4
-#undef LUT8
-#undef TEMPLATE
-};
 
 #undef OP_LIST_1ARG
 #undef OP_LIST
@@ -574,7 +568,7 @@ static DISASM_INLINE uint8_t resolve_field(const uint8_t* field, uint8_t y, uint
 
     if (value >= FIRST_LUT4)
         y &= 3;
-    const uint8_t* bytes = (const uint8_t*)&luts;
+    const uint8_t* bytes = (const uint8_t*)&opcodes.luts;
     return pgm_read_byte(&bytes[value * 4 + y]);
 }
 
@@ -589,8 +583,8 @@ static DISASM_INLINE instruction_t decode_template(const opcode_t* op)
     uint8_t row = select_template(op->map, op->byte);
     uint8_t tokens[FIELD_COUNT];
     uint8_t* next = tokens;
-    for (uint8_t offset = row; offset < sizeof templates; offset += TEMPLATE_COUNT)
-        *next++ = resolve_field(&templates[offset], y, z);
+    for (uint8_t offset = row; offset < sizeof opcodes.templates; offset += TEMPLATE_COUNT)
+        *next++ = resolve_field(&opcodes.templates[offset], y, z);
     return (instruction_t){ tokens[MNEMONIC], tokens[OPERAND1], tokens[OPERAND2] };
 }
 

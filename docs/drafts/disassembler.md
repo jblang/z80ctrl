@@ -251,7 +251,7 @@ each pair. Both operands use the same index at run time.
 
 Opcode 2Ah is octal 052, so `z = 2` selects template 2 and `y = 5`
 selects entry 5 in both arrays. The template is `{ LD, 10, 12 }`.
-The arrays start at byte offsets 40 and 48 in `luts`.
+The arrays start at byte offsets 40 and 48 in `opcodes.luts`.
 
 | Opcode | `y` | Destination | Source | Result with DD and address bytes 34 12 |
 | --- | --- | --- | --- | --- |
@@ -397,20 +397,20 @@ The opcode definitions serve as the source for field names, byte
 offsets, layout checks and initializers. This keeps numeric offsets
 out of the opcode map and avoids a separate table generator.
 [disasm.c](../../firmware/lib/util/disasm.c) includes
-[disasm_opcodes.h](../../firmware/lib/util/disasm_opcodes.h) twelve
+[disasm_opcodes.h](../../firmware/lib/util/disasm_opcodes.h) eleven
 times. Each inclusion selects one section of the header.
 
 | Selector in `disasm.c` | Passes | What the compiler builds |
 | --- | ---: | --- |
 | Neither selector defined | 1 | Special tokens and opcode group constants |
 | `DISASM_LITERALS` | 6 | Four spelling tables, their token numbers and their initializers |
-| `DISASM_OPCODE_MAP` | 5 | Lookup tables and instruction templates |
+| `DISASM_OPCODE_MAP` | 4 | Lookup tables and instruction templates |
 
 Each opcode map pass defines `TEMPLATE`, `LUT8` and `LUT4` for its
 part of the build. For example, `OP_LIST` turns eight instructions into
 three columns. Pass 1 declares an array for each column in `lookup_t.wide`.
-Pass 3 computes their offsets, pass 4 stores the references in a
-template and pass 5 initializes the arrays.
+Pass 3 computes their offsets. Pass 4 uses designated initializers to
+fill the arrays and store their references in the template.
 
 ```mermaid
 flowchart TD
@@ -421,12 +421,11 @@ flowchart TD
         layout["1–4 · Declare one table per length"] --> numbers["5 · Number and check tokens"]
         numbers --> init["6 · Initialize spellings"]
     end
-    subgraph compile["Five opcode map passes in disasm.c"]
+    subgraph compile["Four opcode map passes in disasm.c"]
         p1["1 · Declare wide arrays for LUT8"] --> p2["2 · Declare narrow arrays for LUT4 and LUT2"]
         p2 -->|lookup_t| p3["3 · Compute offsets and check templates"]
         p3 -->|Invalid| error["Compile error"]
-        p3 -->|Valid| p4["4 · Emit template fields"]
-        p3 -->|Valid| p5["5 · Initialize named arrays"]
+        p3 -->|Valid| p4["4 · Initialize lookup tables and templates"]
     end
     spellings --> layout
     defs --> numbers
@@ -434,18 +433,19 @@ flowchart TD
     map --> p1
     subgraph flash["AVR flash"]
         text["literals<br/>328 bytes"]
-        t["templates[108]<br/>3 columns of 36 bytes"]
-        l["lookup_t luts<br/>288 bytes"]
+        l["opcodes.luts<br/>288 bytes"]
+        t["opcodes.templates<br/>3 columns of 36 bytes"]
     end
     init --> text
     text --> format["append_literal"]
     p4 --> t
-    p5 --> l
+    p4 --> l
     t --> decode["resolve_field"]
     l --> decode
 ```
 
-The `templates` array stores 36 mnemonic fields, then 36 first
+The `opcodes` structure holds both tables in one `PROGMEM` object.
+Its `templates` array stores 36 mnemonic fields, then 36 first
 operands and 36 second operands. To read row 2, `decode_template`
 starts at offset 2 and adds `TEMPLATE_COUNT` to reach offsets 38 and
 74. This avoids multiplying the row number by three. A static assertion
@@ -453,8 +453,7 @@ checks that the last increment still fits in a byte.
 
 In `lookup_t`, the compiler lays out the 32 eight-entry arrays first,
 followed by eight four-entry arrays. A `LUT2` stores its pair twice in a four-entry
-array. The whole structure is a single `static const` object in
-`PROGMEM`. The decoder reads it with `pgm_read_byte`.
+array. The decoder reads the tokens with `pgm_read_byte`.
 
 A byte offset into this structure can exceed 255. To fit the reference
 in one template byte, `LUT_REF` divides the array's offset by four at
@@ -472,7 +471,7 @@ At run time, `resolve_field` tests each template byte in this order.
 | From `FIRST_LUT4` (64) through 71 | Index a narrow array by `y & 3`. |
 | Below `FIRST_LUT4` | Index a wide array by `y`. |
 
-**A lookup ends after one read.** For instance, `luts.wide.REG8[7]`
+**A lookup ends after one read.** For instance, `opcodes.luts.wide.REG8[7]`
 holds the token `A` (14). Its value is below `LUT_LIMIT`, but only
 template fields can refer to another table.
 

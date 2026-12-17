@@ -66,7 +66,7 @@
  *
  * disasm.c first includes this file for the special tokens and group
  * constants. DISASM_LITERALS selects the spellings for six passes.
- * DISASM_OPCODE_MAP selects the instruction tables for five passes.
+ * DISASM_OPCODE_MAP selects the instruction tables for four passes.
  *
  * @section disasm_spellings Literal spellings
  * L1 through L4 give the number of characters to print. Keep the
