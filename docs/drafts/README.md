@@ -268,7 +268,7 @@ fill one while FatFs writes the other. Show how this works without
 hardware flow control. Measure speed and peak stack use on the board
 before quoting figures. Separate compiler and feature flag changes from
 any savings attributed to the transfer code.
-[Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) · [Transfer checklist](../developer/hardware-validation.md#serial-file-transfers) · [Stack measurement plan](../developer/plans/firmware-optimization.md#measure-peak-stack-use-during-zmodem-reception).
+[Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) · [Transfer checklist](../developer/hardware-validation.md#serial-file-transfers) · [Stack measurement plan](../developer/plans/loose-ends.md#measure-peak-stack-use-during-zmodem-reception).
 
 - **2018-06-30** — Added the monitor's XMODEM send and receive commands. [`9a49870`](https://github.com/jblang/z80ctrl/commit/9a4987066c8d169f951071805e22ad36924b6945)
 - **2020-11-24** — Added YMODEM receive. This and the archived XMODEM discussion establish the earlier workflow. [`cfd0b77`](https://github.com/jblang/z80ctrl/commit/cfd0b77ddb5cb2ef8eb5d371c0673b9228468312) [New and Improved!](../blog/2018-05-22-new-and-improved.md).

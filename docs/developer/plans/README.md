@@ -9,13 +9,13 @@ include stock copy times for both CP/NET requesters. Use the same board,
 clock and disposable card to compare builds. Repeat the stock measurements
 before changing FatFs, feature switches or compiler settings.
 
-## Next Rev 6 session
+## Next board session
 
 | Plan | What to check |
 | --- | --- |
 | [Automated board checks](loose-ends.md#automated-board-checks) | Verify the runner's upload and return to UART0 on the next firmware update. Watch for a missing prompt after Z8CTEST. |
 | [Guest service board tests](guest-service-board-tests.md#where-to-resume) | Check editor save and rename, standalone sequential reads and the available peripherals. Compare PIP times with the packet build and [reduced builds](guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6). |
-| [Firmware optimization](firmware-optimization.md) | Measure peak stack use during ZMODEM reception. Check large local buffers and compare compiler settings for flash use and record I/O speed. |
+| [Firmware optimization](firmware-optimization.md#time-hot-path-operations-on-hardware) | Check timer calibration and guest latency with `SYS_INFO` after the host run. Establish the hardware baseline, then compare [AVR settings](firmware-optimization.md#avr-compiler-and-linker-settings) before and after code changes. |
 
 Use the reduced-build results to decide whether to pursue the
 [two proposed build options](loose-ends.md#two-proposed-build-options).
@@ -24,6 +24,7 @@ Use the reduced-build results to decide whether to pursue the
 
 | Plan | Next step |
 | --- | --- |
+| [Firmware optimization](firmware-optimization.md#establish-the-benchmarks) | Time a batch of `SYS_INFO` requests, check the replies and reconcile [module sizes](firmware-optimization.md#report-linked-size-by-module) with the linked AVR image. Rehearse the CP/M copies and cleanup. |
 | [FatFs upgrade](fatfs-upgrade.md) | Compare the vendored R0.15 patch 1 with upstream. Test remount after a failed close and inspect raw timestamps before importing R0.16 and its patches. |
 | [Loose ends](loose-ends.md#macos-and-windows) | Run the new tests on macOS and check the suite and live console on Windows. |
 

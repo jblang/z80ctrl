@@ -103,6 +103,28 @@ peak use during a mapped copy, including the final close. Use the
 [stack measurement method] and the same card and clock as the
 [guest service board tests].
 
+### Measure peak stack use during ZMODEM reception
+
+The [ZMODEM receiver] keeps two 1 KiB windows on the AVR stack. Neither
+shows up in the build's static SRAM total. How much room is left when
+FatFs writes one window to the card while the UART interrupt fills the
+other?
+
+1. On a diagnostic build, mark unused SRAM at the idle monitor prompt
+   and check the stack high-water mark after each run. Keep the active
+   stack and heap intact. Account for heap growth and the measurement
+   code itself. Report results after the transfer so UART0 stays quiet.
+2. Use a disposable card and [set up Minicom] at 115200 baud with
+   `sz -vv -b -w 1024` and flow control off. Measure the idle prompt, a
+   normal upload and a canceled upload separately. Use a 65,539-byte
+   binary containing all 256 byte values and a fresh name for each
+   upload. Confirm that both windows fill and that the UART interrupt
+   runs during an SD write.
+3. Record peak stack use and the smallest observed gap between the stack
+   and heap in bytes for each case. Compare the completed upload byte
+   for byte with the original. Verify that cancellation leaves no partial
+   file and that the prompt returns after both transfers.
+
 ## Four-window mapper
 
 The Rev 6 debugger stopped at the first opcode on the stock mapper.
@@ -206,7 +228,9 @@ Record the reason for keeping or dropping each one. Neither is a
 [Rev 6 schematic]: ../../../hardware/rev6/z80ctrl_schematic_REV6.pdf
 [decoder comparison]: complete/disassembler-size.md#memory-reads-and-stack-use
 [mapped file service]: complete/romwbw-fat-drives.md#rev-6-and-z80-size
-[stack measurement method]: firmware-optimization.md#measure-peak-stack-use-during-zmodem-reception
+[stack measurement method]: #measure-peak-stack-use-during-zmodem-reception
+[ZMODEM receiver]: ../../../firmware/lib/util/zmodem.c
+[set up Minicom]: ../../guides/monitor.md#send-from-minicom-with-zmodem
 [four-window module]: ../romwbw-port.md#boot-and-bank-switching
 [alternate RomWBW ROM]: ../romwbw-port.md#alternate-rom-for-the-four-window-module
 [indexed CB check]: complete/interactive-host-console-and-debugger.md#indexed-cb-stepping
