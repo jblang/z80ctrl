@@ -44,8 +44,9 @@ def classify_paths(paths):
                 tasks["integration"] = True
             if name.name not in {"guests.py", "monitor.py"}:
                 tasks["native_romwbw"] = True
-        elif path == "firmware/test/host_cases.py" or (
-                path.startswith("firmware/test/") and suffix in {".c", ".h"}):
+        elif (path in {"firmware/test/host_cases.py", "firmware/test/run_board.py", "firmware/test/test_board.py"}
+              or (path.startswith("firmware/test/rev6/") and suffix == ".py")
+              or (path.startswith("firmware/test/") and suffix in {".c", ".h"})):
             tasks["checks"] = True
         if path == "firmware/scripts/host_checks.py":
             tasks.update(checks=True, integration=True, native_romwbw=True, test_package=True)

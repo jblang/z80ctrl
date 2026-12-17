@@ -37,16 +37,25 @@ projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"], CPPDEFINES=DEFINES)
 env.Depends(env["PIOBUILDFILES"], compat)
 env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
 
+
+def test_board_runner(target, source, env):
+    return subprocess.run([sys.executable, "-B", str(firmware / "test/test_board.py")],
+                          cwd=firmware.parent).returncode
+
+
 headers = host_checks.register_avr_headers(env, firmware, "avr-headers" in COMMAND_LINE_TARGETS)
 for name, title in (("check", "Run host regression tests"), ("sanitize", "Run with ASan and UBSan")):
     tests = []
+    action = None
     if name in COMMAND_LINE_TARGETS:
         checks = host.Clone()
         if name == "sanitize":
             flags = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
             checks.Append(CCFLAGS=flags, LINKFLAGS=flags)
         tests = host_checks.register(checks, firmware, build, name == "sanitize") + headers
-    env.AddCustomTarget(name, tests, None, title=title)
+        if name == "check" and sys.platform == "linux" and sys.version_info >= (3, 11):
+            action = env.Action(test_board_runner, "Test the Rev 6 runner without hardware")
+    env.AddCustomTarget(name, tests, action, title=title)
 
 
 def run_doc_script(script, *args):
@@ -113,7 +122,7 @@ env.AddCustomTarget("sd-card", staged, None, title="Stage SD card files", always
 
 
 mtools = []
-if integration or seed_image or "mtools" in COMMAND_LINE_TARGETS:
+if integration or seed_image or {"mtools", "board-rehearse"}.intersection(COMMAND_LINE_TARGETS):
     mtools = [host_tools.mtools(host, firmware, build)]
 env.AddCustomTarget("mtools", mtools, None, title="Build GNU mtools", always_build=False)
 
@@ -144,6 +153,22 @@ def run_interactive(target, source, env):
 env.AddCustomTarget("interactive", list(env["PIOMAINPROG"]) + mtools + staged,
                     env.Action(run_interactive, "Start the host console"),
                     title="Run the monitor and guests interactively")
+
+
+def run_board(target, source, env):
+    command = [sys.executable, "-B", str(firmware / "test/run_board.py")]
+    settings = os.environ.copy()
+    if source:
+        command.extend(["rehearse", "--runner", source[0].get_abspath(), "--card", str(supplied or card)])
+        settings["Z80CTRL_MTOOLS"] = mtools[0].get_abspath()
+    return subprocess.run(command, cwd=firmware.parent, env=settings).returncode
+
+
+env.AddCustomTarget("board", None, env.Action(run_board, "Run Rev 6 hardware checks"),
+                    title="Test the prepared Rev 6 board via UART0")
+env.AddCustomTarget("board-rehearse", list(env["PIOMAINPROG"]) + mtools,
+                    env.Action(run_board, "Rehearse the board checks on a host image"),
+                    title="Rehearse Rev 6 checks without hardware")
 
 
 rom_target = romwbw.register(env, host, firmware, build, card)

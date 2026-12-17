@@ -45,6 +45,11 @@ class ClassifyPathsTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(enabled([path]), {"checks"})
 
+    def test_board_runner_runs_checks_without_hardware(self):
+        for path in ("run_board.py", "test_board.py", "rev6/media.py", "rev6/update.py"):
+            with self.subTest(path=path):
+                self.assertEqual(enabled(["firmware/test/" + path]), {"checks"})
+
     def test_disassembler_fixture_runs_without_rebuilding_the_package(self):
         for path in ("firmware/test/fixtures/z80ops.asm", "firmware/test/integration/disasm.py"):
             with self.subTest(path=path):
