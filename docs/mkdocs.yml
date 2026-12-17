@@ -76,7 +76,6 @@ nav:
         - Loose ends: docs/developer/plans/loose-ends.md
         - Guest service board tests: docs/developer/plans/guest-service-board-tests.md
         - Firmware optimization: docs/developer/plans/firmware-optimization.md
-        - FatFs upgrade: docs/developer/plans/fatfs-upgrade.md
         - MWAIT debugger: docs/developer/plans/mwait-debugging.md
         - Front panel: docs/developer/plans/front-panel-proposal.md
         - SIMH pseudo-device: docs/developer/plans/simh-pseudo-device.md
@@ -91,6 +90,7 @@ nav:
         - Firmware feature flags: docs/developer/plans/complete/firmware-feature-flags.md
         - Disassembler review: docs/developer/plans/complete/disassembler-review.md
         - Disassembler size and performance: docs/developer/plans/complete/disassembler-size.md
+        - FatFs upgrade: docs/developer/plans/complete/fatfs-upgrade.md
         - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/romwbw-cpnet.md
         - CP/M FAT directory enhancements: docs/developer/plans/complete/zsdos-cpnet-fat.md
         - RomWBW FAT drives: docs/developer/plans/complete/romwbw-fat-drives.md

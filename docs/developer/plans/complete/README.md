@@ -21,6 +21,7 @@ for remaining work and the [developer guide](../../README.md) for current proced
 
 | Plan | Outcome |
 | --- | --- |
+| [FatFs upgrade](fatfs-upgrade.md) | R0.16 patch 2 retained fast seek and retry handling. Both PIP copy pairs stayed within 0.4% of the previous times on regular firmware. |
 | [RomWBW drivers, DMA and CP/NET](romwbw-cpnet.md) | Implementation and Rev 6 acceptance runs |
 | [CP/M FAT directory enhancements](zsdos-cpnet-fat.md) | ZSDOS integration, file dates and application tests |
 | [RomWBW FAT drives](romwbw-fat-drives.md) | Shared BDOS requests and stock CP/NET drive mapping |

@@ -257,19 +257,85 @@ static void verify_shared_path_close_and_size(void)
     assert(cpmfs_metadata(F_SIZE, "/LOCK", 0, &pattern, NULL) == CPMFS_OK);
     assert(fcb_randoffset(&pattern) == RECSIZ);
 
+    memset(data, 'B', sizeof data);
     assert(cpmfs_transfer_record(".", 0, &file, CPMFS_SEQ_WRITE, data, NULL) == CPMFS_OK);
     FRESULT fr;
+    unsigned before_failure = sync_requests;
     fail_sync = true;
     assert(cpmfs_metadata(F_SIZE, "/LOCK", 0, &file, &fr) == CPMFS_ERROR && fr == FR_DISK_ERR);
     assert(cpmfs_metadata(F_CLOSE, "/LOCK", 0, &file, &fr) == CPMFS_ERROR && fr == FR_DISK_ERR);
     fail_sync = false;
+    assert(sync_requests == before_failure + 2);
     unsigned before_retry = sync_requests;
     assert(cpmfs_metadata(F_CLOSE, "/LOCK", 0, &file, NULL) == CPMFS_OK);
     assert(sync_requests == before_retry + 1);
 
+    assert(f_mount(NULL, "", 0) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    FIL persisted;
+    assert(f_open(&persisted, "/LOCK/ALIAS.BIN", FA_READ) == FR_OK);
+    assert(f_size(&persisted) == 2 * RECSIZ);
+    for (unsigned record = 0; record < 2; record++) {
+        UINT count;
+        assert(f_read(&persisted, data, sizeof data, &count) == FR_OK && count == sizeof data);
+        for (unsigned i = 0; i < sizeof data; i++)
+            assert(data[i] == 'A' + record);
+    }
+    assert(f_close(&persisted) == FR_OK);
+}
+
+static void verify_raw_timestamps(void)
+{
+    enum { CREATION_TENTHS = 13, CREATION_TIME = 14, ACCESS_DATE = 18, MODIFICATION_TIME = 22 };
+    const char* path = "/LOCK/TIME.BIN";
+    const DWORD original_time = fat_time;
+    const BYTE creation[] = { 73, 0x71, 0x4a, 0x89, 0x5c };
+    const BYTE access[] = { 0x8a, 0x5c };
+    const BYTE written_time[] = { 0xa1, 0x4a, 0x8b, 0x5c };
+    const BYTE replacement_time[] = { 0x20, 0x50, 0x8c, 0x5c };
+    FIL file;
+    UINT count;
+
+    assert(f_open(&file, path, FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_write(&file, "old", 3, &count) == FR_OK && count == 3);
+    /* Locate the short entry while mounted and edit it with no cached window. */
+    LBA_t sector = file.dir_sect;
+    size_t offset = file.dir_ptr - fs.win;
+    assert(f_close(&file) == FR_OK && f_mount(NULL, "", 0) == FR_OK);
+
+    BYTE raw[512];
+    assert(disk_read(0, raw, sector, 1) == RES_OK);
+    BYTE* entry = raw + offset;
+    assert(!memcmp(entry, "TIME    BIN", 11));
+    memcpy(entry + CREATION_TENTHS, creation, sizeof creation);
+    memcpy(entry + ACCESS_DATE, access, sizeof access);
+    assert(disk_write(0, raw, sector, 1) == RES_OK);
+    assert(disk_ioctl(0, CTRL_SYNC, NULL) == RES_OK && f_mount(&fs, "", 1) == FR_OK);
+
+    fat_time = 0x5c8b4aa1UL;
+    assert(f_open(&file, path, FA_WRITE) == FR_OK);
+    assert(f_write(&file, "written", 7, &count) == FR_OK && count == 7);
+    assert(f_close(&file) == FR_OK);
+    assert(f_mount(NULL, "", 0) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    assert(disk_read(0, raw, sector, 1) == RES_OK);
+    assert(!memcmp(entry + CREATION_TENTHS, creation, sizeof creation));
+    assert(!memcmp(entry + ACCESS_DATE, access, sizeof access));
+    assert(!memcmp(entry + MODIFICATION_TIME, written_time, sizeof written_time));
     FILINFO info;
-    assert(f_stat("/LOCK/ALIAS.BIN", &info) == FR_OK && info.fsize == sizeof data * 2);
-    assert(f_chdir("/") == FR_OK);
+    assert(f_stat(path, &info) == FR_OK && info.fsize == 7);
+
+    fat_time = 0x5c8c5020UL;
+    assert(f_open(&file, path, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK);
+    assert(f_write(&file, "new", 3, &count) == FR_OK && count == 3);
+    assert(f_close(&file) == FR_OK);
+    assert(f_mount(NULL, "", 0) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    assert(disk_read(0, raw, sector, 1) == RES_OK);
+    assert(entry[CREATION_TENTHS] == 0);
+    assert(!memcmp(entry + CREATION_TIME, replacement_time, sizeof replacement_time));
+    assert(entry[ACCESS_DATE] == 0 && entry[ACCESS_DATE + 1] == 0);
+    assert(!memcmp(entry + MODIFICATION_TIME, replacement_time, sizeof replacement_time));
+    assert(f_stat(path, &info) == FR_OK && info.fsize == 3);
+    assert(f_unlink(path) == FR_OK);
+    fat_time = original_time;
 }
 
 static void check_image_discovery(void)
@@ -347,10 +413,13 @@ static void check_open_image_names(void)
     assert(f_open(&readonly, "/SHARE/SAME.BIN", FA_READ) == FR_OK);
     assert(f_read(&readonly, &byte, 1, &count) == FR_OK && count == 1);
     assert(f_write(&writable, "X", 1, &count) == FR_OK && count == 1);
+    assert(fs.winsect != readonly.dir_sect);
     assert(f_getshortname(&readonly, name) == FR_OK && !strcmp(name, "SAME.BIN"));
-    assert(f_getshortname(&writable, name) == FR_OK && !strcmp(name, "NEW.IMG"));
-    assert(f_tell(&readonly) == 1 && f_tell(&writable) == 1);
+    assert(f_tell(&readonly) == 1);
     assert(f_read(&readonly, &byte, 1, &count) == FR_OK && count == 1 && byte == 'A');
+    assert(fs.winsect != writable.dir_sect);
+    assert(f_getshortname(&writable, name) == FR_OK && !strcmp(name, "NEW.IMG"));
+    assert(f_tell(&readonly) == 2 && f_tell(&writable) == 1);
     assert(f_close(&readonly) == FR_OK && f_close(&writable) == FR_OK);
     assert(f_getshortname(&readonly, name) == FR_INVALID_OBJECT);
     assert(f_open(&readonly, "/SHARE/NEW.IMG", FA_READ) == FR_OK);
@@ -452,6 +521,7 @@ int main(int argc, char** argv)
     verify_native_conflicts();
     verify_shared_path_mutation();
     verify_shared_path_close_and_size();
+    verify_raw_timestamps();
     assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
     puts("FAT timestamps, shared file data, and native handle conflicts verified");
 }

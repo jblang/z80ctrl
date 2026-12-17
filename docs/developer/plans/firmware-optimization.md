@@ -16,10 +16,13 @@ copies. Keep sync after every block write. Then profile a longer
 standalone BDOS transfer.
 
 **Handoff.** The benchmark infrastructure is committed at `016ca8e`.
-Use the mapped build as the baseline for further experiments.
-The local `firmware-optimization-handoff-20261217.zip` contains
-the source changes and measurements. Read `HANDOFF.md`
-and see `fastseek/` for the comparison and `integrated/` for the
+Use the maps from `a22d0cd` with [FatFs R0.16 patch 2](complete/fatfs-upgrade.md#hardware-timings)
+as the new baseline. The upgrade added 134 flash bytes and left static
+SRAM unchanged. Regular firmware now uses 83,260 flash bytes and
+4,103 static SRAM bytes. The local
+`firmware-optimization-handoff-20261217-fatfs.zip` contains the source
+changes and measurements. Read `HANDOFF.md` and see `fatfs/` for the
+upgrade, `fastseek/` for the map comparison and `integrated/` for the
 [stock diagnostics](#integrated-benchmarks). The earlier full traces
 and build artifacts are in `firmware-optimization-20261216.zip`.
 Both archives are ignored by Git.
@@ -35,7 +38,7 @@ and targeted compiler or linker settings when they could save substantial
 file operation time for the bytes spent. Measure the public calls from
 z80ctrl and compare complete workloads, linked flash, static SRAM and
 peak memory use. Preserve all required features and sequential I/O speed.
-The [FatFs upgrade](fatfs-upgrade.md) has its own plan.
+The [FatFs upgrade](complete/fatfs-upgrade.md) was tested separately.
 
 Follow these priorities in order.
 

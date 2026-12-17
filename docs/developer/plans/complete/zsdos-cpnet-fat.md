@@ -143,7 +143,7 @@ source through client archives, affected slices, and the combo disk image.
   them. [RomWBW FAT drives](romwbw-fat-drives.md)
 - **FatFs upgrade and configurable builds.** Track the library upgrade and
   permanent feature switches independently so their size and application
-  effects can be measured separately. [FatFs upgrade](../fatfs-upgrade.md) · [Firmware build options](firmware-feature-flags.md)
+  effects can be measured separately. [FatFs upgrade](fatfs-upgrade.md) · [Firmware build options](firmware-feature-flags.md)
 
 ## Outcome
 

@@ -24,8 +24,7 @@ Use the reduced-build results to decide whether to pursue the
 
 | Plan | Next step |
 | --- | --- |
-| [Firmware optimization](firmware-optimization.md#evaluate-fatfs-fast-seek) | Use the accepted fast seek build to test deferred map creation. Follow with standalone BDOS on FAT, CP/NET and Altair disk operations. |
-| [FatFs upgrade](fatfs-upgrade.md) | Compare the vendored R0.15 patch 1 with upstream. Test remount after a failed close and inspect raw timestamps before importing R0.16 and its patches. |
+| [Firmware optimization](firmware-optimization.md#evaluate-fatfs-fast-seek) | Use [R0.16 patch 2](complete/fatfs-upgrade.md) with fast seek to test deferred map creation. Follow with standalone BDOS on FAT, CP/NET and Altair disk operations. |
 | [Loose ends](loose-ends.md#macos-and-windows) | Run the new tests on macOS and check the suite and live console on Windows. |
 
 ## Design proposals
