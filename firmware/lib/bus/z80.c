@@ -49,6 +49,9 @@
 #include "fat.h"
 #include "avr_uart.h"
 #include "z80.h"
+#ifdef Z80CTRL_HOST
+#include "console.h"
+#endif
 
 /** @def DEBUG_NAME
  * @brief Emit the NUL-terminated monitor name from a DEBUG_TYPES row.
@@ -271,6 +274,11 @@ static void debug_loop(uint32_t cycles)
     uint8_t last_rd;
     uint8_t last_wr;
     watch_flag = 0;
+#ifdef Z80CTRL_HOST
+    /* Disassembly can take and release the bus many times during one
+     * debug command. Keep polling the guest keyboard until the loop ends. */
+    console_guest = console_active;
+#endif
 
     if (cycles > 0)
         cycles--; // 0 based counter makes comparison cheaper
@@ -327,6 +335,9 @@ static void debug_loop(uint32_t cycles)
     }
     while (!bus_request())
         ;
+#ifdef Z80CTRL_HOST
+    console_stop();
+#endif
 }
 
 void z80_debug(uint32_t cycles)

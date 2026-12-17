@@ -90,6 +90,13 @@ void cli_about(int argc, char *argv[]);
  * @param argv Command name only.
  */
 void cli_help(int argc, char *argv[]);
+#ifndef __AVR__
+/** @brief Close the disk image and exit the host monitor.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
+void cli_quit(int argc, char* argv[]);
+#endif
 /** @brief Run the startup script and enter the interactive monitor loop. */
 void cli_start(void);
 

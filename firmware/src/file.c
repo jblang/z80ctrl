@@ -313,16 +313,55 @@ void cli_sx(int argc, char* argv[])
 
 #endif
 
+#ifndef __AVR__
+/* Host stdio cannot wrap a FatFs handle with avr-libc's fdev_setup_stream.
+ * Match cli_readline's 255-byte limit, including a full line before CRLF. */
+static int host_script_line(FIL* fil, char buf[MAXBUF])
+{
+    size_t len = 0;
+    UINT count;
+    for (;;) {
+        char c;
+        if (ffw_read(fil, &c, 1, &count) != FR_OK)
+            return 0;
+        if (!count || c == '\n')
+            break;
+        if (len < MAXBUF)
+            buf[len] = c;
+        len++;
+    }
+    if (len == MAXBUF && buf[len - 1] == '\r')
+        len--;
+    if (len >= MAXBUF) {
+        printf_P(PSTR("command line is too long\n"));
+        return -1;
+    }
+    if (count && len < MAXBUF - 1)
+        buf[len++] = '\n';
+    buf[len] = '\0';
+    return len != 0;
+}
+#endif
+
 void cli_exec(char* filename)
 {
     FIL fil;          /* FAT handle for this script's lifetime. */
-    FILE file;        /* Line-input stream over the FAT handle. */
     char buf[MAXBUF]; /* Current command text, overwritten by dispatch. */
     if (strcasecmp_P(filename, PSTR(AUTOEXEC)) == 0 && f_stat(filename, NULL) == FR_NO_FILE)
         return;
-    if (ffw_open(&fil, &file, filename, FA_READ) == FR_OK) {
+#ifdef __AVR__
+    FILE file;        /* Line-input stream over the FAT handle. */
+    FILE* stream = &file;
+#else
+    FILE* stream = NULL;
+#endif
+    if (ffw_open(&fil, stream, filename, FA_READ) == FR_OK) {
         int result; /* Distinguish a valid line, overlong line and end of input. */
-        while (!term_cancelled && (result = cli_readline(&file, buf, sizeof buf)) != 0) {
+#ifdef __AVR__
+        while (!term_cancelled && (result = cli_readline(stream, buf, sizeof buf)) != 0) {
+#else
+        while (!term_cancelled && (result = host_script_line(&fil, buf)) != 0) {
+#endif
             if (result < 0)
                 continue;
             if (buf[0] == '\0')

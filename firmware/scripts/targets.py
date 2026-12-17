@@ -32,7 +32,7 @@ if env["PIOPLATFORM"] == "native":
 host = env.Clone()
 host.Replace(CCFLAGS=["-O1", "-g"], CPPPATH=[], CPPDEFINES=[])
 compat = host_checks.configure_rev6(projenv, firmware)
-projenv.Prepend(CPPPATH=[str(firmware / "test/avr_uart_mock")])
+projenv.Prepend(CPPPATH=[str(firmware / "test/avr_uart_mock"), str(firmware / "test/integration")])
 projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"], CPPDEFINES=DEFINES)
 env.Depends(env["PIOBUILDFILES"], compat)
 env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
@@ -94,7 +94,10 @@ env.AddCustomTarget("pages", links, env.Action(build_pages, "Build the documenta
 supplied = os.getenv("Z80CTRL_CARD")
 suite = os.getenv("Z80CTRL_SUITE", "all" if "integration-all" in COMMAND_LINE_TARGETS else "both")
 integration = {"integration", "integration-all"}.intersection(COMMAND_LINE_TARGETS)
-stage_guests = integration and not supplied and suite in ("both", "guests", "all")
+interactive = "interactive" in COMMAND_LINE_TARGETS
+image = os.getenv("Z80CTRL_IMAGE")
+seed_image = interactive and not (image and Path(image).exists())
+stage_guests = not supplied and (seed_image or (integration and suite in ("both", "guests", "all")))
 test_disasm = integration and (suite == "disasm" or (not supplied and suite in ("both", "all")))
 guest_targets = {"guest", "guest-compare", "sd-card"}.intersection(COMMAND_LINE_TARGETS)
 assembler, guests, staged = [], [], []
@@ -110,7 +113,7 @@ env.AddCustomTarget("sd-card", staged, None, title="Stage SD card files", always
 
 
 mtools = []
-if integration or "mtools" in COMMAND_LINE_TARGETS:
+if integration or seed_image or "mtools" in COMMAND_LINE_TARGETS:
     mtools = [host_tools.mtools(host, firmware, build)]
 env.AddCustomTarget("mtools", mtools, None, title="Build GNU mtools", always_build=False)
 
@@ -125,6 +128,22 @@ def run_integration(target, source, env):
         command.append("--keep")
     settings = dict(os.environ, Z80CTRL_MTOOLS=mtools[0].get_abspath())
     return subprocess.run(command, env=settings).returncode
+
+
+def run_interactive(target, source, env):
+    command = [sys.executable, str(firmware / "test/run_integration.py"), "--interactive",
+               "--runner", source[0].get_abspath(), "--card", str(supplied or card)]
+    if image:
+        command.extend(["--image", image])
+    settings = os.environ.copy()
+    if seed_image:
+        settings["Z80CTRL_MTOOLS"] = mtools[0].get_abspath()
+    return subprocess.run(command, env=settings).returncode
+
+
+env.AddCustomTarget("interactive", list(env["PIOMAINPROG"]) + mtools + staged,
+                    env.Action(run_interactive, "Start the host console"),
+                    title="Run the monitor and guests interactively")
 
 
 rom_target = romwbw.register(env, host, firmware, build, card)

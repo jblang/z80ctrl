@@ -54,6 +54,9 @@
 #include "term.h"
 
 #include "z80ctrl.h"
+#ifdef Z80CTRL_HOST
+#include "console.h"
+#endif
 
 void cli_help(int argc, char* argv[]);
 
@@ -273,7 +276,25 @@ void cli_dispatch(char* buf)
 
 int cli_readline(FILE* stream, char* buf, size_t capacity)
 {
-    if (capacity < 2 || fgets(buf, capacity, stream) == NULL)
+    if (capacity < 2)
+        return 0;
+#ifdef Z80CTRL_HOST
+    /* AVR stdin already uses the UART line editor. The host terminal
+     * delivers raw keys, while scripted tests supply ordinary lines. */
+    if (console_active && stream == stdin) {
+        char line[TERM_LINE_SIZE];
+        int len = term_readline(stream, line);
+        if (len == -1)
+            return 0;
+        if (len == TERM_OVERFLOW || (size_t)len >= capacity) {
+            printf_P(PSTR("command line is too long\n"));
+            return -1;
+        }
+        memcpy(buf, line, len + 1);
+        return 1;
+    }
+#endif
+    if (fgets(buf, capacity, stream) == NULL)
         return 0;
     size_t len = strlen(buf); /* Bytes already read, excluding the terminator. */
     if (len < capacity - 1 || buf[len - 1] == '\n')

@@ -2,17 +2,29 @@
 #include <stdlib.h>
 
 #include "avr_uart.h"
+#include "console.h"
 #include "uart.h"
 
 volatile uint8_t SREG;
 volatile uint8_t UCSR0A, UCSR0B, UBRR0L, UBRR0H, UDR0;
 volatile uint8_t UCSR1A, UCSR1B, UBRR1L, UBRR1H, UDR1;
 
-/* Wrap the production enqueue operation to service TX immediately. */
+/* Wrap the production queue operations to service the terminal on demand. */
 static void enqueue_byte(uint8_t uart, uint8_t byte);
+static uint16_t queued_bytes(uint8_t uart);
 #define uart_putc enqueue_byte
+#define uart_testrx queued_bytes
 #include "../../lib/avr/avr_uart.c"
+#undef uart_testrx
 #undef uart_putc
+
+uint16_t uart_testrx(uint8_t uart)
+{
+    /* term_readline waits here. Guest ACIA status checks must never wait. */
+    if (console_active && !console_guest && !uart && !queued_bytes(0))
+        console_receive();
+    return queued_bytes(uart);
+}
 
 void host_uart_init(void)
 {

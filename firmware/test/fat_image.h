@@ -58,10 +58,12 @@ DWORD get_fattime(void)
     return fat_time;
 }
 
-/* Mounted images use FatFs directly, without an AVR stdio stream. */
+#ifndef FAT_IMAGE_STREAMS
+/* The CP/NET image test uses FatFs directly. */
 void fdev_setup_stream(FILE* stream, int (*put)(char, FILE*), int (*get)(FILE*), int mode)
 {
     assert(0);
 }
 void fdev_set_udata(FILE* stream, void* data) { assert(0); }
 void* fdev_get_udata(FILE* stream) { assert(0); return NULL; }
+#endif

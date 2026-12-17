@@ -422,7 +422,7 @@ The harnesses accounted for the new position of the output buffer in
 Additional experiments checked specific risks in the prototypes.
 These one-off comparisons are separate from the regular suite.
 
-- The stepping harness connected the [Z80 core](../../../../firmware/test/integration/chips/z80.h)
+- The stepping harness connected the [Z80 core](https://github.com/floooh/chips/blob/7ef8776f637a6424ac615da64de6b968b06de791/chips/z80.h)
   to the debugger through mocked bus signals. Both index prefixes,
   256 displacements and 256 CB opcodes gave 131,072 cases. Each
   reached the following NOP at 0004h.

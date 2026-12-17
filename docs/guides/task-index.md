@@ -4,6 +4,7 @@
 
 - [See what you can do with z80ctrl].
 - [Run your first program at the monitor].
+- [Run z80ctrl on your computer].
 
 ## Assemble a board
 
@@ -154,6 +155,7 @@
 
 [See what you can do with z80ctrl]: ../overview.md
 [Run your first program at the monitor]: monitor.md#run-your-first-program
+[Run z80ctrl on your computer]: ../developer/host-integration.md#start-the-monitor
 [Choose a backplane and boards for a first build]:
   ../hardware/getting-started.md
 [Reuse RC2014 CPU and RAM boards]:

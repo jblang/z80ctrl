@@ -1,33 +1,33 @@
-/* Rev 6 host adapter. The AVR's run loop samples /WAIT and then /IOXINT.
- * Advance the CPU to the next observable event on the first sample and
- * hold its pins stable until the dispatcher finishes that transaction. */
+/* Rev 6 host adapter. Both the PWM and software clock drive the same Z80 pins. */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 /* The monitor exports its own z80_reset(address). */
-#define CHIPS_IMPL
-#define z80_reset chips_reset
-#include "chips/z80.h"
+#define z80_reset rz80_reset
+#include "rz80/z80.h"
 #undef z80_reset
 
 #include "avr_spi.h"
+#include "avr_timer.h"
 #include "avr_uart.h"
 #include "chipsel.h"
 #include "board.h"
 #include "bus.h"
+#include "console.h"
 #include "dma.h"
 #include "io.h"
 #include "rtc.h"
 #include "uart.h"
 
 static z80_t cpu;
-static uint64_t pins;
+static uint8_t iox[8][OLATB + 1], opcode, reg, phase;
 static uint8_t ram[512 * 1024], banks;
-static uint8_t divider = 2;
-static unsigned cycles, timer_phase;
+static uint16_t period;
+static unsigned cycles, timer_phase, last_poll;
 static uint8_t address, latch, strobes, high_address;
-static bool driving, memory_request, sampling_interrupt;
+static bool driving, memory_request, clock_high, initialized, dma_pending;
+static uint8_t pulse, external;
 static uint8_t nvram[31];
 static rtc_time_t rtc = {
     .year = 0x26, .month = 0x12, .day = 0x10, .hour = 0x20, .minute = 0x30, .weekday = 5
@@ -44,7 +44,7 @@ static struct fetch {
     uint16_t pc;
     uint8_t banks, opcode;
 } history[HISTORY];
-static unsigned fetches;
+static unsigned next_fetch, fetch_count;
 static uint8_t last_port, last_data, last_command, mailbox[2], last_tx;
 static bool last_write, saw_io, saw_dma, saw_tx;
 static uint8_t mapper_writes[HISTORY];
@@ -58,14 +58,16 @@ static void select_banks(uint8_t value)
 
 static void trace_reset(const char* event)
 {
+    if (console_active)
+        return;
     fprintf(stderr, "%s banks=%02x vector=%02x %02x %02x watch=%u\n",
             event, banks, *mapped(0), *mapped(1), *mapped(2), watch_flag);
 }
 
-void board_failure(const char* reason)
+_Noreturn void board_failure(const char* reason)
 {
     fprintf(stderr, "%s after %u cycles, PC=%04x banks=%02x watch=%u\n",
-            reason, cycles, cpu.pc, banks, watch_flag);
+            reason, cycles, cpu.rf[RFP_PC], banks, watch_flag);
     if (saw_io)
         fprintf(stderr, "Last %s %02x=%02x\n", last_write ? "OUT" : "IN", last_port, last_data);
     if (saw_dma)
@@ -77,11 +79,13 @@ void board_failure(const char* reason)
         fprintf(stderr, " %02x", mapper_writes[i % HISTORY]);
     fputc('\n', stderr);
     fprintf(stderr, "Recent fetches (banks:PC=opcode)\n");
-    for (unsigned i = fetches > HISTORY ? fetches - HISTORY : 0; i < fetches; i++) {
-        struct fetch f = history[i % HISTORY];
+    for (unsigned i = 0; i < fetch_count; i++) {
+        struct fetch f = history[(next_fetch + HISTORY - fetch_count + i) % HISTORY];
         fprintf(stderr, "%02x:%04x=%02x ", f.banks, f.pc, f.opcode);
     }
     fputc('\n', stderr);
+    if (console_active)
+        console_exit(EXIT_FAILURE);
     exit(1);
 }
 
@@ -141,91 +145,188 @@ bool board_sent_halt(void)
     return sent_halt;
 }
 
-/* Return true only for an actual guest I/O cycle. A timer interrupt or
- * a UART wakeup can arrive while the previous cycle's pins are still set. */
-static bool advance(void)
+static void reset_released(void)
 {
-    for (;;) {
-        if (cycles == 100000000)
-            board_failure("cycle budget exceeded");
-        cycles++;
-        if (input && cycles >= deliver_at) {
-            uint8_t byte = *input++;
-            host_uart_rx(0, byte);
-            fprintf(stderr, "cycle %u UART0 RX=%02x watch=%u\n", cycles, byte, watch_flag);
-            if (!*input)
-                input = NULL;
-            deliver_at = cycles + 869;
-            if (byte == watch_key) {
-                sent_halt = true;
-                return false;
+    cycles = timer_phase = last_poll = 0;
+    next_fetch = fetch_count = 0;
+    saw_io = saw_dma = saw_tx = false;
+    if (initialized) {
+        trace_reset("at reset");
+        /* HEX segments can start anywhere within the selected 64 KiB bank. */
+        if (mapped(0) != &ram[(base_addr & ~0xffffUL) % sizeof ram])
+            board_failure("wrong bank for reset fetch");
+    }
+}
+
+void board_pulse(uint8_t signal)
+{
+    assert(signal == RESET || signal == NMI);
+    pulse = signal;
+}
+
+static void drive_inputs(void)
+{
+    uint8_t released = iox[0][IODIRA] & ~external;
+    cpu.pins.reset_n = released & RESET;
+    cpu.pins.int_n = released & INTERRUPT;
+    cpu.pins.nmi_n = released & NMI;
+}
+
+/* Drive RAM and peripherals from the active strobes. A strobe may
+ * last several phases, including any extra wait states. */
+static void clock_edge(void)
+{
+    z80_pins_t* p = &cpu.pins;
+    bool rd = p->rd_n, wr = p->wr_n;
+    clock_high = !clock_high;
+    z80_phase_step(&cpu);
+    if (!p->busack_n)
+        assert(!p->addr_drive && !p->ctl_drive && !p->data_drive);
+    if (!p->rfsh_n)
+        assert(p->rd_n && p->wr_n);
+    if (!p->mreq_n) {
+        if (!p->rd_n) {
+            p->data_in = *mapped(p->addr);
+            if (rd && !p->m1_n && p->reset_n) {
+                if (!fetch_count && initialized) {
+                    assert(p->addr == 0);
+                    trace_reset("first fetch");
+                }
+                history[next_fetch] = (struct fetch){ p->addr, banks, p->data_in };
+                next_fetch = (next_fetch + 1) % HISTORY;
+                if (fetch_count < HISTORY)
+                    fetch_count++;
+                /* Poll at the start of a fetch. A halt key during a port
+                 * cycle could release /WAIT before the firmware services it. */
+                if (console_guest && !watch_flag && cycles - last_poll >= 4096) {
+                    last_poll = cycles;
+                    console_receive();
+                }
             }
+        } else if (wr && !p->wr_n)
+            *mapped(p->addr) = p->data_out;
+    } else if (!p->iorq_n) {
+        if (!p->m1_n) {
+            p->data_in = 0xff; // Interrupt acknowledge, no vector driver.
+        } else if ((rd && !p->rd_n) || (wr && !p->wr_n)) {
+            last_port = p->addr;
+            last_write = !p->wr_n;
+            if (!console_active && !saw_io)
+                fprintf(stderr, "cycle %u first guest %s %02x\n", cycles, last_write ? "OUT" : "IN", last_port);
+            saw_io = true;
+            last_data = last_write ? p->data_out : 0xff;
+            if (last_write && last_port == BANK_PORT)
+                select_banks(last_data);
+            if (last_write && iorq_at(last_port) == CTRL_DMA)
+                dma_pending = true;
+            p->data_in = 0xff;
+            p->wait_n = !p->busreq_n;
         }
-        timer_phase += divider;
+    }
+    if (clock_high || !(iox[0][IODIRA] & RESET))
+        return;
+    if (!console_active && cycles == 100000000)
+        board_failure("cycle budget exceeded");
+    cycles++;
+    if (pulse && cycles == 128) {
+        external = pulse;
+        pulse = 0;
+        drive_inputs();
+    } else if (external && cycles == 132) {
+        external = 0;
+        drive_inputs();
+    }
+    if (input && cycles >= deliver_at) {
+        uint8_t byte = *input++;
+        host_uart_rx(0, byte);
+        fprintf(stderr, "cycle %u UART0 RX=%02x watch=%u\n", cycles, byte, watch_flag);
+        if (!*input)
+            input = NULL;
+        deliver_at = cycles + 869;
+        if (byte == watch_key)
+            sent_halt = true;
+    }
+    if (period) {
+        timer_phase += period;
         if (timer_phase >= F_CPU / 100) {
             timer_phase -= F_CPU / 100;
             dma_timer_tick_100hz();
-            if (dma_timer_irq_pending() && !(pins & Z80_INT))
-                return false;  /* Let the production run loop assert /INT. */
         }
-        pins = z80_tick(&cpu, pins);
-        uint16_t addr = Z80_GET_ADDR(pins);
-        if (pins & Z80_MREQ) {
-            uint8_t* data = mapped(addr);
-            if (pins & Z80_RD) {
-                Z80_SET_DATA(pins, *data);
-                if (pins & Z80_M1) {
-                    if (!fetches)
-                        trace_reset("first fetch");
-                    history[fetches++ % HISTORY] = (struct fetch){ addr, banks, *data };
-                }
-            } else if (pins & Z80_WR) {
-                *data = Z80_GET_DATA(pins);
+    }
+}
+
+uint8_t timer_pwm_start_ticks(uint16_t period_ticks, uint16_t high_ticks)
+{
+    period = period_ticks;
+    console_guest = console_active;
+    return 1;
+}
+
+void timer_pwm_stop(void)
+{
+    period = 0;
+    console_stop();
+}
+
+static uint8_t controls(void)
+{
+    const z80_pins_t* p = &cpu.pins;
+    uint8_t pins = (p->m1_n ? M1 : 0) | (p->halt_n ? HALT : 0) | (p->iorq_n ? IORQ : 0)
+        | (p->mreq_n ? MREQ : 0) | RESET | INTERRUPT | NMI;
+    pins &= ~external;
+    uint8_t inputs = iox[0][IODIRA];
+    return (pins & inputs) | (iox[0][OLATA] & ~inputs);
+}
+
+static bool expander_interrupt(void)
+{
+    uint8_t low = external | (cpu.pins.halt_n ? 0 : HALT);
+    return low & iox[0][GPINTENA];
+}
+
+static void run_clock(void)
+{
+    const z80_pins_t* p = &cpu.pins;
+    while (p->busreq_n && p->wait_n && !watch_flag &&
+           !expander_interrupt() && !(p->int_n && dma_timer_irq_pending())) {
+        clock_edge();
+        if (!p->wait_n) {
+            /* Let PWM continue beyond the normal end of the I/O cycle.
+             * The CPU must hold the transaction until /BUSRQ frees /WAIT. */
+            uint16_t addr = p->addr;
+            for (unsigned i = 0; i < 8; i++) {
+                clock_edge();
+                assert(!p->iorq_n && p->addr == addr && p->rd_n == last_write);
+                assert(p->wr_n != last_write && (!last_write || p->data_out == last_data));
             }
-        } else if (pins & Z80_IORQ) {
-            if (pins & Z80_M1) {
-                Z80_SET_DATA(pins, 0xff);
-                continue;
-            }
-            last_port = address = (uint8_t)addr;
-            last_write = (pins & Z80_WR) != 0;
-            if (!saw_io)
-                fprintf(stderr, "cycle %u first guest %s %02x\n", cycles, last_write ? "OUT" : "IN", address);
-            saw_io = true;
-            strobes = last_write ? RD : WR;
-            if (last_write) {
-                last_data = Z80_GET_DATA(pins);
-                if (address == BANK_PORT)
-                    select_banks(last_data);
-            } else {
-                last_data = 0xff;
-                Z80_SET_DATA(pins, 0xff);
-            }
-            return true;
         }
-        if (pins & Z80_HALT)
-            return false;
     }
 }
 
 uint8_t mock_gpio_read(uint8_t port)
 {
+    const z80_pins_t* p = &cpu.pins;
     switch (port) {
     case B:
-        sampling_interrupt = !sampling_interrupt;
-        if (sampling_interrupt)
-            return advance() ? 0 : WAIT;
-        return pins & Z80_HALT ? 0 : IOXINT;
+        /* During PWM advance to the next event visible to z80_run.
+         * A second sample of the same port must still see a pending wait. */
+        if (period)
+            run_clock();
+        return (p->busreq_n ? BUSRQ : 0) | (p->wait_n ? WAIT : 0)
+            | (expander_interrupt() ? 0 : IOXINT);
     case D:
-        return strobes;  /* /BUSACK asserted immediately on request. */
+        return (clock_high ? CLK : 0) |
+            (p->busack_n ? BUSACK | (p->rd_n ? RD : 0) | (p->wr_n ? WR : 0) : strobes);
     case A:
-        return address;
+        return p->busack_n ? p->addr : address;
     case C:
-        if (memory_request)
-            return *mapped((high_address << 8) | address);
         if (driving)
             return latch;
-        return (pins & Z80_IORQ) ? Z80_GET_DATA(pins) : 0xff;
+        if (p->busack_n)
+            return p->data_drive ? p->data_out : p->data_in;
+        if (memory_request && !(strobes & RD))
+            return *mapped((high_address << 8) | address);
+        return 0xff;
     default:
         abort();
     }
@@ -233,13 +334,14 @@ uint8_t mock_gpio_read(uint8_t port)
 
 void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
 {
+    if (port == A)
+        assert(!cpu.pins.busack_n);
     if (port == C) {
         driving = output;
-        if (output && (pins & Z80_IORQ) && (pins & Z80_RD)) {
-            last_data = latch;
-            if (address == 0x13)
+        if (output && !cpu.pins.iorq_n && !cpu.pins.rd_n) {
+            last_data = cpu.pins.data_in = latch;
+            if (!console_active && last_port == 0x13)
                 fprintf(stderr, "cycle %u guest IN 13=%02x\n", cycles, latch);
-            Z80_SET_DATA(pins, latch);
         }
     }
 }
@@ -254,19 +356,42 @@ void mock_gpio_write(uint8_t port, uint8_t value)
 
 void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
 {
-    if (port != D || mask != WR || high)
-        return;
-    if (memory_request)
-        *mapped((high_address << 8) | address) = latch;
-    else if (address == BANK_PORT)
-        select_banks(latch);
+    if (port == B && mask == BUSRQ) {
+        cpu.pins.busreq_n = high;
+        if (!high)
+            cpu.pins.wait_n = true;
+        else if (dma_pending) {
+            /* Capture completion before the guest can switch banks. */
+            dma_pending = false;
+            saw_dma = true;
+            last_command = last_data;
+            uint16_t addr = dma_mailbox_address();
+            mailbox[0] = *mapped(addr);
+            mailbox[1] = *mapped(addr + 1);
+        }
+    } else if (port == D && mask == CLK) {
+        if (high != clock_high)
+            clock_edge();
+    } else if (port == D) {
+        strobes = high ? strobes | mask : strobes & ~mask;
+        if (!high && (mask & WR)) {
+            assert(!cpu.pins.busack_n && driving);
+            if (memory_request)
+                *mapped((high_address << 8) | address) = latch;
+            else if (address == BANK_PORT)
+                select_banks(latch);
+        }
+    }
 }
 
-void mock_gpio_toggle(uint8_t port, uint8_t mask) { abort(); }
+void mock_gpio_toggle(uint8_t port, uint8_t mask)
+{
+    assert(port == D && mask == CLK);
+    clock_edge();
+}
 
 /* Run the production IOX driver. Model addressed BANK=0 registers here.
  * The IOX mock separately exercises BANK and HAEN recovery. */
-static uint8_t iox[8][OLATB + 1], opcode, reg, phase;
 static bool expander_selected;
 static unsigned spi_byte, spi_transfers;
 static spi_speed_t speed;
@@ -289,13 +414,14 @@ void cs_activate(chipsel_t device)
     if (device == CS_IOX) {
         assert(!expander_selected);
         if (spi_byte) {
-            assert(spi_byte == (spi_transfers ? 256 : 3));
+            if (!console_active)
+                assert(spi_byte == (spi_transfers ? 256 : 3));
             spi_transfers++;
         }
         spi_byte = phase = 0;
         expander_selected = true;
     } else {
-        assert(device == CS_IDLE && expander_selected && phase == 3);
+        assert(device == CS_IDLE && expander_selected && (phase == 3 || phase == 4));
         expander_selected = false;
     }
 }
@@ -303,15 +429,21 @@ void cs_activate(chipsel_t device)
 uint8_t spi_exchange(uint8_t value)
 {
     if (!expander_selected) {
-        // SPI1 at address 1 models a slow ADC read then a fast 256-byte read.
+        /* Only the scripted SPI test requires a particular pair of transfers.
+         * On the console each chip selection starts a fresh reply. */
         assert(!((iox[1][IODIRB] | iox[1][OLATB]) & 0x10));
-        if (!spi_transfers) {
-            static const uint8_t command[] = { 1, 0x80, 0 }, reply[] = { 0xff, 2, 0xa5 };
-            assert(speed == SPI_SLOW && spi_byte < sizeof command && command[spi_byte] == value);
-            return reply[spi_byte++];
+        unsigned index = spi_byte++;
+        if (!console_active) {
+            static const uint8_t command[] = { 1, 0x80, 0 };
+            if (!spi_transfers)
+                assert(speed == SPI_SLOW && index < sizeof command && command[index] == value);
+            else
+                assert(spi_transfers == 1 && speed == SPI_FAST && index < 256 && value == 0xff);
         }
-        assert(spi_transfers == 1 && speed == SPI_FAST && spi_byte < 256 && value == 0xff);
-        return spi_byte++;
+        if (speed == SPI_FAST)
+            return (uint8_t)index;
+        static const uint8_t reply[] = { 0xff, 2, 0xa5 };
+        return index < sizeof reply ? reply[index] : 0xff;
     }
     if (++phase == 1) {
         opcode = value;
@@ -325,8 +457,12 @@ uint8_t spi_exchange(uint8_t value)
     unsigned chip = (opcode >> 1) & 7;
     uint8_t* regs = iox[chip];
     if (opcode & 1) {
-        if (!chip && reg == IOX_INTCAP(CTRLX_PORT))
-            return RESET | INTERRUPT | NMI | (pins & Z80_HALT ? 0 : HALT);
+        if (phase == 4)
+            reg ^= 1; // BANK=0 byte mode alternates the A and B registers.
+        if (!chip && (reg == GPIOA || reg == INTCAPA))
+            return controls();
+        if (!chip && reg == GPIOB && regs[IODIRB])
+            return cpu.pins.addr >> 8;
         if (chip == 1 && reg == GPIOA && regs[IODIRA] == 0xfe)
             return (regs[GPIOA] & ~2) | ((regs[GPIOA] & 1) << 1); // A0 to A1
         return regs[reg];
@@ -339,48 +475,23 @@ uint8_t spi_exchange(uint8_t value)
             high_address = value;
         if (reg == IOX_GPIO(CTRLX_PORT))
             memory_request = !(value & MREQ);
-        if (reg == IOX_IODIR(CTRLX_PORT))
-            pins = value & INTERRUPT ? pins & ~Z80_INT : pins | Z80_INT;
+        if (reg == IOX_IODIR(CTRLX_PORT)) {
+            if (!cpu.pins.reset_n && !external && (value & RESET))
+                reset_released();
+            drive_inputs();
+        }
     }
     return 0;
 }
 
-void bus_reset(void)
+void board_init(void)
 {
-    pins = z80_init(&cpu);
-    cycles = fetches = 0;
-    saw_io = saw_dma = saw_tx = false;
-    sampling_interrupt = false;
-
-    /* The Z80 can fetch 0000h while bus_reset clocks it to /BUSACK.
-     * A later bank change would be too late for the first opcode. */
-    trace_reset("at reset");
-    if (mapped(0) != &ram[base_addr % sizeof ram])
-        board_failure("wrong bank for reset fetch");
+    z80_init(&cpu);
+    bus_init();
+    initialized = true;
 }
 
-void bus_reset_pulse(void) { bus_reset(); }
-uint8_t bus_request(void) { return 1; }
-uint8_t bus_release(void)
-{
-    /* Capture completion while the mailbox is still in the issuing bank.
-     * Disk and SPI status is byte 1, system status is byte 0. */
-    if ((pins & Z80_IORQ) && last_write && iorq_at(last_port) == CTRL_DMA) {
-        saw_dma = true;
-        last_command = last_data;
-        uint16_t addr = dma_mailbox_address();
-        mailbox[0] = *mapped(addr);
-        mailbox[1] = *mapped(addr + 1);
-    }
-    return 1;
-}
-void clk_run(void) {}
-void clk_stop(void) {}
 void sn76489_mute(void) {}
-bus_stat bus_status(void) { abort(); }
-void bus_log(bus_stat status) { abort(); }
-uint8_t get_clkdiv(void) { return divider; }
-void set_clkdiv(uint8_t value) { divider = value; }
 void rtc_get(rtc_time_t* value) { *value = rtc; }
 void rtc_set(const rtc_time_t* value) { rtc = *value; }
 uint8_t rtc_nvram_size(void) { return sizeof nvram; }

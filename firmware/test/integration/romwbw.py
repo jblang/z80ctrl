@@ -1,6 +1,7 @@
 """Replay the Rev 6 boot sequences with a packaged ROM and combo disk."""
 
 import random
+import re
 import shutil
 
 from .fixtures import mtools, require
@@ -34,6 +35,12 @@ def run(workdir, execute, card, seed):
             mtools("mcopy", image, shared, "::/SHARE/")
         output = execute(image, "romwbw", scenario, str(delay), str(banks))
         boots = 2 if scenario.startswith("cpm") else 1
+        trace = image.with_suffix(".trace").read_text()
+        resets = re.findall(r"^at reset (.*) watch=", trace, re.M)
+        fetches = re.findall(r"^first fetch (.*) watch=", trace, re.M)
+        require(len(resets) == boots and resets == fetches and
+                all(line.startswith("banks=10 vector=") for line in resets),
+                image, "each reset and first fetch in the boot bank", trace)
         for marker in ("RomWBW HBIOS", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
                        "MD0: TYPE=RAM", "Disk 1      Z8CDSK0:", "Boot [H=Help]:"):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)

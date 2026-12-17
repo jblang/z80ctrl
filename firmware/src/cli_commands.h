@@ -85,6 +85,9 @@ CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
 CMD("path", 0, 1, "[/dir1;/dir2;...]", "set or display the CP/M search path", cli_path)
 #endif
 CMD("poke", 1, CLI_ANY, "<addr> [values]+", "poke values into memory", cli_poke)
+#ifndef __AVR__
+CMD("quit", 0, 0, "", "close the disk image and exit the host monitor", cli_quit)
+#endif
 CMD("rd", 1, CLI_ANY, "<path>", "", cli_del)
 CMD("ren", 2, CLI_ANY, "<from> <to>", "rename/move a file or directory (alias mv)", cli_ren)
 CMD("rm", 1, CLI_ANY, "<path>", "", cli_del)

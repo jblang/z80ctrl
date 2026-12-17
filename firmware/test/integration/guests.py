@@ -55,6 +55,62 @@ def check_suite(image, output, names, summary):
     require(actual == expected, image, "suite results:\n" + "\n".join(expected), output)
 
 
+def check_debugger(launch):
+    """Check debugger stops and bus samples with the Rev 6 pin mapping."""
+    def debug(case, *commands):
+        return launch(case, *commands, report=False)
+
+    for name, code, next_pc in (("ix", "dd cb 05 46", "0004"), ("iy", "fd cb ff 46", "0004"),
+                                ("cb", "cb 46", "0002")):
+        image, output = debug(f"debug-reset-{name}", "base 20000", f"poke 0 {code} 00 76",
+                              "break opfetch", "watch opfetch 0 5", "debug 0", "step")
+        stops = re.findall(r"opfetch break at (\w+)", output)
+        require(stops == ["0000", next_pc] and "nop\n" in output,
+                image, "first fetch and the following NOP", output)
+
+    # Enter via JP 1000h and restrict the range to the program. Only instruction
+    # starts count toward step 3, including across DD CB, FD CB, ED and CB.
+    program = "poke 1000 dd cb 05 46 00 fd cb ff 46 ed 44 cb 46 76"
+    image, output = debug("debug-prefix", program, "break opfetch 1000 100d",
+                          "watch opfetch 1000 100d", "debug 1000", "step", "step 3", "step")
+    require(re.findall(r"opfetch break at (\w+)", output) == ["1000", "1004", "100b", "100d"],
+            image, "four stops at instruction boundaries", output)
+    require(re.findall(r"^0([0-9a-f]{4}) ", output, re.M) ==
+            ["1000", "1004", "1005", "1009", "100b", "100d"] and
+            "bit 0, (ix+5)" in output and "bit 0, (iy-1)" in output,
+            image, "one disassembly per instruction", output)
+
+    image, output = debug("debug-m1", program, "watch memrd 1000 1004", "debug 1000", "bus")
+    samples = [line.split() for line in output.splitlines() if line.startswith("\t")]
+    expected = ["1000 dd mreq rd m1", "1001 cb mreq rd m1", "1002 05 mreq rd",
+                "1003 46 F mreq rd", "1004 00 mreq rd m1", "0000 ff busrq busack halt"]
+    require(samples == [line.split() for line in expected], image,
+            "two M1 reads, two operands, NOP and held bus", output)
+
+    # Interrupt the indexed instruction at a prefix or the displacement.
+    # On resume the next instruction starts after the final ordinary read.
+    for address in ("1000", "1003"):
+        image, output = debug(f"debug-resume-{address}", "poke 1000 dd fd cb ff 46 00 76",
+                              f"watch memrd {address}", f"break memrd {address}", "debug 1000",
+                              "break opfetch", "watch opfetch 1000 1006", "step")
+        require(re.findall(r"(\w+) break at (\w+)", output) ==
+                [("memrd", address), ("opfetch", "1005")],
+                image, "prefix state preserved across a memory stop", output)
+
+    # Write and read A at ABCDh, echo once, read ACIA status, save it.
+    # Port breaks match the low byte. The trace retains A in the high byte.
+    image, output = debug("debug-data", "poke 0 3e 41 32 cd ab 3a cd ab d3 11 db 10 32 ce ab 76",
+                          "watch memwr abcd abce", "watch memrd abcd", "watch iowr 11", "watch iord 10",
+                          "break memwr abcd", "break memrd abcd", "break iowr 11", "break iord 10",
+                          "debug 0", "step", "step", "step", "step", "dump abcd abce")
+    samples = [" ".join(line.split()) for line in output.splitlines() if "\t" in line or " break at " in line]
+    require(samples == ["abcd 41 A mreq wr", "memwr break at abcd",
+                        "abcd 41 A mreq rd", "memrd break at abcd",
+                        "A 4111 41 A iorq wr wait", "iowr break at 4111",
+                        "4110 02 iorq rd wait", "iord break at 4110", "abce 02 mreq wr"]
+            and "0ABCD  41 02" in output, image, "one dispatch per waited I/O cycle", output)
+
+
 def run(workdir, execute, card):
     """Run the native demos, stock suites and failure cases from a staged card."""
     template = workdir / "guest-card.img"
@@ -108,6 +164,52 @@ def run(workdir, execute, card):
                  ["\thalt\tenabled", "\treset\tenabled", "\tint\tdisabled", "\tnmi\tdisabled", "\tkey\t^] (1D)"],
                  ["\thalt\tdisabled", "\treset\tdisabled", "\tint\tdisabled", "\tnmi\tdisabled"])
     check_tail(image, output, "Hello from my program!")
+
+    check_debugger(launch)
+
+    # Follow the monitor guide. Stop silently at the entry point, then
+    # disassemble the next instruction and switch back to the PWM clock.
+    image, output = launch("greet-step", "loadbin 1000 /examples/greet.prg 2",
+                           "break opfetch 1000", "debug 1000", "break opfetch",
+                           "watch opfetch 1000 1005", "step", "run")
+    require(output.count("opfetch break") == 1 and "01003 21 " in output and
+            "opfetch break at 1003\n" in output, image, "step from 1000h to 1003h", output)
+    check_tail(image, output, "Hello from my program!")
+
+    # SET_TIMER writes the timer frequency into mailbox byte 2. Stop on
+    # the OUT, inspect the reply, then let the Z80 copy it to 9000h.
+    image, output = launch("debug-dma", "base 20000", "poke fef2 ff", "poke 1fef2 99",
+                           "poke 0 3e 17 d3 07 3a f2 fe 32 00 90 76",
+                           "watch iowr 07", "break iowr 07", "debug 0", "dump fef0 fef2",
+                           "run", "dump 9000 9001", "dump 1fef0 1fef2")
+    for marker in ("iowr break at 1707", "2FEF0  00 00 32", "29000  32", "3FEF0  00 00 99"):
+        require(output.count(marker) == 1, image, marker, output)
+
+    # The undriven interrupt vector is FFh. IM 0 executes RST 38h, IM 1
+    # enters 0038h directly, and IM 2 reads the vector across 20FFh.
+    # Print I, acknowledge the timer request and halt.
+    for mode, opcode, handler in ((0, "46", "38"), (1, "56", "38"), (2, "5e", "3000")):
+        image, output = launch(f"irq-im{mode}", "poke fef1 01", "poke 20ff 00 30",
+                               f"poke 0 31 00 f0 3e 17 d3 07 3e 20 ed 47 ed {opcode} fb 18 fe",
+                               f"poke {handler} 3e 49 d3 11 3e 03 32 f1 fe 3e 17 d3 07 76",
+                               "run 0", "dump fef0 fef4", report=False)
+        require("\nIADDR " in output and "0FEF0  00 01 32 01" in output, image,
+                "one interrupt, IRQ enabled and pending bit cleared", output)
+
+    # With HALT ignored, the external NMI wakes the Z80. The handler
+    # prints N and RETN resumes at the R. Stop on the next timer /INT.
+    image, output = launch("nmi-wake", "poke 0 31 00 f0 76 3e 52 d3 11 3e 17 d3 07 76",
+                           "poke 66 3e 4e d3 11 ed 45", "poke fef1 01", "break halt off",
+                           "break int on", "watch int on", "run 0", mode="nmi", report=False)
+    require(output.endswith("\nNRbreaking due to int signal\n"), image, "NMI return and timer stop", output)
+
+    for signal in ("reset", "nmi"):
+        image = workdir / f"stop-{signal}.img"
+        shutil.copyfile(template, image)
+        output = execute(image, signal, "poke 0 18 fe", f"break {signal} on", f"watch {signal} on",
+                         "run 0", "poke 0 76", "watch halt on", "run 0")
+        require(output.splitlines()[-2:] == [f"breaking due to {signal} signal", HALT],
+                image, f"stop on external {signal}, then restart", output)
 
     image, output = launch("greet-watched", "break opfetch 1000", "break off", "break", "/EXAMPLES/greet.prg")
     require("\topfetch\tdisabled" in output, image, "break off clears address breakpoints", output)

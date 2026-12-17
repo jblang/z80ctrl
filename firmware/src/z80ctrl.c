@@ -27,19 +27,21 @@
  */
 
 #include "z80ctrl.h"
+#include "harvard.h"
+#ifdef __AVR__
 #include "diskimg.h"
 #include "io.h"
 #include "mmc.h"
 #include "term.h"
 #include "dma.h"
 #include "ffwrap.h"
-#include "harvard.h"
 #include <avr/interrupt.h>
 #if FEAT_TMS9918 && defined(TMS_BASE)
 #include "tms9918.h"
 #endif
 #ifdef SN76489_PORT
 #include "sn76489.h"
+#endif
 #endif
 
 /* GITVERSION is an optional quoted version string supplied by the build. */
@@ -81,6 +83,7 @@ const char z80ctrl_copyright[] PROGMEM =
 #endif
     "\nFull licenses at https://github.com/jblang/z80ctrl/blob/master/LICENSE.md";
 
+#ifdef __AVR__
 /** @brief Initialize the console, bus, peripherals, and filesystem.
  *
  * Enable UART interrupts before printing, register the guest timer with the
@@ -104,3 +107,4 @@ int main(void)
 #endif
     cli_start();
 }
+#endif

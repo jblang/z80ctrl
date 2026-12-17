@@ -5,9 +5,11 @@ examples and [firmware installation] for upload instructions.
 
 ## Command lines and paths
 
-- **Ctrl+C** stops `type`, `cat`, `dir`, `ls`, `help`, `dump`, `d`, `tmsdump`,
-  `disasm` and console output from `savehex`. It also stops any enclosing
-  scripts. Running Z80 programs and serial transfers handle their own input.
+- On the board, **Ctrl+C** stops `type`, `cat`, `dir`, `ls`, `help`, `dump`, `d`,
+  `tmsdump`, `disasm` and console output from `savehex`. It also stops any
+  enclosing scripts. The [host monitor] finishes the output before reading
+  **Ctrl+C** at the next prompt. Running Z80 programs and serial transfers
+  handle their own input.
 - The monitor matches command names without regard to case. It splits arguments
   on spaces, tabs, or line endings. Use names without spaces. Console lines can
   contain up to 79 characters. Script lines can contain up to 255 characters
@@ -249,6 +251,7 @@ the old disk for CP/NET, install the [matching client files](../developer/romwbw
 | `ascii <byte> [byte ...]`† | Send hexadecimal character bytes to the console. |
 | `esc <suffix> [suffix ...]`† | Send each suffix preceded by ESC. |
 | `about`, `help` | Show credits or list visible commands. |
+| `quit` (host only) | Close the disk image and exit the [host monitor]. From a guest, press **Ctrl+]** or the configured halt key first. |
 
 ### IOX chip selection
 
@@ -336,6 +339,7 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 - [Command table and build guards]
 
 [monitor guide]: ../guides/monitor.md
+[host monitor]: ../developer/host-integration.md#start-the-monitor
 [firmware installation]: ../guides/firmware-installation.md
 [File handlers]: ../../firmware/src/file.c
 [Path and wildcard helpers]: ../../firmware/lib/util/ffwrap.c

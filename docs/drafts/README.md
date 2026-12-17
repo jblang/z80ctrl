@@ -235,8 +235,8 @@ and start with `debug 0`. The breakpoint catches the result before the
 infinite loop. Trace the reads to see where the second number came from.
 
 The assembled source matches the [firmware byte array](https://github.com/jblang/z80ctrl/blob/0d5585153c2775da8ade068d30196cad52e94d8b/z80ctrl.c).
-A replay on the project's [host Z80 core](../../firmware/test/integration/chips/z80.h)
-gave these results, starting with the original data each time.
+A replay using the [chips Z80 emulator] gave these results, starting
+with the original data each time.
 
 | Opcode at `0003h` | HL after the load | Byte read by `ADD A,(HL)` | Result at `000Fh` |
 | --- | --- | --- | --- |
@@ -351,10 +351,14 @@ Show the `share3` log from booting banked CP/M 3 and reading `HELLO.TXT`
 through the CP/NET client installed on the packaged disk. Pair it with
 the same exchange from the RomWBW article and ask readers to spot
 which transcript came from the board.
-Explain how a replay seed and retained logs help investigate a failure.
+
+Use the [interactive host monitor] to try the same boot by hand. Include
+the `/SHARE/HELLO.TXT` file that the [scripted boot] adds to the image
+and export `/SHARE` as drive C. Explain how a replay seed and retained
+logs help investigate a failure in the scripted run.
+
 The emulation results cover the packaged software path. Physical clock
-and bus timing need the board checks.
-[Host guide and package check](../developer/host-integration.md#test-a-package-before-copying-it-to-a-card).
+and bus timing need the board checks. See the [package check].
 
 - **2026-12-07** — Added native guest programs and test suites that can run on a board or under a harness. [`06dc9d2`](https://github.com/jblang/z80ctrl/commit/06dc9d22488bd233c5fc495c2d4a80b027a60e79)
 - **2026-12-10** — Published development downloads and pinned the RomWBW build input in CI. [`9b3236a`](https://github.com/jblang/z80ctrl/commit/9b3236a58f6fb88d00ce72ee57e9f91895012eed) [`32574ac`](https://github.com/jblang/z80ctrl/commit/32574aca0ee0ef468880648fa6fba2702861d406)
@@ -550,8 +554,13 @@ for anyone without the video board.
 
 The archive already covers the Classic Rev 6 and CPU/RAM/RTC design,
 MSX-BASIC keyboard emulation, the LCD examples, flash programming and
-ordinary transparent paging. Keep those as background for new projects. An article
-about the SIMH pseudo-device, interactive host console or front panel
-can follow a working demo. The current proposals are useful source
-material for that later work.
-[SIMH pseudo-device plan](../developer/plans/simh-pseudo-device.md) · [Interactive host console plan](../developer/plans/guest-service-integration-testing.md) · [Front panel proposal](../developer/plans/front-panel-proposal.md).
+ordinary transparent paging. Keep those as background for new projects.
+Revisit the [SIMH pseudo-device] and [front panel] when each has a
+working demo.
+
+[chips Z80 emulator]: https://github.com/floooh/chips/blob/7ef8776f637a6424ac615da64de6b968b06de791/chips/z80.h
+[interactive host monitor]: ../developer/host-integration.md#start-the-monitor
+[scripted boot]: ../developer/host-integration.md#replay-a-boot
+[package check]: ../developer/host-integration.md#test-a-package-before-copying-it-to-a-card
+[SIMH pseudo-device]: ../developer/plans/simh-pseudo-device.md
+[front panel]: ../developer/plans/front-panel-proposal.md

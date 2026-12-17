@@ -61,7 +61,7 @@ nav:
     - Build and test:
       - Firmware builds and unit tests: docs/developer/firmware-build.md
       - Guest software and builds: guest/README.md
-      - Host integration tests: docs/developer/host-integration.md
+      - Run and test z80ctrl on your computer: docs/developer/host-integration.md
       - Guest test suites: docs/developer/guest-tests.md
       - Rev 6 hardware checks: docs/developer/hardware-validation.md
     - Project maintenance:

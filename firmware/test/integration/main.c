@@ -1,11 +1,17 @@
+#include <errno.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
+#define FAT_IMAGE_STREAMS
 #include "../fat_image.h"
+#include "acia.h"
 #include "avr_uart.h"
 #include "board.h"
+#include "console.h"
+#include "cpmfs.h"
 #include "diskimg.h"
+#include "fat.h"
 #include "io.h"
 #include "control.h"
 #include "uart.h"
@@ -13,12 +19,72 @@
 
 #ifdef _WIN32
 #include <fcntl.h>
+#include <share.h>
 /* The firmware's io.h shadows the CRT header that declares _setmode. */
 _CRTIMP int __cdecl _setmode(int fd, int mode);
+#else
+#include <sys/file.h>
 #endif
 
-const char z80ctrl_banner[] = "integration";
-const char z80ctrl_copyright[] = "";
+/* Each FatFs mount has its own cache. Hold the lock through fclose(),
+ * including the final writes on quit or EOF. */
+static FILE* open_image(const char* path)
+{
+#ifdef _WIN32
+    FILE* file = _fsopen(path, "r+b", _SH_DENYWR);
+#else
+    FILE* file = fopen(path, "r+b");
+    if (file && flock(fileno(file), LOCK_EX | LOCK_NB) != 0) {
+        fprintf(stderr, "Cannot lock FAT image %s: %s\n", path, strerror(errno));
+        fclose(file);
+        return NULL;
+    }
+#endif
+    if (!file)
+        fprintf(stderr, "Cannot open FAT image %s: %s\n", path, strerror(errno));
+    return file;
+}
+
+static int close_image(void)
+{
+    bool failed = false;
+    /* Debug stops keep guest files open so execution can resume. Close
+     * them while the volume is still mounted when the host exits. */
+    for (uint8_t unit = 0; unit < ACIA_COUNT; unit++) {
+        if (!acia_attach(unit, ACIA_OUTPUT, ACIA_UNATTACHED, NULL))
+            failed = true;
+        if (!acia_attach(unit, ACIA_INPUT, ACIA_UNATTACHED, NULL))
+            failed = true;
+    }
+    if (cpmfs_close_all() != FR_OK)
+        failed = true;
+    fat_close_all();
+    for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; unit++)
+        if (diskimg_get(unit)->mounted && diskimg_unmount(unit) != FR_OK)
+            failed = true;
+    if (f_mount(NULL, "", 0) != FR_OK)
+        failed = true;
+    if (fclose(image) != 0)
+        failed = true;
+    if (failed)
+        fprintf(stderr, "Failed to close the FAT image\n");
+    return failed ? EXIT_FAILURE : EXIT_SUCCESS;
+}
+
+void cli_quit(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+    exit(close_image());
+}
+
+void console_exit(int status)
+{
+    putchar('\n');
+    if (close_image() != EXIT_SUCCESS)
+        status = EXIT_FAILURE;
+    exit(status);
+}
 
 static void command(const char* line)
 {
@@ -103,17 +169,29 @@ static void run_guest(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
-    assert(argc >= 4);
+    bool interactive = argc == 3 && !strcmp(argv[2], "interactive");
+    assert(interactive || argc >= 4);
 #ifdef _WIN32
-    assert(_setmode(_fileno(stdout), _O_BINARY) != -1);
+    if (!interactive)
+        assert(_setmode(_fileno(stdout), _O_BINARY) != -1);
 #endif
-    setvbuf(stdout, NULL, _IOLBF, 0);
-    iox_init();
-    MREQ_HI;
-    image = fopen(argv[1], "r+b");
-    assert(image && f_mount(&fs, "", 1) == FR_OK);
+    setvbuf(stdout, NULL, interactive ? _IONBF : _IOLBF, 0);
+    board_init();
+    image = open_image(argv[1]);
+    if (!image)
+        return EXIT_FAILURE;
+    if (f_mount(&fs, "", 1) != FR_OK) {
+        fprintf(stderr, "Cannot mount FAT image %s\n", argv[1]);
+        fclose(image);
+        return EXIT_FAILURE;
+    }
     iorq_init();
-    if (!strcmp(argv[2], "monitor")) {
+    if (interactive) {
+        host_uart_init();
+        console_active = true;
+        fputs(z80ctrl_banner, stdout);
+        cli_start();
+    } else if (!strcmp(argv[2], "monitor")) {
         for (int i = 3; i < argc; ++i) {
             printf("> %s\n", argv[i]);
             command(argv[i]);
@@ -135,12 +213,13 @@ int main(int argc, char** argv)
                 command("watch halt on");
             replay(argv[3], strtoul(argv[4], NULL, 10), strtoul(argv[5], NULL, 10));
         } else {
+            if (!strcmp(argv[2], "nmi"))
+                board_pulse(NMI);
+            if (!strcmp(argv[2], "reset"))
+                board_pulse(RESET);
             run_guest(argc - 3, argv + 3);
             assert(board_spi_transfers() == (!strcmp(argv[2], "spi") ? 2 : 0));
         }
     }
-    for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; unit++)
-        if (diskimg_get(unit)->mounted)
-            assert(diskimg_unmount(unit) == FR_OK);
-    assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
+    return close_image();
 }

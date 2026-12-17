@@ -53,7 +53,7 @@ static const char* library_com;
 
 static char loaded[MAXBUF], builtin_arg[MAXBUF];
 static const char* last_message;
-static bool help_has_about, help_has_reset, help_has_type, help_has_cat;
+static bool help_has_about, help_has_quit, help_has_reset, help_has_type, help_has_cat;
 static uint8_t active_prg_argc, captured_prg_argc;
 static char* const* active_prg_argv;
 static char captured_prg_args[4][MAXBUF];
@@ -200,6 +200,7 @@ int printf_P(const char* format, ...)
         const char* name = va_arg(args, const char*);
         assert(rx_hook);
         help_has_about |= !strcmp(name, "about");
+        help_has_quit |= !strcmp(name, "quit");
         help_has_reset |= !strcmp(name, "reset");
         help_has_type |= !strcmp(name, "type");
         help_has_cat |= !strcmp(name, "cat");
@@ -327,6 +328,12 @@ void cli_type(int argc, char* argv[])
     assert(!strcmp(argv[0], "type") || !strcmp(argv[0], "cat"));
     assert(argc == 3 && !argv[3]);
     assert(!strcmp(argv[1], "A.txt") && !strcmp(argv[2], "/DIR/B.BIN"));
+    builtins++;
+}
+
+void cli_quit(int argc, char* argv[])
+{
+    assert(argc == 1 && !strcmp(argv[0], "quit") && argv[1] == NULL);
     builtins++;
 }
 
@@ -886,9 +893,14 @@ int main(void)
     dispatch("attach 3 rw TEXT.TXT");
     assert(attached == 3);
     dispatch("help");
-    assert(help_has_about && !help_has_reset);
+    assert(help_has_about && help_has_quit && !help_has_reset);
     assert(help_has_type && !help_has_cat);
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
+    reset();
+    dispatch("quit now");
+    assert(!builtins && !strncmp(last_message, "usage:", 6));
+    dispatch("QuIt");
+    assert(builtins == 1 && !probes);
     reset();
     dispatch("rx");
     assert(builtins == FEAT_XYMODEM);
