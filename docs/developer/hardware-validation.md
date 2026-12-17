@@ -500,9 +500,33 @@ when retiring the test card, with the startup script last.
 
 ## Optional Tests
 
-The peripheral tests require additional hardware. Install the equipment
-for the subsystem you changed and run only the corresponding test.
-The XMODEM and YMODEM tests use UART0 and require a separate firmware build.
+Run the checks for the subsystem you changed. Peripheral tests need
+extra hardware. XMODEM and YMODEM use UART0 and a separate firmware build.
+
+### Reduced feature builds
+
+When changing a [feature switch], run the [host tests] first. Compare
+stock with the affected configuration on the same board, card and clock.
+Record the flags and the differences in linked flash and static SRAM.
+The [smoke test] expects both standalone BDOS and CP/NET. If you disable
+either one, run the applicable commands by hand.
+
+| Build | What to check |
+| --- | --- |
+| `FEAT_CPNET_FAT=0` | Run [BDOSTEST] with B shared. Standalone programs should still read and write the shared directory. |
+| `FEAT_BDOS_FAT=0`, `FEAT_CPNET_FAT=1` | Map K on [both RomWBW slices]. Time the [PIP copies] through close and compare both returned files with the original 16,640 bytes. |
+| `FEAT_CPNET_FAT_CPM3=0` | Repeat the copies and check `RDATE`. Compare the CP/M 3 label and last-record replies with the [emulator results]. A rejected length update must leave the file and its attributes intact. |
+
+Remove test files, unmount the images and clear the shares before
+restoring stock firmware. Run the smoke test again to check the setup.
+
+### RTC battery retention
+
+With a battery fitted, record the monitor's `date`, the time on the PC
+and the RomWBW `NVSW` settings. Power off for a known interval. Read
+`date` again **before starting the runner**, which can reset the clock.
+Check that the clock advanced by the elapsed time and the settings
+survived the power cycle.
 
 ### UART1 loopback
 
@@ -528,7 +552,13 @@ reference voltage. See [MCP3008 Figure 6-1].
 
 For TMS9918A changes, cold boot with the VDP fitted and `/FONT.BIN` on
 the card. At `base 0`, use `tmsdump 208 20f`. The first eight bytes
-should match the glyph for A at offset 0208h in the font file.
+should match the glyph for A at offset 0208h in the font file. The
+stock bytes are `38 44 44 44 7C 44 44 00`.
+
+For font loader changes, edit those eight bytes in a disposable 2,048-byte
+copy. Cold boot again and verify the new bytes. A missing or short file
+should produce a serial diagnostic and leave the monitor usable. Restore
+the original font afterwards.
 
 [CPU/RAM/RTC board]: ../hardware/cpu-ram-rtc.md
 [runner]: ../../firmware/test/run_board.py
@@ -553,6 +583,12 @@ should match the glyph for A at offset 0208h in the font file.
 [Send a batch]: ../guides/monitor.md#send-from-minicom-with-zmodem
 [Receive the results]: ../guides/monitor.md#send-to-minicom-with-zmodem
 [local and mapped drives]: romwbw-port.md#copy-between-local-and-mapped-drives
+[feature switch]: ../guides/firmware-installation.md#select-firmware-features
+[host tests]: firmware-build.md#run-the-host-tests
+[BDOSTEST]: #native-and-cpm-programs
+[both RomWBW slices]: #romwbw-disk-slices-and-cpnet
+[PIP copies]: #time-a-cpm-file-copy
+[emulator results]: plans/complete/firmware/firmware-feature-flags.md#verification-at-handoff
 [wired loopback test]: guest-tests.md#aciatest--acia-and-uart
 [those protocols enabled]: ../guides/firmware-installation.md#select-firmware-features
 [reserve the SPI header]: ../hardware/io-expander.md#reserve-populated-spi-headers

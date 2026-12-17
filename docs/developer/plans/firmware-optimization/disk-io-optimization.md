@@ -1,0 +1,551 @@
+# Disk I/O optimization
+
+**Open · 2026-12-17.** Keep the bounded maps and per-block sync at
+`f115218`. The current startup delay is acceptable. Prioritize operations
+repeated during a transfer. Follow the [shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
+
+**Next.** Add an [isolated 512-byte write](#isolate-the-512-byte-guest-write)
+to the diagnostic benchmark. Establish the baseline at both observed
+offsets before changing the shared page writer.
+
+## Current baseline
+
+The regular image uses 83,260 flash and 4,103 static SRAM bytes.
+Use the [same setup and flags](firmware-optimization.md#schedule-the-comparisons)
+for each comparison. Keep uniform `-Os`, shared prologues, relaxation
+and LTO. The regular HEX SHA-256 prefix is `4ce8bc49d0f2`.
+
+These are [hardware means](../complete/guest-software-and-storage/fatfs-upgrade.md#hardware-timings)
+in seconds from three regular runs with one image. The menu, first
+prompt and session all start at `romwbw`. The session ends after the
+second 130-record PIP copy. K is the CP/NET drive and A is the image.
+
+| Slice | Boot menu | CP/M prompt | K to A | A to K | Both copies | Session |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 2.736 | 4.464 | 3.240 | 2.573 | 5.813 | 14.003 |
+| 3 | 2.736 | 4.602 | 2.358 | 1.349 | 3.708 | 10.903 |
+
+BDOSTEST averaged 0.604 s and Altair PIP 3.311 s. The single standalone
+PIP check took 0.648 s for 16,640 bytes. It verified data and timestamps.
+Get repeated measurements before using it as a throughput baseline.
+
+### Supporting evidence
+
+The [fast seek comparison](disk-io-optimization/fast-seek.csv) covers
+`016ca8e` to `a22d0cd`. The [FatFs comparison](../complete/guest-software-and-storage/fatfs-upgrade/comparison.csv)
+covers `a22d0cd` to `f115218`. Both give three samples in seconds per
+build and workload. Use the regular board rows for throughput. The
+diagnostic subtotals overlap. See the [standalone PIP checks](../complete/guest-software-and-storage/fatfs-upgrade/standalone.csv)
+for the separate timestamp and data verification.
+
+| Data | What it covers |
+| --- | --- |
+| [Diagnostic batches](disk-io-optimization/diagnostics.csv) | File calls, block requests, record DMA and floppy operations. Join to the [run log](firmware-optimization.md#supporting-evidence) for build and input details. |
+| [Isolated file calls](disk-io-optimization/primitives.csv) | Three early host and board measurements per call. The raw columns give nanoseconds or cycles per operation. |
+| [Block timing](disk-io-optimization/block-timing.csv) | The separate host and board trials before fast seek. Seek and sync times fall within the block totals. |
+| [Original host seeks](disk-io-optimization/host-seeks.csv) | Sector traffic by command, with reads for each backward seek in order. |
+| [Mapped host seeks](disk-io-optimization/mapped-seeks.csv) | Offsets, sector reads, map size, status and duration for each call. Offset 4294967295 requests map creation. Empty copy fields identify calls outside the four timed copies. |
+
+### Where the current copies spend time
+
+Three diagnostic board runs on `f115218` gave these mean milliseconds
+per copy. Each local block request includes dispatch, positioning, file
+access and memory transfer. Sync is part of write time. The last column
+covers 130 successful CP/NET records on K. Guest execution and file
+metadata also contribute to the [whole command](#current-baseline).
+
+| Slice, copy | Block reads | Block writes | Sync within writes | Backward seeks | Forward seeks | CP/NET records |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0, K to A | 718.52 | 903.75 | 832.42 | 0.76 | 0.36 | 180.68 |
+| 0, A to K | 662.19 | 0 | 0 | 0.28 | 0.36 | 255.81 |
+| 3, K to A | 331.12 | 360.47 | 289.41 | 0.49 | 0.24 | 182.61 |
+| 3, A to K | 227.07 | 0 | 0 | 0.18 | 0.12 | 203.34 |
+
+**Keep the long sync samples.** In the `f115218` diagnostic slice 0 K to A
+runs, the same 37 sync calls took 1.914, 0.309 and 0.274 s in total.
+Including the slow run, the diagnostic pair averaged 9.83% longer than
+on `a22d0cd`. The cause is unresolved. Report sync within write time,
+retain sync after every block write and [repeat both builds](firmware-optimization.md#repeat-and-resume)
+if variation could change the decision.
+
+The four copies still issued 240, 221, 114 and 77 block reads.
+At 20 MHz, a saving of one AVR cycle per byte would be smaller than
+the observed spread in [regular copy times](firmware-optimization/runs.csv).
+
+| Slice | Block reads per pair | Potential saving at one cycle per byte | Slowest minus fastest pair |
+| --- | ---: | ---: | ---: |
+| 0 | 461 | 11.8 ms | 16.4 ms |
+| 3 | 191 | 4.9 ms | 34.4 ms |
+
+The isolated 512-byte file reads averaged 1.924 and 1.931 ms on the
+two slices. Subtracting those times from whole block requests does
+not isolate DMA overhead.
+
+### Isolate the 512-byte guest write
+
+The original [host traces](iorq-optimization/transfers.csv) show that
+each of the 652 block reads per four-copy run wrote one full page and
+two partial pages. Confirm the offsets and page counts on the current
+host build. Measure the file read and guest write separately in
+[block_io](../../../../firmware/lib/emulation/dma.c).
+
+1. Add two cases to the [bus benchmark](../../hardware-validation.md#time-bus-operations).
+   Time only `mem_write16` from a prepared 512-byte RAM buffer to
+   guest addresses 4064h and 406Ch. Their low bytes are 100 and 108
+   decimal. Report each offset separately. The existing `write512`
+   case in `bench micro` measures a file write.
+2. The [transfer helper](../../../../firmware/src/benchmark.c) uses
+   eight-bit lengths and buffers for one 128-byte record plus guards.
+   Allow for a 514-byte span and check stack use. Save the
+   original range, verify every byte and both guards outside the timed
+   interval, then restore and verify the range even after a failure.
+3. Update the [expected rows](../../../../firmware/test/integration/guests.py)
+   and [runner tests](../../../../firmware/test/test_board.py) together.
+   Check 256 writes per offset on the host first. On the board compare
+   mean cycles per write for the baseline and candidate using the
+   [repeat procedure](firmware-optimization.md#repeat-and-resume).
+   Use identical instrumentation in both builds.
+4. If the cycle saving repeats, run the four regular PIP copies and
+   verify readback and cleanup. Report the isolated and whole-copy
+   results separately. If copy times remain inconclusive, report that
+   uncertainty and weigh the measured cycle saving against flash cost.
+
+### Repeatable file workloads
+
+- Each regular board run copied `DATA.BIN` to `A:LOCAL.BIN` and returned
+  it to `K:NET0.BIN` or `K:NET3.BIN`. All six returned files matched.
+  The pair took 5.804–5.821 s on slice 0 and 3.693–3.727 s on slice 3.
+- In the original host traces each K to A copy issued 131 sequential
+  reads including EOF. Each return issued 130 writes and used a
+  temporary filename before rename. Check the FCB, EOF, final name,
+  exact length and contents. The timed counters omit EOF and metadata.
+- Boot the two SIMH disks, copy `A:EX.SUB` to `B:CHECK.TXT`, unmount
+  both and boot again. Compare the text on B with the source, check
+  that no copy appeared on A and remove the test file.
+
+### PIP automation still needed
+
+The [smoke runner](../../../../firmware/test/rev6/checks.py) handles one
+copy pair per slice. `--repeat` restarts the entire smoke test. The
+first block DMA trial can use that runner as it stands. Automate the
+following workloads before using them for comparisons.
+
+- **Repeated copies on one mount.** Keep the image mounted and remove
+  `A:LOCAL.BIN` before timing the second pair. Use `K:RPT0.BIN` or
+  `K:RPT3.BIN` for the second return. Time each pair separately and
+  compare both returned files with the original after close. For
+  diagnostic runs, extend the [record counters](../../../../firmware/src/benchmark.c)
+  to recognize the second pair and its filenames.
+- **Standalone BDOS.** Reproduce the [standalone check](../complete/guest-software-and-storage/fatfs-upgrade/standalone.csv).
+  Time a sequential read of all 130 records through standalone BDOS
+  separately from the alternating reads and writes in PIP. Use the same
+  input for both tests and include the final close in each total.
+  Copy `PIP.COM` from slice 0 through CP/NET. In the disposable work
+  directory, time `pip.com PIPCOPY.BIN=DATA.BIN[O]` through the next
+  prompt. Compare the closed file with the original on the PC. On the
+  board use ZMODEM for readback and check the `FAT_CMD_STAT` timestamp
+  against the RTC and PC clock. The host fixture uses a fixed FAT date.
+
+For both workloads, check that scratch names are free before starting.
+Extend readback and cleanup to cover every new output, including the
+temporary copy of `PIP.COM`. Rehearse success and failure on the host.
+Exclude any run that fails verification or leaves scratch files behind.
+
+## Ranked experiments
+
+Rank by likely time saved across a typical session relative to implementation
+and testing effort. Give repeated transfers more weight than startup.
+Only a comparison on regular firmware establishes a saving.
+
+| Rank | Experiment | Potential payoff | Effort |
+| ---: | --- | --- | --- |
+| 1 | Shorten the RomWBW block transfer loop | Moderate across both slices. Slice 0 makes 461 block reads per pair, each followed by a 512-byte transfer to guest RAM. | Low to inspect and try one loop change |
+| 2 | Reduce FAT traffic in standalone BDOS copies | Potentially high on long alternating reads and writes if the shared sector window changes files on every record. | Low to measure, higher if extra buffering is needed |
+| 3 | Reuse validated record lookups in BDOS and CP/NET | Moderate if path handling is significant. Each network copy moves 130 records through the shared code. | Moderate because aliases, permissions and remounts matter |
+| 4 | Shorten Altair byte reads | Lower priority. The boot and copy issued 68,089 data reads. Only part of that time is byte handling. | Low to isolate, moderate to verify device behavior |
+
+1. **Block DMA.** Establish the [isolated write baseline](#isolate-the-512-byte-guest-write).
+   The linked `mem_write_page` at `f115218` tests both the end address
+   and wrap on every byte. Try a do-while loop that stops at the end
+   address plus one modulo 256. Check both RAM and flash writers
+   generated by [DEFINE_MEM_WRITE_PAGE](../../../../firmware/lib/bus/memory.c).
+   Keep bus timing and direction changes intact. Check one byte, a full
+   page, unaligned blocks, page and bank crossings and untouched guest
+   RAM on failed reads. Drop it if the linked loop is unchanged, the
+   isolated writes show no gain or regular copies slow down consistently.
+2. **Standalone BDOS.** [Automate the standalone copy](#pip-automation-still-needed)
+   and repeat it with the original input and a longer one
+   across several CP/M extents. Repeat opens and searches in a directory
+   with many entries. Count physical reads and writes per 128-byte
+   record. Time close separately and include it in the total.
+   The warm 130-record mock already
+   avoids extra opens, directory reads, stats and syncs. If the trace
+   shows repeated reloads, compare `FF_FS_TINY=1` with `0` in a separate
+   host rehearsal build. Keep the [image regression test](../../../../firmware/test/cpnet_fat_image_test.c)
+   on the stock build. It explicitly checks tiny mode and displacement
+   of the shared window. Private buffers add 512 bytes per `FIL`, or 4,096
+   bytes for eight image slots alone. Check linked SRAM and worst-case stack
+   before any board trial. If the cost is prohibitive, use the result
+   only to estimate the value of narrower buffering.
+3. **BDOS and CP/NET.** Measure `exact_path` and `open_cached` inside
+   [open_record](../../../../firmware/lib/emulation/cpmfs.c) on warm hits.
+   If worthwhile, compare a direct match against the open slot with
+   rebuilding the path each time. Fall back on any uncertainty. Verify
+   aliases, changes of drive or user, access mode, stale handles, EOF,
+   FCB updates and exact length after remount. Repeat both directions
+   with CPNETLDR on slice 0 and NDOS3 on slice 3. Keep open, search
+   and close costs separate.
+4. **Altair.** Split [floppy reads](../../../../firmware/lib/emulation/floppy.c)
+   into first byte of a sector and remaining buffered bytes. If the
+   latter dominate, try a shorter common path. Compare with the
+   [isolated 137-byte reads](#isolated-file-calls). Preserve the 137-byte
+   boundary, padding, failed flush retry and status transitions. Repeat
+   the two-disk copy and verify it after remount and reboot.
+
+Run each experiment on the host first. Share unchanged fixtures and
+baselines. Take promising candidates to hardware and compare means
+from at least three runs. If fewer calls or faster byte transfers leave
+the regular workload unchanged, stop before adding more buffering or
+special cases. Retain the slow sync samples and include final close.
+Keep [guest wait measurements](iorq-optimization.md#optional-follow-up-on-guest-wait-times)
+optional. No logic analyzer is needed for these trials.
+
+### Deferred RomWBW startup experiment
+
+Revisit map creation only if startup becomes a problem with multiple
+images. The [three-image fixture](#evaluate-fatfs-fast-seek) took 197
+sector reads per image, even on fallback. Trace the first block request
+per unit through the first prompt and both copies. If the guest touches
+every drive at startup, deferral just shifts the wait.
+
+If some images stay idle, compare mapping at [mount](../../../../firmware/lib/emulation/diskimg.c)
+with mapping on the first valid block access for automatic mounts.
+Attempt once per mount, including fallback, and clear state on remount.
+Check the drive mask, later reads and writes on an idle drive, read-only
+media and injected map errors. Only an undersized table permits fallback.
+Reject a change that hides a media error or just improves menu time.
+
+## Original plan
+
+**Leave FatFs implementation code and the disk adapter unchanged.**
+Evaluate [configuration options](../../../../firmware/lib/fatfs/ffconf.h)
+and targeted compiler or linker settings when they could save substantial
+file operation time for the bytes spent. Measure the public calls from
+z80ctrl and compare complete workloads, linked flash, static SRAM and
+peak memory use. Preserve all required features and sequential I/O speed.
+
+## File operation priorities
+
+Rank changes by time saved across a verified workload. Give frequent
+operations their full weight. Use mean elapsed time and throughput on
+regular firmware for the decision. Use diagnostics to locate the cost.
+Keep these workloads separate and work through them in order.
+
+1. **RomWBW disk images.** Measure 512-byte reads and writes by unit
+   and block number, including positioning and write sync. Compare
+   sequential transfers with repeated directory access on both slices.
+2. **Standalone BDOS on FAT.** Time opens, searches, sequential reads
+   and writes, and close. Check file contents and the guest FCB after
+   transfers. Start with [BDOSTEST](../../guest-tests.md#bdostest--fat-backed-bdos-calls).
+3. **CP/NET.** Measure the exported drive separately from the local
+   disk image in each [PIP copy](../../hardware-validation.md#time-a-cpm-file-copy).
+   Check the complete transfer in both directions after close.
+4. **Altair disk operations.** Measure sector selection, byte transfers
+   and flushes with the two [SIMH images](../../hardware-validation.md#simh-floppy-disks).
+   Reopen the second image and check the copied file.
+
+Use normal execution and byte I/O as regression checks alongside DMA.
+Keep the existing debugger checks. Defer debugger tuning until the
+file workloads have been addressed.
+
+## Earlier measurements
+
+The stock timings below predate the maps. Use the [current baseline](#current-baseline)
+for new work. The measurements explain why the first change targeted
+image positioning instead of guest or compiler changes.
+
+### Stock workload timings
+
+Regular firmware `cbeb0bb5e55d` is the original reference for the final
+comparison. Use the [current baseline](#current-baseline) for new trials.
+Three [smoke tests](avr-compiler-flags.md#local-optimization-of-the-bus-modules) on the
+board passed readback and cleanup. The runner recorded PIP times
+in `report.json`. For the other commands, subtract the send timestamp
+in `events.log` from the timestamp of the next prompt. The [stock samples](disk-io-optimization/stock.csv)
+record these intervals in seconds. The numbers
+below are mean seconds per command, including guest and UART work.
+
+| Command interval | Slice 0 | Slice 3 |
+| --- | ---: | ---: |
+| `romwbw` to boot menu | 2.320 | 2.320 |
+| Slice selection to first CP/M prompt | 1.590 | 3.026 |
+| PIP from K to A | 3.462 | 4.613 |
+| PIP from A to K | 2.726 | 2.197 |
+
+BDOSTEST averaged 0.619 s. The Altair PIP copy averaged 3.308 s.
+The same Altair command took 4.484 s with dispatch timing enabled.
+Use the diagnostic runs to locate costs and regular builds to judge
+speedups.
+
+Include startup when comparing map strategies. Run each new image layout
+or sequence of repeated copies on the accepted build first.
+
+### Integrated benchmarks
+
+The [timed smoke test](../../hardware-validation.md#time-debugger-operations-and-sequential-records)
+now collects 71 rows in one diagnostic build. Three host rehearsals
+and three board runs passed with all 12 copies per platform, readback
+and cleanup. See the [integrated results](firmware-optimization/integrated-means.csv) for the counts,
+ranges and means. Use regular firmware for final speed comparisons.
+
+At `7e0fc5d` with the benchmark changes, diagnostic image `a09707dcb127`
+used 95,554 flash bytes (+13,240) and 4,050 static SRAM bytes (+183).
+The file test adds a 694-byte stack frame before saved registers and
+nested calls. The regular HEX still matched `cbeb0bb5e55d` at 82,314
+flash and 3,867 static SRAM bytes (+0 each).
+
+**RomWBW and CP/NET.** Board means below are milliseconds per copy.
+The local block totals include positioning and sync. The CP/NET column
+counts 130 successful sequential requests on K, excluding open, EOF
+and close. Guest execution and other requests also contribute to the
+whole copy.
+
+| Slice, copy | Whole copy | Local blocks | Backward seeks | Share of copy | Sync | CP/NET records |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0, K to A | 3,481.5 | 1,281.9 | 104.2 | 3.0% | 301.9 | 180.7 |
+| 0, A to K | 2,741.7 | 796.6 | 56.4 | 2.1% | 0.0 | 218.2 |
+| 3, K to A | 4,637.9 | 2,938.6 | 2,168.4 | 46.8% | 303.5 | 182.7 |
+| 3, A to K | 2,243.3 | 1,068.3 | 813.3 | 36.3% | 0.0 | 232.1 |
+
+Before [fast seek](#evaluate-fatfs-fast-seek), backward seeks on slice 3
+were the largest measured opportunity. On slice 0, sync took longer than
+all backward seeks combined during K to A.
+
+**Standalone BDOS on FAT.** BDOSTEST averaged 618.3 ms including
+guest execution and console output. Each row measures dispatch through
+handoff, including failed calls and EOF. The guest makes few sequential
+requests. Use a larger sequential transfer before estimating a sustained
+rate.
+
+| Operation | Calls | Total ms | ms per call |
+| --- | ---: | ---: | ---: |
+| Open | 12 | 100.09 | 8.34 |
+| Close | 10 | 41.98 | 4.20 |
+| Search | 10 | 34.52 | 3.45 |
+| Read | 3 | 3.79 | 1.26 |
+| Write | 2 | 17.18 | 8.59 |
+
+**Altair floppy.** The first boot through the copy included
+68,089 data reads (3,074.6 ms), 552 data writes
+(16.7 ms) and 80,143 control or status accesses
+(618.8 ms). These are aggregate dispatch times including any
+disk work. They do not isolate flush latency. PIP alone averaged
+4.484 s. The second boot verified the copy after remount.
+
+**Isolated checks.** Backward seeks over 16 blocks averaged 10.89 and 222.44 ms
+on slices 0 and 3. Aligned reads averaged 1.93 ms on both.
+The difference between these isolated tests comes from positioning.
+
+### RomWBW host profile
+
+At `7e0fc5d` with the benchmark changes, three temporary host traces
+of the smoke test gave identical counts below. Count from the PIP
+command through the returning prompt, including loading PIP. Count
+completed block requests at DMA handoff and 512-byte sectors at the
+host image stream. Mark the interval around `f_lseek` in
+[`prepare_block_io`](../../../../firmware/lib/emulation/diskimg.c) to
+identify the subset of reads needed for positioning.
+
+| Slice, copy | Block reads | Block writes | Seeks | Sectors read during seeks | Total sectors read |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0, K to A | 240 | 37 | 20 | 92 | 423 |
+| 0, A to K | 221 | 0 | 12 | 50 | 319 |
+| 3, K to A | 114 | 37 | 12 | 831 | 1,036 |
+| 3, A to K | 77 | 0 | 5 | 314 | 451 |
+
+On slice 3, the first copy returned repeatedly to blocks 51,232
+and 51,234. Eight backward seeks accounted for 808 of the 831 reads
+during seeks. The return copy had three such seeks. On slice 0,
+backward seeks took at most five sector reads each. The host image
+layout can differ from the SD card. These counts identify where to
+measure on hardware. They do not establish the fraction of elapsed
+time spent seeking.
+
+All three host traces had the same sequence of block requests.
+During K to A on slice 3, PIP read blocks 51,232 through 51,245
+six times in full. It wrote block 51,246 four times. The return copy
+read the full range once. The [request sequence](disk-io-optimization/block-ranges.csv)
+groups consecutive reads or writes into inclusive block ranges.
+
+A cache hit on the first block alone would usually move the backward
+seek to the second block. Holding the whole range uncompressed would
+require 7,168 bytes before bookkeeping. A write to the adjacent block
+can still force a seek. Evaluate changes by the seeks they eliminate
+across both reads and writes. Preserve the on-disk layout and work
+with fragmented images.
+
+In the same trace, slice 0 read blocks 2,080–2,092 six times during
+K to A and wrote block 2,092 four times. Both directions also included
+two full reads of 2,080–2,143. Distinguish these local disk requests
+from CP/NET record calls when counting repeated directory work.
+
+### Evaluate FatFs fast seek
+
+At `016ca8e`, stock disabled `FF_USE_FASTSEEK`. The option adds a
+pointer to every `FIL`. FatFs clears the pointer on open. The
+[disk image handler](../../../../firmware/lib/emulation/diskimg.c) supplies a
+cluster map in `FIL.cltbl` and calls `f_lseek` with `CREATE_LINKMAP`
+on each fixed-size hard disk mount. This walks the cluster chain once.
+Ordinary files and floppy images retain normal seeks. Only the
+[configuration](../../../../firmware/lib/fatfs/ffconf.h) changed in FatFs.
+
+| Regular build | Flash bytes | Δ | Static SRAM bytes | Δ |
+| --- | ---: | ---: | ---: | ---: |
+| Stock `cbeb0bb5e55d` | 82,314 | 0 | 3,867 | 0 |
+| Option alone `a1d3790a5771` | 83,018 | +704 | 3,911 | +44 |
+| Option and maps `93d4c8909706` | 83,126 | +812 | 4,103 | +236 |
+
+Each of eight slots reserves 24 bytes for two extent pairs, the length
+and a terminator. With three or more extents, map construction still
+walks the chain. The caller detaches the undersized map and uses
+ordinary seeks. Other failures abort the mount. The linked `f_lseek`
+local frame grew from 6 to 14 bytes. The mount frame stayed at 5 bytes.
+These figures exclude saved registers and nested calls. With RomWBW
+disabled, both HEX files matched at 80,908 flash and 3,803 static
+SRAM bytes.
+
+**Host.** Three traced runs used one extent and read 197 sectors to
+build the map per discovery (mean 0.358 ms). The [stock request
+counts](#romwbw-host-profile) and seek counts held. The 20, 12, 12
+and 5 seeks during the four copies each required zero sector reads.
+Stock had read 92, 50, 831 and 314 sectors respectively. Host copy
+times showed no clear gain. Three more rehearsals per regular build
+repeated both copies on the same mount and verified both returned
+files for each slice.
+
+An additional host test interleaved allocations on a FAT12 image.
+It wrote and reread six blocks in reverse order across a remount for
+one, two and three extents. The first two used maps and the third
+fell back. Mock tests covered independent drives, read-only images,
+fallback, remount and a map read error.
+
+A FAT32 host test mounted three 51,380,224-byte images at once.
+Each used four sectors per cluster. The images had one, two and
+three extents respectively. Discovery read 197 sectors per image
+to build the maps, including the image that fell back. Reading
+blocks 51,232 and 51,230 took two sector reads on each mapped
+image and 204 on the third. Writes to three positions in each
+image survived rediscovery. An unused image still incurs the
+entire scan during discovery.
+
+**Hardware.** Three regular runs per build passed all copies,
+readback and cleanup on the prepared card. Times are arithmetic
+means in seconds. The prompt and session intervals start with
+`romwbw`. They include the runner's 0.2 s menu delay. A session
+ends when the second PIP command returns, before deleting the
+local copy. PIP timings start when the runner sends Enter.
+
+| Interval | Stock slice 0 | Mapped slice 0 | Stock slice 3 | Mapped slice 3 |
+| --- | ---: | ---: | ---: | ---: |
+| Boot menu | 2.320 | 2.737 | 2.320 | 2.737 |
+| First CP/M prompt | 4.110 | 4.465 | 5.546 | 4.603 |
+| K to A | 3.462 | 3.256 | 4.613 | 2.363 |
+| A to K | 2.726 | 2.578 | 2.197 | 1.351 |
+| Both copies | 6.188 | 5.834 | 6.810 | 3.714 |
+| Session | 14.185 | 14.011 | 16.053 | 10.904 |
+
+Slice 3 (CP/M 3) reached the first prompt 0.943 s sooner despite the
+menu delay. K to A took 48.8% less time and A to K took 38.5% less.
+The session took 32.1% less time. Across three runs, the two copies
+together took 3.692–3.745 s with the map and 6.786–6.842 s on stock.
+
+Slice 0 (CP/M 2.2) reached the first prompt 0.354 s later. K to A
+took 5.9% less time and A to K took 5.4% less. Together the copies
+roughly covered the prompt delay. They took 5.823–5.857 s with the
+map and 6.181–6.195 s on stock. Including setup commands, the session
+saved 0.174 s (1.2%). The menu interval includes ROM loading and
+guest startup, so its change only estimates the extra discovery cost.
+BDOSTEST averaged 0.605 s and Altair PIP 3.313 s against 0.619 and
+3.308 s. Their ranges overlapped.
+
+**Seek timing.** Three additional board runs of diagnostic image
+`b4cdb55b65f7` passed with the same seek counts as stock. On slice 3,
+eight backward seeks into A averaged 0.486 ms combined, down from
+2,168.4 ms. The three on the return took 0.182 ms, down from
+813.3 ms. On slice 0, the corresponding totals dropped from 104.2
+to 0.759 ms and from 56.4 to 0.274 ms. The diagnostic image used
+96,376 flash and 4,286 static SRAM bytes (+822 and +236 against
+stock diagnostics). See the [fast seek samples](disk-io-optimization/fast-seek.csv).
+
+**Decision.** Keep the two-extent map and build it at mount. The
+slice 3 gains justify the extra flash and SRAM. Preserve sync after
+each block write. The board tests used one prepared image.
+[Mapping on first access](#deferred-romwbw-startup-experiment) is deferred.
+The original board firmware was restored and all 131,072 flash bytes verified.
+
+### RomWBW block timing
+
+A temporary diagnostic build at `7e0fc5d` used the stock flags and
+the [extended record timer](../../hardware-validation.md#time-debugger-operations-and-sequential-records).
+After the marker read, the next two carriage returns on ACIA0 start
+the PIP copies. The third ends the measurement. Count block requests
+through bus handoff. Time forward and backward seeks in `prepare_block_io`
+and sync in `diskimg_write_block` within those requests. Print the
+totals after leaving the guest.
+
+Three host rehearsals matched the independent request and seek counts.
+On slice 3, seeks averaged 2.16 and 0.81 ms per copy, about 62% and
+58% of the host time inside block requests. On slice 0, the means
+were 0.24 and 0.14 ms, about 9% and 7%. These percentages exclude
+guest execution and CP/NET requests.
+
+On the board, the temporary image `e4d6fb0e42d6` used 88,008 flash
+bytes (+5,694) and 3,979 static SRAM bytes (+112) against regular
+stock. All three runs passed with the same counts as the host, file
+readback and cleanup. These are mean milliseconds per copy. Block
+reads and writes include the seeks and syncs shown separately.
+
+| Slice, copy | Whole copy | Block reads | Block writes | Backward seeks | Forward seeks | Sync |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0, K to A | 3,483.7 | 851.1 | 430.3 | 104.2 | 89.9 | 302.0 |
+| 0, A to K | 2,764.6 | 796.3 | 0 | 56.4 | 86.0 | 0 |
+| 3, K to A | 4,646.9 | 2,498.7 | 447.1 | 2,168.6 | 61.2 | 310.9 |
+| 3, A to K | 2,212.1 | 1,068.4 | 0 | 813.4 | 29.5 | 0 |
+
+**Before mapping, backward seeks on slice 3 took 271 ms each.** They accounted for
+46.7% of the copy into A and 36.8% of the return copy. On slice 0,
+they accounted for 3.0% and 2.0%.
+
+Keep per-write sync, error recovery, media changes and shared access
+correct. Check the same files after remount. Compare regular firmware
+against the [current baseline](#current-baseline).
+
+### Isolated file calls
+
+Three host rehearsals and three board runs of `bench micro` passed
+all 36 rows. The temporary image `fcae9d942ebe` used 92,992 flash
+bytes (+10,678) and 3,956 static SRAM bytes (+89) against regular
+stock. It used a 512-byte local buffer. The stock HEX stayed unchanged.
+Each result below is the board mean per call. Timer1 ticks every
+3.2 µs for these tests. Times include call and timer overhead.
+
+| FatFs operation | Calls per run | Mean per call |
+| --- | ---: | ---: |
+| `f_lseek` back 16 blocks to 2,080 / 51,232 | 3 each | 10.894 / 222.424 ms |
+| `f_lseek` forward 16 blocks from those positions | 3 each | 0.122 / 0.123 ms |
+| `f_read` sequential 512 bytes at those positions | 16 each | 1.928 / 1.931 ms |
+| `f_write` aligned 512 bytes | 16 | 1.408 ms |
+| `f_sync` after each 512-byte write | 16 | 8.588 ms |
+| `f_read` sequential 128 / 137 bytes | 64 / 32 | 0.584 / 0.682 ms |
+| `f_write` sequential 128 bytes | 64 | 1.468 ms |
+| `f_close` after writing / after read-only open | 1 / 8 | 10.675 / 0.015 ms |
+| `f_stat` / read-only `f_open` | 8 each | 7.560 / 7.560 ms |
+
+The seek and 512-byte read tests opened `/ROMWBW/HD0.IMG` read-only.
+The other tests used a newly created 8 KiB file in `/TESTS/WORK`,
+overwrote existing space, checked both patterns and removed the file.
+The 128-byte writes deferred sync until close. Compare all calls
+needed to complete a transfer. Directory contents, allocation and
+cache state affect these timings. The read-only probe opens the file
+without a map. Use [mapped PIP measurements](#evaluate-fatfs-fast-seek)
+for the current RomWBW workload.

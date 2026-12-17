@@ -78,12 +78,12 @@ versions].
   Both indexed forms stopped at 0004h and the unindexed form at 0002h.
 
 [assembled instruction fixture]: ../../firmware/test/fixtures/z80ops.asm
-[indexed decoding fixes]: ../developer/plans/complete/disassembler-review.md#correctness
+[indexed decoding fixes]: ../developer/plans/complete/firmware/disassembler-review.md#correctness
 [opcode map]: ../../firmware/lib/util/disasm_opcodes.h
-[Rev 6 builds]: ../developer/plans/complete/disassembler-size.md#measurement-method
-[linked sizes]: ../developer/plans/complete/disassembler-size.md#where-the-bytes-went
-[experiment with both versions]: ../developer/plans/complete/disassembler-size.md#named-lookup-tables
+[Rev 6 builds]: ../developer/plans/complete/firmware/disassembler-size.md#measurement-method
+[linked sizes]: ../developer/plans/complete/firmware/disassembler-size.md#where-the-bytes-went
+[experiment with both versions]: ../developer/plans/complete/firmware/disassembler-size.md#named-lookup-tables
 [assembler comparison]: ../developer/host-integration.md#check-the-assembler-listing
-[verification record]: ../developer/plans/complete/disassembler-size.md#verification
+[verification record]: ../developer/plans/complete/firmware/disassembler-size.md#verification
 [Rev 6 stepping results]:
-  ../developer/plans/complete/interactive-host-console-and-debugger.md#indexed-cb-stepping
+  ../developer/plans/complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md#indexed-cb-stepping

@@ -42,7 +42,7 @@ Then follow one line of output back through [greet.asm](../../guest/greet.asm),
 the [console calls](../reference/guest-assembly.md#console-and-byte-io)
 and the ACIA handler in the [generated firmware reference](../developer/build-docs.md#generate-the-firmware-reference).
 Show search and the source links for the revision that built the site.
-Explain how moving the [wiki into the repository](../developer/plans/complete/documentation-overhaul.md)
+Explain how moving the [wiki into the repository](../developer/plans/complete/builds-tests-and-documentation/documentation-overhaul.md)
 lets a firmware change and its instructions ship together.
 Close with the [blog archive](../blog/README.md) and an older post
 whose hardware photos or video still help today. Point readers to the
@@ -69,7 +69,7 @@ open. The [2019 launcher](https://github.com/jblang/z80ctrl/blob/4451aaaabf5a29f
 padded the command line with spaces. The fix put a zero byte after the
 filename where ZDE expected one.
 
-The [earlier board test](../developer/plans/complete/firmware-code-review.md#compatibility-and-hardware-coverage)
+The [earlier board test](../developer/plans/complete/firmware/firmware-code-review.md#compatibility-and-hardware-coverage)
 confirmed command-line loading. Try saving, reopening and revising a
 short draft with today's ZSDOS runtime before committing to the whole
 post. Send the finished Markdown to the PC with
@@ -102,7 +102,7 @@ through the block driver to the disk image.
 
 - **2026-12-07** — Initial RomWBW launcher and AVR services for HBIOS, plus the original CP/NET server. Authored on 2026-12-05. [`34e8b94`](https://github.com/jblang/z80ctrl/commit/34e8b945f0ffffada3badf98ac6fa2658e4d5a9a) [`1b67be5`](https://github.com/jblang/z80ctrl/commit/1b67be5ced48bca3732c822bb775a6d89f661ec4) [`9c88687`](https://github.com/jblang/z80ctrl/commit/9c88687cd725ed810c09dd8a5f4a7096d314a283)
 - **2026-12-11** — Added `share`, switched to numbered disk images, moved mapped file I/O to the shared BDOS request, and adopted stock drive mapping on both slices. [`1c37662`](https://github.com/jblang/z80ctrl/commit/1c37662aa1dc6fbcbd22190f1d2239088c109aa0) [`bd1eddf`](https://github.com/jblang/z80ctrl/commit/bd1eddf9e104a3cea7ba85a149105c5a2fc71a80) [`15b8a08`](https://github.com/jblang/z80ctrl/commit/15b8a08be5edb24719696434716437e6e43c6e5e) [`f23d9d8`](https://github.com/jblang/z80ctrl/commit/f23d9d837c5c2b4669a496ebb37de759f3fdbef1)
-- **2026-12-11** — Both slices completed a 16,640-byte round trip on the replacement disk. Identify the disk and mapper if quoting timings. [`8189c77`](https://github.com/jblang/z80ctrl/commit/8189c7784f17dae64f40f2d326c29f64b6fa6d63) [Rev 6 results](../developer/plans/guest-service-board-tests.md#hardware-run-on-2026-12-11).
+- **2026-12-11** — Both slices completed a 16,640-byte round trip on the replacement disk. Identify the disk and mapper if quoting timings. [`8189c77`](https://github.com/jblang/z80ctrl/commit/8189c7784f17dae64f40f2d326c29f64b6fa6d63) [Rev 6 results](../developer/plans/complete/builds-tests-and-documentation/guest-service-board-tests.md#hardware-run-on-2026-12-11).
 - **2026-12-12** — The host harness read a shared file through both packaged clients. [`4c64845`](https://github.com/jblang/z80ctrl/commit/4c6484562cc221ccaea4207f5eed320c28b697e4)
 - **2026-12-12** — Fixed intermittent RomWBW relaunches on Rev 6 by setting the starting bank before the first fetch. [`b73f36d`](https://github.com/jblang/z80ctrl/commit/b73f36da924872ef9562a52b1a0f301db59e7dbc)
 
@@ -133,7 +133,7 @@ the booted CP/NET session to the RomWBW article.
 - **2019-12-02** — First AVR BDOS implementation for standalone CP/M programs. [`60cae82`](https://github.com/jblang/z80ctrl/commit/60cae821c7b05f5ed8e32a32f53c89691f1323fd)
 - **2019-12-05** — Revised the first implementation, including directory and record behavior. Authored on 2019-12-03. [`cabc1bc`](https://github.com/jblang/z80ctrl/commit/cabc1bc0853d6d86b4ea66fda9239b1d9332f41c)
 - **2026-12-10** — Fixed FatFs flush retries and timestamp handling. [`b178968`](https://github.com/jblang/z80ctrl/commit/b178968230aa14886607e5a5ede156d139e2021c)
-- **2026-12-11** — Replaced the standalone runtime with ZSDOS and then moved its record I/O onto the shared handler. A board run verified preserved dates and the 130-record copy. [`c856134`](https://github.com/jblang/z80ctrl/commit/c85613464de575eaa5f49e24ad3b0eb4752d1b76) [`15b8a08`](https://github.com/jblang/z80ctrl/commit/15b8a08be5edb24719696434716437e6e43c6e5e) [Board results](../developer/plans/guest-service-board-tests.md#hardware-run-on-2026-12-11).
+- **2026-12-11** — Replaced the standalone runtime with ZSDOS and then moved its record I/O onto the shared handler. A board run verified preserved dates and the 130-record copy. [`c856134`](https://github.com/jblang/z80ctrl/commit/c85613464de575eaa5f49e24ad3b0eb4752d1b76) [`15b8a08`](https://github.com/jblang/z80ctrl/commit/15b8a08be5edb24719696434716437e6e43c6e5e) [Board results](../developer/plans/complete/builds-tests-and-documentation/guest-service-board-tests.md#hardware-run-on-2026-12-11).
 
 ## 3. How the Z80 disassembler got 1,722 bytes smaller
 
@@ -180,7 +180,7 @@ spend an evening on it.
 
 Let readers play along. How many Z80 mnemonics can they find in
 `nopopush`? Starting at offsets 0, 2 and 4 gives `nop`, `pop` and
-`push`. [Overlapping words](../developer/plans/complete/disassembler-size.md#literal-tables)
+`push`. [Overlapping words](../developer/plans/complete/firmware/disassembler-size.md#literal-tables)
 saved 96 bytes in one prototype. How far would you go to save another two?
 
 Make the turning point the moment you realized how much tunnel vision
@@ -192,9 +192,9 @@ to ask a question you doubt you'd have thought of on your own.
 > words was I paying for?
 
 Give readers two experiments starting from the same 86,830-byte Rev 6
-image. [Rearranging the opcode table](../developer/plans/complete/disassembler-size.md#named-lookup-tables)
+image. [Rearranging the opcode table](../developer/plans/complete/firmware/disassembler-size.md#named-lookup-tables)
 from columns into rows added 20 bytes. Leaving the data alone and
-[forcing GCC to inline `append_literal`](../developer/plans/complete/disassembler-size.md#disassembler-inlining)
+[forcing GCC to inline `append_literal`](../developer/plans/complete/firmware/disassembler-size.md#disassembler-inlining)
 added 122. Show the calls and the code that GCC put in their place.
 
 Then explain why you were happy to let AI automate the prototypes,
@@ -203,7 +203,7 @@ have `noinline` on or off. Would you have tried all 64 combinations
 on three different table layouts? What did you want to try once you
 could get an answer to a question like that?
 
-Come back to that question with the [six bytes you chose to keep](../developer/plans/complete/disassembler-size.md#named-lookup-tables).
+Come back to that question with the [six bytes you chose to keep](../developer/plans/complete/firmware/disassembler-size.md#named-lookup-tables).
 Sharing the two directions of `LD` worked, but keeping them separate
 gave every wide table the same indexing rule. Explain how you weighed
 that tradeoff and what you'd look for in the compiler output next time.
@@ -291,7 +291,7 @@ one chip select leaves GPIO selection alone. Check status before using
 the reply and reload the command bytes for each sample.
 [Close the file](../reference/guest-assembly.md#native-sd-files) and
 show it with `type`. The host mock can illustrate the exchange while
-the expander awaits [hardware checks](../developer/plans/iox-interface.md#remaining-board-checks).
+the expander awaits [hardware checks](../developer/plans/loose-ends.md#iox-hardware-validation).
 Capture a real trace before publishing the project.
 
 - **2018-12-15 and 2018-12-30** — First Z80 access to the expander and the LCD clock example. [`543053a`](https://github.com/jblang/z80ctrl/commit/543053adc2433f524ec2b8f5b852e17668c18d8b) [`ecdf761`](https://github.com/jblang/z80ctrl/commit/ecdf7611c8bff4d624d0c1850f6d1ca5b47a6b15)
@@ -330,7 +330,7 @@ in a scratch checkout. Follow the change through the [`guest` and
 to the serial console on Rev 6. Show which outputs changed, check that
 the AVR image stayed the same and repeat the build without edits.
 
-Use the [migration record](../developer/plans/complete/platformio-build.md) to explain
+Use the [migration record](../developer/plans/complete/builds-tests-and-documentation/platformio-build.md) to explain
 how `host` and `host-win` build the pinned assembler, how `guest-compare`
 checks all 13 binaries against SjASMPlus and why the separate
 [`romwbw` target](../developer/romwbw-port.md#build-the-rom-and-disk-image)
@@ -375,7 +375,7 @@ include the hardware validation status at publication. Identify the branch
 and revision shown in each render. The current `platformio` design notes
 describe the earlier banking switch and serial links. The later
 `master` schematic uses software-controlled banking.
-[NG design and render](../developer/plans/nextgen-design.md) · [Wait logic tables](../developer/plans/nextgen-design.md#wait-logic).
+[NG design and render](../developer/plans/hardware-designs/nextgen-design.md) · [Wait logic tables](../developer/plans/hardware-designs/nextgen-design.md#wait-logic).
 
 - **2023-11-28** — First AVR128DB64 board design. [`062773d`](https://github.com/jblang/z80ctrl/commit/062773db04269946513f2fdd50db1ad0bc552757)
 - **2024-01-05 and 2024-01-17** — Switched to RCBus-80 footprints and added onboard serial UPDI programming. [`c2273bf`](https://github.com/jblang/z80ctrl/commit/c2273bfefbc6141c00546771cdd3824a8f2e6473) [`00beebd`](https://github.com/jblang/z80ctrl/commit/00beebd1ddbe873ee7d8cfb39abd45438d0018b1)
@@ -562,5 +562,5 @@ working demo.
 [interactive host monitor]: ../developer/host-integration.md#start-the-monitor
 [scripted boot]: ../developer/host-integration.md#replay-a-boot
 [package check]: ../developer/host-integration.md#test-a-package-before-copying-it-to-a-card
-[SIMH pseudo-device]: ../developer/plans/simh-pseudo-device.md
-[front panel]: ../developer/plans/front-panel-proposal.md
+[SIMH pseudo-device]: ../developer/plans/firmware-features/simh-pseudo-device.md
+[front panel]: ../developer/plans/hardware-designs/front-panel-proposal.md

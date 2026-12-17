@@ -74,39 +74,43 @@ nav:
       - Open plans:
         - Index and priorities: docs/developer/plans/README.md
         - Loose ends: docs/developer/plans/loose-ends.md
-        - Guest service board tests: docs/developer/plans/guest-service-board-tests.md
         - Firmware optimization:
-          - Priorities and benchmarks: docs/developer/plans/firmware-optimization.md
-          - Disk I/O optimization: docs/developer/plans/disk-io-optimization.md
-          - IORQ and bus transfers: docs/developer/plans/iorq-optimization.md
-          - Debugger optimization: docs/developer/plans/debugger-optimization.md
-          - Code size optimization: docs/developer/plans/code-size-optimization.md
-          - AVR compiler and linker flags: docs/developer/plans/avr-compiler-flags.md
-        - Front panel: docs/developer/plans/front-panel-proposal.md
-        - SIMH pseudo-device: docs/developer/plans/simh-pseudo-device.md
-        - System port pair: docs/developer/plans/system-port-pair.md
-        - IOX hardware validation: docs/developer/plans/iox-interface.md
-        - Next-generation board design: docs/developer/plans/nextgen-design.md
+          - Priorities and benchmarks: docs/developer/plans/firmware-optimization/firmware-optimization.md
+          - Disk I/O optimization: docs/developer/plans/firmware-optimization/disk-io-optimization.md
+          - IORQ and bus transfers: docs/developer/plans/firmware-optimization/iorq-optimization.md
+          - Debugger optimization: docs/developer/plans/firmware-optimization/debugger-optimization.md
+          - Code size optimization: docs/developer/plans/firmware-optimization/code-size-optimization.md
+          - AVR compiler and linker flags: docs/developer/plans/firmware-optimization/avr-compiler-flags.md
+        - Firmware features:
+          - SIMH pseudo-device: docs/developer/plans/firmware-features/simh-pseudo-device.md
+          - System port pair: docs/developer/plans/firmware-features/system-port-pair.md
+        - Hardware designs:
+          - Front panel: docs/developer/plans/hardware-designs/front-panel-proposal.md
+          - Next-generation board design: docs/developer/plans/hardware-designs/nextgen-design.md
       - Completed plans:
         - Index and outcomes: docs/developer/plans/complete/README.md
-        - Firmware code review: docs/developer/plans/complete/firmware-code-review.md
-        - Firmware refactoring: docs/developer/plans/complete/firmware-refactoring.md
-        - RomWBW reset bank on Rev 6: docs/developer/plans/complete/romwbw-boot-hang.md
-        - Firmware feature flags: docs/developer/plans/complete/firmware-feature-flags.md
-        - Disassembler review: docs/developer/plans/complete/disassembler-review.md
-        - Disassembler size and performance: docs/developer/plans/complete/disassembler-size.md
-        - FatFs upgrade: docs/developer/plans/complete/fatfs-upgrade.md
-        - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/romwbw-cpnet.md
-        - CP/M FAT directory enhancements: docs/developer/plans/complete/zsdos-cpnet-fat.md
-        - RomWBW FAT drives: docs/developer/plans/complete/romwbw-fat-drives.md
-        - Host integration tests: docs/developer/plans/complete/test-harness.md
-        - Interactive host console and debugger: docs/developer/plans/complete/interactive-host-console-and-debugger.md
-        - Automated Rev 6 validation: docs/developer/plans/complete/automated-rev6-validation.md
-        - PlatformIO migration: docs/developer/plans/complete/platformio-build.md
-        - Documentation overhaul: docs/developer/plans/complete/documentation-overhaul.md
-        - Task plan workflow: docs/developer/plans/complete/task-plan-workflow.md
-        - Blog publishing workflow: docs/developer/plans/complete/blog-publishing.md
-        - Firmware Doxygen reference: docs/developer/plans/complete/doxygen.md
+        - Firmware:
+          - Firmware code review: docs/developer/plans/complete/firmware/firmware-code-review.md
+          - Firmware refactoring: docs/developer/plans/complete/firmware/firmware-refactoring.md
+          - RomWBW reset bank on Rev 6: docs/developer/plans/complete/firmware/romwbw-boot-hang.md
+          - Firmware feature flags: docs/developer/plans/complete/firmware/firmware-feature-flags.md
+          - Disassembler review: docs/developer/plans/complete/firmware/disassembler-review.md
+          - Disassembler size and performance: docs/developer/plans/complete/firmware/disassembler-size.md
+        - Guest software and storage:
+          - FatFs upgrade: docs/developer/plans/complete/guest-software-and-storage/fatfs-upgrade.md
+          - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/guest-software-and-storage/romwbw-cpnet.md
+          - CP/M FAT directory enhancements: docs/developer/plans/complete/guest-software-and-storage/zsdos-cpnet-fat.md
+          - RomWBW FAT drives: docs/developer/plans/complete/guest-software-and-storage/romwbw-fat-drives.md
+        - Builds, tests and documentation:
+          - Host integration tests: docs/developer/plans/complete/builds-tests-and-documentation/test-harness.md
+          - Interactive host console and debugger: docs/developer/plans/complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md
+          - Guest service board tests: docs/developer/plans/complete/builds-tests-and-documentation/guest-service-board-tests.md
+          - Automated Rev 6 validation: docs/developer/plans/complete/builds-tests-and-documentation/automated-rev6-validation.md
+          - PlatformIO migration: docs/developer/plans/complete/builds-tests-and-documentation/platformio-build.md
+          - Documentation overhaul: docs/developer/plans/complete/builds-tests-and-documentation/documentation-overhaul.md
+          - Task plan workflow: docs/developer/plans/complete/builds-tests-and-documentation/task-plan-workflow.md
+          - Blog publishing workflow: docs/developer/plans/complete/builds-tests-and-documentation/blog-publishing.md
+          - Firmware Doxygen reference: docs/developer/plans/complete/builds-tests-and-documentation/doxygen.md
     - License: LICENSE.md
   - Blog: docs/blog/README.md
   - GitHub: https://github.com/jblang/z80ctrl

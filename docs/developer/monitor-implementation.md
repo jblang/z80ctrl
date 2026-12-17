@@ -94,4 +94,4 @@ receive windows, file contents and return to the monitor on a Rev 6 board.
 [C interface]: ../../firmware/lib/util/disasm.h
 [decoder tests]: ../../firmware/test/disasm_mock_test.c
 [assembler comparison]: host-integration.md#check-the-assembler-listing
-[Rev 6 measurements]: plans/complete/disassembler-size.md
+[Rev 6 measurements]: plans/complete/firmware/disassembler-size.md

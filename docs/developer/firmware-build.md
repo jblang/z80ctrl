@@ -19,7 +19,7 @@ and static RAM footprint.
 
 See the [firmware installation guide](../guides/firmware-installation.md#select-firmware-features)
 for build options. The [earlier size measurements] cover the switches at
-`f37047b`. To compare current builds, use the [Rev 6 board tests].
+`f37047b`. When changing a switch, [test the affected configuration].
 
 ### Measure flash and static SRAM by module
 
@@ -138,6 +138,6 @@ counts must all stay at their starting values throughout that loop. The test
 also reads the first and last records by number, closes the cache, reopens
 the copy and checks its length and every byte against the source.
 
-[earlier size measurements]: plans/complete/firmware-feature-flags.md#rev-6-size
+[earlier size measurements]: plans/complete/firmware/firmware-feature-flags.md#rev-6-size
 [size report]: ../../firmware/scripts/module_sizes.py
-[Rev 6 board tests]: plans/guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6
+[test the affected configuration]: hardware-validation.md#reduced-feature-builds

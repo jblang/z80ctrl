@@ -1,6 +1,6 @@
 # Loose ends
 
-**Open · 2026-12-16.** Run the native console checks on macOS and Windows.
+**Open · 2026-12-17.** Run the native console checks on macOS and Windows.
 For the remaining board checks, choose the equipment you have available.
 Record the revision, configuration and result with each check.
 
@@ -63,16 +63,41 @@ Only scripted boots provide those diagnostics.
   HALT and UART0 before reopening the port, since reopening it can reset
   the board. Check for leftover mounts and files before repeating the test.
 
+### Guest files and disk discovery
+
+Use a separate disposable card with the full guest distribution. The
+[smoke test card](../hardware-validation.md#test-files) has a smaller
+set of programs. Record both revisions, the card image and the UART log.
+
+- **Editor save and rename.** Open an existing scratch file in a
+  [standalone CP/M editor](../../guides/cpm-on-fat.md#program-compatibility).
+  Change a line, save over the file, rename it and exit to the monitor.
+  After a cold restart, check the new name and edited contents. Remount
+  the card on the computer and verify them again. The monitor's rename
+  test and BDOSTEST don't exercise an editor's temporary file sequence.
+- **CP/M 2.2 status display (low priority).** Extract `CPNETSTS.COM`
+  from the [user 4 library](../romwbw-port.md#cpnet-client-archives)
+  `CPN12Z8C.LBR` into user 0 on slice 0. [Map K to export C](../../guides/romwbw.md#start-cpnet-and-map-the-drive)
+  and check that CPNETSTS shows K as the sole remote drive. The
+  [earlier status check](complete/builds-tests-and-documentation/guest-service-board-tests.md#hardware-run-on-2026-12-11)
+  used CP/M 3.
+- **Offline image rename (low priority).** With only `HD0.IMG` and a
+  read-only `HD7.IMG` in the [numbered slots](../../reference/monitor-commands.md#romwbw-disk-images),
+  confirm slot 7 is read-only. Unmount the images and power down. On the
+  computer, rename `HD7.IMG` to `HD5.IMG`, preserving the FAT read-only
+  attribute. On the next cold boot, start RomWBW and check that slot 5
+  is read-only and slot 7 is empty. The [DMA mock](../../../firmware/test/dma_mock_test.c)
+  already tests the slot change.
+
 ### Installation and peripherals
 
 - **USBasp.** The [installation review] checked the bootloader command
   with a dry run. On a factory-new ATmega1284P, follow the [first-time
   installation procedure]. Verify the bootloader by uploading the
   monitor through UART0 and checking the startup banner.
-- **RTC and serial ports.** With a battery fitted, check that the clock
-  and RomWBW `NVSW` settings survive a power cycle. Use the [guest service
-  board tests] for UART1 loopback, the RTC and file timestamps. The
-  [IOX checks] cover the expander loopback and SPI headers.
+- **RTC, serial ports and video.** With the hardware fitted, check
+  [battery retention], [wired UART1 loopback] and [font loading].
+  The [IOX checks] cover the expander loopback and SPI headers.
 - **Sound and video cards.** The [RomWBW board runs] skipped expansion
   jumper checks, `TUNE` in timer mode and `VGMPLAY` with `hbios_tmr`.
   Record the cards, jumper settings and playback results when available.
@@ -99,9 +124,8 @@ The [decoder comparison] counted stack bytes through entry to `printf_P`.
 Measure peak stack use and elapsed time on the board for a fixed listing.
 Record the address range, input bytes, baud rate and output destination.
 The [mapped file service] also stages a record on the AVR stack. Measure
-peak use during a mapped copy, including the final close. Use the
-[stack measurement method] and the same card and clock as the
-[guest service board tests].
+peak use during a [mapped PIP copy], including the final close. Use the
+[stack measurement method] and keep the card and clock fixed.
 
 ### Measure peak stack use during ZMODEM reception
 
@@ -124,6 +148,42 @@ other?
    and heap in bytes for each case. Compare the completed upload byte
    for byte with the original. Verify that cancellation leaves no partial
    file and that the prompt returns after both transfers.
+
+## IOX hardware validation
+
+The [z80ctrl port reference](../../reference/dma-and-byte-io.md#z80ctrl-selectors)
+covers the RTC at `00h–0Ah`, timer at `10h–14h` and GPIO at `20h–26h`.
+[SPI DMA](../../reference/dma-and-byte-io.md#iox-spi-transfer-0x26) selects
+the chip and header for each transaction. The onboard MCP23S17 at address 0
+stays private. The [upgrade notes](../../reference/dma-and-byte-io.md#upgrading-iox-programs)
+cover retired DMA commands and the new GPIO layout. Use disposable media
+and follow [Hardware Validation].
+
+- Check discovery and [A0–A1 loopback](../../guides/native-programming.md#accessing-the-io-expander)
+  from the installed card. Check direction, output preload and pull-ups
+  at addresses 1, 2, 4 and 7. Confirm an invalid selection after a valid
+  one leaves the pins alone. At addresses 2 and 4, verify that SPI DMA
+  returns `RANGE` and leaves the header selects inactive.
+- With the peripherals disconnected, follow the
+  [select checks](../../hardware/io-expander.md#reserve-populated-spi-headers)
+  for both J11 positions where the backplane supports D15 reset.
+  Capture power-up and an AVR reset mid-transfer. With J11 tied to VCC,
+  check how long a retained low GPB output can select a header.
+  Verify selects stay inactive through SD and RTC traffic.
+- Check [one MCP3008 exchange](../hardware-validation.md#check-one-spi-transaction)
+  with timer interrupts enabled. Verify slow and fast clocks with a logic
+  analyzer using a device rated for the selected clock. Include a fast
+  request after a failed SD initialization.
+- Check [RTC port access](../../reference/dma-and-byte-io.md#rtc-port-access)
+  with each RTC driver and verify the timer works without an RTC.
+
+The [driver](../../../firmware/lib/iox/mcp23s17.c) writes zero to physical
+`05h` before any read. This clears BANK in bank 1 and disables GPINTENB
+in bank 0. After enabling hardware addressing through addresses 0 and 4,
+it raises the reserved latches before configuring the remaining pins.
+
+- [MCP23S17 register maps and IOCON, Table 3-1 and section 3.5.6](https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MCP23017-Data-Sheet-DS20001952.pdf)
+- [Rev A addressing erratum for A2 high](https://ww1.microchip.com/downloads/en/DeviceDoc/80311a.pdf)
 
 ## Four-window mapper
 
@@ -152,7 +212,7 @@ CP/M 2.2 and banked CP/M 3.
 
 ## Optional Rev 6 debugger traces
 
-The [serial tests](complete/interactive-host-console-and-debugger.md#rev-6-serial-tests)
+The [serial tests](complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md#rev-6-serial-tests)
 confirmed the bus sample and the first opcode breakpoint on the stock
 mapper. No pending firmware change depends on these captures. If either
 result becomes intermittent, use a logic analyzer and record the
@@ -199,13 +259,13 @@ reached the menu, including seven after CP/M 3.
 
 ## Two proposed build options
 
-After comparing the [stock and reduced builds] on the same board, card
-and clock, decide whether to offer the directory buffer option.
+If the directory buffer option is revisited, compare it with stock on
+the same board, card and clock using the [reduced build checks].
 Neither proposal is a
 [supported switch](../../guides/firmware-installation.md#select-firmware-features).
 
 - **`FEAT_BDOS_FAT_FULL_DIRECTORY` (default on).** The [standalone
-  prototype](complete/firmware-feature-flags.md#cpm-options) saved 130 bytes
+  prototype](complete/firmware/firmware-feature-flags.md#cpm-options) saved 130 bytes
   of static SRAM by moving a 128-byte result to the stack. Check peak
   stack use, Search Next, extent limits and whether ZXD can still read
   modification stamps before offering the reduced mode.
@@ -215,26 +275,29 @@ Neither proposal is a
 
 [runner tests]: ../../../firmware/test/test_board.py
 [board runner]: ../hardware-validation.md#run-the-checks
-[Rev 6 run]: complete/automated-rev6-validation.md#outcome-and-limitations
-[installation review]: complete/documentation-overhaul.md#hardware-and-installation
+[Rev 6 run]: complete/builds-tests-and-documentation/automated-rev6-validation.md#outcome-and-limitations
+[installation review]: complete/builds-tests-and-documentation/documentation-overhaul.md#hardware-and-installation
 [first-time installation procedure]: ../../guides/firmware-installation.md#first-time-bootloader-programming
-[guest service board tests]: guest-service-board-tests.md#where-to-resume
-[IOX checks]: iox-interface.md#remaining-board-checks
-[RomWBW board runs]: complete/romwbw-cpnet.md#earlier-rev-6-and-emulator-runs
+[battery retention]: ../hardware-validation.md#rtc-battery-retention
+[wired UART1 loopback]: ../hardware-validation.md#uart1-loopback
+[font loading]: ../hardware-validation.md#video
+[mapped PIP copy]: ../hardware-validation.md#time-a-cpm-file-copy
+[IOX checks]: #iox-hardware-validation
+[RomWBW board runs]: complete/guest-software-and-storage/romwbw-cpnet.md#earlier-rev-6-and-emulator-runs
 [host test]: ../../../firmware/test/tms_multicolor_mock_test.c
 [z80ctrl.c]: ../../../firmware/src/z80ctrl.c
-[firmware review]: complete/firmware-code-review.md#rev-6-hardware-checklist
+[firmware review]: complete/firmware/firmware-code-review.md#rev-6-hardware-checklist
 [Rev 6 schematic]: ../../../hardware/rev6/z80ctrl_schematic_REV6.pdf
-[decoder comparison]: complete/disassembler-size.md#memory-reads-and-stack-use
-[mapped file service]: complete/romwbw-fat-drives.md#rev-6-and-z80-size
+[decoder comparison]: complete/firmware/disassembler-size.md#memory-reads-and-stack-use
+[mapped file service]: complete/guest-software-and-storage/romwbw-fat-drives.md#rev-6-and-z80-size
 [stack measurement method]: #measure-peak-stack-use-during-zmodem-reception
 [ZMODEM receiver]: ../../../firmware/lib/util/zmodem.c
 [set up Minicom]: ../../guides/monitor.md#send-from-minicom-with-zmodem
 [four-window module]: ../romwbw-port.md#boot-and-bank-switching
 [alternate RomWBW ROM]: ../romwbw-port.md#alternate-rom-for-the-four-window-module
-[indexed CB check]: complete/interactive-host-console-and-debugger.md#indexed-cb-stepping
-[banked launch]: complete/interactive-host-console-and-debugger.md#bank-selection-at-reset
-[stock and reduced builds]: guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6
-[serial logs]: complete/romwbw-boot-hang.md#evidence-to-preserve
+[indexed CB check]: complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md#indexed-cb-stepping
+[banked launch]: complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md#bank-selection-at-reset
+[reduced build checks]: ../hardware-validation.md#reduced-feature-builds
+[serial logs]: complete/firmware/romwbw-boot-hang.md#evidence-to-preserve
 [Hardware Validation]: ../hardware-validation.md
-[silent boot failure]: complete/romwbw-boot-hang.md#first-opcode-fetch
+[silent boot failure]: complete/firmware/romwbw-boot-hang.md#first-opcode-fetch

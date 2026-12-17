@@ -17,7 +17,7 @@ describe a whole family in one entry, using names like `LD`, `HL` and
 turns those entries into compact tables in AVR flash. In choosing how
 to represent them, the first consideration is the size of the compiled
 code and tables. Next comes how easy it is to read and edit the opcode
-definitions, then how simple the macros can be. The [Rev 6 measurements](../developer/plans/complete/disassembler-size.md)
+definitions, then how simple the macros can be. The [Rev 6 measurements](../developer/plans/complete/firmware/disassembler-size.md)
 show what those choices cost.
 
 - [Follow one instruction](#follow-one-instruction)
@@ -109,7 +109,7 @@ an instruction. Both the last instruction and a refill can extend past
 the requested end. As the decoder consumes each byte, the callback
 prints it in hex and appends a printable character or `.` to the ASCII
 column. After decoding, `disasm_mem` prints the padding, ASCII column
-and instruction text. The [Rev 6 measurements](../developer/plans/complete/disassembler-size.md#memory-reads-and-stack-use)
+and instruction text. The [Rev 6 measurements](../developer/plans/complete/firmware/disassembler-size.md#memory-reads-and-stack-use)
 cover the extra stack used when the callback prints an immediate byte.
 
 The bus address wraps at FFFFh within the current mapping. The listing
@@ -259,7 +259,7 @@ The arrays start at byte offsets 40 and 48 in `opcodes.luts`.
 | 22h | 4 | 40 + 4 → MEM_WORD | 48 + 4 → HL | `ld (1234h), ix` |
 
 Storing both directions costs eight bytes each for the base and ED
-maps. [Sharing the two directions](../developer/plans/complete/disassembler-size.md#named-lookup-tables)
+maps. [Sharing the two directions](../developer/plans/complete/firmware/disassembler-size.md#named-lookup-tables)
 saves six bytes overall on Rev 6 once the extra decoding code is counted.
 
 ### Add a spelling
@@ -291,7 +291,7 @@ The compiler checks that the last table starts within the first 256
 bytes. The six-bit slot and four-byte maximum length bound `slot_offset`
 at `63 * 4 = 252`. Their sum can exceed 255, so `append_literal` adds
 the two offsets to the pointer separately. See the
-[Rev 6 comparison](../developer/plans/complete/disassembler-size.md#literal-tables).
+[Rev 6 comparison](../developer/plans/complete/firmware/disassembler-size.md#literal-tables).
 
 Keep the IX/IY pairs and the H/L halves in the order checked by the
 static assertions. Two tokens can have the same spelling but different
@@ -388,7 +388,7 @@ Both operand slots share `append_operand`. On optimized AVR builds,
 `DISASM_INLINE` keeps the immediate and displacement formatters inside
 that function. `NOINLINE` keeps `append_operand`, `append_literal` and
 `disasm_next_byte` separate so each has one copy. Recheck the
-[linked sizes](../developer/plans/complete/disassembler-size.md#disassembler-inlining)
+[linked sizes](../developer/plans/complete/firmware/disassembler-size.md#disassembler-inlining)
 when changing these helpers or the AVR toolchain.
 
 ## Build the flash tables
@@ -532,7 +532,7 @@ doesn't need a jump to the test address.
 4. Enter `step` once. Expect `nop` and a stop at 0004h. Clear the test
    breakpoint and watch when done.
 
-The [simulated stepping comparison](../developer/plans/complete/disassembler-size.md#verification)
+The [simulated stepping comparison](../developer/plans/complete/firmware/disassembler-size.md#verification)
 covers the same boundary. Board timing and peak stack use remain
 unmeasured.
 

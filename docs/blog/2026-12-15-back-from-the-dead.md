@@ -203,7 +203,7 @@ think. Find me over on [retro-comp].
 
 [wrote about using z80ctrl to program a flash ROM]:
   2018-06-28-transparent-paging.md
-[new board]: ../developer/plans/nextgen-design.md
+[new board]: ../developer/plans/hardware-designs/nextgen-design.md
 [AVR128DB64]: https://www.microchip.com/en-us/product/avr128db64
 [platformio branch]: https://github.com/jblang/z80ctrl/tree/platformio
 [strongly object]: https://rc2014.co.uk/ai-policy/
@@ -236,4 +236,4 @@ think. Find me over on [retro-comp].
 [retro-comp]: https://groups.google.com/g/retro-comp
 [December of 2019]: 2019-12-22-new-features.md#seamless-cpm-integration
 [ZDE 1.7]:
-  ../developer/plans/complete/firmware-code-review.md#findings-and-fixes
+  ../developer/plans/complete/firmware/firmware-code-review.md#findings-and-fixes
