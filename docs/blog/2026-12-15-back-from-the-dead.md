@@ -30,10 +30,11 @@ useful. Both can be true.
 ## RomWBW without a ROM
 
 In June of 2018, I [wrote about using z80ctrl to program a flash ROM] with
-RomWBW. There was one minor inconvenience involved in actually running it.
+RomWBW. There was just one problem:
 
-> You will have to remove the z80ctrl module and replace it with the clock
-> module and SIO/2 module in order to use RomWBW for now.
+>Actually running RomWBW with the z80ctrl is currently unsupported. You will
+>have to remove the z80ctrl module and replace it with the clock module and
+>SIO/2 module in order to use RomWBW for now.
 
 You can put the z80ctrl back in now.
 
@@ -57,11 +58,11 @@ z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
 0KB ROM, 512KB RAM, HEAP=0x59BB
 ```
 
-The ROM is in the RAM, and the AVR loaded it there from the microSD card. I
-added a memory manager to [my fork of RomWBW] that supports the [banking
-scheme](../hardware/cpu-ram-rtc.md#512kb-ram) on the CPU/RAM/RTC board with two
-of the sixteen 32 KiB banks at a time. I also added drivers for the serial
-ports, disk images, timer and real-time clock.
+There is no physical ROM. Instead, the AVR loads it into RAM from the microSD
+card. I added a memory manager to [my fork of RomWBW] that supports the
+[banking scheme](../hardware/cpu-ram-rtc.md#512kb-ram) on the CPU/RAM/RTC
+board with two of the sixteen 32 KiB banks at a time. I also added drivers
+for the serial ports, disk images, timer and real-time clock.
 
 With RomWBW, z80ctrl can now run CP/M 2.2, ZSDOS and banked CP/M 3 all from
 [one hard disk image]. Each OS gets its own 8 MiB slice. With the default
@@ -131,7 +132,7 @@ over the network and writes it to the local hard disk. Both ends of the copy go
 through the same AVR to the same SD card. One copy of `HELLO.TXT` is in the
 `SHARE` directory, and the other is buried inside `HD0.IMG`.
 
-## Native API
+## A native API
 
 Accessing two directories from CP/M is nice, but what I really want is to write
 Z80 programs that can access all the files on my SD card regardless of what
@@ -199,28 +200,6 @@ Doxygen.
 
 If there are any z80ctrl users still out there, I'd love to hear what you
 think. Find me over on [retro-comp].
-
-## Epilogue: Almost seven years to fix a bug
-
-In [December of 2019], I announced that you could run CP/M programs directly
-from the z80ctrl monitor. I'd gotten everything from Turbo Pascal to Zork
-working. There was one holdout.
-
-> Currently the ZDE editor is the only program I am aware of that does not
-> work. I still need to investigate why.
-
-I finally did. When you pass a filename to a CP/M program, the monitor puts the
-length of the command tail at `0080h` and the text starting at `0081h`. My code
-filled the rest of the buffer with spaces. ZDE was looking for a zero after the
-filename. I put one there and tried [ZDE 1.7] on the Rev 6 board. It opened the
-file!
-
-So now I have an editor that will open the file I give it, a way to get the
-file back to my PC and a place to put it. Maybe I ought to write the next post
-in ZDE. Nah, I'll probably just have AI do it.
-
-*Updated 2026-12-15. The CP/NET link now points to the file-sharing
-instructions in the RomWBW guide.*
 
 [wrote about using z80ctrl to program a flash ROM]:
   2018-06-28-transparent-paging.md
