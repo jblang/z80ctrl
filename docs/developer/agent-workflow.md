@@ -43,8 +43,10 @@ when several appear in the same directory.
 - **User work.** Inspect staged, unstaged and untracked changes. Ask before
   editing files with existing user changes. Preserve those changes. For each
   explicitly authorized file, add `--approved PATH` to the start command.
-  The same rule applies to the [handwritten samples](writing-samples.md) and to
-  [repairs to published posts](ci-and-releases.md#check-edits).
+- **Blog posts.** Change a post only at the user's explicit request. Pass
+  `--approved PATH` for each post, even for a link repair. This applies to
+  every Markdown file directly in `docs/blog/` except the archive index
+  (`README.md`), regardless of the date in the filename.
 - **Expanded scope.** Get permission before adding a file to a task in
   progress. Pass `--approved PATH` for each additional approved path to
   the final check. Keep the original scope file throughout the task.

@@ -56,14 +56,12 @@ small tasks directly if delegation would cost more.
 - Edit only files directly needed for the request. Skip unrelated cleanup.
   Ask before expanding scope or touching existing user work. Honor prior
   approval and preserve staged changes.
-- Read the [handwritten samples](docs/developer/writing-samples.md) for
-  tone before writing guides. Preserve them verbatim. Get explicit permission
-  before changing the sample file. Update the style guides only when asked
-  or as part of agreed work on documentation or coding standards.
+- Update the style guides only when asked or as part of agreed work on
+  documentation or coding standards.
 - Keep [blog drafts](docs/developer/build-docs.md#publish-a-blog-post) in
-  `docs/drafts/` until ready to publish. After the publication date, only
-  repair verified broken links with explicit permission. Change just the
-  destination and append a dated note explaining the repair.
+  `docs/drafts/` until ready to publish. Create, edit, rename or delete a
+  post in `docs/blog/` only when the user explicitly requests that change.
+  This includes link repairs. Use `--approved PATH` for each requested post.
 - [Choose the right page](docs/developer/style-guide.md#choose-a-home-for-the-information).
   Assume stock Rev 6 firmware and the prepared SD card in walkthroughs
   unless the task specifies otherwise. Does the reader need this detail?
@@ -105,7 +103,7 @@ if needed. On Windows, use `host-win` in place of `host`.
 | DMA layout | Check [service headers and handlers](firmware/lib/emulation), [guest library](guest/z80ctrl.asm), [wire format](docs/reference/dma-and-byte-io.md), [calling conventions](docs/reference/guest-assembly.md), [mocks](firmware/test) and [guest suites](docs/developer/guest-tests.md). |
 | Monitor or guest scenarios | `pio run -e host -t integration`. For [packages](docs/developer/host-integration.md#test-a-package-before-copying-it-to-a-card), set `Z80CTRL_CARD` to the extracted `sd_card` and use `-t integration-all`. |
 | HBIOS | Work in the `guest/RomWBW/` submodule and [verify the port](docs/developer/romwbw-port.md#verify-a-change). |
-| Board integration | Follow the [hardware checklist](docs/developer/hardware-validation.md) with disposable media. |
+| Board integration | Follow [Hardware Validation](docs/developer/hardware-validation.md) with disposable media. |
 | Documentation | `python3 docs/check_links.py` or `pio run -e host -t check-links`. Verify examples with the named equipment and inputs. Use [Doxygen and Pages checks](docs/developer/build-docs.md) as applicable. |
 | CI or edit checker | `python3 -B -m unittest discover -s .github/ci`. |
 

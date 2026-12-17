@@ -45,12 +45,10 @@ names. They check added or replaced lines in context. Review tone, terminology
 and examples against the [documentation style guide](style-guide.md) and
 check code against the [C and assembly conventions](coding-style.md).
 
-After the date in a post's filename, the checker rejects deletion, renaming
-and changes to the article. For a broken link, replace the destination and
-add a paragraph such as `*Updated: 2026-12-15 Fixed the moved CP/NET link.*`
-after the last paragraph or update and before any reference definitions.
-The checker tests local targets in the resulting checkout. Verify external
-links separately. CI uses the Chicago calendar date.
+You can [revise a published post](build-docs.md#publish-a-blog-post) without
+adding a dated note. The docs build still checks relative links, images
+and heading fragments. Only the local agent workflow requires explicit
+permission to change a post.
 
 ## Publish to GitHub Pages
 

@@ -38,7 +38,7 @@ to physical media, use the [Rev 6 hardware checks](hardware-validation.md).
 ## Documentation
 
 Use the [documentation style guide](style-guide.md) to choose where a
-topic belongs and the [handwritten samples](writing-samples.md) for tone.
+topic belongs.
 The [coding agent instructions](../../AGENTS.md) list the checks for each change.
 
 - [Check links](build-docs.md#check-documentation-changes) and

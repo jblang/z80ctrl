@@ -69,8 +69,9 @@ Once the commit reaches `platformio` by push or merge, the
 deploys the site automatically after the required checks pass. There is
 no separate publishing step.
 
-After the publication date, [only repair broken links](ci-and-releases.md#check-edits)
-and append a dated note identifying the link and the reason for the change.
+To revise a published post, edit it in `docs/blog/`, check the links and
+push the changes. If you ask a [coding agent](agent-workflow.md#limit-a-task-to-specific-files)
+to make the edit, specify the post and the changes you want.
 
 ## Generate the firmware reference
 

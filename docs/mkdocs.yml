@@ -67,7 +67,6 @@ nav:
     - Project maintenance:
       - Agent workflow: docs/developer/agent-workflow.md
       - Documentation style: docs/developer/style-guide.md
-      - Writing samples: docs/developer/writing-samples.md
       - Coding style: docs/developer/coding-style.md
       - Documentation builds: docs/developer/build-docs.md
       - CI and release packaging: docs/developer/ci-and-releases.md
