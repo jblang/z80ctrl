@@ -8,7 +8,7 @@ See the [outcome](#outcome) and [hardware timings](#hardware-timings).
 ## Original plan
 
 Upgrade independently of further tuning. Use `a22d0cd` with the
-[accepted fast seek maps](../firmware-optimization.md#evaluate-fatfs-fast-seek)
+[accepted fast seek maps](../disk-io-optimization.md#evaluate-fatfs-fast-seek)
 as the baseline. The regular image uses 83,126 flash bytes and 4,103
 static SRAM bytes. Compare identical features, compiler and linker flags.
 
@@ -54,7 +54,7 @@ The released R0.16 source still contains the overwrite and sync behavior these c
   and two extents, fallback on three, writes across remounts and ordinary
   files without maps. Retain sync after each block write.
 - Compare three regular and three diagnostic runs with the corresponding
-  [file benchmarks](../firmware-optimization.md#integrated-benchmarks).
+  [file benchmarks](../disk-io-optimization.md#integrated-benchmarks).
   Include discovery, the first CP/M prompt and both PIP directions
   on both slices. Report means separately for host and hardware.
   Keep startup cost visible and require verified file contents and cleanup.
@@ -165,7 +165,7 @@ respectively, compared with a previous mean of 0.288 seconds. Sync time
 is included in write time. All 71 diagnostic operation counts matched the
 baseline. Kept the slow sample in the mean. The measurements locate the
 delay in the flush path but cannot establish its cause. Earlier tests also
-saw [long waits](../firmware-optimization.md#follow-up-flag-comparison)
+saw [long waits](../avr-compiler-flags.md#follow-up-flag-comparison)
 before this upgrade.
 
 ### Board verification
@@ -189,7 +189,10 @@ handling had source review only.
 
 All seven board runs passed cleanup. Restored the original firmware
 and verified all 131,072 bytes of flash against the backup.
-The [optimization plan](../firmware-optimization.md) continues from
-this version. The local `firmware-optimization-handoff-20261217-fatfs.zip`
-contains the comparisons, raw reports, test scripts and separate
-upstream and project patches under `fatfs/`.
+The [optimization plan](../firmware-optimization.md#supporting-evidence)
+continues from this version. The [comparison samples](fatfs-upgrade/comparison.csv)
+give seconds per workload for the mapped R0.15 patch 1 control
+(`a22d0cd`) and R0.16 patch 2 candidate (`f115218`). The last two
+groups are host rehearsals. The [standalone checks](fatfs-upgrade/standalone.csv)
+include the PIP command and prompt times, readback hash and clocks.
+The whole check includes verification. Use `copy_s` for PIP alone.

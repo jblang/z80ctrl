@@ -1,2 +1,9 @@
+# Guest builds
+/build/
 /*.com
 /*.prg
+
+# Assembler output
+*.lst
+*.out
+*.err

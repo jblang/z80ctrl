@@ -1,0 +1,25 @@
+# KiCad temporary files and backups
+*.000
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*-backups
+*.kicad_prl
+*.sch-bak
+_autosave-*
+*-save.pro
+*-save.kicad_pcb
+fp-info-cache
+
+# Netlists and autorouter files
+*.net
+*.dsn
+*.ses
+
+# Exported bills of materials
+*.xml
+*.csv
+!/rev3/z80ctrl_bom_REV2.csv
+!/rev4/z80ctrl_bom_REV2.csv
+!/rev4/z80ctrl_bom_REV4.csv
+!/rev6/z80ctrl_bom_REV6.csv
+!/z80ram/z80ram_bom_REV2.csv

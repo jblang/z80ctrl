@@ -75,8 +75,13 @@ nav:
         - Index and priorities: docs/developer/plans/README.md
         - Loose ends: docs/developer/plans/loose-ends.md
         - Guest service board tests: docs/developer/plans/guest-service-board-tests.md
-        - Firmware optimization: docs/developer/plans/firmware-optimization.md
-        - MWAIT debugger: docs/developer/plans/mwait-debugging.md
+        - Firmware optimization:
+          - Priorities and benchmarks: docs/developer/plans/firmware-optimization.md
+          - Disk I/O optimization: docs/developer/plans/disk-io-optimization.md
+          - IORQ and bus transfers: docs/developer/plans/iorq-optimization.md
+          - Debugger optimization: docs/developer/plans/debugger-optimization.md
+          - Code size optimization: docs/developer/plans/code-size-optimization.md
+          - AVR compiler and linker flags: docs/developer/plans/avr-compiler-flags.md
         - Front panel: docs/developer/plans/front-panel-proposal.md
         - SIMH pseudo-device: docs/developer/plans/simh-pseudo-device.md
         - System port pair: docs/developer/plans/system-port-pair.md

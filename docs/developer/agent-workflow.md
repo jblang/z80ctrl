@@ -66,6 +66,13 @@ RomWBW submodule as one path. Review changes within it separately.
 For a standalone style check against `HEAD`, run
 `python3 -B .github/ci/edits.py`.
 
+## Keep temporary artifacts local
+
+Create a directory under `scratch/` at the repository root for one-off
+scripts, logs and trial builds. Git ignores this directory. Leave other
+tasks' files alone. Before handing off, save the measurements needed to
+continue the work alongside the relevant plan.
+
 ## Continue in the same session
 
 For a new task that touches your own uncommitted work, pass the previous
@@ -92,7 +99,8 @@ python3 -B .github/ci/edits.py --task "$next"
 
 Run builds, tests and documentation checks from the repository root.
 If PlatformIO cannot write to `~/.platformio`, set `PLATFORMIO_CORE_DIR`
-to a fresh directory under `/tmp`. Copy the required cached platforms and
+to a fresh directory under `scratch/`. Use an absolute path so the same
+cache works from any directory. Copy the required cached platforms and
 packages into its `platforms/` and `packages/` directories. You can symlink
 the installed AVR toolchain into `packages/` to avoid copying it.
 Use the same toolchain and settings for baseline and final measurements.

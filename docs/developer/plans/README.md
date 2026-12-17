@@ -15,7 +15,7 @@ before changing FatFs, feature switches or compiler settings.
 | --- | --- |
 | [Automated board checks](loose-ends.md#automated-board-checks) | Verify the runner's upload and return to UART0 on the next firmware update. Watch for a missing prompt after Z8CTEST. |
 | [Guest service board tests](guest-service-board-tests.md#where-to-resume) | Check editor save and rename, standalone sequential reads and the available peripherals. Compare PIP times with the packet build and [reduced builds](guest-service-board-tests.md#compare-stock-and-reduced-builds-on-rev-6). |
-| [Firmware optimization](firmware-optimization.md#evaluate-fatfs-fast-seek) | Compare mapping at mount with mapping on first access for multiple disk images. Include both CP/M prompts and both copy directions. |
+| [Disk I/O optimization](disk-io-optimization.md#isolate-the-512-byte-guest-write) | After host rehearsal, measure 512-byte guest writes at both observed offsets. Verify promising changes with regular PIP copies in both directions on both RomWBW slices. |
 
 Use the reduced-build results to decide whether to pursue the
 [directory buffer option](loose-ends.md#two-proposed-build-options).
@@ -24,14 +24,26 @@ Use the reduced-build results to decide whether to pursue the
 
 | Plan | Next step |
 | --- | --- |
-| [Firmware optimization](firmware-optimization.md#evaluate-fatfs-fast-seek) | Use [R0.16 patch 2](complete/fatfs-upgrade.md) with fast seek to test deferred map creation. Follow with standalone BDOS on FAT, CP/NET and Altair disk operations. |
 | [Loose ends](loose-ends.md#macos-and-windows) | Run the new tests on macOS and check the suite and live console on Windows. |
+
+## Firmware optimization
+
+Start with disk I/O. All five plans use the [same priorities and test
+procedure](firmware-optimization.md). Each links to its measurements
+and the [shared run log](firmware-optimization.md#supporting-evidence).
+
+| Plan | Next step |
+| --- | --- |
+| [Disk I/O optimization](disk-io-optimization.md#isolate-the-512-byte-guest-write) | Add the isolated RomWBW block DMA benchmark, then investigate standalone BDOS on FAT, CP/NET and Altair. Keep fast seek maps at mount. |
+| [IORQ and bus transfers](iorq-optimization.md) | Check bank writes and short memory transfers against the file workloads and normal execution. |
+| [Debugger optimization](debugger-optimization.md) | Verify software breakpoint and step costs after file and bus work. Defer [MWAIT](debugger-optimization.md#mwait-proposal) until hardware traces are available. |
+| [Code size optimization](code-size-optimization.md) | Use the linked module ranking to target CP/M file handling, BDOS and monitor commands. |
+| [AVR compiler and linker flags](avr-compiler-flags.md) | Keep the selected settings through code trials. Repeat the screen at the end and recheck inlining if flags change. |
 
 ## Design proposals
 
 | Plan | Next step |
 | --- | --- |
-| [MWAIT debugger](mwait-debugging.md) | Trace memory waits and bus handoffs on Rev 6 with its own clock before trying an external clock. |
 | [Front panel](front-panel-proposal.md) | Resolve the R/D switch and serial LED layout, then count the available IOX pins. The STEP prototype needs the expander. |
 | [SIMH pseudo-device](simh-pseudo-device.md) | Add an optional `simh` device. Leave FEh unassigned by default and protect physical UART routes. Test a CP/M 2.2 round trip using `R.COM` and `W.COM`. |
 

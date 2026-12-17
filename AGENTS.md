@@ -56,6 +56,9 @@ small tasks directly if delegation would cost more.
 - Edit only files directly needed for the request. Skip unrelated cleanup.
   Ask before expanding scope or touching existing user work. Honor prior
   approval and preserve staged changes.
+- Use `scratch/` at the repository root for temporary scripts, logs and
+  trial builds that should stay out of Git. Create a subdirectory for
+  each task as needed. Keep evidence for future work alongside its plan.
 - Update the style guides only when asked or as part of agreed work on
   documentation or coding standards.
 - Keep [blog drafts](docs/developer/build-docs.md#publish-a-blog-post) in
