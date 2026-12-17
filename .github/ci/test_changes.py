@@ -82,7 +82,7 @@ class ClassifyPathsTests(unittest.TestCase):
 
     def test_doxygen_and_pages_have_independent_inputs(self):
         self.assertEqual(enabled(["docs/audit_doxygen.py"]), {"audit"})
-        self.assertEqual(enabled(["doxygen-main.dox"]), {"docs", "audit"})
+        self.assertEqual(enabled(["firmware/doxygen-main.dox"]), {"docs", "audit"})
         self.assertEqual(enabled(["hardware/board.pdf"]), {"docs"})
         self.assertEqual(enabled(["hardware/board.kicad_pcb"]), set())
 

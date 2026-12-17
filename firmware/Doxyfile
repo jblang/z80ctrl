@@ -7,7 +7,7 @@ OPTIMIZE_OUTPUT_FOR_C  = YES
 MARKDOWN_SUPPORT       = YES
 AUTOLINK_SUPPORT       = YES
 
-INPUT                  = doxygen-main.dox \
+INPUT                  = firmware/doxygen-main.dox \
                          firmware/src firmware/include firmware/lib
 RECURSIVE              = YES
 FILE_PATTERNS          = *.c *.h *.dox

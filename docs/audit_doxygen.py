@@ -88,7 +88,9 @@ def check(profile, options, out, doxygen):
         module = ET.parse(xml / f"{file_id}.xml").find("compounddef")
         location = module.find("location").attrib["file"]
         files[location] = (file_id, module)
-    expected_files = inputs | ({"doxygen-main.dox"} if count is not None else {group.relative_to(Path.cwd()).as_posix()})
+    expected_files = inputs | {
+        "firmware/doxygen-main.dox" if count is not None else group.relative_to(Path.cwd()).as_posix()
+    }
     assert files.keys() == expected_files, (profile, expected_files - files.keys(), files.keys() - expected_files)
     for source in inputs:
         assert content(files[source][1].find("briefdescription")), source

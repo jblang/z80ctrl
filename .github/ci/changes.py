@@ -74,7 +74,7 @@ def classify_paths(paths):
         if path == "firmware/scripts/host_tools.py":
             tasks["native_romwbw"] = True
 
-        if (path == "doxygen-main.dox" or path.startswith(("firmware/Doxy", "firmware/doxygen-"))
+        if (path.startswith(("firmware/Doxy", "firmware/doxygen-"))
                 or (path.startswith(FIRMWARE) and suffix == ".dox")):
             tasks.update(audit=True, docs=True)
         if path == "docs/audit_doxygen.py":
