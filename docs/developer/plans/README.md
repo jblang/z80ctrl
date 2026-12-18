@@ -24,15 +24,17 @@ that don't need their own plan.
 
 ## Firmware optimization
 
-Start with disk I/O. All five plans use the [same priorities and test
-procedure](firmware-optimization/firmware-optimization.md). Each links to its measurements
-and the [shared run log](firmware-optimization/firmware-optimization.md#supporting-evidence).
+Start with IORQ and bus transfers on the Altair floppy benchmark, then work
+through disk I/O, debugger, code size and compiler flags. All five plans use
+the [same priorities, effort estimates and test procedure](firmware-optimization/firmware-optimization.md).
+Each links to its measurements and the
+[shared run log](firmware-optimization/firmware-optimization.md#supporting-evidence).
 
 | Plan | Next step |
 | --- | --- |
+| [IORQ and bus transfers](firmware-optimization/iorq-optimization.md) | Streamline internal port dispatch and `/WAIT` polling against the 148,784-dispatch Altair floppy `PIP` benchmark, then check short DMA transfers. |
 | [Disk I/O optimization](firmware-optimization/disk-io-optimization.md#isolate-the-512-byte-guest-write) | Add the isolated RomWBW block DMA benchmark, measure 512-byte guest writes on the board after host rehearsal, then investigate standalone BDOS on FAT, CP/NET and Altair. Keep fast seek maps at mount. |
-| [IORQ and bus transfers](firmware-optimization/iorq-optimization.md) | Check bank writes and short memory transfers against the file workloads and normal execution. |
-| [Debugger optimization](firmware-optimization/debugger-optimization.md) | Verify software breakpoint and step costs after file and bus work. Defer [MWAIT](firmware-optimization/debugger-optimization.md#mwait-proposal) until hardware traces are available. |
+| [Debugger optimization](firmware-optimization/debugger-optimization.md) | Maximize Z80 speed on unmatched `debug` cycles after bus and file work by skipping unnecessary `bus_status()` SPI snapshots, extracting cold watch/break output and tightening the T-state clock loop. |
 | [Code size optimization](firmware-optimization/code-size-optimization.md) | Use the linked module ranking to target CP/M file handling, BDOS and monitor commands. |
 | [AVR compiler and linker flags](firmware-optimization/avr-compiler-flags.md) | Keep the selected settings through code trials. Repeat the screen at the end and recheck inlining if flags change. |
 
@@ -42,6 +44,7 @@ and the [shared run log](firmware-optimization/firmware-optimization.md#supporti
 | --- | --- |
 | [SIMH pseudo-device](firmware-features/simh-pseudo-device.md) | Add an optional `simh` device. Leave FEh unassigned by default and protect physical UART routes. Test a CP/M 2.2 round trip using `R.COM` and `W.COM`. |
 | [System port pair](firmware-features/system-port-pair.md) | Choose the selector encoding and discovery rule for port 05h, then update firmware dispatch, bundled guests and RomWBW together. |
+| [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture Rev 6 MWAIT handoff traces first, then gate shared `mwait` support on `FEAT_MWAIT` (enabled on Rev 6, evaluated for external-clock Rev 4, off on Rev 3) with one compiled hardware/clock path per build. |
 
 ## Hardware designs
 

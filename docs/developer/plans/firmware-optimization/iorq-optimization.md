@@ -1,19 +1,62 @@
 # IORQ and bus transfer optimization
 
 **Open · 2026-12-17.** Use `f115218` with the [accepted settings](avr-compiler-flags.md#selection-record).
-Prioritize byte I/O, DMA, memory transfers and normal execution.
+Use Altair 88-DSK floppy byte I/O as the primary end-to-end benchmark for
+`/WAIT` polling, port dispatch and non-DMA bus handoff, alongside
+`Z8CTEST` and RomWBW PIP for DMA and memory transfers.
 [Debugger work](debugger-optimization.md) follows these paths.
 
-**Next.** Use the [RomWBW block DMA trial](disk-io-optimization.md#ranked-experiments)
-for the page writer. Run that experiment once and record its result
-in the disk plan. Then count bank writes on the current host build
-before changing the dispatcher.
+**Next.** Inspect and streamline internal port dispatch and non-DMA bus
+handoff in [iorq_dispatch](../../../../firmware/lib/bus/io.c), starting
+with unconditional pull-up setup ahead of internal read callbacks.
+Rehearse on the host, then measure diagnostic dispatch cycles and regular
+elapsed time on the two-disk Altair floppy boot and `PIP` copy. Run the
+512-byte page-writer loop trial once under
+[Disk I/O](disk-io-optimization.md#ranked-experiments).
 
 ## Where the guest spends I/O cycles
 
+### Altair floppy byte I/O (primary benchmark)
+
+Altair 88-DSK emulation (`08h–0Ah`) is the most demanding IORQ workload
+in the suite. Unlike RomWBW block DMA, every sector poll, control write
+and byte transfer enters `iorq_dispatch` individually, and ports
+`08h–0Ah` remain inside the `00h–3Fh`
+[J4 wait window](../../../reference/classic-jumpers.md#j4-io-wait-address)
+recommended on Rev 6.
+
+Three diagnostic board runs on `f115218`
+([diagnostics.csv](disk-io-optimization/diagnostics.csv)) recorded
+**148,784 internal port dispatches** across the first Altair boot and
+`PIP B:CHECK.TXT=A:EX.SUB`:
+
+| Operation | Ports | Dispatches | Mean total (ms) | Mean AVR cycles / call |
+| --- | --- | ---: | ---: | ---: |
+| Control, status and sector polls | `08h`, `09h` | 80,143 | 619.08 | 154.5 |
+| Data reads | `0Ah` | 68,089 | 3,075.08 | 903.3 |
+| Data writes | `0Ah` | 552 | 16.74 | 606.6 |
+| **Total** | `08h–0Ah` | **148,784** | **3,710.90** | **498.8** |
+
+Clean status and sector polls perform no SD card I/O. Only 1 in 137
+`floppy_read` calls (~497 sector loads at ~0.682 ms each, or ~339 ms
+total) calls FatFs; roughly **90% of the 3.71 s spent in Altair port
+handlers** is pure AVR `/WAIT` detection, `iorq_dispatch`, RAM-buffered
+byte or status return, and `/BUSRQ` clock-toggle handoff.
+
+Regular uninstrumented Altair `PIP` averaged 3.311 s on `f115218` and
+3.308 s on stock with a **5 ms range** (`3.306–3.311 s` in
+[stock.csv](disk-io-optimization/stock.csv)), free of the multi-hundred-millisecond
+`f_sync` spikes seen on RomWBW image writes. Adding `BENCHMARK` dispatch
+timing alone increased that command to 4.484 s (+1.176 s, +35.5%),
+confirming that per-dispatch overhead translates directly into elapsed
+Altair time. At 20 MHz, saving 10 AVR cycles per dispatch across 148,784
+calls saves about **74.4 ms**.
+
+### RomWBW bank writes and DMA requests
+
 Three original [host traces](iorq-optimization/workload.csv) show how
-often PIP wrote the packed bank register at 78h. Counts include loading
-PIP. The DMA request port was 07h on this setup.
+often RomWBW `PIP` wrote the packed bank register at `78h` versus the
+DMA port at `07h`. Counts include loading `PIP`.
 
 | Slice, copy | Guest I/O cycles | Bank writes | DMA commands |
 | --- | ---: | ---: | ---: |
@@ -22,11 +65,12 @@ PIP. The DMA request port was 07h on this setup.
 | 3, K to A | 10,420 | 9,928 | 287 |
 | 3, A to K | 8,787 | 8,366 | 216 |
 
-About 95% of these guest I/O cycles were bank writes. Time spent on those
-writes still needs measurement. A saving of ten AVR cycles
-per such write at 20 MHz would save about 19 ms across all four copies,
-assuming every write reaches the dispatcher. Confirm the jumper setting,
-mapper and actual dispatch count before estimating the benefit.
+All four RomWBW copies issue only 1,278 DMA port writes combined. About
+95% of their guest I/O cycles (~38,037 writes) target port `78h`, which
+reaches `iorq_dispatch` only when J4 selects `40h–7Fh` or *All I/O
+addresses* (zero dispatches when J4 selects `00h–3Fh`). Even if every
+bank write reaches the AVR, saving 10 cycles per write saves at most
+19 ms across all four copies against a 16–34 ms normal copy spread.
 
 ## Supporting evidence
 
@@ -55,30 +99,47 @@ the current baseline.
 
 | Rank | Experiment | Potential payoff | Effort |
 | ---: | --- | --- | --- |
-| 1 | Skip the null write handler lookup | Small saving on a very frequent port if the AVR sees the bank writes | Low. Check one branch and its effect on other ports. |
-| 2 | Call the page routine directly for short transfers | Applies to most mailbox traffic, though the expander still sets the page | Low if the compiler still emits an indirect call |
-| 3 | Share bus setup for two FCB writes | Avoid one high address write and one /MREQ pair when both fields share a page | Moderate. Verify field addresses, overlap and crossing cases. |
-| 4 | Cache the stop mask during normal execution | A shorter polling loop could respond to /WAIT sooner | Low to inspect, harder to demonstrate a guest speedup |
+| 1 | Streamline internal port dispatch and non-DMA handoff | High on Altair byte I/O (~148,784 dispatches per boot and copy; ~74 ms per 10 AVR cycles saved) | Low. Localized to `iorq_dispatch` in `lib/bus/io.c`. |
+| 2 | Cache `halt_mask` and tighten `/WAIT` polling in `z80_run` | Moderate to high across all 148,784 Altair `/WAIT` stops and `benchio` | Low. Inspect register allocation and polling instructions first. |
+| 3 | Call `mem_write_page` directly for short single-page writes | Small to moderate on `SYS_INFO` and mailbox replies if LTO still emits an indirect call | Low. Check disassembly and the 4,096-request `SYS_INFO` batch. |
+| 4 | Share bus setup for paired same-page FCB writes | Small (~4.3 ms ceiling per 130-record return copy) | Moderate. Verify field addresses, overlap and crossing cases. |
+| 5 | Skip the null `EXT_UNKNOWN` write handler lookup | Conditional (~19 ms across four RomWBW copies only if J4 intercepts `78h`; zero on Altair or `00h–3Fh`) | Low, but drop immediately if an extra branch slows internal dispatches. |
 
-1. **External writes.** With the packed mapper,
-   [iorq_init](../../../../firmware/lib/bus/io.c) assigns the bank port to
-   [EXT_UNKNOWN](../../../../firmware/lib/bus/io_devices.h), which has no
-   write callback. Inspect the linked cost of fetching that null pointer
-   from flash. If worthwhile, compare a branch on the assigned device
-   ID with the generic lookup. Keep the port configurable. Preserve the
-   sampled data, device observers, interrupt synchronization and bus
-   handoff. Check reassigned ports, unassigned reads, internal writes
-   and the other mapper configurations. Drop it if other common dispatches
-   slow down or ordinary guest times are unchanged.
-2. **Short transfers.** [mem_iterate](../../../../firmware/lib/bus/memory.c)
+1. **Internal port dispatch.** On every read cycle,
+   [iorq_dispatch](../../../../firmware/lib/bus/io.c) currently writes
+   `DATA_WRITE(UNASSIGNED_PORT_VALUE)` before testing `devid < EXT_UNKNOWN`
+   and calling `read_func`, which immediately overwrites the data port and
+   switches direction (~148,000 internal reads per Altair run). Inspect the
+   linked instructions for internal read and write lookup, pull-up setup
+   and the non-DMA `irq_sync_function` / `/BUSRQ` clock-toggle release.
+   Apply pull-ups only when no internal read handler drives the bus.
+   Preserve unassigned port FFh reads, external device observers, DMA
+   requests, interrupt synchronization and bus handoff timing. Measure
+   `floppy-control`, `floppy-read` and regular Altair `PIP` elapsed time
+   alongside `benchio`. Coordinate with the buffered `floppy_read` split
+   in [Disk I/O](disk-io-optimization.md#ranked-experiments) so device and
+   dispatcher gains are measured cleanly.
+2. **Normal execution.** Check whether [z80_run](../../../../firmware/lib/bus/z80.c)
+   reloads `halt_mask` after each `iorq_dispatch` call or incurs register
+   spills around the polling loop. If the mask stays fixed throughout a
+   run, compare a local copy taken at entry and count instructions per
+   `/WAIT` poll so the AVR enters `iorq_dispatch` sooner on every waited
+   port cycle. Keep interrupt synchronization and stop priority intact.
+   Time regular Altair `PIP`, `benchio` and a complete guest boot. Drop
+   the change if polling or guest times do not improve. Check the halt
+   key, reset, external I/O and interrupt delivery with each stop mask,
+   including zero.
+3. **Short transfers.** [mem_iterate](../../../../firmware/lib/bus/memory.c)
    already handles single pages separately. If the AVR still calls through
    a pointer, try a direct call to `mem_write_page` for one-page writes
    from `mem_write16`. Measure one-byte status writes, three-byte replies
-   and the [4,096-request batch](#sys_info-pilot). Stop if the extra
-   branch costs as much as the call saves. Retain bus ownership checks,
-   pin order, zero-length behavior, wraparound and the banked path.
+   and the [4,096-request batch](#sys_info-pilot). Leave the 512-byte
+   `mem_write_page` inner loop trial to
+   [Disk I/O](disk-io-optimization.md#ranked-experiments). Stop if the
+   extra branch costs as much as the call saves. Retain bus ownership
+   checks, pin order, zero-length behavior, wraparound and the banked path.
    Verify guard bytes and memory across boundaries.
-3. **Sequential DMA writes.** Trace the [single-byte writes](#individual-file-and-bus-operations)
+4. **Sequential DMA writes.** Trace the [single-byte writes](#individual-file-and-bus-operations)
    from [write_record_fcb](../../../../firmware/lib/emulation/bdos.c).
    Count how often the record count (RC) and current record (CR) both
    change on one page. Each eligible pair could save about 681 cycles
@@ -88,22 +149,26 @@ the current baseline.
    extent changes and page crossings. Compare cycles per successful
    record and PIP write times. Drop it if too few pairs qualify or the
    gain disappears in the full request. Verify the entire FCB and file.
-4. **Normal execution.** Check whether [z80_run](../../../../firmware/lib/bus/z80.c)
-   reloads `halt_mask` after each call. If the mask stays fixed throughout
-   a run, compare a local copy taken at entry. Count instructions between
-   /WAIT polls and check for register spills. Keep interrupt synchronization
-   and stop priority intact. Time `benchio` and a complete guest boot.
-   Drop the change if polling or guest times do not improve. Check the
-   halt key, reset, external I/O and interrupt delivery with each stop
-   mask, including zero.
+5. **External writes.** With the packed mapper,
+   [iorq_init](../../../../firmware/lib/bus/io.c) assigns `78h` to
+   [EXT_UNKNOWN](../../../../firmware/lib/bus/io_devices.h), which has no
+   write callback. Inspect the linked cost of fetching that null pointer
+   from flash only if J4 must cover `78h`. Keep the port configurable and
+   preserve sampled data, observers, unassigned reads, internal writes and
+   other mapper configurations. Drop it if it adds cycles to internal port
+   reads/writes on Altair `PIP` or leaves ordinary guest times unchanged.
 
 Run [host tests first](firmware-optimization.md#run-the-benchmarks-on-the-host-first).
 Use the same workloads on hardware and compare the means of at least
-three regular runs. The [flag trials](avr-compiler-flags.md#local-optimization-of-the-bus-modules)
-show why the full workload matters. Faster selector dispatch under local
-`-O2` saved under 1% in the regular `benchio` guest and gave no clear
-improvement in PIP. Keep the current clock and pin timing unless a
-separate hardware test verifies a change.
+three regular runs, using the two-disk Altair `PIP` copy and `benchio`
+for byte I/O and RomWBW `PIP` plus `bench` for DMA and memory transfers.
+The [flag trials](avr-compiler-flags.md#local-optimization-of-the-bus-modules)
+show why matching the workload to the path matters: faster selector
+dispatch under local `-O2` saved under 1% in `benchio` and gave no clear
+change in DMA-heavy RomWBW `PIP`, whereas Altair floppy transfers enter
+the byte dispatcher nearly 149,000 times per boot and copy. Keep the
+current clock and pin timing unless a separate hardware test verifies a
+change.
 
 ## Original plan
 

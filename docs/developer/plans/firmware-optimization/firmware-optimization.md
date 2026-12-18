@@ -5,25 +5,53 @@ patch 2 and uniform `-Os` at `f115218`. The first compiler and inlining
 reviews are complete. This page keeps the shared priorities, baseline
 and test procedure. Record each trial in its own plan.
 
-**Next.** Add the [512-byte guest write benchmark](disk-io-optimization.md#isolate-the-512-byte-guest-write)
-before changing the RomWBW block transfer loop. Rehearse on the host,
-then measure cycles on the board. Keep building maps at mount. Startup
-time is acceptable and copies run far more often.
+**Next.** Start with [IORQ and bus transfers](iorq-optimization.md#ranked-experiments),
+using the existing two-disk Altair floppy `PIP` workload to measure
+internal port dispatch and `/WAIT` polling before changing storage code.
+Then add the [512-byte guest write benchmark](disk-io-optimization.md#isolate-the-512-byte-guest-write)
+and work through disk I/O, debugger, code size and compiler flags in order.
+Keep building fast-seek maps at mount.
 
 ## Work order
 
-Each plan ranks its proposed experiments by likely benefit relative to
-the work needed to implement and verify them. Start with the first
-experiment in the relevant plan. Use the [same comparison procedure](#schedule-the-comparisons)
-throughout and record shared results once.
+This page serves as the README and execution guide for the firmware
+optimization series. Each sub-plan ranks its own experiments by expected
+benefit relative to implementation and verification cost. Work through the
+plans in the recommended execution order below, use the
+[same comparison procedure](#schedule-the-comparisons) throughout and
+record shared runs once.
 
-| Plan | Decision or next question |
-| --- | --- |
-| [Disk I/O optimization](disk-io-optimization.md#ranked-experiments) | Start with RomWBW block DMA, then standalone BDOS on FAT, CP/NET and Altair. |
-| [IORQ and bus transfers](iorq-optimization.md#ranked-experiments) | Count bank writes reaching the dispatcher. Check short transfers, DMA and the normal run loop against guest timings. |
-| [Debugger optimization](debugger-optimization.md#ranked-experiments) | After file and bus work, isolate breakpoint checks, watch reads and listing output. Hardware memory waits are a separate proposal. |
-| [Code size optimization](code-size-optimization.md#ranked-experiments) | Refresh the linked module ranking. Test savings in CP/M services and the monitor while protecting the measured hot paths. |
-| [AVR compiler and linker flags](avr-compiler-flags.md#ranked-experiments) | Keep the current settings during code trials. Repeat the screen on the final code and recheck explicit inlining after flag changes. |
+| Order | Plan | Estimated LOE | Expected payoff & primary benchmark | Next step |
+| ---: | --- | --- | --- | --- |
+| 1 | [IORQ and bus transfers](iorq-optimization.md#ranked-experiments) | **Low–Moderate** | **High on byte I/O** (~74 ms per 10 AVR cycles saved across 148,784 Altair floppy dispatches; 5 ms regular `PIP` spread), modest on short DMA | Streamline internal read/write dispatch in `io.c` and `/WAIT` polling in `z80.c` against Altair floppy `PIP` and `benchio`, then check short DMA writes. |
+| 2 | [Disk I/O optimization](disk-io-optimization.md#ranked-experiments) | **Moderate–High** | **Moderate–High** across RomWBW block DMA, standalone BDOS on FAT, CP/NET warm lookups and buffered Altair `floppy_read` (45.5% slice 3 seek win already landed) | Add the 512-byte guest write benchmark for the shared page writer, build the repeated-mount and standalone BDOS `PIP` automation, and run the four storage trials. |
+| 3 | [Debugger optimization](debugger-optimization.md#ranked-experiments) | **Low – Low-Moderate** | **High on unmatched `debug` execution** (skipping `bus_status()` SPI reads on misses can speed up running to a narrow breakpoint several-fold above the current ~29 kHz `NOP` rate; ~19% gain on wide-range `step 4096`) | Pre-filter unmatched cycles with low-address bitmaps, prefix checks and `IOXINT`, extract cold watch/break logging, and tighten the T-state edge loop in `z80.c`. [Memory-wait debugging](../firmware-features/mwait-debugging.md) is a separate feature plan. |
+| 4 | [Code size optimization](code-size-optimization.md#ranked-experiments) | **Moderate** | **High certainty (−500 to −1,000+ B flash)** plus a 112-byte smaller `bdos_execute` stack frame (`submit_present` + `cpmfs_set_mtime` already pre-screened at −508 B) | Refresh the module ranking after hot-path speed changes, then test refactorings in `cpmfs.c`, `src/cpm.c`, `bdos.c` and the `src/cli.c` usage table while protecting hot paths. |
+| 5 | [AVR compiler and linker flags](avr-compiler-flags.md#ranked-experiments) | **Low – Low-Moderate** | **Confirmation / incremental** (~85% complete; verifies `-mcall-prologues` + `-mrelax`, tests local `-O2` on changed hot modules and rechecks size flags) | Keep uniform `-Os` during code trials. Re-run `avr_flags.py` once code layout settles and recheck the 58 inlining directives only if the winning flag set changes. |
+
+### Why this execution order
+
+1. **High-signal byte I/O first with zero new harness work.** Altair floppy
+   `PIP` already runs in the hardware smoke test, exercises `iorq_dispatch`
+   and `z80_run` 148,784 times per boot and copy, and repeats within 5 ms.
+   Settling `z80_run` and `iorq_dispatch` first gives a stable bus baseline
+   for every subsequent storage and debugger trial.
+2. **Storage throughput and new runner automation second.** Disk I/O needs
+   the 514-byte guarded span in `benchmark.c` (testing the shared
+   `mem_write_page` loop once for both disk and bus plans) and new host/board
+   automation for standalone BDOS and repeated-mount `PIP` copies. Its
+   Altair `floppy_read` split builds directly on the settled dispatcher.
+3. **Software-clock debugger third.** Both normal execution and stepping live
+   in `lib/bus/z80.c`; running the four localized debugger trials right after
+   bus and file work avoids overlapping edits in `z80.c`.
+4. **Code size fourth.** Re-ranking linked symbols after hot-path changes
+   keeps size refactorings in `cpmfs.c`, `bdos.c` and monitor commands from
+   being invalidated by earlier loop edits or accidentally slowing newly
+   tuned paths.
+5. **Compiler and linker flags last.** Function sizes and call distances
+   determine how much linker relaxation (`rcall` vs `call`), shared
+   prologues and LTO partitioning save, so the final flag screen must run
+   on the finished codebase.
 
 ## Current baseline
 
@@ -110,7 +138,7 @@ that budget and record the balance here. No budget has been set yet.
 
 ## Choose and verify a code optimization
 
-Start with the [disk experiments](disk-io-optimization.md#ranked-experiments).
+Follow the [work order](#work-order) above.
 Use time per call and frequency together to estimate the potential
 gain across a complete workload.
 
@@ -193,8 +221,8 @@ with the intended files and disk images. Confirm all four CP/M copies
 and cleanup before scheduling hardware runs.
 
 Measure elapsed time per operation. Also count how often each operation
-runs in a representative workload, such as a 130-record PIP copy or a
-GREET debug session. Use the counts and time per call to estimate where
+runs in a representative workload, such as an Altair floppy `PIP` copy,
+a 130-record RomWBW `PIP` copy or a GREET debug session. Use the counts and time per call to estimate where
 the workload spends its time. Avoid counting time in a DMA handler twice
 when it also appears in the dispatch time.
 
