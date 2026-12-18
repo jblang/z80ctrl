@@ -75,7 +75,8 @@ nav:
         - Index and priorities: docs/developer/plans/README.md
         - Loose ends:
           - Index: docs/developer/plans/loose-ends/README.md
-          - macOS and Windows: docs/developer/plans/loose-ends/macos-and-windows.md
+          - macOS host checks: docs/developer/plans/loose-ends/macos-host-checks.md
+          - Windows host checks: docs/developer/plans/loose-ends/windows-host-checks.md
           - IOX hardware validation: docs/developer/plans/loose-ends/iox-hardware-validation.md
           - USBasp bootloader: docs/developer/plans/loose-ends/usbasp-bootloader.md
           - Four-window mapper: docs/developer/plans/loose-ends/four-window-mapper.md

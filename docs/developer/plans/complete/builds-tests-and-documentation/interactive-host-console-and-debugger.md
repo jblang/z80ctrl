@@ -266,8 +266,9 @@ text and increased static storage and run time. Its bus model made it
 possible to run the firmware debugger and [rehearse the board checks]
 on a host.
 
-The MinGW cross-build linked on Linux. [Loose ends] covers native
-macOS and Windows testing and the [four-window mapper check]. No
+The MinGW cross-build linked on Linux. [Loose ends] tracks the
+[macOS host checks], the [Windows host checks] and the
+[four-window mapper check]. No
 firmware change depends on further hardware traces; see
 [on-demand Rev 6 logic-analyzer notes](#on-demand-rev-6-logic-analyzer-notes)
 if `bus` reads or reset-to-first-fetch breakpoints ever become
@@ -314,5 +315,7 @@ revision, mapper and clock divider):
 [boot tests]: ../../../../../firmware/test/integration/romwbw.py
 [GREET walkthrough]: ../../../../guides/monitor.md#debugging
 [rehearse the board checks]: automated-rev6-validation.md#host-verification
-[Loose ends]: ../../loose-ends/macos-and-windows.md
+[Loose ends]: ../../loose-ends/README.md
+[macOS host checks]: ../../loose-ends/macos-host-checks.md
+[Windows host checks]: ../../loose-ends/windows-host-checks.md
 [four-window mapper check]: ../../loose-ends/four-window-mapper.md

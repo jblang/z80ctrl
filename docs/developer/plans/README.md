@@ -16,7 +16,8 @@ with one file per item.
 
 | Follow-up | Next step |
 | --- | --- |
-| [macOS and Windows](loose-ends/macos-and-windows.md) | Run the new console and Intel HEX tests on macOS and check the full suite and live console on Windows. |
+| [macOS host checks](loose-ends/macos-host-checks.md) | Automated `integration` passed on macOS (`0e1f745`); run `check`, packaged `integration-all`, and the live interactive console check locally on macOS. |
+| [Windows host checks](loose-ends/windows-host-checks.md) | Run the full `host-win` suites and live interactive console check on a Windows machine. |
 | [IOX hardware validation](loose-ends/iox-hardware-validation.md) | With an expander, check header selects through reset with peripherals disconnected. Then test GPIO, SPI and both RTC drivers. |
 | [USBasp bootloader](loose-ends/usbasp-bootloader.md) | Verify first-time USBasp bootloader programming on a blank ATmega1284P and upload the monitor over UART0. |
 | [Four-window mapper](loose-ends/four-window-mapper.md) | Verify that a `BANK_BASE` build stops on the first opcode after reset and test the `MM_Z2` alternate RomWBW ROM. |
