@@ -104,7 +104,8 @@ The first command checks Timer1 against a 512-cycle delay on the AVR.
 It times 256 operations per case. The idle port must read FFh. Writes
 to the bank register must select the expected data. Memory tests cover
 one byte and 128-byte records within a page and across 256-byte,
-32 KiB and 64 KiB boundaries. The command checks the data and adjacent
+32 KiB and 64 KiB boundaries, plus 512-byte unaligned guest writes at
+4064h and 406Ch. The command checks the data and adjacent
 bytes, restores the memory and selects the first window. Loading
 the two guests then overwrites guest RAM.
 

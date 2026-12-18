@@ -42,6 +42,7 @@ static bool send_uart_packet;
 static uint32_t bank;
 static uint8_t addr_hi, addr_lo, data_out;
 static bool memory_requested;
+static bool data_output;
 
 static struct {
     unsigned bus, mem_reads, mem_writes, video_writes;
@@ -63,12 +64,13 @@ static void reset(void)
     read_result = write_result = open_write_result = FR_OK;
     close_read_result = close_write_result = FR_OK;
     memory_requested = false;
+    data_output = false;
 }
 
 void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
 {
-    (void)output;
     assert(port == C && mask == GPIO_ALL);
+    data_output = output;
     calls.bus++;
 }
 
@@ -88,7 +90,7 @@ uint8_t mock_gpio_read(uint8_t port)
     calls.bus++;
     if (port == D)
         return 0; // The AVR owns the bus.
-    assert(port == C && memory_requested);
+    assert(port == C && memory_requested && !data_output);
     calls.mem_reads++;
     return ram[bank + ((uint16_t)addr_hi << 8) + addr_lo];
 }
@@ -98,7 +100,7 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
     assert(port == D && (mask == RD || mask == WR));
     calls.bus++;
     if (mask == WR && !high) {
-        assert(memory_requested);
+        assert(memory_requested && data_output);
         ram[bank + ((uint16_t)addr_hi << 8) + addr_lo] = data_out;
         calls.mem_writes++;
     }
@@ -308,7 +310,7 @@ static void check_memory(mem_readfunc_t read, mem_writefunc_t write, uint32_t ad
     assert(memcmp(dest, source, len) == 0);
     if (!len)
         assert(calls.bus == 0);
-    assert(!memory_requested);
+    assert(!memory_requested && !data_output);
 }
 
 static void check_memory16(uint16_t addr, uint16_t len)
@@ -328,7 +330,7 @@ static void check_memory16(uint16_t addr, uint16_t len)
     assert(memcmp(dest, source, len) == 0);
     if (!len)
         assert(calls.bus == 0);
-    assert(!memory_requested);
+    assert(!memory_requested && !data_output);
 }
 
 static void check_dma_read(unsigned requested, unsigned available)
@@ -616,8 +618,24 @@ int main(void)
     }
     check_memory16(0xfff4, 12);
     check_memory16(0xffff, UINT16_MAX);
+    check_memory16(0x4064, 512);
+    check_memory16(0x406c, 512);
+    check_memory16(0x4000, 1);
+    check_memory16(0x40ff, 1);
+    check_memory(mem_read, mem_write, 0x4000, 0, 256);
+    check_memory(mem_read, mem_write_P, 0x4000, 0, 256);
     check_memory(mem_read, mem_write, 0, 0, 0x10000);
     check_memory(mem_read_banked, mem_write_banked, 0xffff, 0x20000, 0x10002);
+    reset();
+    read_result = FR_DISK_ERR;
+    memset(ram + 0x4064, 0xa5, 514);
+    FIL err_file;
+    uint8_t err_scratch[512];
+    uint32_t err_xfer = 99;
+    assert(mem_stream_from_file(&err_file, mem_write, 0x4064, 512, err_scratch, sizeof err_scratch, false, false, &err_xfer) == FR_DISK_ERR);
+    assert(err_xfer == 0 && calls.mem_writes == 0);
+    for (unsigned i = 0; i < 514; i++)
+        assert(ram[0x4064 + i] == 0xa5);
     check_dma_read(1, 0);
     check_dma_read(512, 257);
     check_dma_read(513, 512);

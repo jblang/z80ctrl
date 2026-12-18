@@ -85,14 +85,16 @@ void mem_read_page(uint8_t start, uint8_t end, void* buf)
     if (GET_BUSACK)
         return;
     uint8_t* bytebuf = buf; /* Destination cursor advanced once per bus read. */
+    uint8_t stop = end + 1;
     DATA_INPUT;
     RD_LO;
     do {
-        ADDRLO_WRITE(start++);
+        ADDRLO_WRITE(start);
         _NOP();
         _NOP();
         *bytebuf++ = DATA_READ;
-    } while (start <= end && start != 0);
+        start++;
+    } while (start != stop);
     RD_HI;
 }
 
@@ -107,13 +109,15 @@ void mem_read_page(uint8_t start, uint8_t end, void* buf)
         if (GET_BUSACK)                                    \
             return;                                        \
         const uint8_t* bytebuf = buf;                      \
+        uint8_t stop = end + 1;                            \
         DATA_OUTPUT;                                       \
         do {                                               \
-            ADDRLO_WRITE(start++);                         \
+            ADDRLO_WRITE(start);                           \
             DATA_WRITE(read_byte(bytebuf++));              \
             WR_LO;                                         \
             WR_HI;                                         \
-        } while (start <= end && start != 0);              \
+            start++;                                       \
+        } while (start != stop);                           \
         DATA_INPUT;                                        \
     }
 

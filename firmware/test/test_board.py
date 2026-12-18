@@ -530,6 +530,8 @@ class ConsoleTests(unittest.TestCase):
             self.assertEqual(report["mode"], "rehearsal")
             self.assertEqual(report["status"], "passed")
             self.assertEqual(report["benchmark"]["timer"], {"unit": "ns", "count": 1, "total": 15})
+            for name in ("write-block-4064", "write-block-406c"):
+                self.assertEqual(report["benchmark"][name]["count"], 256)
             self.assertEqual(report["benchmark_summary"]["rows"]["sys-info"],
                              {"unit": "ns", "count": 4096, "total": {"mean": 12, "range": [9, 15]}})
             commands = ["bench", "/TESTS/Z8CTEST.PRG benchio", "/TESTS/Z8CTEST.PRG bench", "bench report"]

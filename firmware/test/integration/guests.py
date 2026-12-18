@@ -27,6 +27,7 @@ DSKTEST = (
 BOARD_BENCH_ROWS = {"timer": 1, **dict.fromkeys((
     "port-in", "port-out", "read-byte", "write-byte", "read-record", "write-record",
     "read-page", "write-page", "read-bank", "write-bank", "read-window", "write-window",
+    "write-block-4064", "write-block-406c",
 ), 256)}
 GUEST_BENCH_ROWS = dict.fromkeys(("selector-out", "selector-in", "sys-info"), 4096)
 HALT = "breaking due to halt signal"
@@ -156,7 +157,7 @@ def benchmark(workdir, execute, card):
     timings = {name: [] for name in counts}
     for i in range(3):
         output = batch(f"batch-{i + 1}", "bench", ["PASS: SELECTOR 4096", "PASS: SYS_INFO 4096"])
-        rows = re.findall(r"^BENCH ns ([a-z-]+) (\d+) (\d+)$", output, re.M)
+        rows = re.findall(r"^BENCH ns ([a-z0-9-]+) (\d+) (\d+)$", output, re.M)
         require(len(rows) == len(counts) and {name: int(n) for name, n, _ in rows} == counts,
                 template, "one timing per operation with the expected count", output)
         for name, n, total in rows:

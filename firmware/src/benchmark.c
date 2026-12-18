@@ -52,7 +52,8 @@ enum {
     RECORDS = 130,   /**< Successful records per direction in a PIP copy. */
     STEPS = 16,      /**< Debugger samples for each mode. */
     HITS = 8,        /**< Opcode fetches per counted step. */
-    RECORD = 128     /**< Bytes in a CP/M record. */
+    RECORD = 128,    /**< Bytes in a CP/M record. */
+    BLOCK = 512      /**< Bytes in a RomWBW disk block. */
 };
 
 static timing_t selector_out; /**< Selector write dispatch. */
@@ -333,25 +334,25 @@ static bool ports(void)
 
 /** @brief Time transfers with preparation, guard checks and restoration outside the timer.
  * @param addr Start address in the first window, with room for a guard before it.
- * @param len Byte count from 1 through RECORD.
- * @param read_name Read label in program memory.
+ * @param len Byte count from 1 through BLOCK.
+ * @param read_name Read label in program memory, or NULL to skip timed reads.
  * @param write_name Write label in program memory.
  * @return True if all samples and the readback after restoration passed.
  */
-static bool transfer(uint16_t addr, uint8_t len, PGM_P read_name, PGM_P write_name)
+static bool transfer(uint16_t addr, uint16_t len, PGM_P read_name, PGM_P write_name)
 {
-    uint8_t saved[RECORD + 2], expected[RECORD + 2], actual[RECORD + 2];
-    uint8_t span = len + 2;
+    uint8_t saved[BLOCK + 2], expected[BLOCK + 2], actual[BLOCK + 2];
+    uint16_t span = len + 2;
     bool crosses = (uint32_t)addr + len > 0x10000UL;
     mem_read_banked(addr - 1, saved, span);
     memcpy(expected, saved, span);
-    for (uint8_t i = 1; i <= len; i++)
-        expected[i] = i ^ 0x5a;
+    for (uint16_t i = 1; i <= len; i++)
+        expected[i] = (uint8_t)(i ^ (i >> 8) ^ 0x5a);
 
     timing_t reads = { 0 }, writes = { 0 };
     bool ok = true;
-    while (ok && reads.count < SAMPLES) {
-        for (uint8_t i = 1; i <= len; i++)
+    while (ok && writes.count < SAMPLES) {
+        for (uint16_t i = 1; i <= len; i++)
             expected[i] ^= 0xff;
         mem_bank_addr(0);
         bench_tick_t start = bench_start();
@@ -366,6 +367,8 @@ static bool transfer(uint16_t addr, uint8_t len, PGM_P read_name, PGM_P write_na
             break;
         }
 
+        if (read_name == NULL)
+            continue;
         memset(actual, 0, span);
         mem_bank_addr(0);
         start = bench_start();
@@ -379,7 +382,8 @@ static bool transfer(uint16_t addr, uint8_t len, PGM_P read_name, PGM_P write_na
     mem_read_banked(addr - 1, actual, span);
     if (!ok || memcmp(saved, actual, span))
         return false;
-    bench_report(read_name, reads);
+    if (read_name != NULL)
+        bench_report(read_name, reads);
     bench_report(write_name, writes);
     return true;
 }
@@ -566,7 +570,9 @@ void cli_bench(int argc, char* argv[])
         && transfer(0x4000, RECORD, PSTR("read-record"), PSTR("write-record"))
         && transfer(0x40c0, RECORD, PSTR("read-page"), PSTR("write-page"))
         && transfer(0x7fc0, RECORD, PSTR("read-bank"), PSTR("write-bank"))
-        && transfer(0xffc0, RECORD, PSTR("read-window"), PSTR("write-window"));
+        && transfer(0xffc0, RECORD, PSTR("read-window"), PSTR("write-window"))
+        && transfer(0x4064, BLOCK, NULL, PSTR("write-block-4064"))
+        && transfer(0x406c, BLOCK, NULL, PSTR("write-block-406c"));
     mem_bank_addr(0);
     DATA_WRITE(0);
     if (!ok) {
