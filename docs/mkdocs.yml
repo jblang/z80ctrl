@@ -73,7 +73,12 @@ nav:
     - Plans:
       - Open plans:
         - Index and priorities: docs/developer/plans/README.md
-        - Loose ends: docs/developer/plans/loose-ends.md
+        - Loose ends:
+          - Index: docs/developer/plans/loose-ends/README.md
+          - macOS and Windows: docs/developer/plans/loose-ends/macos-and-windows.md
+          - IOX hardware validation: docs/developer/plans/loose-ends/iox-hardware-validation.md
+          - USBasp bootloader: docs/developer/plans/loose-ends/usbasp-bootloader.md
+          - Four-window mapper: docs/developer/plans/loose-ends/four-window-mapper.md
         - Firmware optimization:
           - Priorities and benchmarks: docs/developer/plans/firmware-optimization/firmware-optimization.md
           - IORQ and bus transfers: docs/developer/plans/firmware-optimization/iorq-optimization.md
@@ -97,11 +102,14 @@ nav:
           - Firmware feature flags: docs/developer/plans/complete/firmware/firmware-feature-flags.md
           - Disassembler review: docs/developer/plans/complete/firmware/disassembler-review.md
           - Disassembler size and performance: docs/developer/plans/complete/firmware/disassembler-size.md
+          - Disassembler and file service stack: docs/developer/plans/complete/firmware/disassembler-and-file-service-measurements.md
+          - ZMODEM receiver stack use: docs/developer/plans/complete/firmware/zmodem-stack-use.md
         - Guest software and storage:
           - FatFs upgrade: docs/developer/plans/complete/guest-software-and-storage/fatfs-upgrade.md
           - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/guest-software-and-storage/romwbw-cpnet.md
           - CP/M FAT directory enhancements: docs/developer/plans/complete/guest-software-and-storage/zsdos-cpnet-fat.md
           - RomWBW FAT drives: docs/developer/plans/complete/guest-software-and-storage/romwbw-fat-drives.md
+          - Guest files and disk discovery: docs/developer/plans/complete/guest-software-and-storage/guest-files-and-disk-discovery.md
         - Builds, tests and documentation:
           - Host integration tests: docs/developer/plans/complete/builds-tests-and-documentation/test-harness.md
           - Interactive host console and debugger: docs/developer/plans/complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md

@@ -130,7 +130,9 @@ the production receive and transmit interrupt handlers.
 [CI](../../../ci-and-releases.md) now tests the
 extracted package on Linux and builds and boots RomWBW on Windows and macOS.
 The [Rev 6 board trials](../firmware/romwbw-boot-hang.md#board-trials) confirmed the
-reset-bank fix. The [halt-key follow-up](../../loose-ends.md#romwbw-halt-key-exits) remains open.
+reset-bank fix; no unsolicited halt-key exits have recurred on UART0
+(see the [capture notes](../firmware/romwbw-boot-hang.md#original-capture-plan)
+if an unexpected exit ever returns).
 
 The [guest tests](https://github.com/jblang/z80ctrl/blob/828a0dff4ac102f12bf12418f658b66f0c7c3d2b/firmware/test/integration/guests.py) check that
 GREET returns quietly by default. After `watch halt on`, GREET must

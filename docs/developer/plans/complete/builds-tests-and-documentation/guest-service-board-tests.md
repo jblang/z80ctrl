@@ -46,10 +46,11 @@ its own source. The hashes differ.
 
 ### Remaining checks
 
-- [Loose ends](../../loose-ends.md#guest-files-and-disk-discovery)
-  tracks editor persistence, CP/M 2.2 CPNETSTS and offline disk renaming.
+- [Guest files and disk discovery](../guest-software-and-storage/guest-files-and-disk-discovery.md)
+  verified editor persistence, CP/M 2.2 CPNETSTS and read-only slot renaming
+  using DTR resets and ZMODEM readback.
   [Optional tests](../../../hardware-validation.md#optional-tests) cover
-  battery retention, wired UART1 and video. [Loose ends](../../loose-ends.md#iox-hardware-validation)
+  battery retention, wired UART1 and video. [Loose ends](../../loose-ends/iox-hardware-validation.md)
   also covers the expander.
 - [Disk I/O optimization](../../firmware-optimization/disk-io-optimization.md#pip-automation-still-needed)
   covers repeated standalone reads and copies through close. We dropped

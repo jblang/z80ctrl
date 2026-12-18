@@ -265,10 +265,10 @@ back the host decides what to do with duplicates.
 Diagram why `sz -vv -b -w 1024` matters on the host. The board advertises
 one 1 KiB window and alternates two buffers so the UART interrupt can
 fill one while FatFs writes the other. Show how this works without
-hardware flow control. Measure speed and peak stack use on the board
-before quoting figures. Separate compiler and feature flag changes from
-any savings attributed to the transfer code.
-[Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) · [Transfer checklist](../developer/hardware-validation.md#serial-file-transfers) · [Stack measurement plan](../developer/plans/loose-ends.md#measure-peak-stack-use-during-zmodem-reception).
+hardware flow control. Quote the measured board speed and peak stack
+figures from the completed stack review, and separate compiler and
+feature flag changes from any savings attributed to the transfer code.
+[Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) · [Transfer checklist](../developer/hardware-validation.md#serial-file-transfers) · [Stack measurement results](../developer/plans/complete/firmware/zmodem-stack-use.md).
 
 - **2018-06-30** — Added the monitor's XMODEM send and receive commands. [`9a49870`](https://github.com/jblang/z80ctrl/commit/9a4987066c8d169f951071805e22ad36924b6945)
 - **2020-11-24** — Added YMODEM receive. This and the archived XMODEM discussion establish the earlier workflow. [`cfd0b77`](https://github.com/jblang/z80ctrl/commit/cfd0b77ddb5cb2ef8eb5d371c0673b9228468312) [New and Improved!](../blog/2018-05-22-new-and-improved.md).
@@ -291,7 +291,7 @@ one chip select leaves GPIO selection alone. Check status before using
 the reply and reload the command bytes for each sample.
 [Close the file](../reference/guest-assembly.md#native-sd-files) and
 show it with `type`. The host mock can illustrate the exchange while
-the expander awaits [hardware checks](../developer/plans/loose-ends.md#iox-hardware-validation).
+the expander awaits [hardware checks](../developer/plans/loose-ends/iox-hardware-validation.md).
 Capture a real trace before publishing the project.
 
 - **2018-12-15 and 2018-12-30** — First Z80 access to the expander and the LCD clock example. [`543053a`](https://github.com/jblang/z80ctrl/commit/543053adc2433f524ec2b8f5b852e17668c18d8b) [`ecdf761`](https://github.com/jblang/z80ctrl/commit/ecdf7611c8bff4d624d0c1850f6d1ca5b47a6b15)

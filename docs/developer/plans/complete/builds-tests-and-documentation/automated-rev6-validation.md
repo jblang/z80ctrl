@@ -200,8 +200,11 @@ One board run printed all 11 passing Z8CTEST results but failed to return
 a prompt within 15 seconds. The runner stopped sending commands and
 reported incomplete cleanup. Reopening UART0 produced the expected
 banner and marker. After checking the mounts and removing the two RAM
-outputs, repeated runs passed. The cause remains unknown. [Loose ends]
-covers the physical upload check and what to capture if the timeout recurs.
+outputs, repeated runs passed. The cause remains unknown. Two
+2026-12-17 `run --upload` runs at checkout `6f6b567` later verified the
+physical upload and UART0 reopen path (`83,260` flash bytes written and
+verified; full smoke tests and cleanup passed in 82.174 s and 83.213 s)
+without reproducing the timeout.
 
 [smoke tests]: ../../../hardware-validation.md#smoke-test
 [board target]: ../../../hardware-validation.md#run-the-checks
@@ -220,4 +223,3 @@ covers the physical upload check and what to capture if the timeout recurs.
 [host rehearsal]: ../../../hardware-validation.md#rehearse-without-hardware
 [debugger fixes]: interactive-host-console-and-debugger.md#firmware-fixes
 [timed copy]: ../../../hardware-validation.md#time-a-cpm-file-copy
-[Loose ends]: ../../loose-ends.md#automated-board-checks

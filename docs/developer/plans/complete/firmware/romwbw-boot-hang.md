@@ -16,8 +16,13 @@ also verified the first fetch with a short program in RAM.
 
 Some earlier launches [returned to the monitor during the boot banner](#unexpected-halt-key-exits).
 The [original run](../builds-tests-and-documentation/guest-service-board-tests.md#hardware-run-on-2026-12-11)
-didn't capture UART1. The [halt-key follow-up](../../loose-ends.md#romwbw-halt-key-exits)
-tracks the remaining board check.
+didn't capture UART1. Restricting the halt key to UART0 (`58cb5ec`)
+fixed the reproducible UART1 exit, and no unsolicited exits recurred
+across the 28 board trials below or subsequent 2026-12-17 automated Rev 6
+runs; if an unexpected banner exit ever recurs, use the
+[Original capture plan](#original-capture-plan) (capturing UART0 RX/TX,
+UART1 RX and DTR with `watch halt on` and `watch reset on`, and
+recording the last halt-latch writer and UART status before reading UDR).
 
 - `9493b85` added the host harness and has the same production firmware as
   the board baseline, `f37047b`.

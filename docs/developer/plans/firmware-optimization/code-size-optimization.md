@@ -176,9 +176,9 @@ reads and syncs. Verify aliases, permissions, timestamps and failed-close
 retries.
 
 Further down the ranking, `receive_batch` (1,054) and `send_batch` (880)
-in `zmodem.c` already benefit from earlier work. Leave [receiver stack
-measurement](../loose-ends.md#measure-peak-stack-use-during-zmodem-reception)
-separate. Check the linked body attributed to `ffw_write_exact` (866)
+in `zmodem.c` already benefit from earlier work. See the completed
+[receiver stack measurements](../complete/firmware/zmodem-stack-use.md)
+for stack headroom. Check the linked body attributed to `ffw_write_exact` (866)
 and `path_op` (1,312) for duplicated error handling. Preserve short
 writes, read-only errors and data after remount.
 

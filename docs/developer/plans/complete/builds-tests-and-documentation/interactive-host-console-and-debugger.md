@@ -267,9 +267,29 @@ possible to run the firmware debugger and [rehearse the board checks]
 on a host.
 
 The MinGW cross-build linked on Linux. [Loose ends] covers native
-macOS and Windows testing and the [four-window mapper check]. The
-[optional Rev 6 traces] could help diagnose a recurrence. No firmware
-change depends on them.
+macOS and Windows testing and the [four-window mapper check]. No
+firmware change depends on further hardware traces; see
+[on-demand Rev 6 logic-analyzer notes](#on-demand-rev-6-logic-analyzer-notes)
+if `bus` reads or reset-to-first-fetch breakpoints ever become
+intermittent.
+
+### On-demand Rev 6 logic-analyzer notes
+
+If either Rev 6 check ever becomes intermittent (recording firmware
+revision, mapper and clock divider):
+
+- **Incorrect address or control signals:** capture the expander setup
+  and SPI read for `bus` after `poke abcd 41` in scratch RAM at base
+  zero. Check that the AVR sets `BANK=0` and `SEQOP=1`, and that the
+  paired read returns `ABh` from `GPIOB` first, then the control bits
+  from `GPIOA`.
+- **Missed first instruction:** during [indexed CB stepping](#indexed-cb-stepping),
+  trace `CLK`, `/RESET`, `/BUSRQ`, `/BUSACK`, `/M1`, `/MREQ`, `/RD` and
+  address lines from both initial `CLK` levels, checking for three
+  complete clocks while `/RESET` is low and an opcode fetch at `0000h`
+  before `/BUSRQ`. Repeat at base `20000h` on the 512 KiB companion
+  board, capturing bank-select outputs and comparing with
+  [bank selection at reset](#bank-selection-at-reset).
 
 [interactive target]: ../../../host-integration.md#start-the-monitor
 [integration harness]: test-harness.md#outcome
@@ -294,6 +314,5 @@ change depends on them.
 [boot tests]: ../../../../../firmware/test/integration/romwbw.py
 [GREET walkthrough]: ../../../../guides/monitor.md#debugging
 [rehearse the board checks]: automated-rev6-validation.md#host-verification
-[Loose ends]: ../../loose-ends.md#macos-and-windows
-[four-window mapper check]: ../../loose-ends.md#four-window-mapper
-[optional Rev 6 traces]: ../../loose-ends.md#optional-rev-6-debugger-traces
+[Loose ends]: ../../loose-ends/macos-and-windows.md
+[four-window mapper check]: ../../loose-ends/four-window-mapper.md

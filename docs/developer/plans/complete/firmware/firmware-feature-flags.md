@@ -17,9 +17,9 @@ enabled and disabled.
 Since those measurements, X/YMODEM became opt-in (`4e01bf1`) and
 CP/NET can run without standalone BDOS (`989233f`). Use the
 [reduced build checks](../../../hardware-validation.md#reduced-feature-builds)
-when changing those switches. [Loose ends](../../loose-ends.md#two-proposed-build-options)
-records the directory buffer proposal and the decision to keep the existing
-benchmark switch.
+when changing those switches; see
+[deferred and retired build options](#deferred-and-retired-build-options)
+for the directory buffer proposal and benchmark switch.
 
 ## Original proposal
 
@@ -245,3 +245,20 @@ trips, RDATE and standalone record tests in both builds.
 | Drive label query | 1 | 0 |
 | Last-record byte count on opening a 129-byte file | 1 | 0 |
 | Update the last-record byte count | Accepted | Rejected |
+
+### Deferred and retired build options
+
+Neither option below is a
+[supported switch](../../../../guides/firmware-installation.md#select-firmware-features):
+
+- **`FEAT_BDOS_FAT_FULL_DIRECTORY` (default on, deferred):** the
+  [standalone prototype](#cpm-options) saved 130 bytes of static SRAM by
+  moving a 128-byte result to the stack. Subsequent
+  [stack measurements](zmodem-stack-use.md) left 9,374–11,596 bytes
+  (9.15–11.32 KiB) of free SRAM gap on stock Rev 6, so revisit this only
+  if static SRAM gets tight
+  and verify peak stack use, Search Next, extent limits and ZXD
+  modification stamps using the
+  [reduced build checks](../../../hardware-validation.md#reduced-feature-builds).
+- **`DEBUG_BENCHMARK` (retired):** replaced by the existing `BENCHMARK`
+  option in the [diagnostic build](../../../hardware-validation.md#time-bus-operations).

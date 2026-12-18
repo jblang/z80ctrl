@@ -11,16 +11,15 @@ before changing FatFs, feature switches or compiler settings.
 
 ## Loose ends
 
-[Loose ends](loose-ends.md) collects independent checks and follow-ups
-that don't need their own plan.
+`loose-ends/` holds independent checks and follow-ups from completed work,
+with one file per item.
 
-| Area | Next step |
+| Follow-up | Next step |
 | --- | --- |
-| [macOS and Windows](loose-ends.md#macos-and-windows) | Run the new tests on macOS and check the suite and live console on Windows. |
-| [Automated board checks](loose-ends.md#automated-board-checks) | Verify the runner's upload and return to UART0 on the next firmware update. Watch for a missing prompt after Z8CTEST. |
-| [Guest files and disk discovery](loose-ends.md#guest-files-and-disk-discovery) | On a separate disposable card, check that an edited and renamed file survives a cold restart. |
-| [IOX hardware validation](loose-ends.md#iox-hardware-validation) | With an expander, check header selects through reset with peripherals disconnected. Then test GPIO, SPI and both RTC drivers. |
-| [Other hardware follow-ups](loose-ends.md#rev-6-follow-ups-from-completed-plans) | Choose checks for the available equipment, including [peripherals and stack use](loose-ends.md#installation-and-peripherals), a [four-window mapper](loose-ends.md#four-window-mapper) and logic-analyzer traces for [RomWBW halt-key exits](loose-ends.md#romwbw-halt-key-exits). |
+| [macOS and Windows](loose-ends/macos-and-windows.md) | Run the new console and Intel HEX tests on macOS and check the full suite and live console on Windows. |
+| [IOX hardware validation](loose-ends/iox-hardware-validation.md) | With an expander, check header selects through reset with peripherals disconnected. Then test GPIO, SPI and both RTC drivers. |
+| [USBasp bootloader](loose-ends/usbasp-bootloader.md) | Verify first-time USBasp bootloader programming on a blank ATmega1284P and upload the monitor over UART0. |
+| [Four-window mapper](loose-ends/four-window-mapper.md) | Verify that a `BANK_BASE` build stops on the first opcode after reset and test the `MM_Z2` alternate RomWBW ROM. |
 
 ## Firmware optimization
 
@@ -67,12 +66,12 @@ milestone an acceptance check and put current status above detailed evidence.
 
 1. Look in both indexes for related work. Resume the open plan for the
    same goal. For a new goal, choose a descriptive filename unique
-   across both indexes, such as `romwbw-halt-key-exits.md`. Put it in
-   the directory for its category (`firmware-optimization/`,
+   across both indexes, such as `iox-hardware-validation.md`. Put it in
+   the directory for its category (`loose-ends/`, `firmware-optimization/`,
    `firmware-features/` or `hardware-designs/`), and keep any supporting
-   data in a folder beside it. Keep [`loose-ends.md`](loose-ends.md) in
-   `docs/developer/plans/` for independent follow-ups that don't need a
-   separate plan. Link related work without reopening a completed plan.
+   data in a folder beside it. Use `loose-ends/` for independent checks
+   and follow-ups from completed work, with one file per item. Link
+   related work without reopening a completed plan.
 2. Start with a dated status and the next concrete action. Under
    **Original plan**, describe the problem, the observable result the
    reader or application needs, the scope and any important exclusions.
@@ -82,8 +81,7 @@ milestone an acceptance check and put current status above detailed evidence.
    [SIMH plan](firmware-features/simh-pseudo-device.md#first-milestone--rcom-and-wcom)
    starts with a file round trip that can be verified independently.
 4. Add a link and next action under its category in this index and in
-   **Development → Plans → Open plans** in the [sidebar](../../mkdocs.yml),
-   keeping [Loose ends](loose-ends.md) at the top level.
+   **Development → Plans → Open plans** in the [sidebar](../../mkdocs.yml).
 
 ### Update as you work
 
@@ -106,8 +104,8 @@ milestone an acceptance check and put current status above detailed evidence.
 
 1. Compare the result with the original acceptance criteria. Keep the plan
    open if a required check is blocked or failing. Record independent
-   follow-ups in the outcome and add remaining checks without their own
-   plan to [`loose-ends.md`](loose-ends.md). Link any agreed follow-up
+   follow-ups in the outcome and give each remaining check its own file
+   under `loose-ends/`. Link any agreed follow-up
    plans, as the [host test harness](complete/builds-tests-and-documentation/test-harness.md#outcome)
    did for the interactive console and board checks.
 2. Replace the status with **Complete**, the date and a brief result. Add
