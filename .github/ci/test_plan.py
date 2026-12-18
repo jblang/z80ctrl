@@ -179,7 +179,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(tasks["components"], [])
         self.assertEqual(tasks["hosts"], [])
         history = api.call_args_list[0].args[0]
-        for query in ("branch=platformio", "event=push", "status=success"):
+        for query in ("branch=master", "event=push", "status=success"):
             self.assertIn(query, history)
 
 

@@ -1,6 +1,6 @@
 # CI and release packaging
 
-When you push to `platformio` or open a pull request to it, the
+When you push to `master` or open a pull request to it, the
 [firmware and docs workflow](../../.github/workflows/ci.yml) works out
 which jobs to run. It compares your checkout with the last successful
 push to the branch. That way, if the previous run failed or another
@@ -28,7 +28,7 @@ or the [host configuration](../../firmware/host.ini) affect all host
 targets, including guest assembly and RomWBW builds.
 
 The [planner](../../.github/ci/plan.py) reuses artifacts from successful
-`platformio` pushes only when their inputs still match. It rebuilds missing
+`master` pushes only when their inputs still match. It rebuilds missing
 or expired dependencies as needed. When adding build inputs, update the
 selection rules and run `python3 -B -m unittest discover -s .github/ci`.
 
@@ -59,7 +59,7 @@ the firmware, RomWBW and the built documentation.
 
 ```mermaid
 flowchart TD
-    accTitle: Artifacts and checks for a platformio push to GitHub Pages
+    accTitle: Artifacts and checks for a master push to GitHub Pages
     fw["Rev 6 firmware.hex"] --> zip["z80ctrl-rev6.zip"]
     guest["Staged guest files"] --> zip
     rom["RomWBW ROM and combo disk"] --> zip
@@ -77,7 +77,7 @@ publication. Pull requests never deploy.
 
 To enable deployment in the repository, set **Settings → Pages → Build and
 deployment → Source** to **GitHub Actions**. Under **Settings → Environments
-→ github-pages**, allow `platformio` under **Deployment branches and tags**.
+→ github-pages**, allow `master` under **Deployment branches and tags**.
 
 ## Verify a guest release
 

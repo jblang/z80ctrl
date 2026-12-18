@@ -64,7 +64,7 @@ When the article is ready to publish, make these changes together.
 3. [Check the links](#check-documentation-changes) and commit the move,
    archive entry, assets and link changes together.
 
-Once the commit reaches `platformio` by push or merge, the
+Once the commit reaches `master` by push or merge, the
 [Pages workflow](ci-and-releases.md#publish-to-github-pages) rebuilds and
 deploys the site automatically after the required checks pass. There is
 no separate publishing step.

@@ -2,9 +2,9 @@ name: Firmware and docs
 
 on:
   push:
-    branches: [platformio]
+    branches: [master]
   pull_request:
-    branches: [platformio]
+    branches: [master]
 
 permissions:
   contents: read
@@ -32,7 +32,10 @@ jobs:
         if: github.event_name == 'pull_request' || !github.event.created
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: python3 -B .github/ci/edits.py --base "$BASE"
+        run: |
+          if git cat-file -e "$BASE:.github/ci/edits.py" 2>/dev/null; then
+            python3 -B .github/ci/edits.py --base "$BASE"
+          fi
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
@@ -263,7 +266,7 @@ jobs:
     needs: [pages, checks, compare, audit]
     if: >-
       !cancelled() && !failure() && needs.pages.result == 'success' &&
-      github.event_name == 'push' && github.ref == 'refs/heads/platformio'
+      github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     permissions:
       pages: write

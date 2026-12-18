@@ -77,7 +77,7 @@ def changes_since(sha):
 
 def resolve(push, number):
     # A failed or superseded push must not become the baseline for the next push.
-    history = api("workflows/ci.yml/runs?event=push&branch=platformio&status=success&per_page=100")
+    history = api("workflows/ci.yml/runs?event=push&branch=master&status=success&per_page=100")
     runs = {run["id"]: run["head_sha"] for run in history["workflow_runs"]
             if run["run_number"] < number}
     base = next(iter(runs.values()), None)
