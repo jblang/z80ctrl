@@ -7,10 +7,12 @@ at `8631492`. This page keeps the shared priorities, baseline and test
 procedure. Record each open trial in its own plan.
 
 **Next.** Order 1 ([IORQ and bus transfers](../complete/firmware/iorq-optimization.md))
-is complete at `8631492`. Move on to the
+is complete at `8631492`. Move on to Order 2
+([Disk I/O optimization](disk-io-optimization.md#ranked-experiments)),
+starting with restoring `SPI2X=1` (`10 MHz` SPI) and MCP23S17 SPI
+streamlining before the
 [512-byte guest write benchmark](disk-io-optimization.md#isolate-the-512-byte-guest-write)
-and work through disk I/O, debugger, code size and compiler flags in order.
-Keep building fast-seek maps at mount.
+and storage trials. Keep building fast-seek maps at mount.
 
 ## Work order
 
@@ -24,9 +26,9 @@ record shared runs once.
 | Order | Plan | Estimated LOE | Expected payoff & primary benchmark | Next step |
 | ---: | --- | --- | --- | --- |
 | 1 | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) | **Complete** | **−166 B flash, −4 B SRAM** (`−7.1%` Altair `PIP`, `−5.8%` `simh`, `5–6`-cycle external port dispatch) | Archived at `59975d0` / `8631492` with `FEAT_TIMER_IRQ=0`. Rank 4 skipped; remaining shared `mem_write_page` loop moves to Order 2. |
-| 2 | [Disk I/O optimization](disk-io-optimization.md#ranked-experiments) | **Moderate–High** | **Moderate–High** across RomWBW block DMA, standalone BDOS on FAT, CP/NET warm lookups and buffered Altair `floppy_read` (45.5% slice 3 seek win already landed) | Add the 512-byte guest write benchmark for the shared page writer, build the repeated-mount and standalone BDOS `PIP` automation, and run the four storage trials. |
+| 2 | [Disk I/O optimization](disk-io-optimization.md#ranked-experiments) | **Moderate–High** | **High** across SD transfers, DMA bus setup, standalone BDOS, CP/NET and Altair `floppy_read` (restoring `SPI2X=1` + MCP23S17 SPI streamlining ahead of the 45.5%-already-won storage suite) | Restore `SPI2X=1` (`10 MHz` SPI) and pipeline SPI buffers in `avr_spi.c`, streamline/coalesce MCP23S17 writes, then add the 512-byte guest write benchmark and run the four storage trials. |
 | 3 | [Debugger optimization](debugger-optimization.md#ranked-experiments) | **Low – Low-Moderate** | **High on unmatched `debug` execution** (skipping `bus_status()` SPI reads on misses can speed up running to a narrow breakpoint several-fold above the current ~29 kHz `NOP` rate; ~19% gain on wide-range `step 4096`) | Pre-filter unmatched cycles with low-address bitmaps, prefix checks and `IOXINT`, extract cold watch/break logging, and tighten the T-state edge loop in `z80.c`. [Memory-wait debugging](../firmware-features/mwait-debugging.md) is a separate feature plan. |
-| 4 | [Code size optimization](code-size-optimization.md#ranked-experiments) | **Moderate** | **High certainty (−500 to −1,000+ B flash)** plus a 112-byte smaller `bdos_execute` stack frame (`submit_present` + `cpmfs_set_mtime` already pre-screened at −508 B) | Refresh the module ranking after hot-path speed changes, then test refactorings in `cpmfs.c`, `src/cpm.c`, `bdos.c` and the `src/cli.c` usage table while protecting hot paths. |
+| 4 | [Code size optimization](code-size-optimization.md#ranked-experiments) | **Moderate** | **High certainty (−500 to −1,000+ B flash, optional −256 B SRAM)** plus a 112-byte smaller `bdos_execute` stack frame (`submit_present` + `cpmfs_set_mtime` pre-screened at −508 B; optional `FEAT_SOFT_PORTS=0` reclaims `256 B` SRAM + ~350–500 B flash) | Refresh the module ranking after hot-path speed changes, then test refactorings in `cpmfs.c`, `src/cpm.c`, `bdos.c`, `src/cli.c` and optional fixed I/O ports while protecting hot paths. |
 | 5 | [AVR compiler and linker flags](avr-compiler-flags.md#ranked-experiments) | **Low – Low-Moderate** | **Confirmation / incremental** (~85% complete; verifies `-mcall-prologues` + `-mrelax`, tests local `-O2` on changed hot modules and rechecks size flags) | Keep uniform `-Os` during code trials. Re-run `avr_flags.py` once code layout settles and recheck the 58 inlining directives only if the winning flag set changes. |
 
 ### Why this execution order
@@ -36,11 +38,14 @@ record shared runs once.
    and `z80_run` 148,784 times per boot and copy, and repeats within 5 ms.
    Settling `z80_run` and `iorq_dispatch` first gives a stable bus baseline
    for every subsequent storage and debugger trial.
-2. **Storage throughput and new runner automation second.** Disk I/O needs
-   the 514-byte guarded span in `benchmark.c` (testing the shared
-   `mem_write_page` loop once for both disk and bus plans) and new host/board
-   automation for standalone BDOS and repeated-mount `PIP` copies. Its
-   Altair `floppy_read` split builds directly on the settled dispatcher.
+2. **SPI speed, expander setup and storage throughput second.** Restoring
+   `SPI2X=1` and streamlining/coalescing MCP23S17 SPI writes need no new
+   harness work and speed up SD sector transfers, DMA setup and debugger
+   reads together. Next, Disk I/O adds the 514-byte guarded span in
+   `benchmark.c` (testing the shared `mem_write_page` loop once for both
+   disk and bus plans) and new host/board automation for standalone BDOS and
+   repeated-mount `PIP` copies. Its Altair `floppy_read` split builds
+   directly on the settled dispatcher.
 3. **Software-clock debugger third.** Both normal execution and stepping live
    in `lib/bus/z80.c`; running the four localized debugger trials right after
    bus and file work avoids overlapping edits in `z80.c`.

@@ -6,9 +6,10 @@ at `8631492`. The current startup delay is acceptable. Prioritize operations
 repeated during a transfer. Follow the
 [shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
 
-**Next.** Add an [isolated 512-byte write](#isolate-the-512-byte-guest-write)
-to the diagnostic benchmark. Establish the baseline at both observed
-offsets before changing the shared page writer.
+**Next.** Restore `SPI2X=1` (`10 MHz` SPI) for `SPI_FAST` in `avr_spi.c`
+and verify SD and MCP23S17 reliability on Rev 6, then test pipelined SPI
+buffer loops and MCP23S17 write streamlining/coalescing before adding the
+[isolated 512-byte write](#isolate-the-512-byte-guest-write) benchmark.
 
 ## Current baseline
 
@@ -169,12 +170,40 @@ Only a comparison on regular firmware establishes a saving.
 
 | Rank | Experiment | Potential payoff | Effort |
 | ---: | --- | --- | --- |
-| 1 | Shorten the RomWBW block transfer loop | Moderate across both slices. Slice 0 makes 461 block reads per pair, each followed by a 512-byte transfer to guest RAM. | Low to inspect and try one loop change |
-| 2 | Reduce FAT traffic in standalone BDOS copies | Potentially high on long alternating reads and writes if the shared sector window changes files on every record. | Low to measure, higher if extra buffering is needed |
-| 3 | Reuse validated record lookups in BDOS and CP/NET | Moderate if path handling is significant. Each network copy moves 130 records through the shared code. | Moderate because aliases, permissions and remounts matter |
-| 4 | Shorten Altair byte reads | Lower priority. The boot and copy issued 68,089 data reads. Only part of that time is byte handling. | Low to isolate, moderate to verify device behavior |
+| 1 | Restore `SPI2X=1` (`10 MHz` SPI) and pipeline SPI buffer loops in `avr_spi.c` | High across SD transfers, DMA bus setup and debugger reads (`b712f96` halved classic SPI to `5 MHz`; `~0.41 ms/sector` wire saving = ~250–400 ms on slice 0, ~150–200 ms on slice 3, plus −48 cycles per MCP23S17 access) | Low. Single-bit change plus mock update and Rev 6 hardware check. |
+| 2 | Streamline `iox0_write`, shadow-skip unchanged writes and coalesce Port A/B pairs | High on DMA (`SYS_INFO` −35–45% combined with `SPI2X`), `write-byte` (−50%), RomWBW/CP/NET/BDOS setup and debugger reads (`bus_request` + `bus_release` drop from 5 SPI calls to 2; `iox0_write` 220 → ~85–105 cyc) | Low–Moderate. Localized to `mcp23s17.c`, `bus.c` and `memory.c`. |
+| 3 | Shorten the RomWBW block transfer loop | Moderate across both slices. Slice 0 makes 461 block reads per pair, each followed by a 512-byte transfer to guest RAM. | Low to inspect and try one loop change |
+| 4 | Reduce FAT traffic in standalone BDOS copies | Potentially high on long alternating reads and writes if the shared sector window changes files on every record. | Low to measure, higher if extra buffering is needed |
+| 5 | Reuse validated record lookups in BDOS and CP/NET | Moderate if path handling is significant. Each network copy moves 130 records through the shared code. | Moderate because aliases, permissions and remounts matter |
+| 6 | Shorten Altair byte reads | Lower priority. The boot and copy issued 68,089 data reads. Only part of that time is byte handling. | Low to isolate, moderate to verify device behavior |
 
-1. **Block DMA.** Establish the [isolated write baseline](#isolate-the-512-byte-guest-write).
+1. **SPI clock and buffered transfers.** In
+   [avr_spi.c](../../../../firmware/lib/avr/avr_spi.c), commit `b712f96`
+   cleared `SPI2X` on classic AVR for both `SPI_SLOW` and `SPI_FAST`,
+   halving ATmega1284P SPI speed from `10 MHz` (`F_CPU/2`, as in `f5725d9`)
+   to `5 MHz` (`F_CPU/4`) while AVR128DB64 kept `SPI_CLK2X_bm`. Set `SPI2X=1`
+   for `SPI_FAST` and keep `SPI2X=0` for `SPI_SLOW` (`rtc_ds1306.c`, SD card
+   init and user DMA SPI already switch to `SPI_SLOW`), and update
+   [avr_spi_mock_test.c](../../../../firmware/test/avr_spi_mock_test.c). As
+   a separate trial, pipeline `spi_receive_buf` and `spi_send_buf` so the
+   next `SPDR` write starts before storing `*buf++`, overlapping loop overhead
+   with the 16-cycle SPI shift. Verify SD readback, cleanup, `rtc`, MCP23S17
+   stability and `bench` on Rev 6 hardware.
+2. **MCP23S17 expander SPI overhead.** A single `iox0_write` currently takes
+   220.5 AVR cycles (~124 cycles in call overhead across `iox_write`,
+   `cs_activate` and `spi_exchange`). Inline chip-select and 3-byte `SPDR`
+   polling in [mcp23s17.c](../../../../firmware/lib/iox/mcp23s17.c) to bring
+   each write near 85–105 cycles with `SPI2X=1`. Add shadow skips on pure
+   output/direction registers so `IOMR_HI` in
+   [bus_request](../../../../firmware/lib/bus/bus.c) is free when already
+   set and consecutive same-page transfers in
+   [memory.c](../../../../firmware/lib/bus/memory.c) skip unchanged
+   `ADDRHI_WRITE` calls. Use `iox0_write16` under the existing `BANK=0`,
+   `SEQOP=1` pair-toggle mode to coalesce `IODIRA`+`IODIRB` in `bus_request`
+   and `bus_release` (5 SPI calls down to 2) and test merging `MREQ_LO`
+   (`GPIOA`) with `ADDRHI_WRITE` (`GPIOB`). Verify bus ownership, signal
+   ordering, `bench`, `bus_status`, `MD0:` and all smoke copies on Rev 6.
+3. **Block DMA.** Establish the [isolated write baseline](#isolate-the-512-byte-guest-write).
    The linked `mem_write_page` at `f115218` tests both the end address
    and wrap on every byte. Try a do-while loop that stops at the end
    address plus one modulo 256. Check both RAM and flash writers
@@ -183,7 +212,7 @@ Only a comparison on regular firmware establishes a saving.
    page, unaligned blocks, page and bank crossings and untouched guest
    RAM on failed reads. Drop it if the linked loop is unchanged, the
    isolated writes show no gain or regular copies slow down consistently.
-2. **Standalone BDOS.** [Automate the standalone copy](#pip-automation-still-needed)
+4. **Standalone BDOS.** [Automate the standalone copy](#pip-automation-still-needed)
    and repeat it with the original input and a longer one
    across several CP/M extents. Repeat opens and searches in a directory
    with many entries. Count physical reads and writes per 128-byte
@@ -197,7 +226,7 @@ Only a comparison on regular firmware establishes a saving.
    bytes for eight image slots alone. Check linked SRAM and worst-case stack
    before any board trial. If the cost is prohibitive, use the result
    only to estimate the value of narrower buffering.
-3. **BDOS and CP/NET.** Measure `exact_path` and `open_cached` inside
+5. **BDOS and CP/NET.** Measure `exact_path` and `open_cached` inside
    [open_record](../../../../firmware/lib/emulation/cpmfs.c) on warm hits.
    If worthwhile, compare a direct match against the open slot with
    rebuilding the path each time. Fall back on any uncertainty. Verify
@@ -205,7 +234,7 @@ Only a comparison on regular firmware establishes a saving.
    FCB updates and exact length after remount. Repeat both directions
    with CPNETLDR on slice 0 and NDOS3 on slice 3. Keep open, search
    and close costs separate.
-4. **Altair.** Split [floppy reads](../../../../firmware/lib/emulation/floppy.c)
+6. **Altair.** Split [floppy reads](../../../../firmware/lib/emulation/floppy.c)
    into first byte of a sector and remaining buffered bytes. If the
    latter dominate, try a shorter common path. Compare with the
    [isolated 137-byte reads](#isolated-file-calls). Preserve the 137-byte
