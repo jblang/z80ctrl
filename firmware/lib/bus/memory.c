@@ -188,7 +188,12 @@ void mem_read16(uint16_t addr, void* buf, uint16_t len)
         mem_iterate(addr, addr + len - 1, mem_read_page, buf);
 }
 
-/** @brief Write a nonempty span within a single 256-byte guest page. */
+/** @brief Write a nonempty span within a single 256-byte guest page.
+ * Hold the bus before calling.
+ * @param addr First guest address.
+ * @param buf Source bytes in AVR RAM.
+ * @param endlo Inclusive final low address byte within the selected page.
+ */
 static NOINLINE void mem_write_single_page(uint16_t addr, const void* buf, uint8_t endlo)
 {
     if (GET_BUSACK)

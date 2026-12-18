@@ -140,7 +140,9 @@ void z80_reset(uint32_t addr)
 /** @brief Cached state of the physical /INT driver. */
 static uint8_t irq_asserted = 0;
 
-/** @brief Update the open-drain /INT pin after a timer IRQ state change. */
+/** @brief Update the open-drain /INT pin after a timer IRQ state change.
+ * @param pending Nonzero to assert /INT, zero to release it.
+ */
 static NOINLINE void z80_apply_irq(uint8_t pending)
 {
     if (pending) {
