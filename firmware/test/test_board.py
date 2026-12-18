@@ -829,6 +829,85 @@ class ConsoleTests(unittest.TestCase):
         restore.assert_called_once()
         self.assertFalse(os.get_blocking(self.stream.fileno()))
 
+    def test_md0_clears_copies_verifies_and_unmounts(self):
+        c = Mock(cwd="/TESTS")
+        c.guest.return_value = (b"Disk 0 Z8CDSK0:", 0.5)
+        c.expect.side_effect = [b"", b"Directory cleared\n", b"", b"", b"Directory cleared\n", b""]
+        report = {}
+        smoke = Smoke(c, {"marker": "TEST"}, report, None, None)
+        with patch("rev6.checks.time.sleep"), redirect_stdout(StringIO()):
+            smoke.md0()
+        self.assertEqual(report["md0"], [
+            {"slice": 0, "direction": "B to B", "seconds": 0.5},
+            {"slice": 3, "direction": "B to B", "seconds": 0.5},
+        ])
+        self.assertEqual(set(report["command_seconds"]), {
+            "md0 slice-0 PIP COPY.BIN=SRC.BIN[O]",
+            "md0 slice-3 PIP COPY.BIN=SRC.BIN[O]",
+        })
+        c.send.assert_any_call("B:CLRDIR B:", guest=True)
+        c.send.assert_any_call(b"Y")
+        c.guest.assert_any_call("PIP B:PIP.COM=A:PIP.COM[O]")
+        c.guest.assert_any_call("PIP COPY.BIN=SRC.BIN[O]", prompt=rb"(?:^|[\r\n])B[0-9]*>")
+        c.quiet.assert_called_with("unmount 0")
+
+        bad = Mock(cwd="/TESTS")
+        bad.guest.return_value = (b"Disk 0 Z8CDSK0:", 0.5)
+        bad.expect.side_effect = [b"", b"Aborted\n"]
+        with patch("rev6.checks.time.sleep"), self.assertRaisesRegex(RuntimeError, "CLRDIR failed"):
+            Smoke(bad, {"marker": "TEST"}, {}, None, None).md0()
+
+    def test_regular_smoke_records_command_seconds_and_summary(self):
+        c = Mock(cwd="/TESTS")
+        c.listing.return_value = {"CPMTEST.DSK", "SECOND.DSK"}
+
+        def suite(names):
+            return b"\n".join(f"{'SKIP' if name == 'acia_loopback' else 'PASS'}: {name}".encode()
+                              for name in names) + b"\n0 failed"
+
+        replies = {"z8ctest block 4": suite(Z8CTEST), "aciatest": suite(ACIATEST), "bdostest": suite(BDOSTEST)}
+        c.monitor.side_effect = lambda command, *args: replies.get(command)
+        c.guest.return_value = (b"line\nEX8080 Disk 0 Z8CDSK0:", 0.4)
+        report = {}
+        smoke = Smoke(c, {"marker": "TEST"}, report, None, None)
+        with patch("rev6.checks.time.sleep"), patch.object(smoke, "no_local"):
+            smoke.guests()
+            smoke.simh()
+            smoke.romwbw()
+        self.assertEqual(set(report["command_seconds"]), {
+            "bdostest", "boot CPMTEST.DSK", "PIP B:CHECK.TXT=A:EX.SUB", "TYPE B:CHECK.TXT",
+            "slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O]", "slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O]",
+            "slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O]", "slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O]",
+        })
+        self.assertEqual([item["slice"] for item in report["romwbw"]], [0, 3])
+        for item in report["romwbw"]:
+            self.assertEqual(set(item), {"slice", "menu_seconds", "prompt_seconds", "session_seconds"})
+
+        profile = {"marker": "TEST", "inputs": {}}
+
+        def fake_smoke(console, profile, rep, folder, image, *, timed):
+            self.assertFalse(timed)
+            val = next(vals)
+            rep["command_seconds"] = {"bdostest": val}
+            test = Mock()
+            if val == 3.0:
+                test.run.side_effect = RuntimeError("Cleanup failed")
+            return test
+
+        vals = iter((1.0, 2.0, 3.0))
+        with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
+            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=False, timed_smoke=False)
+            with patch("rev6.console.connect"), patch("rev6.checks.Smoke", side_effect=fake_smoke) as cls:
+                cls.steps = Smoke.steps
+                with self.assertRaisesRegex(RuntimeError, "Cleanup failed"):
+                    run(args, profile, image=Path("test.img"))
+            reports = [json.loads(p.read_text()) for p in (args.state / "runs").glob("*/report.json")]
+        failed, = [result for result in reports if result["status"] == "failed"]
+        self.assertEqual(failed["command_summary"], {
+            "samples": 2,
+            "command_seconds": {"bdostest": {"mean": 1.5, "range": [1.0, 2.0]}},
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

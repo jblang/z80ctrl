@@ -10,8 +10,10 @@ import time
 
 from integration.fixtures import mtools
 from integration.guests import ACIATEST, BDOSTEST, BOARD_BENCH_ROWS, GUEST_BENCH_ROWS, Z8CTEST
-from .console import HALT, MENU, MONITOR, identify
+from .console import CPM, HALT, MENU, MONITOR, identify
 from .media import SIZE, WORK, digest, require, test_data
+
+CPM_B = rb"(?:^|[\r\n])B[0-9]*>"
 
 
 OUTPUTS = ("RAM.BIN", "RAM.HEX", "NET0.BIN", "NET3.BIN")
@@ -191,7 +193,7 @@ class Benchmark:
 
 
 class Smoke:
-    steps = ("clock", "monitor", "files", "memory", "debugger", "guests", "simh", "romwbw", "transfer")
+    steps = ("clock", "monitor", "files", "memory", "debugger", "guests", "simh", "romwbw", "md0", "transfer")
     timed_steps = (*steps[:2], "micro", *steps[2:])
 
     def __init__(self, console, profile, report, folder, image, *, timed=False):
@@ -204,13 +206,15 @@ class Smoke:
         self.baseline = {"MARK.TXT", "DATA.BIN"}
         self.ready = False
         self.timings = []
+        self.romwbw_timings = []
+        self.md0_timings = []
         self.marker = profile["marker"].encode()
         self.timed = timed
+        report.setdefault("command_seconds", {})
         if timed:
             self.steps = self.timed_steps
             self.unit = "ns" if image else "cycles"
             report["benchmark"] = {}
-            report["command_seconds"] = {}
 
     def run(self):
         status = self.report["checks"]
@@ -370,7 +374,7 @@ class Smoke:
             with self.measure("bdos", parse):
                 check_suite(self.timed_monitor("bdostest"), BDOSTEST)
         else:
-            check_suite(c.monitor("bdostest"), BDOSTEST)
+            check_suite(self.timed_monitor("bdostest"), BDOSTEST)
         c.monitor("unshare B", b"unmounted B:")
         c.quiet("rmdir /_BDOSTST")
 
@@ -393,7 +397,8 @@ class Smoke:
             source = self.simh_copy()
         c.quiet("unmount B:", "unmount A:", "mount B: SECOND.DSK")
         c.guest("boot CPMTEST.DSK", b"CP/M Version 2.2")
-        reply, _ = c.guest("TYPE B:CHECK.TXT")
+        reply, type_elapsed = c.guest("TYPE B:CHECK.TXT")
+        self.report["command_seconds"]["TYPE B:CHECK.TXT"] = type_elapsed
         require(reply.partition(b"\n")[2].strip() == source, "Second disk text mismatch")
         c.guest("DIR A:CHECK.TXT", b"No file")
         c.guest("ERA B:CHECK.TXT")
@@ -403,15 +408,26 @@ class Smoke:
 
     def simh_copy(self):
         c = self.c
-        c.guest("boot CPMTEST.DSK", b"CP/M Version 2.2")
+        _, boot_elapsed = c.guest("boot CPMTEST.DSK", b"CP/M Version 2.2")
+        self.report["command_seconds"]["boot CPMTEST.DSK"] = boot_elapsed
         c.guest("DIR B:CHECK.TXT", b"No file")
         reply, _ = c.guest("TYPE A:EX.SUB", b"EX8080")
         command = "PIP B:CHECK.TXT=A:EX.SUB"
         _, elapsed = c.guest(command)
-        if self.timed:
-            self.report["command_seconds"][command] = elapsed
+        self.report["command_seconds"][command] = elapsed
         self.leave()
         return reply.partition(b"\n")[2].strip()
+
+    def boot_romwbw(self, n):
+        """Boot RomWBW slice n to its CP/M prompt and return elapsed setup timings."""
+        c = self.c
+        start = time.monotonic()
+        menu, menu_elapsed = c.guest("romwbw", b"RomWBW HBIOS", MENU)
+        units = re.findall(rb"Disk\s+(\d+)\s+Z8CDSK0:", menu)
+        require(len(units) == 1, f"Missing combo disk: {menu[-400:]!r}")
+        time.sleep(0.2)
+        c.guest(f"{units[0].decode()}.{n}", b"CP/M v3.0 [BANKED]" if n else b"CP/M-80 v2.2")
+        return start, menu_elapsed, time.monotonic() - start
 
     def romwbw(self):
         c = self.c
@@ -425,14 +441,11 @@ class Smoke:
                 self.romwbw_slice(n, loader, message)
         c.quiet("unmount 0")
         c.monitor("unshare C", b"unmounted C:")
+        self.report["romwbw"] = self.romwbw_timings
 
     def romwbw_slice(self, n, loader, message):
         c = self.c
-        menu, _ = c.guest("romwbw", b"RomWBW HBIOS", MENU)
-        units = re.findall(rb"Disk\s+(\d+)\s+Z8CDSK0:", menu)
-        require(len(units) == 1, f"Missing combo disk: {menu[-400:]!r}")
-        time.sleep(0.2)
-        c.guest(f"{units[0].decode()}.{n}", b"CP/M v3.0 [BANKED]" if n else b"CP/M-80 v2.2")
+        start, menu_elapsed, prompt_elapsed = self.boot_romwbw(n)
         c.guest("DIR PIP.COM", b"PIP ")
         self.no_local()
         c.guest(loader, message)
@@ -443,11 +456,48 @@ class Smoke:
             _, elapsed = c.guest(command)
             self.timings.append({"slice": n, "direction": direction, "seconds": round(elapsed, 4),
                                  "bytes_per_second": round(SIZE / elapsed)})
-            if self.timed:
-                self.report["command_seconds"][f"slice-{n} {command}"] = elapsed
+            self.report["command_seconds"][f"slice-{n} {command}"] = elapsed
+        session_elapsed = time.monotonic() - start
+        self.romwbw_timings.append({
+            "slice": n,
+            "menu_seconds": round(menu_elapsed, 4),
+            "prompt_seconds": round(prompt_elapsed, 4),
+            "session_seconds": round(session_elapsed, 4),
+        })
         c.guest("ERA A:LOCAL.BIN")
         self.no_local()
         self.leave()
+
+    def md0(self):
+        """Time SD-free 464-record PIP copies inside RomWBW RAM disk MD0: (B: -> B:)."""
+        for n in (0, 3):
+            self.md0_slice(n)
+        self.c.quiet("unmount 0")
+        self.report["md0"] = self.md0_timings
+        for item in self.md0_timings:
+            print("MD0 slice {slice} {direction}: {seconds} s".format(**item))
+
+    def md0_slice(self, n):
+        c = self.c
+        self.boot_romwbw(n)
+        c.send("B:CLRDIR B:", guest=True)
+        c.expect(rb"CAPITAL Y to proceed", 15)
+        c.send(b"Y")
+        reply = c.expect(CPM, 15)
+        require(b"Directory cleared" in reply, f"CLRDIR failed: {reply!r}")
+        c.guest("PIP B:PIP.COM=A:PIP.COM[O]")
+        c.guest("B:", prompt=CPM_B)
+        c.guest("PIP D1.BIN=PIP.COM[O],PIP.COM[O],PIP.COM[O],PIP.COM[O]", prompt=CPM_B)
+        c.guest("PIP SRC.BIN=D1.BIN[O],D1.BIN[O]", prompt=CPM_B)
+        c.guest("ERA D1.BIN", prompt=CPM_B)
+        command = "PIP COPY.BIN=SRC.BIN[O]"
+        _, elapsed = c.guest(command, prompt=CPM_B)
+        c.guest("DIR COPY.BIN", b"COPY", prompt=CPM_B)
+        c.guest("ERA COPY.BIN", prompt=CPM_B)
+        c.guest("ERA SRC.BIN", prompt=CPM_B)
+        self.leave()
+        self.md0_timings.append({"slice": n, "direction": "B to B", "seconds": round(elapsed, 4)})
+        self.report["command_seconds"][f"md0 slice-{n} {command}"] = elapsed
 
     def no_local(self):
         reply, _ = self.c.guest("DIR A:LOCAL.BIN")

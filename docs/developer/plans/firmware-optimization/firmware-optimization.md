@@ -203,10 +203,10 @@ of 64–68 seconds each, allow about 6½ minutes for three runs per build
 when comparing two builds, plus time for uploads and diagnostic batches.
 
 For pure bus, bank-switching and guest I/O comparisons free of SD card
-jitter, complement the SD-backed `PIP` checks with the SD-free RomWBW
-`MD0:` (`B:→B:`) 464-record RAM-disk copy described in
-[External port follow-up](../complete/firmware/iorq-optimization.md#external-port-follow-up-all-iorq-j4-and-md0)
-(`0.1–3 ms` spread across three runs).
+jitter, [checks.py](../../../../firmware/test/rev6/checks.py) now runs the
+SD-free RomWBW `MD0:` (`B:→B:`) 464-record RAM-disk copy (`0.1–3 ms`
+spread across three runs) and records `md0`, `romwbw`, `command_seconds`,
+and `command_summary` in `report.json` alongside every regular `run`.
 
 ### Repeat and resume
 

@@ -125,10 +125,24 @@ def live(args):
     return log["history"][-1]
 
 
-def summarize_benchmarks(samples, *, per_operation=False):
-    def stats(values):
-        return {"mean": mean(values), "range": [min(values), max(values)]}
+def stats(values):
+    """Return arithmetic mean and min/max range for numeric samples."""
+    return {"mean": mean(values), "range": [min(values), max(values)]}
 
+
+def summarize_commands(samples):
+    """Aggregate per-command elapsed timings across completed runs."""
+    first = samples[0]
+    return {
+        "samples": len(samples),
+        "command_seconds": {
+            command: stats([sample["command_seconds"][command] for sample in samples])
+            for command in first["command_seconds"]
+        },
+    }
+
+
+def summarize_benchmarks(samples, *, per_operation=False):
     first = samples[0]
     rows = {}
     for name, row in first["benchmark"].items():
@@ -143,14 +157,7 @@ def summarize_benchmarks(samples, *, per_operation=False):
             means = [measurement["total"] / count for measurement, count in zip(measurements, counts) if count]
             if means:
                 summary["per_operation"] = stats(means)
-    return {
-        "samples": len(samples),
-        "rows": rows,
-        "command_seconds": {
-            command: stats([sample["command_seconds"][command] for sample in samples])
-            for command in first["command_seconds"]
-        },
-    }
+    return summarize_commands(samples) | {"rows": rows}
 
 
 def run(args, profile, image=None):
@@ -178,15 +185,17 @@ def run(args, profile, image=None):
                     Benchmark(console, report, image).run()
                 else:
                     Smoke(console, profile, report, folder, image, timed=args.timed_smoke).run()
-            if args.benchmark or args.timed_smoke:
-                samples.append(report)
+            samples.append(report)
             report["status"] = "passed"
         except BaseException as exc:
             report["error"] = str(exc) or type(exc).__name__
             raise
         finally:
             if samples:
-                report["benchmark_summary"] = summarize_benchmarks(samples, per_operation=not args.benchmark)
+                if args.benchmark or args.timed_smoke:
+                    report["benchmark_summary"] = summarize_benchmarks(samples, per_operation=not args.benchmark)
+                elif samples[0].get("command_seconds"):
+                    report["command_summary"] = summarize_commands(samples)
             report["seconds"] = round(time.monotonic() - start, 3)
             save(folder / "report.json", report)
             print(f"{report['mode']} {report['status']} in {report['seconds']} s", flush=True)

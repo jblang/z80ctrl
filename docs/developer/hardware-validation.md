@@ -39,8 +39,11 @@ status.
   When `setup` or `update --volume` starts the test automatically, the
   first run includes the wait for the card to return to the board.
   With `--upload`, the first run includes the build and upload.
-- Use `check_seconds` to compare individual checks and `copies` for the
-  [CP/M copy times].
+- Use `check_seconds` to compare individual checks, `copies` for the
+  [CP/M copy times], `romwbw` for boot menu, prompt and session intervals,
+  `md0` for SD-free RAM-disk copies, and `command_seconds` (plus
+  `command_summary` across repeats) for individual guest commands such as
+  `bdostest`, Altair `PIP`, and `TYPE`.
 
 `uart.log` contains the console output. `events.log` records commands,
 prompt times and transfer diagnostics. The received files stay in
@@ -470,6 +473,18 @@ and stop when the CP/M prompt returns. This includes closing the file.
 After both boots, run `unmount 0` and `unshare C`. Keep all four timings
 with the [serial comparison] results. Use the same board, card, clock
 and input file when comparing builds.
+
+### RomWBW RAM disk (`MD0:`)
+
+To measure RomWBW I/O and bank switching free of SD card write stalls, the
+runner also exercises a 464-record (~58 KiB) copy inside the guest `MD0:`
+(`B:`) RAM disk on slices 0 and 3:
+
+1. Boot the slice to `A>`, clear `B:` (`B:CLRDIR B:`, confirming `Y`), and
+   copy `PIP.COM` from `A:` once onto `B:`.
+2. On `B:`, combine `PIP.COM` copies into `SRC.BIN` (464 records), time
+   `PIP COPY.BIN=SRC.BIN[O]` back onto `B:`, check `DIR COPY.BIN`, and
+   remove the temporary files before halting and running `unmount 0`.
 
 ### Serial file transfers
 
