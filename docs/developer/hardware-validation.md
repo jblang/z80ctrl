@@ -42,8 +42,9 @@ status.
 - Use `check_seconds` to compare individual checks, `copies` for the
   [CP/M copy times], `romwbw` for boot menu, prompt and session intervals,
   `md0` for SD-free RAM-disk copies, and `command_seconds` (plus
-  `command_summary` across repeats) for individual guest commands such as
-  `bdostest`, Altair `PIP`, and `TYPE`.
+  `command_summary` across repeats) for individual monitor and guest
+  commands such as `copy DATA.BIN COPY.BIN`, `loadbin`, `savehex`,
+  `loadhex`, `savebin`, `bdostest`, Altair `PIP`, and `TYPE`.
 
 `uart.log` contains the console output. `events.log` records commands,
 prompt times and transfer diagnostics. The received files stay in
@@ -377,8 +378,9 @@ Check that `/TESTS/WORK` contains only `MARK.TXT` and `DATA.BIN` before
 writing any files. In that directory, run `mkdir TMP`, then
 `copy MARK.TXT TMP` and `ren TMP/MARK.TXT TMP/COPY.TXT`. Check the
 new name with `dir TMP` and the contents with `type TMP/COPY.TXT`.
-Run `del TMP/COPY.TXT` and `rmdir TMP`. The original should remain
-and `TMP` should be gone.
+Run `del TMP/COPY.TXT` and `rmdir TMP`, then `copy DATA.BIN COPY.BIN`
+and confirm `COPY.BIN` with `dir`. Keep `COPY.BIN` alongside the
+original for the [serial comparison].
 
 ### Binary and Intel HEX files
 
@@ -495,18 +497,18 @@ under the fresh names `WIRE.TXT` and `WIRE.BIN`. Check both names
 with `dir`.
 
 [Receive the results] in an empty directory on the computer. At the
-monitor, run `sz WIRE.TXT WIRE.BIN RAM.BIN RAM.HEX NET0.BIN NET3.BIN`.
+monitor, run `sz WIRE.TXT WIRE.BIN COPY.BIN RAM.BIN RAM.HEX NET0.BIN NET3.BIN`.
 Each batch should finish without errors or skips and return to the
 prompt without an extra keystroke.
 
-- Compare `WIRE.TXT` with `MARK.TXT` and all four binary files with
+- Compare `WIRE.TXT` with `MARK.TXT` and all five binary files with
   `DATA.BIN` byte for byte.
 - Verify the Intel HEX checksums, addresses and end-of-file record.
   The decoded bytes from 2000h through 60FFh must match `DATA.BIN`.
 
 ### Finish
 
-After comparison, delete only the six files sent by `sz` in this run.
+After comparison, delete only the seven files sent by `sz` in this run.
 Check that `/TESTS/WORK` again contains just `MARK.TXT` and `DATA.BIN`.
 Return to the card root. Check that `mount` and `share` list no active
 images or exports. Restore the original debugger settings and memory

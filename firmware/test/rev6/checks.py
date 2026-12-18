@@ -16,7 +16,7 @@ from .media import SIZE, WORK, digest, require, test_data
 CPM_B = rb"(?:^|[\r\n])B[0-9]*>"
 
 
-OUTPUTS = ("RAM.BIN", "RAM.HEX", "NET0.BIN", "NET3.BIN")
+OUTPUTS = ("COPY.BIN", "RAM.BIN", "RAM.HEX", "NET0.BIN", "NET3.BIN")
 WIRE = ("WIRE.TXT", "WIRE.BIN")
 GREET = b"Hello from my program!"
 DEBUG_BENCH_ROWS = {"debug-step": 16, "debug-break": 128, "debug-watch": 16}
@@ -270,12 +270,15 @@ class Smoke:
         self.ready = True
         c.quiet("base 0", "break halt on", "break reset off")
 
-    def timed_monitor(self, command):
+    def timed_monitor(self, command, *, quiet=False):
         start = time.monotonic()
         try:
-            return self.c.monitor(command)
+            reply = self.c.monitor(command)
         finally:
             self.report["command_seconds"][command] = time.monotonic() - start
+        if quiet:
+            require(not reply.strip(), f"{command}: {reply!r}")
+        return reply
 
     def micro(self):
         rows = benchmark_rows(self.timed_monitor("bench micro"), MICRO_BENCH_ROWS, self.unit, positive=True)
@@ -306,6 +309,8 @@ class Smoke:
         c.monitor("type TMP/COPY.TXT", self.marker)
         c.quiet("del TMP/COPY.TXT", "rmdir TMP")
         require(c.listing() == self.baseline, "Directory cleanup failed")
+        self.timed_monitor("copy DATA.BIN COPY.BIN", quiet=True)
+        require(c.listing() == self.baseline | {"COPY.BIN"}, "Monitor copy output missing")
 
     def dump(self, address, expected, base=0):
         out = self.c.monitor(f"dump {address:x} {address+15:x}")
@@ -317,16 +322,18 @@ class Smoke:
     def memory(self):
         c = self.c
         self.data = test_data()
-        c.monitor("loadbin 2000 DATA.BIN")
+        self.timed_monitor("loadbin 2000 DATA.BIN")
         self.dump(0x2000, self.data[:16])
         self.dump(0x60f0, self.data[-16:])
-        c.quiet("savehex 2000 60ff RAM.HEX", "fill 2000 60ff 0")
+        self.timed_monitor("savehex 2000 60ff RAM.HEX", quiet=True)
+        c.quiet("fill 2000 60ff 0")
         self.dump(0x2000, bytes(16))
-        reply = c.monitor("loadhex RAM.HEX")
+        reply = self.timed_monitor("loadhex RAM.HEX")
         require(b"loaded 16640 bytes total from 02000-060ff" in reply.lower(), repr(reply))
         self.dump(0x2000, self.data[:16])
         self.dump(0x60f0, self.data[-16:])
-        c.quiet("savebin 2000 60ff RAM.BIN", "base 20000", "poke 2000 aa 55")
+        self.timed_monitor("savebin 2000 60ff RAM.BIN", quiet=True)
+        c.quiet("base 20000", "poke 2000 aa 55")
         self.dump(0x2000, b"\xaa\x55", 0x20000)
         require(c.monitor("/EXAMPLES/GREET.PRG").strip() == GREET, "Banked GREET failed")
         c.quiet("base 0")
@@ -529,7 +536,7 @@ class Smoke:
         require({p.name for p in received.iterdir()} == set(OUTPUTS if self.image else WIRE + OUTPUTS),
                 "Unexpected download filenames")
         self.report["received_sha256"] = {p.name: digest(p) for p in received.iterdir()}
-        for name in ("RAM.BIN", "NET0.BIN", "NET3.BIN"):
+        for name in ("COPY.BIN", "RAM.BIN", "NET0.BIN", "NET3.BIN"):
             require((received / name).read_bytes() == self.data, f"{name} mismatch")
         check_hex((received / "RAM.HEX").read_bytes(), self.data)
         require(len(self.timings) == 4, "Missing copy timings")

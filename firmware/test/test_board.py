@@ -3,6 +3,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta
 from io import BytesIO, StringIO
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,8 +14,8 @@ from unittest.mock import MagicMock, Mock, call, patch
 
 from rev6 import media, update
 from integration.guests import ACIATEST, BDOSTEST, Z8CTEST
-from rev6.checks import (BDOS_BENCH_ROWS, BOARD_BENCH_ROWS, GUEST_BENCH_ROWS, MICRO_BENCH_ROWS,
-                         Benchmark, Smoke, benchmark_rows, check_clock, check_hex, record_rows)
+from rev6.checks import (BDOS_BENCH_ROWS, BOARD_BENCH_ROWS, GREET, GUEST_BENCH_ROWS, MICRO_BENCH_ROWS,
+                         OUTPUTS, Benchmark, Smoke, benchmark_rows, check_clock, check_hex, record_rows)
 from rev6.console import Console, MONITOR, connect, identify, uart
 from run_board import arguments, main, run, select_profile, summarize_benchmarks
 
@@ -760,10 +761,10 @@ class ConsoleTests(unittest.TestCase):
         smoke = Smoke(c, {"marker": "TEST"}, {}, None, None)
         c.monitor.side_effect = [b"TEST", b"E: BLKTEST.IMG (R/W)\n", b"B: /_BDOSTST (R/W)\n",
                                  b"unmounted B:", b"TEST", b"no disk images mounted", b"no directories shared"]
-        c.listing = Mock(side_effect=[{"_BDOSTST/"}, smoke.baseline | {"TMP/", "RAM.BIN"},
+        c.listing = Mock(side_effect=[{"_BDOSTST/"}, smoke.baseline | {"TMP/", "COPY.BIN", "RAM.BIN"},
                                       {"COPY.TXT"}, smoke.baseline, {"TESTS/"}])
         smoke.cleanup()
-        for line in ("unmount E", "rmdir /_BDOSTST", "del TMP/COPY.TXT", "rmdir TMP", "del RAM.BIN"):
+        for line in ("unmount E", "rmdir /_BDOSTST", "del TMP/COPY.TXT", "rmdir TMP", "del COPY.BIN RAM.BIN"):
             c.quiet.assert_any_call(line)
         c.monitor.assert_any_call("unshare B")
 
@@ -888,7 +889,7 @@ class ConsoleTests(unittest.TestCase):
         def fake_smoke(console, profile, rep, folder, image, *, timed):
             self.assertFalse(timed)
             val = next(vals)
-            rep["command_seconds"] = {"bdostest": val}
+            rep["command_seconds"] = {"bdostest": val, "copy DATA.BIN COPY.BIN": val / 2}
             test = Mock()
             if val == 3.0:
                 test.run.side_effect = RuntimeError("Cleanup failed")
@@ -905,8 +906,168 @@ class ConsoleTests(unittest.TestCase):
         failed, = [result for result in reports if result["status"] == "failed"]
         self.assertEqual(failed["command_summary"], {
             "samples": 2,
-            "command_seconds": {"bdostest": {"mean": 1.5, "range": [1.0, 2.0]}},
+            "command_seconds": {
+                "bdostest": {"mean": 1.5, "range": [1.0, 2.0]},
+                "copy DATA.BIN COPY.BIN": {"mean": 0.75, "range": [0.5, 1.0]},
+            },
         })
+
+    def test_files_copies_verifies_and_times_data_bin(self):
+        c = Mock(cwd="/TESTS")
+        c.listing.side_effect = [{"COPY.TXT"}, {"MARK.TXT", "DATA.BIN"}, {"MARK.TXT", "DATA.BIN", "COPY.BIN"}]
+        c.monitor.return_value = b""
+        report = {}
+        Smoke(c, {"marker": "TEST"}, report, None, None).files()
+        self.assertEqual(c.monitor.call_args_list[-1], call("copy DATA.BIN COPY.BIN"))
+        self.assertIn("copy DATA.BIN COPY.BIN", report["command_seconds"])
+        self.assertGreaterEqual(report["command_seconds"]["copy DATA.BIN COPY.BIN"], 0.0)
+
+        noisy = Mock(cwd="/TESTS")
+        noisy.listing.side_effect = [{"COPY.TXT"}, {"MARK.TXT", "DATA.BIN"}]
+        noisy.monitor.side_effect = [b"", b"error copying"]
+        noisy_report = {}
+        with self.assertRaisesRegex(RuntimeError, "copy DATA.BIN COPY.BIN"):
+            Smoke(noisy, {"marker": "TEST"}, noisy_report, None, None).files()
+        self.assertIn("copy DATA.BIN COPY.BIN", noisy_report["command_seconds"])
+
+        missing = Mock(cwd="/TESTS")
+        missing.listing.side_effect = [{"COPY.TXT"}, {"MARK.TXT", "DATA.BIN"}, {"MARK.TXT", "DATA.BIN"}]
+        missing.monitor.return_value = b""
+        with self.assertRaisesRegex(RuntimeError, "Monitor copy output missing"):
+            Smoke(missing, {"marker": "TEST"}, {}, None, None).files()
+
+    def test_memory_times_binary_and_hex_commands(self):
+        data = media.test_data()
+
+        def row(addr, payload, base=0):
+            return f"{base + addr:05x} " + " ".join(f"{b:02x}" for b in payload)
+
+        def make_console(savehex=b"", loadhex=b"loaded 16640 bytes total from 02000-060ff\n", savebin=b""):
+            c = Mock(cwd="/TESTS/WORK")
+            replies = {
+                "loadbin 2000 DATA.BIN": [b""],
+                "dump 2000 200f": [
+                    row(0x2000, data[:16]).encode(),
+                    row(0x2000, bytes(16)).encode(),
+                    row(0x2000, data[:16]).encode(),
+                    row(0x2000, b"\xaa\x55" + data[2:16], 0x20000).encode(),
+                    row(0x2000, data[:16]).encode(),
+                ],
+                "dump 60f0 60ff": [row(0x60f0, data[-16:]).encode(), row(0x60f0, data[-16:]).encode()],
+                "savehex 2000 60ff RAM.HEX": [savehex],
+                "loadhex RAM.HEX": [loadhex],
+                "savebin 2000 60ff RAM.BIN": [savebin],
+                "/EXAMPLES/GREET.PRG": [GREET + b"\n"],
+            }
+            c.monitor.side_effect = lambda command: replies[command].pop(0)
+            return c
+
+        report = {}
+        smoke = Smoke(make_console(), {"marker": "TEST"}, report, None, None)
+        smoke.memory()
+        self.assertEqual(smoke.data, data)
+        self.assertEqual(set(report["command_seconds"]), {
+            "loadbin 2000 DATA.BIN", "savehex 2000 60ff RAM.HEX",
+            "loadhex RAM.HEX", "savebin 2000 60ff RAM.BIN",
+        })
+
+        with self.assertRaisesRegex(RuntimeError, "savehex 2000 60ff RAM.HEX"):
+            Smoke(make_console(savehex=b"error"), {"marker": "TEST"}, {}, None, None).memory()
+        with self.assertRaises(RuntimeError):
+            Smoke(make_console(loadhex=b"loaded 16639 bytes total from 02000-060fe\n"),
+                  {"marker": "TEST"}, {}, None, None).memory()
+        with self.assertRaisesRegex(RuntimeError, "savebin 2000 60ff RAM.BIN"):
+            Smoke(make_console(savebin=b"error"), {"marker": "TEST"}, {}, None, None).memory()
+
+    def test_transfer_verifies_all_outputs_and_records_hashes_and_copies(self):
+        data = media.test_data()
+        hex_lines = []
+        for offset in range(0, len(data), 32):
+            chunk = data[offset:offset + 32]
+            addr = 0x2000 + offset
+            rec = bytes([len(chunk), addr >> 8, addr & 0xff, 0]) + chunk
+            hex_lines.append(f":{rec.hex()}{(-sum(rec)) & 0xff:02x}")
+        hex_lines.append(":00000001FF")
+        hex_bytes = ("\r\n".join(hex_lines) + "\r\n").encode("ascii")
+
+        timings = [
+            {"slice": 0, "direction": "K to A", "seconds": 2.9, "bytes_per_second": 5738},
+            {"slice": 0, "direction": "A to K", "seconds": 2.3, "bytes_per_second": 7235},
+            {"slice": 3, "direction": "K to A", "seconds": 2.1, "bytes_per_second": 7924},
+            {"slice": 3, "direction": "A to K", "seconds": 1.2, "bytes_per_second": 13867},
+        ]
+        files = {name: data for name in ("COPY.BIN", "RAM.BIN", "NET0.BIN", "NET3.BIN")} | {"RAM.HEX": hex_bytes}
+
+        with tempfile.TemporaryDirectory() as tmpdir, redirect_stdout(StringIO()):
+            root = Path(tmpdir)
+            image = root / "disk.img"
+            image.write_bytes(b"img")
+            folder = root / "run1"
+            folder.mkdir()
+            c = Mock()
+            c.listing.return_value = {"MARK.TXT", "DATA.BIN", *OUTPUTS}
+            report = {}
+            smoke = Smoke(c, {"marker": "TEST"}, report, folder, image)
+            smoke.data = data
+            smoke.timings = list(timings)
+
+            def fake_mtools(cmd, snap, spec):
+                self.assertEqual(cmd, "mtype")
+                return files[spec.rsplit("/", 1)[-1]]
+
+            with patch("rev6.checks.mtools", side_effect=fake_mtools):
+                smoke.transfer()
+
+            self.assertEqual(set(report["received_sha256"]), set(OUTPUTS))
+            for name, content in files.items():
+                self.assertEqual(report["received_sha256"][name], hashlib.sha256(content).hexdigest())
+            self.assertEqual(report["copies"], timings)
+
+            files["COPY.BIN"] = bytes([data[0] ^ 1]) + data[1:]
+            bad_folder = root / "run2"
+            bad_folder.mkdir()
+            bad = Smoke(c, {"marker": "TEST"}, {}, bad_folder, image)
+            bad.data = data
+            bad.timings = list(timings)
+            with patch("rev6.checks.mtools", side_effect=fake_mtools), \
+                    self.assertRaisesRegex(RuntimeError, "COPY.BIN mismatch"):
+                bad.transfer()
+
+            files["COPY.BIN"] = data
+            short_folder = root / "run3"
+            short_folder.mkdir()
+            short = Smoke(c, {"marker": "TEST"}, {}, short_folder, image)
+            short.data = data
+            short.timings = timings[:3]
+            with patch("rev6.checks.mtools", side_effect=fake_mtools), \
+                    self.assertRaisesRegex(RuntimeError, "Missing copy timings"):
+                short.transfer()
+
+    def test_smoke_run_records_check_seconds_for_all_steps(self):
+        for timed in (False, True):
+            with self.subTest(timed=timed):
+                c = Mock(cwd="/")
+                report = {"checks": dict.fromkeys((*(Smoke.timed_steps if timed else Smoke.steps), "cleanup"), "not run")}
+                smoke = Smoke(c, {"marker": "TEST"}, report, None, None, timed=timed)
+
+                def mark_ready():
+                    smoke.ready = True
+
+                with patch.object(smoke, "monitor", side_effect=mark_ready), \
+                        patch.object(smoke, "cleanup"), \
+                        redirect_stdout(StringIO()):
+                    for step in smoke.steps:
+                        if step != "monitor":
+                            patch.object(smoke, step).start()
+                    try:
+                        smoke.run()
+                    finally:
+                        patch.stopall()
+                self.assertEqual(set(report["check_seconds"]), set(smoke.steps))
+                for val in report["check_seconds"].values():
+                    self.assertIsInstance(val, float)
+                    self.assertGreaterEqual(val, 0.0)
+                self.assertEqual(report["checks"]["cleanup"], "passed")
 
 
 if __name__ == "__main__":
