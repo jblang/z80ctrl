@@ -161,8 +161,7 @@ void mem_iterate(uint16_t start, uint16_t end, pagefunc_t pagefunc, void* buf)
     uint8_t startlo = start & 0xff;
     uint8_t endhi = end >> 8;
     uint8_t endlo = end & 0xff;
-    MREQ_LO;
-    ADDRHI_WRITE(starthi);
+    MREQ_LO_ADDRHI(starthi);
     if (starthi == endhi && startlo <= endlo) {
         pagefunc(startlo, endlo, bytebuf);
     } else {
@@ -198,8 +197,7 @@ static NOINLINE void mem_write_single_page(uint16_t addr, const void* buf, uint8
 {
     if (GET_BUSACK)
         return;
-    MREQ_LO;
-    ADDRHI_WRITE(addr >> 8);
+    MREQ_LO_ADDRHI(addr >> 8);
     mem_write_page(addr & 0xff, endlo, (void*)buf);
     MREQ_HI;
 }

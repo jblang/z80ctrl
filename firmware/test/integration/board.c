@@ -529,6 +529,8 @@ uint8_t spi_exchange(uint8_t value)
             return (regs[GPIOA] & ~2) | ((regs[GPIOA] & 1) << 1); // A0 to A1
         return regs[reg];
     }
+    if (phase == 4 && !(regs[IOCONA] & BANK))
+        reg ^= 1;
     regs[reg] = value;
     if (reg == GPIOA || reg == GPIOB)
         regs[reg + 2] = value;

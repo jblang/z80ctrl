@@ -575,7 +575,7 @@ stock build reserves none.
 | +2..3 | `bufaddr` | Address of the transmit bytes in mapped RAM. The reply replaces them. |
 | +4 | `header` | Header number 1–4 for SPI1–SPI4 (GPB4–GPB7). |
 | +5 | `len` | Byte count 1–255. `00h` transfers 256 bytes. |
-| +6 | `flags` | Zero for 156.25 kHz or `01h` for 5 MHz on Rev 6. Other bits must be zero. |
+| +6 | `flags` | Zero for 156.25 kHz or `01h` for 10 MHz on Rev 6. Other bits must be zero. |
 
 The AVR reads the buffer, clocks all bytes in mode 0, MSB first, under one chip
 select, then releases the device before writing the reply. Supply `FFh` where

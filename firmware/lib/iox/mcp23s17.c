@@ -26,6 +26,7 @@
  * @brief MCP23S17 initialization and physical register access.
  */
 
+#include <stdbool.h>
 #include "mcp23s17.h"
 #include "avr_spi.h"
 #include "chipsel.h"
@@ -40,31 +41,86 @@
 /** @brief Onboard register shadow used for bit updates, initialized to reset values. */
 static uint8_t iox0_registers[OLATB + 1] = { [IODIRA] = 0xff, [IODIRB] = 0xff };
 
-/** @brief Select a BANK=0 register and leave IOXCS asserted.
- * @param chip Validated hardware address.
- * @param mode IOX_READ or IOX_WRITE.
- * @param reg Physical register address.
- */
-static void iox_select(uint8_t chip, uint8_t mode, uint8_t reg)
+#if defined(__AVR_ATmega1284P__) && !defined(Z80CTRL_HOST)
+#include <avr/io.h>
+
+/** @brief Mask of the two PORTB chip-select decoder bits (PB3..PB4). */
+#define IOX_CS_MASK (0x03u << 3)
+
+/** @brief Select CS_IOX (00) atomically on PORTB without glitching other selects. */
+static inline __attribute__((always_inline)) void iox_cs_low(void)
 {
-    cs_activate(CS_IOX);
-    spi_exchange(IOX_SIGNATURE | (chip << 1) | mode);
-    spi_exchange(reg);
+    PORTB &= ~IOX_CS_MASK;
 }
+
+/** @brief Return the decoder to CS_IDLE (11) atomically on PORTB. */
+static inline __attribute__((always_inline)) void iox_cs_high(void)
+{
+    PORTB |= IOX_CS_MASK;
+}
+
+/** @brief Shift one byte over SPI and wait for completion. */
+static inline __attribute__((always_inline)) uint8_t iox_spi_xfer(uint8_t data)
+{
+    SPDR = data;
+    while (!(SPSR & (1 << SPIF)))
+        ;
+    return SPDR;
+}
+
+/** @brief Transmit one byte over SPI and wait for completion without reading SPDR. */
+static inline __attribute__((always_inline)) void iox_spi_tx(uint8_t data)
+{
+    SPDR = data;
+    while (!(SPSR & (1 << SPIF)))
+        ;
+}
+#else
+static inline void iox_cs_low(void) { cs_activate(CS_IOX); }
+static inline void iox_cs_high(void) { cs_activate(CS_IDLE); }
+static inline uint8_t iox_spi_xfer(uint8_t data) { return spi_exchange(data); }
+static inline void iox_spi_tx(uint8_t data) { (void)spi_exchange(data); }
+#endif
 
 uint8_t iox_read(uint8_t chip, uint8_t reg)
 {
-    iox_select(chip, IOX_READ, reg);
-    uint8_t data = spi_exchange(0);
-    cs_activate(CS_IDLE);
+    iox_cs_low();
+    iox_spi_tx(IOX_SIGNATURE | (chip << 1) | IOX_READ);
+    iox_spi_tx(reg);
+    uint8_t data = iox_spi_xfer(0);
+    iox_cs_high();
     return data;
 }
 
 void iox_write(uint8_t chip, uint8_t reg, uint8_t data)
 {
-    iox_select(chip, IOX_WRITE, reg);
-    spi_exchange(data);
-    cs_activate(CS_IDLE);
+    iox_cs_low();
+    iox_spi_tx(IOX_SIGNATURE | (chip << 1) | IOX_WRITE);
+    iox_spi_tx(reg);
+    iox_spi_tx(data);
+#if defined(__AVR_ATmega1284P__) && !defined(Z80CTRL_HOST)
+    (void)SPDR;
+#endif
+    iox_cs_high();
+}
+
+/** @brief Write a BANK=0 register pair in one 4-byte SPI frame under SEQOP=1.
+ * @param chip Validated hardware address.
+ * @param reg First physical register address.
+ * @param first Byte written to reg.
+ * @param second Byte written to reg ^ 1.
+ */
+static void iox_write16(uint8_t chip, uint8_t reg, uint8_t first, uint8_t second)
+{
+    iox_cs_low();
+    iox_spi_tx(IOX_SIGNATURE | (chip << 1) | IOX_WRITE);
+    iox_spi_tx(reg);
+    iox_spi_tx(first);
+    iox_spi_tx(second);
+#if defined(__AVR_ATmega1284P__) && !defined(Z80CTRL_HOST)
+    (void)SPDR;
+#endif
+    iox_cs_high();
 }
 
 void iox_init_chips(uint8_t (*high_outputs)(uint8_t chip))
@@ -76,7 +132,8 @@ void iox_init_chips(uint8_t (*high_outputs)(uint8_t chip))
     // Reach chips with HAEN clear (including the A2-high erratum) before any read.
     for (uint8_t chip = 0; chip < 8; chip++)
         iox_write(chip, 0x05, 0);
-    iox0_write(IOCONA, HAEN | SEQOP);
+    iox0_registers[IOCONA] = HAEN | SEQOP;
+    iox_write(0, IOCONA, HAEN | SEQOP);
     iox_write(4, IOCONA, HAEN | SEQOP);
 
     // A warm reset can leave outputs low. Preload all latches before
@@ -96,7 +153,11 @@ void iox_init_chips(uint8_t (*high_outputs)(uint8_t chip))
         iox_write(chip, IODIRB, iox_read(chip, IODIRB) & ~pins);
         iox_write(chip, GPPUB, iox_read(chip, GPPUB) & ~pins);
     }
-    // Restore interrupt enables if the SD driver repeats initialization.
+    // Restore shadowed onboard registers after warm reset or repeated SD init.
+    iox_write(0, IODIRA, iox0_registers[IODIRA]);
+    iox_write(0, IODIRB, iox0_registers[IODIRB]);
+    iox_write(0, GPIOA, iox0_registers[GPIOA]);
+    iox_write(0, GPIOB, iox0_registers[GPIOB]);
     iox_write(0, GPINTENB, iox0_registers[GPINTENB]);
 }
 
@@ -107,18 +168,50 @@ uint8_t iox0_read(uint8_t reg)
 
 uint16_t iox0_read16(uint8_t reg)
 {
-    iox_select(0, IOX_READ, reg);
+    iox_cs_low();
+    iox_spi_tx(IOX_SIGNATURE | IOX_READ);
+    iox_spi_tx(reg);
     /* The first register byte in the low half, with the next byte added to the high half. */
-    uint16_t data = spi_exchange(0);
-    data |= spi_exchange(0) << 8;
-    cs_activate(CS_IDLE);
+    uint16_t data = iox_spi_xfer(0);
+    data |= iox_spi_xfer(0) << 8;
+    iox_cs_high();
     return data;
 }
 
 void iox0_write(uint8_t reg, uint8_t data)
 {
+    if (iox0_registers[reg] == data)
+        return;
     iox0_registers[reg] = data;
     iox_write(0, reg, data);
+}
+
+void iox0_write16(uint8_t reg, uint8_t first, uint8_t second)
+{
+    uint8_t peer = reg ^ 1;
+    bool diff_first = iox0_registers[reg] != first;
+    bool diff_second = iox0_registers[peer] != second;
+    if (diff_first && diff_second) {
+        iox0_registers[reg] = first;
+        iox0_registers[peer] = second;
+        iox_write16(0, reg, first, second);
+    } else if (diff_first) {
+        iox0_registers[reg] = first;
+        iox_write(0, reg, first);
+    } else if (diff_second) {
+        iox0_registers[peer] = second;
+        iox_write(0, peer, second);
+    }
+}
+
+void iox0_write_clear16(uint8_t reg, uint8_t first, uint8_t second_mask)
+{
+    iox0_write16(reg, first, iox0_registers[reg ^ 1] & ~second_mask);
+}
+
+void iox0_set_write16(uint8_t reg, uint8_t first_mask, uint8_t second)
+{
+    iox0_write16(reg, iox0_registers[reg] | first_mask, second);
 }
 
 void iox0_set(uint8_t reg, uint8_t mask)

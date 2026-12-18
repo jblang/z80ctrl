@@ -85,9 +85,9 @@ uint8_t bus_request(void)
     }
     IOMR_HI;
     RDWR_HI;
-    IOMR_OUTPUT;
     RDWR_OUTPUT;
-    ADDR_OUTPUT;
+    ADDRLO_OUTPUT;
+    IOMR_ADDRHI_OUTPUT;
     DATA_INPUT;
     return 1;
 }
@@ -96,9 +96,9 @@ uint8_t bus_release(void)
 {
     uint8_t i = 255; /* Countdown limiting the wait for /BUSACK high. */
 
-    IOMR_INPUT;
+    IOMR_ADDRHI_INPUT;
     RDWR_INPUT;
-    ADDR_INPUT;
+    ADDRLO_INPUT;
     DATA_INPUT;
     DATA_WRITE(0); // Disable pullups on data and address lines
     ADDRLO_WRITE(0);

@@ -168,11 +168,13 @@ void spi_init(void)
 void spi_speed(spi_speed_t speed)
 {
 #if AVR_SPI_CLASSIC
-    SPSR &= ~(1 << SPI2X);
-    if (speed == SPI_SLOW)
+    if (speed == SPI_SLOW) {
+        SPSR &= ~(1 << SPI2X);
         SPCR |= ((1 << SPR1) | (1 << SPR0));
-    else
+    } else {
+        SPSR |= (1 << SPI2X);
         SPCR &= ~((1 << SPR1) | (1 << SPR0));
+    }
 #else // Modern AVR
     if (speed == SPI_SLOW)
         SPI_INST.CTRLA = (SPI_INST.CTRLA & ~SPI_PRESC_gm) | SPI_PRESC_DIV128_gc | SPI_CLK2X_bm;
@@ -216,37 +218,31 @@ uint8_t spi_exchange(uint8_t data)
 
 void spi_receive_buf(uint8_t *buf, uint16_t len)
 {
-    if (len & 1) {
-        SPI_DATA = 0xff;
+    if (!len)
+        return;
+    SPI_DATA = 0xff;
+    while (--len) {
         SPI_WAIT;
-        *buf++ = SPI_DATA;
-        --len;
+        uint8_t b = SPI_DATA;
+        SPI_DATA = 0xff;
+        *buf++ = b;
     }
-    if (len) do {
-        SPI_DATA = 0xff;
-        SPI_WAIT;
-        *buf++ = SPI_DATA;
-        SPI_DATA = 0xff;
-        SPI_WAIT;
-        *buf++ = SPI_DATA;
-        len -= 2;
-    } while (len);
+    SPI_WAIT;
+    *buf = SPI_DATA;
 }
 
 void spi_send_buf(const uint8_t *buf, uint16_t len)
 {
-    if (len & 1) {
-        SPI_DATA = *buf++;
+    if (!len)
+        return;
+    SPI_DATA = *buf++;
+    while (--len) {
+        uint8_t b = *buf++;
         SPI_WAIT;
-        --len;
+        SPI_DATA = b;
     }
-    if (len) do {
-        SPI_DATA = *buf++;
-        SPI_WAIT;
-        SPI_DATA = *buf++;
-        SPI_WAIT;
-        len -= 2;
-    } while (len);
+    SPI_WAIT;
+    (void)SPI_DATA;
 }
 
 void miso_multiplex_begin()

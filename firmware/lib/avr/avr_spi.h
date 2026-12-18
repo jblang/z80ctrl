@@ -40,7 +40,7 @@
 /** @brief Fixed SPI prescaler choices. */
 typedef enum {
     SPI_SLOW, /**< F_CPU divided by 128 on classic AVR or 64 on DB. */
-    SPI_FAST  /**< F_CPU divided by 4 on classic AVR or 2 on DB. */
+    SPI_FAST  /**< F_CPU divided by 2 on classic AVR and DB. */
 } spi_speed_t;
 
 /** @brief Clock idle polarity in the high bit and sampling phase in the low bit. */
@@ -62,7 +62,7 @@ typedef enum {
  */
 void spi_init(void);
 /** Select a fixed prescaler relative to F_CPU.
- * @param speed SPI_SLOW or SPI_FAST. The classic divisors are 128 and 4
+ * @param speed SPI_SLOW or SPI_FAST. The classic divisors are 128 and 2
  * respectively. The DB divisors are 64 and 2.
  */
 void spi_speed(spi_speed_t speed);

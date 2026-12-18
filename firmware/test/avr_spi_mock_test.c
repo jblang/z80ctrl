@@ -72,7 +72,13 @@ static void check_buffers(void)
         assert(buf[0] == 0x42 && buf[513] == 0x24);
         for (uint16_t j = 0; j < n; ++j)
             assert(buf[j + 1] == 0xff);
+        for (uint16_t j = 0; j < n; ++j)
+            buf[j + 1] = (uint8_t)(j + 1);
+        SPI_DATA = 0;
         spi_send_buf(buf + 1, n);
+        assert(buf[0] == 0x42 && buf[513] == 0x24);
+        if (n > 0)
+            assert(SPI_DATA == buf[n]);
     }
     spi_receive_buf(NULL, 0);
     spi_send_buf(NULL, 0);
@@ -81,7 +87,7 @@ static void check_buffers(void)
 int main(void)
 {
 #if __AVR_ARCH__ < 100
-    SPSR = (1 << SPIF) | (1 << SPI2X);
+    SPSR = (1 << SPIF);
     PORTB = 0xa7;
     PINB = 0;
     cs_activate(CS_MMC);
@@ -89,16 +95,16 @@ int main(void)
     cs_activate(CS_RTC);
     assert(PORTB == 0xb7);
     cs_init();
-    assert(SPCR == 0 && SPSR == ((1 << SPIF) | (1 << SPI2X)));
+    assert(SPCR == 0 && SPSR == (1 << SPIF));
     assert((DDRB & 0x18) == 0x18 && (PORTB & 0x18) == 0x18);
     spi_init();
     assert((PORTB & 0x18) == 0x18 && (DDRB & 0x18) == 0x18);
     assert((SPCR & ((1 << SPE) | (1 << MSTR))) == ((1 << SPE) | (1 << MSTR)));
-    assert((SPSR & (1 << SPI2X)) == 0);
+    assert((SPSR & (1 << SPI2X)) != 0);
     spi_speed(SPI_SLOW);
     assert((SPCR & 3) == 3 && (SPSR & (1 << SPI2X)) == 0);
     spi_speed(SPI_FAST);
-    assert((SPCR & 3) == 0);
+    assert((SPCR & 3) == 0 && (SPSR & (1 << SPI2X)) != 0);
     for (int mode = 0; mode < 4; ++mode) {
         spi_mode((spi_mode_t)mode);
         assert(!!(SPCR & (1 << CPOL)) == !!(mode & 2));

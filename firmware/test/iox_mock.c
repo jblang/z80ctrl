@@ -81,6 +81,8 @@ uint8_t spi_exchange(uint8_t value)
         reg ^= 1;  // Paired read with BANK=0 and SEQOP=1.
         return result;
     }
+    if (phase == 4 && !(regs[chip][IOCONA] & BANK))
+        reg ^= 1;  // Paired write with BANK=0 and SEQOP=1.
     for (unsigned i = 0; i < 8; i++) {
         uint8_t config = regs[i][IOCONA];
         // Simulate the A2 erratum on chip 4 with HAEN off.
@@ -128,6 +130,25 @@ void test_iox_startup(void)
     assert(regs[0][GPINTENB] == 0x87);
     assert(iox0_read16(GPIOA) == 0x42ab);
     assert(iox0_read16(GPIOB) == 0xab42);
+    unsigned before = frames;
+    iox0_write(GPIOA, 0xab);
+    iox0_set(GPIOB, 2);
+    iox0_clear(GPIOB, 1);
+    assert(frames == before);
+    iox0_write(GPIOA, 0xac);
+    assert(frames == before + 1 && regs[0][GPIOA] == 0xac);
+    iox0_write16(GPIOA, 0x12, 0x34);
+    assert(frames == before + 2 && regs[0][GPIOA] == 0x12 && regs[0][GPIOB] == 0x34);
+    iox0_write16(GPIOA, 0x12, 0x34);
+    assert(frames == before + 2);
+    iox0_write_clear16(GPIOB, 0x56, 0x02);
+    assert(frames == before + 3 && regs[0][GPIOB] == 0x56 && regs[0][GPIOA] == 0x10);
+    iox0_set_write16(GPIOA, 0x01, 0x42);
+    assert(frames == before + 4 && regs[0][GPIOA] == 0x11 && regs[0][GPIOB] == 0x42);
+    iox0_write_clear16(GPIOB, 0x42, 0x02);
+    assert(frames == before + 4);
+    iox0_write16(GPIOA, 0xab, 0x42);
+    assert(frames == before + 5);
     for (unsigned i = 1; i <= 7; i++) {
         assert(regs[i][IOCONA] == (HAEN | SEQOP));
         assert(regs[i][OLATB] == (0x09 | masks[i]));

@@ -152,6 +152,26 @@ uint16_t iox0_read16(uint8_t reg);
  * @param data Byte to store and send.
  */
 void iox0_write(uint8_t reg, uint8_t data);
+/** @brief Write a paired BANK=0 register pair on the onboard expander.
+ * Updates both shadows and skips any unchanged register, coalescing into one
+ * 4-byte SPI transaction when both differ under SEQOP=1 pair-toggle mode.
+ * @param reg First BANK=0 register address.
+ * @param first Byte to write to reg.
+ * @param second Byte to write to reg ^ 1.
+ */
+void iox0_write16(uint8_t reg, uint8_t first, uint8_t second);
+/** @brief Write a register and clear bits in its paired register via iox0_write16().
+ * @param reg First BANK=0 register address.
+ * @param first Byte to write to reg.
+ * @param second_mask Bits to clear in reg ^ 1.
+ */
+void iox0_write_clear16(uint8_t reg, uint8_t first, uint8_t second_mask);
+/** @brief Set bits in a register and write its paired register via iox0_write16().
+ * @param reg First BANK=0 register address.
+ * @param first_mask Bits to set in reg.
+ * @param second Byte to write to reg ^ 1.
+ */
+void iox0_set_write16(uint8_t reg, uint8_t first_mask, uint8_t second);
 /** @brief Set bits by modifying the onboard register shadow and writing it back.
  * @param reg BANK=0 register address.
  * @param mask Bits to set.

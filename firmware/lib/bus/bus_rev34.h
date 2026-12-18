@@ -64,6 +64,13 @@
 /** @brief Release both request strobes to the Z80. */
 #define IOMR_INPUT CTRL1_INPUT(IORQ | MREQ)
 
+/** @brief Enable AVR drivers for /IORQ, /MREQ and A8 through A15. */
+#define IOMR_ADDRHI_OUTPUT do { IOMR_OUTPUT; ADDRHI_OUTPUT; } while (0)
+/** @brief Release /IORQ, /MREQ and A8 through A15. */
+#define IOMR_ADDRHI_INPUT do { IOMR_INPUT; ADDRHI_INPUT; } while (0)
+/** @brief Assert /MREQ low and set A8 through A15 to addr. */
+#define MREQ_LO_ADDRHI(addr) do { MREQ_LO; ADDRHI_WRITE(addr); } while (0)
+
 /** @brief Infer an I/O wait while /IORQ is low and /BUSREQ is high. */
 #define GET_WAIT (GET_IORQ || !GET_BUSRQ)
 /** @brief Infer the I/O wait level from the /IORQ and /BUSREQ snapshot. */

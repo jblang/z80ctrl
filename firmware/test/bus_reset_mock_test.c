@@ -62,6 +62,18 @@ void iox0_write(uint8_t reg, uint8_t value)
     (void)value;
 }
 
+void iox0_write_clear16(uint8_t reg, uint8_t first, uint8_t second_mask)
+{
+    iox0_write(reg, first);
+    iox0_clear(reg ^ 1, second_mask);
+}
+
+void iox0_set_write16(uint8_t reg, uint8_t first_mask, uint8_t second)
+{
+    iox0_set(reg, first_mask);
+    iox0_write(reg ^ 1, second);
+}
+
 int printf_P(const char* format, ...)
 {
     fputs(format, stderr);

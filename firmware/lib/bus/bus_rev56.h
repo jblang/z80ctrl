@@ -106,6 +106,13 @@
 /** @brief Drive /IORQ and /MREQ high, deasserting both. */
 #define IOMR_HI CTRLX_SET(IORQ | MREQ)
 
+/** @brief Drive A8 through A15 and /IORQ and /MREQ as expander outputs in one frame. */
+#define IOMR_ADDRHI_OUTPUT iox0_write_clear16(IOX_IODIR(ADDRHI_PORT), 0x00, IORQ | MREQ)
+/** @brief Release /IORQ and /MREQ first, then A8 through A15, in one expander frame. */
+#define IOMR_ADDRHI_INPUT iox0_set_write16(IOX_IODIR(CTRLX_PORT), IORQ | MREQ, 0xFF)
+/** @brief Set A8 through A15 to addr and assert /MREQ low in one expander frame. */
+#define MREQ_LO_ADDRHI(addr) iox0_write_clear16(IOX_GPIO(ADDRHI_PORT), (addr), MREQ)
+
 /** @brief Infer refresh when /MREQ is asserted with both /RD and /WR inactive. */
 #define GET_RFSH (GET_MREQ || !(GET_RD && GET_WR))
 /** @brief Infer refresh from the sampled memory request and read/write strobes. */

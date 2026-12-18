@@ -125,6 +125,14 @@ void iox0_clear(uint8_t reg, uint8_t mask)
     memory_requested = true;
 }
 
+void iox0_write_clear16(uint8_t reg, uint8_t first, uint8_t second_mask)
+{
+    assert(reg == IOX_GPIO(ADDRHI_PORT) && second_mask == MREQ);
+    calls.bus++;
+    addr_hi = first;
+    memory_requested = true;
+}
+
 uint8_t io_out(uint8_t port, uint8_t value)
 {
     assert(port == BANK_PORT);
