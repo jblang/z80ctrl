@@ -1,0 +1,100 @@
+name: Cross-platform checks
+
+on:
+  workflow_call:
+    inputs:
+      jobs:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    name: ${{ matrix.task }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.jobs) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.checkout }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ${{ matrix.checkout }}
+          submodules: ${{ matrix.task == 'integration' || matrix.task == 'guest' || matrix.task == 'romwbw' }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install PlatformIO
+        run: python -m pip install platformio==6.2.0
+      - name: Build Rev 6 firmware
+        if: matrix.task == 'firmware'
+        run: pio run -e rev6
+      - name: Run host unit tests
+        if: matrix.task == 'checks'
+        run: pio run -e ${{ matrix.env }} -t check
+      - name: Run monitor and guest integration tests
+        if: matrix.task == 'integration'
+        run: pio run -e ${{ matrix.env }} -t integration
+      - name: Build guest tools and stage binaries
+        if: matrix.task == 'guest'
+        run: pio run -e ${{ matrix.env }} -t sd-card -t mtools
+      - name: Check incremental guest builds and reject damaged tool archives
+        if: matrix.task == 'guest'
+        shell: python
+        run: |
+          from pathlib import Path
+          import subprocess
+
+          command = ["pio", "run", "-e", "${{ matrix.env }}", "-t", "sd-card"]
+          build = Path("guest/build")
+          programs = list((build / "platformio").iterdir())
+          assert len(programs) == 13
+          def timestamps():
+              return {p.name: p.stat().st_mtime_ns for p in programs}
+
+          before = timestamps()
+          subprocess.run(command, check=True)
+          assert timestamps() == before
+
+          def check_include(filename, expected):
+              source = Path("guest") / filename
+              original = source.read_bytes()
+              before = timestamps()
+              try:
+                  source.write_bytes(original + b"\n        db 0\n")
+                  subprocess.run(command, check=True)
+                  changed = {name for name, t in timestamps().items() if t != before[name]}
+                  assert changed == expected, changed
+                  for name in changed:
+                      staged, = (build / "sd-card").rglob(name)
+                      assert (build / "platformio" / name).read_bytes() == staged.read_bytes(), name
+              finally:
+                  source.write_bytes(original)
+              subprocess.run(command, check=True)
+
+          check_include("test_fixture.asm", {"bdostest.com", "cpntest.prg"})
+          check_include("z80ctrl.asm", set(before) - {"cpmtest.com", "zsdos.bin"})
+          for target in ("z80asm", "mtools"):
+              archive, = Path("firmware/.pio/downloads").glob(f"{target}-*.tar.gz")
+              original = archive.read_bytes()
+              try:
+                  archive.write_bytes(b"damaged")
+                  result = subprocess.run(command[:-1] + [target], stdout=subprocess.PIPE,
+                                          stderr=subprocess.STDOUT, text=True)
+                  assert result.returncode and "SHA-256 mismatch" in result.stdout, result.stdout
+              finally:
+                  archive.write_bytes(original)
+      - name: Install GNU Make and SRecord for RomWBW
+        if: matrix.task == 'romwbw' && runner.os == 'macOS'
+        run: brew install make srecord
+      - name: Build and boot RomWBW
+        if: matrix.task == 'romwbw'
+        env:
+          Z80CTRL_SUITE: romwbw
+        run: pio run -e ${{ matrix.env }} -t integration-all

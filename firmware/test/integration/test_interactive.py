@@ -1,0 +1,179 @@
+"""Exercise the live UART path with redirected input under the test timeout."""
+
+import re
+
+from .fixtures import mtools, require
+from .interactive import seed
+
+
+def check_hex(workdir, execute):
+    # A maximum-length record with CRLF, ending at the last byte of a bank.
+    def record(address, data):
+        raw = bytes([len(data)]) + address.to_bytes(2, "big") + b"\0" + data
+        return b":" + (raw + bytes([-sum(raw) & 255])).hex().upper().encode()
+
+    card = workdir / "hex-card"
+    card.mkdir()
+    payload = bytes(range(1, 256))
+    eof = b":00000001FF\n"
+    (card / "CHECK.HEX").write_bytes(b":020000040002F8\r\n" + record(0xff01, payload) + b"\r\n" + eof)
+    (card / "BAD.HEX").write_bytes(b":01FF01000000")  # bad checksum, no final newline
+    (card / "AUTOEXEC.Z8C").write_bytes(b"base 10000\nloadhex CHECK.HEX\nbase\n")
+    image = workdir / "hex.img"
+    seed(card, image)
+    keys = (b"base 20000\rsavehex ff01 ffff OUT.HEX\rfill ff01 ffff 0\rsavehex ff01 ff01\r"
+            b"loadhex OUT.HEX\rloadhex BAD.HEX\rloadhex MISSING.HEX\rsavehex ff01 ffff\r"
+            b"loadhex\r:0312340012ABCD2D\r:00000001FF\rsavehex 1234 1236\r"
+            b":020000022001DB\r:010000007689\rreset\rbase\r:00000001FF\rdump 10 10\rquit\r")
+    output = execute(image, "interactive", keys=keys).replace("\r", "")
+    require(output.count("loaded 255 bytes total from 2ff01-2ffff\n") == 2
+            and "autoexec.z8c>base\ncurrent base address is 10000\n" in output,
+            image, "startup and prompt loads with restored base", output)
+    require("checksum mismatch on line 1\nloaded 0 bytes total with 1 errors" in output
+            and "error opening 'MISSING.HEX'" in output,
+            image, "bad record and missing file diagnostics", output)
+    require(":01FF010000FF\n:00000001FF\n" in output and
+            "savehex 1234 1236\n:0312340012ABCD2D\n:00000001FF\n" in output,
+            image, "cleared memory before reload and working console input afterward", output)
+    expected = b"".join(record(0xff01 + i, payload[i:i + 16]) + b"\n" for i in range(0, 255, 16)) + eof
+    require(mtools("mtype", image, "::/OUT.HEX") == expected and expected.decode() in output,
+            image, "identical HEX records on disk and at the console after reloading", output)
+    require("current base address is 20010\n" in output and "20010  76 " in output,
+            image, "reset in the bank containing a paragraph-aligned HEX segment", output)
+
+
+def check_poke(workdir, card, execute):
+    image = workdir / "poke.img"
+    seed(card, image)
+    keys = (b"poke 100 00 55 00\r\npoke 100\r\n42\x7f1\r\n\r\n43\r\nx\r\n"
+            b"poke 100\r00\x03poke 100\r0000000000000001\rdump 100 102\rquit\r")
+    output = execute(image, "interactive", keys=keys).replace("\r", "")
+    require("00100=00 : 42\b \b1\n00101=55 : \n00102=00 : 43\n" in output
+            and "00100=41 : 00^C\nz80ctrl:/>poke 100\n" in output
+            and "command line is too long\nz80ctrl:/>dump 100 102\n" in output
+            and "00100  41 55 43" in output and output.endswith("z80ctrl:/>quit\n"),
+            image, "edit, skip, cancel and reject overlong poke replies", output)
+
+    # The command-line runner has no live UART and reads replies from stdin.
+    batch = image.rename(workdir / "poke-batch.img")
+    output = execute(batch, "monitor", "poke 100", "dump 100 102", keys=b"41\n\n43\nx\n")
+    require("00100  41 00 43" in output, batch, "piped poke replies", output)
+
+
+def check_debug_files(workdir, card, execute):
+    # Debug stops leave files open for the next step. Check shutdown
+    # after HALT and when input ends while the guest is still running.
+    for name, program, end in (("quit", b"76", b"quit\r"), ("eof", b"76", b""),
+                               ("running-eof", b"18 fe", b"")):
+        image = workdir / f"debug-{name}.img"
+        seed(card, image)
+        keys = b"attach 2 w OUT.TXT\rpoke 0 3e 41 d3 15 " + program + b"\rdebug 0\r" + end
+        output = execute(image, "interactive", keys=keys)
+        require(mtools("mtype", image, "::/OUT.TXT") == b"A", image,
+                f"ACIA output saved on {name}", output)
+
+
+def check_halt_io(workdir, card, execute):
+    # Align the console poll with an OUT, then an IN. Each loop runs long
+    # enough to wrap the fetch history and must finish exactly once on resume.
+    for mode, offset in (("run", 10), ("debug", 4)):
+        image = workdir / f"halt-{mode}.img"
+        seed(card, image)
+        keys = ("fill 0 20 0\r"
+                f"poke {offset:x} 06 f0 3e 7e d3 11 10 fc 76\r{mode} 0\r\x1drun\r"
+                f"poke {offset - 1:x} 21 00 20 06 96 db 10 77 23 10 fa 76\r{mode} 0\r\x1drun\r"
+                "savebin 2000 2095 STATUS.BIN\rquit\r")
+        output = execute(image, "interactive", keys=keys.encode()).replace("\r", "")
+        require("~\nz80ctrl:/>run\n~" in output and output.count("~") == 240,
+                image, "all 240 ACIA writes across a halt", output)
+        require(output.count("\nz80ctrl:/>run\n") == 2
+                and mtools("mtype", image, "::/STATUS.BIN") == b"\x02" * 150,
+                image, "all 150 ACIA status reads across a halt", output)
+
+
+def run(workdir, execute):
+    check_hex(workdir, execute)
+    card = workdir / "card"
+    card.mkdir()
+    (card / "SOURCE.TXT").write_bytes(b"session contents\r\n")
+    check_poke(workdir, card, execute)
+    check_debug_files(workdir, card, execute)
+    check_halt_io(workdir, card, execute)
+    image = workdir / "console.img"
+    seed(card, image)
+
+    # Poll ACIA0 status until RX ready, echo one byte and loop. Run the
+    # same code twice to check that RAM survives a return to the monitor.
+    keys = (b"lx\x7fs\rpoke 0 db 10 e6 01 28 fa db 11 d3 11 18 f4\r"
+            b"run 0\rA\x03\x1c\x1dls\rbreak key ^Y\rrun 0\r\x1dB\x19"
+            b"copy SOURCE.TXT SAVED.TXT\r\x1cquit\rdel SAVED.TXT\r")
+    output = execute(image, "interactive", keys=keys).replace("\r", "")
+    hint = "type help to list available commands; about for credits\n"
+    banner, _, prompt = output.partition(hint)
+    require("___   ___" in banner and "by J.B. Langston" in banner and prompt.startswith("z80ctrl:/>"),
+            image, "firmware banner and help hint before the prompt with no startup file", output)
+    for marker in ("z80ctrl:/>lx\b \bs\nSOURCE.TXT", "run 0\nA\x03\x1c\nz80ctrl:/>ls\n",
+                   "run 0\n\x1dB\nz80ctrl:/>copy SOURCE.TXT SAVED.TXT\n"):
+        require(output.count(marker) == 1, image, repr(marker), output)
+    require(output.endswith("z80ctrl:/>quit\n") and not (card / "SAVED.TXT").exists(),
+            image, "quit before del and unchanged source directory", output)
+
+    reopened = workdir / "reopened.img"
+    image.rename(reopened)
+    output = execute(reopened, "interactive", keys=b"type SAVED.TXT\rpartial").replace("\r", "")
+    require(output.endswith("type SAVED.TXT\nsession contents\nz80ctrl:/>partial\n"),
+            reopened, "saved contents and EOF without dispatching a partial command", output)
+
+    # Distinguish the high address byte from the expander control bits.
+    debugger = reopened.rename(workdir / "debug-console.img")
+    keys = (b"poke abcd 41\rbus\rwatch reset on\rbreak opfetch\rwatch opfetch 0 5\r"
+            b"poke 0 dd cb 05 46 00 76\rdebug 0\rstep\r"
+            b"poke 0 fd cb ff 46 00 76\rdebug 0\rstep\r"
+            b"poke 0 cb 46 00 76\rdebug 0\rstep\rquit\r")
+    output = execute(debugger, "interactive", keys=keys).replace("\r", "")
+    snapshot = next((line.split() for line in output.splitlines() if line.startswith("\t")), [])
+    require(snapshot == "abcd ff busrq busack".split(), debugger, "held bus at ABCDh", output)
+    require("breaking due to" not in output and
+            "bit 0, (ix+5)\nopfetch break at 0000\n" in output and
+            re.findall(r"opfetch break at (\w+)", output) == ["0000", "0004", "0000", "0004", "0000", "0002"]
+            and output.count("nop\nopfetch break") == 3,
+            debugger, "step from the reset vector to the NOP", output)
+
+    # Neither the debug clock nor the PWM loop may block waiting for
+    # keyboard input. Disable both signal stops and interrupt a JR loop.
+    stop = debugger.rename(workdir / "key-stop.img")
+    keys = (b"poke 0 18 fe\rbreak halt off\rbreak reset off\r"
+            b"debug 0\r\x1dbus\rrun 0\r\x1dls\rquit\r")
+    output = execute(stop, "interactive", keys=keys).replace("\r", "")
+    for marker in ("debug 0\n\nz80ctrl:/>bus\n", "run 0\n\nz80ctrl:/>ls\n"):
+        require(output.count(marker) == 1, stop, repr(marker), output)
+
+    # Disassembly temporarily takes the bus on every fetch. A halt key
+    # arriving during that transfer must still stop the debug loop.
+    watched = stop.rename(workdir / "watch-stop.img")
+    keys = b"poke 0 c3 00 00\rwatch opfetch\rdebug 0\r\x1dls\rquit\r"
+    output = execute(watched, "interactive", keys=keys).replace("\r", "")
+    require("jp 0000h" in output and "\nz80ctrl:/>ls\n" in output and output.endswith("z80ctrl:/>quit\n"),
+            watched, "halt a watched loop and keep the next command", output[-500:])
+
+    eof = watched.rename(workdir / "guest-eof.img")
+    output = execute(eof, "interactive", keys=b"poke 0 18 fe\rrun 0\r").replace("\r", "")
+    require(output.endswith("run 0\n\n"), eof, "EOF during a running guest", output)
+
+    # AUTOEXEC and a nested script share the working directory. Check a
+    # full line with CRLF, an overlong line and a final command without LF.
+    (card / "WORK").mkdir()
+    (card / "AUTOEXEC.Z8C").write_bytes(b"cd WORK\r\ndo INIT.Z8C\r\nbase\n")
+    (card / "WORK" / "INIT.Z8C").write_bytes(
+        b"base 10000".ljust(255) + b"\r\n" + b"base 20000".ljust(256) + b"\nbase 30000")
+    startup = workdir / "startup.img"
+    seed(card, startup)
+    output = execute(startup, "interactive", keys=b"about\rquit\r").replace("\r", "")
+    require(output.startswith(banner + hint + "autoexec.z8c>cd WORK\nautoexec.z8c>do INIT.Z8C\n")
+            and "INIT.Z8C>base 10000" in output and "base 20000" not in output
+            and output.count("command line is too long") == 1
+            and "autoexec.z8c>base\ncurrent base address is 30000\nz80ctrl:/WORK>about\n" in output,
+            startup, "run startup and nested scripts before the first prompt", output)
+    require(output.count("by J.B. Langston") == 2 and "MIT License" in output
+            and "FatFS License" in output and output.endswith("z80ctrl:/WORK>quit\n"),
+            startup, "about prints the firmware banner and credits", output)

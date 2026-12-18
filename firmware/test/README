@@ -1,0 +1,7 @@
+# Firmware tests
+
+This directory contains the host test runner, mocks, and AVR header checks.
+
+- [Run the host tests](../../docs/developer/firmware-build.md#run-the-host-tests)
+- [Run the integration tests and read the traces](../../docs/developer/host-integration.md)
+- [Hardware Validation](../../docs/developer/hardware-validation.md)

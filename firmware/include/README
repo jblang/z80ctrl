@@ -1,0 +1,3 @@
+This directory contains the shared monitor declarations and configuration.
+
+- [Firmware source map](../../docs/developer/firmware-architecture.md#source-map)

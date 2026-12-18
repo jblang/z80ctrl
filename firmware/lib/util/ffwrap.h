@@ -1,0 +1,158 @@
+/* z80ctrl (https://github.com/jblang/z80ctrl)
+ * Copyright 2018-2023 J.B. Langston
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the "Software"),
+ * to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ * and/or sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+/**
+ * @file
+ * @ingroup utilities
+ * @brief Wrapper functions for FatFS.
+ */
+
+#ifndef UTIL_FFWRAP_H
+/** @brief Include guard for the FatFs wrappers. */
+#define UTIL_FFWRAP_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include "ff.h"
+
+/** @brief Filesystem operation used for each matched source path.
+ * @param path_old Matched source path.
+ * @param path_new Resolved destination when one is supplied. Ignore for deletion.
+ * @return FatFs result. The operation reports its own errors.
+ */
+typedef FRESULT (*operation_t)(const TCHAR* path_old, const TCHAR* path_new);
+
+/** @brief Make a slash-separated path absolute on the current FAT volume.
+ * Relative paths start at the current directory. Repeated slashes, dot and parent
+ * components are normalized lexically. The current directory is preserved.
+ * @param path Absolute or relative input without a drive prefix, or NULL for the current directory.
+ * @param[out] out Caller-owned buffer disjoint from path. Use its contents on success.
+ * @param capacity Buffer capacity in bytes, including the final NUL.
+ * @return FR_OK, FR_INVALID_NAME for insufficient path space or a nonabsolute working
+ * directory, or an error from f_getcwd.
+ */
+FRESULT resolve_absolute(const char* path, char* out, UINT capacity);
+/** @brief Split a FAT path in place at its last slash or backslash.
+ * @param path Writable NUL-terminated path. The separator is replaced with NUL.
+ * @param parent Receives the parent, with / and 0:/ preserved as roots. Receives NULL for
+ * a bare name.
+ * @return Pointer to the final component within path. Its lifetime is tied to path.
+ */
+const char* ffw_splitpath(char* path, const char** parent);
+/** @brief Compare open FatFs handles by directory entry or allocated starting cluster.
+ * @param a First open file.
+ * @param b Second open file.
+ * @return True when both handles identify the same file on the same volume mount.
+ */
+bool ffw_same_file(const FIL* a, const FIL* b);
+/** @brief Open a FatFs file and optionally wrap its handle in an AVR stdio stream.
+ * FA_CREATE_ALWAYS checks for conflicting open files before truncation.
+ * @param fil Caller-owned FatFs handle to initialize.
+ * @param file Optional caller-owned stdio stream. The handle must stay alive and open
+ * while the stream is in use.
+ * @param filename NUL-terminated FAT path.
+ * @param mode FatFs access and creation flags.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode);
+/** @brief Close an open FatFs file.
+ * Stop using any stdio stream associated with the handle after closing it.
+ * @param fil Open FatFs file handle.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_close(FIL* fil);
+/** @brief Read bytes from the current file position.
+ * @param fil Open FatFs file handle.
+ * @param buff Destination with room for btr bytes.
+ * @param btr Requested byte count.
+ * @param br Actual bytes read, including a partial read before an error.
+ * @return FatFs result. A successful short read is allowed at EOF. Prints a diagnostic on
+ * failure.
+ */
+FRESULT ffw_read(FIL* fil, void* buff, UINT btr, UINT* br);
+/** @brief Write exactly the requested byte count at the current position.
+ * @param fil Open FatFs file handle.
+ * @param buff Readable buffer containing at least btw bytes.
+ * @param btw Requested byte count.
+ * @param bw Actual byte count written, including bytes written before failure.
+ * @return FatFs result, or FR_DENIED if FatFs reports success with a short write. Bytes
+ * already written remain in the file.
+ */
+FRESULT ffw_write_exact(FIL* fil, const void* buff, UINT btw, UINT* bw);
+/** @brief Write exactly the requested byte count and report errors to the console.
+ * @param fil Open FatFs file handle.
+ * @param buff Readable buffer containing at least btw bytes.
+ * @param btw Requested byte count.
+ * @param bw Actual byte count written, including bytes written before failure.
+ * @return Result of ffw_write_exact().
+ */
+FRESULT ffw_write(FIL* fil, const void* buff, UINT btw, UINT* bw);
+/** @brief Set the absolute byte position using FatFs seek rules.
+ * @param fil Open FatFs file handle.
+ * @param ofs Requested byte offset from the beginning. FatFs may clamp or extend the file
+ * according to its mode.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_seek(FIL* fil, FSIZE_t ofs);
+/** @brief Delete a file or an empty directory.
+ * @param path FAT path to remove.
+ * @param dummy Unused second argument for operation_t callers.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_delete(const TCHAR* path, const TCHAR* dummy);
+/** @brief Move or rename a FAT directory entry.
+ * @param path_old Source FAT path.
+ * @param path_new Destination FAT path.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_rename(const TCHAR* path_old, const TCHAR* path_new);
+/** @brief Copy a file into a newly created destination.
+ * An existing destination is rejected. On failure a newly created partial destination may
+ * remain.
+ * @param path_old Source FAT path.
+ * @param path_new Destination FAT path.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_copy(const TCHAR* path_old, const TCHAR* path_new);
+/** @brief Run a filesystem operation on each FAT wildcard match.
+ * Joined paths must fit 127 characters plus NUL. Callback errors allow enumeration to
+ * continue.
+ * @param operation Callback that reports its own errors. It receives a transient source
+ * path and, when supplied, destination path.
+ * @param count Number of source patterns, up to 255.
+ * @param file Writable NUL-terminated source patterns. Splitting may modify them in place.
+ * @param dest Optional output path. An existing directory receives each matched basename.
+ * With NULL the callback ignores its second argument.
+ */
+void ffw_iterate(operation_t operation, int count, char* file[], char* dest);
+/** @brief Look up diagnostic text for a FatFs status.
+ * @param fr Valid FatFs result code.
+ * @return Pointer into a static program-memory string table.
+ */
+const char* ffw_error(FRESULT fr);
+/** @brief Mount the default volume immediately using a persistent FatFs work area. Print mount failures to the console.
+ */
+void ffw_init();
+
+#endif

@@ -1,0 +1,204 @@
+"""Verify monitor output and the resulting FAT image independently."""
+
+from .fixtures import mtools
+
+
+DIRECTORIES = ("/TESTS", "/TESTS/NEST", "/EMPTY", "/KEEPONE")
+FIXTURES = {
+    "/SAME.TXT": b"remove the root copy\n",
+    "/WIPE1.BAK": b"remove first root match\n",
+    "/WIPE2.BAK": b"remove second root match\n",
+    "/ROOT.IMG": bytes(range(256)) * 4,
+    "/KEEPONE/EMPTY.TXT": b"",
+    "/KEEPONE/MIXED.TXT": b"x" * 63 + b"\r\nLF\n\nCR\r\rend\r",
+    "/TESTS/SAME.TXT": b"keep the nested copy\n",
+    "/TESTS/WIPE1.BAK": b"keep the nested match\n",
+    "/TESTS/COPY.BIN": bytes(range(256)) * 3 + b"\0\xff\0",
+    "/TESTS/MOVE1.TXT": b"first file to move\n",
+    "/TESTS/MOVE2.TXT": b"second file to move\n",
+    "/TESTS/NEST/INNER.TXT": b"nested text\n",
+    "/TESTS/NEST/HIDE.BIN": b"nested binary\n",
+}
+
+EXPECTED_OUTPUT = (
+    (":0312340012ABCD2D", ""),
+    ("savehex 1234 1236", ":0312340012ABCD2D\n:00000001FF"),
+    (":031234000000002D", "error: checksum mismatch"),
+    (":00000001FF", ""),
+    ("savehex 1234 1236", ":0312340012ABCD2D\n:00000001FF"),
+    ("base 10000", ""),
+    (":020000040002F8", ""),
+    ("base", "current base address is 20000"),
+    (":03123400ABCDEF50", ""),
+    (":020000021234B6", ""),
+    (":0300100012ABCD63", ""),
+    (":00000001FF", ""),
+    ("base", "current base address is 10000"),
+    ("savehex 2350 2352", ":0323500012ABCD00\n:00000001FF"),
+    ("base 20000", ""),
+    ("savehex 1234 1236", ":03123400ABCDEF50\n:00000001FF"),
+    ("base 0", ""),
+    ("savehex 1234 1236", ":0312340012ABCD2D\n:00000001FF"),
+    ("ioxrd 20", "IOX 20 = 01"),
+    ("ioxwr 20 02", ""),
+    ("ioxwr 25 a5", ""),
+    ("ioxrd 25", "IOX 25 = a5"),
+    ("ioxwr 20 00", ""),
+    ("ioxwr 25 00", ""),
+    ("ioxrd 25", "IOX 25 = ff"),
+    ("ioxwr 20 01", ""),
+    ("ioxrd 25", "IOX 25 = 00"),
+    ("ioxwr 20 02", ""),
+    ("ioxrd 25", "IOX 25 = a5"),
+    ("ioxrd 04", "invalid IOX GPIO selector"),
+    ("ioxrd 48", "invalid IOX GPIO selector"),
+    ("ioxrd 27", "invalid IOX GPIO selector"),
+    ("ioxwr 28 01", "invalid IOX GPIO selector"),
+    ("ioxrd 1 12", "usage: ioxrd <selector>"),
+    ("ioxwr 1 12 00", "usage: ioxwr <selector> <value>"),
+    ("break key", "key\t^] (1D)"),
+    ("break key ^y", ""),
+    ("break off", ""),
+    ("break key", "key\t^Y (19)"),
+    ("break key off", ""),
+    ("break key", "key\tdisabled"),
+    ("break key 01", ""),
+    ("break key", "key\t^A (01)"),
+    ("break key 1f", ""),
+    ("break key", "key\t^_ (1F)"),
+    ("break key 20", "invalid argument"),
+    ("break key 41", "invalid argument"),
+    ("break key 7E", "invalid argument"),
+    ("break key 80", "invalid argument"),
+    ("break key FF", "invalid argument"),
+    ("break key ^XY", "invalid argument"),
+    ("break key 100", "invalid argument"),
+    ("break key off 1", "usage: break key [^KEY|01-1F|7F|off]"),
+    ("break key", "key\t^_ (1F)"),
+    ("break key ^?", ""),
+    ("break key", "key\t^? (7F)"),
+    ("break key 00", ""),
+    ("break key", "key\tdisabled"),
+    ("break key 7F", ""),
+    ("break key", "key\t^? (7F)"),
+    ("break key ^]", ""),
+    ("break key", "key\t^] (1D)"),
+    ("watch key", "error: unknown type"),
+    ("watch halt", "halt\tdisabled"),
+    ("watch halt on", ""),
+    ("watch halt 1000", "usage: watch halt [on|off]"),
+    ("watch halt off 1000", "usage: watch halt [on|off]"),
+    ("watch reset", "reset\tdisabled"),
+    ("watch reset on", ""),
+    ("watch int on", ""),
+    ("watch nmi on", ""),
+    ("watch halt", "halt\tenabled"),
+    ("watch halt off", ""),
+    ("watch halt", "halt\tdisabled"),
+    ("watch reset", "reset\tenabled"),
+    ("watch int", "int\tenabled"),
+    ("watch nmi", "nmi\tenabled"),
+    ("break halt", "halt\tenabled"),
+    ("break reset", "reset\tenabled"),
+    ("break halt off", ""),
+    ("break reset off", ""),
+    ("break halt 1000", "usage: break halt [on|off]"),
+    ("break reset off 1000", "usage: break reset [on|off]"),
+    ("break halt", "halt\tdisabled"),
+    ("break reset", "reset\tdisabled"),
+    ("break halt", "halt\tdisabled"),
+    ("break reset", "reset\tdisabled"),
+    ("break halt on", ""),
+    ("break reset on", ""),
+    ("break int", "int\tdisabled"),
+    ("break nmi", "nmi\tdisabled"),
+    ("break int on", ""),
+    ("break nmi on", ""),
+    ("watch off", ""),
+    ("watch reset", "reset\tdisabled"),
+    ("watch int", "int\tdisabled"),
+    ("watch nmi", "nmi\tdisabled"),
+    ("break int", "int\tenabled"),
+    ("break nmi", "nmi\tenabled"),
+    ("break int off", ""),
+    ("break nmi off", ""),
+    ("cd /TESTS", ""),
+    ("type SAME.TXT", "keep the nested copy"),
+    ("cat MISSING.TXT /KEEPONE/EMPTY.TXT /SAME.TXT",
+     "error opening 'MISSING.TXT': file not found\nremove the root copy"),
+    ("dir", ("NEST/", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
+    ("dir /", ("TESTS/", "EMPTY/", "KEEPONE/", "SAME.TXT", "WIPE1.BAK", "WIPE2.BAK", "ROOT.IMG")),
+    ("dir /TESTS/NEST/", ("INNER.TXT", "HIDE.BIN")),
+    ("dir /*.TXT", ("SAME.TXT",)),
+    ("dir /TESTS/NEST/*.TXT", ("INNER.TXT",)),
+    ("copy COPY.BIN /", ""),
+    ("move /TESTS/MOVE?.TXT /", ""),
+    ("del /SAME.TXT", ""),
+    ("del /WIPE?.BAK", ""),
+    ("rmdir /EMPTY/", ""),
+    ("rmdir /COPY.BIN/", "error resolving directory '/COPY.BIN/': path not found"),
+    ("rmdir /", "error resolving directory '/': invalid path name"),
+    ("rmdir /KEEP*/", "error resolving directory '/KEEP*/': invalid path name"),
+    ("mount 4 /ROOT.IMG", ""),
+    ("mount 5 /root.img", "error: image already mounted"),
+    ("mount", "E: ROOT.IMG (R/W)"),
+    ("unmount 4", ""),
+    ("mount", "no disk images mounted"),
+    ("share B /COPY.BIN", "error mounting B: '/COPY.BIN' is a file. Specify a directory."),
+    ("share B /MISSING", "error mounting B:: file not found"),
+    ("share", "no directories shared"),
+    # Split CRLF across reads. Host stdout receives LF before AVR console expansion.
+    ("cat /KEEPONE/MIXED.TXT COPY.BIN",
+     b"x" * 63 + b"\nLF\n\nCR\n\nend\n" + FIXTURES["/TESTS/COPY.BIN"].replace(b"\r", b"\n")),
+)
+
+
+def _check_output(transcript):
+    blocks = transcript.split("\n> ") if transcript.startswith("> ") else []
+    if len(blocks) != len(EXPECTED_OUTPUT):
+        raise AssertionError(f"Expected {len(EXPECTED_OUTPUT)} monitor commands\n{transcript}")
+    blocks[0] = blocks[0][2:]
+    for block, (expected_command, expected) in zip(blocks, EXPECTED_OUTPUT):
+        command, _, output = block.partition("\n")
+        actual = output.encode("latin1") if isinstance(expected, bytes) else output.strip()
+        if isinstance(expected, tuple):
+            names, _, count = actual.rpartition("\n")
+            actual = (sorted(names.split()), count)
+            expected = (sorted(expected), f"{len(expected)} item(s)")
+        if command != expected_command or actual != expected:
+            raise AssertionError(
+                f"{expected_command!r} expected {expected!r}, got {command!r} with {actual!r}\n"
+                f"Monitor transcript\n{transcript}"
+            )
+
+
+def run(workdir, execute):
+    """Run the absolute-path scenario on a fresh mtools image."""
+    image = workdir / "monitor.img"
+    mtools("mformat", image, "-C", "-f", "1440", "::")
+    for directory in DIRECTORIES:
+        mtools("mmd", image, f"::{directory}")
+    payload_file = workdir / "payload.bin"
+    for path, contents in FIXTURES.items():
+        payload_file.write_bytes(contents)
+        mtools("mcopy", image, payload_file, f"::{path}")
+
+    transcript = execute(image, "monitor", *(line for line, _ in EXPECTED_OUTPUT))
+    _check_output(transcript)
+
+    removed = ("/SAME.TXT", "/WIPE1.BAK", "/WIPE2.BAK")
+    moved = ("/TESTS/MOVE1.TXT", "/TESTS/MOVE2.TXT")
+    remaining = {path: data for path, data in FIXTURES.items() if path not in removed + moved}
+    remaining["/COPY.BIN"] = FIXTURES["/TESTS/COPY.BIN"]
+    for path in moved:
+        remaining[path.removeprefix("/TESTS")] = FIXTURES[path]
+    try:
+        for path, expected in remaining.items():
+            actual = mtools("mtype", image, f"::{path}")
+            if actual != expected:
+                raise AssertionError(f"{path} expected {expected!r}, got {actual!r}")
+        for path in (*removed, *moved, "/EMPTY", "/TESTS/ROOT.IMG"):
+            mtools("mdir", image, f"::{path}", missing=True)
+        mtools("mdir", image, "::/KEEPONE/")
+    except (AssertionError, RuntimeError) as error:
+        raise AssertionError(f"{error}\nMonitor transcript\n{transcript}") from error

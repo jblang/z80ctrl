@@ -1,0 +1,628 @@
+#include <assert.h>
+#include <inttypes.h>
+#include <string.h>
+
+#include "ffwrap.h"
+#include "avr_uart.h"
+#include "bus.h"
+#include "floppy.h"
+#include "fat.h"
+#include "ihex.h"
+#include "io.h"
+#include "memory.h"
+#include "memstream.h"
+#include "tms9918.h"
+#include "xmodem.h"
+#include "z80ctrl.h"
+#include "term.h"
+
+static bool cancel_on_read;
+static uart_rx_hook_t rx_hook;
+
+void uart_set_rx_hook(uart_rx_hook_t hook, void* context)
+{
+    assert(!context && !!hook != !!rx_hook);
+    rx_hook = hook;
+}
+
+static uint8_t ram[0x100000];
+static uint8_t vram[512];
+static uint8_t file_data[1024];
+static size_t file_size, read_position, file_position, write_limit;
+static FRESULT read_result, write_result, open_write_result;
+static FRESULT close_read_result, close_write_result;
+static FILE* device_stream;
+static void* stream_data;
+static int (*stream_put)(char, FILE*);
+static int (*stream_get)(FILE*);
+static uint8_t uart_packet[3 + 128 + 2];
+static uint8_t uart_reply[8];
+static size_t uart_packet_pos, uart_reply_size;
+static bool send_uart_packet;
+static uint32_t bank;
+static uint8_t addr_hi, addr_lo, data_out;
+static bool memory_requested;
+
+static struct {
+    unsigned bus, mem_reads, mem_writes, video_writes;
+    unsigned opens, closes, file_reads, file_writes, hex_saves;
+    unsigned closed_modes, write_errors;
+} calls;
+
+static void reset(void)
+{
+    term_cancelled = false;
+    cancel_on_read = false;
+    memset(&calls, 0, sizeof calls);
+    base_addr = 0;
+    bank = 0;
+    file_size = 0;
+    read_position = 0;
+    file_position = 0;
+    write_limit = sizeof file_data;
+    read_result = write_result = open_write_result = FR_OK;
+    close_read_result = close_write_result = FR_OK;
+    memory_requested = false;
+}
+
+void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
+{
+    (void)output;
+    assert(port == C && mask == GPIO_ALL);
+    calls.bus++;
+}
+
+void mock_gpio_write(uint8_t port, uint8_t value)
+{
+    calls.bus++;
+    if (port == A) {
+        addr_lo = value;
+    } else {
+        assert(port == C);
+        data_out = value;
+    }
+}
+
+uint8_t mock_gpio_read(uint8_t port)
+{
+    calls.bus++;
+    if (port == D)
+        return 0; // The AVR owns the bus.
+    assert(port == C && memory_requested);
+    calls.mem_reads++;
+    return ram[bank + ((uint16_t)addr_hi << 8) + addr_lo];
+}
+
+void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
+{
+    assert(port == D && (mask == RD || mask == WR));
+    calls.bus++;
+    if (mask == WR && !high) {
+        assert(memory_requested);
+        ram[bank + ((uint16_t)addr_hi << 8) + addr_lo] = data_out;
+        calls.mem_writes++;
+    }
+}
+
+void iox0_write(uint8_t reg, uint8_t value)
+{
+    assert(reg == IOX_GPIO(ADDRHI_PORT));
+    calls.bus++;
+    addr_hi = value;
+}
+
+void iox0_set(uint8_t reg, uint8_t mask)
+{
+    assert(reg == IOX_GPIO(CTRLX_PORT) && mask == MREQ);
+    calls.bus++;
+    memory_requested = false;
+}
+
+void iox0_clear(uint8_t reg, uint8_t mask)
+{
+    assert(reg == IOX_GPIO(CTRLX_PORT) && mask == MREQ);
+    calls.bus++;
+    memory_requested = true;
+}
+
+uint8_t io_out(uint8_t port, uint8_t value)
+{
+    assert(port == BANK_PORT);
+    calls.bus++;
+    bank = (uint32_t)(value & 0x0f) << 15;
+    return 0;
+}
+
+void tms_write(uint32_t addr, const void* buf, uint32_t len)
+{
+    assert(addr + len <= sizeof vram);
+    memcpy(vram + addr, buf, len);
+    calls.video_writes += len;
+}
+
+FRESULT f_read(FIL* fp, void* buf, UINT len, UINT* read)
+{
+    calls.file_reads++;
+    if (cancel_on_read)
+        assert(rx_hook && rx_hook(NULL, 3));
+    *read = 0;
+    if (read_result != FR_OK)
+        return read_result;
+    size_t remaining = read_position < file_size ? file_size - read_position : 0;
+    *read = remaining < len ? remaining : len;
+    if (*read > 0)
+        memcpy(buf, file_data + read_position, *read);
+    read_position += *read;
+    return FR_OK;
+}
+
+FRESULT f_write(FIL* fp, const void* buf, UINT len, UINT* written)
+{
+    calls.file_writes++;
+    size_t remaining = file_position < write_limit ? write_limit - file_position : 0;
+    *written = remaining < len ? remaining : len;
+    if (*written > 0)
+        memcpy(file_data + file_position, buf, *written);
+    file_position += *written;
+    return write_result;
+}
+
+FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+{
+    assert(close_cpmfs);
+    return FR_OK;
+}
+
+FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)
+{
+    calls.opens++;
+    if ((mode & FA_WRITE) && open_write_result != FR_OK)
+        return open_write_result;
+    fp->flag = mode;
+    return FR_OK;
+}
+
+FRESULT f_close(FIL* fp)
+{
+    calls.closes++;
+    calls.closed_modes |= fp->flag & (FA_READ | FA_WRITE);
+    return fp->flag & FA_WRITE ? close_write_result : close_read_result;
+}
+
+FRESULT f_lseek(FIL* fp, FSIZE_t offset)
+{
+    read_position = file_position = offset;
+    fp->fptr = offset;
+    return FR_OK;
+}
+
+FRESULT f_truncate(FIL* fp)
+{
+    return FR_OK;
+}
+
+void fdev_setup_stream(FILE* stream, int (*put)(char, FILE*), int (*get)(FILE*), int mode)
+{
+    assert(mode == _FDEV_SETUP_RW);
+    device_stream = stream;
+    stream_data = NULL;
+    stream_put = put;
+    stream_get = get;
+}
+
+void fdev_set_udata(FILE* stream, void* data)
+{
+    assert(stream == device_stream);
+    stream_data = data;
+}
+
+void* fdev_get_udata(FILE* stream)
+{
+    assert(stream == device_stream);
+    return stream_data;
+}
+
+uint16_t uart_testrx(uint8_t uart)
+{
+    assert(uart == 0);
+    return send_uart_packet ? sizeof uart_packet - uart_packet_pos : 0;
+}
+
+uint8_t uart_getc(uint8_t uart)
+{
+    assert(uart_testrx(uart) > 0);
+    return uart_packet[uart_packet_pos++];
+}
+
+void uart_putc(uint8_t uart, uint8_t data)
+{
+    assert(uart == 0 && uart_reply_size < sizeof uart_reply);
+    if (uart_reply_size == 0 && data == 'C')
+        send_uart_packet = true;
+    uart_reply[uart_reply_size++] = data;
+}
+
+int save_ihex(uint32_t start, uint16_t end, FILE* stream)
+{
+    assert(start == UINT16_MAX && end == UINT16_MAX);
+    calls.hex_saves++;
+    if (stream == stdout) {
+        assert(rx_hook);
+        return 0;
+    }
+    assert(stream == device_stream && !rx_hook);
+    return write_result == FR_OK ? 0 : EOF;
+}
+
+int printf_P(const char* format, ...)
+{
+    if (strcmp(format, "error writing file: %S\n") == 0 || strcmp(format, "error writing file") == 0)
+        calls.write_errors++;
+    return 0;
+}
+
+static void check_fill(const char* command, uint32_t start, unsigned len)
+{
+    char start_text[9], end_text[9];
+    snprintf(start_text, sizeof start_text, "%" PRIx32, start);
+    snprintf(end_text, sizeof end_text, "%" PRIx32, start + len - 1);
+    char* args[] = { (char*)command, start_text, end_text, "aa" };
+    bool video = strcmp(command, "tmsfill") == 0;
+    uint8_t* memory = video ? vram : ram;
+
+    reset();
+    memset(memory + start, 0, len + 1);
+    (video ? cli_tmsfill : cli_fill)(4, args);
+    assert(calls.mem_writes == (video ? 0 : len));
+    assert(calls.video_writes == (video ? len : 0));
+    for (unsigned i = 0; i < len; i++)
+        assert(memory[start + i] == 0xaa);
+    assert(memory[start + len] == 0);
+}
+
+static void check_memory(mem_readfunc_t read, mem_writefunc_t write, uint32_t addr,
+                         uint32_t base, unsigned len)
+{
+    uint8_t source[len ? len : 1], dest[len ? len : 1];
+    reset();
+    base_addr = base;
+    for (unsigned i = 0; i < len; i++)
+        source[i] = (uint8_t)(i ^ (i >> 8));
+    memset(ram + base + addr, 0x55, len + 1);
+
+    write(addr, len ? source : NULL, len);
+    assert(calls.mem_writes == len);
+    assert(memcmp(ram + base + addr, source, len) == 0);
+    assert(ram[base + addr + len] == 0x55);
+
+    read(addr, len ? dest : NULL, len);
+    assert(calls.mem_reads == len);
+    assert(memcmp(dest, source, len) == 0);
+    if (!len)
+        assert(calls.bus == 0);
+    assert(!memory_requested);
+}
+
+static void check_memory16(uint16_t addr, uint16_t len)
+{
+    uint8_t source[len ? len : 1], dest[len ? len : 1];
+    reset();
+    for (unsigned i = 0; i < len; i++)
+        source[i] = (uint8_t)(i ^ (i >> 8));
+
+    mem_write16(addr, len ? source : NULL, len);
+    assert(calls.mem_writes == len);
+    for (unsigned i = 0; i < len; i++)
+        assert(ram[(uint16_t)(addr + i)] == source[i]);
+
+    mem_read16(addr, len ? dest : NULL, len);
+    assert(calls.mem_reads == len);
+    assert(memcmp(dest, source, len) == 0);
+    if (!len)
+        assert(calls.bus == 0);
+    assert(!memory_requested);
+}
+
+static void check_dma_read(unsigned requested, unsigned available)
+{
+    FIL file;
+    uint8_t scratch[512];
+    uint32_t transferred = 99;
+    unsigned expected = available < requested ? available : requested;
+    // At 512 bytes this crosses page boundaries and the guest address wraps.
+    uint16_t addr = 0xfeff;
+    reset();
+    file_size = available;
+    for (unsigned i = 0; i < available; i++)
+        file_data[i] = (uint8_t)(i ^ (i >> 8));
+    for (unsigned i = 0; i <= available; i++)
+        ram[(uint16_t)(addr + i)] = 0x55;
+
+    assert(mem_stream_from_file(&file, mem_write, addr, requested, scratch, sizeof scratch, false, false, &transferred) == FR_OK);
+    assert(transferred == expected);
+    assert(calls.mem_writes == expected);
+    for (unsigned i = 0; i < expected; i++)
+        assert(ram[(uint16_t)(addr + i)] == file_data[i]);
+    assert(ram[(uint16_t)(addr + expected)] == 0x55);
+    unsigned reads = (expected + 511) / 512;
+    if (expected < requested && expected % 512 == 0)
+        reads++; // A read after the last full block discovers EOF.
+    assert(calls.file_reads == reads);
+    if (!expected)
+        assert(calls.bus == 0);
+}
+
+static void check_dma_write(unsigned len)
+{
+    FIL file;
+    uint8_t scratch[512];
+    uint32_t transferred = 99;
+    uint16_t addr = 0xfeff;
+    reset();
+    for (unsigned i = 0; i < len; i++)
+        ram[(uint16_t)(addr + i)] = (uint8_t)(i ^ (i >> 8));
+
+    assert(mem_stream_to_file(&file, mem_read, addr, len, scratch, sizeof scratch, false, &transferred) == FR_OK);
+    assert(transferred == len);
+    assert(calls.mem_reads == len);
+    assert(calls.file_writes == (len + 511) / 512);
+    for (unsigned i = 0; i < len; i++)
+        assert(file_data[i] == ram[(uint16_t)(addr + i)]);
+    if (!len)
+        assert(calls.bus == 0);
+}
+
+static void check_save_ranges(void)
+{
+    char* reversed_bin[] = { "savebin", "100", "ff", "test.bin" };
+    char* reversed_hex[] = { "savehex", "100", "ff", "test.hex" };
+    char* extended_hex[] = { "savehex", "ffff", "10000", "test.hex" };
+    reset();
+    cli_savebin(4, reversed_bin);
+    cli_savehex(4, reversed_hex);
+    cli_savehex(4, extended_hex);
+    assert(calls.bus == 0 && calls.opens == 0 && calls.hex_saves == 0);
+
+    char* valid_bin[] = { "savebin", "0", "100", "test.bin" };
+    char* valid_hex[] = { "savehex", "ffff", "ffff", "test.hex" };
+    memset(ram, 0x42, 257);
+    cli_savebin(4, valid_bin);
+    assert(calls.mem_reads == 257 && file_position == 257);
+    assert(calls.opens == 1 && calls.closes == 1 && calls.file_writes == 2);
+    assert(memcmp(file_data, ram, 257) == 0);
+    cli_savehex(4, valid_hex);
+    assert(calls.opens == 2 && calls.closes == 2 && calls.hex_saves == 1);
+
+    write_result = FR_DISK_ERR;
+    cli_savehex(4, valid_hex);
+    assert(calls.hex_saves == 2 && calls.write_errors == 1 && calls.closes == 3);
+
+    char* console_hex[] = { "savehex", "ffff", "ffff", NULL };
+    cli_savehex(3, console_hex);
+    assert(calls.hex_saves == 3 && !rx_hook && calls.opens == 3 && calls.closes == 3);
+    assert(calls.write_errors == 1);
+}
+
+static void check_stdio(void)
+{
+    FIL file;
+    reset();
+    assert(ffw_open(&file, stdout, "data.bin", FA_READ | FA_WRITE) == FR_OK);
+    assert(stream_get(stdout) == _FDEV_EOF);
+    file_data[0] = 'x';
+    file_data[1] = 0xff;
+    file_size = 2;
+    assert(stream_get(stdout) == 'x');
+    assert(stream_get(stdout) == 255);
+    assert(stream_get(stdout) == _FDEV_EOF);
+    read_result = FR_DISK_ERR;
+    assert(stream_get(stdout) == _FDEV_ERR);
+
+    assert(stream_put((char)0xff, stdout) == 0);
+    assert(file_position == 1 && file_data[0] == 0xff);
+    write_limit = file_position;
+    assert(stream_put('x', stdout) == _FDEV_ERR);
+    write_result = FR_DISK_ERR;
+    assert(stream_put('x', stdout) == _FDEV_ERR);
+    assert(ffw_close(&file) == FR_OK);
+}
+
+static void check_type(void)
+{
+    char* args[] = { "type", "data.bin", "next.txt" };
+    reset();
+    read_result = FR_DISK_ERR;
+    cli_type(2, args);
+    assert(calls.file_reads == 1 && calls.closes == 1 && calls.closed_modes == FA_READ);
+
+    reset();
+    file_size = sizeof file_data;
+    memset(file_data, ' ', file_size);
+    file_data[63] = '\n';
+    cancel_on_read = true;
+    cli_type(3, args);
+    assert(calls.opens == 1 && calls.file_reads == 1 && calls.closes == 1);
+    assert(term_cancelled && !rx_hook);
+}
+
+static void check_copy(FRESULT result, unsigned closed_modes, unsigned closes)
+{
+    assert(ffw_copy("source.bin", "dest.bin") == result);
+    assert(calls.opens == 2 && calls.closes == closes);
+    assert(calls.closed_modes == closed_modes);
+}
+
+static void check_copies(void)
+{
+    reset();
+    check_copy(FR_OK, FA_READ | FA_WRITE, 2);
+    assert(calls.file_writes == 0); // Empty source.
+
+    reset();
+    file_size = 513;
+    check_copy(FR_OK, FA_READ | FA_WRITE, 2);
+    assert(calls.file_writes == 2 && file_position == file_size);
+
+    reset();
+    open_write_result = FR_EXIST;
+    close_read_result = FR_DISK_ERR;
+    check_copy(FR_EXIST, FA_READ, 1);
+
+    reset();
+    file_size = 4;
+    write_limit = 2;
+    close_write_result = FR_DISK_ERR;
+    check_copy(FR_DENIED, FA_READ | FA_WRITE, 2);
+    assert(calls.file_writes == 1 && file_position == 2);
+
+    reset();
+    read_result = FR_INT_ERR;
+    close_write_result = FR_DISK_ERR;
+    check_copy(FR_INT_ERR, FA_READ | FA_WRITE, 2);
+    assert(calls.file_writes == 0);
+
+    reset();
+    close_write_result = FR_DISK_ERR;
+    check_copy(FR_DISK_ERR, FA_READ | FA_WRITE, 2);
+
+    reset();
+    close_read_result = FR_INVALID_OBJECT;
+    check_copy(FR_INVALID_OBJECT, FA_READ | FA_WRITE, 2);
+}
+
+static void check_short_binary_save(void)
+{
+    char* args[] = { "savebin", "0", "100", "test.bin" };
+    reset();
+    write_limit = 127;
+    cli_savebin(4, args);
+    assert(calls.mem_reads == 256 && file_position == write_limit);
+    assert(calls.file_writes == 1 && calls.write_errors == 1 && calls.closes == 1);
+}
+
+static void check_short_dma_write(void)
+{
+    FIL file;
+    uint8_t scratch[512];
+    uint32_t transferred;
+    reset();
+    write_limit = 600;
+    assert(mem_stream_to_file(&file, mem_read, 0, 1024, scratch, sizeof scratch, false, &transferred) == FR_DENIED);
+    assert(transferred == 600 && calls.file_writes == 2);
+
+    reset();
+    write_limit = 1;
+    write_result = FR_DISK_ERR;
+    assert(mem_stream_to_file(&file, mem_read, 0, 512, scratch, sizeof scratch, false, &transferred) == FR_DISK_ERR);
+    assert(transferred == 1 && calls.file_writes == 1);
+
+    reset();
+    memcpy(ram + 0xfffc, "ABC", 4);
+    char cbuf[8];
+    assert(mem_read_cstr(0xfffc, cbuf, sizeof cbuf) && strcmp(cbuf, "ABC") == 0);
+    memset(ram + 0xfffc, 'X', 4);
+    assert(!mem_read_cstr(0xfffc, cbuf, sizeof cbuf));
+
+    uint16_t out_len = 0;
+    assert(mem_write_cstr(0x1000, 4, "ABC", &out_len) == FR_OK && out_len == 3);
+    assert(memcmp(ram + 0x1000, "ABC", 4) == 0);
+    assert(mem_write_cstr(0x1000, 3, "ABC", &out_len) == FR_INVALID_PARAMETER);
+    assert(mem_write_cstr(0x1000, 0, "ABC", &out_len) == FR_INVALID_PARAMETER);
+    assert(mem_write_cstr(0xfffc, 8, "ABC", &out_len) == FR_INVALID_PARAMETER);
+}
+
+static void check_short_disk_write(void)
+{
+    reset();
+    file_size = 3;
+    memset(file_data, 0, file_size);
+    floppy_mount(0, "disk.img");
+    floppy_select(0);
+    floppy_control(0x04); // Load the head.
+    assert(floppy_sector() == 0);
+    floppy_control(0x80); // Start writing.
+    for (unsigned i = 0; i < 137; i++)
+        floppy_write(i);
+
+    write_limit = 80;
+    floppy_write(0xff); // The extra byte triggers the sector write.
+    assert(calls.file_writes == 1 && calls.write_errors == 1);
+    assert(floppy_sector() == 0xff);
+
+    write_limit = sizeof file_data;
+    assert(floppy_sector() == 2);
+    assert(calls.file_writes == 3 && file_position == 137);
+    for (unsigned i = 0; i < 137; i++)
+        assert(file_data[i] == i);
+    floppy_unmount(0);
+    floppy_select(8);
+}
+
+static void check_short_xmodem_write(void)
+{
+    reset();
+    write_limit = 64;
+    char* args[] = { "recv.bin" };
+    uart_packet_pos = uart_reply_size = 0;
+    send_uart_packet = false;
+    uart_packet[0] = 0x01; // SOH
+    uart_packet[1] = 0x01;
+    uart_packet[2] = 0xfe;
+    memset(uart_packet + 3, 0x5a, 128);
+    uart_packet[131] = 0xa5; // CRC-16/XMODEM of the payload is A541.
+    uart_packet[132] = 0x41;
+    assert(xm_receive(1, args) == -4);
+    assert(calls.opens == 1 && calls.closes == 1);
+    assert(calls.file_writes == 1 && file_position == write_limit);
+    const uint8_t expected[] = { 'C', 0x18, 0x18, 0x18 };
+    assert(uart_reply_size == sizeof expected);
+    assert(memcmp(uart_reply, expected, sizeof expected) == 0);
+}
+
+int main(void)
+{
+    check_stdio();
+    check_type();
+    check_copies();
+    check_short_binary_save();
+    check_short_dma_write();
+    check_short_disk_write();
+    check_short_xmodem_write();
+
+    // Hexadecimal "fill 0 100 aa" requests 257 bytes.
+    check_fill("fill", 0, 257);
+
+    const unsigned lengths[] = { 0, 1, 255, 256, 257, 512 };
+    for (unsigned i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+        unsigned len = lengths[i];
+        check_memory16(0xf0, len);
+        check_memory16(0xfff0, len);
+        check_memory(mem_read, mem_write, 0xf0, 0, len);
+        check_memory(mem_read, mem_write_P, 0xf0, 0, len);
+        check_memory(mem_read_banked, mem_write_banked, 0xfff0, 0, len);
+        check_memory(mem_read_banked, mem_write_banked_P, 0xfff0, 0x20000, len);
+        check_dma_read(len, len);
+        check_dma_write(len);
+        if (len)
+            check_fill("fill", 0xfff0, len);
+    }
+    check_memory16(0xfff4, 12);
+    check_memory16(0xffff, UINT16_MAX);
+    check_memory(mem_read, mem_write, 0, 0, 0x10000);
+    check_memory(mem_read_banked, mem_write_banked, 0xffff, 0x20000, 0x10002);
+    check_dma_read(1, 0);
+    check_dma_read(512, 257);
+    check_dma_read(513, 512);
+    check_dma_read(1024, 1024);
+    check_dma_write(1024);
+    check_fill("tmsfill", 0, 257);
+
+    char* reversed_fill[] = { "fill", "100", "ff", "aa" };
+    char* reversed_video[] = { "tmsfill", "100", "ff", "aa" };
+    reset();
+    cli_fill(4, reversed_fill);
+    cli_tmsfill(4, reversed_video);
+    assert(calls.bus == 0 && calls.video_writes == 0);
+    check_save_ranges();
+    return 0;
+}

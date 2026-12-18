@@ -1,0 +1,113 @@
+# Documentation builds
+
+## Check documentation changes
+
+Run `pio run -e host -t check-links` from the repository root. This check
+also runs before `pages`. For a standalone check with only Python and Git,
+run `python3 docs/check_links.py`. Both commands check relative links,
+images and heading fragments in Markdown files and extensionless READMEs.
+Check external links separately.
+Verify changed examples with the equipment and inputs they specify.
+
+## Preview the site locally
+
+Run these commands from the repository root. Put Doxygen
+1.18.0 on your PATH and install the [documentation dependencies](../requirements.txt)
+in the Python environment that runs PlatformIO. Use Python 3.11.5 or newer.
+Replace `python` below with the Python executable listed by `pio system info`.
+
+```sh
+python -m pip install -r docs/requirements.txt
+pio run -e host -t pages
+python -m http.server 8000 --bind 127.0.0.1 --directory firmware/.pio/build/host/pages
+```
+
+On Windows, use `host-win` in both the build command and the server path.
+Open [the local preview](http://127.0.0.1:8000/) to use search. Press Ctrl+C
+to stop the server. Rerun the Pages target after an edit, then refresh
+the browser. The [deployment workflow](ci-and-releases.md#publish-to-github-pages)
+adds the Rev 6 ZIP when it publishes the site.
+
+## Add pages to the site
+
+Use the [style guide](style-guide.md#choose-a-home-for-the-information)
+to decide where a new page belongs.
+The [Pages build](../build_pages.py) stages tracked Markdown, extensionless
+READMEs, assets and a fresh Doxygen reference. It runs MkDocs NG in strict
+mode and points source links to the Git revision being built. Stage new
+pages and assets with Git before building. Edit
+[`docs/mkdocs.yml`](../mkdocs.yml) to add a page to the menus. Search
+also indexes Markdown pages outside the menus, except for article drafts.
+When adding or completing a plan, update its entry in the Development
+sidebar along with the [open](plans/README.md) and
+[completed](plans/complete/README.md) plan indexes.
+
+To include a guide in Getting Started, use its source path with
+`docs/getting-started/` in place of `docs/` in that menu. The build renders
+the same Markdown with the Getting Started sidebar. Keep the guide's
+ordinary path in Guides for direct links and search results.
+
+## Publish a blog post
+
+Write and revise the article in `docs/drafts/`. Tracked drafts stay out
+of the blog archive, sidebar and site search. Anyone with the direct URL
+can still read a draft once the site rebuilds.
+
+When the article is ready to publish, make these changes together.
+
+1. Move the draft to `docs/blog/YYYY-MM-DD-title.md`. Use the actual
+   publication date in the filename and byline. A future date won't
+   delay publication.
+2. Add the date and linked title to the [blog archive](../blog/README.md),
+   newest first. Update links to the old draft and check images and links
+   from the new location. The build generates the sidebar from filenames.
+3. [Check the links](#check-documentation-changes) and commit the move,
+   archive entry, assets and link changes together.
+
+Once the commit reaches `master` by push or merge, the
+[Pages workflow](ci-and-releases.md#publish-to-github-pages) rebuilds and
+deploys the site automatically after the required checks pass. There is
+no separate publishing step.
+
+To revise a published post, edit it in `docs/blog/`, check the links and
+push the changes. If you ask a [coding agent](agent-workflow.md#limit-a-task-to-specific-files)
+to make the edit, specify the post and the changes you want.
+
+## Generate the firmware reference
+
+From the repository root, run `doxygen firmware/Doxyfile` with Doxygen
+1.18.0 and open `firmware/.doxygen/html/index.html`. The reference uses the
+stock Rev 6 preprocessor configuration and writes the symbol index to
+`firmware/.doxygen/xml/index.xml`. Start with **Monitor** to follow a
+command from startup to its handler, or **Z80 bus and memory** to follow
+a /WAIT request into **Emulated devices**. File pages link to the source.
+
+### Audit conditional code
+
+From the repository root, run the [Doxygen audit](../audit_doxygen.py)
+with Doxygen 1.18.0 and GCC on your PATH. Use `host-win` in place of
+`host` on Windows for all documentation targets.
+
+```sh
+pio run -e host -t audit-doxygen
+```
+
+Each run prints a new directory under `firmware/.doxygen/audit-*/`. The subdirectories
+contain HTML, XML, a preprocessor trace in `preprocessor.log`, and any Doxygen
+warnings in `warnings.log`. Open the stock home page to follow repository
+guide links, which are relative to the default HTML output directory.
+
+| Audit directory | Configuration and checks |
+| --- | --- |
+| `rev6` | Stock ATmega1284P build with DS1302. Checks the Rev 5/6 WAIT expression, classic SPI, generated UART, timer and ACIA handlers, SD write and ioctl, and ZMODEM commands. Checks the five groups, source links, and search index. |
+| `rev4` | Classic Rev 3/4 WAIT expression and I/O expander paths for SD card detection and power. |
+| `avr128db64` | AVR library and chip select files only. Checks SPI0, GPIO latch access, chip selects, and the UART and timer interrupt vectors. |
+| `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC implementation linked from the declarations, the `date` command, and RTC DMA. |
+| `optional` | Rev 6 with `BANK_BASE`, `BENCHMARK`, `SST_FLASH`, `DEBUG_BDOS` and `FEAT_XYMODEM`. Checks the four-bank implementation, optional commands, 1 KiB XMODEM transmit and flash write. |
+| `minimal` | Rev 6 with banking, RTC, video, sound, MSX keyboard and both Altair emulation and AVR BDOS (including CP/NET) disabled. Checks the absence of gated command entries and implementation bodies. |
+| `host` | Host versions of the atomic and program-memory headers, with `__AVR__` undefined. |
+
+The five full-firmware profiles compare the ordered debugger, port device
+and Intel HEX result enum values against the source and check their
+descriptions in HTML. GCC preprocesses the port map with the same profile's
+defines. Every profile checks its input-file inventory and reports warnings.

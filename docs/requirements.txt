@@ -1,0 +1,4 @@
+mkdocs-ng==1.12.0
+mkdocs-sumi==0.6.1
+Markdown==3.11.4
+pymdown-extensions==13.1.2

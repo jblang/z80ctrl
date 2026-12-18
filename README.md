@@ -1,43 +1,79 @@
 # z80ctrl
 
-z80ctrl is an AVR-based bootloader, debugger, and I/O device for a Z80 retrocomputer with the following features:
+z80ctrl is an AVR-based bootloader, debugger, and I/O device for a Z80
+retrocomputer.
 
-- Plug-in module for [RC2014](https://rc2014.co.uk/) retrocomputer replaces the clock, serial, ROM, and CF boards
-- Runs CP/M software directly from FAT32-formatted SD Card
-- Boots unmodified disk images from the [AltairZ80](https://schorn.ch/altair.html) emulator
-- Monitor with file management, memory inspector, and built-in Z80 disassembler
-- Single-step debugging, breakpoints, and watchpoints to trace Z80 bus activity in real-time
-- Expandable SPI bus allows bridging other SPI peripherals to the Z80
-- Flexible MIT-licensed firmware can be the basis of your own SBC or breadboard computer
+- [Two boards and a backplane] form a complete [RCBus] system with SD card,
+  RTC, and 2 serial ports
+- Boots [AltairZ80 disk images] and [RomWBW] operating systems like CP/M
+  2.2 and 3 or ZSDOS
+- Runs CP/M programs [directly from a FAT32 SD card] and shares FAT directories
+  with [CP/NET]
+- [Serial monitor] with [file management], [ZMODEM file transfers], and
+  [debugging features]
+- Provides [MIT-licensed firmware] for your own single-board or breadboard
+  computer
 
-[![IMAGE ALT TEXT HERE](https://img.youtube.com/vi/sVV1PYWX18A/0.jpg)](https://www.youtube.com/watch?v=sVV1PYWX18A)
+![Assembled classic z80ctrl Rev 6 board]
 
-## Documentation
+## Get started
 
-Much of the information that was previously here has been moved to separate wiki pages:
+- [What you can do with z80ctrl]
+- [Choose documentation by task and board revision]
+- [Hardware selection]
+- [Firmware installation]
+- [Run a program from the monitor]
+- [Test the monitor and guest software without a board]
+- [Build and test the firmware]
+- [Project blog]
 
-- [Board Assembly Instructions](https://github.com/jblang/z80ctrl/wiki/Board-Assembly-Instructions)
-- [Monitor User Guide](https://github.com/jblang/z80ctrl/wiki/Monitor-User-Guide)
-- [Known Issues](https://github.com/jblang/z80ctrl/wiki/Known-Issues)
-- [Hardware Design Notes](https://github.com/jblang/z80ctrl/wiki/Hardware-Design-Notes)
-- [Software Design Notes](https://github.com/jblang/z80ctrl/wiki/Software-Design-Notes)
-- [IO Expander Board](https://github.com/jblang/z80ctrl/wiki/IO-Expander-Board)
-- Check the [Wiki Index](https://github.com/jblang/z80ctrl/wiki) for other topics.
+## Latest development build
 
+Get the Rev 6 firmware, guest programs, and RomWBW in a single ZIP. Extract it
+on your computer. Use `firmware/firmware.hex` to update the board and copy the
+contents of `sd_card/` to the root of a FAT32 SD card.
 
-## Off-Site Resources
+- [Download the latest Rev 6 package]
+- [Boot RomWBW on the 512 KiB CPU/RAM/RTC companion board]
 
-- [Hackaday Project Page](https://hackaday.io/project/158338-z80ctrl) with blog articles about various features.
-- [YouTube Playlist](https://www.youtube.com/watch?v=M8EIAxMpA-o&list=PLwP_dSEH4Oi_jAljWQ1H-TBiBL34LqYYm)
-- [RC2014 Google Group](https://groups.google.com/forum/#!forum/rc2014-z80). Search for z80ctrl to find previous discussion threads.
-- [retro-comp Google Group](https://groups.google.com/g/retro-comp)
+## Off-site resources
+
+- [Hackaday project page]
+- [YouTube project playlist]
+- [retro-comp] — the primary discussion group for z80ctrl
+- [RC2014 discussion group] — for questions about RC2014 hardware
 
 ## License
 
-Copyright 2018-2020 J.B. Langston
+See the [license and third-party attribution].
 
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+[Two boards and a backplane]: docs/hardware/getting-started.md
+[RCBus]: https://smallcomputercentral.com/rcbus/
+[AltairZ80 disk images]: docs/guides/altairz80-disk-images.md
+[RomWBW]: docs/guides/romwbw.md
+[directly from a FAT32 SD card]: docs/guides/cpm-on-fat.md
+[CP/NET]: docs/guides/romwbw.md#share-sd-card-files-with-cpnet
+[Serial monitor]: docs/guides/monitor.md
+[file management]: docs/guides/monitor.md#file-management
+[ZMODEM file transfers]: docs/guides/monitor.md#transfer-a-file-over-serial
+[debugging features]: docs/guides/monitor.md#debugging
+[MIT-licensed firmware]: LICENSE.md
+[Assembled classic z80ctrl Rev 6 board]: board.jpg
+[What you can do with z80ctrl]: docs/overview.md
+[Choose documentation by task and board revision]: docs/guides/task-index.md
+[Hardware selection]: docs/hardware/getting-started.md
+[Firmware installation]: docs/guides/firmware-installation.md
+[Run a program from the monitor]: docs/guides/monitor.md#run-your-first-program
+[Test the monitor and guest software without a board]:
+  docs/developer/host-integration.md
+[Build and test the firmware]: docs/developer/firmware-build.md#build-rev-6
+[Project blog]: docs/blog/README.md
+[Download the latest Rev 6 package]:
+  https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+[Boot RomWBW on the 512 KiB CPU/RAM/RTC companion board]: docs/guides/romwbw.md
+[Hackaday project page]: https://hackaday.io/project/158338-z80ctrl
+[YouTube project playlist]:
+https://www.youtube.com/watch?v=M8EIAxMpA-o&list=PLwP_dSEH4Oi_jAljWQ1H-TBiBL34LqYYm
+[retro-comp]: https://groups.google.com/g/retro-comp
+[RC2014 discussion group]: https://groups.google.com/forum/#!forum/rc2014-z80
+[license and third-party attribution]: LICENSE.md

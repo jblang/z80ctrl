@@ -1,0 +1,129 @@
+site_name: z80ctrl
+site_url: https://jblang.github.io/z80ctrl/
+theme:
+  name: sumi
+  logo: docs/assets/cpu.svg
+  favicon: docs/assets/cpu.svg
+  palette: auto
+use_directory_urls: false
+strict: true
+not_in_nav: |
+  /docs/README.md
+  /docs/drafts/
+  /firmware/lib/avr/README.md
+validation:
+  links:
+    anchors: warn
+markdown_extensions:
+  - pymdownx.highlight
+  - pymdownx.superfences
+nav:
+  - Home: README.md
+  - Getting Started:
+    - What you can do with z80ctrl: docs/overview.md
+    - Hardware selection: docs/getting-started/hardware/getting-started.md
+    - Firmware installation: docs/getting-started/guides/firmware-installation.md
+    - Monitor guide: docs/getting-started/guides/monitor.md
+    - Running CP/M programs: docs/getting-started/guides/cpm-on-fat.md
+    - Guides: docs/guides/monitor.html
+    - Navigate by task: docs/getting-started/guides/task-index.md
+  - Guides:
+    - Software:
+      - Monitor: docs/guides/monitor.md
+      - CP/M on FAT: docs/guides/cpm-on-fat.md
+      - AltairZ80 disk images: docs/guides/altairz80-disk-images.md
+      - RomWBW: docs/guides/romwbw.md
+      - Native programming: docs/guides/native-programming.md
+      - Firmware installation: docs/guides/firmware-installation.md
+    - Hardware:
+      - Hardware selection: docs/hardware/getting-started.md
+      - Rev 6 assembly: docs/hardware/classic-assembly-rev6.md
+      - Rev 3 and 4 assembly: docs/hardware/classic-assembly-rev34.md
+      - CPU, RAM and RTC: docs/hardware/cpu-ram-rtc.md
+      - I/O expander: docs/hardware/io-expander.md
+      - Known issues: docs/hardware/known-issues.md
+      - Classic design: docs/hardware/classic-design.md
+      - Breadboard: docs/hardware/breadboard.md
+    - Navigate by task: docs/guides/task-index.md
+  - Reference:
+    - Monitor commands: docs/reference/monitor-commands.md
+    - Jumpers: docs/reference/classic-jumpers.md
+    - Assembly library: docs/reference/guest-assembly.md
+    - DMA and byte I/O: docs/reference/dma-and-byte-io.md
+  - Development:
+    - Developer guide: docs/developer/README.md
+    - Firmware and guest software:
+      - Firmware architecture: docs/developer/firmware-architecture.md
+      - Monitor implementation: docs/developer/monitor-implementation.md
+      - RomWBW port: docs/developer/romwbw-port.md
+      - Standalone ZSDOS runtime: docs/developer/zsdos-runtime.md
+      - Firmware API: doxygen/index.html
+    - Build and test:
+      - Firmware builds and unit tests: docs/developer/firmware-build.md
+      - Guest software and builds: guest/README.md
+      - Run and test z80ctrl on your computer: docs/developer/host-integration.md
+      - Guest test suites: docs/developer/guest-tests.md
+      - Hardware Validation: docs/developer/hardware-validation.md
+    - Project maintenance:
+      - Agent workflow: docs/developer/agent-workflow.md
+      - Documentation style: docs/developer/style-guide.md
+      - Coding style: docs/developer/coding-style.md
+      - Documentation builds: docs/developer/build-docs.md
+      - CI and release packaging: docs/developer/ci-and-releases.md
+    - Plans:
+      - Open plans:
+        - Index and priorities: docs/developer/plans/README.md
+        - Loose ends:
+          - Index: docs/developer/plans/loose-ends/README.md
+          - macOS and Windows: docs/developer/plans/loose-ends/macos-and-windows.md
+          - IOX hardware validation: docs/developer/plans/loose-ends/iox-hardware-validation.md
+          - USBasp bootloader: docs/developer/plans/loose-ends/usbasp-bootloader.md
+          - Four-window mapper: docs/developer/plans/loose-ends/four-window-mapper.md
+        - Firmware optimization:
+          - Priorities and benchmarks: docs/developer/plans/firmware-optimization/firmware-optimization.md
+          - IORQ and bus transfers: docs/developer/plans/firmware-optimization/iorq-optimization.md
+          - Disk I/O optimization: docs/developer/plans/firmware-optimization/disk-io-optimization.md
+          - Debugger optimization: docs/developer/plans/firmware-optimization/debugger-optimization.md
+          - Code size optimization: docs/developer/plans/firmware-optimization/code-size-optimization.md
+          - AVR compiler and linker flags: docs/developer/plans/firmware-optimization/avr-compiler-flags.md
+        - Firmware features:
+          - SIMH pseudo-device: docs/developer/plans/firmware-features/simh-pseudo-device.md
+          - System port pair: docs/developer/plans/firmware-features/system-port-pair.md
+          - Memory-wait debugging: docs/developer/plans/firmware-features/mwait-debugging.md
+        - Hardware designs:
+          - Front panel: docs/developer/plans/hardware-designs/front-panel-proposal.md
+          - Next-generation board design: docs/developer/plans/hardware-designs/nextgen-design.md
+      - Completed plans:
+        - Index and outcomes: docs/developer/plans/complete/README.md
+        - Firmware:
+          - Firmware code review: docs/developer/plans/complete/firmware/firmware-code-review.md
+          - Firmware refactoring: docs/developer/plans/complete/firmware/firmware-refactoring.md
+          - RomWBW reset bank on Rev 6: docs/developer/plans/complete/firmware/romwbw-boot-hang.md
+          - Firmware feature flags: docs/developer/plans/complete/firmware/firmware-feature-flags.md
+          - Disassembler review: docs/developer/plans/complete/firmware/disassembler-review.md
+          - Disassembler size and performance: docs/developer/plans/complete/firmware/disassembler-size.md
+          - Disassembler and file service stack: docs/developer/plans/complete/firmware/disassembler-and-file-service-measurements.md
+          - ZMODEM receiver stack use: docs/developer/plans/complete/firmware/zmodem-stack-use.md
+        - Guest software and storage:
+          - FatFs upgrade: docs/developer/plans/complete/guest-software-and-storage/fatfs-upgrade.md
+          - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/guest-software-and-storage/romwbw-cpnet.md
+          - CP/M FAT directory enhancements: docs/developer/plans/complete/guest-software-and-storage/zsdos-cpnet-fat.md
+          - RomWBW FAT drives: docs/developer/plans/complete/guest-software-and-storage/romwbw-fat-drives.md
+          - Guest files and disk discovery: docs/developer/plans/complete/guest-software-and-storage/guest-files-and-disk-discovery.md
+        - Builds, tests and documentation:
+          - Host integration tests: docs/developer/plans/complete/builds-tests-and-documentation/test-harness.md
+          - Interactive host console and debugger: docs/developer/plans/complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md
+          - Guest service board tests: docs/developer/plans/complete/builds-tests-and-documentation/guest-service-board-tests.md
+          - Automated Rev 6 validation: docs/developer/plans/complete/builds-tests-and-documentation/automated-rev6-validation.md
+          - PlatformIO migration: docs/developer/plans/complete/builds-tests-and-documentation/platformio-build.md
+          - Documentation overhaul: docs/developer/plans/complete/builds-tests-and-documentation/documentation-overhaul.md
+          - Task plan workflow: docs/developer/plans/complete/builds-tests-and-documentation/task-plan-workflow.md
+          - Blog publishing workflow: docs/developer/plans/complete/builds-tests-and-documentation/blog-publishing.md
+          - Firmware Doxygen reference: docs/developer/plans/complete/builds-tests-and-documentation/doxygen.md
+    - License: LICENSE.md
+  - Blog: docs/blog/README.md
+  - GitHub: https://github.com/jblang/z80ctrl
+plugins:
+  - search:
+      separator: '[\s=,;:()<>]+'
+  - sumi

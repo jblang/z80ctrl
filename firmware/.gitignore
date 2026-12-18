@@ -1,0 +1,11 @@
+# Firmware tools
+*.X
+.pio
+/.doxygen/
+
+# Compiler output
+*.o
+*.su
+*.elf
+*.hex
+*.bin

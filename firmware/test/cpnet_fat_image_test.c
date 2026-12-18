@@ -1,0 +1,527 @@
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "ff.h"
+#include "ffwrap.h"
+#include "diskio.h"
+#include "diskimg.h"
+#include "floppy.h"
+#include "cpnet.h"
+#include "dma.h"
+#include "export_bdos.h"
+
+_Static_assert(FF_FS_TINY == 1, "Use the firmware's FatFs configuration");
+
+#include "fat_image.h"
+
+static uint8_t guest[65536];
+
+/* Create an empty 8 MiB FAT16 volume with two FAT copies. */
+static FILE* make_fat16_image(void)
+{
+    enum { SECTOR_SIZE = 512, SECTORS = 16384, FAT_SECTORS = 32, FAT_COPIES = 2 };
+    const uint8_t boot[SECTOR_SIZE] = {
+        0xeb, 0x3c, 0x90, 'M', 'S', 'D', 'O', 'S', '5', '.', '0',
+        [11] = SECTOR_SIZE & 0xff, SECTOR_SIZE >> 8,
+        [13] = 2,                  /* Sectors per cluster */
+        [14] = 1,                  /* Reserved sectors */
+        [16] = FAT_COPIES,
+        [17] = 0, 2,               /* 512 root entries */
+        [19] = SECTORS & 0xff, SECTORS >> 8,
+        [21] = 0xf8,               /* Fixed disk */
+        [22] = FAT_SECTORS,
+        [24] = 63,                 /* Sectors per track */
+        [26] = 255,                /* Heads */
+        [36] = 0x80, 0, 0x29,      /* Extended boot signature */
+        [43] = 'N', 'O', ' ', 'N', 'A', 'M', 'E', ' ', ' ', ' ', ' ',
+        [54] = 'F', 'A', 'T', '1', '6', ' ', ' ', ' ',
+        [510] = 0x55, 0xaa,
+    };
+    const uint8_t first_fat_sector[SECTOR_SIZE] = { 0xf8, 0xff, 0xff, 0xff };
+    const uint8_t empty_sector[SECTOR_SIZE] = { 0 };
+    FILE* stream = tmpfile();
+    assert(stream);
+    assert(fwrite(boot, sizeof boot, 1, stream) == 1);
+    for (unsigned sector = 1; sector < SECTORS; sector++) {
+        const uint8_t* contents = (sector == 1 || sector == 1 + FAT_SECTORS)
+            ? first_fat_sector : empty_sector;
+        assert(fwrite(contents, SECTOR_SIZE, 1, stream) == 1);
+    }
+    assert(fflush(stream) == 0);
+    return stream;
+}
+
+void mem_read(uint32_t addr, void* buf, uint32_t len)
+{
+    assert(addr + len <= sizeof guest);
+    memcpy(buf, guest + addr, len);
+}
+
+void mem_write(uint32_t addr, const void* buf, uint32_t len)
+{
+    assert(addr + len <= sizeof guest);
+    memcpy(guest + addr, buf, len);
+}
+
+int printf_P(const char* fmt, ...)
+{
+    (void)fmt;
+    return 0;
+}
+
+static fcb_t make_fcb(void)
+{
+    fcb_t fcb = { .dr = 1 };
+    fcb_setname(fcb.fn, "SAME.BIN");
+    return fcb;
+}
+
+static void write_shared_file(void)
+{
+    fcb_t fcb = make_fcb();
+    assert(export_file(F_MAKE, 15, &fcb) == 0);
+    memset(guest + EXPORT_DMA, 0x41, RECSIZ);
+    assert(export_file(F_WRITE, 0, &fcb) == 0);
+    memset(guest + EXPORT_DMA, 0x1a, RECSIZ);
+    assert(export_file(F_WRITE, 15, &fcb) == 0);
+    assert(export_file(F_CLOSE, 1, &fcb) == 0);
+    fcb.fn[5] |= 0x80;
+    fcb.cr = 1;
+    assert(export_file(F_ATTRIB, 1, &fcb) == 0);
+}
+
+static void verify_user(uint8_t user)
+{
+    fcb_t fcb = make_fcb();
+    fcb.cr = 0xff;
+    assert(export_file(F_OPEN, user, &fcb) == 0 && fcb.cr == 1);
+    fcb.cr = 0;
+    assert(export_file(F_READ, user, &fcb) == 0 && guest[EXPORT_DMA] == 0xbf);
+    assert(export_file(F_READ, user, &fcb) == 0);
+    for (uint8_t i = 0; i < RECSIZ; i++)
+        assert(guest[EXPORT_DMA + i] == 0x1a);
+    assert(export_file(F_READ, user, &fcb) == 1);
+    assert(export_file(F_CLOSE, user, &fcb) == 0);
+}
+
+static void verify_ordinary_subdirectory(void)
+{
+    assert(f_mkdir("/OLD") == FR_OK && f_mkdir("/OLD/_USERS.CPM") == FR_OK);
+    FIL nested;
+    assert(f_open(&nested, "/OLD/_USERS.CPM/LAYOUT.ID", FA_WRITE | FA_CREATE_NEW) == FR_OK);
+    UINT written;
+    assert(f_write(&nested, "keep", 4, &written) == FR_OK && written == 4);
+    assert(f_close(&nested) == FR_OK);
+
+    fcb_t file = make_fcb();
+    assert(cpmfs_metadata(F_MAKE, "/OLD", 31, &file, NULL) == CPMFS_OK);
+    assert(cpmfs_metadata(F_CLOSE, "/OLD", 1, &file, NULL) == CPMFS_OK);
+    fcb_setname(file.fn, "_USERS.CPM");
+    FRESULT fr;
+    assert((fr = cpmfs_user_open("/OLD", 0, &file, false, NULL)) != FR_OK);
+    assert(fr == FR_NO_FILE);
+
+    file.dr = '?';
+    dir_t entry;
+    assert(cpmfs_search_begin("/OLD", 31, true, &file, &entry) == FR_OK);
+    assert(entry.uu == 0 && memcmp(entry.fn, "SAME    BI", 10) == 0);
+    assert(cpmfs_search_next(15, &entry) == FR_NO_FILE);
+    FILINFO info;
+    assert(f_stat("/OLD/_USERS.CPM/LAYOUT.ID", &info) == FR_OK && info.fsize == 4);
+}
+
+static fat_mailbox_t native_file(uint8_t op, const char* path, uint8_t arg)
+{
+    fat_mailbox_t mb = { 0 };
+    if (path) {
+        mb.buf1 = 0x100;
+        mb.flags = arg;
+        mem_write(mb.buf1, path, strlen(path) + 1);
+    } else {
+        mb.handle = arg;
+        mb.buf1 = 0x200;
+        mb.buf2 = 1;
+    }
+    mem_write(DMA_MAILBOX_ADDR, &mb, sizeof mb);
+    fat_execute(DMA_MAILBOX_ADDR, op);
+    mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
+    return mb;
+}
+
+static void verify_native_conflicts(void)
+{
+    assert(f_mkdir("/LOCK") == FR_OK);
+    const char* path = "/LOCK/SAME.BIN";
+    const char* alias = "0:/LOCK/../LOCK/same.bin";
+    const char* root = "/LOCK";
+    uint8_t data[RECSIZ];
+    memset(data, 'A', sizeof data);
+    fcb_t fcb = make_fcb();
+    FRESULT fr;
+    assert(cpmfs_metadata(F_MAKE, root, 0, &fcb, &fr) == CPMFS_OK);
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_WRITE, data, &fr) == CPMFS_OK);
+
+    /* A native reader sees unsynced CP/M writes and can share a CP/M reader. */
+    fat_mailbox_t reader = native_file(FAT_CMD_OPEN, alias, FA_READ);
+    assert(reader.status == FR_OK && reader.ofs == RECSIZ);
+    fcb.cr = 0;
+    assert(cpmfs_user_open(root, 0, &fcb, false, NULL) == FR_OK);
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_READ, data, &fr) == CPMFS_OK && data[0] == 'A');
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_WRITE, data, &fr) == CPMFS_ERROR && fr == FR_LOCKED);
+    assert(cpmfs_metadata(F_TRUNC, root, 0, &fcb, &fr) == CPMFS_ERROR && fr == FR_LOCKED);
+    assert(cpmfs_metadata(F_ATTRIB, root, 0, &fcb, &fr) == CPMFS_ERROR && fr == FR_LOCKED);
+    fcb_setname(fcb.al + 1, "MOVED.BIN");
+    assert(cpmfs_metadata(F_RENAME, root, 0, &fcb, &fr) == CPMFS_ERROR && fr == FR_LOCKED);
+    assert(cpmfs_metadata(F_DELETE, root, 0, &fcb, &fr) == CPMFS_ERROR && fr == FR_LOCKED);
+    assert(native_file(FAT_CMD_OPEN, path, FA_WRITE | FA_CREATE_ALWAYS).status == FR_LOCKED);
+    assert(native_file(FAT_CMD_CLOSE, NULL, reader.handle).status == FR_OK);
+
+    /* A native writer takes over the file after the cache is closed. */
+    assert(cpmfs_user_open(root, 0, &fcb, false, NULL) == FR_OK);
+    fat_mailbox_t writer = native_file(FAT_CMD_OPEN, alias, FA_READ | FA_WRITE);
+    assert(writer.status == FR_OK && writer.ofs == RECSIZ);
+    assert(cpmfs_user_open(root, 0, &fcb, false, NULL) == FR_LOCKED);
+    fcb.cr = 1;
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_WRITE, data, &fr) == CPMFS_ERROR && fr == FR_LOCKED);
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_READ, data, &fr) == CPMFS_ERROR && fr == FR_LOCKED);
+
+    /* Another file can still be created and written. Match empty files by entry. */
+    fcb_setname(fcb.fn, "EMPTY.BIN");
+    assert(cpmfs_metadata(F_MAKE, root, 0, &fcb, &fr) == CPMFS_OK);
+    reader = native_file(FAT_CMD_OPEN, "/LOCK/EMPTY.BIN", FA_READ);
+    assert(reader.status == FR_OK && reader.ofs == 0);
+    assert(cpmfs_user_open(root, 0, &fcb, false, NULL) == FR_OK);
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_WRITE, data, &fr) == CPMFS_ERROR && fr == FR_LOCKED);
+    assert(native_file(FAT_CMD_UNLINK, "/LOCK/EMPTY.BIN", 0).status == FR_LOCKED);
+    assert(native_file(FAT_CMD_CLOSE, NULL, reader.handle).status == FR_OK);
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_WRITE, data, &fr) == CPMFS_OK);
+    assert(cpmfs_metadata(F_CLOSE, root, 0, &fcb, &fr) == CPMFS_OK);
+
+    guest[0x200] = 'X';
+    assert(native_file(FAT_CMD_WRITE, NULL, writer.handle).status == FR_OK);
+    assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
+    fcb = make_fcb();
+    assert(cpmfs_user_open(root, 0, &fcb, false, NULL) == FR_OK);
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_READ, data, &fr) == CPMFS_OK);
+    assert(data[0] == 'X' && data[1] == 'A');
+    memset(data, 'B', sizeof data);
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_WRITE, data, &fr) == CPMFS_OK);
+    assert(cpmfs_metadata(F_CLOSE, root, 0, &fcb, &fr) == CPMFS_OK);
+
+    assert(f_mount(NULL, "", 0) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    FILINFO info;
+    assert(f_stat(path, &info) == FR_OK && info.fsize == 2 * RECSIZ);
+    fcb = make_fcb();
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_READ, data, &fr) == CPMFS_OK);
+    assert(data[0] == 'X');
+    for (unsigned i = 1; i < RECSIZ; i++)
+        assert(data[i] == 'A');
+    assert(cpmfs_transfer_record(root, 0, &fcb, CPMFS_SEQ_READ, data, &fr) == CPMFS_OK);
+    for (unsigned i = 0; i < RECSIZ; i++)
+        assert(data[i] == 'B');
+    assert(cpmfs_metadata(F_CLOSE, root, 0, &fcb, &fr) == CPMFS_OK);
+}
+
+static void verify_shared_path_mutation(void)
+{
+    assert(f_chdir("/LOCK") == FR_OK);
+    uint8_t data[RECSIZ];
+    memset(data, 'A', sizeof data);
+    fcb_t file = make_fcb();
+    fcb_setname(file.fn, "REN.BIN");
+    assert(cpmfs_metadata(F_MAKE, ".", 0, &file, NULL) == CPMFS_OK);
+    assert(cpmfs_transfer_record(".", 0, &file, CPMFS_SEQ_WRITE, data, NULL) == CPMFS_OK);
+
+    fcb_setname(file.al + 1, "MOVED.BIN");
+    assert(cpmfs_metadata(F_RENAME, "/LOCK", 0, &file, NULL) == CPMFS_OK);
+    assert(cpmfs_close_cache() == FR_OK);
+    FILINFO info;
+    assert(f_stat("/LOCK/REN.BIN", &info) == FR_NO_FILE);
+    assert(f_stat("/LOCK/MOVED.BIN", &info) == FR_OK && info.fsize == RECSIZ);
+    assert(f_chdir("/") == FR_OK);
+}
+
+static void verify_shared_path_close_and_size(void)
+{
+    assert(f_chdir("/LOCK") == FR_OK);
+    fcb_t file = make_fcb();
+    fcb_setname(file.fn, "ALIAS.BIN");
+    uint8_t data[RECSIZ];
+    memset(data, 'A', sizeof data);
+    assert(cpmfs_metadata(F_MAKE, ".", 0, &file, NULL) == CPMFS_OK);
+    assert(cpmfs_transfer_record(".", 0, &file, CPMFS_SEQ_WRITE, data, NULL) == CPMFS_OK);
+
+    fcb_t pattern = file;
+    fcb_setname(pattern.fn, "ALIA?.BIN");
+    assert(cpmfs_metadata(F_SIZE, "/LOCK", 0, &pattern, NULL) == CPMFS_OK);
+    assert(fcb_randoffset(&pattern) == RECSIZ);
+
+    memset(data, 'B', sizeof data);
+    assert(cpmfs_transfer_record(".", 0, &file, CPMFS_SEQ_WRITE, data, NULL) == CPMFS_OK);
+    FRESULT fr;
+    unsigned before_failure = sync_requests;
+    fail_sync = true;
+    assert(cpmfs_metadata(F_SIZE, "/LOCK", 0, &file, &fr) == CPMFS_ERROR && fr == FR_DISK_ERR);
+    assert(cpmfs_metadata(F_CLOSE, "/LOCK", 0, &file, &fr) == CPMFS_ERROR && fr == FR_DISK_ERR);
+    fail_sync = false;
+    assert(sync_requests == before_failure + 2);
+    unsigned before_retry = sync_requests;
+    assert(cpmfs_metadata(F_CLOSE, "/LOCK", 0, &file, NULL) == CPMFS_OK);
+    assert(sync_requests == before_retry + 1);
+
+    assert(f_mount(NULL, "", 0) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    FIL persisted;
+    assert(f_open(&persisted, "/LOCK/ALIAS.BIN", FA_READ) == FR_OK);
+    assert(f_size(&persisted) == 2 * RECSIZ);
+    for (unsigned record = 0; record < 2; record++) {
+        UINT count;
+        assert(f_read(&persisted, data, sizeof data, &count) == FR_OK && count == sizeof data);
+        for (unsigned i = 0; i < sizeof data; i++)
+            assert(data[i] == 'A' + record);
+    }
+    assert(f_close(&persisted) == FR_OK);
+}
+
+static void verify_raw_timestamps(void)
+{
+    enum { CREATION_TENTHS = 13, CREATION_TIME = 14, ACCESS_DATE = 18, MODIFICATION_TIME = 22 };
+    const char* path = "/LOCK/TIME.BIN";
+    const DWORD original_time = fat_time;
+    const BYTE creation[] = { 73, 0x71, 0x4a, 0x89, 0x5c };
+    const BYTE access[] = { 0x8a, 0x5c };
+    const BYTE written_time[] = { 0xa1, 0x4a, 0x8b, 0x5c };
+    const BYTE replacement_time[] = { 0x20, 0x50, 0x8c, 0x5c };
+    FIL file;
+    UINT count;
+
+    assert(f_open(&file, path, FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_write(&file, "old", 3, &count) == FR_OK && count == 3);
+    /* Locate the short entry while mounted and edit it with no cached window. */
+    LBA_t sector = file.dir_sect;
+    size_t offset = file.dir_ptr - fs.win;
+    assert(f_close(&file) == FR_OK && f_mount(NULL, "", 0) == FR_OK);
+
+    BYTE raw[512];
+    assert(disk_read(0, raw, sector, 1) == RES_OK);
+    BYTE* entry = raw + offset;
+    assert(!memcmp(entry, "TIME    BIN", 11));
+    memcpy(entry + CREATION_TENTHS, creation, sizeof creation);
+    memcpy(entry + ACCESS_DATE, access, sizeof access);
+    assert(disk_write(0, raw, sector, 1) == RES_OK);
+    assert(disk_ioctl(0, CTRL_SYNC, NULL) == RES_OK && f_mount(&fs, "", 1) == FR_OK);
+
+    fat_time = 0x5c8b4aa1UL;
+    assert(f_open(&file, path, FA_WRITE) == FR_OK);
+    assert(f_write(&file, "written", 7, &count) == FR_OK && count == 7);
+    assert(f_close(&file) == FR_OK);
+    assert(f_mount(NULL, "", 0) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    assert(disk_read(0, raw, sector, 1) == RES_OK);
+    assert(!memcmp(entry + CREATION_TENTHS, creation, sizeof creation));
+    assert(!memcmp(entry + ACCESS_DATE, access, sizeof access));
+    assert(!memcmp(entry + MODIFICATION_TIME, written_time, sizeof written_time));
+    FILINFO info;
+    assert(f_stat(path, &info) == FR_OK && info.fsize == 7);
+
+    fat_time = 0x5c8c5020UL;
+    assert(f_open(&file, path, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK);
+    assert(f_write(&file, "new", 3, &count) == FR_OK && count == 3);
+    assert(f_close(&file) == FR_OK);
+    assert(f_mount(NULL, "", 0) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    assert(disk_read(0, raw, sector, 1) == RES_OK);
+    assert(entry[CREATION_TENTHS] == 0);
+    assert(!memcmp(entry + CREATION_TIME, replacement_time, sizeof replacement_time));
+    assert(entry[ACCESS_DATE] == 0 && entry[ACCESS_DATE + 1] == 0);
+    assert(!memcmp(entry + MODIFICATION_TIME, replacement_time, sizeof replacement_time));
+    assert(f_stat(path, &info) == FR_OK && info.fsize == 3);
+    assert(f_unlink(path) == FR_OK);
+    fat_time = original_time;
+}
+
+static void check_image_discovery(void)
+{
+    const char* path = "/ROMWBW/HD0.IMG";
+    assert(f_mkdir("/ROMWBW") == FR_OK);
+    fat_mailbox_t writer = native_file(FAT_CMD_OPEN, path, FA_CREATE_NEW | FA_WRITE);
+    assert(writer.status == FR_OK);
+    assert(!floppy_mount(0, "/romwbw/./hd0.img"));
+    assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
+
+    /* Discovery must see the first cluster and size committed by the cached writer. */
+    fcb_t file = make_fcb();
+    fcb_setname(file.fn, "HD0.IMG");
+    uint8_t block[DISKIMG_BLOCK_SIZE];
+    memset(block, 0x5a, sizeof block);
+    assert(cpmfs_user_open("/ROMWBW", 0, &file, false, NULL) == FR_OK);
+    for (unsigned i = 0; i < sizeof block / RECSIZ; i++)
+        assert(cpmfs_transfer_record("/ROMWBW", 0, &file, CPMFS_SEQ_WRITE, block, NULL) == CPMFS_OK);
+    fail_sync = true;
+    assert(diskimg_init() == 0 && !diskimg_is_mounted(0));
+    fail_sync = false;
+    assert(diskimg_init() == 1);
+    FRESULT fr;
+    assert(cpmfs_transfer_record("/ROMWBW", 0, &file, CPMFS_SEQ_WRITE, block, &fr) == CPMFS_ERROR);
+    assert(fr == FR_DENIED);
+    memset(block, 0, sizeof block);
+    fail_next_read = true;
+    assert(diskimg_read_block(0, 0, block) == DISKIMG_ERR_IO);
+    assert(f_error(&diskimg_get(0)->fp) == FR_DISK_ERR);
+    assert(diskimg_read_block(0, 0, block) == DISKIMG_OK && block[sizeof block - 1] == 0x5a);
+    assert(diskimg_unmount(0) == FR_OK);
+
+    writer = native_file(FAT_CMD_OPEN, path, FA_READ | FA_WRITE);
+    assert(writer.status == FR_OK && diskimg_init() == 0 && !diskimg_is_mounted(0));
+    assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
+    assert(f_chmod(path, AM_RDO, AM_RDO) == FR_OK);
+    assert(floppy_mount(0, path) && diskimg_get(0)->readonly);
+    assert(diskimg_write_block(0, 0, block) == DISKIMG_ERR_RO);
+    assert(diskimg_unmount(0) == FR_OK);
+    assert(f_chmod(path, 0, AM_RDO) == FR_OK && f_unlink(path) == FR_OK);
+    assert(f_unlink("/ROMWBW") == FR_OK);
+}
+
+static void check_empty_mounted_image(void)
+{
+    assert(diskimg_mount(1, "/SHARE/EMPTY.IMG", DISKIMG_MNT_CREATE));
+    assert(!diskimg_get(1)->fp.obj.sclust);
+    /* A second writable handle could allocate a competing first cluster. */
+    assert(!diskimg_mount(2, "/share/./empty.img", DISKIMG_MNT_CREATE));
+    assert(!diskimg_is_mounted(2) && diskimg_is_mounted(1));
+    /* FatFs extends a writable file even on a seek made for a read. */
+    uint8_t sector[DISKIMG_RAW137_SIZE];
+    UINT read;
+    assert(diskimg_read_raw137(1, 0, 5, sector, &read) == FR_OK && read == 0);
+    assert(!diskimg_get(1)->fp.obj.sclust && !f_size(&diskimg_get(1)->fp));
+    fcb_t fcb = make_fcb();
+    fcb_setname(fcb.fn, "EMPTY.IMG");
+    FRESULT fr;
+    assert(cpmfs_metadata(F_DELETE, "/SHARE", 0, &fcb, &fr) == CPMFS_ERROR && fr == FR_DENIED);
+    assert(native_file(FAT_CMD_OPEN, "/SHARE/./EMPTY.IMG", FA_CREATE_ALWAYS | FA_WRITE).status == FR_DENIED);
+    assert(diskimg_unmount(1) == FR_OK);
+    assert(diskimg_mount(2, "/SHARE/EMPTY.IMG", 0));
+    assert(diskimg_unmount(2) == FR_OK);
+    assert(native_file(FAT_CMD_UNLINK, "/SHARE/EMPTY.IMG", 0).status == FR_OK);
+}
+
+/* The mount listing uses the on-disk name after the shared window has moved. */
+static void check_open_image_names(void)
+{
+    FIL writable, readonly;
+    UINT count;
+    char name[13], byte;
+    assert(f_open(&writable, "/SHARE/NEW.IMG", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_open(&readonly, "/SHARE/SAME.BIN", FA_READ) == FR_OK);
+    assert(f_read(&readonly, &byte, 1, &count) == FR_OK && count == 1);
+    assert(f_write(&writable, "X", 1, &count) == FR_OK && count == 1);
+    assert(fs.winsect != readonly.dir_sect);
+    assert(f_getshortname(&readonly, name) == FR_OK && !strcmp(name, "SAME.BIN"));
+    assert(f_tell(&readonly) == 1);
+    assert(f_read(&readonly, &byte, 1, &count) == FR_OK && count == 1 && byte == 'A');
+    assert(fs.winsect != writable.dir_sect);
+    assert(f_getshortname(&writable, name) == FR_OK && !strcmp(name, "NEW.IMG"));
+    assert(f_tell(&readonly) == 2 && f_tell(&writable) == 1);
+    assert(f_close(&readonly) == FR_OK && f_close(&writable) == FR_OK);
+    assert(f_getshortname(&readonly, name) == FR_INVALID_OBJECT);
+    assert(f_open(&readonly, "/SHARE/NEW.IMG", FA_READ) == FR_OK);
+    assert(f_read(&readonly, &byte, 1, &count) == FR_OK && count == 1 && byte == 'X');
+    assert(f_close(&readonly) == FR_OK && f_unlink("/SHARE/NEW.IMG") == FR_OK);
+}
+
+static void check_absolute_paths(void)
+{
+    assert(f_chdir("/SHARE") == FR_OK);
+    char cwd[sizeof "/SHARE"];
+    assert(resolve_absolute(NULL, cwd, sizeof cwd) == FR_OK && !strcmp(cwd, "/SHARE"));
+    char short_cwd[sizeof cwd - 1];
+    assert(resolve_absolute(".", short_cwd, sizeof short_cwd) != FR_OK);
+    char path[sizeof "/FILE.BIN"];
+    assert(resolve_absolute(".././FILE.BIN", path, sizeof path) == FR_OK);
+    assert(!strcmp(path, "/FILE.BIN"));
+    assert(f_getcwd(cwd, sizeof cwd) == FR_OK && !strcmp(cwd, "/SHARE"));
+
+    char root[2];
+    assert(resolve_absolute("/", root, sizeof root) == FR_OK && !strcmp(root, "/"));
+    assert(resolve_absolute("/", root, 1) == FR_INVALID_NAME);
+    assert(resolve_absolute("/", root, 0) == FR_INVALID_NAME);
+    assert(f_chdir("/") == FR_OK);
+}
+
+int main(int argc, char** argv)
+{
+    assert(argc == 1 || argc == 2);
+    const char* path = argc == 2 ? argv[1] : NULL;
+    image = path ? fopen(path, "r+b") : make_fat16_image();
+    assert(image && f_mount(&fs, "", 1) == FR_OK);
+    assert(f_mkdir("/SHARE") == FR_OK && cpnet_mount(0, "/SHARE", false));
+    check_absolute_paths();
+    write_shared_file();
+    check_open_image_names();
+    check_empty_mounted_image();
+    check_image_discovery();
+    FILINFO file;
+    assert(f_stat("/SHARE/SAME.BIN", &file) == FR_OK && file.fdate == (WORD)(fat_time >> 16));
+    const DWORD updated = (46UL << 25) | (12UL << 21) | (10UL << 16) | (9UL << 11) | (34UL << 5) | 21UL;
+    fat_time = updated;
+
+    fcb_t fcb = make_fcb();
+    uint8_t data[RECSIZ];
+    assert(cpmfs_user_open("/SHARE", 31, &fcb, false, NULL) == FR_OK);
+    assert(cpmfs_transfer_record("/SHARE", 31, &fcb, CPMFS_SEQ_READ, data, NULL) == CPMFS_OK);
+    assert(data[0] == 0x41);
+    memset(data, 0xbf, sizeof data);
+    assert(cpmfs_transfer_record("/SHARE", 31, &fcb, CPMFS_RANDOM_WRITE, data, NULL) == CPMFS_OK);
+    assert(cpmfs_metadata(F_CLOSE, "/SHARE", 31, &fcb, NULL) == CPMFS_OK);
+    assert(f_stat("/SHARE/_USERS.CPM", &file) == FR_NO_FILE);
+    fcb_setname(fcb.fn, "_USERS.CPM");
+    assert(cpmfs_metadata(F_MAKE, "/SHARE", 16, &fcb, NULL) == CPMFS_OK);
+    assert(cpmfs_metadata(F_CLOSE, "/SHARE", 0, &fcb, NULL) == CPMFS_OK);
+    assert(f_stat("/SHARE/_USERS.CPM", &file) == FR_OK && !(file.fattrib & AM_DIR));
+
+    cpnet_unmount_all();
+    assert(f_mount(NULL, "", 0) == FR_OK && fflush(image) == 0);
+    if (path) {
+        assert(fclose(image) == 0);
+        image = fopen(path, "r+b");
+    }
+    assert(image && f_mount(&fs, "", 1) == FR_OK && cpnet_mount(0, "/SHARE", false));
+    verify_user(0);
+    verify_user(15);
+    fcb = make_fcb();
+    assert(cpmfs_transfer_record("/SHARE", 31, &fcb, CPMFS_SEQ_READ, data, NULL) == CPMFS_OK);
+    assert(data[0] == 0xbf);
+    assert(f_stat("/SHARE/SAME.BIN", &file) == FR_OK && file.fsize == 129);
+    assert(file.fdate == (WORD)(updated >> 16) && file.ftime == (WORD)updated);
+
+    fcb = make_fcb();
+    assert(export_file(F_OPEN, 31, &fcb) == 0x09ff);
+    mem_write(EXPORT_FCB, &fcb, sizeof fcb);
+    bdos_mailbox_t result = export_call(F_SFIRST, 15, EXPORT_FCB, 0);
+    assert(result.ret == 0 && result.count == sizeof(dir_t));
+    assert(guest[EXPORT_DMA] == 15 && !memcmp(guest + EXPORT_DMA + 1, "SAME    BI", 10));
+    fcb.dr = 0xbf;
+    mem_write(EXPORT_FCB, &fcb, sizeof fcb);
+    result = export_call(F_SFIRST, 0, EXPORT_FCB, 0);
+    assert(result.ret == 0 && result.count == RECSIZ);
+    uint8_t* sector = guest + EXPORT_DMA;
+    assert(sector[0] == 0x20 && sector[12] == 1 && sector[96] == 0xe5);
+    assert(!memcmp(sector + 33, "SAME    BI", 10) && !memcmp(sector + 65, "_USERS  CP", 10));
+    const uint8_t next[] = { 1, 2, 0xff };
+    for (unsigned i = 0; i < sizeof next; i++) {
+        result = export_call(F_SNEXT, 0, EXPORT_FCB, 0);
+        assert(result.ret == next[i] && result.count == 0);
+    }
+    result = export_call(F_SFIRST, 0, EXPORT_FCB, 0);
+    assert(result.count == RECSIZ);
+    for (uint32_t i = 0; i < 65536UL; ++i)
+        cpmfs_invalidate();
+    assert(export_call(F_SNEXT, 0, EXPORT_FCB, 0).ret == 0xff);
+
+    verify_ordinary_subdirectory();
+    cpnet_unmount_all();
+    verify_native_conflicts();
+    verify_shared_path_mutation();
+    verify_shared_path_close_and_size();
+    verify_raw_timestamps();
+    assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
+    puts("FAT timestamps, shared file data, and native handle conflicts verified");
+}
