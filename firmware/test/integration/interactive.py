@@ -70,7 +70,8 @@ def terminal():
         mode[6][termios.VMIN] = 1
         mode[6][termios.VTIME] = 0
         with os.fdopen(os.open(os.ttyname(fd), os.O_WRONLY | os.O_NOCTTY), "wb", buffering=0) as output:
-            previous = signal.signal(signal.SIGTERM, terminate)
+            previous = {sig: signal.signal(sig, terminate)
+                        for sig in (signal.SIGINT, signal.SIGTERM)}
             try:
                 termios.tcsetattr(fd, termios.TCSANOW, mode)
                 yield output
@@ -78,7 +79,8 @@ def terminal():
                 try:
                     termios.tcsetattr(fd, termios.TCSANOW, saved)
                 finally:
-                    signal.signal(signal.SIGTERM, previous)
+                    for sig, handler in previous.items():
+                        signal.signal(sig, handler)
 
 
 def run(runner, card, image):
