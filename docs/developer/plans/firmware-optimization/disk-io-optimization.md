@@ -2,41 +2,47 @@
 
 **Open · 2026-12-18.** Keep the bounded maps, per-block sync, accepted
 [IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
-at `8631492` and the verified [Rank 1–2 SPI and MCP23S17 optimizations](#rank-1-and-rank-2-results)
-at `7c3f622`. The current startup delay
+at `8631492`, the [Rank 1–2 SPI and MCP23S17 optimizations](#rank-1-and-rank-2-results)
+at `7c3f622` and the [Rank 3 page transfer loops](#rank-3-results) at
+`4f7bf1d`. The current startup delay
 is acceptable. Prioritize operations repeated during a transfer. Follow
 the [shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
 
-**Next.** Rank 1 (`SPI2X=1` / `10 MHz` SPI and pipelined SPI buffer loops in
-`avr_spi.c`) and Rank 2 (inlined ATmega1284P CS/SPDR helpers, shadow skips,
-and `iox0_write16` Port A/B pair coalescing) are implemented and verified on
-Rev 6 (`83,278 B` flash, `+184 B` vs `8631492`; `4,099 B` static SRAM, `+0 B`;
-regular HEX `227d371e10e4`). Next, add the
-[isolated 512-byte write](#isolate-the-512-byte-guest-write) benchmark and
-test the Rank 3 `DEFINE_MEM_WRITE_PAGE` loop before moving to Rank 4.
+**Next.** Ranks 1–3 (`7c3f622` / `4f7bf1d`, `83,266 B` flash, `4,099 B`
+static SRAM, regular HEX `0b3535041619`) are implemented and verified on
+Rev 6. Next, automate
+[repeated copies and standalone BDOS PIP](#pip-automation-still-needed)
+for Rank 4 before moving to Ranks 5–6.
 
 ## Current baseline
 
-The regular `7c3f622` image (Trial 2c)
-uses 83,278 flash (+184 B vs `8631492`) and 4,099 static SRAM bytes
-(+0 B vs `8631492`) with `FEAT_TIMER_IRQ=0`. Use the
+The regular `4f7bf1d` image (Trial 3b) uses 83,266 flash (−12 B vs
+`7c3f622`, +172 B vs `8631492`) and 4,099 static SRAM bytes (+0 B) with
+`FEAT_TIMER_IRQ=0`. Use the
 [same setup and flags](firmware-optimization.md#schedule-the-comparisons)
 for each comparison. Keep uniform `-Os`, shared prologues, relaxation
-and LTO. The regular HEX SHA-256 prefix is `227d371e10e4`.
+and LTO. The regular HEX SHA-256 prefix is `0b3535041619`.
 
-These are hardware means in seconds from three clean, stall-free regular
-Rev 6 runs with `227d371e10e4`. The menu, first prompt and session all start
-at `romwbw`. The session ends after the second 130-record PIP copy. K is
-the CP/NET drive and A is the image.
+These are hardware means in seconds from three regular Rev 6 runs with
+`0b3535041619`. Run 1 hit an SD card write stall on slice 0 A to K
+(`3.1421 s` vs `2.3015` / `2.3029 s` on runs 2–3); all samples are
+retained below. The menu, first prompt and session all start at `romwbw`.
+The session ends after the second 130-record PIP copy. K is the CP/NET
+drive and A is the image.
 
 | Slice | Boot menu | CP/M prompt | K to A | A to K | Both copies | Session |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | 2.195 | 3.787 | 2.962 | 2.332 | 5.294 | 12.602 |
-| 3 | 2.195 | 3.920 | 2.156 | 1.196 | 3.351 | 9.759 |
+| 0 | 2.042 | 3.689 | 2.931 | 2.582 | 5.514 | 12.700 |
+| 3 | 2.042 | 3.824 | 2.145 | 1.182 | 3.327 | 9.633 |
 
-BDOSTEST averaged 0.481 s (`0.468–0.490 s`) and Altair PIP 2.683 s
-(`2.683–2.684 s`); SD-free RomWBW `MD0:` 464-record RAM-disk copies
-averaged 2.865 s on slice 0 and 2.185 s on slice 3. Before Rank 1–2,
+BDOSTEST averaged 0.472 s (`0.468–0.479 s`), Altair PIP 2.393 s
+(`2.392–2.393 s`), `loadbin 2000 DATA.BIN` 0.076 s (`0.076–0.076 s`),
+`copy DATA.BIN COPY.BIN` 0.275 s (`0.247–0.313 s`), and SD-free RomWBW
+`MD0:` 464-record RAM-disk copies 2.858 s on slice 0 and 2.185 s on
+slice 3. Before Rank 3, `7c3f622` (`83,278 B` / `4,099 B`, `227d371e10e4`)
+averaged `2.952` / `2.348 s` on slice 0, `2.156` / `1.204 s` on slice 3,
+`2.864` / `2.185 s` on `MD0:`, `0.079 s` for `loadbin`, and `0.257 s` for
+`copy DATA.BIN COPY.BIN` (`20261218-131129..131501`). Before Rank 1–2,
 `8631492` (`83,094 B` / `4,099 B`, `9dc7de36025a`) averaged `3.076 s` for
 Altair PIP (`3.071–3.086 s`), `0.594 s` for BDOSTEST (`0.588–0.599 s`),
 `3.199` / `2.551 s` on slice 0, `2.321` / `1.329 s` on slice 3 and
@@ -323,6 +329,85 @@ Trial 2c is recorded under `7c3f622` in
 [Firmware images](firmware-optimization/images.csv), the
 [Run log](firmware-optimization/runs.csv), and the three
 [diagnostic tables](firmware-optimization.md#supporting-evidence).
+
+### Rank 3 results
+
+Phase A added `BLOCK = 512` and the two guarded 514-byte `write-block-4064`
+and `write-block-406c` cases to [benchmark.c](../../../../firmware/src/benchmark.c)
+(diagnostic `transfer()` stack frame `0x0636` = 1,590 bytes before saved
+registers and nested calls), [guests.py](../../../../firmware/test/integration/guests.py),
+[test_board.py](../../../../firmware/test/test_board.py), and
+[hardware-validation.md](../../hardware-validation.md#time-bus-operations).
+[memory_transfer_mock_test.c](../../../../firmware/test/memory_transfer_mock_test.c)
+was extended with `data_output` direction assertions, unaligned 512-byte,
+single-byte, and full-page RAM/flash checks, and a failed `f_read` test
+leaving guest RAM untouched.
+
+Trials 3a (`DEFINE_MEM_WRITE_PAGE`) and 3b (`mem_read_page`, keeping both
+`_NOP()`s) replaced `while (start <= end && start != 0)` in
+[memory.c](../../../../firmware/lib/bus/memory.c) with
+`uint8_t stop = end + 1; do { ... start++; } while (start != stop);`.
+All builds passed `pio run -e host -t check` (68 Python tests and all C
+mocks) and `pio run -e host -t integration` (plus `Z80CTRL_SUITE=benchmark`
+for Phase A). Regular Trial 3b (`0b3535041619`) is currently installed on
+`/dev/ttyUSB0`.
+
+| Build | Regular flash (Δ vs `7c3f622`) | Static SRAM | Regular HEX | Diagnostic flash / SRAM | Diagnostic HEX |
+| --- | ---: | ---: | --- | ---: | --- |
+| Phase A (`7c3f622` + bench) | 83,278 (0) | 4,099 (0) | `227d371e10e4` | 96,692 / 4,282 | `ebd3ea911224` |
+| Trial 3a (`DEFINE_MEM_WRITE_PAGE`) | 83,272 (−6) | 4,099 (0) | `7f0c04e24389` | 96,686 / 4,282 | `2cd434405d1f` |
+| Trial 3b (+ `mem_read_page`) | 83,266 (−12) | 4,099 (0) | `0b3535041619` | 96,680 / 4,282 | `044c70bc5f26` |
+
+Disassembly (`avr-objdump`) confirmed both loops shed four cycles per byte:
+`mem_write_page` dropped from **16 → 12 cycles/byte** and `mem_read_page`
+dropped from **14 → 10 cycles/byte**. (`mem_write_page_P` is unreferenced in
+`rev6` and covered by `memory_transfer_mock_test.c`.)
+
+**Diagnostic `--benchmark` means (AVR cycles/op at 20 MHz, 3 runs each):**
+
+| Operation | Phase A | Trial 3a | Trial 3b | Δ (3b vs Phase A) |
+| --- | ---: | ---: | ---: | ---: |
+| `write-block-4064` | 8,906.4 | 6,861.3 | 6,860.2 | −2,046.2 (−23.0%) |
+| `write-block-406c` | 8,906.1 | 6,859.2 | 6,860.6 | −2,045.5 (−23.0%) |
+| `write-record` | 2,385.0 | 1,876.7 | 1,876.1 | −508.9 (−21.3%) |
+| `write-page` / `write-bank` | 2,625.6 / 2,624.9 | 2,117.0 / 2,116.4 | 2,116.2 / 2,116.2 | −509.4 / −508.8 (−19.4%) |
+| `write-window` | 4,080.1 | 3,571.8 | 3,571.3 | −508.8 (−12.5%) |
+| `read-record` | 2,198.0 | 2,195.9 | 1,686.5 | −511.5 (−23.3%) |
+| `read-page` / `read-bank` | 2,361.3 / 2,361.4 | 2,361.6 / 2,361.8 | 1,853.2 / 1,853.1 | −508.1 / −508.2 (−21.5%) |
+| `read-window` | 3,828.0 | 3,828.0 | 3,319.5 | −508.5 (−13.3%) |
+| `sys-info` | 3,219.8 | 3,183.1 | 3,183.0 | −36.8 (−1.1%) |
+
+**Regular Rev 6 hardware smoke means (seconds, 3 runs each vs `7c3f622` runs `20261218-131129..131501`; all stall samples retained):**
+
+| Workload | `7c3f622` | Trial 3b [range] | Δ |
+| --- | ---: | --- | ---: |
+| `loadbin 2000 DATA.BIN` | 0.0791 | 0.0757 [0.0757–0.0758] | −0.0034 s (−4.3%) |
+| `loadhex RAM.HEX` / `savehex` | 1.7027 / 1.8434 | 1.6995 / 1.8398 | −0.0032 / −0.0035 s |
+| `savebin 2000 60ff RAM.BIN` | 0.2134 | 0.2146 [0.1759–0.2518] | +0.0012 s |
+| `copy DATA.BIN COPY.BIN` | 0.2568 | 0.2746 [0.2471–0.3127] | +0.0178 s |
+| `boot CPMTEST.DSK` / Altair `PIP` | 0.7598 / 2.4020 | 0.7552 / 2.3927 | −0.0046 / −0.0093 s |
+| `bdostest` | 0.4709 | 0.4717 [0.4680–0.4787] | +0.0008 s |
+| RomWBW menu / prompt (slice 0 / 3) | 2.124 / 3.788, 3.922 | 2.042 / 3.689, 3.824 | −0.081 / −0.099, −0.098 s |
+| Slice 0 K→A / A→K | 2.9522 / 2.3482 | 2.9313 [2.9006–2.9523] / 2.5822* [2.3015–3.1421] | −0.0209 / +0.2340* s |
+| Slice 3 K→A / A→K | 2.1555 / 1.2036 | 2.1448 [2.1373–2.1551] / 1.1823 [1.1709–1.1958] | −0.0107 / −0.0212 s |
+| Slice 0 / 3 session | 12.609 / 9.769 | 12.700* / 9.633 | +0.091* / −0.136 s |
+| `MD0:` slice 0 / 3 (total `md0` check) | 2.8644 / 2.1845 (49.055) | 2.8577 [2.8575–2.8579] / 2.1845 (48.797) | −0.0066 / 0.0000 (−0.258 s) |
+
+\*Trial 3b regular run 1 hit an SD card write stall on slice 0 A→K (`3.1421 s` vs `2.3015` / `2.3029 s` on runs 2–3).
+
+All three Trial 3b regular runs passed readback (`COPY.BIN`, `RAM.BIN`,
+`NET0.BIN`, `NET3.BIN` SHA-256 `8ffb2b1a61d8...`, `RAM.HEX` decoded), RTC,
+`MD0:`, and cleanup.
+
+Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
+- Phase A `--benchmark`: `20261218-152944`..`152953`.
+- Trial 3a `--benchmark`: `20261218-153157`..`153207`.
+- Trial 3b `--benchmark`: `20261218-153400`..`153410`.
+- Trial 3b regular: `20261218-153529`..`153900`.
+
+Trial 3b is recorded under `4f7bf1d` in
+[Firmware images](firmware-optimization/images.csv) and the
+[Run log](firmware-optimization/runs.csv).
 
 ### Deferred RomWBW startup experiment
 
