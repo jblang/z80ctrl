@@ -2,7 +2,7 @@
 
 **Open · 2026-12-17.** Keep the software-clock debugger as the default.
 Run performance trials after [disk I/O](disk-io-optimization.md) and
-[normal execution](iorq-optimization.md). [Memory-wait debugging](../firmware-features/mwait-debugging.md)
+[normal execution](../complete/firmware/iorq-optimization.md). [Memory-wait debugging](../firmware-features/mwait-debugging.md)
 is tracked as a separate feature plan.
 
 **Next.** Check whether marking [debug_hit](../../../../firmware/lib/bus/z80.c)

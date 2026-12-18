@@ -1,14 +1,14 @@
 # Firmware optimization
 
-**Open · 2026-12-17.** Keep the accepted fast seek maps, FatFs R0.16
-patch 2 and uniform `-Os` at `f115218`. The first compiler and inlining
-reviews are complete. This page keeps the shared priorities, baseline
-and test procedure. Record each trial in its own plan.
+**Open · 2026-12-18.** Keep the accepted fast seek maps, FatFs R0.16
+patch 2, uniform `-Os` and the
+[IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
+at `59975d0`. This page keeps the shared priorities, baseline and test
+procedure. Record each open trial in its own plan.
 
-**Next.** Start with [IORQ and bus transfers](iorq-optimization.md#ranked-experiments),
-using the existing two-disk Altair floppy `PIP` workload to measure
-internal port dispatch and `/WAIT` polling before changing storage code.
-Then add the [512-byte guest write benchmark](disk-io-optimization.md#isolate-the-512-byte-guest-write)
+**Next.** Order 1 ([IORQ and bus transfers](../complete/firmware/iorq-optimization.md))
+is complete at `59975d0`. Move on to the
+[512-byte guest write benchmark](disk-io-optimization.md#isolate-the-512-byte-guest-write)
 and work through disk I/O, debugger, code size and compiler flags in order.
 Keep building fast-seek maps at mount.
 
@@ -23,7 +23,7 @@ record shared runs once.
 
 | Order | Plan | Estimated LOE | Expected payoff & primary benchmark | Next step |
 | ---: | --- | --- | --- | --- |
-| 1 | [IORQ and bus transfers](iorq-optimization.md#ranked-experiments) | **Low–Moderate** | **High on byte I/O** (~74 ms per 10 AVR cycles saved across 148,784 Altair floppy dispatches; 5 ms regular `PIP` spread), modest on short DMA | Streamline internal read/write dispatch in `io.c` and `/WAIT` polling in `z80.c` against Altair floppy `PIP` and `benchio`, then check short DMA writes. |
+| 1 | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) | **Complete** | **−148 B flash, −4 B SRAM** (`−7.1%` Altair `PIP`, `−5.7%` `simh`, `−26.5%`/`−27.8%` `selector-in`/`out`) | Archived at `59975d0` with `FEAT_TIMER_IRQ=0`. Ranks 4–5 skipped; remaining shared `mem_write_page` loop moves to Order 2. |
 | 2 | [Disk I/O optimization](disk-io-optimization.md#ranked-experiments) | **Moderate–High** | **Moderate–High** across RomWBW block DMA, standalone BDOS on FAT, CP/NET warm lookups and buffered Altair `floppy_read` (45.5% slice 3 seek win already landed) | Add the 512-byte guest write benchmark for the shared page writer, build the repeated-mount and standalone BDOS `PIP` automation, and run the four storage trials. |
 | 3 | [Debugger optimization](debugger-optimization.md#ranked-experiments) | **Low – Low-Moderate** | **High on unmatched `debug` execution** (skipping `bus_status()` SPI reads on misses can speed up running to a narrow breakpoint several-fold above the current ~29 kHz `NOP` rate; ~19% gain on wide-range `step 4096`) | Pre-filter unmatched cycles with low-address bitmaps, prefix checks and `IOXINT`, extract cold watch/break logging, and tighten the T-state edge loop in `z80.c`. [Memory-wait debugging](../firmware-features/mwait-debugging.md) is a separate feature plan. |
 | 4 | [Code size optimization](code-size-optimization.md#ranked-experiments) | **Moderate** | **High certainty (−500 to −1,000+ B flash)** plus a 112-byte smaller `bdos_execute` stack frame (`submit_present` + `cpmfs_set_mtime` already pre-screened at −508 B) | Refresh the module ranking after hot-path speed changes, then test refactorings in `cpmfs.c`, `src/cpm.c`, `bdos.c` and the `src/cli.c` usage table while protecting hot paths. |
@@ -60,16 +60,18 @@ record shared runs once.
 | `016ca8e` | [Benchmarks](disk-io-optimization.md#integrated-benchmarks) left the regular HEX unchanged. Keep the [stock flags](avr-compiler-flags.md#local-optimization-of-the-bus-modules). | 82,314 | 3,867 |
 | `a22d0cd` | [Fast seek](disk-io-optimization.md#evaluate-fatfs-fast-seek) cut both copies together by 5.7% on slice 0 and 45.5% on slice 3. The boot menu appeared 0.417 s later. | 83,126 (+812) | 4,103 (+236) |
 | `f115218` | [FatFs R0.16 patch 2](../complete/guest-software-and-storage/fatfs-upgrade.md#outcome) retained the maps and file semantics. Both regular copy pairs stayed within 0.4% of the previous times. | 83,260 (+134) | 4,103 (+0) |
+| `59975d0` | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) landed Trials 1–4 (`FEAT_TIMER_IRQ=0` default), cutting regular Altair `PIP` by 7.1% and `simh` by 5.7%. | 83,112 (−148) | 4,099 (−4) |
 
 Use the [regular copy times](disk-io-optimization.md#current-baseline)
 for end-to-end comparisons. The bus and debugger plans give the counts
 and timings behind the individual operations.
 
-**Board state.** All seven FatFs validation runs passed cleanup. The board was restored
-to its original firmware and all 131,072 bytes verified. Check the
-installed image before timing. The tested regular and diagnostic HEX
-SHA-256 prefixes were `4ce8bc49d0f2` and `3ff0defed5d2`. The diagnostic
-build used 96,510 flash bytes and 4,286 static SRAM bytes.
+**Board state.** All Order 1 regular (`5×`) and diagnostic (`3×`) Rev 6
+runs passed readback and cleanup. The regular `59975d0` image (`c8941eb3023f`)
+is currently installed on `/dev/ttyUSB0` (83,112 flash and 4,099 static
+SRAM bytes); check or restore the installed image before unrelated trials.
+The diagnostic HEX SHA-256 prefix is `0efb2196373e` (96,330 flash and
+4,282 static SRAM bytes).
 
 ## Supporting evidence
 
@@ -95,7 +97,7 @@ the control for the [FatFs comparison](../complete/guest-software-and-storage/fa
 Those two tables share the same six board runs at `a22d0cd`.
 
 The [file](disk-io-optimization/diagnostics.csv),
-[bus](iorq-optimization/diagnostics.csv) and
+[bus](../complete/firmware/iorq-optimization/diagnostics.csv) and
 [debugger](debugger-optimization/diagnostics.csv) tables together cover
 71 operations per diagnostic run. Divide the total by the count for
 each nonempty batch. Board totals are AVR cycles at 20 MHz. Host totals

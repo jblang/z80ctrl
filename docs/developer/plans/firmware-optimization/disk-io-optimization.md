@@ -1,8 +1,10 @@
 # Disk I/O optimization
 
-**Open · 2026-12-17.** Keep the bounded maps and per-block sync at
-`f115218`. The current startup delay is acceptable. Prioritize operations
-repeated during a transfer. Follow the [shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
+**Open · 2026-12-18.** Keep the bounded maps, per-block sync and accepted
+[IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
+at `59975d0`. The current startup delay is acceptable. Prioritize operations
+repeated during a transfer. Follow the
+[shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
 
 **Next.** Add an [isolated 512-byte write](#isolate-the-512-byte-guest-write)
 to the diagnostic benchmark. Establish the baseline at both observed
@@ -10,24 +12,32 @@ offsets before changing the shared page writer.
 
 ## Current baseline
 
-The regular image uses 83,260 flash and 4,103 static SRAM bytes.
-Use the [same setup and flags](firmware-optimization.md#schedule-the-comparisons)
+The regular `59975d0` image uses 83,112 flash (−148 B vs `f115218`) and
+4,099 static SRAM bytes (−4 B) with `FEAT_TIMER_IRQ=0`. Use the
+[same setup and flags](firmware-optimization.md#schedule-the-comparisons)
 for each comparison. Keep uniform `-Os`, shared prologues, relaxation
-and LTO. The regular HEX SHA-256 prefix is `4ce8bc49d0f2`.
+and LTO. The regular HEX SHA-256 prefix is `c8941eb3023f`.
 
-These are [hardware means](../complete/guest-software-and-storage/fatfs-upgrade.md#hardware-timings)
-in seconds from three regular runs with one image. The menu, first
-prompt and session all start at `romwbw`. The session ends after the
-second 130-record PIP copy. K is the CP/NET drive and A is the image.
+These are hardware means in seconds from five regular Rev 6 runs with
+`c8941eb3023f`. Runs 3 and 4 hit SD card write stalls on single copies
+(run 3 A→K `3.374 s` and `3.047 s`; run 4 slice 3 K→A `3.954 s`).
+Clean-run medians stay near `3.217` / `2.581 s` on slice 0 and `2.332` /
+`1.362 s` on slice 3. The menu, first prompt and session all start at
+`romwbw`. The session ends after the second 130-record PIP copy. K is
+the CP/NET drive and A is the image.
 
 | Slice | Boot menu | CP/M prompt | K to A | A to K | Both copies | Session |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | 2.736 | 4.464 | 3.240 | 2.573 | 5.813 | 14.003 |
-| 3 | 2.736 | 4.602 | 2.358 | 1.349 | 3.708 | 10.903 |
+| 0 | 2.730 | 4.438 | 3.221 | 2.725 | 5.947 | 14.066 |
+| 3 | 2.730 | 4.567 | 2.653 | 1.730 | 4.382 | 11.492 |
 
-BDOSTEST averaged 0.604 s and Altair PIP 3.311 s. The single standalone
-PIP check took 0.648 s for 16,640 bytes. It verified data and timestamps.
-Get repeated measurements before using it as a throughput baseline.
+BDOSTEST averaged 0.601 s and Altair PIP 3.076 s (`3.075–3.077 s`). Earlier
+[FatFs baseline timings](../complete/guest-software-and-storage/fatfs-upgrade.md#hardware-timings)
+at `f115218` (`83,260 B` / `4,103 B`, `4ce8bc49d0f2`) averaged `3.311 s` for
+Altair PIP and `0.604 s` for BDOSTEST. The single standalone PIP check at
+`f115218` took 0.648 s for 16,640 bytes and verified data and timestamps.
+Get repeated measurements before using standalone PIP as a throughput
+baseline.
 
 ### Supporting evidence
 
@@ -83,7 +93,7 @@ not isolate DMA overhead.
 
 ### Isolate the 512-byte guest write
 
-The original [host traces](iorq-optimization/transfers.csv) show that
+The original [host traces](../complete/firmware/iorq-optimization/transfers.csv) show that
 each of the 652 block reads per four-copy run wrote one full page and
 two partial pages. Confirm the offsets and page counts on the current
 host build. Measure the file read and guest write separately in
@@ -207,7 +217,7 @@ baselines. Take promising candidates to hardware and compare means
 from at least three runs. If fewer calls or faster byte transfers leave
 the regular workload unchanged, stop before adding more buffering or
 special cases. Retain the slow sync samples and include final close.
-Keep [guest wait measurements](iorq-optimization.md#optional-follow-up-on-guest-wait-times)
+Keep [guest wait measurements](../complete/firmware/iorq-optimization.md#optional-follow-up-on-guest-wait-times)
 optional. No logic analyzer is needed for these trials.
 
 ### Deferred RomWBW startup experiment

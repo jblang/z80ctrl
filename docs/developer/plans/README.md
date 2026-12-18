@@ -23,15 +23,15 @@ with one file per item.
 
 ## Firmware optimization
 
-Start with IORQ and bus transfers on the Altair floppy benchmark, then work
-through disk I/O, debugger, code size and compiler flags. All five plans use
-the [same priorities, effort estimates and test procedure](firmware-optimization/firmware-optimization.md).
+[IORQ and bus transfers](complete/firmware/iorq-optimization.md) is complete.
+Start the remaining work with disk I/O, then continue through debugger, code
+size and compiler flags. All plans share the
+[same priorities, effort estimates and test procedure](firmware-optimization/firmware-optimization.md).
 Each links to its measurements and the
 [shared run log](firmware-optimization/firmware-optimization.md#supporting-evidence).
 
 | Plan | Next step |
 | --- | --- |
-| [IORQ and bus transfers](firmware-optimization/iorq-optimization.md) | Streamline internal port dispatch and `/WAIT` polling against the 148,784-dispatch Altair floppy `PIP` benchmark, then check short DMA transfers. |
 | [Disk I/O optimization](firmware-optimization/disk-io-optimization.md#isolate-the-512-byte-guest-write) | Add the isolated RomWBW block DMA benchmark, measure 512-byte guest writes on the board after host rehearsal, then investigate standalone BDOS on FAT, CP/NET and Altair. Keep fast seek maps at mount. |
 | [Debugger optimization](firmware-optimization/debugger-optimization.md) | Maximize Z80 speed on unmatched `debug` cycles after bus and file work by skipping unnecessary `bus_status()` SPI snapshots, extracting cold watch/break output and tightening the T-state clock loop. |
 | [Code size optimization](firmware-optimization/code-size-optimization.md) | Use the linked module ranking to target CP/M file handling, BDOS and monitor commands. |

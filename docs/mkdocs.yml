@@ -81,7 +81,6 @@ nav:
           - Four-window mapper: docs/developer/plans/loose-ends/four-window-mapper.md
         - Firmware optimization:
           - Priorities and benchmarks: docs/developer/plans/firmware-optimization/firmware-optimization.md
-          - IORQ and bus transfers: docs/developer/plans/firmware-optimization/iorq-optimization.md
           - Disk I/O optimization: docs/developer/plans/firmware-optimization/disk-io-optimization.md
           - Debugger optimization: docs/developer/plans/firmware-optimization/debugger-optimization.md
           - Code size optimization: docs/developer/plans/firmware-optimization/code-size-optimization.md
@@ -100,6 +99,7 @@ nav:
           - Firmware refactoring: docs/developer/plans/complete/firmware/firmware-refactoring.md
           - RomWBW reset bank on Rev 6: docs/developer/plans/complete/firmware/romwbw-boot-hang.md
           - Firmware feature flags: docs/developer/plans/complete/firmware/firmware-feature-flags.md
+          - IORQ and bus transfers: docs/developer/plans/complete/firmware/iorq-optimization.md
           - Disassembler review: docs/developer/plans/complete/firmware/disassembler-review.md
           - Disassembler size and performance: docs/developer/plans/complete/firmware/disassembler-size.md
           - Disassembler and file service stack: docs/developer/plans/complete/firmware/disassembler-and-file-service-measurements.md

@@ -1,18 +1,125 @@
 # IORQ and bus transfer optimization
 
-**Open · 2026-12-17.** Use `f115218` with the [accepted settings](avr-compiler-flags.md#selection-record).
-Use Altair 88-DSK floppy byte I/O as the primary end-to-end benchmark for
-`/WAIT` polling, port dispatch and non-DMA bus handoff, alongside
-`Z8CTEST` and RomWBW PIP for DMA and memory transfers.
-[Debugger work](debugger-optimization.md) follows these paths.
+**Complete · 2026-12-18.** Implemented Trials 1–4 in `59975d0` with
+`FEAT_TIMER_IRQ=0` by default, using [accepted flags](../../firmware-optimization/avr-compiler-flags.md#selection-record).
+Regular Rev 6 firmware dropped to `83,112 B` flash (`−148 B` vs `f115218`)
+and `4,099 B` static SRAM (`−4 B`), cutting regular Altair `PIP` by `7.1%`
+(`3.076 s`), `simh` by `5.7%` (`8.882 s`), `floppy-control` by `24.6%`,
+and `selector-in`/`out` by `26.5%`/`27.8%`.
 
-**Next.** Inspect and streamline internal port dispatch and non-DMA bus
-handoff in [iorq_dispatch](../../../../firmware/lib/bus/io.c), starting
-with unconditional pull-up setup ahead of internal read callbacks.
-Rehearse on the host, then measure diagnostic dispatch cycles and regular
-elapsed time on the two-disk Altair floppy boot and `PIP` copy. Run the
-512-byte page-writer loop trial once under
-[Disk I/O](disk-io-optimization.md#ranked-experiments).
+## Outcome
+
+All three high-payoff IORQ/bus experiments plus compile-time gating for the
+50 Hz DMA timer `/INT` signal landed against the `f115218` Rev 6 baseline
+(`4ce8bc49d0f2` regular, `3ff0defed5d2` diagnostic). Ranks 4–5 were
+skipped, and the shared 512-byte `mem_write_page` loop remains in
+[Disk I/O optimization](../../firmware-optimization/disk-io-optimization.md#ranked-experiments).
+
+### What changed (`59975d0`)
+
+1. **Trial 1 ([avr_gpio.h](../../../../../firmware/lib/avr/avr_gpio.h), [io.c](../../../../../firmware/lib/bus/io.c)).**
+   Specialized ATmega1284P `GPIO_OUTPUT` and `GPIO_INPUT` for constant
+   `GPIO_ALL` (`0xff`) to write `DDRx` directly instead of read-modify-write,
+   halving `data-turn` from `4.58` to `2.58` cycles/op. Extracted the cold
+   DMA handoff in `iorq_dispatch` into `static NOINLINE void iorq_run_dma(void)`
+   and deferred `DATA_WRITE(UNASSIGNED_PORT_VALUE)` out of the internal-read
+   fast path, removing `push/pop r16,r17` on every non-DMA dispatch.
+2. **Trial 2 ([z80.c](../../../../../firmware/lib/bus/z80.c)).** Split
+   the cold expander update out of `z80_sync_irq` into
+   `static NOINLINE void z80_apply_irq(uint8_t)` and added
+   `static inline __attribute__((always_inline)) void z80_sync_irq_inline(void)`.
+   Cached `const uint8_t mask = halt_mask;` in `z80_run` and unified the
+   `report_signals()` exit, cutting the `/WAIT` poll loop from ~41 to
+   `22` AVR cycles.
+3. **Trial 3b ([memory.c](../../../../../firmware/lib/bus/memory.c)).**
+   Extracted `static NOINLINE void mem_write_single_page(uint16_t addr, const void* buf, uint8_t endlo)`
+   so single-page writes in `mem_write16` tail-jump around `mem_iterate`'s
+   11-register frame and indirect call while multi-page writes tail-jump
+   straight to `mem_iterate`.
+4. **Trial 4 (`FEAT_TIMER_IRQ=0`, [emulation_config.h](../../../../../firmware/lib/emulation/emulation_config.h), [avr.ini](../../../../../firmware/avr.ini), [dma.c](../../../../../firmware/lib/emulation/dma.c), [io.h](../../../../../firmware/lib/bus/io.h), [io.c](../../../../../firmware/lib/bus/io.c), [z80.c](../../../../../firmware/lib/bus/z80.c)).**
+   Disabled 50 Hz DMA timer `/INT` delivery by default while keeping the
+   50 Hz free-running `ticks`, `secs`, and `subtick` counters active (`SYS_GET_TIMER`
+   and `SYS_SET_TIMER` return `flags = 0` when disabled). Eliminating
+   `irq_sync_function` from `iorq_dispatch` and the IRQ check from `z80_run`
+   cut the `/WAIT` poll loop from `22` to `11` AVR cycles (`550 ns` at
+   `20 MHz`), saved `204 B` flash and `4 B` SRAM over Trial 3b, and
+   enabled dual-mode host tests (`io-timer-irq`, `dma-timer-irq`) plus
+   updated documentation.
+
+### Linked sizes and Rev 6 hardware results
+
+| Build | Regular flash | Δ vs `f115218` | Static SRAM | Δ | Regular HEX |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Baseline (`f115218`) | 83,260 | 0 | 4,103 | 0 | `4ce8bc49d0f2` |
+| Trial 1 (`avr_gpio.h` + `io.c`) | 83,234 | −26 | 4,103 | 0 | `bbfeee1a8576` |
+| Trial 1 + 2 (`+ z80.c`) | 83,240 | −20 | 4,103 | 0 | `455f8680fe7c` |
+| Trial 2 alone (`z80.c` only) | 83,266 | +6 | 4,103 | 0 | `a831672e1eb0` |
+| Trial 3b (`FEAT_TIMER_IRQ=1`) | 83,316 | +56 | 4,103 | 0 | `f070174f6264` |
+| **Accepted (`59975d0`, `IRQ=0`)** | **83,112** | **−148** | **4,099** | **−4** | **`c8941eb3023f`** |
+
+The `59975d0` diagnostic image (`0efb2196373e`) uses `96,330 B` flash
+(`−180 B` vs `f115218` at `96,510 B`) and `4,282 B` static SRAM (`−4 B`
+vs `4,286 B`). Hardware figures below compare 3-run `f115218` and
+`Trial 1+2+3b` means against `59975d0` (`3×` diagnostic `--benchmark` and
+`--timed-smoke`, `5×` regular `run` on `/dev/ttyUSB0`):
+
+| Metric | `f115218` baseline | `Trial 1+2+3b` (`IRQ=1`) | `59975d0` (`IRQ=0`) | Change vs `f115218` |
+| --- | ---: | ---: | ---: | ---: |
+| `selector-in` (cyc/op) | 132.15 | 119.09 | **97.08** | −35.1 (−26.5%) |
+| `selector-out` (cyc/op) | 137.13 | 121.09 | **99.03** | −38.1 (−27.8%) |
+| `benchio` cmd (s) | 0.2125 | 0.1997 | **0.1857** | −26.8 ms (−12.6%) |
+| `sys-info` (cyc/op) | 4,580.1 | 4,523.9 | **4,501.9** | −78.2 (−1.7%) |
+| `bench` 4,096× `SYS_INFO` (s) | 1.2750 | 1.2673 | **1.2587** | −16.3 ms (−1.3%) |
+| `write-byte` (cyc/op) | 873.6 | 821.4 | **821.6** | −52.0 (−6.0%) |
+| `write-record` (cyc/op) | 2,907.2 | 2,855.6 | **2,854.4** | −52.8 (−1.8%) |
+| `write-page` (cyc/op) | 3,168.8 | 3,170.6 | **3,170.4** | +1.6 (+0.05%) |
+| `data-turn` (cyc/op) | 4.58 | 2.58 | **2.58** | −2.00 (−43.7%) |
+| `floppy-control` (cyc/op) | 154.5 | 138.40 | **116.43** | −38.1 (−24.6%) |
+| `floppy-read` (cyc/op) | 903.3 | 887.46 | **867.28** | −36.0 (−4.0%) |
+| `floppy-write` (cyc/op) | 606.6 | 594.24 | **570.13** | −36.5 (−6.0%) |
+| Regular Altair `PIP` (s) | 3.3110 | 3.2230 | **3.0760** | −235 ms (−7.1%) |
+| Regular Altair `simh` (s) | 9.4153 | 9.1987 | **8.8824** | −533 ms (−5.7%) |
+| Regular `boot1+dir` / `TYPE` (s) | 2.4733 / 1.0720 | 2.4217 / 1.0440 | **2.3500 / 1.0048** | −123 ms / −67 ms |
+
+Across five regular `59975d0` runs, Altair `PIP` stayed within
+`3.075–3.077 s` and `simh` within `8.878–8.894 s`. RomWBW K→A copies
+averaged `3.2215 s` (`3.2047–3.2595 s`) on slice 0 and `2.6528 s` on
+slice 3 (four clean runs `2.3085–2.3460 s`; run 4 hit a `3.9538 s` SD
+stall); A→K averaged `2.7253 s` (`2.5410–2.5879 s` clean; run 3 hit
+`3.3741 s`) and `1.7295 s` (`1.3396–1.5285 s` clean; run 3 hit
+`3.0474 s`). On diagnostic `--timed-smoke`, `slice-0-dma-read` dropped
+from `27,779.8` (`Trial 1+2`) to `27,623.4` cyc/op and `slice-3-dma-read`
+from `28,090.4` to `27,921.9` cyc/op.
+
+### Rejected trials, deviations and skipped checks
+
+- **Trial 1 phase-alignment effect.** Trial 1 alone improved diagnostic
+  `floppy-control` and `floppy-read` by ~8 cycles/op and `selector-in`/`out`
+  by 5–8 cycles/op, yet slowed regular Altair `PIP` from `3.311` to
+  `3.329 s` (`+18 ms`) because returning 6 AVR cycles earlier into the
+  41-cycle baseline poll loop missed the Z80's next `/WAIT`. Isolating
+  Trial 2 alone (`3.260 s` regular `PIP`, `126.12` cyc `selector-in`) vs
+  Trial 1+2 (`3.217 s`, `119.08` cyc) proved Trial 1 is a clear win once
+  paired with Trial 2's tighter poll loop.
+- **Trial 3 inline register spills.** Placing the single-page fast path
+  inline inside `mem_write16` forced GCC to push six callee-saved
+  registers before tail-branching to `mem_iterate`, regressing `write-page`
+  by `+54.7` cyc/op (`3,219.7` cyc/op). Trial 3b's `static NOINLINE mem_write_single_page`
+  kept `mem_write16` free of spills and restored `write-page`.
+- **Skipped Ranks 4–5.** Rank 4 (paired FCB writes in `bdos.c`) caps at
+  ~4.3 ms per 130-record copy inside 16–34 ms SD card variation. Rank 5
+  (skipping the null `EXT_UNKNOWN` write lookup) has zero effect on Altair
+  or stock Rev 6 (`J4` `00h–3Fh` never intercepts `78h`).
+- **Verification and skips.** Passed: `pio run -e host -t check`
+  (including `io-timer-irq`, `dma-timer-irq`, and 62 Python tests),
+  `Z80CTRL_SUITE=benchmark pio run -e host -t integration`,
+  `avr-gcc -Wall -Wextra -Werror` on [gpio_probe.c](../../../../../firmware/test/avr/gpio_probe.c),
+  Rev 6 `FEAT_TIMER_IRQ=0` and `FEAT_TIMER_IRQ=1` builds, all Rev 6
+  hardware runs (five regular, three `--benchmark`, three `--timed-smoke`,
+  all passing cleanup and readback), `python3 docs/check_links.py`, and
+  `edits.py --task`. Skipped: `pio run -e host -t avr-headers` (Clang not
+  installed), `docs/audit_doxygen.py` (Doxygen not installed), and host
+  board rehearsals (`cpm2.dsk` not staged on this host).
 
 ## Where the guest spends I/O cycles
 
@@ -22,11 +129,11 @@ Altair 88-DSK emulation (`08h–0Ah`) is the most demanding IORQ workload
 in the suite. Unlike RomWBW block DMA, every sector poll, control write
 and byte transfer enters `iorq_dispatch` individually, and ports
 `08h–0Ah` remain inside the `00h–3Fh`
-[J4 wait window](../../../reference/classic-jumpers.md#j4-io-wait-address)
+[J4 wait window](../../../../reference/classic-jumpers.md#j4-io-wait-address)
 recommended on Rev 6.
 
 Three diagnostic board runs on `f115218`
-([diagnostics.csv](disk-io-optimization/diagnostics.csv)) recorded
+([diagnostics.csv](../../firmware-optimization/disk-io-optimization/diagnostics.csv)) recorded
 **148,784 internal port dispatches** across the first Altair boot and
 `PIP B:CHECK.TXT=A:EX.SUB`:
 
@@ -45,7 +152,7 @@ byte or status return, and `/BUSRQ` clock-toggle handoff.
 
 Regular uninstrumented Altair `PIP` averaged 3.311 s on `f115218` and
 3.308 s on stock with a **5 ms range** (`3.306–3.311 s` in
-[stock.csv](disk-io-optimization/stock.csv)), free of the multi-hundred-millisecond
+[stock.csv](../../firmware-optimization/disk-io-optimization/stock.csv)), free of the multi-hundred-millisecond
 `f_sync` spikes seen on RomWBW image writes. Adding `BENCHMARK` dispatch
 timing alone increased that command to 4.484 s (+1.176 s, +35.5%),
 confirming that per-dispatch overhead translates directly into elapsed
@@ -76,7 +183,7 @@ bank write reaches the AVR, saving 10 cycles per write saves at most
 
 The [port counts](iorq-optimization/dispatch.csv) group the original
 guest events by port, direction, DMA opcode and BDOS function. The
-separate [seek traces](disk-io-optimization/host-seeks.csv) counted
+separate [seek traces](../../firmware-optimization/disk-io-optimization/host-seeks.csv) counted
 9,363 I/O cycles and 8,833 bank writes on the slice 0 return copy.
 The [workload totals](iorq-optimization/workload.csv) retain both sets
 of counts. DMA requests and memory transfer totals agreed across both
@@ -92,7 +199,7 @@ The [early signal tests](iorq-optimization/primitives.csv) include all
 three raw samples and the adjusted estimates. Discard the original
 /BUSRQ result as explained [below](#bus-signal-timings). Use the
 [integrated signal samples](iorq-optimization/diagnostics.csv) with the
-[shared run log](firmware-optimization.md#supporting-evidence) for
+[shared run log](../../firmware-optimization/firmware-optimization.md#supporting-evidence) for
 the current baseline.
 
 ## Ranked experiments
@@ -106,7 +213,7 @@ the current baseline.
 | 5 | Skip the null `EXT_UNKNOWN` write handler lookup | Conditional (~19 ms across four RomWBW copies only if J4 intercepts `78h`; zero on Altair or `00h–3Fh`) | Low, but drop immediately if an extra branch slows internal dispatches. |
 
 1. **Internal port dispatch.** On every read cycle,
-   [iorq_dispatch](../../../../firmware/lib/bus/io.c) currently writes
+   [iorq_dispatch](../../../../../firmware/lib/bus/io.c) currently writes
    `DATA_WRITE(UNASSIGNED_PORT_VALUE)` before testing `devid < EXT_UNKNOWN`
    and calling `read_func`, which immediately overwrites the data port and
    switches direction (~148,000 internal reads per Altair run). Inspect the
@@ -117,9 +224,9 @@ the current baseline.
    requests, interrupt synchronization and bus handoff timing. Measure
    `floppy-control`, `floppy-read` and regular Altair `PIP` elapsed time
    alongside `benchio`. Coordinate with the buffered `floppy_read` split
-   in [Disk I/O](disk-io-optimization.md#ranked-experiments) so device and
+   in [Disk I/O](../../firmware-optimization/disk-io-optimization.md#ranked-experiments) so device and
    dispatcher gains are measured cleanly.
-2. **Normal execution.** Check whether [z80_run](../../../../firmware/lib/bus/z80.c)
+2. **Normal execution.** Check whether [z80_run](../../../../../firmware/lib/bus/z80.c)
    reloads `halt_mask` after each `iorq_dispatch` call or incurs register
    spills around the polling loop. If the mask stays fixed throughout a
    run, compare a local copy taken at entry and count instructions per
@@ -129,18 +236,18 @@ the current baseline.
    the change if polling or guest times do not improve. Check the halt
    key, reset, external I/O and interrupt delivery with each stop mask,
    including zero.
-3. **Short transfers.** [mem_iterate](../../../../firmware/lib/bus/memory.c)
+3. **Short transfers.** [mem_iterate](../../../../../firmware/lib/bus/memory.c)
    already handles single pages separately. If the AVR still calls through
    a pointer, try a direct call to `mem_write_page` for one-page writes
    from `mem_write16`. Measure one-byte status writes, three-byte replies
    and the [4,096-request batch](#sys_info-pilot). Leave the 512-byte
    `mem_write_page` inner loop trial to
-   [Disk I/O](disk-io-optimization.md#ranked-experiments). Stop if the
+   [Disk I/O](../../firmware-optimization/disk-io-optimization.md#ranked-experiments). Stop if the
    extra branch costs as much as the call saves. Retain bus ownership
    checks, pin order, zero-length behavior, wraparound and the banked path.
    Verify guard bytes and memory across boundaries.
 4. **Sequential DMA writes.** Trace the [single-byte writes](#individual-file-and-bus-operations)
-   from [write_record_fcb](../../../../firmware/lib/emulation/bdos.c).
+   from [write_record_fcb](../../../../../firmware/lib/emulation/bdos.c).
    Count how often the record count (RC) and current record (CR) both
    change on one page. Each eligible pair could save about 681 cycles
    of [bus setup](#current-signal-measurements)
@@ -150,19 +257,19 @@ the current baseline.
    record and PIP write times. Drop it if too few pairs qualify or the
    gain disappears in the full request. Verify the entire FCB and file.
 5. **External writes.** With the packed mapper,
-   [iorq_init](../../../../firmware/lib/bus/io.c) assigns `78h` to
-   [EXT_UNKNOWN](../../../../firmware/lib/bus/io_devices.h), which has no
+   [iorq_init](../../../../../firmware/lib/bus/io.c) assigns `78h` to
+   [EXT_UNKNOWN](../../../../../firmware/lib/bus/io_devices.h), which has no
    write callback. Inspect the linked cost of fetching that null pointer
    from flash only if J4 must cover `78h`. Keep the port configurable and
    preserve sampled data, observers, unassigned reads, internal writes and
    other mapper configurations. Drop it if it adds cycles to internal port
    reads/writes on Altair `PIP` or leaves ordinary guest times unchanged.
 
-Run [host tests first](firmware-optimization.md#run-the-benchmarks-on-the-host-first).
+Run [host tests first](../../firmware-optimization/firmware-optimization.md#run-the-benchmarks-on-the-host-first).
 Use the same workloads on hardware and compare the means of at least
 three regular runs, using the two-disk Altair `PIP` copy and `benchio`
 for byte I/O and RomWBW `PIP` plus `bench` for DMA and memory transfers.
-The [flag trials](avr-compiler-flags.md#local-optimization-of-the-bus-modules)
+The [flag trials](../../firmware-optimization/avr-compiler-flags.md#local-optimization-of-the-bus-modules)
 show why matching the workload to the path matters: faster selector
 dispatch under local `-O2` saved under 1% in `benchio` and gave no clear
 change in DMA-heavy RomWBW `PIP`, whereas Altair floppy transfers enter
@@ -174,8 +281,8 @@ change.
 
 Measure the operations used most often by the monitor and guests.
 Distinguish bus setup, byte loops and time in the service itself. Use
-the [shared acceptance checks](firmware-optimization.md#choose-and-verify-a-code-optimization)
-and the [disk workload](disk-io-optimization.md#current-baseline).
+the [shared acceptance checks](../../firmware-optimization/firmware-optimization.md#choose-and-verify-a-code-optimization)
+and the [disk workload](../../firmware-optimization/disk-io-optimization.md#current-baseline).
 Preserve correctness across board configurations.
 
 ### Individual file and bus operations
@@ -193,12 +300,12 @@ most 12 bytes.
 | 3, K to A | 10,420 | 287 | 1,124 | 707 | 1,426 | 26,242 | 75,740 |
 | 3, A to K | 8,787 | 216 | 1,040 | 694 | 1,324 | 23,484 | 40,229 |
 
-1. Use the [file timings](disk-io-optimization.md#where-the-current-copies-spend-time)
+1. Use the [file timings](../../firmware-optimization/disk-io-optimization.md#where-the-current-copies-spend-time)
    to distinguish storage work from memory transfers.
 2. Measure page selection and /MREQ. Short calls make up 63–67% of
    transfers. Setup costs matter even when copying a single status byte.
 3. Measure the low address, data and /WR operations inside
-   [page transfers](../../../../firmware/lib/bus/memory.c). Block transfers
+   [page transfers](../../../../../firmware/lib/bus/memory.c). Block transfers
    account for 62–85% of bytes. Check the linked instructions before
    attributing loop overhead to GPIO.
 4. Measure polling and bus handoff separately. The emulator advances
@@ -241,7 +348,7 @@ include forming the result. A branch testing one bit can cost less.
 
 At these rates, one high address write per page span plus one /MREQ
 pair per transfer would cost about 39–57 ms per copy. These estimates
-are already part of DMA timing. The [maps](disk-io-optimization.md#evaluate-fatfs-fast-seek)
+are already part of DMA timing. The [maps](../../firmware-optimization/disk-io-optimization.md#evaluate-fatfs-fast-seek)
 addressed the dominant backward seeks. Preserve all required write syncs.
 
 ### Current signal measurements
@@ -263,6 +370,9 @@ Keep these values separate from the earlier adjusted figures.
 | Pulse /RD or /WR | 4.57 |
 | Change data direction twice | 4.58 |
 
+In `59975d0`, specializing ATmega1284P `GPIO_ALL` direction writes halved
+`data-turn` from `4.58` to `2.58` cycles.
+
 ## Benchmark procedure
 
 ### SYS_INFO pilot
@@ -274,8 +384,8 @@ at exactly that request. The three good batches passed on both systems.
 
 | Measurement | Run 1 | Run 2 | Run 3 | Mean |
 | --- | ---: | ---: | ---: | ---: |
-| [Host loop](../../host-integration.md#time-sys_info-requests), µs/request | 43.486 | 44.234 | 43.396 | 43.705 |
-| [Board command](../../guest-tests.md#benchmark-sys_info), seconds/batch | 1.269787 | 1.269784 | 1.269700 | 1.269757 |
+| [Host loop](../../../host-integration.md#time-sys_info-requests), µs/request | 43.486 | 44.234 | 43.396 | 43.705 |
+| [Board command](../../../guest-tests.md#benchmark-sys_info), seconds/batch | 1.269787 | 1.269784 | 1.269700 | 1.269757 |
 
 The host used an i5-8400 and GCC 16.2.1 at `-O1`. The board ran at 10 MHz
 with UART0 at 115200 baud and card E94E-A264, version `86badc7a6698`.
@@ -283,14 +393,14 @@ The rehearsal and hardware smoke test passed all four CP/M copies,
 readback and cleanup. The hardware command includes guest loading and
 serial output. The installed firmware banner omitted the revision and
 the HEX checksum is unknown. Use these results to check the procedure.
-Use the [verified images](avr-compiler-flags.md#uninstrumented-comparison) for comparisons.
+Use the [verified images](../../firmware-optimization/avr-compiler-flags.md#uninstrumented-comparison) for comparisons.
 
 ### Time hot-path operations on hardware
 
-Run the [diagnostic batch](../../hardware-validation.md#time-bus-operations)
-first. The [`bench` command](../../../../firmware/src/benchmark.c) checks
+Run the [diagnostic batch](../../../hardware-validation.md#time-bus-operations)
+first. The [`bench` command](../../../../../firmware/src/benchmark.c) checks
 Timer1 against a 512-cycle delay before timing anything. Only calibration
-masks interrupts. Keep the [SD timeout interrupt](../../../../firmware/lib/peripherals/mmc.c)
+masks interrupts. Keep the [SD timeout interrupt](../../../../../firmware/lib/peripherals/mmc.c)
 running. Check results and byte counts outside each timed interval.
 
 At `7e0fc5d` with the local benchmark changes, the host rejected both
@@ -308,10 +418,10 @@ the stock HEX still matched `cbeb0bb5e55d` at 82,314 flash and
 | Path | What to time | Check the result |
 | --- | --- | --- |
 | AVR port I/O | Enable the data bus pull-ups before timing `io_in` on an unused port. Time `io_out` to the configured bank register separately. | Expect FFh on the idle bus and distinct test patterns in the selected banks. |
-| Z80 memory | Time single-byte reads and writes. Test 128-byte records within a 256-byte page, across pages and across banks. Include a [banked transfer](../../../../firmware/lib/bus/memory.c) across a 64 KiB window boundary. | Compare every byte and check the bytes on either side. |
+| Z80 memory | Time single-byte reads and writes. Test 128-byte records within a 256-byte page, across pages and across banks. Include a [banked transfer](../../../../../firmware/lib/bus/memory.c) across a 64 KiB window boundary. | Compare every byte and check the bytes on either side. |
 | IORQ dispatch | Time `iorq_dispatch` from the port lookup through bus handoff for selector writes and reads without DMA. | Read back each selector the guest writes. |
 | DMA | Time the same interval for `SYS_INFO` and for sequential record reads and writes. | Check the mailbox reply and compare the records after close and reopen. |
-| Debugger | Time stepping, counted breakpoint hits and opcode watches. Exclude the final UART drain. | Check each stop and listing, then the [GREET stops and disassembly](../../hardware-validation.md#breakpoints-and-watches). |
+| Debugger | Time stepping, counted breakpoint hits and opcode watches. Exclude the final UART drain. | Check each stop and listing, then the [GREET stops and disassembly](../../../hardware-validation.md#breakpoints-and-watches). |
 
 Calibrate the timer against a known cycle count. Measure loop and timer
 overhead, account for counter wrap and print results after each batch.
@@ -321,13 +431,13 @@ bytes per second.
 
 ### Optional follow-up on guest wait times
 
-Use [whole guest commands](avr-compiler-flags.md#uninstrumented-comparison) alongside AVR
+Use [whole guest commands](../../firmware-optimization/avr-compiler-flags.md#uninstrumented-comparison) alongside AVR
 dispatch timings for optimization decisions. Neither isolates time
-waiting for the bus. Without DMA the [dispatcher](../../../../firmware/lib/bus/io.c)
+waiting for the bus. Without DMA the [dispatcher](../../../../../firmware/lib/bus/io.c)
 can return before the Z80 regains the bus.
 
 If investigating that interval later with a logic analyzer, measure
 from /IORQ assertion to the rising edge of /BUSACK. Measuring /WAIT
-alone misses the [DMA transfer](../../firmware-architecture.md#from-a-port-write-to-a-dma-reply)
+alone misses the [DMA transfer](../../../firmware-architecture.md#from-a-port-write-to-a-dma-reply)
 because /BUSRQ releases /WAIT before the AVR takes the bus. This
 investigation is independent of the optimization work.
