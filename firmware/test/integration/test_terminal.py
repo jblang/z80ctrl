@@ -39,6 +39,13 @@ def open_pty():
     return master, slave
 
 
+def terminal_mode(fd):
+    mode = termios.tcgetattr(fd)
+    # macOS/BSD sets the transient kernel state bit PENDIN when returning to ICANON.
+    mode[3] &= ~getattr(termios, "PENDIN", 0)
+    return mode
+
+
 class Console:
     def __init__(self, master, log):
         self.master = master
@@ -99,7 +106,7 @@ def session(runner, card, name, image=None, interrupt=None, failure=False):
     master, slave = open_pty()
     faulthandler.dump_traceback_later(180, exit=True)
     try:
-        saved = termios.tcgetattr(slave)
+        saved = terminal_mode(slave)
         with log.open("wb") as output, subprocess.Popen(
                 command, stdin=slave, stdout=slave, stderr=slave, start_new_session=True,
                 env=dict(os.environ, TMPDIR=str(scratch))) as process:
@@ -120,7 +127,8 @@ def session(runner, card, name, image=None, interrupt=None, failure=False):
                         pass
         expected = (-interrupt, 128 + interrupt) if interrupt else (int(failure),)
         require(result in expected, log, f"launcher exit in {expected}", result)
-        require(termios.tcgetattr(slave) == saved, log, "restored terminal mode", log.read_bytes()[-500:])
+        actual = terminal_mode(slave)
+        require(actual == saved, log, f"restored terminal mode {saved}", (actual, log.read_bytes()[-500:]))
         require(not any(scratch.iterdir()), log, "temporary image removed", list(scratch.iterdir()))
     finally:
         faulthandler.cancel_dump_traceback_later()
