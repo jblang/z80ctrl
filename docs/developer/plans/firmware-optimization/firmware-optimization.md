@@ -1,18 +1,19 @@
 # Firmware optimization
 
 **Open · 2026-12-18.** Keep the accepted fast seek maps, FatFs R0.16
-patch 2, uniform `-Os` and the
+patch 2, uniform `-Os`, the
 [IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
-at `8631492`. This page keeps the shared priorities, baseline and test
-procedure. Record each open trial in its own plan.
+at `8631492` and the verified
+[Rank 1–2 SPI and MCP23S17 optimizations](disk-io-optimization.md#rank-1-and-rank-2-results)
+at `7c3f622`. This page keeps the shared
+priorities, baseline and test procedure. Record each open trial in its own plan.
 
 **Next.** Order 1 ([IORQ and bus transfers](../complete/firmware/iorq-optimization.md))
-is complete at `8631492`. Move on to Order 2
-([Disk I/O optimization](disk-io-optimization.md#ranked-experiments)),
-starting with restoring `SPI2X=1` (`10 MHz` SPI) and MCP23S17 SPI
-streamlining before the
+is complete at `8631492`, and Order 2 Ranks 1–2 (`SPI2X=1` / `10 MHz` SPI,
+pipelined SPI buffers and streamlined/coalesced MCP23S17 writes) are
+verified on Rev 6 at `7c3f622` (`227d371e10e4`). Next in Order 2, add the
 [512-byte guest write benchmark](disk-io-optimization.md#isolate-the-512-byte-guest-write)
-and storage trials. Keep building fast-seek maps at mount.
+and run Ranks 3–6. Keep building fast-seek maps at mount.
 
 ## Work order
 
@@ -26,7 +27,7 @@ record shared runs once.
 | Order | Plan | Estimated LOE | Expected payoff & primary benchmark | Next step |
 | ---: | --- | --- | --- | --- |
 | 1 | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) | **Complete** | **−166 B flash, −4 B SRAM** (`−7.1%` Altair `PIP`, `−5.8%` `simh`, `5–6`-cycle external port dispatch) | Archived at `59975d0` / `8631492` with `FEAT_TIMER_IRQ=0`. Rank 4 skipped; remaining shared `mem_write_page` loop moves to Order 2. |
-| 2 | [Disk I/O optimization](disk-io-optimization.md#ranked-experiments) | **Moderate–High** | **High** across SD transfers, DMA bus setup, standalone BDOS, CP/NET and Altair `floppy_read` (restoring `SPI2X=1` + MCP23S17 SPI streamlining ahead of the 45.5%-already-won storage suite) | Restore `SPI2X=1` (`10 MHz` SPI) and pipeline SPI buffers in `avr_spi.c`, streamline/coalesce MCP23S17 writes, then add the 512-byte guest write benchmark and run the four storage trials. |
+| 2 | [Disk I/O optimization](disk-io-optimization.md#ranked-experiments) | **Moderate–High** | **High** across SD transfers, DMA bus setup, standalone BDOS, CP/NET and Altair `floppy_read` (Ranks 1–2 verified at `−7.1%` to `−10.0%` RomWBW copies, `−12.8%` Altair `PIP`, `−19.0%` `bdostest`; 45.5% seek win already landed) | Ranks 1–2 (`SPI2X=1`, pipelined SPI buffers, MCP23S17 inlining/shadow/coalescing) are verified at `7c3f622`. Next, add the 512-byte guest write benchmark and run the four remaining storage trials (Ranks 3–6). |
 | 3 | [Debugger optimization](debugger-optimization.md#ranked-experiments) | **Low – Low-Moderate** | **High on unmatched `debug` execution** (skipping `bus_status()` SPI reads on misses can speed up running to a narrow breakpoint several-fold above the current ~29 kHz `NOP` rate; ~19% gain on wide-range `step 4096`) | Pre-filter unmatched cycles with low-address bitmaps, prefix checks and `IOXINT`, extract cold watch/break logging, and tighten the T-state edge loop in `z80.c`. [Memory-wait debugging](../firmware-features/mwait-debugging.md) is a separate feature plan. |
 | 4 | [Code size optimization](code-size-optimization.md#ranked-experiments) | **Moderate** | **High certainty (−500 to −1,000+ B flash, optional −256 B SRAM)** plus a 112-byte smaller `bdos_execute` stack frame (`submit_present` + `cpmfs_set_mtime` pre-screened at −508 B; optional `FEAT_SOFT_PORTS=0` reclaims `256 B` SRAM + ~350–500 B flash) | Refresh the module ranking after hot-path speed changes, then test refactorings in `cpmfs.c`, `src/cpm.c`, `bdos.c`, `src/cli.c` and optional fixed I/O ports while protecting hot paths. |
 | 5 | [AVR compiler and linker flags](avr-compiler-flags.md#ranked-experiments) | **Low – Low-Moderate** | **Confirmation / incremental** (~85% complete; verifies `-mcall-prologues` + `-mrelax`, tests local `-O2` on changed hot modules and rechecks size flags) | Keep uniform `-Os` during code trials. Re-run `avr_flags.py` once code layout settles and recheck the 58 inlining directives only if the winning flag set changes. |
@@ -67,18 +68,18 @@ record shared runs once.
 | `f115218` | [FatFs R0.16 patch 2](../complete/guest-software-and-storage/fatfs-upgrade.md#outcome) retained the maps and file semantics. Both regular copy pairs stayed within 0.4% of the previous times. | 83,260 (+134) | 4,103 (+0) |
 | `59975d0` | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) landed Trials 1–4 (`FEAT_TIMER_IRQ=0` default), cutting regular Altair `PIP` by 7.1% and `simh` by 5.7%. | 83,112 (−148) | 4,099 (−4) |
 | `8631492` | [External port follow-up](../complete/firmware/iorq-optimization.md#external-port-follow-up-all-iorq-j4-and-md0) bypassed external PROGMEM tables while keeping `tms_save_reg` out of line, cutting external port dispatch to 5–6 cycles and `MD0:` copies by 0.4–0.5%. | 83,094 (−18) | 4,099 (+0) |
+| `7c3f622` | [SPI2X and MCP23S17 streamlining](disk-io-optimization.md#rank-1-and-rank-2-results) restored `10 MHz` SPI (`SPI2X=1`), pipelined SPI buffer loops, inlined CS/SPDR helpers, shadow-skipped unchanged writes and coalesced Port A/B pairs, cutting RomWBW copies by 7.1–10.0%, Altair `PIP` by 12.8% and `bdostest` by 19.0%. | 83,278 (+184) | 4,099 (+0) |
 
 Use the [regular copy times](disk-io-optimization.md#current-baseline)
 for end-to-end comparisons. The bus and debugger plans give the counts
 and timings behind the individual operations.
 
-**Board state.** All Order 1 regular (`3×` at `8631492`, plus `5×` at
-`59975d0`), diagnostic (`3×`) and SD-free `MD0:` (`3×`) Rev 6 runs passed
-readback and cleanup. The regular `8631492` image (`9dc7de36025a`) is
-currently installed on `/dev/ttyUSB0` (83,094 flash and 4,099 static SRAM
-bytes); check or restore the installed image before unrelated trials. The
-diagnostic HEX SHA-256 prefix is `52c89a3ed40d` (96,318 flash and 4,282
-static SRAM bytes).
+**Board state.** All Order 2 Rank 1–2 regular (`3×`) and diagnostic (`3×`)
+Rev 6 runs at `7c3f622` passed readback, RTC, `MD0:` and cleanup. The
+regular `7c3f622` image (`227d371e10e4`, 83,278 flash and 4,099 static
+SRAM bytes) is currently installed on `/dev/ttyUSB0`; check or restore
+the installed image before unrelated trials. The diagnostic HEX SHA-256
+prefix is `45cfd31a9f59` (96,502 flash and 4,282 static SRAM bytes).
 
 ## Supporting evidence
 

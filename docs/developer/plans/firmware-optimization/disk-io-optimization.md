@@ -1,38 +1,46 @@
 # Disk I/O optimization
 
-**Open · 2026-12-18.** Keep the bounded maps, per-block sync and accepted
+**Open · 2026-12-18.** Keep the bounded maps, per-block sync, accepted
 [IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
-at `8631492`. The current startup delay is acceptable. Prioritize operations
-repeated during a transfer. Follow the
-[shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
+at `8631492` and the verified [Rank 1–2 SPI and MCP23S17 optimizations](#rank-1-and-rank-2-results)
+at `7c3f622`. The current startup delay
+is acceptable. Prioritize operations repeated during a transfer. Follow
+the [shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
 
-**Next.** Restore `SPI2X=1` (`10 MHz` SPI) for `SPI_FAST` in `avr_spi.c`
-and verify SD and MCP23S17 reliability on Rev 6, then test pipelined SPI
-buffer loops and MCP23S17 write streamlining/coalescing before adding the
-[isolated 512-byte write](#isolate-the-512-byte-guest-write) benchmark.
+**Next.** Rank 1 (`SPI2X=1` / `10 MHz` SPI and pipelined SPI buffer loops in
+`avr_spi.c`) and Rank 2 (inlined ATmega1284P CS/SPDR helpers, shadow skips,
+and `iox0_write16` Port A/B pair coalescing) are implemented and verified on
+Rev 6 (`83,278 B` flash, `+184 B` vs `8631492`; `4,099 B` static SRAM, `+0 B`;
+regular HEX `227d371e10e4`). Next, add the
+[isolated 512-byte write](#isolate-the-512-byte-guest-write) benchmark and
+test the Rank 3 `DEFINE_MEM_WRITE_PAGE` loop before moving to Rank 4.
 
 ## Current baseline
 
-The regular `8631492` image uses 83,094 flash (−166 B vs `f115218`,
-−18 B vs `59975d0`) and 4,099 static SRAM bytes (−4 B vs `f115218`) with
-`FEAT_TIMER_IRQ=0`. Use the
+The regular `7c3f622` image (Trial 2c)
+uses 83,278 flash (+184 B vs `8631492`) and 4,099 static SRAM bytes
+(+0 B vs `8631492`) with `FEAT_TIMER_IRQ=0`. Use the
 [same setup and flags](firmware-optimization.md#schedule-the-comparisons)
 for each comparison. Keep uniform `-Os`, shared prologues, relaxation
-and LTO. The regular HEX SHA-256 prefix is `9dc7de36025a`.
+and LTO. The regular HEX SHA-256 prefix is `227d371e10e4`.
 
 These are hardware means in seconds from three clean, stall-free regular
-Rev 6 runs with `9dc7de36025a`. The menu, first prompt and session all start
+Rev 6 runs with `227d371e10e4`. The menu, first prompt and session all start
 at `romwbw`. The session ends after the second 130-record PIP copy. K is
 the CP/NET drive and A is the image.
 
 | Slice | Boot menu | CP/M prompt | K to A | A to K | Both copies | Session |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | 2.729 | 4.433 | 3.199 | 2.551 | 5.751 | 13.858 |
-| 3 | 2.729 | 4.561 | 2.321 | 1.329 | 3.650 | 10.743 |
+| 0 | 2.195 | 3.787 | 2.962 | 2.332 | 5.294 | 12.602 |
+| 3 | 2.195 | 3.920 | 2.156 | 1.196 | 3.351 | 9.759 |
 
-BDOSTEST averaged 0.594 s (`0.588–0.599 s`) and Altair PIP 3.076 s
-(`3.071–3.086 s`); SD-free RomWBW `MD0:` 464-record RAM-disk copies
-averaged 2.907 s on slice 0 and 2.184 s on slice 3. Earlier
+BDOSTEST averaged 0.481 s (`0.468–0.490 s`) and Altair PIP 2.683 s
+(`2.683–2.684 s`); SD-free RomWBW `MD0:` 464-record RAM-disk copies
+averaged 2.865 s on slice 0 and 2.185 s on slice 3. Before Rank 1–2,
+`8631492` (`83,094 B` / `4,099 B`, `9dc7de36025a`) averaged `3.076 s` for
+Altair PIP (`3.071–3.086 s`), `0.594 s` for BDOSTEST (`0.588–0.599 s`),
+`3.199` / `2.551 s` on slice 0, `2.321` / `1.329 s` on slice 3 and
+`2.907` / `2.184 s` on `MD0:`. Earlier
 [FatFs baseline timings](../complete/guest-software-and-storage/fatfs-upgrade.md#hardware-timings)
 at `f115218` (`83,260 B` / `4,103 B`, `4ce8bc49d0f2`) averaged `3.311 s` for
 Altair PIP and `0.604 s` for BDOSTEST. The single standalone PIP check at
@@ -248,6 +256,73 @@ the regular workload unchanged, stop before adding more buffering or
 special cases. Retain the slow sync samples and include final close.
 Keep [guest wait measurements](../complete/firmware/iorq-optimization.md#optional-follow-up-on-guest-wait-times)
 optional. No logic analyzer is needed for these trials.
+
+### Rank 1 and Rank 2 results
+
+Trials 1a–1b (`avr_spi.c`, `avr_spi.h`, `avr_spi_mock_test.c`) and 2a–2c
+(`mcp23s17.c`, `mcp23s17.h`, `bus_rev56.h`, `bus_rev34.h`, `bus.c`, `memory.c`,
+plus host mocks) all passed `pio run -e host -t check` (64 Python tests and
+all register/unit mocks) and `pio run -e host -t integration` (Trials 2a–2c).
+All Rev 6 hardware batches passed readback, RTC, `MD0:`, and cleanup checks;
+regular Trial 2c (`227d371e10e4`) is currently installed on `/dev/ttyUSB0`.
+
+| Build | Regular flash (Δ vs `8631492`) | Static SRAM | Regular HEX | Diagnostic flash / SRAM | Diagnostic HEX |
+| --- | ---: | ---: | --- | ---: | --- |
+| Baseline (`8631492`) | 83,094 (0) | 4,099 (0) | `9dc7de36025a` | 96,318 / 4,282 | `52c89a3ed40d` |
+| Trial 1a (`SPI2X=1`, `10 MHz`) | 83,094 (+0) | 4,099 (+0) | `e74db740974b` | 96,318 / 4,282 | `edbff60aca0a` |
+| Trial 1b (+ pipelined SPI buffers) | 83,092 (−2) | 4,099 (+0) | `06e424e4c822` | 96,316 / 4,282 | `0d875ffc1d0c` |
+| Trial 2a (+ `mcp23s17.c` streamline & shadow) | 83,166 (+72) | 4,099 (+0) | `02f6893a7df2` | 96,390 / 4,282 | `fdc56be4bc36` |
+| Trial 2b (+ `iox0_write16` coalescing) | 83,264 (+170) | 4,099 (+0) | `7ca1e75edc8e` | 96,488 / 4,282 | `e353e887ed3a` |
+| Trial 2c (+ `always_inline` CS/SPI helpers) | 83,278 (+184) | 4,099 (+0) | `227d371e10e4` | 96,502 / 4,282 | `45cfd31a9f59` |
+
+Disassembly (`avr-objdump`) confirmed `spi_init` sets `SPI2X=1`, Trial 1b's
+`mmc_disk_read` and `xmit_datablock` overlap buffer/loop work with the
+16-cycle SPI shift (`in r24, SPDR` strictly before next `out SPDR`), and
+Trial 2c eliminates `push`/`pop` and `rcall` SPI/CS overhead in `iox_write`,
+`iox_read`, `iox0_write16`, and `bus_status`. Forcing `always_inline` on the
+four ATmega1284P CS/SPI helpers in Trial 2c resolved the +22–40 cycle call
+regression seen in Trial 2b on `addrhi-read`, `mreq-pair`, and single-page
+bus operations.
+
+**Diagnostic `--benchmark` and `--timed-smoke` means (AVR cycles at 20 MHz, 3 runs each):**
+
+- `read512-0` / `read512-3` / `write512`: `30,116` / `30,203` / `19,265` (1a) → `27,595` / `27,481` / `16,009` (1b, −8.4% / −9.0% / −16.9%) → `27,636` / `27,500` / `15,971` (2c).
+- `port-in` / `port-out`: `619.4` / `646.4` (1a) → `400.6` / `427.4` (2a) → `440.4` / `467.4` (2b) → `334.2` / `361.8` (2c, −46.0% / −44.0% vs 1a).
+- `read-byte` / `write-byte`: `722.6` / `677.6` (1a) → `503.8` / `458.1` (2a) → `548.4` / `484.4` (2b) → `423.5` / `359.6` (2c, −41.4% / −46.9% vs 1a).
+- `sys-info`: `4,118.9` (1a) → `3,614.7` (2a) → `3,467.0` (2b) → `3,219.8` (2c, −21.8% vs 1a).
+- `addrhi-read` / `addrhi-write` / `mreq-pair`: `162.0` / `172.6` / `364.1` (1b) → `94.6` / `19.6` / `231.7` (2c, −41.6% / −88.7% / −36.4%).
+- `debug-step` / `debug-break` / `debug-watch`: `1,528.0` / `702.0` / `9,213.9` (1b) → `882.5` / `559.6` / `8,545.2` (2c, −42.2% / −20.3% / −7.3%).
+- `slice-0-ka-read` / `ak-read` / `slice-3-ka-read` / `ak-read`: `49,952` / `50,156` / `48,144` / `46,697` (1a) → `47,392` / `47,584` / `45,397` / `43,984` (1b) → `45,826` / `46,035` / `43,841` / `42,379` (2c).
+- `floppy-read` / `floppy-write`: `732.3` / `526.8` (1a) → `692.2` / `512.9` (2c).
+
+**Regular Rev 6 hardware smoke means (seconds, 3 runs each; all stall samples retained):**
+
+| Workload | `8631492` | Trial 1a | Trial 1b | Trial 2a | Trial 2b | Trial 2c [range] | Δ (2c vs `8631492`) |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| `check_simh` | 8.873 | 8.065 | 7.826 | 7.819 | 7.826 | 7.821 [7.820–7.822] | −1.052 s (−11.9%) |
+| Altair `PIP` | 3.076 | 2.771 | 2.684 | 2.681 | 2.688 | 2.683 [2.683–2.684] | −0.393 s (−12.8%) |
+| `bdostest` | 0.594 | 0.524 | 0.642* | 0.481 | 0.476 | 0.481 [0.468–0.490] | −0.113 s (−19.0%) |
+| Slice 0 menu / prompt | 2.729 / 4.433 | 2.335 / 3.960 | 2.218 / 3.822 | 2.206 / 3.804 | 2.205 / 3.802 | 2.195 / 3.787 | −0.534 s / −0.646 s |
+| Slice 0 K→A / A→K | 3.199 / 2.551 | 3.602* / 2.460 | 2.999 / 2.386 | 2.992 / 2.342 | 2.968 / 2.340 | 2.962 [2.935–2.991] / 2.332 [2.323–2.342] | −7.4% / −8.6% |
+| Slice 0 session | 13.858 | 13.591 | 12.747 | 12.669 | 12.638 | 12.602 [12.575–12.620] | −1.256 s (−9.1%) |
+| Slice 3 menu / prompt | 2.729 / 4.561 | 2.334 / 4.090 | 2.218 / 3.956 | 2.206 / 3.937 | 2.205 / 3.934 | 2.195 / 3.920 | −0.534 s / −0.641 s |
+| Slice 3 K→A / A→K | 2.321 / 1.329 | 2.758* / 1.915* | 2.188 / 1.218 | 2.178 / 1.211 | 2.161 / 1.212 | 2.156 [2.147–2.162] / 1.196 [1.183–1.203] | −7.1% / −10.0% |
+| Slice 3 session | 10.743 | 11.266 | 9.855 | 9.817 | 9.796 | 9.759 [9.753–9.766] | −0.984 s (−9.2%) |
+| `MD0:` slice 0 / 3 | 2.907 / 2.184 | 2.877 / 2.185 | 2.869 / 2.185 | 2.867 / 2.185 | 2.866 / 2.185 | 2.865 / 2.185 | −0.042 s / +0.001 s |
+
+\*Retained SD card stall samples: Trial 1a regular run 2 `s3_A to K` (3.083 s) and run 3 `s0_K to A` / `s3_K to A` (4.716 s / 3.847 s); Trial 1b regular run 2 `bdostest` (0.942 s vs 0.508 / 0.476 s).
+
+Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
+- Trial 1a: `--benchmark` `20261218-084608`..`084617`; `--timed-smoke` `20261218-084634`..`084837`; regular `20261218-085020`..`085353`.
+- Trial 1b: `--timed-smoke` `20261218-085912`..`090250`; regular `20261218-090529`..`090859`.
+- Trial 2a: `--benchmark` `20261218-091558`..`091606`; `--timed-smoke` `20261218-091622`..`092000`; regular `20261218-092235`..`092605`.
+- Trial 2b: `--benchmark` `20261218-093113`..`093121`; `--timed-smoke` `20261218-093142`..`093520`; regular `20261218-093749`..`094118`.
+- Trial 2c: `--benchmark` `20261218-094559`..`094607`; `--timed-smoke` `20261218-094627`..`095004`; regular `20261218-095235`..`095604`.
+
+Trial 2c is recorded under `7c3f622` in
+[Firmware images](firmware-optimization/images.csv), the
+[Run log](firmware-optimization/runs.csv), and the three
+[diagnostic tables](firmware-optimization.md#supporting-evidence).
 
 ### Deferred RomWBW startup experiment
 
