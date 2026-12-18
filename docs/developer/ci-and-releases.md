@@ -9,19 +9,22 @@ first run uses the full suite, as does a change to the main workflow
 or its [selection logic](../../.github/ci/changes.py).
 
 On Linux, the Rev 6 firmware, staged guest files and RomWBW can all
-build in parallel. Windows and macOS also build and boot RomWBW with
-their own tools. The macOS RomWBW checkout uses a path without spaces
-because some upstream Makefiles expand paths without quoting them. The
-other cross-platform jobs use a checkout with spaces in its path.
+build in parallel. Windows and macOS checks live in the separate
+[cross-platform workflow](../../.github/workflows/native.yml) and run on
+manual dispatch (with optional platform and task filters) rather than
+automatically on every push or pull request. The macOS RomWBW checkout
+uses a path without spaces (`z80ctrl`) because some upstream Makefiles
+expand paths without quoting them; the other cross-platform jobs use a
+checkout with spaces in its path.
 
 | Changed input | Work selected |
 | --- | --- |
 | Markdown guide | Check links and build the site, including the firmware reference. |
 | Doxygen configuration | Audit the firmware profiles and build the site. |
 | Firmware source or [AVR build flags](../../firmware/avr.ini) | Build Rev 6, run host and integration checks, audit and build the docs, and test the ZIP with existing guest and RomWBW artifacts. |
-| Unit test such as `dma_mock_test.c` or [test variants](../../firmware/test/host_cases.py) | Run host checks on all three platforms and Linux sanitizers. |
-| Guest assembly | Compare all 13 binaries with SjASMPlus, stage the guests, run native checks and test the updated ZIP. |
-| Integration harness or its [sources and flags](../../firmware/test/integration/build.py) | Run the affected native tests and retest the existing ZIP. |
+| Unit test such as `dma_mock_test.c` or [test variants](../../firmware/test/host_cases.py) | Run Linux host checks and sanitizers. |
+| Guest assembly | Compare all 13 binaries with SjASMPlus, stage the guests and test the updated ZIP. |
+| Integration harness or its [sources and flags](../../firmware/test/integration/build.py) | Retest the existing ZIP. |
 
 Keep AVR flags in `firmware/avr.ini`. Changes to either `platformio.ini`
 or the [host configuration](../../firmware/host.ini) affect all host
@@ -71,9 +74,7 @@ flowchart TD
 ```
 
 The package test boots clients from the extracted card files. Pages puts
-that same ZIP in `downloads/`. Windows and macOS checks run independently.
-A failure on either platform still fails the workflow but does not block
-publication. Pull requests never deploy.
+that same ZIP in `downloads/`. Pull requests never deploy.
 
 To enable deployment in the repository, set **Settings → Pages → Build and
 deployment → Source** to **GitHub Actions**. Under **Settings → Environments

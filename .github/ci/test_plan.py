@@ -1,5 +1,9 @@
 """Dependency selection tests for the CI planner."""
 
+import json
+import os
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -181,6 +185,49 @@ class HistoryTests(unittest.TestCase):
         history = api.call_args_list[0].args[0]
         for query in ("branch=master", "event=push", "status=success"):
             self.assertIn(query, history)
+
+
+class ManualNativeTests(unittest.TestCase):
+    def test_select_native_defaults_return_all_nine_jobs(self):
+        for runner, task in (("all", "all"), ("", "")):
+            with self.subTest(runner=runner, task=task):
+                jobs = plan.select_native(runner, task)
+                self.assertEqual(len(jobs), 9)
+                self.assertEqual(sum(1 for j in jobs if j["os"] == "windows-latest"), 5)
+                self.assertEqual(sum(1 for j in jobs if j["os"] == "macos-latest"), 4)
+                self.assertEqual(
+                    [j for j in jobs if j["checkout"] == "z80ctrl"],
+                    [{"task": "romwbw", "os": "macos-latest", "env": "host", "checkout": "z80ctrl"}],
+                )
+
+    def test_select_native_filters_by_os_and_task(self):
+        win = plan.select_native("windows-latest", "all")
+        self.assertEqual(len(win), 5)
+        self.assertTrue(all(j["os"] == "windows-latest" for j in win))
+
+        mac = plan.select_native("macos-latest", "all")
+        self.assertEqual(len(mac), 4)
+        self.assertTrue(all(j["os"] == "macos-latest" for j in mac))
+
+        romwbw = plan.select_native("all", "romwbw")
+        self.assertEqual({j["os"] for j in romwbw}, {"windows-latest", "macos-latest"})
+
+        self.assertEqual(plan.select_native("macos-latest", "firmware"), [])
+
+    def test_main_native_writes_jobs_to_github_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output_file = Path(tmp) / "github_output"
+            with patch.dict(os.environ, {"GITHUB_OUTPUT": str(output_file)}):
+                plan.main(["--native", "--os", "macos-latest", "--task", "integration"])
+            text = output_file.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith("jobs="))
+            jobs = json.loads(text[len("jobs="):])
+            self.assertEqual(jobs, [{
+                "task": "integration",
+                "os": "macos-latest",
+                "env": "host",
+                "checkout": "z80ctrl checkout",
+            }])
 
 
 if __name__ == "__main__":

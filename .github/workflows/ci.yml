@@ -123,14 +123,6 @@ jobs:
           make -C "$RUNNER_TEMP/sjasmplus-1.21.1" USE_LUA=0
           PATH="$RUNNER_TEMP/sjasmplus-1.21.1:$PATH" pio run -e host -t guest-compare
 
-  native:
-    name: Cross-platform checks
-    needs: plan
-    if: fromJSON(needs.plan.outputs.tasks).native
-    uses: ./.github/workflows/native.yml
-    with:
-      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.tasks).hosts) }}
-
   package:
     name: Boot and test the Rev 6 package
     needs: [plan, components]

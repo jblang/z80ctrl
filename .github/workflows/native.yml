@@ -1,23 +1,66 @@
 name: Cross-platform checks
 
 on:
+  workflow_dispatch:
+    inputs:
+      os:
+        description: Platform to test
+        type: choice
+        default: all
+        options:
+          - all
+          - windows-latest
+          - macos-latest
+      task:
+        description: Task to run
+        type: choice
+        default: all
+        options:
+          - all
+          - firmware
+          - checks
+          - guest
+          - integration
+          - romwbw
   workflow_call:
     inputs:
       jobs:
         type: string
-        required: true
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
+  select:
+    name: Select cross-platform jobs
+    if: inputs.jobs == ''
+    runs-on: ubuntu-24.04
+    outputs:
+      jobs: ${{ steps.select.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: select
+        env:
+          NATIVE_OS: ${{ inputs.os }}
+          NATIVE_TASK: ${{ inputs.task }}
+        run: python3 -B .github/ci/plan.py --native --os "$NATIVE_OS" --task "$NATIVE_TASK"
+
   native:
     name: ${{ matrix.task }} on ${{ matrix.os }}
+    needs: select
+    if: >-
+      !cancelled() && !failure() &&
+      fromJSON(inputs.jobs || needs.select.outputs.jobs)[0] != null
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.jobs) }}
+        include: ${{ fromJSON(inputs.jobs || needs.select.outputs.jobs) }}
     defaults:
       run:
         working-directory: ${{ matrix.checkout }}

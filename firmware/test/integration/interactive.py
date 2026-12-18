@@ -69,7 +69,7 @@ def terminal():
         mode[3] &= ~(termios.ICANON | termios.ECHO | termios.ISIG | termios.IEXTEN)
         mode[6][termios.VMIN] = 1
         mode[6][termios.VTIME] = 0
-        with open(os.ttyname(fd), "wb", buffering=0) as output:
+        with os.fdopen(os.open(os.ttyname(fd), os.O_WRONLY | os.O_NOCTTY), "wb", buffering=0) as output:
             previous = signal.signal(signal.SIGTERM, terminate)
             try:
                 termios.tcsetattr(fd, termios.TCSANOW, mode)

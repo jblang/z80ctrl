@@ -1,6 +1,7 @@
 """Select CI tasks and locate unchanged build products on the trusted branch."""
 
 from functools import cache
+import argparse
 import json
 import os
 import subprocess
@@ -32,6 +33,13 @@ def native_jobs(changed):
                 # RomWBW's Unix Makefiles expand absolute paths without quoting them.
                 checkout = "z80ctrl" if env == "host" and task == "romwbw" else "z80ctrl checkout"
                 yield {"task": task, "os": runner, "env": env, "checkout": checkout}
+
+
+def select_native(runner="all", task="all"):
+    jobs = native_jobs(dict.fromkeys(OUTPUTS, True))
+    return [job for job in jobs
+            if (runner in ("", "all") or job["os"] == runner)
+            and (task in ("", "all") or job["task"] == task)]
 
 
 def select(changed, push, find):
@@ -97,7 +105,21 @@ def resolve(push, number):
     return select(changed, push, find)
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--native", action="store_true",
+                        help="select cross-platform jobs for a manual workflow run")
+    parser.add_argument("--os", default="all",
+                        help="runner filter for --native (default: all)")
+    parser.add_argument("--task", default="all",
+                        help="task filter for --native (default: all)")
+    args = parser.parse_args(argv)
+    if args.native:
+        jobs = select_native(args.os, args.task)
+        print(json.dumps(jobs, indent=2))
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+            print("jobs=" + json.dumps(jobs), file=output)
+        return
     tasks = resolve(os.environ["GITHUB_EVENT_NAME"] == "push", int(os.environ["GITHUB_RUN_NUMBER"]))
     print(json.dumps(tasks, indent=2))
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

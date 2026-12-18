@@ -1,6 +1,8 @@
 """Drive the interactive launcher through a POSIX pseudoterminal."""
 
 from contextlib import contextmanager
+import errno
+import faulthandler
 import hashlib
 import os
 from pathlib import Path
@@ -21,6 +23,22 @@ PROMPT = b"z80ctrl:/>"
 LAUNCHER = Path(__file__).resolve().parents[1] / "run_integration.py"
 
 
+def open_pty():
+    if hasattr(os, "posix_openpt") and hasattr(os, "ptsname"):
+        master = os.posix_openpt(os.O_RDWR | os.O_NOCTTY)
+        try:
+            os.grantpt(master)
+            os.unlockpt(master)
+            slave = os.open(os.ptsname(master), os.O_RDWR | os.O_NOCTTY)
+        except BaseException:
+            os.close(master)
+            raise
+    else:
+        master, slave = pty.openpty()
+    os.set_blocking(master, False)
+    return master, slave
+
+
 class Console:
     def __init__(self, master, log):
         self.master = master
@@ -28,14 +46,35 @@ class Console:
         self.pending = b""
 
     def expect(self, marker, keys=b""):
-        if keys:
-            os.write(self.master, keys)
         deadline = time.monotonic() + 30
+        pending_write = memoryview(keys)
+        while pending_write:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([], [self.master], [], remaining)[1]:
+                raise RuntimeError(f"Timed out writing {keys!r} to PTY")
+            try:
+                written = os.write(self.master, pending_write)
+            except BlockingIOError:
+                time.sleep(0.01)
+                continue
+            pending_write = pending_write[written:]
         while marker not in self.pending:
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not select.select([self.master], [], [], remaining)[0]:
                 raise RuntimeError(f"Waiting for {marker!r} in {self.pending[-1000:]!r}")
-            chunk = os.read(self.master, 4096)
+            try:
+                chunk = os.read(self.master, 4096)
+            except BlockingIOError:
+                time.sleep(0.01)
+                continue
+            except OSError as error:
+                if error.errno == errno.EIO:
+                    chunk = b""
+                else:
+                    raise
+            if not chunk:
+                time.sleep(0.01)
+                continue
             self.log.write(chunk)
             self.pending += chunk.replace(b"\r", b"")
         output, _, self.pending = self.pending.partition(marker)
@@ -57,7 +96,8 @@ def session(runner, card, name, image=None, interrupt=None, failure=False):
         command.extend(["--image", image])
     scratch = card.parent / "launcher-tmp"
     scratch.mkdir(exist_ok=True)
-    master, slave = pty.openpty()
+    master, slave = open_pty()
+    faulthandler.dump_traceback_later(180, exit=True)
     try:
         saved = termios.tcgetattr(slave)
         with log.open("wb") as output, subprocess.Popen(
@@ -74,12 +114,16 @@ def session(runner, card, name, image=None, interrupt=None, failure=False):
                 result = process.wait(timeout=10)
             finally:
                 if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGKILL)
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
         expected = (-interrupt, 128 + interrupt) if interrupt else (int(failure),)
         require(result in expected, log, f"launcher exit in {expected}", result)
         require(termios.tcgetattr(slave) == saved, log, "restored terminal mode", log.read_bytes()[-500:])
         require(not any(scratch.iterdir()), log, "temporary image removed", list(scratch.iterdir()))
     finally:
+        faulthandler.cancel_dump_traceback_later()
         os.close(master)
         os.close(slave)
 
