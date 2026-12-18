@@ -1,21 +1,69 @@
 # IORQ and bus transfer optimization
 
-**Complete · 2026-12-18.** Implemented Trials 1–4 in `59975d0` with
-`FEAT_TIMER_IRQ=0` by default, using [accepted flags](../../firmware-optimization/avr-compiler-flags.md#selection-record).
-Regular Rev 6 firmware dropped to `83,112 B` flash (`−148 B` vs `f115218`)
+**Complete · 2026-12-18.** Implemented Trials 1–4 (`59975d0`, `FEAT_TIMER_IRQ=0`
+default; CI follow-up `2e7ef47`) and external-port Trial 5b2 (`8631492`),
+using [accepted flags](../../firmware-optimization/avr-compiler-flags.md#selection-record).
+Regular Rev 6 firmware dropped to `83,094 B` flash (`−166 B` vs `f115218`)
 and `4,099 B` static SRAM (`−4 B`), cutting regular Altair `PIP` by `7.1%`
-(`3.076 s`), `simh` by `5.7%` (`8.882 s`), `floppy-control` by `24.6%`,
-and `selector-in`/`out` by `26.5%`/`27.8%`.
+(`3.076 s`), `simh` by `5.8%` (`8.873 s`), `floppy-control` by `24.6%`,
+`selector-in`/`out` by `25.8%`/`27.0%`, and external port dispatch on
+All-IORQ setups to `5–6` AVR cycles.
 
 ## Outcome
 
-All three high-payoff IORQ/bus experiments plus compile-time gating for the
-50 Hz DMA timer `/INT` signal landed against the `f115218` Rev 6 baseline
-(`4ce8bc49d0f2` regular, `3ff0defed5d2` diagnostic). Ranks 4–5 were
+All four high-payoff internal IORQ/bus experiments (`FEAT_TIMER_IRQ=0` by
+default) plus external-port Trial 5b2 landed across `59975d0`, `2e7ef47` and
+`8631492` against the `f115218` Rev 6 baseline (`4ce8bc49d0f2` regular,
+`3ff0defed5d2` diagnostic). Only Rank 4 (paired FCB writes in `bdos.c`) was
 skipped, and the shared 512-byte `mem_write_page` loop remains in
 [Disk I/O optimization](../../firmware-optimization/disk-io-optimization.md#ranked-experiments).
 
-### What changed (`59975d0`)
+### Executive summary
+
+Optimizations 1–5 target two distinct layers: tightening every AVR poll and
+dispatch cycle on the Z80 bus, and cutting call overhead on common DMA and
+external-port paths. Because the AVR checks `/WAIT` on every I/O cycle that
+matches jumper J4, shaving single AVR cycles inside `z80_run` and
+`iorq_dispatch` multiplies directly across busy byte-I/O workloads while
+reclaiming `166 B` of Rev 6 flash (`83,260` to `83,094 B`) and `4 B` of
+static SRAM (`4,103` to `4,099 B`).
+
+- **Noticeable in normal usage (byte-I/O workloads: #4, #2 and #1).**
+  Gating the 50 Hz DMA timer `/INT` signal behind `FEAT_TIMER_IRQ=0` (#4)
+  removed `irq_sync_function` from `iorq_dispatch` and the pending-IRQ branch
+  from `z80_run`, halving the `/WAIT` poll loop from `22` to `11` AVR cycles
+  (`550 ns` at `20 MHz`) on top of Trial 2's initial drop from ~41 to `22`
+  cycles (`static NOINLINE z80_apply_irq`, cached `halt_mask`). Pairing that
+  tighter loop with Trial 1's constant `GPIO_ALL` direction specialization
+  and cold `iorq_run_dma` extraction eliminated stack spills on every
+  non-DMA port cycle and halved data-bus turnarounds (`4.58` to `2.58`
+  cyc/op). On Altair 88-DSK emulation (~148,784 internal dispatches per
+  boot and copy), these three changes compound into a perceptible speedup:
+  regular Altair `PIP` dropped `7.1%` (`−235 ms`, `3.311` to `3.076 s`),
+  `TYPE` dropped `6.4%` (`−68 ms`), `boot1+dir` dropped `5.1%` (`−126 ms`),
+  and the full `simh` check dropped `5.8%` (`−542 ms`, `9.415` to `8.873 s`).
+  More than half of the end-to-end Altair `PIP` gain (`−147 ms` of `−235 ms`)
+  comes from `FEAT_TIMER_IRQ=0` alone.
+- **Hidden on SD-backed RomWBW, clear on pure I/O and All-IORQ peripherals
+  (#3b and #5b2).** SD-backed RomWBW copies spend over 95% of wall time in
+  FatFs, SD SPI transfers and `f_sync` stalls (16–34 ms normal spread plus
+  occasional multi-second spikes), so bus savings rarely stand out there.
+  Even so, Trial 3b (`static NOINLINE mem_write_single_page`) bypassed
+  `mem_iterate`'s indirect call and 11-register frame on short single-page
+  writes, cutting ~52 AVR cycles (`−6.0%` `write-byte`, `−1.8%`
+  `write-record`) and speeding up the 4,096-call `SYS_INFO` batch (`bench`)
+  by `1.3%` (`−16.3 ms`). Trial 5b2 removed `device_observe[]`, narrowed
+  `device_write[]` to internal devices, and kept `tms_save_reg()`
+  `NOINLINE`, dropping external reads and writes from `18` to `5–6` AVR
+  cycles (`3` cycles with `FEAT_TMS9918=0`) while saving another `−18 B`
+  flash and keeping Altair internal dispatches unpenalized. On SD-free
+  RomWBW `MD0:` (`B:→B:`) RAM-disk copies—where 38,000+ bank-register writes
+  to port `78h` reach `iorq_dispatch` under J4 set to *All I/O
+  addresses*—Trial 5b2 delivers a steady `0.41%–0.46%` speedup (`−10` to
+  `−12 ms`), and on high-rate TMS9918 VRAM or SN76489 audio writes it saves
+  ~12 AVR cycles (`0.6 µs`) per port access.
+
+### What changed (`59975d0`, `2e7ef47`, `8631492`)
 
 1. **Trial 1 ([avr_gpio.h](../../../../../firmware/lib/avr/avr_gpio.h), [io.c](../../../../../firmware/lib/bus/io.c)).**
    Specialized ATmega1284P `GPIO_OUTPUT` and `GPIO_INPUT` for constant
@@ -44,7 +92,19 @@ skipped, and the shared 512-byte `mem_write_page` loop remains in
    cut the `/WAIT` poll loop from `22` to `11` AVR cycles (`550 ns` at
    `20 MHz`), saved `204 B` flash and `4 B` SRAM over Trial 3b, and
    enabled dual-mode host tests (`io-timer-irq`, `dma-timer-irq`) plus
-   updated documentation.
+   updated documentation. Follow-up `2e7ef47` added missing Doxygen
+   `@param` tags on `mem_write_single_page` and `z80_apply_irq` and set
+   `FEAT_TIMER_IRQ=1` in host integration builds without changing the linked
+   Rev 6 HEX (`c8941eb3023f`).
+5. **Trial 5b2 (`8631492`, [io.c](../../../../../firmware/lib/bus/io.c), [tms9918.c](../../../../../firmware/lib/peripherals/tms9918.c)).**
+   Removed `device_observe[]` and narrowed `device_write[]` to internal
+   devices (`< EXT_UNKNOWN`). In `iorq_dispatch`, external reads sample the
+   bus in `5–6` cycles after `DATA_WRITE(UNASSIGNED_PORT_VALUE); _NOP();`,
+   external writes branch around the PROGMEM table on `devid < EXT_UNKNOWN`,
+   and `EXT_TMS_REG` hooks (`tms_save_status`, `tms_save_reg`) dispatch
+   directly under `#if FEAT_TMS9918 && defined(TMS_BASE)`. Marked
+   `tms_save_reg()` `NOINLINE` so `iorq_dispatch` stays compact and keeps
+   `iorq_run_dma` within 64-word `brne` branch range.
 
 ### Linked sizes and Rev 6 hardware results
 
@@ -55,13 +115,19 @@ skipped, and the shared 512-byte `mem_write_page` loop remains in
 | Trial 1 + 2 (`+ z80.c`) | 83,240 | −20 | 4,103 | 0 | `455f8680fe7c` |
 | Trial 2 alone (`z80.c` only) | 83,266 | +6 | 4,103 | 0 | `a831672e1eb0` |
 | Trial 3b (`FEAT_TIMER_IRQ=1`) | 83,316 | +56 | 4,103 | 0 | `f070174f6264` |
-| **Accepted (`59975d0`, `IRQ=0`)** | **83,112** | **−148** | **4,099** | **−4** | **`c8941eb3023f`** |
+| Trials 1–4 (`59975d0`, `IRQ=0`) | 83,112 | −148 | 4,099 | −4 | `c8941eb3023f` |
+| Trial 5a (rejected) | 83,116 | −144 | 4,099 | −4 | `420ee220891f` |
+| Trial 5b inlined (rejected) | 83,114 | −146 | 4,099 | −4 | `084722522eaf` |
+| **Accepted (`8631492`, `+ Trial 5b2`)** | **83,094** | **−166** | **4,099** | **−4** | **`9dc7de36025a`** |
 
-The `59975d0` diagnostic image (`0efb2196373e`) uses `96,330 B` flash
-(`−180 B` vs `f115218` at `96,510 B`) and `4,282 B` static SRAM (`−4 B`
-vs `4,286 B`). Hardware figures below compare 3-run `f115218` and
-`Trial 1+2+3b` means against `59975d0` (`3×` diagnostic `--benchmark` and
-`--timed-smoke`, `5×` regular `run` on `/dev/ttyUSB0`):
+The `8631492` diagnostic image (`52c89a3ed40d`) uses `96,318 B` flash
+(`−192 B` vs `f115218` at `96,510 B`, `−12 B` vs `59975d0`/`2e7ef47` at
+`96,330 B`) and `4,282 B` static SRAM (`−4 B` vs `4,286 B`). Building
+Rev 6 with `-DFEAT_TMS9918=0` drops regular size to `80,692 B` flash and
+`4,069 B` static SRAM and folds the external write path to `3` AVR cycles.
+Hardware figures below first compare 3-run `f115218` and `Trial 1+2+3b`
+means against `59975d0` (`3×` diagnostic `--benchmark` and `--timed-smoke`,
+`5×` regular `run` on `/dev/ttyUSB0`):
 
 | Metric | `f115218` baseline | `Trial 1+2+3b` (`IRQ=1`) | `59975d0` (`IRQ=0`) | Change vs `f115218` |
 | --- | ---: | ---: | ---: | ---: |
@@ -91,6 +157,60 @@ stall); A→K averaged `2.7253 s` (`2.5410–2.5879 s` clean; run 3 hit
 from `27,779.8` (`Trial 1+2`) to `27,623.4` cyc/op and `slice-3-dma-read`
 from `28,090.4` to `27,921.9` cyc/op.
 
+### External port follow-up (All-IORQ J4 and MD0:)
+
+On Rev 6 boards with J4 selecting *All I/O addresses* (or `40h–7Fh`),
+RomWBW bank writes to port `78h` (`EXT_UNKNOWN`, ~38,037 dispatches across
+all four smoke copies) and external chips such as TMS9918 (`EXT_TMS_RAM`,
+`EXT_TMS_REG`) and SN76489 (`EXT_SN76489`) enter `iorq_dispatch`.
+Before `8631492`, every unassigned external read or write paid two `lpm`
+loads plus a `NULL` branch from `device_observe[]` or `device_write[]`
+(`18` AVR cycles).
+
+To measure external dispatch and bank-switching gains without SD card write
+variance (`16–34 ms` normal spread), we added an SD-free RomWBW `MD0:`
+(`B:→B:`) RAM-disk copy benchmark (`scratch/iorq-opt/bench_md0.py`): boot
+slices 0 and 3, clear `B:` (`B:CLRDIR B:`), copy `PIP.COM` from `A:` once,
+assemble a 464-record (~58 KiB) `SRC.BIN` inside `B:`, run one warmup
+`PIP COPY.BIN=SRC.BIN[O]`, then time three copies purely inside `B:` (`ERA`
+between runs; `0.1–3 ms` spread across runs). Three trials compared against
+`2e7ef47` (`c8941eb3023f`) on `/dev/ttyUSB0`:
+
+- **Trial 5a (`devid != EXT_UNKNOWN` guard on `device_write` only).** Cut
+  `EXT_UNKNOWN` (`78h`) writes to `3` AVR cycles (`MD0:` `−15.3` / `−12.8 ms`),
+  but left external reads and non-`EXT_UNKNOWN` peripherals (`EXT_TMS_RAM`,
+  `EXT_SN76489`) at `18` cycles and kept `device_observe[]` (`+4 B` flash).
+- **Trial 5b inlined.** Removed `device_observe[]` and narrowed
+  `device_write[]` to internal devices, cutting external reads to `5–6`
+  cycles and external writes (`78h`, `EXT_TMS_RAM`, `EXT_SN76489`) to `6`
+  cycles (`3` with `FEAT_TMS9918=0`). However, GCC inlined `tms_save_reg`'s
+  240-byte switch into `iorq_dispatch`, pushing `iorq_run_dma` out of
+  64-word `brne` range (`breq +2; rjmp +336`) and slowing regular Altair
+  `PIP` by `+5.3 ms` (`3.0813 s`).
+- **Trial 5b2 (`8631492`, accepted).** Kept `NOINLINE` on `tms_save_reg` in
+  `tms9918.c`, restoring `brne .+100 <iorq_run_dma>`, reclaiming `−18 B`
+  flash vs `2e7ef47`, preserving `MD0:` gains, and restoring Altair `PIP`
+  (`3.0763 s`, runs 1–2 `3.071–3.072 s`).
+
+| Metric (3-run Rev 6 means) | `2e7ef47` | Trial 5a | Trial 5b inlined | **`8631492` (`5b2`)** |
+| --- | ---: | ---: | ---: | ---: |
+| Regular flash (B) | 83,112 | 83,116 (+4) | 83,114 (+2) | **83,094 (−18)** |
+| External read / write (`78h`, cyc) | 18 / 18 | 18 / 3 | 5–6 / 6 | **5–6 / 6** (`3` if `!TMS`) |
+| `MD0:` slice 0 `B:→B:` (s) | 2.9190 | 2.9037 (−15.3 ms) | 2.9085 (−10.5 ms) | **2.9069 (−12.1 ms, −0.41%)** |
+| `MD0:` slice 3 `B:→B:` (s) | 2.1938 | 2.1810 (−12.8 ms) | 2.1838 (−10.0 ms) | **2.1838 (−10.0 ms, −0.46%)** |
+| `selector-in` / `out` (cyc/op) | 97.08 / 99.03 | 97.28 / 102.32 | 97.09 / 101.16 | **98.06 / 100.07** |
+| `benchio` cmd (s) | 0.1857 | 0.1864 | 0.1829 | **0.1860** |
+| `sys-info` (cyc/op) / `bench` (s) | 4,501.9 / 1.2587 | 4,506.1 / 1.2595 | 4,504.0 / 1.2597 | **4,503.2 / 1.2588** |
+| Regular Altair `PIP` (s) | 3.0760 | — | 3.0813 | **3.0763** (`3.071–3.086`) |
+| Regular `simh` (s) | 8.8824 | — | — | **8.8733** (`8.868–8.882`) |
+
+Across the three regular Rev 6 runs at `8631492` (all stall-free and passing
+readback and cleanup), `boot1+dir` averaged `2.3477 s`, `TYPE` `1.0037 s`,
+`BDOSTEST` `0.5940 s`, RomWBW slice 0 `3.1993 s` (K→A) and `2.5514 s` (A→K),
+and slice 3 `2.3205 s` (K→A) and `1.3293 s` (A→K). On `--benchmark`,
+`write-byte` averaged `821.88`, `write-record` `2,855.23`, and `write-page`
+`3,170.82` cyc/op.
+
 ### Rejected trials, deviations and skipped checks
 
 - **Trial 1 phase-alignment effect.** Trial 1 alone improved diagnostic
@@ -106,18 +226,25 @@ from `28,090.4` to `27,921.9` cyc/op.
   registers before tail-branching to `mem_iterate`, regressing `write-page`
   by `+54.7` cyc/op (`3,219.7` cyc/op). Trial 3b's `static NOINLINE mem_write_single_page`
   kept `mem_write16` free of spills and restored `write-page`.
-- **Skipped Ranks 4–5.** Rank 4 (paired FCB writes in `bdos.c`) caps at
-  ~4.3 ms per 130-record copy inside 16–34 ms SD card variation. Rank 5
-  (skipping the null `EXT_UNKNOWN` write lookup) has zero effect on Altair
-  or stock Rev 6 (`J4` `00h–3Fh` never intercepts `78h`).
+- **Inlined Trial 5b (`tms_save_reg` branch-range regression).** Without
+  `NOINLINE`, GCC inlined `tms_save_reg`'s 240-byte switch into
+  `iorq_dispatch`, pushing `iorq_run_dma` past 64-word `brne` range into a
+  `breq +2; rjmp +336` trampoline (+1 AVR cycle on every one of the 148,784
+  Altair non-DMA dispatches, slowing regular `PIP` by `+5.3 ms` to
+  `3.0813 s`). Marking `tms_save_reg` `NOINLINE` in `8631492` (`5b2`)
+  restored the single-instruction `brne`.
+- **Skipped Rank 4.** Paired FCB writes in `bdos.c` cap at ~4.3 ms per
+  130-record copy inside 16–34 ms SD card variation.
 - **Verification and skips.** Passed: `pio run -e host -t check`
-  (including `io-timer-irq`, `dma-timer-irq`, and 62 Python tests),
-  `Z80CTRL_SUITE=benchmark pio run -e host -t integration`,
+  (including `io-no-video`, `io-timer-irq`, `dma-timer-irq`, `tms-multicolor`,
+  and 62 Python tests), `pio run -e host -t integration` (with
+  `Z80CTRL_SUITE=benchmark` at `59975d0` and default suite at `8631492`),
   `avr-gcc -Wall -Wextra -Werror` on [gpio_probe.c](../../../../../firmware/test/avr/gpio_probe.c),
-  Rev 6 `FEAT_TIMER_IRQ=0` and `FEAT_TIMER_IRQ=1` builds, all Rev 6
-  hardware runs (five regular, three `--benchmark`, three `--timed-smoke`,
-  all passing cleanup and readback), `python3 docs/check_links.py`, and
-  `edits.py --task`. Skipped: `pio run -e host -t avr-headers` (Clang not
+  Rev 6 `FEAT_TIMER_IRQ=0`, `FEAT_TIMER_IRQ=1`, and `-DFEAT_TMS9918=0`
+  builds, all Rev 6 hardware runs (`5×` regular and `3×` `--timed-smoke`
+  at `59975d0`; `3×` regular, `3×` `--benchmark`, and `3×` `MD0:` per slice at
+  `8631492`, all passing cleanup and readback), `python3 docs/check_links.py`,
+  and `edits.py --task`. Skipped: `pio run -e host -t avr-headers` (Clang not
   installed), `docs/audit_doxygen.py` (Doxygen not installed), and host
   board rehearsals (`cpm2.dsk` not staged on this host).
 

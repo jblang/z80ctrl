@@ -3,11 +3,11 @@
 **Open · 2026-12-18.** Keep the accepted fast seek maps, FatFs R0.16
 patch 2, uniform `-Os` and the
 [IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
-at `59975d0`. This page keeps the shared priorities, baseline and test
+at `8631492`. This page keeps the shared priorities, baseline and test
 procedure. Record each open trial in its own plan.
 
 **Next.** Order 1 ([IORQ and bus transfers](../complete/firmware/iorq-optimization.md))
-is complete at `59975d0`. Move on to the
+is complete at `8631492`. Move on to the
 [512-byte guest write benchmark](disk-io-optimization.md#isolate-the-512-byte-guest-write)
 and work through disk I/O, debugger, code size and compiler flags in order.
 Keep building fast-seek maps at mount.
@@ -23,7 +23,7 @@ record shared runs once.
 
 | Order | Plan | Estimated LOE | Expected payoff & primary benchmark | Next step |
 | ---: | --- | --- | --- | --- |
-| 1 | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) | **Complete** | **−148 B flash, −4 B SRAM** (`−7.1%` Altair `PIP`, `−5.7%` `simh`, `−26.5%`/`−27.8%` `selector-in`/`out`) | Archived at `59975d0` with `FEAT_TIMER_IRQ=0`. Ranks 4–5 skipped; remaining shared `mem_write_page` loop moves to Order 2. |
+| 1 | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) | **Complete** | **−166 B flash, −4 B SRAM** (`−7.1%` Altair `PIP`, `−5.8%` `simh`, `5–6`-cycle external port dispatch) | Archived at `59975d0` / `8631492` with `FEAT_TIMER_IRQ=0`. Rank 4 skipped; remaining shared `mem_write_page` loop moves to Order 2. |
 | 2 | [Disk I/O optimization](disk-io-optimization.md#ranked-experiments) | **Moderate–High** | **Moderate–High** across RomWBW block DMA, standalone BDOS on FAT, CP/NET warm lookups and buffered Altair `floppy_read` (45.5% slice 3 seek win already landed) | Add the 512-byte guest write benchmark for the shared page writer, build the repeated-mount and standalone BDOS `PIP` automation, and run the four storage trials. |
 | 3 | [Debugger optimization](debugger-optimization.md#ranked-experiments) | **Low – Low-Moderate** | **High on unmatched `debug` execution** (skipping `bus_status()` SPI reads on misses can speed up running to a narrow breakpoint several-fold above the current ~29 kHz `NOP` rate; ~19% gain on wide-range `step 4096`) | Pre-filter unmatched cycles with low-address bitmaps, prefix checks and `IOXINT`, extract cold watch/break logging, and tighten the T-state edge loop in `z80.c`. [Memory-wait debugging](../firmware-features/mwait-debugging.md) is a separate feature plan. |
 | 4 | [Code size optimization](code-size-optimization.md#ranked-experiments) | **Moderate** | **High certainty (−500 to −1,000+ B flash)** plus a 112-byte smaller `bdos_execute` stack frame (`submit_present` + `cpmfs_set_mtime` already pre-screened at −508 B) | Refresh the module ranking after hot-path speed changes, then test refactorings in `cpmfs.c`, `src/cpm.c`, `bdos.c` and the `src/cli.c` usage table while protecting hot paths. |
@@ -61,17 +61,19 @@ record shared runs once.
 | `a22d0cd` | [Fast seek](disk-io-optimization.md#evaluate-fatfs-fast-seek) cut both copies together by 5.7% on slice 0 and 45.5% on slice 3. The boot menu appeared 0.417 s later. | 83,126 (+812) | 4,103 (+236) |
 | `f115218` | [FatFs R0.16 patch 2](../complete/guest-software-and-storage/fatfs-upgrade.md#outcome) retained the maps and file semantics. Both regular copy pairs stayed within 0.4% of the previous times. | 83,260 (+134) | 4,103 (+0) |
 | `59975d0` | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) landed Trials 1–4 (`FEAT_TIMER_IRQ=0` default), cutting regular Altair `PIP` by 7.1% and `simh` by 5.7%. | 83,112 (−148) | 4,099 (−4) |
+| `8631492` | [External port follow-up](../complete/firmware/iorq-optimization.md#external-port-follow-up-all-iorq-j4-and-md0) bypassed external PROGMEM tables while keeping `tms_save_reg` out of line, cutting external port dispatch to 5–6 cycles and `MD0:` copies by 0.4–0.5%. | 83,094 (−18) | 4,099 (+0) |
 
 Use the [regular copy times](disk-io-optimization.md#current-baseline)
 for end-to-end comparisons. The bus and debugger plans give the counts
 and timings behind the individual operations.
 
-**Board state.** All Order 1 regular (`5×`) and diagnostic (`3×`) Rev 6
-runs passed readback and cleanup. The regular `59975d0` image (`c8941eb3023f`)
-is currently installed on `/dev/ttyUSB0` (83,112 flash and 4,099 static
-SRAM bytes); check or restore the installed image before unrelated trials.
-The diagnostic HEX SHA-256 prefix is `0efb2196373e` (96,330 flash and
-4,282 static SRAM bytes).
+**Board state.** All Order 1 regular (`3×` at `8631492`, plus `5×` at
+`59975d0`), diagnostic (`3×`) and SD-free `MD0:` (`3×`) Rev 6 runs passed
+readback and cleanup. The regular `8631492` image (`9dc7de36025a`) is
+currently installed on `/dev/ttyUSB0` (83,094 flash and 4,099 static SRAM
+bytes); check or restore the installed image before unrelated trials. The
+diagnostic HEX SHA-256 prefix is `52c89a3ed40d` (96,318 flash and 4,282
+static SRAM bytes).
 
 ## Supporting evidence
 
@@ -194,6 +196,12 @@ through final close and verifies both returned files byte for byte. Use
 `--repeat` repeats the entire smoke test. Based on the [previous runs](../complete/README.md#builds-tests-and-documentation)
 of 64–68 seconds each, allow about 6½ minutes for three runs per build
 when comparing two builds, plus time for uploads and diagnostic batches.
+
+For pure bus, bank-switching and guest I/O comparisons free of SD card
+jitter, complement the SD-backed `PIP` checks with the SD-free RomWBW
+`MD0:` (`B:→B:`) 464-record RAM-disk copy described in
+[External port follow-up](../complete/firmware/iorq-optimization.md#external-port-follow-up-all-iorq-j4-and-md0)
+(`0.1–3 ms` spread across three runs).
 
 ### Repeat and resume
 

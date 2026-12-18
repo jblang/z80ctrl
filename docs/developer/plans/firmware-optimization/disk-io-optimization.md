@@ -2,7 +2,7 @@
 
 **Open · 2026-12-18.** Keep the bounded maps, per-block sync and accepted
 [IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
-at `59975d0`. The current startup delay is acceptable. Prioritize operations
+at `8631492`. The current startup delay is acceptable. Prioritize operations
 repeated during a transfer. Follow the
 [shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
 
@@ -12,26 +12,26 @@ offsets before changing the shared page writer.
 
 ## Current baseline
 
-The regular `59975d0` image uses 83,112 flash (−148 B vs `f115218`) and
-4,099 static SRAM bytes (−4 B) with `FEAT_TIMER_IRQ=0`. Use the
+The regular `8631492` image uses 83,094 flash (−166 B vs `f115218`,
+−18 B vs `59975d0`) and 4,099 static SRAM bytes (−4 B vs `f115218`) with
+`FEAT_TIMER_IRQ=0`. Use the
 [same setup and flags](firmware-optimization.md#schedule-the-comparisons)
 for each comparison. Keep uniform `-Os`, shared prologues, relaxation
-and LTO. The regular HEX SHA-256 prefix is `c8941eb3023f`.
+and LTO. The regular HEX SHA-256 prefix is `9dc7de36025a`.
 
-These are hardware means in seconds from five regular Rev 6 runs with
-`c8941eb3023f`. Runs 3 and 4 hit SD card write stalls on single copies
-(run 3 A→K `3.374 s` and `3.047 s`; run 4 slice 3 K→A `3.954 s`).
-Clean-run medians stay near `3.217` / `2.581 s` on slice 0 and `2.332` /
-`1.362 s` on slice 3. The menu, first prompt and session all start at
-`romwbw`. The session ends after the second 130-record PIP copy. K is
+These are hardware means in seconds from three clean, stall-free regular
+Rev 6 runs with `9dc7de36025a`. The menu, first prompt and session all start
+at `romwbw`. The session ends after the second 130-record PIP copy. K is
 the CP/NET drive and A is the image.
 
 | Slice | Boot menu | CP/M prompt | K to A | A to K | Both copies | Session |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | 2.730 | 4.438 | 3.221 | 2.725 | 5.947 | 14.066 |
-| 3 | 2.730 | 4.567 | 2.653 | 1.730 | 4.382 | 11.492 |
+| 0 | 2.729 | 4.433 | 3.199 | 2.551 | 5.751 | 13.858 |
+| 3 | 2.729 | 4.561 | 2.321 | 1.329 | 3.650 | 10.743 |
 
-BDOSTEST averaged 0.601 s and Altair PIP 3.076 s (`3.075–3.077 s`). Earlier
+BDOSTEST averaged 0.594 s (`0.588–0.599 s`) and Altair PIP 3.076 s
+(`3.071–3.086 s`); SD-free RomWBW `MD0:` 464-record RAM-disk copies
+averaged 2.907 s on slice 0 and 2.184 s on slice 3. Earlier
 [FatFs baseline timings](../complete/guest-software-and-storage/fatfs-upgrade.md#hardware-timings)
 at `f115218` (`83,260 B` / `4,103 B`, `4ce8bc49d0f2`) averaged `3.311 s` for
 Altair PIP and `0.604 s` for BDOSTEST. The single standalone PIP check at
