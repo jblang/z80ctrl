@@ -26,6 +26,7 @@
  * @brief Z80 port maps, I/O dispatch, and DMA bus handoff.
  */
 
+#include <avr/cpufunc.h>
 #include <stdio.h>
 #include <string.h>
 #include <util/delay.h>
@@ -35,6 +36,7 @@
 #include "msxkey.h"
 #endif
 
+#include "compiler.h"
 #include "harvard.h"
 #include "strutil.h"
 
@@ -50,7 +52,9 @@
 #endif
 
 void (*dma_function)(void) = NULL;
+#if FEAT_TIMER_IRQ
 void (*irq_sync_function)(void) = NULL;
+#endif
 
 /** @brief One register per low address byte. Only whole devices can move. */
 static uint8_t ports[256];
@@ -246,6 +250,21 @@ void iorq_init()
     acia_init();
 }
 
+/** @brief Acquire the bus and execute the scheduled DMA callback. */
+static NOINLINE void iorq_run_dma(void)
+{
+    if (bus_request())
+        dma_function();
+    else
+        printf_P(PSTR("bus request timed out"));
+    dma_function = NULL;
+#if FEAT_TIMER_IRQ
+    if (irq_sync_function)
+        irq_sync_function();
+#endif
+    bus_release();
+}
+
 uint8_t iorq_dispatch()
 {
 #ifdef BENCHMARK
@@ -255,8 +274,6 @@ uint8_t iorq_dispatch()
     uint8_t data; /* Preserve the cycle's value through DMA and bus handoff. */
     bool read = !GET_RD;
     if (read) {
-        // set pullups in case no device is present
-        DATA_WRITE(UNASSIGNED_PORT_VALUE);
         if (devid < EXT_UNKNOWN) {
             /* Internal read callback supplies the byte driven by the AVR. */
             device_read_fn read_func = pgm_read_ptr(&device_read[devid]);
@@ -265,9 +282,14 @@ uint8_t iorq_dispatch()
                 data = read_func();
                 DATA_WRITE(data);
                 DATA_OUTPUT;
-            } else
+            } else {
+                DATA_WRITE(UNASSIGNED_PORT_VALUE);
+                _NOP();
                 data = DATA_READ;
+            }
         } else {
+            // set pullups in case no external device drives the bus
+            DATA_WRITE(UNASSIGNED_PORT_VALUE);
             /* Optional observer receives the external device's bus byte. */
             device_observe_fn observe_func = pgm_read_ptr(&device_observe[devid - EXT_UNKNOWN]);
             data = DATA_READ;
@@ -282,23 +304,18 @@ uint8_t iorq_dispatch()
                 write_func(data);
         }
     }
-    if (dma_function) {
-        if (bus_request())
-            dma_function();
-        else
-            printf_P(PSTR("bus request timed out"));
-        dma_function = NULL;
+    if (!dma_function) {
+#if FEAT_TIMER_IRQ
         if (irq_sync_function)
             irq_sync_function();
-        bus_release();
-    } else {
-        if (irq_sync_function)
-            irq_sync_function();
+#endif
         BUSRQ_LO;
         while (GET_BUSACK)
             CLK_TOGGLE;
         DATA_INPUT;
         BUSRQ_HI;
+    } else {
+        iorq_run_dma();
     }
 #ifdef BENCHMARK
     uint32_t elapsed = bench_dispatch_elapsed(start);

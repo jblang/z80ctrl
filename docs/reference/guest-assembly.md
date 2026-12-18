@@ -87,12 +87,12 @@ pin direction and pull-ups.
 | `z8c_sys_args` | Copy the monitor command line as consecutive strings, beginning with the program name. | `HL` = destination, `DE` = capacity in bytes | Status, `B` = count, `DE` = destination. `+6..7` gives the required bytes including all terminators. Insufficient space, address wrap, or overlap with the 12-byte mailbox returns `Z8C_ST_RANGE` without copying strings. |
 | `z8c_arg_next` | Advance past one string in the argument buffer. | `DE` = current string | `DE` = address just after the terminator. Preserves `BC, HL`. Use the argument count to stop. |
 | `z8c_tmr_get` | Take a snapshot of the 50 Hz timer. | None | Status and the timer fields below. |
-| `z8c_tmr_set` | Update selected counters and the timer interrupt state. | `+1` = flags. Set `Z8C_TMR_SETTICK` with ticks at `+4..7`, or `Z8C_TMR_SETSECS` with seconds at `+8..11`, or both. Include `Z8C_TMR_IRQ_EN` to enable interrupts and `Z8C_TMR_IRQ_ACK` to acknowledge one. | Status and updated timer fields. Setting seconds also zeros the subtick. |
+| `z8c_tmr_set` | Update selected counters and the timer interrupt state. | `+1` = flags. Set `Z8C_TMR_SETTICK` with ticks at `+4..7`, or `Z8C_TMR_SETSECS` with seconds at `+8..11`, or both. Include `Z8C_TMR_IRQ_EN` to enable interrupts and `Z8C_TMR_IRQ_ACK` to acknowledge one (requires `FEAT_TIMER_IRQ=1`). | Status and updated timer fields. Setting seconds also zeros the subtick. |
 
 | Mailbox | Result fields |
 | --- | --- |
 | System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`, `Z8C_FEAT_SET_MB`, `Z8C_FEAT_CTRL`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes, `+9` ACIA routes (two bits per unit starting with ACIA0, 0 detached or moved, 1 UART0, 2 UART1, 3 file or split). |
-| Timer | `+1` flags (`Z8C_TMR_IRQ_EN`, `Z8C_TMR_IRQPEND`), `+2` frequency in Hz, `+3` ticks into the current second (0–49), `+4..7` tick counter, `+8..11` seconds counter. |
+| Timer | `+1` flags (`Z8C_TMR_IRQ_EN`, `Z8C_TMR_IRQPEND` with `FEAT_TIMER_IRQ=1`; `0` in stock builds), `+2` frequency in Hz, `+3` ticks into the current second (0–49), `+4..7` tick counter, `+8..11` seconds counter. |
 
 Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h`
 for 57600 and `19h` for 115200. A reported code of `FFh` means the current rate

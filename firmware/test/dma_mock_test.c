@@ -863,6 +863,7 @@ static void test_timer(void)
     exec_dma_raw(DMA_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
     assert(tmb.status == DMA_ST_OK && tmb.ticks == 1234 && tmb.secs == 42 && tmb.subtick == 0);
 
+#if FEAT_TIMER_IRQ
     /* Optional 50 Hz IRQ enable, latch, ack, disable, and session reset */
     tmb = (dma_timer_mailbox_t){ .flags = DMA_TMR_F_IRQ_EN };
     exec_dma_raw(DMA_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
@@ -903,6 +904,20 @@ static void test_timer(void)
     tmb = (dma_timer_mailbox_t){ .flags = 0 };
     exec_dma_raw(DMA_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
     assert(!dma_timer_irq_pending() && tmb.flags == 0);
+#else
+    /* Timer IRQ flags stay disabled while the 50 Hz counters keep advancing. */
+    tmb = (dma_timer_mailbox_t){ .flags = DMA_TMR_F_IRQ_EN };
+    exec_dma_raw(DMA_CMD_SYS_SET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.status == DMA_ST_OK && tmb.flags == 0 && !dma_timer_irq_pending());
+
+    dma_timer_tick_100hz();
+    dma_timer_tick_100hz();
+    dma_timer_tick_100hz();
+    dma_timer_tick_100hz();
+    assert(dma_timer_ticks() == 1236 && !dma_timer_irq_pending());
+    exec_dma_raw(DMA_CMD_SYS_GET_TIMER, &tmb, sizeof tmb);
+    assert(tmb.flags == 0 && tmb.ticks == 1236 && tmb.secs == 42 && tmb.subtick == 2);
+#endif
 
     /* Both 32-bit counters wrap, with seconds advancing on tick 50. */
     tmb.flags = DMA_TMR_F_SET_TICKS | DMA_TMR_F_SET_SECS;

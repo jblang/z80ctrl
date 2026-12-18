@@ -97,6 +97,11 @@
 #define FEAT_TMS9918 1
 #endif
 
+#ifndef FEAT_TIMER_IRQ
+/** @brief Drive Z80 /INT from the 50 Hz DMA timer when enabled by the guest. */
+#define FEAT_TIMER_IRQ 0
+#endif
+
 #ifndef DEBUG_BDOS
 /** @brief Include monitor-controlled tracing for standalone and exported-drive BDOS calls. */
 #define DEBUG_BDOS 0

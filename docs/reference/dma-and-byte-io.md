@@ -514,17 +514,20 @@ valid mailbox access.
 | Offset | Field | Use |
 | --- | --- | --- |
 | +0 | `status` | Output `DMA_ST_OK`. |
-| +1 | `flags` | Bit 0 `IRQ_EN` (input and output). Bit 1 `IRQ_ACK` on set or `IRQ_PEND` on return. Set-only bit 2 replaces ticks and bit 3 replaces seconds. |
+| +1 | `flags` | Bit 0 `IRQ_EN` (input and output). Bit 1 `IRQ_ACK` on set or `IRQ_PEND` on return. Set-only bit 2 replaces ticks and bit 3 replaces seconds. IRQ bits require `FEAT_TIMER_IRQ=1`; stock builds return `0` in `flags`. |
 | +2 | `tickfreq` | Always 50 Hz. |
 | +3 | `subtick` | Output ticks within the current second, from 0 through 49. |
 | +4–7 | `ticks` | 32-bit total tick counter. |
 | +8–11 | `secs` | 32-bit seconds counter. |
 
 Setting seconds also zeros the subtick. Setting ticks leaves seconds and
-subticks alone. Counters wrap at 32 bits. Each tick latches a pending IRQ if
-enabled. Disabling the IRQ clears pending. To acknowledge while keeping it
-enabled, set both bits 0 and 1. Normal guest start and exit clear the IRQ
-state. The counters continue advancing.
+subticks alone. Counters wrap at 32 bits. Driving `/INT` requires building
+with `FEAT_TIMER_IRQ=1`. When enabled, each tick latches a pending IRQ if
+`IRQ_EN` is set; disabling the IRQ clears pending, and acknowledging while
+keeping it enabled requires setting both bits 0 and 1. Normal guest start and
+exit clear the IRQ state. In stock builds (`FEAT_TIMER_IRQ=0`), the IRQ
+bits are ignored (`flags` returns `0`) while the 50 Hz counters continue
+advancing.
 
 On Rev 6, /WAIT decoding is independent of /M1. An interrupt acknowledge cycle
 can therefore enter the AVR I/O handler if the address falls in a quadrant

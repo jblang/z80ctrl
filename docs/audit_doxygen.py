@@ -18,7 +18,7 @@ profiles = {
     "rev4": (set(), {"BOARD_REV": "4"}, 22),
     "ds1306": ({"DS1302_RTC"}, {"DS1306_RTC": "1"}, 22),
     "optional": ({"BANK_PORT"}, {"BANK_BASE": "0x78", "BENCHMARK": "1", "SST_FLASH": "1",
-                                "DEBUG_BDOS": "1", "FEAT_XYMODEM": "1"}, 23),
+                                "DEBUG_BDOS": "1", "FEAT_XYMODEM": "1", "FEAT_TIMER_IRQ": "1"}, 23),
     "minimal": ({"BANK_PORT", "USE_RTC", "DS1302_RTC", "TMS_BASE", "SN76489_PORT", "MSX_KEY_BASE"}, {"FEAT_ROMWBW": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0", "FEAT_CPNET_FAT": "0", "FEAT_CPNET_FAT_CPM3": "0"}, 14),
     "avr128db64": ({"__AVR_ATmega1284P__"}, {"__AVR_AVR128DB64__": "1"}, None),
 }

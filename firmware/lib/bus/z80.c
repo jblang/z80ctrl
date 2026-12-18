@@ -35,6 +35,7 @@
 #include "strutil.h"
 
 #include "bus.h"
+#include "compiler.h"
 #include "io.h"
 #include "memory.h"
 #include "acia.h"
@@ -135,18 +136,13 @@ void z80_reset(uint32_t addr)
 #endif
 }
 
+#if FEAT_TIMER_IRQ
 /** @brief Cached state of the physical /INT driver. */
 static uint8_t irq_asserted = 0;
 
-/** @brief Update the open-drain /INT pin when the DMA timer's request changes.
- * Runs in the main loop and at I/O completion. The timer ISR updates the
- * pending state, while this routine owns the expander pin.
- */
-static void z80_sync_irq(void)
+/** @brief Update the open-drain /INT pin after a timer IRQ state change. */
+static NOINLINE void z80_apply_irq(uint8_t pending)
 {
-    uint8_t pending = dma_timer_irq_pending(); /* Timer's requested assertion level. */
-    if (pending == irq_asserted)
-        return;
     if (pending) {
         CTRLX_CLEAR(INTERRUPT);
         INT_OUTPUT;
@@ -155,6 +151,21 @@ static void z80_sync_irq(void)
     }
     irq_asserted = pending;
 }
+
+/** @brief Fast check for timer IRQ changes; calls z80_apply_irq() only on edges. */
+static inline __attribute__((always_inline)) void z80_sync_irq_inline(void)
+{
+    uint8_t pending = dma_timer_irq_pending(); /* Timer's requested assertion level. */
+    if (pending != irq_asserted)
+        z80_apply_irq(pending);
+}
+
+/** @brief Callback entry point assigned to irq_sync_function during z80_run(). */
+static void z80_sync_irq(void)
+{
+    z80_sync_irq_inline();
+}
+#endif
 
 /** @brief Report only the watched signals that stopped execution.
  * @param asserted Active signals selected by the break mask.
@@ -173,45 +184,55 @@ static void report_signals(uint8_t asserted)
 
 void z80_run(void)
 {
+    uint8_t asserted = 0;
+    const uint8_t mask = halt_mask;
     fetch_state = FETCH_START;
     // configure IO extender to interrupt on halt condition
     iox0_write(IOX_INTCON(CTRLX_PORT), 0xff);
     iox0_write(IOX_DEFVAL(CTRLX_PORT), 0xff);
-    iox0_write(IOX_GPINTEN(CTRLX_PORT), halt_mask);
+    iox0_write(IOX_GPINTEN(CTRLX_PORT), mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); // clear interrupts
     watch_flag = 0;
     dma_on_z80_start();
+#if FEAT_TIMER_IRQ
     irq_sync_function = z80_sync_irq;
+#endif
     bus_release();
     clk_run();
     for (;;) {
         if (!GET_WAIT)
             iorq_dispatch();
-        z80_sync_irq();
+#if FEAT_TIMER_IRQ
+        z80_sync_irq_inline();
+#endif
         if (watch_flag)
             break;
-        if (!halt_mask) // halt checking disabled
+        if (!mask) // halt checking disabled
             continue;
+#if FEAT_TIMER_IRQ
         /* The AVR drives timer /INT as an output, outside the expander's input capture. */
-        if ((halt_mask & INTERRUPT) && irq_asserted) {
-            report_signals(INTERRUPT);
+        if ((mask & INTERRUPT) && irq_asserted) {
+            asserted = INTERRUPT;
             break;
         }
+#endif
 #if (BOARD_REV == 5 || BOARD_REV == 6)
         // skip slow status check if no interrupt from IO extender
         if (GET_IOXINT)
             continue;
 #endif
         /* Invert active-low levels before masking out disabled signals. */
-        uint8_t asserted = ~iox0_read(IOX_INTCAP(CTRLX_PORT)) & halt_mask;
-        if (asserted) {
-            report_signals(asserted);
+        asserted = ~iox0_read(IOX_INTCAP(CTRLX_PORT)) & mask;
+        if (asserted)
             break;
-        }
     }
+    if (asserted)
+        report_signals(asserted);
+#if FEAT_TIMER_IRQ
     irq_sync_function = NULL;
     dma_timer_reset();
     z80_sync_irq();
+#endif
     acia_reset();
     ctrl_reset();
 #if FEAT_CPM_FAT

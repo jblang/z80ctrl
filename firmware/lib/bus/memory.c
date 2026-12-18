@@ -30,6 +30,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
+#include "compiler.h"
 #include "ffwrap.h"
 #include "harvard.h"
 
@@ -187,10 +188,27 @@ void mem_read16(uint16_t addr, void* buf, uint16_t len)
         mem_iterate(addr, addr + len - 1, mem_read_page, buf);
 }
 
+/** @brief Write a nonempty span within a single 256-byte guest page. */
+static NOINLINE void mem_write_single_page(uint16_t addr, const void* buf, uint8_t endlo)
+{
+    if (GET_BUSACK)
+        return;
+    MREQ_LO;
+    ADDRHI_WRITE(addr >> 8);
+    mem_write_page(addr & 0xff, endlo, (void*)buf);
+    MREQ_HI;
+}
+
 void mem_write16(uint16_t addr, const void* buf, uint16_t len)
 {
-    if (len)
-        mem_iterate(addr, addr + len - 1, mem_write_page, (void*)buf);
+    if (!len)
+        return;
+    uint8_t startlo = addr & 0xff;
+    if (len <= (uint16_t)(0x100u - startlo)) {
+        mem_write_single_page(addr, buf, startlo + (uint8_t)(len - 1));
+        return;
+    }
+    mem_iterate(addr, addr + len - 1, mem_write_page, (void*)buf);
 }
 
 /** @brief Transfer an inclusive range using successive 64 KiB bank windows.

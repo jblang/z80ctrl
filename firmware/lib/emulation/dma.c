@@ -73,8 +73,10 @@ static uint8_t prg_argc;
 /** @brief Borrowed launch strings available until the monitor clears the registration. */
 static char* const* prg_argv;
 
-static volatile uint8_t tmr_subtick, /**< Ticks elapsed in this second. */
-    tmr_irq_flags;                  /**< IRQ enable and pending bits. */
+static volatile uint8_t tmr_subtick; /**< Ticks elapsed in this second. */
+#if FEAT_TIMER_IRQ
+static volatile uint8_t tmr_irq_flags; /**< IRQ enable and pending bits. */
+#endif
 static volatile uint32_t tmr_ticks, /**< Free-running tick count shared by DMA and byte I/O. */
     tmr_secs;                       /**< Free-running seconds count, read atomically by DMA. */
 
@@ -300,16 +302,22 @@ static void handle_timer_op(uint8_t cmd, dma_timer_mailbox_t* mb)
                 tmr_secs = mb->secs;
                 tmr_subtick = 0;
             }
+#if FEAT_TIMER_IRQ
             /* New enable state and any pending bit preserved from the previous state. */
             uint8_t irq = mb->flags & DMA_TMR_F_IRQ_EN;
             if (irq && !(mb->flags & DMA_TMR_F_IRQ_ACK))
                 irq |= tmr_irq_flags & DMA_TMR_F_IRQ_PEND;
             tmr_irq_flags = irq;
+#endif
         }
         mb->ticks = tmr_ticks;
         mb->secs = tmr_secs;
         mb->subtick = tmr_subtick;
+#if FEAT_TIMER_IRQ
         mb->flags = tmr_irq_flags;
+#else
+        mb->flags = 0;
+#endif
     }
     mb->status = DMA_ST_OK;
     mb->tickfreq = DMA_TMR_FREQ;
@@ -559,8 +567,10 @@ void dma_timer_tick_100hz(void)
             tmr_subtick = 0;
             tmr_secs++;
         }
+#if FEAT_TIMER_IRQ
         if (tmr_irq_flags & DMA_TMR_F_IRQ_EN)
             tmr_irq_flags |= DMA_TMR_F_IRQ_PEND;
+#endif
     }
 }
 
@@ -575,10 +585,16 @@ uint32_t dma_timer_ticks(void)
 
 void dma_timer_reset(void)
 {
+#if FEAT_TIMER_IRQ
     tmr_irq_flags = 0;
+#endif
 }
 
 uint8_t dma_timer_irq_pending(void)
 {
+#if FEAT_TIMER_IRQ
     return (tmr_irq_flags & DMA_TMR_F_IRQ_PEND) != 0;
+#else
+    return 0;
+#endif
 }

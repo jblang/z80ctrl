@@ -78,9 +78,11 @@ https://gcc.gnu.org/onlinedocs/gcc-13.2.0/cpp/Argument-Prescan.html#Argument-Pre
 /* The output latch also controls input pull-ups. */
 
 /** @brief Configure the pins in mask V on port P as outputs. */
-#define GPIO_OUTPUT(P, V) GPIO_DDR_P(P) |= (V)
+#define GPIO_OUTPUT(P, V)                                                                                      \
+    ((__builtin_constant_p(V) && (uint8_t)(V) == GPIO_ALL) ? (GPIO_DDR_P(P) = GPIO_ALL) : (GPIO_DDR_P(P) |= (V)))
 /** @brief Configure the pins in mask V on port P as inputs. */
-#define GPIO_INPUT(P, V) GPIO_DDR_P(P) &= ~(V)
+#define GPIO_INPUT(P, V)                                                                                       \
+    ((__builtin_constant_p(V) && (uint8_t)(V) == GPIO_ALL) ? (GPIO_DDR_P(P) = 0) : (GPIO_DDR_P(P) &= ~(V)))
 /** @brief Replace the entire output latch on port P with byte V. */
 #define GPIO_WRITE(P, V) GPIO_PORT_P(P) = (V)
 /** @brief Set the latch bits selected by V on port P. */

@@ -122,7 +122,9 @@ uint8_t io_in(uint8_t addr);
  * The dispatcher invokes it only after acquiring the Z80 bus.
  */
 extern void (*dma_function)(void);
+#if FEAT_TIMER_IRQ
 /** @brief Optional callback to synchronize the guest interrupt line at I/O completion. */
 extern void (*irq_sync_function)(void);
+#endif
 
 #endif

@@ -39,6 +39,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("io-no-altair", io_sources, (*io_flags, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("io-no-video", io_sources, (*io_flags, "-DFEAT_TMS9918=0"))
     run_rev6_mock("io-rtc", io_sources, (*io_flags, "-DUSE_RTC"))
+    run_rev6_mock("io-timer-irq", io_sources, (*io_flags, "-DFEAT_TIMER_IRQ=1"))
     run_rev6_mock("acia", (
         "test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c",
     ), ("-Werror=return-type",))
@@ -75,6 +76,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("dma-rtc", (
         *dma_sources, "lib/peripherals/mmc.c", "lib/peripherals/rtc.c",
     ), (*dma_flags, "-DUSE_RTC"))
+    run_rev6_mock("dma-timer-irq", dma_sources, (*dma_flags, "-DFEAT_TIMER_IRQ=1"))
     run_rev6_mock("xmodem", (
         "test/xmodem_mock_test.c", "lib/util/xmodem.c", "lib/util/ffwrap.c",
     ))
