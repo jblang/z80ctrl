@@ -64,13 +64,13 @@ static uint8_t ports[256];
 
 /** @def IO_INT
  * @brief Emit the field for an AVR-handled device in the current dispatch table.
- * In include order, the expansions emit names, block widths, read
- * callbacks, an empty external observer entry, and write callbacks.
+ * In include order, the expansions emit names, block widths, read callbacks,
+ * and write callbacks.
  */
 /** @def IO_EXT
  * @brief Emit the field for a device that drives its own read result.
- * In include order, the expansions emit names, block widths, an empty
- * internal read entry, external read observers, and write callbacks.
+ * In include order, the expansions emit names and block widths; external
+ * handlers are dispatched explicitly so non-TMS external ports skip PROGMEM lookups.
  */
 
 /** @brief Packed device names in AVR flash, indexed by device ID. */
@@ -97,8 +97,6 @@ static const uint8_t block_width[] PROGMEM = {
 typedef uint8_t (*device_read_fn)(void);
 /** @brief Consume the byte sampled on a Z80 I/O write. */
 typedef void (*device_write_fn)(uint8_t);
-/** @brief Observe the data driven by an external device on a Z80 I/O read. */
-typedef void (*device_observe_fn)(uint8_t);
 
 /** @brief Internal read callbacks for IDs below EXT_UNKNOWN, with NULL for no handler. */
 static device_read_fn const device_read[] PROGMEM = {
@@ -110,27 +108,15 @@ static device_read_fn const device_read[] PROGMEM = {
 };
 _Static_assert(sizeof device_read / sizeof device_read[0] == EXT_UNKNOWN, "device_read count");
 
-/** @brief External read observers indexed by device ID minus EXT_UNKNOWN. */
-static device_observe_fn const device_observe[] PROGMEM = {
-#define IO_INT(id, name, width, read_fn, write_fn)
-#define IO_EXT(id, name, width, observe_fn, write_fn) observe_fn,
-#include "io_devices.h"
-#undef IO_INT
-#undef IO_EXT
-    NULL
-};
-_Static_assert(sizeof device_observe / sizeof device_observe[0] == DEV_INVALID - EXT_UNKNOWN + 1, "device_observe count");
-
-/** @brief Write callbacks for all device IDs, with NULL where writes are ignored. */
+/** @brief Write callbacks for internal device IDs below EXT_UNKNOWN, with NULL where writes are ignored. */
 static device_write_fn const device_write[] PROGMEM = {
 #define IO_INT(id, name, width, read_fn, write_fn) write_fn,
-#define IO_EXT(id, name, width, observe_fn, write_fn) write_fn,
+#define IO_EXT(id, name, width, observe_fn, write_fn)
 #include "io_devices.h"
 #undef IO_INT
 #undef IO_EXT
-    NULL
 };
-_Static_assert(sizeof device_write / sizeof device_write[0] == DEV_INVALID + 1, "device_write count");
+_Static_assert(sizeof device_write / sizeof device_write[0] == EXT_UNKNOWN, "device_write count");
 
 void iorq_list(void)
 {
@@ -290,18 +276,26 @@ uint8_t iorq_dispatch()
         } else {
             // set pullups in case no external device drives the bus
             DATA_WRITE(UNASSIGNED_PORT_VALUE);
-            /* Optional observer receives the external device's bus byte. */
-            device_observe_fn observe_func = pgm_read_ptr(&device_observe[devid - EXT_UNKNOWN]);
+            _NOP();
             data = DATA_READ;
-            if (observe_func != NULL)
-                observe_func(data);
+#if FEAT_TMS9918 && defined(TMS_BASE)
+            if (devid == EXT_TMS_REG)
+                tms_save_status(data);
+#endif
         }
     } else {
         data = DATA_READ;
         if (!GET_WR) {
-            device_write_fn write_func = pgm_read_ptr(&device_write[devid]); /* Write handler or NULL. */
-            if (write_func != NULL)
-                write_func(data);
+            if (devid < EXT_UNKNOWN) {
+                device_write_fn write_func = pgm_read_ptr(&device_write[devid]); /* Write handler or NULL. */
+                if (write_func != NULL)
+                    write_func(data);
+            }
+#if FEAT_TMS9918 && defined(TMS_BASE)
+            else if (devid == EXT_TMS_REG) {
+                tms_save_reg(data);
+            }
+#endif
         }
     }
     if (!dma_function) {

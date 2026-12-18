@@ -37,6 +37,7 @@
 
 #include "io.h"
 
+#include "compiler.h"
 #include "harvard.h"
 
 #include "memstream.h"
@@ -213,7 +214,7 @@ void tms_config()
     tms_writereg(TMS_SCREEN_COLORS, screen_colors);
 }
 
-void tms_save_reg(uint8_t data)
+void NOINLINE tms_save_reg(uint8_t data)
 {
     if (reg_high_byte) {
         if (data & 0x80) {
