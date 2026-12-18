@@ -35,6 +35,7 @@ for remaining work and the [developer guide](../../README.md) for current proced
 | --- | --- |
 | [Host test harness](builds-tests-and-documentation/test-harness.md) | Automated monitor, guest and RomWBW integration tests |
 | [Interactive host console and debugger](builds-tests-and-documentation/interactive-host-console-and-debugger.md) | Booted both CP/M versions in one Linux session. Verified first-fetch breakpoints, stepping and I/O traces on the host and stock Rev 6. |
+| [macOS host checks](builds-tests-and-documentation/macos-host-checks.md) | Fixed macOS PTY handling (`f56fee1`, `ae2bccc`, `0e1f745`) and passed local `check`, `integration`, packaged `integration-all`, and a live interactive console check on macOS. |
 | [Guest service board tests](builds-tests-and-documentation/guest-service-board-tests.md) | Both RomWBW slices passed 130-record copies and warm boots on the replacement disk. Hardware Validation replaced the routine checklist. |
 | [Automated Rev 6 validation](builds-tests-and-documentation/automated-rev6-validation.md) | Ten smoke tests passed in 64–68 seconds each, including timed CP/NET copies, ZMODEM readback and cleanup. Card backups were verified separately. |
 | [PlatformIO migration](builds-tests-and-documentation/platformio-build.md) | One build system for firmware, guest programs and host tests |

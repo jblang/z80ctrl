@@ -75,7 +75,6 @@ nav:
         - Index and priorities: docs/developer/plans/README.md
         - Loose ends:
           - Index: docs/developer/plans/loose-ends/README.md
-          - macOS host checks: docs/developer/plans/loose-ends/macos-host-checks.md
           - Windows host checks: docs/developer/plans/loose-ends/windows-host-checks.md
           - IOX hardware validation: docs/developer/plans/loose-ends/iox-hardware-validation.md
           - USBasp bootloader: docs/developer/plans/loose-ends/usbasp-bootloader.md
@@ -114,6 +113,7 @@ nav:
         - Builds, tests and documentation:
           - Host integration tests: docs/developer/plans/complete/builds-tests-and-documentation/test-harness.md
           - Interactive host console and debugger: docs/developer/plans/complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md
+          - macOS host checks: docs/developer/plans/complete/builds-tests-and-documentation/macos-host-checks.md
           - Guest service board tests: docs/developer/plans/complete/builds-tests-and-documentation/guest-service-board-tests.md
           - Automated Rev 6 validation: docs/developer/plans/complete/builds-tests-and-documentation/automated-rev6-validation.md
           - PlatformIO migration: docs/developer/plans/complete/builds-tests-and-documentation/platformio-build.md

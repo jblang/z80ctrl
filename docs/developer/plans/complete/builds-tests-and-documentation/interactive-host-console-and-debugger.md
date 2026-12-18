@@ -316,6 +316,6 @@ revision, mapper and clock divider):
 [GREET walkthrough]: ../../../../guides/monitor.md#debugging
 [rehearse the board checks]: automated-rev6-validation.md#host-verification
 [Loose ends]: ../../loose-ends/README.md
-[macOS host checks]: ../../loose-ends/macos-host-checks.md
+[macOS host checks]: macos-host-checks.md
 [Windows host checks]: ../../loose-ends/windows-host-checks.md
 [four-window mapper check]: ../../loose-ends/four-window-mapper.md

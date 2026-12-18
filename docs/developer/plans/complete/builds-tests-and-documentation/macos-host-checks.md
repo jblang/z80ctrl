@@ -1,13 +1,13 @@
 # macOS host checks
 
-**Open · 2026-12-17.** The automated `integration` suite (monitor, Intel HEX
-and redirected input, disassembler, guests, and all five `test_terminal` PTY
-checks) passed on macOS at `0e1f745` both locally (`galactica`, 1.99s) and on
-GitHub Actions (`macos-latest`, run `50228166936`, 1m4s). Local `check`,
-packaged `integration-all`, and the manual live interactive console check remain
-open. Record the OS, terminal and revision with each remaining result.
+**Complete · 2026-12-17.** After three macOS PTY fixes (`f56fee1`, `ae2bccc`,
+`0e1f745`), all automated host suites (`check`, `integration`, and the
+[packaged integration suite] `integration-all`) plus a live interactive console
+session passed locally on `galactica` (macOS 27.2.1, arm64).
 
-## Recorded results
+## Outcome
+
+### Fixes
 
 Three macOS-specific fixes resolved the `test_terminal` PTY hang and failures:
 
@@ -22,20 +22,40 @@ Three macOS-specific fixes resolved the `test_terminal` PTY hang and failures:
   `test_terminal.py` when comparing saved and restored `lflag` values after
   returning from raw mode to `ICANON`.
 
+### Recorded results
+
 | Environment | Revision | Check | Result |
 | --- | --- | --- | --- |
+| Local `galactica` (macOS 27.2.1, arm64, Apple clang 21.0.0) | `932db28` | `pio run -e host -t check` | Passed in 7.92s (60 C host checks, ATmega1284P and AVR128DB64 AVR device header checks, and 15 host-tool Python unit tests). |
+| Local `galactica` (macOS 27.2.1, arm64, Apple clang 21.0.0) | `932db28` | `Z80CTRL_CARD=... pio run -e host -t integration-all` (packaged Rev 6 `sd_card`, RomWBW `c58179c`) | Passed in 8.67s (monitor, redirected console, guests, 11 scripted RomWBW/CP/NET cases at seed 0, and all 5 PTY `test_terminal` sessions including CP/M 2.2, CP/M 3 and custom halt key). |
+| Local `galactica` (macOS 27.2.1, arm64, `zsh`) | `932db28` | `Z80CTRL_CARD=... pio run -e host -t interactive` (packaged Rev 6 `sd_card`) | Passed manual spot check (see below). |
 | Local `galactica` (macOS) | `0e1f745` | `pio run -e host -t integration` | Passed in 1.99s (required `SSL_CERT_FILE` from PlatformIO `penv`'s `certifi` bundle for initial `host_tools.py` archive downloads). |
 | GitHub Actions `macos-latest` (`macos-26-arm64`) | `0e1f745` | `integration` (run `50228166936`, job `154911678635`) | Passed in 1m4s. |
 | GitHub Actions `macos-latest` (`macos-26-arm64`) | `1129e1f` | `checks`, `guest`, `romwbw` (run #37, `50214346504`) | Passed (`checks` 57s, `guest` 65s, `romwbw` 137s). |
 
-## Remaining automated suites
+### Live interactive console session and deviations
 
-Run `check` and the [packaged integration suite] locally with `host`. The
-redirected input tests cover EOF at the prompt and during guest execution, and
-the pseudoterminal tests check terminal recovery after an interrupt and a
-failed mount.
+The manual live session on `galactica` (`932db28`, packaged Rev 6 `sd_card`)
+ran with a temporary image (`Z80CTRL_IMAGE` unset) and directly exercised:
 
-## Interactive console check
+- `ls`, `base 0`, `loadbin 1000 /EXAMPLES/GREET.PRG 2`, and `run 1000`.
+- Debugger stop and watch flow: `break opfetch 1000`, `debug 1000`,
+  `watch opfetch 1000 100f`, and `c`, tracing `1003h` (`ld hl, 13b8h`),
+  `1006h` (`call 1081h`), greeting output, and `1009h` (`halt`).
+- Intel HEX round trip: `fill 0 ffff asc`, `savehex 0 ff test.hex`,
+  `fill 0 ffff 0`, `loadhex test.hex` (256 bytes reloaded), confirmed with
+  `dump 0` (also confirmed error handling on missing `in.hex`).
+- RomWBW boot menu (`romwbw`), booting slice `1.0` (CP/M 2.2), running `dir`,
+  and returning cleanly to `z80ctrl:/>` with Ctrl+].
+
+Compared to the original manual checklist below, Backspace editing,
+`Z80CTRL_IMAGE` persistence/reopen, guest Ctrl+C, CP/M 3 (`1.3`) relaunch,
+custom halt key (`^E`), `quit` terminal restoration, and source-card
+immutability were not re-typed manually; all of them passed on `galactica`
+under the automated macOS PTY sessions (`test_terminal.py`) in packaged
+`integration-all` at `932db28`.
+
+## Original interactive console checklist
 
 Check the [interactive target] directly on macOS. Set `Z80CTRL_CARD` to the
 extracted Rev 6 `sd_card` directory and `Z80CTRL_IMAGE` to a new file outside
@@ -60,7 +80,7 @@ the same ROM and disk. Record the seed printed by the runner and keep the
 trace showing the bank mapping and first fetch. Only scripted boots provide
 those diagnostics.
 
-[interactive target]: ../../host-integration.md#start-the-monitor
-[debugger procedure]: ../../../guides/monitor.md#debugging
-[packaged integration suite]: ../../host-integration.md#test-a-package-before-copying-it-to-a-card
-[scripted boot]: ../../host-integration.md#replay-a-boot
+[interactive target]: ../../../host-integration.md#start-the-monitor
+[debugger procedure]: ../../../../guides/monitor.md#debugging
+[packaged integration suite]: ../../../host-integration.md#test-a-package-before-copying-it-to-a-card
+[scripted boot]: ../../../host-integration.md#replay-a-boot
