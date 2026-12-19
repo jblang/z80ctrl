@@ -1,6 +1,6 @@
 # Loose-ends triage
 
-**Updated · 2026-12-17.** Tracks only actionable follow-up TODOs from
+**Updated · 2026-12-19.** Tracks only actionable follow-up TODOs from
 [Open plans](../README.md#loose-ends). Completed items are in
 [Completed plans](../complete/README.md).
 
@@ -12,3 +12,4 @@
 | [USBasp bootloader](usbasp-bootloader.md) | Factory-new ATmega1284P and USBasp programmer to verify `[env:classic-bootloader]` and subsequent UART0 upload. |
 | [IOX hardware validation](iox-hardware-validation.md) | SPI I/O expander board connected, J11 jumper changes, power-up/reset logic-analyzer captures, MCP3008 ADC, and both RTC drivers. |
 | [Windows host checks](windows-host-checks.md) | Native Windows machine for local `host-win` suites and live interactive console check. |
+| [NMOS Z80 debugger timing](nmos-debugger-timing.md) | Physical NMOS Z80 (2.5–4 MHz) fitted on Rev 6 to verify `FEAT_DEBUG_SLOW_CPU=1` (`200 ns` high / `250 ns` settle). |

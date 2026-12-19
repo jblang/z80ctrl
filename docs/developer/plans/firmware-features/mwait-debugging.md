@@ -24,8 +24,13 @@ Rev 6 with its own hardware clock running first, add a compile-time
 preserves normal `run` and I/O dispatch behavior, then evaluate external
 clocks on Rev 6 and Rev 4.
 
-Keep [software-clock debugger optimization](../firmware-optimization/debugger-optimization.md)
-separate; those trials need no logic analyzer or external clock.
+[Software-clock debugger optimization](../complete/firmware/debugger-optimization.md#outcome)
+is complete and separate; those trials need no logic analyzer or external
+clock. Because `ADDRHI` sits behind the MCP23S17 SPI expander on Rev 6,
+software-clock low-byte pre-filtering reaches `~676–967 kHz` pure Z80
+clock on narrow ranges (`<256 B`) but inherently saturates at `~195 kHz`
+on wide ranges (`≥256 B`). Accelerating wide-range breakpoints beyond
+`~200 kHz` on Rev 6 therefore belongs in this memory-wait debugging plan.
 
 Required equipment for bring-up: a Rev 6 board (and a Rev 4 board if testing
 the `J9` circuit), the 512 KiB companion CPU/RAM/RTC board or compatible

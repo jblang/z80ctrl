@@ -182,7 +182,7 @@ two-module entry duplicated the new control.
 | [Timed smoke tests](avr-compiler-flags/timed-results.csv) | Compare the first finalist with stock. Divide cycle totals by count. Preserve whole-copy times in seconds. |
 | [Follow-up screen](avr-compiler-flags/follow-up.csv) | Five samples in cycles per operation for each of seven diagnostic builds. |
 | [Finalist verification](avr-compiler-flags/verification.csv) | Compare `strict-x+O2-bus-io+O2-bus-z80` with the stock means. Only the candidate's individual runs appear here. |
-| [Local optimization](avr-compiler-flags/local.csv) | Compare `stock` and `local` with and without diagnostics. The [step trials](debugger-optimization/stepping.csv) cover the separate debugger changes. |
+| [Local optimization](avr-compiler-flags/local.csv) | Compare `stock` and `local` with and without diagnostics. The [step trials](../complete/firmware/debugger-optimization/stepping.csv) cover the separate debugger changes. |
 | [Directive trials](avr-compiler-flags/inlining.csv) | Compare each removal with the baseline row for the same flag set. The source lines refer to the tested snapshot. |
 
 The following ten individual settings reproduced the original stock
@@ -419,7 +419,7 @@ distinct images from 91 builds. The disassembler costs 2,012 flash
 bytes with local `-O2`, up from 1,962 bytes.
 
 Five runs per regular image gave these means. Each guest command
-checks 4,096 results. Each [debugger run](debugger-optimization.md#debugger-trials) checks
+checks 4,096 results. Each [debugger run](../complete/firmware/debugger-optimization.md#debugger-trials) checks
 the final breakpoint and includes the listing and prompt.
 
 | Command | Original mean (ms) | Local mean (ms) | Change |

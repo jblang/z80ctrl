@@ -18,6 +18,7 @@ for remaining work and the [developer guide](../../README.md) for current proced
 | [Disassembler size and performance](firmware/disassembler-size.md) | Saved 1,722 bytes of Rev 6 flash relative to the corrected decoder |
 | [Disassembler and file service stack](firmware/disassembler-and-file-service-measurements.md) | Stock-adjusted Rev 6 peak stack stayed at 755 B for disassembly and 1,348 B (1,372 B from `romwbw`) for mapped `PIP` through close. |
 | [ZMODEM receiver stack use](firmware/zmodem-stack-use.md) | Stock-adjusted Rev 6 peak stack stayed at 2,903 B on a 65,539-byte dual-window upload (2,907 B canceled) with over 9,370 B of free SRAM gap. |
+| [Debugger optimization](firmware/debugger-optimization.md) | Software-clock debugger fast-miss filtering, `F_CPU`-scaled CMOS/NMOS delays (`FEAT_DEBUG_SLOW_CPU`), `fputs` disassembly, and `z80.c` refactor (`7da7427`, `ed6ad48`, `369e4b8`, +544 B flash, +0 B SRAM) cut `narrow-opfetch` 70.8% (`676 kHz` pure), `narrow-memwr` 76.0% (`967 kHz` pure), and `debug-watch` 36.3%. |
 
 ## Guest software and storage
 

@@ -25,7 +25,7 @@ is committed; Ranks 2–3 are optional smaller tweaks.
 | Rank | Experiment | Potential payoff | Effort |
 | ---: | --- | --- | --- |
 | 1 | Replace soft ports with fixed I/O port dispatch | Reclaims `256 B` static SRAM (`ports[256]`) and ~350–500 B flash (`device_read[]`, `device_write[]`, `block_width[]`, `device_name[]`, `iorq_assign`, `assign` CLI), plus ~11–18 AVR cycles/dispatch (~2.5–4% Altair `PIP`, ~3–5 cycles on external `78h` writes) | Moderate. Remove `assign` CLI, replace `ports[256]` with `switch (addr)`, gate ACIA via `acia_attached()`, update `BENCHMARK`/runner/docs/mocks. |
-| 2 | `GPIOR0` bit flags (`watch_flag`, `dma_pending`) and `mask == 0` loop split | Cuts `/WAIT` polling from `11` to `~6–7` AVR cycles (`300–350 ns`) and trims `~3–4` cycles from non-DMA dispatch (~25–48 ms combined on Altair) | Low–Moderate. Portability macro for ATmega1284P `GPIOR0`, AVR128DB64 `GPR.GPR0`, and host fallback. |
+| 2 | `GPIOR0` bit flags (`watch_flag`, `dma_pending`) and `mask == 0` loop split | Cuts `/WAIT` polling from `11` to `~6–7` AVR cycles (`300–350 ns`), replaces `lds` + `cpse` with `sbic` on every `debug_loop()` falling edge, and trims `~3–4` cycles from non-DMA dispatch (~25–48 ms combined on Altair) | Low–Moderate. Portability macro for ATmega1284P `GPIOR0`, AVR128DB64 `GPR.GPR0`, and host fallback. |
 | 3 | Replace `iorq_dispatch()` return value with `iorq_last_data` | Eliminates `push/pop r28` + `mov`×2 (`6` cyc) in favor of a `2`-cycle `sts` (`~4` cycles/dispatch net, ~20 ms on Altair `PIP`, `1 B` SRAM) | Low. Best evaluated alongside Rank 1. |
 
 1. **Fixed I/O port dispatch.** In
@@ -80,7 +80,11 @@ is committed; Ranks 2–3 are optional smaller tweaks.
    and `if (!mask)` takes `6` of the `11` idle `/WAIT` poll cycles. Moving
    `watch_flag` to a `GPIOR0` bit (`sbic` = `1–2` cycles) and splitting
    `mask == 0` from `mask != 0` drops polling toward `6–7` AVR cycles
-   (`300–350 ns`, ~10–18 ms on Altair). Similarly, checking a 1-bit
+   (`300–350 ns`, ~10–18 ms on Altair). Because
+   [Debugger optimization](../complete/firmware/debugger-optimization.md#outcome)
+   also polls `watch_flag` in `debug_loop()`, moving it to `GPIOR0`
+   automatically replaces `lds` + `cpse` with `sbic` on every falling clock
+   edge during software-clock debugging. Similarly, checking a 1-bit
    `GPIOR0` `dma_pending` flag instead of the 2-byte `dma_function` pointer
    in `iorq_dispatch()` (`lds`×2 + `or` + `brne` = `6` cycles) saves `~3–4`
    cycles per non-DMA dispatch (~15–30 ms on Altair). Wrap the flag access
