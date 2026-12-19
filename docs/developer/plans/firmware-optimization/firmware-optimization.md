@@ -18,8 +18,8 @@ for fixed disk image sizing (`zero` + `mount`), RomWBW `CTRL_SYNC`,
 monitor-return `diskimg_sync_all()`, and `cpmfs.c` `op_open()` /
 `op_file_size()` cleanup ahead of Order 3
 ([Debugger optimization](debugger-optimization.md), implemented and verified
-on Rev 6 at `7da7427` (`1f7dd2a0261c`, `84,280 B` flash / `4,123 B` static
-SRAM), kept open for follow-up refactoring). Keep building fast-seek
+on Rev 6 at `7da7427` and refactored at `ed6ad48`, `e224fc2e531b`,
+`84,232 B` flash / `4,123 B` static SRAM, kept open for final archival). Keep building fast-seek
 maps at mount for all supported image formats.
 
 ## Work order

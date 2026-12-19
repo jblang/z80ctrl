@@ -1,9 +1,10 @@
 # Debugger optimization
 
-**Open · 2026-12-19.** All software-clock debugger optimizations (Trials 1–10)
-are implemented and verified on host and Rev 6 hardware, committed at `7da7427`
-and kept open for follow-up refactoring before archiving. Keep the
-software-clock debugger as the default.
+**Open · 2026-12-19.** Trials 1–10 are committed at `7da7427`, followed by the
+`z80.c` conditional-abstraction refactor and shared `ALWAYS_INLINE` macro at
+`ed6ad48` (`e224fc2e531b`, `84,232 B` flash / `4,123 B` static SRAM;
+benchmarked on Rev 6 at `0ee3a1850617`). Keep the software-clock debugger as
+the default.
 [Memory-wait debugging](../firmware-features/mwait-debugging.md) remains a
 separate feature plan.
 
@@ -13,35 +14,43 @@ archiving this plan and its CSV folder under `complete/firmware/`.
 
 ## Outcome
 
-Final regular Rev 6 firmware (`1f7dd2a0261c`) adds `+598 B` flash and `0 B`
-static SRAM over the `9db03ea` baseline (`e469503` code):
+Committed regular Rev 6 firmware (`ed6ad48`, `e224fc2e531b`) adds `+550 B`
+flash (`84,232 B`) and `0 B` static SRAM (`4,123 B`) over the `9db03ea`
+baseline (`e469503` code). The timing table below reports the Rev 6
+measurements taken on the pre-`ALWAYS_INLINE` refactor image (`0ee3a1850617`,
+`84,270 B` flash, `690ca4a9f53b` diagnostic at `97,792 B`), whose `debug_loop`
+logic matches `ed6ad48` (`−38 B` flash from LTO `call`/`rcall` relaxation and
+`lo_filter_rejects()`):
 
-| Metric | `9db03ea` baseline | Final (`1f7dd2a0261c`) | Change |
+| Metric | `9db03ea` baseline | Refactor (`0ee3a1850617`) | Change |
 | --- | ---: | ---: | ---: |
-| Regular flash | 83,682 B | 84,280 B | +598 B |
+| Regular flash | 83,682 B | 84,270 B (`84,232 B` at `ed6ad48`) | +588 B (+550 B at `ed6ad48`) |
 | Static SRAM (excl. stack/heap) | 4,123 B | 4,123 B | +0 B |
-| Diagnostic flash | 97,210 B | 97,794 B | +584 B |
-| `step 4096`, `opfetch` | 112.073 ms | 85.645 ms | −23.6% |
-| `step 4096`, `memrd` | 115.966 ms | 88.769 ms | −23.5% |
-| `step 4096`, `miss` | 112.055 ms | 91.821 ms | −18.1% |
-| `narrow-opfetch` (4,096 NOPs) | 105.078 ms (166 kHz pure) | 33.912 ms (596 kHz pure) | **−67.7% (3.10×)** |
-| `narrow-memwr` (1,024 writes) | 226.192 ms (199 kHz pure) | 62.620 ms (813 kHz pure) | **−72.3% (3.61×)** |
-| `full-disasm` (64 B mixed) | 81.873 ms | 81.873 ms | −0.0% |
-| `debug-step` (diag) | 879.00 cyc/op | 1,106.00 cyc/op | +25.8% |
-| `debug-break` (diag) | 560.07 cyc/op | 476.88 cyc/op | −14.9% |
-| `debug-watch` (diag) | 8,504.23 cyc/op | 5,400.94 cyc/op | **−36.5%** |
+| Diagnostic flash | 97,210 B | 97,792 B | +582 B |
+| `step 4096`, `opfetch` | 112.073 ms | 85.276 ms | −23.9% |
+| `step 4096`, `memrd` | 115.966 ms | 88.312 ms | −23.8% |
+| `step 4096`, `miss` | 112.055 ms | 91.379 ms | −18.5% |
+| `narrow-opfetch` (4,096 NOPs) | 105.078 ms (166 kHz pure) | 33.902 ms (597 kHz pure) | **−67.7% (3.10×)** |
+| `narrow-memwr` (1,024 writes) | 226.192 ms (199 kHz pure) | 62.834 ms (810 kHz pure) | **−72.2% (3.60×)** |
+| `full-disasm` (64 B mixed) | 81.873 ms | 81.864 ms | −0.0% |
+| `debug-step` (diag) | 879.00 cyc/op | 1,108.96 cyc/op | +26.2% |
+| `debug-break` (diag) | 560.07 cyc/op | 475.12 cyc/op | −15.2% |
+| `debug-watch` (diag) | 8,504.23 cyc/op | 5,406.38 cyc/op | **−36.4%** |
 
-The `+25.8%` (`+227 cyc` / `+11.4 µs`) `debug-step` entry delta is dwarfed by
+The `+26.2%` (`+230 cyc` / `+11.5 µs`) `debug-step` entry delta is dwarfed by
 serial I/O at any supported AVR baud rate (`~1.3–5.6 ms` per `step` at
 115,200 baud, and still far below wire time plus USB latency up to the
 2.5 Mbps UART ceiling). Multi-step commands amortize entry once per call, so
 it is not worth spending static SRAM or API complexity to optimize further.
 
-Modified source and test files (`7da7427`):
+Modified source, config, and test files (`7da7427`, `ed6ad48`):
 
 - Firmware: [z80.c](../../../../firmware/lib/bus/z80.c),
-  [bus.c](../../../../firmware/lib/bus/bus.c), and
-  [disasm.c](../../../../firmware/lib/util/disasm.c).
+  [bus.c](../../../../firmware/lib/bus/bus.c),
+  [disasm.c](../../../../firmware/lib/util/disasm.c),
+  [compiler.h](../../../../firmware/lib/util/compiler.h),
+  [mcp23s17.c](../../../../firmware/lib/iox/mcp23s17.c), and
+  [Doxyfile](../../../../firmware/Doxyfile).
 - Host mocks and emulation:
   [disasm_mock_test.c](../../../../firmware/test/disasm_mock_test.c),
   [io_mock_test.c](../../../../firmware/test/io_mock_test.c), and
@@ -63,8 +72,9 @@ to any major increase. Keep these software-clock trials independent of
 ## Ranked experiments
 
 Run these on the software clock at uniform `-Os`. Rows appear in execution
-order so flash deltas chain directly from the `9db03ea` baseline through the
-final committed build (`7da7427`, `1f7dd2a0261c`). All kept builds used the Rev 6
+order so flash deltas chain directly from the `9db03ea` baseline through
+`7da7427` (`1f7dd2a0261c`) and `ed6ad48` (`e224fc2e531b`; benchmarked at
+`0ee3a1850617`). All kept builds used the Rev 6
 board and the [same stop and listing checks](#verification).
 
 | Order / Rank | Experiment | Decision | Regular flash (Δ vs prev) | Static SRAM (Δ) | Primary Rev 6 result |
@@ -81,7 +91,8 @@ board and the [same stop and listing checks](#verification).
 | 8a | Remove `printf_P` from `disasm_mem` and reorder `disasm_state_t` | **Superseded by 8b** | `84,398` (`+200`) | `4,123` (`+0`) | Replaced `putchar` × 3 and both `printf_P()` calls with `append_hex_byte` + `fputs`, reordered `disasm_state_t`. Shrank `disasm_next_byte` `200 → 172 B`, slashed `debug-watch` **`−2,426.62 cyc` (`7,761 → 5,334`, `−31.3%`)** with byte-for-byte identical `full-disasm`. |
 | 8b | Share `buf[16]` and backward nibble loop in `disasm_mem` | **Kept** | `84,276` (`−122`) | `4,123` (`+0`) | Shrank `disasm_mem` `844 → 722 B` (`−122 B`) and frame `66 → 59 B` (`−7 B`). `debug-watch` stayed `5,404.50 cyc` (`+70 cyc` vs 8a, `−36.4%` vs base) with exact `full-disasm` match. |
 | 9 | Promote Rev 6 debugger checks into `checks.py` | **Kept (test only)** | `84,276` (`+0`) | `4,123` (`+0`) | Added `Smoke.debugger_modes()` (prefixed ops, mid-prefix resume, `ldir` × 2, `10f8..1104` wrap, `iord`/`iowr`, `halt` stop) + unit test in `test_board.py`; passed live Rev 6 smoke on 8a. |
-| 10 | `F_CPU`-scaled `200 ns` `CLK_HI` / `250 ns` settle delays | **Kept (final)** | `84,280` (`+4`; `+598` vs base) | `4,123` (`+0`) | Replaced raw `_NOP()`s with `__builtin_avr_delay_cycles()` scaled from `F_CPU` (`16` cyc/T-state at 20 MHz, covers 2.5 MHz NMOS Z80 and 24 MHz AVR128DB64). Keeps `596 kHz` NOP / `813 kHz` write-loop pure rates (**3.59× / 4.09×** vs base). |
+| 10 | `F_CPU`-scaled `200 ns` `CLK_HI` / `250 ns` settle delays | **Kept** | `84,280` (`+4`; `+598` vs base) | `4,123` (`+0`) | Replaced raw `_NOP()`s with `__builtin_avr_delay_cycles()` scaled from `F_CPU` (`16` cyc/T-state at 20 MHz, covers 2.5 MHz NMOS Z80 and 24 MHz AVR128DB64). Keeps `596 kHz` NOP / `813 kHz` write-loop pure rates (**3.59× / 4.09×** vs base). |
+| 11 | Refactor `z80.c` conditionals, add `ALWAYS_INLINE`, document invariants (`ed6ad48`) | **Kept (final)** | `84,232` (`−48` vs `7da7427`; `+550` vs base) | `4,123` (`+0`) | Removed all `#if`/`#ifdef` from runtime function bodies, shared `ALWAYS_INLINE` across `z80.c`/`mcp23s17.c`/`disasm.c`, extracted `lo_filter_rejects()`/`handle_opfetch()`, and documented optimization invariants. Rev 6 benchmarked at `0ee3a1850617` (`84,270 B`, `24 B` frame): `step 4096` `−0.37` to `−0.46 ms`, `debug-break` `−1.75 cyc`, `narrow-opfetch` `33.902 ms` (`597 kHz` pure), `narrow-memwr` `62.834 ms` (`810 kHz` pure); final `ed6ad48` (`e224fc2e531b`) saved `−38 B` more via LTO `call`/`rcall` relaxation and early returns with unchanged `debug_loop` logic. |
 
 ### Trial log and rejected approaches
 
@@ -224,6 +235,32 @@ board and the [same stop and listing checks](#verification).
     (`84,280 B`, `1f7dd2a0261c`), `+4 B` diag (`97,794 B`, `79b0a534fd8c`),
     `narrow-opfetch` `33.912 ms` (`596 kHz` pure), and `narrow-memwr`
     `62.620 ms` (`813 kHz` pure).
+11. **Conditional-abstraction refactor and `ALWAYS_INLINE` (`ed6ad48`).** Moved
+    every `#if`/`#ifdef` out of runtime function bodies into file-scope static
+    inline helpers (`reset_tms`, `select_bank_pre_reset`,
+    `select_bank_post_reset`, `timer_irq_*`, `close_cpm_files`,
+    `print_opfetch`, `watch_opfetch`, `record_break_addr`,
+    `debug_console_*`, `debug_filter_*`, `release_after_opfetch_watch`,
+    `debug_clock_edge`) and duplicated `z80_debug_from()` whole-function
+    under `#ifdef BANK_BASE`. An initial combined struct spilled flags to
+    stack (`84,294 B`, `27 B` frame); returning `debug_active_t` by value,
+    keeping `iox_synced` scalar, and using early returns in
+    `debug_filter_miss()` eliminated the spills and cut flash to
+    `84,270 B` (`−10 B` vs `7da7427`, `0ee3a1850617`; `97,792 B` diag,
+    `690ca4a9f53b`, `−2 B`), `debug_loop` frame `26 → 24 B`, `step 4096`
+    `−0.37` to `−0.46 ms`, and `debug-break` `−1.75 cyc`. Because `rd` and
+    `wr` share `debug_filter_t`, GCC indexed `wr` via `ldd Z+9` + `adiw`,
+    adding `+0.214 ms` (`+0.34%`) on `narrow-memwr` (`62.834 ms`,
+    `810 kHz` pure); `narrow-opfetch` stayed `33.902 ms` (`597 kHz` pure).
+    Follow-up cleanup in the same commit (`ed6ad48`) defined `ALWAYS_INLINE`
+    in `compiler.h` (replacing `DISASM_INLINE` in `disasm.c` and raw
+    `always_inline` in `z80.c`/`mcp23s17.c`, updating `Doxyfile`), grouped
+    `BANK_PORT`/`BANK_BASE` and `FEAT_DISASM` helpers, extracted
+    `lo_filter_rejects()` (early returns) and `handle_opfetch()`, dropped
+    unused `hmask`, and documented optimization invariants. Regular flash
+    dropped another `−38 B` to `84,232 B` (`e224fc2e531b`, `debug_loop`
+    `0x41e` / `24 B` frame) from LTO `call`/`rcall` relaxation and early
+    returns with unchanged `debug_loop` logic.
 
 ## Measurements
 
@@ -252,8 +289,9 @@ stack and heap). Full samples are appended to
 | `trial7` (overlap + entry cleanup) | 84,198 | `2b8d439393e2` | 82.485 | 85.450 | 88.537 | 30.682 | 54.039 | 81.874 |
 | `trial8a` (no `printf_P` disasm) | 84,398 | `49ee67d8b7df` | 82.422 | 85.430 | 88.533 | 30.623 | 53.990 | 81.845 |
 | `trial8b` (compact `buf[16]`) | 84,276 | `f7c293ba920c` | 82.381 | 85.483 | 88.558 | 30.619 | 54.014 | 81.888 |
-| `trial10` (`F_CPU` 200/250 ns) | **84,280** | `1f7dd2a0261c` | **85.645** | **88.769** | **91.821** | **33.912** | **62.620** | **81.873** |
-| **Δ final vs `9db03ea`** | **+598** | — | **−23.6%** | **−23.5%** | **−18.1%** | **−67.7% (3.10×)** | **−72.3% (3.61×)** | **−0.0%** |
+| `trial10` (`7da7427`, `F_CPU` 200/250 ns) | 84,280 | `1f7dd2a0261c` | 85.645 | 88.769 | 91.821 | 33.912 | 62.620 | 81.873 |
+| `refactor` (`z80.c` cleanup) | **84,270** | `0ee3a1850617` | **85.276** | **88.312** | **91.379** | **33.902** | **62.834** | **81.864** |
+| **Δ final vs `9db03ea`** | **+588** | — | **−23.9%** | **−23.8%** | **−18.5%** | **−67.7% (3.10×)** | **−72.2% (3.60×)** | **−0.0%** |
 
 ### Diagnostic builds and effective Z80 clock
 
@@ -280,10 +318,11 @@ prompt (`6.42 ms` / 74 B for `narrow-opfetch`; `9.72 ms` / 112 B for
 | `trial7` (overlap + entry cleanup) | 97,712 | `38a59d6d1d0d` | 1,102.00 | 462.82 | 7,761.06 | 676 / 534 | 970 / 796 |
 | `trial8a` (no `printf_P` disasm) | 97,912 | `1134015b9d65` | 1,102.00 | 462.96 | 5,334.44 | 677 / 535 | 971 / 797 |
 | `trial8b` (compact `buf[16]`) | 97,790 | `564c267c4d16` | 1,102.00 | 462.38 | 5,404.50 | 677 / 535 | 971 / 796 |
-| `trial10` (`F_CPU` 200/250 ns) | **97,794** | `79b0a534fd8c` | **1,106.00** | **476.88** | **5,400.94** | **596 / 483** | **813 / 687** |
-| **Δ final vs `9db03ea`** | **+584** | — | **+25.8%** | **−14.9%** | **−36.5%** | **3.59× / 3.10×** | **4.09× / 3.61×** |
+| `trial10` (`7da7427`, `F_CPU` 200/250 ns) | 97,794 | `79b0a534fd8c` | 1,106.00 | 476.88 | 5,400.94 | 596 / 483 | 813 / 687 |
+| `refactor` (`z80.c` cleanup) | **97,792** | `690ca4a9f53b` | **1,108.96** | **475.12** | **5,406.38** | **597 / 484** | **810 / 684** |
+| **Δ final vs `9db03ea`** | **+582** | — | **+26.2%** | **−15.2%** | **−36.4%** | **3.59× / 3.10×** | **4.07× / 3.60×** |
 
-These ~596–813 kHz rates apply when active break/watch ranges leave most
+These ~597–810 kHz rates apply when active break/watch ranges leave most
 low address bytes unmatched. If an active range spans ≥256 bytes and
 saturates the low-byte filter, every read falls through to `bus_status()`,
 dropping effective speed back to ~195–250 kHz pure (~`178 kHz` end-to-end
@@ -319,7 +358,12 @@ via `memrd`, page-wrapping range `10f8..1104`, I/O read/write watch/break,
 `halt` signal stop, `GREET` stop/step/resume, and byte-for-byte
 `full-disasm`). Cross-revision compile checks for `BOARD_REV=3`,
 `BOARD_REV=4`, and `BOARD_REV=6` with `FEAT_DISASM=0` passed on Trials 6,
-8a, and 10 (Trial 10 also verified `F_CPU=24000000L` delay scaling).
+8a, 10, and the `z80.c` refactor (Trial 10 and the refactor also verified
+`F_CPU=24000000L`, and the refactor additionally compiled cleanly across
+`FEAT_TIMER_IRQ=1`, `FEAT_CPM_FAT=0`, `BANK_BASE=0x78` + `BENCHMARK=1`,
+and `-UTMS_BASE`). The refactor also passed `host -t check`,
+`host -t integration`, and the Rev 6 `bench_debug.py` timing and
+correctness suite (`refactor-reg.json`, `refactor-diag.json`).
 
 ### Rev 6 smoke and `--timed-smoke` runs
 
@@ -348,10 +392,13 @@ the promoted `Smoke.debugger_modes()` checks):
 
 ### Installed board state
 
-The final regular image (`1f7dd2a0261c`, `84,280 B` flash, `4,123 B` static
-SRAM) is currently installed on `/dev/ttyUSB0`, passed the live Rev 6 smoke
-suite (`20261219-095345-170716513`), and matches
-`firmware/.pio/build/rev6/firmware.hex`.
+The benchmarked refactor image (`0ee3a1850617`, `84,270 B` flash, `4,123 B`
+static SRAM) is currently installed on `/dev/ttyUSB0` and passed the live
+Rev 6 `bench_debug.py` timing and correctness suite (including byte-for-byte
+`full-disasm`). `firmware/.pio/build/rev6/firmware.hex` holds the committed
+`ed6ad48` image (`e224fc2e531b`, `84,232 B` flash, `4,123 B` static SRAM).
+The last full Rev 6 smoke run (`20261219-095345-170716513`, `127.695 s`) ran
+on `7da7427` (`1f7dd2a0261c`).
 
 ## Debugger trials
 

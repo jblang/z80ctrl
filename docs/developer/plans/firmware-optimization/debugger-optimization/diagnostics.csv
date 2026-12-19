@@ -197,3 +197,12 @@ bench-debug-trial10-2,7da7427,board,2,debug-watch,16,cycles,86481
 bench-debug-trial10-3,7da7427,board,3,debug-break,128,cycles,61040
 bench-debug-trial10-3,7da7427,board,3,debug-step,16,cycles,17696
 bench-debug-trial10-3,7da7427,board,3,debug-watch,16,cycles,86452
+bench-debug-refactor-1,uncommitted-refactor,board,1,debug-break,128,cycles,60816
+bench-debug-refactor-1,uncommitted-refactor,board,1,debug-step,16,cycles,17696
+bench-debug-refactor-1,uncommitted-refactor,board,1,debug-watch,16,cycles,86603
+bench-debug-refactor-2,uncommitted-refactor,board,2,debug-break,128,cycles,60816
+bench-debug-refactor-2,uncommitted-refactor,board,2,debug-step,16,cycles,17696
+bench-debug-refactor-2,uncommitted-refactor,board,2,debug-watch,16,cycles,86607
+bench-debug-refactor-3,uncommitted-refactor,board,3,debug-break,128,cycles,60816
+bench-debug-refactor-3,uncommitted-refactor,board,3,debug-step,16,cycles,17838
+bench-debug-refactor-3,uncommitted-refactor,board,3,debug-watch,16,cycles,86296
