@@ -212,6 +212,10 @@ void bus_init(void)
     CTRL2_OUTPUT_INIT;
     CTRLX_OUTPUT_INIT;
     CTRLX_PULLUP_INIT;
+#if (BOARD_REV == 5 || BOARD_REV == 6)
+    iox0_write(IOX_INTCON(CTRLX_PORT), 0xff);
+    iox0_write(IOX_DEFVAL(CTRLX_PORT), 0xff);
+#endif
 
     // Reset the processor
     BUSRQ_HI;

@@ -589,7 +589,10 @@ class ConsoleTests(unittest.TestCase):
         c = Mock()
         c.monitor.side_effect = [bench, b"", listing, *listing.splitlines(), b"Hello from my program!"]
         report = {}
-        Smoke(c, {"marker": "TEST"}, report, None, Path("test.img"), timed=True).debugger()
+        smoke = Smoke(c, {"marker": "TEST"}, report, None, Path("test.img"), timed=True)
+        with patch.object(smoke, "debugger_modes") as modes:
+            smoke.debugger()
+        modes.assert_called_once_with()
         self.assertEqual(report["benchmark"]["debug-watch"], {"unit": "ns", "count": 16, "total": 96})
         self.assertEqual(c.monitor.call_args_list[1], call("loadbin 1000 /EXAMPLES/GREET.PRG 2"))
 
@@ -601,6 +604,38 @@ class ConsoleTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 Smoke(c, {"marker": "TEST"}, {}, None, Path("test.img"), timed=True).debugger()
             c.monitor.assert_called_once_with("bench debug")
+
+    def test_debugger_modes_checks_and_restores_settings(self):
+        c = Mock()
+        c.monitor.side_effect = [
+            b"01000 dd 21 34 12 ld ix, 1234h\nopfetch break at 1000",
+            b"01004 dd cb 05 46 bit 0, (ix+5)\nopfetch break at 1004",
+            b"01008 fd cb 80 bc ld h, res 7, (iy-128)\nopfetch break at 1008",
+            b"0100c 01 02 00 ld bc, 0002h\nopfetch break at 100c",
+            b"0100f 11 00 31 ld de, 3100h\nopfetch break at 100f",
+            b"01012 21 00 32 ld hl, 3200h\nopfetch break at 1012",
+            b"01015 ed b0 ldir\nopfetch break at 1015",
+            b"01015 ed b0 ldir\nopfetch break at 1015",
+            b"01017 dd dd 00 nop\nopfetch break at 1017",
+            b"1001 21 memrd break at 1001",
+            b"opfetch break at 1004",
+            b"",
+            b"opfetch break at 10f8",
+            b"opfetch break at 1104",
+            b"5a00 5a iowr break at 5a00",
+            b"5a00 ff iorq  rd iord break at 5a00",
+            b"",
+            b"breaking due to halt signal",
+        ]
+        Smoke(c, {"marker": "TEST"}, {}, None, None).debugger_modes()
+        restore = call("break off", "watch off", "break halt on", "break reset on", "base 0")
+        self.assertEqual(c.quiet.call_args_list[-1], restore)
+
+        failing = Mock()
+        failing.monitor.return_value = b"wrong stop"
+        with self.assertRaises(RuntimeError):
+            Smoke(failing, {"marker": "TEST"}, {}, None, None).debugger_modes()
+        self.assertEqual(failing.quiet.call_args_list[-1], restore)
 
     def test_timed_romwbw_reports_each_slice(self):
         c = Mock(cwd="/TESTS")

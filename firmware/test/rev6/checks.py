@@ -416,6 +416,80 @@ class Smoke:
                 c.quiet("break opfetch")
         c.quiet("break off", "watch off")
         require(c.monitor("run").strip() == GREET, "GREET resume failed")
+        self.debugger_modes()
+
+    def debugger_modes(self):
+        c = self.c
+
+        def reset_state():
+            c.quiet("break off", "watch off", "break halt on", "break reset on", "base 0")
+
+        prefix_prog = bytes([
+            0xdd, 0x21, 0x34, 0x12,
+            0xdd, 0xcb, 0x05, 0x46,
+            0xfd, 0xcb, 0x80, 0xbc,
+            0x01, 0x02, 0x00,
+            0x11, 0x00, 0x31,
+            0x21, 0x00, 0x32,
+            0xed, 0xb0,
+            0xdd, 0xdd, 0x00,
+            0x76,
+        ])
+        expected_steps = [
+            (0x1004, b"bit 0, (ix+5)"),
+            (0x1008, b"ld h, res 7, (iy-128)"),
+            (0x100c, b"ld bc, 0002h"),
+            (0x100f, b"ld de, 3100h"),
+            (0x1012, b"ld hl, 3200h"),
+            (0x1015, b"ldir"),
+            (0x1015, b"ldir"),
+            (0x1017, b"nop"),
+        ]
+        try:
+            reset_state()
+            self.poke_bytes(0x1000, prefix_prog)
+            c.quiet("watch opfetch 1000 1020", "break opfetch 1000 1020")
+            reply = c.monitor("debug 1000")
+            require(b"01000 dd 21 34 12" in reply.lower() and b"opfetch break at 1000" in reply.lower(), repr(reply))
+            for address, text in expected_steps:
+                reply = c.monitor("step")
+                lower = reply.lower()
+                require(f"{address:05x}".encode() in lower and text in lower
+                        and f"opfetch break at {address:04x}".encode() in lower, repr(reply))
+
+            reset_state()
+            c.quiet("break memrd 1001", "watch memrd 1001")
+            reply = c.monitor("debug 1000")
+            require(b"1001 21" in reply.lower() and b"memrd break at 1001" in reply.lower(), repr(reply))
+            c.quiet("break off", "watch off", "break opfetch 1000 1020", "watch opfetch 1000 1020")
+            reply = c.monitor("step")
+            require(b"opfetch break at 1004" in reply.lower(), repr(reply))
+
+            reset_state()
+            c.monitor("fill 1000 1110 00")
+            c.quiet("poke 1111 76", "break opfetch 10f8 1104", "watch opfetch 10f8 1104")
+            reply = c.monitor("debug 1000")
+            require(b"opfetch break at 10f8" in reply.lower(), repr(reply))
+            reply = c.monitor("step 12")
+            require(b"opfetch break at 1104" in reply.lower(), repr(reply))
+
+            reset_state()
+            self.poke_bytes(0x1000, bytes([0x3e, 0x5a, 0xd3, 0x00, 0xdb, 0x00, 0x76]))
+            c.quiet("break iowr 0", "watch iowr 0")
+            reply = c.monitor("debug 1000")
+            require(b"5a00 5a" in reply.lower() and b"iowr break at 5a00" in reply.lower(), repr(reply))
+            c.quiet("break off", "watch off", "break iord 0", "watch iord 0")
+            reply = c.monitor("step")
+            lower = reply.lower()
+            require(b"5a00 " in lower and b"iorq  rd" in lower and b"iord break at 5a00" in lower, repr(reply))
+
+            reset_state()
+            c.monitor("fill 1000 10ff 00")
+            c.quiet("poke 1100 76", "break halt on", "watch halt on")
+            reply = c.monitor("debug 1000")
+            require(b"breaking due to halt signal" in reply.lower(), repr(reply))
+        finally:
+            reset_state()
 
     def guests(self):
         c = self.c

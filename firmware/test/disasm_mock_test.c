@@ -251,6 +251,34 @@ static void check_bounds(void)
 static char listing[1024];
 static size_t used;
 static unsigned refills;
+static uint16_t expected_start;
+
+#undef fputs
+int fputs(const char* s, FILE* stream)
+{
+    assert(stream == stdout);
+    size_t n = strlen(s);
+    assert(used + n < sizeof listing);
+    memcpy(listing + used, s, n);
+    used += n;
+    listing[used] = '\0';
+    return 0;
+}
+
+#undef putc
+#undef putchar
+int putc(int c, FILE* stream)
+{
+    assert(stream == stdout && used + 1 < sizeof listing);
+    listing[used++] = (char)c;
+    listing[used] = '\0';
+    return c;
+}
+
+int putchar(int c)
+{
+    return putc(c, stdout);
+}
 
 int printf_P(const char* format, ...)
 {
@@ -270,7 +298,7 @@ void mem_read16(uint16_t addr, void* buf, uint16_t len)
         [0xfffb - 0xffee] = 0xfd, 0xcb, 0x80, 0xbc,
         0xdd, 0xfd, 0xdd, 0xed, 0x43, 0xff, 0xaf
     };
-    assert(len == 16 && addr == (uint16_t)(0xffe0 + 16 * refills));
+    assert(len == 4 && addr == (uint16_t)(expected_start + 4 * refills));
     refills++;
     uint8_t* dest = buf;
     while (len--) {
@@ -281,8 +309,9 @@ void mem_read16(uint16_t addr, void* buf, uint16_t len)
 
 static void check_listing(void)
 {
+    expected_start = 0xffe0;
     disasm_mem(0xffe0, 0xffff);
-    assert(refills == 3);
+    assert(refills == 10);
     assert(strstr(listing, "0ffe0 00          .    nop\n") == listing);
     assert(strstr(listing, "0ffee dd cb ff 06 .... rlc (ix-1)\n0fff2 00"));
     const char* tail = strstr(listing, "0fffb ");
@@ -293,8 +322,9 @@ static void check_listing(void)
     /* The seven-byte instruction spans FFFFh through 0005h. Include
      * the next instruction in the range and check its displayed address. */
     used = refills = 0;
+    expected_start = 0xffe0;
     disasm_mem(0xffe0, 0x10006);
-    assert(refills == 3);
+    assert(refills == 10);
     tail = strstr(listing, "0ffff ");
     assert(tail && !strcmp(tail,
         "0ffff dd fd dd ed 43 ff af ....C.. ld (0afffh), bc\n"
@@ -303,11 +333,35 @@ static void check_listing(void)
     /* The same instruction can cross the 32-bit listing limit. Finish
      * printing it without starting another instruction at address 6. */
     used = refills = 0;
+    expected_start = 0xffe0;
     disasm_mem(0xffffffe0, UINT32_MAX);
-    assert(refills == 3);
+    assert(refills == 10);
     tail = strstr(listing, "ffffffff ");
     assert(tail && !strcmp(tail,
         "ffffffff dd fd dd ed 43 ff af ....C.. ld (0afffh), bc\n"));
+
+    /* Disassembly uses a fixed four-byte refill window: 1-4 byte instructions
+     * take one read, while 5-7 byte repeated-prefix sequences refill mid-op. */
+    used = refills = 0;
+    expected_start = 0xffe0;
+    disasm_mem(0xffe0, 0xffe0);
+    assert(refills == 1 && !strcmp(listing, "0ffe0 00          .    nop\n"));
+
+    used = refills = 0;
+    expected_start = 0xffff;
+    disasm_mem(0xffff, 0xffff);
+    assert(refills == 2 && !strcmp(listing,
+        "0ffff dd fd dd ed 43 ff af ....C.. ld (0afffh), bc\n"));
+
+    used = refills = 0;
+    expected_start = 0xfffc;
+    disasm_mem(0xfffc, 0xfffc);
+    assert(refills == 1 && !strcmp(listing, "0fffc cb 80       ..   res 0, b\n"));
+
+    used = refills = 0;
+    expected_start = 0x10fc;
+    disasm_mem(0x10fc, 0x10fc);
+    assert(refills == 1 && !strcmp(listing, "010fc 00          .    nop\n"));
 
     used = refills = 0;
     disasm_mem(1, 0);

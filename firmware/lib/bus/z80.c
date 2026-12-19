@@ -190,8 +190,6 @@ void z80_run(void)
     const uint8_t mask = halt_mask;
     fetch_state = FETCH_START;
     // configure IO extender to interrupt on halt condition
-    iox0_write(IOX_INTCON(CTRLX_PORT), 0xff);
-    iox0_write(IOX_DEFVAL(CTRLX_PORT), 0xff);
     iox0_write(IOX_GPINTEN(CTRLX_PORT), mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); // clear interrupts
     watch_flag = 0;
@@ -269,6 +267,24 @@ static bool instruction_start(uint8_t op)
     return previous == FETCH_START;
 }
 
+/** @brief Print a watched bus cycle and drain the console buffer.
+ * @param status Sampled bus state to log.
+ */
+static NOINLINE void log_watch(const bus_stat* status)
+{
+    bus_log(*status);
+    uart_flush();
+}
+
+/** @brief Print the breakpoint event name and stop address for a watched hit.
+ * @param type Debugger event ID.
+ * @param addr Address reported in the break message.
+ */
+static NOINLINE void report_break(uint8_t type, uint16_t addr)
+{
+    printf_P(PSTR("%S break at %04x\n"), skip_strings(debug_names, type), addr);
+}
+
 /** @brief Process watch and breakpoint matches for an I/O or memory cycle.
  * @param type Debugger event ID.
  * @param addr Address for range matching, with I/O limited to the low byte.
@@ -276,29 +292,143 @@ static bool instruction_start(uint8_t op)
  * @param[in,out] cycles Zero-based remaining breakpoint hits before stopping.
  * @return True when this breakpoint match consumes the final hit.
  */
-static bool debug_hit(uint8_t type, uint16_t addr, bus_stat status, uint32_t* cycles)
+static inline __attribute__((always_inline)) bool debug_hit(uint8_t type, uint16_t addr, const bus_stat* status, uint32_t* cycles)
 {
     bool watched = range_contains(&watches[type], addr);
-    if (watched) {
-        bus_log(status);
-        uart_flush();
-    }
+    if (watched)
+        log_watch(status);
     if (range_contains(&breaks[type], addr) && (*cycles)-- == 0) {
         if (watched)
-            printf_P(PSTR("%S break at %04x\n"), skip_strings(debug_names, type), status.addr);
+            report_break(type, status->addr);
         return true;
     }
     return false;
 }
+
+#if (BOARD_REV == 5 || BOARD_REV == 6)
+/** @brief Sentinel count meaning at least one range covers 255 or more low bytes. */
+#define LO_FILTER_ALL 0xff
+
+/** @brief Low-address byte filter for narrow breakpoint and watch ranges. */
+typedef struct {
+    uint8_t base[4]; /**< Low byte of each enabled range start. */
+    uint8_t span[4]; /**< Inclusive span (end - start) when below 255. */
+    uint8_t count;   /**< Stored range count, or LO_FILTER_ALL when unfiltered. */
+} lo_filter_t;
+
+/** @brief Add an enabled range to a low-address filter, promoting wide ranges to unfiltered.
+ * @param[in,out] filter Filter updated with the range.
+ * @param r Breakpoint or watch range to inspect.
+ * @return True if r is enabled.
+ */
+static bool lo_filter_add(lo_filter_t* filter, const range* r)
+{
+    if (!range_enabled(r))
+        return false;
+    uint16_t width = (uint16_t)(r->end - r->start);
+    if (width >= 255u) {
+        filter->count = LO_FILTER_ALL;
+        return true;
+    }
+    if (filter->count != LO_FILTER_ALL) {
+        uint8_t idx = filter->count++;
+        filter->base[idx] = (uint8_t)r->start;
+        filter->span[idx] = (uint8_t)width;
+    }
+    return true;
+}
+
+/** @brief Test whether a low address byte falls within any narrow filter interval.
+ * @param filter Filter containing between 0 and 4 narrow intervals.
+ * @param lo Low byte of the bus address.
+ * @return True if lo matches any stored interval (including page wraps).
+ */
+static inline bool lo_filter_match(const lo_filter_t* filter, uint8_t lo)
+{
+    for (uint8_t i = 0; i < filter->count; i++) {
+        if ((uint8_t)(lo - filter->base[i]) <= filter->span[i])
+            return true;
+    }
+    return false;
+}
+
+/** @brief Test whether an opcode byte can advance the debugger's prefix state.
+ * @param op Byte sampled from the data bus during a read cycle.
+ * @return True for CBh, DDh, EDh or FDh.
+ */
+static inline bool is_prefix_byte(uint8_t op)
+{
+    return op >= 0xcb && ((op & 0xdf) == 0xdd || op == 0xed || op == 0xcb);
+}
+#endif
+
+#if defined(__AVR__)
+/**
+ * @brief Minimum software-clock high pulse width t_w(phiH), in nanoseconds.
+ *
+ * Covers CMOS Z80C (40 ns), 4 MHz NMOS Z80A (110 ns), and 2.5 MHz NMOS Z80
+ * (180 ns) clock-high minimums with margin.
+ */
+#define DEBUG_CLK_HIGH_NS 200UL
+
+/**
+ * @brief Minimum settling delay after CLK_LO before sampling /RD or /WR, in ns.
+ *
+ * Must cover the worst-case sum of:
+ * - Z80 t_DL(RD)/t_DL(WR) after CLK falling (up to 130 ns on 2.5 MHz NMOS
+ *   Z80, 95 ns on 4 MHz NMOS Z80A, ~65 ns on CMOS Z80C),
+ * - AVR 2-stage PINx synchronizer latency (up to 1.5 AVR clocks: 75 ns at
+ *   20 MHz, 63 ns at 24 MHz), and
+ * - Output driver and board trace/capacitance delay (~15-25 ns).
+ *
+ * Scaling from F_CPU keeps the same physical margin across ATmega1284P
+ * (20 MHz: 5 cycles = 250 ns) and AVR128DB64 (24 MHz: 6 cycles = 250 ns).
+ * Pre-Trial-5 code had no explicit delay and only worked on Rev 6 because
+ * GCC happened to emit a 2-cycle branch (100 ns at 20 MHz) before sbis.
+ */
+#define DEBUG_BUS_SETTLE_NS 250UL
+
+/** @brief Convert a nanosecond minimum to whole AVR clock cycles, rounded up.
+ * @param ns Minimum duration in nanoseconds.
+ */
+#define DEBUG_NS_TO_CYCLES(ns) (((uint64_t)(F_CPU) * (ns) + 999999999ULL) / 1000000000ULL)
+
+/**
+ * @brief Extra delay cycles between CLK_HI and CLK_LO after mask_rw (1 cyc) and
+ * the CLK_LO store (2 cyc for cbi on classic AVR and sts OUTCLR on AVRDB).
+ */
+#define DEBUG_CLK_HIGH_PAD \
+    (DEBUG_NS_TO_CYCLES(DEBUG_CLK_HIGH_NS) > 3ULL ? (DEBUG_NS_TO_CYCLES(DEBUG_CLK_HIGH_NS) - 3ULL) : 0ULL)
+
+/** @brief Delay cycles required between CLK_LO and sampling CTRL2_READ. */
+#define DEBUG_SETTLE_CYCLES DEBUG_NS_TO_CYCLES(DEBUG_BUS_SETTLE_NS)
+#endif
 
 /** @brief Clock the released bus until a stop, then reclaim it.
  * @param cycles Breakpoint hit count as for z80_debug().
  */
 static void debug_loop(uint32_t cycles)
 {
-    /* /RD and /WR levels before the pulse, used to detect a falling edge. */
-    uint8_t last_rd;
-    uint8_t last_wr;
+#if (BOARD_REV == 5 || BOARD_REV == 6)
+    lo_filter_t rd_filter;
+    rd_filter.count = 0;
+    bool op_active = lo_filter_add(&rd_filter, &breaks[OPFETCH]);
+    op_active |= lo_filter_add(&rd_filter, &watches[OPFETCH]);
+    bool memrd_active = lo_filter_add(&rd_filter, &breaks[MEMRD]);
+    memrd_active |= lo_filter_add(&rd_filter, &watches[MEMRD]);
+    lo_filter_t wr_filter;
+    wr_filter.count = 0;
+    lo_filter_add(&wr_filter, &breaks[MEMWR]);
+    lo_filter_add(&wr_filter, &watches[MEMWR]);
+    bool memwr_active = wr_filter.count != 0;
+    const uint8_t hmask = halt_mask;
+    iox0_write(IOX_GPINTEN(CTRLX_PORT), hmask | IORQ);
+    bool iox_synced = false;
+#else
+    bool op_active = ENABLED(breaks, OPFETCH) || ENABLED(watches, OPFETCH);
+    bool memrd_active = ENABLED(breaks, MEMRD) || ENABLED(watches, MEMRD);
+    bool memwr_active = ENABLED(breaks, MEMWR) || ENABLED(watches, MEMWR);
+#endif
     watch_flag = 0;
 #ifdef Z80CTRL_HOST
     /* Disassembly can take and release the bus many times during one
@@ -310,12 +440,43 @@ static void debug_loop(uint32_t cycles)
         cycles--; // 0 based counter makes comparison cheaper
 
     for (;;) {
-        last_rd = GET_RD;
-        last_wr = GET_WR;
+        uint8_t prev = CTRL2_READ;
         CLK_HI;
+#if defined(__AVR__)
+        /* Compute mask_rw during the CLK_HI pulse so it counts toward t_w(phiH),
+         * then wait DEBUG_BUS_SETTLE_NS after CLK_LO before sampling CTRL2_READ. */
+        __asm__ volatile("" : "+r"(prev) :: "memory");
+        uint8_t mask_rw = prev & (RD | WR);
+        __asm__ volatile("" : "+r"(mask_rw) :: "memory");
+        __builtin_avr_delay_cycles((unsigned long)DEBUG_CLK_HIGH_PAD);
         CLK_LO;
-        if ((last_rd && !GET_RD) || (last_wr && !GET_WR)) { // falling edge
+        __builtin_avr_delay_cycles((unsigned long)DEBUG_SETTLE_CYCLES);
+#else
+        uint8_t mask_rw = prev & (RD | WR);
+        CLK_LO;
+#endif
+        uint8_t fell = mask_rw & ~CTRL2_READ;
+        if (fell) { // falling edge
+            if (watch_flag)
+                break;
+#if (BOARD_REV == 5 || BOARD_REV == 6)
+            if (iox_synced && (CTRL1_READ & (WAIT | IOXINT)) == (WAIT | IOXINT)) {
+                if (!(fell & RD)) {
+                    if (wr_filter.count == 0 ||
+                        (wr_filter.count != LO_FILTER_ALL && !lo_filter_match(&wr_filter, ADDRLO_READ)))
+                        continue;
+                } else {
+                    if ((rd_filter.count == 0 ||
+                         (rd_filter.count != LO_FILTER_ALL && !lo_filter_match(&rd_filter, ADDRLO_READ))) &&
+                        fetch_state == FETCH_START && !is_prefix_byte(DATA_READ))
+                        continue;
+                }
+            }
+#endif
             bus_stat status = bus_status(); /* Snapshot before servicing the cycle. */
+#if (BOARD_REV == 5 || BOARD_REV == 6)
+            iox_synced = true;
+#endif
             if (watch_flag)
                 break;
             uint8_t asserted = ~status.xflags & halt_mask;
@@ -325,11 +486,14 @@ static void debug_loop(uint32_t cycles)
             }
             if (!IORQ_STATUS) {
                 status.data = iorq_dispatch();
+#if (BOARD_REV == 5 || BOARD_REV == 6)
+                iox_synced = false;
+#endif
                 uint8_t type = !RD_STATUS ? IORD : IOWR; /* Select the port range table entry. */
-                if (debug_hit(type, status.addr & 0xff, status, &cycles))
+                if (debug_hit(type, status.addr & 0xff, &status, &cycles))
                     break;
             } else if (!RD_STATUS) {
-                if (!M1_STATUS && instruction_start(status.data)) {
+                if (!M1_STATUS && instruction_start(status.data) && op_active) {
                     /* A watched opcode needs the bus for instruction disassembly. */
                     bool watch_op = range_contains(&watches[OPFETCH], status.addr);
                     if (watch_op) {
@@ -354,16 +518,20 @@ static void debug_loop(uint32_t cycles)
                         bench_stop_addr = status.addr;
 #endif
                         if (watch_op)
-                            printf_P(PSTR("opfetch break at %04x\n"), status.addr);
+                            report_break(OPFETCH, status.addr);
                         break;
                     }
-                    if (FEAT_DISASM && watch_op)
+                    if (FEAT_DISASM && watch_op) {
                         bus_release();
+#if (BOARD_REV == 5 || BOARD_REV == 6)
+                        iox_synced = false;
+#endif
+                    }
                 }
-                if (debug_hit(MEMRD, status.addr, status, &cycles))
+                if (memrd_active && debug_hit(MEMRD, status.addr, &status, &cycles))
                     break;
             } else {
-                if (debug_hit(MEMWR, status.addr, status, &cycles))
+                if (memwr_active && debug_hit(MEMWR, status.addr, &status, &cycles))
                     break;
             }
         }

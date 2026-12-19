@@ -31,6 +31,19 @@ static uint8_t last_data, msx_row;
 static const uint8_t* pending_samples;
 static size_t samples_left;
 static uint8_t asserted, fetch_byte;
+static unsigned bus_status_calls;
+static uint8_t debug_script_mode;
+typedef struct {
+    uint16_t addr;
+    uint8_t data;
+    uint8_t xflags;
+    uint8_t strobe; /* RD or WR falling edge */
+    uint8_t portb;  /* WAIT and IOXINT levels */
+} debug_edge_t;
+static const debug_edge_t* debug_edges;
+static size_t debug_edge_count, debug_edge_pos;
+static debug_edge_t active_edge;
+static uint8_t debug_tstate;
 volatile uint8_t watch_flag;
 
 
@@ -56,8 +69,10 @@ uint8_t mock_gpio_read(uint8_t port)
 {
     switch (port) {
     case A:
-        return address;
+        return debug_script_mode ? (uint8_t)active_edge.addr : address;
     case B:
+        if (debug_script_mode)
+            return active_edge.portb;
         /* Supply one timer state per run-loop iteration. */
         assert(samples_left);
 #if FEAT_TIMER_IRQ
@@ -69,6 +84,8 @@ uint8_t mock_gpio_read(uint8_t port)
             watch_flag = 1;
         return WAIT;
     case C:
+        if (debug_script_mode)
+            return active_edge.data;
         /* Immediately after enabling output, PINC can still show the pull-ups. */
         return driving ? 0xff : (address == occupied ? 0x35 : bus_in);
     case D:
@@ -86,6 +103,30 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
         if (!high)
             busrq_lo_calls++;
     } else if (port == D && mask == CLK) {
+        if (debug_script_mode) {
+            if (high) {
+                if (debug_tstate == 0) {
+                    if (debug_edge_pos < debug_edge_count) {
+                        active_edge = debug_edges[debug_edge_pos++];
+                        control = RD | WR;
+                    } else {
+                        watch_flag = 1;
+                        control = RD | WR;
+                    }
+                } else {
+                    control = RD | WR;
+                }
+            } else {
+                if (debug_tstate == 0) {
+                    control = (RD | WR) & ~active_edge.strobe;
+                    debug_tstate = 1;
+                } else {
+                    control = RD | WR;
+                    debug_tstate = 0;
+                }
+            }
+            return;
+        }
         assert(pending_samples);
         if (high) {
             /* A single falling /RD edge for a debugger fetch. */
@@ -137,6 +178,10 @@ void iox0_write(uint8_t reg, uint8_t data)
 uint8_t iox0_read(uint8_t reg) { assert(reg == IOX_INTCAP(CTRLX_PORT)); return ~asserted; }
 bus_stat bus_status(void)
 {
+    bus_status_calls++;
+    if (debug_script_mode)
+        return (bus_stat){ .flags = control, .xflags = active_edge.xflags,
+            .addr = active_edge.addr, .data = active_edge.data };
     return (bus_stat){ .flags = control, .xflags = (uint8_t)~(asserted | M1),
         .addr = 0x1000, .data = fetch_byte };
 }
@@ -521,6 +566,77 @@ static void check_prefixes(void)
     check_fetch(0xc9, true);
 }
 
+static unsigned run_debug_edges(const debug_edge_t* edges, size_t count)
+{
+    debug_script_mode = 1;
+    debug_edges = edges;
+    debug_edge_count = count;
+    debug_edge_pos = 0;
+    debug_tstate = 0;
+    bus_status_calls = 0;
+    control = RD | WR;
+    mock_reset_list();
+    z80_debug(1);
+    debug_script_mode = 0;
+    return bus_status_calls;
+}
+
+static void check_fast_miss(void)
+{
+#if (BOARD_REV == 5 || BOARD_REV == 6)
+    const uint8_t idle = WAIT | IOXINT;
+    const uint8_t normal_m1 = (uint8_t)~M1;
+
+    set_haltmask(HALT);
+    watch_mask = 0;
+    for (uint8_t i = 0; i < DEBUGCNT; i++)
+        breaks[i] = watches[i] = (range)RANGE_DISABLED;
+    breaks[OPFETCH] = (range){ 0x10f8, 0x1104 };
+    breaks[MEMWR] = (range){ 0x33ff, 0x33ff };
+
+    /* Edge 0 syncs iox_synced. Unmatched NOP reads and RAM writes skip bus_status(). */
+    static const debug_edge_t misses[] = {
+        { 0x1020, 0x00, normal_m1, RD, idle },
+        { 0x1021, 0x00, normal_m1, RD, idle },
+        { 0x3020, 0x55, 0xff, WR, idle },
+        { 0x1022, 0x00, normal_m1, RD, idle },
+    };
+    assert(run_debug_edges(misses, sizeof misses / sizeof misses[0]) == 1);
+
+    /* Prefix byte forces bus_status(), and non-FETCH_START forces the follow-up read too. */
+    static const debug_edge_t prefixes[] = {
+        { 0x1020, 0x00, normal_m1, RD, idle },
+        { 0x1021, 0xdd, normal_m1, RD, idle },
+        { 0x1022, 0x21, normal_m1, RD, idle },
+        { 0x1023, 0x00, normal_m1, RD, idle },
+    };
+    assert(run_debug_edges(prefixes, sizeof prefixes / sizeof prefixes[0]) == 3);
+
+    /* Page-wrapping range 10f8..1104 matches low byte 02h even at a different page. */
+    static const debug_edge_t wrap_hit[] = {
+        { 0x1020, 0x00, normal_m1, RD, idle },
+        { 0x1102, 0x00, normal_m1, RD, idle },
+    };
+    assert(run_debug_edges(wrap_hit, sizeof wrap_hit / sizeof wrap_hit[0]) == 2);
+
+    /* IOXINT low forces bus_status() even when ADDRLO misses (catches HALT and IORQ). */
+    static const debug_edge_t iox_irq[] = {
+        { 0x1020, 0x00, normal_m1, RD, idle },
+        { 0x1021, 0x00, (uint8_t)~HALT, RD, WAIT },
+    };
+    assert(run_debug_edges(iox_irq, sizeof iox_irq / sizeof iox_irq[0]) == 2);
+
+    /* /WAIT low also forces bus_status(). */
+    static const debug_edge_t wait_low[] = {
+        { 0x1020, 0x00, normal_m1, RD, idle },
+        { 0x1021, 0x00, (uint8_t)~HALT, RD, IOXINT },
+    };
+    assert(run_debug_edges(wait_low, sizeof wait_low / sizeof wait_low[0]) == 2);
+
+    breaks[OPFETCH] = breaks[MEMWR] = (range)RANGE_DISABLED;
+#endif
+}
+
 int main(void)
 {
     bus_in = 0xff;
@@ -533,5 +649,6 @@ int main(void)
 #endif
     check_stops();
     check_prefixes();
+    check_fast_miss();
     return 0;
 }

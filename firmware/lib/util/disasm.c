@@ -866,12 +866,11 @@ uint8_t disasm(char* output, uint8_t (*input)(void))
 
 /** @brief Buffered byte source and ASCII column for the memory disassembler. */
 typedef struct {
-    /* First so the ASCII column shares the state address on AVR. */
-    char ascii[8];          /**< Up to seven printable characters and a NUL. */
-    uint8_t window[16];     /**< Refill on demand, including within an instruction. */
-    uint16_t addr;          /**< Bus address of the first instruction byte. */
     uint8_t window_pos;     /**< Offset in the window, zero for a refill. */
     uint8_t instr_len;      /**< Count of instruction bytes recorded. */
+    uint16_t addr;          /**< Bus address of the first instruction byte. */
+    uint8_t window[4];      /**< Fixed 4-byte refill; covers 1-4 byte ops, refills for 5-7 byte prefixes. */
+    char ascii[8];          /**< Up to seven printable characters and a NUL. */
 } disasm_state_t;
 
 /** @brief Fetch a byte, print its hex value and append its ASCII character.
@@ -886,8 +885,13 @@ static NOINLINE uint8_t disasm_next_byte(void* ctx)
         mem_read16(state->addr + state->instr_len, state->window, sizeof state->window);
 
     uint8_t byte = state->window[state->window_pos];
-    state->window_pos = (state->window_pos + 1) % sizeof state->window;
-    printf_P(PSTR("%02x "), byte);
+    if (++state->window_pos == sizeof state->window)
+        state->window_pos = 0;
+    char hex[4];
+    append_hex_byte(hex, byte, HEX_LOWER);
+    hex[2] = ' ';
+    hex[3] = '\0';
+    fputs(hex, stdout);
     char* dest = &state->ascii[state->instr_len++];
     *dest++ = printable_char(byte, '.');
     *dest = '\0';
@@ -907,17 +911,39 @@ void disasm_mem(uint32_t start, uint32_t end)
         previous = start;
         state.addr = (uint16_t)start;
         state.instr_len = 0;
-        printf_P(PSTR("%05lx "), (unsigned long)start);
+        char buf[16];
+        char* p = buf + sizeof buf;
+        *--p = '\0';
+        *--p = ' ';
+        uint32_t v = start;
+        uint8_t digits = 0;
+        do {
+            uint8_t nib = (uint8_t)v & 0x0fu;
+            *--p = nib < 10 ? (char)('0' + nib) : (char)('a' - 10 + nib);
+            v >>= 4;
+            digits++;
+        } while (v != 0 || digits < 5);
+        fputs(p, stdout);
         disasm_ctx(text, disasm_next_byte, &state);
 
         /* Each printed byte replaces three spaces in the four-byte
          * hex column. Longer instructions need no padding. */
-        static const char tail[] PROGMEM = "   " "   " "   " "   " "%-4s %s\n";
         uint8_t length = state.instr_len;
-        uint8_t skip = 3 * length;
-        if (skip > 12)
-            skip = 12;
-        printf_P(tail + skip, state.ascii, text);
+        p = buf;
+        for (uint8_t i = length; i < 4; i++) {
+            *p++ = ' ';
+            *p++ = ' ';
+            *p++ = ' ';
+        }
+        for (uint8_t i = 0; i < length; i++)
+            *p++ = state.ascii[i];
+        for (uint8_t i = length; i < 4; i++)
+            *p++ = ' ';
+        *p++ = ' ';
+        *p = '\0';
+        fputs(buf, stdout);
+        fputs(text, stdout);
+        putchar('\n');
         start += length;
     }
 }

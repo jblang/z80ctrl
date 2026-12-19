@@ -330,7 +330,8 @@ static uint8_t controls(void)
 
 static bool expander_interrupt(void)
 {
-    uint8_t low = external | (cpu.pins.halt_n ? 0 : HALT);
+    uint8_t low = external | (cpu.pins.halt_n ? 0 : HALT)
+        | (cpu.pins.iorq_n ? 0 : IORQ);
     return low & iox[0][GPINTENA];
 }
 
