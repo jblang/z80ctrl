@@ -102,6 +102,57 @@ enum {
 /** @brief Retain prefix state across debugger stops. */
 static uint8_t fetch_state;
 
+/* Reset ------------------------------------------------------------------- */
+
+#if FEAT_TMS9918 && defined(TMS_BASE)
+/** @brief Re-initialize the TMS9918 video controller after reset. */
+static inline void reset_tms(void)
+{
+    tms_config();
+}
+#else
+/** @brief No-op when the TMS9918 controller is absent or disabled. */
+static inline void reset_tms(void)
+{
+}
+#endif
+
+#ifdef BANK_PORT
+/** @brief Select the reset bank before releasing the bus on BANK_PORT boards. */
+static inline void select_bank_pre_reset(void)
+{
+    /* The Z80 can fetch the first opcode while bus_reset() clocks it
+     * to /BUSACK. Select the reset vector before releasing the bus. */
+    mem_bank_addr(base_addr);
+}
+
+/** @brief No-op when the starting bank was selected before reset. */
+static inline void select_bank_post_reset(void)
+{
+}
+#elif defined(BANK_BASE)
+/** @brief No-op when the four-window mapper selects its bank after reset. */
+static inline void select_bank_pre_reset(void)
+{
+}
+
+/** @brief Select the starting bank after reset on BANK_BASE boards. */
+static inline void select_bank_post_reset(void)
+{
+    mem_bank_addr(base_addr);
+}
+#else
+/** @brief No-op when no bank mapper is configured. */
+static inline void select_bank_pre_reset(void)
+{
+}
+
+/** @brief No-op when no bank mapper is configured. */
+static inline void select_bank_post_reset(void)
+{
+}
+#endif
+
 /** @brief Prepare the guest state and vector while the AVR owns the bus.
  * @param addr Reset destination as for z80_reset().
  */
@@ -116,11 +167,7 @@ static void prepare_reset(uint32_t addr)
     if (addr > 0x0002) {
         mem_write_banked(0x0000, reset_vect, 3);
     }
-#ifdef BANK_PORT
-    /* The Z80 can fetch the first opcode while bus_reset() clocks it
-     * to /BUSACK. Select the reset vector before releasing the bus. */
-    mem_bank_addr(base_addr);
-#endif
+    select_bank_pre_reset();
 }
 
 void z80_reset(uint32_t addr)
@@ -128,19 +175,18 @@ void z80_reset(uint32_t addr)
     prepare_reset(addr);
     bus_release();
     bus_reset();
-#ifdef BANK_BASE
-    mem_bank_addr(base_addr);
-#endif
-#if FEAT_TMS9918 && defined(TMS_BASE)
-    tms_config();
-#endif
+    select_bank_post_reset();
+    reset_tms();
 }
+
+/* Hardware-clock execution ------------------------------------------------ */
 
 #if FEAT_TIMER_IRQ
 /** @brief Cached state of the physical /INT driver. */
 static uint8_t irq_asserted = 0;
 
 /** @brief Update the open-drain /INT pin after a timer IRQ state change.
+ * Kept NOINLINE so cold SPI /INT updates do not spill registers in z80_run().
  * @param pending Nonzero to assert /INT, zero to release it.
  */
 static NOINLINE void z80_apply_irq(uint8_t pending)
@@ -155,7 +201,7 @@ static NOINLINE void z80_apply_irq(uint8_t pending)
 }
 
 /** @brief Fast check for timer IRQ changes; calls z80_apply_irq() only on edges. */
-static inline __attribute__((always_inline)) void z80_sync_irq_inline(void)
+static ALWAYS_INLINE void timer_irq_poll(void)
 {
     uint8_t pending = dma_timer_irq_pending(); /* Timer's requested assertion level. */
     if (pending != irq_asserted)
@@ -165,7 +211,71 @@ static inline __attribute__((always_inline)) void z80_sync_irq_inline(void)
 /** @brief Callback entry point assigned to irq_sync_function during z80_run(). */
 static void z80_sync_irq(void)
 {
-    z80_sync_irq_inline();
+    timer_irq_poll();
+}
+
+/** @brief Enable timer IRQ synchronization for the duration of z80_run(). */
+static inline void timer_irq_start(void)
+{
+    irq_sync_function = z80_sync_irq;
+}
+
+/** @brief Report whether the AVR-driven timer /INT line triggers a halt.
+ * @param mask Active halt mask.
+ * @return True if INTERRUPT is enabled in mask and currently asserted.
+ */
+static ALWAYS_INLINE bool timer_irq_breaking(uint8_t mask)
+{
+    /* The AVR drives timer /INT as an output, outside the expander's input capture. */
+    return (mask & INTERRUPT) && irq_asserted;
+}
+
+/** @brief Disable timer IRQ synchronization and release /INT when z80_run() exits. */
+static inline void timer_irq_stop(void)
+{
+    irq_sync_function = NULL;
+    dma_timer_reset();
+    z80_sync_irq();
+}
+#else
+/** @brief No-op when timer IRQ support is disabled. */
+static inline void timer_irq_start(void)
+{
+}
+
+/** @brief No-op when timer IRQ support is disabled. */
+static ALWAYS_INLINE void timer_irq_poll(void)
+{
+}
+
+/** @brief Always report no timer IRQ break when timer IRQ support is disabled.
+ * @param mask Active halt mask (unused).
+ * @return Always false.
+ */
+static ALWAYS_INLINE bool timer_irq_breaking(uint8_t mask)
+{
+    (void)mask;
+    return false;
+}
+
+/** @brief No-op when timer IRQ support is disabled. */
+static inline void timer_irq_stop(void)
+{
+}
+#endif
+
+#if FEAT_CPM_FAT
+/** @brief Close cached CP/M FAT files and report any FatFs error. */
+static inline void close_cpm_files(void)
+{
+    FRESULT closed = cpmfs_close_all();
+    if (closed != FR_OK)
+        printf_P(PSTR("CP/M file close failed (%u)\n"), closed);
+}
+#else
+/** @brief No-op when CP/M FAT support is disabled. */
+static inline void close_cpm_files(void)
+{
 }
 #endif
 
@@ -187,40 +297,33 @@ static void report_signals(uint8_t asserted)
 void z80_run(void)
 {
     uint8_t asserted = 0;
+    /* Cache halt_mask in a register instead of reloading SRAM each iteration. */
     const uint8_t mask = halt_mask;
     fetch_state = FETCH_START;
-    // configure IO extender to interrupt on halt condition
+    /* bus_init() configures IOX_INTCON and IOX_DEFVAL to 0xff once on Rev 5/6;
+     * only the enabled interrupt mask changes between runs. */
     iox0_write(IOX_GPINTEN(CTRLX_PORT), mask);
-    iox0_read(IOX_INTCAP(CTRLX_PORT)); // clear interrupts
+    iox0_read(IOX_INTCAP(CTRLX_PORT)); /* Clear pending expander interrupts. */
     watch_flag = 0;
     dma_on_z80_start();
-#if FEAT_TIMER_IRQ
-    irq_sync_function = z80_sync_irq;
-#endif
+    timer_irq_start();
     bus_release();
     clk_run();
     for (;;) {
         if (!GET_WAIT)
             iorq_dispatch();
-#if FEAT_TIMER_IRQ
-        z80_sync_irq_inline();
-#endif
+        timer_irq_poll();
         if (watch_flag)
             break;
-        if (!mask) // halt checking disabled
+        if (!mask) /* Halt checking disabled. */
             continue;
-#if FEAT_TIMER_IRQ
-        /* The AVR drives timer /INT as an output, outside the expander's input capture. */
-        if ((mask & INTERRUPT) && irq_asserted) {
+        if (timer_irq_breaking(mask)) {
             asserted = INTERRUPT;
             break;
         }
-#endif
-#if (BOARD_REV == 5 || BOARD_REV == 6)
-        // skip slow status check if no interrupt from IO extender
+        /* Skip the slow SPI status read when no expander interrupt is pending. */
         if (GET_IOXINT)
             continue;
-#endif
         /* Invert active-low levels before masking out disabled signals. */
         asserted = ~iox0_read(IOX_INTCAP(CTRLX_PORT)) & mask;
         if (asserted)
@@ -228,24 +331,18 @@ void z80_run(void)
     }
     if (asserted)
         report_signals(asserted);
-#if FEAT_TIMER_IRQ
-    irq_sync_function = NULL;
-    dma_timer_reset();
-    z80_sync_irq();
-#endif
+    timer_irq_stop();
     acia_reset();
     ctrl_reset();
-#if FEAT_CPM_FAT
-    FRESULT closed = cpmfs_close_all();
-    if (closed != FR_OK)
-        printf_P(PSTR("CP/M file close failed (%u)\n"), closed);
-#endif
+    close_cpm_files();
     fat_close_all();
     clk_stop();
     CLK_LO;
     while (!bus_request())
         ;
 }
+
+/* Software-clock debugger ------------------------------------------------- */
 
 /** @brief Advance the prefix state on an M1 read and report an instruction start.
  * @param op Byte on the data bus during the fetch.
@@ -268,6 +365,8 @@ static bool instruction_start(uint8_t op)
 }
 
 /** @brief Print a watched bus cycle and drain the console buffer.
+ * Kept NOINLINE so cold watch formatting does not enlarge debug_loop()'s
+ * stack frame or spill hot-loop registers.
  * @param status Sampled bus state to log.
  */
 static NOINLINE void log_watch(const bus_stat* status)
@@ -277,6 +376,8 @@ static NOINLINE void log_watch(const bus_stat* status)
 }
 
 /** @brief Print the breakpoint event name and stop address for a watched hit.
+ * Kept NOINLINE for the same stack-frame and register-pressure reason as
+ * log_watch().
  * @param type Debugger event ID.
  * @param addr Address reported in the break message.
  */
@@ -286,13 +387,15 @@ static NOINLINE void report_break(uint8_t type, uint16_t addr)
 }
 
 /** @brief Process watch and breakpoint matches for an I/O or memory cycle.
+ * Forced ALWAYS_INLINE because under -Os plain inline stays out of line and
+ * forces a runtime multiply to index breaks[type]/watches[type] on every hit.
  * @param type Debugger event ID.
  * @param addr Address for range matching, with I/O limited to the low byte.
  * @param status Full sampled state used for reporting.
  * @param[in,out] cycles Zero-based remaining breakpoint hits before stopping.
  * @return True when this breakpoint match consumes the final hit.
  */
-static inline __attribute__((always_inline)) bool debug_hit(uint8_t type, uint16_t addr, const bus_stat* status, uint32_t* cycles)
+static ALWAYS_INLINE bool debug_hit(uint8_t type, uint16_t addr, const bus_stat* status, uint32_t* cycles)
 {
     bool watched = range_contains(&watches[type], addr);
     if (watched)
@@ -305,6 +408,120 @@ static inline __attribute__((always_inline)) bool debug_hit(uint8_t type, uint16
     return false;
 }
 
+#if FEAT_DISASM
+/** @brief Disassemble a watched opcode fetch after requesting the bus.
+ * @param status Sampled bus state for the watched M1 fetch.
+ */
+static inline void print_opfetch(const bus_stat* status)
+{
+    if (bus_request())
+        disasm_mem(status->addr, status->addr);
+    else
+        printf_P(PSTR("bus request timed out"));
+}
+
+/** @brief Return the bus to the Z80 after disassembling a watched opcode fetch.
+ * Clearing iox_synced forces the next edge to re-read bus_status() because
+ * the bus handoff can alter expander and strobe state.
+ * @param[out] iox_synced Expander sync flag cleared by the bus handoff.
+ */
+static ALWAYS_INLINE void release_after_opfetch_watch(bool* iox_synced)
+{
+    bus_release();
+    *iox_synced = false;
+}
+#else
+/** @brief Print a watched opcode fetch address and byte when disassembly is disabled.
+ * @param status Sampled bus state for the watched M1 fetch.
+ */
+static inline void print_opfetch(const bus_stat* status)
+{
+    printf_P(PSTR("%04x: %02x\n"), status->addr, status->data);
+}
+
+/** @brief No-op when watched opcode fetches do not take the bus.
+ * @param iox_synced Unused expander sync flag.
+ */
+static ALWAYS_INLINE void release_after_opfetch_watch(bool* iox_synced)
+{
+    (void)iox_synced;
+}
+#endif
+
+#ifdef BENCHMARK
+/** @brief Log and time a watched opcode fetch, then drain the console buffer.
+ * @param status Sampled bus state for the watched M1 fetch.
+ */
+static inline void watch_opfetch(const bus_stat* status)
+{
+    bench_tick_t start = bench_start();
+    print_opfetch(status);
+    bench_watch(bench_elapsed(start));
+    uart_flush();
+}
+
+/** @brief Record the address of a breakpoint stop for diagnostic benchmarks.
+ * @param addr Stop address to record.
+ */
+static inline void record_break_addr(uint16_t addr)
+{
+    bench_stop_addr = addr;
+}
+#else
+/** @brief Log a watched opcode fetch and drain the console buffer.
+ * @param status Sampled bus state for the watched M1 fetch.
+ */
+static inline void watch_opfetch(const bus_stat* status)
+{
+    print_opfetch(status);
+    uart_flush();
+}
+
+/** @brief No-op when diagnostic benchmarks are disabled.
+ * @param addr Stop address (unused).
+ */
+static inline void record_break_addr(uint16_t addr)
+{
+    (void)addr;
+}
+#endif
+
+#ifdef Z80CTRL_HOST
+/** @brief Keep polling the guest keyboard across bus handoffs during debugging. */
+static inline void debug_console_start(void)
+{
+    /* Disassembly can take and release the bus many times during one
+     * debug command. Keep polling the guest keyboard until the loop ends. */
+    console_guest = console_active;
+}
+
+/** @brief Restore host console polling after debug_loop() exits. */
+static inline void debug_console_stop(void)
+{
+    console_stop();
+}
+#else
+/** @brief No-op on AVR builds without the host console layer. */
+static inline void debug_console_start(void)
+{
+}
+
+/** @brief No-op on AVR builds without the host console layer. */
+static inline void debug_console_stop(void)
+{
+}
+#endif
+
+/** @brief Active memory event flags returned by debug_filter_init().
+ * Kept separate from debug_filter_t so AVR-GCC 7.3 does not spill them to the
+ * stack when &filter.rd and &filter.wr are passed to lo_filter_add().
+ */
+typedef struct {
+    bool op;    /**< True when any OPFETCH break or watch is enabled. */
+    bool memrd; /**< True when any MEMRD break or watch is enabled. */
+    bool memwr; /**< True when any MEMWR break or watch is enabled. */
+} debug_active_t;
+
 #if (BOARD_REV == 5 || BOARD_REV == 6)
 /** @brief Sentinel count meaning at least one range covers 255 or more low bytes. */
 #define LO_FILTER_ALL 0xff
@@ -316,7 +533,19 @@ typedef struct {
     uint8_t count;   /**< Stored range count, or LO_FILTER_ALL when unfiltered. */
 } lo_filter_t;
 
+/** @brief Low-address fast-miss filters kept separate from scalar flags.
+ * Passing &filter.rd / &filter.wr to out-of-line lo_filter_add() makes
+ * AVR-GCC 7.3 mark this entire struct addressable; keep active flags in
+ * debug_active_t and iox_synced as a local scalar in debug_loop().
+ */
+typedef struct {
+    lo_filter_t rd; /**< Combined OPFETCH and MEMRD low-address filter. */
+    lo_filter_t wr; /**< MEMWR low-address filter. */
+} debug_filter_t;
+
 /** @brief Add an enabled range to a low-address filter, promoting wide ranges to unfiltered.
+ * Kept out of line (called 6x on entry) and returning whether r is enabled so
+ * callers accumulate active flags with |= instead of duplicating range_enabled().
  * @param[in,out] filter Filter updated with the range.
  * @param r Breakpoint or watch range to inspect.
  * @return True if r is enabled.
@@ -352,13 +581,112 @@ static inline bool lo_filter_match(const lo_filter_t* filter, uint8_t lo)
     return false;
 }
 
+/** @brief Test whether the live low address byte cannot match a filter.
+ * @param filter Read or write low-address filter.
+ * @return True if filter is empty or narrow and misses ADDRLO_READ.
+ */
+static ALWAYS_INLINE bool lo_filter_rejects(const lo_filter_t* filter)
+{
+    if (filter->count == 0)
+        return true;
+    if (filter->count == LO_FILTER_ALL)
+        return false;
+    return !lo_filter_match(filter, ADDRLO_READ);
+}
+
 /** @brief Test whether an opcode byte can advance the debugger's prefix state.
+ * Because /M1 lives behind SPI on Rev 5/6, debug_filter_miss() checks every
+ * read cycle; a data byte matching a prefix causes a benign fallthrough.
  * @param op Byte sampled from the data bus during a read cycle.
  * @return True for CBh, DDh, EDh or FDh.
  */
 static inline bool is_prefix_byte(uint8_t op)
 {
     return op >= 0xcb && ((op & 0xdf) == 0xdd || op == 0xed || op == 0xcb);
+}
+
+/** @brief Build low-address filters and arm expander interrupts for debug_loop().
+ * Rebuilt per call (not cached statically) because breaks[] and watches[] are
+ * public extern arrays modified directly by CLI commands, benchmarks and mocks.
+ * Only .count is zeroed; unused base/span slots are never read.
+ * @param[out] filter Filter state initialized for the current breaks and watches.
+ * @return Active OPFETCH, MEMRD and MEMWR category flags.
+ */
+static ALWAYS_INLINE debug_active_t debug_filter_init(debug_filter_t* filter)
+{
+    debug_active_t active;
+    filter->rd.count = 0;
+    active.op = lo_filter_add(&filter->rd, &breaks[OPFETCH]);
+    active.op |= lo_filter_add(&filter->rd, &watches[OPFETCH]);
+    active.memrd = lo_filter_add(&filter->rd, &breaks[MEMRD]);
+    active.memrd |= lo_filter_add(&filter->rd, &watches[MEMRD]);
+    filter->wr.count = 0;
+    lo_filter_add(&filter->wr, &breaks[MEMWR]);
+    lo_filter_add(&filter->wr, &watches[MEMWR]);
+    active.memwr = filter->wr.count != 0;
+    /* bus_init() sets IOX_INTCON and IOX_DEFVAL to 0xff once; add IORQ here so
+     * any I/O cycle asserts IOXINT and bypasses the fast-miss filter. */
+    iox0_write(IOX_GPINTEN(CTRLX_PORT), halt_mask | IORQ);
+    return active;
+}
+
+/** @brief Fast-reject a falling /RD or /WR edge when no halt, I/O or range can match.
+ * Use explicit early returns instead of returning a combined boolean expression:
+ * AVR-GCC 7.3 materializes a merged return with an extra register and eor/andi.
+ * Test lo_filter_rejects() before fetch_state/DATA_READ to skip those reads on
+ * wide-range (LO_FILTER_ALL) cycles.
+ * @param filter Active low-address filters.
+ * @param iox_synced True when expander interrupt capture matches the bus.
+ * @param fell Bitmask of falling strobes (RD and/or WR).
+ * @return True when bus_status() can be skipped safely.
+ */
+static ALWAYS_INLINE bool debug_filter_miss(const debug_filter_t* filter, bool iox_synced, uint8_t fell)
+{
+    if (!iox_synced || (CTRL1_READ & (WAIT | IOXINT)) != (WAIT | IOXINT))
+        return false;
+    if (!(fell & RD)) {
+        if (lo_filter_rejects(&filter->wr))
+            return true;
+        return false;
+    }
+    if (lo_filter_rejects(&filter->rd) &&
+        fetch_state == FETCH_START && !is_prefix_byte(DATA_READ))
+        return true;
+    return false;
+}
+#else
+/** @brief Empty filter placeholder on boards without IOXINT pre-filtering. */
+typedef struct {
+    uint8_t unused; /**< Keeps the struct non-empty in standard C. */
+} debug_filter_t;
+
+/** @brief Record which memory breakpoint/watch categories are enabled.
+ * @param[out] filter Unused filter placeholder.
+ * @return Active OPFETCH, MEMRD and MEMWR category flags.
+ */
+static ALWAYS_INLINE debug_active_t debug_filter_init(debug_filter_t* filter)
+{
+    (void)filter;
+    debug_active_t active = {
+        ENABLED(breaks, OPFETCH) || ENABLED(watches, OPFETCH),
+        ENABLED(breaks, MEMRD) || ENABLED(watches, MEMRD),
+        ENABLED(breaks, MEMWR) || ENABLED(watches, MEMWR)
+    };
+    return active;
+}
+
+/** @brief Always inspect bus_status() on boards without IOXINT pre-filtering.
+ * @param filter Unused filter placeholder.
+ * @param iox_synced Unused sync state.
+ * @param fell Unused falling strobe mask.
+ * @return Always false.
+ */
+static ALWAYS_INLINE bool debug_filter_miss(const debug_filter_t* filter, bool iox_synced, uint8_t fell)
+{
+    (void)filter;
+    (void)iox_synced;
+    (void)fell;
+    return false;
 }
 #endif
 
@@ -402,145 +730,118 @@ static inline bool is_prefix_byte(uint8_t op)
 
 /** @brief Delay cycles required between CLK_LO and sampling CTRL2_READ. */
 #define DEBUG_SETTLE_CYCLES DEBUG_NS_TO_CYCLES(DEBUG_BUS_SETTLE_NS)
+
+/** @brief Pulse CLK high then low with F_CPU-scaled margins and return falling /RD or /WR bits.
+ * @return Bitmask of RD and/or WR strobes that fell across the clock cycle.
+ */
+static ALWAYS_INLINE uint8_t debug_clock_edge(void)
+{
+    uint8_t prev = CTRL2_READ;
+    CLK_HI;
+    /* Keep mask_rw pinned between CLK_HI and CLK_LO so GCC neither hoists it
+     * before CLK_HI (violating DEBUG_CLK_HIGH_PAD's 1-cycle subtraction) nor
+     * sinks it after CLK_LO (wasting a cycle per T-state). */
+    __asm__ volatile("" : "+r"(prev) :: "memory");
+    uint8_t mask_rw = prev & (RD | WR);
+    __asm__ volatile("" : "+r"(mask_rw) :: "memory");
+    __builtin_avr_delay_cycles((unsigned long)DEBUG_CLK_HIGH_PAD);
+    CLK_LO;
+    __builtin_avr_delay_cycles((unsigned long)DEBUG_SETTLE_CYCLES);
+    return mask_rw & ~CTRL2_READ;
+}
+#else
+/** @brief Pulse CLK high then low and return falling /RD or /WR bits on non-AVR hosts.
+ * @return Bitmask of RD and/or WR strobes that fell across the clock cycle.
+ */
+static ALWAYS_INLINE uint8_t debug_clock_edge(void)
+{
+    uint8_t prev = CTRL2_READ;
+    CLK_HI;
+    uint8_t mask_rw = prev & (RD | WR);
+    CLK_LO;
+    return mask_rw & ~CTRL2_READ;
+}
 #endif
+
+/** @brief Handle a watched or breaking instruction start during an M1 read.
+ * @param status Sampled bus state for the M1 fetch.
+ * @param[in,out] cycles Zero-based remaining breakpoint hits before stopping.
+ * @param[out] iox_synced Cleared when disassembly temporarily takes the bus.
+ * @return True when an OPFETCH breakpoint stops execution.
+ */
+static ALWAYS_INLINE bool handle_opfetch(const bus_stat* status, uint32_t* cycles, bool* iox_synced)
+{
+    /* A watched opcode needs the bus for instruction disassembly. */
+    bool watch_op = range_contains(&watches[OPFETCH], status->addr);
+    if (watch_op)
+        watch_opfetch(status);
+    if (range_contains(&breaks[OPFETCH], status->addr) && (*cycles)-- == 0) {
+        record_break_addr(status->addr);
+        if (watch_op)
+            report_break(OPFETCH, status->addr);
+        return true;
+    }
+    if (watch_op)
+        release_after_opfetch_watch(iox_synced);
+    return false;
+}
 
 /** @brief Clock the released bus until a stop, then reclaim it.
  * @param cycles Breakpoint hit count as for z80_debug().
  */
 static void debug_loop(uint32_t cycles)
 {
-#if (BOARD_REV == 5 || BOARD_REV == 6)
-    lo_filter_t rd_filter;
-    rd_filter.count = 0;
-    bool op_active = lo_filter_add(&rd_filter, &breaks[OPFETCH]);
-    op_active |= lo_filter_add(&rd_filter, &watches[OPFETCH]);
-    bool memrd_active = lo_filter_add(&rd_filter, &breaks[MEMRD]);
-    memrd_active |= lo_filter_add(&rd_filter, &watches[MEMRD]);
-    lo_filter_t wr_filter;
-    wr_filter.count = 0;
-    lo_filter_add(&wr_filter, &breaks[MEMWR]);
-    lo_filter_add(&wr_filter, &watches[MEMWR]);
-    bool memwr_active = wr_filter.count != 0;
-    const uint8_t hmask = halt_mask;
-    iox0_write(IOX_GPINTEN(CTRLX_PORT), hmask | IORQ);
+    debug_filter_t filter;
+    debug_active_t active = debug_filter_init(&filter);
+    /* Start unsynced so the first edge always samples bus_status(). */
     bool iox_synced = false;
-#else
-    bool op_active = ENABLED(breaks, OPFETCH) || ENABLED(watches, OPFETCH);
-    bool memrd_active = ENABLED(breaks, MEMRD) || ENABLED(watches, MEMRD);
-    bool memwr_active = ENABLED(breaks, MEMWR) || ENABLED(watches, MEMWR);
-#endif
     watch_flag = 0;
-#ifdef Z80CTRL_HOST
-    /* Disassembly can take and release the bus many times during one
-     * debug command. Keep polling the guest keyboard until the loop ends. */
-    console_guest = console_active;
-#endif
+    debug_console_start();
 
+    /* Both 0 and 1 stop on the first match (see z80.h); storing a zero-based
+     * count lets the hot breakpoint check test cycles-- == 0. */
     if (cycles > 0)
-        cycles--; // 0 based counter makes comparison cheaper
+        cycles--;
 
     for (;;) {
-        uint8_t prev = CTRL2_READ;
-        CLK_HI;
-#if defined(__AVR__)
-        /* Compute mask_rw during the CLK_HI pulse so it counts toward t_w(phiH),
-         * then wait DEBUG_BUS_SETTLE_NS after CLK_LO before sampling CTRL2_READ. */
-        __asm__ volatile("" : "+r"(prev) :: "memory");
-        uint8_t mask_rw = prev & (RD | WR);
-        __asm__ volatile("" : "+r"(mask_rw) :: "memory");
-        __builtin_avr_delay_cycles((unsigned long)DEBUG_CLK_HIGH_PAD);
-        CLK_LO;
-        __builtin_avr_delay_cycles((unsigned long)DEBUG_SETTLE_CYCLES);
-#else
-        uint8_t mask_rw = prev & (RD | WR);
-        CLK_LO;
-#endif
-        uint8_t fell = mask_rw & ~CTRL2_READ;
-        if (fell) { // falling edge
-            if (watch_flag)
+        uint8_t fell = debug_clock_edge();
+        if (!fell)
+            continue;
+        /* Check watch_flag before the fast-miss filter so a break key can stop
+         * tight loops that never fall through to bus_status(). */
+        if (watch_flag)
+            break;
+        if (debug_filter_miss(&filter, iox_synced, fell))
+            continue;
+        bus_stat status = bus_status(); /* Snapshot before servicing the cycle. */
+        iox_synced = true;
+        /* Re-check after the slow SPI snapshot to catch keys arriving mid-read. */
+        if (watch_flag)
+            break;
+        uint8_t asserted = ~status.xflags & halt_mask;
+        if (asserted) {
+            report_signals(asserted);
+            break;
+        }
+        if (!IORQ_STATUS) {
+            status.data = iorq_dispatch();
+            iox_synced = false;
+            uint8_t type = !RD_STATUS ? IORD : IOWR; /* Select the port range table entry. */
+            if (debug_hit(type, status.addr & 0xff, &status, &cycles))
                 break;
-#if (BOARD_REV == 5 || BOARD_REV == 6)
-            if (iox_synced && (CTRL1_READ & (WAIT | IOXINT)) == (WAIT | IOXINT)) {
-                if (!(fell & RD)) {
-                    if (wr_filter.count == 0 ||
-                        (wr_filter.count != LO_FILTER_ALL && !lo_filter_match(&wr_filter, ADDRLO_READ)))
-                        continue;
-                } else {
-                    if ((rd_filter.count == 0 ||
-                         (rd_filter.count != LO_FILTER_ALL && !lo_filter_match(&rd_filter, ADDRLO_READ))) &&
-                        fetch_state == FETCH_START && !is_prefix_byte(DATA_READ))
-                        continue;
-                }
-            }
-#endif
-            bus_stat status = bus_status(); /* Snapshot before servicing the cycle. */
-#if (BOARD_REV == 5 || BOARD_REV == 6)
-            iox_synced = true;
-#endif
-            if (watch_flag)
+        } else if (!RD_STATUS) {
+            if (!M1_STATUS && instruction_start(status.data) && active.op &&
+                handle_opfetch(&status, &cycles, &iox_synced))
                 break;
-            uint8_t asserted = ~status.xflags & halt_mask;
-            if (asserted) {
-                report_signals(asserted);
+            if (active.memrd && debug_hit(MEMRD, status.addr, &status, &cycles))
                 break;
-            }
-            if (!IORQ_STATUS) {
-                status.data = iorq_dispatch();
-#if (BOARD_REV == 5 || BOARD_REV == 6)
-                iox_synced = false;
-#endif
-                uint8_t type = !RD_STATUS ? IORD : IOWR; /* Select the port range table entry. */
-                if (debug_hit(type, status.addr & 0xff, &status, &cycles))
-                    break;
-            } else if (!RD_STATUS) {
-                if (!M1_STATUS && instruction_start(status.data) && op_active) {
-                    /* A watched opcode needs the bus for instruction disassembly. */
-                    bool watch_op = range_contains(&watches[OPFETCH], status.addr);
-                    if (watch_op) {
-#ifdef BENCHMARK
-                        bench_tick_t start = bench_start();
-#endif
-#if FEAT_DISASM
-                        if (bus_request())
-                            disasm_mem(status.addr, status.addr);
-                        else
-                            printf_P(PSTR("bus request timed out"));
-#else
-                        printf_P(PSTR("%04x: %02x\n"), status.addr, status.data);
-#endif
-#ifdef BENCHMARK
-                        bench_watch(bench_elapsed(start));
-#endif
-                        uart_flush();
-                    }
-                    if (range_contains(&breaks[OPFETCH], status.addr) && cycles-- == 0) {
-#ifdef BENCHMARK
-                        bench_stop_addr = status.addr;
-#endif
-                        if (watch_op)
-                            report_break(OPFETCH, status.addr);
-                        break;
-                    }
-                    if (FEAT_DISASM && watch_op) {
-                        bus_release();
-#if (BOARD_REV == 5 || BOARD_REV == 6)
-                        iox_synced = false;
-#endif
-                    }
-                }
-                if (memrd_active && debug_hit(MEMRD, status.addr, &status, &cycles))
-                    break;
-            } else {
-                if (memwr_active && debug_hit(MEMWR, status.addr, &status, &cycles))
-                    break;
-            }
+        } else if (active.memwr && debug_hit(MEMWR, status.addr, &status, &cycles)) {
+            break;
         }
     }
     while (!bus_request())
         ;
-#ifdef Z80CTRL_HOST
-    console_stop();
-#endif
+    debug_console_stop();
 }
 
 void z80_debug(uint32_t cycles)
@@ -549,20 +850,21 @@ void z80_debug(uint32_t cycles)
     debug_loop(cycles);
 }
 
+#ifdef BANK_BASE
 void z80_debug_from(uint32_t addr)
 {
-#ifdef BANK_BASE
     /* The four-window mapper requires bus ownership after reset. */
     z80_reset(addr);
     z80_debug(1);
+}
 #else
+void z80_debug_from(uint32_t addr)
+{
     prepare_reset(addr);
-#if FEAT_TMS9918 && defined(TMS_BASE)
-    tms_config();
-#endif
+    reset_tms();
     bus_release();
     /* Requesting the bus here would clock past the first M1. */
     bus_reset_pulse();
     debug_loop(1);
-#endif
 }
+#endif

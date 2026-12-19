@@ -457,13 +457,6 @@ _Static_assert(sizeof opcodes.templates + TEMPLATE_COUNT - 1 <= UINT8_MAX,
 /* Instruction decoding ---------------------------------------------------- */
 
 /* See docs/developer/plans/complete/firmware/disassembler-size.md for the Rev 6 inlining trials. */
-#if defined(__AVR__) && defined(__OPTIMIZE__)
-/** @brief Inline selected decoder and numeric helpers in optimized AVR builds. */
-#define DISASM_INLINE inline __attribute__((always_inline))
-#else
-/** @brief Allow ordinary inlining in host and unoptimized builds. */
-#define DISASM_INLINE inline
-#endif
 
 /** @brief Byte source shared by the decoder and immediate operand formatters. */
 typedef uint8_t (*read_byte_t)(void*);
@@ -495,7 +488,7 @@ typedef struct {
  * @param input Byte source.
  * @param ctx Context passed to input.
  */
-static DISASM_INLINE void read_opcode(opcode_t* op, read_byte_t input, void* ctx)
+static ALWAYS_INLINE void read_opcode(opcode_t* op, read_byte_t input, void* ctx)
 {
     /* The last DD or FD wins. */
     op->memory = MEM_HL;
@@ -536,7 +529,7 @@ static DISASM_INLINE void read_opcode(opcode_t* op, read_byte_t input, void* ctx
  * @param opcode Final opcode byte.
  * @return Position in templates.
  */
-static DISASM_INLINE uint8_t select_template(uint8_t map, uint8_t opcode)
+static ALWAYS_INLINE uint8_t select_template(uint8_t map, uint8_t opcode)
 {
     switch (map) {
     case CB_MAP:
@@ -556,7 +549,7 @@ static DISASM_INLINE uint8_t select_template(uint8_t map, uint8_t opcode)
  * @param z Bits 2..0 of the opcode, used only for REG_Z.
  * @return Mnemonic or operand token.
  */
-static DISASM_INLINE uint8_t resolve_field(const uint8_t* field, uint8_t y, uint8_t z)
+static ALWAYS_INLINE uint8_t resolve_field(const uint8_t* field, uint8_t y, uint8_t z)
 {
     uint8_t value = pgm_read_byte(field);
     if (value == REG_Z) {
@@ -576,7 +569,7 @@ static DISASM_INLINE uint8_t resolve_field(const uint8_t* field, uint8_t y, uint
  * @param op Opcode and effective map.
  * @return Instruction before IX or IY substitution.
  */
-static DISASM_INLINE instruction_t decode_template(const opcode_t* op)
+static ALWAYS_INLINE instruction_t decode_template(const opcode_t* op)
 {
     uint8_t y = OP_Y(op->byte);
     uint8_t z = OP_Z(op->byte);
@@ -594,7 +587,7 @@ static DISASM_INLINE instruction_t decode_template(const opcode_t* op)
  * @param bias Distance from H and L to the selected index halves.
  * @return Register token after substitution.
  */
-static DISASM_INLINE uint8_t substitute_register(uint8_t token, uint8_t pair, uint8_t bias)
+static ALWAYS_INLINE uint8_t substitute_register(uint8_t token, uint8_t pair, uint8_t bias)
 {
     if (token == HL)
         return pair;
@@ -658,7 +651,7 @@ static inline uint8_t apply_index_prefix(instruction_t* inst, opcode_t* op,
  * @param value Character to write.
  * @return Cursor after the character.
  */
-static DISASM_INLINE char* append_char(char* output, char value)
+static ALWAYS_INLINE char* append_char(char* output, char value)
 {
     *output = value;
     return output + 1;
@@ -702,7 +695,7 @@ _Static_assert((BYTE & 1) == 0 && PORT_BYTE == BYTE + 1 &&
  * @param ctx Context passed to input.
  * @return Cursor immediately after the hexadecimal suffix.
  */
-static DISASM_INLINE char* append_immediate(char* output, uint8_t token,
+static ALWAYS_INLINE char* append_immediate(char* output, uint8_t token,
                                             read_byte_t input, void* ctx)
 {
     uint8_t low = input(ctx);
@@ -728,7 +721,7 @@ static DISASM_INLINE char* append_immediate(char* output, uint8_t token,
  * @param offset Signed byte from the instruction.
  * @return Cursor immediately after the digits.
  */
-static DISASM_INLINE char* append_displacement(char* output, int8_t offset)
+static ALWAYS_INLINE char* append_displacement(char* output, int8_t offset)
 {
     /* Negating -128 gives 128, which needs an unsigned byte. */
     uint8_t magnitude = offset;

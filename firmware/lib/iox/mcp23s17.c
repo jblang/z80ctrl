@@ -27,6 +27,7 @@
  */
 
 #include <stdbool.h>
+#include "compiler.h"
 #include "mcp23s17.h"
 #include "avr_spi.h"
 #include "chipsel.h"
@@ -48,13 +49,13 @@ static uint8_t iox0_registers[OLATB + 1] = { [IODIRA] = 0xff, [IODIRB] = 0xff };
 #define IOX_CS_MASK (0x03u << 3)
 
 /** @brief Select CS_IOX (00) atomically on PORTB without glitching other selects. */
-static inline __attribute__((always_inline)) void iox_cs_low(void)
+static ALWAYS_INLINE void iox_cs_low(void)
 {
     PORTB &= ~IOX_CS_MASK;
 }
 
 /** @brief Return the decoder to CS_IDLE (11) atomically on PORTB. */
-static inline __attribute__((always_inline)) void iox_cs_high(void)
+static ALWAYS_INLINE void iox_cs_high(void)
 {
     PORTB |= IOX_CS_MASK;
 }
@@ -63,7 +64,7 @@ static inline __attribute__((always_inline)) void iox_cs_high(void)
  * @param data Byte to transmit.
  * @return Byte received during the transfer.
  */
-static inline __attribute__((always_inline)) uint8_t iox_spi_xfer(uint8_t data)
+static ALWAYS_INLINE uint8_t iox_spi_xfer(uint8_t data)
 {
     SPDR = data;
     while (!(SPSR & (1 << SPIF)))
@@ -74,7 +75,7 @@ static inline __attribute__((always_inline)) uint8_t iox_spi_xfer(uint8_t data)
 /** @brief Transmit one byte over SPI and wait for completion without reading SPDR.
  * @param data Byte to transmit.
  */
-static inline __attribute__((always_inline)) void iox_spi_tx(uint8_t data)
+static ALWAYS_INLINE void iox_spi_tx(uint8_t data)
 {
     SPDR = data;
     while (!(SPSR & (1 << SPIF)))

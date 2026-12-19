@@ -32,5 +32,7 @@
 
 /** @brief Keep the function out of line while allowing compiler specialization. */
 #define NOINLINE __attribute__((noinline))
+/** @brief Force inlining of a static helper regardless of compiler heuristics. */
+#define ALWAYS_INLINE inline __attribute__((always_inline))
 
 #endif
