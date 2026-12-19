@@ -59,8 +59,10 @@ enum {
 static timing_t selector_out; /**< Selector write dispatch. */
 static timing_t selector_in;  /**< Selector read dispatch. */
 static timing_t sys_info;     /**< SYS_INFO dispatch including DMA. */
-static timing_t dma_read;     /**< DATA.BIN record reads, excluding EOF. */
-static timing_t dma_write;    /**< NET0.BIN or NET3.BIN record writes. */
+static timing_t dma_read;      /**< DATA.BIN record reads, excluding EOF. */
+static timing_t dma_write;     /**< NET0.BIN or NET3.BIN record writes. */
+static timing_t rpt_dma_read;  /**< Repeat DATA.BIN record reads, excluding EOF. */
+static timing_t rpt_dma_write; /**< RPT0.BIN or RPT3.BIN record writes. */
 static timing_t watched;      /**< Watched instruction listings. */
 static timing_t* pending;     /**< Record completed during the current dispatch. */
 static enum {
@@ -72,13 +74,17 @@ static enum {
     DEBUGGING   /**< Capture watched instructions. */
 } mode; /**< Active diagnostic workload. */
 
-/** @brief A marker read and three carriage returns delimit the two PIP commands. */
+/** @brief A marker read and carriage returns delimit both PIP pairs on one mount. */
 static enum {
-    MARKER, /**< Wait for TYPE K:MARK.TXT. */
-    ARMED,  /**< Wait for the first PIP command. */
-    TO_A,   /**< Copy K to A. */
-    TO_K,   /**< Copy A to K. */
-    DONE    /**< Stop on the next command. */
+    MARKER,   /**< Wait for TYPE K:MARK.TXT. */
+    ARMED,    /**< Wait for the first PIP command. */
+    TO_A,     /**< Copy K to A (NET pair). */
+    TO_K,     /**< Copy A to K (NET pair). */
+    ERA1,     /**< Remove A:LOCAL.BIN after the first pair. */
+    DIR1,     /**< Confirm A:LOCAL.BIN is absent. */
+    RPT_TO_A, /**< Repeat copy K to A (RPT pair). */
+    RPT_TO_K, /**< Repeat copy A to K (RPT pair). */
+    DONE      /**< Stop after the repeat pair. */
 } copy_phase; /**< Current PIP command or its boundary. */
 
 /** @brief Dispatch totals and nested disk times for one PIP command. */
@@ -90,7 +96,7 @@ typedef struct {
 
 /** @brief Only one file workload can be armed at a time. */
 static union {
-    block_times_t copy[2]; /**< One entry per copy direction. */
+    block_times_t copy[4]; /**< Two pairs: ka, ak, rpt-ka, rpt-ak. */
     struct {
         timing_t open;   /**< Open an existing file. */
         timing_t close;  /**< Close a file. */
@@ -157,9 +163,21 @@ bench_position_t bench_position(void)
 #endif
 }
 
+static int8_t copy_index(void)
+{
+    if (copy_phase == TO_A || copy_phase == TO_K)
+        return (int8_t)(copy_phase - TO_A);
+    if (copy_phase == RPT_TO_A || copy_phase == RPT_TO_K)
+        return (int8_t)(2 + (copy_phase - RPT_TO_A));
+    return -1;
+}
+
 void bench_disk(bench_disk_op_t op, bench_position_t start)
 {
-    if (mode != COPY || (copy_phase != TO_A && copy_phase != TO_K))
+    if (mode != COPY)
+        return;
+    int8_t idx = copy_index();
+    if (idx < 0)
         return;
 #ifdef Z80CTRL_HOST
     uint32_t elapsed = bench_elapsed(start);
@@ -167,7 +185,7 @@ void bench_disk(bench_disk_op_t op, bench_position_t start)
     uint32_t end = bench_position();
     uint32_t elapsed = end == UINT32_MAX || end < start ? UINT32_MAX : end - start;
 #endif
-    file_sample(&files.copy[copy_phase - TO_A].disk[op], elapsed);
+    file_sample(&files.copy[idx].disk[op], elapsed);
 }
 
 void bench_bdos(uint8_t function)
@@ -200,6 +218,11 @@ void bench_record(bool write, const uint8_t* name)
     if (copy_phase == TO_K && write && (!memcmp_P(file, PSTR("NET0    "), 8)
                   || !memcmp_P(file, PSTR("NET3    "), 8)))
         pending = &dma_write;
+    if (copy_phase == RPT_TO_A && !write && !memcmp_P(file, PSTR("DATA    BIN"), sizeof file))
+        pending = &rpt_dma_read;
+    if (copy_phase == RPT_TO_K && write && (!memcmp_P(file, PSTR("RPT0    "), 8)
+                  || !memcmp_P(file, PSTR("RPT3    "), 8)))
+        pending = &rpt_dma_write;
 }
 
 void bench_dispatch(uint8_t device, bool read, uint8_t data, uint32_t elapsed)
@@ -207,12 +230,15 @@ void bench_dispatch(uint8_t device, bool read, uint8_t data, uint32_t elapsed)
     if (mode == COPY) {
         if (copy_phase >= ARMED && copy_phase < DONE && device == ACIA0_DAT && read && data == '\r')
             copy_phase++;
-        if ((copy_phase == TO_A || copy_phase == TO_K) && device == CTRL_DMA && !read) {
-            block_times_t* block = &files.copy[copy_phase - TO_A];
-            if (data == DMA_CMD_DISK_READ)
-                file_sample(&block->read, elapsed);
-            else if (data == DMA_CMD_DISK_WRITE)
-                file_sample(&block->write, elapsed);
+        if (device == CTRL_DMA && !read) {
+            int8_t idx = copy_index();
+            if (idx >= 0) {
+                block_times_t* block = &files.copy[idx];
+                if (data == DMA_CMD_DISK_READ)
+                    file_sample(&block->read, elapsed);
+                else if (data == DMA_CMD_DISK_WRITE)
+                    file_sample(&block->write, elapsed);
+            }
         }
     }
     if (pending) {
@@ -495,7 +521,8 @@ void cli_bench(int argc, char* argv[])
 {
     if (argc == 2 && !strcasecmp_P(argv[1], PSTR("report"))) {
         bool records = mode == COPY && copy_phase == DONE
-            && dma_read.count == RECORDS && dma_write.count == RECORDS;
+            && dma_read.count == RECORDS && dma_write.count == RECORDS
+            && rpt_dma_read.count == RECORDS && rpt_dma_write.count == RECORDS;
         bool complete = mode == GUEST && selector_out.count == REQUESTS && selector_in.count == REQUESTS
             && sys_info.count == REQUESTS;
         bool bdos = mode == BDOS_TEST, floppy = mode == FLOPPY;
@@ -517,14 +544,35 @@ void cli_bench(int argc, char* argv[])
         if (records) {
             bench_report(PSTR("dma-read"), dma_read);
             bench_report(PSTR("dma-write"), dma_write);
-            for (uint8_t i = 0; i < 2; i++) {
+            bench_report(PSTR("rpt-dma-read"), rpt_dma_read);
+            bench_report(PSTR("rpt-dma-write"), rpt_dma_write);
+            static const char p0[] PROGMEM = "ka";
+            static const char p1[] PROGMEM = "ak";
+            static const char p2[] PROGMEM = "rpt-ka";
+            static const char p3[] PROGMEM = "rpt-ak";
+            static const PGM_P const prefixes[4] PROGMEM = { p0, p1, p2, p3 };
+            for (uint8_t i = 0; i < 4; i++) {
                 const block_times_t* block = &files.copy[i];
-                bench_report(i ? PSTR("ak-read") : PSTR("ka-read"), block->read);
-                bench_report(i ? PSTR("ak-write") : PSTR("ka-write"), block->write);
-                bench_report(i ? PSTR("ak-back") : PSTR("ka-back"), block->disk[BENCH_BACK]);
-                bench_report(i ? PSTR("ak-forward") : PSTR("ka-forward"), block->disk[BENCH_FORWARD]);
-                bench_report(i ? PSTR("ak-sync") : PSTR("ka-sync"), block->disk[BENCH_SYNC]);
+                PGM_P prefix = (PGM_P)pgm_read_ptr(&prefixes[i]);
+                static const char s0[] PROGMEM = "read";
+                static const char s1[] PROGMEM = "write";
+                static const char s2[] PROGMEM = "back";
+                static const char s3[] PROGMEM = "forward";
+                static const char s4[] PROGMEM = "sync";
+                static const PGM_P const suffixes[5] PROGMEM = { s0, s1, s2, s3, s4 };
+                const timing_t* vals[5] = {
+                    &block->read, &block->write,
+                    &block->disk[BENCH_BACK], &block->disk[BENCH_FORWARD], &block->disk[BENCH_SYNC]
+                };
+                for (uint8_t j = 0; j < 5; j++) {
+                    PGM_P suffix = (PGM_P)pgm_read_ptr(&suffixes[j]);
+                    printf_P(PSTR("BENCH " BENCH_UNIT " %S-%S %lu %lu\n"), prefix, suffix,
+                             (unsigned long)vals[j]->count, (unsigned long)vals[j]->total);
+                }
             }
+#ifndef Z80CTRL_HOST
+            uart_flush();
+#endif
             return;
         }
         if (!complete) {
@@ -553,7 +601,7 @@ void cli_bench(int argc, char* argv[])
 #endif
         if (mode != IDLE && bench_start_long()) {
             memset(&files, 0, sizeof files);
-            dma_read = dma_write = (timing_t){ 0 };
+            dma_read = dma_write = rpt_dma_read = rpt_dma_write = (timing_t){ 0 };
             copy_phase = MARKER;
             return;
         }

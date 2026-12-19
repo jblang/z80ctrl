@@ -14,8 +14,10 @@ from unittest.mock import MagicMock, Mock, call, patch
 
 from rev6 import media, update
 from integration.guests import ACIATEST, BDOSTEST, Z8CTEST
-from rev6.checks import (BDOS_BENCH_ROWS, BOARD_BENCH_ROWS, GREET, GUEST_BENCH_ROWS, MICRO_BENCH_ROWS,
-                         OUTPUTS, Benchmark, Smoke, benchmark_rows, check_clock, check_hex, record_rows)
+from rev6.apps import APP_DIR, CBENCH_CRC, HITECHC_COMMANDS, M80_COMMANDS, OUTPUT_FILES, Z80ASM_COMMANDS, Apps
+from rev6.checks import (BDOS_BENCH_ROWS, BINARY_OUTPUTS, BOARD_BENCH_ROWS, GREET, GUEST_BENCH_ROWS,
+                         MICRO_BENCH_ROWS, OUTPUTS, STANDALONE_TOOLS, Benchmark, Smoke, benchmark_rows,
+                         check_clock, check_hex, record_rows)
 from rev6.console import Console, MONITOR, connect, identify, uart
 from run_board import arguments, main, run, select_profile, summarize_benchmarks
 
@@ -490,7 +492,7 @@ class ConsoleTests(unittest.TestCase):
     def test_bad_card_report_stops_before_writes(self):
         profile = {"marker": "TEST", "inputs": {}}
         with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
-            args = Mock(state=Path(state), repeat=2, upload=False, benchmark=False, timed_smoke=False)
+            args = Mock(state=Path(state), repeat=2, upload=False, benchmark=False, timed_smoke=False, apps=False)
             with patch("rev6.console.connect", side_effect=RuntimeError("Wrong card")):
                 with self.assertRaisesRegex(RuntimeError, "Wrong card"):
                     run(args, profile)
@@ -516,7 +518,7 @@ class ConsoleTests(unittest.TestCase):
     def test_benchmark_reports_successful_repetitions(self):
         profile = {"marker": "TEST", "inputs": {}}
         with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
-            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=True)
+            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=True, apps=False)
             consoles = [self.benchmark_console("ns", total) for total in (9, 12, 15)]
             with patch("rev6.console.connect") as connect:
                 sessions = [MagicMock() for _ in consoles]
@@ -544,7 +546,7 @@ class ConsoleTests(unittest.TestCase):
         c.monitor.side_effect = replies[:8] + [b"BENCH cycles selector-out 4096 123"]
         profile = {"marker": "TEST", "inputs": {}}
         with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
-            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=True)
+            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=True, apps=False)
             first, second = MagicMock(), MagicMock()
             first.__enter__.return_value = self.benchmark_console("cycles", 12)
             second.__enter__.return_value = c
@@ -609,31 +611,45 @@ class ConsoleTests(unittest.TestCase):
         with patch.object(smoke, "no_local"), patch("rev6.checks.time.sleep"):
             smoke.romwbw()
         rows = report["benchmark"]
-        self.assertEqual(len(rows), 24)
+        self.assertEqual(len(rows), 48)
         for n in (0, 3):
             self.assertEqual(rows[f"slice-{n}-dma-read"]["total"], 200)
             self.assertEqual(rows[f"slice-{n}-ka-sync"]["count"], 5)
             self.assertEqual(rows[f"slice-{n}-ak-write"], {"unit": "cycles", "count": 0, "total": 0})
+            self.assertEqual(rows[f"slice-{n}-rpt-dma-read"]["total"], 200)
+            self.assertEqual(rows[f"slice-{n}-rpt-ka-sync"]["count"], 5)
+            self.assertEqual(rows[f"slice-{n}-rpt-ak-write"], {"unit": "cycles", "count": 0, "total": 0})
         self.assertEqual([entry[0] for entry in c.mock_calls if entry[1] == ("bench records",)
                           or entry[1] == ("bench report",)], ["quiet", "monitor", "quiet", "monitor"])
-        self.assertEqual(len(report["command_seconds"]), 4)
+        self.assertEqual(len(report["command_seconds"]), 8)
+        self.assertEqual(len(report["repeat_copies"]), 4)
+        c.guest.assert_any_call("PIP K:PIP.COM=A:PIP.COM[O]")
 
     record_report = (b"BENCH cycles dma-read 130 200\nBENCH cycles dma-write 130 300\n"
+                     b"BENCH cycles rpt-dma-read 130 200\nBENCH cycles rpt-dma-write 130 300\n"
                      b"BENCH cycles ka-read 130 3000\nBENCH cycles ka-write 5 500\n"
                      b"BENCH cycles ka-back 3 150\nBENCH cycles ka-forward 2 100\nBENCH cycles ka-sync 5 300\n"
                      b"BENCH cycles ak-read 5 300\nBENCH cycles ak-write 0 0\n"
-                     b"BENCH cycles ak-back 2 100\nBENCH cycles ak-forward 0 0\nBENCH cycles ak-sync 0 0")
+                     b"BENCH cycles ak-back 2 100\nBENCH cycles ak-forward 0 0\nBENCH cycles ak-sync 0 0\n"
+                     b"BENCH cycles rpt-ka-read 130 3000\nBENCH cycles rpt-ka-write 5 500\n"
+                     b"BENCH cycles rpt-ka-back 3 150\nBENCH cycles rpt-ka-forward 2 100\nBENCH cycles rpt-ka-sync 5 300\n"
+                     b"BENCH cycles rpt-ak-read 5 300\nBENCH cycles rpt-ak-write 0 0\n"
+                     b"BENCH cycles rpt-ak-back 2 100\nBENCH cycles rpt-ak-forward 0 0\nBENCH cycles rpt-ak-sync 0 0")
 
     def test_record_report_rejects_missing_and_inconsistent_operations(self):
         for original, invalid in ((b"\nBENCH cycles ak-sync 0 0", b""),
+                                  (b"\nBENCH cycles rpt-ak-sync 0 0", b""),
                                   (b"ka-write 5 500", b"ka-write 0 0"),
+                                  (b"rpt-ka-write 5 500", b"rpt-ka-write 0 0"),
                                   (b"ka-sync 5 300", b"ka-sync 4 300"),
                                   (b"ka-sync 5 300", b"ka-sync 5 4000"),
                                   (b"ak-read 5 300", b"ak-read 0 0"),
+                                  (b"rpt-ak-read 5 300", b"rpt-ak-read 0 0"),
                                   (b"ak-back 2 100", b"ak-back 6 100"),
                                   (b"ak-forward 0 0", b"ak-forward 0 10"),
                                   (b"ak-forward 0 0", b"ak-forward 1 0"),
-                                  (b"dma-read 130 200", b"dma-read 129 200")):
+                                  (b"dma-read 130 200", b"dma-read 129 200"),
+                                  (b"rpt-dma-write 130 300", b"rpt-dma-write 129 300")):
             with self.subTest(invalid=invalid), self.assertRaises(RuntimeError):
                 record_rows(self.record_report.replace(original, invalid), "cycles")
 
@@ -732,7 +748,7 @@ class ConsoleTests(unittest.TestCase):
 
         totals = iter((10, 20, 30))
         with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
-            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=False, timed_smoke=True)
+            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=False, timed_smoke=True, apps=False)
             with patch("rev6.console.connect"), patch("rev6.checks.Smoke", side_effect=smoke) as test:
                 test.timed_steps = Smoke.timed_steps
                 with self.assertRaisesRegex(RuntimeError, "Cleanup failed"):
@@ -880,8 +896,11 @@ class ConsoleTests(unittest.TestCase):
         self.assertEqual(set(report["command_seconds"]), {
             "bdostest", "boot CPMTEST.DSK", "PIP B:CHECK.TXT=A:EX.SUB", "TYPE B:CHECK.TXT",
             "slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O]", "slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O]",
+            "slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O]", "slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O]",
             "slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O]", "slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O]",
+            "slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O]", "slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O]",
         })
+        self.assertEqual(len(report["repeat_copies"]), 4)
         self.assertEqual([item["slice"] for item in report["romwbw"]], [0, 3])
         for item in report["romwbw"]:
             self.assertEqual(set(item), {"slice", "menu_seconds", "prompt_seconds", "session_seconds"})
@@ -899,7 +918,7 @@ class ConsoleTests(unittest.TestCase):
 
         vals = iter((1.0, 2.0, 3.0))
         with tempfile.TemporaryDirectory() as state, redirect_stdout(StringIO()):
-            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=False, timed_smoke=False)
+            args = Mock(state=Path(state), repeat=3, upload=False, benchmark=False, timed_smoke=False, apps=False)
             with patch("rev6.console.connect"), patch("rev6.checks.Smoke", side_effect=fake_smoke) as cls:
                 cls.steps = Smoke.steps
                 with self.assertRaisesRegex(RuntimeError, "Cleanup failed"):
@@ -998,7 +1017,7 @@ class ConsoleTests(unittest.TestCase):
             {"slice": 3, "direction": "K to A", "seconds": 2.1, "bytes_per_second": 7924},
             {"slice": 3, "direction": "A to K", "seconds": 1.2, "bytes_per_second": 13867},
         ]
-        files = {name: data for name in ("COPY.BIN", "RAM.BIN", "NET0.BIN", "NET3.BIN")} | {"RAM.HEX": hex_bytes}
+        files = {name: data for name in BINARY_OUTPUTS} | {"RAM.HEX": hex_bytes}
 
         with tempfile.TemporaryDirectory() as tmpdir, redirect_stdout(StringIO()):
             root = Path(tmpdir)
@@ -1007,7 +1026,7 @@ class ConsoleTests(unittest.TestCase):
             folder = root / "run1"
             folder.mkdir()
             c = Mock()
-            c.listing.return_value = {"MARK.TXT", "DATA.BIN", *OUTPUTS}
+            c.listing.return_value = {"MARK.TXT", "DATA.BIN", *OUTPUTS, *STANDALONE_TOOLS}
             report = {}
             smoke = Smoke(c, {"marker": "TEST"}, report, folder, image)
             smoke.data = data
@@ -1070,6 +1089,139 @@ class ConsoleTests(unittest.TestCase):
                     self.assertIsInstance(val, float)
                     self.assertGreaterEqual(val, 0.0)
                 self.assertEqual(report["checks"]["cleanup"], "passed")
+
+    def test_standalone_verifies_seqread_pip_stat_and_altcopy(self):
+        now = datetime.now().replace(microsecond=0)
+        now = now.replace(second=now.second - (now.second % 2))
+        fdate = ((now.year - 1980) << 9) | (now.month << 5) | now.day
+        ftime = (now.hour << 11) | (now.minute << 5) | (now.second // 2)
+        date_reply = now.strftime("The time is %H:%M:%S on %m/%d/%y\n").encode()
+        bdos_rows = b"\n".join(f"BENCH cycles {name} 2 24".encode() for name in BDOS_BENCH_ROWS)
+
+        def make_stat_dumps(status=0, size=media.SIZE, d=fdate, t=ftime):
+            mb = bytes([status]) + bytes(11)
+            stat = size.to_bytes(4, "little") + d.to_bytes(2, "little") + t.to_bytes(2, "little") + bytes([0x20])
+            stat += b"PIPCOPY.BIN\0\0"
+            row0 = "02140  " + " ".join(f"{b:02X}" for b in stat[:16])
+            row1 = "02150  " + " ".join(f"{b:02X}" for b in stat[16:] + bytes(10))
+            mb_row = "0FEF0  " + " ".join(f"{b:02X}" for b in mb + bytes(4))
+            return f"ADDR\n{mb_row}\n".encode(), f"ADDR\n{row0}\n{row1}\n".encode()
+
+        def make_console(listing=None, seq=b"OK\r\n", alt=b"OK\r\n", status=0, size=media.SIZE, d=fdate, t=ftime):
+            c = Mock(cwd="/TESTS")
+            c.listing.return_value = listing if listing is not None else {"MARK.TXT", "DATA.BIN", "PIP.COM"}
+            mb_dump, stat_dump = make_stat_dumps(status, size, d, t)
+            replies = {
+                "seqread.com DATA.BIN": seq,
+                "date": date_reply,
+                "pip.com PIPCOPY.BIN=DATA.BIN[O]": b"",
+                "run 2000": b"",
+                "dump fef0 fefb": mb_dump,
+                "dump 2140 2155": stat_dump,
+                "altcopy.com DATA.BIN ALTCOPY.BIN": alt,
+                "bench report": bdos_rows,
+            }
+            c.monitor.side_effect = lambda command: replies[command]
+            return c
+
+        for timed in (False, True):
+            report = {}
+            c = make_console()
+            Smoke(c, {"marker": "TEST"}, report, None, None, timed=timed).standalone()
+            self.assertEqual(report["standalone_stat"]["fsize"], media.SIZE)
+            self.assertEqual(set(report["command_seconds"]), {
+                "seqread.com DATA.BIN", "pip.com PIPCOPY.BIN=DATA.BIN[O]", "altcopy.com DATA.BIN ALTCOPY.BIN",
+            })
+            c.quiet.assert_any_call("cd /TESTS")
+            if timed:
+                self.assertEqual(len(report["benchmark"]), 15)
+                self.assertIn("pip-bdos-write", report["benchmark"])
+
+        with self.assertRaisesRegex(RuntimeError, "PIP.COM missing"):
+            Smoke(make_console(listing={"MARK.TXT", "DATA.BIN"}), {"marker": "TEST"}, {}, None, None).standalone()
+        with self.assertRaisesRegex(RuntimeError, "scratch files"):
+            Smoke(make_console(listing={"MARK.TXT", "DATA.BIN", "PIP.COM", "PIPCOPY.BIN"}),
+                  {"marker": "TEST"}, {}, None, None).standalone()
+        with self.assertRaisesRegex(RuntimeError, "SEQREAD failed"):
+            Smoke(make_console(seq=b"FAIL\r\n"), {"marker": "TEST"}, {}, None, None).standalone()
+        with self.assertRaisesRegex(RuntimeError, "FAT_CMD_STAT failed"):
+            Smoke(make_console(status=4), {"marker": "TEST"}, {}, None, None).standalone()
+        with self.assertRaisesRegex(RuntimeError, "size mismatch"):
+            Smoke(make_console(size=128), {"marker": "TEST"}, {}, None, None).standalone()
+        stale_date = ((2020 - 1980) << 9) | (1 << 5) | 1
+        with self.assertRaisesRegex(RuntimeError, "outside RTC window"):
+            Smoke(make_console(d=stale_date, t=0), {"marker": "TEST"}, {}, None, None).standalone()
+        # Host rehearsal skips the wall-clock window check.
+        Smoke(make_console(d=stale_date, t=0), {"marker": "TEST"}, {}, None, Path("card.img")).standalone()
+        with self.assertRaisesRegex(RuntimeError, "ALTCOPY failed"):
+            Smoke(make_console(alt=b"FAIL\r\n"), {"marker": "TEST"}, {}, None, None).standalone()
+
+    def test_apps_arguments_and_workflow(self):
+        with patch("sys.argv", ["runner", "run", "--apps", "--upload"]):
+            args = arguments()
+        self.assertTrue(args.apps and args.upload)
+        with patch("sys.argv", ["runner", "run", "--apps", "--benchmark"]), \
+                redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            arguments()
+
+        names = ("M80.COM", "L80.COM", "MBENCH.MAC", "Z80ASM.COM", "SLRNK.COM", "SBENCH.Z80", "CB.C")
+
+        def make_console(hitech_reply=b"", cb_reply=f"CBENCH OK {CBENCH_CRC}\r\n".encode()):
+            c = Mock(cwd="/TESTS/APPS")
+            last = [""]
+            replies = {
+                "about": b"by J.B. Langston\n",
+                "m80.com mbench,mbench=mbench": b"No Fatal error(s)\n",
+                "l80.com mbench,mbench/n/e": b"50472 Bytes Free\n",
+                "mbench.com": b"M80 OK\r\n",
+                "z80asm.com sbench/rf": b"0 Error(s) Detected.\n",
+                "slrnk.com /p:100,sbench,sbench/n/e": b"C105 Left\n",
+                "sbench.com": b"Z80ASM OK\r\n",
+                "cb.com": cb_reply,
+                "mount": b"no disk images mounted\n",
+                "share": b"no directories shared\n",
+            } | {cmd: hitech_reply for cmd in HITECHC_COMMANDS}
+            c.cwd = "/"
+            c.monitor.side_effect = lambda command, *args: replies[command]
+            c.send.side_effect = lambda command: last.__setitem__(0, command)
+            c.expect.side_effect = lambda pattern, timeout=15: f"{last[0]}\n".encode() + replies[last[0]]
+            c.listing.side_effect = lambda path="": (
+                set() if path == "/TESTS" else set(names) | {"MBENCH.COM"}
+            )
+            return c
+
+        report = {"checks": dict.fromkeys((*Apps.steps, "cleanup"), "not run")}
+        c = make_console()
+        with redirect_stdout(StringIO()):
+            Apps(c, report, names, cleanup_all=True).run()
+        self.assertEqual(report["checks"]["cleanup"], "passed")
+        self.assertEqual(set(report["app_totals"]), {
+            "m80_l80", "z80asm_slrnk", "hitechc_build", "hitechc_run", "all_builds",
+        })
+        c.quiet.assert_any_call("cd /", "rmdir " + APP_DIR)
+        for command, _ in (*M80_COMMANDS, *Z80ASM_COMMANDS):
+            self.assertIn(command, report["command_seconds"])
+        for command in HITECHC_COMMANDS:
+            self.assertIn(command, report["command_seconds"])
+        self.assertLessEqual(max(len(cmd) for cmd in (*HITECHC_COMMANDS,
+                                                      *(c for c, _ in M80_COMMANDS),
+                                                      *(c for c, _ in Z80ASM_COMMANDS))), 79)
+
+        # Compiler error aborts and still triggers full cleanup.
+        bad_report = {"checks": dict.fromkeys((*Apps.steps, "cleanup"), "not run")}
+        bad = make_console(hitech_reply=b"error: bad syntax\n")
+        with redirect_stdout(StringIO()), self.assertRaisesRegex(RuntimeError, "error: bad syntax"):
+            Apps(bad, bad_report, names, cleanup_all=False).run()
+        self.assertEqual(bad_report["checks"]["cleanup"], "passed")
+        bad.quiet.assert_any_call("cd /", "rmdir " + APP_DIR)
+
+        # Output CRC mismatch fails verification.
+        wrong_report = {"checks": dict.fromkeys((*Apps.steps, "cleanup"), "not run")}
+        wrong = make_console(cb_reply=b"CBENCH OK 00000000\r\n")
+        with redirect_stdout(StringIO()), self.assertRaisesRegex(RuntimeError, "CBENCH OK"):
+            Apps(wrong, wrong_report, names, cleanup_all=False).run()
+        self.assertEqual(wrong_report["checks"]["cleanup"], "passed")
+        self.assertTrue(all(len(name) <= 12 for name in OUTPUT_FILES))
 
 
 if __name__ == "__main__":

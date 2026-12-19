@@ -1,7 +1,7 @@
 """Rev 6 smoke checks and diagnostic benchmarks."""
 
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 import re
 from pathlib import Path
 import shutil
@@ -16,9 +16,25 @@ from .media import SIZE, WORK, digest, require, test_data
 CPM_B = rb"(?:^|[\r\n])B[0-9]*>"
 
 
-OUTPUTS = ("COPY.BIN", "RAM.BIN", "RAM.HEX", "NET0.BIN", "NET3.BIN")
+BINARY_OUTPUTS = ("COPY.BIN", "RAM.BIN", "NET0.BIN", "NET3.BIN",
+                  "RPT0.BIN", "RPT3.BIN", "PIPCOPY.BIN", "ALTCOPY.BIN")
+OUTPUTS = ("COPY.BIN", "RAM.BIN", "RAM.HEX", "NET0.BIN", "NET3.BIN",
+           "RPT0.BIN", "RPT3.BIN", "PIPCOPY.BIN", "ALTCOPY.BIN")
+STANDALONE_TOOLS = ("PIP.COM", "SEQREAD.COM", "ALTCOPY.COM")
+STANDALONE_SCRATCH = ("PIPCOPY.BIN", "ALTCOPY.BIN", "SEQREAD.COM", "ALTCOPY.COM")
 WIRE = ("WIRE.TXT", "WIRE.BIN")
 GREET = b"Hello from my program!"
+# CP/M .COM stubs assembled at 0100h using CALL 0005h; RET for safe exit.
+SEQREAD_COM = bytes.fromhex(
+    "115c000e0fcd05003c2830210000e5115c000e14cd0500e1b720032318f03d201ae5115c000e10cd"
+    "0500e13c280d118200b7ed52200511440118031149010e09cd0500c94f4b0d0a244641494c0d0a24"
+)
+ALTCOPY_COM = bytes.fromhex(
+    "216c00110002011000edb0af0614121310fc115c000e0fcd05003c28411100020e16cd05003c2836"
+    "115c000e14cd0500b7200d1100020e15cd0500b728ea181e3d201b115c000e10cd05003c28101100"
+    "020e10cd05003c28051167011803116c010e09cd0500c94f4b0d0a244641494c0d0a24"
+)
+FAT_STAT_STUB = bytes.fromhex("3e37d30776")  # ld a,37h; out (07h),a; halt
 DEBUG_BENCH_ROWS = {"debug-step": 16, "debug-break": 128, "debug-watch": 16}
 MICRO_BENCH_ROWS = dict.fromkeys((
     "empty", "wait", "busack", "busrq", "ioxint", "rd", "wr", "addrlo-read", "addrlo-write",
@@ -31,8 +47,10 @@ MICRO_BENCH_ROWS = dict.fromkeys((
 }
 BDOS_BENCH_ROWS = dict.fromkeys(f"bdos-{name}" for name in ("open", "close", "search", "read", "write"))
 FLOPPY_BENCH_ROWS = dict.fromkeys(f"floppy-{name}" for name in ("read", "write", "control"))
-RECORD_BENCH_ROWS = {"dma-read": 130, "dma-write": 130} | dict.fromkeys(
-    f"{direction}-{name}" for direction in ("ka", "ak")
+RECORD_BENCH_ROWS = {
+    "dma-read": 130, "dma-write": 130, "rpt-dma-read": 130, "rpt-dma-write": 130,
+} | dict.fromkeys(
+    f"{direction}-{name}" for direction in ("ka", "ak", "rpt-ka", "rpt-ak")
     for name in ("read", "write", "back", "forward", "sync")
 )
 
@@ -122,15 +140,29 @@ def benchmark_rows(reply, expected, unit, *, positive=False, allow_zero=False):
 
 def record_rows(reply, unit):
     rows = benchmark_rows(reply, RECORD_BENCH_ROWS, unit, positive=True, allow_zero=True)
-    for direction in ("ka", "ak"):
+    for direction in ("ka", "ak", "rpt-ka", "rpt-ak"):
         read, write, back, forward, sync = (rows[f"{direction}-{name}"]
                                            for name in ("read", "write", "back", "forward", "sync"))
-        require(read["count"] > 0 and (direction != "ka" or write["count"] > 0)
+        require(read["count"] > 0 and (direction not in ("ka", "rpt-ka") or write["count"] > 0)
                 and sync["count"] == write["count"]
                 and back["count"] + forward["count"] <= read["count"] + write["count"]
                 and back["total"] + forward["total"] + sync["total"] <= read["total"] + write["total"],
                 f"Inconsistent CP/NET benchmark rows for {direction}")
     return rows
+
+
+def decode_fat_datetime(fdate, ftime):
+    """Decode packed DOS/FAT date and time words, returning None if invalid."""
+    year = 1980 + ((fdate >> 9) & 0x7f)
+    month = (fdate >> 5) & 0x0f
+    day = fdate & 0x1f
+    hour = (ftime >> 11) & 0x1f
+    minute = (ftime >> 5) & 0x3f
+    second = (ftime & 0x1f) * 2
+    try:
+        return datetime(year, month, day, hour, minute, second)
+    except ValueError:
+        return None
 
 
 class Benchmark:
@@ -193,7 +225,8 @@ class Benchmark:
 
 
 class Smoke:
-    steps = ("clock", "monitor", "files", "memory", "debugger", "guests", "simh", "romwbw", "md0", "transfer")
+    steps = ("clock", "monitor", "files", "memory", "debugger", "guests", "simh",
+             "romwbw", "standalone", "md0", "transfer")
     timed_steps = (*steps[:2], "micro", *steps[2:])
 
     def __init__(self, console, profile, report, folder, image, *, timed=False):
@@ -206,6 +239,7 @@ class Smoke:
         self.baseline = {"MARK.TXT", "DATA.BIN"}
         self.ready = False
         self.timings = []
+        self.repeat_timings = []
         self.romwbw_timings = []
         self.md0_timings = []
         self.marker = profile["marker"].encode()
@@ -318,6 +352,25 @@ class Smoke:
         require(int(fields[0], 16) == base + address
                 and bytes(int(x, 16) for x in fields[1:1+len(expected)]) == expected,
                 f"Incorrect memory dump: {out!r}")
+
+    def dump_bytes(self, address, length):
+        out = self.c.monitor(f"dump {address:x} {address + length - 1:x}")
+        data = bytearray()
+        for line in out.splitlines():
+            parts = line.split()
+            if parts and re.fullmatch(rb"[0-9a-fA-F]{5}", parts[0]):
+                for token in parts[1:]:
+                    if not re.fullmatch(rb"[0-9a-fA-F]{2}", token):
+                        break
+                    data.append(int(token, 16))
+        require(len(data) >= length, f"Short memory dump: {out!r}")
+        return bytes(data[:length])
+
+    def poke_bytes(self, address, payload):
+        for offset in range(0, len(payload), 16):
+            chunk = payload[offset:offset + 16]
+            values = " ".join(f"{b:02x}" for b in chunk)
+            self.c.quiet(f"poke {address + offset:x} {values}")
 
     def memory(self):
         c = self.c
@@ -449,6 +502,7 @@ class Smoke:
         c.quiet("unmount 0")
         c.monitor("unshare C", b"unmounted C:")
         self.report["romwbw"] = self.romwbw_timings
+        self.report["repeat_copies"] = self.repeat_timings
 
     def romwbw_slice(self, n, loader, message):
         c = self.c
@@ -473,7 +527,92 @@ class Smoke:
         })
         c.guest("ERA A:LOCAL.BIN")
         self.no_local()
+        for command, direction, key in (
+            ("PIP A:LOCAL.BIN=K:DATA.BIN[O]", "K to A", f"slice-{n} repeat PIP A:LOCAL.BIN=K:DATA.BIN[O]"),
+            (f"PIP K:RPT{n}.BIN=A:LOCAL.BIN[O]", "A to K", f"slice-{n} PIP K:RPT{n}.BIN=A:LOCAL.BIN[O]"),
+        ):
+            _, elapsed = c.guest(command)
+            self.repeat_timings.append({"slice": n, "direction": direction, "seconds": round(elapsed, 4),
+                                        "bytes_per_second": round(SIZE / elapsed)})
+            self.report["command_seconds"][key] = elapsed
+        c.guest("ERA A:LOCAL.BIN")
+        self.no_local()
+        if n == 0:
+            c.guest("PIP K:PIP.COM=A:PIP.COM[O]")
         self.leave()
+
+    def stat_file_fat(self, name):
+        c = self.c
+        c.quiet("base 0")
+        path_bytes = name.encode("ascii") + b"\0"
+        self.poke_bytes(0x2120, path_bytes)
+        mailbox = bytes([0xff, 0, 0, 0]) + (0x2120).to_bytes(2, "little") + (0x2140).to_bytes(2, "little") + bytes(4)
+        self.poke_bytes(0xFEF0, mailbox)
+        self.poke_bytes(0x2000, FAT_STAT_STUB)
+        c.monitor("run 2000")
+        status_bytes = self.dump_bytes(0xFEF0, 12)
+        require(status_bytes[0] == 0, f"FAT_CMD_STAT failed for {name}: status={status_bytes[0]}")
+        stat = self.dump_bytes(0x2140, 22)
+        fsize = int.from_bytes(stat[0:4], "little")
+        fdate = int.from_bytes(stat[4:6], "little")
+        ftime = int.from_bytes(stat[6:8], "little")
+        return fsize, fdate, ftime
+
+    def standalone(self):
+        c = self.c
+        c.quiet("cd " + self.work)
+        present = c.listing()
+        require("PIP.COM" in present, "PIP.COM missing from " + self.work)
+        require(not (present & set(STANDALONE_SCRATCH)), "Standalone scratch files already exist")
+        c.quiet("base 0")
+        for name, payload in (("SEQREAD.COM", SEQREAD_COM), ("ALTCOPY.COM", ALTCOPY_COM)):
+            self.poke_bytes(0x0100, payload)
+            c.quiet(f"savebin 100 {0x0100 + len(payload) - 1:x} {name}")
+
+        def parse_bdos(reply, unit):
+            return benchmark_rows(reply, BDOS_BENCH_ROWS, unit, positive=True, allow_zero=True)
+
+        def run_bdos(command, prefix):
+            if self.timed:
+                with self.measure("bdos", parse_bdos, prefix=prefix):
+                    return self.timed_monitor(command)
+            return self.timed_monitor(command)
+
+        reply = run_bdos("seqread.com DATA.BIN", "seqread-")
+        require(b"OK" in reply and b"FAIL" not in reply, f"SEQREAD failed: {reply!r}")
+
+        rtc_before = date_value(c.monitor("date"))
+        require(rtc_before, "Invalid RTC timestamp before standalone PIP")
+        pc_before = datetime.now()
+        run_bdos("pip.com PIPCOPY.BIN=DATA.BIN[O]", "pip-")
+        pc_after = datetime.now()
+        rtc_after = date_value(c.monitor("date"))
+        require(rtc_after, "Invalid RTC timestamp after standalone PIP")
+
+        fsize, fdate, ftime = self.stat_file_fat("PIPCOPY.BIN")
+        fat_dt = decode_fat_datetime(fdate, ftime)
+        require(fsize == SIZE, f"PIPCOPY.BIN size mismatch: {fsize}")
+        require(fat_dt is not None, f"Invalid FAT timestamp words: date={fdate} time={ftime}")
+        self.report["standalone_stat"] = {
+            "fsize": fsize,
+            "fdate": fdate,
+            "ftime": ftime,
+            "fat_modified": str(fat_dt),
+            "rtc_before": str(rtc_before),
+            "rtc_after": str(rtc_after),
+            "pc_before": str(pc_before),
+            "pc_after": str(pc_after),
+        }
+        if not self.image:
+            slack = timedelta(seconds=4)
+            require(rtc_before - slack <= fat_dt <= rtc_after + slack,
+                    f"FAT timestamp {fat_dt} outside RTC window [{rtc_before}, {rtc_after}]")
+            require(pc_before - slack <= fat_dt <= pc_after + slack,
+                    f"FAT timestamp {fat_dt} outside PC window [{pc_before}, {pc_after}]")
+
+        reply = run_bdos("altcopy.com DATA.BIN ALTCOPY.BIN", "altcopy-")
+        require(b"OK" in reply and b"FAIL" not in reply, f"ALTCOPY failed: {reply!r}")
+        c.quiet("cd /TESTS")
 
     def md0(self):
         """Time SD-free 464-record PIP copies inside RomWBW RAM disk MD0: (B: -> B:)."""
@@ -513,7 +652,8 @@ class Smoke:
     def transfer(self):
         c = self.c
         c.quiet("cd " + self.work)
-        require(c.listing() == self.baseline.union(OUTPUTS), "Unexpected files before transfer")
+        expected_work = self.baseline.union(OUTPUTS, STANDALONE_TOOLS)
+        require(c.listing() == expected_work, "Unexpected files before transfer")
         received = self.folder / "received"
         received.mkdir()
         if self.image:
@@ -529,20 +669,23 @@ class Smoke:
             (sent / "WIRE.TXT").write_bytes(self.marker + b"\r\n")
             (sent / "WIRE.BIN").write_bytes(self.data)
             c.transfer(sent, WIRE, True)
-            require(c.listing() == self.baseline.union(OUTPUTS, WIRE), "Incorrect upload names")
-            c.transfer(received, WIRE + OUTPUTS, False)
+            require(c.listing() == expected_work.union(WIRE), "Incorrect upload names")
+            c.transfer(received, WIRE + OUTPUTS[:5], False)
+            c.transfer(received, OUTPUTS[5:], False)
             for name in WIRE:
                 require((received / name).read_bytes() == (sent / name).read_bytes(), f"{name} mismatch")
         require({p.name for p in received.iterdir()} == set(OUTPUTS if self.image else WIRE + OUTPUTS),
                 "Unexpected download filenames")
         self.report["received_sha256"] = {p.name: digest(p) for p in received.iterdir()}
-        for name in ("COPY.BIN", "RAM.BIN", "NET0.BIN", "NET3.BIN"):
+        for name in BINARY_OUTPUTS:
             require((received / name).read_bytes() == self.data, f"{name} mismatch")
         check_hex((received / "RAM.HEX").read_bytes(), self.data)
         require(len(self.timings) == 4, "Missing copy timings")
         self.report["copies"] = self.timings
         for item in self.timings:
             print("Slice {slice} {direction}: {seconds} s ({bytes_per_second} B/s)".format(**item))
+        for item in self.repeat_timings:
+            print("Repeat slice {slice} {direction}: {seconds} s ({bytes_per_second} B/s)".format(**item))
 
     def cleanup(self):
         c = self.c
@@ -568,9 +711,9 @@ class Smoke:
                 require(c.monitor("type TMP/" + name).strip() == self.marker, "Unexpected " + name)
                 c.quiet("del TMP/" + name)
             c.quiet("rmdir TMP")
-        outputs = [name for name in WIRE + OUTPUTS if name in current]
-        if outputs:
-            c.quiet("del " + " ".join(outputs))
+        outputs = [name for name in WIRE + OUTPUTS + STANDALONE_TOOLS if name in current]
+        for i in range(0, len(outputs), 4):
+            c.quiet("del " + " ".join(outputs[i:i + 4]))
         require(c.listing() == self.baseline, "Scratch files remain")
         c.quiet("cd /")
         c.monitor("mount", b"no disk images mounted")

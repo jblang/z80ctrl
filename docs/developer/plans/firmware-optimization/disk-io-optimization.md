@@ -10,9 +10,11 @@ the [shared comparison procedure](firmware-optimization.md#schedule-the-comparis
 
 **Next.** Ranks 1–3 (`7c3f622` / `4f7bf1d`, `83,266 B` flash, `4,099 B`
 static SRAM, regular HEX `0b3535041619`) are implemented and verified on
-Rev 6. Next, automate
-[repeated copies and standalone BDOS PIP](#pip-automation-still-needed)
-for Rank 4 before moving to Ranks 5–6.
+Rev 6. [Rank 4](#rank-4-results) added the repeated-mount, standalone
+BDOS and real-world `--apps` benchmarks; `FF_FS_TINY=0` was ruled out
+for RAM and the 512-byte `cpmfs.c` read cache was measured and reverted.
+Next, evaluate Rank 5 (`cpmfs.c:open_record` warm-hit path lookup) and
+Rank 6 (Altair `floppy_read`).
 
 ## Current baseline
 
@@ -408,6 +410,96 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 Trial 3b is recorded under `4f7bf1d` in
 [Firmware images](firmware-optimization/images.csv) and the
 [Run log](firmware-optimization/runs.csv).
+
+### Rank 4 results
+
+`FF_FS_TINY=0` adds 512 bytes per `FIL` instance. Rev 6 carries 22
+static `FIL`s (`diskimg.c` `slots[8]`, `acia.c` `endpoints[4][2]`,
+`fat.c` `file_slots[4]` and `cpmfs.c` `files[2]`), adding 11,264 static
+SRAM bytes (~15,363 B used out of 16,384 B, leaving only ~1,021 B free
+for stack and heap on regular builds and ~838 B on diagnostic builds).
+Stack-local `FIL`s also grow by 512 B each, which overflows stack on
+ZMODEM, XMODEM, `f_copy`, `cpmfs` alias probes and diagnostic
+`transfer()`. `FF_FS_TINY=0` was therefore ruled out without a board
+trial and used only as a host sector-count reference.
+
+To measure Rank 4 cleanly, the runner gained:
+
+- Repeated-mount `RPT0.BIN`/`RPT3.BIN` copies in
+  [checks.py](../../../../firmware/test/rev6/checks.py) with matching
+  `rpt-*` diagnostic counters in
+  [benchmark.c](../../../../firmware/src/benchmark.c) (`#ifdef BENCHMARK`
+  only; regular Rev 6 unchanged at `83,266 B` / `4,099 B`).
+- Standalone BDOS checks in `/TESTS/WORK`: `SEQREAD.COM` (130-record
+  sequential read), `PIP.COM` (`PIPCOPY.BIN=DATA.BIN[O]` plus
+  `FAT_CMD_STAT` size and RTC/PC timestamp verification) and
+  `ALTCOPY.COM` (1-for-1 alternating read/write copy).
+- Real-world `--apps` benchmarks in
+  [apps.py](../../../../firmware/test/rev6/apps.py) and
+  [run_board.py](../../../../firmware/test/run_board.py), staging
+  Microsoft `M80`/`L80`, SLR `Z80ASM`/`SLRNK` and HI-TECH C v3.09
+  (`CPP`, `P1`, `CGEN`, `OPTIM`, `ZAS`, `LINQ` against `LIBC.LIB`) from
+  `guest/RomWBW/Source/Images/` at runtime.
+
+Trial 4a tested a single 512-byte sector-aligned `read_cache` in
+`cpmfs.c` (keeping `FF_FS_TINY=1`):
+
+| Build | Regular flash (Δ vs `4f7bf1d`) | Static SRAM (Δ) | Regular HEX | Diagnostic flash / SRAM | Diagnostic HEX |
+| --- | ---: | ---: | --- | ---: | --- |
+| Baseline (`4f7bf1d`) | 83,266 (0) | 4,099 (0) | `0b3535041619` | 96,792 / 4,378 | `8f2f08137241` |
+| Trial 4a (`+512 B` read cache) | 83,732 (+466) | 4,619 (+520) | `41e53404ab98` | 97,258 / 4,898 | `9e90d7c2ae4f` |
+
+On the host 8 MiB FAT16 probe (`1 KiB` clusters,
+`scratch/disk-io-opt/profile_rank4.c`), Trial 4a reduced physical sector
+counts substantially:
+
+| Workload | `FF_FS_TINY=1` base | Trial 4a (`+520 B`) | `FF_FS_TINY=0` ref |
+| --- | ---: | ---: | ---: |
+| `seq read 130 rec` | 53 R / 0 W | 38 R / 0 W (−28.3% R) | 38 R / 0 W |
+| `seq read 512 rec` | 195 R / 0 W | 133 R / 0 W (−31.8% R) | 133 R / 0 W |
+| `burst-130 copy 130 rec` | 73 R / 69 W | 58 R / 69 W (−20.5% R) | 41 R / 37 W |
+| `1-for-1 alt copy 130 rec` | 267 R / 166 W | 58 R / 69 W (−78.3% R / −58.4% W) | 41 R / 37 W |
+| `burst-256 copy 512 rec` | 262 R / 258 W | 199 R / 258 W (−24.0% R) | 136 R / 132 W |
+| `1-for-1 alt copy 512 rec` | 1,032 R / 644 W | 257 R / 260 W (−75.1% R / −59.6% W) | 249 R / 248 W |
+
+**Rev 6 hardware results (seconds, n=3 each; all SD stall samples retained):**
+
+| Workload | `4f7bf1d` [range] | Trial 4a [range] | Δ |
+| --- | --- | --- | ---: |
+| `altcopy.com DATA.BIN ALTCOPY.BIN` | 1.2477 [1.2388–1.2650] | 0.4084 [0.3931–0.4184] | −0.8393 (−67.3%) |
+| `seqread.com DATA.BIN` | 0.2042 [0.2010–0.2059] | 0.1997 [0.1996–0.1998] | −0.0045 (−2.2%) |
+| `pip.com PIPCOPY.BIN=DATA.BIN[O]` | 0.5339 [0.5215–0.5424] | 0.5353 [0.5156–0.5518] | +0.0014 (+0.3%) |
+| `bdostest` | 0.4890 [0.4691–0.5135] | 0.4692 [0.4686–0.4697] | −0.0199 (−4.1%) |
+| Slice 0 K→A / A→K | 2.9071 / 2.3374 | 2.9319 / 2.3230 | +0.0249 / −0.0143 |
+| Slice 0 repeat K→A / A→K | 2.9360 / 2.3339 | 2.9167 / 2.3102 | −0.0193 / −0.0236 |
+| Slice 3 K→A / A→K | 2.1378 / 1.2078 | 2.6849\* / 1.2460 | +0.5472\* / +0.0382 |
+| Slice 3 repeat K→A / A→K | 2.1272 / 1.4876\* | 2.1515 / 1.2019 | +0.0243 / −0.2857\* |
+| `--apps` `m80_l80` | 16.623 [16.562–16.709] | 16.594 [16.564–16.634] | −0.029 (−0.2%) |
+| `--apps` `z80asm_slrnk` | 4.493 [4.467–4.522] | 4.475 [4.452–4.491] | −0.019 (−0.4%) |
+| `--apps` `hitechc_build` | 67.677 [67.598–67.737] | 68.420\* [67.647–69.902] | +0.743\* (+1.1%) |
+| `--apps` `all_builds` | 88.793 [88.627–88.968] | 89.489\* [88.663–91.016] | +0.695\* (+0.8%) |
+
+\*Retained SD card stalls: `4f7bf1d` regular run 2 `slice-3 repeat A→K` (`2.0377 s`); Trial 4a regular run 2 `slice-3 K→A` (`3.7901 s`) and Trial 4a `--apps` run 1 `linq.com` (`20.509 s`).
+
+Diagnostic `--timed-smoke` confirmed `altcopy-bdos-read` fell from
+`858.80 → 160.70 ms` (−81.3%), `altcopy-bdos-write` from
+`259.57 → 128.94 ms` (−50.3%), and `seqread-bdos-read`, `pip-bdos-read`
+and all four CP/NET `dma-read` totals each dropped ~5.9–6.0 ms
+(−4.4% to −4.7%, skipping 97 `f_read` calls per 130 records). However,
+real-world CP/M assemblers, linkers and HI-TECH C already buffer
+internally and are Z80-CPU-bound, saving under 0.5% on every toolchain
+(< 0.1 s out of 88.6 s on the fastest runs). **Decision:** reverted the
+`cpmfs.c` read cache and cache-only tests, keeping the Rank 4 benchmark
+automation. Regular `4f7bf1d` (`83,266 B` / `4,099 B`, `0b3535041619`)
+remains installed on `/dev/ttyUSB0`.
+
+Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
+- `4f7bf1d` regular: `20261218-160856`, `161104`, `161552` (prior attempt `161314` timed out waiting for CP/M 2.2 `A>` prompt).
+- `4f7bf1d` diagnostic (`rank4-base-diag`): `20261218-161914`, `162127`, `162343`.
+- Trial 4a diagnostic (`trial4a-diag`): `20261218-162918`, `163130`, `163343`.
+- Trial 4a regular (`trial4a-regular`): `20261218-163651`, `163858`, `164109`.
+- Trial 4a `--apps`: `20261218-172452`, `172707`, `172840`.
+- `4f7bf1d` `--apps`: `20261218-195018`, `195231`, `195404`.
 
 ### Deferred RomWBW startup experiment
 

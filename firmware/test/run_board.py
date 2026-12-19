@@ -33,6 +33,8 @@ def arguments():
     parser.add_argument("--card", type=Path, default=os.getenv("Z80CTRL_CARD", ROOT / "guest/build/sd-card"),
                         help="source directory containing packaged guest programs")
     parser.add_argument("--cpm2", type=Path, default=os.getenv("Z80CTRL_CPM2"), help="source cpm2.dsk")
+    parser.add_argument("--romwbw", type=Path, default=ROOT / "guest/RomWBW/Source/Images",
+                        help="source directory containing RomWBW disk image files")
     parser.add_argument("--port", help="UART0 serial device, saved at setup")
     parser.add_argument("--runner", type=Path, default=ROOT / "firmware/.pio/build/host/integration")
     parser.add_argument("--prepare-only", action="store_true", help="skip the test after setup or update")
@@ -41,6 +43,7 @@ def arguments():
     diagnostics = parser.add_mutually_exclusive_group()
     diagnostics.add_argument("--benchmark", action="store_true", help="run the diagnostic benchmark batch")
     diagnostics.add_argument("--timed-smoke", action="store_true", help="collect benchmark timings during smoke tests")
+    diagnostics.add_argument("--apps", action="store_true", help="benchmark real-world CP/M tools from RomWBW")
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error("Specify a positive repeat count")
@@ -56,11 +59,11 @@ def arguments():
         parser.error("--prepare-only requires setup or update")
     if args.upload and (args.prepare_only or args.action in ("rehearse", "recover", "retire")):
         parser.error("--upload requires a hardware test")
-    if args.benchmark or args.timed_smoke:
-        option = "--benchmark" if args.benchmark else "--timed-smoke"
+    if args.benchmark or args.timed_smoke or args.apps:
+        option = "--benchmark" if args.benchmark else ("--timed-smoke" if args.timed_smoke else "--apps")
         if args.action not in ("run", "rehearse"):
             parser.error(f"{option} requires run or rehearse")
-        if args.upload:
+        if args.upload and not args.apps:
             parser.error(f"{option} requires an installed diagnostic build")
     args.state = args.state.resolve()
     return args
@@ -161,44 +164,67 @@ def summarize_benchmarks(samples, *, per_operation=False):
 
 
 def run(args, profile, image=None):
+    from rev6.apps import Apps, seed_image, stage_files, upload_stage
     from rev6.checks import Benchmark, Smoke
     from rev6.console import connect
 
     samples = []
-    for index in range(args.repeat):
-        name = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1000000000:09}"
-        folder = args.state / "runs" / name
-        folder.mkdir(parents=True)
-        print(f"Recording {folder}", flush=True)
-        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-        checks = Benchmark.steps if args.benchmark else (
-            *(Smoke.timed_steps if args.timed_smoke else Smoke.steps), "cleanup"
-        )
-        report = {"checkout_revision": head, "upload_requested": args.upload,
-                  "started": name, "marker": profile["marker"], "inputs": profile["inputs"],
-                  "mode": "rehearsal" if image else "UART0", "status": "failed",
-                  "checks": dict.fromkeys(checks, "not run")}
-        start = time.monotonic()
-        try:
-            with connect(args, profile, folder, image, index) as console:
-                if args.benchmark:
-                    Benchmark(console, report, image).run()
-                else:
-                    Smoke(console, profile, report, folder, image, timed=args.timed_smoke).run()
-            samples.append(report)
-            report["status"] = "passed"
-        except BaseException as exc:
-            report["error"] = str(exc) or type(exc).__name__
-            raise
-        finally:
-            if samples:
-                if args.benchmark or args.timed_smoke:
-                    report["benchmark_summary"] = summarize_benchmarks(samples, per_operation=not args.benchmark)
-                elif samples[0].get("command_seconds"):
-                    report["command_summary"] = summarize_commands(samples)
-            report["seconds"] = round(time.monotonic() - start, 3)
-            save(folder / "report.json", report)
-            print(f"{report['mode']} {report['status']} in {report['seconds']} s", flush=True)
+    app_stage = None
+    app_names = ()
+    app_temp = None
+    try:
+        if args.apps:
+            app_temp = tempfile.TemporaryDirectory(prefix="rev6-apps-")
+            app_stage = Path(app_temp.name)
+            app_names = stage_files(args.romwbw, app_stage)
+            if image:
+                seed_image(image, app_stage, app_names)
+        for index in range(args.repeat):
+            name = time.strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1000000000:09}"
+            folder = args.state / "runs" / name
+            folder.mkdir(parents=True)
+            print(f"Recording {folder}", flush=True)
+            head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+            if args.benchmark:
+                checks = Benchmark.steps
+            elif args.apps:
+                checks = (*Apps.steps, "cleanup")
+            else:
+                checks = (*(Smoke.timed_steps if args.timed_smoke else Smoke.steps), "cleanup")
+            report = {"checkout_revision": head, "upload_requested": args.upload,
+                      "started": name, "marker": profile["marker"], "inputs": profile["inputs"],
+                      "mode": "rehearsal" if image else "UART0", "status": "failed",
+                      "checks": dict.fromkeys(checks, "not run")}
+            start = time.monotonic()
+            try:
+                with connect(args, profile, folder, image, index) as console:
+                    if args.benchmark:
+                        Benchmark(console, report, image).run()
+                    elif args.apps:
+                        if not image and index == 0:
+                            print(f"Staging {len(app_names)} tool files to /TESTS/APPS", flush=True)
+                            upload_stage(console, app_stage, app_names)
+                        Apps(console, report, app_names,
+                             cleanup_all=(index == args.repeat - 1)).run()
+                    else:
+                        Smoke(console, profile, report, folder, image, timed=args.timed_smoke).run()
+                samples.append(report)
+                report["status"] = "passed"
+            except BaseException as exc:
+                report["error"] = str(exc) or type(exc).__name__
+                raise
+            finally:
+                if samples:
+                    if args.benchmark or args.timed_smoke:
+                        report["benchmark_summary"] = summarize_benchmarks(samples, per_operation=not args.benchmark)
+                    elif samples[0].get("command_seconds"):
+                        report["command_summary"] = summarize_commands(samples)
+                report["seconds"] = round(time.monotonic() - start, 3)
+                save(folder / "report.json", report)
+                print(f"{report['mode']} {report['status']} in {report['seconds']} s", flush=True)
+    finally:
+        if app_temp is not None:
+            app_temp.cleanup()
 
 
 def select_profile(args):

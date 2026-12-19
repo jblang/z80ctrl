@@ -471,11 +471,30 @@ and stop when the CP/M prompt returns. This includes closing the file.
 2. Copy them back with `PIP K:NET0.BIN=A:LOCAL.BIN[O]` on slice 0 or
    `PIP K:NET3.BIN=A:LOCAL.BIN[O]` on slice 3.
 3. Record both times and the slice number. Remove the local copy with
-   `ERA A:LOCAL.BIN` and return to the monitor.
+   `ERA A:LOCAL.BIN` and repeat the pair on the same mount returning to
+   `K:RPT0.BIN` or `K:RPT3.BIN`, then remove `A:LOCAL.BIN` again. On slice
+   0, copy `PIP.COM` to `K:PIP.COM` for the standalone BDOS check below.
 
-After both boots, run `unmount 0` and `unshare C`. Keep all four timings
-with the [serial comparison] results. Use the same board, card, clock
-and input file when comparing builds.
+After both boots, run `unmount 0` and `unshare C`. Keep all timings with
+the [serial comparison] results. Use the same board, card, clock and
+input file when comparing builds.
+
+### Standalone BDOS copies
+
+In `/TESTS/WORK`, the runner saves small `SEQREAD.COM` and `ALTCOPY.COM`
+helpers and times three standalone CP/M operations against `DATA.BIN`:
+
+1. `seqread.com DATA.BIN` reads all 130 records sequentially and checks
+   EOF and close status.
+2. `pip.com PIPCOPY.BIN=DATA.BIN[O]` copies `DATA.BIN` and checks the
+   closed file's size and `FAT_CMD_STAT` timestamp against the RTC and PC
+   clock (skipped on host rehearsals).
+3. `altcopy.com DATA.BIN ALTCOPY.BIN` performs a 1-for-1 alternating
+   read/write copy and verifies close status.
+
+All three outputs (`PIPCOPY.BIN`, `ALTCOPY.BIN`, `RPT0.BIN`, `RPT3.BIN`)
+are verified byte for byte and removed during cleanup along with
+`PIP.COM`, `SEQREAD.COM`, and `ALTCOPY.COM`.
 
 ### RomWBW RAM disk (`MD0:`)
 
@@ -488,6 +507,27 @@ runner also exercises a 464-record (~58 KiB) copy inside the guest `MD0:`
 2. On `B:`, combine `PIP.COM` copies into `SRC.BIN` (464 records), time
    `PIP COPY.BIN=SRC.BIN[O]` back onto `B:`, check `DIR COPY.BIN`, and
    remove the temporary files before halting and running `unmount 0`.
+
+### Real-world CP/M tools (`--apps`)
+
+Run `python3 -B firmware/test/run_board.py run --apps --repeat 3` (or
+`rehearse --apps --cpm2 <cpm2.dsk>`) to benchmark standalone BDOS with
+three toolchains copied at runtime from `guest/RomWBW/Source/Images/`
+into a temporary `/TESTS/APPS` directory:
+
+1. **Microsoft `M80.COM` + `L80.COM`:** assembles a macro-heavy Z80
+   benchmark (`MBENCH.MAC`) with simultaneous `.REL` and `.PRN` output,
+   links `MBENCH.COM`, and verifies `M80 OK`.
+2. **SLR `Z80ASM.COM` + `SLRNK.COM`:** assembles `ZBENCH.Z80` with
+   simultaneous `.REL` and `.LST` output, links `ZBENCH.COM`, and
+   verifies `Z80ASM OK`.
+3. **HI-TECH C v3.09 (`u0`):** runs all six passes (`CPP`, `P1`, `CGEN`,
+   `OPTIM`, `ZAS`, `LINQ` against `LIBC.LIB`) on a K&R C CRC-32, prime
+   sieve, and `stdio` round-trip benchmark (`CB.C`), then runs `CB.COM`
+   and checks its CRC-32 output.
+
+Staged tools are reused across `--repeat` iterations and deleted along
+with `/TESTS/APPS` after the final run or on failure.
 
 ### Serial file transfers
 
