@@ -3,45 +3,51 @@
 **Open · 2026-12-18.** Keep the bounded maps, per-block sync, accepted
 [IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
 at `8631492`, the [Rank 1–2 SPI and MCP23S17 optimizations](#rank-1-and-rank-2-results)
-at `7c3f622` and the [Rank 3 page transfer loops](#rank-3-results) at
-`4f7bf1d`. The current startup delay
+at `7c3f622`, the [Rank 3 page transfer loops](#rank-3-results) at
+`4f7bf1d` and the [Rank 5 warm-hit record lookup](#rank-5-results) at
+`0e51361`. The current startup delay
 is acceptable. Prioritize operations repeated during a transfer. Follow
 the [shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
 
-**Next.** Ranks 1–3 (`7c3f622` / `4f7bf1d`, `83,266 B` flash, `4,099 B`
-static SRAM, regular HEX `0b3535041619`) are implemented and verified on
+**Next.** Ranks 1–3 and 5 (`0e51361`, `83,546 B` flash, `4,123 B`
+static SRAM, regular HEX `15d54e1314e5`) are implemented and verified on
 Rev 6. [Rank 4](#rank-4-results) added the repeated-mount, standalone
 BDOS and real-world `--apps` benchmarks; `FF_FS_TINY=0` was ruled out
 for RAM and the 512-byte `cpmfs.c` read cache was measured and reverted.
-Next, evaluate Rank 5 (`cpmfs.c:open_record` warm-hit path lookup) and
-Rank 6 (Altair `floppy_read`).
+Next, evaluate Rank 6 (Altair `floppy_read`).
 
 ## Current baseline
 
-The regular `4f7bf1d` image (Trial 3b) uses 83,266 flash (−12 B vs
-`7c3f622`, +172 B vs `8631492`) and 4,099 static SRAM bytes (+0 B) with
+The regular `0e51361` image (Trial 5a) uses 83,546 flash (+280 B vs
+`4f7bf1d`, +452 B vs `8631492`) and 4,123 static SRAM bytes (+24 B) with
 `FEAT_TIMER_IRQ=0`. Use the
 [same setup and flags](firmware-optimization.md#schedule-the-comparisons)
 for each comparison. Keep uniform `-Os`, shared prologues, relaxation
-and LTO. The regular HEX SHA-256 prefix is `0b3535041619`.
+and LTO. The regular HEX SHA-256 prefix is `15d54e1314e5`.
 
 These are hardware means in seconds from three regular Rev 6 runs with
-`0b3535041619`. Run 1 hit an SD card write stall on slice 0 A to K
-(`3.1421 s` vs `2.3015` / `2.3029 s` on runs 2–3); all samples are
-retained below. The menu, first prompt and session all start at `romwbw`.
+`15d54e1314e5`. The menu, first prompt and session all start at `romwbw`.
 The session ends after the second 130-record PIP copy. K is the CP/NET
 drive and A is the image.
 
 | Slice | Boot menu | CP/M prompt | K to A | A to K | Both copies | Session |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 0 | 2.042 | 3.689 | 2.931 | 2.582 | 5.514 | 12.700 |
-| 3 | 2.042 | 3.824 | 2.145 | 1.182 | 3.327 | 9.633 |
+| 0 | 2.042 | 3.689 | 2.898 | 2.320 | 5.218 | 12.405 |
+| 3 | 2.042 | 3.821 | 2.141 | 1.205 | 3.346 | 9.650 |
 
-BDOSTEST averaged 0.472 s (`0.468–0.479 s`), Altair PIP 2.393 s
-(`2.392–2.393 s`), `loadbin 2000 DATA.BIN` 0.076 s (`0.076–0.076 s`),
-`copy DATA.BIN COPY.BIN` 0.275 s (`0.247–0.313 s`), and SD-free RomWBW
-`MD0:` 464-record RAM-disk copies 2.858 s on slice 0 and 2.185 s on
-slice 3. Before Rank 3, `7c3f622` (`83,278 B` / `4,099 B`, `227d371e10e4`)
+BDOSTEST averaged 0.491 s (`0.480–0.496 s`), Altair PIP 2.393 s
+(`2.393–2.393 s`), `loadbin 2000 DATA.BIN` 0.076 s (`0.076–0.076 s`),
+`copy DATA.BIN COPY.BIN` 0.257 s (`0.251–0.262 s`), `seqread.com`
+0.191 s (`0.191–0.191 s`), `pip.com PIPCOPY.BIN=DATA.BIN[O]` 0.523 s
+(`0.503–0.556 s`), `altcopy.com` 1.833\* s (`1.193–3.096 s`, run 1 SD
+stall), SD-free RomWBW `MD0:` 464-record RAM-disk copies 2.858 s on
+slice 0 and 2.185 s on slice 3, and `--apps` `all_builds` 88.310 s
+(`m80_l80` 16.489 s, `z80asm_slrnk` 4.380 s, `hitechc_build` 67.441 s).
+Before Rank 5, `4f7bf1d` (`83,266 B` / `4,099 B`, `0b3535041619`)
+averaged `2.931` / `2.582* s` on slice 0 (`3.1421 s` write stall on
+run 1), `2.145` / `1.182 s` on slice 3, `0.472 s` for BDOSTEST,
+`2.393 s` for Altair PIP, `0.076 s` for `loadbin`, `0.275 s` for
+`copy DATA.BIN COPY.BIN`, and `2.858` / `2.185 s` on `MD0:`. Before Rank 3, `7c3f622` (`83,278 B` / `4,099 B`, `227d371e10e4`)
 averaged `2.952` / `2.348 s` on slice 0, `2.156` / `1.204 s` on slice 3,
 `2.864` / `2.185 s` on `MD0:`, `0.079 s` for `loadbin`, and `0.257 s` for
 `copy DATA.BIN COPY.BIN` (`20261218-131129..131501`). Before Rank 1–2,
@@ -500,6 +506,88 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Trial 4a regular (`trial4a-regular`): `20261218-163651`, `163858`, `164109`.
 - Trial 4a `--apps`: `20261218-172452`, `172707`, `172840`.
 - `4f7bf1d` `--apps`: `20261218-195018`, `195231`, `195404`.
+
+### Rank 5 results
+
+Trial 5a (`0e51361`) added canonical uppercase 7-bit `fn[11]` and
+`dir_len` to `file_slot_t` in
+[cpmfs.c](../../../../firmware/lib/emulation/cpmfs.c) (reordered so
+`cdir`, `fn`, `dir_len`, `valid` and `path[0]` stay within AVR's
+63-byte `ldd` displacement), checked warm hits directly via
+`slot_matches()` inside `open_record()`, and moved the fallback
+`exact_path()` + `open_cached()` path into `NOINLINE open_record_slow()`.
+[cpmfs_mock_test.c](../../../../firmware/test/cpmfs_mock_test.c) and
+[cpnet_fat_image_test.c](../../../../firmware/test/cpnet_fat_image_test.c)
+added tests for attribute bits, fallback spellings, invalid names, root
+boundaries, access upgrades, `f_chdir` across relative `"."` slots and
+volume remounts. All host checks (C mocks + 70 Python tests) and
+integration tests passed.
+
+| Build | Regular flash (Δ vs `4f7bf1d`) | Static SRAM (Δ) | Regular HEX | Diagnostic flash / SRAM | Diagnostic HEX |
+| --- | ---: | ---: | --- | ---: | --- |
+| Baseline (`4f7bf1d`) | 83,266 (0) | 4,099 (0) | `0b3535041619` | 96,792 / 4,378 | `8f2f08137241` |
+| Trial 5a (`0e51361`) | 83,546 (+280) | 4,123 (+24) | `15d54e1314e5` | 97,074 / 4,402 | `fb83b9a17ae8` |
+
+`record_io()` stack frame shrank from **204 B (`0xCC`) → 153 B
+(`0x99`, −51 B)**; `open_record_slow()` holds the 53-byte `path`
+buffer. Disassembly confirmed zero calls to `exact_path()`,
+`open_cached()`, `strcasecmp()` or `strchr_P()` on the warm path.
+
+**Diagnostic `--timed-smoke` (n=3, 20 MHz AVR cycles/op):**
+
+| Counter | Count | `4f7bf1d` (ms, cyc/op) | Trial 5a (ms, cyc/op) | Δ (cyc/op, %) |
+| --- | ---: | ---: | ---: | ---: |
+| `seqread-bdos-read` | 131 | 125.24 (`19,119.9`) | 110.51 (`16,872.1`) | −2,247.8 (−11.8%) |
+| `pip-bdos-read` | 131 | 126.68 (`19,341.0`) | 111.52 (`17,026.6`) | −2,314.4 (−12.0%) |
+| `pip-bdos-write` | 130 | 144.63 (`22,250.7`) | 153.75\* (`23,653.9`) | +1,403.2\* (+6.3%) |
+| `altcopy-bdos-read` | 131 | 858.80 (`131,114.8`) | 836.88 (`127,767.3`) | −3,347.5 (−2.6%) |
+| `altcopy-bdos-write` | 130 | 259.57 (`39,934.2`) | 234.28 (`36,043.7`) | −3,890.5 (−9.7%) |
+| `slice-0-dma-read` | 130 | 134.69 (`20,722.1`) | 120.02 (`18,464.7`) | −2,257.4 (−10.9%) |
+| `slice-0-rpt-dma-read` | 130 | 134.82 (`20,741.9`) | 120.13 (`18,481.2`) | −2,260.7 (−10.9%) |
+| `slice-3-dma-read` | 130 | 135.07 (`20,779.5`) | 120.10 (`18,476.8`) | −2,302.7 (−11.1%) |
+| `slice-3-rpt-dma-read` | 130 | 134.78 (`20,735.5`) | 120.11 (`18,478.8`) | −2,256.7 (−10.9%) |
+| `slice-0-dma-write` | 130 | 206.63\* (`31,789.8`) | 147.56 (`22,700.8`) | −9,089.0\* (−28.6%) |
+| `slice-0-rpt-dma-write` | 130 | 433.83\* (`66,742.6`) | 143.97 (`22,149.9`) | −44,592.7\* (−66.8%) |
+| `slice-3-dma-write` | 130 | 272.66\* (`41,947.2`) | 136.03 (`20,927.5`) | −21,019.7\* (−50.1%) |
+| `slice-3-rpt-dma-write` | 130 | 159.34 (`24,513.3`) | 142.84 (`21,975.3`) | −2,538.0 (−10.4%) |
+| `bdos-open` / `search` / `close` | 12/10/10 | 76.79 / 26.59 / 33.50 | 76.42 / 26.39 / 37.02\* | −0.5% / −0.8% / +10.5%\* |
+| `seqread` open / close | 1 / 1 | 12.58 / 0.30 | 12.62 / 0.30 | +0.3% / −0.4% |
+| `pip` open / close | 2 / 1 | 24.76 / 22.81\* | 24.79 / 14.26 | +0.1% / −37.5%\* |
+| `altcopy` open / close | 1 / 2 | 12.59 / 13.30 | 12.63 / 13.31 | +0.3% / +0.1% |
+
+\*Retained SD write stalls: `pip-bdos-write` Trial 5a `[166.44, 135.24, 159.57 ms]` vs base `[137.76, 148.57, 147.56 ms]`; `bdos-close` Trial 5a `[44.08, 33.74, 33.24 ms]`; `pip-bdos-close` base run 3 (`40.6 ms`); `dma-write` base stalls on `slice-0` (`296.94 ms`), `slice-0-rpt` (`977.67 ms`) and `slice-3` (`433.63 ms`).
+
+**Regular Rev 6 hardware smoke & `--apps` (seconds, n=3 each; all stall samples retained):**
+
+| Workload | `4f7bf1d` [range] | Trial 5a [range] | Δ |
+| --- | --- | --- | ---: |
+| `seqread.com DATA.BIN` | 0.2042 [0.2010–0.2059] | 0.1911 [0.1910–0.1912] | −0.0131 (−6.44%) |
+| `pip.com PIPCOPY.BIN=DATA.BIN[O]` | 0.5339 [0.5215–0.5424] | 0.5228 [0.5034–0.5560] | −0.0111 (−2.07%) |
+| `altcopy.com DATA.BIN ALTCOPY.BIN` | 1.2477 [1.2388–1.2650] | 1.8327\* [1.1930–3.0961] | +0.5851\* (+46.9%) |
+| `bdostest` | 0.4890 [0.4691–0.5135] | 0.4905 [0.4803–0.4956] | +0.0014 (+0.29%) |
+| `check_simh` (total) | 7.8163 [7.8130–7.8230] | 7.8113 [7.8100–7.8120] | −0.0050 (−0.06%) |
+| `MD0:` slice 0 / slice 3 | 2.8579 / 2.1844 | 2.8576 / 2.1845 | −0.0002 / +0.0001 |
+| Slice 0 K→A / A→K | 2.9071 / 2.3374 | 2.8981 / 2.3198 | −0.0089 / −0.0175 |
+| Slice 0 repeat K→A / A→K | 2.9360 / 2.3339 | 2.9359 / 2.3035 | −0.0001 / −0.0303 |
+| Slice 3 K→A / A→K | 2.1378 / 1.2078 | 2.1406 / 1.2054 | +0.0029 / −0.0024 |
+| Slice 3 repeat K→A / A→K | 2.1272 / 1.4876\* | 2.1182 / 1.2072 | −0.0090 / −0.2804\* |
+| `--apps` `m80_l80` | 16.623 [16.562–16.709] | 16.489 [16.462–16.505] | −0.134 (−0.81%) |
+| `--apps` `z80asm_slrnk` | 4.493 [4.467–4.522] | 4.380 [4.334–4.410] | −0.113 (−2.51%) |
+| `--apps` `hitechc_build` | 67.677 [67.598–67.737] | 67.441 [67.380–67.507] | −0.236 (−0.35%) |
+| `--apps` `all_builds` | 88.793 [88.627–88.968] | 88.310 [88.176–88.415] | −0.483 (−0.54%) |
+
+\*Retained SD stalls: `altcopy.com` Trial 5a run 1 (`3.0961 s`; runs 2–3 were `1.1930` / `1.2091 s`); `slice-3 repeat A→K` baseline run 2 (`2.0377 s`). All three `--apps` ranges were strictly faster and non-overlapping (`linq.com` −0.165 s, `m80.com` −0.126 s, `z80asm.com` −0.104 s, `cpp.com` −0.040 s, `cgen.com` −0.031 s).
+
+**Decision:** kept Trial 5a (`0e51361`) and installed regular `15d54e1314e5` on `/dev/ttyUSB0`.
+
+Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
+- Diagnostic (`trial5a-diag`): `20261218-201921`, `204026`, `204241` (`201612` failed in `md0` with an unexpected AVR reset; `202134` was interrupted by sleep).
+- Regular smoke (`trial5a-regular`): `20261218-204536`, `204746`, `204954`.
+- Regular `--apps`: `20261218-205221`, `205433`, `205606`.
+
+Trial 5a is recorded under `0e51361` in
+[Firmware images](firmware-optimization/images.csv) and the
+[Run log](firmware-optimization/runs.csv).
 
 ### Deferred RomWBW startup experiment
 
