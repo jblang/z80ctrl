@@ -163,6 +163,9 @@ bench_position_t bench_position(void)
 #endif
 }
 
+/** @brief Map the current PIP copy phase to its slot in files.copy.
+ * @return Index 0 through 3 during an active copy phase, or -1 between phases.
+ */
 static int8_t copy_index(void)
 {
     if (copy_phase == TO_A || copy_phase == TO_K)

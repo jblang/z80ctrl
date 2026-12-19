@@ -59,7 +59,10 @@ static inline __attribute__((always_inline)) void iox_cs_high(void)
     PORTB |= IOX_CS_MASK;
 }
 
-/** @brief Shift one byte over SPI and wait for completion. */
+/** @brief Shift one byte over SPI and wait for completion.
+ * @param data Byte to transmit.
+ * @return Byte received during the transfer.
+ */
 static inline __attribute__((always_inline)) uint8_t iox_spi_xfer(uint8_t data)
 {
     SPDR = data;
@@ -68,7 +71,9 @@ static inline __attribute__((always_inline)) uint8_t iox_spi_xfer(uint8_t data)
     return SPDR;
 }
 
-/** @brief Transmit one byte over SPI and wait for completion without reading SPDR. */
+/** @brief Transmit one byte over SPI and wait for completion without reading SPDR.
+ * @param data Byte to transmit.
+ */
 static inline __attribute__((always_inline)) void iox_spi_tx(uint8_t data)
 {
     SPDR = data;
@@ -76,9 +81,18 @@ static inline __attribute__((always_inline)) void iox_spi_tx(uint8_t data)
         ;
 }
 #else
+/** @brief Select the onboard I/O expander chip-select line. */
 static inline void iox_cs_low(void) { cs_activate(CS_IOX); }
+/** @brief Deselect the onboard I/O expander chip-select line. */
 static inline void iox_cs_high(void) { cs_activate(CS_IDLE); }
+/** @brief Shift one byte over SPI and return the received byte.
+ * @param data Byte to transmit.
+ * @return Byte received during the transfer.
+ */
 static inline uint8_t iox_spi_xfer(uint8_t data) { return spi_exchange(data); }
+/** @brief Transmit one byte over SPI and discard the received byte.
+ * @param data Byte to transmit.
+ */
 static inline void iox_spi_tx(uint8_t data) { (void)spi_exchange(data); }
 #endif
 
