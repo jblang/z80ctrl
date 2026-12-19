@@ -102,6 +102,11 @@
 #define FEAT_TIMER_IRQ 0
 #endif
 
+#ifndef FEAT_DEBUG_SLOW_CPU
+/** @brief Lengthen software-clock debugger pulse and settling delays for slower NMOS Z80 CPUs. */
+#define FEAT_DEBUG_SLOW_CPU 0
+#endif
+
 #ifndef DEBUG_BDOS
 /** @brief Include monitor-controlled tracing for standalone and exported-drive BDOS calls. */
 #define DEBUG_BDOS 0

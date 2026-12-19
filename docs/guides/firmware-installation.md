@@ -154,6 +154,7 @@ of `1` enables a feature and `0` disables it.
 | `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
 | `FEAT_TIMER_IRQ=1` | Drives Z80 `/INT` from the 50 Hz DMA timer when enabled by the guest. The 50 Hz tick counter remains available without it. |
+| `FEAT_DEBUG_SLOW_CPU=1` | Lengthens software-clock debugger pulse and settling delays (`200 ns` high / `250 ns` settle) for slower NMOS Z80 CPUs. Stock builds target 10 MHz CMOS Z80s (`60 ns` high / `150 ns` settle). |
 | `DEBUG_BDOS=1` | Adds `bdosdbg on` and `bdosdbg off` to trace standalone and exported-drive requests. Tracing starts off. Requires standalone BDOS or CP/NET. |
 
 CP/NET defaults to the standalone BDOS setting. Set either feature explicitly

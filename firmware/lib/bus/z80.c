@@ -691,30 +691,50 @@ static ALWAYS_INLINE bool debug_filter_miss(const debug_filter_t* filter, bool i
 #endif
 
 #if defined(__AVR__)
+#if FEAT_DEBUG_SLOW_CPU
 /**
  * @brief Minimum software-clock high pulse width t_w(phiH), in nanoseconds.
  *
- * Covers CMOS Z80C (40 ns), 4 MHz NMOS Z80A (110 ns), and 2.5 MHz NMOS Z80
- * (180 ns) clock-high minimums with margin.
+ * Covers slower NMOS Z80 parts down to 2.5 MHz (180 ns minimum) and 4 MHz
+ * NMOS Z80A (110 ns minimum) with margin.
  */
 #define DEBUG_CLK_HIGH_NS 200UL
 
 /**
  * @brief Minimum settling delay after CLK_LO before sampling /RD or /WR, in ns.
  *
- * Must cover the worst-case sum of:
+ * Covers the worst-case sum of:
  * - Z80 t_DL(RD)/t_DL(WR) after CLK falling (up to 130 ns on 2.5 MHz NMOS
- *   Z80, 95 ns on 4 MHz NMOS Z80A, ~65 ns on CMOS Z80C),
+ *   Z80, 95 ns on 4 MHz NMOS Z80A),
  * - AVR 2-stage PINx synchronizer latency (up to 1.5 AVR clocks: 75 ns at
  *   20 MHz, 63 ns at 24 MHz), and
  * - Output driver and board trace/capacitance delay (~15-25 ns).
- *
- * Scaling from F_CPU keeps the same physical margin across ATmega1284P
- * (20 MHz: 5 cycles = 250 ns) and AVR128DB64 (24 MHz: 6 cycles = 250 ns).
- * Pre-Trial-5 code had no explicit delay and only worked on Rev 6 because
- * GCC happened to emit a 2-cycle branch (100 ns at 20 MHz) before sbis.
  */
 #define DEBUG_BUS_SETTLE_NS 250UL
+#else
+/**
+ * @brief Minimum software-clock high pulse width t_w(phiH), in nanoseconds.
+ *
+ * Default targets a 10 MHz CMOS Z80 (Z84C0010, 40 ns minimum; also covers
+ * 6-20 MHz CMOS parts). The CLK_LO store (2 cycles) already provides 100 ns
+ * at 20 MHz and 83 ns at 24 MHz with zero extra padding.
+ */
+#define DEBUG_CLK_HIGH_NS 60UL
+
+/**
+ * @brief Minimum settling delay after CLK_LO before sampling /RD or /WR, in ns.
+ *
+ * Default covers the worst-case sum on a 10 MHz CMOS Z80 (Z84C0010):
+ * - Z80 t_DL(RD)/t_DL(WR) after CLK falling (~55 ns),
+ * - AVR 2-stage PINx synchronizer latency (up to 1.5 AVR clocks: 75 ns at
+ *   20 MHz, 63 ns at 24 MHz), and
+ * - Output driver and board trace/capacitance delay (~15 ns).
+ *
+ * Gives 3 cycles (150 ns) at 20 MHz and 4 cycles (167 ns) at 24 MHz. Build
+ * with FEAT_DEBUG_SLOW_CPU=1 for slower NMOS Z80 CPUs.
+ */
+#define DEBUG_BUS_SETTLE_NS 150UL
+#endif
 
 /** @brief Convert a nanosecond minimum to whole AVR clock cycles, rounded up.
  * @param ns Minimum duration in nanoseconds.
@@ -722,14 +742,17 @@ static ALWAYS_INLINE bool debug_filter_miss(const debug_filter_t* filter, bool i
 #define DEBUG_NS_TO_CYCLES(ns) (((uint64_t)(F_CPU) * (ns) + 999999999ULL) / 1000000000ULL)
 
 /**
- * @brief Extra delay cycles between CLK_HI and CLK_LO after mask_rw (1 cyc) and
- * the CLK_LO store (2 cyc for cbi on classic AVR and sts OUTCLR on AVRDB).
+ * @brief Extra delay cycles between CLK_HI and CLK_LO after the CLK_LO store
+ * (2 cyc for cbi on classic AVR and sts OUTCLR on AVRDB).
  */
 #define DEBUG_CLK_HIGH_PAD \
-    (DEBUG_NS_TO_CYCLES(DEBUG_CLK_HIGH_NS) > 3ULL ? (DEBUG_NS_TO_CYCLES(DEBUG_CLK_HIGH_NS) - 3ULL) : 0ULL)
+    (DEBUG_NS_TO_CYCLES(DEBUG_CLK_HIGH_NS) > 2ULL ? (DEBUG_NS_TO_CYCLES(DEBUG_CLK_HIGH_NS) - 2ULL) : 0ULL)
 
-/** @brief Delay cycles required between CLK_LO and sampling CTRL2_READ. */
-#define DEBUG_SETTLE_CYCLES DEBUG_NS_TO_CYCLES(DEBUG_BUS_SETTLE_NS)
+/**
+ * @brief Extra delay cycles after CLK_LO and mask_rw (1 cyc) before sampling CTRL2_READ.
+ */
+#define DEBUG_BUS_SETTLE_PAD \
+    (DEBUG_NS_TO_CYCLES(DEBUG_BUS_SETTLE_NS) > 1ULL ? (DEBUG_NS_TO_CYCLES(DEBUG_BUS_SETTLE_NS) - 1ULL) : 0ULL)
 
 /** @brief Pulse CLK high then low with F_CPU-scaled margins and return falling /RD or /WR bits.
  * @return Bitmask of RD and/or WR strobes that fell across the clock cycle.
@@ -738,15 +761,14 @@ static ALWAYS_INLINE uint8_t debug_clock_edge(void)
 {
     uint8_t prev = CTRL2_READ;
     CLK_HI;
-    /* Keep mask_rw pinned between CLK_HI and CLK_LO so GCC neither hoists it
-     * before CLK_HI (violating DEBUG_CLK_HIGH_PAD's 1-cycle subtraction) nor
-     * sinks it after CLK_LO (wasting a cycle per T-state). */
+    __builtin_avr_delay_cycles((unsigned long)DEBUG_CLK_HIGH_PAD);
+    CLK_LO;
+    /* Keep mask_rw pinned between CLK_LO and CTRL2_READ so it absorbs 1 cycle
+     * of DEBUG_BUS_SETTLE_NS without extending CLK_HI on fast CMOS CPUs. */
     __asm__ volatile("" : "+r"(prev) :: "memory");
     uint8_t mask_rw = prev & (RD | WR);
     __asm__ volatile("" : "+r"(mask_rw) :: "memory");
-    __builtin_avr_delay_cycles((unsigned long)DEBUG_CLK_HIGH_PAD);
-    CLK_LO;
-    __builtin_avr_delay_cycles((unsigned long)DEBUG_SETTLE_CYCLES);
+    __builtin_avr_delay_cycles((unsigned long)DEBUG_BUS_SETTLE_PAD);
     return mask_rw & ~CTRL2_READ;
 }
 #else
