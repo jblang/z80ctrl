@@ -51,9 +51,11 @@ _Static_assert(FILE_LIMIT / PHYSICAL_EXTENT <= UINT8_MAX, "physical extent index
 /** @brief File object and the context needed to reuse its path safely. */
 typedef struct {
     FIL file; /**< Cached FatFs object. */
-    char path[CPMFS_PATH_MAX]; /**< Qualified path used to open the file. */
     DWORD cdir; /**< FAT working directory cluster at open time. */
+    uint8_t fn[11]; /**< Canonical uppercase 7-bit CP/M filename. */
+    uint8_t dir_len; /**< Directory prefix length in path, or zero for the current directory. */
     bool valid; /**< Whether the slot owns an open object. */
+    char path[CPMFS_PATH_MAX]; /**< Qualified path used to open the file. */
 } file_slot_t;
 
 /** @brief File slots shared by the standalone and CP/NET adapters. */
@@ -631,6 +633,9 @@ static FRESULT open_cached(const char* path, uint8_t mode, file_slot_t** out)
     slot->cdir = candidate.obj.fs ? candidate.obj.fs->cdir : 0;
     slot->valid = true;
     strcpy(slot->path, path);
+    const char* slash = strrchr(path, '/');
+    slot->dir_len = slash == NULL ? 0 : slash == path ? 1 : (uint8_t)(slash - path);
+    fcb_setname(slot->fn, slash ? slash + 1 : path);
     last_file = (uint8_t)(slot - files);
     *out = slot;
     return FR_OK;
@@ -794,6 +799,58 @@ static FRESULT op_close(const char* root, const fcb_t* fcb)
     return stat_file(path, &info);
 }
 
+/** @brief Check whether an occupied slot can satisfy a warm record lookup.
+ * Unusual root spellings, lowercase or invalid FCB names, and stale mounts
+ * return false so the caller falls back to exact_path() and open_cached().
+ * @param slot Cache slot to check.
+ * @param root Normalized drive root from dir_path().
+ * @param fn Eleven-byte FCB filename and attributes.
+ * @param access Required FatFs access flags (FA_READ and optional FA_WRITE).
+ * @return True when the slot unambiguously matches the request.
+ */
+static bool slot_matches(const file_slot_t* slot, const char* root, const uint8_t fn[11],
+                         uint8_t access)
+{
+    if (!slot->valid || (slot->file.flag & access) != access || f_error(&slot->file) != FR_OK)
+        return false;
+    const uint8_t* s = slot->fn;
+    for (uint8_t i = sizeof slot->fn; i; i--)
+        if ((*fn++ & 0x7f) != *s++)
+            return false;
+    uint8_t dlen = slot->dir_len;
+    if (dlen == 0) {
+        if (root[0] != '.' || root[1] != '\0')
+            return false;
+    } else {
+        const char* p = slot->path;
+        do {
+            if (*root++ != *p++)
+                return false;
+        } while (--dlen);
+        if (*root != '\0')
+            return false;
+    }
+    return mount_valid(slot);
+}
+
+/** @brief Resolve and open a record file when the warm-hit check misses.
+ * Marked NOINLINE to keep the path buffer off record_io()'s stack frame.
+ * @param root Normalized FAT directory.
+ * @param fn Eleven-byte FCB filename and attributes.
+ * @param access Required FatFs access flags.
+ * @param slot Open cache slot on success.
+ * @return FR_OK or a path or FatFs error.
+ */
+static NOINLINE FRESULT open_record_slow(const char* root, const uint8_t fn[11],
+                                         uint8_t access, file_slot_t** slot)
+{
+    char path[CPMFS_PATH_MAX];
+    FRESULT fr = exact_path(root, fn, path);
+    if (fr != FR_OK)
+        return fr;
+    return open_cached(path, access, slot);
+}
+
 /** @brief Get an exact file with the access needed for record I/O.
  * @param root Normalized FAT directory.
  * @param fcb FCB holding an exact filename.
@@ -803,11 +860,16 @@ static FRESULT op_close(const char* root, const fcb_t* fcb)
  */
 static FRESULT open_record(const char* root, const fcb_t* fcb, bool writing, file_slot_t** slot)
 {
-    char path[CPMFS_PATH_MAX];
-    FRESULT fr = exact_path(root, fcb->fn, path);
-    if (fr != FR_OK)
-        return fr;
-    return open_cached(path, FA_READ | (writing ? FA_WRITE : 0), slot);
+    uint8_t access = FA_READ | (writing ? FA_WRITE : 0);
+    for (uint8_t n = 0; n < FILE_SLOTS; n++) {
+        uint8_t idx = (uint8_t)((last_file + n) % FILE_SLOTS);
+        if (slot_matches(&files[idx], root, fcb->fn, access)) {
+            last_file = idx;
+            *slot = &files[idx];
+            return FR_OK;
+        }
+    }
+    return open_record_slow(root, fcb->fn, access, slot);
 }
 
 /** @brief Position a file at an exact byte offset, skipping redundant seeks.

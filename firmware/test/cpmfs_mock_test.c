@@ -776,6 +776,114 @@ static void test_write_capacity_and_retry(void)
     assert(memcmp(grown->data + RECSIZ, buffer, sizeof buffer) == 0);
 }
 
+static void test_warm_record_lookup(void)
+{
+    reset_fs();
+    add_vfile("/WORK", "SOURCE.BIN", 30, 0x65, 2 * RECSIZ, 0);
+    add_vfile("/WORK", "ROFILE.BIN", 31, 0x44, RECSIZ, AM_RDO);
+    add_vfile(".", "SAME.TXT", 32, 0x10, RECSIZ, 0);
+    add_vfile("/", "SAME.TXT", 33, 0x20, RECSIZ, 0);
+    add_vfile("A", "SAME.TXT", 34, 0x30, RECSIZ, 0);
+    add_vfile("/D1", "SAME.TXT", 35, 0x40, RECSIZ, 0);
+    add_vfile("/D10", "SAME.TXT", 36, 0x50, RECSIZ, 0);
+    add_vfile("SUB", "REL.BIN", 37, 0x77, RECSIZ, 0);
+
+    uint8_t buf[RECSIZ];
+    FRESULT fr;
+    fcb_t src = make_fcb("SOURCE.BIN");
+    assert(cpmfs_user_open("/WORK", 0, &src, false, NULL) == FR_OK);
+    unsigned open_count = opens;
+
+    /* High attribute bits on fn[6], fn[8], fn[9], fn[10] still hit warm slot. */
+    src.fn[6] |= 0x80;
+    src.fn[8] |= 0x80;
+    src.fn[9] |= 0x80;
+    src.fn[10] |= 0x80;
+    assert(cpmfs_transfer_record("/WORK", 0, &src, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x65 && opens == open_count);
+
+    /* Fallback on lowercase FCB name, trailing slash, and mixed-case root reuses open slot. */
+    fcb_t lower = make_fcb("SOURCE.BIN");
+    lower.fn[0] = 's';
+    assert(cpmfs_transfer_record("/WORK", 0, &lower, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x65 && opens == open_count);
+    lower = make_fcb("SOURCE.BIN");
+    assert(cpmfs_transfer_record("/WORK/", 0, &lower, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x65 && opens == open_count);
+    lower = make_fcb("SOURCE.BIN");
+    assert(cpmfs_transfer_record("/work", 0, &lower, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x65 && opens == open_count);
+
+    /* Invalid FCB names never match a warm slot. */
+    fcb_t bad = make_fcb("SOURCE?.BIN");
+    assert(cpmfs_transfer_record("/WORK", 0, &bad, CPMFS_SEQ_READ, buf, &fr) == CPMFS_ERROR);
+    assert(fr == FR_INVALID_NAME);
+    bad = make_fcb("SOURCE.BIN");
+    bad.fn[2] = ' ';
+    assert(cpmfs_transfer_record("/WORK", 0, &bad, CPMFS_SEQ_READ, buf, &fr) == CPMFS_ERROR);
+    assert(fr == FR_INVALID_NAME);
+    memset(&bad, 0, sizeof bad);
+    memset(bad.fn, ' ', sizeof bad.fn);
+    assert(cpmfs_transfer_record("/WORK", 0, &bad, CPMFS_SEQ_READ, buf, &fr) == CPMFS_ERROR);
+    assert(fr == FR_INVALID_NAME);
+
+    /* Root boundary isolation across ".", "/", "A", "/D1", "/D10". */
+    const char* roots[] = { ".", "/", "A", "/D1", "/D10" };
+    const uint8_t expected[] = { 0x10, 0x20, 0x30, 0x40, 0x50 };
+    for (unsigned i = 0; i < sizeof roots / sizeof roots[0]; i++) {
+        fcb_t same = make_fcb("SAME.TXT");
+        assert(cpmfs_transfer_record(roots[i], 0, &same, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+        assert(buf[0] == expected[i]);
+    }
+
+    /* Access mode upgrade: read-only warm slot fails on AM_RDO, reopens writable file. */
+    fcb_t ro = make_fcb("ROFILE.BIN");
+    assert(cpmfs_user_open("/WORK", 0, &ro, true, NULL) == FR_OK);
+    assert(cpmfs_transfer_record("/WORK", 0, &ro, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x44);
+    ro = make_fcb("ROFILE.BIN");
+    memset(buf, 0x99, sizeof buf);
+    assert(cpmfs_transfer_record("/WORK", 0, &ro, CPMFS_SEQ_WRITE, buf, &fr) == CPMFS_ERROR);
+    assert(fr == FR_DENIED);
+
+    src = make_fcb("SOURCE.BIN");
+    assert(cpmfs_user_open("/WORK", 0, &src, true, NULL) == FR_OK);
+    assert(cpmfs_transfer_record("/WORK", 0, &src, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x65);
+    open_count = opens;
+    src = make_fcb("SOURCE.BIN");
+    memset(buf, 0x5A, sizeof buf);
+    assert(cpmfs_transfer_record("/WORK", 0, &src, CPMFS_SEQ_WRITE, buf, &fr) == CPMFS_OK);
+    assert(opens == open_count + 1);
+    assert(find_vfile("/WORK/SOURCE.BIN")->data[0] == 0x5A);
+
+    /* Stale handle invalidation on volume remount (mock_fs.id change). */
+    open_count = opens;
+    mock_fs.id++;
+    src = make_fcb("SOURCE.BIN");
+    assert(cpmfs_transfer_record("/WORK", 0, &src, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x5A && opens == open_count + 1);
+
+    /* Stale handle invalidation on cdir change for "." and relative "SUB". */
+    fcb_t dot = make_fcb("SAME.TXT");
+    assert(cpmfs_transfer_record(".", 0, &dot, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x10);
+    open_count = opens;
+    mock_fs.cdir++;
+    dot = make_fcb("SAME.TXT");
+    assert(cpmfs_transfer_record(".", 0, &dot, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x10 && opens == open_count + 1);
+
+    fcb_t rel = make_fcb("REL.BIN");
+    assert(cpmfs_transfer_record("SUB", 0, &rel, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x77);
+    open_count = opens;
+    mock_fs.cdir++;
+    rel = make_fcb("REL.BIN");
+    assert(cpmfs_transfer_record("SUB", 0, &rel, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0x77 && opens == open_count + 1);
+}
+
 int main(void)
 {
     test_multiroot_isolation();
@@ -785,6 +893,7 @@ int main(void)
     test_ordinary_files_and_subdirectories();
     test_wildcard_rename();
     test_warm_pair_and_seek();
+    test_warm_record_lookup();
     test_directory_sectors();
     test_directory_presentation_limit();
     test_write_capacity_and_retry();

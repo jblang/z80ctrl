@@ -446,6 +446,67 @@ static void check_absolute_paths(void)
     assert(f_chdir("/") == FR_OK);
 }
 
+static void verify_warm_record_chdir_and_remount(void)
+{
+    assert(f_mkdir("/DIRA") == FR_OK && f_mkdir("/DIRB") == FR_OK);
+    uint8_t buf[RECSIZ];
+    FRESULT fr;
+
+    fcb_t fa = make_fcb();
+    assert(cpmfs_metadata(F_MAKE, "/DIRA", 0, &fa, &fr) == CPMFS_OK);
+    memset(buf, 0xA1, sizeof buf);
+    assert(cpmfs_transfer_record("/DIRA", 0, &fa, CPMFS_SEQ_WRITE, buf, &fr) == CPMFS_OK);
+    assert(cpmfs_metadata(F_CLOSE, "/DIRA", 0, &fa, &fr) == CPMFS_OK);
+
+    fcb_t fb = make_fcb();
+    assert(cpmfs_metadata(F_MAKE, "/DIRB", 0, &fb, &fr) == CPMFS_OK);
+    memset(buf, 0xB2, sizeof buf);
+    assert(cpmfs_transfer_record("/DIRB", 0, &fb, CPMFS_SEQ_WRITE, buf, &fr) == CPMFS_OK);
+    assert(cpmfs_metadata(F_CLOSE, "/DIRB", 0, &fb, &fr) == CPMFS_OK);
+
+    /* Relative "." must follow f_chdir instead of reusing the previous directory's slot. */
+    assert(f_chdir("/DIRA") == FR_OK);
+    fcb_t rel = make_fcb();
+    assert(cpmfs_transfer_record(".", 0, &rel, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0xA1);
+    assert(f_chdir("/DIRB") == FR_OK);
+    rel = make_fcb();
+    assert(cpmfs_transfer_record(".", 0, &rel, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0xB2);
+
+    /* Alias interoperability between "." (in /DIRA) and "/DIRA" on warm reads and writes. */
+    assert(f_chdir("/DIRA") == FR_OK);
+    fcb_t dot = make_fcb();
+    memset(buf, 0xC3, sizeof buf);
+    assert(cpmfs_transfer_record(".", 0, &dot, CPMFS_SEQ_WRITE, buf, &fr) == CPMFS_OK);
+    fcb_t abs = make_fcb();
+    assert(cpmfs_transfer_record("/DIRA", 0, &abs, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0xC3);
+    memset(buf, 0xD4, sizeof buf);
+    assert(cpmfs_transfer_record("/DIRA", 0, &abs, CPMFS_SEQ_WRITE, buf, &fr) == CPMFS_OK);
+    assert(cpmfs_transfer_record(".", 0, &dot, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0xD4);
+    assert(dot.cr == 2 && dot.ex == 0 && dot.rc == 2);
+    assert((dot.al[0] | (uint16_t)dot.al[1] << 8) == CPMFS_DIR_BLOCKS);
+    assert(cpmfs_metadata(F_CLOSE, "/DIRA", 0, &abs, &fr) == CPMFS_OK);
+
+    /* Remount and confirm length, contents, EOF, and FCB extent/record fields. */
+    assert(f_mount(NULL, "", 0) == FR_OK && f_mount(&fs, "", 1) == FR_OK);
+    assert(f_chdir("/") == FR_OK);
+    FILINFO info;
+    assert(f_stat("/DIRA/SAME.BIN", &info) == FR_OK && info.fsize == 2 * RECSIZ);
+    fcb_t check = make_fcb();
+    assert(cpmfs_user_open("/DIRA", 0, &check, false, NULL) == FR_OK);
+    assert(check.ex == 0 && check.rc == 2);
+    assert((check.al[0] | (uint16_t)check.al[1] << 8) == CPMFS_DIR_BLOCKS);
+    assert(cpmfs_transfer_record("/DIRA", 0, &check, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0xC3 && check.cr == 1 && check.rc == 2);
+    assert(cpmfs_transfer_record("/DIRA", 0, &check, CPMFS_SEQ_READ, buf, &fr) == CPMFS_OK);
+    assert(buf[0] == 0xD4 && check.cr == 2 && check.rc == 2);
+    assert(cpmfs_transfer_record("/DIRA", 0, &check, CPMFS_SEQ_READ, buf, &fr) == CPMFS_EOF);
+    assert(cpmfs_metadata(F_CLOSE, "/DIRA", 0, &check, &fr) == CPMFS_OK);
+}
+
 int main(int argc, char** argv)
 {
     assert(argc == 1 || argc == 2);
@@ -521,6 +582,7 @@ int main(int argc, char** argv)
     verify_native_conflicts();
     verify_shared_path_mutation();
     verify_shared_path_close_and_size();
+    verify_warm_record_chdir_and_remount();
     verify_raw_timestamps();
     assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
     puts("FAT timestamps, shared file data, and native handle conflicts verified");
