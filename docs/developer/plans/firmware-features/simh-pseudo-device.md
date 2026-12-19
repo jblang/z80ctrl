@@ -9,31 +9,30 @@ HDSK port can wait until banking works.
 
 ## First milestone — R.COM and W.COM
 
-### Optional port assignment
+### Compile-time feature flag
 
-Leave the pseudo-device **unassigned by default**. Neither startup nor
-`boot` should claim FEh. Keep the existing floppy controller and ACIA
-defaults independent of the pseudo-device.
+Gate the pseudo-device behind a compile-time feature flag (**`FEAT_SIMH=0`
+by default**) so stock builds leave FEh unhandled with zero flash, SRAM or
+dispatch cost. Keep the existing floppy controller and ACIA defaults
+independent of the pseudo-device.
 
-- [ ] Register `simh` as a one-port internal device in
-  [io_devices.h](../../../../firmware/lib/bus/io_devices.h). Use the existing
-  [assign command](../../../reference/monitor-commands.md#port-assignments)
-  and omit a default mapping in [iorq_init](../../../../firmware/lib/bus/io.c).
-  Keep the assignment across guest resets and returns to the monitor.
-- [ ] For stock clients starting with the default UART1 routes, use
-  `attach 1 rw none` and `assign fe simh` before boot. After the test,
-  use `assign fe none` to release FEh and `attach 1 rw uart1` to restore
-  the default routes. Allow other addresses for custom clients. Moving
-  the device cannot redirect a guest's hardcoded FEh requests.
+- [ ] Dispatch fixed port `FEh` (optionally overridable via a build-time
+  `SIMH_PORT` macro, default `0xfe`) directly inside
+  [iorq_dispatch](../../../../firmware/lib/bus/io.c) under `#if FEAT_SIMH`,
+  matching the fixed-port design in
+  [IORQ and bus transfers](../firmware-optimization/iorq-optimization.md#open-follow-up-experiments).
+  Preserve state across guest resets and returns to the monitor.
+- [ ] For stock clients starting with the default UART1 routes on a
+  `FEAT_SIMH=1` build, use `attach 1 rw none` before boot. After the test,
+  use `attach 1 rw uart1` to restore the default routes.
 - [ ] Check for physical devices at FEh and verify the Rev 6
   [J4 setting](../../../reference/classic-jumpers.md#j4-io-wait-address).
   The usual 00h–3Fh range misses FEh. Select all I/O (pins 11–12)
   to cover FEh, the console, ACIA1 and the floppy ports together.
-  `assign` changes the firmware map only.
 
 ### Transfer workload
 
-With the proposed mapping enabled,
+With `FEAT_SIMH=1` built and ACIA1 detached,
 [boot a disposable CP/M 2.2 disk](../../../guides/altairz80-disk-images.md).
 Import a FAT file with `R.COM`, then use `W.COM` to export the CP/M
 copy to a separate FAT directory without returning to the monitor.
@@ -85,7 +84,7 @@ run under CP/M 2.2. `URL.COM` requested version 004 or later and quit.
   a bus timeout skips the callback. Check that a failed read request
   cannot feed stale file data or queued UART bytes to `R.COM`.
   Preserve state across debugger stops. Clear partial commands and release
-  session resources on a fresh launch, final exit or successful unassignment.
+  session resources on a fresh launch or final exit.
 
 ### ACIA1 file attachments
 
@@ -121,16 +120,14 @@ even with UART input queued. Keep the UART queue intact. WRITE reads
 the FEh result after 10h. Neither client reads a completion status
 after detach.
 
-- [ ] Keep the monitor's existing `attach` behavior. If `attach 1 rw none`
-  released 12h and 13h, claim them on the first file request if free.
-  If ACIA1 has moved or another device occupies either port, reject
-  the request before closing or opening files. Keep the pair mapped
-  between transfers.
+- [ ] Keep the monitor's existing `attach` behavior. Ports `12h` and `13h`
+  stay fixed for ACIA1 and are gated by `acia_attached(1)`, so after
+  `attach 1 rw none` the first SIMH file attach re-enables the pair for
+  transfers. Keep the pair active between transfers while attached.
 - [ ] If close fails, report failure and retain the handle for retry.
   If the new open fails after a successful close, leave that direction
-  unattached. On exit, abort or unassignment, close only files still
-  owned by SIMH and release any unused pair it claimed. Never reconnect
-  a UART or reopen a replaced file automatically.
+  unattached. On exit or abort, close only files still owned by SIMH.
+  Never reconnect a UART or reopen a replaced file automatically.
 - [ ] Decide where to report a transfer or close failure after attach.
   Test a full card and a failed close without hanging the polling loop
   or losing track of an open file.
@@ -161,15 +158,15 @@ after detach.
 
 ### Verify the first milestone
 
-- [ ] In the [I/O mock](../../../../firmware/test/io_mock_test.c), check startup
-  with FEh free and with external hardware present. Verify listing,
-  assignment, relocation and removal. A failed move must preserve the
-  previous mapping. Check that plain `boot` leaves FEh and ACIA1 alone.
-  Verify rejected requests preserve default UART1 routing. After
-  `attach 1 rw none`, verify the first transfer claims 12h and 13h.
-  Check that replacing the only attached file never unassigns ACIA1
-  and that ACIA0 still serves the console. Clear `simh` and check for
-  a clean parser on reassignment.
+- [ ] In the [I/O mock](../../../../firmware/test/io_mock_test.c), check
+  `FEAT_SIMH=0` (FEh unhandled / `FFh`, zero impact on stock builds) and
+  `FEAT_SIMH=1` (FEh handled, with external hardware still able to share
+  the bus when absent). Check that plain `boot` leaves ACIA1 UART1
+  routing intact and rejected requests preserve UART1. After
+  `attach 1 rw none`, verify the first transfer activates ACIA1 `12h` and
+  `13h`. Check that replacing the only attached file keeps ACIA1 active,
+  ACIA0 still serves the console, and a fresh launch starts with a clean
+  parser.
 - [ ] Run the [host checks](../../firmware-build.md#run-the-host-tests) and [integration tests](../../host-integration.md)
   and repeat the CP/M 2.2 transfers with the packaged firmware assets,
   disposable disks and actual clients on Rev 6. Compare binary transfers
@@ -359,8 +356,8 @@ Derive the layout from the test image before reusing any transfer code.
   image on I:. Trace reset, parameter query, reads and writes during a
   directory listing and a file copy. Record the image geometry and status
   bytes. Compare the copy after remounting.
-- [ ] If pursued, leave FDh unmapped by default and use a separate
-  `assign fd hdsk` mapping. Reuse the [disk image slots](../../../../firmware/lib/emulation/diskimg.h)
+- [ ] If pursued, gate FDh behind a separate compile-time flag
+  (`FEAT_SIMH_HDSK=0` by default) on fixed port FDh. Reuse the [disk image slots](../../../../firmware/lib/emulation/diskimg.h)
   and their file ownership, write protection and flush handling. Define
   how HDSK0 selects a slot while floppy A: occupies slot 0. Match the
   reported sector size and preserve neighboring records on partial
@@ -376,7 +373,7 @@ Derive the layout from the test image before reusing any transfer code.
   the first sector intact. Read one parameter byte, send 32 reset bytes,
   then issue a read. Verify the parser accepts the new command instead
   of restarting the parameter reply.
-- [ ] Repeat the copy on Rev 6 with FEh unassigned and verify that the
+- [ ] Repeat the copy on Rev 6 with `FEAT_SIMH=0` and verify that the
   floppy and existing block DMA paths still work.
 
 ## Checks for each firmware change

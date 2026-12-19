@@ -145,7 +145,6 @@ changes that only move bytes between functions.
 | 2 | Share regular-file checks in `src/cpm.c` | Four lookups in one 922-byte command use the same test | Low. Try one helper. |
 | 3 | Share the random record reply in `bdos.c` | Small saving if GCC duplicated the same three-byte write | Low. Inspect both branches first. |
 | 4 | Share repeated usage text in `src/cli.c` | Potentially larger, bounded by duplicate bytes in a 2,756-byte table | Moderate. Include the index and lookup code. |
-| 5 | Optional compile-time fixed I/O ports (`FEAT_SOFT_PORTS=0`) | Reclaims `256 B` static SRAM (`ports[256]`) and ~350–500 B flash (`device_read[]`, `device_write[]`, `iorq_assign`, `assign` CLI), plus ~11–18 AVR cycles/dispatch (~2.5–4% Altair `PIP`) | Moderate. Gate `assign`, keep dynamic `acia` attach and `tms_detect` working. |
 
 ### Targeted investigations
 
@@ -174,19 +173,6 @@ changes that only move bytes between functions.
    Keep `<path>` for `rm` even though it uses the same handler.
    Compare alias errors and help output byte for byte. Check
    arity and handler selection in the command mock and integration tests.
-5. **Optional fixed I/O ports.** In [lib/bus/io.c](../../../../firmware/lib/bus/io.c)
-   and [src/io.c](../../../../firmware/src/io.c), `ports[256]` uses `256 B`
-   of static SRAM (6.2% of the `8631492` total) and `device_read[]`,
-   `device_write[]`, `block_width[]`, `device_name[]` and `iorq_assign`
-   total `479 B` of flash before `iorq_list` and the `assign` command.
-   Dispatching internal ports through `ports[addr]` and PROGMEM pointers
-   costs 25 AVR cycles per read or write (10 cycles on external ports).
-   Evaluate a compile-time switch (e.g. `FEAT_SOFT_PORTS=0`) that replaces
-   table lookup with a fixed `switch (addr)` and drops runtime `assign`.
-   Keep `acia` dynamic attach/detach and runtime `tms_detect` working,
-   avoid inlining large handlers into `iorq_dispatch` (see the
-   [Trial 5b branch-range finding](../complete/firmware/iorq-optimization.md#rejected-trials-deviations-and-skipped-checks)),
-   and measure both the net flash/SRAM savings and Altair `PIP` speedup.
 
 Review the linked callers around `bdos_execute` (2,784 bytes),
 `record_io` (1,128), `file_metadata` (1,052) and `cpmfs_metadata` (870).

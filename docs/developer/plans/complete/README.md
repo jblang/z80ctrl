@@ -14,7 +14,6 @@ for remaining work and the [developer guide](../../README.md) for current proced
 | [Firmware refactoring](firmware/firmware-refactoring.md) | Shared monitor command definitions and helpers |
 | [RomWBW reset bank on Rev 6](firmware/romwbw-boot-hang.md) | Selecting the bank before the first opcode fetch fixed the silent launch. All 28 launches reached the menu. |
 | [Firmware feature flags](firmware/firmware-feature-flags.md) | Added monitor, disk and CP/M switches. Recorded linked Rev 6 sizes and verified both CP/M 3 modes in emulation. |
-| [IORQ and bus transfers](firmware/iorq-optimization.md) | Cut `/WAIT` polling to 11 AVR cycles, streamlined dispatch and short writes, bypassed external PROGMEM tables, and gated timer IRQs (`59975d0`, `8631492`, `FEAT_TIMER_IRQ=0`): −166 B flash, −4 B SRAM, −7.1% Altair `PIP`, −5.8% `simh`, 5–6-cycle external port dispatch. |
 | [Z80 disassembler review](firmware/disassembler-review.md) | Correct indexed decoding and debugger instruction boundaries |
 | [Disassembler size and performance](firmware/disassembler-size.md) | Saved 1,722 bytes of Rev 6 flash relative to the corrected decoder |
 | [Disassembler and file service stack](firmware/disassembler-and-file-service-measurements.md) | Stock-adjusted Rev 6 peak stack stayed at 755 B for disassembly and 1,348 B (1,372 B from `romwbw`) for mapped `PIP` through close. |

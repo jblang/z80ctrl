@@ -337,7 +337,7 @@ not isolate DMA overhead.
 
 ### Isolate the 512-byte guest write
 
-The original [host traces](../complete/firmware/iorq-optimization/transfers.csv) show that
+The original [host traces](iorq-optimization/transfers.csv) show that
 each of the 652 block reads per four-copy run wrote one full page and
 two partial pages. Confirm the offsets and page counts on the current
 host build. Measure the file read and guest write separately in
@@ -489,7 +489,7 @@ baselines. Take promising candidates to hardware and compare means
 from at least three runs. If fewer calls or faster byte transfers leave
 the regular workload unchanged, stop before adding more buffering or
 special cases. Retain the slow sync samples and include final close.
-Keep [guest wait measurements](../complete/firmware/iorq-optimization.md#optional-follow-up-on-guest-wait-times)
+Keep [guest wait measurements](iorq-optimization.md#optional-follow-up-on-guest-wait-times)
 optional. No logic analyzer is needed for these trials.
 
 ### Rank 1 and Rank 2 results

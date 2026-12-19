@@ -23,15 +23,17 @@ with one file per item.
 
 ## Firmware optimization
 
-[IORQ and bus transfers](complete/firmware/iorq-optimization.md) is complete.
-[Disk I/O optimization](firmware-optimization/disk-io-optimization.md) is
-reopened for follow-ups alongside debugger, code size and compiler flags. All plans share the
+[IORQ and bus transfers](firmware-optimization/iorq-optimization.md) and
+[Disk I/O optimization](firmware-optimization/disk-io-optimization.md) are
+reopened for follow-ups alongside debugger, code size and compiler flags. All
+plans share the
 [same priorities, effort estimates and test procedure](firmware-optimization/firmware-optimization.md).
 Each links to its measurements and the
 [shared run log](firmware-optimization/firmware-optimization.md#supporting-evidence).
 
 | Plan | Next step |
 | --- | --- |
+| [IORQ and bus transfers](firmware-optimization/iorq-optimization.md) | Replace reconfigurable soft ports with fixed I/O port dispatch, then evaluate `GPIOR0` poll/DMA bit flags and `iorq_last_data` after Order 1's completed core trials. |
 | [Disk I/O optimization](firmware-optimization/disk-io-optimization.md) | Ranks 1–6 landed (`7c3f622`–`e469503`). Follow-up: add `zero` command, enforce exact standard sizes in `mount`, replace per-block `f_sync()` with `CTRL_SYNC` on RomWBW writes, call `diskimg_sync_all()` on monitor return, and trim the double walk in `cpmfs.c:op_open()` plus redundant `f_sync()` in `op_file_size()`. |
 | [Debugger optimization](firmware-optimization/debugger-optimization.md) | Maximize Z80 speed on unmatched `debug` cycles after bus and file work by skipping unnecessary `bus_status()` SPI snapshots, extracting cold watch/break output and tightening the T-state clock loop. |
 | [Code size optimization](firmware-optimization/code-size-optimization.md) | Use the linked module ranking to target CP/M file handling, BDOS and monitor commands. |
@@ -41,7 +43,7 @@ Each links to its measurements and the
 
 | Plan | Next step |
 | --- | --- |
-| [SIMH pseudo-device](firmware-features/simh-pseudo-device.md) | Add an optional `simh` device. Leave FEh unassigned by default and protect physical UART routes. Test a CP/M 2.2 round trip using `R.COM` and `W.COM`. |
+| [SIMH pseudo-device](firmware-features/simh-pseudo-device.md) | Add an optional `simh` device gated by a compile-time flag (`FEAT_SIMH=0` by default, fixed port FEh) and protect physical UART routes. Test a CP/M 2.2 round trip using `R.COM` and `W.COM`. |
 | [System port pair](firmware-features/system-port-pair.md) | Choose the selector encoding and discovery rule for port 05h, then update firmware dispatch, bundled guests and RomWBW together. |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture Rev 6 MWAIT handoff traces first, then gate shared `mwait` support on `FEAT_MWAIT` (enabled on Rev 6, evaluated for external-clock Rev 4, off on Rev 3) with one compiled hardware/clock path per build. |
 
