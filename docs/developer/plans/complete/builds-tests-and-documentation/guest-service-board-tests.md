@@ -52,7 +52,7 @@ its own source. The hashes differ.
   [Optional tests](../../../hardware-validation.md#optional-tests) cover
   battery retention, wired UART1 and video. [Loose ends](../../loose-ends/iox-hardware-validation.md)
   also covers the expander.
-- [Disk I/O optimization](../../firmware-optimization/disk-io-optimization.md#pip-automation-still-needed)
+- [Disk I/O optimization](../firmware/disk-io-optimization.md#pip-automation-still-needed)
   covers repeated standalone reads and copies through close. We dropped
   the comparison with the retired packet firmware (`65cdd93`, RomWBW
   `db674da`). Current changes use a matched stock build as the baseline.

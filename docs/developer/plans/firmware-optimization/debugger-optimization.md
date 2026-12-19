@@ -1,7 +1,7 @@
 # Debugger optimization
 
 **Open · 2026-12-17.** Keep the software-clock debugger as the default.
-Run performance trials after [disk I/O](disk-io-optimization.md) and
+Run performance trials after [disk I/O](../complete/firmware/disk-io-optimization.md) and
 [normal execution](../complete/firmware/iorq-optimization.md). [Memory-wait debugging](../firmware-features/mwait-debugging.md)
 is tracked as a separate feature plan.
 

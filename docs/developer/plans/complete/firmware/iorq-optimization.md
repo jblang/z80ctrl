@@ -16,7 +16,7 @@ default) plus external-port Trial 5b2 landed across `59975d0`, `2e7ef47` and
 `8631492` against the `f115218` Rev 6 baseline (`4ce8bc49d0f2` regular,
 `3ff0defed5d2` diagnostic). Only Rank 4 (paired FCB writes in `bdos.c`) was
 skipped, and the shared 512-byte `mem_write_page` loop remains in
-[Disk I/O optimization](../../firmware-optimization/disk-io-optimization.md#ranked-experiments).
+[Disk I/O optimization](disk-io-optimization.md#ranked-experiments).
 
 ### Executive summary
 
@@ -260,7 +260,7 @@ and byte transfer enters `iorq_dispatch` individually, and ports
 recommended on Rev 6.
 
 Three diagnostic board runs on `f115218`
-([diagnostics.csv](../../firmware-optimization/disk-io-optimization/diagnostics.csv)) recorded
+([diagnostics.csv](disk-io-optimization/diagnostics.csv)) recorded
 **148,784 internal port dispatches** across the first Altair boot and
 `PIP B:CHECK.TXT=A:EX.SUB`:
 
@@ -279,7 +279,7 @@ byte or status return, and `/BUSRQ` clock-toggle handoff.
 
 Regular uninstrumented Altair `PIP` averaged 3.311 s on `f115218` and
 3.308 s on stock with a **5 ms range** (`3.306–3.311 s` in
-[stock.csv](../../firmware-optimization/disk-io-optimization/stock.csv)), free of the multi-hundred-millisecond
+[stock.csv](disk-io-optimization/stock.csv)), free of the multi-hundred-millisecond
 `f_sync` spikes seen on RomWBW image writes. Adding `BENCHMARK` dispatch
 timing alone increased that command to 4.484 s (+1.176 s, +35.5%),
 confirming that per-dispatch overhead translates directly into elapsed
@@ -310,7 +310,7 @@ bank write reaches the AVR, saving 10 cycles per write saves at most
 
 The [port counts](iorq-optimization/dispatch.csv) group the original
 guest events by port, direction, DMA opcode and BDOS function. The
-separate [seek traces](../../firmware-optimization/disk-io-optimization/host-seeks.csv) counted
+separate [seek traces](disk-io-optimization/host-seeks.csv) counted
 9,363 I/O cycles and 8,833 bank writes on the slice 0 return copy.
 The [workload totals](iorq-optimization/workload.csv) retain both sets
 of counts. DMA requests and memory transfer totals agreed across both
@@ -351,7 +351,7 @@ the current baseline.
    requests, interrupt synchronization and bus handoff timing. Measure
    `floppy-control`, `floppy-read` and regular Altair `PIP` elapsed time
    alongside `benchio`. Coordinate with the buffered `floppy_read` split
-   in [Disk I/O](../../firmware-optimization/disk-io-optimization.md#ranked-experiments) so device and
+   in [Disk I/O](disk-io-optimization.md#ranked-experiments) so device and
    dispatcher gains are measured cleanly.
 2. **Normal execution.** Check whether [z80_run](../../../../../firmware/lib/bus/z80.c)
    reloads `halt_mask` after each `iorq_dispatch` call or incurs register
@@ -369,7 +369,7 @@ the current baseline.
    from `mem_write16`. Measure one-byte status writes, three-byte replies
    and the [4,096-request batch](#sys_info-pilot). Leave the 512-byte
    `mem_write_page` inner loop trial to
-   [Disk I/O](../../firmware-optimization/disk-io-optimization.md#ranked-experiments). Stop if the
+   [Disk I/O](disk-io-optimization.md#ranked-experiments). Stop if the
    extra branch costs as much as the call saves. Retain bus ownership
    checks, pin order, zero-length behavior, wraparound and the banked path.
    Verify guard bytes and memory across boundaries.
@@ -409,7 +409,7 @@ change.
 Measure the operations used most often by the monitor and guests.
 Distinguish bus setup, byte loops and time in the service itself. Use
 the [shared acceptance checks](../../firmware-optimization/firmware-optimization.md#choose-and-verify-a-code-optimization)
-and the [disk workload](../../firmware-optimization/disk-io-optimization.md#current-baseline).
+and the [disk workload](disk-io-optimization.md#current-baseline).
 Preserve correctness across board configurations.
 
 ### Individual file and bus operations
@@ -427,7 +427,7 @@ most 12 bytes.
 | 3, K to A | 10,420 | 287 | 1,124 | 707 | 1,426 | 26,242 | 75,740 |
 | 3, A to K | 8,787 | 216 | 1,040 | 694 | 1,324 | 23,484 | 40,229 |
 
-1. Use the [file timings](../../firmware-optimization/disk-io-optimization.md#where-the-current-copies-spend-time)
+1. Use the [file timings](disk-io-optimization.md#where-the-current-copies-spend-time)
    to distinguish storage work from memory transfers.
 2. Measure page selection and /MREQ. Short calls make up 63–67% of
    transfers. Setup costs matter even when copying a single status byte.
@@ -475,7 +475,7 @@ include forming the result. A branch testing one bit can cost less.
 
 At these rates, one high address write per page span plus one /MREQ
 pair per transfer would cost about 39–57 ms per copy. These estimates
-are already part of DMA timing. The [maps](../../firmware-optimization/disk-io-optimization.md#evaluate-fatfs-fast-seek)
+are already part of DMA timing. The [maps](disk-io-optimization.md#evaluate-fatfs-fast-seek)
 addressed the dominant backward seeks. Preserve all required write syncs.
 
 ### Current signal measurements

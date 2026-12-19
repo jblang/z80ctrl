@@ -66,7 +66,7 @@ identical HEX files and reserve board time for distinct finalists. The earlier
    and record each checksum. Combine only settings that survive the
    record, I/O and debugger checks on their own.
 4. **File library.** First separate CPU time from SD waits in the
-   [file calls](disk-io-optimization.md#isolated-file-calls). If CPU
+   [file calls](../complete/firmware/disk-io-optimization.md#isolated-file-calls). If CPU
    time warrants a test, replay the recorded build changing only the
    optimization level for `lib/fatfs/ff.c`. This needs a separate
    trial outside the script's five hot modules. Keep FatFs source,

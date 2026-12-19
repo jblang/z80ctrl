@@ -23,8 +23,9 @@ with one file per item.
 
 ## Firmware optimization
 
-[IORQ and bus transfers](complete/firmware/iorq-optimization.md) is complete.
-Start the remaining work with disk I/O, then continue through debugger, code
+[IORQ and bus transfers](complete/firmware/iorq-optimization.md) and
+[Disk I/O optimization](complete/firmware/disk-io-optimization.md) are complete.
+Start the remaining work with debugger, code
 size and compiler flags. All plans share the
 [same priorities, effort estimates and test procedure](firmware-optimization/firmware-optimization.md).
 Each links to its measurements and the
@@ -32,7 +33,6 @@ Each links to its measurements and the
 
 | Plan | Next step |
 | --- | --- |
-| [Disk I/O optimization](firmware-optimization/disk-io-optimization.md#isolate-the-512-byte-guest-write) | Add the isolated RomWBW block DMA benchmark, measure 512-byte guest writes on the board after host rehearsal, then investigate standalone BDOS on FAT, CP/NET and Altair. Keep fast seek maps at mount. |
 | [Debugger optimization](firmware-optimization/debugger-optimization.md) | Maximize Z80 speed on unmatched `debug` cycles after bus and file work by skipping unnecessary `bus_status()` SPI snapshots, extracting cold watch/break output and tightening the T-state clock loop. |
 | [Code size optimization](firmware-optimization/code-size-optimization.md) | Use the linked module ranking to target CP/M file handling, BDOS and monitor commands. |
 | [AVR compiler and linker flags](firmware-optimization/avr-compiler-flags.md) | Keep the selected settings through code trials. Repeat the screen at the end and recheck inlining if flags change. |

@@ -8,7 +8,7 @@ See the [outcome](#outcome) and [hardware timings](#hardware-timings).
 ## Original plan
 
 Upgrade independently of further tuning. Use `a22d0cd` with the
-[accepted fast seek maps](../../firmware-optimization/disk-io-optimization.md#evaluate-fatfs-fast-seek)
+[accepted fast seek maps](../firmware/disk-io-optimization.md#evaluate-fatfs-fast-seek)
 as the baseline. The regular image uses 83,126 flash bytes and 4,103
 static SRAM bytes. Compare identical features, compiler and linker flags.
 
@@ -54,7 +54,7 @@ The released R0.16 source still contains the overwrite and sync behavior these c
   and two extents, fallback on three, writes across remounts and ordinary
   files without maps. Retain sync after each block write.
 - Compare three regular and three diagnostic runs with the corresponding
-  [file benchmarks](../../firmware-optimization/disk-io-optimization.md#integrated-benchmarks).
+  [file benchmarks](../firmware/disk-io-optimization.md#integrated-benchmarks).
   Include discovery, the first CP/M prompt and both PIP directions
   on both slices. Report means separately for host and hardware.
   Keep startup cost visible and require verified file contents and cleanup.
