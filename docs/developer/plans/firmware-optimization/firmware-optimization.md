@@ -4,13 +4,17 @@
 patch 2, uniform `-Os`, the
 [IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome)
 at `8631492` and
-[Disk I/O optimization](../complete/firmware/disk-io-optimization.md#outcome)
+[Disk I/O optimization](disk-io-optimization.md#outcome)
 at `7c3f622`, `4f7bf1d`, `0e51361` and `e469503`. This page keeps the shared
 priorities, baseline and test procedure. Record each open trial in its own plan.
 
-**Next.** Orders 1 ([IORQ and bus transfers](../complete/firmware/iorq-optimization.md))
-and 2 ([Disk I/O optimization](../complete/firmware/disk-io-optimization.md))
-are complete at `e469503` (`24547a9e20ba`). Next is Order 3
+**Next.** Order 1 ([IORQ and bus transfers](../complete/firmware/iorq-optimization.md))
+and Order 2 Ranks 1–6 (`7c3f622`, `4f7bf1d`, `efad9d5`, `0e51361`, `e469503`)
+are complete at `e469503` (`24547a9e20ba`).
+[Disk I/O optimization](disk-io-optimization.md#open-follow-up-work) is
+reopened for follow-up work on fixed disk image sizing (`zero` + `mount`),
+RomWBW `CTRL_SYNC`, monitor-return `diskimg_sync_all()`, and `cpmfs.c`
+`op_open()` / `op_file_size()` cleanup ahead of Order 3
 ([Debugger optimization](debugger-optimization.md)). Keep building fast-seek
 maps at mount for all supported image formats.
 
@@ -26,7 +30,7 @@ record shared runs once.
 | Order | Plan | Estimated LOE | Expected payoff & primary benchmark | Next step |
 | ---: | --- | --- | --- | --- |
 | 1 | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) | **Complete** | **−166 B flash, −4 B SRAM** (`−7.1%` Altair `PIP`, `−5.8%` `simh`, `5–6`-cycle external port dispatch) | Archived at `59975d0` / `8631492` with `FEAT_TIMER_IRQ=0`. Rank 4 skipped; remaining shared `mem_write_page` loop moves to Order 2. |
-| 2 | [Disk I/O optimization](../complete/firmware/disk-io-optimization.md#outcome) | **Complete** | **+588 B flash, +24 B SRAM vs `8631492`** (`−15.5%` `check_simh`, `−24.7%` Altair `PIP`, `−11%` to `−12%` warm record reads, `−0.483 s` `--apps`) | Archived at `7c3f622`, `4f7bf1d`, `efad9d5`, `0e51361` and `e469503`. Deferred startup map deferral remains optional. |
+| 2 | [Disk I/O optimization](disk-io-optimization.md#outcome) | **Reopened (follow-up)** | Ranks 1–6 landed: **+588 B flash, +24 B SRAM vs `8631492`** (`−15.5%` `check_simh`, `−24.7%` Altair `PIP`, `−11%` to `−12%` warm record reads, `−0.483 s` `--apps`). Open follow-up: **~290–830 ms/copy on RomWBW `K→A`** plus eliminating per-block FAT dir-entry writes, typo-created 0-byte images, and double `op_open()` walks. | Landed at `7c3f622`, `4f7bf1d`, `efad9d5`, `0e51361` and `e469503`. Complete [open follow-up work](disk-io-optimization.md#open-follow-up-work): `zero` command, fixed-size `mount`, `CTRL_SYNC`, `diskimg_sync_all()`, and `cpmfs.c` `op_open()` / `op_file_size()` cleanup. |
 | 3 | [Debugger optimization](debugger-optimization.md#ranked-experiments) | **Low – Low-Moderate** | **High on unmatched `debug` execution** (skipping `bus_status()` SPI reads on misses can speed up running to a narrow breakpoint several-fold above the current ~29 kHz `NOP` rate; ~19% gain on wide-range `step 4096`) | Pre-filter unmatched cycles with low-address bitmaps, prefix checks and `IOXINT`, extract cold watch/break logging, and tighten the T-state edge loop in `z80.c`. [Memory-wait debugging](../firmware-features/mwait-debugging.md) is a separate feature plan. |
 | 4 | [Code size optimization](code-size-optimization.md#ranked-experiments) | **Moderate** | **High certainty (−500 to −1,000+ B flash, optional −256 B SRAM)** plus a 112-byte smaller `bdos_execute` stack frame (`submit_present` + `cpmfs_set_mtime` pre-screened at −508 B; optional `FEAT_SOFT_PORTS=0` reclaims `256 B` SRAM + ~350–500 B flash) | Refresh the module ranking after hot-path speed changes, then test refactorings in `cpmfs.c`, `src/cpm.c`, `bdos.c`, `src/cli.c` and optional fixed I/O ports while protecting hot paths. |
 | 5 | [AVR compiler and linker flags](avr-compiler-flags.md#ranked-experiments) | **Low – Low-Moderate** | **Confirmation / incremental** (~85% complete; verifies `-mcall-prologues` + `-mrelax`, tests local `-O2` on changed hot modules and rechecks size flags) | Keep uniform `-Os` during code trials. Re-run `avr_flags.py` once code layout settles and recheck the 58 inlining directives only if the winning flag set changes. |
@@ -62,17 +66,17 @@ record shared runs once.
 
 | Commit | Decision | Regular flash | Static SRAM |
 | --- | --- | ---: | ---: |
-| `016ca8e` | [Benchmarks](../complete/firmware/disk-io-optimization.md#integrated-benchmarks) left the regular HEX unchanged. Keep the [stock flags](avr-compiler-flags.md#local-optimization-of-the-bus-modules). | 82,314 | 3,867 |
-| `a22d0cd` | [Fast seek](../complete/firmware/disk-io-optimization.md#evaluate-fatfs-fast-seek) cut both copies together by 5.7% on slice 0 and 45.5% on slice 3. The boot menu appeared 0.417 s later. | 83,126 (+812) | 4,103 (+236) |
+| `016ca8e` | [Benchmarks](disk-io-optimization.md#integrated-benchmarks) left the regular HEX unchanged. Keep the [stock flags](avr-compiler-flags.md#local-optimization-of-the-bus-modules). | 82,314 | 3,867 |
+| `a22d0cd` | [Fast seek](disk-io-optimization.md#evaluate-fatfs-fast-seek) cut both copies together by 5.7% on slice 0 and 45.5% on slice 3. The boot menu appeared 0.417 s later. | 83,126 (+812) | 4,103 (+236) |
 | `f115218` | [FatFs R0.16 patch 2](../complete/guest-software-and-storage/fatfs-upgrade.md#outcome) retained the maps and file semantics. Both regular copy pairs stayed within 0.4% of the previous times. | 83,260 (+134) | 4,103 (+0) |
 | `59975d0` | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#outcome) landed Trials 1–4 (`FEAT_TIMER_IRQ=0` default), cutting regular Altair `PIP` by 7.1% and `simh` by 5.7%. | 83,112 (−148) | 4,099 (−4) |
 | `8631492` | [External port follow-up](../complete/firmware/iorq-optimization.md#external-port-follow-up-all-iorq-j4-and-md0) bypassed external PROGMEM tables while keeping `tms_save_reg` out of line, cutting external port dispatch to 5–6 cycles and `MD0:` copies by 0.4–0.5%. | 83,094 (−18) | 4,099 (+0) |
-| `7c3f622` | [SPI2X and MCP23S17 streamlining](../complete/firmware/disk-io-optimization.md#rank-1-and-rank-2-results) restored `10 MHz` SPI (`SPI2X=1`), pipelined SPI buffer loops, inlined CS/SPDR helpers, shadow-skipped unchanged writes and coalesced Port A/B pairs, cutting RomWBW copies by 7.1–10.0%, Altair `PIP` by 12.8% and `bdostest` by 19.0%. | 83,278 (+184) | 4,099 (+0) |
-| `4f7bf1d` | [Page transfer loops](../complete/firmware/disk-io-optimization.md#rank-3-results) replaced dual end/wrap tests with `stop = end + 1` in `DEFINE_MEM_WRITE_PAGE` and `mem_read_page`, cutting 4 cycles/byte (−23.0% 512-byte guest writes, −21.5% to −23.3% 128-byte reads, −4.3% `loadbin`). | 83,266 (−12) | 4,099 (+0) |
-| `0e51361` | [Warm-hit record lookup](../complete/firmware/disk-io-optimization.md#rank-5-results) cached canonical `fn[11]` and `dir_len` in `file_slot_t` with `NOINLINE open_record_slow`, cutting 2,248–2,314 cyc/rec (−11% to −12%), `seqread` by 6.4% and `--apps` by 0.483 s (`record_io` stack −51 B). | 83,546 (+280) | 4,123 (+24) |
-| `e469503` | [Floppy fast-seek maps](../complete/firmware/disk-io-optimization.md#rank-6-results) reused `diskimg.c` CLMT for SIMH/Altair/floppy images and skipped redundant `raw137_seek` calls, cutting `floppy-read` by 35.5%, `floppy-write` by 58.9%, Altair `PIP` by 24.7% and `check_simh` by 15.5%. | 83,682 (+136) | 4,123 (+0) |
+| `7c3f622` | [SPI2X and MCP23S17 streamlining](disk-io-optimization.md#rank-1-and-rank-2-results) restored `10 MHz` SPI (`SPI2X=1`), pipelined SPI buffer loops, inlined CS/SPDR helpers, shadow-skipped unchanged writes and coalesced Port A/B pairs, cutting RomWBW copies by 7.1–10.0%, Altair `PIP` by 12.8% and `bdostest` by 19.0%. | 83,278 (+184) | 4,099 (+0) |
+| `4f7bf1d` | [Page transfer loops](disk-io-optimization.md#rank-3-results) replaced dual end/wrap tests with `stop = end + 1` in `DEFINE_MEM_WRITE_PAGE` and `mem_read_page`, cutting 4 cycles/byte (−23.0% 512-byte guest writes, −21.5% to −23.3% 128-byte reads, −4.3% `loadbin`). | 83,266 (−12) | 4,099 (+0) |
+| `0e51361` | [Warm-hit record lookup](disk-io-optimization.md#rank-5-results) cached canonical `fn[11]` and `dir_len` in `file_slot_t` with `NOINLINE open_record_slow`, cutting 2,248–2,314 cyc/rec (−11% to −12%), `seqread` by 6.4% and `--apps` by 0.483 s (`record_io` stack −51 B). | 83,546 (+280) | 4,123 (+24) |
+| `e469503` | [Floppy fast-seek maps](disk-io-optimization.md#rank-6-results) reused `diskimg.c` CLMT for SIMH/Altair/floppy images and skipped redundant `raw137_seek` calls, cutting `floppy-read` by 35.5%, `floppy-write` by 58.9%, Altair `PIP` by 24.7% and `check_simh` by 15.5%. | 83,682 (+136) | 4,123 (+0) |
 
-Use the [regular copy times](../complete/firmware/disk-io-optimization.md#current-baseline)
+Use the [regular copy times](disk-io-optimization.md#current-baseline)
 for end-to-end comparisons. The bus and debugger plans give the counts
 and timings behind the individual operations.
 
@@ -102,11 +106,11 @@ In the run log, `revision` identifies the accepted change.
 Most runs tested changes before committing them. The run ID retains
 the original timestamp. In the copy columns, `ka` means K to A and
 `ak` means A to K.
-The [fast seek](../complete/firmware/disk-io-optimization/fast-seek.csv) candidate became
+The [fast seek](disk-io-optimization/fast-seek.csv) candidate became
 the control for the [FatFs comparison](../complete/guest-software-and-storage/fatfs-upgrade/comparison.csv).
 Those two tables share the same six board runs at `a22d0cd`.
 
-The [file](../complete/firmware/disk-io-optimization/diagnostics.csv),
+The [file](disk-io-optimization/diagnostics.csv),
 [bus](../complete/firmware/iorq-optimization/diagnostics.csv) and
 [debugger](debugger-optimization/diagnostics.csv) tables together cover
 71 operations per diagnostic run. Divide the total by the count for
@@ -120,7 +124,7 @@ Keep optimizations applicable across board revisions. Use the board
 configuration for pin assignments and bank mappings.
 
 Leave FatFs implementation code and the disk adapter unchanged.
-The [disk plan](../complete/firmware/disk-io-optimization.md#original-plan) covers configuration
+The [disk plan](disk-io-optimization.md#original-plan) covers configuration
 and targeted build settings.
 
 Follow these priorities in order.
@@ -211,7 +215,22 @@ SD-free RomWBW `MD0:` (`B:→B:`) 464-record RAM-disk copy (`0.1–3 ms`
 spread across three runs) and records `md0`, `romwbw`, `command_seconds`,
 and `command_summary` in `report.json` alongside every regular `run`.
 
+For real-world storage, code-size and compiler-flag comparisons, run the
+`--apps` suite in [apps.py](../../../../firmware/test/rev6/apps.py)
+(Microsoft `M80`/`L80`, SLR `Z80ASM`/`SLRNK`, and HI-TECH C v3.09 staged
+from `guest/RomWBW/Source/Images/`). Use it alongside the smoke test and
+`MD0:` when evaluating changes that touch file lookup, buffering, or hot
+dispatch loops. After firmware C or header edits, run
+`python3 -B docs/audit_doxygen.py` (with Doxygen 1.18.0, or
+`pio run -e host -t audit-doxygen`) locally before pushing so conditional
+profile warnings are caught before CI.
+
 ### Repeat and resume
+
+- Monitor diagnostic peak stack headroom whenever adding buffers under
+  `BENCHMARK`. During Order 2 (~35 runs), two non-reproducing board glitches
+  occurred: one CP/M 2.2 `A>` prompt timeout (`20261218-161314`) and one
+  unexpected diagnostic AVR reset during `md0` (`20261218-201612`).
 
 - For the baseline, flag comparisons and most promising changes, start
   with three runs per build. Collect them while each image is installed.

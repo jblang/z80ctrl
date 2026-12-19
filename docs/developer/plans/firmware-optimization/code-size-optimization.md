@@ -6,9 +6,14 @@ bytes and 4,103 bytes of static SRAM. The 44 ranked modules account for
 account for 67.0% of that code. Verify savings against the whole image.
 
 **Next.** After the hot-path trials, refresh the ranking on the accepted
-build. Inspect the largest functions in `cpmfs.c` and `bdos.c` together.
-Keep the two-helper experiment as a separate follow-up. No change to
-either helper has been accepted.
+build. Inspect the largest functions in `cpmfs.c` and `bdos.c` together,
+re-audit the `+588 B` net flash added in Order 2 (`cpmfs.c` `+280 B`, now
+~5.98 KiB and still #1; `mcp23s17.c` `+184 B`; `diskimg.c` `+136 B`), and
+review static `FIL` and CLMT SRAM usage if headroom gets tight (`22` static
+`FIL`s ≈ `968 B` with `FF_USE_FASTSEEK=1`, including `8` in `acia.c`
+`endpoints[4][2]` ≈ `352 B` and `8` in `diskimg.c` `slots[8]` plus `192 B`
+for `maps[8][6]`). Keep the two-helper experiment as a separate follow-up.
+No change to either helper has been accepted.
 
 ## Original plan
 

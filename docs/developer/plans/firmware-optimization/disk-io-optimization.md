@@ -1,15 +1,219 @@
 # Disk I/O optimization
 
-**Complete · 2026-12-19.** All six ranked experiments are done. Accepted
-changes keep the bounded maps, per-block sync and `FEAT_TIMER_IRQ=0`,
-adding Rank 1–2 SPI and MCP23S17 streamlining (`7c3f622`), Rank 3 page
-transfer loops (`4f7bf1d`), Rank 4 benchmark automation (`efad9d5`),
-Rank 5 warm-hit record lookup (`0e51361`) and Rank 6 floppy fast-seek
-maps and redundant-seek skip (`e469503`). Regular Rev 6 `e469503`
-(`24547a9e20ba`, 83,682 flash and 4,123 static SRAM bytes) is installed
-on `/dev/ttyUSB0`. Next in the
-[firmware optimization series](../../firmware-optimization/firmware-optimization.md)
-is [Debugger optimization](../../firmware-optimization/debugger-optimization.md).
+**Open · 2026-12-19.** Ranks 1–6 are complete (`7c3f622`, `4f7bf1d`,
+`efad9d5`, `0e51361`, and `e469503`), keeping the bounded fast-seek maps,
+per-block sync baseline, and `FEAT_TIMER_IRQ=0`. Regular Rev 6 `e469503`
+(`24547a9e20ba`, 83,682 flash and 4,123 static SRAM bytes) is installed on
+`/dev/ttyUSB0`. Reopened at `9db03ea` for follow-up work on fixed disk image
+sizing, write and monitor-return sync, and `cpmfs.c` open/size cleanup.
+
+**Next.** Implement Milestone 1 (`zero` monitor command and fixed-size
+`mount` validation), Milestone 2 (`CTRL_SYNC` on RomWBW block writes plus
+`diskimg_sync_all()` on monitor return), and Milestone 3 (`cpmfs.c`
+single-walk `op_open()` and `op_file_size()` sync cleanup). Verify on host
+and Rev 6 hardware, comparing regular RomWBW `K→A` copy times and `--apps`
+toolchain timings against `e469503`.
+
+## Open follow-up work
+
+**Problem.** Three remaining disk and FAT inefficiencies share the same
+file-handling paths:
+
+1. **Per-block `f_sync()` on RomWBW images.**
+   [diskimg_write_block()](../../../../firmware/lib/emulation/diskimg.c) calls
+   `f_sync(&slot->fp)` on every 512-byte write even though `f_write()` already
+   writes aligned 512-byte blocks directly to the SD card via `disk_write()`
+   and fixed-size images never change FAT allocation or file length. Each
+   `f_sync()` reads `HD0.IMG`'s FAT directory sector, reads the RTC to bump
+   `DIR_ModTime`, rewrites that same directory sector, and waits for
+   `CTRL_SYNC`, costing ~290–830 ms per 16 KiB `K→A` copy and triggering
+   multi-second SD write stalls.
+2. **Dynamic image creation and missing monitor-return sync.**
+   [floppy_mount()](../../../../firmware/lib/emulation/floppy.c) still creates
+   0-byte files on typos (`DISKIMG_MNT_CREATE`) and grows Altair images
+   dynamically, while returning from `z80_run()` or `z80_debug()` to the
+   monitor does not flush or sync mounted disk images.
+3. **Redundant directory walks and syncs in `cpmfs.c`.** `op_open()` calls
+   `stat_file()` (`f_stat()`) and then `open_cached()` (`f_open()`) on
+   non-wildcard opens, walking the FAT directory twice (~12.6 ms/open in Rank 5
+   diagnostics vs ~7.5 ms for one walk). `op_file_size()` also calls
+   `f_sync(&slot->file)` before reading `f_size(&slot->file)`, even though
+   `f_size()` is already live in RAM.
+
+**Goals.**
+
+1. Add a `zero` monitor command to create pre-sized zeroed (or custom-filled)
+   files on FAT for blank disk images and general use.
+2. Restrict `mount` to existing disk images of exact recognized sizes, never
+   creating missing files or extending images past EOF.
+3. Commit each 512-byte RomWBW block write to SD flash with `CTRL_SYNC` without
+   rewriting the image's FAT directory entry on every block.
+4. Flush any pending Altair sector write and run a full `f_sync()` on every
+   mounted writable disk image when returning to the monitor from `z80_run()`
+   or `z80_debug()` (as well as on `unmount`).
+5. Avoid the redundant second directory walk in `cpmfs.c:op_open()` and remove
+   the redundant `f_sync()` in `cpmfs.c:op_file_size()`.
+
+**Out of scope.**
+
+- Changing FatFs `ff.c` implementation.
+- Changing close-time sync semantics for regular FAT files (`fat.c`, `acia.c`,
+  and `cpmfs.c` `record_io()`), which already follow normal FAT semantics on
+  the hot path.
+- Removing `cpmfs_sync()` before `f_readdir()` in `cpmfs_search_first()`.
+
+### Sizing and sync policy
+
+#### Recognized fixed image sizes
+
+`mount` opens existing files only (`FA_OPEN_EXISTING`, removing
+`DISKIMG_MNT_CREATE`) and rejects 0-byte files and any length outside these
+layouts:
+
+| Format | Allowed lengths (bytes) | Bounds and collision notes |
+| --- | --- | --- |
+| Altair / SIMH 137-byte sectors (`DISKIMG_FMT_SIMH`, `DISKIMG_FMT_ALTAIR`) | Exact 77-track (`337,568`) or 254-track (`1,113,536`) only | Neither is a multiple of 512, eliminating collisions with 512-byte block images. Fixed bounds: `RAW137_OFFSET(track, sector) + DISKIMG_RAW137_SIZE <= f_size(&slot->fp)`; no EOF extension. |
+| RomWBW 512-byte floppies (`DISKIMG_FMT_RAW512_FD`) | Exact lengths in `floppy_geoms[]`: `368,640`, `737,280`, `1,182,720`, `1,228,800`, `1,474,560` | Matched before hard disk images. |
+| RomWBW 512-byte hard disks (`DISKIMG_FMT_RAW512_HD`) | Non-zero multiples of 512 up to `DISKIMG_MAX_BLOCKS` | Excludes the five floppy geometries above. |
+
+#### Write and sync behavior across storage paths
+
+| Path | During writes | On close / unmount | On return to monitor |
+| --- | --- | --- | --- |
+| RomWBW 512 B block images (`diskimg_write_block`) | `ffw_write_exact()` direct SD write + `disk_ioctl(pdrv, CTRL_SYNC, NULL)` (no per-block FAT dir rewrite) | `diskimg_unmount()` runs `floppy_flush()` + `ffw_close()` (which calls `f_sync()`) | `diskimg_sync_all()` runs `f_sync(&slot->fp)` on exit from `z80_run()` / `z80_debug()` |
+| Altair / SIMH 137 B floppies (`diskimg_write_raw137`) | Lazy `fs->win` buffering (unchanged; no per-sector `f_sync()`) | `diskimg_unmount()` runs `floppy_flush()` + `ffw_close()` | `diskimg_sync_all()` runs `floppy_flush()` + `f_sync(&slot->fp)` on exit from `z80_run()` / `z80_debug()` |
+| CP/M-over-FAT (`cpmfs.c`) | No per-record `f_sync()` (unchanged) | `F_CLOSE` / eviction closes slot; keep `cpmfs_sync()` before `f_readdir()` in `cpmfs_search_first()`; drop redundant `f_sync()` in `op_file_size()` | `cpmfs_close_all()` |
+| Direct FAT and ACIA files (`fat.c`, `acia.c`) | No per-write `f_sync()` (unchanged) | `FAT_CMD_CLOSE` / explicit `FAT_CMD_SYNC` / detach | `fat_close_all()` and `acia_reset()` |
+
+### Milestone 1 — `zero` command and fixed-size `mount`
+
+**Design.**
+
+- **`zero <file> <size>[K|M] [fill]`:**
+  - `size`: positive decimal byte count with optional case-insensitive `K`
+    (×1,024) or `M` (×1,048,576) suffix, validated against overflow and zero.
+  - `fill`: optional hex byte (matching `fill` / `poke` monitor conventions),
+    defaulting to `0x00` (e.g., `e5` for blank CP/M images).
+  - Safety: refuse to overwrite an existing file (`FA_CREATE_NEW`) and guard
+    against mounted or open files via `fat_guard_mutation()`. Write in chunks
+    using a small buffer to keep AVR stack use bounded. Evaluate
+    `FF_USE_EXPAND` / `f_expand()` only if flash cost is justified; otherwise
+    plain sequential writes allocate contiguously on fresh FAT32 space and
+    produce a 1-extent CLMT.
+- **Fixed-size `mount`:** Remove `DISKIMG_MNT_CREATE` so `open_image()` always
+  uses `FA_OPEN_EXISTING`. Enforce the recognized fixed sizes above at mount
+  time, enforce fixed bounds in `diskimg_can_write_raw137()` for all formats,
+  and remove the Rank 6 `cltbl = NULL` EOF-extension path in `raw137_seek()`.
+
+**Changes.**
+
+- **Firmware:** Implement `cli_zero` in
+  [file.c](../../../../firmware/src/file.c), register it in
+  [cli_commands.h](../../../../firmware/src/cli_commands.h), and update
+  [cpm.c](../../../../firmware/src/cpm.c),
+  [diskimg.c](../../../../firmware/lib/emulation/diskimg.c),
+  [diskimg.h](../../../../firmware/lib/emulation/diskimg.h), and
+  [floppy.c](../../../../firmware/lib/emulation/floppy.c).
+- **Tests:** Update
+  [cli_mock_test.c](../../../../firmware/test/cli_mock_test.c),
+  [floppy_mock_test.c](../../../../firmware/test/floppy_mock_test.c),
+  [cpnet_fat_image_test.c](../../../../firmware/test/cpnet_fat_image_test.c)
+  (replace `verify_floppy_fast_seek_and_extend` with fixed-size rejection and
+  fast-seek coverage), and
+  [guests.py](../../../../firmware/test/integration/guests.py)
+  (`dsktest-short-floppy` verifies `mount` rejects short and 0-byte images and
+  leaves their bytes unchanged).
+- **Docs:** Update
+  [monitor-commands.md](../../../reference/monitor-commands.md),
+  [altairz80-disk-images.md](../../../guides/altairz80-disk-images.md),
+  [monitor.md](../../../guides/monitor.md),
+  [guest-tests.md](../../guest-tests.md), and
+  [host-integration.md](../../host-integration.md).
+
+**Acceptance.** `pio run -e rev6`, `pio run -e host -t check`,
+`pio run -e host -t integration`, `audit-doxygen`, and `check_links.py` all
+pass.
+
+### Milestone 2 — Per-block `CTRL_SYNC` and monitor-return `diskimg_sync_all()`
+
+**Design.**
+
+- In `diskimg_write_block()`, replace `f_sync(&slot->fp)` after
+  `ffw_write_exact()` with `disk_ioctl(slot->fp.obj.fs->pdrv, CTRL_SYNC, NULL)`.
+  Confirm `f_write()` always takes the direct-write path on 512-byte aligned
+  writes under `FF_FS_TINY=1`, and that FAT32 / exFAT metadata is unaffected
+  because file size and cluster chains never change. Keep `BENCH_SYNC`
+  measuring the `CTRL_SYNC` wait (updating labels or semantics in
+  [benchmark.c](../../../../firmware/src/benchmark.c) only if needed) so
+  diagnostic tables remain directly comparable.
+- Add `diskimg_sync_all()` to flush any pending Altair sector buffer
+  (`floppy_flush()`) and call `f_sync(&slot->fp)` on every mounted writable
+  disk image, reporting any error. Call it on monitor return from both
+  `z80_run()` and `z80_debug()` in
+  [z80.c](../../../../firmware/lib/bus/z80.c) alongside `acia_reset()`,
+  `cpmfs_close_all()`, and `fat_close_all()`.
+
+**Changes.**
+
+- **Firmware:** Update
+  [diskimg.c](../../../../firmware/lib/emulation/diskimg.c),
+  [diskimg.h](../../../../firmware/lib/emulation/diskimg.h),
+  [z80.c](../../../../firmware/lib/bus/z80.c), and (if needed)
+  [benchmark.c](../../../../firmware/src/benchmark.c).
+- **Tests:** Confirm the host disk mock implements `CTRL_SYNC` and propagates
+  failures as `DISKIMG_ERR_IO`. Add unit and mock tests verifying that
+  `diskimg_write_block()` calls `CTRL_SYNC` without rewriting the FAT
+  directory entry, `CTRL_SYNC` failure returns `DISKIMG_ERR_IO`, and
+  `diskimg_sync_all()` flushes staged Altair writes and syncs modified images
+  on monitor return.
+
+**Acceptance.** Host checks, integration tests, Doxygen audit, and 3× regular
+plus 3× diagnostic Rev 6 hardware runs pass readback, RTC, `MD0:`, and
+cleanup. Record linked flash/SRAM deltas and RomWBW `K→A` / `sync` timing
+improvements against `e469503` (`24547a9e20ba`) using the
+[shared comparison procedure](firmware-optimization.md#schedule-the-comparisons).
+
+### Milestone 3 — `cpmfs.c` single-walk `op_open()` and `op_file_size()` sync cleanup
+
+**Design.**
+
+- Refactor non-wildcard opens in
+  [cpmfs.c](../../../../firmware/lib/emulation/cpmfs.c) `op_open()` to open
+  once and obtain attributes from the `FIL`, falling back to `FA_READ` on
+  read-only or write-protected files while preserving exact error and
+  attribute semantics.
+- Remove the redundant `f_sync(&slot->file)` before reading
+  `f_size(&slot->file)` in `op_file_size()`, keeping `cpmfs_sync()` in
+  `cpmfs_search_first()`.
+
+**Changes.**
+
+- **Firmware:** Update [cpmfs.c](../../../../firmware/lib/emulation/cpmfs.c)
+  (`op_open()` and `op_file_size()` only).
+- **Tests:** Update and run
+  [cpmfs_mock_test.c](../../../../firmware/test/cpmfs_mock_test.c) and
+  [cpnet_fat_image_test.c](../../../../firmware/test/cpnet_fat_image_test.c)
+  for read-only fallback, aliases, cached open/size semantics, and directory
+  visibility.
+
+**Acceptance.** Host checks, integration tests, Doxygen audit, `BDOSTEST`, and
+3× Rev 6 `--apps` (`M80`/`L80`, `Z80ASM`/`SLRNK`, HI-TECH C) runs pass with
+expected outputs. Record open latency and toolchain timing deltas.
+
+### Deferred RomWBW startup experiment
+
+Revisit map creation only if startup becomes a problem with multiple
+images. The [three-image fixture](#evaluate-fatfs-fast-seek) took 197
+sector reads per image, even on fallback. Trace the first block request
+per unit through the first prompt and both copies. If the guest touches
+every drive at startup, deferral just shifts the wait.
+
+If some images stay idle, compare mapping at [mount](../../../../firmware/lib/emulation/diskimg.c)
+with mapping on the first valid block access for automatic mounts.
+Attempt once per mount, including fallback, and clear state on remount.
+Check the drive mask, later reads and writes on an idle drive, read-only
+media and injected map errors. Only an undersized table permits fallback.
+Reject a change that hides a media error or just improves menu time.
 
 ## Outcome
 
@@ -31,7 +235,7 @@ is [Debugger optimization](../../firmware-optimization/debugger-optimization.md)
 The regular `e469503` image (Trial 6a) uses 83,682 flash (+136 B vs
 `0e51361`, +588 B vs `8631492`) and 4,123 static SRAM bytes (+0 B vs
 `0e51361`, +24 B vs `8631492`) with `FEAT_TIMER_IRQ=0`. Use the
-[same setup and flags](../../firmware-optimization/firmware-optimization.md#schedule-the-comparisons)
+[same setup and flags](firmware-optimization.md#schedule-the-comparisons)
 for each comparison. Keep uniform `-Os`, shared prologues, relaxation
 and LTO. The regular HEX SHA-256 prefix is `24547a9e20ba`.
 
@@ -72,7 +276,7 @@ averaged `2.952` / `2.348 s` on slice 0, `2.156` / `1.204 s` on slice 3,
 Altair PIP (`3.071–3.086 s`), `0.594 s` for BDOSTEST (`0.588–0.599 s`),
 `3.199` / `2.551 s` on slice 0, `2.321` / `1.329 s` on slice 3 and
 `2.907` / `2.184 s` on `MD0:`. Earlier
-[FatFs baseline timings](../guest-software-and-storage/fatfs-upgrade.md#hardware-timings)
+[FatFs baseline timings](../complete/guest-software-and-storage/fatfs-upgrade.md#hardware-timings)
 at `f115218` (`83,260 B` / `4,103 B`, `4ce8bc49d0f2`) averaged `3.311 s` for
 Altair PIP and `0.604 s` for BDOSTEST. The single standalone PIP check at
 `f115218` took 0.648 s for 16,640 bytes and verified data and timestamps.
@@ -82,15 +286,15 @@ baseline.
 ### Supporting evidence
 
 The [fast seek comparison](disk-io-optimization/fast-seek.csv) covers
-`016ca8e` to `a22d0cd`. The [FatFs comparison](../guest-software-and-storage/fatfs-upgrade/comparison.csv)
+`016ca8e` to `a22d0cd`. The [FatFs comparison](../complete/guest-software-and-storage/fatfs-upgrade/comparison.csv)
 covers `a22d0cd` to `f115218`. Both give three samples in seconds per
 build and workload. Use the regular board rows for throughput. The
-diagnostic subtotals overlap. See the [standalone PIP checks](../guest-software-and-storage/fatfs-upgrade/standalone.csv)
+diagnostic subtotals overlap. See the [standalone PIP checks](../complete/guest-software-and-storage/fatfs-upgrade/standalone.csv)
 for the separate timestamp and data verification.
 
 | Data | What it covers |
 | --- | --- |
-| [Diagnostic batches](disk-io-optimization/diagnostics.csv) | File calls, block requests, record DMA and floppy operations. Join to the [run log](../../firmware-optimization/firmware-optimization.md#supporting-evidence) for build and input details. |
+| [Diagnostic batches](disk-io-optimization/diagnostics.csv) | File calls, block requests, record DMA and floppy operations. Join to the [run log](firmware-optimization.md#supporting-evidence) for build and input details. |
 | [Isolated file calls](disk-io-optimization/primitives.csv) | Three early host and board measurements per call. The raw columns give nanoseconds or cycles per operation. |
 | [Block timing](disk-io-optimization/block-timing.csv) | The separate host and board trials before fast seek. Seek and sync times fall within the block totals. |
 | [Original host seeks](disk-io-optimization/host-seeks.csv) | Sector traffic by command, with reads for each backward seek in order. |
@@ -115,12 +319,12 @@ metadata also contribute to the [whole command](#current-baseline).
 runs, the same 37 sync calls took 1.914, 0.309 and 0.274 s in total.
 Including the slow run, the diagnostic pair averaged 9.83% longer than
 on `a22d0cd`. The cause is unresolved. Report sync within write time,
-retain sync after every block write and [repeat both builds](../../firmware-optimization/firmware-optimization.md#repeat-and-resume)
+retain sync after every block write and [repeat both builds](firmware-optimization.md#repeat-and-resume)
 if variation could change the decision.
 
 The four copies still issued 240, 221, 114 and 77 block reads.
 At 20 MHz, a saving of one AVR cycle per byte would be smaller than
-the observed spread in [regular copy times](../../firmware-optimization/firmware-optimization/runs.csv).
+the observed spread in [regular copy times](firmware-optimization/runs.csv).
 
 | Slice | Block reads per pair | Potential saving at one cycle per byte | Slowest minus fastest pair |
 | --- | ---: | ---: | ---: |
@@ -133,27 +337,27 @@ not isolate DMA overhead.
 
 ### Isolate the 512-byte guest write
 
-The original [host traces](iorq-optimization/transfers.csv) show that
+The original [host traces](../complete/firmware/iorq-optimization/transfers.csv) show that
 each of the 652 block reads per four-copy run wrote one full page and
 two partial pages. Confirm the offsets and page counts on the current
 host build. Measure the file read and guest write separately in
-[block_io](../../../../../firmware/lib/emulation/dma.c).
+[block_io](../../../../firmware/lib/emulation/dma.c).
 
-1. Add two cases to the [bus benchmark](../../../hardware-validation.md#time-bus-operations).
+1. Add two cases to the [bus benchmark](../../hardware-validation.md#time-bus-operations).
    Time only `mem_write16` from a prepared 512-byte RAM buffer to
    guest addresses 4064h and 406Ch. Their low bytes are 100 and 108
    decimal. Report each offset separately. The existing `write512`
    case in `bench micro` measures a file write.
-2. The [transfer helper](../../../../../firmware/src/benchmark.c) uses
+2. The [transfer helper](../../../../firmware/src/benchmark.c) uses
    eight-bit lengths and buffers for one 128-byte record plus guards.
    Allow for a 514-byte span and check stack use. Save the
    original range, verify every byte and both guards outside the timed
    interval, then restore and verify the range even after a failure.
-3. Update the [expected rows](../../../../../firmware/test/integration/guests.py)
-   and [runner tests](../../../../../firmware/test/test_board.py) together.
+3. Update the [expected rows](../../../../firmware/test/integration/guests.py)
+   and [runner tests](../../../../firmware/test/test_board.py) together.
    Check 256 writes per offset on the host first. On the board compare
    mean cycles per write for the baseline and candidate using the
-   [repeat procedure](../../firmware-optimization/firmware-optimization.md#repeat-and-resume).
+   [repeat procedure](firmware-optimization.md#repeat-and-resume).
    Use identical instrumentation in both builds.
 4. If the cycle saving repeats, run the four regular PIP copies and
    verify readback and cleanup. Report the isolated and whole-copy
@@ -175,7 +379,7 @@ host build. Measure the file read and guest write separately in
 
 ### PIP automation still needed
 
-The [smoke runner](../../../../../firmware/test/rev6/checks.py) handles one
+The [smoke runner](../../../../firmware/test/rev6/checks.py) handles one
 copy pair per slice. `--repeat` restarts the entire smoke test. The
 first block DMA trial can use that runner as it stands. Automate the
 following workloads before using them for comparisons.
@@ -184,9 +388,9 @@ following workloads before using them for comparisons.
   `A:LOCAL.BIN` before timing the second pair. Use `K:RPT0.BIN` or
   `K:RPT3.BIN` for the second return. Time each pair separately and
   compare both returned files with the original after close. For
-  diagnostic runs, extend the [record counters](../../../../../firmware/src/benchmark.c)
+  diagnostic runs, extend the [record counters](../../../../firmware/src/benchmark.c)
   to recognize the second pair and its filenames.
-- **Standalone BDOS.** Reproduce the [standalone check](../guest-software-and-storage/fatfs-upgrade/standalone.csv).
+- **Standalone BDOS.** Reproduce the [standalone check](../complete/guest-software-and-storage/fatfs-upgrade/standalone.csv).
   Time a sequential read of all 130 records through standalone BDOS
   separately from the alternating reads and writes in PIP. Use the same
   input for both tests and include the final close in each total.
@@ -217,13 +421,13 @@ Only a comparison on regular firmware establishes a saving.
 | 6 | Shorten Altair byte reads | Lower priority. The boot and copy issued 68,089 data reads. Only part of that time is byte handling. | Low to isolate, moderate to verify device behavior |
 
 1. **SPI clock and buffered transfers.** In
-   [avr_spi.c](../../../../../firmware/lib/avr/avr_spi.c), commit `b712f96`
+   [avr_spi.c](../../../../firmware/lib/avr/avr_spi.c), commit `b712f96`
    cleared `SPI2X` on classic AVR for both `SPI_SLOW` and `SPI_FAST`,
    halving ATmega1284P SPI speed from `10 MHz` (`F_CPU/2`, as in `f5725d9`)
    to `5 MHz` (`F_CPU/4`) while AVR128DB64 kept `SPI_CLK2X_bm`. Set `SPI2X=1`
    for `SPI_FAST` and keep `SPI2X=0` for `SPI_SLOW` (`rtc_ds1306.c`, SD card
    init and user DMA SPI already switch to `SPI_SLOW`), and update
-   [avr_spi_mock_test.c](../../../../../firmware/test/avr_spi_mock_test.c). As
+   [avr_spi_mock_test.c](../../../../firmware/test/avr_spi_mock_test.c). As
    a separate trial, pipeline `spi_receive_buf` and `spi_send_buf` so the
    next `SPDR` write starts before storing `*buf++`, overlapping loop overhead
    with the 16-cycle SPI shift. Verify SD readback, cleanup, `rtc`, MCP23S17
@@ -231,12 +435,12 @@ Only a comparison on regular firmware establishes a saving.
 2. **MCP23S17 expander SPI overhead.** A single `iox0_write` currently takes
    220.5 AVR cycles (~124 cycles in call overhead across `iox_write`,
    `cs_activate` and `spi_exchange`). Inline chip-select and 3-byte `SPDR`
-   polling in [mcp23s17.c](../../../../../firmware/lib/iox/mcp23s17.c) to bring
+   polling in [mcp23s17.c](../../../../firmware/lib/iox/mcp23s17.c) to bring
    each write near 85–105 cycles with `SPI2X=1`. Add shadow skips on pure
    output/direction registers so `IOMR_HI` in
-   [bus_request](../../../../../firmware/lib/bus/bus.c) is free when already
+   [bus_request](../../../../firmware/lib/bus/bus.c) is free when already
    set and consecutive same-page transfers in
-   [memory.c](../../../../../firmware/lib/bus/memory.c) skip unchanged
+   [memory.c](../../../../firmware/lib/bus/memory.c) skip unchanged
    `ADDRHI_WRITE` calls. Use `iox0_write16` under the existing `BANK=0`,
    `SEQOP=1` pair-toggle mode to coalesce `IODIRA`+`IODIRB` in `bus_request`
    and `bus_release` (5 SPI calls down to 2) and test merging `MREQ_LO`
@@ -246,7 +450,7 @@ Only a comparison on regular firmware establishes a saving.
    The linked `mem_write_page` at `f115218` tests both the end address
    and wrap on every byte. Try a do-while loop that stops at the end
    address plus one modulo 256. Check both RAM and flash writers
-   generated by [DEFINE_MEM_WRITE_PAGE](../../../../../firmware/lib/bus/memory.c).
+   generated by [DEFINE_MEM_WRITE_PAGE](../../../../firmware/lib/bus/memory.c).
    Keep bus timing and direction changes intact. Check one byte, a full
    page, unaligned blocks, page and bank crossings and untouched guest
    RAM on failed reads. Drop it if the linked loop is unchanged, the
@@ -259,21 +463,21 @@ Only a comparison on regular firmware establishes a saving.
    The warm 130-record mock already
    avoids extra opens, directory reads, stats and syncs. If the trace
    shows repeated reloads, compare `FF_FS_TINY=1` with `0` in a separate
-   host rehearsal build. Keep the [image regression test](../../../../../firmware/test/cpnet_fat_image_test.c)
+   host rehearsal build. Keep the [image regression test](../../../../firmware/test/cpnet_fat_image_test.c)
    on the stock build. It explicitly checks tiny mode and displacement
    of the shared window. Private buffers add 512 bytes per `FIL`, or 4,096
    bytes for eight image slots alone. Check linked SRAM and worst-case stack
    before any board trial. If the cost is prohibitive, use the result
    only to estimate the value of narrower buffering.
 5. **BDOS and CP/NET.** Measure `exact_path` and `open_cached` inside
-   [open_record](../../../../../firmware/lib/emulation/cpmfs.c) on warm hits.
+   [open_record](../../../../firmware/lib/emulation/cpmfs.c) on warm hits.
    If worthwhile, compare a direct match against the open slot with
    rebuilding the path each time. Fall back on any uncertainty. Verify
    aliases, changes of drive or user, access mode, stale handles, EOF,
    FCB updates and exact length after remount. Repeat both directions
    with CPNETLDR on slice 0 and NDOS3 on slice 3. Keep open, search
    and close costs separate.
-6. **Altair.** Split [floppy reads](../../../../../firmware/lib/emulation/floppy.c)
+6. **Altair.** Split [floppy reads](../../../../firmware/lib/emulation/floppy.c)
    into first byte of a sector and remaining buffered bytes. If the
    latter dominate, try a shorter common path. Compare with the
    [isolated 137-byte reads](#isolated-file-calls). Preserve the 137-byte
@@ -285,7 +489,7 @@ baselines. Take promising candidates to hardware and compare means
 from at least three runs. If fewer calls or faster byte transfers leave
 the regular workload unchanged, stop before adding more buffering or
 special cases. Retain the slow sync samples and include final close.
-Keep [guest wait measurements](iorq-optimization.md#optional-follow-up-on-guest-wait-times)
+Keep [guest wait measurements](../complete/firmware/iorq-optimization.md#optional-follow-up-on-guest-wait-times)
 optional. No logic analyzer is needed for these trials.
 
 ### Rank 1 and Rank 2 results
@@ -351,26 +555,26 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Trial 2c: `--benchmark` `20261218-094559`..`094607`; `--timed-smoke` `20261218-094627`..`095004`; regular `20261218-095235`..`095604`.
 
 Trial 2c is recorded under `7c3f622` in
-[Firmware images](../../firmware-optimization/firmware-optimization/images.csv), the
-[Run log](../../firmware-optimization/firmware-optimization/runs.csv), and the three
-[diagnostic tables](../../firmware-optimization/firmware-optimization.md#supporting-evidence).
+[Firmware images](firmware-optimization/images.csv), the
+[Run log](firmware-optimization/runs.csv), and the three
+[diagnostic tables](firmware-optimization.md#supporting-evidence).
 
 ### Rank 3 results
 
 Phase A added `BLOCK = 512` and the two guarded 514-byte `write-block-4064`
-and `write-block-406c` cases to [benchmark.c](../../../../../firmware/src/benchmark.c)
+and `write-block-406c` cases to [benchmark.c](../../../../firmware/src/benchmark.c)
 (diagnostic `transfer()` stack frame `0x0636` = 1,590 bytes before saved
-registers and nested calls), [guests.py](../../../../../firmware/test/integration/guests.py),
-[test_board.py](../../../../../firmware/test/test_board.py), and
-[hardware-validation.md](../../../hardware-validation.md#time-bus-operations).
-[memory_transfer_mock_test.c](../../../../../firmware/test/memory_transfer_mock_test.c)
+registers and nested calls), [guests.py](../../../../firmware/test/integration/guests.py),
+[test_board.py](../../../../firmware/test/test_board.py), and
+[hardware-validation.md](../../hardware-validation.md#time-bus-operations).
+[memory_transfer_mock_test.c](../../../../firmware/test/memory_transfer_mock_test.c)
 was extended with `data_output` direction assertions, unaligned 512-byte,
 single-byte, and full-page RAM/flash checks, and a failed `f_read` test
 leaving guest RAM untouched.
 
 Trials 3a (`DEFINE_MEM_WRITE_PAGE`) and 3b (`mem_read_page`, keeping both
 `_NOP()`s) replaced `while (start <= end && start != 0)` in
-[memory.c](../../../../../firmware/lib/bus/memory.c) with
+[memory.c](../../../../firmware/lib/bus/memory.c) with
 `uint8_t stop = end + 1; do { ... start++; } while (start != stop);`.
 All builds passed `pio run -e host -t check` (68 Python tests and all C
 mocks) and `pio run -e host -t integration` (plus `Z80CTRL_SUITE=benchmark`
@@ -431,8 +635,8 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Trial 3b regular: `20261218-153529`..`153900`.
 
 Trial 3b is recorded under `4f7bf1d` in
-[Firmware images](../../firmware-optimization/firmware-optimization/images.csv) and the
-[Run log](../../firmware-optimization/firmware-optimization/runs.csv).
+[Firmware images](firmware-optimization/images.csv) and the
+[Run log](firmware-optimization/runs.csv).
 
 ### Rank 4 results
 
@@ -449,17 +653,17 @@ trial and used only as a host sector-count reference.
 To measure Rank 4 cleanly, the runner gained:
 
 - Repeated-mount `RPT0.BIN`/`RPT3.BIN` copies in
-  [checks.py](../../../../../firmware/test/rev6/checks.py) with matching
+  [checks.py](../../../../firmware/test/rev6/checks.py) with matching
   `rpt-*` diagnostic counters in
-  [benchmark.c](../../../../../firmware/src/benchmark.c) (`#ifdef BENCHMARK`
+  [benchmark.c](../../../../firmware/src/benchmark.c) (`#ifdef BENCHMARK`
   only; regular Rev 6 unchanged at `83,266 B` / `4,099 B`).
 - Standalone BDOS checks in `/TESTS/WORK`: `SEQREAD.COM` (130-record
   sequential read), `PIP.COM` (`PIPCOPY.BIN=DATA.BIN[O]` plus
   `FAT_CMD_STAT` size and RTC/PC timestamp verification) and
   `ALTCOPY.COM` (1-for-1 alternating read/write copy).
 - Real-world `--apps` benchmarks in
-  [apps.py](../../../../../firmware/test/rev6/apps.py) and
-  [run_board.py](../../../../../firmware/test/run_board.py), staging
+  [apps.py](../../../../firmware/test/rev6/apps.py) and
+  [run_board.py](../../../../firmware/test/run_board.py), staging
   Microsoft `M80`/`L80`, SLR `Z80ASM`/`SLRNK` and HI-TECH C v3.09
   (`CPP`, `P1`, `CGEN`, `OPTIM`, `ZAS`, `LINQ` against `LIBC.LIB`) from
   `guest/RomWBW/Source/Images/` at runtime.
@@ -528,13 +732,13 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 
 Trial 5a (`0e51361`) added canonical uppercase 7-bit `fn[11]` and
 `dir_len` to `file_slot_t` in
-[cpmfs.c](../../../../../firmware/lib/emulation/cpmfs.c) (reordered so
+[cpmfs.c](../../../../firmware/lib/emulation/cpmfs.c) (reordered so
 `cdir`, `fn`, `dir_len`, `valid` and `path[0]` stay within AVR's
 63-byte `ldd` displacement), checked warm hits directly via
 `slot_matches()` inside `open_record()`, and moved the fallback
 `exact_path()` + `open_cached()` path into `NOINLINE open_record_slow()`.
-[cpmfs_mock_test.c](../../../../../firmware/test/cpmfs_mock_test.c) and
-[cpnet_fat_image_test.c](../../../../../firmware/test/cpnet_fat_image_test.c)
+[cpmfs_mock_test.c](../../../../firmware/test/cpmfs_mock_test.c) and
+[cpnet_fat_image_test.c](../../../../firmware/test/cpnet_fat_image_test.c)
 added tests for attribute bits, fallback spellings, invalid names, root
 boundaries, access upgrades, `f_chdir` across relative `"."` slots and
 volume remounts. All host checks (C mocks + 70 Python tests) and
@@ -603,8 +807,8 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Regular `--apps`: `20261218-205221`, `205433`, `205606`.
 
 Trial 5a is recorded under `0e51361` in
-[Firmware images](../../firmware-optimization/firmware-optimization/images.csv) and the
-[Run log](../../firmware-optimization/firmware-optimization/runs.csv).
+[Firmware images](firmware-optimization/images.csv) and the
+[Run log](firmware-optimization/runs.csv).
 
 ### Rank 6 results
 
@@ -626,15 +830,15 @@ images walking the FAT chain linearly on every backward seek.
 
 Trial 6a (`e469503`) reused the existing `static DWORD
 maps[DISKIMG_NUM_DRIVES][6]` in
-[diskimg.c](../../../../../firmware/lib/emulation/diskimg.c) for all
+[diskimg.c](../../../../firmware/lib/emulation/diskimg.c) for all
 supported non-empty disk images (`+0 B` static SRAM), skipped redundant
 `ffw_seek()` calls in `raw137_seek()` when `!f_error(fp) && f_tell(fp)
 == offset`, and cleared `fp->cltbl` before extending past EOF on writes.
-[floppy_mock_test.c](../../../../../firmware/test/floppy_mock_test.c)
+[floppy_mock_test.c](../../../../firmware/test/floppy_mock_test.c)
 added `check_fast_seek_and_sequential()`,
-[cpnet_fat_image_test.c](../../../../../firmware/test/cpnet_fat_image_test.c)
+[cpnet_fat_image_test.c](../../../../firmware/test/cpnet_fat_image_test.c)
 added `verify_floppy_fast_seek_and_extend()` against real FatFs, and
-[memory_transfer_mock_test.c](../../../../../firmware/test/memory_transfer_mock_test.c)
+[memory_transfer_mock_test.c](../../../../firmware/test/memory_transfer_mock_test.c)
 was updated to handle `CREATE_LINKMAP` and keep `fp->fptr` current. All
 host checks (all C mocks + 70 Python tests) and integration tests
 (including `dsktest` and `dsktest-short-floppy`) passed.
@@ -678,28 +882,13 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Regular smoke (`trial6a-regular`): `20261218-213417`, `213625`, `213832`.
 
 Trial 6a is recorded under `e469503` in
-[Firmware images](../../firmware-optimization/firmware-optimization/images.csv) and the
-[Run log](../../firmware-optimization/firmware-optimization/runs.csv).
-
-### Deferred RomWBW startup experiment
-
-Revisit map creation only if startup becomes a problem with multiple
-images. The [three-image fixture](#evaluate-fatfs-fast-seek) took 197
-sector reads per image, even on fallback. Trace the first block request
-per unit through the first prompt and both copies. If the guest touches
-every drive at startup, deferral just shifts the wait.
-
-If some images stay idle, compare mapping at [mount](../../../../../firmware/lib/emulation/diskimg.c)
-with mapping on the first valid block access for automatic mounts.
-Attempt once per mount, including fallback, and clear state on remount.
-Check the drive mask, later reads and writes on an idle drive, read-only
-media and injected map errors. Only an undersized table permits fallback.
-Reject a change that hides a media error or just improves menu time.
+[Firmware images](firmware-optimization/images.csv) and the
+[Run log](firmware-optimization/runs.csv).
 
 ## Original plan
 
 **Leave FatFs implementation code and the disk adapter unchanged.**
-Evaluate [configuration options](../../../../../firmware/lib/fatfs/ffconf.h)
+Evaluate [configuration options](../../../../firmware/lib/fatfs/ffconf.h)
 and targeted compiler or linker settings when they could save substantial
 file operation time for the bytes spent. Measure the public calls from
 z80ctrl and compare complete workloads, linked flash, static SRAM and
@@ -717,12 +906,12 @@ Keep these workloads separate and work through them in order.
    sequential transfers with repeated directory access on both slices.
 2. **Standalone BDOS on FAT.** Time opens, searches, sequential reads
    and writes, and close. Check file contents and the guest FCB after
-   transfers. Start with [BDOSTEST](../../../guest-tests.md#bdostest--fat-backed-bdos-calls).
+   transfers. Start with [BDOSTEST](../../guest-tests.md#bdostest--fat-backed-bdos-calls).
 3. **CP/NET.** Measure the exported drive separately from the local
-   disk image in each [PIP copy](../../../hardware-validation.md#time-a-cpm-file-copy).
+   disk image in each [PIP copy](../../hardware-validation.md#time-a-cpm-file-copy).
    Check the complete transfer in both directions after close.
 4. **Altair disk operations.** Measure sector selection, byte transfers
-   and flushes with the two [SIMH images](../../../hardware-validation.md#simh-floppy-disks).
+   and flushes with the two [SIMH images](../../hardware-validation.md#simh-floppy-disks).
    Reopen the second image and check the copied file.
 
 Use normal execution and byte I/O as regression checks alongside DMA.
@@ -739,7 +928,7 @@ image positioning instead of guest or compiler changes.
 
 Regular firmware `cbeb0bb5e55d` is the original reference for the final
 comparison. Use the [current baseline](#current-baseline) for new trials.
-Three [smoke tests](../../firmware-optimization/avr-compiler-flags.md#local-optimization-of-the-bus-modules) on the
+Three [smoke tests](avr-compiler-flags.md#local-optimization-of-the-bus-modules) on the
 board passed readback and cleanup. The runner recorded PIP times
 in `report.json`. For the other commands, subtract the send timestamp
 in `events.log` from the timestamp of the next prompt. The [stock samples](disk-io-optimization/stock.csv)
@@ -763,10 +952,10 @@ or sequence of repeated copies on the accepted build first.
 
 ### Integrated benchmarks
 
-The [timed smoke test](../../../hardware-validation.md#time-debugger-operations-and-sequential-records)
+The [timed smoke test](../../hardware-validation.md#time-debugger-operations-and-sequential-records)
 now collects 71 rows in one diagnostic build. Three host rehearsals
 and three board runs passed with all 12 copies per platform, readback
-and cleanup. See the [integrated results](../../firmware-optimization/firmware-optimization/integrated-means.csv) for the counts,
+and cleanup. See the [integrated results](firmware-optimization/integrated-means.csv) for the counts,
 ranges and means. Use regular firmware for final speed comparisons.
 
 At `7e0fc5d` with the benchmark changes, diagnostic image `a09707dcb127`
@@ -824,7 +1013,7 @@ of the smoke test gave identical counts below. Count from the PIP
 command through the returning prompt, including loading PIP. Count
 completed block requests at DMA handoff and 512-byte sectors at the
 host image stream. Mark the interval around `f_lseek` in
-[`prepare_block_io`](../../../../../firmware/lib/emulation/diskimg.c) to
+[`prepare_block_io`](../../../../firmware/lib/emulation/diskimg.c) to
 identify the subset of reads needed for positioning.
 
 | Slice, copy | Block reads | Block writes | Seeks | Sectors read during seeks | Total sectors read |
@@ -864,11 +1053,11 @@ from CP/NET record calls when counting repeated directory work.
 
 At `016ca8e`, stock disabled `FF_USE_FASTSEEK`. The option adds a
 pointer to every `FIL`. FatFs clears the pointer on open. The
-[disk image handler](../../../../../firmware/lib/emulation/diskimg.c) supplies a
+[disk image handler](../../../../firmware/lib/emulation/diskimg.c) supplies a
 cluster map in `FIL.cltbl` and calls `f_lseek` with `CREATE_LINKMAP`
 on each fixed-size hard disk mount. This walks the cluster chain once.
 Ordinary files and floppy images retain normal seeks. Only the
-[configuration](../../../../../firmware/lib/fatfs/ffconf.h) changed in FatFs.
+[configuration](../../../../firmware/lib/fatfs/ffconf.h) changed in FatFs.
 
 | Regular build | Flash bytes | Δ | Static SRAM bytes | Δ |
 | --- | ---: | ---: | ---: | ---: |
@@ -957,7 +1146,7 @@ The original board firmware was restored and all 131,072 flash bytes verified.
 ### RomWBW block timing
 
 A temporary diagnostic build at `7e0fc5d` used the stock flags and
-the [extended record timer](../../../hardware-validation.md#time-debugger-operations-and-sequential-records).
+the [extended record timer](../../hardware-validation.md#time-debugger-operations-and-sequential-records).
 After the marker read, the next two carriage returns on ACIA0 start
 the PIP copies. The third ends the measurement. Count block requests
 through bus handoff. Time forward and backward seeks in `prepare_block_io`

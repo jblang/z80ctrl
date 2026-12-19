@@ -49,11 +49,13 @@ identical HEX files and reserve board time for distinct finalists. The earlier
 | 5 | Recheck explicit inlining on a new flag set | Recover flash or reduce calls without inflating every DMA stack frame | Many builds, fewer distinct images to inspect |
 
 1. **Changed loops.** Compare `O2-bus-memory`, `O2-emulation-dma` and
-   `O2-bus-io` separately. Start with the module that accounts for the
-   most time in the final disk and bus profiles. Inspect the linked
-   loop or dispatcher, then compare cycles per operation and both PIP
-   directions on both slices. Drop a larger image if the only gain is
-   in a selector microbenchmark.
+   `O2-bus-io` separately, and also include the hot modules rewritten in
+   Order 2 (`lib/avr/avr_spi.c`, `lib/iox/mcp23s17.c`,
+   `lib/emulation/cpmfs.c`, and `lib/emulation/diskimg.c`). Start with the
+   module that accounts for the most time in the final disk and bus profiles.
+   Inspect the linked loop or dispatcher, then compare cycles per operation
+   and both PIP directions on both slices. Drop a larger image if the only
+   gain is in a selector microbenchmark.
 2. **Link layout.** Compare `Os`, `no-prologues`, `no-relax` and
    `no-prologues-no-relax`. Measure flash deltas from `Os` on this
    revision and compare them with the [earlier deltas](#avr-compiler-and-linker-settings).
@@ -66,7 +68,7 @@ identical HEX files and reserve board time for distinct finalists. The earlier
    and record each checksum. Combine only settings that survive the
    record, I/O and debugger checks on their own.
 4. **File library.** First separate CPU time from SD waits in the
-   [file calls](../complete/firmware/disk-io-optimization.md#isolated-file-calls). If CPU
+   [file calls](disk-io-optimization.md#isolated-file-calls). If CPU
    time warrants a test, replay the recorded build changing only the
    optimization level for `lib/fatfs/ff.c`. This needs a separate
    trial outside the script's five hot modules. Keep FatFs source,
@@ -75,10 +77,12 @@ identical HEX files and reserve board time for distinct finalists. The earlier
    flash without a repeatable gain in regular file operations.
 5. **Inlining after a flag change.** Hold the new flags fixed for the
    [one-directive comparisons](#recheck-inlining-after-flag-changes).
-   Inspect `record_io` and `bdos_execute` first. Compare the stack
-   reserved by `execute` even for `SYS_INFO`. Reject savings that
-   reproduce the large frame on every request. Verify the surviving
-   directives together before selecting the final build.
+   Inspect `record_io` and `bdos_execute` first, and include the directives
+   added in Order 2 (`always_inline` CS/SPI helpers in `mcp23s17.c` and
+   `NOINLINE open_record_slow` in `cpmfs.c`). Compare the stack reserved by
+   `execute` even for `SYS_INFO`. Reject savings that reproduce the large
+   frame on every request. Verify the surviving directives together before
+   selecting the final build.
 
 ## Original plan
 
