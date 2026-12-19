@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "floppy.h"
+#include "diskimg.h"
 #include "fat.h"
 #include "ffwrap.h"
 
@@ -27,10 +28,11 @@ typedef struct {
 static disk_image images[4]; /* Three disk images and the SIMH boot asset. */
 static uint8_t guest_ram[65536];
 static FRESULT seek_result, rewind_result, write_result, close_result;
+static FRESULT map_result = FR_NOT_ENOUGH_CORE;
 static bool seek_clipped;
 static UINT write_limit;
 static struct {
-    unsigned opens, closes, seeks, rewinds, reads, writes, diagnostics;
+    unsigned opens, closes, seeks, rewinds, reads, writes, maps, diagnostics;
     disk_image* written_image;
     FSIZE_t written_offset;
     UINT written_size;
@@ -85,8 +87,11 @@ FRESULT f_lseek(FIL* file, FSIZE_t offset)
 {
     get_image(file);
 #if FF_USE_FASTSEEK
-    if (offset == CREATE_LINKMAP && file->cltbl)
-        return FR_NOT_ENOUGH_CORE;
+    if (offset == CREATE_LINKMAP && file->cltbl) {
+        calls.maps++;
+        file->cltbl[0] = map_result == FR_NOT_ENOUGH_CORE ? 8 : 4;
+        return map_result;
+    }
 #endif
     calls.seeks++;
     if (f_error(file) != FR_OK)
@@ -154,6 +159,7 @@ void* fdev_get_udata(FILE* stream) { assert(0); return NULL; }
 static void clear_failures(void)
 {
     seek_result = rewind_result = write_result = close_result = FR_OK;
+    map_result = FR_NOT_ENOUGH_CORE;
     seek_clipped = false;
     write_limit = SECTOR_SIZE;
 }
@@ -514,6 +520,41 @@ static void check_boot_asset(const char* filename)
     assert(!floppy_bootload() && guest_ram[0] == 0);
 }
 
+static void check_fast_seek_and_sequential(void)
+{
+    reset();
+#if FF_USE_FASTSEEK
+    map_result = FR_OK;
+    images[0].length = 2 * SECTOR_SIZE;
+    assert(floppy_mount(0, "first.dsk"));
+    assert(calls.maps == 1);
+    const FIL* fp = &diskimg_get(0)->fp;
+    assert(fp->cltbl != NULL);
+
+    /* Consecutive sequential sector reads skip redundant f_lseek calls. */
+    uint8_t buf[SECTOR_SIZE];
+    UINT io = 0;
+    assert(diskimg_read_raw137(0, 0, 0, buf, &io) == FR_OK && io == SECTOR_SIZE);
+    unsigned seeks_after_first = calls.seeks;
+    assert(diskimg_read_raw137(0, 0, 1, buf, &io) == FR_OK && io == SECTOR_SIZE);
+    assert(calls.seeks == seeks_after_first);
+
+    /* Writing within image size keeps cltbl; extending past EOF clears it. */
+    memset(buf, 0x33, sizeof buf);
+    assert(diskimg_write_raw137(0, 0, 1, buf, &io) == FR_OK && io == SECTOR_SIZE);
+    assert(fp->cltbl != NULL);
+    assert(diskimg_write_raw137(0, 0, 2, buf, &io) == FR_OK && io == SECTOR_SIZE);
+    assert(fp->cltbl == NULL);
+
+    /* Empty images skip link-map creation. */
+    floppy_unmount(0);
+    unsigned maps_before = calls.maps;
+    images[0].length = 0;
+    assert(floppy_mount(0, "first.dsk"));
+    assert(calls.maps == maps_before && fp->cltbl == NULL);
+#endif
+}
+
 int main(int argc, char** argv)
 {
     assert(argc == 2);
@@ -535,6 +576,7 @@ int main(int argc, char** argv)
     check_failed_read();
     check_clipped_seek();
     check_short_sector_read();
+    check_fast_seek_and_sequential();
     reset();
     return 0;
 }

@@ -507,6 +507,42 @@ static void verify_warm_record_chdir_and_remount(void)
     assert(cpmfs_metadata(F_CLOSE, "/DIRA", 0, &check, &fr) == CPMFS_OK);
 }
 
+static void verify_floppy_fast_seek_and_extend(void)
+{
+    enum { SECTOR = DISKIMG_RAW137_SIZE };
+    uint8_t sec0[SECTOR], sec1[SECTOR], sec5[SECTOR], buf[SECTOR];
+    memset(sec0, 0x11, sizeof sec0);
+    memset(sec1, 0x22, sizeof sec1);
+    memset(sec5, 0x55, sizeof sec5);
+
+    FIL fp;
+    UINT io = 0;
+    assert(f_open(&fp, "/SHORT.DSK", FA_WRITE | FA_CREATE_NEW) == FR_OK);
+    assert(f_write(&fp, sec0, sizeof sec0, &io) == FR_OK && io == SECTOR);
+    assert(f_write(&fp, sec1, sizeof sec1, &io) == FR_OK && io == SECTOR);
+    assert(f_close(&fp) == FR_OK);
+
+    assert(diskimg_mount(0, "/SHORT.DSK", DISKIMG_MNT_CREATE));
+    assert(diskimg_get(0)->fp.cltbl != NULL);
+    assert(diskimg_read_raw137(0, 0, 1, buf, &io) == FR_OK && io == SECTOR);
+    assert(!memcmp(buf, sec1, SECTOR));
+    assert(diskimg_read_raw137(0, 0, 0, buf, &io) == FR_OK && io == SECTOR);
+    assert(!memcmp(buf, sec0, SECTOR));
+
+    /* Extending past initial EOF must clear cltbl and allocate cleanly. */
+    assert(diskimg_write_raw137(0, 0, 5, sec5, &io) == FR_OK && io == SECTOR);
+    assert(diskimg_get(0)->fp.cltbl == NULL);
+    assert(diskimg_unmount(0) == FR_OK);
+
+    assert(diskimg_mount(0, "/SHORT.DSK", 0));
+    assert(diskimg_get(0)->fp.cltbl != NULL);
+    assert(diskimg_read_raw137(0, 0, 0, buf, &io) == FR_OK && io == SECTOR);
+    assert(!memcmp(buf, sec0, SECTOR));
+    assert(diskimg_read_raw137(0, 0, 5, buf, &io) == FR_OK && io == SECTOR);
+    assert(!memcmp(buf, sec5, SECTOR));
+    assert(diskimg_unmount(0) == FR_OK);
+}
+
 int main(int argc, char** argv)
 {
     assert(argc == 1 || argc == 2);
@@ -583,6 +619,7 @@ int main(int argc, char** argv)
     verify_shared_path_mutation();
     verify_shared_path_close_and_size();
     verify_warm_record_chdir_and_remount();
+    verify_floppy_fast_seek_and_extend();
     verify_raw_timestamps();
     assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
     puts("FAT timestamps, shared file data, and native handle conflicts verified");

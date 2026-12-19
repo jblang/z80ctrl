@@ -235,8 +235,9 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 #endif
 
     FRESULT fr = detect_format(slot);
-#if FEAT_ROMWBW && FF_USE_FASTSEEK
-    if (fr == FR_OK && slot->format == DISKIMG_FMT_RAW512_HD) {
+    bool supported = diskimg_is_block(slot) ? FEAT_ROMWBW : (FEAT_SIMH_FLOPPY && !automatic);
+#if FF_USE_FASTSEEK
+    if (fr == FR_OK && supported && f_size(&slot->fp) > 0) {
         /* Two extent pairs plus the size and terminator. FatFs replaces
          * the capacity with the used or required length on every build. */
         static DWORD maps[DISKIMG_NUM_DRIVES][6];
@@ -253,12 +254,10 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
     if (fr != FR_OK) {
         if (!automatic)
             printf_P(PSTR("error reading file: %S\n"), ffw_error(fr));
-    } else if (diskimg_is_block(slot)) {
-        if (FEAT_ROMWBW)
-            return 1;
-        printf_P(PSTR("512-byte block images disabled: %s\n"), filename);
-    } else if (FEAT_SIMH_FLOPPY && !automatic) {
+    } else if (supported) {
         return 1;
+    } else if (diskimg_is_block(slot)) {
+        printf_P(PSTR("512-byte block images disabled: %s\n"), filename);
     } else if (!automatic) {
         printf_P(PSTR("unsupported block image: %s\n"), filename);
     }
@@ -302,10 +301,18 @@ static NOINLINE FRESULT rewind_after_error(FIL* fp)
 /** @brief Seek to a raw sector, checking for a clipped seek on a full volume.
  * @param fp Open image handle.
  * @param offset Byte offset of the sector.
+ * @param writing True when preparing a write that may extend past EOF.
  * @return FR_OK at the requested position or a FatFs error.
  */
-static FRESULT raw137_seek(FIL* fp, FSIZE_t offset)
+static FRESULT raw137_seek(FIL* fp, FSIZE_t offset, bool writing)
 {
+#if FF_USE_FASTSEEK
+    /* FatFs fast seek clips at EOF and cannot allocate new clusters. */
+    if (writing && offset + DISKIMG_RAW137_SIZE > f_size(fp))
+        fp->cltbl = NULL;
+#else
+    (void)writing;
+#endif
     if (f_error(fp) == FR_DISK_ERR) {
         FRESULT fr = rewind_after_error(fp);
         if (fr != FR_OK) {
@@ -313,6 +320,8 @@ static FRESULT raw137_seek(FIL* fp, FSIZE_t offset)
             return fr;
         }
     }
+    if (!f_error(fp) && f_tell(fp) == offset)
+        return FR_OK;
     FRESULT fr = ffw_seek(fp, offset);
     if (fr == FR_OK && f_tell(fp) != offset) {
         printf_P(PSTR("disk image seek did not reach requested sector\n"));
@@ -331,7 +340,7 @@ FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t
     /* Seeking past EOF on a writable FatFs handle extends the image. */
     if (offset >= f_size(fp))
         return FR_OK;
-    FRESULT fr = raw137_seek(fp, offset);
+    FRESULT fr = raw137_seek(fp, offset, false);
     return fr == FR_OK ? ffw_read(fp, buf, DISKIMG_RAW137_SIZE, br) : fr;
 }
 
@@ -352,7 +361,7 @@ FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const 
     if (!diskimg_can_write_raw137(&slots[unit], track, sector))
         return FR_DENIED;
     FIL* fp = &slots[unit].fp;
-    FRESULT fr = raw137_seek(fp, RAW137_OFFSET(track, sector));
+    FRESULT fr = raw137_seek(fp, RAW137_OFFSET(track, sector), true);
     return fr == FR_OK ? ffw_write(fp, buf, DISKIMG_RAW137_SIZE, bw) : fr;
 }
 

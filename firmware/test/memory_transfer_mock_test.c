@@ -163,6 +163,7 @@ FRESULT f_read(FIL* fp, void* buf, UINT len, UINT* read)
     if (*read > 0)
         memcpy(buf, file_data + read_position, *read);
     read_position += *read;
+    fp->fptr = read_position;
     return FR_OK;
 }
 
@@ -174,6 +175,7 @@ FRESULT f_write(FIL* fp, const void* buf, UINT len, UINT* written)
     if (*written > 0)
         memcpy(file_data + file_position, buf, *written);
     file_position += *written;
+    fp->fptr = file_position;
     return write_result;
 }
 
@@ -189,6 +191,7 @@ FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)
     if ((mode & FA_WRITE) && open_write_result != FR_OK)
         return open_write_result;
     fp->flag = mode;
+    fp->fptr = 0;
     return FR_OK;
 }
 
@@ -201,6 +204,10 @@ FRESULT f_close(FIL* fp)
 
 FRESULT f_lseek(FIL* fp, FSIZE_t offset)
 {
+#if FF_USE_FASTSEEK
+    if (offset == CREATE_LINKMAP && fp->cltbl)
+        return FR_NOT_ENOUGH_CORE;
+#endif
     read_position = file_position = offset;
     fp->fptr = offset;
     return FR_OK;
