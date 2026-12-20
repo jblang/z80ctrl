@@ -109,7 +109,7 @@ bool parse_uint(const char* text, uint8_t base, uint32_t max, uint32_t* out)
 bool parse_uint_err(const char* text, uint8_t base, uint32_t max, uint32_t* out)
 {
     if (!parse_uint(text, base, max, out)) {
-        printf_P(PSTR("invalid argument\n"));
+        puts_P(PSTR("invalid argument"));
         return false;
     }
     return true;
@@ -118,11 +118,11 @@ bool parse_uint_err(const char* text, uint8_t base, uint32_t max, uint32_t* out)
 bool parse_addr_range(const char* s1, const char* s2, uint32_t max, uint32_t* start, uint32_t* end)
 {
     if (!parse_hex(s1, max, start) || !parse_hex(s2, max, end)) {
-        printf_P(PSTR("invalid address\n"));
+        puts_P(PSTR("invalid address"));
         return false;
     }
     if (*end < *start) {
-        printf_P(PSTR("end address is before start address\n"));
+        puts_P(PSTR("end address is before start address"));
         return false;
     }
     return true;

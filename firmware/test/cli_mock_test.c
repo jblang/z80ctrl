@@ -54,6 +54,9 @@ static const char* library_com;
 
 static char loaded[MAXBUF], builtin_arg[MAXBUF];
 static const char* last_message;
+static char last_usage[MAXBUF];
+static char last_puts[MAXBUF];
+static char help_copy_usage[32], help_del_usage[32], help_dump_usage[32], help_type_usage[32], help_loadbin_usage[48];
 static bool help_has_about, help_has_quit, help_has_reset, help_has_type, help_has_cat;
 static uint8_t active_prg_argc, captured_prg_argc;
 static char* const* active_prg_argv;
@@ -195,16 +198,40 @@ void mem_read_banked(uint32_t addr, void* buf, uint32_t len)
 int printf_P(const char* format, ...)
 {
     last_message = format;
-    if (!strcmp(format, "%S %S\n") || !strcmp(format, "%S %S\n\t%S\n")) {
+    if (!strcmp(format, "%s\n")) {
+        va_list args;
+        va_start(args, format);
+        snprintf(last_puts, sizeof last_puts, "%s\n", va_arg(args, const char*));
+        va_end(args);
+        last_message = last_puts;
+    } else if (!strcmp(format, "usage: %S %S\n")) {
         va_list args;
         va_start(args, format);
         const char* name = va_arg(args, const char*);
+        const char* usage = va_arg(args, const char*);
+        snprintf(last_usage, sizeof last_usage, "%s %s", name, usage);
+        va_end(args);
+    } else if (!strcmp(format, "%S %S\n") || !strcmp(format, "%S %S\n\t%S\n")) {
+        va_list args;
+        va_start(args, format);
+        const char* name = va_arg(args, const char*);
+        const char* usage = va_arg(args, const char*);
         assert(rx_hook);
         help_has_about |= !strcmp(name, "about");
         help_has_quit |= !strcmp(name, "quit");
         help_has_reset |= !strcmp(name, "reset");
         help_has_type |= !strcmp(name, "type");
         help_has_cat |= !strcmp(name, "cat");
+        if (!strcmp(name, "copy"))
+            snprintf(help_copy_usage, sizeof help_copy_usage, "%s", usage);
+        else if (!strcmp(name, "del"))
+            snprintf(help_del_usage, sizeof help_del_usage, "%s", usage);
+        else if (!strcmp(name, "dump"))
+            snprintf(help_dump_usage, sizeof help_dump_usage, "%s", usage);
+        else if (!strcmp(name, "type"))
+            snprintf(help_type_usage, sizeof help_type_usage, "%s", usage);
+        else if (!strcmp(name, "loadbin"))
+            snprintf(help_loadbin_usage, sizeof help_loadbin_usage, "%s", usage);
         va_end(args);
     }
     return 0;
@@ -960,7 +987,42 @@ int main(void)
     dispatch("help");
     assert(help_has_about && help_has_quit && !help_has_reset);
     assert(help_has_type && !help_has_cat);
+    assert(!strcmp(help_copy_usage, "<from> <to>"));
+    assert(!strcmp(help_del_usage, "<filename>"));
+    assert(!strcmp(help_dump_usage, "[addr] [end]"));
+    assert(!strcmp(help_type_usage, "<file> [file ...]"));
+    assert(!strcmp(help_loadbin_usage, "<from> <filename> [offset] [length]"));
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
+    const struct {
+        const char* cmd;
+        const char* expected;
+        bool enabled;
+    } usage_checks[] = {
+        { "del", "del <filename>", true },
+        { "era", "era <filename>", true },
+        { "rm", "rm <path>", true },
+        { "copy a", "copy <from> <to>", true },
+        { "cp a", "cp <from> <to>", true },
+        { "dump 1 2 3", "dump [addr] [end]", true },
+        { "d 1 2 3", "d [addr] [end]", true },
+        { "loadbin 0", "loadbin <from> <filename> [offset] [length]", true },
+        { "tmslbin 0", "tmslbin <from> <filename> [offset] [length]", FEAT_TMS9918 },
+        { "step 1 2", "step [cycles]", true },
+        { "s 1 2", "s [cycles]", true },
+        { "cat", "cat <file> [file ...]", true },
+        { "type", "type <file> [file ...]", true },
+    };
+    for (unsigned i = 0; i < sizeof usage_checks / sizeof usage_checks[0]; i++) {
+        reset();
+        last_usage[0] = '\0';
+        dispatch(usage_checks[i].cmd);
+        if (usage_checks[i].enabled) {
+            assert(!strcmp(last_message, "usage: %S %S\n"));
+            assert(!strcmp(last_usage, usage_checks[i].expected));
+        } else {
+            assert(!strncmp(last_message, "unknown command", 15));
+        }
+    }
     reset();
     dispatch("quit now");
     assert(!builtins && !strncmp(last_message, "usage:", 6));

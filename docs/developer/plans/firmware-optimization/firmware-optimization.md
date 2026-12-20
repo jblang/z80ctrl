@@ -5,16 +5,19 @@ patch 2, uniform `-Os`, the
 [IORQ and bus transfer optimizations](../complete/firmware/iorq-optimization.md#outcome),
 [Disk I/O optimization](../complete/firmware/disk-io-optimization.md#outcome)
 at `7c3f622`, `4f7bf1d`, `0e51361`, `e469503` and the verified Milestones 1–3
-follow-up (`83f411bbf2ad`), and
+follow-up (`83f411bbf2ad`),
 [Debugger optimization](../complete/firmware/debugger-optimization.md#outcome)
-at `7da7427` and `ed6ad48`. This page keeps the shared
+at `7da7427` and `ed6ad48`, and
+[Code size optimization](../complete/firmware/code-size-optimization.md#outcome)
+(`b8e808f05828`, −1,856 B flash / −38 B SRAM vs `83f411bbf2ad`). This page keeps the shared
 priorities, baseline and test procedure. Record each open trial in its own plan.
 
-**Next.** Orders 1–3 ([IORQ and bus transfers](../complete/firmware/iorq-optimization.md),
-[Disk I/O optimization](../complete/firmware/disk-io-optimization.md), and
-[Debugger optimization](../complete/firmware/debugger-optimization.md#outcome))
-are complete and archived. Proceed to Order 4
-([Code size optimization](code-size-optimization.md#ranked-experiments)). Keep
+**Next.** Orders 1–4 ([IORQ and bus transfers](../complete/firmware/iorq-optimization.md),
+[Disk I/O optimization](../complete/firmware/disk-io-optimization.md),
+[Debugger optimization](../complete/firmware/debugger-optimization.md#outcome), and
+[Code size optimization](../complete/firmware/code-size-optimization.md#outcome))
+are complete and archived. Proceed to Order 5
+([AVR compiler and linker flags](avr-compiler-flags.md#ranked-experiments)). Keep
 building fast-seek maps at mount for all supported image formats.
 
 ## Work order
@@ -31,7 +34,7 @@ record shared runs once.
 | 1 | [IORQ and bus transfers](../complete/firmware/iorq-optimization.md) | **Complete** | Phases 1–3 (`59975d0`, `8631492`, fixed dispatch/`survey`/`about features`/autodetected banking, TMS9918A, and J4, `FEAT_*` & `BASE`/`PORT`, `GPIOR0` flags, `#if`-free `iorq_dispatch()`): final **85,822 B flash, 3,871 B SRAM** (`8715b0bdab1a`; `selector-in` **−30.3%**, `selector-out` **−27.7%**, `sys-info` **−3.1%**, `read/write-window` **−6.5%/−6.0%**, Altair `PIP` **−1.99%**, `MD0:` **−3.0/−2.5 ms** vs `0230ec0`) | Archived. |
 | 2 | [Disk I/O optimization](../complete/firmware/disk-io-optimization.md#outcome) | **Complete** | Ranks 1–6 + follow-up M1–M3, `disk_sync()` and polish (`zero` dropped): **85,886 B flash (+64), 3,873 B SRAM (+2) vs `d6fdab0`** (`−52.8%` to `−62.4%` block sync, `−5.7%` to `−7.9%` RomWBW `K→A`, `−36.7%` `bdos-open`, `−0.250 s` `hitechc_build`). | Archived (`83f411bbf2ad`). |
 | 3 | [Debugger optimization](../complete/firmware/debugger-optimization.md#outcome) | **Complete (`7da7427`, `ed6ad48`, `369e4b8`)** | **+544 B flash, +0 B SRAM vs `e469503`** (`narrow-opfetch` **−70.8%** to `676 kHz` pure, `narrow-memwr` **−76.0%** to `967 kHz` pure, `debug-watch` **−36.3%**, `step 4096` **−21.2% to −26.6%**, `debug-break` **−17.6%**) | Archived (`369e4b8`, `FEAT_DEBUG_SLOW_CPU=0` CMOS default at `4a9d1ec0cd44`). `GPIOR0` `watch_flag` landed in [IORQ optimization](../complete/firmware/iorq-optimization.md); wide-range follow-up lives in [Memory-wait debugging](../firmware-features/mwait-debugging.md). |
-| 4 | [Code size optimization](code-size-optimization.md#ranked-experiments) | **Moderate** | **High certainty (−500 to −1,000+ B flash)** plus a 112-byte smaller `bdos_execute` stack frame (`submit_present` + `cpmfs_set_mtime` pre-screened at −508 B) | Refresh the module ranking after hot-path speed changes, then test refactorings in `cpmfs.c`, `src/cpm.c`, `bdos.c` and `src/cli.c` while protecting hot paths. |
+| 4 | [Code size optimization](../complete/firmware/code-size-optimization.md#outcome) | **Complete** | Passes 1–3 (`NOINLINE` helpers, `regular_file()`, `cli_shared_usages[]`, `open_cached` `goto done;`, mergeable `PSTR()`, `puts_P`/`putchar`, `iorq_survey`/`breakwatch`, large-frame wrappers including `mem_loadbin_buf` and `path_op_work`, cold `.data` tables): **84,030 B flash (−1,856), 3,835 B SRAM (−38) vs `2cb86d8`**, `bdos_execute` frame **188 → 76 B**. | Archived (`b8e808f05828`). |
 | 5 | [AVR compiler and linker flags](avr-compiler-flags.md#ranked-experiments) | **Low – Low-Moderate** | **Confirmation / incremental** (~85% complete; verifies `-mcall-prologues` + `-mrelax`, tests local `-O2` on changed hot modules and rechecks size flags) | Keep uniform `-Os` during code trials. Re-run `avr_flags.py` once code layout settles and recheck the 58 inlining directives only if the winning flag set changes. |
 
 ### Why this execution order
@@ -79,18 +82,20 @@ record shared runs once.
 | local (Phase 2) | [Phase 2](../complete/firmware/iorq-optimization.md#phase-2-fixed-port-dispatch-survey-autodetection-and-gpior0-flags) replaced soft ports/`assign` with fixed dispatch, `survey`, `mem_detect()`, autodetected `FEAT_BANKING`/`FEAT_TMS9918`, `iorq_last_data`, `INTERNAL_PORT_MAX` fast-out, `GPIOR0`/`GPR.GPR0` flags, and `z80_run()` loop split. | 84,974 (+748) | 3,870 (−253) |
 | local (Phase 3) | [Phase 3](../complete/firmware/iorq-optimization.md#phase-3-flag-normalization-j4-autodetection-and-dispatch-codegen): `FEAT_*` & `BASE`/`PORT` normalization, `survey` (`Memory:` before `I/O wait:`), sorted & gated `about features` (one per line, no wrapping), Rev 5/6 J4 autodetection (`IOWAIT_RANGE`, `GPIOR0` bit 2), `ctrl_sel_read()` + cold-label `sbic` IORQ optimizations, `SYS_INFO` J4 gating, and `sst_write`/`sst_erase`/`cli_base` guards. | 85,822 (+848) | 3,871 (+1) |
 | local (Disk M1–M3) | [Follow-up M1–M3](../complete/firmware/disk-io-optimization.md#follow-up-milestones-13-results-vs-d6fdab0): fixed-size `mount`, `disk_sync()`/`CTRL_SYNC`, `diskimg_sync_all()`, `cpmfs.c` single-walk `op_open()`/`op_file_size()` sync cleanup, and polish (`NOINLINE` `prepare_block_slot`/`detect_format`, merged sync error, `file_slot_t.attr` offset, `mmc.c` `CTRL_SYNC` order). | 85,886 (+64) | 3,873 (+2) |
+| local (Code size) | [Code size optimization](../complete/firmware/code-size-optimization.md#outcome): Passes 1–3 (`NOINLINE` cold helpers, `regular_file()`, `cli_shared_usages[]`, `open_cached` `goto done;`, mergeable `.progmem.str1.1` `PSTR()`, `puts_P`/`putchar`, `iorq_survey`/`breakwatch`, large-frame wrappers including `mem_loadbin_buf`/`path_op_work`, and cold `.data` table removal). `bdos_execute` frame 188 → 76 B; smoke + `--apps` parity verified. | 84,030 (−1,856) | 3,835 (−38) |
 
 Use the [regular copy times](../complete/firmware/disk-io-optimization.md#current-baseline)
 for end-to-end comparisons. The bus and debugger plans give the counts
 and timings behind the individual operations.
 
-**Board state.** The verified Disk I/O follow-up regular Rev 6 image
-(`83f411bbf2ad`, 85,886 flash and 3,873 static SRAM bytes) is installed on
-`/dev/ttyUSB0` (3× regular smoke `20261219-215150`, `20261220-004352`,
-`20261220-004559`; 3× `--apps` `20261220-004826`, `005038`, `005210`; 3×
-diagnostic `--timed-smoke` on `edaee35a9c97`, 99,530 flash / 4,154 SRAM,
-`20261220-020340`, `020556`, `020808`). Previous Phase 3 stock image was
-`8715b0bdab1a` (85,822 flash / 3,871 SRAM).
+**Board state.** The verified Code size optimization Pass 3 regular Rev 6 image
+(`b8e808f05828`, 84,030 flash and 3,835 static SRAM bytes) is installed on
+`/dev/ttyUSB0` (3× regular smoke `20261220-040545`, `040753`, `041001`; 3×
+`--apps` `20261220-041224`, `041436`, `041610`). Diagnostic image
+`593e393df2ba` builds at 97,610 flash / 4,114 static SRAM bytes (−1,920 B /
+−40 B vs `edaee35a9c97`). Previous Pass 2 image was `a9aff7a5c4c0` (84,196 flash /
+3,873 SRAM); Pass 1 was `2af34f4c70a9` (85,186 flash / 3,873 SRAM); `2cb86d8`
+stock was `83f411bbf2ad` (85,886 flash / 3,873 SRAM).
 
 ## Supporting evidence
 

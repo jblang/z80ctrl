@@ -123,3 +123,15 @@ stock,transfer-submit-time-search,81920,3867,search_files,15,222
 stock,transfer-submit-time-search,81920,3867,submit_present,84,80
 stock,transfer-submit-time-search,81920,3867,cpmfs_transfer_record,71,321
 stock,transfer-submit-time-search,81920,3867,cpmfs_set_mtime,133,134
+2cb86d8,stock,85886,3873,bdos_execute,188,1295
+2cb86d8,stock,85886,3873,record_io,171,541
+2cb86d8,submit,85936,3873,bdos_execute,188,1237
+2cb86d8,submit,85936,3873,submit_present,84,80
+2cb86d8,time,85650,3873,bdos_execute,138,1038
+2cb86d8,time,85650,3873,cpmfs_set_mtime,133,135
+2cb86d8,submit+time,85506,3873,bdos_execute,76,884
+2cb86d8,submit+time,85506,3873,submit_present,84,80
+2cb86d8,submit+time,85506,3873,cpmfs_set_mtime,133,135
+2cb86d8-codesize-p3,pass3-final,84030,3835,bdos_execute,76,884
+2cb86d8-codesize-p3,pass3-final,84030,3835,mem_loadbin_buf,66,118
+2cb86d8-codesize-p3,pass3-final,84030,3835,path_op_work,30,591

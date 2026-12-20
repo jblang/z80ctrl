@@ -309,12 +309,12 @@ int floppy_bootload(void)
     enum { HEADER_SIZE = 3, RECORD_SIZE = 128, BOOT_END = 0x5c00 };
     const diskimg_slot_t* slot = diskimg_get(0);
     if (!slot || !slot->mounted) {
-        printf_P(PSTR("boot error: drive 0 not mounted\n"));
+        puts_P(PSTR("boot error: drive 0 not mounted"));
         return 0;
     }
     bool simh = slot->format == DISKIMG_FMT_SIMH;
     if (!simh && slot->format != DISKIMG_FMT_ALTAIR) {
-        printf_P(PSTR("boot error: expected an Altair or SIMH image\n"));
+        puts_P(PSTR("boot error: expected an Altair or SIMH image"));
         return 0;
     }
     if (ctl.unit == 0 && flush_sector() != FR_OK)

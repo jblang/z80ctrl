@@ -169,7 +169,7 @@ static bool open_image(diskimg_slot_t* slot, const char* filename, bool automati
     FRESULT fr = fat_guard_mutation(filename, true);
     if (fr == FR_DENIED) {
         if (!automatic)
-            printf_P(PSTR("error: image already mounted\n"));
+            puts_P(PSTR("error: image already mounted"));
         return false;
     }
     if (fr == FR_OK) {
@@ -333,7 +333,7 @@ static FRESULT raw137_seek(FIL* fp, FSIZE_t offset)
         return FR_OK;
     FRESULT fr = ffw_seek(fp, offset);
     if (fr == FR_OK && f_tell(fp) != offset) {
-        printf_P(PSTR("disk image seek did not reach requested sector\n"));
+        puts_P(PSTR("disk image seek did not reach requested sector"));
         return FR_DENIED;
     }
     return fr;

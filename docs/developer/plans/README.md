@@ -31,7 +31,6 @@ Each links to its measurements and the
 
 | Plan | Next step |
 | --- | --- |
-| [Code size optimization](firmware-optimization/code-size-optimization.md) | Use the linked module ranking to target CP/M file handling, BDOS and monitor commands. |
 | [AVR compiler and linker flags](firmware-optimization/avr-compiler-flags.md) | Keep the selected settings through code trials. Repeat the screen at the end and recheck inlining if flags change. |
 
 ## Firmware features

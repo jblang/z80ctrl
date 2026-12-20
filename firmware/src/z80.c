@@ -62,7 +62,7 @@ void cli_clkdiv(int argc, char* argv[])
         if (parse_dec(argv[1], UINT8_MAX, &tmp) && tmp >= 2)
             set_clkdiv(tmp);
         else
-            printf_P(PSTR("usage: clkdiv <divider>; minimum divider is 2\n"));
+            puts_P(PSTR("usage: clkdiv <divider>; minimum divider is 2"));
     }
     uint16_t freq = F_CPU / get_clkdiv() / 1000; /* Clock in kHz for decimal MHz output. */
     printf_P(PSTR("current speed is %u.%03u MHz (clkdiv=%d)\n"), freq / 1000, freq - (freq / 1000) * 1000, get_clkdiv());
@@ -145,8 +145,11 @@ static void set_break_key(const char* text)
     else if (parse_hex(text, 0x7f, &key) && (key <= 0x1f || key == 0x7f))
         watch_key = key;
     else
-        printf_P(PSTR("invalid argument\n"));
+        puts_P(PSTR("invalid argument"));
 }
+
+/** @brief Packed switch mode names for breakwatch(). */
+static const char switch_modes[] PROGMEM = "off\0on";
 
 /** List or update breakpoints, stop signals and watches.
  * @param argc Argument count including the command name.
@@ -169,11 +172,12 @@ static void breakwatch(int argc, char* argv[], range* ranges)
             print_switch(skip_strings(stop_names, i), mask & pgm_read_byte(&stop_bits[i]));
         if (!watching)
             print_break_key();
-        printf_P(PSTR("\nusage:\n\t%s <type> [start] [end]\n"), argv[0]);
-        printf_P(PSTR("\t%s <type> off to disable type\n"), argv[0]);
-        printf_P(PSTR("\t%s (halt|reset|int|nmi) [on|off]\n"), argv[0]);
+        printf_P(PSTR("\nusage:\n\t%s <type> [start] [end]\n"
+                      "\t%s <type> off to disable type\n"
+                      "\t%s (halt|reset|int|nmi) [on|off]\n"),
+                 argv[0], argv[0], argv[0]);
         if (!watching)
-            printf_P(PSTR("\tbreak key [^KEY|01-1F|7F|off]\n"));
+            puts_P(PSTR("\tbreak key [^KEY|01-1F|7F|off]"));
         printf_P(PSTR("\t%s off to clear %S\n"), argv[0], watching ? PSTR("all watches") : PSTR("address breakpoints"));
         return;
     }
@@ -192,7 +196,7 @@ static void breakwatch(int argc, char* argv[], range* ranges)
         else if (argc == 3)
             set_break_key(argv[2]);
         else
-            printf_P(PSTR("usage: break key [^KEY|01-1F|7F|off]\n"));
+            puts_P(PSTR("usage: break key [^KEY|01-1F|7F|off]"));
         return;
     }
     int8_t index = find_pgm_string(argv[1], stop_names, sizeof stop_bits);
@@ -203,7 +207,7 @@ static void breakwatch(int argc, char* argv[], range* ranges)
             print_switch(skip_strings(stop_names, index), mask & bit);
             return;
         }
-        int8_t mode = find_pgm_string(argv[2], PSTR("off\0on"), 2);
+        int8_t mode = find_pgm_string(argv[2], switch_modes, 2);
         if (argc > 3 || mode < 0) {
             printf_P(PSTR("usage: %s %s [on|off]\n"), argv[0], argv[1]);
             return;
@@ -217,7 +221,7 @@ static void breakwatch(int argc, char* argv[], range* ranges)
     }
     int8_t type = find_pgm_string(argv[1], debug_names, DEBUGCNT); /* Event index, or -1. */
     if (type < 0) {
-        printf_P(PSTR("error: unknown type\n"));
+        puts_P(PSTR("error: unknown type"));
         return;
     }
     if (argc == 2) {

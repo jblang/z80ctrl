@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -38,6 +39,7 @@ static DWORD next_sclust = 10;
 static unsigned syncs;
 static unsigned stats;
 static const char* last_message_format;
+static char last_puts[128];
 static uint8_t dma_guest[0x10000];
 
 bool diskimg_has_file(const FIL* file) { (void)file; return false; }
@@ -56,6 +58,14 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
 
 int printf_P(const char* format, ...)
 {
+    if (strcmp(format, "%s\n") == 0) {
+        va_list args;
+        va_start(args, format);
+        snprintf(last_puts, sizeof last_puts, "%s\n", va_arg(args, const char*));
+        va_end(args);
+        last_message_format = last_puts;
+        return 0;
+    }
     last_message_format = format;
     return 0;
 }

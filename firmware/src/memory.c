@@ -38,6 +38,7 @@
 #endif
 #include "tms9918.h"
 
+#include "compiler.h"
 #include "harvard.h"
 #include "ihex.h"
 #include "strutil.h"
@@ -57,7 +58,7 @@ void cli_base(int argc, char* argv[])
         if (!parse_hex(argv[1], max_addr, &addr))
             printf_P(PSTR("base address must be hexadecimal and within 00000-%05lX\n"), max_addr);
         else if ((addr & 0xffff) != 0)
-            printf_P(PSTR("base address must be a multiple of 0x10000\n"));
+            puts_P(PSTR("base address must be a multiple of 0x10000"));
         else {
             base_addr = addr;
 #if FEAT_INTEL_HEX
@@ -97,17 +98,17 @@ static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
 
     /* j prints the per-byte offsets in the hexadecimal and ASCII headings. */
     term_watch_ctrl_c(true);
-    printf_P(PSTR("ADDR   "));
+    fputs_P(PSTR("ADDR   "), stdout);
     for (uint8_t j = 0; j < buflen; j++) {
         printf_P(PSTR("+%X "), j);
         if (j % 4 == 3 && screenwidth > 41)
-            printf_P(PSTR(" "));
+            putchar(' ');
     }
     if (screenwidth > 40)
-        printf_P(PSTR(" "));
+        putchar(' ');
     for (uint8_t j = 0; j < buflen; j++)
         printf_P(PSTR("%X"), j);
-    printf_P(PSTR("\n"));
+    putchar('\n');
 
     /* i is the current row address. Each j selects a byte of the row for
      * the hex or ASCII column, and the ASCII pass advances i. */
@@ -118,13 +119,13 @@ static void dump_mem(int argc, char* argv[], mem_readfunc_t reader)
         for (uint8_t j = 0; j < buflen; j++) {
             printf_P(PSTR("%02X "), buf[j]);
             if (j % 4 == 3 && screenwidth > 41)
-                printf_P(PSTR(" "));
+                putchar(' ');
         }
         if (screenwidth > 40)
-            printf_P(PSTR(" "));
+            putchar(' ');
         for (uint8_t j = 0; j < buflen; j++, i++)
             printf_P(PSTR("%c"), printable_char(buf[j], '.'));
-        printf_P(PSTR("\n"));
+        putchar('\n');
     }
     term_watch_ctrl_c(false);
     start = term_cancelled ? i : end + buflen;
@@ -142,21 +143,18 @@ void cli_tmsdump(int argc, char* argv[])
 }
 #endif
 
-/** Prepare a 256-byte pattern and write it across the requested range.
- * @param argc Argument count including the command name.
+/** @brief Prepare a pattern in the caller's buffer and write it across the range.
+ * Kept NOINLINE so the 256-byte buffer stays off this frame.
  * @param argv Command name, inclusive hexadecimal bounds and pattern operand.
  * @param writer Callback that accepts each chunk at its destination address.
+ * @param buf Caller-supplied 256-byte pattern buffer.
  */
-static void fill_mem(int argc, char* argv[], mem_writefunc_t writer)
+static NOINLINE void fill_mem_buf(char* argv[], mem_writefunc_t writer, uint8_t buf[256])
 {
-    (void)argc;
     uint32_t start, end; /* Next address to write and inclusive range end. */
     if (!parse_addr_range(argv[1], argv[2], MAX_MEMORY_ADDRESS, &start, &end))
         return;
 
-    /* buf holds the repeating pattern. Each i selects a slot in the
-     * ascending or descending ramp. value is the alternative constant byte. */
-    uint8_t buf[256];
     if (strcasecmp_P(argv[3], PSTR("asc")) == 0) {
         for (uint16_t i = 0; i < 256; i++)
             buf[i] = i;
@@ -167,17 +165,29 @@ static void fill_mem(int argc, char* argv[], mem_writefunc_t writer)
         uint32_t value;
         if (!parse_hex_err(argv[3], UINT8_MAX, &value))
             return;
-        memset(buf, value, sizeof buf);
+        memset(buf, value, 256);
     }
 
     uint32_t remaining = end - start + 1; /* Bytes still owed to the writer. */
     while (remaining > 0) {
         /* Next write length, capped at the pattern buffer size. */
-        uint16_t chunk = remaining < sizeof buf ? remaining : sizeof buf;
+        uint16_t chunk = remaining < 256 ? remaining : 256;
         writer(start, buf, chunk);
         start += chunk;
         remaining -= chunk;
     }
+}
+
+/** Prepare a 256-byte pattern and write it across the requested range.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, inclusive hexadecimal bounds and pattern operand.
+ * @param writer Callback that accepts each chunk at its destination address.
+ */
+static void fill_mem(int argc, char* argv[], mem_writefunc_t writer)
+{
+    (void)argc;
+    uint8_t buf[256];
+    fill_mem_buf(argv, writer, buf);
 }
 
 void cli_fill(int argc, char* argv[])
@@ -192,36 +202,44 @@ void cli_tmsfill(int argc, char* argv[])
 }
 #endif
 
+/** @brief Validate and write batch operands for @ref cli_poke.
+ * Kept NOINLINE so the byte buffer stays off the interactive poke stack frame.
+ * @param addr First target address in the current 64 KiB bank.
+ * @param argc Argument count including the command name (at least 3).
+ * @param argv Command tokens starting at the command name.
+ */
+static NOINLINE void poke_batch(uint32_t addr, int argc, char* argv[])
+{
+    uint8_t bytes[MAXARGS - 2];
+    for (int i = 2; i < argc; i++) {
+        uint32_t value;
+        if (!parse_hex(argv[i], UINT8_MAX, &value)) {
+            puts_P(PSTR("invalid poke byte"));
+            return;
+        }
+        bytes[i - 2] = value;
+    }
+    for (int i = 2; i < argc; i++, addr++)
+        mem_write_banked(addr, &bytes[i - 2], 1);
+}
+
 void cli_poke(int argc, char* argv[])
 {
     if (argc > MAXARGS) {
-        printf_P(PSTR("usage: poke <start> [value...]\n"));
+        puts_P(PSTR("usage: poke <start> [value...]"));
         return;
     }
     uint32_t addr; /* First address, then the byte currently being edited. */
     if (!parse_hex(argv[1], MAX_MEMORY_ADDRESS, &addr) ||
         (argc >= 3 && (uint32_t)(argc - 3) > MAX_MEMORY_ADDRESS - addr)) {
-        printf_P(PSTR("invalid poke address range\n"));
+        puts_P(PSTR("invalid poke address range"));
         return;
     }
     if (argc >= 3) {
-        /* Validate every byte into bytes before changing memory. The first
-         * i walks operands and value holds each parsed byte. The second i
-         * selects the validated bytes in the same order for writing. */
-        uint8_t bytes[MAXARGS - 2];
-        for (int i = 2; i < argc; i++) {
-            uint32_t value;
-            if (!parse_hex(argv[i], UINT8_MAX, &value)) {
-                printf_P(PSTR("invalid poke byte\n"));
-                return;
-            }
-            bytes[i - 2] = value;
-        }
-        for (int i = 2; i < argc; i++, addr++)
-            mem_write_banked(addr, &bytes[i - 2], 1);
+        poke_batch(addr, argc, argv);
         return;
     }
-    printf_P(PSTR("enter valid hex to replace; blank to leave unchanged; 'x' to exit.\n"));
+    puts_P(PSTR("enter valid hex to replace; blank to leave unchanged; 'x' to exit."));
     for (; addr <= MAX_MEMORY_ADDRESS; addr++) {
         char buf[16];  /* Interactive reply for this address. */
         uint8_t value; /* Current byte to print, then the replacement byte. */
@@ -244,7 +262,7 @@ void cli_erase(int argc, char* argv[])
 {
     (void)argc;
     if (mem_type != MEM_512K_ROM_RAM) {
-        printf_P(PSTR("flash requires 512K ROM/RAM card\n"));
+        puts_P(PSTR("flash requires 512K ROM/RAM card"));
         return;
     }
     uint32_t addr; /* Sector address, or an out-of-chip address for whole-chip erase. */

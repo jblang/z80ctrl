@@ -44,11 +44,9 @@ void sn76489_mute()
     DATA_OUTPUT;
     ADDRLO_WRITE(SN76489_PORT);
     IORQ_LO;
-    /* Maximum attenuation commands for the three tone channels and the noise channel. */
-    static const uint8_t mute_cmds[] = { 0x9F, 0xBF, 0xDF, 0xFF };
-    /* i selects the next channel attenuation byte. */
-    for (uint8_t i = 0; i < sizeof mute_cmds; i++) {
-        DATA_WRITE(mute_cmds[i]);
+    /* Maximum attenuation commands (9Fh, BFh, DFh, FFh) for the four channels. */
+    for (uint8_t i = 0, cmd = 0x9f; i < 4; i++, cmd += 0x20) {
+        DATA_WRITE(cmd);
         WR_LO;
         _delay_us(10);
         WR_HI;

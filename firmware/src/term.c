@@ -42,7 +42,7 @@ void cli_screen(int argc, char* argv[])
         screenwidth = tmpwidth;
     if (argc >= 3 && parse_dec(argv[2], UINT8_MAX, &tmpheight) && tmpheight >= 24)
         screenheight = tmpheight;
-    printf_P(PSTR("usage: screen <width> <height>\n"));
+    puts_P(PSTR("usage: screen <width> <height>"));
     printf_P(PSTR("current screen size is %dx%d\n"), screenwidth, screenheight);
 }
 
@@ -50,7 +50,7 @@ void cli_cls(int argc, char* argv[])
 {
     (void)argc;
     (void)argv;
-    printf_P(PSTR("\e[0m\e[;H\e[2J"));
+    fputs_P(PSTR("\e[0m\e[;H\e[2J"), stdout);
 }
 
 void cli_esc(int argc, char* argv[])

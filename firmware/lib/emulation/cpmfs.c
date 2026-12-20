@@ -562,9 +562,7 @@ static FRESULT open_cached(const char* path, uint8_t mode, bool fallback_ro, fil
     }
     if (slot && mode == access && (slot->file.flag & access) == access &&
         f_error(&slot->file) == FR_OK) {
-        last_file = (uint8_t)(slot - files);
-        *out = slot;
-        return FR_OK;
+        goto done;
     }
     if (slot) {
         FRESULT fr = close_slot(slot);
@@ -614,9 +612,7 @@ static FRESULT open_cached(const char* path, uint8_t mode, bool fallback_ro, fil
         if (fr != FR_OK)
             return fr;
         if ((slot->file.flag & access) == access && f_error(&slot->file) == FR_OK) {
-            last_file = (uint8_t)(slot - files);
-            *out = slot;
-            return FR_OK;
+            goto done;
         }
         fr = close_slot(slot);
         if (fr != FR_OK)
@@ -644,6 +640,7 @@ static FRESULT open_cached(const char* path, uint8_t mode, bool fallback_ro, fil
     const char* slash = strrchr(path, '/');
     slot->dir_len = slash == NULL ? 0 : slash == path ? 1 : (uint8_t)(slash - path);
     fcb_setname(slot->fn, slash ? slash + 1 : path);
+done:
     last_file = (uint8_t)(slot - files);
     *out = slot;
     return FR_OK;
@@ -1058,10 +1055,19 @@ static FRESULT op_file_size(const char* root, fcb_t* fcb)
     return fr;
 }
 
-FRESULT cpmfs_set_mtime(const char* root, uint8_t user, const uint8_t* name,
-                        uint16_t date, uint16_t time)
+/** @brief Update modification time using a caller-supplied path buffer.
+ * Kept NOINLINE so the path buffer stays off this worker's frame.
+ * @param root Drive root selector.
+ * @param user CP/M user number.
+ * @param name Eleven-byte exact FCB filename.
+ * @param date Packed FAT modification date.
+ * @param time Packed FAT modification time.
+ * @param path Caller-supplied path scratch buffer.
+ * @return FR_OK or a validation, conflict, close, or FatFs error.
+ */
+static NOINLINE FRESULT set_mtime_buf(const char* root, uint8_t user, const uint8_t* name,
+                                      uint16_t date, uint16_t time, char path[CPMFS_PATH_MAX])
 {
-    char path[CPMFS_PATH_MAX];
     FILINFO info;
     FRESULT fr = file_path(root, user, name, path);
     if (fr != FR_OK)
@@ -1078,6 +1084,13 @@ FRESULT cpmfs_set_mtime(const char* root, uint8_t user, const uint8_t* name,
     info.fdate = date;
     info.ftime = time;
     return f_utime(path, &info);
+}
+
+NOINLINE FRESULT cpmfs_set_mtime(const char* root, uint8_t user, const uint8_t* name,
+                                 uint16_t date, uint16_t time)
+{
+    char path[CPMFS_PATH_MAX];
+    return set_mtime_buf(root, user, name, date, time, path);
 }
 
 /** @brief Resolve a rename template by copying wildcard bytes from the source name.
@@ -1285,7 +1298,7 @@ static FRESULT op_mutate(const char* root, uint8_t op, const fcb_t* fcb)
  * @param search Open search cursor and matching state.
  * @return FR_OK for a match, FR_NO_FILE at exhaustion, or a FatFs error.
  */
-static FRESULT next_search_match(search_t* search)
+static NOINLINE FRESULT next_search_match(search_t* search)
 {
     FILINFO info;
     for (;;) {

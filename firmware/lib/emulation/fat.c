@@ -205,21 +205,29 @@ static NOINLINE FRESULT rw_op(fat_mailbox_t* mb, FIL* fp, bool writing)
     return fr;
 }
 
+/** @brief Scratch buffers held by path_op() so path_op_work() keeps a compact frame. */
+typedef struct {
+    char path[FAT_PATH_MAX]; /**< Validated path operand or GETCWD result buffer. */
+    union {
+        FILINFO fno;                 /**< Metadata populated by FAT_CMD_STAT. */
+        char new_path[FAT_PATH_MAX]; /**< Validated destination path for FAT_CMD_RENAME. */
+    };
+} path_work_t;
+
 /** @brief Dispatch a native FAT command whose operand is a path.
  * @param[in,out] mb Guest path address and command fields, with result fields updated.
  * @param cmd Path-based FAT opcode.
+ * @param work Caller-supplied path and metadata scratch storage.
  * @return FatFs result or a parameter error.
  */
-static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
+static NOINLINE FRESULT path_op_work(fat_mailbox_t* mb, uint8_t cmd, path_work_t* work)
 {
-    /* Validated path operand, or current-directory scratch for GETCWD. */
-    char path[FAT_PATH_MAX];
     if (cmd == FAT_CMD_GETCWD) {
         /* Lookup or guest-copy status. len counts returned path bytes excluding its NUL. */
-        FRESULT fr = f_getcwd(path, sizeof path);
+        FRESULT fr = f_getcwd(work->path, sizeof work->path);
         uint16_t len = 0;
         if (fr == FR_OK) {
-            fr = mem_write_cstr(mb->buf1, mb->buf2, path, &len);
+            fr = mem_write_cstr(mb->buf1, mb->buf2, work->path, &len);
             if (fr == FR_OK)
                 mb->buf2 = len;
         }
@@ -227,13 +235,13 @@ static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     }
 
     if (cmd == FAT_CMD_GETFREE && mb->buf1 == 0)
-        path[0] = '\0';
-    else if (!mem_read_cstr(mb->buf1, path, sizeof path))
+        work->path[0] = '\0';
+    else if (!mem_read_cstr(mb->buf1, work->path, sizeof work->path))
         return FR_INVALID_NAME;
 
     switch (cmd) {
     case FAT_CMD_OPEN: {
-        if (path[0] == '\0')
+        if (work->path[0] == '\0')
             return FR_INVALID_NAME;
         /* First unused slot in the handle table for this object type. */
         uint8_t slot = 0;
@@ -243,15 +251,15 @@ static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
             return FR_TOO_MANY_OPEN_FILES;
 
         /* Status from checking the path against mounted images and open files. */
-        FRESULT fr = check_file_guard(path, (mb->flags & (uint8_t)~FA_READ) != 0,
-                                     mb->flags == FA_READ);
+        FRESULT fr = check_file_guard(work->path, (mb->flags & (uint8_t)~FA_READ) != 0,
+                                      mb->flags == FA_READ);
         if (fr != FR_OK)
             return fr;
 
         /* FatFs object owned by the chosen free file slot. */
         FIL* fp = &file_slots[slot].fp;
         memset(fp, 0, sizeof *fp);
-        fr = f_open(fp, path, mb->flags);
+        fr = f_open(fp, work->path, mb->flags);
         if (fr != FR_OK)
             return fr;
         if (diskimg_has_file(fp)) {
@@ -264,11 +272,9 @@ static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
         return FR_OK;
     }
     case FAT_CMD_STAT: {
-        /* FatFs metadata populated by stat or by advancing the directory cursor. */
-        FILINFO fno;
         /* Status of the path metadata lookup. */
-        FRESULT fr = f_stat(path, &fno);
-        return fr == FR_OK ? write_stat_to_guest(mb->buf2, &fno, mb) : fr;
+        FRESULT fr = f_stat(work->path, &work->fno);
+        return fr == FR_OK ? write_stat_to_guest(mb->buf2, &work->fno, mb) : fr;
     }
     case FAT_CMD_OPENDIR: {
         /* First unused slot in the handle table for this object type. */
@@ -279,7 +285,7 @@ static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
             return FR_TOO_MANY_OPEN_FILES;
         memset(&dir_slots[slot].dp, 0, sizeof dir_slots[slot].dp);
         /* Directory open result, controlling whether the handle is registered. */
-        FRESULT fr = f_opendir(&dir_slots[slot].dp, path[0] == '\0' ? "." : path);
+        FRESULT fr = f_opendir(&dir_slots[slot].dp, work->path[0] == '\0' ? "." : work->path);
         if (fr == FR_OK) {
             dir_slots[slot].open = true;
             mb->handle = slot;
@@ -288,36 +294,34 @@ static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     }
     case FAT_CMD_MKDIR: {
         FRESULT fr = prepare_fat_mutation();
-        return fr == FR_OK ? f_mkdir(path) : fr;
+        return fr == FR_OK ? f_mkdir(work->path) : fr;
     }
     case FAT_CMD_UNLINK: {
         /* Status from checking the path against mounted images and open files. */
-        FRESULT fr = check_file_guard(path, true, false);
-        return fr == FR_OK ? f_unlink(path) : fr;
+        FRESULT fr = check_file_guard(work->path, true, false);
+        return fr == FR_OK ? f_unlink(work->path) : fr;
     }
     case FAT_CMD_RENAME: {
-        /* Validated destination path for the rename. */
-        char new_path[FAT_PATH_MAX];
-        if (!mem_read_cstr(mb->buf2, new_path, sizeof new_path) || new_path[0] == '\0')
+        if (!mem_read_cstr(mb->buf2, work->new_path, sizeof work->new_path) || work->new_path[0] == '\0')
             return FR_INVALID_NAME;
         /* Status from checking the path against mounted images and open files. */
-        FRESULT fr = fat_guard_mutation(path, false);
+        FRESULT fr = fat_guard_mutation(work->path, false);
         if (fr == FR_OK)
-            fr = check_file_guard(new_path, true, false);
-        return fr == FR_OK ? f_rename(path, new_path) : fr;
+            fr = check_file_guard(work->new_path, true, false);
+        return fr == FR_OK ? f_rename(work->path, work->new_path) : fr;
     }
     case FAT_CMD_CHDIR:
-        return f_chdir(path);
+        return f_chdir(work->path);
     case FAT_CMD_CHMOD: {
         /* Status from checking the path against mounted images and open files. */
-        FRESULT fr = check_file_guard(path, true, false);
-        return fr == FR_OK ? f_chmod(path, mb->handle, mb->flags) : fr;
+        FRESULT fr = check_file_guard(work->path, true, false);
+        return fr == FR_OK ? f_chmod(work->path, mb->handle, mb->flags) : fr;
     }
     case FAT_CMD_GETFREE: {
         /* Free cluster count, volume pointer fs, and status fr from FatFs. */
         DWORD fre_clust = 0;
         FATFS* fs = NULL;
-        FRESULT fr = f_getfree(path, &fre_clust, &fs);
+        FRESULT fr = f_getfree(work->path, &fre_clust, &fs);
         if (fr == FR_OK) {
             /* Sectors per cluster on the queried volume. */
             uint16_t csize = fs ? fs->csize : 0;
@@ -329,6 +333,17 @@ static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
     default:
         return FR_INVALID_PARAMETER;
     }
+}
+
+/** @brief Allocate scratch buffers for path_op_work() so its frame stays compact.
+ * @param[in,out] mb Guest path address and command fields, with result fields updated.
+ * @param cmd Path-based FAT opcode.
+ * @return FatFs result or a parameter error.
+ */
+static NOINLINE FRESULT path_op(fat_mailbox_t* mb, uint8_t cmd)
+{
+    path_work_t work; /* Path operands and stat metadata kept off path_op_work()'s frame. */
+    return path_op_work(mb, cmd, &work);
 }
 
 NOINLINE void fat_execute(uint16_t addr, uint8_t cmd)

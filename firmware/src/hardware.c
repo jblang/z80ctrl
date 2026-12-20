@@ -44,12 +44,12 @@ void cli_baud(int argc, char* argv[])
     (void)argc;
     uint32_t uart, baud; /* Physical UART index and requested bits per second. */
     if (!parse_dec(argv[1], 1, &uart) || !parse_dec(argv[2], UINT32_MAX, &baud) || baud == 0) {
-        printf_P(PSTR("invalid baud rate\n"));
+        puts_P(PSTR("invalid baud rate"));
         return;
     }
     uart_flush();
     if (!uart_init(uart, baud))
-        printf_P(PSTR("invalid baud rate\n"));
+        puts_P(PSTR("invalid baud rate"));
 }
 
 #if FEAT_RTC
@@ -79,7 +79,7 @@ void cli_date(int argc, char* argv[])
         /* Hex formatting prints the two decimal nibbles directly. */
         printf_P(PSTR("The time is %x:%02x:%02x on %x/%x/%02x\n"),
                  date.hour, date.minute, date.second, date.month, date.day, date.year);
-        printf_P(PSTR("usage: date <yy mm dd wd hh mm ss>\n"));
+        puts_P(PSTR("usage: date <yy mm dd wd hh mm ss>"));
         return;
     }
 
@@ -92,7 +92,7 @@ void cli_date(int argc, char* argv[])
         .hour = fields[4], .minute = fields[5], .second = fields[6]
     };
     if (date.weekday < 1 || date.weekday > 7 || !rtc_valid_time(&date)) {
-        printf_P(PSTR("invalid argument\n"));
+        puts_P(PSTR("invalid argument"));
         return;
     }
     rtc_set(&date);
@@ -108,7 +108,7 @@ static bool parse_iox_selector(const char* arg, uint8_t* selector)
 {
     uint32_t value;
     if (!parse_hex(arg, UINT8_MAX, &value) || !iox_gpio_valid(value)) {
-        printf_P(PSTR("invalid IOX GPIO selector\n"));
+        puts_P(PSTR("invalid IOX GPIO selector"));
         return false;
     }
     *selector = value;

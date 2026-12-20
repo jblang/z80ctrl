@@ -384,11 +384,19 @@ void mem_write_banked_P(uint32_t addr, const void* buf, uint32_t len)
     mem_transfer(addr, (void*)buf, len, mem_write_page_P, true);
 }
 
-uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t start, uint32_t offset, uint32_t len)
+/** @brief Load a binary file into guest memory using a caller-supplied scratch buffer.
+ * @param mem_writefunc Writer callback for guest memory.
+ * @param filename FAT path to open for reading.
+ * @param start Load address, or negative to read a two-byte little-endian header.
+ * @param offset Byte offset within the source file.
+ * @param len Maximum bytes to copy, or zero for the 1 MiB limit.
+ * @param buf Caller-supplied 512-byte transfer buffer.
+ * @return Load address on success, 0 on header read failure, or (uint32_t)-1 if open fails.
+ */
+static NOINLINE uint32_t mem_loadbin_buf(mem_writefunc_t mem_writefunc, char* filename, int32_t start, uint32_t offset, uint32_t len, uint8_t* buf)
 {
     FIL fil;               /* FAT source file opened for this load. */
     UINT br;               /* Actual bytes read for an optional address header. */
-    uint8_t buf[512];       /* Scratch between file reads and the destination writer. */
     uint16_t load = start; /* Returned address, replaced by the file header when used. */
     if (len == 0)
         len = 0x100000;
@@ -404,10 +412,16 @@ uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t star
             }
             start = load;
         }
-        mem_stream_from_file(&fil, mem_writefunc, start, len, buf, sizeof buf, false, true, NULL);
+        mem_stream_from_file(&fil, mem_writefunc, start, len, buf, 512, false, true, NULL);
     }
     ffw_close(&fil);
     return load;
+}
+
+uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t start, uint32_t offset, uint32_t len)
+{
+    uint8_t buf[512]; /* Scratch between file reads and the destination writer. */
+    return mem_loadbin_buf(mem_writefunc, filename, start, offset, len, buf);
 }
 
 void mem_savebin(mem_readfunc_t mem_readfunc, char* filename, uint32_t start, uint32_t len)

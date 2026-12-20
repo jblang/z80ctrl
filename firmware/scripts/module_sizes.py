@@ -57,7 +57,13 @@ def linked_sizes(sections, symbols, owners, verbose=False):
     ends = {section: start for section, (start, size) in sections.items()}
     for (section, address, size), names in sorted(ranges.items()):
         start, length = sections[section]
-        if address < ends[section] or address + size > start + length:
+        if address + size > start + length:
+            raise ValueError(f"Overlapping or out-of-range symbol at {address:#x} in {section}")
+        if address < ends[section]:
+            # Linker SHF_MERGE string suffix folding can place a shorter literal
+            # completely inside a longer string already accounted for.
+            if address + size <= ends[section]:
+                continue
             raise ValueError(f"Overlapping or out-of-range symbol at {address:#x} in {section}")
         ends[section] = address + size
         sources = set()

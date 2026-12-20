@@ -106,7 +106,7 @@ static bool replace_endpoint(endpoint_t* ep, uint8_t mode, const char* filename,
     if (mode == ACIA_FILE) {
         // A guest stopped in the debugger can still have dirty CP/M records.
         if (FEAT_CPM_FAT && cpmfs_close_cache() != FR_OK) {
-            printf_P(PSTR("error closing CP/M files\n"));
+            puts_P(PSTR("error closing CP/M files"));
             return false;
         }
         uint8_t flags = writing ? FA_WRITE | FA_OPEN_APPEND : FA_READ;
@@ -116,7 +116,7 @@ static bool replace_endpoint(endpoint_t* ep, uint8_t mode, const char* filename,
             return ffw_close(&next) == FR_OK;
         if (diskimg_has_file(&next) || fat_check_open(&next, writing) != FR_OK) {
             ffw_close(&next);
-            printf_P(PSTR("file in use\n"));
+            puts_P(PSTR("file in use"));
             return false;
         }
     }
@@ -169,7 +169,7 @@ static void print_endpoint(const endpoint_t* ep)
     if (ep->mode == ACIA_FILE)
         printf_P(PSTR("%s"), ep->name);
     else if (ep->mode == ACIA_UNATTACHED)
-        printf_P(PSTR("none"));
+        fputs_P(PSTR("none"), stdout);
     else
         printf_P(PSTR("uart%u"), ep->mode - ACIA_UART0);
 }
@@ -179,7 +179,7 @@ void acia_list(void)
     for (uint8_t i = 0; i < ACIA_COUNT; i++) {
         printf_P(PSTR("acia%u read "), i);
         print_endpoint(&endpoints[i][ACIA_INPUT]);
-        printf_P(PSTR(" write "));
+        fputs_P(PSTR(" write "), stdout);
         print_endpoint(&endpoints[i][ACIA_OUTPUT]);
         putchar('\n');
     }

@@ -395,26 +395,38 @@ static void handle_floppy_info(dma_disk_mailbox_t* mb)
  */
 static uint8_t mailbox_size(uint8_t cmd)
 {
-    switch (cmd) {
-    case DMA_CMD_SYS_INFO:
-    case DMA_CMD_SYS_SET_CLKDIV:
-        return sizeof(dma_sys_mailbox_t);
-    case DMA_CMD_SYS_SET_BAUD:
-        return sizeof(dma_baud_mailbox_t);
-    case DMA_CMD_SYS_GET_ARGS:
-        return sizeof(dma_args_mailbox_t);
-    case DMA_CMD_SYS_GET_TIMER:
-    case DMA_CMD_SYS_SET_TIMER:
-        return sizeof(dma_timer_mailbox_t);
-    case DMA_CMD_RTC_GET_TIME:
-    case DMA_CMD_RTC_SET_TIME:
-        return sizeof(dma_rtc_mailbox_t);
-    case DMA_CMD_RTC_NVRAM_READ:
-    case DMA_CMD_RTC_NVRAM_WRITE:
-        return sizeof(dma_nvram_mailbox_t);
-    default:
+    _Static_assert(DMA_CMD_SYS_INFO == 0x10 && DMA_CMD_SYS_SET_CLKDIV == 0x11 &&
+                   DMA_CMD_SYS_SET_BAUD == 0x12 && DMA_CMD_SYS_GET_ARGS == 0x13 &&
+                   DMA_CMD_SYS_GET_TIMER == 0x16 && DMA_CMD_SYS_SET_TIMER == 0x17 &&
+                   DMA_CMD_RTC_GET_TIME == 0x20 && DMA_CMD_RTC_SET_TIME == 0x21 &&
+                   DMA_CMD_RTC_NVRAM_READ == 0x22 && DMA_CMD_RTC_NVRAM_WRITE == 0x23,
+                   "mailbox_size table must match DMA command IDs");
+    /* Fixed wire sizes for opcodes 10h through 23h. */
+    static const uint8_t sizes[DMA_CMD_RTC_NVRAM_WRITE - DMA_CMD_SYS_INFO + 1] PROGMEM = {
+        sizeof(dma_sys_mailbox_t),   /* 10h SYS_INFO */
+        sizeof(dma_sys_mailbox_t),   /* 11h SYS_SET_CLKDIV */
+        sizeof(dma_baud_mailbox_t),  /* 12h SYS_SET_BAUD */
+        sizeof(dma_args_mailbox_t),  /* 13h SYS_GET_ARGS */
+        sizeof(dma_disk_mailbox_t),  /* 14h unused */
+        sizeof(dma_disk_mailbox_t),  /* 15h unused */
+        sizeof(dma_timer_mailbox_t), /* 16h SYS_GET_TIMER */
+        sizeof(dma_timer_mailbox_t), /* 17h SYS_SET_TIMER */
+        sizeof(dma_disk_mailbox_t),  /* 18h retired */
+        sizeof(dma_disk_mailbox_t),  /* 19h retired */
+        sizeof(dma_disk_mailbox_t),  /* 1Ah SET_MB */
+        sizeof(dma_disk_mailbox_t),  /* 1Bh unused */
+        sizeof(dma_disk_mailbox_t),  /* 1Ch unused */
+        sizeof(dma_disk_mailbox_t),  /* 1Dh unused */
+        sizeof(dma_disk_mailbox_t),  /* 1Eh unused */
+        sizeof(dma_disk_mailbox_t),  /* 1Fh unused */
+        sizeof(dma_rtc_mailbox_t),   /* 20h RTC_GET_TIME */
+        sizeof(dma_rtc_mailbox_t),   /* 21h RTC_SET_TIME */
+        sizeof(dma_nvram_mailbox_t), /* 22h RTC_NVRAM_READ */
+        sizeof(dma_nvram_mailbox_t), /* 23h RTC_NVRAM_WRITE */
+    };
+    if (cmd < DMA_CMD_SYS_INFO || cmd > DMA_CMD_RTC_NVRAM_WRITE)
         return sizeof(dma_disk_mailbox_t);
-    }
+    return pgm_read_byte(&sizes[cmd - DMA_CMD_SYS_INFO]);
 }
 
 /** @brief Service one synchronous request while the AVR owns the Z80 bus. */

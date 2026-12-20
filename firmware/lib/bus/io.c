@@ -220,14 +220,26 @@ static NOINLINE bool portmap_test(const uint8_t map[32], uint8_t port)
  * @param start First port address.
  * @param end Last port address (equal to start for a single port).
  * @param name Label string in AVR program memory.
- * @param suffix Optional flash suffix (e.g. empty string or " (disabled)").
+ * @param suffix Optional flash suffix, or NULL for none.
  */
 static NOINLINE void print_entry(uint8_t start, uint8_t end, PGM_P name, PGM_P suffix)
 {
+    if (!suffix)
+        suffix = PSTR("");
     if (end > start)
         printf_P(PSTR("  %02X-%02X %S%S\n"), start, end, name, suffix);
     else
         printf_P(PSTR("  %02X    %S%S\n"), start, name, suffix);
+}
+
+/** @brief Print a software peripheral range, marking it disabled when J4 excludes it.
+ * @param start First port address.
+ * @param end Last port address.
+ * @param name Label string in AVR program memory.
+ */
+static void print_sw_entry(uint8_t start, uint8_t end, PGM_P name)
+{
+    print_entry(start, end, name, iowait_port_enabled(start) ? NULL : PSTR(" (disabled)"));
 }
 
 /** @brief Standard J4 jumper labels stored in flash to avoid SRAM switch tables. */
@@ -268,14 +280,19 @@ static PGM_P iowait_name(uint8_t mask)
 
 void iorq_survey(void)
 {
-    printf_P(PSTR("Board: z80ctrl REV%u"), (unsigned)BOARD_REV);
+    printf_P(PSTR("Board: z80ctrl REV%u"
 #ifdef F_CPU
-    printf_P(PSTR(" (%lu MHz)"), (unsigned long)(F_CPU / 1000000UL));
+                  " (%lu MHz)"
 #endif
 #ifdef GITVERSION
-    printf_P(PSTR(" " GITVERSION));
+                  " " GITVERSION
 #endif
-    printf_P(PSTR("\n"));
+                  "\n"),
+             (unsigned)BOARD_REV
+#ifdef F_CPU
+             , (unsigned long)(F_CPU / 1000000UL)
+#endif
+             );
 #ifdef IOX_SPI_MASKS
     printf_P(PSTR("IOX SPI masks: %S\n"), PSTR(SURVEY_STR(IOX_SPI_MASKS)));
 #endif
@@ -289,16 +306,14 @@ void iorq_survey(void)
     printf_P(PSTR("Memory: %S\n"), mem_name);
     printf_P(PSTR("I/O wait: %S\n"), iowait_name(IOWAIT_ACTIVE_MASK));
 
-    printf_P(PSTR("Software peripherals:\n"));
+    puts_P(PSTR("Software peripherals:"));
     for (uint16_t p = 0; p < 256;) {
         if (p == CTRL_BASE) {
-            print_entry(CTRL_BASE, CTRL_BASE + 2, PSTR("z80ctrl"),
-                        iowait_port_enabled(CTRL_BASE) ? PSTR("") : PSTR(" (disabled)"));
+            print_sw_entry(CTRL_BASE, CTRL_BASE + 2, PSTR("z80ctrl"));
             p += 3;
 #if FEAT_SIMH_FLOPPY
         } else if (p == DISK_BASE) {
-            print_entry(DISK_BASE, DISK_BASE + 2, PSTR("floppy"),
-                        iowait_port_enabled(DISK_BASE) ? PSTR("") : PSTR(" (disabled)"));
+            print_sw_entry(DISK_BASE, DISK_BASE + 2, PSTR("floppy"));
             p += 3;
 #endif
         } else if (p >= ACIA_BASE && p < ACIA_BASE + 2 * ACIA_COUNT && ((p - ACIA_BASE) & 1) == 0) {
@@ -311,8 +326,7 @@ void iorq_survey(void)
             p += 2;
 #if FEAT_MSX_KEY
         } else if (p == MSX_KEY_BASE) {
-            print_entry(MSX_KEY_BASE, MSX_KEY_BASE + 1, PSTR("msxkey"),
-                        iowait_port_enabled(MSX_KEY_BASE) ? PSTR("") : PSTR(" (disabled)"));
+            print_sw_entry(MSX_KEY_BASE, MSX_KEY_BASE + 1, PSTR("msxkey"));
             p += 2;
 #endif
         } else {
@@ -359,18 +373,18 @@ void iorq_survey(void)
     portmap_clear(detected, SN76489_PORT);
 #endif
 
-    printf_P(PSTR("Hardware peripherals:\n"));
+    puts_P(PSTR("Hardware peripherals:"));
     bool any = false;
     for (uint16_t p = 0; p < 256;) {
 #if FEAT_BANKING
         if (mem_type == MEM_512K_RAM && p == MEM_BANK_BASE) {
-            print_entry(MEM_BANK_BASE, MEM_BANK_BASE, PSTR("512k ram"), PSTR(""));
+            print_entry(MEM_BANK_BASE, MEM_BANK_BASE, PSTR("512k ram"), NULL);
             any = true;
             p++;
             continue;
         }
         if (mem_type == MEM_512K_ROM_RAM && p == MEM_BANK_BASE) {
-            print_entry(MEM_BANK_BASE, MEM_BANK_BASE + 4, PSTR("512k rom/ram"), PSTR(""));
+            print_entry(MEM_BANK_BASE, MEM_BANK_BASE + 4, PSTR("512k rom/ram"), NULL);
             any = true;
             p += 5;
             continue;
@@ -378,7 +392,7 @@ void iorq_survey(void)
 #endif
 #if FEAT_TMS9918
         if (tms_reg_port != 0xff && p == (uint16_t)(tms_reg_port - 1)) {
-            print_entry((uint8_t)(tms_reg_port - 1), tms_reg_port, PSTR("tms9918"), PSTR(""));
+            print_entry((uint8_t)(tms_reg_port - 1), tms_reg_port, PSTR("tms9918"), NULL);
             any = true;
             p += 2;
             continue;
@@ -386,7 +400,7 @@ void iorq_survey(void)
 #endif
 #if FEAT_SN76489
         if (p == SN76489_PORT) {
-            print_entry(SN76489_PORT, SN76489_PORT, PSTR("sn76489"), PSTR(""));
+            print_entry(SN76489_PORT, SN76489_PORT, PSTR("sn76489"), NULL);
             any = true;
             p++;
             continue;
@@ -397,14 +411,14 @@ void iorq_survey(void)
             do {
                 p++;
             } while (p < 256 && portmap_test(detected, (uint8_t)p));
-            print_entry((uint8_t)start, (uint8_t)(p - 1), PSTR("extern"), PSTR(""));
+            print_entry((uint8_t)start, (uint8_t)(p - 1), PSTR("extern"), NULL);
             any = true;
         } else {
             p++;
         }
     }
     if (!any)
-        printf_P(PSTR("  none\n"));
+        puts_P(PSTR("  none"));
 }
 
 void iorq_init(void)

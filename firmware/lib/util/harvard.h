@@ -36,6 +36,17 @@
 
 #ifdef __AVR__
 #include <avr/pgmspace.h>
+#if defined(__GNUC__) && !defined(__clang__) && !defined(DOXYGEN)
+#undef PSTR
+/** @brief Place a single NUL-terminated string literal in a linker-mergeable flash section.
+ * @param s Single NUL-terminated string literal without embedded NUL bytes.
+ */
+#define PSTR(s) (__extension__({                                                            \
+    static const char __c[] __attribute__((section(".progmem.str1.1,\"aMS\",@progbits,1;"))) \
+        = (s);                                                                              \
+    &__c[0];                                                                                \
+}))
+#endif
 #else
 /** @brief Empty host storage annotation. Objects use ordinary memory. */
 #define PROGMEM

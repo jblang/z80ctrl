@@ -135,7 +135,7 @@ static void printfn(const uint8_t* fn)
 
 void fcb_dump(const fcb_t* f)
 {
-    printf_P(PSTR("dr filename ext   cr ex s2   r0 r1 r2   rc s1\n"));
+    puts_P(PSTR("dr filename ext   cr ex s2   r0 r1 r2   rc s1"));
     printf_P(PSTR("%02x "), f->dr);
     printfn(f->fn);
     printf_P(PSTR("   %02x %02x %02x"), f->cr, f->ex, f->s2);
@@ -145,7 +145,7 @@ void fcb_dump(const fcb_t* f)
 
 void fcb_dir_dump(const dir_t* d)
 {
-    printf_P(PSTR("uu filename ext   ex s2   rc s1   alloc\n"));
+    puts_P(PSTR("uu filename ext   ex s2   rc s1   alloc"));
     printf_P(PSTR("%02x "), d->uu);
     printfn(d->fn);
     printf_P(PSTR("   %02x %02x"), d->ex, d->s2);

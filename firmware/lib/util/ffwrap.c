@@ -36,6 +36,7 @@
 #include "memory.h"
 #include "tms9918.h"
 
+#include "compiler.h"
 #include "harvard.h"
 
 #include "ffwrap.h"
@@ -301,7 +302,17 @@ static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
     return true;
 }
 
-void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
+/** @brief Enumerate wildcard arguments using caller-supplied path buffers.
+ * Kept NOINLINE so the 256 bytes of path buffers stay off this frame.
+ * @param operation Callback invoked for each matching path pair.
+ * @param count Number of source arguments.
+ * @param file Mutable wildcard source arguments.
+ * @param dest Optional destination file or directory path.
+ * @param srcpath Caller-supplied 128-byte source path buffer.
+ * @param destpath Caller-supplied 128-byte destination path buffer.
+ */
+static NOINLINE void iterate_paths(operation_t operation, int count, char* file[], char* dest,
+                                   char srcpath[128], char destpath[128])
 {
     /* Most recent enumeration or directory-close status. */
     FRESULT fr = FR_OK;
@@ -309,8 +320,6 @@ void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
     DIR dir;
     /* Matched directory entry or metadata from f_stat. */
     FILINFO fno;
-    /* Source and destination path work buffers, each with room for a NUL. */
-    char srcpath[128], destpath[128];
 
     /* Whether to append matched basenames to the destination. */
     bool dest_is_dir = dest != NULL && f_opendir(&dir, dest) == FR_OK;
@@ -342,8 +351,8 @@ void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
         fr = f_findfirst(&dir, &fno, parent ? parent : ".", pattern);
 
         while (fr == FR_OK && fno.fname[0] != 0) {
-            if (!join_path(srcpath, sizeof srcpath, parent, fno.fname) ||
-                (dest != NULL && !join_path(destpath, sizeof destpath, dest_is_dir ? dest : NULL,
+            if (!join_path(srcpath, 128, parent, fno.fname) ||
+                (dest != NULL && !join_path(destpath, 128, dest_is_dir ? dest : NULL,
                                             dest_is_dir ? fno.fname : dest))) {
                 fr = FR_INVALID_NAME;
                 break;
@@ -358,6 +367,13 @@ void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
     }
     if (fr != FR_OK)
         printf_P(PSTR("error enumerating files: %S\n"), ffw_error(fr));
+}
+
+NOINLINE void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
+{
+    /* Source and destination path work buffers, each with room for a NUL. */
+    char srcpath[128], destpath[128];
+    iterate_paths(operation, count, file, dest, srcpath, destpath);
 }
 
 /** @brief Packed error messages ordered by FatFs result code. */

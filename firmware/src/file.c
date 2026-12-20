@@ -88,7 +88,7 @@ void cli_dir(int argc, char* argv[])
     term_watch_ctrl_c(true);
     while (fr == FR_OK && finfo.fname[0] && !term_cancelled) {
         if (cnt % maxcnt == 0 && cnt != 0)
-            printf_P(PSTR("\n"));
+            putchar('\n');
         strcpy(buf, finfo.fname);
         if (finfo.fattrib & AM_DIR)
             strcat(buf, "/");
@@ -105,7 +105,7 @@ void cli_dir(int argc, char* argv[])
     else if (cnt)
         printf_P(PSTR("\n%u item(s)\n"), cnt);
     else
-        printf_P(PSTR("file not found\n"));
+        puts_P(PSTR("file not found"));
 }
 
 void cli_type(int argc, char* argv[])
@@ -155,7 +155,7 @@ void cli_loadhex(int argc, char* argv[])
     FILE file;       /* stdio stream over the handle for the HEX parser. */
     ihex_res result; /* Byte count, address span and errors from the parser. */
     if (argc < 2) {
-        printf_P(PSTR("loading from console; enter blank line to cancel\n"));
+        puts_P(PSTR("loading from console; enter blank line to cancel"));
         load_ihex(stdin, &result);
     } else {
         printf_P(PSTR("loading from %s\n"), argv[1]);
@@ -169,7 +169,7 @@ void cli_loadhex(int argc, char* argv[])
         printf_P(PSTR(" from %05lx-%05lx"), (unsigned long)result.min, (unsigned long)result.max);
     if (result.errors > 0)
         printf_P(PSTR(" with %u errors"), result.errors);
-    printf_P(PSTR("\n"));
+    putchar('\n');
 }
 
 void cli_savehex(int argc, char* argv[])
@@ -225,7 +225,7 @@ void cli_loadbin(int argc, char* argv[])
 void cli_flash(int argc, char* argv[])
 {
     if (mem_type != MEM_512K_ROM_RAM) {
-        printf_P(PSTR("flash requires 512K ROM/RAM card\n"));
+        puts_P(PSTR("flash requires 512K ROM/RAM card"));
         return;
     }
     loadbin_to(argc, argv, sst_write);
@@ -266,14 +266,14 @@ static NOINLINE void resume_terminal(void)
 static void zmodem_status(int result)
 {
     if (result == -2)
-        printf_P(PSTR("ZMODEM needs sz -w 1024\n"));
+        puts_P(PSTR("ZMODEM needs sz -w 1024"));
     else if (result < 0)
-        printf_P(PSTR("ZMODEM transfer failed\n"));
+        puts_P(PSTR("ZMODEM transfer failed"));
     else {
         if (result & ZM_TRUNCATED)
-            printf_P(PSTR("Warning! Filename truncated to 8.3\n"));
+            puts_P(PSTR("Warning! Filename truncated to 8.3"));
         if (result & ZM_SKIPPED)
-            printf_P(PSTR("ZMODEM skipped files\n"));
+            puts_P(PSTR("ZMODEM skipped files"));
     }
 }
 
@@ -299,7 +299,7 @@ void cli_sz(int argc, char* argv[])
 #if FEAT_XYMODEM
 void cli_rx(int argc, char* argv[])
 {
-    printf_P(PSTR("waiting for transfer to begin; press ^X twice to cancel\n"));
+    puts_P(PSTR("waiting for transfer to begin; press ^X twice to cancel"));
     xm_receive(argc - 1, &argv[1]);
     resume_terminal();
 }
@@ -309,7 +309,7 @@ void cli_sx(int argc, char* argv[])
     (void)argc;
     FIL fil; /* Read-only source file for the XMODEM sender. */
     if (ffw_open(&fil, NULL, argv[1], FA_READ) == FR_OK) {
-        printf_P(PSTR("beginning transmission; press ^X twice to cancel\n"));
+        puts_P(PSTR("beginning transmission; press ^X twice to cancel"));
         xm_transmit(&fil);
         ffw_close(&fil);
     }
@@ -337,7 +337,7 @@ static int host_script_line(FIL* fil, char buf[MAXBUF])
     if (len == MAXBUF && buf[len - 1] == '\r')
         len--;
     if (len >= MAXBUF) {
-        printf_P(PSTR("command line is too long\n"));
+        puts_P(PSTR("command line is too long"));
         return -1;
     }
     if (count && len < MAXBUF - 1)

@@ -133,7 +133,7 @@ void cpnet_unmount_all(void)
     /* Commit all removals together after every close succeeds. */
     memset(roots, 0, sizeof roots);
     readonly_drives = 0;
-    printf_P(PSTR("removed all shares\n"));
+    puts_P(PSTR("removed all shares"));
 }
 
 void cpnet_list_mounts(void)
@@ -149,6 +149,6 @@ void cpnet_list_mounts(void)
         }
     }
     if (!any)
-        printf_P(PSTR("no directories shared\n"));
+        puts_P(PSTR("no directories shared"));
 }
 #endif

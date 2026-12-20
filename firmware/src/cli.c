@@ -66,6 +66,23 @@ void cli_help(int argc, char* argv[]);
  */
 typedef void (*cli_handler_t)(int argc, char* argv[]);
 
+/** @name Shared usage-string tag literals for the command table.
+ * @{
+ */
+#define CLI_U_PATH         "\x01" /**< Index into @ref cli_shared_usages for `<path>`. */
+#define CLI_U_FROM_TO      "\x02" /**< Index into @ref cli_shared_usages for `<from> <to>`. */
+#define CLI_U_ADDR_OPT     "\x03" /**< Index into @ref cli_shared_usages for `[addr]`. */
+#define CLI_U_FILENAME_OPT "\x04" /**< Index into @ref cli_shared_usages for `[filename]`. */
+#define CLI_U_FILES        "\x05" /**< Index into @ref cli_shared_usages for `<file> [file ...]`. */
+#define CLI_U_ADDR         "\x06" /**< Index into @ref cli_shared_usages for `<addr>`. */
+#define CLI_U_FILENAME     "\x07" /**< Index into @ref cli_shared_usages for `<filename>`. */
+#define CLI_U_PATH_OPT     "\x08" /**< Index into @ref cli_shared_usages for `[path]`. */
+#define CLI_U_ADDR_END     "\x09" /**< Index into @ref cli_shared_usages for `[addr] [end]`. */
+#define CLI_U_FILL         "\x0a" /**< Index into @ref cli_shared_usages for `<from> <to> <value>`. */
+#define CLI_U_LOAD         "\x0b" /**< Index into @ref cli_shared_usages for `<from> <filename> [offset] [length]`. */
+#define CLI_U_CYCLES       "\x0c" /**< Index into @ref cli_shared_usages for `[cycles]`. */
+/** @} */
+
 /** @def CMD
  * @brief Emit one command table row in the layout requested by the current include.
  *
@@ -88,6 +105,33 @@ static const char cli_commands[] PROGMEM = {
 #include "cli_commands.h"
 #undef CMD
 };
+#undef CLI_U_PATH
+#undef CLI_U_FROM_TO
+#undef CLI_U_ADDR_OPT
+#undef CLI_U_FILENAME_OPT
+#undef CLI_U_FILES
+#undef CLI_U_ADDR
+#undef CLI_U_FILENAME
+#undef CLI_U_PATH_OPT
+#undef CLI_U_ADDR_END
+#undef CLI_U_FILL
+#undef CLI_U_LOAD
+#undef CLI_U_CYCLES
+
+/** @brief Packed repeated usage strings referenced by 1-based control-byte tags in the command table. */
+static const char cli_shared_usages[] PROGMEM =
+    "<path>\0"
+    "<from> <to>\0"
+    "[addr]\0"
+    "[filename]\0"
+    "<file> [file ...]\0"
+    "<addr>\0"
+    "<filename>\0"
+    "[path]\0"
+    "[addr] [end]\0"
+    "<from> <to> <value>\0"
+    "<from> <filename> [offset] [length]\0"
+    "[cycles]\0";
 
 /** @brief AVR flash table of built-in handlers indexed by command ordinal. */
 static cli_handler_t const cli_functions[] PROGMEM = {
@@ -199,7 +243,7 @@ void cli_about(int argc, char* argv[])
         if (strcasecmp_P(argv[1], PSTR("features")) == 0)
             printf_P(sizeof cli_features > 1 ? cli_features : PSTR("none\n"));
         else
-            printf_P(PSTR("usage: about [features]\n"));
+            puts_P(PSTR("usage: about [features]"));
         return;
     }
     printf_P(PSTR("%S\n%S\n\nRun 'about features' to list enabled build features.\n"),
@@ -230,13 +274,15 @@ cli_command_t cli_parse_command(const char* start)
     cmd.next = NULL;
     if (strlen_P(start) != 0) {
         cmd.name = start;
-        cmd.args = cmd.name + strlen_P(cmd.name) + 1;
+        const char* args = cmd.name + strlen_P(cmd.name) + 1;
 #if FEAT_HELP_DESCRIPTIONS
-        cmd.desc = cmd.args + strlen_P(cmd.args) + 1;
+        cmd.desc = args + strlen_P(args) + 1;
         cmd.next = cmd.desc + strlen_P(cmd.desc) + 1;
 #else
-        cmd.next = cmd.args + strlen_P(cmd.args) + 1;
+        cmd.next = args + strlen_P(args) + 1;
 #endif
+        uint8_t tag = pgm_read_byte(args);
+        cmd.args = (tag > 0 && tag < ' ') ? skip_strings(cli_shared_usages, tag - 1) : args;
         if (strlen_P(cmd.next) == 0)
             cmd.next = NULL;
     }
@@ -330,7 +376,7 @@ static NOINLINE void dispatch_line(char* buf, char* argv[MAXARGS])
     int argc = 0;
     for (char* arg = strtok(buf, WHITESPACE); arg != NULL; arg = strtok(NULL, WHITESPACE)) {
         if (argc == MAXARGS - 1) {
-            printf_P(PSTR("too many command arguments\n"));
+            puts_P(PSTR("too many command arguments"));
             return;
         }
         argv[argc++] = arg;
@@ -384,7 +430,7 @@ int cli_readline(FILE* stream, char* buf, size_t capacity)
         if (len == -1)
             return 0;
         if (len == TERM_OVERFLOW || (size_t)len >= capacity) {
-            printf_P(PSTR("command line is too long\n"));
+            puts_P(PSTR("command line is too long"));
             return -1;
         }
         memcpy(buf, line, len + 1);
@@ -408,7 +454,7 @@ int cli_readline(FILE* stream, char* buf, size_t capacity)
         return 0;
     while (c != '\n' && c != EOF)
         c = fgetc(stream);
-    printf_P(PSTR("command line is too long\n"));
+    puts_P(PSTR("command line is too long"));
     return -1;
 }
 
@@ -421,7 +467,7 @@ void cli_loop(void)
         if (term_cancelled) {
             term_cancelled = false;
             clearerr(stdin);
-            printf_P(PSTR("^C\n"));
+            puts_P(PSTR("^C"));
         }
         fr = f_getcwd(buf, MAXBUF);
         if (fr)
@@ -432,7 +478,7 @@ void cli_loop(void)
 #if FEAT_INTEL_HEX
             ihex_discard_line(buf);
 #endif
-            printf_P(PSTR("command line is too long\n"));
+            puts_P(PSTR("command line is too long"));
         } else if (len > 0)
             cli_dispatch(buf);
     }
@@ -440,7 +486,7 @@ void cli_loop(void)
 
 void cli_start(void)
 {
-    printf_P(PSTR("\n\ntype help to list available commands; about for credits\n"));
+    puts_P(PSTR("\n\ntype help to list available commands; about for credits"));
     cli_exec(AUTOEXEC);
     cli_loop();
 }

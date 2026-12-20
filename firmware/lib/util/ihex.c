@@ -262,7 +262,7 @@ void load_ihex(FILE* file, ihex_res* result)
         int len = console ? term_readline(file, ihex) : read_ihex_line(file, ihex);
         if (len == -1) {
             if (!console) {
-                printf_P(PSTR("error reading file\n"));
+                puts_P(PSTR("error reading file"));
                 result->errors++;
             }
             break;

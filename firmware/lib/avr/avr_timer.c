@@ -30,6 +30,23 @@
 #include <avr/io.h>
 #include <stdint.h>
 
+#ifdef __AVR__
+#include <avr/pgmspace.h>
+/** @brief Place constant prescaler tables in flash on AVR targets. */
+#define TIMER_PROGMEM PROGMEM
+/** @brief Read a 16-bit prescaler divisor from flash. @param p Table entry address. */
+#define timer_read_u16(p) pgm_read_word(p)
+/** @brief Read an 8-bit clock-select encoding from flash. @param p Table entry address. */
+#define timer_read_u8(p) pgm_read_byte(p)
+#else
+/** @brief Empty storage qualifier for host mock builds. */
+#define TIMER_PROGMEM
+/** @brief Read a 16-bit prescaler divisor directly on the host. @param p Table entry address. */
+#define timer_read_u16(p) (*(p))
+/** @brief Read an 8-bit clock-select encoding directly on the host. @param p Table entry address. */
+#define timer_read_u8(p) (*(p))
+#endif
+
 #include "avr_atomic.h"
 #include "avr_timer.h"
 
@@ -70,14 +87,16 @@ static uint8_t select_prescaler(uint32_t hz, const uint16_t* prescalers,
 {
     /* i selects a prescaler and its paired hardware encoding. */
     for (uint8_t i = 0; i < count; ++i) {
-        if (hz > 2UL * F_CPU / prescalers[i])
+        /* Candidate timer clock divisor read from program memory on AVR. */
+        uint16_t prescaler = timer_read_u16(&prescalers[i]);
+        if (hz > 2UL * F_CPU / prescaler)
             continue;
         /* Ratio denominator, combining the prescaler and requested frequency. */
-        uint32_t denominator = prescalers[i] * hz;
+        uint32_t denominator = prescaler * hz;
         /* Nearest integral period for the selected divisor. */
         uint32_t ticks = (F_CPU + denominator / 2) / denominator;
         if (ticks >= 1 && ticks <= max_ticks && timer_rate_close(denominator, ticks)) {
-            *out_select = selects[i];
+            *out_select = timer_read_u8(&selects[i]);
             *out_top = (uint16_t)(ticks - 1);
             return 1;
         }
@@ -93,9 +112,9 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
         return 0;
 
     /* Available clock divisors ordered from smallest to largest. */
-    static const uint16_t prescalers[] = {1, 8, 64, 256, 1024};
+    static const uint16_t prescalers[] TIMER_PROGMEM = {1, 8, 64, 256, 1024};
     /* Hardware clock-select values in matching prescaler order. */
-    static const uint8_t selects[] = {1, 2, 3, 4, 5};
+    static const uint8_t selects[] TIMER_PROGMEM = {1, 2, 3, 4, 5};
     /* Clock select encoding from the search. top is the chosen period minus one. */
     uint8_t chosen = 0;
     uint16_t top = 0;
@@ -170,9 +189,9 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
         return 0;
 
     /* Available clock divisors ordered from smallest to largest. */
-    static const uint16_t prescalers[] = {1, 2, 4, 8, 16, 64, 256, 1024};
+    static const uint16_t prescalers[] TIMER_PROGMEM = {1, 2, 4, 8, 16, 64, 256, 1024};
     /* Hardware clock-select values in matching prescaler order. */
-    static const uint8_t selects[] = {
+    static const uint8_t selects[] TIMER_PROGMEM = {
         TCA_SINGLE_CLKSEL_DIV1_gc, TCA_SINGLE_CLKSEL_DIV2_gc,
         TCA_SINGLE_CLKSEL_DIV4_gc, TCA_SINGLE_CLKSEL_DIV8_gc,
         TCA_SINGLE_CLKSEL_DIV16_gc, TCA_SINGLE_CLKSEL_DIV64_gc,

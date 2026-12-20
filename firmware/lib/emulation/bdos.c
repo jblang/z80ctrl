@@ -214,7 +214,7 @@ static uint8_t mounted_drives(void)
  * @param[out] present Whether a submit file was found, valid on success.
  * @return FR_OK or the first filesystem error.
  */
-static FRESULT submit_present(bool* present)
+static NOINLINE FRESULT submit_present(bool* present)
 {
     *present = false;
     if (!FEAT_BDOS_FAT_SUBMIT_SCAN)
@@ -284,7 +284,7 @@ static uint16_t search_files(const char* root, uint8_t drive, bdos_mailbox_t* mb
     uint8_t slot = cpmfs_search_result(&sector, &mb->count);
 #if FEAT_DEBUG_BDOS
     if (bdos_debug) {
-        printf_P(PSTR("Directory Entry:\n"));
+        puts_P(PSTR("Directory Entry:"));
         fcb_dir_dump(&sector[slot]);
     }
 #endif

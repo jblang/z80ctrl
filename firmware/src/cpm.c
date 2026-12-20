@@ -59,6 +59,7 @@
 #include "z80.h"
 
 #include "ffwrap.h"
+#include "compiler.h"
 #include "harvard.h"
 #include "strutil.h"
 
@@ -94,6 +95,11 @@ void cli_romwbw(int argc, char* argv[])
 }
 #endif
 
+/** @brief Packed ACIA direction names for @ref cli_attach. */
+static const char attach_dirs[] PROGMEM = "w\0r\0rw\0";
+/** @brief Packed ACIA target names for @ref cli_attach. */
+static const char attach_targets[] PROGMEM = "none\0uart0\0uart1\0";
+
 void cli_attach(int argc, char* argv[])
 {
     if (argc == 1) {
@@ -102,8 +108,8 @@ void cli_attach(int argc, char* argv[])
     }
     uint32_t port;
     if (argc == 4 && parse_dec(argv[1], ACIA_COUNT - 1, &port)) {
-        int8_t dir = find_pgm_string(argv[2], PSTR("w\0r\0rw\0"), 3);
-        int8_t target = find_pgm_string(argv[3], PSTR("none\0uart0\0uart1\0"), 3);
+        int8_t dir = find_pgm_string(argv[2], attach_dirs, 3);
+        int8_t target = find_pgm_string(argv[3], attach_targets, 3);
         if (dir >= 0 && (dir != 2 || target >= 0)) {
             uint8_t mode = target < 0 ? ACIA_FILE : target;
             if (dir != ACIA_INPUT && !acia_attach(port, ACIA_OUTPUT, mode, argv[3]))
@@ -113,7 +119,7 @@ void cli_attach(int argc, char* argv[])
             return;
         }
     }
-    printf_P(PSTR("usage: attach [0-3 r|w|rw uart0|uart1|none|file]\n"));
+    puts_P(PSTR("usage: attach [0-3 r|w|rw uart0|uart1|none|file]"));
 }
 
 #if FEAT_DISK_IMAGES || FEAT_CPM_FAT
@@ -145,7 +151,7 @@ static int8_t image_drive(const char* arg)
         uint32_t number;
         if (parse_dec(arg, DISKIMG_NUM_DRIVES - 1, &number))
             return number;
-        printf_P(PSTR("drive must be A-H or 0-7\n"));
+        puts_P(PSTR("drive must be A-H or 0-7"));
     }
     return drive;
 }
@@ -166,11 +172,11 @@ void cli_mount(int argc, char* argv[])
             any = true;
         }
         if (!any)
-            printf_P(PSTR("no disk images mounted\n"));
+            puts_P(PSTR("no disk images mounted"));
         return;
     }
     if (argc != 3) {
-        printf_P(PSTR("usage: mount [drive filename]\n"));
+        puts_P(PSTR("usage: mount [drive filename]"));
         return;
     }
     int8_t drive = image_drive(argv[1]);
@@ -271,7 +277,7 @@ void cli_path(int argc, char* argv[])
         if (!*dir)
             continue;
         if (count == BDOS_PATH_COUNT || !normalize_directory(dir)) {
-            printf_P(PSTR("invalid CP/M search path\n"));
+            puts_P(PSTR("invalid CP/M search path"));
             return;
         }
         dirs[count++] = dir;
@@ -295,7 +301,7 @@ void cli_cpmuser(int argc, char* argv[])
     if (argc == 2) {
         uint32_t user;
         if (!parse_uint(argv[1], 10, 31, &user)) {
-            printf_P(PSTR("usage: cpmuser [0-31]\n"));
+            puts_P(PSTR("usage: cpmuser [0-31]"));
             return;
         }
         bdos_initial_user = user;
@@ -307,10 +313,13 @@ void cli_cpmuser(int argc, char* argv[])
 #endif
 
 #if FEAT_DEBUG_BDOS
+/** @brief Packed mode names for @ref cli_bdosdbg. */
+static const char bdosdbg_modes[] PROGMEM = "off\0on\0";
+
 void cli_bdosdbg(int argc, char* argv[])
 {
     if (argc == 2) {
-        int8_t mode = find_pgm_string(argv[1], PSTR("off\0on\0"), 2); /* Off, on, or invalid. */
+        int8_t mode = find_pgm_string(argv[1], bdosdbg_modes, 2); /* Off, on, or invalid. */
         if (mode >= 0)
             bdos_debug = mode;
     }
@@ -334,7 +343,7 @@ void cli_share(int argc, char* argv[])
         return;
     }
     if (drv < 0 || (argc == 4 && strcasecmp_P(argv[3], PSTR("ro")) != 0)) {
-        printf_P(PSTR("usage: share [drive] [directory] [ro]\n"));
+        puts_P(PSTR("usage: share [drive] [directory] [ro]"));
         return;
     }
     cpnet_mount(drv, argv[2], argc == 4);
@@ -349,7 +358,7 @@ void cli_unshare(int argc, char* argv[])
     }
     int8_t drv = parse_drive(argv[1]);
     if (drv < 0) {
-        printf_P(PSTR("usage: unshare <drive|all>\n"));
+        puts_P(PSTR("usage: unshare <drive|all>"));
         return;
     }
     cpnet_unmount(drv);
@@ -357,21 +366,22 @@ void cli_unshare(int argc, char* argv[])
 #endif
 
 #if FEAT_BDOS_FAT
-/** Load an entire CP/M image into its allowed region of banked Z80 memory.
+/** @brief Load a CP/M image using a caller-supplied transfer buffer.
+ * Kept NOINLINE so the buffer stays off this worker's stack frame.
  * @param name Image path on FAT.
  * @param first_address First permitted address, also used for a headerless image.
  * @param end_address Exclusive upper address bound.
  * @param runtime Whether the image starts with a versioned BDOS runtime header.
- * @return Load address on success or UINT32_MAX on failure. A transfer or
- * close failure can leave data already written to Z80 memory.
+ * @param buf Caller-supplied 128-byte transfer buffer.
+ * @return Load address on success or UINT32_MAX on failure.
  */
-static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_t end_address, bool runtime)
+static NOINLINE uint32_t load_cpm_image_buf(const char* name, uint32_t first_address,
+                                            uint32_t end_address, bool runtime, uint8_t buf[128])
 {
     FIL file; /* Input opened and closed by this helper. */
     if (f_open(&file, name, FA_READ) != FR_OK)
         return UINT32_MAX;
 
-    uint8_t buf[128];              /* Address header and subsequent transfer scratch. */
     UINT bytes;                    /* Actual bytes received for the address header. */
     uint32_t start = first_address; /* Effective payload start address. */
     uint32_t length = f_size(&file); /* Payload length after subtracting any header. */
@@ -391,9 +401,33 @@ static uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_
         length > 0 && length <= end_address - start;
 
     if (valid)
-        valid = mem_stream_from_file(&file, mem_write_banked, start, length, buf, sizeof buf, true, false, NULL) == FR_OK;
+        valid = mem_stream_from_file(&file, mem_write_banked, start, length, buf, 128, true, false, NULL) == FR_OK;
     FRESULT closed = f_close(&file); /* Close status contributes to overall success. */
     return valid && closed == FR_OK ? start : UINT32_MAX;
+}
+
+/** Load an entire CP/M image into its allowed region of banked Z80 memory.
+ * @param name Image path on FAT.
+ * @param first_address First permitted address, also used for a headerless image.
+ * @param end_address Exclusive upper address bound.
+ * @param runtime Whether the image starts with a versioned BDOS runtime header.
+ * @return Load address on success or UINT32_MAX on failure. A transfer or
+ * close failure can leave data already written to Z80 memory.
+ */
+static NOINLINE uint32_t load_cpm_image(const char* name, uint32_t first_address, uint32_t end_address, bool runtime)
+{
+    uint8_t buf[128]; /* Address header and subsequent transfer scratch. */
+    return load_cpm_image_buf(name, first_address, end_address, runtime, buf);
+}
+
+/** @brief Test whether a FAT path refers to an existing regular file.
+ * @param path FAT path to inspect.
+ * @param[out] info Metadata populated when the file exists.
+ * @return True when f_stat() succeeds and the entry is not a directory.
+ */
+static bool regular_file(const char* path, FILINFO* info)
+{
+    return f_stat(path, info) == FR_OK && !(info->fattrib & AM_DIR);
 }
 
 uint8_t cli_runcom(int argc, char* argv[], bool search_path)
@@ -417,7 +451,7 @@ uint8_t cli_runcom(int argc, char* argv[], bool search_path)
             if (dir[1])
                 strcat(filename, "/");
             strcat(filename, name);
-            if (f_stat(filename, &program) == FR_OK && !(program.fattrib & AM_DIR))
+            if (regular_file(filename, &program))
                 break;
         }
         if (i == utility_count)
@@ -425,28 +459,28 @@ uint8_t cli_runcom(int argc, char* argv[], bool search_path)
 #else
         return 0;
 #endif
-    } else if (f_stat(filename, &program) != FR_OK || (program.fattrib & AM_DIR)) {
+    } else if (!regular_file(filename, &program)) {
         return 0;
     }
     char tail[BDOS_COMMAND_TAIL_SIZE]; /* Encoded CP/M command tail installed by bdos_init(). */
     if (!bdos_build_command_tail(argc, argv, tail)) {
-        printf_P(PSTR("CP/M command tail is too long\n"));
+        puts_P(PSTR("CP/M command tail is too long"));
         return 1;
     }
     if (program.fsize == 0 || program.fsize > 0xff00UL) {
-        printf_P(PSTR("COM file has an invalid size\n"));
+        puts_P(PSTR("COM file has an invalid size"));
         return 1;
     }
     uint32_t program_end = 0x100 + program.fsize;
     /* runtime is the first BDOS path found, using current directory before root. */
     const char* runtime = NULL;
-    if (f_stat("zsdos.bin", &program) == FR_OK && !(program.fattrib & AM_DIR)) {
+    if (regular_file("zsdos.bin", &program)) {
         runtime = "zsdos.bin";
-    } else if (f_stat("/zsdos.bin", &program) == FR_OK && !(program.fattrib & AM_DIR)) {
+    } else if (regular_file("/zsdos.bin", &program)) {
         runtime = "/zsdos.bin";
     }
     if (!runtime) {
-        printf_P(PSTR("missing zsdos.bin\n"));
+        puts_P(PSTR("missing zsdos.bin"));
         return 1;
     }
     FRESULT root_result = bdos_capture_launch_root();
@@ -460,7 +494,7 @@ uint8_t cli_runcom(int argc, char* argv[], bool search_path)
         return 1;
     }
     if (load_cpm_image(filename, 0x100, start, false) == UINT32_MAX) {
-        printf_P(PSTR("cannot load COM program\n"));
+        puts_P(PSTR("cannot load COM program"));
         return 1;
     }
     bdos_init(argc, argv, tail);
