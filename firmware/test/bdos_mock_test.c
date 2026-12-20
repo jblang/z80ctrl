@@ -148,6 +148,8 @@ FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
         } else if (!entry->present) {
             return FR_NO_FILE;
         }
+        if (entry->attr & AM_DIR)
+            return FR_NO_FILE;
         if ((mode & FA_WRITE) && (entry->attr & AM_RDO))
             return FR_DENIED;
         file->obj.fs = &mock_fs;
@@ -156,6 +158,7 @@ FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
             i = 1; // The same name in the alternate directory has different data.
         file->obj.sclust = i + 1;
         entry = &entries[i];
+        file->obj.attr = entry->attr;
         file->obj.objsize = entry->size;
         file->fptr = 0;
         file->flag = mode;
@@ -616,9 +619,9 @@ static void check_record_io(void)
     seek_limit = UINT32_MAX;
     assert(command(F_OPEN) == BDOS_SUCCESS);
     unsigned prior_syncs = syncs;
-    assert(command(F_SIZE) == BDOS_SUCCESS && get_fcb().r0 == 3 && syncs == prior_syncs + 1);
+    assert(command(F_SIZE) == BDOS_SUCCESS && get_fcb().r0 == 3 && syncs == prior_syncs);
     sync_failure = FR_DISK_ERR;
-    assert(command(F_SIZE) == 0x01ff && logged_error == FR_DISK_ERR);
+    assert(command(F_SIZE) == BDOS_SUCCESS && get_fcb().r0 == 3 && syncs == prior_syncs);
 
     sync_failure = FR_OK;
     assert(command(F_CLOSE) == BDOS_SUCCESS);

@@ -3,8 +3,10 @@
 #include <string.h>
 
 #include "ffwrap.h"
+#include "diskio.h"
 #include "avr_uart.h"
 #include "bus.h"
+#include "diskimg.h"
 #include "floppy.h"
 #include "fat.h"
 #include "ihex.h"
@@ -213,7 +215,14 @@ FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)
         return open_write_result;
     fp->flag = mode;
     fp->fptr = 0;
+    fp->obj.objsize = file_size;
     return FR_OK;
+}
+
+DRESULT disk_sync(BYTE pdrv)
+{
+    (void)pdrv;
+    return RES_OK;
 }
 
 FRESULT f_close(FIL* fp)
@@ -572,9 +581,9 @@ static void check_short_dma_write(void)
 static void check_short_disk_write(void)
 {
     reset();
-    file_size = 3;
-    memset(file_data, 0, file_size);
-    floppy_mount(0, "disk.img");
+    file_size = DISKIMG_RAW137_77_BYTES;
+    memset(file_data, 0, 3);
+    assert(floppy_mount(0, "disk.img"));
     floppy_select(0);
     floppy_control(0x04); // Load the head.
     assert(floppy_sector() == 0);

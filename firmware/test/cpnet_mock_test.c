@@ -211,11 +211,14 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
     } else if (!mf) {
         return FR_NO_FILE;
     }
+    if (mf->attr & AM_DIR)
+        return FR_NO_FILE;
     if ((mode & FA_WRITE) && (mf->attr & AM_RDO))
         return FR_DENIED;
     memset(fp, 0, sizeof *fp);
     fp->obj.fs = &mock_fs;
     fp->obj.id = mock_fs.id;
+    fp->obj.attr = mf->attr;
     fp->obj.sclust = mf->sclust;
     fp->obj.objsize = mf->size;
     fp->fptr = 0;

@@ -72,6 +72,11 @@ DRESULT disk_read(BYTE pdrv, BYTE* buff, DWORD sector, UINT count);
  * @return Disk result or RES_PARERR for an unsupported drive.
  */
 DRESULT disk_write(BYTE pdrv, const BYTE* buff, DWORD sector, UINT count);
+/** @brief Wait for pending writes on the selected physical drive to finish.
+ * @param pdrv Physical drive number. DRV_MMC is the SD card.
+ * @return Disk result or RES_PARERR for an unsupported drive.
+ */
+DRESULT disk_sync(BYTE pdrv);
 /** @brief Forward a drive control or metadata query.
  * @param pdrv Physical drive number.
  * @param cmd Disk control code.

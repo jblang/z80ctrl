@@ -10,6 +10,7 @@
 #include "floppy.h"
 #include "fat.h"
 #include "diskimg.h"
+#include "diskio.h"
 #include "ff.h"
 #include "rtc.h"
 #include "acia.h"
@@ -25,12 +26,14 @@ uint8_t dma_pending;
 volatile uint8_t SREG;
 
 static uint8_t mock_clkdiv = 2;
-static unsigned clk_runs, uart_flushes, sync_calls, seek_calls;
+static unsigned clk_runs, uart_flushes, sync_calls, seek_calls, disk_sync_calls;
 static uint8_t last_uart = 0xff, reject_baud, last_fat_cmd;
 static unsigned bdos_calls;
 static uint32_t last_baud;
 static uint32_t configured_baud[2] = {115200, 115200};
 static FRESULT force_sync_err;
+static DRESULT force_disk_sync_err;
+static FATFS mock_fs = { .pdrv = 0 };
 #if FF_USE_FASTSEEK
 static FRESULT map_result;
 #endif
@@ -165,8 +168,10 @@ static void reset_vfiles(void)
     }
     memset(guest, 0, sizeof guest);
     sync_calls = 0;
+    disk_sync_calls = 0;
     seek_calls = 0;
     force_sync_err = FR_OK;
+    force_disk_sync_err = RES_OK;
     dma_function = NULL;
     DMA_PENDING_CLEAR();
 }
@@ -185,6 +190,7 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
     if ((mode & FA_WRITE) && vf->deny_write)
         return FR_DENIED;
     memset(fp, 0, sizeof *fp);
+    fp->obj.fs = &mock_fs;
     fp->obj.sclust = (DWORD)((vf - vfiles) + 1);
     fp->obj.objsize = vf->size;
     return FR_OK;
@@ -249,6 +255,14 @@ FRESULT f_sync(FIL* fp)
     return force_sync_err;
 }
 
+DRESULT disk_sync(BYTE pdrv)
+{
+    if (pdrv != 0)
+        return RES_PARERR;
+    disk_sync_calls++;
+    return force_disk_sync_err;
+}
+
 static void exec_dma_raw(uint8_t cmd, void* mb, size_t sz)
 {
     mem_write(dma_mailbox_address(), mb, (uint32_t)sz);
@@ -288,7 +302,7 @@ static void test_numbered_images_and_rw(void)
     add_vfile_bytes("/ROMWBW/HD3.IMG", NULL, 8 * 512UL, 0);
     add_vfile_bytes("/CLI/RAW.IMG", NULL, 16 * 512UL, 0);
     add_vfile_bytes("/ROMWBW/HD7.IMG", NULL, 16641UL * 512UL, 1);
-    add_vfile_bytes("/ROMWBW/HD6.IMG", NULL, 77UL * 4384, 0);
+    add_vfile_bytes("/ROMWBW/HD6.IMG", NULL, DISKIMG_RAW137_77_BYTES, 0);
 
     assert(diskimg_mount(3, "/CLI/RAW.IMG", 0));
 
@@ -331,7 +345,11 @@ static void test_numbered_images_and_rw(void)
     mem_write(DATA_BUF, pattern, 512);
     mb = (dma_disk_mailbox_t){ .unit = 0, .bufaddr = DATA_BUF, .lba = 0x80000005UL };
     exec_disk(DMA_CMD_DISK_WRITE, &mb);
-    assert(mb.status == DMA_ST_OK && sync_calls == 1);
+    assert(mb.status == DMA_ST_OK && disk_sync_calls == 1 && sync_calls == 0);
+    force_disk_sync_err = RES_ERROR;
+    exec_disk(DMA_CMD_DISK_WRITE, &mb);
+    assert(mb.status == DMA_ST_IO && disk_sync_calls == 2 && sync_calls == 0);
+    force_disk_sync_err = RES_OK;
 
     memset(guest + DATA_BUF, 0, 512);
     mb = (dma_disk_mailbox_t){ .unit = 0, .bufaddr = DATA_BUF, .lba = 0x80000005UL };
@@ -354,7 +372,7 @@ static void test_numbered_images_and_rw(void)
     exec_disk(DMA_CMD_DISK_READ, &mb);
     assert(mb.status == DMA_ST_RANGE);
     exec_disk(DMA_CMD_DISK_WRITE, &mb);
-    assert(mb.status == DMA_ST_RANGE && sync_calls == 1);
+    assert(mb.status == DMA_ST_RANGE && disk_sync_calls == 2);
     mb.bufaddr = DMA_MAILBOX_ADDR - DISKIMG_BLOCK_SIZE;
     mb.lba = 5;
     exec_disk(DMA_CMD_DISK_READ, &mb);
@@ -429,7 +447,7 @@ static void test_image_maps(void)
     const FIL* two = &diskimg_get(1)->fp;
     assert(one->cltbl && two->cltbl && one->cltbl != two->cltbl);
     uint8_t block[DISKIMG_BLOCK_SIZE] = { 0x42 };
-    assert(diskimg_write_block(0, 3, block) == DISKIMG_OK && sync_calls == 1);
+    assert(diskimg_write_block(0, 3, block) == DISKIMG_OK && disk_sync_calls == 1 && sync_calls == 0);
     assert(diskimg_write_block(1, 3, block) == DISKIMG_ERR_RO);
 
     map_result = FR_NOT_ENOUGH_CORE;
@@ -455,7 +473,7 @@ static void test_sequential_block_io(void)
     assert(diskimg_write_block(0, 0, block) == DISKIMG_OK);
     block[0] = 0xa5;
     assert(diskimg_write_block(0, 1, block) == DISKIMG_OK);
-    assert(!seek_calls && sync_calls == 2);
+    assert(!seek_calls && disk_sync_calls == 2 && sync_calls == 0);
 
     assert(diskimg_read_block(0, 0, block) == DISKIMG_OK && block[0] == 0x5a);
     assert(seek_calls == 1);
@@ -516,19 +534,27 @@ static void test_floppy_sizes(void)
         assert(mb.status == DMA_ST_OK && mb.lba == 254UL * 4384UL && mb.flags == 0);
     else
         assert(mb.status == DMA_ST_NOMEDIA);
-    /* A signature-bearing 16-track image also has a whole number of 512-byte blocks. */
+    /* A 16-track length is a multiple of 512 bytes and is treated as RAW512_HD. */
     add_vfile_bytes("/OVERLAP.DSK", NULL, 16UL * 4384UL, 0);
     memset(find_vfile("/OVERLAP.DSK")->data, 0xe5, 3);
-    assert(diskimg_mount(5, "/OVERLAP.DSK", 0) == FEAT_SIMH_FLOPPY);
+    assert(diskimg_mount(5, "/OVERLAP.DSK", 0));
     mb.unit = 5;
     exec_disk(DMA_CMD_DISK_INFO, &mb);
-    assert(mb.status == DMA_ST_NOMEDIA);
-    exec_disk(DMA_CMD_DISK_WRITE, &mb);
-    assert(mb.status == DMA_ST_NOMEDIA);
+    assert(mb.status == DMA_ST_OK && mb.media_id == DISKIMG_MID_HD);
+    assert(diskimg_unmount(5) == FR_OK);
+    /* Non-standard and 0-byte images are rejected. */
+    add_vfile_bytes("/EMPTY.IMG", NULL, 0, 0);
+    add_vfile_bytes("/ODD.IMG", NULL, 1000, 0);
+    add_vfile_bytes("/SHORT.DSK", NULL, 76UL * 4384UL, 0);
+    assert(!diskimg_mount(5, "/EMPTY.IMG", 0) && !diskimg_is_mounted(5));
+    assert(!diskimg_mount(5, "/ODD.IMG", 0) && !diskimg_is_mounted(5));
+    assert(!diskimg_mount(5, "/SHORT.DSK", 0) && !diskimg_is_mounted(5));
+    /* Header read failure rejects a 77-track Altair/SIMH image. */
+    add_vfile_bytes("/ALT77.DSK", NULL, DISKIMG_RAW137_77_BYTES, 0);
     fail_image_probe = true;
-    assert(!diskimg_mount(5, "/OVERLAP.DSK", 0));
+    assert(!diskimg_mount(5, "/ALT77.DSK", 0));
     assert(!diskimg_is_mounted(5));
-    assert(!diskimg_mount(5, "/OVERLAP.DSK", DISKIMG_MNT_AUTO));
+    assert(!diskimg_mount(5, "/ALT77.DSK", DISKIMG_MNT_AUTO));
     assert(!diskimg_is_mounted(5));
     /* A known floppy or an unambiguous block count needs no signature. */
     assert(diskimg_mount(4, "/ROMWBW/fd144.img", 0));
@@ -546,8 +572,16 @@ static void test_floppy_sizes(void)
     floppy_control(0x80);
     assert(!(floppy_status() & 1));
     floppy_write(0xab);
-    assert(floppy_sector() == 58);
+    /* monitor-return sync without flush preserves the staged sector while syncing slots. */
+    unsigned before_sync = sync_calls;
+    diskimg_sync_all(false);
+    assert(sync_calls == before_sync + 6); /* Units 0..5 are mounted writable. */
+    assert(find_vfile("/SMALL.IMG")->data[28 * 137] == 0);
+    /* Full sync flushes the staged sector first. */
+    diskimg_sync_all(true);
+    assert(sync_calls == before_sync + 12);
     assert(find_vfile("/SMALL.IMG")->data[28 * 137] == 0xab);
+    assert(floppy_sector() == 58);
     floppy_control(0x80);
     assert(floppy_status() & 1);
     floppy_write(0xcd);
@@ -576,11 +610,13 @@ static void test_disks_without_romwbw(void)
 
 #if FEAT_SIMH_FLOPPY
     assert(!diskimg_mount(0, "/ROMWBW/HD0.IMG", 0));
-    /* An unsigned 16-track Altair image also has a whole number of blocks. */
+    /* Only 77- and 254-track 137-byte images mount without RomWBW. */
     add_vfile_bytes("/LEGACY.DSK", NULL, 16UL * 4384, 0);
-    assert(floppy_mount(0, "/LEGACY.DSK"));
+    assert(!floppy_mount(0, "/LEGACY.DSK"));
+    add_vfile_bytes("/ALT77.DSK", NULL, DISKIMG_RAW137_77_BYTES, 0);
+    assert(floppy_mount(0, "/ALT77.DSK"));
     exec_disk(DMA_CMD_FLOPPY_INFO, &mb);
-    assert(mb.status == DMA_ST_OK && mb.lba == 16UL * 4384);
+    assert(mb.status == DMA_ST_OK && mb.lba == DISKIMG_RAW137_77_BYTES);
 #endif
     memset(&mb, 0xff, sizeof mb);
     mb.unit = 0;

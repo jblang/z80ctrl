@@ -24,16 +24,13 @@ with one file per item.
 
 ## Firmware optimization
 
-[Disk I/O optimization](firmware-optimization/disk-io-optimization.md) is
-reopened for follow-ups alongside code size and compiler flags. All
-plans share the
+All plans share the
 [same priorities, effort estimates and test procedure](firmware-optimization/firmware-optimization.md).
 Each links to its measurements and the
 [shared run log](firmware-optimization/firmware-optimization.md#supporting-evidence).
 
 | Plan | Next step |
 | --- | --- |
-| [Disk I/O optimization](firmware-optimization/disk-io-optimization.md) | Ranks 1–6 landed (`7c3f622`–`e469503`). Follow-up: add `zero` command, enforce exact standard sizes in `mount`, replace per-block `f_sync()` with `CTRL_SYNC` on RomWBW writes, call `diskimg_sync_all()` on monitor return, and trim the double walk in `cpmfs.c:op_open()` plus redundant `f_sync()` in `op_file_size()`. |
 | [Code size optimization](firmware-optimization/code-size-optimization.md) | Use the linked module ranking to target CP/M file handling, BDOS and monitor commands. |
 | [AVR compiler and linker flags](firmware-optimization/avr-compiler-flags.md) | Keep the selected settings through code trials. Repeat the screen at the end and recheck inlining if flags change. |
 

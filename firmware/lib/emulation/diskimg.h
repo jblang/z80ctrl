@@ -47,6 +47,10 @@
 #define DISKIMG_RAW137_SPT 32u
 /** @brief Maximum tracks addressable by the 88-DISK controller. */
 #define DISKIMG_RAW137_TRACKS 254u
+/** @brief Exact byte length of a 77-track raw 137-byte floppy image. */
+#define DISKIMG_RAW137_77_BYTES (77UL * DISKIMG_RAW137_SPT * DISKIMG_RAW137_SIZE)
+/** @brief Exact byte length of a 254-track raw 137-byte floppy image. */
+#define DISKIMG_RAW137_254_BYTES ((uint32_t)DISKIMG_RAW137_TRACKS * DISKIMG_RAW137_SPT * DISKIMG_RAW137_SIZE)
 /** @brief Bytes in one raw block DMA transfer. */
 #define DISKIMG_BLOCK_SIZE 512u
 /** @brief Exclusive LBA ceiling for 512-byte offsets in the FAT file. */
@@ -80,8 +84,6 @@
 #define DISKIMG_MID_FD111 9
 
 /* Mount flags */
-/** @brief Open read/write and create an empty image if missing. */
-#define DISKIMG_MNT_CREATE (1 << 0)
 /** @brief Discover a numbered block image quietly and refresh it at the next disk init. */
 #define DISKIMG_MNT_AUTO (1 << 1)
 
@@ -148,13 +150,20 @@ bool diskimg_has_file(const FIL* file);
  * invalid unit, or the flush/close error. Errors leave the slot registered.
  */
 FRESULT diskimg_unmount(uint8_t unit);
+/** @brief Flush pending floppy data (if requested) and sync modified writable images.
+ * @param flush_floppy True to commit any pending partial Altair sector write
+ * before syncing; false to preserve an in-progress sector write while syncing
+ * already-written data.
+ */
+void diskimg_sync_all(bool flush_floppy);
 /** @brief Replace a slot's image and detect its layout.
  * First unmounts the old image. A failed flush or close aborts replacement.
+ * Opens existing images of recognized fixed sizes only and never creates files.
  * Rejects other image and native FAT handles and closes matching CP/M cache entries.
- * For an existing image, access falls back to read-only if a read/write open is denied.
+ * Access falls back to read-only if a read/write open is denied.
  * @param unit Slot number, 0 through 7.
  * @param filename Image path on FAT.
- * @param flags DISKIMG_MNT_* open and tracking options.
+ * @param flags DISKIMG_MNT_* tracking options.
  * @return One for a mounted image, or zero on failure. With FEAT_SIMH_FLOPPY disabled,
  * only existing raw block images can be mounted.
  */
@@ -179,17 +188,17 @@ FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t
  * @param slot Mounted image.
  * @param track Zero-based track number.
  * @param sector Zero-based sector within the track.
- * @return True for writable media if the sector fits or the image can grow.
+ * @return True for writable media when the entire sector fits within the fixed image size.
  */
 bool diskimg_can_write_raw137(const diskimg_slot_t* slot, uint8_t track, uint8_t sector);
-/** @brief Write one raw sector through the open FatFs image.
+/** @brief Write one raw sector through the open FatFs image without extending EOF.
  * @param unit Mounted writable raw-sector image.
  * @param track Zero-based track number.
  * @param sector Zero-based sector within the track.
  * @param buf Source containing 137 bytes.
  * @param[out] bw FatFs byte count if a write is attempted.
  * @return FatFs result, including FR_DENIED for a short write, read-only
- * medium or an attempt to extend a block image.
+ * medium, or a sector past EOF.
  */
 FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw);
 #endif

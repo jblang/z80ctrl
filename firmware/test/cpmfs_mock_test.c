@@ -7,6 +7,7 @@
 
 #include "cpmfs.h"
 #include "diskimg.h"
+#include "diskio.h"
 #include "fcb.h"
 #include "ff.h"
 
@@ -185,6 +186,7 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
     memset(fp, 0, sizeof *fp);
     fp->obj.fs = &mock_fs;
     fp->obj.id = mock_fs.id;
+    fp->obj.attr = mf->attr;
     fp->obj.sclust = mf->sclust;
     fp->obj.objsize = mf->size;
     fp->fptr = 0;
@@ -249,6 +251,12 @@ FRESULT f_sync(FIL* fp)
     file_from_fil(fp);
     syncs++;
     return FR_OK;
+}
+
+DRESULT disk_sync(BYTE pdrv)
+{
+    (void)pdrv;
+    return RES_OK;
 }
 
 FRESULT f_truncate(FIL* fp)
@@ -884,6 +892,51 @@ static void test_warm_record_lookup(void)
     assert(buf[0] == 0x77 && opens == open_count + 1);
 }
 
+static void test_single_walk_open_and_size(void)
+{
+    reset_fs();
+    add_vfile("/WORK", "RWFILE.BIN", 60, 0x11, 2 * RECSIZ, AM_SYS);
+    add_vfile("/WORK", "ROFILE.BIN", 61, 0x22, RECSIZ, AM_RDO | AM_SYS | AM_ARC);
+
+    /* Non-wildcard open performs zero f_stat and zero f_sync calls. */
+    fcb_t rw = make_fcb("RWFILE.BIN");
+    unsigned before_stats = stats, before_syncs = syncs;
+    assert(cpmfs_user_open("/WORK", 0, &rw, false, NULL) == FR_OK);
+    assert(stats == before_stats && syncs == before_syncs);
+    assert(!(rw.fn[8] & 0x80) && (rw.fn[9] & 0x80) && (rw.fn[10] & 0x80));
+
+    /* Writing updates cached AM_ARC so reopen reflects cleared high bit on fn[10]. */
+    uint8_t buf[RECSIZ] = { 0x77 };
+    FRESULT fr;
+    assert(cpmfs_transfer_record("/WORK", 0, &rw, CPMFS_SEQ_WRITE, buf, &fr) == CPMFS_OK);
+    rw = make_fcb("RWFILE.BIN");
+    assert(cpmfs_user_open("/WORK", 0, &rw, false, NULL) == FR_OK);
+    assert(stats == before_stats && syncs == before_syncs);
+    assert(!(rw.fn[8] & 0x80) && (rw.fn[9] & 0x80) && !(rw.fn[10] & 0x80));
+
+    /* F_SIZE on cached slot performs zero f_sync calls. */
+    assert(cpmfs_metadata(F_SIZE, "/WORK", 0, &rw, &fr) == CPMFS_OK);
+    assert(fcb_randoffset(&rw) == 2 * RECSIZ && syncs == before_syncs);
+
+    /* AM_RDO open falls back to FA_READ while preserving RDO/SYS/ARC bits. */
+    fcb_t ro = make_fcb("ROFILE.BIN");
+    before_stats = stats;
+    before_syncs = syncs;
+    assert(cpmfs_user_open("/WORK", 0, &ro, false, NULL) == FR_OK);
+    assert(stats == before_stats && syncs == before_syncs);
+    assert((ro.fn[8] & 0x80) && (ro.fn[9] & 0x80) && !(ro.fn[10] & 0x80));
+
+    /* Reopening a cached AM_RDO file reuses the slot with zero f_open calls. */
+    unsigned before_opens = opens;
+    ro = make_fcb("ROFILE.BIN");
+    assert(cpmfs_user_open("/WORK", 0, &ro, false, NULL) == FR_OK);
+    assert(opens == before_opens && stats == before_stats && syncs == before_syncs);
+    assert((ro.fn[8] & 0x80) && (ro.fn[9] & 0x80) && !(ro.fn[10] & 0x80));
+
+    assert(cpmfs_transfer_record("/WORK", 0, &ro, CPMFS_SEQ_WRITE, buf, &fr) == CPMFS_ERROR);
+    assert(fr == FR_DENIED);
+}
+
 int main(void)
 {
     test_multiroot_isolation();
@@ -894,6 +947,7 @@ int main(void)
     test_wildcard_rename();
     test_warm_pair_and_seek();
     test_warm_record_lookup();
+    test_single_walk_open_and_size();
     test_directory_sectors();
     test_directory_presentation_limit();
     test_write_capacity_and_retry();

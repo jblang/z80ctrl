@@ -55,6 +55,7 @@ typedef struct {
     uint8_t fn[11]; /**< Canonical uppercase 7-bit CP/M filename. */
     uint8_t dir_len; /**< Directory prefix length in path, or zero for the current directory. */
     bool valid; /**< Whether the slot owns an open object. */
+    BYTE attr; /**< Cached FAT directory attributes (with AM_ARC set after writes). */
     char path[CPMFS_PATH_MAX]; /**< Qualified path used to open the file. */
 } file_slot_t;
 
@@ -258,16 +259,6 @@ static file_slot_t* cached_path(const char* path)
             strcasecmp(files[i].path, path) == 0)
             return &files[i];
     return NULL;
-}
-
-/** @brief Flush a file found by its cached pathname.
- * @param path Validated FAT path.
- * @return FatFs sync result, or FR_OK if the path has no slot.
- */
-static FRESULT sync_path(const char* path)
-{
-    file_slot_t* slot = cached_path(path);
-    return slot ? f_sync(&slot->file) : FR_OK;
 }
 
 /** @brief Find an occupied cache slot by the FatFs directory entry or start cluster.
@@ -545,10 +536,11 @@ static file_slot_t* eviction_slot(void)
 /** @brief Reuse a compatible open file or install a new FatFs object in the cache.
  * @param path Validated FAT path.
  * @param mode FatFs access and creation flags.
+ * @param fallback_ro True to fall back to FA_READ on a read-only file or write conflict.
  * @param out Open cache slot on success.
  * @return FR_OK or the FatFs status from the open, conflict check, or cache eviction.
  */
-static FRESULT open_cached(const char* path, uint8_t mode, file_slot_t** out)
+static FRESULT open_cached(const char* path, uint8_t mode, bool fallback_ro, file_slot_t** out)
 {
     file_slot_t* slot = NULL;
     for (uint8_t i = 0; i < FILE_SLOTS; i++) {
@@ -564,6 +556,10 @@ static FRESULT open_cached(const char* path, uint8_t mode, file_slot_t** out)
         }
     }
     uint8_t access = mode & (FA_READ | FA_WRITE);
+    if (slot && fallback_ro && (slot->attr & AM_RDO)) {
+        mode = access = FA_READ;
+        fallback_ro = false;
+    }
     if (slot && mode == access && (slot->file.flag & access) == access &&
         f_error(&slot->file) == FR_OK) {
         last_file = (uint8_t)(slot - files);
@@ -583,17 +579,27 @@ static FRESULT open_cached(const char* path, uint8_t mode, file_slot_t** out)
     }
 
     FIL candidate;
-    FRESULT fr = f_open(&candidate, path, mode);
-    if (fr != FR_OK)
-        return fr;
-    if (diskimg_has_file(&candidate)) {
-        f_close(&candidate);
-        return FR_DENIED;
-    }
-    fr = fat_check_open(&candidate, (access & FA_WRITE) != 0);
-    if (fr != FR_OK) {
-        f_close(&candidate);
-        return fr;
+    BYTE attr;
+    FRESULT fr;
+    for (;;) {
+        fr = f_open(&candidate, path, mode);
+        if (fr == FR_OK) {
+            /* Capture DIR_Attr before any later call moves FatFs's shared window. */
+            attr = (mode & FA_CREATE_NEW) ? AM_ARC :
+                (candidate.dir_ptr ? candidate.dir_ptr[11] : candidate.obj.attr);
+            if (diskimg_has_file(&candidate)) {
+                f_close(&candidate);
+                return FR_DENIED;
+            }
+            fr = fat_check_open(&candidate, (access & FA_WRITE) != 0);
+            if (fr == FR_OK)
+                break;
+            f_close(&candidate);
+        }
+        if (!fallback_ro || (fr != FR_DENIED && fr != FR_WRITE_PROTECTED && fr != FR_LOCKED))
+            return fr;
+        fallback_ro = false;
+        mode = access = FA_READ;
     }
     if (mode == access && f_size(&candidate) > FILE_LIMIT) {
         f_close(&candidate);
@@ -618,6 +624,7 @@ static FRESULT open_cached(const char* path, uint8_t mode, file_slot_t** out)
         fr = f_open(&candidate, path, mode);
         if (fr != FR_OK)
             return fr;
+        attr = candidate.dir_ptr ? candidate.dir_ptr[11] : candidate.obj.attr;
     }
 
     if (!slot) {
@@ -631,6 +638,7 @@ static FRESULT open_cached(const char* path, uint8_t mode, file_slot_t** out)
 
     slot->file = candidate;
     slot->cdir = candidate.obj.fs ? candidate.obj.fs->cdir : 0;
+    slot->attr = attr;
     slot->valid = true;
     strcpy(slot->path, path);
     const char* slash = strrchr(path, '/');
@@ -718,40 +726,30 @@ static void update_fcb_position(fcb_t* fcb, const file_slot_t* slot, uint32_t po
 static FRESULT op_open(const char* root, fcb_t* fcb, bool make, bool drive_ro,
                        uint8_t* byte_count)
 {
-    FILINFO info;
     uint8_t mode = FA_READ | FA_WRITE;
     FRESULT fr;
     char path[CPMFS_PATH_MAX];
 
-    if (make) {
+    if (!make && wildcard(fcb->fn)) {
+        FILINFO info;
+        fr = lookup_pattern(root, fcb->fn, &info, path);
+        if (fr != FR_OK)
+            return fr;
+        fcb_setname(fcb->fn, info.fname);
+        if ((info.fattrib & AM_RDO) || drive_ro)
+            mode = FA_READ;
+    } else {
         fr = exact_path(root, fcb->fn, path);
         if (fr != FR_OK)
             return fr;
-        mode |= FA_CREATE_NEW;
-    } else {
-        if (wildcard(fcb->fn)) {
-            fr = lookup_pattern(root, fcb->fn, &info, path);
-            if (fr == FR_OK)
-                fcb_setname(fcb->fn, info.fname);
-        } else {
-            fr = exact_path(root, fcb->fn, path);
-            if (fr == FR_OK)
-                fr = sync_path(path);
-            if (fr == FR_OK)
-                fr = stat_file(path, &info);
-        }
-        if (fr != FR_OK)
-            return fr;
-        if ((info.fattrib & AM_RDO) || drive_ro)
+        if (make)
+            mode |= FA_CREATE_NEW;
+        else if (drive_ro)
             mode = FA_READ;
     }
 
     file_slot_t* slot;
-    fr = open_cached(path, mode, &slot);
-    if (!make && (fr == FR_WRITE_PROTECTED || fr == FR_LOCKED) && (mode & FA_WRITE)) {
-        mode = FA_READ;
-        fr = open_cached(path, mode, &slot);
-    }
+    fr = open_cached(path, mode, !make && (mode & FA_WRITE) != 0, &slot);
     if (fr != FR_OK)
         return fr;
     if (make) {
@@ -762,7 +760,7 @@ static FRESULT op_open(const char* root, fcb_t* fcb, bool make, bool drive_ro,
         fcb->s1 = 0;
     } else {
         fcb->s2 = 0;
-        file_attributes(fcb->fn, info.fattrib);
+        file_attributes(fcb->fn, slot->attr);
     }
     update_fcb_extent(fcb, slot, fcb_seqoffset(fcb));
     if (byte_count)
@@ -848,7 +846,7 @@ static NOINLINE FRESULT open_record_slow(const char* root, const uint8_t fn[11],
     FRESULT fr = exact_path(root, fn, path);
     if (fr != FR_OK)
         return fr;
-    return open_cached(path, access, slot);
+    return open_cached(path, access, false, slot);
 }
 
 /** @brief Get an exact file with the access needed for record I/O.
@@ -940,6 +938,7 @@ uint8_t cpmfs_transfer_record(const char* root, uint8_t user, fcb_t* fcb, uint8_
             *fr = ffw_write_exact(file, buffer, RECSIZ, &count);
         if (*fr != FR_OK)
             return *fr == FR_DENIED ? CPMFS_DISK_FULL : CPMFS_ERROR;
+        slot->attr |= AM_ARC;
     } else {
         if (*fr == FR_OK)
             *fr = f_read(file, buffer, RECSIZ, &count);
@@ -964,8 +963,10 @@ static FRESULT shrink_file(file_slot_t* slot, uint32_t offset)
     FRESULT fr = seek_file(&slot->file, offset);
     if (fr == FR_OK)
         fr = f_truncate(&slot->file);
-    if (fr == FR_OK)
+    if (fr == FR_OK) {
+        slot->attr |= AM_ARC;
         fr = f_sync(&slot->file);
+    }
     return fr;
 }
 
@@ -1007,7 +1008,7 @@ FRESULT cpmfs_set_byte_count(const char* root, uint8_t user, const uint8_t* name
         return fr;
 
     file_slot_t* slot;
-    fr = open_cached(path, FA_READ | FA_WRITE, &slot);
+    fr = open_cached(path, FA_READ | FA_WRITE, false, &slot);
     if (fr != FR_OK)
         return fr;
     uint32_t size = f_size(&slot->file);
@@ -1018,8 +1019,10 @@ FRESULT cpmfs_set_byte_count(const char* root, uint8_t user, const uint8_t* name
         return shrink_file(slot, end);
     if (end > size) {
         fr = fill_gap(&slot->file, end);
-        if (fr == FR_OK)
+        if (fr == FR_OK) {
+            slot->attr |= AM_ARC;
             fr = f_sync(&slot->file);
+        }
     }
     return fr;
 }
@@ -1046,7 +1049,6 @@ static FRESULT op_file_size(const char* root, fcb_t* fcb)
     if (fr != FR_OK)
         return fr;
     if (slot) {
-        fr = f_sync(&slot->file);
         info.fsize = f_size(&slot->file);
     } else if (!pattern) {
         fr = stat_file(path, &info);

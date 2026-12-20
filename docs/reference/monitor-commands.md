@@ -195,14 +195,17 @@ drive letters.
   The `cpmuser` and `path` commands apply to standalone launches.
 
 Close native FAT handles before mounting an image. Write-protected files
-and volumes open read-only. With only RomWBW enabled, `mount` requires an
-existing image. With only Altair enabled, use a 137-byte-sector image.
-A length that fits both layouts is treated as whole Altair tracks.
+and volumes open read-only. `mount` opens existing files of recognized
+fixed sizes only and never creates missing files. Use a 77-track
+(`337,568`-byte) or 254-track (`1,113,536`-byte) 137-byte-sector image for
+Altair or AltairZ80 floppies, a standard 512-byte floppy geometry
+(`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560` bytes), or a
+non-zero multiple of 512 bytes for RomWBW hard disk images.
 [Feature switches]
 
 | Syntax | Behavior |
 | --- | --- |
-| `mount [drive filename]` | List mounted disk images by letter, FAT short filename and access mode. With both arguments, mount the image. Each file can occupy only one slot. Altair-enabled builds can also create a missing image. Drives are A–H (optional colon, either case) or decimal 0–7. |
+| `mount [drive filename]` | List mounted disk images by letter, FAT short filename and access mode. With both arguments, mount an existing image of a recognized fixed size. Each file can occupy only one slot. Drives are A–H (optional colon, either case) or decimal 0–7. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
 | `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |

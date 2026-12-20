@@ -548,6 +548,15 @@ DRESULT mmc_disk_write(
 /* Miscellaneous Functions                                               */
 /*-----------------------------------------------------------------------*/
 
+DRESULT mmc_disk_sync(void)
+{
+    if (Stat & STA_NOINIT)
+        return RES_NOTRDY;
+    DRESULT res = select() ? RES_OK : RES_ERROR;
+    deselect();
+    return res;
+}
+
 #if _USE_IOCTL
 DRESULT mmc_disk_ioctl(
     BYTE cmd, /* Control code */
@@ -567,17 +576,14 @@ DRESULT mmc_disk_ioctl(
     UINT dc;
 #endif
 
+    if (cmd == CTRL_SYNC) /* Make sure that no pending write process. Do not remove this or written sector might not left updated. */
+        return mmc_disk_sync();
+
     if (Stat & STA_NOINIT)
         return RES_NOTRDY;
 
     res = RES_ERROR;
     switch (cmd) {
-    case CTRL_SYNC: /* Make sure that no pending write process. Do not remove this or written sector might not left updated. */
-        if (select())
-            res = RES_OK;
-        deselect();
-        break;
-
     case GET_SECTOR_COUNT: /* Get number of sectors on the disk (DWORD) */
         if ((send_cmd(CMD9, 0) == 0) && rcvr_datablock(csd, 16)) {
             if ((csd[0] >> 6) == 1) { /* SDC ver 2.00 */

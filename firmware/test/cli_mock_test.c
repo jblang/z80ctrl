@@ -246,7 +246,7 @@ FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
 
 uint8_t diskimg_mount(uint8_t drive, const char* name, uint8_t flags)
 {
-    assert(flags == (FEAT_SIMH_FLOPPY ? DISKIMG_MNT_CREATE : 0));
+    assert(flags == 0);
     assert(drive < DISKIMG_NUM_DRIVES);
     if (mount_ok) {
         image_slots[drive].mounted = 1;
@@ -256,7 +256,7 @@ uint8_t diskimg_mount(uint8_t drive, const char* name, uint8_t flags)
 }
 uint8_t floppy_mount(uint8_t drive, const char* name)
 {
-    return diskimg_mount(drive, name, DISKIMG_MNT_CREATE);
+    return diskimg_mount(drive, name, 0);
 }
 FRESULT diskimg_unmount(uint8_t drive)
 {

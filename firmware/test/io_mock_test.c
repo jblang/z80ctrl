@@ -27,6 +27,7 @@ static uint8_t mock_iowait_jumper = IOWAIT_ALL;
 static uint8_t occupied = 0x76;
 static unsigned bus_outputs, busrq_lo_calls;
 static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, cpmfs_closes, ctrl_resets, dma_runs;
+static unsigned diskimg_syncs, diskimg_flushes;
 uint8_t acia_attached_mask;
 mem_type_t mem_type = MEM_512K_RAM;
 static unsigned ctl_reads[4], ctl_writes[4], dat_reads[4], dat_writes[4];
@@ -218,6 +219,12 @@ uint8_t bus_request(void) { assert(pending_samples); return 1; }
 uint8_t bus_release(void) { assert(pending_samples); return 1; }
 void acia_reset(void) {}
 void fat_close_all(void) {}
+void diskimg_sync_all(bool flush_floppy)
+{
+    diskimg_syncs++;
+    if (flush_floppy)
+        diskimg_flushes++;
+}
 void dma_on_z80_start(void)
 {
 #if FEAT_TIMER_IRQ
@@ -529,11 +536,16 @@ static void check_stops(void)
             mock_reset_list();
             pending_samples = samples;
             samples_left = sizeof samples;
+            unsigned prev_syncs = diskimg_syncs, prev_flushes = diskimg_flushes;
             z80_run();
+            assert(diskimg_syncs == prev_syncs + 1 && diskimg_flushes == prev_flushes + 1);
             assert(!watch_flag && !strcmp(list_buf, expected));
             mock_reset_list();
             control = RD | WR;
+            prev_syncs = diskimg_syncs;
+            prev_flushes = diskimg_flushes;
             z80_debug(1);
+            assert(diskimg_syncs == prev_syncs + 1 && diskimg_flushes == prev_flushes);
             assert(!strcmp(list_buf, expected));
         }
         /* A watch alone cannot stop the guest or report the fallback key. */

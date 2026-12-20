@@ -160,10 +160,10 @@ python3 -c 'with open("DSKTST.DSK", "xb") as f: f.write(bytes(77 * 32 * 137))'
 ```
 
 Check the image size before mounting it. The blank image above is 337,568
-bytes. A writable image must already contain all 5,206 bytes through track 1,
-sector 5. You can check a file on your computer with
+bytes. `mount` accepts only existing 77-track (337,568-byte) or 254-track
+(1,113,536-byte) floppy images and rejects missing, empty or short files.
+You can check a file on your computer with
 `python3 -c 'import os; print(os.path.getsize("DSKTST.DSK"))'`.
-The monitor's `mount` can create an empty file if the name is mistyped.
 
 Choose a free numeric drive from 0–7. Give `mount` the drive and filename,
 then give `dsktest` the same drive number. `mount` accepts a filename relative

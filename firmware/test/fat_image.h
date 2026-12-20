@@ -53,6 +53,11 @@ DRESULT disk_ioctl(BYTE drive, BYTE command, void* out)
     return fail_sync || fflush(image) != 0 ? RES_ERROR : RES_OK;
 }
 
+DRESULT disk_sync(BYTE drive)
+{
+    return disk_ioctl(drive, CTRL_SYNC, NULL);
+}
+
 DWORD get_fattime(void)
 {
     return fat_time;

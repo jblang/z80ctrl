@@ -46,6 +46,7 @@
 #endif
 #include "cpmfs.h"
 #include "control.h"
+#include "diskimg.h"
 #include "dma.h"
 #include "fat.h"
 #include "avr_uart.h"
@@ -337,6 +338,7 @@ void z80_run(void)
     ctrl_reset();
     close_cpm_files();
     fat_close_all();
+    diskimg_sync_all(true);
     clk_stop();
     CLK_LO;
     while (!bus_request())
@@ -865,6 +867,7 @@ static void debug_loop(uint32_t cycles)
     }
     while (!bus_request())
         ;
+    diskimg_sync_all(false);
     debug_console_stop();
 }
 

@@ -184,7 +184,7 @@ uint8_t floppy_mount(uint8_t drv, const char* filename)
 {
     /* A direct swap keeps the head loaded but loses the old sector. */
     uint8_t head = ctl.status & (S_HEADLOAD_BM | S_READRDY_BM);
-    if (!diskimg_mount(drv, filename, DISKIMG_MNT_CREATE))
+    if (!diskimg_mount(drv, filename, 0))
         return 0;
     if (drv == ctl.unit)
         ctl.status = head;

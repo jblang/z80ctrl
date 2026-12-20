@@ -72,9 +72,9 @@ bus setup, byte loops, and time in the service itself, and optimize the
 hottest internal and external IORQ paths while preserving correctness across
 board configurations. Use the
 [shared acceptance checks](../../firmware-optimization/firmware-optimization.md#choose-and-verify-a-code-optimization)
-and the [disk workload](../../firmware-optimization/disk-io-optimization.md#current-baseline).
+and the [disk workload](disk-io-optimization.md#current-baseline).
 The shared 512-byte `mem_write_page` loop later landed separately in
-[Disk I/O optimization](../../firmware-optimization/disk-io-optimization.md#rank-3-results)
+[Disk I/O optimization](disk-io-optimization.md#rank-3-results)
 (`4f7bf1d`).
 
 ## Ranked experiments
@@ -422,7 +422,7 @@ the `00h–3Fh`
 recommended on Rev 6.
 
 Three diagnostic board runs on `f115218`
-([diagnostics.csv](../../firmware-optimization/disk-io-optimization/diagnostics.csv))
+([diagnostics.csv](disk-io-optimization/diagnostics.csv))
 recorded **148,784 internal port dispatches** across the first Altair boot and
 `PIP B:CHECK.TXT=A:EX.SUB`:
 
@@ -441,7 +441,7 @@ return, and `/BUSRQ` clock-toggle handoff.
 
 Regular uninstrumented Altair `PIP` averaged 3.311 s on `f115218` and 3.308 s
 on stock with a **5 ms range** (`3.306–3.311 s` in
-[stock.csv](../../firmware-optimization/disk-io-optimization/stock.csv)),
+[stock.csv](disk-io-optimization/stock.csv)),
 free of the multi-hundred-millisecond `f_sync` spikes seen on RomWBW image
 writes. Adding `BENCHMARK` dispatch timing alone increased that command to
 4.484 s (+1.176 s, +35.5%). At 20 MHz, saving 10 AVR cycles per dispatch
@@ -471,7 +471,7 @@ against a 16–34 ms normal copy spread.
 
 - [Port counts](iorq-optimization/dispatch.csv) group the original guest
   events by port, direction, DMA opcode, and BDOS function.
-- [Seek traces](../../firmware-optimization/disk-io-optimization/host-seeks.csv)
+- [Seek traces](disk-io-optimization/host-seeks.csv)
   counted 9,363 I/O cycles and 8,833 bank writes on the slice 0 return copy.
 - [Workload totals](iorq-optimization/workload.csv) retain both sets of
   counts; DMA requests and memory transfer totals agreed across both.
@@ -497,7 +497,7 @@ and writes are from the AVR's perspective; a short transfer moves at most
 | 3, K to A | 10,420 | 287 | 1,124 | 707 | 1,426 | 26,242 | 75,740 |
 | 3, A to K | 8,787 | 216 | 1,040 | 694 | 1,324 | 23,484 | 40,229 |
 
-1. Use the [file timings](../../firmware-optimization/disk-io-optimization.md#where-the-current-copies-spend-time)
+1. Use the [file timings](disk-io-optimization.md#where-the-current-copies-spend-time)
    to distinguish storage work from memory transfers.
 2. Short calls make up 63–67% of transfers; setup costs matter even for a
    single status byte.

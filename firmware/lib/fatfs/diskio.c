@@ -93,6 +93,23 @@ DRESULT disk_write(
 }
 #endif
 
+DRESULT disk_sync(
+    BYTE pdrv /* Physical drive number (0..) */
+)
+{
+    switch (pdrv) {
+#ifdef DRV_CFC
+    case DRV_CFC:
+        return cf_disk_ioctl(CTRL_SYNC, 0);
+#endif
+#ifdef DRV_MMC
+    case DRV_MMC:
+        return mmc_disk_sync();
+#endif
+    }
+    return RES_PARERR;
+}
+
 #if _USE_IOCTL
 DRESULT disk_ioctl(
     BYTE pdrv, /* Physical drive nmuber (0..) */

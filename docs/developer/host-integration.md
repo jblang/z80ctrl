@@ -184,7 +184,7 @@ halted Z80. The following cases isolate device and filesystem failures.
 | `acia-files` | Data read from ACIA2 goes to ACIA3. |
 | `acia-conflict` and `acia-guard` | Open serial files stay protected against conflicts and deletion. |
 | `zsdos-serial` | `cpmtest.com serial` checks IOBYTE routing and buffered input across console switches. |
-| `dsktest-short-floppy` | DSKTEST rejects a short disk image and leaves its bytes unchanged. |
+| `dsktest-short-floppy` and `dsktest-empty-floppy` | `mount` rejects short and empty disk images and leaves their bytes unchanged. |
 
 ## Replay a boot
 

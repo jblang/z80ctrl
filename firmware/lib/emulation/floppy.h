@@ -54,7 +54,7 @@ int floppy_bootload(void);
  * @param drv Drive number, 0 through 7.
  */
 void floppy_unmount(uint8_t drv);
-/** @brief Open an image for the selected drive, creating it if missing.
+/** @brief Open an existing image of a recognized fixed size for the selected drive.
  * @param drv Drive number, 0 through 7.
  * @param filename Image path on FAT.
  * @return One on success, or zero if the drive or image cannot be mounted.
@@ -72,7 +72,7 @@ uint8_t floppy_status(void);
 /** @brief Apply head movement, head load/unload, or write preparation.
  * @param cmd Controller command bits. A pending write is flushed first.
  * Empty drives ignore commands. Write preparation requires writable media
- * and a sector that fits if the image has a fixed block count.
+ * and a sector that fits within the fixed image size.
  */
 void floppy_control(uint8_t cmd);
 /** @brief Advance the sector on a mounted drive with a loaded head and report its number.

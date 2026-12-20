@@ -20,6 +20,7 @@ for remaining work and the [developer guide](../../README.md) for current proced
 | [ZMODEM receiver stack use](firmware/zmodem-stack-use.md) | Stock-adjusted Rev 6 peak stack stayed at 2,903 B on a 65,539-byte dual-window upload (2,907 B canceled) with over 9,370 B of free SRAM gap. |
 | [Debugger optimization](firmware/debugger-optimization.md) | Software-clock debugger fast-miss filtering, `F_CPU`-scaled CMOS/NMOS delays (`FEAT_DEBUG_SLOW_CPU`), `fputs` disassembly, and `z80.c` refactor (`7da7427`, `ed6ad48`, `369e4b8`, +544 B flash, +0 B SRAM) cut `narrow-opfetch` 70.8% (`676 kHz` pure), `narrow-memwr` 76.0% (`967 kHz` pure), and `debug-watch` 36.3%. |
 | [IORQ and bus transfers](firmware/iorq-optimization.md) | Phases 1–3 complete (`59975d0`, `8631492`, fixed dispatch/`survey`/`about features`/autodetected banking, TMS9918A, and J4, `FEAT_*` & `BASE`/`PORT`, `GPIOR0` flags, `#if`-free `iorq_dispatch()` with `sbic` + non-hoisted `ctrl_sel_read()`; final `85,822 B` flash / `3,871 B` SRAM, `8715b0bdab1a`). |
+| [Disk I/O optimization](firmware/disk-io-optimization.md) | Fast-seek maps, Ranks 1–6 (`7c3f622`, `4f7bf1d`, `efad9d5`, `0e51361`, `e469503`), and follow-up Milestones 1–3 (fixed-size `mount`, `disk_sync()`/`CTRL_SYNC`, `diskimg_sync_all()`, `cpmfs.c` single-walk `op_open()`/`op_file_size()` sync cleanup, and flash/codegen polish; `zero` dropped) verified on host and Rev 6 (`85,886 B` flash / `3,873 B` SRAM, `83f411bbf2ad`, `+64 B` / `+2 B` vs `d6fdab0`). |
 
 ## Guest software and storage
 

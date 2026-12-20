@@ -20,8 +20,8 @@ Download and unpack [cpm2.zip] on your computer. Create a directory called
 originals on your computer so you can start over with fresh copies.
 
 At the monitor, enter `dir /SIMH` and check both filenames before you mount
-the disks. If you mistype a name, `mount` can create an empty file. Mount
-the application disk first, then boot the system disk.
+the disks. `mount` requires an existing 77- or 254-track image. Mount the
+application disk first, then boot the system disk.
 
 ```text
 z80ctrl:/>mount B: /SIMH/app.dsk

@@ -52,6 +52,10 @@ DRESULT mmc_disk_read(BYTE* buff, DWORD sector, UINT count);
  * error.
  */
 DRESULT mmc_disk_write(const BYTE* buff, DWORD sector, UINT count);
+/** @brief Wait for any pending SD card programming to finish.
+ * @return RES_OK when ready, RES_NOTRDY if uninitialized, or RES_ERROR on timeout.
+ */
+DRESULT mmc_disk_sync(void);
 /** @brief Issue a disk control, geometry, or card-register operation.
  * The optional CTRL_TRIM path can leave the card selected. The firmware's
  * FatFs configuration leaves automatic trim disabled.

@@ -437,5 +437,12 @@ def run(workdir, execute, card):
 
     short = floppy[:(32 + 6) * 137 - 1]
     image, output = launch("dsktest-short-floppy", "mount 0 DSKTST.DSK", "dsktest 0", short_floppy=short)
-    check_tail(image, output, "Cannot verify a writable .dsk of at least 5206 bytes. No writes performed.")
+    require("unsupported disk image: DSKTST.DSK" in output,
+            image, "mount rejects short floppy image", output)
+    check_tail(image, output, "usage: dsktest [drive 0-7 with a disposable .dsk mounted]")
     require(mtools("mtype", image, FLOPPY_PATH) == short, image, "unchanged short floppy", output)
+    image, output = launch("dsktest-empty-floppy", "mount 0 DSKTST.DSK", "dsktest 0", short_floppy=b"")
+    require("unsupported disk image: DSKTST.DSK" in output,
+            image, "mount rejects empty floppy image", output)
+    check_tail(image, output, "usage: dsktest [drive 0-7 with a disposable .dsk mounted]")
+    require(mtools("mtype", image, FLOPPY_PATH) == b"", image, "unchanged empty floppy", output)

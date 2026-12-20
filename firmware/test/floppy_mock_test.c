@@ -4,13 +4,14 @@
 
 #include "floppy.h"
 #include "diskimg.h"
+#include "diskio.h"
 #include "fat.h"
 #include "ffwrap.h"
 
 enum {
     SECTOR_SIZE = 137,
     SECTORS_PER_TRACK = 32,
-    IMAGE_SIZE = 6 * SECTORS_PER_TRACK * SECTOR_SIZE,
+    IMAGE_SIZE = DISKIMG_RAW137_77_BYTES,
     STEP_IN = 0x01,
     STEP_OUT = 0x02,
     LOAD_HEAD = 0x04,
@@ -59,7 +60,7 @@ FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
         *file = (FIL){ .obj.sclust = 4, .obj.objsize = images[3].length };
         return FR_OK;
     }
-    assert(mode == (FA_READ | FA_WRITE | FA_OPEN_ALWAYS));
+    assert(mode == (FA_READ | FA_WRITE | FA_OPEN_EXISTING));
     const char* names[] = { "first.dsk", "second.dsk", "replacement.dsk" };
     for (unsigned i = 0; i < sizeof names / sizeof names[0]; i++) {
         if (strcmp(name, names[i]) == 0) {
@@ -140,6 +141,12 @@ FRESULT f_write(FIL* file, const void* data, UINT len, UINT* bw)
     memcpy(image->bytes + file->fptr, data, *bw);
     file->fptr += *bw;
     return FR_OK;
+}
+
+DRESULT disk_sync(BYTE pdrv)
+{
+    (void)pdrv;
+    return RES_OK;
 }
 
 int printf_P(const char* format, ...)
@@ -525,7 +532,7 @@ static void check_fast_seek_and_sequential(void)
     reset();
 #if FF_USE_FASTSEEK
     map_result = FR_OK;
-    images[0].length = 2 * SECTOR_SIZE;
+    images[0].length = DISKIMG_RAW137_77_BYTES;
     assert(floppy_mount(0, "first.dsk"));
     assert(calls.maps == 1);
     const FIL* fp = &diskimg_get(0)->fp;
@@ -539,18 +546,22 @@ static void check_fast_seek_and_sequential(void)
     assert(diskimg_read_raw137(0, 0, 1, buf, &io) == FR_OK && io == SECTOR_SIZE);
     assert(calls.seeks == seeks_after_first);
 
-    /* Writing within image size keeps cltbl; extending past EOF clears it. */
+    /* Writing within 77 tracks keeps cltbl; writing past EOF is rejected. */
     memset(buf, 0x33, sizeof buf);
     assert(diskimg_write_raw137(0, 0, 1, buf, &io) == FR_OK && io == SECTOR_SIZE);
     assert(fp->cltbl != NULL);
-    assert(diskimg_write_raw137(0, 0, 2, buf, &io) == FR_OK && io == SECTOR_SIZE);
-    assert(fp->cltbl == NULL);
+    assert(!diskimg_can_write_raw137(diskimg_get(0), 77, 0));
+    assert(diskimg_write_raw137(0, 77, 0, buf, &io) == FR_DENIED);
+    assert(fp->cltbl != NULL);
 
-    /* Empty images skip link-map creation. */
+    /* Empty and non-standard short images are rejected without creating a link map. */
     floppy_unmount(0);
     unsigned maps_before = calls.maps;
     images[0].length = 0;
-    assert(floppy_mount(0, "first.dsk"));
+    assert(!floppy_mount(0, "first.dsk"));
+    assert(calls.maps == maps_before && fp->cltbl == NULL);
+    images[0].length = 2 * SECTOR_SIZE;
+    assert(!floppy_mount(0, "first.dsk"));
     assert(calls.maps == maps_before && fp->cltbl == NULL);
 #endif
 }

@@ -262,10 +262,11 @@ static void verify_shared_path_close_and_size(void)
     FRESULT fr;
     unsigned before_failure = sync_requests;
     fail_sync = true;
-    assert(cpmfs_metadata(F_SIZE, "/LOCK", 0, &file, &fr) == CPMFS_ERROR && fr == FR_DISK_ERR);
+    assert(cpmfs_metadata(F_SIZE, "/LOCK", 0, &file, &fr) == CPMFS_OK && fr == FR_OK);
+    assert(fcb_randoffset(&file) == 2 * RECSIZ && sync_requests == before_failure);
     assert(cpmfs_metadata(F_CLOSE, "/LOCK", 0, &file, &fr) == CPMFS_ERROR && fr == FR_DISK_ERR);
     fail_sync = false;
-    assert(sync_requests == before_failure + 2);
+    assert(sync_requests == before_failure + 1);
     unsigned before_retry = sync_requests;
     assert(cpmfs_metadata(F_CLOSE, "/LOCK", 0, &file, NULL) == CPMFS_OK);
     assert(sync_requests == before_retry + 1);
@@ -382,25 +383,16 @@ static void check_image_discovery(void)
 
 static void check_empty_mounted_image(void)
 {
-    assert(diskimg_mount(1, "/SHARE/EMPTY.IMG", DISKIMG_MNT_CREATE));
-    assert(!diskimg_get(1)->fp.obj.sclust);
-    /* A second writable handle could allocate a competing first cluster. */
-    assert(!diskimg_mount(2, "/share/./empty.img", DISKIMG_MNT_CREATE));
-    assert(!diskimg_is_mounted(2) && diskimg_is_mounted(1));
-    /* FatFs extends a writable file even on a seek made for a read. */
-    uint8_t sector[DISKIMG_RAW137_SIZE];
-    UINT read;
-    assert(diskimg_read_raw137(1, 0, 5, sector, &read) == FR_OK && read == 0);
-    assert(!diskimg_get(1)->fp.obj.sclust && !f_size(&diskimg_get(1)->fp));
-    fcb_t fcb = make_fcb();
-    fcb_setname(fcb.fn, "EMPTY.IMG");
-    FRESULT fr;
-    assert(cpmfs_metadata(F_DELETE, "/SHARE", 0, &fcb, &fr) == CPMFS_ERROR && fr == FR_DENIED);
-    assert(native_file(FAT_CMD_OPEN, "/SHARE/./EMPTY.IMG", FA_CREATE_ALWAYS | FA_WRITE).status == FR_DENIED);
-    assert(diskimg_unmount(1) == FR_OK);
-    assert(diskimg_mount(2, "/SHARE/EMPTY.IMG", 0));
-    assert(diskimg_unmount(2) == FR_OK);
-    assert(native_file(FAT_CMD_UNLINK, "/SHARE/EMPTY.IMG", 0).status == FR_OK);
+    FIL fp;
+    FILINFO info;
+    assert(!diskimg_mount(1, "/SHARE/MISSING.IMG", 0) && !diskimg_is_mounted(1));
+    assert(f_stat("/SHARE/MISSING.IMG", &info) == FR_NO_FILE);
+
+    assert(f_open(&fp, "/SHARE/EMPTY.IMG", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_close(&fp) == FR_OK);
+    assert(!diskimg_mount(1, "/SHARE/EMPTY.IMG", 0) && !diskimg_is_mounted(1));
+    assert(!diskimg_mount(2, "/share/./empty.img", 0) && !diskimg_is_mounted(2));
+    assert(f_unlink("/SHARE/EMPTY.IMG") == FR_OK);
 }
 
 /* The mount listing uses the on-disk name after the shared window has moved. */
@@ -521,26 +513,152 @@ static void verify_floppy_fast_seek_and_extend(void)
     assert(f_write(&fp, sec0, sizeof sec0, &io) == FR_OK && io == SECTOR);
     assert(f_write(&fp, sec1, sizeof sec1, &io) == FR_OK && io == SECTOR);
     assert(f_close(&fp) == FR_OK);
+    assert(!diskimg_mount(0, "/SHORT.DSK", 0) && !diskimg_is_mounted(0));
+    assert(f_unlink("/SHORT.DSK") == FR_OK);
 
-    assert(diskimg_mount(0, "/SHORT.DSK", DISKIMG_MNT_CREATE));
+    assert(f_open(&fp, "/FULL77.DSK", FA_WRITE | FA_CREATE_NEW) == FR_OK);
+    assert(f_write(&fp, sec0, sizeof sec0, &io) == FR_OK && io == SECTOR);
+    assert(f_write(&fp, sec1, sizeof sec1, &io) == FR_OK && io == SECTOR);
+    memset(buf, 0, sizeof buf);
+    for (unsigned s = 2; s < 77u * DISKIMG_RAW137_SPT; s++)
+        assert(f_write(&fp, buf, sizeof buf, &io) == FR_OK && io == SECTOR);
+    assert(f_close(&fp) == FR_OK);
+
+    assert(diskimg_mount(0, "/FULL77.DSK", 0));
     assert(diskimg_get(0)->fp.cltbl != NULL);
     assert(diskimg_read_raw137(0, 0, 1, buf, &io) == FR_OK && io == SECTOR);
     assert(!memcmp(buf, sec1, SECTOR));
     assert(diskimg_read_raw137(0, 0, 0, buf, &io) == FR_OK && io == SECTOR);
     assert(!memcmp(buf, sec0, SECTOR));
 
-    /* Extending past initial EOF must clear cltbl and allocate cleanly. */
     assert(diskimg_write_raw137(0, 0, 5, sec5, &io) == FR_OK && io == SECTOR);
-    assert(diskimg_get(0)->fp.cltbl == NULL);
+    assert(diskimg_get(0)->fp.cltbl != NULL);
+    /* Writing past the fixed 77-track EOF must be rejected without clearing cltbl. */
+    assert(!diskimg_can_write_raw137(diskimg_get(0), 77, 0));
+    assert(diskimg_write_raw137(0, 77, 0, sec5, &io) == FR_DENIED);
+    assert(diskimg_get(0)->fp.cltbl != NULL);
+    assert(f_size(&diskimg_get(0)->fp) == DISKIMG_RAW137_77_BYTES);
+
+    /* Monitor-return sync(false) keeps staged Altair write; sync(true) commits it. */
+    floppy_select(0);
+    floppy_control(0x04);
+    assert(floppy_sector() == 0);
+    floppy_control(0x80);
+    floppy_write(0xde);
+    floppy_write(0xad);
+    diskimg_sync_all(false);
+    assert(diskimg_read_raw137(0, 0, 0, buf, &io) == FR_OK && buf[0] == 0x11);
+    diskimg_sync_all(true);
+    assert(diskimg_read_raw137(0, 0, 0, buf, &io) == FR_OK && buf[0] == 0xde && buf[1] == 0xad);
+    floppy_select(0xff);
     assert(diskimg_unmount(0) == FR_OK);
 
-    assert(diskimg_mount(0, "/SHORT.DSK", 0));
+    assert(diskimg_mount(0, "/FULL77.DSK", 0));
     assert(diskimg_get(0)->fp.cltbl != NULL);
-    assert(diskimg_read_raw137(0, 0, 0, buf, &io) == FR_OK && io == SECTOR);
-    assert(!memcmp(buf, sec0, SECTOR));
     assert(diskimg_read_raw137(0, 0, 5, buf, &io) == FR_OK && io == SECTOR);
     assert(!memcmp(buf, sec5, SECTOR));
     assert(diskimg_unmount(0) == FR_OK);
+    assert(f_unlink("/FULL77.DSK") == FR_OK);
+}
+
+static void verify_block_ctrl_sync_and_sync_all(void)
+{
+    enum { MODIFICATION_TIME = 22 };
+    const DWORD original_time = fat_time;
+    const DWORD initial_time = (46UL << 25) | (12UL << 21) | (11UL << 16) | (10UL << 11) | (0UL << 5);
+    const DWORD updated_time = (46UL << 25) | (12UL << 21) | (12UL << 16) | (11UL << 11) | (20UL << 5);
+    fat_time = initial_time;
+
+    FIL fp;
+    uint8_t block[DISKIMG_BLOCK_SIZE];
+    UINT io = 0;
+    memset(block, 0xaa, sizeof block);
+    assert(f_open(&fp, "/BLK.IMG", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    for (unsigned i = 0; i < 4; i++)
+        assert(f_write(&fp, block, sizeof block, &io) == FR_OK && io == sizeof block);
+    LBA_t dir_sect = fp.dir_sect;
+    size_t dir_off = (size_t)(fp.dir_ptr - fs.win);
+    assert(f_close(&fp) == FR_OK);
+
+    assert(diskimg_mount(0, "/BLK.IMG", 0));
+    fat_time = updated_time;
+    BYTE raw[512];
+    const BYTE old_mtime[] = {
+        (BYTE)initial_time, (BYTE)(initial_time >> 8),
+        (BYTE)(initial_time >> 16), (BYTE)(initial_time >> 24),
+    };
+    const BYTE new_mtime[] = {
+        (BYTE)updated_time, (BYTE)(updated_time >> 8),
+        (BYTE)(updated_time >> 16), (BYTE)(updated_time >> 24),
+    };
+
+    memset(block, 0x55, sizeof block);
+    unsigned before_sync = sync_requests;
+    assert(diskimg_write_block(0, 1, block) == DISKIMG_OK);
+    assert(sync_requests == before_sync + 1);
+    assert(disk_read(0, raw, dir_sect, 1) == RES_OK);
+    assert(!memcmp(raw + dir_off + MODIFICATION_TIME, old_mtime, sizeof old_mtime));
+
+    fail_sync = true;
+    assert(diskimg_write_block(0, 2, block) == DISKIMG_ERR_IO);
+    fail_sync = false;
+
+    diskimg_sync_all(false);
+    assert(disk_read(0, raw, dir_sect, 1) == RES_OK);
+    assert(!memcmp(raw + dir_off + MODIFICATION_TIME, new_mtime, sizeof new_mtime));
+    assert(diskimg_unmount(0) == FR_OK);
+    assert(f_unlink("/BLK.IMG") == FR_OK);
+    fat_time = original_time;
+}
+
+static void verify_cpmfs_attrs_real_fatfs(void)
+{
+    assert(f_mkdir("/ATTR") == FR_OK);
+    FIL fp;
+    UINT io = 0;
+    uint8_t data[RECSIZ];
+    memset(data, 0x33, sizeof data);
+    assert(f_open(&fp, "/ATTR/RW.BIN", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_write(&fp, data, sizeof data, &io) == FR_OK && io == sizeof data);
+    assert(f_close(&fp) == FR_OK);
+    assert(f_chmod("/ATTR/RW.BIN", AM_SYS, AM_RDO | AM_SYS | AM_ARC) == FR_OK);
+
+    assert(f_open(&fp, "/ATTR/RO.BIN", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_write(&fp, data, sizeof data, &io) == FR_OK && io == sizeof data);
+    assert(f_close(&fp) == FR_OK);
+    assert(f_chmod("/ATTR/RO.BIN", AM_RDO | AM_SYS | AM_ARC, AM_RDO | AM_SYS | AM_ARC) == FR_OK);
+
+    fcb_t rw = make_fcb();
+    fcb_setname(rw.fn, "RW.BIN");
+    assert(cpmfs_user_open("/ATTR", 0, &rw, false, NULL) == FR_OK);
+    assert(!(rw.fn[8] & 0x80) && (rw.fn[9] & 0x80) && (rw.fn[10] & 0x80));
+
+    /* Write updates cached AM_ARC for both direct and alias opens. */
+    FRESULT fr;
+    memset(data, 0x44, sizeof data);
+    assert(cpmfs_transfer_record("/ATTR", 0, &rw, CPMFS_SEQ_WRITE, data, &fr) == CPMFS_OK);
+    rw = make_fcb();
+    fcb_setname(rw.fn, "RW.BIN");
+    assert(cpmfs_user_open("/ATTR", 0, &rw, false, NULL) == FR_OK);
+    assert(!(rw.fn[8] & 0x80) && (rw.fn[9] & 0x80) && !(rw.fn[10] & 0x80));
+    assert(f_chdir("/ATTR") == FR_OK);
+    fcb_t alias = make_fcb();
+    fcb_setname(alias.fn, "RW.BIN");
+    assert(cpmfs_user_open(".", 0, &alias, false, NULL) == FR_OK);
+    assert(!(alias.fn[8] & 0x80) && (alias.fn[9] & 0x80) && !(alias.fn[10] & 0x80));
+    assert(f_chdir("/") == FR_OK);
+
+    /* AM_RDO falls back to FA_READ and preserves all three attributes. */
+    fcb_t ro = make_fcb();
+    fcb_setname(ro.fn, "RO.BIN");
+    assert(cpmfs_user_open("/ATTR", 0, &ro, false, NULL) == FR_OK);
+    assert((ro.fn[8] & 0x80) && (ro.fn[9] & 0x80) && !(ro.fn[10] & 0x80));
+    assert(cpmfs_transfer_record("/ATTR", 0, &ro, CPMFS_SEQ_WRITE, data, &fr) == CPMFS_ERROR);
+    assert(fr == FR_DENIED);
+    assert(cpmfs_close_cache() == FR_OK);
+    assert(f_chmod("/ATTR/RO.BIN", 0, AM_RDO) == FR_OK);
+    assert(f_unlink("/ATTR/RO.BIN") == FR_OK && f_unlink("/ATTR/RW.BIN") == FR_OK);
+    assert(f_unlink("/ATTR") == FR_OK);
 }
 
 int main(int argc, char** argv)
@@ -620,6 +738,8 @@ int main(int argc, char** argv)
     verify_shared_path_close_and_size();
     verify_warm_record_chdir_and_remount();
     verify_floppy_fast_seek_and_extend();
+    verify_block_ctrl_sync_and_sync_all();
+    verify_cpmfs_attrs_real_fatfs();
     verify_raw_timestamps();
     assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
     puts("FAT timestamps, shared file data, and native handle conflicts verified");
