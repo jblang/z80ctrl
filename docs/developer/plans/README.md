@@ -24,14 +24,11 @@ with one file per item.
 
 ## Firmware optimization
 
-All plans share the
-[same priorities, effort estimates and test procedure](firmware-optimization/firmware-optimization.md).
-Each links to its measurements and the
-[shared run log](firmware-optimization/firmware-optimization.md#supporting-evidence).
-
-| Plan | Next step |
-| --- | --- |
-| [AVR compiler and linker flags](firmware-optimization/avr-compiler-flags.md) | Keep the selected settings through code trials. Repeat the screen at the end and recheck inlining if flags change. |
+All five plans in this series are complete and archived under
+[Completed plans → Firmware](complete/README.md#firmware). The shared
+[priorities, baseline and test procedure](firmware-optimization/firmware-optimization.md)
+and [run log](firmware-optimization/firmware-optimization.md#supporting-evidence)
+remain here for reference.
 
 ## Firmware features
 

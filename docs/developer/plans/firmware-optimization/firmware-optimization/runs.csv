@@ -84,3 +84,6 @@ run_id,revision,checkout_before_commit,platform,image,series,sample,fixture_set,
 20261220-040545-678185980,2cb86d8-codesize-p3,2cb86d8d6711ca20c8340e7ebd2aa3d4e6fd48bf,board,regular,regular,1,edd7913fea13,REV6 E94E-A264 11f053528bf1,passed,passed,2.7681,2.3173,1.9575,1.1999
 20261220-040753-012365945,2cb86d8-codesize-p3,2cb86d8d6711ca20c8340e7ebd2aa3d4e6fd48bf,board,regular,regular,2,edd7913fea13,REV6 E94E-A264 11f053528bf1,passed,passed,2.7537,2.3294,1.9712,2.0477
 20261220-041001-417082169,2cb86d8-codesize-p3,2cb86d8d6711ca20c8340e7ebd2aa3d4e6fd48bf,board,regular,regular,3,edd7913fea13,REV6 E94E-A264 11f053528bf1,passed,passed,2.7399,2.2931,1.9712,1.1818
+20261220-095228-491486256,2edb69e,2edb69e3addc69ee5bc5e3b367663a93f0a94696,board,diagnostic,diagnostic,1,edd7913fea13,REV6 E94E-A264 11f053528bf1,passed,passed,2.8232,2.3528,2.7198,2.3892
+20261220-095444-452825615,2edb69e,2edb69e3addc69ee5bc5e3b367663a93f0a94696,board,diagnostic,diagnostic,2,edd7913fea13,REV6 E94E-A264 11f053528bf1,passed,passed,2.8009,2.3311,2.7426,2.2771
+20261220-095700-034609699,2edb69e,2edb69e3addc69ee5bc5e3b367663a93f0a94696,board,diagnostic,diagnostic,3,edd7913fea13,REV6 E94E-A264 11f053528bf1,passed,passed,3.5217,3.3715,2.7729,2.3811

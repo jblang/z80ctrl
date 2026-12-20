@@ -129,7 +129,7 @@ vs `83f411bbf2ad`.
 *(Note: `sn76489.c` dropped −10 B flash / −4 B SRAM; LTO attributed a 16 B shared symbol to `lib/peripherals/`. Unattributed grew +168 B from `puts_P` / `fputs_P` libc routines and merged string-section gaps, plus +1 B `.data` alignment pad.)*
 
 The verified regular image `b8e808f05828` remains installed on `/dev/ttyUSB0`.
-Proceed to Order 5 ([AVR compiler and linker flags](../../firmware-optimization/avr-compiler-flags.md)), including testing size flags (`-mstrict-X`, `-fno-move-loop-invariants`) on cold modules only.
+Proceed to Order 5 ([AVR compiler and linker flags](avr-compiler-flags.md)), including testing size flags (`-mstrict-X`, `-fno-move-loop-invariants`) on cold modules only.
 
 ---
 
@@ -312,7 +312,7 @@ features. Report signed flash and static SRAM deltas. Inspect saved
 registers, local frames and nested calls. Run the relevant mocks, host
 integration and [affected hardware workloads](../../firmware-optimization/firmware-optimization.md#schedule-the-comparisons).
 Reject repeatable slowdowns on common paths. Re-rank after accepting a
-change and [recheck the compiler settings](../../firmware-optimization/avr-compiler-flags.md#recheck-the-avr-settings-on-the-final-code)
+change and [recheck the compiler settings](avr-compiler-flags.md#recheck-the-avr-settings-on-the-final-code)
 at the end.
 
 ## Helper trials
@@ -343,7 +343,7 @@ Each row kept the listed functions out of line.
 Adding `search_files` to the pair cost 80 bytes even though it saved
 56 on its own. Rebuild combinations before adding up savings. Keep
 the distinction between separating these helpers and removing
-[`NOINLINE` on `bdos_execute`](../../firmware-optimization/avr-compiler-flags.md#recheck-inlining-after-flag-changes),
+[`NOINLINE` on `bdos_execute`](avr-compiler-flags.md#recheck-inlining-after-flag-changes),
 which pushed the large frame into every DMA request.
 
 ### Review large local buffers

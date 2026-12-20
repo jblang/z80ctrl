@@ -165,7 +165,7 @@ respectively, compared with a previous mean of 0.288 seconds. Sync time
 is included in write time. All 71 diagnostic operation counts matched the
 baseline. Kept the slow sample in the mean. The measurements locate the
 delay in the flush path but cannot establish its cause. Earlier tests also
-saw [long waits](../../firmware-optimization/avr-compiler-flags.md#follow-up-flag-comparison)
+saw [long waits](../firmware/avr-compiler-flags.md#follow-up-flag-comparison)
 before this upgrade.
 
 ### Board verification

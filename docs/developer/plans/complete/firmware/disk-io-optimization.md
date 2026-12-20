@@ -956,7 +956,7 @@ image positioning instead of guest or compiler changes.
 
 Regular firmware `cbeb0bb5e55d` is the original reference for the final
 comparison. Use the [current baseline](#current-baseline) for new trials.
-Three [smoke tests](../../firmware-optimization/avr-compiler-flags.md#local-optimization-of-the-bus-modules) on the
+Three [smoke tests](avr-compiler-flags.md#local-optimization-of-the-bus-modules) on the
 board passed readback and cleanup. The runner recorded PIP times
 in `report.json`. For the other commands, subtract the send timestamp
 in `events.log` from the timestamp of the next prompt. The [stock samples](disk-io-optimization/stock.csv)
