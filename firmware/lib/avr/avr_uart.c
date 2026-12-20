@@ -24,7 +24,9 @@
 #include "avr_atomic.h"
 #include "avr_uart.h"
 
+#ifndef __AVR__
 volatile uint8_t watch_flag;
+#endif
 volatile uint8_t watch_key = 0x1d; /* Ctrl+] */
 
 /** @brief Receive queue capacity in bytes per logical channel. */
@@ -456,7 +458,7 @@ static void uart_rx_next(uint8_t uart)
 {
     uint8_t d = UART_RX(uart);
     if (uart == 0 && watch_key && d == watch_key)
-        watch_flag = 1;
+        WATCH_FLAG_SET();
     if (uart == 0 && rx_hook && rx_hook(rx_context, d))
         return;
     if (RxFifo[uart].ct < UART_RX_BUFF)

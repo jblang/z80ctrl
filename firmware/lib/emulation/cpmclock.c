@@ -5,6 +5,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "emulation_config.h"
 #include "cpmclock.h"
 #include "rtc.h"
 #include "harvard.h"
@@ -12,7 +13,7 @@
 /* ZSDOS uses the same six calendar bytes as the RTC. It omits weekday. */
 _Static_assert(offsetof(rtc_time_t, weekday) == sizeof(zsdos_clock_t), "clock prefix");
 
-#ifdef USE_RTC
+#if FEAT_RTC
 /** @brief Calculate the one-based CP/M day number for a validated RTC date.
  * @param time A date in the RTC's 2000–2099 range.
  * @return Day number since the CP/M epoch.
@@ -33,7 +34,7 @@ static uint16_t rtc_days(const rtc_time_t* time)
 
 bool cpm_get_clock(zsdos_clock_t* out)
 {
-#ifdef USE_RTC
+#if FEAT_RTC
     rtc_time_t time;
     rtc_get(&time);
     if (time.year > 0x77 || !rtc_valid_time(&time))
@@ -48,7 +49,7 @@ bool cpm_get_clock(zsdos_clock_t* out)
 
 bool cpm_set_clock(const zsdos_clock_t* in)
 {
-#ifdef USE_RTC
+#if FEAT_RTC
     rtc_time_t time;
     memcpy(&time, in, sizeof *in);
     if (time.year > 0x77 || !rtc_valid_time(&time))
@@ -65,7 +66,7 @@ bool cpm_set_clock(const zsdos_clock_t* in)
 
 bool cpm3_get_clock(uint8_t out[5])
 {
-#ifdef USE_RTC
+#if FEAT_RTC
     rtc_time_t time;
     rtc_get(&time);
     if (!rtc_valid_time(&time))

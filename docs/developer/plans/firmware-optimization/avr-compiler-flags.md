@@ -260,7 +260,7 @@ The selector guest checks one read per write.
 | `bench` candidate | 1.253901 | 1.254019 | 1.254108 | 1.254009 |
 
 The candidate cut whole-command time by 3.12% for selector round trips
-and 1.11% for `SYS_INFO`. These times include the [guest wait](iorq-optimization.md#optional-follow-up-on-guest-wait-times).
+and 1.11% for `SYS_INFO`. These times include the [guest wait](../complete/firmware/iorq-optimization.md#measuring-guest-wait-times).
 The linked `mem_read_page` and `mem_write_page` instruction
 sequences were unchanged. `iorq_dispatch` grew from 226 to 250 bytes,
 `record_io` shrank from 1,128 to 1,096 and `breakwatch` shrank from

@@ -7,20 +7,6 @@
 #include "cpmfs.h"
 #include "diskimg.h"
 #include "fat.h"
-#include "io.h"
-
-static uint8_t ports[256];
-uint8_t iorq_at(uint8_t port) { return ports[port]; }
-int16_t iorq_find(device_type id)
-{
-    uint8_t* p = memchr(ports, id, sizeof ports);
-    return p ? p - ports : -1;
-}
-bool iorq_assign(uint8_t port, device_type id)
-{
-    ports[port] = id;
-    return true;
-}
 
 static uint16_t mock_rx[2];
 static uint16_t mock_txfree[2];
@@ -114,6 +100,7 @@ bool ffw_same_file(const FIL* a, const FIL* b) { return a->obj.sclust == b->obj.
 int main(void)
 {
     acia_init();
+    assert(acia_attached_mask == 0x03 && acia_attached(0) && acia_attached(1) && !acia_attached(2) && !acia_attached(3));
     assert(acia_routes() == 9 && !acia_status(2) && !acia_status(3));
     mock_rx[0] = 0;
     mock_rx[1] = 0;
@@ -222,12 +209,13 @@ int main(void)
     acia_attach(3, ACIA_INPUT, ACIA_UART0, NULL);
     acia_attach(3, ACIA_OUTPUT, ACIA_UART0, NULL);
     assert(acia_routes() == 0x79);
+    assert(acia_attached_mask == 0x0f);
     mock_rx[1] = 1;
     mock_rx_byte[1] = 'X';
-    assert(acia_dat2_read() == 'X' && acia_dat3_read() == 'Z');
+    assert(acia_read(2) == 'X' && acia_read(3) == 'Z');
     open_result = FR_NO_FILE;
     acia_attach(2, ACIA_OUTPUT, ACIA_FILE, "missing");
-    acia_dat2_write('K');
+    acia_write(2, 'K');
     assert(mock_last_tx[0] == 'K');
     return 0;
 }

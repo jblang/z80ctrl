@@ -1,10 +1,11 @@
 #include <assert.h>
 #include <string.h>
 
+#include "emulation_config.h"
 #include "cpmclock.h"
 #include "rtc.h"
 
-#ifdef USE_RTC
+#if FEAT_RTC
 static rtc_time_t mock_clock;
 static unsigned clock_reads, clock_writes;
 
@@ -31,7 +32,7 @@ static void test_clock(void)
     assert(memcmp(&out, &leap, sizeof out) == 0);
     assert(!cpm3_get_clock(cpm3));
     assert(memcmp(cpm3, "\x55\x55\x55\x55\x55", sizeof cpm3) == 0);
-#ifdef USE_RTC
+#if FEAT_RTC
     unsigned prior_reads = clock_reads;
     assert(cpm_set_clock(&leap));
     assert(clock_writes == 1 && clock_reads == prior_reads);

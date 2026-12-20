@@ -62,7 +62,7 @@ check remain CI-only. Hardware verification of `FEAT_DEBUG_SLOW_CPU=1` on a
 physical NMOS Z80 is tracked in
 [NMOS Z80 debugger timing](../../loose-ends/nmos-debugger-timing.md).
 Cross-plan follow-ups are recorded in
-[IORQ optimization](../../firmware-optimization/iorq-optimization.md#open-follow-up-experiments)
+[IORQ optimization](iorq-optimization.md#phase-2-fixed-port-dispatch-survey-autodetection-and-gpior0-flags)
 (`GPIOR0` `watch_flag` in `debug_loop()`) and
 [Memory-wait debugging](../../firmware-features/mwait-debugging.md#original-plan)
 (wide-range `≥256 B` breakpoints beyond the `~195 kHz` SPI-expander ceiling).

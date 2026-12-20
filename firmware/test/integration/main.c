@@ -13,6 +13,7 @@
 #include "diskimg.h"
 #include "fat.h"
 #include "io.h"
+#include "memory.h"
 #include "control.h"
 #include "uart.h"
 #include "z80ctrl.h"
@@ -127,7 +128,7 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
         command("attach 2 w OUTPUT.TXT");
         command("attach 3 rw uart1");
     } else if (!strcmp(scenario, "sparse")) {
-        command("assign 20 acia1");
+        command("attach 1 rw none");
         command("attach 3 rw uart1");
     } else if (!strcmp(scenario, "ls"))
         command("ls");
@@ -136,7 +137,7 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
         host_uart_rx(0, watch_key);
         assert(watch_flag);
     } else if (!strcmp(scenario, "banks"))
-        assert(io_out(BANK_PORT, initial_banks));
+        assert(io_out(MEM_BANK_BASE, initial_banks));
     else if (!strcmp(scenario, "cpm22"))
         boot((const char*[]){"1.0\r", NULL}, delay, false);
     else if (!strcmp(scenario, "cpm3"))
@@ -186,6 +187,7 @@ int main(int argc, char** argv)
         return EXIT_FAILURE;
     }
     iorq_init();
+    mem_detect();
     if (interactive) {
         host_uart_init();
         console_active = true;

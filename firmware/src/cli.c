@@ -104,9 +104,106 @@ static const uint8_t cli_arity[] PROGMEM = {
 #undef CMD
 };
 
+/** @brief Newline-separated lowercase names of enabled FEAT_* compile-time options. Keep sorted alphabetically. */
+static const char cli_features[] PROGMEM =
+#if FEAT_BANKING
+    "banking\n"
+#endif
+#if FEAT_BDOS_FAT
+    "bdos_fat\n"
+#endif
+#if FEAT_BDOS_FAT && FEAT_RTC && FEAT_BDOS_FAT_CLOCK_SET
+    "bdos_fat_clock_set\n"
+#endif
+#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_FILE_STAMP_WRITE
+    "bdos_fat_file_stamp_write\n"
+#endif
+#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER
+    "bdos_fat_initial_user\n"
+#endif
+#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_PATH
+    "bdos_fat_path\n"
+#endif
+#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_SUBMIT_SCAN
+    "bdos_fat_submit_scan\n"
+#endif
+#if FEAT_CPM_FAT && FEAT_BDOS_FAT_WILDCARD_MUTATIONS
+    "bdos_fat_wildcard_mutations\n"
+#endif
+#if FEAT_BENCHMARK
+    "benchmark\n"
+#endif
+#if FEAT_CPNET_FAT
+    "cpnet_fat\n"
+#endif
+#if FEAT_CPNET_FAT && FEAT_CPNET_FAT_CPM3
+    "cpnet_fat_cpm3\n"
+#endif
+#if FEAT_CPM_FAT && FEAT_DEBUG_BDOS
+    "debug_bdos\n"
+#endif
+#if FEAT_DEBUG_SLOW_CPU
+    "debug_slow_cpu\n"
+#endif
+#if FEAT_DISASM
+    "disasm\n"
+#endif
+#if FEAT_HELP_DESCRIPTIONS
+    "help_descriptions\n"
+#endif
+#if FEAT_INTEL_HEX
+    "intel_hex\n"
+#endif
+#if FEAT_MSX_KEY
+    "msx_key\n"
+#endif
+#if FEAT_ROMWBW
+    "romwbw\n"
+#endif
+#if FEAT_RTC && FEAT_RTC_DS1302
+    "rtc_ds1302\n"
+#elif FEAT_RTC && FEAT_RTC_DS1306
+    "rtc_ds1306\n"
+#elif FEAT_RTC
+    "rtc\n"
+#endif
+#if FEAT_SIMH_FLOPPY
+    "simh_floppy\n"
+#endif
+#if FEAT_SN76489
+    "sn76489\n"
+#endif
+#if FEAT_BANKING && FEAT_SST_FLASH
+    "sst_flash\n"
+#endif
+#if FEAT_TIMER_IRQ
+    "timer_irq\n"
+#endif
+#if FEAT_TMS9918
+    "tms9918\n"
+#endif
+#if FEAT_XYMODEM && FEAT_XMODEM_1K
+    "xmodem_1k\n"
+#endif
+#if FEAT_XYMODEM
+    "xymodem\n"
+#endif
+#if FEAT_ZMODEM
+    "zmodem\n"
+#endif
+    "";
+
 void cli_about(int argc, char* argv[])
 {
-    printf_P(PSTR("%S\n%S\n"), z80ctrl_banner, z80ctrl_copyright);
+    if (argc == 2) {
+        if (strcasecmp_P(argv[1], PSTR("features")) == 0)
+            printf_P(sizeof cli_features > 1 ? cli_features : PSTR("none\n"));
+        else
+            printf_P(PSTR("usage: about [features]\n"));
+        return;
+    }
+    printf_P(PSTR("%S\n%S\n\nRun 'about features' to list enabled build features.\n"),
+             z80ctrl_banner, z80ctrl_copyright);
 }
 
 /** @brief View of one entry in the packed program-memory command strings. */

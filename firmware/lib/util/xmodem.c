@@ -43,6 +43,7 @@
 #include <util/crc16.h>
 #include <util/delay.h>
 
+#include "../emulation/emulation_config.h"
 #include "compiler.h"
 #include "xmodem.h"
 #include "ffwrap.h"
@@ -69,8 +70,6 @@
 #define MAXRETRANS 25
 /** @brief Timeout limit for one synchronization phase. */
 #define MAX_SYNC_RETRIES 16
-/** @brief Select 1024-byte transmit packets in the standard build. */
-#define TRANSMIT_XMODEM_1K
 
 int modem_read_byte(uint16_t timeout)
 {
@@ -585,7 +584,7 @@ static NOINLINE int send_file(FIL* file, uint8_t* xbuff)
     if (sync < 0)
         return sync;
 
-#ifdef TRANSMIT_XMODEM_1K
+#if FEAT_XMODEM_1K
     /* Start marker for the selected transmit packet size. */
     const uint8_t header = STX;
     /* Selected transmit payload size. */

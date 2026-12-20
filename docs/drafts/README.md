@@ -490,7 +490,7 @@ Show the port map and detach the output before reading the file at
 the monitor. ACIA0 remains the console throughout. The host suite's
 [`acia-files` test](../../firmware/test/integration/guests.py)
 is a starting point for the routing.
-[Earlier dual-UART post](../blog/2018-05-22-new-and-improved.md) · [Port assignments](../reference/monitor-commands.md#port-assignments) · [ACIA wire reference](../reference/dma-and-byte-io.md#acia-serial-ports).
+[Earlier dual-UART post](../blog/2018-05-22-new-and-improved.md) · [Peripheral survey](../reference/monitor-commands.md#peripheral-survey) · [ACIA wire reference](../reference/dma-and-byte-io.md#acia-serial-ports).
 
 - **2019-07-30 and 2020-06-12** — Added file attachments and later run-time I/O port assignment. [`a28bfe6`](https://github.com/jblang/z80ctrl/commit/a28bfe6c56ffe4e0b5e1cd09935a31ac661ff7f3) [`a812c27`](https://github.com/jblang/z80ctrl/commit/a812c27e25019d9a8acd78d3429d5d962bdc0712)
 - **2026-12-07** — Added the programmable byte-channel design, authored 2026-12-06. [`37a3d82`](https://github.com/jblang/z80ctrl/commit/37a3d825a9f699050d90fb97ba13963cd91353dc)

@@ -77,9 +77,9 @@ void cli_dispatch(char* buf);
  * @retval -1 An overlong line was drained and a diagnostic was printed.
  */
 int cli_readline(FILE* stream, char* buf, size_t capacity);
-/** @brief Print the firmware banner and software license notices.
+/** @brief Print the firmware banner and license notices, or list enabled features.
  * @param argc Argument count including the command name.
- * @param argv Command name only.
+ * @param argv Command name, optionally followed by "features".
  */
 void cli_about(int argc, char *argv[]);
 /** @brief List built-ins whose table rows have help text.
@@ -159,7 +159,7 @@ void cli_path(int argc, char* argv[]);
  */
 void cli_cpmuser(int argc, char* argv[]);
 #endif
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
 /** @brief Report the BDOS trace setting and optionally change it.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional on or off.
@@ -265,7 +265,7 @@ void cli_savehex(int argc, char* argv[]);
 void cli_loadbin(int argc, char* argv[]);
 /** @brief Program the optional SST flash from a raw file.
  *
- * Available with SST_FLASH. Erase the target sectors as needed before
+ * Available with FEAT_SST_FLASH. Erase the target sectors as needed before
  * programming.
  * @param argc Argument count including the command name.
  * @param argv Command name, hexadecimal flash address, filename, and optional
@@ -274,7 +274,7 @@ void cli_loadbin(int argc, char* argv[]);
 void cli_flash(int argc, char* argv[]);
 /** @brief Load a raw file into TMS9918A video RAM.
  *
- * Available with TMS_BASE.
+ * Available with FEAT_TMS9918.
  * @param argc Argument count including the command name.
  * @param argv Command name, hexadecimal video RAM address, filename, and
  *     optional hexadecimal file offset and length.
@@ -321,11 +321,11 @@ void cli_exec(char* filename);
 void cli_do(int argc, char* argv[]);
 
 /* io.c */
-/** @brief List the port map or move a complete device.
+/** @brief Report detected memory, configured software peripherals, and probed hardware ports.
  * @param argc Argument count including the command name.
- * @param argv Command name followed by optional hexadecimal base and device name.
+ * @param argv Command name only.
  */
-void cli_assign(int argc, char* argv[]);
+void cli_survey(int argc, char* argv[]);
 /** @brief Write successive bytes to a single Z80 I/O port.
  *
  * Bytes already written remain in effect if a later argument fails to parse.
@@ -341,7 +341,7 @@ void cli_out(int argc, char* argv[]);
 void cli_in(int argc, char* argv[]);
 /** @brief Print the saved TMS9918A registers and status.
  *
- * Available with TMS_BASE.
+ * Available with FEAT_TMS9918.
  * @param argc Argument count including the command name.
  * @param argv Command name only.
  */
@@ -356,7 +356,7 @@ void cli_tmsreg(int argc, char* argv[]);
 void cli_baud(int argc, char* argv[]);
 /** @brief Read the RTC or set all seven date and time fields.
  *
- * Available with USE_RTC. Supply all seven fields to set the clock.
+ * Available with FEAT_RTC. Supply all seven fields to set the clock.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional decimal year, month, day,
  *     weekday, hour, minute and second.
@@ -376,7 +376,7 @@ void cli_ioxwrite(int argc, char* argv[]);
 /* memory.c */
 /** @brief Report or change the base address used by banked memory commands.
  *
- * Available with BANK_PORT or BANK_BASE. Setting the base also selects the bank
+ * Available with FEAT_BANKING. Setting the base also selects the bank
  * restored by an Intel HEX end-of-file record at the prompt.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional hexadecimal address aligned
@@ -394,7 +394,7 @@ void cli_base(int argc, char* argv[]);
 void cli_dump(int argc, char* argv[]);
 /** @brief Print a hex and ASCII dump of TMS9918A video RAM.
  *
- * Available with TMS_BASE. Uses the same cursor and formatting as dump.
+ * Available with FEAT_TMS9918. Uses the same cursor and formatting as dump.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional hexadecimal start and end
  *     addresses.
@@ -408,7 +408,7 @@ void cli_tmsdump(int argc, char* argv[]);
 void cli_fill(int argc, char* argv[]);
 /** @brief Fill an inclusive TMS9918A video RAM range with a byte or repeated ramp.
  *
- * Available with TMS_BASE.
+ * Available with FEAT_TMS9918.
  * @param argc Argument count including the command name.
  * @param argv Command name, hexadecimal start and end, and a hexadecimal byte,
  *     asc, or desc.
@@ -425,7 +425,7 @@ void cli_tmsfill(int argc, char* argv[]);
 void cli_poke(int argc, char* argv[]);
 /** @brief Erase the selected SST flash sector or the entire chip.
  *
- * Available with SST_FLASH. Addresses above 7FFFFh also select chip erase.
+ * Available with FEAT_SST_FLASH. Addresses above 7FFFFh also select chip erase.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by a hexadecimal address or all.
  */

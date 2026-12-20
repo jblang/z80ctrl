@@ -35,7 +35,7 @@ compat = host_checks.configure_rev6(projenv, firmware)
 projenv.Prepend(CPPPATH=[str(firmware / "test/avr_uart_mock"), str(firmware / "test/integration")])
 projenv.Append(CCFLAGS=["-O1", "-g", "-Werror=return-type"], CPPDEFINES=DEFINES)
 if os.getenv("Z80CTRL_SUITE") == "benchmark":
-    projenv.Append(CPPDEFINES=["BENCHMARK"])
+    projenv.Append(CPPDEFINES=[("FEAT_BENCHMARK", 1)])
 env.Depends(env["PIOBUILDFILES"], compat)
 env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
 

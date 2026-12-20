@@ -12,26 +12,34 @@ Find the square pad that marks pin 1, then count pairs from that end. Pins 1–2
 are the first pair, and pins 11–12 are the pair at the opposite end. Fit one
 jumper across the two rows at the selected pair.
 
-| J4 pins | Addresses that cause a wait state | Revisions |
-| --- | --- | --- |
-| 1–2 | None | Rev 1, 2, 5, and 6 |
-| 3–4 | `00h–3Fh` | Rev 1, 2, 5, and 6 |
-| 5–6 | `40h–7Fh` | Rev 1, 2, 5, and 6 |
-| 7–8 | `80h–BFh` | Rev 1, 2, 5, and 6 |
-| 9–10 | `C0h–FFh` | Rev 1, 2, 5, and 6 |
-| 11–12 | All I/O addresses | All revisions |
+| J4 pins | Addresses that cause a wait state | `IOWAIT_RANGE` constant | Revisions |
+| --- | --- | --- | --- |
+| 1–2 | None | `IOWAIT_NONE` | Rev 1, 2, 5, and 6 |
+| 3–4 | `00h–3Fh` | `IOWAIT_00_3F` | Rev 1, 2, 5, and 6 |
+| 5–6 | `40h–7Fh` | `IOWAIT_40_7F` | Rev 1, 2, 5, and 6 |
+| 7–8 | `80h–BFh` | `IOWAIT_80_BF` | Rev 1, 2, 5, and 6 |
+| 9–10 | `C0h–FFh` | `IOWAIT_C0_FF` | Rev 1, 2, 5, and 6 |
+| 11–12 | All I/O addresses | `IOWAIT_ALL` | All revisions |
 
 Use **All I/O addresses** for initial setup. On Rev 3 and Rev 4, keep the
-jumper there during normal use. The AVR can see an I/O request even when the
-Z80 runs without a wait state. By the time the AVR reads the address bus, the
-Z80 may have started the next bus cycle. If the AVR handles the wrong request,
-it can contend with another device on the bus.
+jumper there during normal use. Those boards cannot read `/WAIT` and use
+`IOWAIT_RANGE` directly. The AVR can see an I/O request even when the Z80 runs
+without a wait state; by the time it reads the address bus, the Z80 may have
+started the next cycle and contention can occur.
 
-On Rev 6, you can select a narrower range to let other boards handle their
-ports without waiting for z80ctrl. With the default assignments, `00h–3Fh`
-covers the console, DMA, and Altair disk ports. If you change a port
-assignment, check that every port the AVR handles still falls within the
-selected range.
+`IOWAIT_RANGE` defaults to `IOWAIT_ALL`. On Rev 5 and Rev 6, the firmware
+autodetects J4 at startup (with `CLK` stopped) only when compiled with
+`IOWAIT_ALL`, and disables any software peripheral whose ports fall outside the
+waited quadrant. It falls back to `IOWAIT_ALL` if `/WAIT` is already low,
+`/BUSACK` releases, or an external device drives a non-standard mask. Setting
+any narrower `IOWAIT_RANGE` constant at build time disables detection and fixes
+the range at compile time.
+
+On Rev 6, a narrower range lets other boards handle their ports without waiting
+for z80ctrl. With the default port layout, `00h–3Fh` covers the console, DMA,
+and Altair disk ports while disabling `msxkey` at `A9h–AAh`. If you override a
+software port base at build time, check that it stays inside the waited
+quadrant.
 
 - [Default I/O port assignments]
 - [Boot RomWBW on Rev 6]

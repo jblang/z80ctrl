@@ -36,24 +36,66 @@
 #define HARDWARE_MEMORY_H
 #include <stdint.h>
 
-#if defined(BANK_PORT) || defined(BANK_BASE)
-/** @brief Set one 16 KiB bank on a BANK_BASE board.
- * Drive this port with the AVR holding the bus. The implementation is
- * available in BANK_BASE builds.
+#include "../emulation/emulation_config.h"
+
+#ifndef MEM_BANK_BASE
+/** @brief Base I/O port for supported banked memory boards (78h for 2-window, 78h-7Ch for 4-window). */
+#define MEM_BANK_BASE 0x78
+#endif
+
+/** @brief Memory card type detected behaviorally at startup. */
+enum {
+    MEM_NONE,        /**< No writable RAM responded at startup. */
+    MEM_64K,         /**< Unbanked 64 KiB RAM (or fixed mapping). */
+    MEM_512K_RAM,    /**< Two-window 512 KiB banked RAM at MEM_BANK_BASE (78h). */
+    MEM_512K_ROM_RAM /**< Four-window 512 KiB ROM + 512 KiB RAM at MEM_BANK_BASE..+4 (78h-7Ch). */
+};
+
+/** @brief Compact 8-bit storage type for the detected memory card enum values. */
+typedef uint8_t mem_type_t;
+
+/** @brief Memory configuration detected by mem_detect(), or the compiled default before probing. */
+extern mem_type_t mem_type;
+
+/** @brief Probe Z80 memory writability and banking behavior without leaving modified bytes behind.
+ * Call with the AVR holding the bus. Falls back to MEM_64K if RAM responds without banking,
+ * or MEM_NONE if no writable RAM responds.
+ * @return Detected memory card type (also stored in @ref mem_type).
+ */
+mem_type_t mem_detect(void);
+
+/** @brief Return the exclusive physical address limit for the detected memory card.
+ * @return 1 MiB for 4-window ROM/RAM, 512 KiB for 2-window RAM, or 64 KiB otherwise.
+ */
+static inline uint32_t mem_limit(void)
+{
+#if FEAT_BANKING
+    if (mem_type == MEM_512K_ROM_RAM)
+        return 0x100000UL;
+    if (mem_type == MEM_512K_RAM)
+        return 0x80000UL;
+#endif
+    return 0x10000UL;
+}
+
+#if FEAT_BANKING
+/** @brief Set one 16 KiB bank on an autodetected 4-window ROM/RAM board.
+ * Drive this port with the AVR holding the bus. No-op unless @ref mem_type is MEM_512K_ROM_RAM.
  * @param bank Z80 window index, 0 through 3.
  * @param page Physical 16 KiB page, 0 through 63.
  */
 void mem_bank(uint8_t bank, uint8_t page);
 /** @brief Map the 64 KiB window containing the physical address.
- * Call with the AVR holding the bus. The classic bank register maps two
- * 32 KiB pages. BANK_BASE maps four consecutive 16 KiB pages.
+ * Call with the AVR holding the bus. Maps two 32 KiB pages on MEM_512K_RAM,
+ * four consecutive 16 KiB pages on MEM_512K_ROM_RAM, or returns immediately
+ * when unbanked.
  * @param addr Physical address whose window to select.
  */
 void mem_bank_addr(uint32_t addr);
 #else
-/** @brief Compile out single-bank selection on a build with fixed memory mapping. */
+/** @brief Compile out single-bank selection when banking is disabled. */
 #define mem_bank(bank, page)
-/** @brief Compile out window selection on a build with fixed memory mapping. */
+/** @brief Compile out window selection when banking is disabled. */
 #define mem_bank_addr(addr)
 #endif
 

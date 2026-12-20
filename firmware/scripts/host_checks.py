@@ -107,7 +107,7 @@ def configure_rev6(rev6, firmware):
     rev6.Append(
         CCFLAGS=["-std=gnu11", "-ffunction-sections", "-fdata-sections", "-include", compat],
         LINKFLAGS=["-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"],
-        CPPDEFINES=[("BOARD_REV", 6), ("BANK_PORT", "0x78"), ("TMS_BASE", "0xBE")],
+        CPPDEFINES=[("BOARD_REV", 6)],
         CPPPATH=[str(mock), str(firmware / "include")] + [
             str(firmware / "lib" / library) for library in (
                 "bus", "fatfs", "avr", "emulation", "iox", "peripherals", "util",

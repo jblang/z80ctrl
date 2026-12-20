@@ -27,7 +27,7 @@
  */
 #include "../emulation/emulation_config.h"
 
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 
 #include <stdbool.h>
 #include <stdio.h>

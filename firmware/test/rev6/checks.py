@@ -290,14 +290,24 @@ class Smoke:
         self.report["firmware_banner"] = next(line.decode().strip() for line in about.splitlines()
                                               if b"by J.B. Langston" in line)
         self.report["settings"] = settings = {}
-        for line, wanted in (("clkdiv", b"clkdiv=2"), ("assign", b"05-07 z80ctrl"),
+        for line, wanted in (("clkdiv", b"clkdiv=2"), ("survey", b"  05-07 z80ctrl"),
+                             ("about features", b"romwbw"),
                              ("attach", b"acia0 read uart0 write uart0"), ("base", b"00000"),
                              ("mount", b"no disk images mounted"), ("share", b"no directories shared"),
                              ("break", b"^] (1D)"), ("watch", b"watch status")):
             settings[line] = c.monitor(line, wanted).decode()
         require("acia1 read uart1 write uart1" in settings["attach"] and
-                all(p in settings["assign"] for p in ("08-0A floppy", "10-11 acia0", "12-13 acia1")),
-                "Expected stock ACIA and floppy assignments")
+                "banking\n" in settings["about features"] and
+                "romwbw\n" in settings["about features"] and
+                all(p in settings["survey"] for p in (
+                    "Board: z80ctrl REV6 (20 MHz)",
+                    "I/O wait: ",
+                    "Memory: 512K RAM (banked)",
+                    "  08-0A floppy", "  10-11 acia0", "  12-13 acia1",
+                    "  14-15 acia2 (unattached)", "  16-17 acia3 (unattached)",
+                    "  78    512k ram",
+                )),
+                "Expected stock survey output")
         check_debugger(settings)
         require(c.listing(self.work) == self.baseline, "Unexpected files in " + self.work)
         require(not (c.listing() & {"_BDOSTST/", "_Z8CTST/"}), "Guest scratch directories in use")

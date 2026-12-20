@@ -35,7 +35,7 @@
 #include "harvard.h"
 
 #include "diskimg.h"
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
 #include "../../include/benchmark.h"
 #endif
 #include "fat.h"
@@ -400,13 +400,13 @@ static uint8_t prepare_block_io(uint8_t unit, uint32_t lba, uint8_t writing, dis
         return DISKIMG_ERR_IO;
     FSIZE_t offset = (FSIZE_t)lba * DISKIMG_BLOCK_SIZE;
     if (f_tell(fp) != offset) {
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
         bench_disk_op_t direction = offset < f_tell(fp) ? BENCH_BACK : BENCH_FORWARD;
         bench_position_t start = bench_position();
 #endif
         if (f_lseek(fp, offset) != FR_OK)
             return DISKIMG_ERR_IO;
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
         bench_disk(direction, start);
 #endif
     }
@@ -437,12 +437,12 @@ uint8_t diskimg_write_block(uint8_t unit, uint32_t lba, const uint8_t* buf)
     UINT bw = 0;
     if (ffw_write_exact(&slot->fp, buf, DISKIMG_BLOCK_SIZE, &bw) != FR_OK)
         return DISKIMG_ERR_IO;
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
     bench_position_t start = bench_position();
 #endif
     if (f_sync(&slot->fp) != FR_OK)
         return DISKIMG_ERR_IO;
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
     bench_disk(BENCH_SYNC, start);
 #endif
     return DISKIMG_OK;

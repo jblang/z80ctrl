@@ -85,7 +85,7 @@ a /WAIT request into **Emulated devices**. File pages link to the source.
 ### Audit conditional code
 
 From the repository root, run the [Doxygen audit](../audit_doxygen.py)
-with Doxygen 1.18.0 and GCC on your PATH. Use `host-win` in place of
+with Doxygen 1.18.0 on your PATH. Use `host-win` in place of
 `host` on Windows for all documentation targets.
 
 ```sh
@@ -103,11 +103,13 @@ guide links, which are relative to the default HTML output directory.
 | `rev4` | Classic Rev 3/4 WAIT expression and I/O expander paths for SD card detection and power. |
 | `avr128db64` | AVR library and chip select files only. Checks SPI0, GPIO latch access, chip selects, and the UART and timer interrupt vectors. |
 | `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC implementation linked from the declarations, the `date` command, and RTC DMA. |
-| `optional` | Rev 6 with `BANK_BASE`, `BENCHMARK`, `SST_FLASH`, `DEBUG_BDOS`, `FEAT_XYMODEM` and `FEAT_TIMER_IRQ`. Checks the four-bank implementation, optional commands, 1 KiB XMODEM transmit, timer interrupts and flash write. |
+| `optional` | Rev 6 with `FEAT_BENCHMARK`, `FEAT_SST_FLASH`, `FEAT_DEBUG_BDOS`, `FEAT_XYMODEM` and `FEAT_TIMER_IRQ`. Checks autodetected banking, optional commands, 1 KiB XMODEM transmit, timer interrupts and flash write. |
 | `minimal` | Rev 6 with banking, RTC, video, sound, MSX keyboard and both Altair emulation and AVR BDOS (including CP/NET) disabled. Checks the absence of gated command entries and implementation bodies. |
 | `host` | Host versions of the atomic and program-memory headers, with `__AVR__` undefined. |
 
-The five full-firmware profiles compare the ordered debugger, port device
-and Intel HEX result enum values against the source and check their
-descriptions in HTML. GCC preprocesses the port map with the same profile's
-defines. Every profile checks its input-file inventory and reports warnings.
+The five full-firmware profiles compare the ordered debugger (`z80.h`) and
+Intel HEX result (`ihex.c`) enum values against the source and check their
+descriptions in HTML. They inspect Doxygen's preprocessor trace for conditional
+paths (`iorq_dispatch`, `iorq_survey`, `mem_detect`, `mem_bank`, RTC/flash, and
+CLI guards). Every profile checks its input-file inventory and reports
+warnings.

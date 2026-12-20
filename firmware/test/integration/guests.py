@@ -384,43 +384,46 @@ def run(workdir, execute, card):
     check_tail(image, output, "Summary: 0 passed, 1 failed, 0 skipped")
     require(not mtools("mtype", image, "::/TESTS/OUTPUT.TXT"), image, "no loopback data", output)
 
-    image, output = launch("floppy-moved", "assign 20 floppy", "dsktest 0")
-    check_tail(image, output, "Altair controller unavailable")
-
-    # Move all three z80ctrl ports and capture the DMA signature, timer frequency
-    # and SYS_INFO route byte on ACIA2. A DMA request must preserve the selector.
-    image, output = launch("z80ctrl-moved", "assign 20 z80ctrl", "attach 2 w Z80CTRL.TXT",
-                           "poke 0 db 22 d3 15 3e 10 d3 20 3e 10 d3 22",  # probe, select Hz, SYS_INFO
-                           "poke c db 21 d3 15 3a f9 fe d3 15 76",     # Hz and mailbox +9
+    # Verify fixed z80ctrl ports (05-07), DMA signature, timer frequency, and SYS_INFO route byte on ACIA2.
+    # A DMA request must preserve the selector.
+    image, output = launch("z80ctrl-ports", "survey", "about features", "attach 2 w Z80CTRL.TXT",
+                           "poke 0 db 07 d3 15 3e 10 d3 05 3e 10 d3 07",  # probe, select Hz, SYS_INFO
+                           "poke c db 06 d3 15 3a f9 fe d3 15 76",     # Hz and mailbox +9
                            "run 0")
+    require("Board: z80ctrl REV6 (20 MHz)" in output and
+            "IOX SPI masks: 0x10,0,0,0,0,0,0" in output and
+            "I/O wait: 00-FF\n" in output and
+            "Features:" not in output and "timer_irq\n" in output and "rtc\n" in output and
+            "  05-07 z80ctrl" in output and "Memory: 512K RAM (banked)" in output,
+            image, "survey output for fixed ports", output)
     require(mtools("mtype", image, "::/TESTS/Z80CTRL.TXT") == bytes((0xa5, 50, 0x39)),
-            image, "relocated z80ctrl discovery and timer", output)
+            image, "z80ctrl discovery and timer", output)
 
-    # Move ACIA2 over a free range. An overlapping move must leave both pairs intact.
+    # Verify ACIA2/3 fixed ports (14-15, 16-17), survey output, and independent attachments.
     image, output = launch("acia-files", "attach 2 r CAT.TXT", "attach 3 w OUTPUT.TXT",
-                           "assign 20 acia2", "assign 15 acia2", "assign", "attach",
-                           "poke 0 db 21 d3 17 db 21 d3 17 76", "run 0")
-    require("20-21 acia2" in output and "14-15 acia2" not in output and "16-17 acia3" in output,
-            image, "complete ACIA pairs after a failed move", output)
+                           "survey", "attach",
+                           "poke 0 db 15 d3 17 db 15 d3 17 76", "run 0")
+    require("  14-15 acia2\n" in output and "  16-17 acia3\n" in output and
+            "  14-15 acia2 (unattached)" not in output,
+            image, "attached ACIA pairs in survey", output)
     require("acia2 read CAT.TXT write none" in output and "acia3 read none write OUTPUT.TXT" in output,
             image, "independent ACIA attachments", output)
     require(mtools("mtype", image, "::/TESTS/OUTPUT.TXT") == b"na", image, "ACIA file transfer", output)
 
-    # Reopen in append mode after a guest exit, and reject conflicting files.
+    # Reopen in append mode after a guest exit, reject conflicting files, and detach back to FFh.
     output = execute(image, "guest", "attach 1 w OUTPUT.TXT", "attach 1 r output.txt",
                      "attach 1 r CAT.TXT", "attach 1 w cat.txt", "attach",
-                     "poke 0 db 13 d3 13 76", "run 0", "attach 1 rw none", "attach")
+                     "poke 0 db 13 d3 13 76", "run 0", "attach 1 rw none", "attach", "survey")
     require(output.count("file in use") == 2 and "acia1 read CAT.TXT write OUTPUT.TXT" in output
-            and "acia1 read none write none" in output, image, "ACIA conflict and detach", output)
+            and "acia1 read none write none" in output and "  12-13 acia1 (unattached)" in output,
+            image, "ACIA conflict and detach", output)
     require(mtools("mtype", image, "::/TESTS/OUTPUT.TXT") == b"nan", image, "ACIA append", output)
 
-    # A blocked second port must prevent file creation. Failed opens release both ports.
-    image, output = launch("acia-conflict", "assign 15 z80ctrl", "attach 2 w BAD.TXT",
-                           "assign 05 z80ctrl", "attach 2 r MISSING.TXT", "assign 14 z80ctrl",
-                           "assign", "poke 0 76", "run 0")
-    require("ports in use" in output and "14-16 z80ctrl" in output and
-            b"BAD.TXT" not in mtools("mdir", image, "-b", "::/TESTS/").upper(),
-            image, "atomic pair reservation", output)
+    # Failed file open leaves ACIA2 unattached in survey.
+    image, output = launch("acia-conflict", "attach 2 r MISSING.TXT", "survey",
+                           "poke 0 76", "run 0")
+    require("  14-15 acia2 (unattached)" in output,
+            image, "ACIA2 stays unattached after failed open", output)
 
     # FAT may reuse a deleted file's directory entry while the ACIA still holds it.
     image, output = launch("acia-guard", "attach 2 w A.TXT", "attach 2 w a.txt",

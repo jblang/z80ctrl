@@ -93,8 +93,53 @@
 #endif
 
 #ifndef FEAT_TMS9918
-/** @brief Include AVR-side TMS9918A support on boards with a configured video port. */
+/** @brief Include AVR-side TMS9918A detection, initialization, port observers and monitor commands. */
 #define FEAT_TMS9918 1
+#endif
+
+#ifndef FEAT_SN76489
+/** @brief Mute and report the write-only SN76489 sound chip at SN76489_PORT. */
+#define FEAT_SN76489 1
+#endif
+
+#ifndef FEAT_MSX_KEY
+/** @brief Enable emulated MSX keyboard matrix ports at MSX_KEY_BASE. */
+#define FEAT_MSX_KEY 1
+#endif
+
+#ifndef FEAT_RTC_DS1306
+/** @brief Select the DS1306+ SPI real-time clock driver. */
+#define FEAT_RTC_DS1306 0
+#endif
+
+#ifndef FEAT_RTC_DS1302
+#ifdef FEAT_RTC
+/** @brief Select the DS1302+ multiplexed real-time clock driver. */
+#define FEAT_RTC_DS1302 (FEAT_RTC && !FEAT_RTC_DS1306)
+#else
+/** @brief Select the DS1302+ multiplexed real-time clock driver. */
+#define FEAT_RTC_DS1302 (!FEAT_RTC_DS1306)
+#endif
+#endif
+
+#ifndef FEAT_RTC
+/** @brief Enable monitor date commands and RTC DMA/BDOS services. */
+#define FEAT_RTC (FEAT_RTC_DS1302 || FEAT_RTC_DS1306)
+#endif
+
+#ifndef FEAT_SST_FLASH
+/** @brief Enable SST39SF0x0 flash erase and programming monitor commands. */
+#define FEAT_SST_FLASH 0
+#endif
+
+#ifndef FEAT_XMODEM_1K
+/** @brief Transmit 1024-byte packets in XMODEM send instead of 128-byte packets. */
+#define FEAT_XMODEM_1K 1
+#endif
+
+#ifndef FEAT_BANKING
+/** @brief Enable behavioral autodetection and switching for 2-window and 4-window banked memory cards. */
+#define FEAT_BANKING 1
 #endif
 
 #ifndef FEAT_TIMER_IRQ
@@ -107,15 +152,36 @@
 #define FEAT_DEBUG_SLOW_CPU 0
 #endif
 
-#ifndef DEBUG_BDOS
+#ifndef FEAT_DEBUG_BDOS
 /** @brief Include monitor-controlled tracing for standalone and exported-drive BDOS calls. */
-#define DEBUG_BDOS 0
+#define FEAT_DEBUG_BDOS 0
+#endif
+
+#ifndef FEAT_BENCHMARK
+/** @brief Enable the monitor bench command and hot-path diagnostic counters. */
+#define FEAT_BENCHMARK 0
 #endif
 
 #if FEAT_CPNET_FAT_CPM3 && !FEAT_CPNET_FAT
 #error "FEAT_CPNET_FAT_CPM3 requires FEAT_CPNET_FAT"
 #endif
 
-#if DEBUG_BDOS && !FEAT_CPM_FAT
-#error "DEBUG_BDOS requires FEAT_BDOS_FAT or FEAT_CPNET_FAT"
+#if FEAT_DEBUG_BDOS && !FEAT_CPM_FAT
+#error "FEAT_DEBUG_BDOS requires FEAT_BDOS_FAT or FEAT_CPNET_FAT"
+#endif
+
+#if FEAT_SST_FLASH && !FEAT_BANKING
+#error "FEAT_SST_FLASH requires FEAT_BANKING"
+#endif
+
+#if FEAT_RTC_DS1302 && FEAT_RTC_DS1306
+#error "Select only one of FEAT_RTC_DS1302 or FEAT_RTC_DS1306"
+#endif
+
+#if defined(__AVR__) && FEAT_RTC && !FEAT_RTC_DS1302 && !FEAT_RTC_DS1306
+#error "FEAT_RTC requires FEAT_RTC_DS1302 or FEAT_RTC_DS1306"
+#endif
+
+#if !FEAT_RTC && (FEAT_RTC_DS1302 || FEAT_RTC_DS1306)
+#error "FEAT_RTC_DS1302 and FEAT_RTC_DS1306 require FEAT_RTC"
 #endif

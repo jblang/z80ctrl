@@ -221,14 +221,18 @@ void cli_loadbin(int argc, char* argv[])
     loadbin_to(argc, argv, mem_write_banked);
 }
 
-#ifdef SST_FLASH
+#if FEAT_SST_FLASH
 void cli_flash(int argc, char* argv[])
 {
+    if (mem_type != MEM_512K_ROM_RAM) {
+        printf_P(PSTR("flash requires 512K ROM/RAM card\n"));
+        return;
+    }
     loadbin_to(argc, argv, sst_write);
 }
 #endif
 
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 void cli_tmslbin(int argc, char* argv[])
 {
     loadbin_to(argc, argv, tms_write);

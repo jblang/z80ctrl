@@ -32,6 +32,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "compiler.h"
 #include "ff.h"
 
 /** @brief Four serial register pairs. */
@@ -51,11 +52,19 @@ enum {
 
 /** @brief Connect ACIA0 and ACIA1 to the corresponding UART at startup. */
 void acia_init(void);
-/** @brief Check both endpoints before freeing a port pair.
- * @param unit ACIA index.
+/** @brief Bitmask of attached ACIA units (bit 0 = ACIA0 through bit 3 = ACIA3). */
+extern uint8_t acia_attached_mask;
+/** @brief Check whether either endpoint of an ACIA unit is attached.
+ * @param unit ACIA index (0–3).
  * @return True if either direction is attached.
  */
-bool acia_attached(uint8_t unit);
+static ALWAYS_INLINE bool acia_attached(uint8_t unit)
+{
+    uint8_t bit = (unit & 1) ? 2u : 1u;
+    if (unit & 2)
+        bit <<= 2;
+    return (acia_attached_mask & bit) != 0;
+}
 /** @brief Reset the controls and sync file outputs, preserving attachments. */
 void acia_reset(void);
 /** @brief Print receive and transmit attachments for each ACIA. */
@@ -110,21 +119,4 @@ uint8_t acia_status(uint8_t port);
  * @param data Control byte, including the master reset, RTS, and RX IRQ bits.
  */
 void acia_control(uint8_t port, uint8_t data);
-
-/** @brief Declare the port dispatch callbacks for ACIA unit n. */
-#define DECLARE_ACIA_HANDLERS(n)                                     \
-    /** @return ACIA status from acia_status(). */                   \
-    uint8_t acia_ctl##n##_read(void);                                \
-    /** @param d Control byte for acia_control(). */                 \
-    void acia_ctl##n##_write(uint8_t d);                             \
-    /** @return Input byte from acia_read(). */                      \
-    uint8_t acia_dat##n##_read(void);                                \
-    /** @param d Output byte for acia_write(). */                    \
-    void acia_dat##n##_write(uint8_t d);
-
-DECLARE_ACIA_HANDLERS(0)
-DECLARE_ACIA_HANDLERS(1)
-DECLARE_ACIA_HANDLERS(2)
-DECLARE_ACIA_HANDLERS(3)
-#undef DECLARE_ACIA_HANDLERS
 #endif

@@ -19,13 +19,12 @@ with one file per item.
 | [Windows host checks](loose-ends/windows-host-checks.md) | Run the full `host-win` suites and live interactive console check on a Windows machine. |
 | [IOX hardware validation](loose-ends/iox-hardware-validation.md) | With an expander, check header selects through reset with peripherals disconnected. Then test GPIO, SPI and both RTC drivers. |
 | [USBasp bootloader](loose-ends/usbasp-bootloader.md) | Verify first-time USBasp bootloader programming on a blank ATmega1284P and upload the monitor over UART0. |
-| [Four-window mapper](loose-ends/four-window-mapper.md) | Verify that a `BANK_BASE` build stops on the first opcode after reset and test the `MM_Z2` alternate RomWBW ROM. |
+| [Four-window mapper](loose-ends/four-window-mapper.md) | Verify `mem_detect()` reports `512K ROM/RAM (banked)`, `debug 0` stops on the first opcode after reset, and the `MM_Z2` alternate RomWBW ROM boots. |
 | [NMOS Z80 debugger timing](loose-ends/nmos-debugger-timing.md) | With a physical NMOS Z80 fitted on Rev 6, verify `FEAT_DEBUG_SLOW_CPU=1` (`200 ns` high / `250 ns` settle) misses no `/RD` or `/WR` edges. |
 
 ## Firmware optimization
 
-[IORQ and bus transfers](firmware-optimization/iorq-optimization.md) and
-[Disk I/O optimization](firmware-optimization/disk-io-optimization.md) are
+[Disk I/O optimization](firmware-optimization/disk-io-optimization.md) is
 reopened for follow-ups alongside code size and compiler flags. All
 plans share the
 [same priorities, effort estimates and test procedure](firmware-optimization/firmware-optimization.md).
@@ -34,7 +33,6 @@ Each links to its measurements and the
 
 | Plan | Next step |
 | --- | --- |
-| [IORQ and bus transfers](firmware-optimization/iorq-optimization.md) | Replace reconfigurable soft ports with fixed I/O port dispatch, then evaluate `GPIOR0` poll/DMA bit flags and `iorq_last_data` after Order 1's completed core trials. |
 | [Disk I/O optimization](firmware-optimization/disk-io-optimization.md) | Ranks 1–6 landed (`7c3f622`–`e469503`). Follow-up: add `zero` command, enforce exact standard sizes in `mount`, replace per-block `f_sync()` with `CTRL_SYNC` on RomWBW writes, call `diskimg_sync_all()` on monitor return, and trim the double walk in `cpmfs.c:op_open()` plus redundant `f_sync()` in `op_file_size()`. |
 | [Code size optimization](firmware-optimization/code-size-optimization.md) | Use the linked module ranking to target CP/M file handling, BDOS and monitor commands. |
 | [AVR compiler and linker flags](firmware-optimization/avr-compiler-flags.md) | Keep the selected settings through code trials. Repeat the screen at the end and recheck inlining if flags change. |

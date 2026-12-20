@@ -40,7 +40,7 @@
 #include "io.h"
 #include "mcp23s17.h"
 #include "memory.h"
-#ifdef USE_RTC
+#if FEAT_RTC
 #include "rtc.h"
 #endif
 
@@ -122,11 +122,11 @@ static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
     uint8_t feat = DMA_SYS_FEAT_CLKDIV | DMA_SYS_FEAT_UART | DMA_SYS_FEAT_TIMER |
                    DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB | DMA_SYS_FEAT_CTRL;
 #if FEAT_SIMH_FLOPPY
-    if (iorq_at(DISK_PORT) == EMU_88DSK_STATUS)
+    if (iorq_port_enabled(DISK_BASE))
         feat |= DMA_SYS_FEAT_SIMH_FLOPPY;
 #endif
     uint8_t nvr = 0;
-#ifdef USE_RTC
+#if FEAT_RTC
     feat |= DMA_SYS_FEAT_WBWRTC;
     nvr = rtc_nvram_size();
 #endif
@@ -138,7 +138,7 @@ static void populate_sys_info(dma_sys_mailbox_t* mb, uint8_t status)
     mb->uart_baud[0] = uart_baud_code(0);
     mb->uart_baud[1] = uart_baud_code(1);
     mb->nvram_size = nvr;
-    mb->acia_routes = acia_routes();
+    mb->acia_routes = iorq_port_enabled(ACIA_BASE) ? acia_routes() : 0;
 }
 
 /** @brief Drain UART TX queues and attempt to apply a requested baud code.
@@ -212,7 +212,7 @@ static void handle_get_args(dma_args_mailbox_t* mb)
  */
 static void handle_rtc_op(uint8_t cmd, dma_rtc_mailbox_t* rmb, dma_nvram_mailbox_t* nmb)
 {
-#ifdef USE_RTC
+#if FEAT_RTC
     uint8_t size = rtc_nvram_size();
     if (cmd <= DMA_CMD_RTC_SET_TIME) {
         if (cmd == DMA_CMD_RTC_GET_TIME)
@@ -535,7 +535,7 @@ uint16_t dma_mailbox_address(void)
     return mailbox_addr;
 }
 
-void dma_command(uint8_t data)
+NOINLINE void dma_command(uint8_t data)
 {
     /* Address bytes are data even when they match an opcode. */
     if (address_bytes) {
@@ -553,7 +553,7 @@ void dma_command(uint8_t data)
         return;
     }
     pending_command = data;
-    dma_function = execute;
+    iorq_schedule_dma(execute);
 }
 
 void dma_timer_tick_100hz(void)

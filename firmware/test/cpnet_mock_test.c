@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "cpmfs.h"
+#include "emulation_config.h"
 #include "cpnet.h"
 #include "fcb.h"
 #include "ff.h"
@@ -84,7 +85,7 @@ void* fdev_get_udata(FILE* stream)
     return NULL;
 }
 
-#ifdef USE_RTC
+#if FEAT_RTC
 static unsigned clock_sets;
 void rtc_set(const rtc_time_t* time) { (void)time; clock_sets++; }
 void rtc_get(rtc_time_t* date)
@@ -452,13 +453,13 @@ static void test_session_and_meta(void)
     cpnet_unmount(7);
     assert(export_call(DRV_ROVEC, 0, 0, 0).ret == 0);
     assert(export_call(S_GETTIME, 0, 0, 0).ret == 0);
-#ifdef USE_RTC
+#if FEAT_RTC
     uint8_t clock[] = { 0xcf, 0x45, 0x21, 0x34, 0x56 };
 #else
     uint8_t clock[5] = { 0 };
 #endif
     assert(!memcmp(dma_guest + EXPORT_DMA, clock, sizeof clock));
-#ifdef USE_RTC
+#if FEAT_RTC
     assert(export_call(BDOS_CLOCK_READ, 0, EXPORT_DMA, 0).ret == 1);
     assert(export_call(BDOS_CLOCK_WRITE, 0, EXPORT_DMA, 0).ret == (FEAT_BDOS_FAT_CLOCK_SET ? 1 : CPMFS_ERROR));
     assert(clock_sets == FEAT_BDOS_FAT_CLOCK_SET);

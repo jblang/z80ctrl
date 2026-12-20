@@ -119,7 +119,7 @@ uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname)
     return 1;
 }
 
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
 /** @brief Print a printable CP/M filename and extension.
  * @param fn Eleven name bytes in FCB format.
  */

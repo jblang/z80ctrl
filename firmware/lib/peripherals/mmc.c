@@ -18,8 +18,9 @@
 #include <avr/io.h>
 #include "diskio.h"
 
+#include "../emulation/emulation_config.h"
 #include "mmc.h"
-#ifdef USE_RTC
+#if FEAT_RTC
 #include "rtc.h"
 #endif
 #include "avr_timer.h"
@@ -141,7 +142,7 @@ void start_timer(void)
  */
 DWORD get_fattime(void)
 {
-#ifdef USE_RTC
+#if FEAT_RTC
     rtc_time_t clock;
     rtc_get(&clock);
     if (rtc_valid_time(&clock)) {

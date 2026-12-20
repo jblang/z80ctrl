@@ -8,7 +8,9 @@
 /** @brief Include guard for the timing interface. */
 #define Z80CTRL_BENCHMARK_H
 
-#ifdef BENCHMARK
+#include "../lib/emulation/emulation_config.h"
+
+#if FEAT_BENCHMARK
 #include <stdbool.h>
 #include <stdint.h>
 #include "harvard.h"
@@ -154,12 +156,12 @@ bench_position_t bench_position(void);
 void bench_disk(bench_disk_op_t op, bench_position_t start);
 
 /** @brief Record a completed selector, SYS_INFO or sequential record request while armed.
- * @param device Register ID from the active port map.
+ * @param port Low address byte of the Z80 I/O cycle.
  * @param read True when the Z80 asserted /RD.
  * @param data Byte read or written during the port cycle.
  * @param elapsed Elapsed ticks from bench_dispatch_elapsed().
  */
-void bench_dispatch(uint8_t device, bool read, uint8_t data, uint32_t elapsed);
+void bench_dispatch(uint8_t port, bool read, uint8_t data, uint32_t elapsed);
 
 /** @brief Identify a successful sequential record for the enclosing DMA dispatch.
  * @param write True for a sequential write.

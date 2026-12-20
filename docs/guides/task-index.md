@@ -78,7 +78,7 @@
 
 ### Ports, clocks and peripherals
 
-- [Move a device to another I/O port].
+- [Inspect configured and detected I/O peripherals].
 - [Attach an emulated ACIA to a UART or file].
 - [Adjust the Z80 clock].
 - [Read the RTC from the monitor].
@@ -208,8 +208,8 @@
 [Set a breakpoint]: monitor.md#debugging
 [Set a watch]: monitor.md#debugging
 [Change the halt key]: monitor.md#stop-signals-and-the-halt-key
-[Move a device to another I/O port]:
-  ../reference/monitor-commands.md#port-assignments
+[Inspect configured and detected I/O peripherals]:
+  ../reference/monitor-commands.md#peripheral-survey
 [Attach an emulated ACIA to a UART or file]:
   ../reference/monitor-commands.md#serial-attachments
 [Adjust the Z80 clock]: monitor.md#hardware-management

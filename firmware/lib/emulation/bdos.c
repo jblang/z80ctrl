@@ -53,7 +53,7 @@
 #include "cpmfs.h"
 #include "cpnet.h"
 #include "fcb.h"
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
 #include "../../include/benchmark.h"
 #endif
 
@@ -91,7 +91,7 @@ static const uint8_t bdos_flags[F_WRITEZF + 1] PROGMEM = {
     [F_WRITEZF] = BDOS_F_FCB | BDOS_F_WRITE | BDOS_F_RAND | BDOS_F_WRITE_RECORD | BDOS_F_BOUND,
 };
 
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
 uint8_t bdos_debug;
 #endif
 uint8_t bdos_initial_user;
@@ -118,7 +118,7 @@ FRESULT bdos_capture_launch_root(void)
     return f_getcwd(launch_root, sizeof launch_root);
 }
 
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
 /** @brief Print a BDOS transaction and its FCB for diagnostics.
  * @param message Label in program memory.
  * @param mb Transaction fields to log.
@@ -144,7 +144,7 @@ static uint8_t error_result(const bdos_mailbox_t* mb, const fcb_t* fcb, FRESULT 
     if (fr == FR_OK)
         return CPMFS_OK;
     bool report = !(mb->error_mode & 1);
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
     report |= bdos_debug;
     if (report)
         log_op(PSTR("Error"), mb, fcb);
@@ -282,7 +282,7 @@ static uint16_t search_files(const char* root, uint8_t drive, bdos_mailbox_t* mb
 
     const dir_t* sector;
     uint8_t slot = cpmfs_search_result(&sector, &mb->count);
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
     if (bdos_debug) {
         printf_P(PSTR("Directory Entry:\n"));
         fcb_dir_dump(&sector[slot]);
@@ -579,7 +579,7 @@ NOINLINE void bdos_execute(uint16_t addr)
             curfcb.r0 = curfcb.r1 = curfcb.r2 = 0;
         log_fcb = &curfcb;
     }
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
     if (bdos_debug)
         log_op(PSTR("Before"), &mb, log_fcb);
 #endif
@@ -762,12 +762,12 @@ NOINLINE void bdos_execute(uint16_t addr)
         break;
     }
 reply:
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
     bench_bdos(mb.func);
     if (mb.ret == CPMFS_OK && (mb.func == F_READ || mb.func == F_WRITE))
         bench_record(mb.func == F_WRITE, curfcb.fn);
 #endif
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
     if (bdos_debug)
         log_op(PSTR("After"), &mb, log_fcb);
 #endif

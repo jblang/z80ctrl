@@ -25,6 +25,7 @@
  * @ingroup peripherals
  * @brief Calendar conversion, validation and read/write operations for both RTCs.
  */
+#include "../emulation/emulation_config.h"
 #include "rtc.h"
 #include "rtc_internal.h"
 
@@ -61,8 +62,8 @@ bool rtc_valid_time(const rtc_time_t* time)
         time->month != 9 && time->month != 0x11);
 }
 
-#if defined(DS1302_RTC) || defined(DS1306_RTC)
-#ifdef DS1302_RTC
+#if FEAT_RTC_DS1302 || FEAT_RTC_DS1306
+#if FEAT_RTC_DS1302
 #include "rtc_ds1302.h"
 #else
 #include "rtc_ds1306.h"

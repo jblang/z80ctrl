@@ -29,10 +29,12 @@
 #include <util/delay.h>
 
 #include "bus.h"
+#include "../emulation/emulation_config.h"
+#include "sn76489.h"
 
 void sn76489_mute()
 {
-#ifdef SN76489_PORT
+#if FEAT_SN76489
     if (GET_BUSACK)
         return;
     /* Clock divisor to restore after sending the four mute writes. */

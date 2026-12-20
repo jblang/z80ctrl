@@ -306,7 +306,7 @@ void cli_cpmuser(int argc, char* argv[])
 #endif
 #endif
 
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
 void cli_bdosdbg(int argc, char* argv[])
 {
     if (argc == 2) {

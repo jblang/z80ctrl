@@ -370,7 +370,7 @@ the elapsed seconds before writing anything to the card.
 
 ### Monitor and file management
 
-Check `clkdiv`, `assign` and `attach` for a 10 MHz clock, the
+Check `clkdiv`, `survey` and `attach` for a 10 MHz clock, the
 [stock port assignments] and ACIA0 and ACIA1 connected to UART0 and
 UART1 respectively.
 Use `base 0`, `break halt on` and `break reset off` for the guest checks.

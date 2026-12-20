@@ -102,7 +102,7 @@ void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE]);
 /** @brief Restore export drive resolution on return to the monitor. */
 void bdos_finish(void);
 
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
 /** @brief Enable before/after BDOS diagnostics on the monitor console. */
 extern uint8_t bdos_debug;
 #endif

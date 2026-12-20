@@ -26,7 +26,9 @@
  * @brief DS1302+ RTC functions.
  */
 
-#ifdef DS1302_RTC
+#include "../emulation/emulation_config.h"
+
+#if FEAT_RTC_DS1302
 
 #include <stdint.h>
 #include <util/delay.h>

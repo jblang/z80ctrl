@@ -26,7 +26,9 @@
  * @brief Checked timings for raw bus and FatFs operations.
  */
 
-#ifdef BENCHMARK
+#include "../lib/emulation/emulation_config.h"
+
+#if FEAT_BENCHMARK
 
 #include <string.h>
 

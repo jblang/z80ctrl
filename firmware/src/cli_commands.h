@@ -12,18 +12,18 @@
  * from the listing, including aliases that share a handler.
  */
 
-CMD("about", 0, 0, "", "z80ctrl copyrights and licenses", cli_about)
+CMD("about", 0, 1, "[features]", "z80ctrl copyrights, licenses, or enabled features", cli_about)
 CMD("ascii", 1, CLI_ANY, "<char>", "", cli_ascii)
-CMD("assign", 0, 2, "[base device]", "assign a device to consecutive ports", cli_assign)
+CMD("survey", 0, 0, "", "show board, memory, and I/O peripherals", cli_survey)
 CMD("attach", 0, 3, "[unit r|w|rw uart0|uart1|none|file]", "route ACIA input and output", cli_attach)
-#if defined(BANK_PORT) || defined(BANK_BASE)
+#if FEAT_BANKING
 CMD("base", 0, 1, "<addr>", "set the base memory address", cli_base)
 #endif
 CMD("baud", 2, 2, "<uart> <baud>", "configure UART baud rate", cli_baud)
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
 CMD("bdosdbg", 0, 1, "[on|off]", "", cli_bdosdbg)
 #endif
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
 CMD("bench", 0, 1, "[micro|debug|records|bdos|floppy|report]", "", cli_bench)
 #endif
 #if FEAT_SIMH_FLOPPY
@@ -43,7 +43,7 @@ CMD("cpmuser", 0, 1, "[0-31]", "select the initial CP/M user", cli_cpmuser)
 #endif
 CMD("copy", 2, CLI_ANY, "<from> <to>", "copy a file (alias cp)", cli_copy)
 CMD("cp", 2, CLI_ANY, "<from> <to>", "", cli_copy)
-#ifdef USE_RTC
+#if FEAT_RTC
 CMD("date", 0, 7, "[yy mm dd wd hh mm ss]", "display or set the date on the rtc", cli_date)
 #endif
 CMD("debug", 0, 1, "[addr]", "debug code at address (alias c)", cli_debug)
@@ -56,12 +56,12 @@ CMD("do", 1, 1, "<script>", "execute a batch file", cli_do)
 CMD("dump", 0, 2, "[addr] [end]", "dump memory in hex and ascii (alias d)", cli_dump)
 CMD("d", 0, 2, "[addr] [end]", "", cli_dump)
 CMD("era", 1, CLI_ANY, "<filename>", "", cli_del)
-#ifdef SST_FLASH
+#if FEAT_SST_FLASH
 CMD("erase", 1, 1, "<addr|all>", "erase flash ROM", cli_erase)
 #endif
 CMD("esc", 1, CLI_ANY, "<codes>+", "", cli_esc)
 CMD("fill", 3, 3, "<from> <to> <value>", "fill memory with byte", cli_fill)
-#ifdef SST_FLASH
+#if FEAT_SST_FLASH
 CMD("flash", 2, 4, "<from> <filename> [offset] [length]", "flash file to ROM", cli_flash)
 #endif
 CMD("help", 0, 0, "", "list available commands", cli_help)
@@ -119,7 +119,7 @@ CMD("sx", 1, 1, "<file>", "send file via xmodem", cli_sx)
 #if FEAT_ZMODEM
 CMD("sz", 1, CLI_ANY, "<file> [file ...]", "send files via zmodem", cli_sz)
 #endif
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 CMD("tmsreg", 0, 0, "", "report tms registers", cli_tmsreg)
 CMD("tmsdump", 0, 2, "[from] [to]", "dump tms memory in hex and ascii", cli_tmsdump)
 CMD("tmsfill", 3, 3, "<from> <to> <value>", "fill tms memory with byte", cli_tmsfill)

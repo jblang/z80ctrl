@@ -13,6 +13,7 @@
 #include "ff.h"
 #include "rtc.h"
 #include "acia.h"
+#include "emulation_config.h"
 #include "dma.h"
 #include "io.h"
 
@@ -20,6 +21,7 @@ enum { DATA_BUF = 0x8000 };
 
 static uint8_t guest[0x10000];
 void (*dma_function)(void);
+uint8_t dma_pending;
 volatile uint8_t SREG;
 
 static uint8_t mock_clkdiv = 2;
@@ -50,7 +52,7 @@ uint8_t uart_init(uint8_t uart, uint32_t baud)
 
 uint32_t uart_get_baud(uint8_t uart) { return configured_baud[uart]; }
 
-#ifdef USE_RTC
+#if FEAT_RTC
 static rtc_time_t mock_date = {
     .year = 0x26, .month = 0x12, .day = 0x05, .hour = 0x14,
     .minute = 0x32, .second = 0x45, .weekday = 0x06,
@@ -68,13 +70,11 @@ void rtc_nvram_write(uint8_t idx, uint8_t value)
 }
 #endif
 
-#if FEAT_SIMH_FLOPPY
-uint8_t iorq_at(uint8_t port)
+static uint8_t mock_iowait_mask = IOWAIT_ALL;
+bool iorq_port_enabled(uint8_t port)
 {
-    assert(port == DISK_PORT);
-    return EMU_88DSK_STATUS;
+    return (mock_iowait_mask & (uint8_t)(1u << (port >> 6))) != 0;
 }
-#endif
 uint8_t acia_routes(void) { return 9; }
 void fat_execute(uint16_t addr, uint8_t cmd) { assert(addr == dma_mailbox_address()); last_fat_cmd = cmd; }
 void bdos_execute(uint16_t addr) { assert(addr == dma_mailbox_address()); ++bdos_calls; }
@@ -168,6 +168,7 @@ static void reset_vfiles(void)
     seek_calls = 0;
     force_sync_err = FR_OK;
     dma_function = NULL;
+    DMA_PENDING_CLEAR();
 }
 
 FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
@@ -252,10 +253,11 @@ static void exec_dma_raw(uint8_t cmd, void* mb, size_t sz)
 {
     mem_write(dma_mailbox_address(), mb, (uint32_t)sz);
     dma_command(cmd);
-    assert(dma_function != NULL);
+    assert(dma_function != NULL && DMA_PENDING_GET());
     mailbox_bytes_read = mailbox_bytes_written = 0;
     dma_function();
     dma_function = NULL;
+    DMA_PENDING_CLEAR();
     if (cmd == DMA_CMD_DISK_READ || cmd == DMA_CMD_DISK_WRITE) {
         assert(mailbox_bytes_read == (FEAT_ROMWBW ? 8 : 0));
         assert(mailbox_bytes_written == 1);
@@ -610,7 +612,7 @@ static void test_sys_rtc_args_and_routing(void)
                                 DMA_SYS_FEAT_FAT | DMA_SYS_FEAT_SET_MB | DMA_SYS_FEAT_CTRL;
     if (FEAT_SIMH_FLOPPY)
         expected_features |= DMA_SYS_FEAT_SIMH_FLOPPY;
-#ifdef USE_RTC
+#if FEAT_RTC
     expected_features |= DMA_SYS_FEAT_WBWRTC;
     assert(sys.nvram_size == 31);
 #else
@@ -626,6 +628,12 @@ static void test_sys_rtc_args_and_routing(void)
     assert(uart_init(1, 31250));
     exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
     assert(sys.uart_baud[0] == 0x19 && sys.uart_baud[1] == 0xff);
+
+    mock_iowait_mask = IOWAIT_NONE;
+    exec_dma_raw(DMA_CMD_SYS_INFO, &sys, sizeof sys);
+    assert(sys.status == DMA_ST_OK && sys.acia_routes == 0);
+    assert((sys.features & DMA_SYS_FEAT_SIMH_FLOPPY) == 0);
+    mock_iowait_mask = IOWAIT_ALL;
 
     unsigned prev_runs = clk_runs;
     sys.clkdiv = 1;
@@ -695,7 +703,7 @@ static void test_sys_rtc_args_and_routing(void)
     /* RTC & NVRAM */
     dma_rtc_mailbox_t rmb = { 0 };
     dma_nvram_mailbox_t nmb = { 0 };
-#ifdef USE_RTC
+#if FEAT_RTC
     exec_dma_raw(DMA_CMD_RTC_GET_TIME, &rmb, sizeof rmb);
     assert(rmb.status == DMA_ST_OK && rmb.nvram_size == 31);
     const uint8_t get_bytes[] = { DMA_ST_OK, 0x26, 0x12, 0x05, 0x14, 0x32, 0x45, 0x06, sizeof mock_nvram };
@@ -939,11 +947,11 @@ static void select_mailbox(uint16_t addr, uint16_t expected)
 {
     uint16_t old = dma_mailbox_address();
     dma_command(DMA_CMD_SET_MB);
-    assert(!dma_function && dma_probe() == DMA_MAGIC);
+    assert(!dma_function && !DMA_PENDING_GET() && dma_probe() == DMA_MAGIC);
     dma_command((uint8_t)addr);
-    assert(!dma_function && dma_probe() == DMA_MAGIC && dma_mailbox_address() == old);
+    assert(!dma_function && !DMA_PENDING_GET() && dma_probe() == DMA_MAGIC && dma_mailbox_address() == old);
     dma_command(addr >> 8);
-    assert(!dma_function && dma_probe() == DMA_MAGIC && dma_mailbox_address() == expected);
+    assert(!dma_function && !DMA_PENDING_GET() && dma_probe() == DMA_MAGIC && dma_mailbox_address() == expected);
 }
 
 #ifdef IOX_SPI_MASKS
@@ -1040,7 +1048,7 @@ static void test_mailbox_move(void)
     dma_on_z80_start(); /* Resume without a reset between address bytes. */
     assert(dma_mailbox_address() == 0x1a1a && dma_probe() == DMA_MAGIC);
     dma_command(0xff);
-    assert(!dma_function && dma_mailbox_address() == 0xfff4);
+    assert(!dma_function && !DMA_PENDING_GET() && dma_mailbox_address() == 0xfff4);
     dma_timer_mailbox_t timer = { .status = 0xff };
     exec_dma_raw(DMA_CMD_SYS_GET_TIMER, &timer, sizeof timer);
     assert(timer.status == DMA_ST_OK);

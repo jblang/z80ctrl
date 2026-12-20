@@ -37,13 +37,17 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "avr_flags.h"
+
 #ifndef DEFAULT_BAUD
 /** @brief Initial console and auxiliary serial bit rate unless overridden at build time. */
 #define DEFAULT_BAUD 115200
 #endif
 
+#ifndef __AVR__
 /** @brief RX ISR latch set when a UART0 byte matches watch_key. */
 extern volatile uint8_t watch_flag;
+#endif
 /** @brief UART0 control code (0x01-0x1F or 0x7F), initially Ctrl+] (0x1D). Zero disables matching. */
 extern volatile uint8_t watch_key;
 

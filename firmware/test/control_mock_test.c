@@ -6,13 +6,15 @@
 #include "avr_uart.h"
 #include "ffwrap.h"
 #include "io.h"
+#include "memory.h"
 #include "msxkey.h"
 #include "acia.h"
 #include "tms9918.h"
+#include "emulation_config.h"
 #include "control.h"
 #include "dma.h"
 
-#ifdef USE_RTC
+#if FEAT_RTC
 #include "rtc.h"
 #endif
 
@@ -20,6 +22,7 @@ void test_iox_startup(void);
 void test_iox(void);
 
 /* Minimal mock GPIO/bus/peripheral environment for testing the z80ctrl ports end-to-end */
+mem_type_t mem_type = MEM_512K_RAM;
 static uint8_t address, bus_in, bus_latch, control;
 static bool driving;
 
@@ -74,7 +77,7 @@ void uart_putc(uint8_t uart, uint8_t d) { (void)uart; (void)d; }
 FRESULT ffw_read(FIL* f, void* b, UINT btr, UINT* br) { (void)f; (void)b; (void)btr; *br = 0; return FR_OK; }
 FRESULT ffw_write(FIL* f, const void* b, UINT btw, UINT* bw) { (void)f; (void)b; *bw = btw; return FR_OK; }
 
-uint8_t tms_detect(void) { return TMS_BASE; }
+uint8_t tms_detect(void) { return 0xbe; }
 void tms_save_status(uint8_t d) { (void)d; }
 void tms_save_reg(uint8_t d) { (void)d; }
 uint8_t msxkey_scanrow(void) { return 0; }
@@ -95,7 +98,8 @@ static uint8_t port_in(uint8_t port)
     address = port;
     control = WR;
     bus_in = 0xff;
-    return iorq_dispatch();
+    iorq_dispatch();
+    return iorq_last_data;
 }
 
 static void port_out(uint8_t port, uint8_t data)
@@ -103,7 +107,7 @@ static void port_out(uint8_t port, uint8_t data)
     address = port;
     control = RD;
     bus_in = data;
-    (void)iorq_dispatch();
+    iorq_dispatch();
 }
 
 static uint32_t timer_ticks;
@@ -118,42 +122,42 @@ uint32_t dma_timer_ticks(void)
 static void test_timer_ports(void)
 {
     tick_samples = 0;
-    port_out(CTRL_PORT, 0x10);
-    assert(port_in(CTRL_PORT + 1) == 50);
-    port_out(CTRL_PORT, 0x14);
-    assert(port_in(CTRL_PORT + 1) == 0 && tick_samples == 0);
+    port_out(CTRL_BASE, 0x10);
+    assert(port_in(CTRL_BASE + 1) == 50);
+    port_out(CTRL_BASE, 0x14);
+    assert(port_in(CTRL_BASE + 1) == 0 && tick_samples == 0);
 
     timer_ticks = 0x123456ff;
-    port_out(CTRL_PORT, 0x11);
-    assert(port_in(CTRL_PORT + 1) == 0xff);
+    port_out(CTRL_BASE, 0x11);
+    assert(port_in(CTRL_BASE + 1) == 0xff);
     timer_ticks++;
-    assert(port_in(CTRL_PORT + 1) == 0 && port_in(CTRL_PORT) == 0x11);
+    assert(port_in(CTRL_BASE + 1) == 0 && port_in(CTRL_BASE) == 0x11);
     // Writes to the timer selectors must not disturb the snapshot.
     timer_ticks = 0;
     for (uint8_t reg = 0x10; reg <= 0x14; reg++) {
-        port_out(CTRL_PORT, reg);
-        port_out(CTRL_PORT + 1, 0);
+        port_out(CTRL_BASE, reg);
+        port_out(CTRL_BASE + 1, 0);
     }
-    assert(port_in(CTRL_PORT + 1) == 0x12);
-    port_out(CTRL_PORT, 0x12);
-    assert(port_in(CTRL_PORT + 1) == 0x57);
-    port_out(CTRL_PORT, 0x13);
-    assert(port_in(CTRL_PORT + 1) == 0x34 && port_in(CTRL_PORT + 1) == 0x34);
-    port_out(CTRL_PORT, 0x11);
-    assert(port_in(CTRL_PORT + 1) == 0 && tick_samples == 3);
-    port_out(CTRL_PORT, 0x14);
-    assert(port_in(CTRL_PORT + 1) == 0);
+    assert(port_in(CTRL_BASE + 1) == 0x12);
+    port_out(CTRL_BASE, 0x12);
+    assert(port_in(CTRL_BASE + 1) == 0x57);
+    port_out(CTRL_BASE, 0x13);
+    assert(port_in(CTRL_BASE + 1) == 0x34 && port_in(CTRL_BASE + 1) == 0x34);
+    port_out(CTRL_BASE, 0x11);
+    assert(port_in(CTRL_BASE + 1) == 0 && tick_samples == 3);
+    port_out(CTRL_BASE, 0x14);
+    assert(port_in(CTRL_BASE + 1) == 0);
 
     timer_ticks = UINT32_MAX;
-    port_out(CTRL_PORT, 0x11);
-    assert(port_in(CTRL_PORT + 1) == 0xff);
+    port_out(CTRL_BASE, 0x11);
+    assert(port_in(CTRL_BASE + 1) == 0xff);
     ctrl_reset();
-    port_out(CTRL_PORT, 0x12);
-    assert(port_in(CTRL_PORT + 1) == 0);
+    port_out(CTRL_BASE, 0x12);
+    assert(port_in(CTRL_BASE + 1) == 0);
     ctrl_reset();
 }
 
-#ifdef USE_RTC
+#if FEAT_RTC
 static rtc_time_t clock_value;
 static unsigned clock_reads, clock_writes;
 static uint8_t ram[96], capacity;
@@ -166,14 +170,14 @@ void rtc_nvram_write(uint8_t index, uint8_t data) { if (index < capacity) ram[in
 
 static uint8_t read_field(uint8_t selector)
 {
-    port_out(CTRL_PORT, selector);
-    return port_in(CTRL_PORT + 1);
+    port_out(CTRL_BASE, selector);
+    return port_in(CTRL_BASE + 1);
 }
 
 static void write_field(uint8_t selector, uint8_t data)
 {
-    port_out(CTRL_PORT, selector);
-    port_out(CTRL_PORT + 1, data);
+    port_out(CTRL_BASE, selector);
+    port_out(CTRL_BASE + 1, data);
 }
 
 static void test_seconds_latch(void)
@@ -203,7 +207,7 @@ static void test_seconds_latch(void)
     // Repeated data reads with seconds selected also refresh the latch.
     assert(read_field(0) == 0);
     clock_value.second = 0x12;
-    assert(port_in(CTRL_PORT + 1) == 12 && port_in(CTRL_PORT) == 0);
+    assert(port_in(CTRL_BASE + 1) == 12 && port_in(CTRL_BASE) == 0);
     assert(read_field(4) == 1 && clock_reads == 7);
     clock_value.minute = 0x14;
     ctrl_reset();
@@ -277,12 +281,12 @@ static void test_nvram(void)
         capacity = n ? 96 : 31;
         assert(read_field(8) == capacity);
         write_field(9, capacity - 1);
-        assert(port_in(CTRL_PORT + 1) == capacity - 1);
+        assert(port_in(CTRL_BASE + 1) == capacity - 1);
         write_field(10, 0x9a);
-        assert(port_in(CTRL_PORT + 1) == 0x9a && ram[capacity - 1] == 0x9a && !ram[1]);
+        assert(port_in(CTRL_BASE + 1) == 0x9a && ram[capacity - 1] == 0x9a && !ram[1]);
         write_field(9, capacity);
         write_field(10, 1);
-        assert(port_in(CTRL_PORT + 1) == 0xff);
+        assert(port_in(CTRL_BASE + 1) == 0xff);
         assert(ram[capacity - 1] == 0x9a && !ram[0]);
     }
     write_field(9, 1);
@@ -301,7 +305,7 @@ int main(void)
     ctrl_reset();
     test_timer_ports();
 
-#ifdef USE_RTC
+#if FEAT_RTC
     test_seconds_latch();
     test_seconds_write();
     test_nvram();

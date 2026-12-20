@@ -27,11 +27,13 @@
  */
 
 #include <string.h>
+#include "compiler.h"
+#include "emulation_config.h"
 #include "control.h"
 #include "dma.h"
 #include "harvard.h"
 #include "mcp23s17.h"
-#ifdef USE_RTC
+#if FEAT_RTC
 #include "rtc.h"
 #endif
 
@@ -65,7 +67,7 @@ static uint8_t timer_read(uint8_t reg)
     return tick_high[reg - TIMER_LOW - 1];
 }
 
-#ifdef USE_RTC
+#if FEAT_RTC
 /** @brief RTC port selectors. Seconds through year run opposite to the DMA layout. */
 enum {
     CLOCK_SECOND = 0,     /**< Read first to latch, write last to commit. */
@@ -224,7 +226,7 @@ void iox_gpio_write(uint8_t selector, uint8_t data)
 
 uint8_t ctrl_sel_read(void)
 {
-    return current_selector;
+    return *(const volatile uint8_t*)&current_selector;
 }
 
 void ctrl_sel_write(uint8_t data)
@@ -232,24 +234,24 @@ void ctrl_sel_write(uint8_t data)
     current_selector = data;
 }
 
-uint8_t ctrl_dat_read(void)
+NOINLINE uint8_t ctrl_dat_read(void)
 {
     if (current_selector >= IOX_GPIOSEL)
         return iox_gpio_read(current_selector);
     if (current_selector >= TIMER_HZ && current_selector <= TIMER_HIGH)
         return timer_read(current_selector);
-#ifdef USE_RTC
+#if FEAT_RTC
     if (current_selector <= RTC_DATA)
         return clock_read(current_selector);
 #endif
     return 0xff;
 }
 
-void ctrl_dat_write(uint8_t data)
+NOINLINE void ctrl_dat_write(uint8_t data)
 {
     if (current_selector >= IOX_GPIOSEL)
         iox_gpio_write(current_selector, data);
-#ifdef USE_RTC
+#if FEAT_RTC
     else if (current_selector <= RTC_DATA)
         clock_write(current_selector, data);
 #endif
@@ -260,7 +262,7 @@ void ctrl_reset(void)
     current_selector = IOX_GPIOSEL;
     gpio_chip = 1;
     memset(tick_high, 0, sizeof tick_high);
-#ifdef USE_RTC
+#if FEAT_RTC
     clock_mode = CLOCK_IDLE;
     nv_index = 0xff;
 #endif

@@ -4,7 +4,7 @@
 port 05h before changing the DMA ABI.
 
 The selector, data and DMA ports already move together as one three-port
-`z80ctrl` block in [io_devices.h](../../../../firmware/lib/bus/io_devices.h),
+`z80ctrl` block in [io.h](../../../../firmware/lib/bus/io.h),
 at 05h, 06h and 07h by default. Submitting DMA commands through the selector
 port would shrink `z80ctrl` to a two-port pair (05h–06h) and free 07h for
 another device, at the price of updating every client that probes or writes

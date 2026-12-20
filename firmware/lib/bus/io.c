@@ -23,217 +23,417 @@
 /**
  * @file
  * @ingroup bus
- * @brief Z80 port maps, I/O dispatch, and DMA bus handoff.
+ * @brief Fixed Z80 I/O dispatch, peripheral survey, and DMA bus handoff.
  */
 
 #include <avr/cpufunc.h>
+#include <stdbool.h>
 #include <stdio.h>
-#include <string.h>
 #include <util/delay.h>
 
 #include "floppy.h"
-#ifdef MSX_KEY_BASE
+#include "emulation_config.h"
+#if FEAT_MSX_KEY
 #include "msxkey.h"
+#endif
+#if FEAT_SN76489
+#include "sn76489.h"
 #endif
 
 #include "compiler.h"
 #include "harvard.h"
-#include "strutil.h"
 
 #include "io.h"
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#include "memory.h"
+#if FEAT_TMS9918
 #include "tms9918.h"
 #endif
 #include "acia.h"
 #include "control.h"
 #include "dma.h"
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
 #include "../../include/benchmark.h"
 #endif
 
+_Static_assert(CTRL_BASE <= 0xfd, "CTRL_BASE block wraps 8-bit port space");
+#if FEAT_SIMH_FLOPPY
+_Static_assert(DISK_BASE <= 0xfd, "DISK_BASE block wraps 8-bit port space");
+#endif
+_Static_assert(ACIA_BASE <= 0xf8, "ACIA_BASE block wraps 8-bit port space");
+#if FEAT_MSX_KEY
+_Static_assert(MSX_KEY_BASE <= 0xfe, "MSX_KEY_BASE block wraps 8-bit port space");
+#endif
+_Static_assert((IOWAIT_RANGE) == IOWAIT_NONE || (IOWAIT_RANGE) == IOWAIT_00_3F ||
+                   (IOWAIT_RANGE) == IOWAIT_40_7F || (IOWAIT_RANGE) == IOWAIT_80_BF ||
+                   (IOWAIT_RANGE) == IOWAIT_C0_FF || (IOWAIT_RANGE) == IOWAIT_ALL,
+               "IOWAIT_RANGE must be one of IOWAIT_NONE, IOWAIT_00_3F, IOWAIT_40_7F, IOWAIT_80_BF, IOWAIT_C0_FF, or IOWAIT_ALL");
+
+_Static_assert((CTRL_BASE >> 6) == ((CTRL_BASE + 2) >> 6),
+               "CTRL_BASE block crosses a 64-port J4 boundary");
+#if FEAT_SIMH_FLOPPY
+_Static_assert((DISK_BASE >> 6) == ((DISK_BASE + 2) >> 6),
+               "DISK_BASE block crosses a 64-port J4 boundary");
+#endif
+_Static_assert((ACIA_BASE >> 6) == ((ACIA_BASE + 2 * ACIA_COUNT - 1) >> 6),
+               "ACIA_BASE block crosses a 64-port J4 boundary");
+#if FEAT_MSX_KEY
+_Static_assert((MSX_KEY_BASE >> 6) == ((MSX_KEY_BASE + 1) >> 6),
+               "MSX_KEY_BASE block crosses a 64-port J4 boundary");
+#endif
+
+/** @brief Enable startup J4 probing on Rev 5/6 only when compiled with IOWAIT_ALL. */
+#define IOWAIT_AUTODETECT ((BOARD_REV == 5 || BOARD_REV == 6) && ((IOWAIT_RANGE) == IOWAIT_ALL))
+
+#if !IOWAIT_AUTODETECT
+/** @brief Compile-time active J4 quadrant bitmask. */
+#define IOWAIT_ACTIVE_MASK ((uint8_t)(IOWAIT_RANGE))
+/** @brief Compile-time test whether a software peripheral starting at port is enabled. */
+#define IOWAIT_SW_ENABLED(port) (((IOWAIT_ACTIVE_MASK) & (uint8_t)(1u << ((port) >> 6))) != 0)
+#else
+/** @brief Detected J4 I/O wait quadrant bitmask (defaults to all ports). */
+static uint8_t iowait_mask = IOWAIT_ALL;
+/** @brief Expected upper two address bits (addr & 0xC0) when IOWAIT_NARROW is set. */
+static uint8_t iowait_match;
+
+/** @brief Store a detected J4 mask and configure the single-check fast path.
+ * @param mask 4-bit A7:A6 quadrant bitmask.
+ */
+static void iowait_set_mask(uint8_t mask)
+{
+    iowait_mask = mask;
+    switch (mask) {
+    case IOWAIT_00_3F: iowait_match = 0x00; IOWAIT_NARROW_SET(); break;
+    case IOWAIT_40_7F: iowait_match = 0x40; IOWAIT_NARROW_SET(); break;
+    case IOWAIT_80_BF: iowait_match = 0x80; IOWAIT_NARROW_SET(); break;
+    case IOWAIT_C0_FF: iowait_match = 0xc0; IOWAIT_NARROW_SET(); break;
+    case IOWAIT_NONE:  iowait_match = 0xff; IOWAIT_NARROW_SET(); break;
+    default:           iowait_mask = IOWAIT_ALL; IOWAIT_NARROW_CLEAR(); break;
+    }
+}
+
+/** @brief Probe the J4 I/O wait jumper on Rev 5/6 with CLK stopped.
+ * @return 4-bit A7:A6 quadrant bitmask, or IOWAIT_ALL if probing is unsafe.
+ */
+static uint8_t iowait_detect(void)
+{
+    clk_stop();
+    IOMR_HI;
+    RDWR_HI;
+    MWAIT_LO;
+    BUSRQ_HI;
+    _delay_us(2);
+    if (GET_BUSACK || !GET_WAIT) {
+        BUSRQ_LO;
+        return IOWAIT_ALL;
+    }
+    uint8_t mask = 0;
+    IORQ_LO;
+    for (uint8_t bit = 1, addr = 0; bit < 0x10; bit <<= 1, addr += 0x40) {
+        ADDRLO_WRITE(addr);
+        _delay_us(10);
+        if (!GET_WAIT)
+            mask |= bit;
+    }
+    IORQ_HI;
+    BUSRQ_LO;
+    return mask;
+}
+
+/** @brief Runtime active J4 quadrant bitmask. */
+#define IOWAIT_ACTIVE_MASK iowait_mask
+/** @brief Autodetect builds gate all internal ports once at iorq_dispatch() entry. */
+#define IOWAIT_SW_ENABLED(port) 1
+#endif
+
+/** @brief Return whether port falls inside a quadrant enabled in the active J4 mask.
+ * @param port I/O port address (0-255).
+ * @return True when the port's quadrant is waited.
+ */
+static inline bool iowait_port_enabled(uint8_t port)
+{
+    return (IOWAIT_ACTIVE_MASK & (uint8_t)(1u << (port >> 6))) != 0;
+}
+
+bool iorq_port_enabled(uint8_t port)
+{
+    return iowait_port_enabled(port);
+}
+
 void (*dma_function)(void) = NULL;
+#ifndef __AVR__
+uint8_t dma_pending;
+uint8_t iowait_narrow;
+#endif
 #if FEAT_TIMER_IRQ
 void (*irq_sync_function)(void) = NULL;
 #endif
-
-/** @brief One register per low address byte. Only whole devices can move. */
-static uint8_t ports[256];
+uint8_t iorq_last_data;
 
 /** @brief Byte sampled from an undriven port through the data bus pull-ups. */
 #define UNASSIGNED_PORT_VALUE 0xff
 
-/** @def IO_INT
- * @brief Emit the field for an AVR-handled device in the current dispatch table.
- * In include order, the expansions emit names, block widths, read callbacks,
- * and write callbacks.
- */
-/** @def IO_EXT
- * @brief Emit the field for a device that drives its own read result.
- * In include order, the expansions emit names and block widths; external
- * handlers are dispatched explicitly so non-TMS external ports skip PROGMEM lookups.
- */
+/** @brief Return the larger of two constant port numbers. */
+#define MAX_PORT(a, b) ((a) > (b) ? (a) : (b))
 
-/** @brief Packed device names in AVR flash, indexed by device ID. */
-static const char device_name[] PROGMEM =
-#define IO_INT(id, name, width, read_fn, write_fn) name "\0"
-#define IO_EXT(id, name, width, observe_fn, write_fn) name "\0"
-#include "io_devices.h"
-#undef IO_INT
-#undef IO_EXT
-    "invalid";
-
-/** @brief Count at the first register, zero on continuation registers. */
-static const uint8_t block_width[] PROGMEM = {
-#define IO_INT(id, name, width, read_fn, write_fn) width,
-#define IO_EXT(id, name, width, observe_fn, write_fn) width,
-#include "io_devices.h"
-#undef IO_INT
-#undef IO_EXT
-};
-
-/** @brief Read an internal device and return the byte the AVR should drive.
- * @return Byte supplied to the active Z80 I/O read.
- */
-typedef uint8_t (*device_read_fn)(void);
-/** @brief Consume the byte sampled on a Z80 I/O write. */
-typedef void (*device_write_fn)(uint8_t);
-
-/** @brief Internal read callbacks for IDs below EXT_UNKNOWN, with NULL for no handler. */
-static device_read_fn const device_read[] PROGMEM = {
-#define IO_INT(id, name, width, read_fn, write_fn) read_fn,
-#define IO_EXT(id, name, width, observe_fn, write_fn)
-#include "io_devices.h"
-#undef IO_INT
-#undef IO_EXT
-};
-_Static_assert(sizeof device_read / sizeof device_read[0] == EXT_UNKNOWN, "device_read count");
-
-/** @brief Write callbacks for internal device IDs below EXT_UNKNOWN, with NULL where writes are ignored. */
-static device_write_fn const device_write[] PROGMEM = {
-#define IO_INT(id, name, width, read_fn, write_fn) write_fn,
-#define IO_EXT(id, name, width, observe_fn, write_fn)
-#include "io_devices.h"
-#undef IO_INT
-#undef IO_EXT
-};
-_Static_assert(sizeof device_write / sizeof device_write[0] == EXT_UNKNOWN, "device_write count");
-
-void iorq_list(void)
-{
-    for (uint16_t i = 0; i < sizeof ports;) {
-        uint8_t id = ports[i];
-        uint16_t start = i;
-        i += pgm_read_byte(&block_width[id]);
-        if (id == DEV_UNASSIGNED)
-            continue;
-        while (i < sizeof ports && ports[i] == id)
-            i++;
-        if (i > start + 1)
-            printf_P(PSTR("%02X-"), start);
-        else
-            printf_P(PSTR("   "));
-        printf_P(PSTR("%02X %S\n"), i - 1, skip_strings(device_name, id));
-    }
-}
-
-uint8_t iorq_deviceid(char* name)
-{
-    int8_t id = find_pgm_string(name, device_name, EXT_UNKNOWN);
-    return !*name || id < 0 ? DEV_INVALID : (uint8_t)id;
-}
-
-uint8_t iorq_at(uint8_t port)
-{
-    return ports[port];
-}
-
-int16_t iorq_find(device_type device)
-{
-    uint8_t* p = memchr(ports, device, sizeof ports);
-    return p ? p - ports : -1;
-}
-
-bool iorq_assign(uint8_t port, device_type device)
-{
-    if (device == DEV_UNASSIGNED) {
-        device = ports[port];
-        if (device >= EXT_UNKNOWN)
-            return false;
-        while (!pgm_read_byte(&block_width[device])) {
-            device--;
-            port--;
-        }
-        if (device >= ACIA0_CTL && device <= ACIA3_CTL && acia_attached((device - ACIA0_CTL) / 2))
-            return false;
-        memset(&ports[port], DEV_UNASSIGNED, pgm_read_byte(&block_width[device]));
-        return true;
-    }
-    if (device >= EXT_UNKNOWN)
-        return false;
-    uint8_t width = pgm_read_byte(&block_width[device]);
-    if (!width || port + width > sizeof ports)
-        return false;
-    // Check the entire destination before freeing the old range. Self-overlap is safe.
-    for (uint8_t i = 0; i < width; i++) {
-        uint8_t id = ports[port + i];
-        if (id && (id < device || id >= device + width))
-            return false;
-    }
-    int16_t old = iorq_find(device);
-    if (old >= 0)
-        memset(&ports[old], DEV_UNASSIGNED, width);
-    for (uint8_t i = 0; i < width; i++)
-        ports[port + i] = device + i;
-    return true;
-}
-
-void iorq_init()
-{
-    if (GET_BUSACK)
-        return;
-
-    /* Probe external devices by driving each low address i in turn. */
-    clk_run();
-    DATA_INPUT;
-    DATA_WRITE(UNASSIGNED_PORT_VALUE); // set pullups
-    IORQ_LO;
-    for (uint16_t i = 0; i <= 0xff; i++) {
-        ADDRLO_WRITE(i);
-        RD_LO;
-        _delay_us(10);
-        // if no device responds, pullups will force data bus to 0xff
-        // so if the data bus is not 0xff, we know a device is there
-        ports[i] = DATA_READ == UNASSIGNED_PORT_VALUE ? DEV_UNASSIGNED : EXT_UNKNOWN;
-        RD_HI;
-        _delay_us(10);
-    }
-    IORQ_HI;
-    clk_stop();
-
-    // Write-only hardware cannot be found by the read probe.
-#ifdef BANK_PORT
-    ports[BANK_PORT] = EXT_UNKNOWN;
-#elif defined(BANK_BASE)
-    memset(&ports[BANK_BASE], EXT_WBW_RAM, 5);
-#endif
-#ifdef SN76489_PORT
-    ports[SN76489_PORT] = EXT_SN76489;
-#endif
-#if FEAT_TMS9918 && defined(TMS_BASE)
-    uint8_t tms_port = tms_detect();
-    if (tms_port != 1) {
-        ports[tms_port] = EXT_TMS_RAM;
-        ports[tms_port + 1] = EXT_TMS_REG;
-    }
-#endif
-    iorq_assign(CTRL_PORT, CTRL_SEL);
 #if FEAT_SIMH_FLOPPY
-    iorq_assign(DISK_PORT, EMU_88DSK_STATUS);
+/** @brief Highest port occupied by core internal software peripherals (excluding MSX keyboard). */
+#define INTERNAL_PORT_MAX MAX_PORT(MAX_PORT(CTRL_BASE + 2, ACIA_BASE + 2 * ACIA_COUNT - 1), DISK_BASE + 2)
+#else
+/** @brief Highest port occupied by core internal software peripherals (excluding MSX keyboard). */
+#define INTERNAL_PORT_MAX MAX_PORT(CTRL_BASE + 2, ACIA_BASE + 2 * ACIA_COUNT - 1)
 #endif
-#ifdef MSX_KEY_BASE
-    iorq_assign(MSX_KEY_BASE, EMU_MSXKEY_COL);
+
+#if FEAT_TMS9918
+/** @brief Detected TMS9918A control/status port, or FFh when no VDP responded. */
+static uint8_t tms_reg_port = 0xff;
+#endif
+
+/** @brief Mark one bit in a 256-port bitmap.
+ * @param map 32-byte bitmap indexed by low address byte.
+ * @param port Port address (0–255).
+ */
+static inline void portmap_set(uint8_t map[32], uint8_t port)
+{
+    map[port >> 3] |= (uint8_t)(1u << (port & 7));
+}
+
+/** @brief Clear one bit in a 256-port bitmap.
+ * @param map 32-byte bitmap indexed by low address byte.
+ * @param port Port address (0–255).
+ */
+static inline void portmap_clear(uint8_t map[32], uint8_t port)
+{
+    map[port >> 3] &= (uint8_t)~(1u << (port & 7));
+}
+
+/** @brief Test one bit in a 256-port bitmap.
+ * @param map 32-byte bitmap indexed by low address byte.
+ * @param port Port address (0–255).
+ * @return True when the bit is set.
+ */
+static NOINLINE bool portmap_test(const uint8_t map[32], uint8_t port)
+{
+    return (map[port >> 3] & (uint8_t)(1u << (port & 7))) != 0;
+}
+
+/** @brief Print a single port or inclusive range with an optional flash suffix.
+ * @param start First port address.
+ * @param end Last port address (equal to start for a single port).
+ * @param name Label string in AVR program memory.
+ * @param suffix Optional flash suffix (e.g. empty string or " (disabled)").
+ */
+static NOINLINE void print_entry(uint8_t start, uint8_t end, PGM_P name, PGM_P suffix)
+{
+    if (end > start)
+        printf_P(PSTR("  %02X-%02X %S%S\n"), start, end, name, suffix);
+    else
+        printf_P(PSTR("  %02X    %S%S\n"), start, name, suffix);
+}
+
+/** @brief Standard J4 jumper labels stored in flash to avoid SRAM switch tables. */
+typedef struct {
+    uint8_t mask;  /**< 4-bit A7:A6 quadrant bitmask. */
+    char label[6]; /**< Display label for the jumper position. */
+} iowait_label_t;
+
+/** @brief Lookup table mapping standard J4 jumper masks to flash labels. */
+static const iowait_label_t iowait_labels[] PROGMEM = {
+    { IOWAIT_NONE,  "none" },
+    { IOWAIT_00_3F, "00-3F" },
+    { IOWAIT_40_7F, "40-7F" },
+    { IOWAIT_80_BF, "80-BF" },
+    { IOWAIT_C0_FF, "C0-FF" },
+    { IOWAIT_ALL,   "00-FF" },
+};
+
+/** @brief Return the display label for a standard J4 jumper bitmask.
+ * @param mask 4-bit A7:A6 quadrant bitmask.
+ * @return Flash string label (defaults to "00-FF" for unrecognized masks).
+ */
+static PGM_P iowait_name(uint8_t mask)
+{
+    for (uint8_t i = 0; i < sizeof iowait_labels / sizeof iowait_labels[0]; i++) {
+        if (pgm_read_byte(&iowait_labels[i].mask) == mask)
+            return iowait_labels[i].label;
+    }
+    return iowait_labels[5].label;
+}
+
+#ifdef IOX_SPI_MASKS
+/** @brief Stringify a macro expansion, including comma-separated lists. */
+#define SURVEY_STR_(...) #__VA_ARGS__
+/** @brief Expand and stringify a compile-time option macro. */
+#define SURVEY_STR(...) SURVEY_STR_(__VA_ARGS__)
+#endif
+
+void iorq_survey(void)
+{
+    printf_P(PSTR("Board: z80ctrl REV%u"), (unsigned)BOARD_REV);
+#ifdef F_CPU
+    printf_P(PSTR(" (%lu MHz)"), (unsigned long)(F_CPU / 1000000UL));
+#endif
+#ifdef GITVERSION
+    printf_P(PSTR(" " GITVERSION));
+#endif
+    printf_P(PSTR("\n"));
+#ifdef IOX_SPI_MASKS
+    printf_P(PSTR("IOX SPI masks: %S\n"), PSTR(SURVEY_STR(IOX_SPI_MASKS)));
+#endif
+    PGM_P mem_name = PSTR("none");
+    if (mem_type == MEM_512K_RAM)
+        mem_name = PSTR("512K RAM (banked)");
+    else if (mem_type == MEM_512K_ROM_RAM)
+        mem_name = PSTR("512K ROM/RAM (banked)");
+    else if (mem_type == MEM_64K)
+        mem_name = PSTR("64K RAM (unbanked)");
+    printf_P(PSTR("Memory: %S\n"), mem_name);
+    printf_P(PSTR("I/O wait: %S\n"), iowait_name(IOWAIT_ACTIVE_MASK));
+
+    printf_P(PSTR("Software peripherals:\n"));
+    for (uint16_t p = 0; p < 256;) {
+        if (p == CTRL_BASE) {
+            print_entry(CTRL_BASE, CTRL_BASE + 2, PSTR("z80ctrl"),
+                        iowait_port_enabled(CTRL_BASE) ? PSTR("") : PSTR(" (disabled)"));
+            p += 3;
+#if FEAT_SIMH_FLOPPY
+        } else if (p == DISK_BASE) {
+            print_entry(DISK_BASE, DISK_BASE + 2, PSTR("floppy"),
+                        iowait_port_enabled(DISK_BASE) ? PSTR("") : PSTR(" (disabled)"));
+            p += 3;
+#endif
+        } else if (p >= ACIA_BASE && p < ACIA_BASE + 2 * ACIA_COUNT && ((p - ACIA_BASE) & 1) == 0) {
+            uint8_t unit = (uint8_t)((p - ACIA_BASE) >> 1);
+            PGM_P state = !iowait_port_enabled(ACIA_BASE) ? PSTR(" (disabled)")
+                        : acia_attached(unit)             ? PSTR("")
+                                                          : PSTR(" (unattached)");
+            printf_P(PSTR("  %02X-%02X acia%u%S\n"), (unsigned)p, (unsigned)(p + 1),
+                     (unsigned)unit, state);
+            p += 2;
+#if FEAT_MSX_KEY
+        } else if (p == MSX_KEY_BASE) {
+            print_entry(MSX_KEY_BASE, MSX_KEY_BASE + 1, PSTR("msxkey"),
+                        iowait_port_enabled(MSX_KEY_BASE) ? PSTR("") : PSTR(" (disabled)"));
+            p += 2;
+#endif
+        } else {
+            p++;
+        }
+    }
+
+    uint8_t detected[32] = { 0 };
+    if (!GET_BUSACK) {
+        clk_run();
+        DATA_INPUT;
+        DATA_WRITE(UNASSIGNED_PORT_VALUE); // set pullups
+        IORQ_LO;
+        for (uint16_t i = 0; i <= 0xff; i++) {
+            ADDRLO_WRITE((uint8_t)i);
+            RD_LO;
+            _delay_us(10);
+            if (DATA_READ != UNASSIGNED_PORT_VALUE)
+                portmap_set(detected, (uint8_t)i);
+            RD_HI;
+            _delay_us(10);
+        }
+        IORQ_HI;
+        DATA_WRITE(0);
+        clk_stop();
+    }
+
+    // Hide ports reported as known hardware so they are not duplicated as extern.
+#if FEAT_BANKING
+    if (mem_type == MEM_512K_RAM) {
+        portmap_clear(detected, MEM_BANK_BASE);
+    } else if (mem_type == MEM_512K_ROM_RAM) {
+        for (uint8_t i = 0; i < 5; i++)
+            portmap_clear(detected, MEM_BANK_BASE + i);
+    }
+#endif
+#if FEAT_TMS9918
+    if (tms_reg_port != 0xff) {
+        portmap_clear(detected, (uint8_t)(tms_reg_port - 1));
+        portmap_clear(detected, tms_reg_port);
+    }
+#endif
+#if FEAT_SN76489
+    portmap_clear(detected, SN76489_PORT);
+#endif
+
+    printf_P(PSTR("Hardware peripherals:\n"));
+    bool any = false;
+    for (uint16_t p = 0; p < 256;) {
+#if FEAT_BANKING
+        if (mem_type == MEM_512K_RAM && p == MEM_BANK_BASE) {
+            print_entry(MEM_BANK_BASE, MEM_BANK_BASE, PSTR("512k ram"), PSTR(""));
+            any = true;
+            p++;
+            continue;
+        }
+        if (mem_type == MEM_512K_ROM_RAM && p == MEM_BANK_BASE) {
+            print_entry(MEM_BANK_BASE, MEM_BANK_BASE + 4, PSTR("512k rom/ram"), PSTR(""));
+            any = true;
+            p += 5;
+            continue;
+        }
+#endif
+#if FEAT_TMS9918
+        if (tms_reg_port != 0xff && p == (uint16_t)(tms_reg_port - 1)) {
+            print_entry((uint8_t)(tms_reg_port - 1), tms_reg_port, PSTR("tms9918"), PSTR(""));
+            any = true;
+            p += 2;
+            continue;
+        }
+#endif
+#if FEAT_SN76489
+        if (p == SN76489_PORT) {
+            print_entry(SN76489_PORT, SN76489_PORT, PSTR("sn76489"), PSTR(""));
+            any = true;
+            p++;
+            continue;
+        }
+#endif
+        if (portmap_test(detected, (uint8_t)p)) {
+            uint16_t start = p;
+            do {
+                p++;
+            } while (p < 256 && portmap_test(detected, (uint8_t)p));
+            print_entry((uint8_t)start, (uint8_t)(p - 1), PSTR("extern"), PSTR(""));
+            any = true;
+        } else {
+            p++;
+        }
+    }
+    if (!any)
+        printf_P(PSTR("  none\n"));
+}
+
+void iorq_init(void)
+{
+    DMA_PENDING_CLEAR();
+    if (GET_BUSACK) {
+#if IOWAIT_AUTODETECT
+        iowait_set_mask(IOWAIT_ALL);
+#endif
+        return;
+    }
+
+#if IOWAIT_AUTODETECT
+    iowait_set_mask(iowait_detect());
+#endif
+#if FEAT_TMS9918
+    uint8_t tms_port = tms_detect();
+    tms_reg_port = tms_port != 1 ? (uint8_t)(tms_port + 1) : 0xff;
 #endif
     acia_init();
+}
+
+/** @brief Synchronize the guest timer interrupt line when timer IRQs are enabled. */
+static inline void sync_timer_irq(void)
+{
+#if FEAT_TIMER_IRQ
+    if (irq_sync_function)
+        irq_sync_function();
+#endif
 }
 
 /** @brief Acquire the bus and execute the scheduled DMA callback. */
@@ -244,65 +444,237 @@ static NOINLINE void iorq_run_dma(void)
     else
         printf_P(PSTR("bus request timed out"));
     dma_function = NULL;
-#if FEAT_TIMER_IRQ
-    if (irq_sync_function)
-        irq_sync_function();
-#endif
+    DMA_PENDING_CLEAR();
+    sync_timer_irq();
     bus_release();
 }
 
-uint8_t iorq_dispatch()
+/** @brief Match a software peripheral condition when its quadrant is enabled. */
+#define SW_PORT(base, cond) (IOWAIT_SW_ENABLED(base) && (cond))
+/** @brief Match an enabled emulated ACIA register address. */
+#define SW_ACIA_MATCH(addr) \
+    (IOWAIT_SW_ENABLED(ACIA_BASE) && (uint8_t)((addr) - ACIA_BASE) < 2 * ACIA_COUNT)
+
+#if FEAT_SIMH_FLOPPY
+/** @brief Match an enabled Altair 88-DISK controller port. */
+#define SW_FLOPPY_MATCH(addr) \
+    (IOWAIT_SW_ENABLED(DISK_BASE) && (uint8_t)((addr) - DISK_BASE) < 3)
+/** @brief Read an Altair 88-DISK controller port out of line so iorq_dispatch() avoids register spills.
+ * @param addr Port address in DISK_BASE..DISK_BASE+2.
+ * @return Byte supplied to the active Z80 I/O read.
+ */
+static NOINLINE uint8_t iorq_read_floppy(uint8_t addr)
 {
-#ifdef BENCHMARK
-    bench_tick_t start = bench_dispatch_start();
+    if (addr == DISK_BASE)
+        return floppy_status();
+    if (addr == DISK_BASE + 1)
+        return floppy_sector();
+    return floppy_read();
+}
+/** @brief Write an Altair 88-DISK controller port out of line so iorq_dispatch() avoids register spills.
+ * @param addr Port address in DISK_BASE..DISK_BASE+2.
+ * @param data Byte sampled from the Z80 data bus.
+ */
+static NOINLINE void iorq_write_floppy(uint8_t addr, uint8_t data)
+{
+    if (addr == DISK_BASE)
+        floppy_select(data);
+    else if (addr == DISK_BASE + 1)
+        floppy_control(data);
+    else
+        floppy_write(data);
+}
+#else
+/** @brief Altair 88-DISK controller disabled at build time. */
+#define SW_FLOPPY_MATCH(addr) 0
+/** @brief Stub for disabled Altair 88-DISK reads.
+ * @param addr Ignored port address.
+ * @return Unassigned bus value.
+ */
+static inline uint8_t iorq_read_floppy(uint8_t addr) { (void)addr; return UNASSIGNED_PORT_VALUE; }
+/** @brief Stub for disabled Altair 88-DISK writes.
+ * @param addr Ignored port address.
+ * @param data Ignored data byte.
+ */
+static inline void iorq_write_floppy(uint8_t addr, uint8_t data) { (void)addr; (void)data; }
 #endif
-    uint8_t devid = ports[ADDRLO_READ];
-    uint8_t data; /* Preserve the cycle's value through DMA and bus handoff. */
+
+#if FEAT_MSX_KEY
+/** @brief Match an enabled MSX keyboard matrix read port. */
+#define SW_MSX_READ(addr) (IOWAIT_SW_ENABLED(MSX_KEY_BASE) && (addr) == MSX_KEY_BASE)
+/** @brief Match an enabled MSX keyboard row-select port above INTERNAL_PORT_MAX. */
+#define SW_MSX_WRITE_HI(addr) \
+    ((MSX_KEY_BASE + 1 > INTERNAL_PORT_MAX) && IOWAIT_SW_ENABLED(MSX_KEY_BASE) && (addr) == MSX_KEY_BASE + 1)
+/** @brief Match an enabled MSX keyboard row-select port at or below INTERNAL_PORT_MAX. */
+#define SW_MSX_WRITE_LO(addr) \
+    ((MSX_KEY_BASE + 1 <= INTERNAL_PORT_MAX) && IOWAIT_SW_ENABLED(MSX_KEY_BASE) && (addr) == MSX_KEY_BASE + 1)
+#else
+/** @brief MSX keyboard disabled at build time. */
+#define SW_MSX_READ(addr) 0
+/** @brief MSX keyboard disabled at build time. */
+#define SW_MSX_WRITE_HI(addr) 0
+/** @brief MSX keyboard disabled at build time. */
+#define SW_MSX_WRITE_LO(addr) 0
+/** @brief Stub for disabled MSX keyboard reads.
+ * @return Unassigned bus value.
+ */
+static inline uint8_t msxkey_scanrow(void) { return UNASSIGNED_PORT_VALUE; }
+/** @brief Stub for disabled MSX keyboard writes.
+ * @param row Ignored row value.
+ */
+static inline void msxkey_setrow(uint8_t row) { (void)row; }
+#endif
+
+#if IOWAIT_AUTODETECT
+/** @brief Jump to a cold J4 range check when runtime narrowing is active. */
+#define IOWAIT_NARROW_BRANCH(label) \
+    do { if (IOWAIT_NARROW_GET()) goto label; } while (0)
+/** @brief Target label for returning from a cold J4 range check. */
+#define IOWAIT_DISPATCH_LABEL(name) name:
+/** @brief Cold J4 range checks placed after return so IOWAIT_ALL falls through in 2 cycles. */
+#define IOWAIT_COLD_CHECKS(addr) \
+    narrow_read: \
+        if (((addr) & 0xc0) != iowait_match) \
+            goto external_read; \
+        goto dispatch_read; \
+    narrow_write: \
+        if (((addr) & 0xc0) != iowait_match) \
+            goto external_write; \
+        goto dispatch_write;
+#else
+/** @brief Compile-time builds filter out-of-range ports statically. */
+#define IOWAIT_NARROW_BRANCH(label) ((void)0)
+/** @brief Unused label stub for compile-time J4 builds. */
+#define IOWAIT_DISPATCH_LABEL(name)
+/** @brief Unused cold-check stub for compile-time J4 builds. */
+#define IOWAIT_COLD_CHECKS(addr)
+#endif
+
+/** @brief Passively record a TMS9918A status read when video support is enabled.
+ * @param addr Port address of the active read cycle.
+ * @param data Byte sampled from the data bus.
+ */
+static inline void observe_tms_read(uint8_t addr, uint8_t data)
+{
+#if FEAT_TMS9918
+    if (addr == tms_reg_port)
+        tms_save_status(data);
+#else
+    (void)addr;
+    (void)data;
+#endif
+}
+
+/** @brief Passively record a TMS9918A register write when video support is enabled.
+ * @param addr Port address of the active write cycle.
+ * @param data Byte sampled from the data bus.
+ */
+static inline void observe_tms_write(uint8_t addr, uint8_t data)
+{
+#if FEAT_TMS9918
+    if (addr == tms_reg_port)
+        tms_save_reg(data);
+#else
+    (void)addr;
+    (void)data;
+#endif
+}
+
+#if FEAT_BENCHMARK
+/** @brief Capture the entry timestamp for dispatch benchmarking. */
+#define BENCH_DISPATCH_BEGIN() bench_tick_t start = bench_dispatch_start()
+/** @brief Record the elapsed dispatch time and cycle details. */
+#define BENCH_DISPATCH_END(addr, read, data) \
+    bench_dispatch((addr), (read), (data), bench_dispatch_elapsed(start))
+#else
+/** @brief No-op when dispatch benchmarking is disabled. */
+#define BENCH_DISPATCH_BEGIN() ((void)0)
+/** @brief No-op when dispatch benchmarking is disabled. */
+#define BENCH_DISPATCH_END(addr, read, data) ((void)0)
+#endif
+
+void iorq_dispatch(void)
+{
+    BENCH_DISPATCH_BEGIN();
+    uint8_t addr = ADDRLO_READ;
     bool read = !GET_RD;
+
     if (read) {
-        if (devid < EXT_UNKNOWN) {
-            /* Internal read callback supplies the byte driven by the AVR. */
-            device_read_fn read_func = pgm_read_ptr(&device_read[devid]);
-            if (read_func != NULL) {
-                /* The input pins can still show pull-ups just after DATA_OUTPUT. */
-                data = read_func();
-                DATA_WRITE(data);
-                DATA_OUTPUT;
-            } else {
-                DATA_WRITE(UNASSIGNED_PORT_VALUE);
-                _NOP();
-                data = DATA_READ;
-            }
+        uint8_t data;
+        IOWAIT_NARROW_BRANCH(narrow_read);
+        IOWAIT_DISPATCH_LABEL(dispatch_read)
+
+        if (SW_PORT(CTRL_BASE, addr == CTRL_BASE)) {
+            data = ctrl_sel_read();
+        } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 2)) {
+            data = dma_probe();
+        } else if (SW_FLOPPY_MATCH(addr)) {
+            data = iorq_read_floppy(addr);
+        } else if (SW_ACIA_MATCH(addr)) {
+            uint8_t off = (uint8_t)(addr - ACIA_BASE);
+            uint8_t unit = off >> 1;
+            if (!acia_attached(unit))
+                goto external_read;
+            data = (off & 1) ? acia_read(unit) : acia_status(unit);
+        } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 1)) {
+            data = ctrl_dat_read();
+        } else if (SW_MSX_READ(addr)) {
+            data = msxkey_scanrow();
         } else {
+        external_read:
             // set pullups in case no external device drives the bus
             DATA_WRITE(UNASSIGNED_PORT_VALUE);
             _NOP();
             data = DATA_READ;
-#if FEAT_TMS9918 && defined(TMS_BASE)
-            if (devid == EXT_TMS_REG)
-                tms_save_status(data);
-#endif
+            iorq_last_data = data;
+            observe_tms_read(addr, data);
+            goto finish_bus;
         }
+        /* The input pins can still show pull-ups just after DATA_OUTPUT. */
+        DATA_WRITE(data);
+        DATA_OUTPUT;
+        iorq_last_data = data;
     } else {
-        data = DATA_READ;
+        uint8_t data = DATA_READ;
+        iorq_last_data = data;
         if (!GET_WR) {
-            if (devid < EXT_UNKNOWN) {
-                device_write_fn write_func = pgm_read_ptr(&device_write[devid]); /* Write handler or NULL. */
-                if (write_func != NULL)
-                    write_func(data);
+            IOWAIT_NARROW_BRANCH(narrow_write);
+            IOWAIT_DISPATCH_LABEL(dispatch_write)
+
+            if (addr > INTERNAL_PORT_MAX) {
+                if (SW_MSX_WRITE_HI(addr))
+                    msxkey_setrow(data);
+                else
+                    goto external_write;
+            } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE)) {
+                ctrl_sel_write(data);
+            } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 2)) {
+                dma_command(data);
+            } else if (SW_FLOPPY_MATCH(addr)) {
+                iorq_write_floppy(addr, data);
+            } else if (SW_ACIA_MATCH(addr)) {
+                uint8_t off = (uint8_t)(addr - ACIA_BASE);
+                uint8_t unit = off >> 1;
+                if (!acia_attached(unit))
+                    goto external_write;
+                if (off & 1)
+                    acia_write(unit, data);
+                else
+                    acia_control(unit, data);
+            } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 1)) {
+                ctrl_dat_write(data);
+            } else if (SW_MSX_WRITE_LO(addr)) {
+                msxkey_setrow(data);
+            } else {
+            external_write:
+                observe_tms_write(addr, data);
             }
-#if FEAT_TMS9918 && defined(TMS_BASE)
-            else if (devid == EXT_TMS_REG) {
-                tms_save_reg(data);
-            }
-#endif
         }
     }
-    if (!dma_function) {
-#if FEAT_TIMER_IRQ
-        if (irq_sync_function)
-            irq_sync_function();
-#endif
+
+finish_bus:
+    if (!DMA_PENDING_GET()) {
+        sync_timer_irq();
         BUSRQ_LO;
         while (GET_BUSACK)
             CLK_TOGGLE;
@@ -311,11 +683,10 @@ uint8_t iorq_dispatch()
     } else {
         iorq_run_dma();
     }
-#ifdef BENCHMARK
-    uint32_t elapsed = bench_dispatch_elapsed(start);
-    bench_dispatch(devid, read, data, elapsed);
-#endif
-    return data;
+    BENCH_DISPATCH_END(addr, read, iorq_last_data);
+    return;
+
+    IOWAIT_COLD_CHECKS(addr)
 }
 
 uint8_t io_out(uint8_t addr, uint8_t value)

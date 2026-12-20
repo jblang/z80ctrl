@@ -8,7 +8,11 @@
 #include "cpnet.h"
 #include "floppy.h"
 #include "io.h"
+#include "memory.h"
 #include "msxkey.h"
+#if FEAT_SN76489
+#include "sn76489.h"
+#endif
 #include "tms9918.h"
 #include "z80.h"
 #include "acia.h"
@@ -18,9 +22,13 @@
 
 static uint8_t address, bus_in, bus_latch, control;
 static bool driving;
+static bool mock_busrq, mock_iorq = true, mock_wait_stuck_low, mock_busack_released;
+static uint8_t mock_iowait_jumper = IOWAIT_ALL;
 static uint8_t occupied = 0x76;
 static unsigned bus_outputs, busrq_lo_calls;
-static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, cpmfs_closes, ctrl_resets;
+static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, cpmfs_closes, ctrl_resets, dma_runs;
+uint8_t acia_attached_mask;
+mem_type_t mem_type = MEM_512K_RAM;
 static unsigned ctl_reads[4], ctl_writes[4], dat_reads[4], dat_writes[4];
 #if FEAT_TIMER_IRQ
 static unsigned irq_syncs;
@@ -73,23 +81,30 @@ uint8_t mock_gpio_read(uint8_t port)
     case B:
         if (debug_script_mode)
             return active_edge.portb;
-        /* Supply one timer state per run-loop iteration. */
-        assert(samples_left);
+        /* Supply one timer state per run-loop iteration when scripted. */
+        if (samples_left) {
 #if FEAT_TIMER_IRQ
-        timer_pending = *pending_samples++;
+            timer_pending = *pending_samples++;
 #else
-        (void)*pending_samples++;
+            (void)*pending_samples++;
 #endif
-        if (--samples_left == 0)
-            watch_flag = 1;
-        return WAIT;
+            if (--samples_left == 0)
+                watch_flag = 1;
+        }
+        {
+            bool wait_high = !mock_wait_stuck_low;
+            if (wait_high && mock_busrq && !mock_iorq &&
+                (mock_iowait_jumper & (1u << (address >> 6))))
+                wait_high = false;
+            return (mock_busrq ? BUSRQ : 0) | (wait_high ? WAIT : 0);
+        }
     case C:
         if (debug_script_mode)
             return active_edge.data;
         /* Immediately after enabling output, PINC can still show the pull-ups. */
         return driving ? 0xff : (address == occupied ? 0x35 : bus_in);
     case D:
-        return control;
+        return control | (mock_busack_released ? BUSACK : 0);
     default:
         assert(0);
         return 0;
@@ -100,6 +115,7 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
 {
     if (port == B) {
         assert(mask == BUSRQ);
+        mock_busrq = high;
         if (!high)
             busrq_lo_calls++;
     } else if (port == D && mask == CLK) {
@@ -134,7 +150,7 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
             control &= ~RD;
         }
     } else {
-        assert(port == D && mask == RD);
+        assert(port == D && (mask == RD || mask == (RD | WR)));
         if (high)
             control |= mask;
         else
@@ -154,7 +170,11 @@ void iox0_set(uint8_t reg, uint8_t mask)
 #else
     (void)reg;
 #endif
-        assert(mask == IORQ);
+    {
+        assert(mask == IORQ || mask == (IORQ | MREQ));
+        if (mask & IORQ)
+            mock_iorq = true;
+    }
 }
 void iox0_clear(uint8_t reg, uint8_t mask)
 {
@@ -168,7 +188,11 @@ void iox0_clear(uint8_t reg, uint8_t mask)
 #else
     (void)reg;
 #endif
-        assert(mask == IORQ);
+    {
+        assert(mask == IORQ || mask == MWAIT);
+        if (mask == IORQ)
+            mock_iorq = false;
+    }
 }
 void iox0_write(uint8_t reg, uint8_t data)
 {
@@ -248,7 +272,7 @@ int printf_P(const char* format, ...)
     return 0;
 }
 
-uint8_t tms_detect(void) { return TMS_BASE; }
+uint8_t tms_detect(void) { return 0xbe; }
 
 void tms_save_status(uint8_t data)
 {
@@ -268,24 +292,17 @@ void msxkey_setrow(uint8_t row) { msx_row = row; }
 /* Other devices are linked into the production tables. */
 void acia_init(void)
 {
-    iorq_assign(ACIA_PORT(0), ACIA0_CTL);
-    iorq_assign(ACIA_PORT(1), ACIA1_CTL);
+    acia_attached_mask = 0x03;
 }
-bool acia_attached(uint8_t unit) { return unit < 2; }
 void ctrl_reset(void) { ctrl_resets++; }
 uint8_t ctrl_sel_read(void) { return 0x90; }
 uint8_t ctrl_dat_read(void) { return 0x91; }
 void ctrl_sel_write(uint8_t d) { last_data = d; }
 void ctrl_dat_write(uint8_t d) { last_data = d; }
-#define STUB_ACIA(n)                                                                 \
-    uint8_t acia_ctl##n##_read(void) { ctl_reads[n]++; return (uint8_t)(0xa0 + n); } \
-    void acia_ctl##n##_write(uint8_t data) { ctl_writes[n]++; last_data = data; } \
-    uint8_t acia_dat##n##_read(void) { dat_reads[n]++; return (uint8_t)(0xb0 + n); } \
-    void acia_dat##n##_write(uint8_t data) { dat_writes[n]++; last_data = data; }
-STUB_ACIA(0)
-STUB_ACIA(1)
-STUB_ACIA(2)
-STUB_ACIA(3)
+uint8_t acia_status(uint8_t n) { ctl_reads[n]++; return (uint8_t)(0xa0 + n); }
+void acia_control(uint8_t n, uint8_t data) { ctl_writes[n]++; last_data = data; }
+uint8_t acia_read(uint8_t n) { dat_reads[n]++; return (uint8_t)(0xb0 + n); }
+void acia_write(uint8_t n, uint8_t data) { dat_writes[n]++; last_data = data; }
 uint8_t floppy_status(void) { assert(0); return 0; }
 uint8_t floppy_sector(void) { assert(0); return 0; }
 uint8_t floppy_read(void) { assert(0); return 0; }
@@ -312,7 +329,8 @@ static uint8_t request(uint8_t port, uint8_t signals, uint8_t data)
     bus_in = data;
     bus_outputs = 0;
     busrq_lo_calls = 0;
-    uint8_t result = iorq_dispatch();
+    iorq_dispatch();
+    uint8_t result = iorq_last_data;
     assert(!driving);
     if (bus_outputs)
         assert(result == bus_latch);
@@ -323,10 +341,13 @@ static void check_serial_ports(void)
 {
     for (uint8_t i = 0; i < ACIA_COUNT; i++) {
         assert(request(i, WR, 0xff) == 0xff && !bus_outputs);
-        uint8_t port = ACIA_PORT(i);
+        uint8_t port = ACIA_CTL_PORT(i);
         if (i >= 2) {
-            assert(!iorq_at(port) && !iorq_at(port + 1));
-            assert(iorq_assign(port, ACIA_DEVICE(i)));
+            /* Detached ACIA ports fall through to the external/pull-up path. */
+            assert(request(port, WR, 0x33) == 0x33 && !bus_outputs && !ctl_reads[i]);
+            request(port + 1, RD, 0x44);
+            assert(!bus_outputs && !dat_writes[i]);
+            acia_attached_mask |= (uint8_t)(1u << i);
         }
         assert(request(port, WR, 0xff) == 0xa0 + i && ctl_reads[i] == 1 && bus_outputs);
         request(port, RD, 0x11);
@@ -335,6 +356,7 @@ static void check_serial_ports(void)
         request(port + 1, RD, 0x22);
         assert(dat_writes[i] == 1 && last_data == 0x22 && !bus_outputs);
     }
+    acia_attached_mask = 0x03;
     assert(request(4, WR, 0xff) == 0xff && !bus_outputs);
     assert(request(5, WR, 0xff) == 0x90);
     request(5, RD, 0x55);
@@ -350,20 +372,21 @@ static void check_serial_ports(void)
 static void check_other_ports(void)
 {
     if (FEAT_TMS9918) {
-        assert(request(TMS_BASE + 1, WR, 0x4d) == 0x4d);
+        assert(request(0xbf, WR, 0x4d) == 0x4d);
         assert(status_reads == 1 && reg_writes == 0 && last_data == 0x4d && bus_outputs == 0);
-        request(TMS_BASE + 1, RD, 0x5e);
+        request(0xbf, RD, 0x5e);
         assert(status_reads == 1 && reg_writes == 1 && last_data == 0x5e && bus_outputs == 0);
     }
 
     assert(request(0x75, WR, 0xff) == 0xff && bus_outputs == 0);
-    assert(!iorq_assign(0x76, DEV_UNASSIGNED));
     assert(request(0x76, WR, 0x35) == 0x35 && bus_outputs == 0);
     assert(status_reads == FEAT_TMS9918);
 
+#if FEAT_MSX_KEY
     assert(request(MSX_KEY_BASE, WR, 0xff) == 0xc7 && bus_outputs == 1);
     request(MSX_KEY_BASE + 1, RD, 0x04);
     assert(msx_row == 0x04 && bus_outputs == 0);
+#endif
 
     assert(request(0x07, WR, 0xff) == DMA_MAGIC && bus_outputs == 1);
     assert(dma_probes == 1);
@@ -385,72 +408,85 @@ static void check_other_ports(void)
 
 static void check_device_lookup_and_listing(void)
 {
-    assert((iorq_deviceid("floppy") != DEV_INVALID) == FEAT_SIMH_FLOPPY);
-    assert(iorq_deviceid("none") == DEV_UNASSIGNED);
-    assert(iorq_deviceid("ACIA0") == ACIA0_CTL);
-    assert(iorq_deviceid("acia3dat") == DEV_INVALID);
-    assert(iorq_deviceid("msxkey") == EMU_MSXKEY_COL);
-    assert(iorq_deviceid("z80ctrl") == CTRL_SEL);
-    assert(iorq_deviceid("iox") == DEV_INVALID);
-    assert(iorq_deviceid("ctrl") == DEV_INVALID);
-    assert(iorq_deviceid("disk") == DEV_INVALID);
-    assert(iorq_deviceid("extern") == DEV_INVALID);
-    assert(iorq_deviceid("") == DEV_INVALID);
-    assert(!iorq_assign(0x20, ACIA3_DAT));
-    assert(!iorq_assign(0xff, ACIA3_CTL));
-    assert(!iorq_assign(0x75, ACIA3_CTL));  // External device at 76h
-    assert(!iorq_assign(0x77, CTRL_SEL));    // Write-only bank register
-    assert(!iorq_assign(0x11, DEV_UNASSIGNED)); // Active ACIA
-    assert(!iorq_assign(0x0e, CTRL_SEL));   // Only the third port is occupied
-    assert(!iorq_assign(0xfe, CTRL_SEL));
-    assert(!iorq_assign(0x20, CTRL_DMA));
-    assert(iorq_at(5) == CTRL_SEL && iorq_at(6) == CTRL_DAT && iorq_at(7) == CTRL_DMA);
-    assert(iorq_assign(0x20, CTRL_SEL));
-    assert(!iorq_at(5) && !iorq_at(6) && !iorq_at(7));
-    assert(request(0x20, WR, 0xff) == 0x90 && request(0x21, WR, 0xff) == 0x91);
-    assert(request(0x22, WR, 0xff) == DMA_MAGIC);
-    assert(iorq_assign(0x22, DEV_UNASSIGNED));
-    assert(!iorq_at(0x20) && !iorq_at(0x21) && !iorq_at(0x22));
-    assert(iorq_assign(5, CTRL_SEL));
-    assert(iorq_assign(0x60, ACIA3_CTL));
-    assert(!iorq_at(0x16) && !iorq_at(0x17));
-    assert(iorq_at(0x60) == ACIA3_CTL && iorq_at(0x61) == ACIA3_DAT);
-    assert(iorq_assign(0x61, DEV_UNASSIGNED));
-    assert(!iorq_at(0x60) && !iorq_at(0x61));
-    assert(iorq_assign(0x60, ACIA3_CTL));
-    assert(iorq_assign(0x61, ACIA3_CTL));
-    assert(!iorq_at(0x60) && iorq_at(0x62) == ACIA3_DAT);
-#if FEAT_SIMH_FLOPPY
-    assert(!iorq_assign(0xfe, EMU_88DSK_STATUS));
-    assert(!iorq_assign(0x0e, EMU_88DSK_STATUS));
-    assert(iorq_at(0x0a) == EMU_88DSK_DATA && !iorq_at(0x0e));
-    assert(iorq_assign(0x40, EMU_88DSK_STATUS));
-    assert(iorq_at(0x42) == EMU_88DSK_DATA && !iorq_at(0x09));
-#endif
-    mock_reset_list();
-    iorq_list();
-    assert(strstr(list_buf, "05-07 z80ctrl"));
-#if FEAT_SIMH_FLOPPY
-    assert(strstr(list_buf, "40-42 floppy"));
-#endif
-    assert(strstr(list_buf, "10-11 acia0"));
-    assert(strstr(list_buf, "12-13 acia1"));
-    assert(strstr(list_buf, "61-62 acia3"));
-    assert(strstr(list_buf, "   FF sn76489"));
-
-    // An external response on just one port suppresses the whole default.
     bus_in = 0xff;
-    occupied = 0x11;
-    iorq_init();
-    assert(!iorq_at(0x10) && iorq_at(0x11) == EXT_UNKNOWN);
-    occupied = 0x0a;
-    iorq_init();
-    assert(!iorq_at(8) && !iorq_at(9) && iorq_at(10) == EXT_UNKNOWN);
-    for (occupied = 5; occupied <= 7; occupied++) {
-        iorq_init();
-        for (uint8_t port = 5; port <= 7; port++)
-            assert(iorq_at(port) == (port == occupied ? EXT_UNKNOWN : DEV_UNASSIGNED));
-    }
+    occupied = 0x76;
+    mem_type = MEM_512K_RAM;
+    acia_attached_mask = 0x03;
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "Board: z80ctrl REV6\n"));
+    const char* mem_pos = strstr(list_buf, "Memory: 512K RAM (banked)\n");
+    const char* wait_pos = strstr(list_buf, "I/O wait: 00-FF\n");
+    assert(mem_pos && wait_pos && mem_pos < wait_pos);
+    assert(!strstr(list_buf, "Features:"));
+    assert(strstr(list_buf, "  05-07 z80ctrl\n"));
+#if FEAT_SIMH_FLOPPY
+    assert(strstr(list_buf, "  08-0A floppy\n"));
+#endif
+    assert(strstr(list_buf, "  10-11 acia0\n"));
+    assert(strstr(list_buf, "  12-13 acia1\n"));
+    assert(strstr(list_buf, "  14-15 acia2 (unattached)\n"));
+    assert(strstr(list_buf, "  16-17 acia3 (unattached)\n"));
+    assert(strstr(list_buf, "  A9-AA msxkey\n"));
+    assert(strstr(list_buf, "  76    extern\n"));
+    assert(strstr(list_buf, "  78    512k ram\n"));
+#if FEAT_TMS9918
+    assert(strstr(list_buf, "  BE-BF tms9918\n"));
+#endif
+#if FEAT_SN76489
+    assert(strstr(list_buf, "  FF    sn76489\n"));
+#endif
+    /* Verify strict numerical ordering in hardware section. */
+    const char* p76 = strstr(list_buf, "  76    extern");
+    const char* p78 = strstr(list_buf, "  78    512k ram");
+    assert(p76 && p78 && p76 < p78);
+#if FEAT_SN76489
+    const char* pff = strstr(list_buf, "  FF    sn76489");
+    assert(pff && p78 < pff);
+#endif
+
+    /* 4-window ROM/RAM card displays 78-7C range. */
+    mem_type = MEM_512K_ROM_RAM;
+    occupied = 0x76;
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "Memory: 512K ROM/RAM (banked)\n"));
+    assert(strstr(list_buf, "  78-7C 512k rom/ram\n"));
+
+    /* Unbanked 64K fallback does not hide an external device on MEM_BANK_BASE. */
+    mem_type = MEM_64K;
+    occupied = 0x78;
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "Memory: 64K RAM (unbanked)\n"));
+    assert(strstr(list_buf, "  78    extern\n"));
+    assert(!strstr(list_buf, "512k ram"));
+
+    /* No writable RAM reported cleanly. */
+    mem_type = MEM_NONE;
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "Memory: none\n"));
+    mem_type = MEM_512K_RAM;
+}
+
+static void mock_dma_cb(void)
+{
+    assert(busrq_lo_calls == 0);
+    dma_runs++;
+}
+
+static void check_dma_flag(void)
+{
+    static const uint8_t samples[] = { 0 };
+    pending_samples = samples;
+    samples_left = sizeof samples;
+    dma_runs = 0;
+    iorq_schedule_dma(mock_dma_cb);
+    assert(DMA_PENDING_GET());
+    assert(request(0x75, WR, 0xff) == 0xff);
+    assert(dma_runs == 1 && !dma_function && !DMA_PENDING_GET());
+    pending_samples = NULL;
 }
 
 #if FEAT_TIMER_IRQ
@@ -637,6 +673,126 @@ static void check_fast_miss(void)
 #endif
 }
 
+static void check_iowait_detection(void)
+{
+#if (BOARD_REV == 5 || BOARD_REV == 6) && ((IOWAIT_RANGE) == IOWAIT_ALL)
+    static const struct {
+        uint8_t mask;
+        const char* label;
+    } cases[] = {
+        { IOWAIT_ALL,   "I/O wait: 00-FF\n" },
+        { IOWAIT_00_3F, "I/O wait: 00-3F\n" },
+        { IOWAIT_40_7F, "I/O wait: 40-7F\n" },
+        { IOWAIT_80_BF, "I/O wait: 80-BF\n" },
+        { IOWAIT_C0_FF, "I/O wait: C0-FF\n" },
+        { IOWAIT_NONE,  "I/O wait: none\n" },
+    };
+
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        mock_iowait_jumper = cases[i].mask;
+        iorq_init();
+        assert(!mock_busrq && mock_iorq);
+        mock_reset_list();
+        iorq_survey();
+        assert(strstr(list_buf, cases[i].label));
+    }
+
+    /* 00-3F keeps low software peripherals active and disables MSX keyboard. */
+    mock_iowait_jumper = IOWAIT_00_3F;
+    iorq_init();
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "  05-07 z80ctrl\n"));
+#if FEAT_SIMH_FLOPPY
+    assert(strstr(list_buf, "  08-0A floppy\n"));
+#endif
+    assert(strstr(list_buf, "  10-11 acia0\n"));
+    assert(strstr(list_buf, "  14-15 acia2 (unattached)\n"));
+#if FEAT_MSX_KEY
+    assert(strstr(list_buf, "  A9-AA msxkey (disabled)\n"));
+    msx_row = 0x12;
+    assert(request(MSX_KEY_BASE, WR, 0xff) == 0xff && !bus_outputs);
+    request(MSX_KEY_BASE + 1, RD, 0x05);
+    assert(msx_row == 0x12 && !bus_outputs);
+#endif
+    assert(request(CTRL_BASE, WR, 0xff) == 0x90 && bus_outputs);
+#if FEAT_TMS9918
+    /* Passive TMS9918A observation still runs on the narrow-J4 external path. */
+    unsigned prev_status = status_reads, prev_reg = reg_writes;
+    assert(request(0xbf, WR, 0x7a) == 0x7a && !bus_outputs);
+    assert(status_reads == prev_status + 1 && last_data == 0x7a);
+    request(0xbf, RD, 0x8b);
+    assert(reg_writes == prev_reg + 1 && last_data == 0x8b && !bus_outputs);
+#endif
+
+    /* 80-BF disables low software peripherals and keeps MSX keyboard active. */
+    mock_iowait_jumper = IOWAIT_80_BF;
+    iorq_init();
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "  05-07 z80ctrl (disabled)\n"));
+#if FEAT_SIMH_FLOPPY
+    assert(strstr(list_buf, "  08-0A floppy (disabled)\n"));
+#endif
+    assert(strstr(list_buf, "  10-11 acia0 (disabled)\n"));
+    assert(strstr(list_buf, "  12-13 acia1 (disabled)\n"));
+    assert(strstr(list_buf, "  14-15 acia2 (disabled)\n"));
+    assert(strstr(list_buf, "  16-17 acia3 (disabled)\n"));
+#if FEAT_MSX_KEY
+    assert(strstr(list_buf, "  A9-AA msxkey\n"));
+    assert(request(MSX_KEY_BASE, WR, 0xff) == 0xc7 && bus_outputs);
+#endif
+    assert(request(CTRL_BASE, WR, 0xff) == 0xff && !bus_outputs);
+    assert(request(CTRL_BASE + 2, WR, 0xff) == 0xff && !bus_outputs);
+    assert(request(ACIA_CTL_PORT(0), WR, 0xff) == 0xff && !bus_outputs);
+
+    /* NONE disables all software peripherals. */
+    mock_iowait_jumper = IOWAIT_NONE;
+    iorq_init();
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "  05-07 z80ctrl (disabled)\n"));
+#if FEAT_MSX_KEY
+    assert(strstr(list_buf, "  A9-AA msxkey (disabled)\n"));
+    assert(request(MSX_KEY_BASE, WR, 0xff) == 0xff && !bus_outputs);
+#endif
+    assert(request(CTRL_BASE, WR, 0xff) == 0xff && !bus_outputs);
+
+    /* Safety fallbacks keep IOWAIT_ALL when /WAIT is stuck low or /BUSACK releases. */
+    mock_iowait_jumper = IOWAIT_NONE;
+    mock_wait_stuck_low = true;
+    iorq_init();
+    mock_wait_stuck_low = false;
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "I/O wait: 00-FF\n"));
+
+    mock_iowait_jumper = IOWAIT_NONE;
+    mock_busack_released = true;
+    iorq_init();
+    mock_busack_released = false;
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "I/O wait: 00-FF\n"));
+
+    /* Non-standard detected mask normalizes to IOWAIT_ALL everywhere. */
+    mock_iowait_jumper = 0x03;
+    iorq_init();
+    mock_reset_list();
+    iorq_survey();
+    assert(strstr(list_buf, "I/O wait: 00-FF\n"));
+    assert(iorq_port_enabled(CTRL_BASE));
+#if FEAT_MSX_KEY
+    assert(iorq_port_enabled(MSX_KEY_BASE));
+    assert(request(MSX_KEY_BASE, WR, 0xff) == 0xc7 && bus_outputs);
+#endif
+    assert(request(CTRL_BASE, WR, 0xff) == 0x90 && bus_outputs);
+
+    mock_iowait_jumper = IOWAIT_ALL;
+    iorq_init();
+#endif
+}
+
 int main(void)
 {
     bus_in = 0xff;
@@ -644,6 +800,8 @@ int main(void)
     check_serial_ports();
     check_other_ports();
     check_device_lookup_and_listing();
+    check_iowait_detection();
+    check_dma_flag();
 #if FEAT_TIMER_IRQ
     check_timer_irq();
 #endif

@@ -26,11 +26,14 @@
  * @brief MSX keyboard emulation.
  */
 
-#ifdef MSX_KEY_BASE
+#include "emulation_config.h"
+
+#if FEAT_MSX_KEY
 
 #include <stdint.h>
 
 #include "avr_uart.h"
+#include "compiler.h"
 
 #include "harvard.h"
 
@@ -78,7 +81,7 @@ static uint8_t current_row = 0;
 /** @brief Phase of the modifier, key, modifier scan sequence. */
 static uint8_t shift_step = 0;
 
-uint8_t msxkey_scanrow(void)
+NOINLINE uint8_t msxkey_scanrow(void)
 {
     if (uart_testrx(0) == 0)
         return NO_KEY;

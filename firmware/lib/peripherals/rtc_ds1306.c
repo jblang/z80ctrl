@@ -26,7 +26,9 @@
  * @brief DS1306+ RTC functions.
  */
 
-#ifdef DS1306_RTC
+#include "../emulation/emulation_config.h"
+
+#if FEAT_RTC_DS1306
 
 #include "rtc.h"
 #include "rtc_internal.h"

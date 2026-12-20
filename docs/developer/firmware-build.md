@@ -13,7 +13,8 @@ You can build from the [repository root](../../platformio.ini) or the
 [`firmware/` directory](../../firmware/platformio.ini). Both projects load
 the same [AVR settings](../../firmware/avr.ini) and
 [host settings](../../firmware/host.ini). The Rev 6 environment selects
-the ATmega1284P at 20 MHz, `BANK_PORT=0x78`, and the optional peripherals.
+the ATmega1284P at 20 MHz, autodetected banking (`FEAT_BANKING=1`) and
+video (`FEAT_TMS9918=1`), and the optional peripherals.
 The build writes `firmware/.pio/build/rev6/firmware.hex` and prints the flash
 and static RAM footprint.
 

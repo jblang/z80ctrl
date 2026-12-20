@@ -28,6 +28,7 @@ void uart_set_rx_hook(uart_rx_hook_t hook, void* context)
 }
 
 uint32_t base_addr;
+mem_type_t mem_type = MEM_512K_RAM;
 uint8_t screenwidth = 80;
 uint8_t screenheight = 24;
 const char z80ctrl_banner[] = "test";
@@ -376,12 +377,15 @@ void cli_ioxwrite(int argc, char* argv[])
 
 /* The dispatch table also references monitor features outside these tests. */
 #define UNUSED_COMMAND(name) void cli_##name(int argc, char* argv[]) { assert(0); }
-UNUSED_COMMAND(assign)
+UNUSED_COMMAND(survey)
 UNUSED_COMMAND(baud)
 UNUSED_COMMAND(bus)
 UNUSED_COMMAND(chdir)
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
 UNUSED_COMMAND(bench)
+#endif
+#if FEAT_RTC
+UNUSED_COMMAND(date)
 #endif
 UNUSED_COMMAND(clkdiv)
 UNUSED_COMMAND(cls)
@@ -430,6 +434,50 @@ static void check_dispatch(void)
     assert(builtins == 1 && strncmp(last_message, "usage:", 6) == 0);
     dispatch("base 0 1");
     assert(base_addr == 0 && strncmp(last_message, "usage:", 6) == 0);
+    dispatch("about features extra");
+    assert(strncmp(last_message, "usage:", 6) == 0);
+    dispatch("about bogus");
+    assert(strcmp(last_message, "usage: about [features]\n") == 0);
+    dispatch("about");
+    assert(last_message != NULL && strstr(last_message, "about features") != NULL);
+    dispatch("about FEATURES");
+    assert(last_message != NULL);
+    {
+        char prev[64] = "";
+        const char* p = last_message;
+        while (*p != '\0') {
+            const char* nl = strchr(p, '\n');
+            assert(nl != NULL);
+            size_t len = (size_t)(nl - p);
+            char cur[64];
+            assert(len > 0 && len < sizeof cur);
+            memcpy(cur, p, len);
+            cur[len] = '\0';
+            if (prev[0] != '\0')
+                assert(strcmp(prev, cur) < 0);
+            memcpy(prev, cur, len + 1);
+            p = nl + 1;
+        }
+    }
+    assert((strstr(last_message, "romwbw\n") != NULL) == FEAT_ROMWBW);
+    assert((strstr(last_message, "simh_floppy\n") != NULL) == FEAT_SIMH_FLOPPY);
+    assert((strstr(last_message, "bdos_fat\n") != NULL) == FEAT_BDOS_FAT);
+    assert((strstr(last_message, "cpnet_fat\n") != NULL) == FEAT_CPNET_FAT);
+    assert((strstr(last_message, "disasm\n") != NULL) == FEAT_DISASM);
+    assert((strstr(last_message, "xymodem\n") != NULL) == FEAT_XYMODEM);
+    assert((strstr(last_message, "zmodem\n") != NULL) == FEAT_ZMODEM);
+    assert((strstr(last_message, "intel_hex\n") != NULL) == FEAT_INTEL_HEX);
+    assert((strstr(last_message, "tms9918\n") != NULL) == FEAT_TMS9918);
+    assert((strstr(last_message, "banking\n") != NULL) == FEAT_BANKING);
+    assert((strstr(last_message, "debug_bdos\n") != NULL) == (FEAT_CPM_FAT && FEAT_DEBUG_BDOS));
+    assert((strstr(last_message, "bdos_fat_clock_set\n") != NULL) == (FEAT_BDOS_FAT && FEAT_RTC && FEAT_BDOS_FAT_CLOCK_SET));
+    assert((strstr(last_message, "bdos_fat_file_stamp_write\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_FILE_STAMP_WRITE));
+    assert((strstr(last_message, "bdos_fat_initial_user\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER));
+    assert((strstr(last_message, "bdos_fat_path\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_PATH));
+    assert((strstr(last_message, "bdos_fat_submit_scan\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_SUBMIT_SCAN));
+    assert((strstr(last_message, "bdos_fat_wildcard_mutations\n") != NULL) == (FEAT_CPM_FAT && FEAT_BDOS_FAT_WILDCARD_MUTATIONS));
+    assert((strstr(last_message, "cpnet_fat_cpm3\n") != NULL) == (FEAT_CPNET_FAT && FEAT_CPNET_FAT_CPM3));
+    assert((strstr(last_message, "xmodem_1k\n") != NULL) == (FEAT_XYMODEM && FEAT_XMODEM_1K));
     dispatch("x");
     assert(probes == (FEAT_BDOS_FAT ? 2 : 1) && loads == 0 && writes == 0);
     if (FEAT_BDOS_FAT)
@@ -479,7 +527,7 @@ static void check_trace_commands(void)
 
     reset();
     dispatch("bdosdbg on");
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
     assert(bdos_debug == 1);
     dispatch("bdosdbg off");
     assert(bdos_debug == 0);
@@ -768,19 +816,33 @@ static void check_memory_arguments(void)
     assert(writes == 4 && memory[0x20] == 0 && memory[0x21] == 1);
 
     reset();
+    mem_type = MEM_512K_RAM;
     base_addr = 1; // Validation must use the proposed address.
     dispatch("bAsE 0x20000");
     assert(base_addr == 0x20000);
     const char* invalid[] = {
         "base 0x", "base junk", "base 10000g", "base -10000",
-        "base 20001", "base 100000", "base 100000000000000000000",
+        "base 20001", "base 80000", "base 100000", "base 100000000000000000000",
     };
     for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
         dispatch(invalid[i]);
         assert(base_addr == 0x20000);
     }
+    dispatch("base +70000");
+    assert(base_addr == 0x70000 && writes == 0);
+
+    mem_type = MEM_512K_ROM_RAM;
     dispatch("base +F0000");
     assert(base_addr == 0xf0000 && writes == 0);
+    dispatch("base 100000");
+    assert(base_addr == 0xf0000 && writes == 0);
+
+    mem_type = MEM_64K;
+    dispatch("base 10000");
+    assert(base_addr == 0xf0000 && writes == 0);
+    dispatch("base 0");
+    assert(base_addr == 0 && writes == 0);
+    mem_type = MEM_512K_RAM;
 }
 
 static void check_hex_input(void)

@@ -8,6 +8,7 @@
 #include "term.h"
 
 uint32_t base_addr;
+mem_type_t mem_type = MEM_512K_RAM;
 static uint8_t ram[0x80000];
 static unsigned writes;
 

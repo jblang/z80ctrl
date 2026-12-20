@@ -486,11 +486,11 @@ static void check_record_counts(void)
     set_fcb("alpha.bin", 2);
     assert(command(F_ATTRIB) == BDOS_SUCCESS && chmods == 1);
     trace_lines = 0;
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
     bdos_debug = 1;
 #endif
     assert(command(0xfe) == BDOS_ERROR && logged_error == FR_INVALID_PARAMETER);
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
     assert(trace_lines == 3); /* Before, Error, After. */
     bdos_debug = 0;
 #else

@@ -99,7 +99,7 @@ class AvrFlags(unittest.TestCase):
                 updated = avr_flags.candidate_command(command, BUILD, OUTPUT, selection, True)
                 for flag in selection.remove:
                     self.assertNotIn(flag, updated)
-                self.assertEqual("-DBENCHMARK" in updated, "-c" in command)
+                self.assertEqual("-DFEAT_BENCHMARK=1" in updated, "-c" in command)
 
     def test_all_size_flags_on_compile_and_link(self):
         selection = MATRIX["strict-x+partition-1to1+no-loop-invariants"]

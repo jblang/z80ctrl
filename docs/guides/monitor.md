@@ -297,10 +297,31 @@ z80ctrl:/>
 ```
 
 If an RTC is fitted and the firmware uses its driver, enter `date` to read the
-time and date. The `assign` command, with no arguments, shows the services the
-monitor provides at Z80 I/O ports. The `in` and `out` commands access devices
-directly on the bus. Check the peripheral's documentation for its port and
-register assignments.
+time and date. The `survey` command shows the board revision, detected memory,
+J4 I/O wait range, configured software peripherals, and probed hardware ports.
+Enter `about features` to list enabled build-time features, one per line.
+
+```text
+z80ctrl:/>survey
+Board: z80ctrl REV6 (20 MHz)
+Memory: 512K RAM (banked)
+I/O wait: 00-FF
+Software peripherals:
+  05-07 z80ctrl
+  08-0A floppy
+  10-11 acia0
+  12-13 acia1
+  14-15 acia2 (unattached)
+  16-17 acia3 (unattached)
+  A9-AA msxkey
+Hardware peripherals:
+  78    512k ram
+  FF    sn76489
+z80ctrl:/>
+```
+
+The `in` and `out` commands access devices directly on the bus. Check the
+peripheral's documentation for its port and register assignments.
 
 - [I/O and terminal command reference]
 - [RTC firmware selection]

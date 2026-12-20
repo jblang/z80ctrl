@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "emulation_config.h"
 #include "control.h"
 #include "rtc.h"
 #include "avr_uart.h"
@@ -51,7 +52,7 @@ void cli_baud(int argc, char* argv[])
         printf_P(PSTR("invalid baud rate\n"));
 }
 
-#ifdef USE_RTC
+#if FEAT_RTC
 /** @brief Pack the decimal digits of a monitor argument into an RTC field.
  * @param text Token containing decimal digits with an optional leading plus.
  * @return Packed BCD, or 0xff for an invalid argument.

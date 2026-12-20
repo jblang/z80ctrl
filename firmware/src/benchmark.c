@@ -26,7 +26,9 @@
  * @brief Checked timings for direct bus access and guest requests.
  */
 
-#ifdef BENCHMARK
+#include "../lib/emulation/emulation_config.h"
+
+#if FEAT_BENCHMARK
 
 #include <stdio.h>
 #include <string.h>
@@ -37,6 +39,9 @@
 #include "bus.h"
 #include "memory.h"
 #include "io.h"
+#if FEAT_SN76489
+#include "sn76489.h"
+#endif
 #include "z80.h"
 #include "harvard.h"
 
@@ -228,12 +233,12 @@ void bench_record(bool write, const uint8_t* name)
         pending = &rpt_dma_write;
 }
 
-void bench_dispatch(uint8_t device, bool read, uint8_t data, uint32_t elapsed)
+void bench_dispatch(uint8_t port, bool read, uint8_t data, uint32_t elapsed)
 {
     if (mode == COPY) {
-        if (copy_phase >= ARMED && copy_phase < DONE && device == ACIA0_DAT && read && data == '\r')
+        if (copy_phase >= ARMED && copy_phase < DONE && port == ACIA_DAT_PORT(0) && read && data == '\r')
             copy_phase++;
-        if (device == CTRL_DMA && !read) {
+        if (port == CTRL_BASE + 2 && !read) {
             int8_t idx = copy_index();
             if (idx >= 0) {
                 block_times_t* block = &files.copy[idx];
@@ -250,18 +255,18 @@ void bench_dispatch(uint8_t device, bool read, uint8_t data, uint32_t elapsed)
     }
 #if FEAT_SIMH_FLOPPY
     if (mode == FLOPPY) {
-        if (device == EMU_88DSK_DATA)
+        if (port == DISK_BASE + 2)
             file_sample(read ? &files.floppy.read : &files.floppy.write, elapsed);
-        else if (device == EMU_88DSK_STATUS || device == EMU_88DSK_CONTROL)
+        else if (port == DISK_BASE || port == DISK_BASE + 1)
             file_sample(&files.floppy.control, elapsed);
     }
 #endif
     if (mode != GUEST)
         return;
     timing_t* timing;
-    if (device == CTRL_SEL)
+    if (port == CTRL_BASE)
         timing = read ? &selector_in : &selector_out;
-    else if (device == CTRL_DMA && !read && data == DMA_CMD_SYS_INFO)
+    else if (port == CTRL_BASE + 2 && !read && data == DMA_CMD_SYS_INFO)
         timing = &sys_info;
     else
         return;
@@ -315,12 +320,30 @@ static bool calibrate(bool show)
  */
 static bool ports(void)
 {
-    int16_t idle = iorq_find(DEV_UNASSIGNED);
-    if (idle < 0)
-        return false;
-    timing_t input = { 0 }, output = { 0 };
+    int16_t idle = -1;
     DATA_INPUT;
     DATA_WRITE(0xff);
+    for (uint16_t p = 0; p < 256; p++) {
+#if FEAT_BANKING
+        if (mem_type == MEM_512K_RAM && p == MEM_BANK_BASE)
+            continue;
+        if (mem_type == MEM_512K_ROM_RAM && p >= MEM_BANK_BASE && p < MEM_BANK_BASE + 5)
+            continue;
+#endif
+#if FEAT_SN76489
+        if (p == SN76489_PORT)
+            continue;
+#endif
+        if (io_in((uint8_t)p) == 0xff) {
+            idle = (int16_t)p;
+            break;
+        }
+    }
+    if (idle < 0) {
+        DATA_WRITE(0);
+        return false;
+    }
+    timing_t input = { 0 }, output = { 0 };
     bool ok = true;
     while (ok && input.count < SAMPLES) {
         bench_tick_t start = bench_start();
@@ -333,31 +356,38 @@ static bool ports(void)
         return false;
     bench_report(PSTR("port-in"), input);
 
-    /* Address 4000h maps to different physical pages in the two windows. */
-    uint8_t saved[2], pattern[] = { 0x5a, 0xa5 };
-    for (uint8_t i = 0; i < 2; i++) {
-        uint32_t addr = 0x4000 + i * 0x10000UL;
-        mem_read_banked(addr, &saved[i], 1);
-        mem_write_banked(addr, &pattern[i], 1);
+#if FEAT_BANKING
+    if (mem_type == MEM_512K_RAM || mem_type == MEM_512K_ROM_RAM) {
+        /* Address 4000h maps to different physical pages in the two windows. */
+        uint8_t saved[2], pattern[] = { 0x5a, 0xa5 };
+        for (uint8_t i = 0; i < 2; i++) {
+            uint32_t addr = 0x4000 + i * 0x10000UL;
+            mem_read_banked(addr, &saved[i], 1);
+            mem_write_banked(addr, &pattern[i], 1);
+        }
+        while (ok && output.count < SAMPLES) {
+            uint8_t bank = output.count & 1;
+            uint8_t port, mapping;
+            if (mem_type == MEM_512K_RAM) {
+                port = MEM_BANK_BASE;
+                mapping = bank ? 0x32 : 0x10;
+            } else {
+                port = MEM_BANK_BASE + 1;
+                mapping = bank ? 5 : 1;
+            }
+            bench_tick_t start = bench_start();
+            uint8_t sent = io_out(port, mapping);
+            uint32_t elapsed = bench_elapsed(start);
+            uint8_t value = 0;
+            mem_read16(0x4000, &value, 1);
+            ok = sent && value == pattern[bank] && bench_add(&output, elapsed);
+        }
+        for (uint8_t i = 0; i < 2; i++)
+            mem_write_banked(0x4000 + i * 0x10000UL, &saved[i], 1);
+        if (ok)
+            bench_report(PSTR("port-out"), output);
     }
-    while (ok && output.count < SAMPLES) {
-        uint8_t bank = output.count & 1;
-#ifdef BANK_PORT
-        uint8_t port = BANK_PORT, mapping = bank ? 0x32 : 0x10;
-#elif defined(BANK_BASE)
-        uint8_t port = BANK_BASE + 1, mapping = bank ? 5 : 1;
 #endif
-        bench_tick_t start = bench_start();
-        uint8_t sent = io_out(port, mapping);
-        uint32_t elapsed = bench_elapsed(start);
-        uint8_t value = 0;
-        mem_read16(0x4000, &value, 1);
-        ok = sent && value == pattern[bank] && bench_add(&output, elapsed);
-    }
-    for (uint8_t i = 0; i < 2; i++)
-        mem_write_banked(0x4000 + i * 0x10000UL, &saved[i], 1);
-    if (ok)
-        bench_report(PSTR("port-out"), output);
     return ok;
 }
 

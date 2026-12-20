@@ -46,13 +46,14 @@ at `FEF0h`.
 | `08h–0Ah` | Optional Altair 88-DISK controller for 137-byte sectors |
 | `10h/11h` | ACIA0 status/control and data, UART0 console |
 | `12h/13h` | ACIA1, UART1 reader/punch |
-| `14h/15h`, `16h/17h` | ACIA2 and ACIA3, free until attached or assigned |
+| `14h/15h`, `16h/17h` | ACIA2 and ACIA3, unattached until opened with `attach` |
 
-Run `assign` to list port mappings and `attach` to list serial attachments. Use
-the default addresses with the bundled guests. To build a native program for a
-relocated `z80ctrl` block, set `Z8C_CTRL_SEL` to the new base. The library
-derives the data and DMA ports from it. Check `Z8C_FEAT_SIMH_FLOPPY` before
-accessing the 88-DISK ports.
+Run `survey` to list detected memory and I/O peripherals and `attach` to list
+serial attachments. Use the default addresses with the bundled guests. To build
+a native program for a relocated `z80ctrl` block (set at firmware build time
+with `CTRL_BASE`), set `Z8C_CTRL_SEL` to the new base. The library derives the
+data and DMA ports from it. Check `Z8C_FEAT_SIMH_FLOPPY` before accessing the
+88-DISK ports.
 
 Console helpers use ACIA0. On any pair, test `Z8C_ACIA_RDRF` before reading and
 `Z8C_ACIA_TDRE` before writing. For example, read status at `Z8C_ACIA1_CTL` and
@@ -91,7 +92,7 @@ pin direction and pull-ups.
 
 | Mailbox | Result fields |
 | --- | --- |
-| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`, `Z8C_FEAT_SET_MB`, `Z8C_FEAT_CTRL`). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes, `+9` ACIA routes (two bits per unit starting with ACIA0, 0 detached or moved, 1 UART0, 2 UART1, 3 file or split). |
+| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`, `Z8C_FEAT_SET_MB`, `Z8C_FEAT_CTRL`; `Z8C_FEAT_SIMH_FLOPPY` is clear when disabled at build time or outside the active J4 wait range). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes, `+9` ACIA routes (two bits per unit starting with ACIA0, 0 detached or disabled by J4 wait range, 1 UART0, 2 UART1, 3 file or split). |
 | Timer | `+1` flags (`Z8C_TMR_IRQ_EN`, `Z8C_TMR_IRQPEND` with `FEAT_TIMER_IRQ=1`; `0` in stock builds), `+2` frequency in Hz, `+3` ticks into the current second (0–49), `+4..7` tick counter, `+8..11` seconds counter. |
 
 Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h`

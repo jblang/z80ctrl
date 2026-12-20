@@ -22,6 +22,7 @@
 #include "console.h"
 #include "dma.h"
 #include "io.h"
+#include "memory.h"
 #include "rtc.h"
 #include "uart.h"
 
@@ -31,7 +32,8 @@ static uint8_t ram[512 * 1024], banks;
 static uint16_t period;
 static unsigned cycles, timer_phase, last_poll;
 static uint8_t address, latch, strobes, high_address;
-static bool driving, memory_request, clock_high, initialized, dma_pending;
+static uint8_t iowait_jumper = IOWAIT_ALL;
+static bool driving, memory_request, clock_high, initialized, bus_dma_pending;
 static uint8_t pulse, external;
 static uint8_t nvram[31];
 static rtc_time_t rtc = {
@@ -262,10 +264,10 @@ static void clock_edge(void)
                 fprintf(stderr, "cycle %u first guest %s %02x\n", cycles, last_write ? "OUT" : "IN", last_port);
             saw_io = true;
             last_data = last_write ? p->data_out : 0xff;
-            if (last_write && last_port == BANK_PORT)
+            if (last_write && last_port == MEM_BANK_BASE)
                 select_banks(last_data);
-            if (last_write && iorq_at(last_port) == CTRL_DMA) {
-                dma_pending = true;
+            if (last_write && last_port == CTRL_BASE + 2) {
+                bus_dma_pending = true;
                 if (benchmark && last_data == DMA_CMD_SYS_INFO && !requests)
                     started = board_seconds();
             }
@@ -363,8 +365,16 @@ uint8_t mock_gpio_read(uint8_t port)
          * A second sample of the same port must still see a pending wait. */
         if (period)
             run_clock();
-        return (p->busreq_n ? BUSRQ : 0) | (p->wait_n ? WAIT : 0)
-            | (expander_interrupt() ? 0 : IOXINT);
+        {
+            bool wait_n = p->wait_n;
+            if (!p->busack_n && p->busreq_n &&
+                !(iox[0][IODIRA] & IORQ) && !(iox[0][OLATA] & IORQ) &&
+                !(iox[0][OLATA] & MWAIT) &&
+                (iowait_jumper & (1u << (address >> 6))))
+                wait_n = false;
+            return (p->busreq_n ? BUSRQ : 0) | (wait_n ? WAIT : 0)
+                | (expander_interrupt() ? 0 : IOXINT);
+        }
     case D:
         return (clock_high ? CLK : 0) |
             (p->busack_n ? BUSACK | (p->rd_n ? RD : 0) | (p->wr_n ? WR : 0) : strobes);
@@ -392,7 +402,7 @@ void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
         if (output && !cpu.pins.iorq_n && !cpu.pins.rd_n) {
             last_data = cpu.pins.data_in = latch;
             /* Change only what reaches the guest, after the AVR supplied the byte. */
-            if (benchmark && iorq_at(last_port) == CTRL_SEL) {
+            if (benchmark && last_port == CTRL_BASE) {
                 if (++selector_reads == BAD_REPLY && corrupt_reply)
                     cpu.pins.data_in ^= 1;
             }
@@ -416,9 +426,9 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
         cpu.pins.busreq_n = high;
         if (!high)
             cpu.pins.wait_n = true;
-        else if (dma_pending) {
+        else if (bus_dma_pending) {
             /* Capture completion before the guest can switch banks. */
-            dma_pending = false;
+            bus_dma_pending = false;
             saw_dma = true;
             last_command = last_data;
             uint16_t addr = dma_mailbox_address();
@@ -441,7 +451,7 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
             assert(!cpu.pins.busack_n && driving);
             if (memory_request)
                 *mapped((high_address << 8) | address) = latch;
-            else if (address == BANK_PORT)
+            else if (address == MEM_BANK_BASE)
                 select_banks(latch);
         }
     }

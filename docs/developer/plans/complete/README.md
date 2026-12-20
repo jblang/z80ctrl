@@ -19,6 +19,7 @@ for remaining work and the [developer guide](../../README.md) for current proced
 | [Disassembler and file service stack](firmware/disassembler-and-file-service-measurements.md) | Stock-adjusted Rev 6 peak stack stayed at 755 B for disassembly and 1,348 B (1,372 B from `romwbw`) for mapped `PIP` through close. |
 | [ZMODEM receiver stack use](firmware/zmodem-stack-use.md) | Stock-adjusted Rev 6 peak stack stayed at 2,903 B on a 65,539-byte dual-window upload (2,907 B canceled) with over 9,370 B of free SRAM gap. |
 | [Debugger optimization](firmware/debugger-optimization.md) | Software-clock debugger fast-miss filtering, `F_CPU`-scaled CMOS/NMOS delays (`FEAT_DEBUG_SLOW_CPU`), `fputs` disassembly, and `z80.c` refactor (`7da7427`, `ed6ad48`, `369e4b8`, +544 B flash, +0 B SRAM) cut `narrow-opfetch` 70.8% (`676 kHz` pure), `narrow-memwr` 76.0% (`967 kHz` pure), and `debug-watch` 36.3%. |
+| [IORQ and bus transfers](firmware/iorq-optimization.md) | Phases 1–3 complete (`59975d0`, `8631492`, fixed dispatch/`survey`/`about features`/autodetected banking, TMS9918A, and J4, `FEAT_*` & `BASE`/`PORT`, `GPIOR0` flags, `#if`-free `iorq_dispatch()` with `sbic` + non-hoisted `ctrl_sel_read()`; final `85,822 B` flash / `3,871 B` SRAM, `8715b0bdab1a`). |
 
 ## Guest software and storage
 

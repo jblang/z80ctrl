@@ -30,12 +30,12 @@
 
 #include "acia.h"
 #include "avr_uart.h"
+#include "compiler.h"
 #include "cpmfs.h"
 #include "diskimg.h"
 #include "fat.h"
 #include "ffwrap.h"
 #include "harvard.h"
-#include "io.h"
 
 /** @brief One direction of an emulated ACIA. */
 typedef struct {
@@ -48,17 +48,13 @@ typedef struct {
 static endpoint_t endpoints[ACIA_COUNT][2];
 /** @brief Latched 6850 control bits for each pair. */
 static uint8_t ctrl[ACIA_COUNT];
+uint8_t acia_attached_mask;
 
 void acia_init(void)
 {
     for (uint8_t i = 0; i < 2; i++)
-        if (iorq_assign(ACIA_PORT(i), ACIA_DEVICE(i)))
-            endpoints[i][ACIA_INPUT].mode = endpoints[i][ACIA_OUTPUT].mode = ACIA_UART0 + i;
-}
-
-bool acia_attached(uint8_t unit)
-{
-    return endpoints[unit][ACIA_INPUT].mode || endpoints[unit][ACIA_OUTPUT].mode;
+        endpoints[i][ACIA_INPUT].mode = endpoints[i][ACIA_OUTPUT].mode = ACIA_UART0 + i;
+    acia_attached_mask = 0x03;
 }
 
 void acia_reset(void)
@@ -78,7 +74,7 @@ uint8_t acia_routes(void)
         uint8_t in = endpoints[i][ACIA_INPUT].mode;
         uint8_t out = endpoints[i][ACIA_OUTPUT].mode;
         routes <<= 2;
-        if (iorq_at(ACIA_PORT(i)) == ACIA_DEVICE(i))
+        if (in || out)
             routes |= in == out ? in : ACIA_FILE;
     }
     return routes;
@@ -150,23 +146,17 @@ bool acia_attach(uint8_t port, uint8_t dir, uint8_t mode, const char* filename)
     if (port >= ACIA_COUNT || dir > ACIA_INPUT || mode > ACIA_FILE)
         return false;
 
-    uint8_t device = ACIA_DEVICE(port);
-    int16_t base = iorq_find(device);
-    if (base < 0) {
-        if (!mode)
-            return true;
-        // Reserve both ports before an append can create a file.
-        if (!iorq_assign(ACIA_PORT(port), device)) {
-            printf_P(PSTR("ACIA%u ports in use\n"), port);
-            return false;
-        }
-    }
+    if (!mode && !acia_attached(port))
+        return true;
     bool ok = replace_endpoint(&endpoints[port][dir], mode, filename, dir == ACIA_OUTPUT);
-    if (!ok && base < 0)
-        iorq_assign(ACIA_PORT(port), DEV_UNASSIGNED);
-    if (ok && !acia_attached(port)) {
-        ctrl[port] = 0;
-        iorq_assign(base, DEV_UNASSIGNED);
+    if (ok) {
+        uint8_t bit = (uint8_t)(1u << port);
+        if (endpoints[port][ACIA_INPUT].mode || endpoints[port][ACIA_OUTPUT].mode) {
+            acia_attached_mask |= bit;
+        } else {
+            acia_attached_mask &= (uint8_t)~bit;
+            ctrl[port] = 0;
+        }
     }
     return ok;
 }
@@ -195,7 +185,7 @@ void acia_list(void)
     }
 }
 
-uint8_t acia_read(uint8_t port)
+NOINLINE uint8_t acia_read(uint8_t port)
 {
     if (port >= ACIA_COUNT)
         return 0;
@@ -210,7 +200,7 @@ uint8_t acia_read(uint8_t port)
     return ep->mode ? uart_getc(ep->mode - ACIA_UART0) : 0;
 }
 
-void acia_write(uint8_t port, uint8_t data)
+NOINLINE void acia_write(uint8_t port, uint8_t data)
 {
     if (port >= ACIA_COUNT)
         return;
@@ -223,13 +213,13 @@ void acia_write(uint8_t port, uint8_t data)
     }
 }
 
-void acia_control(uint8_t port, uint8_t data)
+NOINLINE void acia_control(uint8_t port, uint8_t data)
 {
     if (port < ACIA_COUNT)
         ctrl[port] = data;
 }
 
-uint8_t acia_status(uint8_t port)
+NOINLINE uint8_t acia_status(uint8_t port)
 {
     enum { MASTER_RESET = 0x03, TX_CONTROL = 0x60, RTS_HIGH = 0x40, RX_IRQ = 0x80 };
     if (port >= ACIA_COUNT)
@@ -250,15 +240,3 @@ uint8_t acia_status(uint8_t port)
         status |= 1 | (control & RX_IRQ);
     return status;
 }
-
-/** @brief Generate port callbacks for ACIA unit n. */
-#define DEFINE_ACIA_HANDLERS(n)                                         \
-    uint8_t acia_ctl##n##_read(void) { return acia_status(n); }         \
-    void acia_ctl##n##_write(uint8_t d) { acia_control(n, d); }         \
-    uint8_t acia_dat##n##_read(void) { return acia_read(n); }           \
-    void acia_dat##n##_write(uint8_t d) { acia_write(n, d); }
-
-DEFINE_ACIA_HANDLERS(0)
-DEFINE_ACIA_HANDLERS(1)
-DEFINE_ACIA_HANDLERS(2)
-DEFINE_ACIA_HANDLERS(3)

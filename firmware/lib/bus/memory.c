@@ -41,38 +41,132 @@
 
 uint32_t base_addr = 0;
 
-#ifdef BANK_PORT
-/** @brief Packed bank register with one 32 KiB page selector per nibble. */
-uint8_t mem_banks = 0;
+#if FEAT_BANKING
+mem_type_t mem_type = MEM_512K_RAM;
+/** @brief Port that enables the 4-window ROM/RAM bank registers. */
+#define BANK_ENABLE (MEM_BANK_BASE + 4)
 
-void mem_bank_addr(uint32_t addr)
-{
-    mem_banks = (addr >> 15) & 0x0e;
-    mem_banks |= (mem_banks + 1) << 4;
-    io_out(BANK_PORT, mem_banks);
-}
-#elif defined(BANK_BASE)
-/** @brief Port that enables the RomWBW bank registers. */
-#define BANK_ENABLE (BANK_BASE + 4)
-/** @brief Cached 16 KiB page selector for each of the four guest windows. */
-uint8_t mem_banks[] = { 0, 0, 0, 0 };
 void mem_bank(uint8_t bank, uint8_t addr)
 {
-    bank &= 3;
-    addr &= 0x3f;
+    if (mem_type != MEM_512K_ROM_RAM)
+        return;
     io_out(BANK_ENABLE, 1);
-    io_out(BANK_BASE + bank, addr);
-    mem_banks[bank] = addr;
+    io_out(MEM_BANK_BASE + (bank & 3), addr & 0x3f);
 }
 
 void mem_bank_addr(uint32_t addr)
 {
-    uint8_t page = (addr >> 14) & 0x3c; /* First 16 KiB page of this 64 KiB window. */
-    /* i indexes each of the four guest windows. */
-    for (uint8_t i = 0; i < 4; i++)
-        mem_bank(i, page + i);
+    uint8_t hi = (uint8_t)(addr >> 16);
+    if (mem_type == MEM_512K_RAM) {
+        uint8_t banks = (uint8_t)((hi << 1) & 0x0e);
+        banks |= (uint8_t)((banks + 1) << 4);
+        io_out(MEM_BANK_BASE, banks);
+    } else if (mem_type == MEM_512K_ROM_RAM) {
+        uint8_t page = (uint8_t)((hi << 2) & 0x3c); /* First 16 KiB page of this 64 KiB window. */
+        io_out(BANK_ENABLE, 1);
+        for (uint8_t i = 0; i < 4; i++)
+            io_out(MEM_BANK_BASE + i, page + i);
+    }
+}
+#else
+mem_type_t mem_type = MEM_64K;
+#endif
+
+/** @brief Read one byte from guest memory in the active bank mapping.
+ * @param addr 16-bit guest address.
+ * @return Byte read from guest memory.
+ */
+static uint8_t mem_peek1(uint16_t addr)
+{
+    uint8_t val;
+    mem_read16(addr, &val, 1);
+    return val;
+}
+
+/** @brief Write one byte to guest memory in the active bank mapping.
+ * @param addr 16-bit guest address.
+ * @param val Byte to write.
+ */
+static NOINLINE void mem_poke1(uint16_t addr, uint8_t val)
+{
+    mem_write16(addr, &val, 1);
+}
+
+/** @brief Check whether a single Z80 byte behaves as writable RAM, restoring its original value.
+ * @param addr 16-bit guest address in the active mapping.
+ * @return True if both 55h and AAh read back unchanged.
+ */
+static bool mem_test_ram(uint16_t addr)
+{
+    uint8_t orig = mem_peek1(addr);
+    mem_poke1(addr, 0x55);
+    bool ok = (mem_peek1(addr) == 0x55);
+    if (ok) {
+        mem_poke1(addr, 0xaa);
+        ok = (mem_peek1(addr) == 0xaa);
+    }
+    mem_poke1(addr, orig);
+    return ok;
+}
+
+#if FEAT_BANKING
+/** @brief Verify that two bank register values map independent writable bytes at addr.
+ * Saves and restores both bytes and leaves bank_a selected.
+ * @param addr 16-bit guest address to test.
+ * @param bank_a First value written to MEM_BANK_BASE.
+ * @param bank_b Second value written to MEM_BANK_BASE.
+ * @return True if both banks retain distinct test values independently.
+ */
+static NOINLINE bool mem_test_bank_pair(uint16_t addr, uint8_t bank_a, uint8_t bank_b)
+{
+    io_out(MEM_BANK_BASE, bank_a);
+    uint8_t orig_a = mem_peek1(addr);
+    io_out(MEM_BANK_BASE, bank_b);
+    uint8_t orig_b = mem_peek1(addr);
+    mem_poke1(addr, 0x55);
+    io_out(MEM_BANK_BASE, bank_a);
+    mem_poke1(addr, 0xaa);
+    io_out(MEM_BANK_BASE, bank_b);
+    uint8_t check_b = mem_peek1(addr);
+    mem_poke1(addr, orig_b);
+    io_out(MEM_BANK_BASE, bank_a);
+    uint8_t check_a = mem_peek1(addr);
+    mem_poke1(addr, orig_a);
+    return check_a == 0xaa && check_b == 0x55;
 }
 #endif
+
+NOINLINE mem_type_t mem_detect(void)
+{
+    if (GET_BUSACK)
+        return mem_type;
+#if FEAT_BANKING
+    /* 1. Probe 2-window 512K RAM at MEM_BANK_BASE (78h) first; a 4-window card
+     *    cannot match because writing 78h alone never switches 8000h. */
+    io_out(MEM_BANK_BASE, 0x10);
+    bool lo = mem_test_ram(0x0000);
+    bool hi = mem_test_ram(0x8000);
+    if (lo && hi &&
+        mem_test_bank_pair(0x0000, 0x10, 0x32) &&
+        mem_test_bank_pair(0x8000, 0x10, 0x32)) {
+        mem_type = MEM_512K_RAM;
+        return mem_type;
+    }
+
+    /* 2. Probe 4-window 512K ROM/RAM at MEM_BANK_BASE..+4 (78h-7Ch). */
+    io_out(BANK_ENABLE, 1);
+    io_out(MEM_BANK_BASE, 0x20);
+    if (mem_test_ram(0x0000) && mem_test_bank_pair(0x0000, 0x20, 0x21)) {
+        mem_type = MEM_512K_ROM_RAM;
+        mem_bank_addr(0);
+        return mem_type;
+    }
+    mem_type = (lo || hi || mem_test_ram(0x0000) || mem_test_ram(0x8000)) ? MEM_64K : MEM_NONE;
+#else
+    mem_type = (mem_test_ram(0x0000) || mem_test_ram(0x8000)) ? MEM_64K : MEM_NONE;
+#endif
+    return mem_type;
+}
 
 /** @brief Read consecutive bytes from the currently selected address page.
  * The caller holds the bus, selects the high address byte and asserts /MREQ.

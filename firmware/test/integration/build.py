@@ -17,7 +17,9 @@ SOURCES = (
 )
 
 DEFINES = [
-    "Z80CTRL_HOST", "__AVR_ATmega1284P__", ("F_CPU", "20000000UL"), "USE_RTC",
+    "Z80CTRL_HOST", "__AVR_ATmega1284P__", ("F_CPU", "20000000UL"),
+    ("FEAT_RTC", 1), ("FEAT_RTC_DS1302", 0),
+    ("FEAT_MSX_KEY", 0), ("FEAT_SN76489", 0),
     ("IOX_SPI_MASKS", "0x10,0,0,0,0,0,0"),
     ("FEAT_XYMODEM", 0), ("FEAT_ZMODEM", 0),
     ("FEAT_TMS9918", 0), ("FEAT_TIMER_IRQ", 1),

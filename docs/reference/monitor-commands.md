@@ -61,7 +61,7 @@ depends on the installed RAM and the current `base`.
 
 | Syntax | Behavior |
 | --- | --- |
-| `base [addr]` (`BANK_PORT` or `BANK_BASE`) | Display the active physical memory base. With an address, set the active and saved base to a multiple of `10000h`. |
+| `base [addr]` (`FEAT_BANKING`) | Display the active physical memory base. With an address, set the active and saved base to a multiple of `10000h` within the detected memory limit (`00000–7FFFF` on 512K RAM, `00000–FFFFF` on 512K ROM/RAM, `00000–0FFFF` on 64K). |
 | `dump [start] [end]`, `d`† | Dump memory as hex and ASCII. Without a start, continue from the saved dump position. With no end or end 0, use the screen size. |
 | `fill <start> <end> <byte>` | Fill an inclusive range. `asc` and `desc` select repeating ascending or descending byte patterns. |
 | `poke <addr> [byte ...]` | Write successive bytes. With an address alone, prompt for each byte. Enter a blank line to skip it or `x` to return to the monitor. |
@@ -103,8 +103,9 @@ Types `02` and `04` require offset zero and two bytes, high byte first. Types
 program counter unchanged. Use `run [addr]` to start execution.
 
 The monitor checks the format, checksum and mapped address range before
-writing. The mapper limits are 512 KiB with `BANK_PORT`, 1 MiB with `BANK_BASE`
-and 64 KiB without banking. Installed RAM may be smaller.
+writing. The mapper limits are 512 KiB for an autodetected 2-window RAM card,
+1 MiB for an autodetected 4-window ROM/RAM card and 64 KiB without banking.
+Installed RAM may be smaller.
 
 After a rejected extended address, the monitor skips data until it gets a valid
 address or EOF. At the prompt, `base <addr>` also clears this error. An active
@@ -128,7 +129,7 @@ base before starting the Z80.
 | `watch <signal> [state]` | Report stops caused by the selected signal. Each signal has its own watch, off by default. |
 | `clkdiv [divider]` | Display or set the decimal clock divisor 2–255. At 20 MHz, `clkdiv 4` selects 5 MHz. |
 | `coleco <rom> [bios]` | Load BIOS at `0000h` and cartridge at `8000h`, then run with clock divisor 5 and reset stop. Default BIOS file is `COLECO.ROM`. |
-| `bench [micro\|debug\|records\|bdos\|floppy\|report]`† (`BENCHMARK`) | With no argument, [time port I/O and memory transfers](../developer/hardware-validation.md#time-bus-operations) and start counting guest requests. [Use `micro` for bus and file operations, `debug` to reset and step the Z80, or `records`, `bdos` and `floppy` for file workloads](../developer/hardware-validation.md#time-debugger-operations-and-sequential-records). Use `report` to stop counting and print dispatch times. |
+| `bench [micro\|debug\|records\|bdos\|floppy\|report]`† (`FEAT_BENCHMARK`) | With no argument, [time port I/O and memory transfers](../developer/hardware-validation.md#time-bus-operations) and start counting guest requests. [Use `micro` for bus and file operations, `debug` to reset and step the Z80, or `records`, `bdos` and `floppy` for file workloads](../developer/hardware-validation.md#time-debugger-operations-and-sequential-records). Use `report` to stop counting and print dispatch times. |
 
 Use `halt`, `reset`, `int` or `nmi` as the signal name. Omit the state to query
 a setting and append `on` or `off` to change it.
@@ -209,7 +210,7 @@ A length that fits both layouts is treated as whole Altair tracks.
 | `unshare <drive\|all>` | Remove a directory export or all exports. |
 | `cpmuser [0-31]` (`FEAT_BDOS_FAT_INITIAL_USER`) | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
 | `path [/dir1;/dir2;...]` (`FEAT_BDOS_FAT_PATH`) | Display the CP/M search path, or replace it with up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
-| `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`DEBUG_BDOS=1`). |
+| `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`FEAT_DEBUG_BDOS=1`). |
 
 - [Run CP/M programs directly from the SD card]
 - [AltairZ80 disk images]
@@ -240,17 +241,18 @@ the old disk for CP/NET, install the [matching client files](../developer/romwbw
 
 | Syntax | Behavior |
 | --- | --- |
-| `assign [base device]` | List occupied ports or move a complete device to a hexadecimal base. Use `none` to release the block containing a port. |
+| `survey` | Report board revision, build options, detected memory, J4 I/O wait range, configured software peripherals, and probed hardware ports. |
 | `in <port>`, `out <port> <byte> [byte ...]` | Read an I/O port or write one or more bytes to the same port. Port and bytes are hex. |
 | `attach [unit r\|w\|rw uart0\|uart1\|none\|file]` | List ACIA attachments or connect unit 0–3. Use `r` for guest input, `w` for guest output or `rw` for both directions on a UART or `none`. Give each file its own direction. |
 | `baud <uart> <rate>` | Set UART 0 or 1 to a decimal baud rate. Adjust the host terminal after changing UART0. |
 | `ioxrd <selector>`†, `ioxwr <selector> <byte>`† | Read or write [IOX GPIO](dma-and-byte-io.md#external-expanders). Selectors and data bytes are hexadecimal. See [IOX chip selection](#iox-chip-selection). |
-| `date [yy mm dd wd hh mm ss]` (`USE_RTC`) | Read the fitted RTC or set seven decimal fields using a valid calendar date, weekday 1–7, and 24-hour time. Partial argument lists display the clock and usage. |
+| `date [yy mm dd wd hh mm ss]` (`FEAT_RTC`) | Read the fitted RTC or set seven decimal fields using a valid calendar date, weekday 1–7, and 24-hour time. Partial argument lists display the clock and usage. |
 | `screen [width] [height]` | Show or set console dimensions in decimal characters. Width 40–255 and height 24–255. |
 | `cls` | Clear an ANSI terminal. |
 | `ascii <byte> [byte ...]`† | Send hexadecimal character bytes to the console. |
 | `esc <suffix> [suffix ...]`† | Send each suffix preceded by ESC. |
-| `about`, `help` | Show credits or list visible commands. |
+| `about [features]` | Show banner, credits, and licenses (with instructions to run `about features`), or list enabled compile-time `FEAT_*` options one per line. |
+| `help` | List visible commands. |
 | `quit` (host only) | Close the disk image and exit the [host monitor]. From a guest, press **Ctrl+]** or the configured halt key first. |
 
 ### IOX chip selection
@@ -269,38 +271,47 @@ shares GPIOSEL with the guest. [SPI DMA] uses the chip address in each request.
 For example, `ioxrd 23` reads port A on the selected chip. These commands
 accept only GPIOSEL and the six GPIO registers.
 
-### Port assignments
+### Peripheral survey
 
-Each device occupies one contiguous block for both reads and writes.
-`assign 20 acia2` puts status/control at `20h` and data at `21h`. It frees any
-previous mapping. If any port belongs to another device or the block would
-cross `FFh`, the entire move fails. `assign 21 none` releases both ports of
-that pair if neither direction is attached.
+`survey` prints the system configuration in the order below:
+
+1. **`Board:`** — revision, CPU clock, and optional git version.
+2. **`IOX SPI masks:`** — printed when `IOX_SPI_MASKS` is defined.
+3. **`Memory:`** — autodetected card type (`512K RAM (banked)`,
+   `512K ROM/RAM (banked)`, `64K RAM (unbanked)`, or `none`).
+4. **`I/O wait:`** — active J4 wait range (`none`, `00-3F`, `40-7F`, `80-BF`,
+   `C0-FF`, or `00-FF`).
+5. **`Software peripherals:`** — fixed emulated ports in numerical order.
+   Devices whose quadrant is excluded by the active J4/`IOWAIT_RANGE` setting
+   are marked `(disabled)`; detached ACIAs are marked `(unattached)`.
+6. **`Hardware peripherals:`** — known and probed ports in numerical order: the
+   autodetected banking card (`MEM_BANK_BASE`, default `78h` for 2-window 512K
+   RAM or `78h–7Ch` for 4-window 512K ROM/RAM), autodetected TMS9918A video
+   (`BEh–BFh` when present), and configured `SN76489_PORT` (when `FEAT_SN76489`
+   is enabled). Any other port that reads as a value other than `FFh` is
+   listed as `extern`.
 
 | Device | Default ports (hex) |
 | --- | --- |
-| `z80ctrl` | 05 selector, 06 data, 07 DMA |
-| `floppy` | 08–0A for the optional 88-DISK controller |
-| `acia0`, `acia1` | 10–11 and 12–13 |
-| `acia2`, `acia3` | 14–15 and 16–17 on first attachment |
-| `msxkey` | A9–AA when enabled |
+| `z80ctrl` | 05 selector, 06 data, 07 DMA (`CTRL_BASE`) |
+| `floppy` | 08–0A for the optional 88-DISK controller (`DISK_BASE`) |
+| `acia0`–`acia3` | 10–11, 12–13, 14–15, 16–17 (`ACIA_BASE`) |
+| `msxkey` | A9–AA when `FEAT_MSX_KEY` is enabled (`MSX_KEY_BASE`) |
 
-`assign 20 z80ctrl` moves the RTC, timer and IOX selector to `20h`, data to
-`21h` and DMA to `22h`. Clearing any of the three releases the entire block.
-Use `assign 05 z80ctrl` to restore the defaults before running bundled guests.
-
-Startup reserves ports that respond to the bus probe, configured bank and sound
-ports, and both ports of detected video hardware. The monitor cannot move or
-clear hardware. The probe can miss hardware that reads as `FFh`. Check the
-board addresses and [J4 range] before moving a device. Bundled guests use the
-default addresses.
+Software port bases are fixed at build time. To move a block, override
+`CTRL_BASE`, `DISK_BASE`, `ACIA_BASE`, or `MSX_KEY_BASE` in `firmware/avr.ini`
+and remove any `assign` lines from older `AUTOEXEC.Z8C` scripts. The bus probe
+can miss hardware that reads as `FFh`. Check the board addresses and [J4 range]
+before relying on external hardware. Bundled guests use the default addresses.
 
 ### Serial attachments
 
-`attach` uses the assigned pair or claims both default ports before opening a
-file. If the ports are occupied, use `assign` to reserve a free pair first.
-Detaching the last direction releases both ports, including a custom mapping.
-An attached pair can move but cannot be cleared with `assign`.
+`attach` connects an emulated ACIA pair to a physical UART or FAT file. The
+four pairs stay at fixed addresses (`ACIA_BASE + 2 * unit`); an unattached pair
+falls through to external hardware or the pull-up value (`FFh`). Detaching the
+last direction marks the unit `(unattached)` in `survey`. If `ACIA_BASE` falls
+outside the active J4 I/O wait range, all four pairs are disabled at runtime
+and marked `(disabled)` in `survey`.
 
 For example, use ACIA1 at `12h/13h` as a reader and punch with an existing
 input file and a separate output file.
@@ -318,7 +329,7 @@ files open at their current positions. The listing shows basenames. Use
 Detach files before editing or removing them on the card. Units sharing a UART
 share the same receive queue and baud rate.
 
-- [Device names]
+- [Port dispatch and survey]
 - [Port handlers]
 - [Hardware handlers]
 - [Terminal handlers]
@@ -329,12 +340,12 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 
 | Syntax | Required definition | Behavior |
 | --- | --- | --- |
-| `tmsreg` | `FEAT_TMS9918` and `TMS_BASE` | Report TMS9918A registers. |
-| `tmsdump [start] [end]` | `FEAT_TMS9918` and `TMS_BASE` | Dump video RAM. |
-| `tmsfill <start> <end> <byte>` | `FEAT_TMS9918` and `TMS_BASE` | Fill video RAM. Also accepts `asc` and `desc`. |
-| `tmslbin <addr> <file> [offset] [length]` | `FEAT_TMS9918` and `TMS_BASE` | Load binary data into video RAM. |
-| `erase <addr\|all>` | `SST_FLASH` | Erase a flash sector or the whole chip. |
-| `flash <addr> <file> [offset] [length]` | `SST_FLASH` | Write binary data to SST flash. |
+| `tmsreg` | `FEAT_TMS9918` | Report TMS9918A registers. |
+| `tmsdump [start] [end]` | `FEAT_TMS9918` | Dump video RAM. |
+| `tmsfill <start> <end> <byte>` | `FEAT_TMS9918` | Fill video RAM. Also accepts `asc` and `desc`. |
+| `tmslbin <addr> <file> [offset] [length]` | `FEAT_TMS9918` | Load binary data into video RAM. |
+| `erase <addr\|all>` | `FEAT_SST_FLASH` | Erase a flash sector or the whole chip. Requires an autodetected 512K ROM/RAM card (`FEAT_BANKING=1`); prints an error otherwise. |
+| `flash <addr> <file> [offset] [length]` | `FEAT_SST_FLASH` | Write binary data to SST flash. Requires an autodetected 512K ROM/RAM card (`FEAT_BANKING=1`); prints an error otherwise. |
 
 - [Command table and build guards]
 
@@ -356,7 +367,7 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 [Disk and CP/NET handlers]: ../../firmware/src/cpm.c
 [SPI DMA]: dma-and-byte-io.md#iox-spi-transfer-0x26
 [J4 range]: classic-jumpers.md#j4-io-wait-address
-[Device names]: ../../firmware/lib/bus/io_devices.h
+[Port dispatch and survey]: ../../firmware/lib/bus/io.h
 [Port handlers]: ../../firmware/src/io.c
 [Hardware handlers]: ../../firmware/src/hardware.c
 [Terminal handlers]: ../../firmware/src/term.c

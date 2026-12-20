@@ -1,6 +1,7 @@
 /* Exercise GPIO ports, SPI DMA and the MCP23S17 together at the SPI wire boundary. */
 #include <assert.h>
 #include <stdint.h>
+#include "emulation_config.h"
 #include "avr_spi.h"
 #include "control.h"
 #include "chipsel.h"
@@ -184,7 +185,7 @@ static void test_selectors(void)
             assert(data == (s == 0x10 ? 50 : 0));
         else if (s >= 0x0b || s == 7)
             assert(data == 0xff);
-#ifndef USE_RTC
+#if !FEAT_RTC
         else
             assert(data == 0xff);
 #endif

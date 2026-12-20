@@ -20,7 +20,7 @@ independent of the pseudo-device.
   `SIMH_PORT` macro, default `0xfe`) directly inside
   [iorq_dispatch](../../../../firmware/lib/bus/io.c) under `#if FEAT_SIMH`,
   matching the fixed-port design in
-  [IORQ and bus transfers](../firmware-optimization/iorq-optimization.md#open-follow-up-experiments).
+  [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#phase-2-fixed-port-dispatch-survey-autodetection-and-gpior0-flags).
   Preserve state across guest resets and returns to the monitor.
 - [ ] For stock clients starting with the default UART1 routes on a
   `FEAT_SIMH=1` build, use `attach 1 rw none` before boot. After the test,

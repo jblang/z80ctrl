@@ -26,7 +26,9 @@
  * @brief Support for SST39SF0x0 flash.
  */
 
-#ifdef SST_FLASH
+#include "../emulation/emulation_config.h"
+
+#if FEAT_SST_FLASH
 
 #include <util/delay.h>
 
@@ -60,7 +62,7 @@ void sst_write(uint32_t addr, const void* buf, uint32_t len)
 {
     /* Source bytes in AVR RAM. i selects the next byte to program. */
     const uint8_t* bytebuf = buf;
-    if (GET_BUSACK)
+    if (GET_BUSACK || mem_type != MEM_512K_ROM_RAM)
         return;
     // first two banks must be physical pages 0 and 1
     mem_bank(0, 0);
@@ -93,7 +95,7 @@ void sst_write(uint32_t addr, const void* buf, uint32_t len)
 
 void sst_erase(uint32_t addr)
 {
-    if (GET_BUSACK)
+    if (GET_BUSACK || mem_type != MEM_512K_ROM_RAM)
         return;
     // first two banks must be physical pages 0 and 1
     mem_bank(0, 0);

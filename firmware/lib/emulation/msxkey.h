@@ -30,6 +30,11 @@
 /** @brief Include guard for the MSX keyboard ports. */
 #define EMULATION_MSXKEY_H
 
+#ifndef MSX_KEY_BASE
+/** @brief Base port of the emulated MSX keyboard matrix. */
+#define MSX_KEY_BASE 0xA9
+#endif
+
 /** @brief Port for reading the current row's active-low columns. */
 #define MSX_KEY_COL MSX_KEY_BASE
 /** @brief Port for writing the four-bit keyboard row selector. */
@@ -37,7 +42,7 @@
 
 /** @brief Translate the next byte from UART0 into an MSX key scan.
  * A modified key spans modifier, key, and modifier scans before the byte
- * is consumed. Available with MSX_KEY_BASE.
+ * is consumed. Available with FEAT_MSX_KEY.
  * @return Active-low column bits for the selected row, or FFh for no key.
  */
 uint8_t msxkey_scanrow(void);

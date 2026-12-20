@@ -32,14 +32,14 @@
 
 #include <stdint.h>
 
-/** @brief Erase a 4 KiB flash sector or all flash in an SST_FLASH build.
- * Drive the bus as AVR master with BANK_BASE banking available. Uses fixed erase timing
+/** @brief Erase a 4 KiB flash sector or all flash in a FEAT_SST_FLASH build.
+ * Drive the bus as AVR master with autodetected banking available. Uses fixed erase timing
  * and changes the bank mapping.
  * @param addr Address in the sector. Values above 7FFFFh select full-chip erase.
  */
 void sst_erase(uint32_t addr);
-/** @brief Program bytes into previously erased flash in an SST_FLASH build.
- * The AVR must own the bus and use BANK_BASE banking. Leaves the flash banks selected and
+/** @brief Program bytes into previously erased flash in a FEAT_SST_FLASH build.
+ * The AVR must own the bus with autodetected banking available. Leaves the flash banks selected and
  * waits a fixed interval after each byte.
  * @param addr Physical flash address.
  * @param buf AVR RAM source with len bytes.

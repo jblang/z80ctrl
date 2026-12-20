@@ -84,7 +84,7 @@ DMA OK
 z80ctrl:/>
 ```
 
-If the serial output is missing, check `assign` and the Rev 6 `J4` /WAIT range
+If the serial output is missing, check `survey` and the Rev 6 `J4` /WAIT range
 for ports `07h`, `10h` and `11h`.
 
 ## Move the mailbox (0x1A)
@@ -153,8 +153,8 @@ If you move an emulated port, the jumper must still cover its address.
 | 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
 | 10 / 11 | ACIA0, UART0 console. |
 | 12 / 13 | ACIA1, UART1 auxiliary serial or reader/punch. |
-| 14 / 15 | ACIA2, free until attached or assigned. |
-| 16 / 17 | ACIA3, free until attached or assigned. |
+| 14 / 15 | ACIA2, unattached until opened with `attach`. |
+| 16 / 17 | ACIA3, unattached until opened with `attach`. |
 | 00–04, 0B–0F, 18–3F | No default firmware assignment in Quadrant 0. |
 
 All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
@@ -162,10 +162,10 @@ All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
 | Ports (hex) | Compatibility |
 | --- | --- |
 | 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Standalone BDOS, native files, and CP/NET now share port 07. |
-| 40–41, 80–81 | Legacy ACIA addresses. To use either pair, move an ACIA to that base and select a matching /WAIT range. |
-| 78–7C | External RomWBW bank-switch hardware. The ROMless `MM_Z80CTRL` configuration uses 78. |
-| A9–AA | MSX keyboard column and row when enabled. AVR emulation requires /WAIT coverage here. |
-| BE–BF, FF | Optional TMS9918A video ports and SN76489 sound port, respectively. |
+| 40–41, 80–81 | Legacy ACIA addresses. Override `ACIA_BASE` at build time and select a matching `/WAIT` range to use them. |
+| 78–7C | External RomWBW bank-switch hardware (`MEM_BANK_BASE`, default `78h`, autodetected when `FEAT_BANKING=1`). The ROMless `MM_Z80CTRL` configuration uses `78h`. |
+| A9–AA | MSX keyboard column and row (`MSX_KEY_BASE`, default `A9h`, when `FEAT_MSX_KEY=1`). Disabled when outside the active J4 `/WAIT` range. |
+| BE–BF, FF | Autodetected TMS9918A video ports (`FEAT_TMS9918=1`) and configured SN76489 sound port (`SN76489_PORT`, default `FFh`, when `FEAT_SN76489=1`). |
 
 ### ACIA serial ports
 
@@ -186,9 +186,10 @@ and clears reset, so the AltairZ80 CP/M BIOS can poll for transmit space
 without a second control write. A new control write also replaces reset. The
 control byte does not set the physical baud rate.
 
-Use [`attach`][attach] to select UARTs or files and [`assign`][assign] to move
-whole pairs. The four controls reset on normal guest exit. Attachments and file
-positions persist. `SYS_INFO` byte +9 reports the routes.
+Use [`attach`][attach] to select UARTs or files and [`survey`][survey] to
+inspect configured and detected peripherals. The four controls reset on normal
+guest exit. Attachments and file positions persist. `SYS_INFO` byte +9 reports
+the routes.
 
 Rebuild native guests, ZSDOS and RomWBW together with the firmware. The old
 serial ports at `00h–03h` are free. The programmable channel commands `18h` and
@@ -372,9 +373,9 @@ commands to selector 7. Read seconds first and write seconds last. Weekday,
 NVRAM and the DMA calendar layout are unchanged.
 
 Update direct port access from `04h/05h` to `05h/06h`. DMA remains at `07h`.
-All three move together with [`assign`][assign]. Direct DMA opcodes `24h/25h`
-are retired. DDR inverts MCP23S17 IODIR semantics. Guests cannot change IOCON
-or the register bank.
+Override `CTRL_BASE` at build time if you need a different base. Direct DMA
+opcodes `24h/25h` are retired. DDR inverts MCP23S17 IODIR semantics. Guests
+cannot change IOCON or the register bank.
 
 Update timer selectors from `0Bh–0Fh` to `10h–14h`. Replace packed IOX
 selectors in monitor scripts and guests with a chip selection followed by fixed
@@ -459,11 +460,12 @@ when set rejects a divisor with `RANGE`.
 | +4–5 | Z80 clock frequency in kHz as integer `F_CPU / 1000 / divisor`. |
 | +6, +7 | UART0 and UART1 baud codes, or `0xFF` for rates outside the table. |
 | +8 | RTC NVRAM size in bytes, or zero in a build without RTC. |
-| +9 | Two bits per ACIA, starting with ACIA0 in bits 0–1. Value 0 means detached or away from its default pair, 1 UART0, 2 UART1, 3 a file or different attachments in each direction. Default `09h`. |
+| +9 | Two bits per ACIA, starting with ACIA0 in bits 0–1. Value 0 means detached or disabled by the active J4 I/O wait range, 1 UART0, 2 UART1, 3 a file or different attachments in each direction. Default `09h`. |
 
-Bit 5 reports the disk controller at its default ports. Bit 7 indicates that
-the selector and data ports are two and one ports below DMA, respectively. It
-stays set when the entire `z80ctrl` block moves.
+Bit 5 is set only when `FEAT_SIMH_FLOPPY=1` and `DISK_BASE` falls within the
+active J4 wait range. Bit 7 indicates that the selector and data ports are two
+and one ports below DMA, respectively. It stays set when the entire `z80ctrl`
+block moves.
 
 `SYS_SET_BAUD` (0x12) uses a 4-byte `dma_baud_mailbox_t`. +0 is output status,
 +1 is UART number 0 or 1, +2 is the requested RomWBW `SER_BAUD*` code, and +3
@@ -963,7 +965,7 @@ file service.
 [DMA declarations]: ../../firmware/lib/emulation/dma.h
 [J4 jumper settings]: classic-jumpers.md#j4-io-wait-address
 [attach]: monitor-commands.md#io-and-terminal
-[assign]: monitor-commands.md#port-assignments
+[survey]: monitor-commands.md#peripheral-survey
 [SPI DMA]: #iox-spi-transfer-0x26
 [DMA RTC commands]: #rtc-and-nvram-0x200x23
 [DMA timer commands]: #50-hz-timer-0x160x17

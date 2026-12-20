@@ -41,7 +41,7 @@
 #include "acia.h"
 #include "sn76489.h"
 #include "avr_timer.h"
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 #include "tms9918.h"
 #endif
 #include "cpmfs.h"
@@ -50,7 +50,7 @@
 #include "fat.h"
 #include "avr_uart.h"
 #include "z80.h"
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
 #include "../../include/benchmark.h"
 #endif
 #ifdef Z80CTRL_HOST
@@ -104,7 +104,7 @@ static uint8_t fetch_state;
 
 /* Reset ------------------------------------------------------------------- */
 
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 /** @brief Re-initialize the TMS9918 video controller after reset. */
 static inline void reset_tms(void)
 {
@@ -117,37 +117,29 @@ static inline void reset_tms(void)
 }
 #endif
 
-#ifdef BANK_PORT
-/** @brief Select the reset bank before releasing the bus on BANK_PORT boards. */
+#if FEAT_BANKING
+/** @brief Select the reset bank before releasing the bus on 2-window banked RAM boards. */
 static inline void select_bank_pre_reset(void)
 {
     /* The Z80 can fetch the first opcode while bus_reset() clocks it
      * to /BUSACK. Select the reset vector before releasing the bus. */
-    mem_bank_addr(base_addr);
+    if (mem_type == MEM_512K_RAM)
+        mem_bank_addr(base_addr);
 }
 
-/** @brief No-op when the starting bank was selected before reset. */
+/** @brief Select the starting bank after reset on 4-window ROM/RAM boards. */
 static inline void select_bank_post_reset(void)
 {
-}
-#elif defined(BANK_BASE)
-/** @brief No-op when the four-window mapper selects its bank after reset. */
-static inline void select_bank_pre_reset(void)
-{
-}
-
-/** @brief Select the starting bank after reset on BANK_BASE boards. */
-static inline void select_bank_post_reset(void)
-{
-    mem_bank_addr(base_addr);
+    if (mem_type == MEM_512K_ROM_RAM)
+        mem_bank_addr(base_addr);
 }
 #else
-/** @brief No-op when no bank mapper is configured. */
+/** @brief No-op when banking is disabled. */
 static inline void select_bank_pre_reset(void)
 {
 }
 
-/** @brief No-op when no bank mapper is configured. */
+/** @brief No-op when banking is disabled. */
 static inline void select_bank_post_reset(void)
 {
 }
@@ -304,30 +296,39 @@ void z80_run(void)
      * only the enabled interrupt mask changes between runs. */
     iox0_write(IOX_GPINTEN(CTRLX_PORT), mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); /* Clear pending expander interrupts. */
-    watch_flag = 0;
+    WATCH_FLAG_CLEAR();
     dma_on_z80_start();
     timer_irq_start();
     bus_release();
     clk_run();
-    for (;;) {
-        if (!GET_WAIT)
-            iorq_dispatch();
-        timer_irq_poll();
-        if (watch_flag)
-            break;
-        if (!mask) /* Halt checking disabled. */
-            continue;
-        if (timer_irq_breaking(mask)) {
-            asserted = INTERRUPT;
-            break;
+    if (!mask) {
+        /* Halt checking disabled: avoid testing mask inside the poll loop. */
+        for (;;) {
+            if (!GET_WAIT)
+                iorq_dispatch();
+            timer_irq_poll();
+            if (WATCH_FLAG_GET())
+                break;
         }
-        /* Skip the slow SPI status read when no expander interrupt is pending. */
-        if (GET_IOXINT)
-            continue;
-        /* Invert active-low levels before masking out disabled signals. */
-        asserted = ~iox0_read(IOX_INTCAP(CTRLX_PORT)) & mask;
-        if (asserted)
-            break;
+    } else {
+        for (;;) {
+            if (!GET_WAIT)
+                iorq_dispatch();
+            timer_irq_poll();
+            if (WATCH_FLAG_GET())
+                break;
+            if (timer_irq_breaking(mask)) {
+                asserted = INTERRUPT;
+                break;
+            }
+            /* Skip the slow SPI status read when no expander interrupt is pending. */
+            if (GET_IOXINT)
+                continue;
+            /* Invert active-low levels before masking out disabled signals. */
+            asserted = ~iox0_read(IOX_INTCAP(CTRLX_PORT)) & mask;
+            if (asserted)
+                break;
+        }
     }
     if (asserted)
         report_signals(asserted);
@@ -448,7 +449,7 @@ static ALWAYS_INLINE void release_after_opfetch_watch(bool* iox_synced)
 }
 #endif
 
-#ifdef BENCHMARK
+#if FEAT_BENCHMARK
 /** @brief Log and time a watched opcode fetch, then drain the console buffer.
  * @param status Sampled bus state for the watched M1 fetch.
  */
@@ -817,7 +818,7 @@ static void debug_loop(uint32_t cycles)
     debug_active_t active = debug_filter_init(&filter);
     /* Start unsynced so the first edge always samples bus_status(). */
     bool iox_synced = false;
-    watch_flag = 0;
+    WATCH_FLAG_CLEAR();
     debug_console_start();
 
     /* Both 0 and 1 stop on the first match (see z80.h); storing a zero-based
@@ -831,14 +832,14 @@ static void debug_loop(uint32_t cycles)
             continue;
         /* Check watch_flag before the fast-miss filter so a break key can stop
          * tight loops that never fall through to bus_status(). */
-        if (watch_flag)
+        if (WATCH_FLAG_GET())
             break;
         if (debug_filter_miss(&filter, iox_synced, fell))
             continue;
         bus_stat status = bus_status(); /* Snapshot before servicing the cycle. */
         iox_synced = true;
         /* Re-check after the slow SPI snapshot to catch keys arriving mid-read. */
-        if (watch_flag)
+        if (WATCH_FLAG_GET())
             break;
         uint8_t asserted = ~status.xflags & halt_mask;
         if (asserted) {
@@ -846,7 +847,8 @@ static void debug_loop(uint32_t cycles)
             break;
         }
         if (!IORQ_STATUS) {
-            status.data = iorq_dispatch();
+            iorq_dispatch();
+            status.data = iorq_last_data;
             iox_synced = false;
             uint8_t type = !RD_STATUS ? IORD : IOWR; /* Select the port range table entry. */
             if (debug_hit(type, status.addr & 0xff, &status, &cycles))
@@ -872,16 +874,16 @@ void z80_debug(uint32_t cycles)
     debug_loop(cycles);
 }
 
-#ifdef BANK_BASE
 void z80_debug_from(uint32_t addr)
 {
-    /* The four-window mapper requires bus ownership after reset. */
-    z80_reset(addr);
-    z80_debug(1);
-}
-#else
-void z80_debug_from(uint32_t addr)
-{
+#if FEAT_BANKING
+    if (mem_type == MEM_512K_ROM_RAM) {
+        /* The four-window mapper requires bus ownership after reset. */
+        z80_reset(addr);
+        z80_debug(1);
+        return;
+    }
+#endif
     prepare_reset(addr);
     reset_tms();
     bus_release();
@@ -889,4 +891,3 @@ void z80_debug_from(uint32_t addr)
     bus_reset_pulse();
     debug_loop(1);
 }
-#endif

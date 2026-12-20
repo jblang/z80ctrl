@@ -30,6 +30,8 @@
 /** @brief Include guard for CP/M file control blocks and directory entries. */
 #define EMULATION_FCB_H
 
+#include "emulation_config.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -119,7 +121,7 @@ void fcb_setdrivename(uint8_t* drive, uint8_t* filename, char* arg);
  * @return One for a match, otherwise zero.
  */
 uint8_t fcb_match(const uint8_t* mask, const uint8_t* fcbname);
-#if DEBUG_BDOS
+#if FEAT_DEBUG_BDOS
 /** @brief Print an FCB for diagnostics.
  * @param f FCB to print.
  */

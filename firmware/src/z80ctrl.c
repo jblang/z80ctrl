@@ -31,15 +31,16 @@
 #ifdef __AVR__
 #include "diskimg.h"
 #include "io.h"
+#include "memory.h"
 #include "mmc.h"
 #include "term.h"
 #include "dma.h"
 #include "ffwrap.h"
 #include <avr/interrupt.h>
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 #include "tms9918.h"
 #endif
-#ifdef SN76489_PORT
+#if FEAT_SN76489
 #include "sn76489.h"
 #endif
 #endif
@@ -97,12 +98,13 @@ int main(void)
     printf_P(z80ctrl_banner);
     bus_init();
     iorq_init();
-#ifdef SN76489_PORT
+    mem_detect();
+#if FEAT_SN76489
     sn76489_mute();
 #endif
     mmc_set_timer_hook(dma_timer_tick_100hz);
     ffw_init();
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
     tms_init(TMS_TEXT);
 #endif
     cli_start();

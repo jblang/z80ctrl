@@ -18,8 +18,8 @@ The ROM and AVR firmware must agree on how the board switches memory banks.
 
 | RomWBW configuration | Memory layout |
 | --- | --- |
-| [RCZ80_z80ctrl_ram] (packaged Rev 6 ROM) | `MM_Z80CTRL`, ROMless 512 KiB RAM. HBIOS writes port `78h` to switch the lower 32 KiB and keeps bank 15 in the upper 32 KiB as common memory. The AVR uses `BANK_PORT`. |
-| [RCZ80_z80ctrl] (alternate ROM) | `MM_Z2`, 512 KiB ROM and 512 KiB RAM. The module has four 16 KiB windows and a bank-enable register. Omit `BANK_PORT` and set the AVR's `BANK_BASE` to the module's first port (`0x78` for a module decoded at `78h–7Ch`). |
+| [RCZ80_z80ctrl_ram] (packaged Rev 6 ROM) | `MM_Z80CTRL`, ROMless 512 KiB RAM. HBIOS writes port `78h` to switch the lower 32 KiB and keeps bank 15 in the upper 32 KiB as common memory. The AVR autodetects this card when `FEAT_BANKING=1`. |
+| [RCZ80_z80ctrl] (alternate ROM) | `MM_Z2`, 512 KiB ROM and 512 KiB RAM. The module has four 16 KiB windows and a bank-enable register decoded at `78h–7Ch`. The AVR autodetects this card when `FEAT_BANKING=1`. |
 
 With `FEAT_ROMWBW` enabled, the [monitor loader] streams
 `/ROMWBW/ROMWBW.ROM` into banked memory starting at offset zero, calls

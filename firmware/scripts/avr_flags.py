@@ -212,7 +212,7 @@ def candidate_command(command, stock, output, candidate, benchmark):
             args[args.index("-O2" if "-O2" in args else "-Os")] = level
         args.extend(flag for flag in candidate.flags if not compile_source or not flag.startswith("-Wl,"))
         if compile_source and benchmark:
-            args.append("-DBENCHMARK")
+            args.append("-DFEAT_BENCHMARK=1")
     return args
 
 
@@ -288,7 +288,7 @@ def main():
         "--candidate", choices=matrix, action="append",
         help="build only this candidate and stock (repeatable)",
     )
-    parser.add_argument("--benchmark", action="store_true", help="define BENCHMARK for all candidates")
+    parser.add_argument("--benchmark", action="store_true", help="define FEAT_BENCHMARK=1 for all candidates")
     args = parser.parse_args()
     if args.candidate and args.extended:
         parser.error("choose --extended or individual candidates")

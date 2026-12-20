@@ -43,6 +43,8 @@ static uint32_t bank;
 static uint8_t addr_hi, addr_lo, data_out;
 static bool memory_requested;
 static bool data_output;
+static bool ignore_bank, read_only_mem, four_window_mode;
+static uint8_t four_win_enable, four_win_page;
 
 static struct {
     unsigned bus, mem_reads, mem_writes, video_writes;
@@ -65,6 +67,11 @@ static void reset(void)
     close_read_result = close_write_result = FR_OK;
     memory_requested = false;
     data_output = false;
+    ignore_bank = false;
+    read_only_mem = false;
+    four_window_mode = false;
+    four_win_enable = 0;
+    four_win_page = 0;
 }
 
 void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
@@ -101,7 +108,8 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
     calls.bus++;
     if (mask == WR && !high) {
         assert(memory_requested && data_output);
-        ram[bank + ((uint16_t)addr_hi << 8) + addr_lo] = data_out;
+        if (!read_only_mem)
+            ram[bank + ((uint16_t)addr_hi << 8) + addr_lo] = data_out;
         calls.mem_writes++;
     }
 }
@@ -137,8 +145,21 @@ void iox0_write_clear16(uint8_t reg, uint8_t first, uint8_t second_mask)
 
 uint8_t io_out(uint8_t port, uint8_t value)
 {
-    assert(port == BANK_PORT);
     calls.bus++;
+    if (four_window_mode) {
+        if (port == MEM_BANK_BASE + 4) {
+            four_win_enable = value;
+        } else if (port == MEM_BANK_BASE && four_win_enable) {
+            four_win_page = value & 0x3f;
+            bank = (uint32_t)four_win_page << 14;
+        }
+        return 1;
+    }
+    if (ignore_bank || read_only_mem) {
+        assert(port == MEM_BANK_BASE || port == MEM_BANK_BASE + 4);
+        return 0;
+    }
+    assert(port == MEM_BANK_BASE);
     bank = (uint32_t)(value & 0x0f) << 15;
     return 0;
 }
@@ -657,5 +678,36 @@ int main(void)
     cli_tmsfill(4, reversed_video);
     assert(calls.bus == 0 && calls.video_writes == 0);
     check_save_ranges();
+
+    /* Behavioral memory detection: 512K banked, 64K unbanked, and no RAM. */
+    reset();
+    ram[0x0000] = 0x11;
+    ram[0x8000] = 0x22;
+    ram[0x10000] = 0x33;
+    ram[0x18000] = 0x44;
+    assert(mem_detect() == MEM_512K_RAM);
+    assert(ram[0x0000] == 0x11 && ram[0x8000] == 0x22 &&
+           ram[0x10000] == 0x33 && ram[0x18000] == 0x44);
+
+    reset();
+    ignore_bank = true;
+    ram[0x0000] = 0x5a;
+    ram[0x8000] = 0xa5;
+    assert(mem_detect() == MEM_64K);
+    assert(ram[0x0000] == 0x5a && ram[0x8000] == 0xa5);
+    calls.bus = 0;
+    mem_bank_addr(0x20000);
+    assert(calls.bus == 0);
+
+    reset();
+    four_window_mode = true;
+    ram[0x20UL * 0x4000] = 0x77;
+    ram[0x21UL * 0x4000] = 0x88;
+    assert(mem_detect() == MEM_512K_ROM_RAM);
+    assert(ram[0x20UL * 0x4000] == 0x77 && ram[0x21UL * 0x4000] == 0x88);
+
+    reset();
+    read_only_mem = true;
+    assert(mem_detect() == MEM_NONE);
     return 0;
 }

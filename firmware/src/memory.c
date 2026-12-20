@@ -33,7 +33,7 @@
 
 #include "io.h"
 #include "memory.h"
-#ifdef SST_FLASH
+#if FEAT_SST_FLASH
 #include "sst39sf0x0.h"
 #endif
 #include "tms9918.h"
@@ -48,13 +48,14 @@
 /** Highest hexadecimal address accepted by monitor memory commands. */
 #define MAX_MEMORY_ADDRESS 0xfffffUL
 
-#if defined(BANK_PORT) || defined(BANK_BASE)
+#if FEAT_BANKING
 void cli_base(int argc, char* argv[])
 {
     if (argc == 2) {
+        uint32_t max_addr = mem_limit() - 1;
         uint32_t addr; /* Candidate 64 KiB-aligned base before validation. */
-        if (!parse_hex(argv[1], MAX_MEMORY_ADDRESS, &addr))
-            printf_P(PSTR("base address must be hexadecimal and within 00000-FFFFF\n"));
+        if (!parse_hex(argv[1], max_addr, &addr))
+            printf_P(PSTR("base address must be hexadecimal and within 00000-%05lX\n"), max_addr);
         else if ((addr & 0xffff) != 0)
             printf_P(PSTR("base address must be a multiple of 0x10000\n"));
         else {
@@ -134,7 +135,7 @@ void cli_dump(int argc, char* argv[])
     dump_mem(argc, argv, mem_read_banked);
 }
 
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 void cli_tmsdump(int argc, char* argv[])
 {
     dump_mem(argc, argv, tms_read);
@@ -184,7 +185,7 @@ void cli_fill(int argc, char* argv[])
     fill_mem(argc, argv, mem_write_banked);
 }
 
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 void cli_tmsfill(int argc, char* argv[])
 {
     fill_mem(argc, argv, tms_write);
@@ -238,10 +239,14 @@ void cli_poke(int argc, char* argv[])
     }
 }
 
-#ifdef SST_FLASH
+#if FEAT_SST_FLASH
 void cli_erase(int argc, char* argv[])
 {
     (void)argc;
+    if (mem_type != MEM_512K_ROM_RAM) {
+        printf_P(PSTR("flash requires 512K ROM/RAM card\n"));
+        return;
+    }
     uint32_t addr; /* Sector address, or an out-of-chip address for whole-chip erase. */
     if (strcasecmp_P(argv[1], PSTR("all")) == 0)
         addr = 0x80000;

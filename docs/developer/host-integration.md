@@ -180,8 +180,9 @@ halted Z80. The following cases isolate device and filesystem failures.
 | Case | What to look for |
 | --- | --- |
 | `reset-bank` | The program starts from the [selected bank] after reset. |
-| `acia-files` | A failed port assignment leaves the relocated ACIA2 working. Data read from ACIA2 goes to ACIA3. |
-| `acia-conflict` and `acia-guard` | Port reservations and open files stay protected. |
+| `z80ctrl-ports` | Exercises fixed `z80ctrl` and ACIA ports, including detached ACIA pass-through. |
+| `acia-files` | Data read from ACIA2 goes to ACIA3. |
+| `acia-conflict` and `acia-guard` | Open serial files stay protected against conflicts and deletion. |
 | `zsdos-serial` | `cpmtest.com serial` checks IOBYTE routing and buffered input across console switches. |
 | `dsktest-short-floppy` | DSKTEST rejects a short disk image and leaves its bytes unchanged. |
 

@@ -128,11 +128,13 @@ you build.
 
 ### Select firmware features
 
-The stock Rev 6 image enables every feature below except X/YMODEM, timer
-interrupts, and BDOS tracing. To change the selection, find `build_flags`
-under `[common]` in [firmware/avr.ini]. Remove the leading semicolon from the
-`-D` line for each override you want, then build and upload as usual. A value
-of `1` enables a feature and `0` disables it.
+The stock Rev 6 image enables the 21 default-on features below and leaves the
+7 optional features disabled. To change the selection, find `build_flags` under
+`[common]` in [firmware/avr.ini]. Remove the leading semicolon from the `-D`
+line for each override you want, then build and upload as usual. A value of `1`
+enables a feature and `0` disables it.
+
+#### Default-on features (`=0` to disable)
 
 | Override | Effect on the build |
 | --- | --- |
@@ -148,14 +150,45 @@ of `1` enables a feature and `0` disables it.
 | `FEAT_BDOS_FAT_PATH=0` | Removes the `path` command and utility searches for programs and support files. Local COM and FAT drive lookups still work. |
 | `FEAT_BDOS_FAT_INITIAL_USER=0` | Removes `cpmuser`. Standalone programs start as user zero and can change users through BDOS. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
-| `FEAT_XYMODEM=1` | Adds `rx` for XMODEM or YMODEM reception and `sx` for XMODEM transmission. |
 | `FEAT_ZMODEM=0` | Removes `sz`, `rz`, and automatic ZMODEM reception. |
+| `FEAT_XMODEM_1K=0` | Sends 128-byte packets instead of 1 KiB packets in `sx`. |
 | `FEAT_INTEL_HEX=0` | Removes Intel HEX input at the prompt, `loadhex` and `savehex`. Binary load and save remain available. |
 | `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
+| `FEAT_BANKING=0` | Removes memory bank autodetection, banked transfers and `base`. The build assumes unbanked 64 KiB RAM. |
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
+| `FEAT_SN76489=0` | Removes startup muting and `survey` reporting for the SN76489 sound chip (`SN76489_PORT`, default `0xFF`). |
+| `FEAT_MSX_KEY=0` | Removes the emulated MSX keyboard matrix (`MSX_KEY_BASE`, default `0xA9`). |
+| `FEAT_RTC=0` | Removes `date` and RTC DMA/BDOS services. |
+
+#### Optional features (`=1` to enable)
+
+| Override | Effect on the build |
+| --- | --- |
+| `FEAT_XYMODEM=1` | Adds `rx` for XMODEM or YMODEM reception and `sx` for XMODEM transmission. |
+| `FEAT_RTC_DS1306=1` | Selects the DS1306+ RTC driver on the I/O expander instead of DS1302+. |
+| `FEAT_SST_FLASH=1` | Adds `erase` and `flash` for SST39SF0x0 flash. Requires `FEAT_BANKING=1` at build time and an autodetected 512K ROM/RAM card at runtime. |
 | `FEAT_TIMER_IRQ=1` | Drives Z80 `/INT` from the 50 Hz DMA timer when enabled by the guest. The 50 Hz tick counter remains available without it. |
 | `FEAT_DEBUG_SLOW_CPU=1` | Lengthens software-clock debugger pulse and settling delays (`200 ns` high / `250 ns` settle) for slower NMOS Z80 CPUs. Stock builds target 10 MHz CMOS Z80s (`60 ns` high / `150 ns` settle). |
-| `DEBUG_BDOS=1` | Adds `bdosdbg on` and `bdosdbg off` to trace standalone and exported-drive requests. Tracing starts off. Requires standalone BDOS or CP/NET. |
+| `FEAT_DEBUG_BDOS=1` | Adds `bdosdbg on` and `bdosdbg off` to trace standalone and exported-drive requests. Tracing starts off. Requires standalone BDOS or CP/NET. |
+| `FEAT_BENCHMARK=1` | Adds the `bench` command and hot-path diagnostic counters. |
+
+#### Port bases and J4 I/O wait overrides
+
+Multi-port blocks use `*_BASE` macros and single ports use `*_PORT`. Leave
+these commented unless your hardware differs from the default layout.
+
+| Override | Default | Purpose |
+| --- | --- | --- |
+| `CTRL_BASE` | `0x05` | Three-port `z80ctrl` selector, data, and DMA block. |
+| `DISK_BASE` | `0x08` | Three-port Altair 88-DISK controller block (`FEAT_SIMH_FLOPPY=1`). |
+| `ACIA_BASE` | `0x10` | Four emulated 6850 ACIA port pairs (eight consecutive ports). |
+| `MSX_KEY_BASE` | `0xA9` | Two-port MSX keyboard matrix (`FEAT_MSX_KEY=1`). |
+| `SN76489_PORT` | `0xFF` | Write-only SN76489 sound port (`FEAT_SN76489=1`). |
+| `MEM_BANK_BASE` | `0x78` | Banked memory probe base (`FEAT_BANKING=1`; `78h` or `78h–7Ch`). |
+| `IOWAIT_RANGE` | `IOWAIT_ALL` | Compile-time J4 wait setting. Rev 5/6 autodetects J4 only when set to `IOWAIT_ALL`; narrower values disable detection and fix the range at build time. |
+
+See [J4 jumper settings] for valid `IOWAIT_RANGE` constants and
+[Peripheral survey] for how `survey` reports active and disabled ports.
 
 CP/NET defaults to the standalone BDOS setting. Set either feature explicitly
 to build it on its own. Both provide `share` and `unshare`. CP/M 3 extensions
@@ -188,8 +221,7 @@ If you use the DS1306+ on the I/O expander, follow these steps.
 
 1. Open `firmware/avr.ini` and find `build_flags` under `[common]`.
 
-2. Change `-DDS1302_RTC=1` to `-DDS1306_RTC=1`. Leave `-DUSE_RTC=1` in place
-   for either clock.
+2. Uncomment `-DFEAT_RTC_DS1306=1` to switch from the default DS1302+ driver.
 
 3. Build and upload the monitor. Once you have a prompt, type `date` to read
    the clock.
@@ -302,6 +334,8 @@ https://docs.platformio.org/en/latest/platforms/atmelavr.html#bootloader-program
   ../hardware/io-expander.md#reserve-populated-spi-headers
 [Rev 6 package]: ../../README.md#latest-development-build
 [select the firmware features]: #select-firmware-features
+[J4 jumper settings]: ../reference/classic-jumpers.md#j4-io-wait-address
+[Peripheral survey]: ../reference/monitor-commands.md#peripheral-survey
 [Rev 6 schematic with the serial pinout]:
   ../../hardware/rev6/z80ctrl_schematic_REV6.pdf
 [Classic Rev 6 assembly]: ../hardware/classic-assembly-rev6.md

@@ -50,17 +50,8 @@ enum ihex_rectype {
     IHEX_SLA /**< Start linear address, validated and ignored. */
 };
 
-/** @brief Exclusive address limit of the selected mapper.
- * The classic register selects 16 pages of 32 KiB. The four-register
- * mapper selects 64 pages of 16 KiB.
- */
-#ifdef BANK_PORT
-#define IHEX_LIMIT 0x80000UL
-#elif defined(BANK_BASE)
-#define IHEX_LIMIT 0x100000UL
-#else
-#define IHEX_LIMIT 0x10000UL
-#endif
+/** @brief Exclusive address limit of the detected mapper. */
+#define IHEX_LIMIT mem_limit()
 
 /** @brief Last bank explicitly selected by the base command, initially zero. */
 static uint8_t prompt_bank;

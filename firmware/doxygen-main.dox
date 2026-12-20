@@ -59,8 +59,12 @@
  * selects which I/O addresses assert /WAIT. The run loop calls
  * @ref iorq_dispatch() when it sees /WAIT low.
  *
- * The low address byte selects one register for reads and writes.
- * @ref iorq_assign() moves or releases a complete device at a time.
+ * The low address byte selects a fixed port for reads and writes.
+ * Override default base ports at build time in `avr.ini`. On Rev 5/6,
+ * startup J4 autodetection runs when compiled with `IOWAIT_ALL` and disables
+ * software peripherals outside the waited quadrant.
+ * @ref iorq_survey() reports the board revision, detected memory, J4 I/O wait
+ * range, configured software peripherals, and probed hardware ports.
  * On a read it can drive an internal device's reply or sample an external
  * device. Serial writes reach the attached device in that cycle.
  * A write to the DMA port can schedule @ref dma_function for execution
@@ -108,7 +112,10 @@
  *
  * Each of the four ACIAs has a status/control port and a data port.
  * @ref acia_attach() routes each direction to a physical UART or file.
- * @ref acia_routes() reports attached pairs at their default ports through SYS_INFO.
+ * @ref acia_routes() reports attached pairs at their default ports through
+ * SYS_INFO; SYS_INFO clears both `acia_routes` and
+ * `DMA_SYS_FEAT_SIMH_FLOPPY` when their quadrant is disabled by the active J4
+ * wait range.
  *
  * The z80ctrl block contains the selector, data and DMA ports at 05h–07h.
  * @ref ctrl_dat_read() and @ref ctrl_dat_write() handle the RTC at 00h–0Ah,
@@ -213,8 +220,9 @@
  * @ref tms_init() configures the TMS9918A and its VRAM tables. Guest writes
  * to the control port update the register shadow used by @ref tms_config().
  * Direct video operations and @ref sn76489_mute() use the AVR as Z80 bus
- * master. In an `SST_FLASH` build, @ref sst39sf0x0.h describes the flash
- * operations and the bank mappings they change.
+ * master. In a `FEAT_SST_FLASH` build, @ref sst39sf0x0.h describes the flash
+ * operations and the bank mappings they change; @ref sst_write() and
+ * @ref sst_erase() require an autodetected `MEM_512K_ROM_RAM` card.
  */
 
 /** @defgroup utilities Utilities

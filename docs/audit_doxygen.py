@@ -14,12 +14,17 @@ import xml.etree.ElementTree as ET
 config = Path("firmware/Doxyfile").read_text()
 stock = shlex.split(re.search(r"^PREDEFINED[ \t]*=[ \t]*(.+)", config.replace(chr(92) + "\n", " "), re.M).group(1))
 profiles = {
-    "rev6": (set(), {}, 22),
-    "rev4": (set(), {"BOARD_REV": "4"}, 22),
-    "ds1306": ({"DS1302_RTC"}, {"DS1306_RTC": "1"}, 22),
-    "optional": ({"BANK_PORT"}, {"BANK_BASE": "0x78", "BENCHMARK": "1", "SST_FLASH": "1",
-                                "DEBUG_BDOS": "1", "FEAT_XYMODEM": "1", "FEAT_TIMER_IRQ": "1"}, 23),
-    "minimal": ({"BANK_PORT", "USE_RTC", "DS1302_RTC", "TMS_BASE", "SN76489_PORT", "MSX_KEY_BASE"}, {"FEAT_ROMWBW": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0", "FEAT_CPNET_FAT": "0", "FEAT_CPNET_FAT_CPM3": "0"}, 14),
+    "rev6": (set(), {}, True),
+    "rev4": (set(), {"BOARD_REV": "4"}, True),
+    "ds1306": (set(), {"FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "1"}, True),
+    "optional": (set(), {"FEAT_BENCHMARK": "1", "FEAT_SST_FLASH": "1",
+                         "FEAT_DEBUG_BDOS": "1", "FEAT_XYMODEM": "1", "FEAT_TIMER_IRQ": "1"}, True),
+    "minimal": (set(),
+                {"FEAT_RTC": "0", "FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "0",
+                 "FEAT_SN76489": "0", "FEAT_MSX_KEY": "0",
+                 "FEAT_ROMWBW": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0",
+                 "FEAT_CPNET_FAT": "0", "FEAT_CPNET_FAT_CPM3": "0",
+                 "FEAT_TMS9918": "0", "FEAT_BANKING": "0"}, True),
     "avr128db64": ({"__AVR_ATmega1284P__"}, {"__AVR_AVR128DB64__": "1"}, None),
 }
 groups = {
@@ -35,11 +40,6 @@ full_sources = {src.as_posix() for root in groups for src in Path(root).glob("*"
 avr_sources = {src for src in full_sources if src.startswith("firmware/lib/avr/")
                or Path(src).stem == "chipsel"}
 debug_ids = re.findall(r'^\s*X\((\w+),', Path("firmware/lib/bus/z80.h").read_text(), re.M) + ["DEBUGCNT"]
-io_rows = '''
-#define IO_INT(id, name, width, read_fn, write_fn) id
-#define IO_EXT(id, name, width, observe_fn, write_fn) id
-#include "io_devices.h"
-'''
 
 def define_key(word):
     return word.partition("=")[0].partition("(")[0]
@@ -145,16 +145,9 @@ def check(profile, options, out, doxygen):
         print(f"{profile}: {len(inputs)} firmware files, SPI0, GPIO latch, chip select, UART and timer, {len(warnings.splitlines())} warnings")
         return
 
-    ids = subprocess.check_output(
-        ["gcc", "-E", "-P", "-U__GNUC__", "-x", "c", "-I", "firmware/lib/bus",
-         *[f"-D{word}" for word in definitions], "-"], input=io_rows, text=True
-    ).split() + ["DEV_INVALID"]
-    assert len(ids) == count, (profile, ids)
-
     ihex = "firmware/lib/util/ihex.c"
     ihex_ids = re.findall(r"^\s*X\((IHEX_\w+),", Path(ihex).read_text(), re.M) + ["IHEX_RC_COUNT"]
-    for source, expected in (("firmware/lib/bus/z80.h", debug_ids),
-                             ("firmware/lib/bus/io.h", ids), (ihex, ihex_ids)):
+    for source, expected in (("firmware/lib/bus/z80.h", debug_ids), (ihex, ihex_ids)):
         file_id, module = files[source]
         enum, = [enum for enum in module.findall(".//memberdef[@kind='enum']")
                  if enum.findtext("enumvalue/name") == expected[0]]
@@ -173,16 +166,14 @@ def check(profile, options, out, doxygen):
     implementation(timer, "TIMER0_COMPA_vect")
     for name in ("USART0_RX_vect", "USART1_RX_vect", "USART0_UDRE_vect", "USART1_UDRE_vect"):
         implementation(uart, name)
-    for port in range(4):
-        for kind in ("ctl", "dat"):
-            for direction in ("read", "write"):
-                implementation("firmware/lib/emulation/acia.c", f"acia_{kind}{port}_{direction}")
+    for name in ("acia_status", "acia_control", "acia_read", "acia_write"):
+        implementation("firmware/lib/emulation/acia.c", name)
     for source, functions in (
         ("firmware/lib/fatfs/diskio.c", ("disk_write", "disk_ioctl")),
         ("firmware/lib/peripherals/mmc.c", ("mmc_disk_write", "mmc_disk_ioctl")),
-        ("firmware/lib/bus/memory.c", ("mem_write_page", "mem_write_page_P")),
+        ("firmware/lib/bus/memory.c", ("mem_write_page", "mem_write_page_P", "mem_detect")),
         ("firmware/src/cli.c", ("cli_dispatch",)),
-        ("firmware/lib/bus/io.c", ("iorq_dispatch",)),
+        ("firmware/lib/bus/io.c", ("iorq_dispatch", "iorq_survey")),
         ("firmware/lib/emulation/dma.c", ("dma_command", "execute")),
     ):
         for name in functions:
@@ -223,7 +214,7 @@ def check(profile, options, out, doxygen):
     assert ("bdos_execute(" in dma) == (profile != "minimal")
     assert ("rtc_get(" in dma) == (profile != "minimal")
     for source, name, body, enabled in (
-        ("firmware/lib/bus/memory.h", "mem_bank", "firmware/lib/bus/memory.c", profile == "optional"),
+        ("firmware/lib/bus/memory.h", "mem_bank", "firmware/lib/bus/memory.c", profile != "minimal"),
         ("firmware/lib/bus/memory.h", "mem_bank_addr", "firmware/lib/bus/memory.c", profile != "minimal"),
         ("firmware/lib/peripherals/tms9918.h", "tms_save_reg", "firmware/lib/peripherals/tms9918.c", profile != "minimal"),
     ):
@@ -231,7 +222,7 @@ def check(profile, options, out, doxygen):
         assert (entry is not None and entry.find("location").get("bodyfile") == body) == enabled, name
     if profile == "optional":
         implementation("firmware/lib/peripherals/sst39sf0x0.c", "sst_write")
-        assert "0x78 + bank" in preprocessed("firmware/lib/bus/memory.c").split("void mem_bank(", 1)[1].split("}", 1)[0]
+        assert "MEM_BANK_BASE + (bank & 3)" in preprocessed("firmware/lib/bus/memory.c").split("void mem_bank(", 1)[1].split("}", 1)[0]
 
     if profile == "rev6":
         search = "".join(path.read_text() for path in (html / "search").glob("all_*.js"))
@@ -264,7 +255,7 @@ def check(profile, options, out, doxygen):
                     assert target.is_file(), (page_name, link)
                     if anchor:
                         assert f'id="{anchor}"' in target.read_text(), (page_name, link)
-    print(f"{profile}: {len(inputs)} firmware files, {len(debug_ids)} debugger IDs, {count} device IDs, {len(warnings.splitlines())} warnings")
+    print(f"{profile}: {len(inputs)} firmware files, {len(debug_ids)} debugger IDs, {len(warnings.splitlines())} warnings")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

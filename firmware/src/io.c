@@ -23,7 +23,7 @@
 /**
  * @file
  * @ingroup monitor
- * @brief Monitor port input, output, and device assignment commands.
+ * @brief Monitor port input, output, and peripheral survey commands.
  */
 
 #include <stdint.h>
@@ -36,22 +36,11 @@
 #include "harvard.h"
 #include "strutil.h"
 
-void cli_assign(int argc, char* argv[])
+void cli_survey(int argc, char* argv[])
 {
-    if (argc == 1) {
-        iorq_list();
-        return;
-    }
-    uint32_t port;
-    if (argc != 3 || !parse_hex(argv[1], UINT8_MAX, &port)) {
-        printf_P(PSTR("usage: assign <base> <device>\n"));
-        return;
-    }
-    uint8_t device = iorq_deviceid(argv[2]);
-    if (device == DEV_INVALID)
-        printf_P(PSTR("error: invalid device name\n"));
-    else if (!iorq_assign(port, device))
-        printf_P(PSTR("error: port range unavailable or ACIA still attached\n"));
+    (void)argc;
+    (void)argv;
+    iorq_survey();
 }
 
 void cli_out(int argc, char* argv[])
@@ -75,7 +64,7 @@ void cli_in(int argc, char* argv[])
     printf_P(PSTR("Read %02x from %02x\n"), io_in(addr), (uint8_t)addr);
 }
 
-#if FEAT_TMS9918 && defined(TMS_BASE)
+#if FEAT_TMS9918
 void cli_tmsreg(int argc, char* argv[])
 {
     (void)argc;

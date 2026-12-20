@@ -20,7 +20,7 @@ static unsigned name_table_bytes;
 
 uint8_t io_out(uint8_t port, uint8_t value)
 {
-    if (port == TMS_BASE + 1) {
+    if (port == 0xbf) {
         if (!second_control_byte) {
             control_byte = value;
         } else if (!(value & 0x80)) {
@@ -30,7 +30,7 @@ uint8_t io_out(uint8_t port, uint8_t value)
         }
         second_control_byte = !second_control_byte;
     } else {
-        assert(port == TMS_BASE && !second_control_byte && vram_addr < sizeof vram);
+        assert(port == 0xbe && !second_control_byte && vram_addr < sizeof vram);
         vram[vram_addr++] = value;
         if (name_table_write)
             name_table_bytes++;
@@ -76,7 +76,7 @@ int printf_P(const char* fmt, ...) { (void)fmt; reports++; return 0; }
 
 int main(int argc, char** argv)
 {
-    tms_base = TMS_BASE;
+    tms_base = 0xbe;
     assert(argc == 2);
     FILE* input = fopen(argv[1], "rb");
     assert(input && fread(font, 1, sizeof font, input) == sizeof font && fgetc(input) == EOF);
