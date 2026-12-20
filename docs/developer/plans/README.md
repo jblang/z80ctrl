@@ -22,14 +22,6 @@ with one file per item.
 | [Four-window mapper](loose-ends/four-window-mapper.md) | Verify `mem_detect()` reports `512K ROM/RAM (banked)`, `debug 0` stops on the first opcode after reset, and the `MM_Z2` alternate RomWBW ROM boots. |
 | [NMOS Z80 debugger timing](loose-ends/nmos-debugger-timing.md) | With a physical NMOS Z80 fitted on Rev 6, verify `FEAT_DEBUG_SLOW_CPU=1` (`200 ns` high / `250 ns` settle) misses no `/RD` or `/WR` edges. |
 
-## Firmware optimization
-
-All five plans in this series are complete and archived under
-[Completed plans → Firmware](complete/README.md#firmware). The shared
-[priorities, baseline and test procedure](firmware-optimization/firmware-optimization.md)
-and [run log](firmware-optimization/firmware-optimization.md#supporting-evidence)
-remain here for reference.
-
 ## Firmware features
 
 | Plan | Next step |

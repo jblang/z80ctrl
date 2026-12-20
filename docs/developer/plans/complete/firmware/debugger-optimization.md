@@ -73,7 +73,7 @@ Improve stepping, unmatched-cycle execution and breakpoint checks while
 preserving watch output, stop locations, hit counts and normal execution.
 A debugger speedup can justify more flash than a comparable change
 elsewhere. Accept a debugger slowdown for size only if flash is running
-short. Apply the [flash budget](../../firmware-optimization/firmware-optimization.md#when-to-spend-flash-for-speed)
+short. Apply the [flash budget](firmware-optimization.md#when-to-spend-flash-for-speed)
 to any major increase. Keep these software-clock trials independent of
 [memory-wait and external-clock debugging](../../firmware-features/mwait-debugging.md).
 

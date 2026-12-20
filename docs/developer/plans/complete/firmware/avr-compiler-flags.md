@@ -76,7 +76,7 @@ tables):
 
 Assess compiler and linker settings before and after code changes. Measure
 distinct finalists under the
-[shared test procedure](../../firmware-optimization/firmware-optimization.md#schedule-the-comparisons).
+[shared test procedure](firmware-optimization.md#schedule-the-comparisons).
 Preserve correct behavior, hot-path speed, and readability. Prefer the
 smaller linked image when performance is equivalent.
 
@@ -367,11 +367,11 @@ the leading candidate. That cost rose to 2,270 bytes with `-O2` on
 The AVR flags have no effect on the host executable. Reuse the host run
 and the stock hardware baseline for the first comparison. Run the full
 set of benchmarks and board checks for each promising configuration on the
-same board, card and clock. Follow the [same schedule](../../firmware-optimization/firmware-optimization.md#schedule-the-comparisons)
+same board, card and clock. Follow the [same schedule](firmware-optimization.md#schedule-the-comparisons)
 for the final comparison.
 
 Keep the original stock results for the final comparison. After reviewing
-inlining, record which settings best meet the [priorities](../../firmware-optimization/firmware-optimization.md#original-plan)
+inlining, record which settings best meet the [priorities](firmware-optimization.md#original-plan)
 and why. Use the selected settings for all code-level experiments.
 
 On an earlier 101,316-byte baseline, linker relaxation saved 854 flash bytes,
@@ -678,7 +678,7 @@ Group identical HEX files before scheduling board time. For different
 images, inspect the [function and its callers](disassembler-size.md#disassembler-inlining)
 even when the byte counts match.
 
-Use the [code optimization checks](../../firmware-optimization/firmware-optimization.md#choose-and-verify-a-code-optimization)
+Use the [code optimization checks](firmware-optimization.md#choose-and-verify-a-code-optimization)
 for promising changes. Record which directives still help and verify the
 combined result since inlining decisions can interact.
 

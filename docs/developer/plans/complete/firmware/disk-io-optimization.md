@@ -103,7 +103,7 @@ return-to-monitor syncs keep mounted images consistent. The `zero` monitor
 command proposed during follow-up planning was dropped.
 
 Use the
-[shared acceptance checks](../../firmware-optimization/firmware-optimization.md#choose-and-verify-a-code-optimization)
+[shared acceptance checks](firmware-optimization.md#choose-and-verify-a-code-optimization)
 and keep [guest wait measurements](iorq-optimization.md#measuring-guest-wait-times)
 optional.
 
@@ -287,7 +287,7 @@ Before the intervening Debugger and IORQ Phases 2–3 work and Follow-up
 Milestones 1–3, the regular `e469503` image (Trial 6a) used 83,682 flash (+136 B vs
 `0e51361`, +588 B vs `8631492`) and 4,123 static SRAM bytes (+0 B vs
 `0e51361`, +24 B vs `8631492`) with `FEAT_TIMER_IRQ=0`. Use the
-[same setup and flags](../../firmware-optimization/firmware-optimization.md#schedule-the-comparisons)
+[same setup and flags](firmware-optimization.md#schedule-the-comparisons)
 for each comparison. Keep uniform `-Os`, shared prologues, relaxation
 and LTO. The regular HEX SHA-256 prefix is `24547a9e20ba`.
 
@@ -346,7 +346,7 @@ for the separate timestamp and data verification.
 
 | Data | What it covers |
 | --- | --- |
-| [Diagnostic batches](disk-io-optimization/diagnostics.csv) | File calls, block requests, record DMA and floppy operations. Join to the [run log](../../firmware-optimization/firmware-optimization.md#supporting-evidence) for build and input details. |
+| [Diagnostic batches](disk-io-optimization/diagnostics.csv) | File calls, block requests, record DMA and floppy operations. Join to the [run log](firmware-optimization.md#supporting-evidence) for build and input details. |
 | [Isolated file calls](disk-io-optimization/primitives.csv) | Three early host and board measurements per call. The raw columns give nanoseconds or cycles per operation. |
 | [Block timing](disk-io-optimization/block-timing.csv) | The separate host and board trials before fast seek. Seek and sync times fall within the block totals. |
 | [Original host seeks](disk-io-optimization/host-seeks.csv) | Sector traffic by command, with reads for each backward seek in order. |
@@ -371,12 +371,12 @@ metadata also contribute to the [whole command](#current-baseline).
 runs, the same 37 sync calls took 1.914, 0.309 and 0.274 s in total.
 Including the slow run, the diagnostic pair averaged 9.83% longer than
 on `a22d0cd`. The cause is unresolved. Report sync within write time,
-retain sync after every block write and [repeat both builds](../../firmware-optimization/firmware-optimization.md#repeat-and-resume)
+retain sync after every block write and [repeat both builds](firmware-optimization.md#repeat-and-resume)
 if variation could change the decision.
 
 The four copies still issued 240, 221, 114 and 77 block reads.
 At 20 MHz, a saving of one AVR cycle per byte would be smaller than
-the observed spread in [regular copy times](../../firmware-optimization/firmware-optimization/runs.csv).
+the observed spread in [regular copy times](firmware-optimization/runs.csv).
 
 | Slice | Block reads per pair | Potential saving at one cycle per byte | Slowest minus fastest pair |
 | --- | ---: | ---: | ---: |
@@ -409,7 +409,7 @@ host build. Measure the file read and guest write separately in
    and [runner tests](../../../../../firmware/test/test_board.py) together.
    Check 256 writes per offset on the host first. On the board compare
    mean cycles per write for the baseline and candidate using the
-   [repeat procedure](../../firmware-optimization/firmware-optimization.md#repeat-and-resume).
+   [repeat procedure](firmware-optimization.md#repeat-and-resume).
    Use identical instrumentation in both builds.
 4. If the cycle saving repeats, run the four regular PIP copies and
    verify readback and cleanup. Report the isolated and whole-copy
@@ -592,9 +592,9 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Trial 2c: `--benchmark` `20261218-094559`..`094607`; `--timed-smoke` `20261218-094627`..`095004`; regular `20261218-095235`..`095604`.
 
 Trial 2c is recorded under `7c3f622` in
-[Firmware images](../../firmware-optimization/firmware-optimization/images.csv), the
-[Run log](../../firmware-optimization/firmware-optimization/runs.csv), and the three
-[diagnostic tables](../../firmware-optimization/firmware-optimization.md#supporting-evidence).
+[Firmware images](firmware-optimization/images.csv), the
+[Run log](firmware-optimization/runs.csv), and the three
+[diagnostic tables](firmware-optimization.md#supporting-evidence).
 
 ### Rank 3 results
 
@@ -672,8 +672,8 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Trial 3b regular: `20261218-153529`..`153900`.
 
 Trial 3b is recorded under `4f7bf1d` in
-[Firmware images](../../firmware-optimization/firmware-optimization/images.csv) and the
-[Run log](../../firmware-optimization/firmware-optimization/runs.csv).
+[Firmware images](firmware-optimization/images.csv) and the
+[Run log](firmware-optimization/runs.csv).
 
 ### Rank 4 results
 
@@ -844,8 +844,8 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Regular `--apps`: `20261218-205221`, `205433`, `205606`.
 
 Trial 5a is recorded under `0e51361` in
-[Firmware images](../../firmware-optimization/firmware-optimization/images.csv) and the
-[Run log](../../firmware-optimization/firmware-optimization/runs.csv).
+[Firmware images](firmware-optimization/images.csv) and the
+[Run log](firmware-optimization/runs.csv).
 
 ### Rank 6 results
 
@@ -919,8 +919,8 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 - Regular smoke (`trial6a-regular`): `20261218-213417`, `213625`, `213832`.
 
 Trial 6a is recorded under `e469503` in
-[Firmware images](../../firmware-optimization/firmware-optimization/images.csv) and the
-[Run log](../../firmware-optimization/firmware-optimization/runs.csv).
+[Firmware images](firmware-optimization/images.csv) and the
+[Run log](firmware-optimization/runs.csv).
 
 ## File operation priorities
 
@@ -983,7 +983,7 @@ or sequence of repeated copies on the accepted build first.
 The [timed smoke test](../../../hardware-validation.md#time-debugger-operations-and-sequential-records)
 now collects 71 rows in one diagnostic build. Three host rehearsals
 and three board runs passed with all 12 copies per platform, readback
-and cleanup. See the [integrated results](../../firmware-optimization/firmware-optimization/integrated-means.csv) for the counts,
+and cleanup. See the [integrated results](firmware-optimization/integrated-means.csv) for the counts,
 ranges and means. Use regular firmware for final speed comparisons.
 
 At `7e0fc5d` with the benchmark changes, diagnostic image `a09707dcb127`

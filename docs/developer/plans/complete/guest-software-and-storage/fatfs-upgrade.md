@@ -189,7 +189,7 @@ handling had source review only.
 
 All seven board runs passed cleanup. Restored the original firmware
 and verified all 131,072 bytes of flash against the backup.
-The [optimization plan](../../firmware-optimization/firmware-optimization.md#supporting-evidence)
+The [optimization plan](../firmware/firmware-optimization.md#supporting-evidence)
 continues from this version. The [comparison samples](fatfs-upgrade/comparison.csv)
 give seconds per workload for the mapped R0.15 patch 1 control
 (`a22d0cd`) and R0.16 patch 2 candidate (`f115218`). The last two

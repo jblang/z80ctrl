@@ -140,8 +140,8 @@ Proceed to Order 5 ([AVR compiler and linker flags](avr-compiler-flags.md)), inc
 Reduce linked flash while preserving correctness, file throughput,
 bus behavior and code clarity. Remove redundant logic, data and buffers
 first. Keep the current features and guest interfaces. Apply the
-[shared priorities](../../firmware-optimization/firmware-optimization.md#original-plan) and
-[flash budget](../../firmware-optimization/firmware-optimization.md#when-to-spend-flash-for-speed).
+[shared priorities](firmware-optimization.md#original-plan) and
+[flash budget](firmware-optimization.md#when-to-spend-flash-for-speed).
 Leave FatFs implementation and disk adapter changes out of this work.
 
 ## Linked image
@@ -180,7 +180,7 @@ rows. The [symbol report](code-size-optimization/symbols.csv) covers
 `f115218`. Symbols sharing an address range occupy one row. Blank
 names mark gaps in the linked sections. Add `.text` and `.data` for
 flash, and `.data` and `.bss` for static SRAM. Compare the result with
-the [linked images](../../firmware-optimization/firmware-optimization/images.csv).
+the [linked images](firmware-optimization/images.csv).
 
 ## Library ranking
 
@@ -310,7 +310,7 @@ writes, read-only errors and data after remount.
 For every candidate, build a matched pair with unchanged flags and
 features. Report signed flash and static SRAM deltas. Inspect saved
 registers, local frames and nested calls. Run the relevant mocks, host
-integration and [affected hardware workloads](../../firmware-optimization/firmware-optimization.md#schedule-the-comparisons).
+integration and [affected hardware workloads](firmware-optimization.md#schedule-the-comparisons).
 Reject repeatable slowdowns on common paths. Re-rank after accepting a
 change and [recheck the compiler settings](avr-compiler-flags.md#recheck-the-avr-settings-on-the-final-code)
 at the end.

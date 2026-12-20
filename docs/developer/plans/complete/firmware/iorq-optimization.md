@@ -71,7 +71,7 @@ Measure the operations used most often by the monitor and guests, distinguish
 bus setup, byte loops, and time in the service itself, and optimize the
 hottest internal and external IORQ paths while preserving correctness across
 board configurations. Use the
-[shared acceptance checks](../../firmware-optimization/firmware-optimization.md#choose-and-verify-a-code-optimization)
+[shared acceptance checks](firmware-optimization.md#choose-and-verify-a-code-optimization)
 and the [disk workload](disk-io-optimization.md#current-baseline).
 The shared 512-byte `mem_write_page` loop later landed separately in
 [Disk I/O optimization](disk-io-optimization.md#rank-3-results)
@@ -482,7 +482,7 @@ against a 16–34 ms normal copy spread.
   samples and adjusted estimates (discard the original `/BUSRQ` result as
   explained below).
 - [Integrated signal samples](iorq-optimization/diagnostics.csv) pair with the
-  [shared run log](../../firmware-optimization/firmware-optimization.md#supporting-evidence).
+  [shared run log](firmware-optimization.md#supporting-evidence).
 
 #### Individual file and bus operations
 

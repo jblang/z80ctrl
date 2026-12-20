@@ -80,8 +80,6 @@ nav:
           - USBasp bootloader: docs/developer/plans/loose-ends/usbasp-bootloader.md
           - Four-window mapper: docs/developer/plans/loose-ends/four-window-mapper.md
           - NMOS Z80 debugger timing: docs/developer/plans/loose-ends/nmos-debugger-timing.md
-        - Firmware optimization:
-          - Priorities and benchmarks: docs/developer/plans/firmware-optimization/firmware-optimization.md
         - Firmware features:
           - SIMH pseudo-device: docs/developer/plans/firmware-features/simh-pseudo-device.md
           - System port pair: docs/developer/plans/firmware-features/system-port-pair.md
@@ -105,6 +103,7 @@ nav:
           - Disk I/O optimization: docs/developer/plans/complete/firmware/disk-io-optimization.md
           - Code size optimization: docs/developer/plans/complete/firmware/code-size-optimization.md
           - AVR compiler and linker flags: docs/developer/plans/complete/firmware/avr-compiler-flags.md
+          - Firmware optimization: docs/developer/plans/complete/firmware/firmware-optimization.md
         - Guest software and storage:
           - FatFs upgrade: docs/developer/plans/complete/guest-software-and-storage/fatfs-upgrade.md
           - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/guest-software-and-storage/romwbw-cpnet.md
