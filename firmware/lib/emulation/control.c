@@ -23,31 +23,44 @@
 /**
  * @file
  * @ingroup guest
- * @brief z80ctrl selector and data ports for the timer, RTC and external expanders.
+ * @brief z80ctrl selectors for the timer, UART routing, RTC and external expanders.
  */
 
 #include <string.h>
 #include "compiler.h"
 #include "emulation_config.h"
 #include "control.h"
-#include "dma.h"
+#include "acia.h"
+#include "avr_atomic.h"
 #include "harvard.h"
 #include "mcp23s17.h"
 #if FEAT_RTC
 #include "rtc.h"
 #endif
 
-/** @brief Read-only z80ctrl selectors for polling the guest timer. */
+/** @brief Read-only selectors for timer polling and physical UART routing. */
 enum {
     TIMER_HZ = 0x10,     /**< Ticks per second. */
     TIMER_LOW = 0x11,    /**< Reading the low byte captures the whole counter. */
-    TIMER_HIGH = 0x14    /**< Last of the three latched upper bytes. */
+    TIMER_HIGH = 0x14,   /**< Last of the three latched upper bytes. */
+    UART_PAIRS = 0x15    /**< Bidirectional ACIA0/UART0 and ACIA1/UART1 routes. */
 };
 
 /** @brief Last selector written, including invalid selections. */
 static uint8_t current_selector = IOX_GPIOSEL;
 /** @brief The three upper bytes latched by the last low-byte read. */
 static uint8_t tick_high[3];
+/** @brief Free-running 50 Hz counter exposed by the selector ports. */
+static volatile uint32_t ticks;
+/** @brief Divide the 100 Hz timer callback frequency by two. */
+static uint8_t tick_phase;
+
+void control_timer_tick_100hz(void)
+{
+    tick_phase ^= 1;
+    if (!tick_phase)
+        ticks++;
+}
 
 /** @brief Read the timer without touching the DMA mailbox.
  * @param reg Timer selector 10h–14h.
@@ -56,19 +69,22 @@ static uint8_t tick_high[3];
 static uint8_t timer_read(uint8_t reg)
 {
     if (reg == TIMER_HZ)
-        return DMA_TMR_FREQ;
+        return 50;
     if (reg == TIMER_LOW) {
-        uint32_t ticks = dma_timer_ticks();
-        tick_high[0] = ticks >> 8;
-        tick_high[1] = ticks >> 16;
-        tick_high[2] = ticks >> 24;
-        return (uint8_t)ticks;
+        uint32_t snapshot;
+        AVR_ATOMIC_BLOCK {
+            snapshot = ticks;
+        }
+        tick_high[0] = snapshot >> 8;
+        tick_high[1] = snapshot >> 16;
+        tick_high[2] = snapshot >> 24;
+        return (uint8_t)snapshot;
     }
     return tick_high[reg - TIMER_LOW - 1];
 }
 
 #if FEAT_RTC
-/** @brief RTC port selectors. Seconds through year run opposite to the DMA layout. */
+/** @brief RTC port selectors. Seconds through year in binary. */
 enum {
     CLOCK_SECOND = 0,     /**< Read first to latch, write last to commit. */
     CLOCK_DAY = 3,        /**< Day of month, starting at one. */
@@ -240,6 +256,8 @@ NOINLINE uint8_t ctrl_dat_read(void)
         return iox_gpio_read(current_selector);
     if (current_selector >= TIMER_HZ && current_selector <= TIMER_HIGH)
         return timer_read(current_selector);
+    if (current_selector == UART_PAIRS)
+        return acia_uart_pairs();
 #if FEAT_RTC
     if (current_selector <= RTC_DATA)
         return clock_read(current_selector);

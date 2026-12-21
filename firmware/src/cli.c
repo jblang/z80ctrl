@@ -226,9 +226,6 @@ static const char cli_features[] PROGMEM =
 #if FEAT_BANKING && FEAT_SST_FLASH
     "sst_flash\n"
 #endif
-#if FEAT_TIMER_IRQ
-    "timer_irq\n"
-#endif
 #if FEAT_TMS9918
     "tms9918\n"
 #endif

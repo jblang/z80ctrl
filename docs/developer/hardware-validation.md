@@ -109,7 +109,7 @@ one byte and 128-byte records within a page and across 256-byte,
 bytes, restores the memory and selects the first window. Loading
 the two guests then overwrites guest RAM.
 
-The guests check 4,096 selector writes, reads and `SYS_INFO` calls each.
+The guests check 4,096 selector writes, reads and `FGETFREE` calls each.
 `bench report` stops counting and rejects incomplete or overflowed
 batches. It measures dispatch through bus handoff, including any DMA
 work. Use a bus trace for the guest's wait time.
@@ -218,13 +218,14 @@ that exceeds 32 bits invalidates the batch. The reported totals are
 CPU cycles. Use `copies` for complete PIP times, including guest work
 and close.
 
-### Compare raw disk interfaces
+<a id="compare-raw-disk-interfaces"></a>
+
+### Check raw HDSK transfers
 
 Use a prepared test card and stock Rev 6 firmware.
 The board must run at 10 MHz with I/O wait
 coverage from 00h to FFh. Leave `/SIMHTST` free and use the prepared
-card's single `/ROMWBW/HD0.IMG` for the automatic mount check. Run the
-direct drive tests and benchmark from the repository root.
+card’s standard files. Run the direct drive tests and benchmark from the repository root.
 
 ```sh
 pio run -e host -t z80asm
@@ -243,25 +244,23 @@ python -B firmware/test/run_disk_bench.py rehearse \
 
 The runner creates two disposable 8 MiB raw images, one read-only, a
 1 KiB raw image and a copy of the test floppy. The guest checks mount
-discovery, geometry, data exchange between interfaces, the last block,
+discovery, geometry, read/write round trips, the last block,
 invalid requests, write protection and HDSK reset behavior. After the
 benchmark, the runner unmounts the images, reads back the data from the
 files and removes the fixtures.
 
-Each timed row transfers 64 KiB using 128 DMA blocks of 512 bytes or
+Each timed row transfers 64 KiB using 128 HDSK sectors of 512 bytes or
 512 HDSK records of 128 bytes by default. The nonsequential rows visit
 the same 512-byte groups with a stride of 73 modulo 128. Each AltairZ80
 HDSK group uses four physical sectors. Use `--romwbw` to select
 RomWBW's 512-byte sectors and 256 sectors per track. This also tests
-small raw images and rejects
-requests past their actual file length. The RomWBW mode works with or
+small raw images and rejects requests past their actual file length. The RomWBW mode works with or
 without `FEAT_SIMH_HDSK_ALTAIR`.
 
 The FEh elapsed timer measures guest execution and disk I/O, including
 the cost of marking or checking each 128-byte record with its block
-number. After timing, the guest verifies writes through DMA and repeats
-reads through the interface under test. It clears the read buffer before
-each verification and compares every byte. The `benchmark` rows in
+number. After timing, the guest verifies writes and repeats reads through HDSK.
+It clears the read buffer before each verification and compares every byte. The `benchmark` rows in
 `report.json` give elapsed milliseconds and bytes per second. Use
 hardware results for throughput comparisons.
 
@@ -463,15 +462,14 @@ Load GREET with `loadbin 1000 /EXAMPLES/GREET.PRG 2`. Use
 
 ### Native and CP/M programs
 
-Run these [guest tests] from `/TESTS`. The native suite temporarily
-changes one byte of RTC NVRAM and verifies its restoration. Check each
-result and the return to the monitor. Only the unwired UART1 loopback
+Run these [guest tests] from `/TESTS`. Check each result and the return
+to the monitor. With the RTC fitted, only the unwired UART1 loopback
 should be skipped.
 
 | Feature | Commands | Pass condition |
 | --- | --- | --- |
 | Native DMA, timer, FAT and block I/O | `mount 4 BLKTEST.IMG`, `z8ctest block 4`, `unmount 4` | The native suite passes, including the known block contents. |
-| ACIA and UART routing | `attach 1 rw uart1`, `aciatest`, `attach 1 rw none` | ACIA0 transmits the test message and the UART1 baud test passes. |
+| ACIA and UART routing | `attach 1 rw uart1`, `aciatest`, `attach 1 rw none` | Both ACIA pairs pass the routing and status checks. ACIA0 prints `[ACIA0 TX OK]`. |
 | Direct CP/M launch | `cpmtest` | The monitor loads the [ZSDOS runtime] and the program prints `CP/M BDOS is ready.` |
 | CP/M files on FAT | `mkdir /_BDOSTST`, `share B /_BDOSTST`, `bdostest`, `unshare B`, `rmdir /_BDOSTST` | All BDOS file checks pass and the empty directory is removed. |
 
@@ -529,7 +527,7 @@ finished.
 ### RomWBW disk slices and CP/NET
 
 Run `share C /TESTS/WORK`. Check that `share` lists it as writable.
-Start `romwbw` for each row below. Find the disk unit for `Z8CDSK0:`
+Start `romwbw` for each row below. Find the disk unit for `HDSK0:`
 in the boot menu. Use that unit and the slice number to [boot the OS].
 
 | Slice | Expected OS | CP/NET loader | File to return |
@@ -556,7 +554,7 @@ and stop when the CP/M prompt returns. This includes closing the file.
    `K:RPT0.BIN` or `K:RPT3.BIN`, then remove `A:LOCAL.BIN` again. On slice
    0, copy `PIP.COM` to `K:PIP.COM` for the standalone BDOS check below.
 
-After both boots, run `unmount 0` and `unshare C`. Keep all timings with
+After both boots, run `unmount 1` and `unshare C`. Keep all timings with
 the [serial comparison] results. Use the same board, card, clock and
 input file when comparing builds.
 
@@ -587,7 +585,7 @@ runner also exercises a 464-record (~58 KiB) copy inside the guest `MD0:`
    copy `PIP.COM` from `A:` once onto `B:`.
 2. On `B:`, combine `PIP.COM` copies into `SRC.BIN` (464 records), time
    `PIP COPY.BIN=SRC.BIN[O]` back onto `B:`, check `DIR COPY.BIN`, and
-   remove the temporary files before halting and running `unmount 0`.
+   remove the temporary files before halting and running `unmount 1`.
 
 ### Real-world CP/M tools (`--apps`)
 
@@ -661,11 +659,10 @@ restoring stock firmware. Run the smoke test again to check the setup.
 
 ### RTC battery retention
 
-With a battery fitted, record the monitor's `date`, the time on the PC
-and the RomWBW `NVSW` settings. Power off for a known interval. Read
-`date` again **before starting the runner**, which can reset the clock.
-Check that the clock advanced by the elapsed time and the settings
-survived the power cycle.
+With a battery fitted, record the monitor’s `date` and the time on the PC.
+Power off for a known interval. Read `date` again **before starting the
+runner**, which can reset the clock. Check that the clock advanced by the
+elapsed time.
 
 ### UART1 loopback
 
@@ -678,14 +675,11 @@ Use `rx TEST.BIN` and `sx TEST.BIN` for an XMODEM round trip with a
 multiple of 1,024 bytes. For YMODEM, send two files to `rx` without a
 filename. Compare names and contents on the card.
 
-### Check one SPI transaction
+### SPI chip selects
 
-For SPI changes, [reserve the SPI header] and check the idle select
-before connecting an MCP3008. With the ADC on SPI1 at U2 address 1,
-use the [SPI example] to send `01 80 00` at the slow clock in one
-[DMA request]. Check for one active select spanning 24 clock cycles.
-The channel 0 reading should be near 0 at ground and 1023 at the
-reference voltage. See [MCP3008 Figure 6-1].
+Before connecting a peripheral, [reserve the SPI header] and check that
+its chip select stays inactive through reset, SD access and RTC traffic.
+Use the GPIO test on unreserved pins.
 
 ### Video
 
@@ -730,7 +724,3 @@ the original font afterwards.
 [wired loopback test]: guest-tests.md#aciatest--acia-and-uart
 [those protocols enabled]: ../guides/firmware-installation.md#select-firmware-features
 [reserve the SPI header]: ../hardware/io-expander.md#reserve-populated-spi-headers
-[SPI example]: ../reference/guest-assembly.md#iox-spi
-[DMA request]: ../reference/dma-and-byte-io.md#iox-spi-transfer-0x26
-[MCP3008 Figure 6-1]:
-https://ww1.microchip.com/downloads/aemDocuments/documents/MSLD/ProductDocuments/DataSheets/MCP3004-MCP3008-Data-Sheet-DS20001295.pdf#page=21

@@ -38,12 +38,12 @@
 
 /** @brief Four serial register pairs. */
 #define ACIA_COUNT      4
-/** @brief Routing codes also reported by SYS_INFO. */
+/** @brief Routing codes. */
 enum {
     ACIA_UNATTACHED, /**< No attachment. */
     ACIA_UART0,      /**< Physical UART 0. */
     ACIA_UART1,      /**< Physical UART 1. */
-    ACIA_FILE        /**< File, or split routing in SYS_INFO. */
+    ACIA_FILE        /**< File attachment. */
 };
 
 /** @brief Select the guest transmit endpoint. */
@@ -67,11 +67,10 @@ static ALWAYS_INLINE bool acia_attached(uint8_t unit)
 void acia_reset(void);
 /** @brief Print receive and transmit attachments for each ACIA. */
 void acia_list(void);
-/** @brief Report which ACIAs have a dedicated baud setting.
- * @return Two bits per unit, ACIA0 first in bits 0–1. Zero means absent from its default pair,
- * 1 or 2 selects UART0 or UART1 in both directions, 3 means file or split.
+/** @brief Check the two physical UART routes.
+ * @return Bit n is set when both directions of ACIAn use UARTn (n = 0 or 1).
  */
-uint8_t acia_routes(void);
+uint8_t acia_uart_pairs(void);
 /** @brief Check a FAT file against active serial attachments.
  * @param file Candidate file.
  * @param writing Whether the new access can modify the file.

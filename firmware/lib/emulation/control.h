@@ -51,6 +51,9 @@ void ctrl_dat_write(uint8_t data);
 /** @brief Reset the guest selector and GPIO chip and discard pending snapshots. */
 void ctrl_reset(void);
 
+/** Advance the byte-port timer on every second 100 Hz callback. */
+void control_timer_tick_100hz(void);
+
 /** @brief Initialize the expanders with the configured SPI header pins held high. */
 void iox_init(void);
 

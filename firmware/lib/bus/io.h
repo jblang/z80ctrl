@@ -136,7 +136,7 @@ static inline void iorq_schedule_dma(void (*fn)(void))
     dma_function = fn;
     DMA_PENDING_SET();
 }
-#if FEAT_TIMER_IRQ || FEAT_SIMH
+#if FEAT_SIMH
 /** @brief Optional callback to synchronize the guest interrupt line at I/O completion. */
 extern void (*irq_sync_function)(void);
 #endif

@@ -24,5 +24,5 @@ DEFINES = [
     ("FEAT_MSX_KEY", 0), ("FEAT_SN76489", 0),
     ("IOX_SPI_MASKS", "0x10,0,0,0,0,0,0"),
     ("FEAT_XYMODEM", 0), ("FEAT_ZMODEM", 0),
-    ("FEAT_TMS9918", 0), ("FEAT_TIMER_IRQ", 1),
+    ("FEAT_TMS9918", 0),
 ]

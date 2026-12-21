@@ -136,7 +136,7 @@ def session(runner, card, name, image=None, interrupt=None, failure=False):
         os.close(slave)
 
 
-def check_greet(console, image):
+def check_greet(console, image, program):
     console.command(b"loadbin 1000 /examples/greet.prg 2")
     console.command(b"break opfetch 1000")
     reply = console.command(b"debug 1000")
@@ -148,7 +148,11 @@ def check_greet(console, image):
     reply = console.command(b"run")
     require(reply.count(b"Hello from my program!") == 1, image, "one greeting", reply)
 
-    for pc in (b"0000", b"1000", b"1003", b"1006", b"1081"):
+    # The library's entry addresses change when its routines change.
+    code = program.read_bytes()
+    require(code[8] == 0xcd, image, "GREET calls the console routine", code[:12])
+    target = f"{int.from_bytes(code[9:11], 'little'):04x}".encode()
+    for pc in (b"0000", b"1000", b"1003", b"1006", target):
         reply = console.command(b"debug 1000" if pc == b"0000" else b"c")
         require(reply.endswith(b"opfetch break at " + pc + b"\n"), image, f"stop at {pc!r}", reply)
 
@@ -253,11 +257,11 @@ def run(workdir, runner, card, packaged):
         console.expect(b"run 0\n\x03\x1c", b"run 0\r\x03\x1c")
         console.expect(PROMPT, b"\x1d")
         if card:
-            check_greet(console, image)
+            check_greet(console, image, source / "examples/GREET.PRG")
             for _ in range(2):
-                reply = console.command(b"z8ctest spi-mock")
+                reply = console.command(b"z8ctest")
                 require(b"PASS: iox_selectors" in reply and b", 0 failed," in reply, image,
-                        "repeat the slow and fast SPI transfers in one session", reply)
+                        "repeat FAT, SIMH and byte-port checks in one session", reply)
         if packaged:
             check_boots(console, image)
 

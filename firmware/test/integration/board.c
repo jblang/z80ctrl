@@ -21,6 +21,7 @@
 #include "bus.h"
 #include "console.h"
 #include "dma.h"
+#include "control.h"
 #include "io.h"
 #include "memory.h"
 #include "rtc.h"
@@ -93,11 +94,11 @@ void board_benchmark_report(void)
     if (selector_reads != expected)
         board_failure("unexpected selector read count");
     if (requests != expected)
-        board_failure("unexpected SYS_INFO request count");
+        board_failure("unexpected FGETFREE request count");
     if (!corrupt_reply) {
         if (finished <= started)
-            board_failure("missing SYS_INFO timing");
-        printf("SYS_INFO %u %.9f s\n", requests, finished - started);
+            board_failure("missing FGETFREE timing");
+        printf("FGETFREE %u %.9f s\n", requests, finished - started);
     }
 }
 
@@ -275,7 +276,7 @@ static void clock_edge(void)
                 select_banks(last_data);
             if (last_write && last_port == CTRL_BASE + 2) {
                 bus_dma_pending = true;
-                if (benchmark && last_data == DMA_CMD_SYS_INFO && !requests)
+                if (benchmark && last_data == FAT_CMD_GETFREE && !requests)
                     started = board_seconds();
             }
             p->data_in = 0xff;
@@ -310,7 +311,7 @@ static void clock_edge(void)
         if (timer_phase >= F_CPU / 100) {
             timer_phase -= F_CPU / 100;
             elapsed_ms += 10;
-            dma_timer_tick_100hz();
+            control_timer_tick_100hz();
         }
     }
 }
@@ -354,11 +355,11 @@ static void run_clock(void)
 {
     const z80_pins_t* p = &cpu.pins;
     while (p->busreq_n && p->wait_n && !watch_flag &&
-           !expander_interrupt() && !(p->int_n && (dma_timer_irq_pending()
+           !expander_interrupt()
 #if FEAT_SIMH
-               || simh_irq_pending()
+           && !(p->int_n && simh_irq_pending())
 #endif
-               ))) {
+           ) {
         clock_edge();
 #if FEAT_SIMH
         if (simh_irq_timer_active())
@@ -457,12 +458,12 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
             saw_dma = true;
             last_command = last_data;
             uint16_t addr = dma_mailbox_address();
-            if (benchmark && last_command == DMA_CMD_SYS_INFO) {
+            if (benchmark && last_command == FAT_CMD_GETFREE) {
                 if (++requests == BATCH_SIZE)
                     finished = board_seconds();
-                /* Clear the required feature bits before the guest reads them. */
+                /* Simulate a failed FAT request. */
                 if (corrupt_reply && requests == BAD_REPLY)
-                    *mapped(addr + 1) = 0;
+                    *mapped(addr) = 2;
             }
             mailbox[0] = *mapped(addr);
             mailbox[1] = *mapped(addr + 1);

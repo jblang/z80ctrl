@@ -109,7 +109,7 @@ Z80CTRL_SUITE=monitor Z80CTRL_KEEP=1 pio run -e host -t integration
 | `monitor` | [Monitor and file commands], image mounts, directory shares, debugger and console input | The runner creates the files |
 | `disasm` | [Comparison with the assembler listing] | The runner assembles the instruction fixture |
 | `guests` | [Guest programs], the [guest suites] and the [packaged AltairZ80 disks] | Guest binaries and the `SIMH/` directory |
-| `benchmark` | [Time SYS_INFO requests], selector dispatch, port I/O and memory transfers | Z8CTEST with `bench` and `benchio` |
+| `benchmark` | [Time FGETFREE requests], selector dispatch, port I/O and memory transfers | Z8CTEST with `bench` and `benchio` |
 | `romwbw` | [Boots and relaunches], CP/M 2.2, banked CP/M 3 and CP/NET reads | RomWBW ROM and combo disk |
 | `both` | `monitor`, `disasm` and `guests` | Same as `guests` |
 | `all` | `both` and `romwbw` | Guest binaries, ROM and combo disk |
@@ -124,7 +124,9 @@ adds GREET's debugger stops and ACIA trace. The `all` group boots both
 CP/M versions in that session. Set `Z80CTRL_BOOT_IDLE` to the number of
 seconds to wait at the first boot menu. The default is 0.2 seconds.
 
-### Time SYS_INFO requests
+<a id="time-sys_info-requests"></a>
+
+### Time FGETFREE requests
 
 ```sh
 Z80CTRL_SUITE=benchmark pio run -e host -t integration
@@ -132,8 +134,8 @@ Z80CTRL_SUITE=benchmark pio run -e host -t integration
 
 The runner checks that `bench micro` cleans up its scratch file when
 the disk image is missing and preserves an existing file with the
-same name. It then flips one bit in selector read 2,048 and clears the feature
-bits in `SYS_INFO` reply 2,048. Both guests must stop at the bad reply
+same name. It then flips one bit in selector read 2,048 and sets an error status in
+`FGETFREE` reply 2,048. Both guests must stop at the bad reply
 and `bench report` must reject the incomplete batch. The runner then
 times three fresh batches of 4,096 requests. Each batch must also
 pass the [port and memory checks](hardware-validation.md#time-bus-operations)
@@ -143,7 +145,7 @@ in nanoseconds per operation, including the timer overhead. The `timer`
 row gives the shortest of 64 empty measurements.
 
 The separate loop timing in microseconds per request starts at the
-first emulated DMA port write for `SYS_INFO` and ends
+first emulated DMA port write for `FGETFREE` and ends
 when the AVR releases /BUSRQ for the last reply. This includes emulation
 and guest checks between requests. Loading the program and printing the
 result happen outside the interval. Compare runs on the same host.
@@ -182,9 +184,11 @@ halted Z80. The following cases isolate device and filesystem failures.
 | --- | --- |
 | `reset-bank` | The program starts from the [selected bank] after reset. |
 | `z80ctrl-ports` | Exercises fixed `z80ctrl` and ACIA ports, including detached ACIA pass-through. |
+| `acia-redirect` | `aciatest loopback` rejects a redirected ACIA1 output and leaves the file empty. |
 | `acia-files` | Data read from ACIA2 goes to ACIA3. |
 | `acia-conflict` and `acia-guard` | Open serial files stay protected against conflicts and deletion. |
 | `zsdos-serial` | `cpmtest.com serial` checks IOBYTE routing and buffered input across console switches. |
+| `dsktest-block` | `dsktest` refuses a 512-byte block image and leaves it unchanged. |
 | `dsktest-short-floppy` and `dsktest-empty-floppy` | `mount` rejects short and empty disk images and leaves their bytes unchanged. |
 
 ## Regenerate the packaged CP/M 3 disk
@@ -258,8 +262,10 @@ still be visible at the first fetch before the run loop clears it.
 | --- | --- |
 | `bare` and `ls` | Both return quietly on the halt key. The second lists the directory before booting and enables `watch halt on`. |
 | `pending` and `banks` | Boot with a halt request already queued or with a different initial bank selection. |
-| `acia` and `sparse` | HBIOS finds all four serial units or just the units at ports 10h and 16h. |
-| `uart-aux` | In `uart-aux.trace` the guest reads the halt byte (19h) from port 13h on UART1. Only the byte on UART0 stops the guest. |
+| `incompatible` | The monitor refuses to start RomWBW with a 128-byte hard disk in B: and preserves the manual mount. |
+| `acia` and `sparse` | With all four ACIAs attached or just ACIA0 and ACIA3, HBIOS starts one SSER console on ACIA0. |
+| `uart-aux` | In `uart-aux.trace` the runner queues 19h on UART1. Boot continues until the halt key arrives on UART0. |
+| `clock` | On CP/M 2.2, `TIMER` checks ticks and seconds before and after `TIMER /Z`. `CPUSPD` checks half speed, rejection of double speed and return to full speed. |
 | `cpm22` and `cpm3` | The runner boots slice `1.0` or `1.3` and relaunches RomWBW. |
 | `share22` and `share3` | The CP/NET client on each disk reads the same file from the server. |
 
@@ -328,7 +334,6 @@ the halt key leaves port reads and writes intact.
 | --- | --- |
 | [UARTs] | Transmit interrupts run immediately. UART0 uses the terminal in a live session. UART1 loops each transmitted byte back to its receiver. |
 | Timer and RTC | The system timer advances with PWM cycles. Each session starts with the same RTC value and zeroed NVRAM, even when you reopen a saved image. The RTC changes only when set. |
-| IOX SPI | SPI1 at U2 address 1 returns a fixed ADC reply at the slow clock and an incrementing byte sequence at the fast clock. |
 
 See [Hardware Validation] for clock progression, interrupt timing,
 UART wiring, SPI signals and physical SD media. The host build omits
@@ -375,7 +380,7 @@ archive and retry with network access.
 [Comparison with the assembler listing]: #check-the-assembler-listing
 [Guest programs]: #check-the-guest-programs
 [guest suites]: guest-tests.md
-[Time SYS_INFO requests]: #time-sys_info-requests
+[Time FGETFREE requests]: #time-fgetfree-requests
 [the same guest on hardware]: guest-tests.md#benchmark-sys_info
 [Boots and relaunches]: #replay-a-boot
 [terminal tests]: ../../firmware/test/integration/test_terminal.py

@@ -19,10 +19,10 @@
 ; FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 ; DEALINGS IN THE SOFTWARE.
 
-; @file rawdiskbench.asm: Direct block DMA and SIMH HDSK checks and timings.
+; @file rawdiskbench.asm: SIMH HDSK checks and timings.
 ; Requires a disposable writable 8 MiB image in slot 1, read-only copy in
 ; slot 7, a 254-track floppy in slot 3, 1 KiB raw image in slot 4,
-; absent slot 6, and auto slot 0.
+; and absent slot 6.
 ; An optional argument 0 selects AltairZ80, or 3 for RomWBW.
 ; The benchmark overwrites blocks 0..127 and the final block of slot 1.
 
@@ -44,110 +44,16 @@ main:
         call    begin_test
         call    z8c_dma_probe
         jp      nz, fail
-        call    z8c_sys_info
+        call    z8c_simh_probe
         jp      nz, fail
-        ld      a, (z8c_mb + 1)
-        and     Z8C_FEAT_SIMH_FLOPPY
-        jp      z, fail
         call    load_mode
-        call    z8c_disk_init
-        jp      nz, fail
-        ld      a, b
-        and     0dbh
-        cp      093h
-        jp      nz, fail
+        ld      a, Z8C_HDSK_CMD_READ   ; Reset must recover even mid-request
+        out     (HDSK), a
+        call    z8c_hdsk_reset
         call    pass
 
-        ld      hl, name_metadata
-        call    begin_test
-        ld      a, 1
-        call    z8c_disk_info
-        jp      nz, fail
-        call    check_geometry
-        ld      a, (z8c_mb + 11)
-        or      a
-        jp      nz, fail
-        ld      a, 7
-        call    z8c_disk_info
-        jp      nz, fail
-        call    check_geometry
-        ld      a, (z8c_mb + 11)
-        cp      Z8C_DISK_RO
-        jp      nz, fail
-        ld      a, 0
-        call    z8c_disk_info
-        jp      nz, fail
-        ld      a, (z8c_mb + 11)
-        and     Z8C_DISK_AUTO
-        jp      z, fail
-        ld      a, 3
-        call    z8c_floppy_info
-        jp      nz, fail
-        ld      hl, (z8c_mb + 4)
-        ld      de, 0fdc0h
-        or      a
-        sbc     hl, de
-        jp      nz, fail
-        ld      hl, (z8c_mb + 6)
-        ld      de, 10h
-        or      a
-        sbc     hl, de
-        jp      nz, fail
-        ld      a, 1
-        call    z8c_floppy_info
-        cp      Z8C_ST_NOMEDIA
-        jp      nz, fail
-        ld      a, 6
-        call    z8c_floppy_info
-        cp      Z8C_ST_NOMEDIA
-        jp      nz, fail
-        ld      a, 8
-        call    check_no_info
-        ld      a, 6
-        call    check_no_info
-        ld      a, 3
-        call    check_no_info
-        call    pass
-
-        ; Check a two-block image and reject requests beyond its length.
-        ; AltairZ80 HDSK requires an 8 MiB image.
         ld      hl, name_small
         call    begin_test
-        ld      a, 4
-        call    z8c_disk_info
-        jp      nz, fail
-        ld      hl, (z8c_mb + 4)
-        ld      de, 2
-        or      a
-        sbc     hl, de
-        jp      nz, fail
-        ld      hl, (z8c_mb + 6)
-        ld      a, h
-        or      l
-        jp      nz, fail
-        ld      hl, 1
-        ld      de, READBUF
-        call    dma_setup
-        ld      a, 4
-        ld      (z8c_mb), a
-        call    z8c_disk_read
-        jp      nz, fail
-        ld      hl, READBUF
-        ld      bc, 512
-small_data:
-        ld      a, (hl)
-        or      a
-        jp      nz, fail
-        inc     hl
-        dec     bc
-        ld      a, b
-        or      c
-        jr      nz, small_data
-        ld      hl, 2
-        ld      (z8c_mb + 4), hl
-        call    z8c_disk_read
-        cp      Z8C_ST_RANGE
-        jp      nz, fail
         ld      a, 2
         ld      (command), a
         ld      b, 3
@@ -175,16 +81,14 @@ small_data:
 dpb_done:
         call    pass
 
-        ; Seed one block by DMA, then read it via HDSK.
+        ; Seed one block and read it back through HDSK.
         ld      hl, name_cross_read
         call    begin_test
         ld      a, 35h
         call    fill_block
         ld      hl, 0
         ld      de, BUF
-        call    dma_setup
-        call    z8c_disk_write
-        jp      nz, fail
+        call    hdsk_write_group
         ld      a, 2
         ld      (command), a
         ld      hl, 0
@@ -215,9 +119,7 @@ dpb_done:
         jp      nz, fail
         ld      hl, 0
         ld      de, READBUF
-        call    dma_setup
-        call    z8c_disk_read
-        jp      nz, fail
+        call    hdsk_read_group
         call    compare_block
         call    pass
 
@@ -227,24 +129,14 @@ dpb_done:
         call    fill_block
         ld      hl, 3fffh
         ld      de, BUF
-        call    dma_setup
-        call    z8c_disk_write
-        jp      nz, fail
-        ld      hl, 3fffh
-        ld      de, READBUF
-        call    dma_setup
-        ld      a, 80h
-        ld      (z8c_mb + 7), a
-        call    z8c_disk_read
-        jp      nz, fail
-        call    compare_block
+        call    hdsk_write_group
         ld      a, 2
         ld      (command), a
         ld      hl, 3fffh
         ld      de, READBUF
         call    hdsk_group
         call    compare_block
-        ; Write the final legal HDSK record and read it back through DMA.
+        ; Write the final legal HDSK record and read it back.
         ld      a, (BUF + 384)
         cpl
         ld      (BUF + 384), a
@@ -265,57 +157,8 @@ dpb_done:
         jp      nz, fail
         ld      hl, 3fffh
         ld      de, READBUF
-        call    dma_setup
-        call    z8c_disk_read
-        jp      nz, fail
+        call    hdsk_read_group
         call    compare_block
-        call    pass
-
-        ld      hl, name_dma_errors
-        call    begin_test
-        ld      hl, 4000h
-        ld      de, READBUF
-        call    dma_setup
-        call    z8c_disk_read
-        cp      Z8C_ST_RANGE
-        jp      nz, fail
-        call    z8c_disk_write
-        cp      Z8C_ST_RANGE
-        jp      nz, fail
-        ld      hl, 0
-        ld      de, z8c_mb - 1
-        call    dma_setup
-        call    z8c_disk_read
-        cp      Z8C_ST_RANGE
-        jp      nz, fail
-        call    z8c_disk_write
-        cp      Z8C_ST_RANGE
-        jp      nz, fail
-        ld      hl, 0
-        ld      de, 0ff00h
-        call    dma_setup
-        call    z8c_disk_read
-        cp      Z8C_ST_RANGE
-        jp      nz, fail
-        ld      hl, 0
-        ld      de, READBUF
-        call    dma_setup
-        ld      a, 8
-        call    dma_no_media
-        ld      a, 6
-        call    dma_no_media
-        ld      a, 3
-        call    dma_no_media
-        ld      a, 7
-        ld      (z8c_mb), a
-        call    z8c_disk_read
-        jp      nz, fail
-        ld      a, (READBUF)
-        cpl
-        ld      (READBUF), a
-        call    z8c_disk_write
-        cp      Z8C_ST_RO
-        jp      nz, fail
         call    pass
 
         ld      hl, name_hdsk_errors
@@ -408,9 +251,7 @@ reset_transfer:
         ; before reading status. The old data must remain on the disk.
         ld      hl, 0
         ld      de, BUF
-        call    dma_setup
-        call    z8c_disk_read
-        jp      nz, fail
+        call    hdsk_read_group
         ld      a, (BUF)
         cpl
         ld      (READBUF), a
@@ -427,9 +268,7 @@ reset_transfer:
         jp      nz, fail
         ld      hl, 0
         ld      de, READBUF
-        call    dma_setup
-        call    z8c_disk_read
-        jp      nz, fail
+        call    hdsk_read_group
         call    compare_block
         call    pass
 
@@ -456,43 +295,6 @@ fail:
         call    z8c_con_puts
         call    z8c_con_crlf
         halt
-
-; Check geometry for exact 8 MiB hard disk, 16384 blocks and 16 sectors/track.
-check_geometry:
-        ld      hl, (z8c_mb + 4)
-        ld      de, 4000h
-        or      a
-        sbc     hl, de
-        jp      nz, fail
-        ld      hl, (z8c_mb + 6)
-        ld      a, h
-        or      l
-        jp      nz, fail
-        ld      a, (z8c_mb + 8)
-        cp      4
-        jp      nz, fail
-        ld      a, (z8c_mb + 9)
-        or      a
-        jp      nz, fail
-        ld      a, (z8c_mb + 10)
-        cp      16
-        jp      nz, fail
-        ret
-
-; Check that querying an unavailable block unit clears all geometry fields.
-check_no_info:
-        call    z8c_disk_info
-        cp      Z8C_ST_NOMEDIA
-        jp      nz, fail
-        ld      hl, z8c_mb + 4
-        ld      b, 8
-clear_info:
-        ld      a, (hl)
-        or      a
-        jp      nz, fail
-        inc     hl
-        djnz    clear_info
-        ret
 
 ; Select expected HDSK geometry from the optional mode argument.
 load_mode:
@@ -558,26 +360,14 @@ dpb_byte:
         djnz    dpb_byte
         ret
 
-; Prepare block DMA for slot 1; HL = LBA, DE = buffer.
-dma_setup:
-        ld      (z8c_mb + 4), hl
-        ld      (z8c_mb + 2), de
-        ld      hl, 0
-        ld      (z8c_mb + 6), hl
-        ld      a, 1
-        ld      (z8c_mb), a
-        ret
-
-; A = unit expected to reject read and write as no media.
-dma_no_media:
-        ld      (z8c_mb), a
-        call    z8c_disk_read
-        cp      Z8C_ST_NOMEDIA
-        jp      nz, fail
-        call    z8c_disk_write
-        cp      Z8C_ST_NOMEDIA
-        jp      nz, fail
-        ret
+hdsk_write_group:
+        ld      a, 3
+        jr      hdsk_set_group_command
+hdsk_read_group:
+        ld      a, 2
+hdsk_set_group_command:
+        ld      (command), a
+        jp      hdsk_group
 
 ; B = unit, C = sector, HL = track, DE = buffer. Preserves BC/DE/HL.
 hdsk_stage:
@@ -598,9 +388,17 @@ hdsk_stage:
         ret
 
 hdsk_request:
-        call    hdsk_stage
-        in      a, (HDSK)
-        or      a
+        ex      de, hl
+        ld      a, (command)
+        cp      2
+        ld      a, b
+        jr      nz, hdsk_submit_write
+        call    z8c_hdsk_read
+        jr      hdsk_submit_done
+hdsk_submit_write:
+        call    z8c_hdsk_write
+hdsk_submit_done:
+        ex      de, hl
         ret
 
 hdsk_bad:
@@ -724,9 +522,6 @@ next_row:
         ld      (test_name), de
         ld      a, (hl)
         inc     hl
-        ld      (method), a
-        ld      a, (hl)
-        inc     hl
         ld      (command), a
         ld      a, (hl)
         inc     hl
@@ -774,15 +569,6 @@ timed_group:
 timed_read:
         ld      de, READBUF
 timed_buffer_ready:
-        ld      a, (method)
-        or      a
-        jr      nz, timed_hdsk
-        call    dma_setup
-        ld      a, (command)
-        call    z8c_disk_exec
-        jp      nz, fail
-        jr      check_group
-timed_hdsk:
         call    hdsk_group
 check_group:
         ; Consecutive groups always differ, so a skipped record retains
@@ -810,7 +596,7 @@ advance_group:
         jr      nz, timed_group
         ret
 
-; Verify writes via DMA. Repeat reads through the interface under test
+; Verify writes and repeat reads through HDSK
 ; with a fresh buffer and compare all 512 bytes outside the timed pass.
 verify_extent:
         xor     a
@@ -823,17 +609,10 @@ verify_group:
         ld      h, 0
         ld      de, READBUF
         ld      a, (command)
-        cp      3
-        jr      z, verify_dma
-        ld      a, (method)
-        or      a
-        jr      z, verify_dma
-        call    hdsk_group
-        jr      verify_data
-verify_dma:
-        call    dma_setup
-        call    z8c_disk_read
-        jp      nz, fail
+        push    af
+        call    hdsk_read_group
+        pop     af
+        ld      (command), a
 verify_data:
         call    compare_block
         ld      hl, verify_id
@@ -843,24 +622,16 @@ verify_data:
         jr      nz, verify_group
         ret
 
-; Row descriptor: name, interface (0 DMA / 1 HDSK), command, stride, seed.
+; Row descriptor: name, command, stride, seed.
 bench_rows:
-        dw      row_dma_sw
-        db      0, 3, 1, 11h
-        dw      row_dma_sr
-        db      0, 2, 1, 11h
         dw      row_hdsk_sw
-        db      1, 3, 1, 22h
+        db      3, 1, 22h
         dw      row_hdsk_sr
-        db      1, 2, 1, 22h
-        dw      row_dma_rw
-        db      0, 3, 73, 33h
-        dw      row_dma_rr
-        db      0, 2, 73, 33h
+        db      2, 1, 22h
         dw      row_hdsk_rw
-        db      1, 3, 73, 44h
+        db      3, 73, 44h
         dw      row_hdsk_rr
-        db      1, 2, 73, 44h
+        db      2, 73, 44h
         dw      0
 
 dpb:    db      32, 0, 5, 31, 1, 0f9h, 7, 0ffh, 3, 0ffh
@@ -878,7 +649,6 @@ hdsk_tracks:    dw 2048
 test_name:      dw 0
 row_ptr:        dw 0
 command:        db 0
-method:         db 0
 stride:         db 0
 group_id:       db 0
 groups_left:    db 0
@@ -888,21 +658,15 @@ pass_msg:       db "PASS: ", 0
 fail_msg:       db "FAIL: ", 0
 checks_done:    db "RAW CHECKS PASS", 13, 10, 0
 bench_complete: db "RAW BENCH PASS", 13, 10, 0
-name_discovery: db "DMA discovery/init", 0
-name_metadata:  db "disk/floppy metadata", 0
+name_discovery: db "DMA and SIMH discovery", 0
 name_small:     db "small raw image and bounds", 0
 name_dpb:       db "HDSK parameter reply", 0
-name_cross_read: db "DMA write/HDSK read", 0
-name_cross_write: db "HDSK write/DMA read/neighbors", 0
-name_last:      db "last block and bit31 alias", 0
-name_dma_errors: db "DMA ranges/media/read-only", 0
+name_cross_read: db "HDSK write/read", 0
+name_cross_write: db "HDSK write/read/neighbors", 0
+name_last:      db "last block", 0
 name_hdsk_errors: db "HDSK ranges/media/read-only", 0
 name_reset:     db "HDSK partial/reset/pending cancellation", 0
-row_dma_sw:     db "BENCH dma-seq-write 65536", 0
-row_dma_sr:     db "BENCH dma-seq-read 65536", 0
 row_hdsk_sw:    db "BENCH hdsk-seq-write 65536", 0
 row_hdsk_sr:    db "BENCH hdsk-seq-read 65536", 0
-row_dma_rw:     db "BENCH dma-random-write 65536", 0
-row_dma_rr:     db "BENCH dma-random-read 65536", 0
 row_hdsk_rw:    db "BENCH hdsk-random-write 65536", 0
 row_hdsk_rr:    db "BENCH hdsk-random-read 65536", 0

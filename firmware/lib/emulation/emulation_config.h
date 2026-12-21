@@ -7,7 +7,7 @@
 #pragma once
 
 #ifndef FEAT_ROMWBW
-/** @brief Include the RomWBW monitor launcher, numbered image discovery, and 512-byte block DMA. */
+/** @brief Include the RomWBW monitor launcher, numbered image discovery, and RomWBW image support. */
 #define FEAT_ROMWBW 1
 #endif
 
@@ -155,11 +155,6 @@
 #ifndef FEAT_BANKING
 /** @brief Enable behavioral autodetection and switching for 2-window and 4-window banked memory cards. */
 #define FEAT_BANKING 1
-#endif
-
-#ifndef FEAT_TIMER_IRQ
-/** @brief Drive Z80 /INT from the 50 Hz DMA timer when enabled by the guest. */
-#define FEAT_TIMER_IRQ 0
 #endif
 
 #ifndef FEAT_DEBUG_SLOW_CPU

@@ -27,7 +27,7 @@ flowchart TD
 
 ## From a port write to a DMA reply
 
-When the running guest writes `SYS_INFO` to the DMA port, the
+When the running guest writes `SYS_GET_ARGS` to the DMA port, the
 [port dispatcher](../../firmware/lib/bus/io.c) samples the opcode while
 the board holds /WAIT low. Asserting /BUSRQ releases /WAIT so the Z80
 can finish the cycle and grant the bus. The AVR can then write the
@@ -35,15 +35,15 @@ reply to RAM.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Bus handoff for a successful SYS_INFO request
+    accTitle: Bus handoff for a successful SYS_GET_ARGS request
     participant Z as Z80
     participant A as AVR firmware
     participant M as Z80 RAM
-    Z->>A: OUT to DMA port (SYS_INFO, 10h)
+    Z->>A: OUT to DMA port (SYS_GET_ARGS, 13h)
     Note over A: dma_command schedules execute
     A->>Z: Assert /BUSRQ, releasing /WAIT
     Z-->>A: Grant bus (/BUSACK low)
-    A->>M: Write 10-byte mailbox reply
+    A->>M: Write 8-byte mailbox reply and argument strings
     A->>Z: Release bus
     Z->>M: Read reply
 ```

@@ -33,11 +33,6 @@ static unsigned diskimg_syncs, diskimg_flushes;
 uint8_t acia_attached_units[ACIA_COUNT];
 mem_type_t mem_type = MEM_512K_RAM;
 static unsigned ctl_reads[4], ctl_writes[4], dat_reads[4], dat_writes[4];
-#if FEAT_TIMER_IRQ
-static unsigned irq_syncs;
-static uint8_t timer_pending;
-static unsigned irq_latch_writes, irq_asserts, irq_releases;
-#endif
 static uint8_t last_data, msx_row;
 static const uint8_t* pending_samples;
 static size_t samples_left;
@@ -86,11 +81,7 @@ uint8_t mock_gpio_read(uint8_t port)
             return active_edge.portb;
         /* Supply one timer state per run-loop iteration when scripted. */
         if (samples_left) {
-#if FEAT_TIMER_IRQ
-            timer_pending = *pending_samples++;
-#else
             (void)*pending_samples++;
-#endif
             if (--samples_left == 0)
                 watch_flag = 1;
         }
@@ -164,15 +155,7 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
 void mock_gpio_toggle(uint8_t port, uint8_t mask) { assert(0); }
 void iox0_set(uint8_t reg, uint8_t mask)
 {
-#if FEAT_TIMER_IRQ
-    if (mask == INTERRUPT) {
-        assert(reg == IOX_IODIR(CTRLX_PORT));
-        assert(!timer_pending && irq_asserts == irq_releases + 1);
-        irq_releases++;
-    } else
-#else
     (void)reg;
-#endif
     {
         assert(mask == IORQ || mask == (IORQ | MREQ));
         if (mask & IORQ)
@@ -181,16 +164,7 @@ void iox0_set(uint8_t reg, uint8_t mask)
 }
 void iox0_clear(uint8_t reg, uint8_t mask)
 {
-#if FEAT_TIMER_IRQ
-    if (mask == INTERRUPT && reg == IOX_GPIO(CTRLX_PORT))
-        irq_latch_writes++;
-    else if (mask == INTERRUPT && reg == IOX_IODIR(CTRLX_PORT)) {
-        assert(timer_pending && irq_asserts == irq_releases);
-        irq_asserts++;
-    } else
-#else
     (void)reg;
-#endif
     {
         assert(mask == IORQ || mask == MWAIT);
         if (mask == IORQ)
@@ -242,27 +216,7 @@ void diskimg_sync_all(bool flush_floppy)
     if (flush_floppy)
         diskimg_flushes++;
 }
-void dma_on_z80_start(void)
-{
-#if FEAT_TIMER_IRQ
-    timer_pending = 0;
-#endif
-}
 void dma_mailbox_reset(void) {}
-void dma_timer_reset(void)
-{
-#if FEAT_TIMER_IRQ
-    timer_pending = 0;
-#endif
-}
-uint8_t dma_timer_irq_pending(void)
-{
-#if FEAT_TIMER_IRQ
-    return timer_pending;
-#else
-    return 0;
-#endif
-}
 static char list_buf[2048];
 static size_t list_len;
 
@@ -338,14 +292,6 @@ FRESULT cpmfs_close_all(void) { cpmfs_closes++; return FR_OK; }
 uint8_t dma_probe(void) { dma_probes++; return DMA_MAGIC; }
 void dma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
 
-#if FEAT_TIMER_IRQ
-static void mock_irq_sync(void)
-{
-    /* Must run while Z80 is still held in /WAIT, before BUSRQ_LO releases it. */
-    assert(busrq_lo_calls == 0);
-    irq_syncs++;
-}
-#endif
 
 static uint8_t request(uint8_t port, uint8_t signals, uint8_t data)
 {
@@ -437,14 +383,6 @@ static void check_other_ports(void)
     assert(request(0x0C, WR, 0xff) == 0xff && bus_outputs == 0);
     assert(request(0x0F, WR, 0xff) == 0xff && bus_outputs == 0);
 
-#if FEAT_TIMER_IRQ
-    irq_sync_function = mock_irq_sync;
-    assert(request(0x07, WR, 0xff) == DMA_MAGIC && bus_outputs == 1);
-    assert(dma_probes == 2 && irq_syncs == 1 && busrq_lo_calls == 1);
-    request(0x07, RD, 0x42);
-    assert(hdisk_cmds == 2 && last_data == 0x42 && irq_syncs == 2 && busrq_lo_calls == 1);
-    irq_sync_function = NULL;
-#endif
 }
 
 static void check_device_lookup_and_listing(void)
@@ -537,27 +475,6 @@ static void check_dma_flag(void)
     pending_samples = NULL;
 }
 
-#if FEAT_TIMER_IRQ
-static void check_timer_irq(void)
-{
-    static const uint8_t polling[] = { 0, 0, 0 };
-    static const uint8_t with_interrupts[] = { 1, 1, 0, 1 };
-    set_haltmask(0);
-    pending_samples = polling;
-    samples_left = sizeof polling;
-    z80_run();
-    assert(irq_latch_writes == 0 && irq_asserts == 0 && irq_releases == 0);
-
-    pending_samples = with_interrupts;
-    samples_left = sizeof with_interrupts;
-    z80_run();
-    /* ACK releases the first interrupt. Session teardown releases the second. */
-    assert(irq_asserts == 2 && irq_releases == 2 && !timer_pending);
-    assert(irq_sync_function == NULL);
-    assert(cpmfs_closes == 2 * FEAT_CPM_FAT && ctrl_resets == 2);
-    pending_samples = NULL;
-}
-#endif
 
 static void check_stops(void)
 {
@@ -610,18 +527,6 @@ static void check_stops(void)
         assert(watch_flag && !list_len);
     }
 
-#if FEAT_TIMER_IRQ
-    /* The locally driven timer interrupt has no captured input bit. */
-    static const uint8_t timer[] = { 1, 1, 1 };
-    asserted = 0;
-    set_haltmask(INTERRUPT);
-    watch_mask = INTERRUPT;
-    pending_samples = timer;
-    samples_left = sizeof timer;
-    z80_run();
-    assert(!watch_flag && !strcmp(list_buf, "breaking due to int signal\n"));
-    assert(irq_asserts == irq_releases && !timer_pending);
-#endif
 
     /* An address breakpoint stops regardless of the trace range. */
     const uint8_t events[] = { MEMRD, OPFETCH };
@@ -874,9 +779,6 @@ int main(void)
     check_device_lookup_and_listing();
     check_iowait_detection();
     check_dma_flag();
-#if FEAT_TIMER_IRQ
-    check_timer_irq();
-#endif
     check_stops();
     check_prefixes();
     check_fast_miss();

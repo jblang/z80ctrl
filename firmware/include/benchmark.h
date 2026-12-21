@@ -155,7 +155,7 @@ bench_position_t bench_position(void);
  */
 void bench_disk(bench_disk_op_t op, bench_position_t start);
 
-/** @brief Record a completed selector, SYS_INFO or sequential record request while armed.
+/** @brief Record a completed selector, FGETFREE or sequential record request while armed.
  * @param port Low address byte of the Z80 I/O cycle.
  * @param read True when the Z80 asserted /RD.
  * @param data Byte read or written during the port cycle.

@@ -112,18 +112,13 @@
  *
  * Each of the four ACIAs has a status/control port and a data port.
  * @ref acia_attach() routes each direction to a physical UART or file.
- * @ref acia_routes() reports attached pairs at their default ports through
- * SYS_INFO; SYS_INFO clears both `acia_routes` and
- * `DMA_SYS_FEAT_SIMH_FLOPPY` when their quadrant is disabled by the active J4
- * wait range.
+ * The monitor lists routes through attach and survey.
  *
  * The z80ctrl block contains the selector, data and DMA ports at 05h–07h.
  * @ref ctrl_dat_read() and @ref ctrl_dat_write() handle the RTC at 00h–0Ah,
  * timer at 10h–14h and GPIO at 20h–26h. Reading the low tick byte latches
  * the upper three bytes. The monitor uses @ref iox_gpio_read() and
- * @ref iox_gpio_write() for GPIO. SPI transactions use @ref DMA_CMD_SPI_XFER.
- * Each @ref dma_spi_mailbox_t specifies the odd U2 address and header
- * independently of GPIOSEL.
+ * @ref iox_gpio_write() for GPIO.
  * See the <a href="../../../docs/reference/dma-and-byte-io.md#default-ports">byte-I/O reference</a>.
  *
  * @section device_storage Mounted images and FAT handles
@@ -158,7 +153,7 @@
  * file slots, and one directory cursor. @ref cpmfs_search_result() supplies
  * the byte count and slot for each client's directory format.
  * @ref cpmfs_close_all() releases the shared state.
- * The clock adapter in @ref cpmclock.h uses the same RTC as native DMA.
+ * The clock adapter in @ref cpmclock.h uses the physical RTC for BDOS clock operations.
  * Guest directory entries carry file and label data. Native FAT metadata
  * calls expose FAT modification dates. For the protocol details, see the
  * <a href="../../../docs/reference/dma-and-byte-io.md">DMA wire reference</a>

@@ -18,7 +18,7 @@ profiles = {
     "rev4": (set(), {"BOARD_REV": "4"}, True),
     "ds1306": (set(), {"FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "1"}, True),
     "optional": (set(), {"FEAT_BENCHMARK": "1", "FEAT_SST_FLASH": "1",
-                         "FEAT_DEBUG_BDOS": "1", "FEAT_XYMODEM": "1", "FEAT_TIMER_IRQ": "1"}, True),
+                         "FEAT_DEBUG_BDOS": "1", "FEAT_XYMODEM": "1"}, True),
     "minimal": (set(),
                 {"FEAT_RTC": "0", "FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "0",
                  "FEAT_SN76489": "0", "FEAT_MSX_KEY": "0",
@@ -212,7 +212,8 @@ def check(profile, options, out, doxygen):
         assert member(rtc, name).find("location").get("bodyfile") == (None if profile == "minimal" else expected_rtc)
     dma = preprocessed("firmware/lib/emulation/dma.c")
     assert ("bdos_execute(" in dma) == (profile != "minimal")
-    assert ("rtc_get(" in dma) == (profile != "minimal")
+    assert "rtc_get(" not in dma
+    assert ("rtc_get(" in preprocessed("firmware/lib/emulation/control.c")) == (profile != "minimal")
     for source, name, body, enabled in (
         ("firmware/lib/bus/memory.h", "mem_bank", "firmware/lib/bus/memory.c", profile != "minimal"),
         ("firmware/lib/bus/memory.h", "mem_bank_addr", "firmware/lib/bus/memory.c", profile != "minimal"),

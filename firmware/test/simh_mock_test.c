@@ -37,7 +37,6 @@ int printf_P(const char* format, ...)
 }
 uint32_t timer_millis(void) { return millis; }
 uint16_t uart_testrx(uint8_t uart) { (void)uart; return 0; }
-uint8_t dma_timer_irq_pending(void) { return 0; }
 bool iorq_port_enabled(uint8_t port) { (void)port; return true; }
 bool simh_clock_get(bool cpm3, uint8_t* out)
 {

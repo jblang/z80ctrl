@@ -135,7 +135,6 @@
 
 - [Try GPIO loopback].
 - [Reserve SPI chip selects].
-- [Read an MCP3008 using SPI DMA].
 - [Update an older IOX program].
 
 ### DMA requests and the mailbox
@@ -250,7 +249,6 @@
 [Read the RTC from Turbo Pascal]: ../reference/dma-and-byte-io.md#read-the-clock-in-turbo-pascal
 [Try GPIO loopback]: native-programming.md#accessing-the-io-expander
 [Reserve SPI chip selects]: firmware-installation.md#reserve-spi-chip-selects
-[Read an MCP3008 using SPI DMA]: ../reference/guest-assembly.md#iox-spi
 [Update an older IOX program]:
   ../reference/dma-and-byte-io.md#upgrading-iox-programs
 [Probe the DMA interface]:

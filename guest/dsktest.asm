@@ -60,7 +60,6 @@ DSK_C_WRITE:    equ     80h
 DSK_SECSIZ:     equ     137
 DSK_SPT:        equ     32
 DSK_DRIVES:     equ     8
-DSK_MIN_BYTES:  equ     (DSK_SPT + 6) * DSK_SECSIZ ; through track 1 sector 5
 
 ; ============================================================================
 ; Drive, head & sector primitives
@@ -179,17 +178,6 @@ dsk_write_buf:
 main:
         ld      hl, s_banner
         call    z8c_con_puts
-        call    z8c_sys_info
-        jr      nz, no_controller
-        ld      a, (z8c_mb + 1)
-        and     Z8C_FEAT_SIMH_FLOPPY
-        jr      nz, discover_drives
-no_controller:
-        ld      hl, s_no_controller
-        call    z8c_con_puts
-        halt
-
-discover_drives:
 
         ld      a, 0ffh
         ld      (tgt_drv), a
@@ -204,7 +192,7 @@ discover_drives:
         cp      2
         jr      c, scan_drvs
         jr      nz, bad_arg
-        call    z8c_arg_next            ; DE -> argv[1]
+        call    z8c_arg_next
         ld      a, (de)
         sub     '0'
         cp      DSK_DRIVES
@@ -221,34 +209,12 @@ discover_drives:
         jr      nz, bad_arg
         ld      a, b
         ld      (tgt_drv), a
-        ; The controller zero-pads short reads. Check the real backing length
-        ; before saving sectors so restoration cannot extend a short image.
-        call    z8c_floppy_info
-        jr      nz, bad_fixture
-        ld      a, (z8c_mb + 11)
-        and     Z8C_DISK_RO
-        jr      nz, bad_fixture
-        ld      hl, (z8c_mb + 6)        ; A nonzero high word already exceeds the fixture's minimum length
-        ld      a, h
-        or      l
-        jr      nz, enable_writes
-        ld      hl, (z8c_mb + 4)
-        ld      de, DSK_MIN_BYTES
-        or      a
-        sbc     hl, de
-        jr      c, bad_fixture
-enable_writes:
         ld      a, 1
         ld      (write_enabled), a
         jr      scan_unm
 
 bad_arg:
         ld      hl, s_badarg
-        call    z8c_con_puts
-        halt
-
-bad_fixture:
-        ld      hl, s_fixture
         call    z8c_con_puts
         halt
 
@@ -351,13 +317,8 @@ run_suite:
 done:
         halt
 
-; Return Z iff drive A (0..7) is mounted and is not a 512-byte block image.
+; Return Z iff the 88-DISK controller reports media in drive A (0..7).
 check_dsk_drv:
-        ld      (chk_tmp), a
-        call    z8c_disk_info
-        cp      Z8C_ST_NOMEDIA
-        ret     nz
-        ld      a, (chk_tmp)
         call    dsk_select
         jp      dsk_is_mnt
 
@@ -910,10 +871,8 @@ finish_decimal_digit:
 ; ============================================================================
 ; Strings & buffers
 ; ============================================================================
-s_no_controller: db "Altair controller unavailable", 0dh, 0ah, 0
 s_banner:       db "z80ctrl 88-DISK floppy test suite", 0dh, 0ah, 0
 s_badarg:       db "usage: dsktest [drive 0-7 with a disposable .dsk mounted]", 0dh, 0ah, 0
-s_fixture:      db "Cannot verify a writable .dsk of at least 5206 bytes. No writes performed.", 0dh, 0ah, 0
 s_hint:         db "Sector write tests require an explicit drive with a disposable .dsk.", 0dh, 0ah, 0
 s_pass:         db "PASS: ", 0
 s_fail:         db "FAIL: ", 0
@@ -939,7 +898,6 @@ n_skip:         db 0
 tgt_drv:        db 0ffh
 unm_drv:        db 0ffh
 write_enabled:  db 0
-chk_tmp:        db 0
 
 ; Scratch RAM immediately after the loaded program.
 argbuf:         equ $

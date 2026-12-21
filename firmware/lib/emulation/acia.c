@@ -96,6 +96,18 @@ void acia_init(void)
     acia_attached_units[0] = 1;
 }
 
+uint8_t acia_uart_pairs(void)
+{
+    uint8_t pairs = 0;
+    for (uint8_t port = 0; port < 2; ++port) {
+        uint8_t uart = ACIA_UART0 + port;
+        if (endpoints[endpoint_index(port, ACIA_INPUT)].mode == uart &&
+            endpoints[endpoint_index(port, ACIA_OUTPUT)].mode == uart)
+            pairs |= 1u << port;
+    }
+    return pairs;
+}
+
 void acia_reset(void)
 {
     memset(ctrl, 0, sizeof ctrl);
@@ -104,18 +116,6 @@ void acia_reset(void)
         if (out->mode == ACIA_FILE && f_sync(&out->file) != FR_OK)
             printf_P(PSTR("error syncing ACIA%u output\n"), i);
     }
-}
-
-uint8_t acia_routes(void)
-{
-    uint8_t routes = 0;
-    for (uint8_t i = ACIA_COUNT; i-- > 0;) {
-        uint8_t in = endpoints[endpoint_index(i, ACIA_INPUT)].mode;
-        uint8_t out = endpoints[endpoint_index(i, ACIA_OUTPUT)].mode;
-        routes <<= 2;
-        routes |= in == out ? in : ACIA_FILE;
-    }
-    return routes;
 }
 
 bool acia_conflict(const FIL* file, bool writing)

@@ -45,7 +45,6 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("io-no-altair", io_sources, (*io_flags, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("io-no-video", io_sources, (*io_flags, "-DFEAT_TMS9918=0"))
     run_rev6_mock("io-no-rtc", io_sources, (*io_flags, *no_rtc))
-    run_rev6_mock("io-timer-irq", io_sources, (*io_flags, "-DFEAT_TIMER_IRQ=1"))
     acia_sources = ("test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c")
     run_rev6_mock("acia", acia_sources, ("-Werror=return-type",))
     run_rev6_mock("acia-no-simh", acia_sources, ("-Werror=return-type", "-DFEAT_SIMH=0"))
@@ -83,17 +82,10 @@ def register_cases(run_rev6_mock, firmware):
     )
     dma_flags = ("-DF_CPU=20000000UL", "-Werror=return-type")
     run_rev6_mock("dma", dma_sources, (*dma_flags, *no_rtc))
-    run_rev6_mock("dma-spi", (
-        *dma_sources, "test/iox_mock.c", "lib/iox/mcp23s17.c", "lib/emulation/control.c",
-    ), (*dma_flags, *no_rtc, spi_masks))
     run_rev6_mock("dma-no-bdos", dma_sources, (*dma_flags, *no_rtc, "-DFEAT_BDOS_FAT=0"))
     run_rev6_mock("dma-no-altair", dma_sources, (*dma_flags, *no_rtc, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("dma-no-romwbw", dma_sources, (*dma_flags, *no_rtc, "-DFEAT_ROMWBW=0"))
     run_rev6_mock("dma-native", dma_sources, (*dma_flags, *no_rtc, *native_flags))
-    run_rev6_mock("dma-rtc", (
-        *dma_sources, "lib/peripherals/mmc.c", "lib/peripherals/rtc.c",
-    ), (*dma_flags, *mock_rtc))
-    run_rev6_mock("dma-timer-irq", dma_sources, (*dma_flags, *no_rtc, "-DFEAT_TIMER_IRQ=1"))
     run_rev6_mock("xmodem", (
         "test/xmodem_mock_test.c", "lib/util/xmodem.c", "lib/util/ffwrap.c",
     ))

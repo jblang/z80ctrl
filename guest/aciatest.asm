@@ -31,11 +31,6 @@ start:
 
         include "z80ctrl.asm"
 
-; ============================================================================
-; Physical UART baud codes
-Z8C_BAUD_9600:  equ     07h
-Z8C_BAUD_38400: equ     09h
-
 ; With a UART1 TX-to-RX jumper, the loopback argument enables receive tests.
 main:
         ld      hl, argbuf
@@ -77,10 +72,6 @@ start_suite:
         jr      nz, summary             ; Never send loopback data to a redirected output
         ld      hl, t_loopback
         ld      de, nm_loopback
-        call    run_test
-
-        ld      hl, t_uart1_baud
-        ld      de, nm_uart1_baud
         call    run_test
 
 summary:
@@ -157,12 +148,12 @@ ret_fail:
         ret
 
 ; ============================================================================
-; Required test routes are UART0, UART1, detached, detached.
+; Require both physical pairs. File outputs can also report TX-ready.
 t_pairs:
-        call    z8c_sys_info
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 9)
-        cp      09h
+        ld      c, Z8C_CTRL_SEL
+        ld      a, Z8C_UART_PAIRS
+        call    z8c_ctrl_rd
+        cp      03h                     ; FFh on older firmware must fail too
         jp      nz, ret_fail
         ld      c, Z8C_ACIA0_CTL
 next_pair:
@@ -233,70 +224,6 @@ pause_rx:
         jp      nz, ret_fail
         jp      ret_pass
 
-; UART1 baud rate switching, bounds check, and restore
-t_uart1_baud:
-        call    z8c_sys_info
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 7)         ; uart_baud[1]
-        cp      20h                     ; only codes 0..31 can be restored
-        ld      b, 2                    ; SKIP for a custom monitor baud rate
-        ret     nc
-        ld      (saved_uart1_baud), a
-
-        ld      b, 1
-        ld      a, Z8C_BAUD_9600
-        call    z8c_sys_baud
-        jr      nz, restore_baud_on_failure
-        ld      a, (z8c_mb + 2)
-        cp      Z8C_BAUD_9600
-        ld      a, 0e1h
-        jr      nz, restore_baud_on_failure
-        call    z8c_sys_info
-        jr      nz, restore_baud_on_failure
-        ld      a, (z8c_mb + 7)
-        cp      Z8C_BAUD_9600
-        ld      a, 0e2h
-        jr      nz, restore_baud_on_failure
-
-        ld      b, 1
-        ld      a, Z8C_BAUD_38400
-        call    z8c_sys_baud
-        jr      nz, restore_baud_on_failure
-        call    z8c_sys_info
-        jr      nz, restore_baud_on_failure
-        ld      a, (z8c_mb + 7)
-        cp      Z8C_BAUD_38400
-        ld      a, 0e3h
-        jr      nz, restore_baud_on_failure
-
-        ; Invalid UART 2 must return Z8C_ST_RANGE
-        ld      b, 2
-        ld      a, Z8C_BAUD_9600
-        call    z8c_sys_baud
-        cp      Z8C_ST_RANGE
-        jr      nz, restore_baud_on_failure
-
-        ; Restore original UART1 baud
-        ld      b, 1
-        ld      a, (saved_uart1_baud)
-        call    z8c_sys_baud
-        jp      nz, ret_fail
-        ld      a, (saved_uart1_baud)
-        ld      hl, z8c_mb + 2
-        cp      (hl)
-        ld      a, 0e4h
-        jp      nz, ret_fail
-        jp      ret_pass
-
-; Attempt to restore UART1 even when a baud-rate check fails. Keep its detail code.
-restore_baud_on_failure:
-        push    af
-        ld      b, 1
-        ld      a, (saved_uart1_baud)
-        call    z8c_sys_baud
-        pop     af
-        jp      ret_fail
-
 ; ============================================================================
 ; Formatting helpers & strings
 ; ============================================================================
@@ -361,13 +288,11 @@ s_skipped:      db " skipped", 0
 
 nm_pairs:       db "acia_pairs", 0
 nm_loopback:    db "acia_loopback", 0
-nm_uart1_baud:  db "uart1_baud_rt", 0
 
 n_pass:         db 0
 n_fail:         db 0
 n_skip:         db 0
 loopback:       db 0
-saved_uart1_baud: db 0
 
 ; Scratch RAM immediately after the loaded program.
 argbuf:         equ $

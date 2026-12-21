@@ -186,7 +186,7 @@ uint8_t floppy_mount(uint8_t drv, const char* filename)
     uint8_t head = ctl.status & (S_HEADLOAD_BM | S_READRDY_BM);
     if (!diskimg_mount(drv, filename, 0))
         return 0;
-    if (drv == ctl.unit)
+    if (drv == ctl.unit && diskimg_is_raw137(diskimg_get(drv)))
         ctl.status = head;
     return 1;
 }
@@ -203,7 +203,7 @@ uint8_t floppy_status(void)
      * Otherwise a monitor mount or RomWBW rescan can change media without a select. */
     if (!(ctl.status & S_HEADLOAD_BM)) {
         const diskimg_slot_t* slot = diskimg_get(ctl.unit);
-        if (!slot || !slot->mounted)
+        if (!diskimg_is_raw137(slot))
             return 0xff;
     }
     uint8_t status = ctl.status | S_MOUNTED_BM | S_HEADMOVE_BM | S_ENABLED_BM;
@@ -217,7 +217,7 @@ void floppy_control(uint8_t cmd)
     if (!require_selected(PSTR("control")))
         return;
     const diskimg_slot_t* slot = diskimg_get(ctl.unit);
-    if (!slot->mounted || flush_sector() != FR_OK)
+    if (!diskimg_is_raw137(slot) || flush_sector() != FR_OK)
         return;
 
     if (cmd & C_STEPIN_BM) {
@@ -313,7 +313,7 @@ int floppy_bootload(void)
         return 0;
     }
     bool simh = slot->format == DISKIMG_FMT_SIMH;
-    if (!simh && slot->format != DISKIMG_FMT_ALTAIR) {
+    if (!diskimg_is_raw137(slot)) {
         puts_P(PSTR("boot error: expected an Altair or SIMH image"));
         return 0;
     }

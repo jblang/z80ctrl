@@ -11,6 +11,6 @@ The physical copy used stock firmware with both ports enabled.
    `HD.DSK` mounted in slot B using `simh`. Copy a binary from A: to I:
    and back with PIP verification. Reopen the disk and compare the data.
    The FEh file clients and benchmark timers are unavailable in this build.
-3. Check floppy reads and the native block DMA path independently. Record
+3. Check floppy reads and raw FDh transfers in 512-byte mode. Record
    the board settings, firmware hash, results and cleanup. Restore stock
    firmware.

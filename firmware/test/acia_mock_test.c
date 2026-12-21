@@ -224,8 +224,9 @@ static void check_simh(void)
 int main(void)
 {
     acia_init();
+    assert(acia_uart_pairs() == 1);
     assert(acia_attached(0) && !acia_attached(1) && !acia_attached(2) && !acia_attached(3));
-    assert(acia_routes() == 1 && !acia_status(1) && !acia_status(2) && !acia_status(3));
+    assert(!acia_status(1) && !acia_status(2) && !acia_status(3));
     mock_rx[0] = 0;
     mock_rx[1] = 0;
     mock_txfree[0] = 64;
@@ -245,8 +246,10 @@ int main(void)
     assert(acia_simh_detach(ACIA_OUTPUT) && !acia_attached(1));
 #endif
     assert(acia_attach(1, ACIA_INPUT, ACIA_UART1, NULL));
+    assert(acia_uart_pairs() == 1);
     assert(acia_attach(1, ACIA_OUTPUT, ACIA_UART1, NULL));
-    assert(acia_routes() == 9 && acia_status(1) == 0x02);
+    assert(acia_uart_pairs() == 3);
+    assert(acia_status(1) == 0x02);
 
     /* FIFO-aware TDRE: TDRE stays 1 while txfree > 0, clears at 0. */
     mock_txfree[0] = 1;
@@ -347,7 +350,6 @@ int main(void)
     acia_attach(2, ACIA_OUTPUT, ACIA_UART0, NULL);
     acia_attach(3, ACIA_INPUT, ACIA_UART0, NULL);
     acia_attach(3, ACIA_OUTPUT, ACIA_UART0, NULL);
-    assert(acia_routes() == 0x79);
     assert(acia_attached(0) && acia_attached(1) && acia_attached(2) && acia_attached(3));
     mock_rx[1] = 1;
     mock_rx_byte[1] = 'X';

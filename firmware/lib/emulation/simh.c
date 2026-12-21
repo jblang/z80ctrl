@@ -12,7 +12,6 @@
 #include "acia.h"
 #include "avr_timer.h"
 #include "avr_uart.h"
-#include "dma.h"
 #include "ffwrap.h"
 #include "harvard.h"
 #include "io.h"
@@ -325,7 +324,7 @@ NOINLINE void simh_write(uint8_t data)
         break;
     case CMD_IDLE:
         if (!uart_testrx(0) && !WATCH_FLAG_GET() && !simh_irq_timer_active() &&
-            !simh_irq_pending() && !dma_timer_irq_pending())
+            !simh_irq_pending())
             _delay_ms(1);
         break;
     case CMD_GET_ZSDOS_CLOCK:

@@ -20,13 +20,25 @@ def run(workdir, execute, card, seed):
     shared = workdir / "HELLO.TXT"
     shared.write_bytes(b"Hello from the SD card.\r\n\x1a")
 
+    image = workdir / "incompatible.img"
+    shutil.copyfile(template, image)
+    altair = workdir / "ALTAIR.DSK"
+    with altair.open("wb") as stream:
+        stream.truncate(8 * 1024 * 1024)
+    mtools("mcopy", image, altair, "::/")
+    output = execute(image, "monitor", "mount B: ALTAIR.DSK simh", "romwbw", "mount")
+    require("512-byte hard disk or an empty slot at B:" in output and
+            "B: ALTAIR.DSK (R/W) HDSK SIMH" in output and "RomWBW HBIOS" not in output,
+            image, "reject a 128-byte mount without replacing it", output)
+
     # All controls use the same prompt response time. Change only one
     # initial condition per launch, and keep the previous guest's RAM on relaunch.
     rng = random.Random(seed)
     delay = rng.randrange(10000, 100001)
     banks = rng.randrange(256)
     print(f"RomWBW seed {seed}, response delay {delay} cycles, alternate mapper {banks:02x}")
-    for scenario in ("bare", "acia", "sparse", "aux", "ls", "pending", "banks", "cpm22", "cpm3", "share22", "share3"):
+    for scenario in ("bare", "acia", "sparse", "aux", "ls", "pending", "banks",
+                     "cpm22", "cpm3", "clock", "share22", "share3"):
         # AUX is a reserved device name on Windows, even with an extension.
         image = workdir / ("uart-aux.img" if scenario == "aux" else f"{scenario}.img")
         shutil.copyfile(template, image)
@@ -42,20 +54,25 @@ def run(workdir, execute, card, seed):
                 all(line.startswith("banks=10 vector=") for line in resets),
                 image, "each reset and first fetch in the boot bank", trace)
         for marker in ("RomWBW HBIOS", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
-                       "MD0: TYPE=RAM", "Disk 1      Z8CDSK0:", "Boot [H=Help]:"):
+                       "MD0: TYPE=RAM", "Disk 1      HDSK0:", "Boot [H=Help]:"):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
         require("breaking due to" not in output, image, "silent return on the halt key", output)
-        ports = {"acia": (16, 18, 20, 22), "sparse": (16, 22), "aux": (16, 18)}.get(scenario, (16,))
-        require(output.count("\nZ8CSER") == boots * len(ports), image, "attached ACIA count", output)
-        for unit, port in enumerate(ports):
-            marker = f"Z8CSER{unit}: IO=0x{port:02X}"
-            require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
+        require(output.count("\nSSER:") == boots, image, "console ACIA", output)
         if scenario == "ls":
             require("ROMWBW/" in output, image, "ROMWBW in the root listing", output)
         if scenario == "cpm22":
             require("CP/M-80 v2.2" in output, image, "CP/M 2.2 prompt", output)
         if scenario == "cpm3":
             require("CP/M v3.0 [BANKED]" in output, image, "banked CP/M 3 prompt", output)
+        if scenario == "clock":
+            speeds = re.findall(r"CPU speed is ([\d.]+) MHz \((\w+)\)", output)
+            require(speeds == [("5.000", "Half")] * 2 + [("10.000", "Full")] * 2 and
+                    output.count("does not support CPU speed configuration") == 1,
+                    image, "reject double speed, retain half speed and restore full speed", output)
+            times = [(int(t), float(s)) for t, s in re.findall(r"(\d+) Ticks\s+([\d.]+) Seconds", output)]
+            require(len(times) == 3 and 0 < times[0][0] < times[1][0] < times[2][0] and
+                    times[0][1] < times[1][1] and times[2][1] < times[1][1],
+                    image, "advancing ticks and seconds, TIMER /Z resets only seconds", output)
         if scenario.startswith("share"):
             loader = "CP/NET 1.2 loading complete." if scenario == "share22" else "NDOS3 Started."
             require(loader in output, image, loader, output)

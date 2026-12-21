@@ -7,9 +7,8 @@ from .fixtures import mtools, require
 
 
 Z8CTEST = (
-    "dma_probe", "sys_info", "clkdiv_roundtrip", "prg_args", "timer_50hz",
-    "fat_file_io", "rtc_nvram", "iox_selectors",
-    "disk_info_probe", "disk_block_read", "mailbox_move",
+    "dma_probe", "simh_speed", "prg_args", "stopwatch", "fat_file_io",
+    "simh_clock", "iox_selectors", "hdsk_read", "mailbox_move",
 )
 BDOSTEST = (
     "bdos_vectors", "bdos_allocvec", "bdos_make_write", "bdos_open_read",
@@ -18,7 +17,7 @@ BDOSTEST = (
     "bdos_delete",
 )
 ACIATEST = (
-    "acia_pairs", "acia_loopback", "uart1_baud_rt",
+    "acia_pairs", "acia_loopback",
 )
 DSKTEST = (
     "dsk_unmounted", "dsk_select_stat", "dsk_home_step", "dsk_head_sector",
@@ -29,7 +28,7 @@ BOARD_BENCH_ROWS = {"timer": 1, **dict.fromkeys((
     "read-page", "write-page", "read-bank", "write-bank", "read-window", "write-window",
     "write-block-4064", "write-block-406c",
 ), 256)}
-GUEST_BENCH_ROWS = dict.fromkeys(("selector-out", "selector-in", "sys-info"), 4096)
+GUEST_BENCH_ROWS = dict.fromkeys(("selector-out", "selector-in", "fgetfree"), 4096)
 HALT = "breaking due to halt signal"
 FLOPPY_PATH = "::/TESTS/DSKTST.DSK"
 BLOCK_PATH = "::/TESTS/BLKTEST.IMG"
@@ -149,28 +148,28 @@ def benchmark(workdir, execute, card):
                 image, f"{expected} and one HALT per guest", output)
         return output
 
-    bad = batch("bad-reply", "bench-bad", ["FAIL: SELECTOR", "FAIL: SYS_INFO", "FAIL: incomplete benchmark"])
-    require(not re.search(r"^BENCH ns (selector-|sys-info)", bad, re.M), template,
+    bad = batch("bad-reply", "bench-bad", ["FAIL: SELECTOR", "FAIL: FGETFREE", "FAIL: incomplete benchmark"])
+    require(not re.search(r"^BENCH ns (selector-|fgetfree)", bad, re.M), template,
             "no timings for incomplete guest batches", bad)
     samples = []
     counts = {**BOARD_BENCH_ROWS, **GUEST_BENCH_ROWS}
     timings = {name: [] for name in counts}
     for i in range(3):
-        output = batch(f"batch-{i + 1}", "bench", ["PASS: SELECTOR 4096", "PASS: SYS_INFO 4096"])
+        output = batch(f"batch-{i + 1}", "bench", ["PASS: SELECTOR 4096", "PASS: FGETFREE 4096"])
         rows = re.findall(r"^BENCH ns ([a-z0-9-]+) (\d+) (\d+)$", output, re.M)
         require(len(rows) == len(counts) and {name: int(n) for name, n, _ in rows} == counts,
                 template, "one timing per operation with the expected count", output)
         for name, n, total in rows:
             require(int(total) > 0 or name == "timer", template, "positive timing", output)
             timings[name].append(int(total) / int(n))
-        times = re.findall(r"^SYS_INFO 4096 (\d+\.\d+) s$", output, re.M)
-        require(len(times) == 1 and float(times[0]) > 0, template, "one SYS_INFO timing", output)
+        times = re.findall(r"^FGETFREE 4096 (\d+\.\d+) s$", output, re.M)
+        require(len(times) == 1 and float(times[0]) > 0, template, "one FGETFREE timing", output)
         samples.append(float(times[0]) * 1e6 / 4096)
         print(f"4096 requests in {times[0]} s, {samples[-1]:.3f} us/request")
     for name, values in timings.items():
         print(f"{name:14} {sum(values) / len(values):9.1f} ns/op mean, "
               f"range {min(values):.1f} to {max(values):.1f}")
-    print(f"Host SYS_INFO mean {sum(samples) / len(samples):.3f} us/request, "
+    print(f"Host FGETFREE mean {sum(samples) / len(samples):.3f} us/request, "
           f"range {min(samples):.3f} to {max(samples):.3f}")
 
 
@@ -239,30 +238,29 @@ def run(workdir, execute, card):
             "opfetch break at 1003\n" in output, image, "step from 1000h to 1003h", output)
     check_tail(image, output, "Hello from my program!")
 
-    # SET_TIMER writes the timer frequency into mailbox byte 2. Stop on
-    # the OUT, inspect the reply, then let the Z80 copy it to 9000h.
-    image, output = launch("debug-dma", "base 20000", "poke fef2 ff", "poke 1fef2 99",
-                           "poke 0 3e 17 d3 07 3a f2 fe 32 00 90 76",
+    # GET_ARGS writes status and count into the active mailbox. Stop on
+    # the OUT, inspect the reply, then copy status to 9000h.
+    image, output = launch("debug-dma", "base 20000", "poke fef0 ff ff",
+                           "poke 1fef0 99", "poke 0 3e 13 d3 07 3a f0 fe 32 00 90 76",
                            "watch iowr 07", "break iowr 07", "debug 0", "dump fef0 fef2",
                            "run", "dump 9000 9001", "dump 1fef0 1fef2")
-    for marker in ("iowr break at 1707", "2FEF0  00 00 32", "29000  32", "3FEF0  00 00 99"):
+    for marker in ("iowr break at 1307", "2FEF0  00 00", "29000  00", "3FEF0  99"):
         require(output.count(marker) == 1, image, marker, output)
 
-    # The undriven interrupt vector is FFh. IM 0 executes RST 38h, IM 1
+    # SIMH supplies FFh on acknowledge. IM 0 executes RST 38h, IM 1
     # enters 0038h directly, and IM 2 reads the vector across 20FFh.
-    # Print I, acknowledge the timer request and halt.
     for mode, opcode, handler in ((0, "46", "38"), (1, "56", "38"), (2, "5e", "3000")):
-        image, output = launch(f"irq-im{mode}", "poke fef1 01", "poke 20ff 00 30",
-                               f"poke 0 31 00 f0 3e 17 d3 07 3e 20 ed 47 ed {opcode} fb 18 fe",
-                               f"poke {handler} 3e 49 d3 11 3e 03 32 f1 fe 3e 17 d3 07 76",
-                               "run 0", "dump fef0 fef4", report=False)
-        require("\nIADDR " in output and "0FEF0  00 01 32 01" in output, image,
-                "one interrupt, IRQ enabled and pending bit cleared", output)
+        image, output = launch(f"irq-im{mode}", "poke 20ff 00 30",
+                               f"poke 0 31 00 f0 3e 15 d3 fe 3e 20 ed 47 ed {opcode} fb 18 fe",
+                               f"poke {handler} 3e 49 d3 11 3e 16 d3 fe 76",
+                               "run 0", report=False)
+        require(output.rstrip().endswith("I"),
+                image, "one SIMH interrupt followed by HALT", output)
 
     # With HALT ignored, the external NMI wakes the Z80. The handler
-    # prints N and RETN resumes at the R. Stop on the next timer /INT.
-    image, output = launch("nmi-wake", "poke 0 31 00 f0 76 3e 52 d3 11 3e 17 d3 07 76",
-                           "poke 66 3e 4e d3 11 ed 45", "poke fef1 01", "break halt off",
+    # prints N and RETN resumes at the R. Stop on the next SIMH /INT.
+    image, output = launch("nmi-wake", "poke 0 31 00 f0 76 3e 52 d3 11 3e 15 d3 fe 76",
+                           "poke 66 3e 4e d3 11 ed 45", "break halt off",
                            "break int on", "watch int on", "run 0", mode="nmi", report=False)
     require(output.endswith("\nNRbreaking due to int signal\n"), image, "NMI return and timer stop", output)
 
@@ -323,14 +321,10 @@ def run(workdir, execute, card):
     require(output.partition(HALT)[0].endswith(cat_text), image,
             f"the full text with CRLF line endings ({cat_text!r})", output)
 
-    # Seed ticks with DMA SET_TIMER (LD A,17h / OUT (7),A / HALT).
-    # The example polls port 6 through both the low-byte and full counter wrap.
-    image, output = launch("ticks", "poke fef1 04 00 00 f0 ff ff ff",
-                           "poke 0 3e 17 d3 07 76", "run 0", "/EXAMPLES/ticks.prg", report=False)
+    image, output = launch("ticks", "/EXAMPLES/ticks.prg", report=False)
     ticks = re.fullmatch(r"Ticks: ([0-9A-F]{8})\nwaiting approx 1 second\nTicks: ([0-9A-F]{8})",
                          "\n".join(guest_lines(output)[-3:]))
     require(ticks is not None, image, "two hexadecimal tick readings around the wait message", output)
-    require(ticks[1] == "FFFFFFF0", image, "the initial DMA tick count", output)
     delta = (int(ticks[2], 16) - int(ticks[1], 16)) & 0xFFFFFFFF
     require(50 <= delta <= 51, image, f"50 simulated timer ticks to elapse (got {delta})", output)
 
@@ -353,16 +347,11 @@ def run(workdir, execute, card):
         require(mtools("mtype", image, f"::/TESTS/{name}.TXT") == expected, image, name, output)
 
     image, output = launch("z8ctest", "mount 4 BLKTEST.IMG", "z8ctest block 4")
-    check_suite(image, output, Z8CTEST, "Summary: 11 passed, 0 failed, 0 skipped")
+    check_suite(image, output, Z8CTEST, "Summary: 9 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, BLOCK_PATH) == block, image, "unchanged block fixture", output)
     root_entries = mtools("mdir", image, "-b", "::/").upper().splitlines()
     require(all(entry.rstrip(b"/") != b"::/_Z8CTST" for entry in root_entries),
             image, "cleanup of /_Z8CTST", output)
-
-    image, output = launch("spi", "z8ctest spi-mock", mode="spi")
-    lines = guest_lines(output)
-    require("PASS: iox_selectors" in lines and not any(line.startswith("FAIL:") for line in lines),
-            image, "SPI DMA for the ADC sample and a 256-byte read", output)
 
     image, output = launch("bdostest", "bdostest.com")
     check_suite(image, output, BDOSTEST, "Summary: 13 passed, 0 failed")
@@ -373,31 +362,33 @@ def run(workdir, execute, card):
     require(mtools("mdir", image, "-b", "::/_CPNTST") == b"", image, "empty /_CPNTST", output)
 
     image, output = launch("aciatest", "attach 1 rw uart1", "aciatest loopback")
-    check_suite(image, output, ACIATEST, "Summary: 3 passed, 0 failed, 0 skipped")
+    check_suite(image, output, ACIATEST, "Summary: 2 passed, 0 failed, 0 skipped")
     require("  [ACIA0 TX OK]" in guest_lines(output), image, "the ACIA0 transmit message", output)
-
-    image, output = launch("dsktest", "mount 0 DSKTST.DSK", "dsktest 0")
-    check_suite(image, output, DSKTEST, "Summary: 8 passed, 0 failed, 0 skipped")
-    require(mtools("mtype", image, FLOPPY_PATH) == floppy, image, "byte-for-byte floppy restoration", output)
 
     image, output = launch("acia-redirect", "attach 1 rw uart1", "attach 1 w OUTPUT.TXT", "aciatest loopback")
     check_tail(image, output, "Summary: 0 passed, 1 failed, 0 skipped")
     require(not mtools("mtype", image, "::/TESTS/OUTPUT.TXT"), image, "no loopback data", output)
 
-    # Verify fixed z80ctrl ports (05-07), DMA signature, timer frequency, and SYS_INFO route byte on ACIA2.
-    # A DMA request must preserve the selector.
+    image, output = launch("dsktest-block", "mount 1 BLKTEST.IMG", "dsktest 1")
+    require("usage: dsktest" in output and "dsk_rw_trk0" not in output,
+            image, "refuse writes to a hard disk", output)
+    require(mtools("mtype", image, BLOCK_PATH) == block, image, "unchanged hard disk", output)
+
+    image, output = launch("dsktest", "mount 0 DSKTST.DSK", "dsktest 0")
+    check_suite(image, output, DSKTEST, "Summary: 8 passed, 0 failed, 0 skipped")
+    require(mtools("mtype", image, FLOPPY_PATH) == floppy, image, "byte-for-byte floppy restoration", output)
+
+    # Probe the filesystem DMA transport and timer byte register independently.
     image, output = launch("z80ctrl-ports", "survey", "about features", "attach 2 w Z80CTRL.TXT",
-                           "poke 0 db 07 d3 15 3e 10 d3 05 3e 10 d3 07",  # probe, select Hz, SYS_INFO
-                           "poke c db 06 d3 15 3a f9 fe d3 15 76",     # Hz and mailbox +9
+                           "poke 0 db 07 d3 15 3e 10 d3 05 db 06 d3 15 76",
                            "run 0")
     require("Board: z80ctrl REV6 (20 MHz)" in output and
             "IOX SPI masks: 0x10,0,0,0,0,0,0" in output and
-            "I/O wait: 00-FF\n" in output and
-            "Features:" not in output and "timer_irq\n" in output and "rtc\n" in output and
+            "I/O wait: 00-FF\n" in output and "rtc\n" in output and
             "  05-07 z80ctrl" in output and "Memory: 512K RAM (banked)" in output and
             "  12-13 acia1 (unattached)" in output,
             image, "survey output for fixed ports", output)
-    require(mtools("mtype", image, "::/TESTS/Z80CTRL.TXT") == bytes((0xa5, 50, 0x31)),
+    require(mtools("mtype", image, "::/TESTS/Z80CTRL.TXT") == bytes((0xa5, 50)),
             image, "z80ctrl discovery and timer", output)
 
     # Verify ACIA2/3 fixed ports (14-15, 16-17), survey output, and independent attachments.

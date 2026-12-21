@@ -63,36 +63,28 @@ suite_start:
         or      a
         jp      nz, test_summary
 
-        ld      hl, t_sys_info
-        ld      de, nm_sys_info
-        call    run_test
-
-        ld      hl, t_clkdiv
-        ld      de, nm_clkdiv
+        ld      hl, t_simh_speed
+        ld      de, nm_simh_speed
         call    run_test
 
         ld      hl, t_prg_args
         ld      de, nm_prg_args
         call    run_test
 
-        ld      hl, t_timer_50hz
-        ld      de, nm_timer_50hz
+        ld      hl, t_stopwatch
+        ld      de, nm_stopwatch
         call    run_test
 
         ld      hl, t_fat_io
         ld      de, nm_fat_io
         call    run_test
 
-        ld      hl, t_rtc_nvram
-        ld      de, nm_rtc_nvram
+        ld      hl, t_simh_clock
+        ld      de, nm_simh_clock
         call    run_test
 
         ld      hl, t_iox
         ld      de, nm_iox
-        call    run_test
-
-        ld      hl, t_disk_info
-        ld      de, nm_disk_info
         call    run_test
 
         ld      hl, t_block_read
@@ -134,9 +126,9 @@ get_bench_arg:
 
 run_bench:
         ld      de, 4096
-bench_sys_info:
+bench_getfree:
         push    de
-        call    t_sys_info
+        call    t_fat_getfree_bench
         pop     de
         ld      a, b
         or      a
@@ -144,7 +136,7 @@ bench_sys_info:
         dec     de
         ld      a, d
         or      e
-        jr      nz, bench_sys_info
+        jr      nz, bench_getfree
         ld      hl, s_bench_pass
         jr      bench_done
 bench_failed:
@@ -236,94 +228,31 @@ ret_skip:
         xor     a
         ret
 
-; ============================================================================
-; Test 2: SYS_INFO fields
-; ============================================================================
-t_sys_info:
-        call    z8c_sys_info
-        jr      nz, ret_fail
-        ld      a, (z8c_mb + 1)         ; board feature bits
-        ld      (sv_feat), a
-        and     17h                     ; CLKDIV | UART | TIMER | FAT
-        cp      17h
-        ld      a, 0e1h
-        jr      nz, ret_fail
-        ld      a, (z8c_mb + 2)         ; clkdiv >= 2
-        cp      2
-        ld      a, 0e2h
-        jr      c, ret_fail
-        ld      a, (z8c_mb + 3)         ; base_clkdiv >= 2
-        cp      2
-        ld      a, 0e3h
-        jr      c, ret_fail
-        ld      hl, (z8c_mb + 4)        ; cpukhz != 0
-        ld      a, h
-        or      l
-        ld      a, 0e4h
-        jr      z, ret_fail
-        jr      ret_pass
-
-; ============================================================================
-; Test 3: Clock divider change, rejection of 1, and unconditional restore
-; ============================================================================
-t_clkdiv:
-        call    z8c_sys_info
-        jr      nz, ret_fail
-        ld      a, (z8c_mb + 2)
-        ld      (saved_divider), a
-        ; Use two distinct, slow rates, independent of the starting divider.
-        ld      a, 64
-        call    z8c_sys_clkdiv
-        jr      nz, restore_divider_on_failure
-        ld      a, (z8c_mb + 2)
-        cp      64
-        ld      a, 0e1h
-        jr      nz, restore_divider_on_failure
-        ld      hl, (z8c_mb + 4)
-        ld      (sv_khz), hl
-
-        ld      a, 128
-        call    z8c_sys_clkdiv
-        jr      nz, restore_divider_on_failure
-        ld      a, (z8c_mb + 2)
-        cp      128
-        ld      a, 0e1h
-        jr      nz, restore_divider_on_failure
-        ld      hl, (z8c_mb + 4)        ; new cpukhz < orig cpukhz
-        ld      de, (sv_khz)
-        or      a
-        sbc     hl, de
-        ld      a, 0e2h
-        jr      nc, restore_divider_on_failure
-
-        ; Reject clkdiv = 1 with Z8C_ST_RANGE
-        ld      a, 1
-        call    z8c_sys_clkdiv
-        cp      Z8C_ST_RANGE
-        jr      nz, restore_divider_on_failure
-
-        ; Restore original clkdiv
-        ld      a, (saved_divider)
-        call    z8c_sys_clkdiv
-        jp      nz, ret_fail
-        ld      a, (saved_divider)
-        ld      hl, z8c_mb + 2
-        cp      (hl)
-        ld      a, 0e3h
+; SIMH presence, speed round trip and stopwatch.
+t_fat_getfree_bench:
+        ld      hl, 0
+        call    z8c_fat_getfree
         jp      nz, ret_fail
         jp      ret_pass
 
-; Preserve the failing check's code while restoring the monitor's clock divider.
-restore_divider_on_failure:
+t_simh_speed:
+        call    z8c_simh_probe
+        jp      nz, ret_fail
+        call    z8c_simh_get_speed
+        push    hl
+        ld      hl, 5000
+        call    z8c_simh_set_speed
+        call    z8c_simh_get_speed
+        ld      de, 5000
+        or      a
+        sbc     hl, de
+        pop     hl
         push    af
-        ld      a, (saved_divider)
-        call    z8c_sys_clkdiv
+        call    z8c_simh_set_speed
         pop     af
-        jp      ret_fail
+        jp      nz, ret_fail
+        jp      ret_pass
 
-; ============================================================================
-; Test 4: .PRG CLI argument retrieval and maxlen boundary
-; ============================================================================
 t_prg_args:
         ld      hl, tbuf
         ld      de, 128
@@ -352,114 +281,19 @@ t_prg_args:
         jp      nz, ret_fail
         jp      ret_pass
 
-; ============================================================================
-; Test 5: 50 Hz system timer tick advance and SET/GET roundtrip
-; ============================================================================
-t_timer_50hz:
-        call    z8c_tmr_get
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 2)
-        cp      Z8C_TMR_FREQ
-        ld      a, 0e1h
-        jp      nz, ret_fail
-
-        ld      hl, (z8c_mb + 4)        ; start ticks low16
-        ld      (start_tick_low), hl
-        ld      de, 65535               ; Bound the poll count in case the timer stops
+t_stopwatch:
+        call    z8c_simh_reset_stopwatch
+        ld      de, 65535
 poll_timer:
-        push    de
-        call    z8c_tmr_get
-        pop     de
-        jp      nz, ret_fail
-        ld      hl, (z8c_mb + 4)
-        ld      bc, (start_tick_low)
-        or      a
-        sbc     hl, bc                  ; elapsed ticks mod 65536
+        call    z8c_simh_read_stopwatch
         ld      a, h
-        or      a
-        jr      nz, test_timer_set
-        ld      a, l
-        cp      3
-        jr      nc, test_timer_set
+        or      l
+        jp      nz, ret_pass
         dec     de
         ld      a, d
         or      e
         jr      nz, poll_timer
-        ld      a, 0e2h                 ; timeout waiting for 3 ticks
         jp      ret_fail
-
-test_timer_set:
-        ; Save original 32-bit ticks
-        ld      hl, z8c_mb + 4
-        ld      de, saved_ticks
-        ld      bc, 4
-        ldir
-
-        ; Use distinct bytes to check the full 32-bit counter.
-        call    z8c_mb_clear
-        ld      a, Z8C_TMR_SETTICK
-        ld      (z8c_mb + 1), a
-        ld      hl, 5678h
-        ld      (z8c_mb + 4), hl
-        ld      hl, 1234h
-        ld      (z8c_mb + 6), hl
-        call    z8c_tmr_set
-        jr      nz, restore_ticks_on_failure
-
-        call    z8c_tmr_get
-        jr      nz, restore_ticks_on_failure
-        ld      hl, (z8c_mb + 6)
-        ld      de, 1234h
-        or      a
-        sbc     hl, de
-        ld      a, 0e3h
-        jr      nz, restore_ticks_on_failure
-        ld      hl, (z8c_mb + 4)
-        ld      de, 5678h
-        or      a
-        sbc     hl, de
-        ld      a, 0e4h
-        jr      c, restore_ticks_on_failure ; The timer may have advanced since SET
-
-        ld      a, (sv_feat)
-        and     Z8C_FEAT_CTRL
-        jr      z, timer_restore
-        ; The port snapshot must reflect the DMA write, even without an RTC.
-        ld      c, Z8C_CTRL_SEL
-        in      b, (c)
-        ld      a, Z8C_TMR_TICK0
-        call    z8c_ctrl_rd
-        ld      a, Z8C_TMR_TICK3
-        call    z8c_ctrl_rd
-        cp      12h
-        jr      nz, restore_selector
-        ld      a, Z8C_TMR_TICK2
-        call    z8c_ctrl_rd
-        cp      34h
-restore_selector:
-        out     (c), b
-        jr      nz, restore_ticks_on_failure
-
-timer_restore:
-        call    restore_ticks
-        jp      nz, ret_fail
-        jp      ret_pass
-
-restore_ticks_on_failure:
-        push    af
-        call    restore_ticks
-        pop     af
-        jp      ret_fail
-
-restore_ticks:
-        call    z8c_mb_clear
-        ld      a, Z8C_TMR_SETTICK
-        ld      (z8c_mb + 1), a
-        ld      hl, saved_ticks
-        ld      de, z8c_mb + 4
-        ld      bc, 4
-        ldir
-        jp      z8c_tmr_set
 
 ; ============================================================================
 ; Test 6: Native FatFs directory, file, seek, stat, rename, getcwd, getfree
@@ -489,6 +323,30 @@ t_fat_io:
 
         call    fat_close_file
         jp      nz, fat_fail_clean
+
+        ; Enumerate the directory through FEh using a relocated CP/M tail.
+        ld      hl, simh_tail
+        call    z8c_simh_set_tail
+        call    z8c_simh_separator
+        cp      '/'
+        jr      nz, simh_find_failed
+        ld      hl, tbuf
+        call    z8c_simh_find
+        jr      z, simh_find_failed
+        ld      hl, tbuf
+        ld      de, p_file1
+        call    cstr_cmp
+        jr      nz, simh_find_failed
+        ld      hl, tbuf
+        call    z8c_simh_find
+        jr      nz, simh_find_failed
+        call    z8c_simh_reset
+        jr      simh_find_done
+simh_find_failed:
+        call    z8c_simh_reset
+        ld      a, 0ebh
+        jp      fat_fail_clean
+simh_find_done:
 
         ; Stat file and check fsize == 18
         ld      hl, p_file1
@@ -664,202 +522,32 @@ fat_clean_msg:
         pop     af
         ret
 
-; ============================================================================
-; Test 7: RTC GET_TIME + NVRAM read/write/restore + range check
-; ============================================================================
-t_rtc_nvram:
-        ld      a, (sv_feat)
-        and     Z8C_FEAT_WBWRTC + Z8C_FEAT_CTRL
-        cp      Z8C_FEAT_WBWRTC + Z8C_FEAT_CTRL
-        jp      nz, ret_skip
-
-        call    z8c_rtc_get
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 8)         ; nvram_size > 0
-        ld      (sv_nvsz), a
+; Read a SIMH clock snapshot and validate the month if present.
+t_simh_clock:
+        ld      hl, tbuf
+        call    z8c_simh_get_zsdos_clock
+        ld      a, (tbuf + 1)
         or      a
-        ld      a, 0e1h
-        jp      z, ret_fail
-
-        ld      c, Z8C_CTRL_SEL
-        ld      a, Z8C_RTC_SIZE
-        call    z8c_ctrl_rd
-        ld      hl, sv_nvsz
-        cp      (hl)                    ; Same capacity through ports and DMA
-        jp      nz, ret_fail
-        dec     a                       ; test last NVRAM byte
-        ld      (sv_nvidx), a
-        call    z8c_nvram_rd
-        jp      nz, ret_fail
-        ld      a, b
-        ld      (sv_nvval), a
-
-        ld      c, Z8C_CTRL_SEL
-        ld      e, Z8C_RTC_INDEX
-        ld      a, (sv_nvidx)
-        call    z8c_ctrl_wr
-        ld      a, (sv_nvval)
-        xor     0a5h                    ; Change the saved NVRAM byte so a dropped write is detectable
-        ld      e, a
-        ld      a, (sv_nvidx)
-        call    z8c_nvram_wr
-        jr      nz, restore_nvram_on_failure
-
-        ld      a, (sv_nvidx)
-        call    z8c_nvram_rd
-        jr      nz, restore_nvram_on_failure
-        ld      a, (sv_nvval)
-        xor     0a5h
-        cp      b
-        ld      a, 0e2h
-        jr      nz, restore_nvram_on_failure
-
-        ld      c, Z8C_CTRL_SEL
-        ld      a, Z8C_RTC_DATA
-        call    z8c_ctrl_rd
-        cp      b                       ; DMA wrote the byte, ports must see it
-        jr      nz, restore_nvram_on_failure
-
-        ; Restore original byte
-        call    restore_nvram
-        jp      nz, ret_fail
-
-        ; Reject index == nvram_size
-        ld      a, (sv_nvsz)
-        call    z8c_nvram_rd
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
+        jp      z, ret_skip
+        cp      13h
+        jp      nc, ret_fail
         jp      ret_pass
 
-restore_nvram_on_failure:
-        push    af
-        call    restore_nvram
-        jr      nz, restore_nvram_mismatch
-        pop     af
-        jp      ret_fail
-; Report a failed restore in preference to the original mismatch.
-restore_nvram_mismatch:
-        pop     bc
-        jp      ret_fail
-
-restore_nvram:
-        ld      a, (sv_nvval)
-        ld      e, a
-        ld      a, (sv_nvidx)
-        call    z8c_nvram_wr
-        ret     nz
-        ld      a, (sv_nvidx)
-        call    z8c_nvram_rd
-        ret     nz
-        ld      a, (sv_nvval)
-        cp      b
-        ld      a, 0e3h
-        ret     nz
-        xor     a
-        ret
-
-; ============================================================================
-; Test 8: GPIO selectors and SPI DMA. Only "z8ctest spi-mock" clocks a header.
-; ============================================================================
+; GPIO selector behavior is independent of SIMH.
 t_iox:
-        ld      a, (sv_feat)
-        and     Z8C_FEAT_CTRL
-        jp      z, ret_skip
         ld      c, Z8C_CTRL_SEL
         ld      e, Z8C_IOX_GPIOSEL
-        xor     a                       ; chip zero is private
+        xor     a
         call    z8c_ctrl_wr
         ld      a, Z8C_IOX_GPIOA
         call    check_invalid_iox
         jp      nz, ret_fail
-        ld      a, 2ah                  ; retired SPI1 selector
+        ld      a, 2ah
         call    check_invalid_iox
         jp      nz, ret_fail
-
-        ld      e, Z8C_IOX_GPIOSEL
-        ld      a, 1
-        call    z8c_ctrl_wr
-
-        ; Even addresses are GPIO only. Reject before touching the buffer.
-        ld      a, 2
-        ld      c, 1
-        ld      d, Z8C_SPI_SLOW
-        ld      b, 3
-        ld      hl, spi_sample
-        call    z8c_spi_xfer
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
-        ld      a, (spi_sample)
-        cp      1
-        jp      nz, ret_fail
-        in      a, (Z8C_CTRL_DAT)
-        cp      1
-        jp      nz, ret_fail
-
-        ld      c, Z8C_CTRL_SEL
-        ld      a, Z8C_TMR_HZ
-        call    z8c_ctrl_rd
-        cp      Z8C_TMR_FREQ
-        jp      nz, ret_fail
-        ld      a, 27h                  ; reserved selector
+        ld      a, 27h
         call    check_invalid_iox
         jp      nz, ret_fail
-        ld      a, 48h                  ; former packed GPIO selector
-        call    check_invalid_iox
-        jp      nz, ret_fail
-        ld      hl, tbuf
-        ld      de, 128
-        call    z8c_sys_args
-        jp      nz, ret_fail
-        ld      a, b
-        cp      2
-        jp      nz, ret_pass
-        call    z8c_arg_next
-        ld      hl, p_spi_mock
-        call    cstr_cmp
-        jp      nz, ret_pass
-
-        ; Host fixture only. One select must cover all three ADC bytes.
-        ld      a, 1
-        ld      c, 1
-        ld      d, Z8C_SPI_SLOW
-        ld      b, 3
-        ld      hl, spi_sample
-        call    z8c_spi_xfer
-        jp      nz, ret_fail
-        in      a, (Z8C_CTRL_SEL)
-        cp      48h                     ; DMA leaves the byte selector alone
-        jp      nz, ret_fail
-        ld      hl, (spi_sample)
-        ld      de, 02ffh
-        or      a
-        sbc     hl, de
-        jp      nz, ret_fail
-        ld      a, (spi_sample + 2)
-        cp      0a5h
-        jp      nz, ret_fail
-
-        ; The mock returns 00..FF under a second select. B=0 clocks 256 bytes.
-        ld      hl, tbuf
-        ld      b, Z8C_SPI_LEN_256
-spi_fill:
-        ld      (hl), 0ffh
-        inc     hl
-        djnz    spi_fill
-        ld      hl, tbuf
-        ld      a, 1
-        ld      c, 1
-        ld      d, Z8C_SPI_FAST
-        call    z8c_spi_xfer
-        jp      nz, ret_fail
-        ld      hl, tbuf
-        xor     a
-spi_check:
-        cp      (hl)
-        jp      nz, ret_fail
-        inc     hl
-        inc     a
-        jr      nz, spi_check
         jp      ret_pass
 
 check_invalid_iox:
@@ -872,40 +560,6 @@ check_invalid_iox:
         ret
 
 ; ============================================================================
-; Test 9: DISK_INFO validation (unit 8 invalid, units 0..7 mounted or no media)
-; ============================================================================
-t_disk_info:
-        ld      a, 8
-        call    z8c_disk_info
-        cp      Z8C_ST_NOMEDIA
-        jp      nz, ret_fail
-
-        ld      d, 0
-check_disk_unit:
-        ld      a, d
-        call    z8c_disk_info
-        or      a
-        jr      nz, check_no_media
-        ld      hl, (z8c_mb + 4)        ; capacity must be nonzero
-        ld      bc, (z8c_mb + 6)
-        ld      a, h
-        or      l
-        or      b
-        or      c
-        ld      a, 0e1h
-        jp      z, ret_fail
-        jr      next_disk_unit
-check_no_media:
-        cp      Z8C_ST_NOMEDIA
-        jp      nz, ret_fail
-next_disk_unit:
-        inc     d
-        ld      a, d
-        cp      8
-        jr      c, check_disk_unit
-        jp      ret_pass
-
-; ============================================================================
 ; Test 10: Read a known 512-byte image block with "z8ctest block <unit>".
 ; The two-block fixture has a zero block, then ascending and descending bytes.
 ; ============================================================================
@@ -915,50 +569,28 @@ t_block_read:
         call    z8c_sys_args
         jp      nz, ret_fail
         ld      a, b
-        cp      2
-        jp      c, ret_skip
+        cp      3
+        jp      nz, ret_skip
         call    z8c_arg_next
         ld      hl, p_block
         call    cstr_cmp
-        jp      nz, ret_skip            ; other arguments can exercise GET_ARGS
-        ld      a, b
-        cp      3
-        jr      nz, block_usage
-        inc     de                      ; cstr_cmp left DE at the terminator
-        ld      a, (de)
-        sub     '0'
-        cp      8
-        jr      nc, block_usage
-        ld      c, a
+        jp      nz, ret_skip
         inc     de
         ld      a, (de)
-        or      a
-        jr      nz, block_usage
-        ld      a, c
-        call    z8c_disk_info
-        jp      nz, ret_fail
-        ld      hl, (z8c_mb + 4)
-        ld      de, 2
-        or      a
-        sbc     hl, de
-        ld      de, (z8c_mb + 6)
-        ld      a, h
-        or      l
-        or      d
-        or      e
-        ld      a, 0e1h
-        jp      nz, ret_fail
-
+        sub     '1'                    ; monitor slots 1-7 map to HDSK units 0-6
+        cp      7
+        jr      nc, block_usage
+        ld      (test_unit), a
         ld      hl, tbuf
         ld      (hl), 55h               ; make a missing transfer visible
         ld      de, tbuf + 1
         ld      bc, 511
         ldir
         ld      hl, tbuf
-        ld      (z8c_mb + 2), hl
-        ld      hl, 1
-        ld      (z8c_mb + 4), hl
-        call    z8c_disk_read
+        ld      de, 0
+        ld      c, 1
+        ld      a, (test_unit)
+        call    z8c_hdsk_read
         jp      nz, ret_fail
         ld      hl, tbuf
         xor     a
@@ -975,11 +607,12 @@ block_descending:
         inc     hl
         or      a
         jr      nz, block_descending
-        ld      hl, 2                   ; first LBA beyond the image
-        ld      (z8c_mb + 4), hl
-        call    z8c_disk_read
-        cp      Z8C_ST_RANGE
-        jp      nz, ret_fail
+        ld      hl, tbuf
+        ld      de, 0
+        ld      c, 3
+        ld      a, (test_unit)
+        call    z8c_hdsk_read
+        jp      z, ret_fail
         jp      ret_pass
 block_mismatch:
         ld      a, 0e2h
@@ -994,37 +627,23 @@ block_usage:
 ; Test 11: Move the mailbox to scratch RAM, probe, then restore the default.
 ; ============================================================================
 t_mailbox:
-        ld      a, (sv_feat)
-        and     Z8C_FEAT_SET_MB
-        jp      z, ret_skip             ; Older firmware would decode the address as commands
         ld      a, 0ffh
         ld      (stbuf), a
         ld      (z8c_mb), a
+        ld      hl, 0
+        ld      (stbuf + 4), hl
         ld      hl, stbuf
         call    z8c_dma_set_mb
-        call    z8c_dma_probe
-        push    af
-        ld      a, Z8C_CMD_SYSINFO
+        ld      a, Z8C_CMD_FGETFREE
         call    z8c_dma_raw
         ld      hl, z8c_mb
         call    z8c_dma_set_mb
-        pop     af
-        jp      nz, ret_fail
         ld      a, (z8c_mb)
         cp      0ffh
         jp      nz, ret_fail
         ld      a, (stbuf)
         or      a
         jp      nz, ret_fail
-        ld      a, (stbuf + 1)
-        ld      hl, sv_feat
-        cp      (hl)
-        jp      nz, ret_fail
-        call    z8c_sys_info            ; Confirm wrappers work again at z8c_mb
-        jp      nz, ret_fail
-        ld      a, (z8c_mb + 1)
-        and     Z8C_FEAT_SET_MB
-        jp      z, ret_fail
         jp      ret_pass
 
 ; ============================================================================
@@ -1114,29 +733,27 @@ s_passed:       db " passed, ", 0
 s_failed:       db " failed, ", 0
 s_skipped:      db " skipped", 0
 s_cleanup:      db "ERROR: cleanup /_Z8CTST failed", 0dh, 0ah, 0
-s_bench_pass:   db "PASS: SYS_INFO 4096", 0
-s_bench_fail:   db "FAIL: SYS_INFO", 0
+s_bench_pass:   db "PASS: FGETFREE 4096", 0
+s_bench_fail:   db "FAIL: FGETFREE", 0
 s_benchio_pass: db "PASS: SELECTOR 4096", 0
 s_benchio_fail: db "FAIL: SELECTOR", 0
 
 nm_dma_probe:   db "dma_probe", 0
-nm_sys_info:    db "sys_info", 0
-nm_clkdiv:      db "clkdiv_roundtrip", 0
+nm_simh_speed:    db "simh_speed", 0
 nm_prg_args:    db "prg_args", 0
-nm_timer_50hz:  db "timer_50hz", 0
+nm_stopwatch:  db "stopwatch", 0
 nm_fat_io:      db "fat_file_io", 0
-nm_rtc_nvram:   db "rtc_nvram", 0
+nm_simh_clock:   db "simh_clock", 0
 nm_iox:         db "iox_selectors", 0
-nm_disk_info:   db "disk_info_probe", 0
-nm_block_read:  db "disk_block_read", 0
+nm_block_read:  db "hdsk_read", 0
 nm_mailbox:     db "mailbox_move", 0
 p_block:        db "block", 0
 p_bench:        db "bench", 0
 p_benchio:      db "benchio", 0
-p_spi_mock:     db "spi-mock", 0
-spi_sample:     db 1, 80h, 0
-s_block_usage:  db "Usage: z8ctest block <unit 0-7>", 0dh, 0ah, 0
+s_block_usage:  db "Usage: z8ctest block <unit 1-7>", 0dh, 0ah, 0
 
+simh_tail:      db 18
+                db " /_Z8CTST/TEST.???"
 p_dir:          db "/_Z8CTST", 0
 p_file1:        db "/_Z8CTST/TEST.DAT", 0
 p_file2:        db "/_Z8CTST/REN.DAT", 0
@@ -1144,20 +761,13 @@ p_rendat:       db "REN.DAT", 0
 p_payload:      db "Hello z80ctrl DMA!"
 p_substr:       db "z80ctrl"
 
+test_unit:      db 0
 n_pass:         db 0
 n_fail:         db 0
 n_skip:         db 0
 
-sv_feat:        db 0
-saved_divider:  db 0
-sv_khz:         dw 0
-start_tick_low: dw 0
-saved_ticks:    ds 4
 file_handle:    db 0ffh
 dir_handle:     db 0ffh
-sv_nvsz:        db 0
-sv_nvidx:       db 0
-sv_nvval:       db 0
 
 ; Scratch RAM immediately after the loaded program.
 stbuf:          equ $

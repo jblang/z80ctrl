@@ -497,8 +497,16 @@ void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 static void check_boot_asset(const char* filename)
 {
     reset();
+    assert(floppy_mount(0, "first.dsk"));
+    position_drive(0, 0, 0);
     images[1].length = 50 * 512; /* Large enough to boot, but a block image. */
     assert(floppy_mount(0, "second.dsk"));
+    assert(floppy_status() == 0xff);
+    floppy_control(LOAD_HEAD);
+    assert(floppy_sector() == 0 && floppy_read() == 0xff);
+    floppy_control(WRITE_SECTOR);
+    floppy_write(0xab);
+    assert(floppy_flush(0) == FR_OK && !calls.writes);
     assert(!floppy_bootload() && !guest_ram[0]);
     images[1].length = IMAGE_SIZE;
     memset(images[0].bytes, 0xe5, 3);

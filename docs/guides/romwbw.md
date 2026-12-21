@@ -11,36 +11,39 @@ and `/ROMWBW/HD0.IMG` on the card.
 
 ## Start the ROM and choose a disk slice
 
-At the z80ctrl prompt, enter `romwbw`. When the device list appears,
-look for `Z8CDSK0:`, the disk image on your SD card. In this example
+At the z80ctrl prompt, enter `romwbw`. The monitor automatically mounts
+HD0.IMG in slot B for HDSK unit 0. When the device list appears,
+look for `HDSK0:`, the disk image on your SD card. In this example
 it is disk 1.
+
+If the monitor asks for a 512-byte hard disk or an empty slot, an earlier
+mount is still in use. Run `unmount B:` or `unmount C:` for the slot
+named in the message, then try `romwbw` again.
 
 ```text
 z80ctrl:/>romwbw
 
-RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-21
 
 z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
-0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
-0KB ROM, 512KB RAM, HEAP=0x599C
+0 MEM W/S, 1 I/O W/S, INT MODE 1, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x5BAF
 
-Z8CSER0: IO=0x10 MODE=115200,8,N,1
-Z8CSER1: IO=0x12 MODE=115200,8,N,1
-Z8CRTC: IO=0x07 Thu 2026-12-10 20:30:00 NVRAM=31B
-MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
-Z8CDSK: IO=0x07
-Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+...
 
 Unit        Device      Type              Capacity/Mode
 ----------  ----------  ----------------  --------------------
-Char 0      Z8CSER0:    RS-232            115200,8,N,1
-Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Char 0      SSER0:      RS-232            115200,8,N,1
 Disk 0      MD0:        RAM Disk          256KB,LBA
-Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
-
+Disk 1      HDSK0:      Hard Disk         1024MB,LBA
+Disk 2      HDSK1:      Hard Disk         1024MB,LBA
 
 z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
 ```
+
+RomWBW lists two hard disk units even when only one image is mounted.
+The capacity shown is the driver’s limit. The prepared card has one
+image, so drives `F:` through `I:` on `HDSK1:` have no disk.
 
 Each *slice* in the disk image acts as a separate disk. At
 `Boot [H=Help]:`, enter the disk number followed by `.0` to boot
@@ -58,15 +61,15 @@ CBIOS v3.7.0-dev.24 [WBW]
 
 Configuring Drives...
 
-  A:=Z8CDSK0:0
+  A:=HDSK0:0
   B:=MD0:0
-  C:=Z8CDSK0:1
-  D:=Z8CDSK0:2
-  E:=Z8CDSK0:3
-  F:=Z8CDSK0:4
-  G:=Z8CDSK0:5
-  H:=Z8CDSK0:6
-  I:=Z8CDSK0:7
+  C:=HDSK0:1
+  D:=HDSK0:2
+  E:=HDSK0:3
+  F:=HDSK1:0
+  G:=HDSK1:1
+  H:=HDSK1:2
+  I:=HDSK1:3
 
   1907 Disk Buffer Bytes Free
 
@@ -100,7 +103,14 @@ Un.Sl Label
 1.3   CP/M 3
 1.4   ZPM3
 1.5   Word Processing
+...
+Boot [H=Help]:
 ```
+
+After the six labels, the scan can report `I/O ERROR` when it reads past
+the end of the image on `HDSK0:` and probes the empty `HDSK1:`. You can
+boot the listed slices. If the labels are missing, check the mounted
+images with `mount` at the z80ctrl prompt.
 
 | Slice | System | What you can do with it |
 | --- | --- | --- |
@@ -109,7 +119,7 @@ Un.Sl Label
 | 2 | [NZ-COM] | Try a customizable command prompt with aliases for frequently used commands. This slice starts ZSDOS, then loads the ZCPR 3.4 environment automatically. |
 | 3 | [CP/M 3 (CP/M Plus)] | Digital Research’s successor to CP/M 2.2 uses banked memory to give applications more room. It also includes an interactive help system. |
 | 4 | [ZPM3] | Run CP/M 3 programs alongside ZCPR3 command-line utilities. Most utilities live in user area 15, and you can launch them from any user area. |
-| 5 | [Word Processing] | This slice holds WordStar 4 and the ZDE text editor. From the CP/M 2.2 session above, its files are on drive G:. |
+| 5 | [Word Processing] | This slice holds WordStar 4 and the ZDE text editor. At the CP/M 2.2 prompt above, run `ASSIGN G:=1.5`, then `DIR G:WS.COM` to check the assignment. |
 
 RomWBW’s user guide covers [booting from disk][guide to booting from disk]
 and the [combo disk contents].
@@ -249,7 +259,7 @@ Boot [H=Help]: H
 | Key | What it does | More information |
 | --- | --- | --- |
 | `D`, `S` | View the attached devices (`D`) or the disk and slice numbers you can boot (`S`). | [Device inventory](https://wwarthen.github.io/RomWBW/UserGuide/#listing-device-inventory) · [Disk slices](https://wwarthen.github.io/RomWBW/UserGuide/#hard-disk-slices) |
-| `W` | Change RomWBW settings stored in the clock’s battery-backed memory. | [Configuration options](https://wwarthen.github.io/RomWBW/UserGuide/#setting-nvram-options) |
+| `W` | The configuration utility reports `NVRAM Not Found` and exits. The SIMH clock exposes only the time and date. | [Configuration options](https://wwarthen.github.io/RomWBW/UserGuide/#setting-nvram-options) |
 | `O`, `M` | On z80ctrl, the hardware monitor entry (`O`) returns to the boot loader. Use `M` for the RomWBW monitor to inspect memory or load a program. | [RomWBW monitor commands](https://wwarthen.github.io/RomWBW/Applications/#monitor-commands) |
 | `C`, `Z` | Start CP/M 2.2 (`C`) or Z-System (`Z`) directly from ROM. | [ROM CP/M 2.2](https://wwarthen.github.io/RomWBW/Applications/#cpm-22) · [ROM Z-System](https://wwarthen.github.io/RomWBW/Applications/#z-system) |
 | `N` | Boot from a network server with a supported Ethernet module. | [Network boot requirements](https://wwarthen.github.io/RomWBW/UserGuide/#network-boot) |
@@ -259,7 +269,7 @@ Boot [H=Help]: H
 | `P` | Play 2048, a sliding-tile puzzle for a color ANSI terminal. | [2048 controls](https://wwarthen.github.io/RomWBW/Applications/#play-a-game-2048) |
 | `X` | Open the XModem updater for boards with flash ROM. On the z80ctrl companion board, the ROM image lives on the SD card. | [XModem Flash Updater](https://wwarthen.github.io/RomWBW/Applications/#xmodem-flash-updater) |
 | `U` | Launch the sample user application. Press a key to return to the boot loader. | [User application](https://wwarthen.github.io/RomWBW/Applications/#user-application) |
-| `I`, `V`, `R` | Select the console and baud rate (`I`), change diagnostic output (`V`), or restart RomWBW (`R`). | [Boot loader settings](https://wwarthen.github.io/RomWBW/UserGuide/#system-management) |
+| `I`, `V`, `R` | Select the console (`I`), change diagnostic output (`V`) or restart RomWBW (`R`). Set the UART baud rate at the z80ctrl monitor. | [Boot loader settings](https://wwarthen.github.io/RomWBW/UserGuide/#system-management) |
 
 [z80ctrl Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
 [512 KiB CPU/RAM/RTC companion board]: ../hardware/cpu-ram-rtc.md

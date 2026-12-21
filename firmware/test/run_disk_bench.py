@@ -1,4 +1,4 @@
-"""Compare block-mailbox and SIMH HDSK operations on disposable raw images."""
+"""Measure SIMH HDSK operations on disposable raw images."""
 
 import argparse
 from contextlib import contextmanager, nullcontext
@@ -123,7 +123,7 @@ def cleanup(smoke):
         c.send(HALT)
         c.expect(MONITOR)
     mounts = c.monitor("mount")
-    for slot, filename in ((0, b"HD0.IMG"), (1, b"HDSK.IMG"),
+    for slot, filename in ((1, b"HDSK.IMG"),
                            (3, b"FLOPPY.DSK"), (4, b"SMALL.IMG"), (7, b"RO.IMG")):
         if f"{chr(ord('A') + slot)}: ".encode() + filename + b" " in mounts:
             c.quiet(f"unmount {slot}")
@@ -151,7 +151,7 @@ def parse_results(output, report):
         require(key not in rows and size == BENCH_BYTES and ms > 0,
                 f"Invalid benchmark row: {key} {size} {ms}")
         rows[key] = {"bytes": size, "milliseconds": ms, "bytes_per_second": round(size * 1000 / ms)}
-    expected = {f"{interface}-{order}-{direction}" for interface in ("dma", "hdsk")
+    expected = {f"{interface}-{order}-{direction}" for interface in ("hdsk",)
                 for order in ("seq", "random") for direction in ("read", "write")}
     require(set(rows) == expected, f"Missing benchmark rows: {expected - set(rows)}; extra: {set(rows) - expected}")
     report["benchmark"] = rows
@@ -164,8 +164,6 @@ def exercise(console, profile, folder, image, binary, report, romwbw):
     require("I/O wait: 00-FF" in survey and "  FD    hdsk\n" in survey and "  FE    simh\n" in survey,
             "Install FEAT_SIMH=1 and FEAT_SIMH_HDSK=1 with all-I/O wait coverage")
     require(Path(DIRECTORY).name + "/" not in console.listing("/"), "Disk benchmark scratch directory in use")
-    require(not any(re.fullmatch(r"HD[1-7]\.IMG", name) for name in console.listing("/ROMWBW")),
-            "Extra automatically mounted images conflict with disk benchmark slots")
     console.quiet(f"mkdir {DIRECTORY}")
     try:
         before = stage(smoke, binary, romwbw)

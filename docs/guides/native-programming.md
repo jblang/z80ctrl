@@ -203,7 +203,6 @@ again.
 
 - [iox.asm]
 - [GPIO port routines]
-- [SPI DMA and ADC example]
 
 [z80ctrl.asm]: ../../guest/z80ctrl.asm
 [greet.asm]: ../../guest/greet.asm
@@ -219,4 +218,3 @@ again.
 [I/O expander board assembly and hardware details]: ../hardware/io-expander.md
 [iox.asm]: ../../guest/iox.asm
 [GPIO port routines]: ../reference/guest-assembly.md#console-and-byte-io
-[SPI DMA and ADC example]: ../reference/guest-assembly.md#iox-spi

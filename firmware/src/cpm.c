@@ -88,6 +88,19 @@ void cli_romwbw(int argc, char* argv[])
         strcpy_P(default_rom, PSTR("/romwbw/romwbw.rom"));
         rom = default_rom;
     }
+    diskimg_init();
+    /* HBIOS assumes every successful transfer on HDSK0/1 is 512 bytes. */
+    for (uint8_t unit = 1; unit <= 2; ++unit) {
+        const diskimg_slot_t* slot = diskimg_get(unit);
+        bool compatible = slot->format == DISKIMG_FMT_RAW512_HD;
+#if FEAT_SIMH_HDSK_ALTAIR
+        compatible = compatible && !slot->hdsk_simh;
+#endif
+        if (slot->mounted && !compatible) {
+            printf_P(PSTR("romwbw requires a 512-byte hard disk or an empty slot at %c:\n"), 'A' + unit);
+            return;
+        }
+    }
     if (mem_loadbin(mem_write_banked, rom, 0, 0, 0) != UINT32_MAX) {
         z80_reset(0);
         z80_run();

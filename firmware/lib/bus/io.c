@@ -167,7 +167,7 @@ void (*dma_function)(void) = NULL;
 uint8_t dma_pending;
 uint8_t iowait_narrow;
 #endif
-#if FEAT_TIMER_IRQ || FEAT_SIMH
+#if FEAT_SIMH
 void (*irq_sync_function)(void) = NULL;
 #endif
 uint8_t iorq_last_data;
@@ -457,11 +457,9 @@ void iorq_init(void)
 /** @brief Synchronize the guest timer interrupt line when timer IRQs are enabled. */
 static inline void sync_timer_irq(void)
 {
-#if FEAT_TIMER_IRQ || FEAT_SIMH
-#if FEAT_SIMH && !FEAT_TIMER_IRQ
+#if FEAT_SIMH
     if (!simh_irq_busy)
         return;
-#endif
     if (irq_sync_function)
         irq_sync_function();
 #endif

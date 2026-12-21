@@ -264,6 +264,7 @@ void z80_run(void)
     for (uint8_t i = 0; i < active_prg_argc && i < 4; i++)
         strcpy(captured_prg_args[i], active_prg_argv[i]);
 }
+uint8_t diskimg_init(void) { return 0; }
 const diskimg_slot_t* diskimg_get(uint8_t drive) { return &image_slots[drive]; }
 
 FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
@@ -671,11 +672,22 @@ static void check_programs(void)
         assert(!strncmp(last_message, "unknown command", 15));
 
     reset();
+    memset(image_slots, 0, sizeof image_slots);
     dispatch("romwbw");
     if (FEAT_ROMWBW) {
         assert(launches == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
+        image_slots[1] = (diskimg_slot_t){ .mounted = 1, .format = DISKIMG_FMT_RAW512_HD };
         dispatch("romwbw custom.rom");
         assert(launches == 2 && !strcmp(loaded, "custom.rom"));
+#if FEAT_SIMH_HDSK_ALTAIR
+        image_slots[1].hdsk_simh = true;
+        dispatch("romwbw");
+        assert(launches == 2 && loads == 2 && strstr(last_message, "512-byte hard disk"));
+        image_slots[1].hdsk_simh = false;
+#endif
+        image_slots[2] = (diskimg_slot_t){ .mounted = 1, .format = DISKIMG_FMT_RAW512_FD };
+        dispatch("romwbw");
+        assert(launches == 2 && loads == 2 && strstr(last_message, "512-byte hard disk"));
     } else {
         assert(!launches && !loads && !strncmp(last_message, "unknown command", 15));
     }

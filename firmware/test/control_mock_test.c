@@ -110,47 +110,30 @@ static void port_out(uint8_t port, uint8_t data)
     iorq_dispatch();
 }
 
-static uint32_t timer_ticks;
-static unsigned tick_samples;
-
-uint32_t dma_timer_ticks(void)
-{
-    tick_samples++;
-    return timer_ticks;
-}
+volatile uint8_t SREG;
 
 static void test_timer_ports(void)
 {
-    tick_samples = 0;
     port_out(CTRL_BASE, 0x10);
     assert(port_in(CTRL_BASE + 1) == 50);
     port_out(CTRL_BASE, 0x14);
-    assert(port_in(CTRL_BASE + 1) == 0 && tick_samples == 0);
-
-    timer_ticks = 0x123456ff;
-    port_out(CTRL_BASE, 0x11);
-    assert(port_in(CTRL_BASE + 1) == 0xff);
-    timer_ticks++;
-    assert(port_in(CTRL_BASE + 1) == 0 && port_in(CTRL_BASE) == 0x11);
-    // Writes to the timer selectors must not disturb the snapshot.
-    timer_ticks = 0;
-    for (uint8_t reg = 0x10; reg <= 0x14; reg++) {
-        port_out(CTRL_BASE, reg);
-        port_out(CTRL_BASE + 1, 0);
-    }
-    assert(port_in(CTRL_BASE + 1) == 0x12);
-    port_out(CTRL_BASE, 0x12);
-    assert(port_in(CTRL_BASE + 1) == 0x57);
-    port_out(CTRL_BASE, 0x13);
-    assert(port_in(CTRL_BASE + 1) == 0x34 && port_in(CTRL_BASE + 1) == 0x34);
-    port_out(CTRL_BASE, 0x11);
-    assert(port_in(CTRL_BASE + 1) == 0 && tick_samples == 3);
-    port_out(CTRL_BASE, 0x14);
     assert(port_in(CTRL_BASE + 1) == 0);
 
-    timer_ticks = UINT32_MAX;
+    /* Capture FFh immediately before carry into the second byte. */
+    for (unsigned i = 0; i < 510; i++)
+        control_timer_tick_100hz();
     port_out(CTRL_BASE, 0x11);
     assert(port_in(CTRL_BASE + 1) == 0xff);
+    control_timer_tick_100hz();
+    control_timer_tick_100hz();
+    port_out(CTRL_BASE, 0x12);
+    assert(port_in(CTRL_BASE + 1) == 0); /* previous snapshot */
+    port_out(CTRL_BASE, 0x11);
+    assert(port_in(CTRL_BASE + 1) == 0);
+    port_out(CTRL_BASE, 0x12);
+    assert(port_in(CTRL_BASE + 1) == 1);
+    port_out(CTRL_BASE + 1, 0xff);
+    assert(port_in(CTRL_BASE + 1) == 1);
     ctrl_reset();
     port_out(CTRL_BASE, 0x12);
     assert(port_in(CTRL_BASE + 1) == 0);

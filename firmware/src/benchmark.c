@@ -63,7 +63,7 @@ enum {
 
 static timing_t selector_out; /**< Selector write dispatch. */
 static timing_t selector_in;  /**< Selector read dispatch. */
-static timing_t sys_info;     /**< SYS_INFO dispatch including DMA. */
+static timing_t fgetfree;     /**< FGETFREE dispatch including DMA. */
 static timing_t dma_read;      /**< DATA.BIN record reads, excluding EOF. */
 static timing_t dma_write;     /**< NET0.BIN or NET3.BIN record writes. */
 static timing_t rpt_dma_read;  /**< Repeat DATA.BIN record reads, excluding EOF. */
@@ -72,7 +72,7 @@ static timing_t watched;      /**< Watched instruction listings. */
 static timing_t* pending;     /**< Record completed during the current dispatch. */
 static enum {
     IDLE,       /**< Ignoring guest and debugger activity. */
-    GUEST,      /**< Count selector and SYS_INFO requests. */
+    GUEST,      /**< Count selector and FGETFREE requests. */
     COPY,       /**< CP/NET records and local blocks during PIP. */
     BDOS_TEST,  /**< Standalone BDOS dispatches. */
     FLOPPY,     /**< Altair floppy port cycles. */
@@ -238,14 +238,30 @@ void bench_dispatch(uint8_t port, bool read, uint8_t data, uint32_t elapsed)
     if (mode == COPY) {
         if (copy_phase >= ARMED && copy_phase < DONE && port == ACIA_DAT_PORT(0) && read && data == '\r')
             copy_phase++;
-        if (port == CTRL_BASE + 2 && !read) {
-            int8_t idx = copy_index();
-            if (idx >= 0) {
-                block_times_t* block = &files.copy[idx];
-                if (data == DMA_CMD_DISK_READ)
-                    file_sample(&block->read, elapsed);
-                else if (data == DMA_CMD_DISK_WRITE)
-                    file_sample(&block->write, elapsed);
+        /* The HDSK command is followed by six parameter writes and a
+         * status read. Account for the complete request. */
+        static uint8_t hdsk_cmd, remaining;
+        static uint32_t hdsk_elapsed;
+        if (port == 0xfd) {
+            if (!read && !remaining && !hdsk_cmd) {
+                if (data == 2 || data == 3) {
+                    hdsk_cmd = data;
+                    remaining = 6;
+                    hdsk_elapsed = elapsed;
+                }
+            } else if (!read && remaining) {
+                remaining--;
+                hdsk_elapsed += elapsed;
+            } else if (read && hdsk_cmd && !remaining) {
+                int8_t idx = copy_index();
+                if (idx >= 0) {
+                    block_times_t* block = &files.copy[idx];
+                    file_sample(hdsk_cmd == 2 ? &block->read : &block->write,
+                                hdsk_elapsed + elapsed);
+                }
+                hdsk_cmd = 0;
+            } else {
+                hdsk_cmd = remaining = 0;
             }
         }
     }
@@ -266,8 +282,8 @@ void bench_dispatch(uint8_t port, bool read, uint8_t data, uint32_t elapsed)
     timing_t* timing;
     if (port == CTRL_BASE)
         timing = read ? &selector_in : &selector_out;
-    else if (port == CTRL_BASE + 2 && !read && data == DMA_CMD_SYS_INFO)
-        timing = &sys_info;
+    else if (port == CTRL_BASE + 2 && !read && data == FAT_CMD_GETFREE)
+        timing = &fgetfree;
     else
         return;
     if (timing->count >= REQUESTS || !bench_add(timing, elapsed))
@@ -557,7 +573,7 @@ void cli_bench(int argc, char* argv[])
             && dma_read.count == RECORDS && dma_write.count == RECORDS
             && rpt_dma_read.count == RECORDS && rpt_dma_write.count == RECORDS;
         bool complete = mode == GUEST && selector_out.count == REQUESTS && selector_in.count == REQUESTS
-            && sys_info.count == REQUESTS;
+            && fgetfree.count == REQUESTS;
         bool bdos = mode == BDOS_TEST, floppy = mode == FLOPPY;
         bench_disarm();
         if (bdos) {
@@ -614,7 +630,7 @@ void cli_bench(int argc, char* argv[])
         }
         bench_report(PSTR("selector-out"), selector_out);
         bench_report(PSTR("selector-in"), selector_in);
-        bench_report(PSTR("sys-info"), sys_info);
+        bench_report(PSTR("fgetfree"), fgetfree);
         return;
     }
 
@@ -661,7 +677,7 @@ void cli_bench(int argc, char* argv[])
         printf_P(PSTR("FAIL: bus or timer benchmark\n"));
         return;
     }
-    selector_in = selector_out = sys_info = (timing_t){ 0 };
+    selector_in = selector_out = fgetfree = (timing_t){ 0 };
     mode = GUEST;
 }
 

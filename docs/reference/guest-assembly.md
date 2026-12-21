@@ -11,19 +11,16 @@ on failure. Branch on Z/NZ immediately after the call.
 
 | Service | Status family |
 | --- | --- |
-| System, peripheral, disk | `Z8C_ST_*` |
+| Native arguments | `Z8C_ST_*` |
 | Native SD files | FatFs `FR_*` |
 | Byte I/O | See the [individual calls](#console-and-byte-io). |
 
 Call `z8c_dma_probe` or `z8c_dma_require` once at startup before using DMA.
 
-| System or disk status | Meaning |
+| Native argument status | Meaning |
 | --- | --- |
 | `Z8C_ST_OK` (00h) | Success. |
-| `Z8C_ST_IO` (01h) | I/O error or unsupported command. |
-| `Z8C_ST_RANGE` (02h) | Invalid parameter, address range or block number. |
-| `Z8C_ST_RO` (03h) | Write-protected image. |
-| `Z8C_ST_NOMEDIA` (04h) | Required image or device service is unavailable. |
+| `Z8C_ST_RANGE` (02h) | Invalid buffer address or capacity. |
 
 Offsets such as `+4..7` are relative to the default 12-byte mailbox, `z8c_mb`,
 at `FEF0h`.
@@ -47,13 +44,14 @@ at `FEF0h`.
 | `10h/11h` | ACIA0 status/control and data, UART0 console |
 | `12h/13h` | ACIA1 reader/punch, detached at startup |
 | `14h/15h`, `16h/17h` | ACIA2 and ACIA3, unattached until opened with `attach` |
+| `FDh` | SIMH hard disk controller |
+| `FEh` | SIMH pseudo-device |
 
 Run `survey` to list detected memory and I/O peripherals and `attach` to list
 serial attachments. Use the default addresses with the bundled guests. To build
 a native program for a relocated `z80ctrl` block (set at firmware build time
 with `CTRL_BASE`), set `Z8C_CTRL_SEL` to the new base. The library derives the
-data and DMA ports from it. Check `Z8C_FEAT_SIMH_FLOPPY` before accessing the
-88-DISK ports.
+data and DMA ports from it. Check the monitor survey for the 88-DISK ports.
 
 Console helpers use ACIA0. On any pair, test `Z8C_ACIA_RDRF` before reading and
 `Z8C_ACIA_TDRE` before writing. For example, read status at `Z8C_ACIA1_CTL` and
@@ -69,47 +67,70 @@ send a byte to `Z8C_ACIA1_DAT`. See the [control bits and reset behavior].
 | `z8c_ctrl_rd` | Select and read a z80ctrl register. | `C` = selector port, `A` = register selector. | `A` = data byte. |
 | `z8c_ctrl_wr` | Select and write a z80ctrl register. | `C` = selector port, `E` = register selector, `A` = data byte. | No result. |
 
-Check `Z8C_FEAT_CTRL` in the `z8c_sys_info` result before using the selector
-helpers. Set `C` to `Z8C_CTRL_SEL`. The data port is at `C+1`. If an interrupt
+Set `C` to `Z8C_CTRL_SEL`. The data port is at `C+1`. If an interrupt
 handler also uses the ports, protect the entire sequence from chip selection
 through the last data byte.
+
+To check UART routing, call `z8c_ctrl_rd` with `A = Z8C_UART_PAIRS`.
+Bit 0 indicates that ACIA0 uses UART0 in both directions. Bit 1 does the
+same for ACIA1 and UART1. Check for `03h` before a UART1 loopback test.
+Older firmware returns `FFh` for this selector.
 
 For GPIO, write the jumper address (1–7) to `Z8C_IOX_GPIOSEL`, then use
 `Z8C_IOX_DDRA` through `Z8C_IOX_PUEB` directly. See the [selector table] for
 pin direction and pull-ups.
 
-## System and timer
+<a id="system-and-timer"></a>
+
+## Native arguments
 
 | Call | What it does | Parameters | Returns |
 | --- | --- | --- | --- |
-| `z8c_sys_info` | Query board services and current settings. | None | Status and the system fields below. |
-| `z8c_sys_clkdiv` | Change the Z80 clock divider. | `A` = divider, 2–255 | Status and refreshed system fields. A divider below 2 returns `Z8C_ST_RANGE`. |
-| `z8c_sys_baud` | Set a UART's baud rate. | `B` = UART 0 or 1, `A` = RomWBW baud code, 0–31 | Status. For a valid UART, `+2` holds the resulting code, including the previous code if the rate was rejected. |
 | `z8c_sys_args` | Copy the monitor command line as consecutive strings, beginning with the program name. | `HL` = destination, `DE` = capacity in bytes | Status, `B` = count, `DE` = destination. `+6..7` gives the required bytes including all terminators. Insufficient space, address wrap, or overlap with the 12-byte mailbox returns `Z8C_ST_RANGE` without copying strings. |
 | `z8c_arg_next` | Advance past one string in the argument buffer. | `DE` = current string | `DE` = address just after the terminator. Preserves `BC, HL`. Use the argument count to stop. |
-| `z8c_tmr_get` | Take a snapshot of the 50 Hz timer. | None | Status and the timer fields below. |
-| `z8c_tmr_set` | Update selected counters and the timer interrupt state. | `+1` = flags. Set `Z8C_TMR_SETTICK` with ticks at `+4..7`, or `Z8C_TMR_SETSECS` with seconds at `+8..11`, or both. Include `Z8C_TMR_IRQ_EN` to enable interrupts and `Z8C_TMR_IRQ_ACK` to acknowledge one (requires `FEAT_TIMER_IRQ=1`). | Status and updated timer fields. Setting seconds also zeros the subtick. |
 
-| Mailbox | Result fields |
-| --- | --- |
-| System | `+1` feature mask (`Z8C_FEAT_CLKDIV`, `Z8C_FEAT_UART`, `Z8C_FEAT_TIMER`, `Z8C_FEAT_WBWRTC`, `Z8C_FEAT_FAT`, `Z8C_FEAT_SIMH_FLOPPY`, `Z8C_FEAT_SET_MB`, `Z8C_FEAT_CTRL`; `Z8C_FEAT_SIMH_FLOPPY` is clear when disabled at build time or outside the active J4 wait range). `+2` current divider, `+3` divider at program start, `+4..5` CPU kHz, `+6/+7` UART0/UART1 baud codes, `+8` NVRAM size in bytes, `+9` ACIA routes (two bits per unit starting with ACIA0, 0 detached or disabled by J4 wait range, 1 UART0, 2 UART1, 3 file or split). |
-| Timer | `+1` flags (`Z8C_TMR_IRQ_EN`, `Z8C_TMR_IRQPEND` with `FEAT_TIMER_IRQ=1`; `0` in stock builds), `+2` frequency in Hz, `+3` ticks into the current second (0–49), `+4..7` tick counter, `+8..11` seconds counter. |
+## SIMH pseudo-device
 
-Common baud codes are `07h` for 9600, `08h` for 19200, `09h` for 38400, `18h`
-for 57600 and `19h` for 115200. A reported code of `FFh` means the current rate
-has no matching code. Save a representable rate before changing it if your
-program needs to restore it.
+Call `z8c_simh_probe` before using FEh services. It sets Z when the
+device reports SIMH003. It clobbers AF, BC and HL. Each routine
+completes the command and its parameters or reply. Keep the port
+sequence intact if an interrupt handler also accesses FEh.
+
+| Call (prefix `z8c_simh_`) | Parameters | Returns / behavior |
+| --- | --- | --- |
+| `version` | HL = eight-byte buffer | NUL-terminated SIMH003, advances HL, clobbers BC. |
+| `print_time` | None | Print monotonic milliseconds on console. |
+| `start_timer`, `stop_timer`, `show_timer` | None | Push, print and pop, or print without popping an elapsed timer. |
+| `rewind`, `detach_read`, `detach_write` | None | Rewind or detach ACIA1 file routes. |
+| `attach_read`, `attach_write` | Current CP/M-format command tail | A = status, Z on success. |
+| `get_zsdos_clock`, `get_cpm3_clock` | HL = six- or five-byte buffer | Clock record, advances HL, clobbers BC. Zero bytes if unavailable. |
+| `set_zsdos_clock`, `set_cpm3_clock` | HL = clock record | Set session clock offset. |
+| `reset` | None | Reset parser, search, timer stack and tail address. |
+| `start_int`, `stop_int` | None | Start or stop periodic interrupt requests. |
+| `int_interval`, `int_handler` | HL = interval in ms or handler address | Set periodic interrupt parameters. Install the appropriate Z80 vector or trampoline. |
+| `request_int` | L = source (0–31), H = acknowledge byte | Queue software interrupt. |
+| `reset_stopwatch`, `read_stopwatch` | None | Reset or read elapsed milliseconds in HL (modulo 65536). |
+| `idle` | None | Yield while idle. |
+| `separator` | None | A = path separator. |
+| `find` | HL = 140-byte buffer, current command tail | Next NUL-terminated match, Z if empty, HL advanced past terminator. |
+| `get_speed` | None | HL = current CPU kHz. |
+| `set_speed` | HL = requested CPU kHz (zero = maximum) | Set nearest supported clock. |
+| `set_tail` | HL = command-tail address | Relocate tail, initially 0080h. |
+
+The command tail contains a length byte followed by a leading space and
+a path or pattern. Native launch arguments are a separate DMA service.
+See the [FEh wire reference](dma-and-byte-io.md#simh-pseudo-device-feh) for
+clock formats, file paths and interrupt requirements.
 
 For [timer polling], select `Z8C_TMR_HZ` to read the frequency. Select
-`Z8C_TMR_TICK0` once on `Z8C_CTRL_SEL`, then use `in a, (Z8C_CTRL_DAT)` for
-each sample. The read returns the low byte and saves the upper bytes for
-selectors `Z8C_TMR_TICK1` through `Z8C_TMR_TICK3`. The [timer example] uses
-both forms of access.
+`Z8C_TMR_TICK0` once on `Z8C_CTRL_SEL`, then read `Z8C_CTRL_DAT` for
+each sample. The low-byte read saves the upper bytes for selectors
+`Z8C_TMR_TICK1` through `Z8C_TMR_TICK3`. The [timer example] uses both
+forms of access.
 
 ## RTC and NVRAM
 
-Check `Z8C_FEAT_WBWRTC` for RTC and NVRAM support. For [binary RTC port
-access], also check `Z8C_FEAT_CTRL` and use `z8c_ctrl_rd` and `z8c_ctrl_wr`
+For [binary RTC port access], use `z8c_ctrl_rd` and `z8c_ctrl_wr`
 with `C = Z8C_CTRL_SEL`. Read `Z8C_RTC_SECOND` first to capture the calendar.
 Increment the selector through `Z8C_RTC_YEAR` to read one consistent date and
 time. Weekday comes from the same reading. Read seconds again to refresh all
@@ -129,51 +150,13 @@ discards the edits and leaves the RTC unchanged.
 | `Z8C_RTC_WEEKDAY` | Selector 6, weekday 1–7. |
 | `Z8C_RTC_SIZE`, `Z8C_RTC_INDEX`, `Z8C_RTC_DATA` | Capacity, zero-based index and NVRAM byte. |
 
-The following DMA calls use packed BCD clock fields.
+For indices at or above the NVRAM size the data selector reads FFh and
+ignores writes. SIMH clock wrappers access session clocks.
 
-| Call | What it does | Parameters | Returns |
-| --- | --- | --- | --- |
-| `z8c_rtc_get` | Read the RTC calendar and clock. | None | Status, seven packed BCD bytes at `+1..7` (year, month, day, hour, minute, second, weekday), NVRAM size at `+8`. |
-| `z8c_rtc_set` | Set the RTC calendar and clock. | Seven packed BCD bytes at `+1..7`, in the same order as get | Status and NVRAM size at `+8`. |
-| `z8c_nvram_rd` | Read one persistent RTC RAM byte. | `A` = zero-based index | Status, `B` = byte, `C` = NVRAM size. |
-| `z8c_nvram_wr` | Write one persistent RTC RAM byte. | `A` = zero-based index, `E` = byte | Status and NVRAM size at `+3`. |
+<a id="iox-spi"></a>
 
-For NVRAM indices at or above the reported size, the DMA calls return
-`Z8C_ST_RANGE`. Through the selector ports, the data register reads `FFh` and
-ignores writes at those indices.
-
-## IOX SPI
-
-| Call | What it does | Parameters | Returns |
-| --- | --- | --- | --- |
-| `z8c_spi_xfer` | Exchange one buffer in place under one chip select. | `A` = U2 address (1, 3, 5 or 7), `C` = header 1–4, `D` = `Z8C_SPI_SLOW` or `Z8C_SPI_FAST`, `B` = byte count 1–255 or zero for 256, `HL` = buffer. | Status, `HL = z8c_mb`. Preserves `BC, DE`. |
-
-[Reserve the header] in the firmware build. The call fills the [DMA mailbox]
-and leaves GPIOSEL alone. An unreserved header returns `Z8C_ST_NOMEDIA`. On
-success the buffer holds one received byte per transmitted byte. Set `B` to
-`Z8C_SPI_LEN_256` (zero) for a full 256-byte exchange.
-
-For an [MCP3008 channel 0 read], load `sample` with `01 80 00` before each
-call.
-
-```asm
-        ld      a, 1                    ; U2 address
-        ld      c, 1                    ; SPI1
-        ld      d, Z8C_SPI_SLOW
-        ld      b, 3
-        ld      hl, sample
-        call    z8c_spi_xfer
-        ret     nz
-        ld      a, (sample + 1)
-        and     3
-        ld      h, a
-        ld      a, (sample + 2)
-        ld      l, a                    ; HL = 10-bit sample
-        xor     a                       ; Return success
-        ret
-
-sample: db      1, 80h, 0
-```
+Guest SPI transfers have been retired. GPIO access remains available
+through the selector and data ports.
 
 ## Native SD files
 
@@ -235,29 +218,21 @@ guards mounted disk images against native file access.
 
 ## Disk images
 
-Disk units are numbered 0–7. The block API transfers 512-byte blocks. AltairZ80
-images and original Altair disk images use the 137-byte sector controller on
-ports `08h–0Ah`.
+Use the [SIMH HDSK controller](dma-and-byte-io.md#simh-hard-disk-controller-fdh).
+HDSK units 0–6 correspond to monitor slots 1–7. Sector size and track
+geometry depend on the mounted image. Altair floppy images still use
+the 88-DISK ports 08h–0Ah.
 
-With `FEAT_ROMWBW=0`, `z8c_disk_init` succeeds with `B=0`, and `z8c_disk_info`,
-`z8c_disk_read`, and `z8c_disk_write` return `Z8C_ST_NOMEDIA`.
-
-- [Disk formats]
-
-| Call | What it does | Parameters | Returns |
-| --- | --- | --- | --- |
-| `z8c_disk_init` | Rescan `/ROMWBW/HD0.IMG` through `HD7.IMG`, preserving manual mounts. | None | Status, `B` = mounted 512-byte unit mask (bit 0 = unit 0). The mask may be zero. |
-| `z8c_disk_info` | Query a mounted 512-byte block image. | `A` = unit | Status, block count at `+4..7`, media ID at `+8`, device attributes at `+9`, sectors per track at `+10`, flags at `+11` (`Z8C_DISK_RO`, `Z8C_DISK_AUTO`). |
-| `z8c_floppy_info` | Query the backing file of a mounted 137-byte sector image. | `A` = unit | Status, exact file length in **bytes** at `+4..7`, read-only flag `Z8C_DISK_RO` at `+11`. A wrong image type or empty unit returns `Z8C_ST_NOMEDIA`. |
-| `z8c_unit_info` | Query image metadata with a runtime-selected info opcode. | `A` = unit, `C` = `Z8C_CMD_DKINFO` or `Z8C_CMD_FLOPINFO` | Status and the corresponding block-image or floppy-image fields above. |
-| `z8c_disk_read` | Read one logical block into RAM. | Unit at `+0`, destination at `+2..3`, zero-based LBA at `+4..7`. The 512-byte buffer must start at or below `FCF0h`. | Status and 512 bytes in the destination on success. An out-of-range LBA or buffer returns `Z8C_ST_RANGE`. |
-| `z8c_disk_write` | Write one logical block from RAM. | Unit at `+0`, source at `+2..3` (at or below `FCF0h`), zero-based LBA at `+4..7` | Status. A read-only image returns `Z8C_ST_RO`. |
+| Call | Parameters | Returns |
+| --- | --- | --- |
+| `z8c_hdsk_reset` | None | Send 32 reset bytes to recover from a partial command. Preserves `BC, DE, HL`. |
+| `z8c_hdsk_read`, `z8c_hdsk_write` | A = unit, C = sector, DE = track, HL = buffer | A = status (0 success, 1 failure), Z on success. Preserves BC, DE, HL. |
+| `z8c_hdsk_params` | A = unit, HL = 19-byte buffer | AltairZ80 parameter reply, advances HL, clobbers BC. |
 
 ## Raw DMA calls
 
 The wrappers use the assembly constant `z8c_mb`. To use a different address,
-first call `z8c_sys_info` and check `Z8C_FEAT_SET_MB` at +1. Then call
-`z8c_dma_set_mb` with the new address in `HL`. Prepare requests there and issue
+use matching firmware and call `z8c_dma_set_mb` with the new address in `HL`. Prepare requests there and issue
 them with `z8c_dma_raw`. To restore the default, load `HL = z8c_mb` and call
 `z8c_dma_set_mb` again before using the wrappers or returning to a caller that
 expects the default.
@@ -272,10 +247,9 @@ test] for details.
 | `z8c_mb_clear` | None | Clears all 12 bytes, returns `HL = z8c_mb` and preserves `DE`. |
 | `z8c_dma_probe` | None | `A` = port byte, Z if it equals `A5h`. |
 | `z8c_dma_require` | None | Returns on a matching signature. Prints a diagnostic and halts on mismatch. |
-| `z8c_dma_set_mb` | `HL` = address (`0000h–FFF4h`). Requires `Z8C_FEAT_SET_MB`. | Clobbers `AF`. No status. An invalid address leaves the selection unchanged. |
+| `z8c_dma_set_mb` | `HL` = address (`0000h–FFF4h`).. | Clobbers `AF`. No status. An invalid address leaves the selection unchanged. |
 | `z8c_dma_raw` | `A` = opcode | Preserves registers and flags. The command determines where to read the result. |
 | `z8c_dma_exec` | `A` = opcode | `A` = status from +0, Z on success, `HL = z8c_mb`, preserves `DE`. |
-| `z8c_disk_exec` | `A` = disk or SPI opcode | `A` = status from +1, Z on success, `HL = z8c_mb`, preserves `DE`. |
 
 ## Standalone CP/M applications
 
@@ -308,12 +282,8 @@ clock interface]
 [timer polling]: dma-and-byte-io.md#timer-port-access
 [timer example]: ../../guest/ticks.asm
 [binary RTC port access]: dma-and-byte-io.md#rtc-port-access
-[Reserve the header]: ../hardware/io-expander.md#reserve-populated-spi-headers
-[DMA mailbox]: dma-and-byte-io.md#iox-spi-transfer-0x26
-[MCP3008 channel 0 read]: ../developer/hardware-validation.md#check-one-spi-transaction
 [22-byte result buffer]: ../../firmware/lib/emulation/fat.h
 [File-reading example]: ../../guest/cat.asm
-[Disk formats]: ../../firmware/lib/emulation/diskimg.h
 [selection protocol]: dma-and-byte-io.md#move-the-mailbox-0x1a
 [guest test]: ../../guest/z8ctest.asm
 [shared BDOS mailbox]: dma-and-byte-io.md#shared-bdos-service-0x50

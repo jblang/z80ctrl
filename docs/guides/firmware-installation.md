@@ -145,11 +145,11 @@ enables a feature and `0` disables it.
 | `FEAT_BDOS_FAT=0` | Removes standalone COM launch. Set `FEAT_CPNET_FAT=1` to keep RomWBW CP/NET file access. |
 | `FEAT_CPNET_FAT=0` | Disables the CP/NET server. Standalone programs can still use directories assigned with `share`. |
 | `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
-| `FEAT_SIMH=0` | Removes SIMH file transfers, clocks and interrupts and frees port FEh. |
-| `FEAT_SIMH_HDSK=0` | Removes SIMH hard disk access and frees port FDh. |
+| `FEAT_SIMH=0` | Removes SIMH file transfers, clocks and interrupts and frees port FEh. The packaged RomWBW ROM requires FEh. |
+| `FEAT_SIMH_HDSK=0` | Removes SIMH hard disk access and frees port FDh. The packaged RomWBW ROM requires FDh. |
 | `FEAT_SIMH_HDSK_ALTAIR=0` | Omits 8 MiB AltairZ80 hard disks while keeping RomWBW hard disk support. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
-| `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and 512-byte block DMA. |
+| `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and RomWBW image support. |
 | `FEAT_BDOS_FAT_WILDCARD_MUTATIONS=0` | Restricts rename and attribute updates to exact filenames. Wildcard listing and deletion still work. |
 | `FEAT_BDOS_FAT_SUBMIT_SCAN=0` | Skips the submit-file scan after standalone drive reset. A successful reset returns zero. |
 | `FEAT_BDOS_FAT_CLOCK_SET=0` | Disables clock setting through ZSDOS function 99. Clock reads and the monitor’s `date` command still work. |
@@ -165,7 +165,7 @@ enables a feature and `0` disables it.
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
 | `FEAT_SN76489=0` | Removes startup muting and `survey` reporting for the SN76489 sound chip (`SN76489_PORT`, default `0xFF`). |
 | `FEAT_MSX_KEY=0` | Removes the emulated MSX keyboard matrix (`MSX_KEY_BASE`, default `0xA9`). |
-| `FEAT_RTC=0` | Removes `date` and RTC DMA/BDOS services. |
+| `FEAT_RTC=0` | Removes `date` and physical RTC and BDOS clock services. |
 
 #### Optional features (`=1` to enable)
 
@@ -174,7 +174,6 @@ enables a feature and `0` disables it.
 | `FEAT_XYMODEM=1` | Adds `rx` for XMODEM or YMODEM reception and `sx` for XMODEM transmission. |
 | `FEAT_RTC_DS1306=1` | Selects the DS1306+ RTC driver on the I/O expander instead of DS1302+. |
 | `FEAT_SST_FLASH=1` | Adds `erase` and `flash` for SST39SF0x0 flash. Requires `FEAT_BANKING=1` at build time and an autodetected 512K ROM/RAM card at runtime. |
-| `FEAT_TIMER_IRQ=1` | Drives Z80 `/INT` from the 50 Hz DMA timer when enabled by the guest. The 50 Hz tick counter remains available without it. |
 | `FEAT_DEBUG_SLOW_CPU=1` | Lengthens software-clock debugger pulse and settling delays (`200 ns` high / `250 ns` settle) for slower NMOS Z80 CPUs. Stock builds target 10 MHz CMOS Z80s (`60 ns` high / `150 ns` settle). |
 | `FEAT_DEBUG_BDOS=1` | Adds `bdosdbg on` and `bdosdbg off` to trace standalone and exported-drive requests. Tracing starts off. Requires standalone BDOS or CP/NET. |
 | `FEAT_BENCHMARK=1` | Adds the `bench` command and hot-path diagnostic counters. |

@@ -183,7 +183,7 @@ void z80_reset(uint32_t addr)
 
 /* Hardware-clock execution ------------------------------------------------ */
 
-#if FEAT_TIMER_IRQ || FEAT_SIMH
+#if FEAT_SIMH
 /** @brief Cached state of the physical /INT driver. */
 static uint8_t irq_asserted = 0;
 
@@ -205,22 +205,14 @@ static NOINLINE void z80_apply_irq(uint8_t pending)
 /** @brief Fast check for timer IRQ changes; calls z80_apply_irq() only on edges. */
 static ALWAYS_INLINE void timer_irq_poll(void)
 {
-#if FEAT_SIMH && !FEAT_TIMER_IRQ
     if (!simh_irq_busy)
         return;
-#endif
-    uint8_t pending = dma_timer_irq_pending(); /* Timer's requested assertion level. */
-#if FEAT_SIMH
-    if (simh_irq_busy) {
-        bool periodic = simh_irq_timer_active();
-        if (periodic)
-            simh_irq_poll(timer_millis());
-        bool simh_pending = simh_irq_pending();
-        pending |= simh_pending;
-        /* Keep servicing until the last acknowledge or stop releases /INT. */
-        simh_irq_busy = periodic || simh_pending;
-    }
-#endif
+    bool periodic = simh_irq_timer_active();
+    if (periodic)
+        simh_irq_poll(timer_millis());
+    uint8_t pending = simh_irq_pending();
+    /* Keep servicing until the last acknowledge or stop releases /INT. */
+    simh_irq_busy = periodic || pending;
     if (pending != irq_asserted)
         z80_apply_irq(pending);
 }
@@ -251,7 +243,6 @@ static ALWAYS_INLINE bool timer_irq_breaking(uint8_t mask)
 static inline void timer_irq_stop(void)
 {
     irq_sync_function = NULL;
-    dma_timer_reset();
     if (irq_asserted)
         z80_apply_irq(0);
 }
@@ -323,7 +314,6 @@ void z80_run(void)
     iox0_write(IOX_GPINTEN(CTRLX_PORT), mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); /* Clear pending expander interrupts. */
     WATCH_FLAG_CLEAR();
-    dma_on_z80_start();
 #if FEAT_SIMH
     simh_run_start();
 #endif

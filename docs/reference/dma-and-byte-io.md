@@ -25,7 +25,7 @@ and RomWBW ROM and CP/NET client together. Older callers that send address
 bytes immediately after a port read use an incompatible protocol. Existing CP/M
 applications that use CALL 5 keep their application interface.
 
-The following native program sends system info and writes a result to UART0
+The following native program requests launch arguments and writes a result to UART0
 through ACIA0. Save it as `guest/dmaprobe.asm` and build it from the host
 repository root.
 
@@ -36,7 +36,11 @@ repository root.
         in      a, (07h)
         cp      0a5h
         jr      nz, failed
-        ld      a, 10h           ; system info
+        ld      hl, 0200h
+        ld      (mailbox + 2), hl
+        ld      hl, 256
+        ld      (mailbox + 4), hl
+        ld      a, 13h           ; native launch arguments
         out     (07h), a
         ld      a, (mailbox)     ; status at +0
         or      a
@@ -89,8 +93,8 @@ for ports `07h`, `10h` and `11h`.
 
 ## Move the mailbox (0x1A)
 
-Check bit 6 of `SYS_INFO` byte +1 before using `SET_MB`. Older firmware can
-also return `A5h` and would interpret the address bytes as opcodes.
+Install matching firmware before using `SET_MB`. Older firmware can also
+return `A5h` and interpret the address bytes as opcodes.
 
 Write `1Ah`, the low address byte, then the high address byte to port `07h`.
 The next two writes to that port always supply address bytes, even if either
@@ -116,23 +120,19 @@ the firmware, and the firmware returns output fields to the guest. A field can
 serve both roles depending on the opcode. Initialize unused fields to zero and
 the applicable output status to a sentinel, for example `0xFF`.
 
-- Disk and SPI commands return status at mailbox **+1**. System info returns it
-  at mailbox **+0**. BDOS returns a word at **+7**. Most other commands use +0.
+- FatFs and native arguments return status at mailbox **+0**. BDOS returns
+  a word at **+7**.
 - An invalid secondary buffer can return an error in the mailbox. Address zero
   is RAM unless a command explicitly treats it as an omitted pointer.
-- An unsupported opcode uses the 12-byte disk mailbox and sets +1 to
-  `DMA_ST_IO`. The probe magic identifies the transport. Use service feature
-  bits where available.
+- An unsupported opcode is ignored and leaves the mailbox unchanged. The
+  probe magic identifies the transport.
 - If the bus request times out, the firmware prints a diagnostic and skips the
   deferred handler. A status sentinel helps detect unchanged results.
 
 | `DMA_ST_*` | Hex | Meaning |
 | --- | --- | --- |
 | `OK` | 00 | Completed. |
-| `IO` | 01 | I/O failure or unsupported opcode. |
-| `RANGE` | 02 | Invalid value, address range, or block number. |
-| `RO` | 03 | Write-protected media. |
-| `NOMEDIA` | 04 | No matching image or service in this build. |
+| `RANGE` | 02 | Invalid argument buffer address or capacity. |
 
 - [Bus dispatch]
 - [DMA handler]
@@ -151,7 +151,7 @@ still cover its address.
 
 | Ports (hex) | Use |
 | --- | --- |
-| 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer and GPIO (initially `20h`), data, then DMA. |
+| 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer, UART routing and GPIO (initially `20h`), data, then DMA. |
 | 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
 | 10 / 11 | ACIA0, UART0 console. |
 | 12 / 13 | ACIA1, auxiliary serial or reader/punch, detached at startup. |
@@ -227,8 +227,7 @@ execution and all-I/O wait coverage.
 The stock firmware includes HDSK independently of the FEh pseudo-device.
 HDSK units 0–6 map to monitor image slots 1–7. For RomWBW,
 mount a raw hard disk with `mount B: HD0.IMG`. The default geometry uses
-512-byte blocks, 256 sectors per track and up to 8192 tracks. Requests
-use the same block I/O as the DMA mailbox and are
+512-byte blocks, 256 sectors per track and up to 8192 tracks. Requests are
 bounded by the mounted file length. RomWBW supports two HDSK devices.
 
 The BIOS determines how many HDSK units CP/M can use. The supplied
@@ -253,6 +252,10 @@ selection. The geometry also supports CP/M 2.2.
 | 02 / 03 | Read / write. OUT unit, zero-based sector, 16-bit zero-based track and 16-bit DMA address, then IN status (0 success, 1 failure). |
 | 04 | AltairZ80 only. OUT unit, then IN 19 bytes of the standard disk parameter block and sector size. |
 
+To recover from a partial command, write `01h` to FDh 32 times, as
+RomWBW does. The controller treats the first bytes as any missing
+parameters. The next reset byte clears the parser.
+
 The final address OUT stages the guest-memory transfer while the AVR
 owns the bus. The status IN accepts a write. A reset before that IN
 cancels the staged write. Unmounting the target image also cancels the
@@ -264,7 +267,7 @@ RAM.
 
 Each 128-byte HDSK read uses the enclosing 512-byte card block. A write
 reads the current block at status IN, replaces the selected record and
-syncs the complete block using the native DMA block I/O routines.
+syncs the complete block using the disk-image block I/O routines.
 RomWBW transfers one full block per request. Both geometries sync the
 data before acknowledging the write, and unmounting syncs file metadata.
 
@@ -289,8 +292,7 @@ control byte does not set the physical baud rate.
 
 Use [`attach`][attach] to select UARTs or files and [`survey`][survey] to
 inspect configured and detected peripherals. The four controls reset on normal
-guest exit. Attachments and file positions persist. `SYS_INFO` byte +9 reports
-the routes.
+guest exit. Attachments and file positions persist.
 
 Rebuild native guests, ZSDOS and RomWBW together with the firmware. The old
 serial ports at `00h–03h` are free. The programmable channel commands `18h` and
@@ -299,8 +301,7 @@ calls.
 
 ### z80ctrl selectors
 
-Check bit 7 of `SYS_INFO` byte +1 for the selector and data ports. Bit 3
-indicates RTC support. With the default port assignments, write the selector to
+Use `survey` to check the port assignments. With the default assignments, write the selector to
 port `05h`, then read or write data at port `06h`. Reading port `05h` returns
 the last selector, including an invalid one. Reset and normal guest exit select
 `20h` (GPIOSEL) and chip 1.
@@ -310,14 +311,19 @@ the last selector, including an invalid one. Reset and normal guest exit select
 | `00h–06h` | [RTC calendar](#rtc-port-access) | Seconds through year, then weekday |
 | `08h–0Ah` | [RTC NVRAM](#rtc-port-access) | Size, index and data |
 | `10h–14h` | [50 Hz timer](#timer-port-access) | Frequency and four counter bytes |
+| `15h` | UART routing (read only) | Bit 0 for ACIA0 on UART0, bit 1 for ACIA1 on UART1 |
 | `20h–26h` | [GPIO](#external-expanders) | GPIOSEL and six registers on chip 1–7 |
+
+Selector `15h` sets a bit only when both input and output use the
+corresponding UART. Bits 2–7 are zero. The startup value is `01h`.
+After `attach 1 rw uart1`, expect `03h`. Older firmware returns `FFh`
+for this selector.
 
 GPIOSEL reads back the last address written, even if the address is invalid.
 With an address outside 1–7, the other GPIO registers read `FFh` and ignore
-writes. Select a valid chip to resume access. [SPI DMA] takes its own chip
-address.
+writes. Select a valid chip to resume access.
 
-Reserved selectors (`07h`, `0Bh–0Fh`, `15h–1Fh`, `27h–FFh`) read `FFh` and
+Reserved selectors (`07h`, `0Bh–0Fh`, `16h–1Fh`, `27h–FFh`) read `FFh` and
 ignore data writes.
 
 #### RTC port access
@@ -365,9 +371,8 @@ reads `FFh` from the data selector and ignores writes. Z80 reset or normal
 guest exit clears the latch, pending edits and the index.
 
 Without RTC support these selectors read `FFh` and ignore writes. Selector 8
-reports the configured capacity even if the chip is missing. The [DMA RTC
-commands] retain their packed BCD layout and always access the hardware
-directly.
+reports the configured capacity even if the chip is missing. The [SIMH clock
+commands](#simh-pseudo-device-feh) maintain session clock offsets.
 
 ##### Read the clock in MBASIC
 
@@ -403,7 +408,7 @@ end.
 
 These read-only selectors work with or without an RTC. Write the selector to
 the selector port (`05h` by default) and read the data port (`06h`). Data
-writes have no effect. Reads leave the timer interrupt state alone.
+writes have no effect.
 
 | Selector (hex) | Data read |
 | --- | --- |
@@ -421,7 +426,8 @@ elapsed count wraps.
 For the full counter, read `11h` first, then read the upper bytes in any order.
 The snapshot lasts until the next low-byte read. The upper bytes start at zero
 and clear on Z80 reset or normal guest exit. The counter itself keeps running.
-Use the [DMA timer commands] to set counters or manage IRQs.
+Use the [SIMH pseudo-device](#simh-pseudo-device-feh) for elapsed time and
+interrupt requests.
 
 ##### Wait one second in MBASIC
 
@@ -463,125 +469,42 @@ read back as outputs with pull-ups disabled and stay high between exchanges.
 
 #### Upgrading IOX programs
 
-**Install matching firmware and guests together.** The feature bit reports port
-availability and cannot distinguish these layouts. The old packed selector
+**Install matching firmware and guests together.** The old packed selector
 `20h` set chip 2's port A direction. It now selects a chip. Update monitor
 scripts as well as guest programs before driving pins.
 
 RTC field selectors 0–5 now run from seconds to year. For an old year-first
 selector `n` in that range, use `5 - n` for reads and writes. Remove the old
 commands to selector 7. Read seconds first and write seconds last. Weekday,
-NVRAM and the DMA calendar layout are unchanged.
+and NVRAM are unchanged.
 
 Update direct port access from `04h/05h` to `05h/06h`. DMA remains at `07h`.
-Override `CTRL_BASE` at build time if you need a different base. Direct DMA
-opcodes `24h/25h` are retired. DDR inverts MCP23S17 IODIR semantics. Guests
+Override `CTRL_BASE` at build time if you need a different base. Guest SPI opcodes are retired. DDR inverts MCP23S17 IODIR semantics. Guests
 cannot change IOCON or the register bank.
 
 Update timer selectors from `0Bh–0Fh` to `10h–14h`. Replace packed IOX
 selectors in monitor scripts and guests with a chip selection followed by fixed
 register selectors.
 
-Replace SPI selectors `28h–2Dh` and `z8c_iox_spi` with
-[`z8c_spi_xfer`][z8c_spi_xfer]. Each request specifies the chip, header, speed
-and exact byte count. Supply any dummy bytes in the buffer. The firmware no
-longer keeps partial commands or unread replies across port accesses.
+Guest SPI transfers are no longer provided.
 
-## Disks and floppy image info (0x00–0x04)
+<a id="disks-and-floppy-image-info-0x000x04"></a>
+<a id="system-information-baud-and-program-arguments-0x100x13"></a>
+<a id="50-hz-timer-0x160x17"></a>
+<a id="rtc-and-nvram-0x200x23"></a>
+<a id="iox-spi-transfer-0x26"></a>
 
-All five opcodes use the 12-byte `dma_disk_mailbox_t`.
+## Retired DMA commands
 
-| Offset | Field | Use |
-| --- | --- | --- |
-| +0 | `unit` | Input disk slot 0–7 except for init. |
-| +1 | `status` | Output `DMA_ST_*`. |
-| +2–3 | `bufaddr` | Input address of a 512-byte transfer buffer for read or write. The block must fit entirely before or after the active mailbox. The highest start is `0xFCF0` with the default mailbox or `0xFE00` if the mailbox ends below it. |
-| +4–7 | `lba` | Input block number for read/write. Output block count for disk info or file length in bytes for floppy info. |
-| +8 | `media_id` | Disk info only. RomWBW media type. |
-| +9 | `dev_attr` | Disk info only. HBIOS device attributes. |
-| +10 | `spt` | Disk info only. Sectors per track for the image geometry. |
-| +11 | `flags` | Init returns a mounted-unit bitmask here. Disk info returns read-only (bit 0) and automatically mounted (bit 1). Floppy info returns read-only (bit 0). |
+Install matching firmware and guests. Disk and floppy metadata, clock
+divider, UART baud, system information, timer, RTC, NVRAM and SPI opcodes
+have been removed. Use FDh HDSK for hard disk transfers and FEh SIMH for
+CPU frequency, clock offsets, elapsed time and interrupts. The 88-DISK
+controller and z80ctrl byte selectors remain available for floppy,
+physical RTC, NVRAM, timer polling and GPIO access. Set UART baud at the
+monitor.
 
-| Opcode | Operation and result |
-| --- | --- |
-| 00 `DISK_INIT` | Rescan numbered images and preserve manual mounts. Returns `OK` and one bit per mounted raw 512-byte image. A zero mask means no block images were found. |
-| 01 `DISK_INFO` | Return block count, media ID, attributes, sectors/track, and flags. Missing or incompatible units return `NOMEDIA` and clear those fields. |
-| 02 `DISK_READ` | Copy one block to the supplied buffer on success. |
-| 03 `DISK_WRITE` | Write one block from the supplied buffer and sync the image. A write-protected unit returns `RO`. |
-| 04 `FLOPPY_INFO` | Return the length of a raw 137-byte-sector image (AltairZ80 or original Altair), including any partial sector. Missing or incompatible units return `NOMEDIA`; the length is valid only on success. Use the 88-DISK ports for data access. With `FEAT_SIMH_FLOPPY=0`, every unit returns `NOMEDIA`. |
-
-With `FEAT_ROMWBW=0`, initialization skips image discovery and succeeds with a
-zero mask. Info clears the geometry and flags and returns `NOMEDIA`. Read and
-write return `NOMEDIA` without transferring data. Native FAT calls remain
-available in all profiles.
-
-Block commands mask out LBA bit 31, which RomWBW can use to mark a translated
-floppy address. The remaining LBA must be below the image's block count and
-`0x00800000`. Invalid buffers or LBAs return `RANGE`. A missing block image
-returns `NOMEDIA`. A failed cache flush, seek, transfer, or sync returns `IO`.
-
-Hard disks report media ID 4, 16 sectors/track, and attribute `0x20` when there
-are more than 16,640 blocks, otherwise 0. Recognized raw 512-byte floppies
-report attribute `0x80`.
-
-| Image size (bytes) | Media ID | Sectors/track |
-| ---: | ---: | ---: |
-| 368640 | 7 | 9 |
-| 737280 | 5 | 9 |
-| 1182720 | 9 | 15 |
-| 1228800 | 8 | 15 |
-| 1474560 | 6 | 18 |
-
-Init scans `/ROMWBW/HD0.IMG` through `HD7.IMG`. Missing numbers leave gaps.
-Each scan refreshes automatic mounts and skips slots owned by the monitor.
-Discovery skips files with open native FAT handles and closes matching cached
-CP/M files before opening an image. A failed signature read on an ambiguous
-image also excludes it from discovery.
-
-The 88-DISK ports can access a mounted block image. A write requires the entire
-137-byte sector to fit in the image. Only raw images of AltairZ80 or original
-Altair floppies can grow through these ports.
-
-- [RomWBW image filenames]
-- [Disk image handler]
-
-## System information, baud, and program arguments (0x10–0x13)
-
-`SYS_INFO` (0x10) and `SYS_SET_CLKDIV` (0x11) share the 10-byte
-`dma_sys_mailbox_t`. Info takes no inputs. Set takes the desired clock divisor
-at +2, in the range 2–255. Both return these fields, including current values
-when set rejects a divisor with `RANGE`.
-
-| Offset | Output |
-| --- | --- |
-| +0 | `DMA_ST_*`. |
-| +1 | Feature bits. Bit 0 clock divisor, bit 1 UART baud, bit 2 timer, bit 3 RTC support compiled in, bit 4 native FAT, bit 5 Altair 88-DISK, bit 6 mailbox relocation (`SET_MB`), bit 7 z80ctrl selector and data ports. |
-| +2 | Current clock divisor. |
-| +3 | Baseline divisor captured on entry to normal guest execution. |
-| +4–5 | Z80 clock frequency in kHz as integer `F_CPU / 1000 / divisor`. |
-| +6, +7 | UART0 and UART1 baud codes, or `0xFF` for rates outside the table. |
-| +8 | RTC NVRAM size in bytes, or zero in a build without RTC. |
-| +9 | Two bits per ACIA, starting with ACIA0 in bits 0–1. Value 0 means detached or disabled by the active J4 I/O wait range, 1 UART0, 2 UART1, 3 a file or different attachments in each direction. Default `01h` (only ACIA0 attached). |
-
-Bit 5 is set only when `FEAT_SIMH_FLOPPY=1` and `DISK_BASE` falls within the
-active J4 wait range. Bit 7 indicates that the selector and data ports are two
-and one ports below DMA, respectively. It stays set when the entire `z80ctrl`
-block moves.
-
-`SYS_SET_BAUD` (0x12) uses a 4-byte `dma_baud_mailbox_t`. +0 is output status,
-+1 is UART number 0 or 1, +2 is the requested RomWBW `SER_BAUD*` code, and +3
-returns zero. The firmware masks the code to five bits. If the rate can be set,
-+2 returns that masked code. If the UART rejects the rate, +0 is `RANGE` and +2
-reports the current code. An invalid UART number also returns `RANGE` and
-leaves +2 as supplied. The routine flushes both physical UART transmitters
-before changing the rate.
-
-| Code range (hex) | Baud, in ascending code order |
-| --- | --- |
-| 00–07 | 75, 150, 300, 600, 1200, 2400, 4800, 9600 |
-| 08–0F | 19200, 38400, 76800, 153600, 307200, 614400, 1228800, 2457600 |
-| 10–17 | 225, 450, 900, 1800, 3600, 7200, 14400, 28800 |
-| 18–1F | 57600, 115200, 230400, 460800, 921600, 1843200, 3686400, 7372800 |
+## Native program arguments (0x13)
 
 `SYS_GET_ARGS` (0x13) uses the 8-byte `dma_args_mailbox_t`.
 
@@ -604,93 +527,6 @@ strings.
 
 DMA opcodes `14h` and `15h` are retired. Use the monitor to configure directory
 exports. [Manage exports]
-
-## 50 Hz timer (0x16–0x17)
-
-For repeated polling, see [timer port access].
-
-`SYS_GET_TIMER` (0x16) returns a snapshot. `SYS_SET_TIMER` (0x17) selectively
-updates counters and supplies the desired IRQ enable state. Both use the
-12-byte `dma_timer_mailbox_t`. Both return a snapshot with status `OK` after a
-valid mailbox access.
-
-| Offset | Field | Use |
-| --- | --- | --- |
-| +0 | `status` | Output `DMA_ST_OK`. |
-| +1 | `flags` | Bit 0 `IRQ_EN` (input and output). Bit 1 `IRQ_ACK` on set or `IRQ_PEND` on return. Set-only bit 2 replaces ticks and bit 3 replaces seconds. IRQ bits require `FEAT_TIMER_IRQ=1`; stock builds return `0` in `flags`. |
-| +2 | `tickfreq` | Always 50 Hz. |
-| +3 | `subtick` | Output ticks within the current second, from 0 through 49. |
-| +4–7 | `ticks` | 32-bit total tick counter. |
-| +8–11 | `secs` | 32-bit seconds counter. |
-
-Setting seconds also zeros the subtick. Setting ticks leaves seconds and
-subticks alone. Counters wrap at 32 bits. Driving `/INT` requires building
-with `FEAT_TIMER_IRQ=1`. When enabled, each tick latches a pending IRQ if
-`IRQ_EN` is set; disabling the IRQ clears pending, and acknowledging while
-keeping it enabled requires setting both bits 0 and 1. Normal guest start and
-exit clear the IRQ state. In stock builds (`FEAT_TIMER_IRQ=0`), the IRQ
-bits are ignored (`flags` returns `0`) while the 50 Hz counters continue
-advancing.
-
-On Rev 6, /WAIT decoding is independent of /M1. An interrupt acknowledge cycle
-can therefore enter the AVR I/O handler if the address falls in a quadrant
-selected by `J4`. The run loop also drives the open-drain /INT line through the
-MCP23S17, so asserting and releasing it costs SPI transactions. The stock
-RomWBW configuration uses polled mode (`INTMODE = 0`) and leaves `IRQ_EN`
-clear. The 50 Hz counter still runs.
-
-- [Z80 run loop]
-- [Timer implementation]
-
-## RTC and NVRAM (0x20–0x23)
-
-For binary fields over ports 5 and 6, see [RTC port access].
-
-| Opcode | Layout and operation |
-| --- | --- |
-| 20 `RTC_GET_TIME` | 9-byte `dma_rtc_mailbox_t`. +0 status, +1–7 BCD time output, +8 NVRAM capacity in bytes. |
-| 21 `RTC_SET_TIME` | Same 9-byte mailbox. +1–7 is the requested BCD time. +0 and +8 return status and capacity. |
-| 22 `RTC_NVRAM_READ` | 4-byte `dma_nvram_mailbox_t`. +0 status, +1 input index, +2 output byte, +3 output capacity. |
-| 23 `RTC_NVRAM_WRITE` | Same 4-byte mailbox. +2 is input data, +0 and +3 return status and capacity. |
-
-BCD time order at +1 through +7 is year (00–99), month (01–12), day (01–31),
-hours (00–23), minutes (00–59), seconds (00–59), and weekday (01–07). Supply
-valid BCD calendar fields. The native DMA handler exchanges these seven bytes
-directly with the RTC driver. The driver normalizes the hardware hour to
-24-hour format when reading. NVRAM indices range from zero to capacity minus
-one. DS1302 has 31 bytes and DS1306 has 96. Out-of-range indices return `RANGE`
-and a read returns `0xFF`.
-
-System info bit 3 reports RTC build support. Without it, RTC and NVRAM commands
-return `NOMEDIA`, capacity zero, zero time on a read, and `0xFF` on NVRAM read.
-A set or read compiled with RTC support cannot report an absent chip.
-
-## IOX SPI transfer (0x26)
-
-`SPI_XFER` exchanges one buffer in place using `dma_spi_mailbox_t`. [Reserve
-the populated headers] in the firmware build before connecting devices. The
-stock build reserves none.
-
-| Offset | Field | Use |
-| --- | --- | --- |
-| +0 | `chip` | U2 jumper address 1, 3, 5 or 7. |
-| +1 | `status` | Output. Initialize to `FFh` to detect a skipped request. |
-| +2..3 | `bufaddr` | Address of the transmit bytes in mapped RAM. The reply replaces them. |
-| +4 | `header` | Header number 1–4 for SPI1–SPI4 (GPB4–GPB7). |
-| +5 | `len` | Byte count 1–255. `00h` transfers 256 bytes. |
-| +6 | `flags` | Zero for 156.25 kHz or `01h` for 10 MHz on Rev 6. Other bits must be zero. |
-
-The AVR reads the buffer, clocks all bytes in mode 0, MSB first, under one chip
-select, then releases the device before writing the reply. Supply `FFh` where
-the device needs extra clocks to return data. The selector and GPIOSEL remain
-unchanged.
-
-Check status at **+1** after each request. Older firmware returns `IO` for the
-unknown opcode. Invalid fields, address wrap or overlap with any of the 12
-active mailbox bytes return `RANGE`. A valid request for an unreserved header
-returns `NOMEDIA`. Rejected requests leave the buffer untouched and never
-select a header. `OK` means the AVR clocked the bytes. SPI cannot confirm that
-the peripheral is present.
 
 ## Native FAT files and directories (0x30–0x41)
 
@@ -1067,21 +903,9 @@ file service.
 [J4 jumper settings]: classic-jumpers.md#j4-io-wait-address
 [attach]: monitor-commands.md#io-and-terminal
 [survey]: monitor-commands.md#peripheral-survey
-[SPI DMA]: #iox-spi-transfer-0x26
-[DMA RTC commands]: #rtc-and-nvram-0x200x23
-[DMA timer commands]: #50-hz-timer-0x160x17
 [SPI headers]: ../hardware/io-expander.md#spi-connectors
-[z8c_spi_xfer]: guest-assembly.md#iox-spi
-[RomWBW image filenames]: monitor-commands.md#romwbw-disk-images
-[Disk image handler]: ../../firmware/lib/emulation/diskimg.c
 [System and argument handlers]: ../../firmware/lib/emulation/dma.c
 [Manage exports]: ../guides/romwbw.md#manage-exports
-[timer port access]: #timer-port-access
-[Z80 run loop]: ../../firmware/lib/bus/z80.c
-[Timer implementation]: ../../firmware/lib/emulation/dma.c
-[RTC port access]: #rtc-port-access
-[Reserve the populated headers]:
-  ../hardware/io-expander.md#reserve-populated-spi-headers
 [FatFs handler]: ../../firmware/lib/emulation/fat.c
 [Mailbox and record declarations]: ../../firmware/lib/emulation/fat.h
 [FatFs definitions]: ../../firmware/lib/fatfs/ff.h

@@ -144,7 +144,14 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
         boot((const char*[]){"1.0\r", NULL}, delay, false);
     else if (!strcmp(scenario, "cpm3"))
         boot((const char*[]){"1.3\r", NULL}, delay, false);
-    else if (!strcmp(scenario, "share22") || !strcmp(scenario, "share3")) {
+    else if (!strcmp(scenario, "clock")) {
+        const char* commands[] = {
+            "1.0\r", "TIMER\r", "CPUSPD H\r", "CPUSPD D\r", "CPUSPD\r",
+            "CPUSPD F\r", "TIMER\r", "TIMER /Z\r", "CPUSPD\r", "TIMER\r", NULL,
+        };
+        boot(commands, delay, false);
+        return;
+    } else if (!strcmp(scenario, "share22") || !strcmp(scenario, "share3")) {
         bool cpm3 = !strcmp(scenario, "share3");
         const char* commands[] = {
             cpm3 ? "1.3\r" : "1.0\r", cpm3 ? "NDOS3\r" : "CPNETLDR\r",

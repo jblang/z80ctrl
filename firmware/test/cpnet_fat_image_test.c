@@ -357,21 +357,21 @@ static void check_image_discovery(void)
     for (unsigned i = 0; i < sizeof block / RECSIZ; i++)
         assert(cpmfs_transfer_record("/ROMWBW", 0, &file, CPMFS_SEQ_WRITE, block, NULL) == CPMFS_OK);
     fail_sync = true;
-    assert(diskimg_init() == 0 && !diskimg_is_mounted(0));
+    assert(diskimg_init() == 0 && !diskimg_is_mounted(1));
     fail_sync = false;
-    assert(diskimg_init() == 1);
+    assert(diskimg_init() == 2);
     FRESULT fr;
     assert(cpmfs_transfer_record("/ROMWBW", 0, &file, CPMFS_SEQ_WRITE, block, &fr) == CPMFS_ERROR);
     assert(fr == FR_DENIED);
     memset(block, 0, sizeof block);
     fail_next_read = true;
-    assert(diskimg_read_block(0, 0, block) == DISKIMG_ERR_IO);
-    assert(f_error(&diskimg_get(0)->fp) == FR_DISK_ERR);
-    assert(diskimg_read_block(0, 0, block) == DISKIMG_OK && block[sizeof block - 1] == 0x5a);
-    assert(diskimg_unmount(0) == FR_OK);
+    assert(diskimg_read_block(1, 0, block) == DISKIMG_ERR_IO);
+    assert(f_error(&diskimg_get(1)->fp) == FR_DISK_ERR);
+    assert(diskimg_read_block(1, 0, block) == DISKIMG_OK && block[sizeof block - 1] == 0x5a);
+    assert(diskimg_unmount(1) == FR_OK);
 
     writer = native_file(FAT_CMD_OPEN, path, FA_READ | FA_WRITE);
-    assert(writer.status == FR_OK && diskimg_init() == 0 && !diskimg_is_mounted(0));
+    assert(writer.status == FR_OK && diskimg_init() == 0 && !diskimg_is_mounted(1));
     assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
     assert(f_chmod(path, AM_RDO, AM_RDO) == FR_OK);
     assert(floppy_mount(0, path) && diskimg_get(0)->readonly);

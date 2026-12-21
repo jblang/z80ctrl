@@ -1,11 +1,10 @@
-/* Exercise GPIO ports, SPI DMA and the MCP23S17 together at the SPI wire boundary. */
+/* Exercise GPIO ports and the MCP23S17 at the SPI wire boundary. */
 #include <assert.h>
 #include <stdint.h>
 #include "emulation_config.h"
 #include "avr_spi.h"
 #include "control.h"
 #include "chipsel.h"
-#include "dma.h"
 #include "mcp23s17.h"
 
 static uint8_t regs[8][OLATB + 1], opcode, reg, phase;
@@ -17,7 +16,7 @@ static const uint8_t masks[8] = { 0, IOX_SPI_MASKS };
 #else
 static const uint8_t masks[8] = { 0 };
 #endif
-static uint8_t tx[DMA_SPI_MAX_LEN], active, last_pin, last_chip;
+static uint8_t tx[256], active, last_pin, last_chip;
 static unsigned count, pulses;
 static spi_speed_t speed = SPI_FAST, last_speed;
 
@@ -183,6 +182,8 @@ static void test_selectors(void)
         assert(ctrl_sel_read() == s);
         if (s >= 0x10 && s <= 0x14)
             assert(data == (s == 0x10 ? 50 : 0));
+        else if (s == 0x15)
+            assert(data == 1); /* Only ACIA0 is connected at startup. */
         else if (s >= 0x0b || s == 7)
             assert(data == 0xff);
 #if !FEAT_RTC
@@ -190,6 +191,8 @@ static void test_selectors(void)
             assert(data == 0xff);
 #endif
         ctrl_dat_write(0x35);
+        if (s == 0x15)
+            assert(ctrl_dat_read() == 1);
         assert(frames == before && ctrl_sel_read() == s);
     }
 
@@ -243,17 +246,4 @@ void test_iox(void)
 unsigned iox_frames(void)
 {
     return frames;
-}
-
-void check_spi_exchange(const dma_spi_mailbox_t* mb, const uint8_t* sent)
-{
-    static unsigned expected;
-    assert(pulses == ++expected && !active && !selected && speed == SPI_FAST);
-    assert(last_chip == mb->chip && last_pin == (0x10 << (mb->header - 1)));
-    assert(last_speed == (mb->flags ? SPI_FAST : SPI_SLOW));
-    assert(count == (mb->len ? mb->len : 256));
-    for (unsigned i = 0; i < count; i++)
-        assert(tx[i] == sent[i]);
-    // Preserve the other outputs and return every reserved pin to idle.
-    assert(regs[last_chip][OLATB] == (0x09 | masks[last_chip]));
 }

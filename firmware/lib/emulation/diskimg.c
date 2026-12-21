@@ -50,20 +50,9 @@
 #define RAW137_OFFSET(track, sector) \
     ((FSIZE_t)((track) * DISKIMG_RAW137_SPT + (sector)) * DISKIMG_RAW137_SIZE)
 #if FEAT_ROMWBW
-/** @brief Recognized 512-byte floppy geometry for a particular image length. */
-typedef struct {
-    uint32_t bytes;   /**< Exact image length in bytes. */
-    uint8_t media_id; /**< RomWBW media identifier for this geometry. */
-    uint8_t spt;      /**< 512-byte sectors per track. */
-} floppy_geom_t;
-
-/** @brief Flash lookup table of recognized floppy image sizes. */
-static const floppy_geom_t floppy_geoms[] PROGMEM = {
-    { 368640UL,  DISKIMG_MID_FD360, 9 },
-    { 737280UL,  DISKIMG_MID_FD720, 9 },
-    { 1182720UL, DISKIMG_MID_FD111, 15 },
-    { 1228800UL, DISKIMG_MID_FD120, 15 },
-    { 1474560UL, DISKIMG_MID_FD144, 18 },
+/** @brief Flash lookup table of recognized 512-byte floppy image sizes. */
+static const uint32_t floppy_sizes[] PROGMEM = {
+    368640UL, 737280UL, 1182720UL, 1228800UL, 1474560UL
 };
 #endif
 
@@ -145,13 +134,10 @@ void diskimg_sync_all(bool flush_floppy)
  */
 static bool detect_floppy(FSIZE_t fsize, diskimg_slot_t* slot)
 {
-    for (uint8_t i = 0; i < sizeof floppy_geoms / sizeof floppy_geoms[0]; i++) {
-        uint32_t expected = pgm_read_dword(&floppy_geoms[i].bytes);
+    for (uint8_t i = 0; i < sizeof floppy_sizes / sizeof floppy_sizes[0]; i++) {
+        uint32_t expected = pgm_read_dword(&floppy_sizes[i]);
         if (fsize == expected) {
             slot->format = DISKIMG_FMT_RAW512_FD;
-            slot->media_id = pgm_read_byte(&floppy_geoms[i].media_id);
-            slot->dev_attr = 0x80;
-            slot->spt = pgm_read_byte(&floppy_geoms[i].spt);
             slot->blocks = expected / DISKIMG_BLOCK_SIZE;
             return true;
         }
@@ -222,9 +208,6 @@ static NOINLINE FRESULT detect_format(diskimg_slot_t* slot)
         slot->format = DISKIMG_FMT_RAW512_HD;
 #if FEAT_ROMWBW
         slot->blocks = size / DISKIMG_BLOCK_SIZE;
-        slot->media_id = DISKIMG_MID_HD;
-        slot->dev_attr = slot->blocks > 16640UL ? 0x20 : 0;
-        slot->spt = 16;
 #endif
         return FR_OK;
     }
@@ -313,10 +296,10 @@ NOINLINE uint8_t diskimg_init(void)
     char path[sizeof "/ROMWBW/HD0.IMG"];
     strcpy_P(path, PSTR("/ROMWBW/HD0.IMG"));
     uint8_t mask = 0;
-    for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; ++unit) {
+    for (uint8_t unit = 1; unit < DISKIMG_NUM_DRIVES; ++unit) {
         const diskimg_slot_t* slot = &slots[unit];
         if (!slot->mounted || slot->automatic) {
-            path[sizeof "/ROMWBW/HD" - 1] = '0' + unit;
+            path[sizeof "/ROMWBW/HD" - 1] = '0' + unit - 1;
             diskimg_mount(unit, path, DISKIMG_MNT_AUTO);
         }
         if (diskimg_is_block(slot))
@@ -367,7 +350,7 @@ static FRESULT raw137_seek(FIL* fp, FSIZE_t offset)
 FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t* buf, UINT* br)
 {
     *br = 0;
-    if (!diskimg_is_mounted(unit))
+    if (!diskimg_is_raw137(diskimg_get(unit)))
         return FR_NOT_READY;
     FIL* fp = &slots[unit].fp;
     FSIZE_t offset = RAW137_OFFSET(track, sector);
@@ -380,7 +363,7 @@ FRESULT diskimg_read_raw137(uint8_t unit, uint8_t track, uint8_t sector, uint8_t
 
 NOINLINE bool diskimg_can_write_raw137(const diskimg_slot_t* slot, uint8_t track, uint8_t sector)
 {
-    return !slot->readonly &&
+    return diskimg_is_raw137(slot) && !slot->readonly &&
         RAW137_OFFSET(track, sector) + DISKIMG_RAW137_SIZE <= f_size(&slot->fp);
 }
 

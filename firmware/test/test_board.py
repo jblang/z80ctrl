@@ -577,7 +577,7 @@ class ConsoleTests(unittest.TestCase):
             b"current base address is 00000", b"(clkdiv=2)", b"no disk images mounted",
             b"no directories shared", b"^] (1D)\nhalt enabled\nreset enabled\n" + b"disabled\n" * 8,
             b"watch status\n" + b"disabled\n" * 10,
-            rows(BOARD_BENCH_ROWS), selector, b"PASS: SYS_INFO 4096", rows(GUEST_BENCH_ROWS),
+            rows(BOARD_BENCH_ROWS), selector, b"PASS: FGETFREE 4096", rows(GUEST_BENCH_ROWS),
         ]
         return console
 
@@ -600,7 +600,7 @@ class ConsoleTests(unittest.TestCase):
             self.assertEqual(report["benchmark"]["timer"], {"unit": "ns", "count": 1, "total": 15})
             for name in ("write-block-4064", "write-block-406c"):
                 self.assertEqual(report["benchmark"][name]["count"], 256)
-            self.assertEqual(report["benchmark_summary"]["rows"]["sys-info"],
+            self.assertEqual(report["benchmark_summary"]["rows"]["fgetfree"],
                              {"unit": "ns", "count": 4096, "total": {"mean": 12, "range": [9, 15]}})
             commands = ["bench", "/TESTS/Z8CTEST.PRG benchio", "/TESTS/Z8CTEST.PRG bench", "bench report"]
             self.assertEqual(set(report["command_seconds"]), set(commands))
@@ -706,7 +706,7 @@ class ConsoleTests(unittest.TestCase):
     def test_timed_romwbw_reports_each_slice(self):
         c = Mock(cwd="/TESTS")
         c.monitor.return_value = self.record_report
-        c.guest.return_value = (b"Disk 0 Z8CDSK0:", 0.25)
+        c.guest.return_value = (b"Disk 0 HDSK0:", 0.25)
         report = {}
         smoke = Smoke(c, {"marker": "TEST"}, report, None, None, timed=True)
         with patch.object(smoke, "no_local"), patch("rev6.checks.time.sleep"):
@@ -954,7 +954,7 @@ class ConsoleTests(unittest.TestCase):
 
     def test_md0_clears_copies_verifies_and_unmounts(self):
         c = Mock(cwd="/TESTS")
-        c.guest.return_value = (b"Disk 0 Z8CDSK0:", 0.5)
+        c.guest.return_value = (b"Disk 0 HDSK0:", 0.5)
         c.expect.side_effect = [b"", b"Directory cleared\n", b"", b"", b"Directory cleared\n", b""]
         report = {}
         smoke = Smoke(c, {"marker": "TEST"}, report, None, None)
@@ -972,10 +972,10 @@ class ConsoleTests(unittest.TestCase):
         c.send.assert_any_call(b"Y")
         c.guest.assert_any_call("PIP B:PIP.COM=A:PIP.COM[O]")
         c.guest.assert_any_call("PIP COPY.BIN=SRC.BIN[O]", prompt=rb"(?:^|[\r\n])B[0-9]*>")
-        c.quiet.assert_called_with("unmount 0")
+        c.quiet.assert_called_with("unmount 1")
 
         bad = Mock(cwd="/TESTS")
-        bad.guest.return_value = (b"Disk 0 Z8CDSK0:", 0.5)
+        bad.guest.return_value = (b"Disk 0 HDSK0:", 0.5)
         bad.expect.side_effect = [b"", b"Aborted\n"]
         with patch("rev6.checks.time.sleep"), self.assertRaisesRegex(RuntimeError, "CLRDIR failed"):
             Smoke(bad, {"marker": "TEST"}, {}, None, None).md0()
@@ -990,7 +990,7 @@ class ConsoleTests(unittest.TestCase):
 
         replies = {"z8ctest block 4": suite(Z8CTEST), "aciatest": suite(ACIATEST), "bdostest": suite(BDOSTEST)}
         c.monitor.side_effect = lambda command, *args: replies.get(command)
-        c.guest.return_value = (b"line\nEX8080 Disk 0 Z8CDSK0:", 0.4)
+        c.guest.return_value = (b"line\nEX8080 Disk 0 HDSK0:", 0.4)
         report = {}
         smoke = Smoke(c, {"marker": "TEST"}, report, None, None)
         with patch("rev6.checks.time.sleep"), patch.object(smoke, "no_local"):

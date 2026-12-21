@@ -3,14 +3,6 @@
         dw      0100h
 
         ld      sp, z8c_mb
-        call    z8c_dma_require
-        call    z8c_sys_info
-        jr      nz, clock_error
-        ld      a, (z8c_mb + 1)
-        and     Z8C_FEAT_WBWRTC + Z8C_FEAT_CTRL
-        cp      Z8C_FEAT_WBWRTC + Z8C_FEAT_CTRL
-        jr      nz, clock_error
-
         ld      c, Z8C_CTRL_SEL
         ld      b, Z8C_RTC_SECOND       ; seconds latch the remaining fields
         ld      hl, calendar + 5        ; store in display order, year first

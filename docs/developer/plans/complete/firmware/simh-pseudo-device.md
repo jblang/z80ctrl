@@ -1,70 +1,66 @@
 # SIMH AltairZ80 pseudo-device on Rev 6
 
-**Complete · 2026-12-21.** With the supplied firmware and SD card, a Rev 6
-board can boot AltairZ80 CP/M 2.2 or banked CP/M 3 and copy files between
-CP/M and the card with `R` and `W`. Both systems passed byte-for-byte
-copy checks on a physical Z80. See [AltairZ80 disk images](../../../../guides/altairz80-disk-images.md)
-to try them.
+**Complete · 2026-12-21.** AltairZ80 CP/M 2.2 and banked CP/M 3 passed
+byte-for-byte file transfers on a physical Rev 6 board. Removing redundant
+DMA services and adding the review fixes saved **1,224 bytes of flash**
+and **37 bytes of static SRAM**. The migrated RomWBW package passed
+its host and Rev 6 board tests.
 
 ## Outcome
 
-**What changed.**
+- **File transfers.** The original `R` and `W` utilities
+  [copy files between CP/M and the SD card](../../../../guides/altairz80-disk-images.md#copy-files-between-cpm-and-the-sd-card).
+  ACIA1 starts detached. The utilities leave an explicitly connected
+  UART alone.
+- **Banked CP/M 3.** The supplied disk uses port 78h on the 512 KiB RAM
+  board. Matching the common area to the hardware eliminated a 32 KiB
+  copy on each bank change and retained a 57K TPA. The original disk
+  requires the retired SIMH banking interface.
+- **Hard disks.** FDh defaults to 512-byte RomWBW blocks. The `simh`
+  mount option selects the 128-byte records used by standard 8 MiB
+  AltairZ80 images. The card includes an empty hard disk and all five
+  images from `cpm2.zip`.
+- **RomWBW.** Both z80ctrl ROM configurations now require FEh and FDh.
+  The firmware still allows either port to be disabled independently
+  for other guests. CP/NET continues to use the shared BDOS mailbox.
+- **Native programs.** The [guest library](../../../../reference/guest-assembly.md#simh-pseudo-device)
+  uses FEh for file attachments, timing, clocks, interrupts and CPU speed,
+  and FDh for disk transfers. [Port 07h](#retiring-redundant-dma-services)
+  retains BDOS-on-FAT, direct FatFs, native arguments and mailbox relocation.
 
-- **File transfers work from the CP/M prompt.** ACIA1 starts detached in
-  every build. The original utilities can use it immediately. They leave
-  an explicitly connected UART alone. Use `attach 1 rw uart1` if you need
-  the previous serial setup.
-- **The stock firmware includes both SIMH ports.** FEh handles file
-  transfers, CPU speed, elapsed time, session clocks and interrupt requests.
-  FDh gives guests access to raw hard disks. Each port can be compiled out
-  independently.
-- **The supplied CP/M 3 disk uses z80ctrl banking.** Its BIOS switches
-  banks directly on port 78h. Matching the common area to the hardware
-  eliminated a 32 KiB copy on each bank change and retained a 57K TPA.
-  Use the supplied disk with the 512 KiB RAM board. The original CP/M 3
-  disk relies on the retired SIMH banking interface.
-- **RomWBW is the default hard disk format.** It uses the same 512-byte
-  block routines as the DMA mailbox. For a standard 8 MiB AltairZ80 image,
-  use `mount B: /SIMH/HD.DSK simh`. The supplied CP/M systems see it as
-  `I:`. The card includes the empty hard disk and all five images from
-  `cpm2.zip`.
-- **The experimental RomWBW port boots on the board.** The separate
-  `SBC_z80ctrl` build uses the existing SIMH drivers. Both CP/M systems
-  booted from HDSK after the memory manager disabled stray writes to the
-  bank register. The packaged native RomWBW build is unchanged.
+### Rev 6 results
 
-**Key Rev 6 results.** The original stock baseline is `484ef70`. The
-feature costs below use matching builds of the final firmware. Static
-SRAM excludes stack and heap.
+The [stock build](#final-linked-sizes-and-board-timings) after DMA
+removal and review uses **88,556 bytes of flash** and **4,662 bytes of static SRAM**.
+That is 4,526 bytes of flash and 827 bytes of static SRAM above the
+original `484ef70` build. Static SRAM excludes stack and heap.
 
-| Comparison | Flash | Static SRAM |
-| --- | ---: | ---: |
-| Original stock → final stock | 84,030 → **89,780 B** (+5,750 B) | 3,835 → **4,699 B** (+864 B) |
-| Both SIMH ports off → final stock | 83,870 → 89,780 B (+5,910 B) | 3,838 → 4,699 B (+861 B) |
-| RomWBW HDSK only → both hard disk formats | 88,998 → 89,780 B (+782 B) | 4,690 → 4,699 B (+9 B) |
+Before DMA removal, the 10 MHz Z80 imported 16,640 bytes in **5.094 s**
+and exported them in **4.365 s**. Changing the CP/M 3 memory layout cut
+the time for `DIR` from **138.234 s** to **2.704 s** in a paired trial.
+The [512-byte HDSK and DMA trials](#romwbw-hdsk-geometry-2026-12-21)
+gave similar times. Each 128-byte AltairZ80 write updates a full card
+sector and takes longer per byte.
 
-At 10 MHz, the final smoke test imported 16,640 bytes in **5.094 s** and
-exported them in **4.365 s**. Changing the CP/M 3 memory layout cut the
-time for `DIR` on the board from **138.234 s** to **2.704 s** in the paired
-trial. The direct 512-byte HDSK tests gave similar times to DMA. Standard
-128-byte AltairZ80 writes cost more because each updates a full card
-sector. See [Measurements](#measurements) for the individual builds,
-outliers and test conditions.
+### Limits and remaining checks
 
-**Limits and follow-up.** The physical Z80 handles its own interrupt
-vectors. Guests must install a vector or trampoline. The separate RomWBW
-build expects the environment to start its 50 Hz timer and reported zero
-ticks on the board. Stock MP/M II XIOS compatibility remains unverified.
-CPU type switching is unsupported. URL fetching and a timed CP/M disk
-workload were deferred by request. The direct disk benchmark measures
-drive operations only.
+The [experimental RomWBW build](#separate-romwbw-port) booted both CP/M
+systems on the board but reported zero timer ticks. The final packaged
+port uses its own 50 Hz interrupts. The [final board run](#final-rev-6-board-run-2026-12-21)
+passed the smoke test, both HDSK geometries and the timer and CPU speed
+checks. UART1 was disconnected, so the wired loopback test was skipped.
+The redirection guard was tested with an output file.
 
-Three independent Rev 6 checks remain open, covering
+Three other board checks remain open, covering
 [FDh without FEh](../../loose-ends/hdsk-without-feh.md),
 [clock and interrupt signals](../../loose-ends/simh-signals.md) and
 [peak stack use](../../loose-ends/simh-stack.md).
-[Verification](#verification) separates host checks, packaged guests,
-board runs and the installed images.
+
+The Z80 selects its own interrupt vector. Guests must install a vector
+or trampoline. Stock MP/M II XIOS compatibility remains unverified.
+CPU type switching is unsupported. URL fetching and a timed physical
+CP/M disk workload were deferred by request. The direct disk benchmark
+measures drive operations only.
 
 ## Original plan
 
@@ -78,9 +74,8 @@ Add the simpler FEh commands next. Investigate banking, interrupts and
 ESP8266 downloads independently, then decide how much of FDh to support
 once banking worked. The work started on a clean `484ef70` with AVR-GCC
 7.3.0 and a 20 MHz Rev 6 board. Commit `97f33d9` delivered file transfers
-and speed control. The remaining firmware, guest and package work used
-that commit as its base. The separate RomWBW change is `f8893b6` on
-`z80ctrl-simh`, based on upstream `2b893bc`.
+and speed control. Commit `b4b1c53` enabled both SIMH ports on Rev 6 and
+bundled the CP/M disks. It was the baseline for the DMA removal.
 
 ## Experiments and decisions
 
@@ -97,6 +92,7 @@ describe the shipped protocols.
 | 3 | [Banked CP/M 3](#banked-cpm-3) | Retire the C000h copy scheme, then remove FEh banking. Regenerate the guest for 8000h common RAM and direct writes to 78h. |
 | 4 | [Hard disk transfers](#hard-disk-transfers) | Compare per-record sync, delayed writes and larger sectors. Keep immediate status and a single fixed AltairZ80 geometry alongside the fast RomWBW path. |
 | 5 | [Packaging and physical startup](#packaging-and-physical-startup) | Ship ready-to-use images. Reproduce the RomWBW startup hang on the host and guard the entire bank register range in the separate ROM. |
+| 6 | [Retiring redundant DMA services](#retiring-redundant-dma-services) | Adopt the SIMH drivers in the packaged ROM. Keep the mailbox for filesystem calls and native arguments. Both CP/NET requesters [passed on the host](#after-dma-removal). |
 | Deferred | [URL.COM](#urlcom-through-an-esp8266-on-uart1) | Keep SIMH003 discovery and consume URL commands without contacting UART1. |
 
 ### Trial log and rejected approaches
@@ -299,7 +295,7 @@ timer or driver changes, leave it for a separate follow-up.
 
 ##### CPU speed and elapsed time
 
-- Reuse the [clock divider and restart path](../../../../../firmware/lib/emulation/dma.c).
+- Reuse the [clock divider and restart path](../../../../../firmware/lib/emulation/simh.c).
   On a 20 MHz Rev 6, verify `CPU 2` and `CPU 4` select divisors 10 and 5.
   Map the zero request from `CPU M` to the maximum configured speed.
   For other requests select a supported divider within board limits.
@@ -340,7 +336,8 @@ board can deliver before claiming compatibility with a stock MP/M II XIOS.
 
 - Trace the guest's interrupt mode, interval and handler. Implement
   start, stop and interval changes independently of the
-  [native timer IRQ](../../../../reference/dma-and-byte-io.md#50-hz-timer-0x160x17).
+  original DMA timer interrupt. [Phase 6](#retiring-redundant-dma-services)
+  later retired that interrupt source.
   Test the SIMH defaults of 100 ms and FC00h, including zero interval
   selecting the default. For arbitrary handlers, test a guest-provided
   vector or trampoline. Identify any XIOS change the guest needs.
@@ -465,8 +462,9 @@ Derive the layout from the test image before reusing any transfer code.
   the first sector intact. Read one parameter byte, send 32 reset bytes,
   then issue a read. Verify the parser accepts the new command instead
   of restarting the parameter reply.
-- Repeat the copy on Rev 6 with `FEAT_SIMH=0` and verify that the
-  floppy and existing block DMA paths still work.
+- Repeat the copy on Rev 6 with `FEAT_SIMH=0` and verify floppy reads.
+  The [remaining board check](../../loose-ends/hdsk-without-feh.md) uses
+  512-byte HDSK transfers in place of the original block DMA check.
 
 #### Packaging and physical startup
 
@@ -477,6 +475,48 @@ had to boot both CP/M slices on the physical board. The first host model
 missed the bank register mirrors, so it allowed an RTC write that stopped
 the physical boot. The [startup investigation](#physical-romwbw-startup-2026-12-21)
 records how the failure was reproduced and fixed.
+
+#### Retiring redundant DMA services
+
+The [512-byte disk trials](#romwbw-hdsk-geometry-2026-12-21) showed
+comparable throughput for HDSK and block DMA. The experimental ROM
+also booted both CP/M systems on the board. Together these results
+justified replacing three dedicated HBIOS drivers and removing the
+duplicate mailbox services.
+
+| Service | Decision |
+| --- | --- |
+| Hard disks | Use FDh for transfers and disk parameters. The monitor maps `HD0.IMG` to slot B (HDSK unit 0), leaving A for the boot floppy. The 88-DISK controller keeps its own ports. |
+| CPU, clocks and interrupts | Use FEh for CPU speed, session clocks, elapsed time and interrupt requests. Keep the physical RTC, NVRAM, read-only tick counter and GPIO on ports 05h–06h. |
+| Native guests | Add FEh calls for discovery, ACIA1 attachments, filename searches, command-tail relocation, timers, the stopwatch and idle. |
+| Services without a SIMH equivalent | Drop system information, UART baud, image metadata and SPI calls. The monitor controls UARTs and image mounts. |
+| Shared mailbox | Keep BDOS (50h), direct FatFs (30h–41h), `SYS_GET_ARGS` (13h) and `SET_MB` (1Ah) on port 07h. Unknown and retired opcodes leave the mailbox untouched. |
+
+Native launchers still pass packed arguments. The calling conventions
+for [`z8c_sys_args` and `z8c_arg_next`](../../../../reference/guest-assembly.md#native-arguments)
+are unchanged.
+
+RomWBW commit `cec2571` replaced the drivers from `c58179c` in both
+`RCZ80_z80ctrl_ram` and `RCZ80_z80ctrl`. SSER polls one console,
+SIMRTC supplies the session clock and HDSK advertises two disks of
+fixed capacity. HBIOS starts IM 1 interrupts every 20 ms and uses FEh
+for relative CPU speed changes. Both packaged CP/NET clients retain
+the common BDOS mailbox.
+
+Review found that four HBIOS timer handlers needed their standard tick
+and seconds counters restored. RomWBW commit `0cc665f` restores those
+handlers and checks the actual frequency after an FEh speed request,
+restoring the previous speed when the requested speed is unavailable.
+The AVR rejects 512-byte block images at the floppy controller and
+incompatible geometry in the two HDSK slots before loading RomWBW.
+The guest FDh reset helper sends 32 reset bytes to recover from a
+partial request. The read-only UART routing selector at 15h lets the
+ACIA test detect file redirection before sending a loopback byte.
+
+The [RomWBW port guide](../../../romwbw-port.md#hbios-drivers-and-avr-services)
+describes the drivers. The [retired DMA commands](../../../../reference/dma-and-byte-io.md#retired-dma-commands)
+and [guest assembly reference](../../../../reference/guest-assembly.md#simh-pseudo-device)
+cover the changes for native programs.
 
 #### URL.COM through an ESP8266 on UART1
 
@@ -560,10 +600,24 @@ for the hardware bank layout and interrupt delivery.
 
 ### Final linked sizes and board timings
 
-The five builds below use the same Rev 6 toolchain and source tree based
-on `97f33d9`, changing only the feature flags. Deltas use the first row.
-The earlier disabled build in the trial log used 83,858 B of flash. A
-fresh build with both ports disabled at closeout used 83,870 B.
+The stock builds used AVR-GCC 7.3.0. Deltas compare each build with the
+preceding row. The last row includes the [Phase 6 changes](#retiring-redundant-dma-services)
+and review fixes on top of a clean `b4b1c53`.
+
+| Stock Rev 6 build | Flash (B) | Static SRAM (B) | Flash delta (B) | SRAM delta (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Original (`484ef70`) | 84,030 | 3,835 | — | — |
+| Both SIMH ports enabled (`b4b1c53`) | 89,780 | 4,699 | +5,750 | +864 |
+| After DMA removal | 88,254 | 4,662 | −1,526 | −37 |
+| After review fixes | 88,556 | 4,662 | +302 | 0 |
+
+#### Feature costs before DMA removal
+
+These five builds used the same source tree based on `97f33d9` and varied
+only the feature flags. Deltas use the first row as the baseline.
+Rebuilding that configuration gave 83,870 bytes of flash, up from 83,858
+in the earlier trial. AltairZ80 support added 782 bytes of flash and
+9 bytes of static SRAM to the build with FEh and RomWBW HDSK.
 
 | FEh | FDh | AltairZ80 8 MiB | Flash (B) | Static SRAM (B) |
 | --- | --- | --- | ---: | ---: |
@@ -573,11 +627,13 @@ fresh build with both ports disabled at closeout used 83,870 B.
 | On | On | Off | 88,998 (+5,128) | 4,690 (+852) |
 | On | On | On | 89,780 (+5,910) | 4,699 (+861) |
 
-The final hardware run used a 20 MHz AVR, 10 MHz Z80 and test card
-`E94E-A264`. Each [direct disk test](../../../hardware-validation.md#compare-raw-disk-interfaces)
-transferred 64 KiB. Times are in milliseconds. The sequential DMA write
-was one of several slow samples. See the [repeated comparison](#romwbw-hdsk-geometry-2026-12-21)
-for medians and ranges before the final size reductions.
+#### Board timings before DMA removal
+
+The run used a 20 MHz AVR, 10 MHz Z80 and test card `E94E-A264`.
+Each direct disk test transferred 64 KiB. Times are in milliseconds.
+The sequential DMA write was one of several slow samples. See the
+[repeated comparison](#romwbw-hdsk-geometry-2026-12-21) for medians
+and ranges before the final size reductions.
 
 | Operation | DMA 512 | RomWBW HDSK 512 |
 | --- | ---: | ---: |
@@ -586,7 +642,7 @@ for medians and ranges before the final size reductions.
 | Nonsequential read | 244 | 244 |
 | Nonsequential write | 527 | 530 |
 
-**Reading the trial results.**
+### Reading the trial results
 
 The following dated records describe each build **at the time of the
 test**. In particular, “stock” initially meant that FEh and FDh were
@@ -761,8 +817,9 @@ installed after that run and the test card was clean.
 
 #### Startup ACIA routing (2026-12-21)
 
-The startup policy changed for every firmware configuration. ACIA0 connects to UART0 and ACIA1–3 start detached, so
-`SYS_INFO` reports `01h` when the ACIA quadrant is enabled. The monitor
+The startup policy changed for every firmware configuration. ACIA0
+connects to UART0 and ACIA1–3 start detached. In this build, `SYS_INFO`
+reported `01h` when the ACIA quadrant was enabled. The monitor
 can connect ACIA1 to UART1 explicitly with `attach 1 rw uart1`. A plain
 boot now supports READ and WRITE on the enabled pseudo-device without a
 preceding detach. The smoke suite tests this route first, then connects
@@ -1142,15 +1199,14 @@ the [final mount defaults](#default-hdsk-geometry-2026-12-21).
 
 #### Raw disk interface comparison (2026-12-21)
 
-The [direct drive benchmark](../../../hardware-validation.md#compare-raw-disk-interfaces)
-compares the native DMA mailbox's 512-byte block operations with the SIMH
-HDSK controller's 128-byte records on the same disposable 8 MiB raw media.
-The guest exercises ten cases covering discovery, geometry, read/write
+The original benchmark compared 512-byte DMA blocks with 128-byte
+SIMH HDSK records on the same disposable 8 MiB raw media.
+The guest exercised ten cases covering discovery, geometry, read/write
 data, neighboring records, boundaries, write protection, missing and
-incompatible media, and parser recovery. The runner checks persistence
-after unmounting. The host mocks also exercise injected seek, transfer
+incompatible media, and parser recovery. The runner checked persistence
+after unmounting. The host mocks also exercised injected seek, transfer
 and sync failures. A host rehearsal and byte-for-byte comparison of the
-z80asm and SjASMPlus binaries pass.
+z80asm and SjASMPlus binaries passed.
 
 The first hardware run passed all cases and returned to an empty mount
 table with the temporary files removed. The board ran at 10 MHz with
@@ -1398,12 +1454,12 @@ verified firmware HEX SHA-256 values are respectively
 `a13266af6065147aabb424fa091ac6a98910704c80b07b8d37af20a3f5334308`
 and `93b57db44016754e3cac224f2b8871b54ceb1140b5a054087ac941f6cc770657`.
 
-For complete parity with the native port, the stock HDSK driver would
-need actual capacity and device discovery. The stock SIMH timer
-expects the simulator to start 50 Hz IM 1 interrupts before boot.
-SSER supplies one polled console. The existing port's dynamic serial
-configuration, RTC NVRAM and DMA CP/NET requester have no equivalent
-in this configuration.
+In this experimental ROM, HDSK lacked capacity and device discovery.
+The SIMH timer expected the simulator to start 50 Hz IM 1 interrupts
+before boot. SSER supplied one polled console. The ROM lacked dynamic
+serial configuration, RTC NVRAM and the DMA CP/NET requester.
+The [packaged port](#retiring-redundant-dma-services) later added
+timer startup and retained the native CP/NET requester.
 
 #### Minimal AltairZ80 HDSK compatibility (2026-12-21)
 
@@ -1641,13 +1697,137 @@ eight timing rows, including persistent data and cleanup. Logs are in
 `scratch/simh-pseudo-device/board/state/E94E-A264/runs/`, starting with
 `20261221-124341-421798803` and `rawdisk-20261221-124928-472588274`.
 
+### Phase 6 — Retire redundant DMA services
+
+#### DMA cleanup (2026-12-21)
+
+The [stock builds](#final-linked-sizes-and-board-timings) immediately
+before and after DMA removal used the same feature settings, including
+both SIMH ports and AltairZ80 HDSK support. Removing the old handlers,
+UART route packing, unused disk metadata and DMA timer state saved
+1,526 bytes of flash and 37 bytes of static SRAM.
+
+#### HDSK timings on the host (2026-12-21)
+
+The revised [disk benchmark](../../../hardware-validation.md#check-raw-hdsk-transfers)
+transferred 64 KiB per row on the host. The earlier DMA comparisons
+used physical hardware. These timings cannot establish a change in
+board throughput.
+
+| Operation | AltairZ80 HDSK 128 (ms) | RomWBW HDSK 512 (ms) |
+| --- | ---: | ---: |
+| Sequential read | 26 | 9 |
+| Sequential write | 24 | 9 |
+| Nonsequential read | 26 | 9 |
+| Nonsequential write | 24 | 8 |
+
+The reports are under `scratch/dma-simh/` in
+`rawbench-altair/rehearsal/runs/rawdisk-20261221-133841-382788146`
+and `rawbench-romwbw/rehearsal/runs/rawdisk-20261221-133841-381931323`.
+
 ## Verification
 
-### Host, guest and documentation checks
+### After DMA removal
 
-- The final stock Rev 6 build and host checks passed, including AVR
-  header checks and 75 Python tests. The Doxygen audit passed all seven
-  profiles. Earlier notes about missing Clang apply to individual trials.
+The host tests used the changes on top of `b4b1c53` and RomWBW
+`cec2571`. The staged card included the RAM-only ROM. The alternate
+four-window ROM built successfully. The physical run of the migrated
+package followed the review fixes.
+
+- **Builds and unit tests.** `pio run -e rev6` and `pio run -e host -t check`
+  passed, including 75 Python tests. Clang was unavailable, so the AVR
+  header checks that require it were skipped. The Doxygen audit passed
+  all seven configurations without warnings. Documentation links passed.
+- **Guests and CP/NET.** All 13 guest binaries matched SjASMPlus.
+  `integration-all` passed against the staged card, including the
+  terminal tests, both versions of CP/M on AltairZ80 and RomWBW, and
+  both packaged CP/NET requesters.
+- **DMA.** Three batches of 4,096 `FGETFREE` requests passed. In a
+  separate batch the benchmark rejected a deliberately corrupted reply.
+- **HDSK.** Both geometries passed eight functional checks and all four
+  [timed transfers](#hdsk-timings-on-the-host-2026-12-21). The runner
+  checked neighboring records, bounds, read-only media, cancellation on
+  reset, persistence of the first and last blocks, and cleanup.
+- **Smoke test.** The host rehearsal took 60.411 s with a disposable
+  card image. Both RomWBW slices passed repeated PIP copies between the
+  disk image and FAT export in both directions, plus RAM disk tests.
+  The report is under `scratch/dma-simh/board-rehearsal/rehearsal/runs/`
+  in `20261221-133634-826946200`.
+
+### After review fixes
+
+With RomWBW `0cc665f`, both ROM configurations built. The 13 guest
+binaries matched SjASMPlus. The Rev 6 build, host checks (75 Python
+tests), default integration and packaged integration at seeds 0 and
+42 passed. The new packaged tests verified timer progression, seconds
+reset, half and full CPU speed, rejection of an unsupported speed,
+incompatible disk geometry and redirected ACIA output. Both HDSK
+geometries passed on disposable host images. The board rehearsal took
+59.413 s. Links, the site build and all seven Doxygen profiles passed.
+Clang-dependent AVR header checks were skipped because Clang was
+unavailable.
+
+#### Final Rev 6 board run (2026-12-21)
+
+The runner updated six changed guest files over ZMODEM and compared
+the readback with the staged files. The packaged 49 MiB combo disk was
+identical to the prepared disk input. AVRDUDE wrote and verified the
+88,556-byte stock firmware. The test card marker was
+`REV6 E94E-A264 049d819bffd8`. The installed ROM came from
+`0cc665f`. Firmware HEX SHA-256 was
+`35448d57d3b314d6afb1772bb9b4786c9511cd0de9f10fd8b1f4a48fa0c03063`.
+
+The physical smoke test passed every check in 296.722 s, including
+the firmware upload. The runner verified file contents, clock
+progression, the SIMH workloads, both packaged CP/NET clients, standalone
+BDOS, both RAM disks, serial transfers and cleanup. For a 16,640-byte
+file, CP/M 2.2 copied from K to A in 3.9331 s and back in 3.7050 s.
+Banked CP/M 3 took 3.0369 s and 2.4944 s, respectively. The AltairZ80
+SIMH transfer took 5.1547 s to import and 4.4265 s to export the same
+file. The board report is in the prepared card profile under
+`runs/20261221-140846-245259840`.
+
+Both physical HDSK tests passed eight functional checks, all four
+timed transfers, read-only media verification, readback of three
+persisted blocks and cleanup. Each timed row transferred 64 KiB.
+
+| Operation | AltairZ80 HDSK 128 (ms) | RomWBW HDSK 512 (ms) |
+| --- | ---: | ---: |
+| Sequential read | 924 | 238 |
+| Sequential write | 3,146 | 501 |
+| Nonsequential read | 901 | 244 |
+| Nonsequential write | 3,195 | 545 |
+
+The two reports are in the same profile under
+`runs/rawdisk-20261221-141354-728154612` and
+`runs/rawdisk-20261221-141440-500781837`.
+
+In a separate session, `TIMER` advanced from 111 ticks (2.24 s) to 222
+ticks (4.44 s). After `TIMER /Z`, it reported 496 ticks and 0.92 s.
+`CPUSPD H` selected 5 MHz, `CPUSPD D` rejected double speed and left
+5 MHz selected, and `CPUSPD F` restored 10 MHz. `WDATE` agreed with
+the computer clock within five seconds. An initial probe selected the
+wrong CP/M user area. The repeat used the packaged utility in user 0.
+
+The focused tests also verified eight floppy operations including sector
+restoration, rejection of a block image by `dsktest`, rejection and
+preservation of a floppy mount by `romwbw`, and refusal of UART1
+loopback with redirected output. The output file remained empty.
+All scratch files were removed, the clock divider returned to two and
+the attachments and debugger settings returned to their defaults.
+The report and transcript are under `scratch/dma-review/physical-extra/`.
+The board now runs the 88,556-byte stock firmware and the migrated
+RAM-only ROM at `/ROMWBW/ROMWBW.ROM`.
+
+### Before DMA removal
+
+The following checks cover the stock firmware at `b4b1c53`, its packaged
+guests and the separate experimental RomWBW build.
+
+#### Host, guest and documentation checks
+
+- The stock Rev 6 build and host checks passed, including AVR header
+  checks and 75 Python tests. The Doxygen audit passed all seven profiles.
 - The guest build and SjASMPlus comparison passed. Both assemblers also
   produced identical raw disk benchmark binaries. The normal integration
   suite and `integration-all` passed, including runs against an extracted
@@ -1666,9 +1846,9 @@ and protocol details. The results above cover those checks apart from
 and [protocol reference](../../../../reference/dma-and-byte-io.md#simh-pseudo-device-feh)
 give the verified setup and limitations.
 
-### Rev 6 hardware runs
+#### Rev 6 hardware runs
 
-The final stock run `20261221-124341-421798803` passed all checks and
+The stock run `20261221-124341-421798803` passed all checks and
 cleanup in 274.317 s, including 119.369 s for the pseudo-device. READ
 2.25 and WRITE 1.17 transferred 130 records at 3,266 and 3,812 B/s.
 The CPU probe took 3.8712, 1.9903 and 0.8549 s at 2, 4 and 10 MHz.
@@ -1678,14 +1858,14 @@ eight timing rows, persistence checks and cleanup. The board tests of
 the packaged CP/M 3 disk and the separate RomWBW build are distinct
 from that regular smoke run.
 
-### Separate RomWBW port
+#### Separate RomWBW port
 
 The first copy of `/ROMWBW/SIMH.ROM` timed out on the physical
 board before its boot banner. The monitor recovered and the direct
 HDSK test passed afterward. See `scratch/hdsk-default/physical-rom/`
 for the UART and recovery logs.
 
-#### Physical RomWBW startup (2026-12-21)
+##### Physical RomWBW startup (2026-12-21)
 
 The hardware debugger reached HBIOS proxy installation at 0588h.
 The following RTC latch write at 0599h targeted 70h, which is a
@@ -1702,18 +1882,18 @@ The full native package integration suite also passes with the bank
 mirrors modeled. The rebuilt ROM was uploaded to the physical
 card and read back byte for byte. Both CP/M 2.2 and banked CP/M 3
 booted through HDSK, and both passed verified PIP copies on the
-installed `/ROMWBW/SIMH.ROM`. The original native ROM remains
+installed `/ROMWBW/SIMH.ROM`. The original native ROM remained
 available at `/ROMWBW/ROMWBW.ROM`. See
 `scratch/simh-romwbw-hw/` for the debugger trace, build, host
 verification and physical transfer and boot logs.
 
-#### Omit the SBC RTC latch (2026-12-21)
+##### Omit the SBC RTC latch (2026-12-21)
 
 The SIMH configuration has no physical RTC latch. Its clock driver
 uses FEh. The `MM_Z80CTRL` memory manager owns the entire 70h–7Fh
 range, so the final fix guards both HBIOS latch initialization paths
-and the NASCOM
-BASIC `PLAY` speaker routine when that memory manager is selected.
+and the NASCOM BASIC `PLAY` speaker routine when that memory manager
+is selected.
 PLAY retains its timing loop without driving an I/O port. The
 standard SBC SIMH build still emits all three latch writes.
 The final memory-manager guards produce the same ROM bytes as the
@@ -1734,44 +1914,47 @@ PIP copies. NASCOM BASIC accepted `PLAY 4,0,1` and subsequently
 printed 12345 on the board. Only the intended bank-selection writes
 to 78h remain in the assembled 70h–7Fh range.
 
-The separate HBIOS timer startup issue was also
-confirmed on hardware. Two CP/M 2.2 TIMER readings two seconds
-apart both reported zero ticks. The stock SIMH port expects
-its environment to start the periodic interrupt source.
+Two CP/M 2.2 TIMER readings two seconds apart both reported zero
+ticks on the board. The experimental ROM relied on the simulator to
+start periodic interrupts.
 
-#### Consolidate the RomWBW port (2026-12-21)
+##### Consolidate the RomWBW port (2026-12-21)
 
-The `z80ctrl-simh` branch now contains one commit, `f8893b6`, based
-on `master` at `2b893bc`. The configuration is `SBC_z80ctrl`, and
-the HBIOS banner identifies it as `z80ctrl [SBC_z80ctrl]`. The renamed
-build booted both CP/M systems and passed file-copy verification
+RomWBW commit `f8893b6` on `z80ctrl-simh` was based on upstream
+`2b893bc`. The configuration was `SBC_z80ctrl`, and the HBIOS banner
+identified it as `z80ctrl [SBC_z80ctrl]`. The renamed build booted
+both CP/M systems and passed file-copy verification
 on the host. The rebuilt ROM was uploaded to the physical card,
 verified byte for byte and booted both CP/M systems with the new
-banner. It remains named `/ROMWBW/SIMH.ROM` so it can be selected
-alongside the native ROM.
+banner.
 
-### Installed board state
+#### Installed board state
 
-The stock Rev 6 build at closeout used **89,780 B flash** and **4,699 B
-static SRAM**. The clean rebuild matched the stock HEX (SHA-256
-`5fe8ddee503b147e9d48ada690b1fdd980d9da81ee0fba1da6c53195908590df`).
-The physical SD card held the native `/ROMWBW/ROMWBW.ROM` and the
-separately tested `/ROMWBW/SIMH.ROM`. The latter was built from the
-separate branch. The z80ctrl repository retained its native RomWBW
-submodule revision.
+At the end of the pre-migration hardware tests the card held the native
+`/ROMWBW/ROMWBW.ROM` and the experimental `/ROMWBW/SIMH.ROM` from
+`f8893b6`. The installed firmware used 89,780 bytes of flash and
+4,699 bytes of static SRAM. A clean rebuild matched the installed HEX
+(SHA-256 `5fe8ddee503b147e9d48ada690b1fdd980d9da81ee0fba1da6c53195908590df`).
 
-### Modified files
+## Modified files
 
 - **Firmware.** [FEh parser](../../../../../firmware/lib/emulation/simh.c),
-  [ACIA routes](../../../../../firmware/lib/emulation/acia.c),
+  [ACIA attachments](../../../../../firmware/lib/emulation/acia.c),
   [clocks](../../../../../firmware/lib/emulation/simh_clock.c),
   [interrupts](../../../../../firmware/lib/emulation/simh_irq.c),
   [FDh controller](../../../../../firmware/lib/emulation/simh_hdsk.c),
   [image slots](../../../../../firmware/lib/emulation/diskimg.c) and
   [port dispatch](../../../../../firmware/lib/bus/io.c).
+  The follow-up removes the redundant handlers from
+  [DMA dispatch](../../../../../firmware/lib/emulation/dma.c) and
+  [mailbox declarations](../../../../../firmware/lib/emulation/dma.h),
+  and moves timer polling into the
+  [byte-port handler](../../../../../firmware/lib/emulation/control.c).
 - **Guests and packaging.** [CP/M 3 builder](../../../../../firmware/scripts/cpm3_image.py),
-  [card staging](../../../../../firmware/scripts/guest_build.py) and
-  [disk images](../../../../../guest/assets).
+  [card staging](../../../../../firmware/scripts/guest_build.py),
+  [disk images](../../../../../guest/assets),
+  [guest assembly library](../../../../../guest/z80ctrl.asm) and
+  [RomWBW submodule](../../../../../guest/RomWBW).
 - **Tests.** [Host scenarios](../../../../../firmware/test/integration/simh.py),
   [Rev 6 probes](../../../../../firmware/test/rev6/simh.py),
   [benchmark guest](../../../../../guest/rawdiskbench.asm) and

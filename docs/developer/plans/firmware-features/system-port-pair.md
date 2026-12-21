@@ -13,32 +13,15 @@ interfaces.
 
 ## Selector budget
 
-There are 36 DMA commands including mailbox relocation. The top 32 selectors
-cannot hold them. One candidate gives DMA the top 64, with expansion space
-within each family.
-
-| Control byte | Family | In use | Spare |
-| --- | --- | ---: | ---: |
-| C0h–C7h | Disk and floppy | 5 | 3 |
-| C8h–CFh | System and mailbox | 5 | 3 |
-| D0h–D7h | RTC and SPI | 5 | 3 |
-| D8h–DBh | Timer | 2 | 2 |
-| DCh–DFh | BDOS and CP/NET | 1 | 3 |
-| E0h–F7h | FAT | 18 | 6 |
-| F8h–FFh | Future services | 0 | 8 |
-
-Leave FFh undefined if possible. The [byte selector map](../../../reference/dma-and-byte-io.md#z80ctrl-selectors)
-uses 00h–0Ah for RTC, 10h–14h for the timer and 20h–26h for GPIO.
-SPI uses DMA opcode 26h. This leaves selectors 27h–BFh free alongside the
-proposed DMA range.
-
-Another option sets bit 7 on existing DMA codes. That simplifies decoding
-and leaves only 00h–7Fh for byte I/O.
+The current DMA services are native arguments (13h), mailbox relocation
+(1Ah), direct FatFs (30h–41h) and shared BDOS (50h), for 21 opcodes total.
+The top 32 selectors can accommodate these commands. Choose their encoding
+and reserve space for future filesystem calls before changing the ABI.
 
 ## Protocol questions and validation
 
-* Decide how IN on 05h supports discovery and how `DMA_SYS_FEAT_CTRL` in
-  `SYS_INFO` changes once DMA no longer has a separate port above the pair.
+* Decide how IN on 05h supports discovery and how guests discover the selector and DMA transport once DMA no longer
+  has a separate port above the pair.
   Currently reading 07h returns A5h and reading 05h returns the selected
   register. Check current callers of both operations.
 * A DMA command should execute on one OUT to 05h, preserving the byte

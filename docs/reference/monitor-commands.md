@@ -231,11 +231,16 @@ through `E:` to `I:` through `L:`.
 ### RomWBW disk images
 
 RomWBW discovers numbered images in `/ROMWBW/` when it starts.
-`HD0.IMG` occupies slot 0. To add another disk, copy its image to
-`HD1.IMG` through `HD7.IMG` in that directory. Slot numbers can have
-gaps. To use a different filename for a session, mount it in the monitor
-before running `romwbw`. A manual mount takes precedence over the
-numbered file in that slot.
+`HD0.IMG` occupies slot B (HDSK unit 0), and `HD1.IMG` occupies
+slot C (HDSK unit 1). The stock RomWBW HDSK driver provides two units.
+To use a different filename for a session, mount it in the monitor before
+running `romwbw`. A manual mount takes precedence over the numbered file
+in that slot.
+
+Both slots must be empty or hold hard disks with 512-byte sectors. If
+either holds a floppy or a disk mounted with `simh`, `romwbw` reports the
+slot and leaves the mount in place. Use `unmount B:` or `unmount C:` to
+release that slot and retry.
 
 On cards that used `DISKS.CFG`, copy each image to its numbered filename.
 For entries marked `ro`, set the image file's FAT read-only attribute.
@@ -270,7 +275,7 @@ the old disk for CP/NET, install the [matching client files](../developer/romwbw
 Use `ioxwr 20 01` to select chip 1 and `ioxrd 20` to check the selection. This
 reports the selected address even when the chip is absent. Use addresses 1–7.
 Any other address disables access until you select a valid chip. The monitor
-shares GPIOSEL with the guest. [SPI DMA] uses the chip address in each request.
+shares GPIOSEL with the guest.
 
 | Function | Port A selector | Port B selector |
 | --- | --- | --- |
@@ -377,7 +382,6 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 [RomWBW boot guide]: ../guides/romwbw.md
 [CP/NET file access]: ../guides/romwbw.md#share-sd-card-files-with-cpnet
 [Disk and CP/NET handlers]: ../../firmware/src/cpm.c
-[SPI DMA]: dma-and-byte-io.md#iox-spi-transfer-0x26
 [J4 range]: classic-jumpers.md#j4-io-wait-address
 [Port dispatch and survey]: ../../firmware/lib/bus/io.h
 [Port handlers]: ../../firmware/src/io.c

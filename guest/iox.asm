@@ -4,11 +4,6 @@
         dw      0100h
 
         ld      sp, 0ffffh
-        call    z8c_sys_info
-        jr      nz, done
-        ld      a, (z8c_mb + 1)
-        and     Z8C_FEAT_CTRL
-        jr      z, done
         ld      c, Z8C_CTRL_SEL
         ld      e, Z8C_IOX_GPIOSEL
         ld      a, 1                    ; select U2 once for all GPIO accesses

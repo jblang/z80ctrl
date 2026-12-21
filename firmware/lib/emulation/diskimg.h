@@ -23,7 +23,7 @@
 /**
  * @file diskimg.h
  * @ingroup guest
- * @brief Mounted disk images shared by block DMA and the Altair controller.
+ * @brief Mounted disk images shared by HDSK and the Altair controller.
  *
  * The table owns eight slots and their FatFs files. Block I/O transfers
  * 512 bytes on raw block images. The Altair controller uses 137-byte sectors.
@@ -51,7 +51,7 @@
 #define DISKIMG_RAW137_77_BYTES (77UL * DISKIMG_RAW137_SPT * DISKIMG_RAW137_SIZE)
 /** @brief Exact byte length of a 254-track raw 137-byte floppy image. */
 #define DISKIMG_RAW137_254_BYTES ((uint32_t)DISKIMG_RAW137_TRACKS * DISKIMG_RAW137_SPT * DISKIMG_RAW137_SIZE)
-/** @brief Bytes in one raw block DMA transfer. */
+/** @brief Bytes in one raw block transfer. */
 #define DISKIMG_BLOCK_SIZE 512u
 /** @brief Exclusive LBA ceiling for 512-byte offsets in the FAT file. */
 #define DISKIMG_MAX_BLOCKS 0x00800000UL
@@ -67,22 +67,6 @@
 /** @brief Raw 512-byte image with a recognized floppy geometry. */
 #define DISKIMG_FMT_RAW512_FD 4
 
-/* RomWBW HBIOS media IDs (hbios.inc MID_*) */
-/** @brief RomWBW media ID for absent or unavailable block media. */
-#define DISKIMG_MID_NONE 0
-/** @brief RomWBW media ID for a hard disk. */
-#define DISKIMG_MID_HD 4
-/** @brief RomWBW media ID for a 720 KiB floppy. */
-#define DISKIMG_MID_FD720 5
-/** @brief RomWBW media ID for a 1.44 MB floppy. */
-#define DISKIMG_MID_FD144 6
-/** @brief RomWBW media ID for a 360 KiB floppy. */
-#define DISKIMG_MID_FD360 7
-/** @brief RomWBW media ID for a 1.2 MB floppy. */
-#define DISKIMG_MID_FD120 8
-/** @brief RomWBW media ID for a 1.11 MB floppy. */
-#define DISKIMG_MID_FD111 9
-
 /* Mount flags */
 /** @brief Discover a numbered block image quietly and refresh it at the next disk init. */
 #define DISKIMG_MNT_AUTO (1 << 1)
@@ -91,7 +75,7 @@
 #define DISKIMG_MNT_SIMH (1 << 2)
 #endif
 
-/* Unified status codes shared with port 0x07 DMA (dma.h DMA_ST_*) */
+/* Internal disk image status codes. */
 /** @brief Completed image operation. */
 #define DISKIMG_OK 0
 /** @brief Flush, seek, transfer, or sync failed. */
@@ -111,11 +95,6 @@ typedef struct {
 #endif
     uint8_t mounted; /**< Whether the slot owns an open image. */
     uint8_t format; /**< Detected DISKIMG_FMT_* layout. */
-#if FEAT_ROMWBW
-    uint8_t media_id; /**< RomWBW media ID returned for block images. */
-    uint8_t dev_attr; /**< RomWBW attributes for the block device. */
-    uint8_t spt; /**< RomWBW sectors per track for the block geometry. */
-#endif
     uint8_t readonly; /**< Whether the file was opened read-only. */
 #if FEAT_SIMH_HDSK_ALTAIR
     bool hdsk_simh; /**< Explicit AltairZ80 HDSK geometry. */
@@ -124,6 +103,16 @@ typedef struct {
     uint8_t automatic; /**< Whether disk initialization refreshes this numbered image. */
 #endif
 } diskimg_slot_t;
+
+/** @brief Test whether a mounted slot provides 137-byte sectors.
+ * @param slot Slot returned by diskimg_get(), possibly NULL.
+ * @return True for a mounted Altair or AltairZ80 floppy image.
+ */
+static inline bool diskimg_is_raw137(const diskimg_slot_t* slot)
+{
+    return slot && slot->mounted &&
+        (slot->format == DISKIMG_FMT_SIMH || slot->format == DISKIMG_FMT_ALTAIR);
+}
 
 /** @brief Test whether a mounted slot provides 512-byte blocks.
  * @param slot Slot returned by diskimg_get(), possibly NULL.
@@ -175,7 +164,7 @@ void diskimg_sync_all(bool flush_floppy);
  * only existing raw block images can be mounted.
  */
 uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags);
-/** @brief Refresh /ROMWBW/HD0.IMG through HD7.IMG, preserving manual mounts.
+/** @brief Refresh /ROMWBW/HD0.IMG through HD6.IMG in slots 1–7, preserving manual mounts.
  * @return Bit mask of mounted block images, with bit zero for unit zero.
  */
 uint8_t diskimg_init(void);

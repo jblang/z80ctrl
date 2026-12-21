@@ -17,11 +17,11 @@ with one file per item.
 | Follow-up | Next step |
 | --- | --- |
 | [Windows host checks](loose-ends/windows-host-checks.md) | Run the full `host-win` suites and live interactive console check on a Windows machine. |
-| [IOX hardware validation](loose-ends/iox-hardware-validation.md) | With an expander, check header selects through reset with peripherals disconnected. Then test GPIO, SPI and both RTC drivers. |
+| [IOX hardware validation](loose-ends/iox-hardware-validation.md) | With an expander, check header selects through reset with peripherals disconnected. Then test GPIO, reserved pin states and both RTC drivers. |
 | [USBasp bootloader](loose-ends/usbasp-bootloader.md) | Verify first-time USBasp bootloader programming on a blank ATmega1284P and upload the monitor over UART0. |
 | [Four-window mapper](loose-ends/four-window-mapper.md) | Verify `mem_detect()` reports `512K ROM/RAM (banked)`, `debug 0` stops on the first opcode after reset, and the `MM_Z2` alternate RomWBW ROM boots. |
 | [NMOS Z80 debugger timing](loose-ends/nmos-debugger-timing.md) | With a physical NMOS Z80 fitted on Rev 6, verify `FEAT_DEBUG_SLOW_CPU=1` (`200 ns` high / `250 ns` settle) misses no `/RD` or `/WR` edges. |
-| [HDSK without FEh](loose-ends/hdsk-without-feh.md) | Verify a CP/M 2.2 hard disk copy, floppy access and block DMA on Rev 6 with `FEAT_SIMH=0`. |
+| [HDSK without FEh](loose-ends/hdsk-without-feh.md) | Verify a CP/M 2.2 hard disk copy, floppy access and 512-byte HDSK transfers on Rev 6 with `FEAT_SIMH=0`. |
 | [SIMH clock and interrupt signals](loose-ends/simh-signals.md) | Measure Z80 clock rates and capture interrupt acknowledge cycles on Rev 6. |
 | [SIMH peak stack use](loose-ends/simh-stack.md) | Measure peak stack use during file attachment and 128-byte hard disk writes. |
 

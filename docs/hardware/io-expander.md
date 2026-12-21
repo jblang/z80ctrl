@@ -239,9 +239,6 @@ reset, SD and RTC traffic with a logic analyzer. Include a reset during a
 transfer. If a select floats while the pin is an input, provide an external
 pull-up on that GPB line. Repeat the check before attaching the device.
 
-If you have an MCP3008, you can [check the SPI connection] by reading
-a known voltage on channel 0.
-
 ## RTC
 
 The DS1306+ has its own chip select, AUXCS1, so the AVR can talk to it
@@ -275,8 +272,6 @@ clock running when the backplane is off.
 [reserve its chip select in the firmware]:
   ../guides/firmware-installation.md#reserve-spi-chip-selects
 [j11-pins-1-2]: ../reference/classic-jumpers.md#rev-2-spi-io-expander-jumpers
-[check the SPI connection]:
-  ../developer/hardware-validation.md#check-one-spi-transaction
 [DS1306 datasheet]:
 https://www.analog.com/media/en/technical-documentation/data-sheets/ds1306.pdf
 [MCP23S17 datasheet]:
