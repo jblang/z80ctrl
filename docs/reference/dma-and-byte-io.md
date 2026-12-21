@@ -140,10 +140,12 @@ the applicable output status to a sentinel, for example `0xFF`.
 
 ## Default ports
 
-The dispatcher uses the low eight address bits. The default console, disk, and
-DMA ports fit in Quadrant 0. On Rev 6, selecting only `00h–3Fh` on `J4` lets
-the external bank switch and video hardware complete their I/O cycles directly.
-If you move an emulated port, the jumper must still cover its address.
+The dispatcher uses the low eight address bits. Use J4 pins 11–12 on
+Rev 6 for all I/O addresses. Selecting only `00h–3Fh` keeps the console,
+floppy and DMA ports active and lets the external bank switch and video
+hardware complete their I/O cycles directly. It disables SIMH hard disks
+and the pseudo-device. If you move an emulated port, the jumper must
+still cover its address.
 
 - [J4 jumper settings]
 
@@ -163,9 +165,108 @@ All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
 | --- | --- |
 | 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Standalone BDOS, native files, and CP/NET now share port 07. |
 | 40–41, 80–81 | Legacy ACIA addresses. Override `ACIA_BASE` at build time and select a matching `/WAIT` range to use them. |
-| 78–7C | External RomWBW bank-switch hardware (`MEM_BANK_BASE`, default `78h`, autodetected when `FEAT_BANKING=1`). The ROMless `MM_Z80CTRL` configuration uses `78h`. |
+| 78–7C | External bank-switch hardware (`MEM_BANK_BASE`, default `78h`, autodetected when `FEAT_BANKING=1`). The ROMless `MM_Z80CTRL` and regenerated AltairZ80 CP/M 3 configurations use `78h`. |
 | A9–AA | MSX keyboard column and row (`MSX_KEY_BASE`, default `A9h`, when `FEAT_MSX_KEY=1`). Disabled when outside the active J4 `/WAIT` range. |
+| FD | SIMH raw hard disk controller (`FEAT_SIMH_HDSK=1`). |
+| FE | SIMH003 pseudo-device (`FEAT_SIMH=1`). |
 | BE–BF, FF | Autodetected TMS9918A video ports (`FEAT_TMS9918=1`) and configured SN76489 sound port (`SN76489_PORT`, default `FFh`, when `FEAT_SN76489=1`). |
+
+### SIMH pseudo-device (FEh)
+
+The stock firmware includes the SIMH003 pseudo-device. Each
+command begins with an OUT to FEh. All following parameters and reply
+bytes also use FEh. Multi-byte numbers are little-endian.
+
+| Command (hex) | Following I/O |
+| --- | --- |
+| 00 | Print monotonic milliseconds on the console. |
+| 01 / 02 / 0F | Push a start time / print elapsed milliseconds and pop / print elapsed without popping. Stack depth is ten. |
+| 03 / 04 / 05 | Rewind ACIA1 reader / attach input and read status / detach input. |
+| 06 | Read the NUL-terminated version `SIMH003`. |
+| 07 / 09 | Read six BCD ZSDOS bytes (YY MM DD HH MM SS) / five CP/M 3 bytes (day number since 1978-01-01, starting at 1, followed by BCD HH MM SS). |
+| 08 / 0A | Write the 16-bit guest address of the respective clock record. |
+| 0B / 0D / 12 | Unsupported banking queries. Reply with zero. |
+| 0C | Consume and ignore the legacy bank selector byte. |
+| 0E | Reset the parser, filename enumeration, timer stack and command-tail address. |
+| 10 / 11 | Attach ACIA1 output and read status / detach output. |
+| 13 / 14 | Accept CPU type requests. |
+| 15 / 16 | Start / stop periodic interrupts. |
+| 17 / 18 | Write the 16-bit period in milliseconds / interrupt handler address. |
+| 19 / 1A | Reset stopwatch / read latched 16-bit elapsed milliseconds. |
+| 1B | Yield up to 1 ms while idle. |
+| 1C / 1D | Read path separator / read successive NUL-terminated wildcard matches, ending with an empty name. |
+| 1E | Consume a NUL-terminated URL and return a zero availability byte. |
+| 1F / 20 | Read / write 16-bit CPU frequency in kHz. Zero selects maximum speed. |
+| 21 | Write interrupt source number (0–31), then the Z80 acknowledge byte. |
+| 22 | Write the four-byte command-tail address (upper two bytes must be zero). |
+
+Clock reads are snapshots. A missing or invalid RTC returns zero bytes;
+invalid clock writes leave the session offset intact. The ZSDOS year
+range is 1978–2077. Both offsets last until guest exit or Z80 reset. The
+stopwatch wraps at 65536 ms. The monotonic counter uses the AVR 100 Hz SD
+timer and its fractional tick, with the nominal timer rate subject to
+AVR prescaler rounding.
+
+The regenerated AltairZ80 CP/M 3 BIOS uses the native two-window 512 KiB
+RAM mapper on port 78h. It keeps physical page 1 mapped at 8000h–FFFFh,
+selecting page 0 or pages 2–15 below 8000h for logical banks 0–14. The
+bank-switch routine executes in common RAM. The FEh interface reset
+preserves the clock offsets.
+
+On a physical Z80, the periodic request asserts /INT and supplies FFh on
+interrupt acknowledge. The guest must install its interrupt vector or
+trampoline to reach the handler selected by 18h (default FC00h). The
+interval defaults to 100 ms, including when set to zero. Software
+requests are serviced after the periodic request, lowest source number
+first. Multiple requests for one source coalesce. IM 0, IM 1 and IM 2
+follow the Z80's interrupt rules. These requests require hardware-clock
+execution and all-I/O wait coverage.
+
+### SIMH hard disk controller (FDh)
+
+The stock firmware includes HDSK independently of the FEh pseudo-device.
+HDSK units 0–6 map to monitor image slots 1–7. For RomWBW,
+mount a raw hard disk with `mount B: HD0.IMG`. The default geometry uses
+512-byte blocks, 256 sectors per track and up to 8192 tracks. Requests
+use the same block I/O as the DMA mailbox and are
+bounded by the mounted file length. RomWBW supports two HDSK devices.
+
+The BIOS determines how many HDSK units CP/M can use. The supplied
+CP/M 2.2 disk maps units 0–1 to `I:` and `J:`. The supplied CP/M 3 disk
+maps units 0–3 to `I:` through `L:`.
+
+With the default `FEAT_SIMH_HDSK_ALTAIR=1`, AltairZ80 hard disks use
+exactly 8 MiB images with 2048 tracks, 4096 bytes per track, six
+reserved tracks and 4096-byte allocation blocks. Each track contains
+32 sectors of 128 bytes. Select this geometry with
+`mount B: I.DSK simh`. The monitor lists these mounts with the suffix
+`HDSK SIMH`. Set `FEAT_SIMH_HDSK_ALTAIR=0` to omit the `simh` option.
+
+The 19-byte parameter reply contains the 17-byte DPB, with PSH and PHM
+both zero at offsets 15 and 16, followed by the little-endian physical
+sector size of 128 bytes. CP/M 3 reads these parameters on drive
+selection. The geometry also supports CP/M 2.2.
+
+| OUT command | Following I/O |
+| --- | --- |
+| 01 | Reset the command parser. |
+| 02 / 03 | Read / write. OUT unit, zero-based sector, 16-bit zero-based track and 16-bit DMA address, then IN status (0 success, 1 failure). |
+| 04 | AltairZ80 only. OUT unit, then IN 19 bytes of the standard disk parameter block and sector size. |
+
+The final address OUT stages the guest-memory transfer while the AVR
+owns the bus. The status IN accepts a write. A reset before that IN
+cancels the staged write. Unmounting the target image also cancels the
+request, even if another image replaces it in the same slot.
+A read fills the guest buffer before the status IN.
+Unknown media, out-of-range addresses, short transfers and write failures
+return error status. A read or write must fit entirely in mapped 64 KiB
+RAM.
+
+Each 128-byte HDSK read uses the enclosing 512-byte card block. A write
+reads the current block at status IN, replaces the selected record and
+syncs the complete block using the native DMA block I/O routines.
+RomWBW transfers one full block per request. Both geometries sync the
+data before acknowledging the write, and unmounting syncs file metadata.
 
 ### ACIA serial ports
 

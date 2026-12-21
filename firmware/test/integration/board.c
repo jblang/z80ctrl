@@ -24,6 +24,7 @@
 #include "io.h"
 #include "memory.h"
 #include "rtc.h"
+#include "simh_irq.h"
 #include "uart.h"
 
 static z80_t cpu;
@@ -31,6 +32,7 @@ static uint8_t iox[8][OLATB + 1], opcode, reg, phase;
 static uint8_t ram[512 * 1024], banks;
 static uint16_t period;
 static unsigned cycles, timer_phase, last_poll;
+static uint32_t elapsed_ms;
 static uint8_t address, latch, strobes, high_address;
 static uint8_t iowait_jumper = IOWAIT_ALL;
 static bool driving, memory_request, clock_high, initialized, bus_dma_pending;
@@ -226,7 +228,7 @@ static void drive_inputs(void)
 static void clock_edge(void)
 {
     z80_pins_t* p = &cpu.pins;
-    bool rd = p->rd_n, wr = p->wr_n;
+    bool rd = p->rd_n, wr = p->wr_n, iorq = p->iorq_n;
     clock_high = !clock_high;
     z80_phase_step(&cpu);
     if (!p->busack_n)
@@ -256,7 +258,11 @@ static void clock_edge(void)
             *mapped(p->addr) = p->data_out;
     } else if (!p->iorq_n) {
         if (!p->m1_n) {
-            p->data_in = 0xff; // Interrupt acknowledge, no vector driver.
+            p->data_in = driving ? latch : 0xff;
+#if FEAT_SIMH
+            if (iorq && simh_irq_pending())
+                p->wait_n = !p->busreq_n;
+#endif
         } else if ((rd && !p->rd_n) || (wr && !p->wr_n)) {
             last_port = p->addr;
             last_write = !p->wr_n;
@@ -264,7 +270,8 @@ static void clock_edge(void)
                 fprintf(stderr, "cycle %u first guest %s %02x\n", cycles, last_write ? "OUT" : "IN", last_port);
             saw_io = true;
             last_data = last_write ? p->data_out : 0xff;
-            if (last_write && last_port == MEM_BANK_BASE)
+            /* The 512 KiB RAM board decodes all of 70h-7Fh. */
+            if (last_write && (last_port & 0xf0) == (MEM_BANK_BASE & 0xf0))
                 select_banks(last_data);
             if (last_write && last_port == CTRL_BASE + 2) {
                 bus_dma_pending = true;
@@ -302,6 +309,7 @@ static void clock_edge(void)
         timer_phase += period;
         if (timer_phase >= F_CPU / 100) {
             timer_phase -= F_CPU / 100;
+            elapsed_ms += 10;
             dma_timer_tick_100hz();
         }
     }
@@ -312,6 +320,11 @@ uint8_t timer_pwm_start_ticks(uint16_t period_ticks, uint16_t high_ticks)
     period = period_ticks;
     console_guest = console_active;
     return 1;
+}
+
+uint32_t timer_millis(void)
+{
+    return elapsed_ms + timer_phase / (F_CPU / 1000);
 }
 
 void timer_pwm_stop(void)
@@ -341,16 +354,28 @@ static void run_clock(void)
 {
     const z80_pins_t* p = &cpu.pins;
     while (p->busreq_n && p->wait_n && !watch_flag &&
-           !expander_interrupt() && !(p->int_n && dma_timer_irq_pending())) {
+           !expander_interrupt() && !(p->int_n && (dma_timer_irq_pending()
+#if FEAT_SIMH
+               || simh_irq_pending()
+#endif
+               ))) {
         clock_edge();
+#if FEAT_SIMH
+        if (simh_irq_timer_active())
+            simh_irq_poll(timer_millis());
+#endif
         if (!p->wait_n) {
             /* Let PWM continue beyond the normal end of the I/O cycle.
              * The CPU must hold the transaction until /BUSRQ frees /WAIT. */
             uint16_t addr = p->addr;
+            bool acknowledge = !p->m1_n;
             for (unsigned i = 0; i < 8; i++) {
                 clock_edge();
-                assert(!p->iorq_n && p->addr == addr && p->rd_n == last_write);
-                assert(p->wr_n != last_write && (!last_write || p->data_out == last_data));
+                assert(!p->iorq_n && p->addr == addr);
+                if (!acknowledge) {
+                    assert(p->rd_n == last_write);
+                    assert(p->wr_n != last_write && (!last_write || p->data_out == last_data));
+                }
             }
         }
     }
@@ -399,7 +424,7 @@ void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
         assert(!cpu.pins.busack_n);
     if (port == C) {
         driving = output;
-        if (output && !cpu.pins.iorq_n && !cpu.pins.rd_n) {
+        if (output && !cpu.pins.iorq_n && (!cpu.pins.rd_n || !cpu.pins.m1_n)) {
             last_data = cpu.pins.data_in = latch;
             /* Change only what reaches the guest, after the AVR supplied the byte. */
             if (benchmark && last_port == CTRL_BASE) {
@@ -451,7 +476,7 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
             assert(!cpu.pins.busack_n && driving);
             if (memory_request)
                 *mapped((high_address << 8) | address) = latch;
-            else if (address == MEM_BANK_BASE)
+            else if ((address & 0xf0) == (MEM_BANK_BASE & 0xf0))
                 select_banks(latch);
         }
     }

@@ -188,7 +188,8 @@ available as individual files. Image slots and exports use independent
 drive letters.
 
 - **Disk images.** `boot` requires `FEAT_SIMH_FLOPPY=1` and `romwbw` requires
-  `FEAT_ROMWBW=1`. Either enables `mount` and `unmount`.
+  `FEAT_ROMWBW=1`. Either, or `FEAT_SIMH_HDSK=1`, enables `mount` and
+  `unmount`.
 - **Directory exports.** Either standalone BDOS or CP/NET enables `share`
   and `unshare`. Standalone programs use the launch directory as `A:` and
   exports on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`.
@@ -200,12 +201,18 @@ fixed sizes only and never creates missing files. Use a 77-track
 (`337,568`-byte) or 254-track (`1,113,536`-byte) 137-byte-sector image for
 Altair or AltairZ80 floppies, a standard 512-byte floppy geometry
 (`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560` bytes), or a
-non-zero multiple of 512 bytes for RomWBW hard disk images.
+non-zero multiple of 512 bytes for RomWBW hard disk images. The SIMH
+FDh controller supports the RomWBW HDSK driver in slots 1 and 2 (B: and
+C:) with `mount B: HD0.IMG`, using 512-byte sectors by default. With
+`FEAT_SIMH_HDSK_ALTAIR=1`, use `mount B: I.DSK simh` to select
+128-byte sectors for an 8 MiB AltairZ80 hard disk. The supplied CP/M 2.2
+disk maps monitor slots `B:` and `C:` to `I:` and `J:`. CP/M 3 maps `B:`
+through `E:` to `I:` through `L:`.
 [Feature switches]
 
 | Syntax | Behavior |
 | --- | --- |
-| `mount [drive filename]` | List mounted disk images by letter, FAT short filename and access mode. With both arguments, mount an existing image of a recognized fixed size. Each file can occupy only one slot. Drives are A–H (optional colon, either case) or decimal 0–7. |
+| `mount [drive filename [simh]]` | List mounted disk images by letter, FAT short filename and access mode. With a drive and filename, mount an existing image of a recognized fixed size. Use `simh` for 8 MiB AltairZ80 hard disk images in B–H. Raw hard disks default to RomWBW geometry. Each file can occupy only one slot. Drives are A–H (optional colon, either case) or decimal 0–7. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
 | `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |

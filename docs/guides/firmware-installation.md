@@ -81,8 +81,12 @@ plan to connect. Make these changes before you build.
 
 If you're using the [Rev 6 package], you'll find the compiled monitor in
 `firmware/firmware.hex` and its matching SD card files in `sd_card/`. Extract
-the ZIP on your computer and copy everything inside `sd_card/` to the root of
-your FAT32 card. Even if you already have a working card, copy `FONT.BIN`
+the ZIP on your computer. If you’re updating an existing card, back up
+your disk images first and keep your copy of `/SIMH/HD.DSK`. The package
+contains an empty hard disk.
+
+Copy the contents of `sd_card/` to the root of a new FAT32 card. Even if
+you already have a working card, copy `FONT.BIN`
 (2,048 bytes) if you use the TMS9918A text or tile modes, and `SIMHBOOT.BIN`
 (256 bytes) if you boot AltairZ80 images.
 
@@ -141,6 +145,9 @@ enables a feature and `0` disables it.
 | `FEAT_BDOS_FAT=0` | Removes standalone COM launch. Set `FEAT_CPNET_FAT=1` to keep RomWBW CP/NET file access. |
 | `FEAT_CPNET_FAT=0` | Disables the CP/NET server. Standalone programs can still use directories assigned with `share`. |
 | `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
+| `FEAT_SIMH=0` | Removes SIMH file transfers, clocks and interrupts and frees port FEh. |
+| `FEAT_SIMH_HDSK=0` | Removes SIMH hard disk access and frees port FDh. |
+| `FEAT_SIMH_HDSK_ALTAIR=0` | Omits 8 MiB AltairZ80 hard disks while keeping RomWBW hard disk support. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
 | `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and 512-byte block DMA. |
 | `FEAT_BDOS_FAT_WILDCARD_MUTATIONS=0` | Restricts rename and attribute updates to exact filenames. Wildcard listing and deletion still work. |

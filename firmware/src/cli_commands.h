@@ -76,7 +76,11 @@ CMD("ls", 0, 1, CLI_U_PATH_OPT, "shows directory listing in wide format", cli_di
 CMD("md", 1, CLI_ANY, CLI_U_PATH, "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, CLI_U_PATH, "create a subdirectory (alias md)", cli_mkdir)
 #if FEAT_DISK_IMAGES
+#if FEAT_SIMH_HDSK_ALTAIR
+CMD("mount", 0, 3, "[drive filename [simh]]", "list or mount disk images", cli_mount)
+#else
 CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
+#endif
 #endif
 CMD("move", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("mv", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)

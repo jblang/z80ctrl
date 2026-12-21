@@ -5,9 +5,10 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("bus-reset", (
         "test/bus_reset_mock_test.c", "lib/bus/bus.c",
     ))
+    image_sources = ("lib/emulation/diskimg.c", "lib/emulation/simh_hdsk.c")
     run_rev6_mock("memory-transfer", (
         "test/memory_transfer_mock_test.c", "lib/util/term.c", "lib/bus/memory.c", "lib/bus/memstream.c",
-        "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
+        "lib/emulation/floppy.c", *image_sources,
         "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
     ))
     cli_sources = (
@@ -18,6 +19,7 @@ def register_cases(run_rev6_mock, firmware):
     no_rtc = ("-DFEAT_RTC=0",)
     mock_rtc = ("-DFEAT_RTC=1", "-DFEAT_RTC_DS1302=0")
     run_rev6_mock("cli", cli_sources, no_rtc)
+    run_rev6_mock("cli-no-hdsk", cli_sources, (*no_rtc, "-DFEAT_SIMH_HDSK=0"))
     run_rev6_mock("cli-xymodem", cli_sources, (*no_rtc, "-DFEAT_XYMODEM=1"))
     cpnet_only = ("-DFEAT_BDOS_FAT=0", "-DFEAT_CPNET_FAT=1")
     run_rev6_mock("cli-cpnet-only", cli_sources, (*no_rtc, *cpnet_only))
@@ -28,15 +30,17 @@ def register_cases(run_rev6_mock, firmware):
                    "-DFEAT_BDOS_FAT_PATH=0", "-DFEAT_BDOS_FAT_INITIAL_USER=0"))
     run_rev6_mock("cli-no-bdos", cli_sources, (*no_rtc, "-DFEAT_BDOS_FAT=0"))
     run_rev6_mock("cli-no-altair", cli_sources, (*no_rtc, "-DFEAT_SIMH_FLOPPY=0"))
-    native_flags = ("-DFEAT_ROMWBW=0", "-DFEAT_SIMH_FLOPPY=0", "-DFEAT_BDOS_FAT=0")
+    no_simh = ("-DFEAT_SIMH=0", "-DFEAT_SIMH_HDSK=0")
+    native_flags = (*no_simh, "-DFEAT_ROMWBW=0", "-DFEAT_SIMH_FLOPPY=0", "-DFEAT_BDOS_FAT=0")
     run_rev6_mock("cli-no-romwbw", cli_sources, (*no_rtc, "-DFEAT_ROMWBW=0"))
     run_rev6_mock("cli-native", cli_sources, (*no_rtc, *native_flags))
     run_rev6_mock("cli-trace", cli_sources,
                   (*no_rtc, "-DFEAT_DEBUG_BDOS=1"))
-    io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c")
+    io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c",
+                  "lib/emulation/simh_irq.c")
     io_flags = ("-Werror=incompatible-function-pointer-types", "-Werror=return-type")
     run_rev6_mock("io", io_sources, io_flags)
-    run_rev6_mock("io-simh", io_sources, (*io_flags, "-DFEAT_SIMH=1"))
+    run_rev6_mock("io-no-simh", io_sources, (*io_flags, *no_simh))
     run_rev6_mock("io-no-bdos", io_sources, (*io_flags, "-DFEAT_BDOS_FAT=0"))
     run_rev6_mock("io-no-altair", io_sources, (*io_flags, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("io-no-video", io_sources, (*io_flags, "-DFEAT_TMS9918=0"))
@@ -44,15 +48,24 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("io-timer-irq", io_sources, (*io_flags, "-DFEAT_TIMER_IRQ=1"))
     acia_sources = ("test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c")
     run_rev6_mock("acia", acia_sources, ("-Werror=return-type",))
-    run_rev6_mock("acia-simh", acia_sources, ("-Werror=return-type", "-DFEAT_SIMH=1"))
-    run_rev6_mock("simh", ("test/simh_mock_test.c", "lib/emulation/simh.c"),
-                  ("-Werror=return-type", "-DFEAT_SIMH=1", "-DF_CPU=20000000UL"))
+    run_rev6_mock("acia-no-simh", acia_sources, ("-Werror=return-type", "-DFEAT_SIMH=0"))
+    run_rev6_mock("simh", ("test/simh_mock_test.c", "lib/emulation/simh.c",
+                          "lib/emulation/simh_irq.c"),
+                  ("-Werror=return-type", "-DF_CPU=20000000UL"))
+    run_rev6_mock("simh-irq", ("test/simh_irq_mock_test.c", "lib/emulation/simh_irq.c"))
+    hdsk_sources = ("test/simh_hdsk_mock_test.c", *image_sources)
+    run_rev6_mock("simh-hdsk", hdsk_sources)
+    run_rev6_mock("simh-hdsk-no-romwbw", hdsk_sources, ("-DFEAT_ROMWBW=0",))
+    run_rev6_mock("simh-hdsk-romwbw-only", hdsk_sources, ("-DFEAT_SIMH_HDSK_ALTAIR=0",))
+    run_rev6_mock("simh-clock", ("test/simh_clock_mock_test.c", "lib/emulation/simh_clock.c",
+                                "lib/emulation/cpmclock.c", "lib/peripherals/rtc.c"),
+                  mock_rtc)
     control_sources = (
         "test/iox_mock.c", "lib/iox/mcp23s17.c",
         "test/control_mock_test.c", "lib/emulation/control.c",
         "lib/emulation/acia.c", "lib/bus/io.c", "lib/util/strutil.c",
     )
-    control_flags = ("-Werror=return-type",)
+    control_flags = ("-Werror=return-type", *no_simh)
     run_rev6_mock("control", control_sources, (*control_flags, *no_rtc))
     spi_masks = "-DIOX_SPI_MASKS=0xf0,0x20,0x20,0,0x40,0,0x80"
     run_rev6_mock("control-rtc", (*control_sources, "lib/peripherals/rtc.c"),
@@ -60,12 +73,12 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("control-spi", control_sources,
                   (*control_flags, *no_rtc, "-DIOX_SPI_MASKS=0,0,0,0,0,0,0xf0"))
     run_rev6_mock("floppy", (
-        "test/floppy_mock_test.c", "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
+        "test/floppy_mock_test.c", "lib/emulation/floppy.c", *image_sources,
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     ), test_args=(firmware.parent / "guest/assets/SIMHBOOT.BIN",))
     dma_sources = (
         "test/dma_mock_test.c", "test/memory16_mock.c", "lib/emulation/dma.c",
-        "lib/emulation/floppy.c", "lib/emulation/diskimg.c",
+        "lib/emulation/floppy.c", *image_sources,
         "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     dma_flags = ("-DF_CPU=20000000UL", "-Werror=return-type")
@@ -102,7 +115,7 @@ def register_cases(run_rev6_mock, firmware):
                   (*no_rtc, "-DFEAT_DEBUG_BDOS=1", "-Werror=return-type"))
     cpmfs_sources = (
         "test/cpmfs_mock_test.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/fcb.c",
-        "lib/emulation/floppy.c", "lib/emulation/diskimg.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
+        "lib/emulation/floppy.c", *image_sources, "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     run_rev6_mock("cpmfs", cpmfs_sources, ("-Werror=return-type",))
     run_rev6_mock("cpmfs-exact-mutations", cpmfs_sources,
@@ -128,7 +141,7 @@ def register_cases(run_rev6_mock, firmware):
                   (*no_rtc, "-DFEAT_CPNET_FAT_CPM3=0", "-Werror=return-type"))
     run_rev6_mock("cpnet-fat-image", (
         "test/cpnet_fat_image_test.c", "lib/fatfs/ff.c", "lib/bus/memstream.c",
-        "lib/emulation/floppy.c", "lib/emulation/diskimg.c", *cpnet_common,
+        "lib/emulation/floppy.c", *image_sources, *cpnet_common,
     ), (*no_rtc, "-Werror=return-type"))
     fat_sources = (
         "test/fat_mock_test.c", "test/memory16_mock.c", "lib/emulation/fat.c", "test/acia_stub.c",
@@ -138,7 +151,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("fat", fat_sources, fat_flags)
     run_rev6_mock("fat-no-bdos", fat_sources, (*fat_flags, "-DFEAT_BDOS_FAT=0"))
     run_rev6_mock("fat-native",
-                  (*fat_sources, "lib/emulation/diskimg.c"), (*fat_flags, *native_flags))
+                  (*fat_sources, *image_sources), (*fat_flags, *native_flags))
     run_rev6_mock("ihex", (
         "test/ihex_mock_test.c", "lib/util/term.c", "lib/util/ihex.c", "lib/util/strutil.c",
     ))

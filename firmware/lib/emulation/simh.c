@@ -1,22 +1,33 @@
 /**
  * @file
  * @ingroup guest
- * @brief SIMH003 file transfers using ACIA1 and the SD card root.
+ * @brief SIMH003 pseudo-device for AltairZ80 guests.
  */
 #include "simh.h"
 
 #if FEAT_SIMH
+#include "compiler.h"
+#include <string.h>
+#include <util/delay.h>
 #include "acia.h"
+#include "avr_timer.h"
+#include "avr_uart.h"
+#include "dma.h"
 #include "ffwrap.h"
 #include "harvard.h"
 #include "io.h"
 #include "memory.h"
+#include "simh_clock.h"
+#include "simh_irq.h"
 
 enum {
-    CMD_REWIND = 0x03, CMD_ATTACH_READ, CMD_DETACH_READ, CMD_VERSION,
-    CMD_SET_ZSDOS_CLOCK = 0x08, CMD_SET_CPM3_CLOCK = 0x0a, CMD_SET_BANK = 0x0c,
-    CMD_RESET = 0x0e, CMD_ATTACH_WRITE = 0x10, CMD_DETACH_WRITE, CMD_BANK_COUNT,
-    CMD_SET_INT_INTERVAL = 0x17, CMD_SET_INT_HANDLER,
+    CMD_PRINT_TIME, CMD_START_TIMER, CMD_STOP_TIMER,
+    CMD_REWIND, CMD_ATTACH_READ, CMD_DETACH_READ, CMD_VERSION,
+    CMD_GET_ZSDOS_CLOCK, CMD_SET_ZSDOS_CLOCK, CMD_GET_CPM3_CLOCK, CMD_SET_CPM3_CLOCK,
+    CMD_IGNORE_BANK_SELECT = 0x0c,
+    CMD_RESET = 0x0e, CMD_SHOW_TIMER, CMD_ATTACH_WRITE, CMD_DETACH_WRITE,
+    CMD_START_INT = 0x15, CMD_STOP_INT, CMD_SET_INT_INTERVAL, CMD_SET_INT_HANDLER,
+    CMD_RESET_STOPWATCH, CMD_READ_STOPWATCH, CMD_IDLE,
     CMD_SEPARATOR = 0x1c, CMD_FIND, CMD_URL, CMD_GET_SPEED, CMD_SET_SPEED,
     CMD_REQUEST_INT, CMD_SET_TAIL
 };
@@ -26,6 +37,10 @@ static uint16_t tail = 0x80;
 static uint16_t argument; // Also holds the current CPU speed reply.
 static uint8_t saved_divider;
 static bool hardware_clock;
+static uint32_t timer_stack[10];
+static uint8_t timer_depth;
+static uint32_t stopwatch_start;
+static uint8_t clock_reply[6];
 static DIR search;
 static FILINFO match;
 /* FatFs retains a pointer to the search pattern. Attach commands must
@@ -144,6 +159,45 @@ static void set_speed(void)
         clk_run();
 }
 
+static void set_clock(bool cpm3)
+{
+    uint8_t record[6];
+    uint8_t length = cpm3 ? 5 : 6;
+    if (mem_type == MEM_NONE || argument > UINT16_MAX - (length - 1))
+        return;
+    mem_read16(argument, record, length);
+    if (!simh_clock_set(cpm3, record))
+        puts_P(PSTR("SIMH: invalid or unavailable clock"));
+}
+
+static void set_zsdos_clock(void)
+{
+    set_clock(false);
+}
+
+static void set_cpm3_clock(void)
+{
+    set_clock(true);
+}
+
+static bool irq_available(void)
+{
+    return hardware_clock && iorq_port_enabled(0x00) && iorq_port_enabled(0x40) &&
+        iorq_port_enabled(0x80) && iorq_port_enabled(0xc0);
+}
+
+static void print_elapsed(bool pop)
+{
+    if (!timer_depth) {
+        puts_P(PSTR("SIMH: No timer active."));
+        return;
+    }
+    uint32_t elapsed = timer_millis() - timer_stack[timer_depth - 1];
+    if (pop)
+        timer_depth--;
+    printf_P(PSTR("SIMH: Elapsed time in milliseconds = %lu.\n"), (unsigned long)elapsed);
+}
+
 void simh_run_start(void)
 {
     hardware_clock = true;
@@ -154,12 +208,16 @@ static void reset_parser(void)
     end_search();
     command = position = result = parameters = 0;
     tail = 0x80;
+    timer_depth = 0;
 }
 
 void simh_end(void)
 {
     reset_parser();
     acia_simh_end();
+    simh_clock_reset();
+    simh_irq_reset();
+    stopwatch_start = 0;
     if (saved_divider) {
         set_clkdiv(saved_divider);
         saved_divider = 0;
@@ -167,7 +225,8 @@ void simh_end(void)
     hardware_clock = false;
 }
 
-uint8_t simh_read(void)
+/* Keep the cold controller commands out of the per-byte I/O dispatcher. */
+NOINLINE uint8_t simh_read(void)
 {
     uint8_t data = 0;
     switch (command) {
@@ -183,9 +242,16 @@ uint8_t simh_read(void)
     case CMD_SEPARATOR:
         data = '/';
         break;
+    case CMD_GET_ZSDOS_CLOCK:
+    case CMD_GET_CPM3_CLOCK:
+        data = clock_reply[position++];
+        if (position < (command == CMD_GET_CPM3_CLOCK ? 5 : 6))
+            return data;
+        break;
     case CMD_FIND:
         return search_byte();
     case CMD_GET_SPEED:
+    case CMD_READ_STOPWATCH:
         if (position++ == 0)
             return (uint8_t)argument;
         data = argument >> 8;
@@ -211,10 +277,20 @@ static void receive_parameter(uint8_t data)
         tail = argument;
     else if (command == CMD_SET_SPEED)
         iorq_schedule_dma(set_speed);
+    else if (command == CMD_SET_ZSDOS_CLOCK)
+        iorq_schedule_dma(set_zsdos_clock);
+    else if (command == CMD_SET_CPM3_CLOCK)
+        iorq_schedule_dma(set_cpm3_clock);
+    else if (command == CMD_SET_INT_INTERVAL)
+        simh_irq_set_interval(argument);
+    else if (command == CMD_SET_INT_HANDLER)
+        simh_irq_set_handler(argument);
+    else if (command == CMD_REQUEST_INT && irq_available())
+        simh_irq_request((uint8_t)argument, argument >> 8);
     command = 0;
 }
 
-void simh_write(uint8_t data)
+NOINLINE void simh_write(uint8_t data)
 {
     if (parameters) {
         receive_parameter(data);
@@ -228,6 +304,42 @@ void simh_write(uint8_t data)
     command = data;
     position = 0;
     switch (data) {
+    case CMD_PRINT_TIME:
+        printf_P(PSTR("SIMH: Current time in milliseconds = %lu.\n"), (unsigned long)timer_millis());
+        break;
+    case CMD_START_TIMER:
+        if (timer_depth < sizeof timer_stack / sizeof timer_stack[0])
+            timer_stack[timer_depth++] = timer_millis();
+        else
+            puts_P(PSTR("SIMH: Timer stack overflow."));
+        break;
+    case CMD_STOP_TIMER:
+    case CMD_SHOW_TIMER:
+        print_elapsed(data == CMD_STOP_TIMER);
+        break;
+    case CMD_RESET_STOPWATCH:
+        stopwatch_start = timer_millis();
+        break;
+    case CMD_READ_STOPWATCH:
+        argument = (uint16_t)(timer_millis() - stopwatch_start);
+        break;
+    case CMD_IDLE:
+        if (!uart_testrx(0) && !WATCH_FLAG_GET() && !simh_irq_timer_active() &&
+            !simh_irq_pending() && !dma_timer_irq_pending())
+            _delay_ms(1);
+        break;
+    case CMD_GET_ZSDOS_CLOCK:
+    case CMD_GET_CPM3_CLOCK:
+        if (!simh_clock_get(data == CMD_GET_CPM3_CLOCK, clock_reply))
+            memset(clock_reply, 0, sizeof clock_reply);
+        break;
+    case CMD_START_INT:
+        if (irq_available())
+            simh_irq_start(timer_millis());
+        break;
+    case CMD_STOP_INT:
+        simh_irq_stop();
+        break;
     case CMD_RESET:
         reset_parser();
         break;
@@ -255,7 +367,8 @@ void simh_write(uint8_t data)
     case CMD_SET_TAIL:
         parameters = 4;
         break;
-    case CMD_SET_BANK: // Unsupported bank selection.
+    case CMD_IGNORE_BANK_SELECT:
+        /* Discard the legacy parameter without treating it as a command. */
         parameters = 1;
         break;
     case CMD_SET_ZSDOS_CLOCK:

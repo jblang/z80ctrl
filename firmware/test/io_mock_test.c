@@ -17,6 +17,7 @@
 #include "z80.h"
 #include "acia.h"
 #include "simh.h"
+#include "simh_hdsk.h"
 #include "control.h"
 #include "dma.h"
 #include "fat.h"
@@ -226,6 +227,13 @@ uint8_t simh_read(void) { return simh_command; }
 void simh_write(uint8_t data) { simh_command = data; }
 void simh_end(void) { simh_command = 0; simh_ends++; }
 void simh_run_start(void) {}
+uint32_t timer_millis(void) { return 0; }
+#endif
+#if FEAT_SIMH_HDSK
+static uint8_t hdsk_command;
+uint8_t simh_hdsk_read(void) { return hdsk_command; }
+void simh_hdsk_write(uint8_t data) { hdsk_command = data; }
+void simh_hdsk_reset(void) { hdsk_command = 0; }
 #endif
 void fat_close_all(void) {}
 void diskimg_sync_all(bool flush_floppy)
@@ -389,6 +397,12 @@ static void check_serial_ports(void)
 
 static void check_other_ports(void)
 {
+#if FEAT_SIMH_HDSK
+    request(SIMH_HDSK_PORT, RD, 0x04);
+    assert(request(SIMH_HDSK_PORT, WR, 0xff) == 0x04 && bus_outputs == 1);
+#else
+    assert(request(0xfd, WR, 0xff) == 0xff && !bus_outputs);
+#endif
 #if FEAT_SIMH
     request(SIMH_PORT, RD, 0x06);
     assert(request(SIMH_PORT, WR, 0xff) == 0x06 && bus_outputs == 1);
@@ -453,6 +467,7 @@ static void check_device_lookup_and_listing(void)
 #endif
     assert(strstr(list_buf, "  10-11 acia0\n"));
     assert(strstr(list_buf, "  12-13 acia1 (unattached)\n"));
+    assert((strstr(list_buf, "  FD    hdsk\n") != NULL) == FEAT_SIMH_HDSK);
 #if FEAT_SIMH
     assert(strstr(list_buf, "  FE    simh\n"));
 #else
@@ -757,6 +772,10 @@ static void check_iowait_detection(void)
 #endif
     assert(strstr(list_buf, "  10-11 acia0\n"));
     assert(strstr(list_buf, "  14-15 acia2 (unattached)\n"));
+#if FEAT_SIMH_HDSK
+    assert(strstr(list_buf, "  FD    hdsk (disabled)\n"));
+    assert(request(SIMH_HDSK_PORT, WR, 0xff) == 0xff && !bus_outputs);
+#endif
 #if FEAT_SIMH
     assert(strstr(list_buf, "  FE    simh (disabled)\n"));
     assert(request(SIMH_PORT, WR, 0xff) == 0xff && !bus_outputs);

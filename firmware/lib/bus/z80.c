@@ -40,6 +40,8 @@
 #include "memory.h"
 #include "acia.h"
 #include "simh.h"
+#include "simh_hdsk.h"
+#include "simh_irq.h"
 #include "sn76489.h"
 #include "avr_timer.h"
 #if FEAT_TMS9918
@@ -156,6 +158,9 @@ static void prepare_reset(uint32_t addr)
 #if FEAT_SIMH
     simh_end();
 #endif
+#if FEAT_SIMH_HDSK
+    simh_hdsk_reset();
+#endif
     dma_mailbox_reset();
     ctrl_reset();
     sn76489_mute();
@@ -178,7 +183,7 @@ void z80_reset(uint32_t addr)
 
 /* Hardware-clock execution ------------------------------------------------ */
 
-#if FEAT_TIMER_IRQ
+#if FEAT_TIMER_IRQ || FEAT_SIMH
 /** @brief Cached state of the physical /INT driver. */
 static uint8_t irq_asserted = 0;
 
@@ -200,7 +205,22 @@ static NOINLINE void z80_apply_irq(uint8_t pending)
 /** @brief Fast check for timer IRQ changes; calls z80_apply_irq() only on edges. */
 static ALWAYS_INLINE void timer_irq_poll(void)
 {
+#if FEAT_SIMH && !FEAT_TIMER_IRQ
+    if (!simh_irq_busy)
+        return;
+#endif
     uint8_t pending = dma_timer_irq_pending(); /* Timer's requested assertion level. */
+#if FEAT_SIMH
+    if (simh_irq_busy) {
+        bool periodic = simh_irq_timer_active();
+        if (periodic)
+            simh_irq_poll(timer_millis());
+        bool simh_pending = simh_irq_pending();
+        pending |= simh_pending;
+        /* Keep servicing until the last acknowledge or stop releases /INT. */
+        simh_irq_busy = periodic || simh_pending;
+    }
+#endif
     if (pending != irq_asserted)
         z80_apply_irq(pending);
 }
@@ -232,7 +252,8 @@ static inline void timer_irq_stop(void)
 {
     irq_sync_function = NULL;
     dma_timer_reset();
-    z80_sync_irq();
+    if (irq_asserted)
+        z80_apply_irq(0);
 }
 #else
 /** @brief No-op when timer IRQ support is disabled. */
@@ -342,17 +363,27 @@ void z80_run(void)
         report_signals(asserted);
     timer_irq_stop();
 #if FEAT_SIMH
+    /* Stop guest execution before releasing its SIMH session resources. */
+    clk_stop();
+    CLK_LO;
+    while (!bus_request())
+        ;
     simh_end();
+#endif
+#if FEAT_SIMH_HDSK
+    simh_hdsk_reset();
 #endif
     acia_reset();
     ctrl_reset();
     close_cpm_files();
     fat_close_all();
     diskimg_sync_all(true);
+#if !FEAT_SIMH
     clk_stop();
     CLK_LO;
     while (!bus_request())
         ;
+#endif
 }
 
 /* Software-clock debugger ------------------------------------------------- */

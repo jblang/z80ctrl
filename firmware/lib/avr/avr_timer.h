@@ -37,6 +37,7 @@
 #define AVR_TIMER_H
 
 #include <stdint.h>
+#include "../emulation/emulation_config.h"
 
 /** @brief Short periodic callback running in an AVR interrupt handler.
  * Keep the work bounded. Use ISR-safe operations and leave blocking work,
@@ -52,6 +53,10 @@ typedef void (*timer_callback_t)(void);
  * rates use the first supported prescaler within two percent of the request.
  */
 uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback);
+#if FEAT_SIMH
+/** @brief Milliseconds since the nominal 100 Hz callback was started. */
+uint32_t timer_millis(void);
+#endif
 
 /** Start the clock waveform.
  * @param period_ticks Period in peripheral-clock ticks, from 2 through 256.

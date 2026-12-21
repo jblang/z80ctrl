@@ -12,8 +12,18 @@
 #endif
 
 #ifndef FEAT_SIMH
-/** @brief Include the SIMH FEh pseudo-device for CP/M file transfers. */
-#define FEAT_SIMH 0
+/** @brief Include the SIMH FEh pseudo-device for AltairZ80 guests. */
+#define FEAT_SIMH 1
+#endif
+
+#ifndef FEAT_SIMH_HDSK
+/** @brief Include the SIMH FDh hard disk controller. */
+#define FEAT_SIMH_HDSK 1
+#endif
+
+#ifndef FEAT_SIMH_HDSK_ALTAIR
+/** @brief Include the standard AltairZ80 8 MiB HDSK geometry. */
+#define FEAT_SIMH_HDSK_ALTAIR FEAT_SIMH_HDSK
 #endif
 
 #ifndef FEAT_SIMH_FLOPPY
@@ -22,7 +32,7 @@
 #endif
 
 /** @brief Whether a guest image controller owns monitor mounts. */
-#define FEAT_DISK_IMAGES (FEAT_ROMWBW || FEAT_SIMH_FLOPPY)
+#define FEAT_DISK_IMAGES (FEAT_ROMWBW || FEAT_SIMH_FLOPPY || FEAT_SIMH_HDSK)
 
 #ifndef FEAT_BDOS_FAT
 /** @brief Enable standalone CP/M programs with FAT-backed BDOS. */

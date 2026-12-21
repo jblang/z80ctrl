@@ -36,7 +36,7 @@ file operations.
 
 ### Select the card and image
 
-The launcher copies the source directory into a writable 64 MiB FAT image.
+The launcher copies the source directory into a writable 128 MiB FAT image.
 Writes leave the source directory untouched. By default the launcher
 discards the image on exit.
 
@@ -78,7 +78,8 @@ disk. To use existing binaries, supply a card or [replay a boot].
 
 Point `Z80CTRL_CARD` at the extracted `sd_card` directory or a
 [locally staged card] containing `examples/`, `tests/`, `zsdos.bin`
-and `romwbw/`. The suite runs the supplied guest binaries and CP/NET
+and the `SIMH/` and `romwbw/` directories. The suite runs the supplied
+guest binaries, the AltairZ80 CP/M 2.2 and CP/M 3 disks and the CP/NET
 clients against the monitor built from the checkout.
 
 ```sh
@@ -107,7 +108,7 @@ Z80CTRL_SUITE=monitor Z80CTRL_KEEP=1 pio run -e host -t integration
 | --- | --- | --- |
 | `monitor` | [Monitor and file commands], image mounts, directory shares, debugger and console input | The runner creates the files |
 | `disasm` | [Comparison with the assembler listing] | The runner assembles the instruction fixture |
-| `guests` | [Guest programs] and the [guest suites] | Built or supplied guest binaries |
+| `guests` | [Guest programs], the [guest suites] and the [packaged AltairZ80 disks] | Guest binaries and the `SIMH/` directory |
 | `benchmark` | [Time SYS_INFO requests], selector dispatch, port I/O and memory transfers | Z8CTEST with `bench` and `benchio` |
 | `romwbw` | [Boots and relaunches], CP/M 2.2, banked CP/M 3 and CP/NET reads | RomWBW ROM and combo disk |
 | `both` | `monitor`, `disasm` and `guests` | Same as `guests` |
@@ -185,6 +186,50 @@ halted Z80. The following cases isolate device and filesystem failures.
 | `acia-conflict` and `acia-guard` | Open serial files stay protected against conflicts and deletion. |
 | `zsdos-serial` | `cpmtest.com serial` checks IOBYTE routing and buffered input across console switches. |
 | `dsktest-short-floppy` and `dsktest-empty-floppy` | `mount` rejects short and empty disk images and leaves their bytes unchanged. |
+
+## Regenerate the packaged CP/M 3 disk
+
+The SD-card staging target copies the verified `guest/assets/CPM3.DSK`
+asset into `SIMH/CPM3.DSK`. The image adapts Peter Schorn's AltairZ80
+CP/M 3 disk to the z80ctrl two-window banking scheme. The modified
+`BIOS3.MAC` selects physical pages through port 78h, keeping page 1
+mapped at 8000h–FFFFh. The original C000h-common system is regenerated
+for 8000h using the CP/M 3 disk's assembler, linker and GENCPM.
+
+To update the packaged asset, use the supplied CP/M 2.2 disk and
+download the [CP/M 3 archive]. Install GNU mtools or build it with
+`pio run -e host -t mtools`. Run from the repository root.
+
+```sh
+pio run -e host
+python3 -B firmware/scripts/cpm3_image.py guest/assets/CPM2.DSK cpm3.zip -o guest/assets/CPM3.DSK
+pio run -e host -t sd-card
+Z80CTRL_SUITE=guests pio run -e host -t integration
+```
+
+On Windows, use `host-win`. Use `--runner` to specify an integration
+executable in another build directory. If mtools is outside your PATH,
+set `Z80CTRL_MTOOLS` to the executable built by PlatformIO.
+
+The [disk builder] runs CP/M 2.2 on the host to assemble and regenerate
+the modified system. It verifies the `z80ctrl banking` BIOS banner,
+57K TPA, banked load addresses and saved regeneration files before
+replacing the asset. The downloaded source disks are preserved.
+
+## Check the packaged AltairZ80 disks
+
+The five images from Peter Schorn’s [CP/M 2.2 archive] are stored
+unchanged in `guest/assets/` with uppercase names. The staging target
+copies them to `SIMH/` alongside `CPM3.DSK`. The Apple II and ImageDisk
+examples require disk formats that z80ctrl cannot mount. Staging also
+creates `SIMH/HD.DSK` as an empty 8 MiB hard disk. It preserves an
+existing hard disk, so use a fresh staging directory for a release.
+
+The [packaged AltairZ80 disks] integration case boots disposable copies
+of both system disks. Under CP/M 2.2 it lists `I.DSK` as drive J: and
+runs `FAC.COM` from `APP.DSK`. Under CP/M 3 it checks that drive I: is
+empty, then copies a file to `HD.DSK` and back through the SIMH reader
+and writer and compares the bytes.
 
 ## Replay a boot
 
@@ -337,6 +382,10 @@ archive and retry with network access.
 [disassembler test]: ../../firmware/test/integration/disasm.py
 [z80ops.asm]: ../../firmware/test/fixtures/z80ops.asm
 [guest tests]: ../../firmware/test/integration/guests.py
+[CP/M 2.2 archive]: https://schorn.ch/cpm/zip/cpm2.zip
+[CP/M 3 archive]: https://schorn.ch/cpm/zip/cpm3.zip
+[disk builder]: ../../firmware/scripts/cpm3_image.py
+[packaged AltairZ80 disks]: ../../firmware/test/integration/simh.py
 [selected bank]: hardware-validation.md#bank-isolation-and-guest-launch
 [boot tests]: ../../firmware/test/integration/romwbw.py
 [host build]: ../../firmware/test/integration/build.py

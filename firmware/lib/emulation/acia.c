@@ -47,6 +47,11 @@ typedef struct {
 /** @brief Independent receive and transmit attachments. Zero means disconnected. */
 static endpoint_t endpoints[ACIA_COUNT * 2];
 
+/** @brief Locate one direction of an emulated ACIA in the endpoint table.
+ * @param port Zero-based ACIA number.
+ * @param dir ACIA_OUTPUT or ACIA_INPUT.
+ * @return Index of the selected endpoint.
+ */
 static inline uint8_t endpoint_index(uint8_t port, uint8_t dir)
 {
     return port * 2 + dir;

@@ -20,6 +20,11 @@ You'll find the sample programs in `/examples` and the tests in `/tests`. For
 the [RomWBW companion board setup], the ROM (`romwbw.rom`) and the disk
 (`hd0.img`) go together in `/romwbw`.
 
+The [AltairZ80 boot guide] uses the disks in `/SIMH`. Start CP/M 2.2
+with `CPM2.DSK` and `APP.DSK`, or boot CP/M 3 with `CPM3.DSK` and the
+empty hard disk `HD.DSK`. The supplied CP/M 3 disk uses z80ctrl banking.
+Keep your existing disk images when updating the card.
+
 Leave `zsdos.bin`, `FONT.BIN` and `SIMHBOOT.BIN` in the root. The first lets
 you run standalone CP/M programs. The second holds the 256 eight-byte glyphs
 for the TMS9918A. The firmware reads them each time it sets up text or tile
@@ -111,3 +116,5 @@ https://github.com/jblang/RomWBW/blob/be6c515459f5074bfda0ee293c3d31397cb5db44/S
   ../docs/developer/romwbw-port.md#build-the-rom-and-disk-image
 [SjASMPlus]: https://github.com/z00m128/sjasmplus/blob/master/INSTALL.md
 [Windows ZIP]: https://github.com/z00m128/sjasmplus/releases/latest
+
+[AltairZ80 boot guide]: ../docs/guides/altairz80-disk-images.md#boot-an-altairz80-image

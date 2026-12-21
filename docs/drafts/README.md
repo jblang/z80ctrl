@@ -562,5 +562,5 @@ working demo.
 [interactive host monitor]: ../developer/host-integration.md#start-the-monitor
 [scripted boot]: ../developer/host-integration.md#replay-a-boot
 [package check]: ../developer/host-integration.md#test-a-package-before-copying-it-to-a-card
-[SIMH pseudo-device]: ../developer/plans/firmware-features/simh-pseudo-device.md
+[SIMH pseudo-device]: ../developer/plans/complete/firmware/simh-pseudo-device.md
 [front panel]: ../developer/plans/hardware-designs/front-panel-proposal.md

@@ -2,58 +2,36 @@
 
 Peter Schorn’s [AltairZ80 collection] includes disk images of operating
 systems, programming languages, applications and games for the [SIMH]
-simulator. With z80ctrl, you can run them on a real Z80. Each disk image
-on the SD card acts like a floppy in an Altair 88-DSK drive. You can mount
-up to eight at once.
-
-Try CP/M 2.2 with two disks. You’ll boot from the system disk in `A:` and
-run a sample program from the application disk in `B:`.
+simulator. With z80ctrl, you can run them on a real Z80.
+The [Rev 6 package] includes all the disks you need for these examples
+in `/SIMH` on the SD card. You can boot CP/M 2.2 and run a program from
+the application disk or boot CP/M 3 with an empty 8 MiB hard disk.
 
 ## Boot an AltairZ80 image
 
-Copy the contents of `sd_card/` from the [z80ctrl Rev 6 package] to the
-root of a FAT32 card. If you already have a prepared card, check that
-`SIMHBOOT.BIN` is in the root. The monitor needs it to boot AltairZ80 images.
+Choose a system disk below. The monitor mounts the disk you boot as
+drive `A:`. Changes you make in CP/M stay in the disk image. Back up
+your images before you update the card. Replacing `HD.DSK` with the
+empty copy from the package erases the files you saved there.
 
-Download and unpack [cpm2.zip] on your computer. Create a directory called
-`/SIMH` on the card and copy `cpm2.dsk` and `app.dsk` into it. Keep the
-originals on your computer so you can start over with fresh copies.
+Before you switch images or remove the card, [close the disks].
 
-At the monitor, enter `dir /SIMH` and check both filenames before you mount
-the disks. `mount` requires an existing 77- or 254-track image. Mount the
-application disk first, then boot the system disk.
+### Boot CP/M 2.2 and run a program from a second disk
+
+Mount the supplied application disk as `B:`, then boot CP/M 2.2.
+Use `DIR` to look for `FAC.COM` on the application disk.
 
 ```text
-z80ctrl:/>mount B: /SIMH/app.dsk
-z80ctrl:/>boot /SIMH/cpm2.dsk
+z80ctrl:/>mount B: /SIMH/APP.DSK
+z80ctrl:/>boot /SIMH/CPM2.DSK
 ...
+A>DIR B:FAC.COM
+B: FAC      COM
 A>
 ```
 
-After the CP/M banner, the `A>` prompt tells you the system disk is the
-current drive.
-
-## Run a program from the second disk
-
-Enter `LS A:` to list the system utilities. Then try `LS B:` and look for
-`FAC.COM`, a program that calculates factorials.
-
-```text
-A>LS B:
-Name    Ext Bytes   Name    Ext Bytes   Name    Ext Bytes   Name    Ext Bytes
-...
-DIF     SPL   10K ! MTPLUS  006    6K ! RELDUMP COM    4K ! WC      SPL   14K
-FAC     COM    2K ! MTPLUS  COM   36K ! RELDUMP SPL   10K ! WRITE   COM    4K
-FAC     SPL    4K ! PASCFORMCOM   36K ! SHOWSEC COM    4K ! WRITE   SPL   16K
-...
-```
-
-If CP/M reports `Bad Sector` on `B:`, press **Ctrl+]** to return to the
-monitor. Enter `mount` to check which file is on `B:`. If you mounted the
-wrong file, enter `unmount B:` and repeat the boot steps with `app.dsk`.
-
-From the `A>` prompt, enter `B:FAC` to run the program. Type `5` at the
-first prompt. You should get `120`.
+`FAC.COM` calculates factorials. Run it from `B:` and enter `5` at the
+first prompt. Press **Ctrl+C** at the next prompt to return to CP/M.
 
 ```text
 A>B:FAC
@@ -64,59 +42,82 @@ Factorial of: 5
 
 5! has 3 digits.
 
-Factorial of:
+Factorial of: ^C
+A>
 ```
 
-Press **Ctrl+C** at the next factorial prompt to return to CP/M.
+If CP/M reports `Bad Sector` on `B:`, press **Ctrl+]** to return to the
+monitor. Enter `mount` to check which file is on `B:`. If you mounted the
+wrong file, enter `unmount B:` and repeat the boot steps with `APP.DSK`.
+
+To use the hard disk with CP/M 2.2, enter
+`mount B: /SIMH/HD.DSK simh` in place of the application disk mount
+before booting. CP/M sees the hard disk as `I:`.
+
+### Boot banked CP/M 3
+
+Use the supplied `/SIMH/CPM3.DSK` with the [512 KiB CPU/RAM/RTC board].
+This version of CP/M 3 uses the z80ctrl banking scheme.
+
+Mount the hard disk as `B:` at the monitor, then boot the system disk.
+Look for `z80ctrl banking` in the startup message. At the `A>` prompt,
+enter `DIR` to list the files on the system disk.
+
+```text
+z80ctrl:/>mount B: /SIMH/HD.DSK simh
+z80ctrl:/>boot /SIMH/CPM3.DSK
+...
+A>DIR
+...
+A>
+```
+
+CP/M sees the hard disk as `I:`. The first time you use it, `DIR I:`
+reports `No File`. Try copying a program to the disk with `PIP`, then
+check that `RCOPY.COM` appears in the directory.
+
+```text
+A>DIR I:
+No File
+A>PIP I:RCOPY.COM=A:R.COM[O]
+A>DIR I:RCOPY.COM
+I: RCOPY    COM
+A>
+```
 
 ## Copy files between CP/M and the SD card
 
-The optional SIMH pseudo-device lets `R.COM` (READ) and `W.COM` (WRITE)
-copy files directly between CP/M and the FAT volume. Build and install
-firmware with `-DFEAT_SIMH=1` enabled in `firmware/avr.ini`. On Rev 6,
-select the all-I/O wait range (J4 pins 11–12) and check that no external
-peripheral uses port FEh.
+Use `R` to read a file from the SD card into the current CP/M drive.
+Use `W` to write a copy back to the card. Both commands start at the
+root of the card.
 
-Create `/HELLO.TXT` and a directory called `/OUT` on the FAT volume.
-ACIA1 starts detached, ready for the SIMH file utilities.
+1. On your computer, save `Hello from the SD card.` as `/HELLO.TXT`
+   on the card. Create an empty directory called `/OUT` for the copy.
+   **`W` replaces existing files.**
+2. Boot either version of CP/M. Read the file, display it with `TYPE`
+   and write a text copy to `/OUT/HELLO.TXT`.
 
 ```text
-z80ctrl:/>boot /SIMH/cpm2.dsk
-...
 A>R HELLO.TXT
 ...
+A>TYPE HELLO.TXT
+Hello from the SD card.
 A>W OUT/HELLO.TXT T
 ...
 A>
 ```
 
-READ imports the file into the current CP/M drive. WRITE exports it to
-`/OUT/HELLO.TXT`; `T` requests text mode and `B` requests binary mode.
-Binary exports include CP/M's padding to 128-byte records. READ supports
-wildcards such as `R SRC/*.TXT`, and `HDIR SRC/*.TXT` lists matching
-files. All FAT paths start at the card root, even if you boot from a
-subdirectory. WRITE replaces an existing destination, so use a separate
-output directory for copies. An empty FAT file produces no new CP/M
-file with these READ clients.
+Use `T` for text and `B` for binary files. Binary copies include any
+padding CP/M added to the last record.
 
-The pseudo-device protects UART attachments and mounted disk images. If
-you have connected ACIA1 to a UART, run `attach 1 rw none` before booting
-to release both directions. If a transfer fails after opening the file,
-check the monitor console for errors and inspect the resulting file. A
-failed output transfer can leave a partial file on the card.
-
-`CPU 2`, `CPU 4` and `CPU M` select 2 MHz, 4 MHz and maximum speed on
-a 20 MHz Rev 6. The monitor's previous clock setting is restored when
-you exit the guest. This implementation supports the SIMH003 file
-transfer interface, interface reset and clock frequency commands.
-Elapsed-time commands, RTC access, SIMH bank switching, interrupts and
-URL downloads require further implementation.
+After you [close the disks], check the copy in `/OUT` on your computer.
 
 ## Finish and close the disks
 
 Wait for the CP/M prompt, then press **Ctrl+]** to return to the monitor.
-Unmount both disks to save any pending changes before you remove the card
-or replace either image.
+Enter `mount` to see which images are open. Unmount each one before
+removing the card. If you booted with just the system disk, skip
+`unmount B:`.
 
 ```text
 z80ctrl:/>unmount B:
@@ -134,10 +135,11 @@ you’ve resolved the error and unmounted the disk successfully.
 - [Digital Research CP/M operating system manual]
 - [AltairZ80 simulator manual]
 
-[z80ctrl Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
-[SIMH]: https://opensimh.org/
 [AltairZ80 collection]: https://schorn.ch/altair.html
-[cpm2.zip]: https://schorn.ch/cpm/zip/cpm2.zip
+[SIMH]: https://opensimh.org/
+[Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+[512 KiB CPU/RAM/RTC board]: ../hardware/cpu-ram-rtc.md
+[close the disks]: #finish-and-close-the-disks
 [AltairZ80 simulator and software collection]: https://schorn.ch/altair_4.php
 [Altair Clone CP/M 2.2 disk images]:
   https://altairclone.com/downloads/cpm/CPM%202.2/

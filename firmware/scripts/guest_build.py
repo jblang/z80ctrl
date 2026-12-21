@@ -11,6 +11,7 @@ import tempfile
 EXAMPLES = ("greet.prg", "args.prg", "cat.prg", "ticks.prg", "clock.prg", "iox.prg")
 TESTS = ("z8ctest.prg", "bdostest.com", "cpntest.prg", "dsktest.prg", "aciatest.prg", "cpmtest.com")
 RUNTIME = "zsdos.bin"
+SIMH_DISKS = ("CPM2.DSK", "APP.DSK", "I.DSK", "128SSSD.IMD", "APPLEIICPM.DSK", "CPM3.DSK")
 PROGRAMS = (*EXAMPLES, *TESTS, RUNTIME)
 INCLUDE = re.compile(r'^\s*include\s+"([^"]+)"', re.I | re.M)
 
@@ -35,6 +36,15 @@ def copy_file(target, source, env):
     output = Path(target[0].get_abspath())
     output.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source[0].get_abspath(), output)
+
+
+def create_hard_disk(target, source, env):
+    """Stage an empty AltairZ80 disk without replacing a user's files."""
+    output = Path(target[0].get_abspath())
+    output.parent.mkdir(parents=True, exist_ok=True)
+    if not output.exists():
+        # CP/M marks unused directory entries with E5h.
+        output.write_bytes(b"\xe5" * (8 * 1024 * 1024))
 
 
 def compare(target, source, env):
@@ -91,7 +101,10 @@ def register(env, firmware, assembler, card):
         ("ZSDOS/SOURCE/ZSDOS.ASM", str(guest / "zsdos.asm")),
         ("ZSDOS/SOURCE/LICENSE.TXT", str(romwbw / "Source/ZSDOS/license.txt")),
     ))
-    card_nodes = []
+    staging.extend((f"SIMH/{name}", str(guest / "assets" / name)) for name in SIMH_DISKS)
+    card_nodes = env.Command(str(card / "SIMH/HD.DSK"), [],
+                             Action(create_hard_disk, "Create $TARGET"))
+    env.Precious(card_nodes)
     for relative, source in staging:
         card_nodes.extend(env.Command(str(card / relative), source, copy))
     return list(binaries.values()), card_nodes

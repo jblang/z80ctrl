@@ -46,13 +46,30 @@ int main(void)
 #if defined(__AVR_ATmega1284P__)
     assert(OCR0A == 194 && TCCR0B == 5);
     assert(timer_callback_start(0, tick) == 0 && OCR0A == 194 && TCCR0B == 5);
+    TIFR0 = 0;
+    TCNT0 = 97;
+    assert(timer_millis() == 4);
+    TCNT0 = 100;
+    assert(timer_millis() == 5);
+    TIFR0 = 1 << OCF0A;
+    TCNT0 = 0;
+    assert(timer_millis() == 10);
+    TIFR0 = 0; // Hardware clears the compare flag when entering the ISR.
     mock_timer0_compa_vect();
 #else
     assert(TCA0.SINGLE.PER == 49999);
     assert(TCA0.SINGLE.CTRLA == (TCA_SINGLE_CLKSEL_DIV4_gc | TCA_SINGLE_ENABLE_bm));
     assert(timer_callback_start(0, tick) == 0 && TCA0.SINGLE.PER == 49999);
+    TCA0.SINGLE.INTFLAGS = 0;
+    TCA0.SINGLE.CNT = 25000;
+    assert(timer_millis() == 5);
+    TCA0.SINGLE.INTFLAGS = TCA_SINGLE_OVF_bm;
+    TCA0.SINGLE.CNT = 0;
+    assert(timer_millis() == 10);
     mock_tca0_ovf_vect();
+    TCA0.SINGLE.INTFLAGS = 0;
 #endif
+    assert(timer_millis() == 10);
     assert(calls == 1);
     SREG = 0x80;
     assert(timer_callback_start(100, tick) == 1);

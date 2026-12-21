@@ -198,7 +198,12 @@ void mem_read_banked(uint32_t addr, void* buf, uint32_t len)
 int printf_P(const char* format, ...)
 {
     last_message = format;
-    if (!strcmp(format, "%s\n")) {
+    if (!strcmp(format, "%S")) {
+        va_list args;
+        va_start(args, format);
+        last_message = va_arg(args, const char*);
+        va_end(args);
+    } else if (!strcmp(format, "%s\n")) {
         va_list args;
         va_start(args, format);
         snprintf(last_puts, sizeof last_puts, "%s\n", va_arg(args, const char*));
@@ -273,10 +278,17 @@ FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
 
 uint8_t diskimg_mount(uint8_t drive, const char* name, uint8_t flags)
 {
+#if FEAT_SIMH_HDSK_ALTAIR
+    assert((flags & ~DISKIMG_MNT_SIMH) == 0);
+#else
     assert(flags == 0);
+#endif
     assert(drive < DISKIMG_NUM_DRIVES);
     if (mount_ok) {
         image_slots[drive].mounted = 1;
+#if FEAT_SIMH_HDSK_ALTAIR
+        image_slots[drive].hdsk_simh = flags == DISKIMG_MNT_SIMH;
+#endif
         snprintf(image_names[drive], sizeof image_names[drive], "%s", name);
     }
     return mount_ok;
@@ -488,6 +500,8 @@ static void check_dispatch(void)
     }
     assert((strstr(last_message, "romwbw\n") != NULL) == FEAT_ROMWBW);
     assert((strstr(last_message, "simh_floppy\n") != NULL) == FEAT_SIMH_FLOPPY);
+    assert((strstr(last_message, "simh_hdsk\n") != NULL) == FEAT_SIMH_HDSK);
+    assert((strstr(last_message, "simh_hdsk_altair\n") != NULL) == FEAT_SIMH_HDSK_ALTAIR);
     assert((strstr(last_message, "bdos_fat\n") != NULL) == FEAT_BDOS_FAT);
     assert((strstr(last_message, "cpnet_fat\n") != NULL) == FEAT_CPNET_FAT);
     assert((strstr(last_message, "disasm\n") != NULL) == FEAT_DISASM);
@@ -581,6 +595,23 @@ static void check_image_mounts(void)
     assert(!strcmp(image_names[0], "BOOT.DSK"));
     dispatch("mount");
     assert(!strcmp(last_message, "%c: %s (%S)\n"));
+#if FEAT_SIMH_HDSK_ALTAIR
+    dispatch("mount h END.IMG SIMH");
+    assert(image_slots[7].hdsk_simh);
+    dispatch("mount");
+    assert(!strcmp(last_message, "%c: %s (%S) HDSK SIMH\n"));
+    dispatch("mount h WRONG.IMG 512");
+    assert(image_slots[7].hdsk_simh && !strcmp(image_names[7], "END.IMG"));
+    dispatch("mount h WRONG.IMG 256");
+    assert(image_slots[7].hdsk_simh && !strcmp(image_names[7], "END.IMG"));
+    dispatch("mount h END.IMG simh");
+    assert(image_slots[7].hdsk_simh);
+    dispatch("mount h END.IMG");
+    assert(!image_slots[7].hdsk_simh);
+#else
+    dispatch("mount h WRONG.IMG simh");
+    assert(!strcmp(image_names[7], "END.IMG"));
+#endif
     dispatch("mount B:");
     assert(!strncmp(last_message, "usage:", 6));
     dispatch("mount I: NO.DSK");

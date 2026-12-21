@@ -429,10 +429,10 @@ class CardTests(unittest.TestCase):
 
 
 class SimhTests(unittest.TestCase):
-    def test_optional_pseudo_device_survey(self):
-        stock = "I/O wait: 00-FF\n  08-0A floppy\n"
-        enabled = stock + "  FE    simh\n"
-        self.assertFalse(simh_available(stock))
+    def test_pseudo_device_survey(self):
+        disabled = "I/O wait: 00-FF\n  08-0A floppy\n"
+        enabled = disabled + "  FD    hdsk\n  FE    simh\n"
+        self.assertFalse(simh_available(disabled))
         self.assertTrue(simh_available(enabled))
         for survey in (enabled.replace("00-FF", "00-3F"),
                        enabled.replace("simh\n", "simh (disabled)\n"),
@@ -440,7 +440,7 @@ class SimhTests(unittest.TestCase):
             with self.subTest(survey=survey), self.assertRaisesRegex(RuntimeError, "SIMH needs"):
                 simh_available(survey)
         console = Mock()
-        report = {"settings": {"survey": stock}}
+        report = {"settings": {"survey": disabled}}
         smoke = Smoke(console, {"marker": "TEST"}, report, None, None)
         with patch("rev6.checks.SimhWorkload") as workload, redirect_stdout(StringIO()):
             self.assertFalse(smoke.simh_pseudo())
@@ -449,6 +449,18 @@ class SimhTests(unittest.TestCase):
             self.assertTrue(smoke.simh_pseudo())
             workload.return_value.run.assert_called_once()
         self.assertLess(Smoke.steps.index("simh_pseudo"), Smoke.steps.index("romwbw"))
+
+    def test_romwbw_only_hdsk_skips_cpm_copy(self):
+        console = Mock()
+        report = {"settings": {"survey": "  FD    hdsk\n", "about features": "simh_hdsk\n"}}
+        smoke = Smoke(console, {"marker": "TEST"}, report, Path("."), None)
+        workload = SimhWorkload(smoke)
+        workload.check_hdsk()
+        console.send.assert_not_called()
+        console.monitor.assert_not_called()
+        console.quiet.assert_not_called()
+        self.assertFalse(workload.hdsk_mounted)
+        self.assertIn("skipped", workload.report["hdsk"])
 
     def test_occupied_scratch_stops_before_writes(self):
         for name in ("SHELLO.TXT", "SIMHTST/", "SIMHTST"):

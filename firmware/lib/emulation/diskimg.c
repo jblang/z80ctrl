@@ -36,6 +36,7 @@
 #include "harvard.h"
 
 #include "diskimg.h"
+#include "simh_hdsk.h"
 #if FEAT_BENCHMARK
 #include "../../include/benchmark.h"
 #endif
@@ -108,6 +109,9 @@ FRESULT diskimg_unmount(uint8_t unit)
 
 #if FEAT_SIMH_FLOPPY
     floppy_closed(unit);
+#endif
+#if FEAT_SIMH_HDSK
+    simh_hdsk_closed(unit);
 #endif
     memset(slot, 0, sizeof *slot);
     return FR_OK;
@@ -237,6 +241,13 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
             printf_P(PSTR("error: valid drive numbers are 0-%d\n"), DISKIMG_NUM_DRIVES - 1);
         return 0;
     }
+#if FEAT_SIMH_HDSK_ALTAIR
+    bool simh = flags & DISKIMG_MNT_SIMH;
+    if (simh && unit == 0) {
+        puts_P(PSTR("HDSK sector size requires a drive B-H"));
+        return 0;
+    }
+#endif
     if (diskimg_unmount(unit) != FR_OK)
         return 0;
 
@@ -249,8 +260,22 @@ uint8_t diskimg_mount(uint8_t unit, const char* filename, uint8_t flags)
 #endif
 
     FRESULT fr = detect_format(slot);
+#if FEAT_SIMH_HDSK_ALTAIR
+    if (fr == FR_OK && simh) {
+        if (slot->format != DISKIMG_FMT_RAW512_HD || f_size(&slot->fp) != DISKIMG_HDSK_BYTES) {
+            puts_P(PSTR("SIMH hard disk requires an 8 MiB image"));
+            diskimg_unmount(unit);
+            return 0;
+        }
+        slot->hdsk_simh = true;
+    }
+#endif
     bool supported = diskimg_is_block(slot)
-        ? FEAT_ROMWBW
+        ? (FEAT_ROMWBW
+#if FEAT_SIMH_HDSK
+           || (unit && !automatic && diskimg_is_hdsk(slot))
+#endif
+          )
         : (FEAT_SIMH_FLOPPY && !automatic &&
            (slot->format == DISKIMG_FMT_SIMH || slot->format == DISKIMG_FMT_ALTAIR));
 #if FF_USE_FASTSEEK
@@ -372,7 +397,7 @@ FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const 
 
 #endif
 
-#if FEAT_ROMWBW
+#if FEAT_ROMWBW || FEAT_SIMH_HDSK
 /** @brief Validate the block, flush the floppy cache, and seek the slot's image.
  * Kept NOINLINE with a slot pointer so AVR-GCC avoids recomputing slots + unit * sizeof(*slot).
  * @param slot Target image slot corresponding to unit.
@@ -389,7 +414,12 @@ static NOINLINE uint8_t prepare_block_slot(diskimg_slot_t* slot, uint8_t unit, u
         return DISKIMG_ERR_RO;
 
     lba &= 0x7FFFFFFFUL;
-    if (lba >= slot->blocks || lba >= DISKIMG_MAX_BLOCKS)
+    if (lba >= DISKIMG_MAX_BLOCKS ||
+#if FEAT_ROMWBW
+        lba >= slot->blocks)
+#else
+        lba >= f_size(&slot->fp) / DISKIMG_BLOCK_SIZE)
+#endif
         return DISKIMG_ERR_RANGE;
 
 #if FEAT_SIMH_FLOPPY

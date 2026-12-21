@@ -21,7 +21,7 @@ unmounted and no directories shared.
 pio run -e host -t board
 ```
 
-Allow about a minute at 10 MHz with the installed firmware. The runner
+Allow several minutes at 10 MHz with the stock firmware. The runner
 stops on failure. For a successful run, look for `UART0 passed` and the
 elapsed time.
 
@@ -52,12 +52,12 @@ prompt times and transfer diagnostics. The received files stay in
 
 ### Rehearse without hardware
 
-Use the extracted `sd_card/` directory and the `cpm2.dsk` system disk
-from the [AltairZ80 archive]. The [host monitor] runs the checks on a
-temporary FAT image. This requires no card reader or serial connection.
+Use the extracted `sd_card/` directory and its `SIMH/CPM2.DSK` system
+disk. The [host monitor] runs the checks on a temporary FAT image. This
+requires no card reader or serial connection.
 
 ```sh
-Z80CTRL_CARD=sd_card Z80CTRL_CPM2=PATH/TO/cpm2.dsk \
+Z80CTRL_CARD=sd_card Z80CTRL_CPM2=sd_card/SIMH/CPM2.DSK \
     pio run -e host -t board-rehearse
 ```
 
@@ -79,7 +79,7 @@ image. Run these commands together so the runner still includes `bench`.
 Z80CTRL_SUITE=benchmark pio run -e host -t integration
 Z80CTRL_MTOOLS=firmware/.pio/build/host/mtools/mtools \
     python -B firmware/test/run_board.py rehearse --benchmark --repeat 3 \
-    --card guest/build/sd-card --cpm2 PATH/TO/cpm2.dsk
+    --card guest/build/sd-card --cpm2 guest/build/sd-card/SIMH/CPM2.DSK
 ```
 
 [Build the diagnostic images](firmware-build.md#compare-avr-compiler-and-linker-options)
@@ -133,7 +133,7 @@ Rehearse first with the same host build as the [bus tests](#time-bus-operations)
 Z80CTRL_SUITE=benchmark pio run -e host -t integration
 Z80CTRL_MTOOLS=firmware/.pio/build/host/mtools/mtools \
     python -B firmware/test/run_board.py rehearse --timed-smoke --repeat 3 \
-    --card guest/build/sd-card --cpm2 PATH/TO/cpm2.dsk
+    --card guest/build/sd-card --cpm2 guest/build/sd-card/SIMH/CPM2.DSK
 ```
 
 After verifying the diagnostic image on the board, run the same checks
@@ -218,11 +218,57 @@ that exceeds 32 bits invalidates the batch. The reported totals are
 CPU cycles. Use `copies` for complete PIP times, including guest work
 and close.
 
+### Compare raw disk interfaces
+
+Use a prepared test card and stock Rev 6 firmware.
+The board must run at 10 MHz with I/O wait
+coverage from 00h to FFh. Leave `/SIMHTST` free and use the prepared
+card's single `/ROMWBW/HD0.IMG` for the automatic mount check. Run the
+direct drive tests and benchmark from the repository root.
+
+```sh
+pio run -e host -t z80asm
+python -B firmware/test/run_disk_bench.py run
+```
+
+To rehearse first, build the host integration runner and use the
+extracted card contents and CP/M 2.2 reference disk as for the normal
+[rehearsal](#rehearse-without-hardware).
+
+```sh
+pio run -e host -t integration
+python -B firmware/test/run_disk_bench.py rehearse \
+    --card guest/build/sd-card --cpm2 guest/build/sd-card/SIMH/CPM2.DSK
+```
+
+The runner creates two disposable 8 MiB raw images, one read-only, a
+1 KiB raw image and a copy of the test floppy. The guest checks mount
+discovery, geometry, data exchange between interfaces, the last block,
+invalid requests, write protection and HDSK reset behavior. After the
+benchmark, the runner unmounts the images, reads back the data from the
+files and removes the fixtures.
+
+Each timed row transfers 64 KiB using 128 DMA blocks of 512 bytes or
+512 HDSK records of 128 bytes by default. The nonsequential rows visit
+the same 512-byte groups with a stride of 73 modulo 128. Each AltairZ80
+HDSK group uses four physical sectors. Use `--romwbw` to select
+RomWBW's 512-byte sectors and 256 sectors per track. This also tests
+small raw images and rejects
+requests past their actual file length. The RomWBW mode works with or
+without `FEAT_SIMH_HDSK_ALTAIR`.
+
+The FEh elapsed timer measures guest execution and disk I/O, including
+the cost of marking or checking each 128-byte record with its block
+number. After timing, the guest verifies writes through DMA and repeats
+reads through the interface under test. It clears the read buffer before
+each verification and compares every byte. The `benchmark` rows in
+`report.json` give elapsed milliseconds and bytes per second. Use
+hardware results for throughput comparisons.
+
 ## Prepare the card
 
 Start with a dedicated FAT32 card [initialized from the distribution].
-Keep the extracted `sd_card/` directory on the computer and unpack
-`cpm2.dsk` from the [AltairZ80 archive]. Mount the card on the computer.
+Keep the extracted `sd_card/` directory and mount the card on the computer.
 The runner uses `lsblk` to identify the removable volume and `udisksctl`
 to unmount it.
 
@@ -241,7 +287,7 @@ for subsequent tests and ZMODEM updates.
 
 ```sh
 python -B firmware/test/run_board.py setup --volume MOUNTPOINT --port PORT \
-    --card sd_card --cpm2 PATH/TO/cpm2.dsk
+    --card sd_card --cpm2 sd_card/SIMH/CPM2.DSK
 ```
 
 Wait for the unmount message, then return the card to the powered-off
@@ -268,7 +314,7 @@ The runner keeps copies of these inputs in the host profile. Leave
 | `/EXAMPLES` | `GREET.PRG` for bank switching and debugger checks. |
 | `/ROMWBW` | `ROMWBW.ROM` and its writable combo disk `HD0.IMG`. |
 | `/TESTS` | `ACIATEST.PRG`, `Z8CTEST.PRG`, `BDOSTEST.COM` and `CPMTEST.COM`. |
-| `/TESTS` disk images | The [block read image] `BLKTEST.IMG` and two writable copies of `cpm2.dsk` named `CPMTEST.DSK` and `SECOND.DSK`. |
+| `/TESTS` disk images | The [block read image] `BLKTEST.IMG` and two writable copies of `SIMH/CPM2.DSK` named `CPMTEST.DSK` and `SECOND.DSK`. |
 | `/TESTS/WORK/MARK.TXT` | The volume ID and a version derived from the input file hashes. |
 | `/TESTS/WORK/DATA.BIN` | 16,640 bytes (130 CP/M records). The pattern varies across records and includes 00h and 1Ah. |
 
@@ -447,14 +493,14 @@ the selected drive. Start in `/TESTS`.
 
 ### SIMH pseudo-device
 
-The smoke runner also tests the optional `FEAT_SIMH=1` firmware when the
-survey lists `simh` at FEh. With the stock build, the report marks this
-step skipped. For the enabled build, select the all-I/O J4 setting and
-use a CP/M system disk containing READ, WRITE, HDIR, RSETSIMH and CPU.
+The stock Rev 6 survey lists `simh` at FEh and `hdsk` at FDh. Select the
+all-I/O J4 setting and use a CP/M system disk containing READ, WRITE,
+HDIR, RSETSIMH and CPU. Builds with `FEAT_SIMH=0` skip this check.
 The runner copies `/TESTS/CPMTEST.DSK` to `/SIMHTST/CPMTEST.DSK` and
 creates disposable transfer inputs including `/SHELLO.TXT`. Leave both
 scratch names free. Existing prepared cards need no new guest files.
-Allow about another minute and a half for this step.
+Allow additional time for the clock, bank-switch and interrupt probes,
+and an 8 MiB hard disk image when FDh is enabled.
 
 The check verifies file transfers from the detached startup state,
 explicit and mixed UART routes, binary and text transfers, record
@@ -462,15 +508,23 @@ padding, wildcard listing, mounted-image protection, reset, relocated
 command tails, rewind and EOF. It repeats a transfer
 after a warm boot and checks the exported file after remounting the
 image. CPU queries select 2, 4 and 10 MHz and a fixed CPU loop checks
-the relative execution times on hardware. The runner restores the
+the relative execution times on hardware. A COM probe verifies the
+stopwatch, nested timer stack, both RTC formats and reset behavior.
+Native probes switch all fifteen private banks through port 78h from
+common RAM and exercise software and
+periodic interrupts in IM 1 and IM 2. When the survey lists `hdsk` at
+FDh and `about features` lists `simh_hdsk_altair`, the runner creates
+a disposable 8 MiB image, mounts it with the `simh` option and copies
+a CP/M file to I: and back with byte-for-byte readback. Builds without
+AltairZ80 hard disk support skip the CP/M copy and record the reason
+in `report.json`. The runner restores the
 monitor clock and detaches ACIA1 before proceeding to RomWBW.
 
 The `simh` section of `report.json` includes client versions, 130-record
 transfer times and throughput, CPU loop times and returned file hashes.
 The runner compares files byte for byte over ZMODEM, or directly from
 the FAT image during rehearsal. It removes the scratch files when
-finished. Set `FEAT_SIMH=1` when building and uploading the firmware to
-exercise this step on the board.
+finished.
 
 ### RomWBW disk slices and CP/NET
 
@@ -658,7 +712,6 @@ the original font afterwards.
 [RTC]: #real-time-clock
 [Rev 6 distribution]: ../../README.md#latest-development-build
 [block read image]: guest-tests.md#z8ctest--dma-and-board-services
-[AltairZ80 archive]: ../guides/altairz80-disk-images.md#boot-an-altairz80-image
 [stock port assignments]: ../reference/guest-assembly.md#console-and-byte-io
 [serial comparison]: #serial-file-transfers
 [guest tests]: guest-tests.md

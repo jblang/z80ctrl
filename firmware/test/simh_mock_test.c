@@ -1,10 +1,13 @@
 #include <assert.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "acia.h"
 #include "io.h"
 #include "memory.h"
 #include "simh.h"
+#include "simh_irq.h"
 
 static uint8_t ram[65536];
 mem_type_t mem_type = MEM_64K;
@@ -17,9 +20,38 @@ static bool fail_first, fail_next;
 static const char* find_directory = "/SRC";
 static uint8_t divider = 4;
 static unsigned clock_restarts;
+static uint32_t millis;
+static uint8_t set_clock_data[6];
+static bool set_clock_cpm3;
+volatile uint8_t watch_flag;
 uint8_t get_clkdiv(void) { return divider; }
 void set_clkdiv(uint8_t div) { divider = div; }
 void clk_run(void) { clock_restarts++; }
+int printf_P(const char* format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    int result = vprintf(format, args);
+    va_end(args);
+    return result;
+}
+uint32_t timer_millis(void) { return millis; }
+uint16_t uart_testrx(uint8_t uart) { (void)uart; return 0; }
+uint8_t dma_timer_irq_pending(void) { return 0; }
+bool iorq_port_enabled(uint8_t port) { (void)port; return true; }
+bool simh_clock_get(bool cpm3, uint8_t* out)
+{
+    for (uint8_t i = 0; i < (cpm3 ? 5 : 6); i++)
+        out[i] = i + 1;
+    return true;
+}
+bool simh_clock_set(bool cpm3, const uint8_t* in)
+{
+    set_clock_cpm3 = cpm3;
+    memcpy(set_clock_data, in, cpm3 ? 5 : 6);
+    return true;
+}
+void simh_clock_reset(void) {}
 
 void mem_read16(uint16_t addr, void* buf, uint16_t len)
 {
@@ -193,7 +225,7 @@ int main(void)
     assert(divider == 2 && clock_restarts == 2);
     out(0x13); out(0x14);
     assert(divider == 2);
-    out(0x08); out(4); out(0x10); // ignored clock-set address
+    out(0x08); out(4); out(0x10); // clock-set address
     assert(attaches == 5);
     out(0x20); out(1); out(0); // slowest supported divider
     assert(divider == UINT8_MAX);
@@ -224,5 +256,48 @@ int main(void)
     read_name("SRC/B.TXT");
     read_name("");
     assert(closes == old_closes + 3);
+
+    out(0x19);
+    millis += 0x10034;
+    out(0x1a);
+    assert(simh_read() == 0x34);
+    millis += 250;
+    assert(simh_read() == 0 && simh_read() == 0);
+    out(0x07);
+    for (uint8_t i = 1; i <= 6; i++)
+        assert(simh_read() == i);
+    assert(!simh_read());
+    memcpy(ram + 0x200, "\x24\x02\x29\x12\x34\x56", 6);
+    out(0x08); out(0); out(2);
+    assert(!set_clock_cpm3 && !memcmp(set_clock_data, ram + 0x200, 6));
+    out(0x0a); out(0); out(2);
+    assert(set_clock_cpm3 && !memcmp(set_clock_data, ram + 0x200, 5));
+    out(0x09);
+    for (uint8_t i = 1; i <= 5; i++)
+        assert(simh_read() == i);
+    mem_type = MEM_512K_RAM;
+    out(0x12);
+    assert(!simh_read());
+    out(0x0d);
+    assert(!simh_read() && !simh_read());
+    out(0x0b);
+    assert(!simh_read());
+    unsigned before = prepares;
+    out(0x0c); out(4);
+    assert(prepares == before && !simh_read() && !watch_flag);
+    out(0x06);
+    assert(simh_read() == 'S');
+    simh_run_start();
+    out(0x21); out(2); out(0x40);
+    uint8_t vector;
+    assert(simh_irq_ack(&vector) && vector == 0x40);
+    out(0x17); out(10); out(0);
+    out(0x15);
+    millis += 10;
+    simh_irq_poll(millis);
+    assert(simh_irq_ack(&vector) && vector == 0xff);
+    out(0x16);
+    assert(!simh_irq_timer_active());
+    simh_end();
     return 0;
 }

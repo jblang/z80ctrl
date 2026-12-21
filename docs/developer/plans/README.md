@@ -21,12 +21,14 @@ with one file per item.
 | [USBasp bootloader](loose-ends/usbasp-bootloader.md) | Verify first-time USBasp bootloader programming on a blank ATmega1284P and upload the monitor over UART0. |
 | [Four-window mapper](loose-ends/four-window-mapper.md) | Verify `mem_detect()` reports `512K ROM/RAM (banked)`, `debug 0` stops on the first opcode after reset, and the `MM_Z2` alternate RomWBW ROM boots. |
 | [NMOS Z80 debugger timing](loose-ends/nmos-debugger-timing.md) | With a physical NMOS Z80 fitted on Rev 6, verify `FEAT_DEBUG_SLOW_CPU=1` (`200 ns` high / `250 ns` settle) misses no `/RD` or `/WR` edges. |
+| [HDSK without FEh](loose-ends/hdsk-without-feh.md) | Verify a CP/M 2.2 hard disk copy, floppy access and block DMA on Rev 6 with `FEAT_SIMH=0`. |
+| [SIMH clock and interrupt signals](loose-ends/simh-signals.md) | Measure Z80 clock rates and capture interrupt acknowledge cycles on Rev 6. |
+| [SIMH peak stack use](loose-ends/simh-stack.md) | Measure peak stack use during file attachment and 128-byte hard disk writes. |
 
 ## Firmware features
 
 | Plan | Next step |
 | --- | --- |
-| [SIMH pseudo-device](firmware-features/simh-pseudo-device.md) | File transfers and CPU speed pass on Rev 6. Implement elapsed time and RTC commands; measure the clock pin and peak stack. |
 | [System port pair](firmware-features/system-port-pair.md) | Choose the selector encoding and discovery rule for port 05h, then update firmware dispatch, bundled guests and RomWBW together. |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture Rev 6 MWAIT handoff traces first, then gate shared `mwait` support on `FEAT_MWAIT` (enabled on Rev 6, evaluated for external-clock Rev 4, off on Rev 3) with one compiled hardware/clock path per build. |
 
@@ -63,7 +65,7 @@ milestone an acceptance check and put current status above detailed evidence.
    Record the starting revision and relevant local changes.
 3. List the steps and how to tell when each has worked. Identify any
    required equipment, inputs or baseline measurements. The
-   [SIMH plan](firmware-features/simh-pseudo-device.md#first-milestone--rcom-and-wcom)
+   [SIMH plan](complete/firmware/simh-pseudo-device.md#original-plan)
    starts with a file round trip that can be verified independently.
 4. Add a link and next action under its category in this index and in
    **Development → Plans → Open plans** in the [sidebar](../../mkdocs.yml).

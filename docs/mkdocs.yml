@@ -80,8 +80,10 @@ nav:
           - USBasp bootloader: docs/developer/plans/loose-ends/usbasp-bootloader.md
           - Four-window mapper: docs/developer/plans/loose-ends/four-window-mapper.md
           - NMOS Z80 debugger timing: docs/developer/plans/loose-ends/nmos-debugger-timing.md
+          - HDSK without FEh: docs/developer/plans/loose-ends/hdsk-without-feh.md
+          - SIMH clock and interrupt signals: docs/developer/plans/loose-ends/simh-signals.md
+          - SIMH peak stack use: docs/developer/plans/loose-ends/simh-stack.md
         - Firmware features:
-          - SIMH pseudo-device: docs/developer/plans/firmware-features/simh-pseudo-device.md
           - System port pair: docs/developer/plans/firmware-features/system-port-pair.md
           - Memory-wait debugging: docs/developer/plans/firmware-features/mwait-debugging.md
         - Hardware designs:
@@ -104,6 +106,7 @@ nav:
           - Code size optimization: docs/developer/plans/complete/firmware/code-size-optimization.md
           - AVR compiler and linker flags: docs/developer/plans/complete/firmware/avr-compiler-flags.md
           - Firmware optimization: docs/developer/plans/complete/firmware/firmware-optimization.md
+          - SIMH pseudo-device: docs/developer/plans/complete/firmware/simh-pseudo-device.md
         - Guest software and storage:
           - FatFs upgrade: docs/developer/plans/complete/guest-software-and-storage/fatfs-upgrade.md
           - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/guest-software-and-storage/romwbw-cpnet.md

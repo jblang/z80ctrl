@@ -50,6 +50,8 @@
 #endif
 #include "acia.h"
 #include "simh.h"
+#include "simh_hdsk.h"
+#include "simh_irq.h"
 #include "control.h"
 #include "dma.h"
 #if FEAT_BENCHMARK
@@ -165,7 +167,7 @@ void (*dma_function)(void) = NULL;
 uint8_t dma_pending;
 uint8_t iowait_narrow;
 #endif
-#if FEAT_TIMER_IRQ
+#if FEAT_TIMER_IRQ || FEAT_SIMH
 void (*irq_sync_function)(void) = NULL;
 #endif
 uint8_t iorq_last_data;
@@ -322,6 +324,11 @@ void iorq_survey(void)
             print_sw_entry(SIMH_PORT, SIMH_PORT, PSTR("simh"));
             p++;
 #endif
+#if FEAT_SIMH_HDSK
+        } else if (p == SIMH_HDSK_PORT) {
+            print_sw_entry(SIMH_HDSK_PORT, SIMH_HDSK_PORT, PSTR("hdsk"));
+            p++;
+#endif
         } else if (p >= ACIA_BASE && p < ACIA_BASE + 2 * ACIA_COUNT && ((p - ACIA_BASE) & 1) == 0) {
             uint8_t unit = (uint8_t)((p - ACIA_BASE) >> 1);
             PGM_P state = !iowait_port_enabled(ACIA_BASE) ? PSTR(" (disabled)")
@@ -450,7 +457,11 @@ void iorq_init(void)
 /** @brief Synchronize the guest timer interrupt line when timer IRQs are enabled. */
 static inline void sync_timer_irq(void)
 {
-#if FEAT_TIMER_IRQ
+#if FEAT_TIMER_IRQ || FEAT_SIMH
+#if FEAT_SIMH && !FEAT_TIMER_IRQ
+    if (!simh_irq_busy)
+        return;
+#endif
     if (irq_sync_function)
         irq_sync_function();
 #endif
@@ -613,6 +624,19 @@ static inline void observe_tms_write(uint8_t addr, uint8_t data)
 #define BENCH_DISPATCH_END(addr, read, data) ((void)0)
 #endif
 
+#if FEAT_SIMH
+/** @brief Drive the SIMH vector during an interrupt acknowledge cycle. */
+static NOINLINE void iorq_simh_ack(void)
+{
+    uint8_t vector;
+    if (simh_irq_ack(&vector)) {
+        DATA_WRITE(vector);
+        DATA_OUTPUT;
+        iorq_last_data = vector;
+    }
+}
+#endif
+
 void iorq_dispatch(void)
 {
     BENCH_DISPATCH_BEGIN();
@@ -638,6 +662,10 @@ void iorq_dispatch(void)
             data = (off & 1) ? acia_read(unit) : acia_status(unit);
         } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 1)) {
             data = ctrl_dat_read();
+#if FEAT_SIMH_HDSK
+        } else if (SW_PORT(SIMH_HDSK_PORT, addr == SIMH_HDSK_PORT)) {
+            data = simh_hdsk_read();
+#endif
 #if FEAT_SIMH
         } else if (SW_PORT(SIMH_PORT, addr == SIMH_PORT)) {
             data = simh_read();
@@ -665,12 +693,27 @@ void iorq_dispatch(void)
             IOWAIT_NARROW_BRANCH(narrow_write);
             IOWAIT_DISPATCH_LABEL(dispatch_write)
 
-#if FEAT_SIMH
+#if FEAT_SIMH && SIMH_PORT <= INTERNAL_PORT_MAX
             if (SW_PORT(SIMH_PORT, addr == SIMH_PORT)) {
                 simh_write(data);
             } else
 #endif
+#if FEAT_SIMH_HDSK && SIMH_HDSK_PORT <= INTERNAL_PORT_MAX
+            if (SW_PORT(SIMH_HDSK_PORT, addr == SIMH_HDSK_PORT)) {
+                simh_hdsk_write(data);
+            } else
+#endif
             if (addr > INTERNAL_PORT_MAX) {
+#if FEAT_SIMH_HDSK && SIMH_HDSK_PORT > INTERNAL_PORT_MAX
+                if (SW_PORT(SIMH_HDSK_PORT, addr == SIMH_HDSK_PORT))
+                    simh_hdsk_write(data);
+                else
+#endif
+#if FEAT_SIMH && SIMH_PORT > INTERNAL_PORT_MAX
+                if (SW_PORT(SIMH_PORT, addr == SIMH_PORT))
+                    simh_write(data);
+                else
+#endif
                 if (SW_MSX_WRITE_HI(addr))
                     msxkey_setrow(data);
                 else
@@ -699,6 +742,13 @@ void iorq_dispatch(void)
                 observe_tms_write(addr, data);
             }
         }
+#if FEAT_SIMH
+        else if (simh_irq_pending() && !(CTRLX_READ & (M1 | IORQ))) {
+            /* Interrupt acknowledge has /M1 and /IORQ low, with neither
+             * data strobe asserted. Drive the vector through the WAIT cycle. */
+            iorq_simh_ack();
+        }
+#endif
     }
 
 finish_bus:

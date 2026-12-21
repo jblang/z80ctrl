@@ -90,6 +90,9 @@ outputs before booting a writable copy.
 | In the ZIP under `sd_card/` | Compare with |
 | --- | --- |
 | `zsdos.bin` | `guest/build/platformio/zsdos.bin` |
+| `SIMH/CPM2.DSK`, `APP.DSK`, `I.DSK`, `APPLEIICPM.DSK` and `128SSSD.IMD` | Matching files in `guest/assets/` from Peter Schorn’s [CP/M 2.2 archive] |
+| `SIMH/CPM3.DSK` | `guest/assets/CPM3.DSK` ([regenerate the disk](host-integration.md#regenerate-the-packaged-cpm-3-disk)) |
+| `SIMH/HD.DSK` | An empty 8 MiB disk filled with `E5h` by the staging target |
 | `ZSDOS/SOURCE/ZSDOS.ASM` and `LICENSE.TXT` | `guest/zsdos.asm` and `guest/RomWBW/Source/ZSDOS/license.txt` |
 | `romwbw/romwbw.rom` and `hd0.img` | `RCZ80_z80ctrl_ram.rom` and `hd1k_combo.img` in `guest/RomWBW/Binary/` |
 
@@ -100,3 +103,5 @@ and `NDOS3.COM` on slice 3 with the rebuilt clients and the matching
 [extracted package](host-integration.md#test-a-package-before-copying-it-to-a-card)
 with `integration-all`. The two share cases read a file through the clients
 installed on the disk.
+
+[CP/M 2.2 archive]: https://schorn.ch/cpm/zip/cpm2.zip

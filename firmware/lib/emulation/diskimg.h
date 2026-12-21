@@ -86,6 +86,10 @@
 /* Mount flags */
 /** @brief Discover a numbered block image quietly and refresh it at the next disk init. */
 #define DISKIMG_MNT_AUTO (1 << 1)
+#if FEAT_SIMH_HDSK_ALTAIR
+/** @brief Select standard AltairZ80 128-byte HDSK geometry. */
+#define DISKIMG_MNT_SIMH (1 << 2)
+#endif
 
 /* Unified status codes shared with port 0x07 DMA (dma.h DMA_ST_*) */
 /** @brief Completed image operation. */
@@ -113,6 +117,9 @@ typedef struct {
     uint8_t spt; /**< RomWBW sectors per track for the block geometry. */
 #endif
     uint8_t readonly; /**< Whether the file was opened read-only. */
+#if FEAT_SIMH_HDSK_ALTAIR
+    bool hdsk_simh; /**< Explicit AltairZ80 HDSK geometry. */
+#endif
 #if FEAT_ROMWBW
     uint8_t automatic; /**< Whether disk initialization refreshes this numbered image. */
 #endif
@@ -201,6 +208,20 @@ bool diskimg_can_write_raw137(const diskimg_slot_t* slot, uint8_t track, uint8_t
  * medium, or a sector past EOF.
  */
 FRESULT diskimg_write_raw137(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw);
+#endif
+
+#if FEAT_SIMH_HDSK
+/** @brief HDSK logical record and fixed raw image size. */
+#define DISKIMG_HDSK_SIZE 128u
+#define DISKIMG_HDSK_BYTES (8388608UL)
+#define DISKIMG_HDSK_ROMWBW_TRACKS 8192u
+
+/** @brief Check whether a mounted hard disk has an HDSK geometry. */
+static inline bool diskimg_is_hdsk(const diskimg_slot_t* slot)
+{
+    return slot && slot->mounted && slot->format == DISKIMG_FMT_RAW512_HD;
+}
+
 #endif
 
 /** @brief Flush competing cached I/O and read a full 512-byte block.

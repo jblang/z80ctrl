@@ -214,6 +214,12 @@ static const char cli_features[] PROGMEM =
 #if FEAT_SIMH_FLOPPY
     "simh_floppy\n"
 #endif
+#if FEAT_SIMH_HDSK
+    "simh_hdsk\n"
+#endif
+#if FEAT_SIMH_HDSK_ALTAIR
+    "simh_hdsk_altair\n"
+#endif
 #if FEAT_SN76489
     "sn76489\n"
 #endif
@@ -241,7 +247,7 @@ void cli_about(int argc, char* argv[])
 {
     if (argc == 2) {
         if (strcasecmp_P(argv[1], PSTR("features")) == 0)
-            printf_P(sizeof cli_features > 1 ? cli_features : PSTR("none\n"));
+            printf_P(PSTR("%S"), sizeof cli_features > 1 ? cli_features : PSTR("none\n"));
         else
             puts_P(PSTR("usage: about [features]"));
         return;

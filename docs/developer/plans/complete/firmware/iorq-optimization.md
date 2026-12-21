@@ -205,7 +205,7 @@ cycles per non-DMA dispatch.
      `iorq_dispatch()` spill-free at `234 B` with a direct 64-word `brne` to
      `iorq_run_dma()`.
    - Cross-plan note:
-     [SIMH pseudo-device](../../firmware-features/simh-pseudo-device.md) was
+     [SIMH pseudo-device](simh-pseudo-device.md) was
      updated to use compile-time flags (`FEAT_SIMH=0` on `FEh`) instead of
      runtime `assign`.
 2. **Trial B (`INTERNAL_PORT_MAX`, `GPIOR0`/`GPR.GPR0` flags, loop split).**

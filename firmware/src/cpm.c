@@ -167,6 +167,12 @@ void cli_mount(int argc, char* argv[])
             char name[13];
             if (f_getshortname(&slot->fp, name) != FR_OK)
                 strcpy_P(name, PSTR("?"));
+#if FEAT_SIMH_HDSK_ALTAIR
+            if (slot->hdsk_simh) {
+                printf_P(PSTR("%c: %s (%S) HDSK SIMH\n"), 'A' + i, name,
+                         slot->readonly ? PSTR("R/O") : PSTR("R/W"));
+            } else
+#endif
             printf_P(PSTR("%c: %s (%S)\n"), 'A' + i, name,
                      slot->readonly ? PSTR("R/O") : PSTR("R/W"));
             any = true;
@@ -175,13 +181,30 @@ void cli_mount(int argc, char* argv[])
             puts_P(PSTR("no disk images mounted"));
         return;
     }
-    if (argc != 3) {
+    if (argc != 3
+#if FEAT_SIMH_HDSK_ALTAIR
+        && argc != 4
+#endif
+       ) {
+#if FEAT_SIMH_HDSK_ALTAIR
+        puts_P(PSTR("usage: mount [drive filename [simh]]"));
+#else
         puts_P(PSTR("usage: mount [drive filename]"));
+#endif
         return;
     }
     int8_t drive = image_drive(argv[1]);
     if (drive < 0)
         return;
+#if FEAT_SIMH_HDSK_ALTAIR
+    if (argc == 4) {
+        if (!strcasecmp_P(argv[3], PSTR("simh")))
+            diskimg_mount(drive, argv[2], DISKIMG_MNT_SIMH);
+        else
+            puts_P(PSTR("HDSK geometry must be simh"));
+        return;
+    }
+#endif
 #if FEAT_SIMH_FLOPPY
     floppy_mount(drive, argv[2]);
 #else

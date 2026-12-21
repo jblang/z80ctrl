@@ -14,7 +14,7 @@ def seed(card, image):
         raise RuntimeError(f"Empty card directory: {card}")
     # Keep other monitors out until mtools finishes. On Windows the open
     # writer already excludes the runner's _SH_DENYWR mount.
-    sectors = 131072  # 64 MiB, including room for the packaged combo disk.
+    sectors = 262144  # 128 MiB for the RomWBW and AltairZ80 images.
     disk = image.open("xb")
     try:
         with disk:
