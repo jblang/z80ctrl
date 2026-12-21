@@ -72,11 +72,11 @@ class Console:
             self.pending += chunk
             require(len(self.pending) < 1024 * 1024, "Excessive output waiting for prompt")
 
-    def monitor(self, line, expected=None):
+    def monitor(self, line, expected=None, timeout=15):
         require(self.cwd, f"Cannot send {line!r} outside the monitor")
         before = self.cwd
         self.send(line)
-        out = self.expect(MONITOR)
+        out = self.expect(MONITOR, timeout)
         echo, _, reply = out.partition(b"\n")
         wanted = line[3:] if line.startswith("cd ") else before
         require(echo == line.encode() and self.cwd == wanted, f"{line}: {out!r} at {self.cwd}")

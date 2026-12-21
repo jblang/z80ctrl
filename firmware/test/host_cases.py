@@ -36,14 +36,17 @@ def register_cases(run_rev6_mock, firmware):
     io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c")
     io_flags = ("-Werror=incompatible-function-pointer-types", "-Werror=return-type")
     run_rev6_mock("io", io_sources, io_flags)
+    run_rev6_mock("io-simh", io_sources, (*io_flags, "-DFEAT_SIMH=1"))
     run_rev6_mock("io-no-bdos", io_sources, (*io_flags, "-DFEAT_BDOS_FAT=0"))
     run_rev6_mock("io-no-altair", io_sources, (*io_flags, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("io-no-video", io_sources, (*io_flags, "-DFEAT_TMS9918=0"))
     run_rev6_mock("io-no-rtc", io_sources, (*io_flags, *no_rtc))
     run_rev6_mock("io-timer-irq", io_sources, (*io_flags, "-DFEAT_TIMER_IRQ=1"))
-    run_rev6_mock("acia", (
-        "test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c",
-    ), ("-Werror=return-type",))
+    acia_sources = ("test/acia_mock_test.c", "lib/emulation/acia.c", "lib/util/strutil.c")
+    run_rev6_mock("acia", acia_sources, ("-Werror=return-type",))
+    run_rev6_mock("acia-simh", acia_sources, ("-Werror=return-type", "-DFEAT_SIMH=1"))
+    run_rev6_mock("simh", ("test/simh_mock_test.c", "lib/emulation/simh.c"),
+                  ("-Werror=return-type", "-DFEAT_SIMH=1", "-DF_CPU=20000000UL"))
     control_sources = (
         "test/iox_mock.c", "lib/iox/mcp23s17.c",
         "test/control_mock_test.c", "lib/emulation/control.c",

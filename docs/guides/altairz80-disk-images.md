@@ -69,6 +69,49 @@ Factorial of:
 
 Press **Ctrl+C** at the next factorial prompt to return to CP/M.
 
+## Copy files between CP/M and the SD card
+
+The optional SIMH pseudo-device lets `R.COM` (READ) and `W.COM` (WRITE)
+copy files directly between CP/M and the FAT volume. Build and install
+firmware with `-DFEAT_SIMH=1` enabled in `firmware/avr.ini`. On Rev 6,
+select the all-I/O wait range (J4 pins 11–12) and check that no external
+peripheral uses port FEh.
+
+Create `/HELLO.TXT` and a directory called `/OUT` on the FAT volume.
+ACIA1 starts detached, ready for the SIMH file utilities.
+
+```text
+z80ctrl:/>boot /SIMH/cpm2.dsk
+...
+A>R HELLO.TXT
+...
+A>W OUT/HELLO.TXT T
+...
+A>
+```
+
+READ imports the file into the current CP/M drive. WRITE exports it to
+`/OUT/HELLO.TXT`; `T` requests text mode and `B` requests binary mode.
+Binary exports include CP/M's padding to 128-byte records. READ supports
+wildcards such as `R SRC/*.TXT`, and `HDIR SRC/*.TXT` lists matching
+files. All FAT paths start at the card root, even if you boot from a
+subdirectory. WRITE replaces an existing destination, so use a separate
+output directory for copies. An empty FAT file produces no new CP/M
+file with these READ clients.
+
+The pseudo-device protects UART attachments and mounted disk images. If
+you have connected ACIA1 to a UART, run `attach 1 rw none` before booting
+to release both directions. If a transfer fails after opening the file,
+check the monitor console for errors and inspect the resulting file. A
+failed output transfer can leave a partial file on the card.
+
+`CPU 2`, `CPU 4` and `CPU M` select 2 MHz, 4 MHz and maximum speed on
+a 20 MHz Rev 6. The monitor's previous clock setting is restored when
+you exit the guest. This implementation supports the SIMH003 file
+transfer interface, interface reset and clock frequency commands.
+Elapsed-time commands, RTC access, SIMH bank switching, interrupts and
+URL downloads require further implementation.
+
 ## Finish and close the disks
 
 Wait for the CP/M prompt, then press **Ctrl+]** to return to the monitor.

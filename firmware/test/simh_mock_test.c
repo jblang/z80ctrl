@@ -1,0 +1,228 @@
+#include <assert.h>
+#include <string.h>
+
+#include "acia.h"
+#include "io.h"
+#include "memory.h"
+#include "simh.h"
+
+static uint8_t ram[65536];
+mem_type_t mem_type = MEM_64K;
+void (*dma_function)(void);
+uint8_t dma_pending;
+static char attached[128];
+static unsigned prepares, attaches, detaches, rewinds, ends, closes;
+static unsigned match_index;
+static bool fail_first, fail_next;
+static const char* find_directory = "/SRC";
+static uint8_t divider = 4;
+static unsigned clock_restarts;
+uint8_t get_clkdiv(void) { return divider; }
+void set_clkdiv(uint8_t div) { divider = div; }
+void clk_run(void) { clock_restarts++; }
+
+void mem_read16(uint16_t addr, void* buf, uint16_t len)
+{
+    assert((uint32_t)addr + len <= sizeof ram);
+    memcpy(buf, ram + addr, len);
+}
+
+void acia_simh_prepare_read(void) { prepares++; }
+bool acia_simh_attach(uint8_t dir, const char* filename)
+{
+    assert(dir <= ACIA_INPUT);
+    strcpy(attached, filename);
+    attaches++;
+    return true;
+}
+bool acia_simh_detach(uint8_t dir) { assert(dir <= ACIA_INPUT); detaches++; return true; }
+void acia_simh_rewind(void) { rewinds++; }
+void acia_simh_end(void) { ends++; }
+
+FRESULT f_findfirst(DIR* dp, FILINFO* fno, const TCHAR* path, const TCHAR* pattern)
+{
+    assert(!strcmp(path, find_directory));
+    assert(!strcmp(pattern, "*.TXT"));
+    dp->pat = pattern;
+    if (fail_first)
+        return FR_DISK_ERR;
+    match_index = 0;
+    strcpy(fno->fname, "A.TXT");
+    return FR_OK;
+}
+FRESULT f_findnext(DIR* dp, FILINFO* fno)
+{
+    assert(!strcmp(dp->pat, "*.TXT"));
+    if (fail_next)
+        return FR_DISK_ERR;
+    strcpy(fno->fname, match_index++ == 0 ? "B.TXT" : "");
+    return FR_OK;
+}
+FRESULT f_closedir(DIR* dp) { (void)dp; closes++; return FR_OK; }
+
+static void out(uint8_t data)
+{
+    simh_write(data);
+    if (dma_function) {
+        dma_function();
+        dma_function = NULL;
+    }
+}
+
+static void tail(uint16_t addr, const char* name)
+{
+    ram[addr] = 0x80 | (strlen(name) + 1);
+    ram[addr + 1] = ' ';
+    memcpy(ram + addr + 2, name, strlen(name));
+}
+
+static void read_name(const char* name)
+{
+    do {
+        out(0x1d);
+        assert(simh_read() == (uint8_t)*name);
+    } while (*name++);
+}
+
+int main(void)
+{
+    assert(simh_read() == 0);
+    out(0x06);
+    for (const char* p = "SIMH003"; *p; p++)
+        assert(simh_read() == *p);
+    assert(!simh_read() && !simh_read());
+    out(0x06);
+    assert(simh_read() == 'S');
+    out(0x1c);
+    assert(simh_read() == '/');
+    out(0xff);
+    assert(!simh_read());
+    out(0x12);
+    assert(!simh_read());
+
+    tail(0x80, "SRC/*.TXT");
+    out(0x1d);
+    read_name("SRC/A.TXT");
+    tail(0x80, "SRC/A.TXT");
+    simh_write(4); // bus timeout leaves result failing
+    assert(prepares == 1 && attaches == 0 && simh_read() != 0);
+    dma_function = NULL;
+    out(4);
+    assert(!simh_read() && !strcmp(attached, "/SRC/A.TXT"));
+    out(3);
+    out(5);
+    assert(rewinds == 1 && detaches == 1);
+    read_name("SRC/B.TXT");
+    read_name("");
+    assert(closes == 1);
+
+    // Preserve the supplied prefix even though FatFs sees an absolute path.
+    tail(0x80, "/SRC/*.TXT");
+    read_name("/SRC/A.TXT");
+    read_name("/SRC/B.TXT");
+    read_name("");
+    tail(0x80, "\\SRC\\*.TXT");
+    read_name("/SRC/A.TXT");
+    read_name("/SRC/B.TXT");
+    read_name("");
+    find_directory = "/";
+    tail(0x80, "*.TXT");
+    read_name("A.TXT");
+    read_name("B.TXT");
+    read_name("");
+    tail(0x80, "/*.TXT");
+    read_name("/A.TXT");
+    read_name("/B.TXT");
+    read_name("");
+
+    out(0x22);
+    out(0x00); out(0x02); out(0); out(0);
+    tail(0x200, "/OUT/FILE.BIN");
+    out(0x10);
+    assert(!simh_read() && !strcmp(attached, "/OUT/FILE.BIN"));
+    out(0x22);
+    out(0xff); out(0xff); out(0xff); out(0);
+    out(0x10);
+    assert(!simh_read() && !strcmp(attached, "/OUT/FILE.BIN"));
+    out(0x22);
+    out(0); out(0); out(0); out(1); // upper address byte invalid, low word valid
+    out(0x10);
+    assert(!simh_read() && !strcmp(attached, "/OUT/FILE.BIN"));
+    tail(0x200, "SRC/../BAD.BIN");
+    out(0x10);
+    assert(simh_read() != 0 && attaches == 4);
+    tail(0x200, "SRC/..");
+    out(0x10);
+    assert(simh_read() != 0 && attaches == 4);
+    tail(0x200, "SRC\\..\\BAD.BIN");
+    out(0x10);
+    assert(simh_read() != 0 && attaches == 4);
+    tail(0x200, "SRC/");
+    out(0x10);
+    assert(simh_read() != 0 && attaches == 4);
+    tail(0x200, "SRC/FILE.BIN");
+    ram[0x204] = 0; // Embedded NUL inside the declared tail.
+    out(0x10);
+    assert(simh_read() != 0 && attaches == 4);
+    tail(0x200, "SRC/.. /BAD.BIN");
+    out(0x10);
+    assert(simh_read() != 0 && attaches == 4);
+    tail(0x200, "0:BAD.BIN");
+    out(0x10);
+    assert(simh_read() != 0 && attaches == 4);
+    out(0x22);
+    out(0xfe); out(0xff); out(0); out(0);
+    ram[0xfffe] = 127;
+    out(4);
+    assert(simh_read() != 0 && attaches == 4);
+    out(0x22);
+    out(0); // repeated resets recover from a partial address
+    for (int i = 0; i < 8; i++)
+        out(0x0e);
+    tail(0x80, "ROOT.TXT");
+    out(4);
+    assert(!simh_read() && !strcmp(attached, "/ROOT.TXT"));
+    out(0x20); out(0xd0); out(0x07); // 2 MHz
+    assert(divider == 10 && clock_restarts == 0);
+    simh_run_start();
+    out(0x20); out(0xa0); out(0x0f); // 4 MHz
+    assert(divider == 5 && clock_restarts == 1);
+    out(0x1f);
+    assert(simh_read() == 0xa0 && simh_read() == 0x0f);
+    out(0x20); out(0); out(0); // maximum speed
+    assert(divider == 2 && clock_restarts == 2);
+    out(0x13); out(0x14);
+    assert(divider == 2);
+    out(0x08); out(4); out(0x10); // ignored clock-set address
+    assert(attaches == 5);
+    out(0x20); out(1); out(0); // slowest supported divider
+    assert(divider == UINT8_MAX);
+    out(0x20); out(0xff); out(0xff); // largest request, clamped to maximum speed
+    assert(divider == 2);
+    simh_end();
+    assert(ends == 1 && !simh_read() && divider == 4);
+    out(0x22);
+    out(0xfd); out(0xff); out(0); out(0);
+    tail(0xfffd, "A"); // command tail ends at the last byte of guest memory
+    out(4);
+    assert(!simh_read() && !strcmp(attached, "/A"));
+    simh_end();
+    // Release the directory on search errors and allow a fresh listing.
+    find_directory = "/SRC";
+    tail(0x80, "SRC/*.TXT");
+    unsigned old_closes = closes;
+    fail_first = true;
+    read_name("");
+    assert(closes == old_closes + 1);
+    fail_first = false;
+    fail_next = true;
+    read_name("SRC/A.TXT");
+    read_name("");
+    assert(closes == old_closes + 2);
+    fail_next = false;
+    read_name("SRC/A.TXT");
+    read_name("SRC/B.TXT");
+    read_name("");
+    assert(closes == old_closes + 3);
+    return 0;
+}

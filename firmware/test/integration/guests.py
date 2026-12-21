@@ -372,7 +372,7 @@ def run(workdir, execute, card):
     check_tail(image, output, "CPNTEST PASS")
     require(mtools("mdir", image, "-b", "::/_CPNTST") == b"", image, "empty /_CPNTST", output)
 
-    image, output = launch("aciatest", "aciatest loopback")
+    image, output = launch("aciatest", "attach 1 rw uart1", "aciatest loopback")
     check_suite(image, output, ACIATEST, "Summary: 3 passed, 0 failed, 0 skipped")
     require("  [ACIA0 TX OK]" in guest_lines(output), image, "the ACIA0 transmit message", output)
 
@@ -380,7 +380,7 @@ def run(workdir, execute, card):
     check_suite(image, output, DSKTEST, "Summary: 8 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, FLOPPY_PATH) == floppy, image, "byte-for-byte floppy restoration", output)
 
-    image, output = launch("acia-redirect", "attach 1 w OUTPUT.TXT", "aciatest loopback")
+    image, output = launch("acia-redirect", "attach 1 rw uart1", "attach 1 w OUTPUT.TXT", "aciatest loopback")
     check_tail(image, output, "Summary: 0 passed, 1 failed, 0 skipped")
     require(not mtools("mtype", image, "::/TESTS/OUTPUT.TXT"), image, "no loopback data", output)
 
@@ -394,9 +394,10 @@ def run(workdir, execute, card):
             "IOX SPI masks: 0x10,0,0,0,0,0,0" in output and
             "I/O wait: 00-FF\n" in output and
             "Features:" not in output and "timer_irq\n" in output and "rtc\n" in output and
-            "  05-07 z80ctrl" in output and "Memory: 512K RAM (banked)" in output,
+            "  05-07 z80ctrl" in output and "Memory: 512K RAM (banked)" in output and
+            "  12-13 acia1 (unattached)" in output,
             image, "survey output for fixed ports", output)
-    require(mtools("mtype", image, "::/TESTS/Z80CTRL.TXT") == bytes((0xa5, 50, 0x39)),
+    require(mtools("mtype", image, "::/TESTS/Z80CTRL.TXT") == bytes((0xa5, 50, 0x31)),
             image, "z80ctrl discovery and timer", output)
 
     # Verify ACIA2/3 fixed ports (14-15, 16-17), survey output, and independent attachments.

@@ -124,6 +124,8 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
 {
     fprintf(stderr, "scenario=%s prompt delay=%u cycles\n", scenario, delay);
     bool aux = !strcmp(scenario, "aux");
+    if (aux || !strcmp(scenario, "acia"))
+        command("attach 1 rw uart1");
     if (!strcmp(scenario, "acia")) {
         command("attach 2 w OUTPUT.TXT");
         command("attach 3 rw uart1");

@@ -12,6 +12,7 @@ from integration.fixtures import mtools
 from integration.guests import ACIATEST, BDOSTEST, BOARD_BENCH_ROWS, GUEST_BENCH_ROWS, Z8CTEST
 from .console import CPM, HALT, MENU, MONITOR, identify
 from .media import SIZE, WORK, digest, require, test_data
+from .simh import SimhWorkload, available as simh_available
 
 CPM_B = rb"(?:^|[\r\n])B[0-9]*>"
 
@@ -225,7 +226,7 @@ class Benchmark:
 
 
 class Smoke:
-    steps = ("clock", "monitor", "files", "memory", "debugger", "guests", "simh",
+    steps = ("clock", "monitor", "files", "memory", "debugger", "guests", "simh", "simh_pseudo",
              "romwbw", "standalone", "md0", "transfer")
     timed_steps = (*steps[:2], "micro", *steps[2:])
 
@@ -238,6 +239,7 @@ class Smoke:
         self.work = "/" + WORK
         self.baseline = {"MARK.TXT", "DATA.BIN"}
         self.ready = False
+        self.simh_workload = None
         self.timings = []
         self.repeat_timings = []
         self.romwbw_timings = []
@@ -259,10 +261,10 @@ class Smoke:
                 status[name] = "failed"
                 start = time.monotonic()
                 try:
-                    getattr(self, name)()
+                    result = getattr(self, name)()
                 finally:
                     durations[name] = round(time.monotonic() - start, 3)
-                status[name] = "passed"
+                status[name] = "skipped: FEAT_SIMH=0" if name == "simh_pseudo" and result is False else "passed"
                 if self.image and name == "clock":
                     status[name] = "simulated read only"
                 if self.image and name == "transfer":
@@ -296,14 +298,14 @@ class Smoke:
                              ("mount", b"no disk images mounted"), ("share", b"no directories shared"),
                              ("break", b"^] (1D)"), ("watch", b"watch status")):
             settings[line] = c.monitor(line, wanted).decode()
-        require("acia1 read uart1 write uart1" in settings["attach"] and
+        require("acia1 read none write none" in settings["attach"] and
                 "banking\n" in settings["about features"] and
                 "romwbw\n" in settings["about features"] and
                 all(p in settings["survey"] for p in (
                     "Board: z80ctrl REV6 (20 MHz)",
                     "I/O wait: ",
                     "Memory: 512K RAM (banked)",
-                    "  08-0A floppy", "  10-11 acia0", "  12-13 acia1",
+                    "  08-0A floppy", "  10-11 acia0", "  12-13 acia1 (unattached)",
                     "  14-15 acia2 (unattached)", "  16-17 acia3 (unattached)",
                     "  78    512k ram",
                 )),
@@ -507,7 +509,9 @@ class Smoke:
         c.monitor("mount", b"E: BLKTEST.IMG")
         check_suite(c.monitor("z8ctest block 4"), Z8CTEST)
         c.quiet("unmount 4")
+        c.quiet("attach 1 rw uart1")
         check_suite(c.monitor("aciatest", b"[ACIA0 TX OK]"), ACIATEST, ("acia_loopback",))
+        c.quiet("attach 1 rw none")
         c.monitor("cpmtest", b"CP/M BDOS is ready.")
         c.quiet("mkdir /_BDOSTST")
         c.monitor("share B /_BDOSTST", b"mounted B:")
@@ -549,6 +553,14 @@ class Smoke:
         c.guest("DIR B:CHECK.TXT", b"No file")
         self.leave()
         c.quiet("unmount B:", "unmount A:")
+
+    def simh_pseudo(self):
+        if not simh_available(self.report["settings"]["survey"]):
+            print("Skipping SIMH pseudo-device (FEAT_SIMH=0)", flush=True)
+            return False
+        self.simh_workload = SimhWorkload(self)
+        self.simh_workload.run()
+        return True
 
     def simh_copy(self):
         c = self.c
@@ -774,7 +786,9 @@ class Smoke:
     def cleanup(self):
         c = self.c
         identify(c, self.profile["marker"])
-        c.quiet("break off", "watch off", "break reset on", "base 0", "cd /")
+        if self.simh_workload and self.simh_workload.created:
+            self.simh_workload.cleanup()
+        c.quiet("attach 1 rw none", "break off", "watch off", "break reset on", "base 0", "cd /")
         mounts = c.monitor("mount")
         for name, filename in (("A", "HD0.IMG"), ("A", "CPMTEST.DSK"), ("B", "SECOND.DSK"),
                                ("E", "BLKTEST.IMG")):

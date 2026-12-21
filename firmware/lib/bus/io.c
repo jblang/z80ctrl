@@ -49,6 +49,7 @@
 #include "tms9918.h"
 #endif
 #include "acia.h"
+#include "simh.h"
 #include "control.h"
 #include "dma.h"
 #if FEAT_BENCHMARK
@@ -315,6 +316,11 @@ void iorq_survey(void)
         } else if (p == DISK_BASE) {
             print_sw_entry(DISK_BASE, DISK_BASE + 2, PSTR("floppy"));
             p += 3;
+#endif
+#if FEAT_SIMH
+        } else if (p == SIMH_PORT) {
+            print_sw_entry(SIMH_PORT, SIMH_PORT, PSTR("simh"));
+            p++;
 #endif
         } else if (p >= ACIA_BASE && p < ACIA_BASE + 2 * ACIA_COUNT && ((p - ACIA_BASE) & 1) == 0) {
             uint8_t unit = (uint8_t)((p - ACIA_BASE) >> 1);
@@ -632,6 +638,10 @@ void iorq_dispatch(void)
             data = (off & 1) ? acia_read(unit) : acia_status(unit);
         } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 1)) {
             data = ctrl_dat_read();
+#if FEAT_SIMH
+        } else if (SW_PORT(SIMH_PORT, addr == SIMH_PORT)) {
+            data = simh_read();
+#endif
         } else if (SW_MSX_READ(addr)) {
             data = msxkey_scanrow();
         } else {
@@ -655,6 +665,11 @@ void iorq_dispatch(void)
             IOWAIT_NARROW_BRANCH(narrow_write);
             IOWAIT_DISPATCH_LABEL(dispatch_write)
 
+#if FEAT_SIMH
+            if (SW_PORT(SIMH_PORT, addr == SIMH_PORT)) {
+                simh_write(data);
+            } else
+#endif
             if (addr > INTERNAL_PORT_MAX) {
                 if (SW_MSX_WRITE_HI(addr))
                     msxkey_setrow(data);

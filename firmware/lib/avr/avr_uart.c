@@ -370,42 +370,44 @@ uint32_t uart_get_baud(uint8_t uart)
     return configured_baud[uart & 1];
 }
 
+/* Select either fixed queue directly to avoid multiplying by its stride
+ * on every status poll. The low bit remains the logical UART selector. */
 uint16_t uart_testrx(uint8_t uart)
 {
-    return RxFifo[uart & 1].ct;
+    return uart & 1 ? RxFifo[1].ct : RxFifo[0].ct;
 }
 
 uint8_t uart_getc(uint8_t uart)
 {
-    uart &= 1;
-    if (RxFifo[uart].ct == 0)
+    volatile RX_FIFO* fifo = uart & 1 ? &RxFifo[1] : &RxFifo[0];
+    if (fifo->ct == 0)
         return 0;
 
     /* Dequeued byte copied while interrupts are masked. */
     uint8_t d;
     AVR_ATOMIC_BLOCK {
-        d = rxfifo_pop(&RxFifo[uart]);
+        d = rxfifo_pop(fifo);
     }
     return d;
 }
 
 uint8_t uart_peek(uint8_t uart)
 {
-    uart &= 1;
-    if (RxFifo[uart].ct == 0)
+    const volatile RX_FIFO* fifo = uart & 1 ? &RxFifo[1] : &RxFifo[0];
+    if (fifo->ct == 0)
         return 0;
-    return RxFifo[uart].buff[RxFifo[uart].ri];
+    return fifo->buff[fifo->ri];
 }
 
 uint16_t uart_testtx(uint8_t uart)
 {
-    return TxFifo[uart & 1].ct;
+    return uart & 1 ? TxFifo[1].ct : TxFifo[0].ct;
 }
 
 uint16_t uart_txfree(uint8_t uart)
 {
     /* Snapshot of the occupied transmit slots. */
-    uint8_t ct = TxFifo[uart & 1].ct;
+    uint8_t ct = uart & 1 ? TxFifo[1].ct : TxFifo[0].ct;
     return ct < UART_TX_BUFF ? (uint16_t)(UART_TX_BUFF - ct) : 0;
 }
 
@@ -428,11 +430,12 @@ void uart_flush(void)
 void uart_putc(uint8_t uart, uint8_t d)
 {
     uart &= 1;
-    while (TxFifo[uart].ct >= UART_TX_BUFF)
+    volatile TX_FIFO* fifo = uart ? &TxFifo[1] : &TxFifo[0];
+    while (fifo->ct >= UART_TX_BUFF)
         ;
 
     AVR_ATOMIC_BLOCK {
-        txfifo_push(&TxFifo[uart], d);
+        txfifo_push(fifo, d);
         UART_ENABLE_TXINT(uart);
     }
 }

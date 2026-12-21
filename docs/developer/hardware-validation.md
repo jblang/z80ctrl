@@ -370,9 +370,9 @@ the elapsed seconds before writing anything to the card.
 
 ### Monitor and file management
 
-Check `clkdiv`, `survey` and `attach` for a 10 MHz clock, the
-[stock port assignments] and ACIA0 and ACIA1 connected to UART0 and
-UART1 respectively.
+Check `clkdiv`, `survey` and `attach` for a 10 MHz clock and the
+[stock port assignments]. ACIA0 should connect to UART0 and ACIA1
+should start detached.
 Use `base 0`, `break halt on` and `break reset off` for the guest checks.
 
 Check that `/TESTS/WORK` contains only `MARK.TXT` and `DATA.BIN` before
@@ -425,7 +425,7 @@ should be skipped.
 | Feature | Commands | Pass condition |
 | --- | --- | --- |
 | Native DMA, timer, FAT and block I/O | `mount 4 BLKTEST.IMG`, `z8ctest block 4`, `unmount 4` | The native suite passes, including the known block contents. |
-| ACIA and UART routing | `aciatest` | ACIA0 transmits the test message and the UART1 baud test passes. |
+| ACIA and UART routing | `attach 1 rw uart1`, `aciatest`, `attach 1 rw none` | ACIA0 transmits the test message and the UART1 baud test passes. |
 | Direct CP/M launch | `cpmtest` | The monitor loads the [ZSDOS runtime] and the program prints `CP/M BDOS is ready.` |
 | CP/M files on FAT | `mkdir /_BDOSTST`, `share B /_BDOSTST`, `bdostest`, `unshare B`, `rmdir /_BDOSTST` | All BDOS file checks pass and the empty directory is removed. |
 
@@ -444,6 +444,33 @@ the selected drive. Start in `/TESTS`.
    `DIR A:CHECK.TXT` should report `No file`.
 5. Remove the copy with `ERA B:CHECK.TXT`. Return to the monitor and
    unmount both images.
+
+### SIMH pseudo-device
+
+The smoke runner also tests the optional `FEAT_SIMH=1` firmware when the
+survey lists `simh` at FEh. With the stock build, the report marks this
+step skipped. For the enabled build, select the all-I/O J4 setting and
+use a CP/M system disk containing READ, WRITE, HDIR, RSETSIMH and CPU.
+The runner copies `/TESTS/CPMTEST.DSK` to `/SIMHTST/CPMTEST.DSK` and
+creates disposable transfer inputs including `/SHELLO.TXT`. Leave both
+scratch names free. Existing prepared cards need no new guest files.
+Allow about another minute and a half for this step.
+
+The check verifies file transfers from the detached startup state,
+explicit and mixed UART routes, binary and text transfers, record
+padding, wildcard listing, mounted-image protection, reset, relocated
+command tails, rewind and EOF. It repeats a transfer
+after a warm boot and checks the exported file after remounting the
+image. CPU queries select 2, 4 and 10 MHz and a fixed CPU loop checks
+the relative execution times on hardware. The runner restores the
+monitor clock and detaches ACIA1 before proceeding to RomWBW.
+
+The `simh` section of `report.json` includes client versions, 130-record
+transfer times and throughput, CPU loop times and returned file hashes.
+The runner compares files byte for byte over ZMODEM, or directly from
+the FAT image during rehearsal. It removes the scratch files when
+finished. Set `FEAT_SIMH=1` when building and uploading the firmware to
+exercise this step on the board.
 
 ### RomWBW disk slices and CP/NET
 

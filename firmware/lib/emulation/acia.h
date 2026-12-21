@@ -33,6 +33,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "compiler.h"
+#include "emulation_config.h"
 #include "ff.h"
 
 /** @brief Four serial register pairs. */
@@ -50,20 +51,17 @@ enum {
 /** @brief Select the guest receive endpoint. */
 #define ACIA_INPUT      1
 
-/** @brief Connect ACIA0 and ACIA1 to the corresponding UART at startup. */
+/** @brief Connect ACIA0 to UART0 at startup. Other pairs start detached. */
 void acia_init(void);
-/** @brief Bitmask of attached ACIA units (bit 0 = ACIA0 through bit 3 = ACIA3). */
-extern uint8_t acia_attached_mask;
+/** @brief Per-unit attachment state. Nonzero for an active route or tape reader. */
+extern uint8_t acia_attached_units[ACIA_COUNT];
 /** @brief Check whether either endpoint of an ACIA unit is attached.
  * @param unit ACIA index (0–3).
- * @return True if either direction is attached.
+ * @return True if either direction is attached or a SIMH reader is active.
  */
 static ALWAYS_INLINE bool acia_attached(uint8_t unit)
 {
-    uint8_t bit = (unit & 1) ? 2u : 1u;
-    if (unit & 2)
-        bit <<= 2;
-    return (acia_attached_mask & bit) != 0;
+    return acia_attached_units[unit] != 0;
 }
 /** @brief Reset the controls and sync file outputs, preserving attachments. */
 void acia_reset(void);
@@ -119,4 +117,16 @@ uint8_t acia_status(uint8_t port);
  * @param data Control byte, including the master reset, RTS, and RX IRQ bits.
  */
 void acia_control(uint8_t port, uint8_t data);
+#if FEAT_SIMH
+/** @brief Mark a reader attach pending before acquiring the guest bus. */
+void acia_simh_prepare_read(void);
+/** @brief Replace an ACIA1 file endpoint. UART routes are refused. */
+bool acia_simh_attach(uint8_t dir, const char* filename);
+/** @brief Rewind the ACIA1 reader file. */
+void acia_simh_rewind(void);
+/** @brief Close an ACIA1 file without altering UART routes. */
+bool acia_simh_detach(uint8_t dir);
+/** @brief Close SIMH-owned files at session end, preserving failed handles. */
+void acia_simh_end(void);
+#endif
 #endif

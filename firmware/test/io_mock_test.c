@@ -16,6 +16,7 @@
 #include "tms9918.h"
 #include "z80.h"
 #include "acia.h"
+#include "simh.h"
 #include "control.h"
 #include "dma.h"
 #include "fat.h"
@@ -28,7 +29,7 @@ static uint8_t occupied = 0x76;
 static unsigned bus_outputs, busrq_lo_calls;
 static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, cpmfs_closes, ctrl_resets, dma_runs;
 static unsigned diskimg_syncs, diskimg_flushes;
-uint8_t acia_attached_mask;
+uint8_t acia_attached_units[ACIA_COUNT];
 mem_type_t mem_type = MEM_512K_RAM;
 static unsigned ctl_reads[4], ctl_writes[4], dat_reads[4], dat_writes[4];
 #if FEAT_TIMER_IRQ
@@ -218,6 +219,14 @@ void clk_stop(void) {}
 uint8_t bus_request(void) { assert(pending_samples); return 1; }
 uint8_t bus_release(void) { assert(pending_samples); return 1; }
 void acia_reset(void) {}
+#if FEAT_SIMH
+static uint8_t simh_command;
+static unsigned simh_ends;
+uint8_t simh_read(void) { return simh_command; }
+void simh_write(uint8_t data) { simh_command = data; }
+void simh_end(void) { simh_command = 0; simh_ends++; }
+void simh_run_start(void) {}
+#endif
 void fat_close_all(void) {}
 void diskimg_sync_all(bool flush_floppy)
 {
@@ -299,7 +308,8 @@ void msxkey_setrow(uint8_t row) { msx_row = row; }
 /* Other devices are linked into the production tables. */
 void acia_init(void)
 {
-    acia_attached_mask = 0x03;
+    memset(acia_attached_units, 0, sizeof acia_attached_units);
+    acia_attached_units[0] = 1;
 }
 void ctrl_reset(void) { ctrl_resets++; }
 uint8_t ctrl_sel_read(void) { return 0x90; }
@@ -349,12 +359,12 @@ static void check_serial_ports(void)
     for (uint8_t i = 0; i < ACIA_COUNT; i++) {
         assert(request(i, WR, 0xff) == 0xff && !bus_outputs);
         uint8_t port = ACIA_CTL_PORT(i);
-        if (i >= 2) {
+        if (!acia_attached(i)) {
             /* Detached ACIA ports fall through to the external/pull-up path. */
             assert(request(port, WR, 0x33) == 0x33 && !bus_outputs && !ctl_reads[i]);
             request(port + 1, RD, 0x44);
             assert(!bus_outputs && !dat_writes[i]);
-            acia_attached_mask |= (uint8_t)(1u << i);
+            acia_attached_units[i] = 1;
         }
         assert(request(port, WR, 0xff) == 0xa0 + i && ctl_reads[i] == 1 && bus_outputs);
         request(port, RD, 0x11);
@@ -363,7 +373,8 @@ static void check_serial_ports(void)
         request(port + 1, RD, 0x22);
         assert(dat_writes[i] == 1 && last_data == 0x22 && !bus_outputs);
     }
-    acia_attached_mask = 0x03;
+    memset(acia_attached_units, 0, sizeof acia_attached_units);
+    acia_attached_units[0] = 1;
     assert(request(4, WR, 0xff) == 0xff && !bus_outputs);
     assert(request(5, WR, 0xff) == 0x90);
     request(5, RD, 0x55);
@@ -378,6 +389,15 @@ static void check_serial_ports(void)
 
 static void check_other_ports(void)
 {
+#if FEAT_SIMH
+    request(SIMH_PORT, RD, 0x06);
+    assert(request(SIMH_PORT, WR, 0xff) == 0x06 && bus_outputs == 1);
+#else
+    assert(request(0xfe, WR, 0xff) == 0xff && !bus_outputs);
+    occupied = 0xfe;
+    assert(request(0xfe, WR, 0xff) == 0x35 && !bus_outputs);
+    occupied = 0x76;
+#endif
     if (FEAT_TMS9918) {
         assert(request(0xbf, WR, 0x4d) == 0x4d);
         assert(status_reads == 1 && reg_writes == 0 && last_data == 0x4d && bus_outputs == 0);
@@ -418,7 +438,8 @@ static void check_device_lookup_and_listing(void)
     bus_in = 0xff;
     occupied = 0x76;
     mem_type = MEM_512K_RAM;
-    acia_attached_mask = 0x03;
+    memset(acia_attached_units, 0, sizeof acia_attached_units);
+    acia_attached_units[0] = 1;
     mock_reset_list();
     iorq_survey();
     assert(strstr(list_buf, "Board: z80ctrl REV6\n"));
@@ -431,7 +452,12 @@ static void check_device_lookup_and_listing(void)
     assert(strstr(list_buf, "  08-0A floppy\n"));
 #endif
     assert(strstr(list_buf, "  10-11 acia0\n"));
-    assert(strstr(list_buf, "  12-13 acia1\n"));
+    assert(strstr(list_buf, "  12-13 acia1 (unattached)\n"));
+#if FEAT_SIMH
+    assert(strstr(list_buf, "  FE    simh\n"));
+#else
+    assert(!strstr(list_buf, "simh"));
+#endif
     assert(strstr(list_buf, "  14-15 acia2 (unattached)\n"));
     assert(strstr(list_buf, "  16-17 acia3 (unattached)\n"));
     assert(strstr(list_buf, "  A9-AA msxkey\n"));
@@ -537,7 +563,15 @@ static void check_stops(void)
             pending_samples = samples;
             samples_left = sizeof samples;
             unsigned prev_syncs = diskimg_syncs, prev_flushes = diskimg_flushes;
+#if FEAT_SIMH
+            unsigned prev_ends = simh_ends;
+            simh_command = 0x06;
+#endif
             z80_run();
+#if FEAT_SIMH
+            assert(simh_ends == prev_ends + 1 && !simh_command);
+            simh_command = 0x06;
+#endif
             assert(diskimg_syncs == prev_syncs + 1 && diskimg_flushes == prev_flushes + 1);
             assert(!watch_flag && !strcmp(list_buf, expected));
             mock_reset_list();
@@ -545,6 +579,9 @@ static void check_stops(void)
             prev_syncs = diskimg_syncs;
             prev_flushes = diskimg_flushes;
             z80_debug(1);
+#if FEAT_SIMH
+            assert(simh_ends == prev_ends + 1 && simh_command == 0x06);
+#endif
             assert(diskimg_syncs == prev_syncs + 1 && diskimg_flushes == prev_flushes);
             assert(!strcmp(list_buf, expected));
         }
@@ -720,6 +757,10 @@ static void check_iowait_detection(void)
 #endif
     assert(strstr(list_buf, "  10-11 acia0\n"));
     assert(strstr(list_buf, "  14-15 acia2 (unattached)\n"));
+#if FEAT_SIMH
+    assert(strstr(list_buf, "  FE    simh (disabled)\n"));
+    assert(request(SIMH_PORT, WR, 0xff) == 0xff && !bus_outputs);
+#endif
 #if FEAT_MSX_KEY
     assert(strstr(list_buf, "  A9-AA msxkey (disabled)\n"));
     msx_row = 0x12;

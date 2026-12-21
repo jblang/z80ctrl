@@ -26,7 +26,7 @@ with one file per item.
 
 | Plan | Next step |
 | --- | --- |
-| [SIMH pseudo-device](firmware-features/simh-pseudo-device.md) | Add an optional `simh` device gated by a compile-time flag (`FEAT_SIMH=0` by default, fixed port FEh) and protect physical UART routes. Test a CP/M 2.2 round trip using `R.COM` and `W.COM`. |
+| [SIMH pseudo-device](firmware-features/simh-pseudo-device.md) | File transfers and CPU speed pass on Rev 6. Implement elapsed time and RTC commands; measure the clock pin and peak stack. |
 | [System port pair](firmware-features/system-port-pair.md) | Choose the selector encoding and discovery rule for port 05h, then update firmware dispatch, bundled guests and RomWBW together. |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture Rev 6 MWAIT handoff traces first, then gate shared `mwait` support on `FEAT_MWAIT` (enabled on Rev 6, evaluated for external-clock Rev 4, off on Rev 3) with one compiled hardware/clock path per build. |
 

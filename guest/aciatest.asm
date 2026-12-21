@@ -19,7 +19,7 @@
 ; FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 ; DEALINGS IN THE SOFTWARE.
 
-; @file aciatest.asm: Self-checking suite for the default ACIA pairs and UART1
+; @file aciatest.asm: Self-checking suite for the two UART-connected ACIA pairs and UART1
 
         org     0feh
         dw      0100h                   ; .prg load/entry address
@@ -157,7 +157,7 @@ ret_fail:
         ret
 
 ; ============================================================================
-; Default routes are UART0, UART1, detached, detached.
+; Required test routes are UART0, UART1, detached, detached.
 t_pairs:
         call    z8c_sys_info
         jp      nz, ret_fail

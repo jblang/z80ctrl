@@ -7,7 +7,7 @@ SOURCES = (
     "src/benchmark.c", "src/benchmark_micro.c", "src/term.c", "src/io.c", "src/z80.c", "src/hardware.c", "src/coleco.c",
     "src/z80ctrl.c", "src/cli.c", "src/cpm.c", "src/file.c", "src/memory.c",
     "lib/bus/io.c", "lib/bus/z80.c", "lib/bus/memory.c", "lib/bus/memstream.c",
-    "lib/emulation/acia.c", "lib/emulation/bdos.c",
+    "lib/emulation/acia.c", "lib/emulation/bdos.c", "lib/emulation/simh.c",
     "lib/emulation/control.c",
     "lib/emulation/cpmclock.c", "lib/emulation/cpmfs.c", "lib/emulation/cpnet.c",
     "lib/emulation/diskimg.c", "lib/emulation/dma.c", "lib/emulation/fat.c",
@@ -22,5 +22,5 @@ DEFINES = [
     ("FEAT_MSX_KEY", 0), ("FEAT_SN76489", 0),
     ("IOX_SPI_MASKS", "0x10,0,0,0,0,0,0"),
     ("FEAT_XYMODEM", 0), ("FEAT_ZMODEM", 0),
-    ("FEAT_TMS9918", 0), ("FEAT_TIMER_IRQ", 1),
+    ("FEAT_TMS9918", 0), ("FEAT_TIMER_IRQ", 1), ("FEAT_SIMH", 1),
 ]

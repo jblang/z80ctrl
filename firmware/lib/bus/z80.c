@@ -39,6 +39,7 @@
 #include "io.h"
 #include "memory.h"
 #include "acia.h"
+#include "simh.h"
 #include "sn76489.h"
 #include "avr_timer.h"
 #if FEAT_TMS9918
@@ -152,6 +153,9 @@ static inline void select_bank_post_reset(void)
 static void prepare_reset(uint32_t addr)
 {
     fetch_state = FETCH_START;
+#if FEAT_SIMH
+    simh_end();
+#endif
     dma_mailbox_reset();
     ctrl_reset();
     sn76489_mute();
@@ -299,6 +303,9 @@ void z80_run(void)
     iox0_read(IOX_INTCAP(CTRLX_PORT)); /* Clear pending expander interrupts. */
     WATCH_FLAG_CLEAR();
     dma_on_z80_start();
+#if FEAT_SIMH
+    simh_run_start();
+#endif
     timer_irq_start();
     bus_release();
     clk_run();
@@ -334,6 +341,9 @@ void z80_run(void)
     if (asserted)
         report_signals(asserted);
     timer_irq_stop();
+#if FEAT_SIMH
+    simh_end();
+#endif
     acia_reset();
     ctrl_reset();
     close_cpm_files();

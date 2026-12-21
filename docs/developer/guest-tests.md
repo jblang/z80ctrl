@@ -125,9 +125,10 @@ The last line reports `CPNTEST PASS` or `CPNTEST FAIL`.
 
 ### aciatest — ACIA and UART
 
-The [aciatest suite](../../guest/aciatest.asm) checks the default routes,
-the ACIA0 and ACIA1 status ports, reset followed by polling, explicit initialization,
-and UART1 baud changes and restoration. Look for `[ACIA0 TX OK]`.
+The [aciatest suite](../../guest/aciatest.asm) checks the ACIA0 and ACIA1
+UART routes, status ports, reset followed by polling, explicit
+initialization, and UART1 baud changes and restoration. Connect ACIA1
+with `attach 1 rw uart1` before running the suite. Look for `[ACIA0 TX OK]`.
 If the pair check fails, the suite stops before loopback or baud changes.
 The default run gives two passes and one skip. A custom UART1 baud
 rate without a RomWBW code causes the baud-change check to skip too.
@@ -135,7 +136,8 @@ rate without a RomWBW code causes the baud-change check to skip too.
 To run all three checks, disconnect other UART1 equipment, connect UART1
 TX to UART1 RX, and run `aciatest loopback`. The loopback check sends a
 byte, tests the receive IRQ flag, pauses and resumes RX with RTS, then
-verifies the byte.
+verifies the byte. Run `attach 1 rw none` afterwards to restore the
+startup routing.
 
 ### dsktest — Altair 88-DISK
 

@@ -19,6 +19,7 @@ from rev6.checks import (BDOS_BENCH_ROWS, BINARY_OUTPUTS, BOARD_BENCH_ROWS, GREE
                          MICRO_BENCH_ROWS, OUTPUTS, STANDALONE_TOOLS, Benchmark, Smoke, benchmark_rows,
                          check_clock, check_hex, record_rows)
 from rev6.console import Console, MONITOR, connect, identify, uart
+from rev6.simh import SimhWorkload, available as simh_available
 from run_board import arguments, main, run, select_profile, summarize_benchmarks
 
 
@@ -427,6 +428,59 @@ class CardTests(unittest.TestCase):
         self.assertEqual(select_profile(opts), self.state / "OTHER")
 
 
+class SimhTests(unittest.TestCase):
+    def test_optional_pseudo_device_survey(self):
+        stock = "I/O wait: 00-FF\n  08-0A floppy\n"
+        enabled = stock + "  FE    simh\n"
+        self.assertFalse(simh_available(stock))
+        self.assertTrue(simh_available(enabled))
+        for survey in (enabled.replace("00-FF", "00-3F"),
+                       enabled.replace("simh\n", "simh (disabled)\n"),
+                       enabled + "  FE    extern\n"):
+            with self.subTest(survey=survey), self.assertRaisesRegex(RuntimeError, "SIMH needs"):
+                simh_available(survey)
+        console = Mock()
+        report = {"settings": {"survey": stock}}
+        smoke = Smoke(console, {"marker": "TEST"}, report, None, None)
+        with patch("rev6.checks.SimhWorkload") as workload, redirect_stdout(StringIO()):
+            self.assertFalse(smoke.simh_pseudo())
+            workload.assert_not_called()
+            report["settings"]["survey"] = enabled
+            self.assertTrue(smoke.simh_pseudo())
+            workload.return_value.run.assert_called_once()
+        self.assertLess(Smoke.steps.index("simh_pseudo"), Smoke.steps.index("romwbw"))
+
+    def test_occupied_scratch_stops_before_writes(self):
+        for name in ("SHELLO.TXT", "SIMHTST/", "SIMHTST"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                console = Mock(cwd="/TESTS")
+                console.listing.return_value = {name}
+                smoke = Smoke(console, {"marker": "TEST"}, {}, Path(temp), None)
+                workload = SimhWorkload(smoke)
+                with self.assertRaisesRegex(RuntimeError, "scratch destinations in use"):
+                    workload.run()
+                console.quiet.assert_not_called()
+                console.send.assert_not_called()
+                self.assertFalse(workload.created)
+
+    def test_rehearsal_readback_compares_contents(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            image = root / "card.img"
+            image.write_bytes(b"image")
+            folder = root / "run"
+            folder.mkdir()
+            smoke = Smoke(Mock(), {"marker": "TEST"}, {}, folder, image)
+            workload = SimhWorkload(smoke)
+            with patch("rev6.simh.mtools", return_value=b"expected"):
+                workload.readback({"/SIMHTST/OUT/FILE.BIN": b"expected"}, "good")
+            self.assertEqual(workload.report["received_sha256"]["good/SIMHTST/OUT/FILE.BIN"],
+                             hashlib.sha256(b"expected").hexdigest())
+            with patch("rev6.simh.mtools", return_value=b"wrong"), \
+                    self.assertRaisesRegex(RuntimeError, "SIMH readback mismatch"):
+                workload.readback({"/SIMHTST/OUT/FILE.BIN": b"expected"}, "bad")
+
+
 class ConsoleTests(unittest.TestCase):
     def setUp(self):
         reader, self.peer = os.pipe()
@@ -725,6 +779,9 @@ class ConsoleTests(unittest.TestCase):
         c.monitor.side_effect = lambda command, *args: replies.get(command)
         report = {}
         Smoke(c, {"marker": "TEST"}, report, None, None, timed=True).guests()
+        acia = c.mock_calls.index(call.monitor("aciatest", b"[ACIA0 TX OK]"))
+        self.assertEqual(c.mock_calls[acia - 1:acia + 2], [call.quiet("attach 1 rw uart1"),
+                         call.monitor("aciatest", b"[ACIA0 TX OK]"), call.quiet("attach 1 rw none")])
         self.assertEqual(c.mock_calls[-5:], [call.quiet("bench bdos"), call.monitor("bdostest"),
                          call.monitor("bench report"), call.monitor("unshare B", b"unmounted B:"),
                          call.quiet("rmdir /_BDOSTST")])
@@ -1114,12 +1171,13 @@ class ConsoleTests(unittest.TestCase):
                         redirect_stdout(StringIO()):
                     for step in smoke.steps:
                         if step != "monitor":
-                            patch.object(smoke, step).start()
+                            patch.object(smoke, step, return_value=False if step == "simh_pseudo" else None).start()
                     try:
                         smoke.run()
                     finally:
                         patch.stopall()
                 self.assertEqual(set(report["check_seconds"]), set(smoke.steps))
+                self.assertEqual(report["checks"]["simh_pseudo"], "skipped: FEAT_SIMH=0")
                 for val in report["check_seconds"].values():
                     self.assertIsInstance(val, float)
                     self.assertGreaterEqual(val, 0.0)

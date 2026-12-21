@@ -152,7 +152,7 @@ If you move an emulated port, the jumper must still cover its address.
 | 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer and GPIO (initially `20h`), data, then DMA. |
 | 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
 | 10 / 11 | ACIA0, UART0 console. |
-| 12 / 13 | ACIA1, UART1 auxiliary serial or reader/punch. |
+| 12 / 13 | ACIA1, auxiliary serial or reader/punch, detached at startup. |
 | 14 / 15 | ACIA2, unattached until opened with `attach`. |
 | 16 / 17 | ACIA3, unattached until opened with `attach`. |
 | 00–04, 0B–0F, 18–3F | No default firmware assignment in Quadrant 0. |
@@ -460,7 +460,7 @@ when set rejects a divisor with `RANGE`.
 | +4–5 | Z80 clock frequency in kHz as integer `F_CPU / 1000 / divisor`. |
 | +6, +7 | UART0 and UART1 baud codes, or `0xFF` for rates outside the table. |
 | +8 | RTC NVRAM size in bytes, or zero in a build without RTC. |
-| +9 | Two bits per ACIA, starting with ACIA0 in bits 0–1. Value 0 means detached or disabled by the active J4 I/O wait range, 1 UART0, 2 UART1, 3 a file or different attachments in each direction. Default `09h`. |
+| +9 | Two bits per ACIA, starting with ACIA0 in bits 0–1. Value 0 means detached or disabled by the active J4 I/O wait range, 1 UART0, 2 UART1, 3 a file or different attachments in each direction. Default `01h` (only ACIA0 attached). |
 
 Bit 5 is set only when `FEAT_SIMH_FLOPPY=1` and `DISK_BASE` falls within the
 active J4 wait range. Bit 7 indicates that the selector and data ports are two

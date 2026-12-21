@@ -45,7 +45,7 @@ at `FEF0h`.
 | `05h–07h` | `z80ctrl` selector (`Z8C_CTRL_SEL`), data (`Z8C_CTRL_DAT`) and DMA (`Z8C_DMA_PORT`) |
 | `08h–0Ah` | Optional Altair 88-DISK controller for 137-byte sectors |
 | `10h/11h` | ACIA0 status/control and data, UART0 console |
-| `12h/13h` | ACIA1, UART1 reader/punch |
+| `12h/13h` | ACIA1 reader/punch, detached at startup |
 | `14h/15h`, `16h/17h` | ACIA2 and ACIA3, unattached until opened with `attach` |
 
 Run `survey` to list detected memory and I/O peripherals and `attach` to list

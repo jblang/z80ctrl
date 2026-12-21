@@ -7,25 +7,383 @@ delivering on its own. The simpler FEh commands come next. Banking,
 interrupts and URL fetching can follow in any order. The separate
 HDSK port can wait until banking works.
 
+**In progress (2026-12-21).** The file-transfer milestone, interface reset,
+relocated command tails and CPU frequency commands pass on the host and
+Rev 6 and are part of the normal smoke suite. Next, implement elapsed
+time and RTC. Direct clock-pin and peak
+stack measurements and the later independent projects remain open.
+
+### Implementation results
+
+Starting revision `484ef70`, clean working tree, AVR-GCC 7.3.0, Rev 6 at
+20 MHz. The compile-time flag defaults to zero. The native integration
+runner enables the feature so regular guest tests also exercise the new
+firmware configuration.
+
+| Rev 6 build | Flash | Static SRAM | Flash delta | SRAM delta |
+| --- | ---: | ---: | ---: | ---: |
+| Baseline | 84,030 | 3,835 | — | — |
+| `FEAT_SIMH=0` | 84,030 | 3,835 | +0 | +0 |
+| `FEAT_SIMH=1` | 86,354 | 4,048 | +2,324 | +213 |
+
+The pattern and directory cursor stay in static storage. The deferred
+attach uses a 128-byte stack path and opens the file directly in the
+existing ACIA endpoint. The linked AVR prologue reserves 129 bytes of
+locals for the callback (plus saved registers and nested calls). See the
+board timings below. A peak stack watermark still needs measurement.
+
+- `pio run -e host -t check` passes, including `io-simh`, `acia-simh` and
+  `simh`. The mocks cover UART refusals, mixed routes, EOF padding and
+  rewind, file replacement, failed bus acquisition, failed open, short
+  write, close retry, release on exit, and preservation at debug stops.
+  The AVR header checks were skipped because Clang is absent.
+- `pio run -e host -t integration` passes. `integration-all` with the
+  locally staged `guest/build/sd-card` also passes, including RomWBW
+  CP/M 2.2, CP/M 3 and both CP/NET share tests.
+- A disposable host FAT image used the local `cpm2.dsk` backup (SHA-256
+  `717927fdc2701b574199b7858325880125587b73beba58ddaa828ac098417bf6`),
+  with READ 2.25 and WRITE 1.17. The host ran the original clients from
+  that disk. The reference disk and newer client versions in the table below were
+  also verified on Rev 6.
+- The host booted from `/SIMH` with the default UART1 route intact and
+  refused READ until ACIA1 was detached. From CP/M, READ and WRITE
+  round-tripped all 256 byte values in binary mode and 127-, 128- and
+  129-byte text files. Binary exports padded to 128, 128 and 256 bytes
+  with 1Ah. An empty input had no CP/M directory entry. The source
+  `/HELLO.TXT` replaced a longer `/OUT/HELLO.TXT`; the two wildcard
+  matches in `/SRC` survived intervening attaches. HDIR listed both
+  matches and returned no matches for `SRC/*.BIN`. `RSETSIMH` worked,
+  a missing file recovered, and a write to the mounted boot image was
+  denied. A warm boot and a subsequent cold boot succeeded. After
+  unmounting, mtools compared every exported file to its expected bytes.
+- The disk's `CPU 2`, `CPU 4`, `CPU M` and `CPU Z` reported 2000, 4000,
+  10000 and 10000 kHz. Exiting restored the monitor's divisor of 4.
+  Mocks confirm the requested dividers and the deferred PWM restart.
+- Errors after attach are reported on the console. A read error ends the
+  tape stream; a short write logs once, discards further punch bytes and
+  keeps the device ready so WRITE can detach. Failed closes retain the
+  live handle for retry. Directory enumeration and UART protection do
+  not depend on CP/M's boot location.
+
+### Rev 6 validation (2026-12-20)
+
+Used the prepared test card `E94E-A264`, CPU/RAM/RTC board, 20 MHz AVR
+and UART0 at 115200 baud. The survey reported 512 KiB banked RAM,
+all-I/O wait coverage and no external device detected at FEh. The stock
+and `FEAT_SIMH=1` images were both uploaded and verified by avrdude. Both
+full [hardware smoke tests](../../hardware-validation.md#smoke-test)
+passed with cleanup, in 151.735 s and 156.407 s including upload.
+
+The verified feature image SHA-256 is
+`212310be74a7dbfdab9f417afa0768f411e7e31833cf5801f28784a1747eaeca`.
+Downloaded `cpm2.zip` from Peter Schorn's archive and checked the
+extracted system disk against the reference SHA-256 below. Uploaded a
+disposable copy to `/SIMHTST/CPMTEST.DSK`; READ 2.26 and WRITE 1.18
+reported SIMH Interface V003.
+
+- Plain boot and a refused READ or WRITE preserved both UART1 routes.
+  With just input detached, READ succeeded and WRITE was refused.
+  ZMODEM confirmed that the preexisting 1024-byte output was intact.
+- With both routes detached, the utilities transferred all 256 byte
+  values in binary mode, 127-, 128- and 129-byte text files, and a
+  130-record binary file. The binary copies of the text files were
+  padded with 1Ah to 128, 128 and 256 bytes. An empty input created no
+  CP/M file. Two wildcard matches transferred, HDIR returned both
+  paths and reported `No file` for an empty match. RSETSIMH and recovery
+  from a missing file worked. WRITE refused the mounted boot image.
+- The CP/M `SHPRB.COM` probe checked relocated command tails (including
+  the length high bit), attach status, ACIA1 control reset, rewind,
+  EOF (first 1Ah then zero, status 03h then 02h) and restoration of 0080h
+  by the interface reset. It printed `SIMH PROBE PASS`.
+- The utilities repeated the transfer after a warm boot. After unmount
+  and a board restart, the CP/M copy could still be exported. ZMODEM
+  returned 20 files, including original inputs, binary and text exports
+  and the unchanged refused output. Every file matched byte for byte.
+- `CPU 2`, `CPU 4`, `CPU M` and `CPU Z` reported 2000, 4000, 10000 and
+  10000 kHz. A CP/M probe (`SHLOOP.COM`) ran four 65,536-iteration
+  CPU-only loops. The complete command times at 2, 4 and 10 MHz were
+  3.8524, 1.9785 and 0.8462 s, consistent with the requested rates.
+  Exiting restored the monitor divisor of 4. The clock pin waveform
+  was not measured directly.
+- The test harness initially stopped at its assertion that `clkdiv 4`
+  should be silent. Its expected reply was corrected. Reopening the
+  USB adapter reset the board, so the resumed test detached ACIA1 again
+  before booting. The final run passed the clock and readback checks.
+  ACIATEST, a fresh CP/M 2.2 boot and RomWBW boots on slices 0 and 3
+  passed after the transfer test. The disconnected UART1 loopback was
+  skipped.
+
+The 130-record file (16,640 bytes) imported in 4.8948 s (3,400 B/s) and
+exported in 4.3213 s (3,851 B/s) at 10 MHz, including command completion
+and close. The stock build lacks the pseudo-device. The smoke test's
+existing sequential record workloads provide a regression comparison.
+
+| 130-record operation | Stock (s) | SIMH enabled (s) |
+| --- | ---: | ---: |
+| Standalone sequential read | 0.186 | 0.186 |
+| Standalone PIP copy | 0.517 | 0.515 |
+| Standalone alternating copy | 1.224 | 1.161 |
+| Slice 0 K to A (first / repeat) | 2.748 / 2.749 | 2.735 / 2.753 |
+| Slice 0 A to K (first / repeat) | 2.292 / 2.339 | 2.341 / 3.136 |
+| Slice 3 K to A (first / repeat) | 1.957 / 1.975 | 1.960 / 1.978 |
+| Slice 3 A to K (first / repeat) | 1.201 / 1.202 | 1.180 / 1.186 |
+
+The repeated slice 0 export was slower in the enabled run. The other
+copy times are close. Only one full run per configuration was collected.
+Full-card short writes and failed closes were simulated in host mocks.
+Physical media exhaustion, a stack watermark and a direct clock-pin
+measurement remain open.
+
+The runner logs, reference disk, probe source and received file hashes
+are under `scratch/simh-pseudo-device/board/`. The stock and enabled
+smoke reports are in `state/E94E-A264/runs/20261220-230726-439455569/`
+and `state/E94E-A264/runs/20261220-231443-020882161/`, respectively.
+The workload report and UART logs are in `simh-20261220-232344/`.
+All scratch files on the card were removed. The SIMH-enabled firmware
+remains installed, with UART1 routing and the 10 MHz monitor clock
+restored. See the [transfer walkthrough](../../../guides/altairz80-disk-images.md#copy-files-between-cpm-and-the-sd-card).
+
+### Automated smoke regression (2026-12-21)
+
+The normal Rev 6 smoke runner now runs `simh_pseudo` before RomWBW when
+FEh is enabled. It copies the prepared `CPMTEST.DSK` to a disposable
+image, generates the transfer and probe inputs with monitor commands,
+checks both UART routes, runs the file and frequency workloads, compares
+returned file bytes and restores the monitor state. Existing prepared
+cards need no new guest files. Stock firmware records the step as
+skipped. See [SIMH pseudo-device hardware checks](../../hardware-validation.md#simh-pseudo-device).
+
+`pio run -e host -t check` passed, including 59 board-runner unit tests.
+`pio run -e host -t integration` also passed. The normal
+`board-rehearse` target passed with the original reference
+CP/M disk and READ 2.26 / WRITE 1.18, checking 24 files. The report is
+under `scratch/simh-pseudo-device/board-integrated-state/rehearsal/runs/`.
+Two consecutive runs using the prepared card's older READ 2.25 and
+WRITE 1.17 disk also passed, with 24 matching files per run. Their
+reports are under `scratch/simh-pseudo-device/board-integrated-repeat/`.
+The first two integrated board attempts stopped during card
+identification while minicom held the serial port. No test writes had
+started. The runner was restarted after the port became free.
+
+The integrated Rev 6 run passed every check and cleanup in 226.415 s
+using the prepared card (READ 2.25 and WRITE 1.17). The new step took
+94.464 s, including staging, 24 byte comparisons and cleanup. The
+130-record import and export took 5.0023 and 4.3214 s (3,326 and
+3,851 B/s). CPU loop times were 3.8728, 1.9936 and 0.8580 s at 2, 4 and
+10 MHz. RomWBW and the rest of the smoke suite passed afterwards.
+The report is in `scratch/simh-pseudo-device/board/state/E94E-A264/runs/20261221-000237-179358151/`.
+The earlier integrated-run serial failures were external contention;
+no firmware change was required. The feature-enabled firmware remains
+installed and the test card is clean.
+
+
+### Startup ACIA routing (2026-12-21)
+
+Changed the startup policy at the user's request for every firmware
+configuration. ACIA0 connects to UART0 and ACIA1–3 start detached, so
+`SYS_INFO` reports `01h` when the ACIA quadrant is enabled. The monitor
+can connect ACIA1 to UART1 explicitly with `attach 1 rw uart1`. A plain
+boot now supports READ and WRITE on the enabled pseudo-device without a
+preceding detach. The smoke suite tests this route first, then connects
+UART1 to test refusals and mixed routes. ACIATEST temporarily connects
+UART1 to test the serial pair and the runner detaches it afterwards.
+RomWBW's ordinary boot scenarios now discover ACIA0 alone and its
+explicit auxiliary and multi-port scenarios still exercise UART1.
+
+The baseline immediately before this routing change was the linked
+firmware in the earlier table. Rebuilding with the same flags gives
+
+| Rev 6 build | Flash | Static SRAM | Flash delta | SRAM delta |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 84,026 | 3,835 | -4 | +0 |
+| `FEAT_SIMH=1` | 86,348 | 4,048 | -6 | +0 |
+
+Host unit checks and packaged `integration-all` passed. The guest
+assembly comments were updated and all 13 binaries still match
+SjASMPlus. The reference disk `board-rehearse` run passed with READ
+2.26 / WRITE 1.18, including 25 byte-for-byte comparisons and the
+first READ/WRITE transfer from the detached startup state. Its report
+is in `scratch/acia1-default/rehearsal-state/rehearsal/runs/`. Prior
+Rev 6 results above used the earlier UART1 startup policy.
+
+Uploaded and verified the revised `FEAT_SIMH=1` image (SHA-256
+`d419e5ecff9bf613624e8105dcf1a19c7e6d7d03fcb1883fb353bbf2a8d8a8f4`).
+The normal Rev 6 suite passed in 250.498 s including upload. Its startup
+survey and attachment listing showed ACIA1 detached. READ and WRITE
+worked from that state without a preceding attachment command, the 25
+file comparisons passed, and RomWBW booted with ACIA0 alone. All other
+smoke checks and cleanup passed. Report:
+`scratch/simh-pseudo-device/board/state/E94E-A264/runs/20261221-001206-133708361/report.json`.
+The updated SIMH-enabled firmware remains installed, with ACIA1 detached
+and all test files removed.
+
+### Flash size reduction (2026-12-21)
+
+The monitor and SIMH now share endpoint replacement and close logic,
+with FatFs open flags selecting append or truncation. The monitor checks
+the candidate before releasing a live attachment. SIMH detaches first
+and opens directly into the endpoint's file object, keeping temporary
+file storage off the guest attach stack. Command-tail normalization
+keeps the original name at a fixed offset for wildcard replies. The
+parser and clock division use 16-bit arguments, rejecting nonzero upper
+bytes in relocated addresses.
+
+Compared with the linked builds immediately after the startup routing
+change, using the same AVR-GCC 7.3.0 toolchain and Rev 6 flags:
+
+| Rev 6 build | Flash | Static SRAM | Flash delta | SRAM delta |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 83,962 | 3,835 | -64 | +0 |
+| `FEAT_SIMH=1` | 85,922 | 4,045 | -426 | -3 |
+
+The feature now costs 1,960 bytes of flash and 210 bytes of static SRAM
+over the stock build. The linked attach callback reserves 128 bytes of
+locals, and the shared replacement routine reserves no local file
+object. Peak stack use still needs a physical watermark measurement.
+
+Host checks and packaged `integration-all` passed. New parser cases
+cover absolute and backslash wildcard prefixes, root searches, invalid
+upper address bytes, a tail ending at FFFFh and extreme clock requests.
+The AVR header checks were skipped because Clang is unavailable.
+The reference disk rehearsal passed, including cleanup and 25 file
+comparisons, in 49.883 s.
+
+Uploaded and verified the optimized enabled image (SHA-256
+`60e063e725fb67b989209a3cdd4c9b9f5f291b34eacb278d2bb9e94498d41d14`).
+The prepared card's READ 2.25 and WRITE 1.17 passed all 25 comparisons.
+The complete Rev 6 smoke suite passed in 254.111 s including upload and
+cleanup. The 130-record import and export took 5.0237 and 4.3533 s
+(3,312 and 3,822 B/s), compared with 5.0126 and 4.3145 s before the
+reduction. CPU loop times agreed within 0.0002 s. The first RomWBW copies
+were slower in this run (2.216–3.524 s), while repeated copies were within
+2.3% of the earlier repeated copies. The cause of the first-copy timing
+variation has yet to be established.
+
+Build and host logs are in `scratch/simh-flash/`. The physical report is
+`scratch/simh-pseudo-device/board/state/E94E-A264/runs/20261221-002640-750200032/report.json`.
+The optimized enabled image remains installed and the test card is clean.
+
+### ACIA and UART size reduction (2026-12-21)
+
+Use a flat table of eight ACIA endpoints and a directly indexed
+attachment byte for each of the four units. The file conflict scan steps
+over input endpoints when checking a reader, and checks both directions
+for a writer. UART queue operations select either of the two fixed
+queues directly, avoiding stride multiplication on status polling.
+The SIMH tape ownership and punch failure flags share a byte, and the
+reader state identifies pending and exhausted tape input with a common
+flag. Both tape and ordinary routes share the data and status paths.
+The parser also reuses its argument word for the CPU frequency reply.
+
+Compared with the linked builds at the end of the preceding size
+reduction, using the same toolchain and flags:
+
+| Rev 6 build | Flash | Static SRAM | Flash delta | SRAM delta |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 83,858 | 3,838 | -104 | +3 |
+| `FEAT_SIMH=1` | 85,646 | 4,045 | -276 | +0 |
+
+The enabled build costs 1,788 bytes of flash and 207 bytes of static
+SRAM over stock. The changes preserve all four ACIA pairs and eight
+independent file attachments. Host checks, including both MCU UART
+mocks, and packaged `integration-all` passed. The ACIA mock now checks
+file conflicts in both directions of the highest unit. AVR header
+checks were skipped because Clang is unavailable. The reference disk
+rehearsal passed in 49.459 s with 25 file comparisons and cleanup.
+
+Uploaded and verified the enabled image (SHA-256
+`bf51259d0e7b1d3621db9acd36a63deaa9ab32619cf9ecbe5bb86e9715e76363`).
+The full Rev 6 smoke test passed in 251.994 s including upload and
+cleanup. All 25 SIMH file comparisons passed with READ 2.25 and WRITE
+1.17. The 130-record import and export took 5.0603 and 4.3064 s
+(3,288 and 3,864 B/s), within 1.1% of the preceding image. Repeated
+RomWBW copy times agreed within 1.5%. The first slice 0 copies remained
+slower than the earlier startup-routing run, while the first slice 3
+copies returned to their earlier times. ACIATEST passed its file and
+control checks and skipped UART1 loopback with the UART disconnected.
+
+Build and host logs are in `scratch/acia-general/`. The board report is
+`scratch/simh-pseudo-device/board/state/E94E-A264/runs/20261221-004822-946358127/report.json`.
+The optimized enabled firmware remains installed and cleanup passed.
+
+### Parser and path cleanup (2026-12-21)
+
+Normalize separators, reject invalid and parent path components, and
+locate the final component in one pass over the command tail. The
+wildcard prefix length also indicates whether a directory search is
+active. Close the directory when the first search fails. Parameter
+handling shifts two little-endian bytes into the existing argument
+word, checks the upper bytes of a relocated address and uses named
+commands for unsupported setters that must consume parameters.
+
+Compared with the preceding linked AVR-GCC 7.3.0 Rev 6 builds:
+
+| Rev 6 build | Flash | Static SRAM | Flash delta | SRAM delta |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 83,858 | 3,838 | +0 | +0 |
+| `FEAT_SIMH=1` | 85,570 | 4,044 | -76 | -1 |
+
+The feature costs 1,712 bytes of flash and 206 bytes of static SRAM
+over stock. The comparison of 50,000 generated paths matched the
+previous parser's attach results and normalized filenames in both the
+scratch and applied builds.
+Normal host checks passed, including new cases for failed first and
+next searches, restarting a listing, parent components, trailing
+separators and embedded NUL bytes. AVR header checks were skipped
+because Clang is unavailable. Packaged integration passed, as did the
+reference disk rehearsal with cleanup in 49.967 s.
+
+Uploaded and verified the enabled image (SHA-256
+`7c0a2548f73b519a4055e96e218585c700bfeb2938a3b3eb7edb78cb92518b12`).
+The complete physical smoke test passed in 253.759 s with cleanup,
+including all 25 SIMH file comparisons. READ 2.25 and WRITE 1.17
+imported and exported the 130-record file in 5.0645 and 4.3241 s
+(3,286 and 3,848 B/s), within 0.5% of the preceding build. CPU loop and
+MD0 copy times were also close. RomWBW slice 0 copies returned to their
+earlier timings, while the first and repeated slice 3 copies were
+slower. A targeted repeat of both slices reproduced the slower slice 3
+times (2.72–2.73 s K to A and 2.21–2.27 s A to K). The preceding image
+was then reinstalled on the same card and also showed slower slice 3
+copies (2.70 s K to A and 2.36–2.38 s A to K, with one repeated K to A
+copy taking 2.01 s). All readbacks matched. These measurements show
+variation across runs of both images, with no established cause.
+
+The first targeted attempt started in the root directory and failed the
+runner's guest-return directory assertion, then cleaned up successfully.
+The scratch runner was corrected to enter `/TESTS`. The corrected
+targeted run with the cleaned-up image and the comparison with the
+preceding image both passed, including four binary readbacks each.
+Reinstalled and verified the cleaned-up image and confirmed the test
+card, detached ACIA1, unmounted disks and absent shares.
+
+Build and host logs are in `scratch/simh-cleanup-applied/`. The smoke
+report is
+`scratch/simh-pseudo-device/board/state/E94E-A264/runs/20261221-005935-691049769/report.json`.
+The targeted comparison reports are in the runs
+`20261221-010611-074065809` and `20261221-010820-826877120` under the
+same state directory.
+
 ## First milestone — R.COM and W.COM
 
 ### Compile-time feature flag
 
 Gate the pseudo-device behind a compile-time feature flag (**`FEAT_SIMH=0`
 by default**) so stock builds leave FEh unhandled with zero flash, SRAM or
-dispatch cost. Keep the existing floppy controller and ACIA defaults
-independent of the pseudo-device.
+dispatch cost. Keep the existing floppy controller independent of the
+pseudo-device. ACIA1 starts detached in every build. This supersedes the
+original UART1 startup default independently of the FEh feature switch.
 
-- [ ] Dispatch fixed port `FEh` (optionally overridable via a build-time
+- [x] Dispatch fixed port `FEh` (optionally overridable via a build-time
   `SIMH_PORT` macro, default `0xfe`) directly inside
   [iorq_dispatch](../../../../firmware/lib/bus/io.c) under `#if FEAT_SIMH`,
   matching the fixed-port design in
   [IORQ and bus transfers](../complete/firmware/iorq-optimization.md#phase-2-fixed-port-dispatch-survey-autodetection-and-gpior0-flags).
   Preserve state across guest resets and returns to the monitor.
-- [ ] For stock clients starting with the default UART1 routes on a
-  `FEAT_SIMH=1` build, use `attach 1 rw none` before boot. After the test,
-  use `attach 1 rw uart1` to restore the default routes.
-- [ ] Check for physical devices at FEh and verify the Rev 6
+- [x] Start ACIA1 detached regardless of `FEAT_SIMH`. On an enabled
+  build, a plain boot should allow READ and WRITE without monitor
+  attachment commands. Use `attach 1 rw uart1` explicitly when testing
+  UART protection and restore `attach 1 rw none` afterwards.
+- [x] Check for physical devices at FEh and verify the Rev 6
   [J4 setting](../../../reference/classic-jumpers.md#j4-io-wait-address).
   The usual 00h–3Fh range misses FEh. Select all I/O (pins 11–12)
   to cover FEh, the console, ACIA1 and the floppy ports together.
@@ -64,21 +422,21 @@ run under CP/M 2.2. `URL.COM` requested version 004 or later and quit.
 
 ### Implement port FEh
 
-- [ ] Start with version and reset (06h, 0Eh), reader and punch
+- [x] Start with version and reset (06h, 0Eh), reader and punch
   (03h–05h, 10h–11h), path separator and wildcard listing (1Ch–1Dh).
   Reply to 06h with `SIMH003` and a terminating zero. Handle the
   [bootstrap](../../../../guest/assets/SIMHBOOT.BIN) sequence of repeated 0Eh,
   16h and 12h. Return zero for unbanked memory on 12h. Initially accept
   CPU selection (13h, 14h), timer stop (16h) and idle (1Bh) as no-ops.
   Confirm single-file transfers first, then wildcard batches.
-- [ ] Replay `R SRC/*.TXT` with two matches. READ sends 1Dh twice before
+- [x] Replay `R SRC/*.TXT` with two matches. READ sends 1Dh twice before
   the first IN, then repeats 1Dh before each subsequent byte. Advance
   only on IN. Preserve the prefix, pattern and position across 04h and
   05h. [FatFs](../../../../firmware/lib/fatfs/ff.c) stores a pointer to the
   pattern in `f_findfirst`, so keep it separate from the attach buffer.
-- [ ] Add a small parser under [emulation](../../../../firmware/lib/emulation).
+- [x] Add a small parser under [emulation](../../../../firmware/lib/emulation).
   Test idle IN, unsupported commands, interrupted replies and reset mid-command.
-- [ ] Use the [dispatcher's deferred callback](../../../../firmware/lib/bus/io.c)
+- [x] Use the [dispatcher's deferred callback](../../../../firmware/lib/bus/io.c)
   to read filenames from guest RAM after acquiring the bus. Prepare
   replies before the next IN. Set failure as the initial result since
   a bus timeout skips the callback. Check that a failed read request
@@ -95,7 +453,7 @@ code and file handles. ACIA0 continues to serve the console.
 
 | Current attachment in the requested direction | Action on 04h (input) or 10h (output) |
 | --- | --- |
-| UART0 or UART1, including the startup default | Reject the request before touching any file. Keep the UART connected. |
+| UART0 or UART1 | Reject the request before touching any file. Keep the UART connected. |
 | File, including one attached from the monitor | Flush output if applicable, close the old file, then attach the requested file. |
 | None | Attach the requested file directly. |
 
@@ -120,36 +478,36 @@ even with UART input queued. Keep the UART queue intact. WRITE reads
 the FEh result after 10h. Neither client reads a completion status
 after detach.
 
-- [ ] Keep the monitor's existing `attach` behavior. Ports `12h` and `13h`
+- [x] Keep the monitor's existing `attach` behavior. Ports `12h` and `13h`
   stay fixed for ACIA1 and are gated by `acia_attached(1)`, so after
   `attach 1 rw none` the first SIMH file attach re-enables the pair for
   transfers. Keep the pair active between transfers while attached.
-- [ ] If close fails, report failure and retain the handle for retry.
+- [x] If close fails, report failure and retain the handle for retry.
   If the new open fails after a successful close, leave that direction
   unattached. On exit or abort, close only files still owned by SIMH.
   Never reconnect a UART or reopen a replaced file automatically.
-- [ ] Decide where to report a transfer or close failure after attach.
+- [x] Decide where to report a transfer or close failure after attach.
   Test a full card and a failed close without hanging the polling loop
   or losing track of an open file.
-- [ ] Use the SD card root `/` as the host directory for reads, writes
+- [x] Use the SD card root `/` as the host directory for reads, writes
   and wildcard searches, independent of the monitor's current directory
   and the boot image's location. With the monitor in `/SIMH`, verify
   that `R HELLO.TXT` reads `/HELLO.TXT` and `W OUT/HELLO.TXT T` writes
   `/OUT/HELLO.TXT`. A bare `W HELLO.TXT` can replace the original at
   `/HELLO.TXT`. Use a separate output directory for round-trip tests.
-- [ ] Resolve paths without changing the monitor's working directory.
+- [x] Resolve paths without changing the monitor's working directory.
   Read the length at 0080h by default, mask off bit 7 and skip the first
   command-tail character. Bound all reads and paths. Return zero on a
   successful attach and nonzero on failure. Support relative subdirectories
   and stream wildcard results across intervening attaches. Reject traversal
   and check open files and mounted images **before** creating or truncating.
-- [ ] Apply tape status only to the direction serving SIMH. Set bit 1
+- [x] Apply tape status only to the direction serving SIMH. Set bit 1
   for punch-ready and bit 0 while the reader has a file and has yet
   to encounter EOF. The first read past EOF returns 1Ah and clears bit 0.
   Later reads return zero. Preserve embedded 1Ah bytes. `W.COM` replaces
   the destination after the ownership checks. Ordinary monitor
   attachments retain append mode and the existing ACIA status behavior.
-- [ ] Extend the [ACIA mock](../../../../firmware/test/acia_mock_test.c) with
+- [x] Extend the [ACIA mock](../../../../firmware/test/acia_mock_test.c) with
   UART0 and UART1 refusals, mixed routes, file replacement in both
   directions, monitor changes during a stop, control writes before
   attach, EOF and rewind, replacing a longer file, failed opens, short
@@ -158,22 +516,22 @@ after detach.
 
 ### Verify the first milestone
 
-- [ ] In the [I/O mock](../../../../firmware/test/io_mock_test.c), check
+- [x] In the [I/O mock](../../../../firmware/test/io_mock_test.c), check
   `FEAT_SIMH=0` (FEh unhandled / `FFh`, zero impact on stock builds) and
   `FEAT_SIMH=1` (FEh handled, with external hardware still able to share
-  the bus when absent). Check that plain `boot` leaves ACIA1 UART1
-  routing intact and rejected requests preserve UART1. After
-  `attach 1 rw none`, verify the first transfer activates ACIA1 `12h` and
+  the bus when absent). Check that plain `boot` preserves the detached
+  startup route and that explicit UART1 routing is protected. Verify
+  that the first transfer activates ACIA1 `12h` and
   `13h`. Check that replacing the only attached file keeps ACIA1 active,
   ACIA0 still serves the console, and a fresh launch starts with a clean
   parser.
-- [ ] Run the [host checks](../../firmware-build.md#run-the-host-tests) and [integration tests](../../host-integration.md)
+- [x] Run the [host checks](../../firmware-build.md#run-the-host-tests) and [integration tests](../../host-integration.md)
   and repeat the CP/M 2.2 transfers with the packaged firmware assets,
   disposable disks and actual clients on Rev 6. Compare binary transfers
   containing all byte values and text files of 0, 127, 128 and 129 bytes
   against the reference. Verify persistence after unmount and reboot.
   Recheck CP/M 2.2 boot, ACIA1 and RomWBW after leaving SIMH.
-- [ ] Check that a failed open leaves existing files intact and that a
+- [x] Check that a failed open leaves existing files intact and that a
   second transfer succeeds after EOF or an error. Repeat the round trip
   after a warm boot.
 
@@ -183,7 +541,7 @@ Start with commands that reuse the transfer code and existing firmware
 services. Test each independently. If a feature needs more extensive
 timer or driver changes, leave it for a separate follow-up.
 
-- [ ] Verify interface reset with `RSETSIMH.COM`. Use `HDIR.COM` to check
+- [x] Verify interface reset with `RSETSIMH.COM`. Use `HDIR.COM` to check
   the separator, subdirectory listings, empty results and end marker.
   Test 22h with a relocated command tail, then verify that 0Eh restores
   0080h. Reject addresses outside Z80 RAM.
@@ -390,6 +748,16 @@ Derive the layout from the test image before reusing any transfer code.
 Use the [Open SIMH command and tape handlers](https://github.com/open-simh/simh/blob/master/AltairZ80/altairz80_sio.c)
 as the reference. Each row starts with an OUT of the command to FEh.
 All subsequent bytes in the table also use FEh.
+
+With `FEAT_SIMH=1`, the implemented commands are 03h–06h, 0Eh,
+10h–12h, 1Ch–1Dh, 1Fh–20h and 22h. The unbanked bank-count query returns
+zero. Attach replies contain one byte (zero for success). The reader
+returns 1Ah on its first read past EOF and zero thereafter. The CPU
+frequency reply is latched in kHz, low byte first, and a zero frequency
+request selects the maximum speed. CPU selection, timer stop and idle
+are accepted without action. Unimplemented parameter commands consume
+their documented parameter bytes. URL commands consume the URL and
+return an empty stream.
 
 | Command | Following I/O |
 | --- | --- |

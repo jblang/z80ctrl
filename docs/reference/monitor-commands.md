@@ -314,7 +314,8 @@ four pairs stay at fixed addresses (`ACIA_BASE + 2 * unit`); an unattached pair
 falls through to external hardware or the pull-up value (`FFh`). Detaching the
 last direction marks the unit `(unattached)` in `survey`. If `ACIA_BASE` falls
 outside the active J4 I/O wait range, all four pairs are disabled at runtime
-and marked `(disabled)` in `survey`.
+and marked `(disabled)` in `survey`. At startup ACIA0 connects to UART0
+and the other three pairs are detached.
 
 For example, use ACIA1 at `12h/13h` as a reader and punch with an existing
 input file and a separate output file.
@@ -328,7 +329,8 @@ attach
 Input starts at the beginning and returns `1Ah` at EOF. Output appends,
 creating the file if needed. Normal guest exit syncs output and leaves both
 files open at their current positions. The listing shows basenames. Use
-`attach 1 rw none` to close both or `attach 1 rw uart1` to restore the default.
+`attach 1 rw none` to close both or `attach 1 rw uart1` to connect both
+directions to the auxiliary UART.
 Detach files before editing or removing them on the card. Units sharing a UART
 share the same receive queue and baud rate.
 

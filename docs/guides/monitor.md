@@ -310,7 +310,7 @@ Software peripherals:
   05-07 z80ctrl
   08-0A floppy
   10-11 acia0
-  12-13 acia1
+  12-13 acia1 (unattached)
   14-15 acia2 (unattached)
   16-17 acia3 (unattached)
   A9-AA msxkey

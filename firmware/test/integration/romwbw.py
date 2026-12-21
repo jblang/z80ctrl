@@ -45,7 +45,7 @@ def run(workdir, execute, card, seed):
                        "MD0: TYPE=RAM", "Disk 1      Z8CDSK0:", "Boot [H=Help]:"):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
         require("breaking due to" not in output, image, "silent return on the halt key", output)
-        ports = {"acia": (16, 18, 20, 22), "sparse": (16, 22)}.get(scenario, (16, 18))
+        ports = {"acia": (16, 18, 20, 22), "sparse": (16, 22), "aux": (16, 18)}.get(scenario, (16,))
         require(output.count("\nZ8CSER") == boots * len(ports), image, "attached ACIA count", output)
         for unit, port in enumerate(ports):
             marker = f"Z8CSER{unit}: IO=0x{port:02X}"
