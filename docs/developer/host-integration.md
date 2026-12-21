@@ -265,7 +265,7 @@ still be visible at the first fetch before the run loop clears it.
 | `incompatible` | The monitor refuses to start RomWBW with a 128-byte hard disk in B: and preserves the manual mount. |
 | `acia` and `sparse` | With all four ACIAs attached or just ACIA0 and ACIA3, HBIOS starts one SSER console on ACIA0. |
 | `uart-aux` | In `uart-aux.trace` the runner queues 19h on UART1. Boot continues until the halt key arrives on UART0. |
-| `clock` | On CP/M 2.2, `TIMER` checks ticks and seconds before and after `TIMER /Z`. `CPUSPD` checks half speed, rejection of double speed and return to full speed. |
+| `clock` | On CP/M 2.2, `TIMER` checks ticks and seconds before and after `TIMER /Z`. `CPUSPD H` leaves the speed at 10 MHz. |
 | `cpm22` and `cpm3` | The runner boots slice `1.0` or `1.3` and relaunches RomWBW. |
 | `share22` and `share3` | The CP/NET client on each disk reads the same file from the server. |
 

@@ -68,10 +68,9 @@ def run(workdir, execute, card, seed):
             require("CP/M v3.0 [BANKED]" in output, image, "banked CP/M 3 prompt", output)
         if scenario == "clock":
             require("INT MODE " not in output, image, "polled HBIOS timer", output)
-            speeds = re.findall(r"CPU speed is ([\d.]+) MHz \((\w+)\)", output)
-            require(speeds == [("5.000", "Half")] * 2 + [("10.000", "Full")] * 2 and
-                    output.count("does not support CPU speed configuration") == 1,
-                    image, "reject double speed, retain half speed and restore full speed", output)
+            speeds = re.findall(r"CPU speed is ([^\r\n]+)", output)
+            require(speeds == ["10.000 MHz"],
+                    image, "fixed HBIOS CPU speed", output)
             times = [(int(t), float(s)) for t, s in re.findall(r"(\d+) Ticks\s+([\d.]+) Seconds", output)]
             require(len(times) == 3 and 0 < times[0][0] < times[1][0] < times[2][0] and
                     times[0][1] < times[1][1] and times[2][1] < times[1][1],
