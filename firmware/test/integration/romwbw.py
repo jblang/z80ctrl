@@ -57,7 +57,9 @@ def run(workdir, execute, card, seed):
                        "MD0: TYPE=RAM", "Disk 1      HDSK0:", "Boot [H=Help]:"):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
         require("breaking due to" not in output, image, "silent return on the halt key", output)
-        require(output.count("\nSSER:") == boots, image, "console ACIA", output)
+        # Newer RomWBW builds include the unit number in the serial banner.
+        consoles = re.findall(r"^SSER0?: IO=0x10\b", output, re.M)
+        require(len(consoles) == boots, image, "console ACIA", output)
         if scenario == "ls":
             require("ROMWBW/" in output, image, "ROMWBW in the root listing", output)
         if scenario == "cpm22":
@@ -65,6 +67,7 @@ def run(workdir, execute, card, seed):
         if scenario == "cpm3":
             require("CP/M v3.0 [BANKED]" in output, image, "banked CP/M 3 prompt", output)
         if scenario == "clock":
+            require("INT MODE " not in output, image, "polled HBIOS timer", output)
             speeds = re.findall(r"CPU speed is ([\d.]+) MHz \((\w+)\)", output)
             require(speeds == [("5.000", "Half")] * 2 + [("10.000", "Full")] * 2 and
                     output.count("does not support CPU speed configuration") == 1,

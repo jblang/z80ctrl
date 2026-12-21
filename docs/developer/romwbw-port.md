@@ -44,7 +44,8 @@ protocols.
 | --- | --- | --- |
 | Console | [Simple serial driver] polls ACIA0 status and data at 10h/11h. Configure routing and baud at the monitor. | [ACIA emulation] |
 | Hard disks | [HDSK driver] sends 512-byte sector requests on FDh. The monitor discovers numbered images before starting the ROM. HD0.IMG maps to monitor slot B and HDSK unit 0. | [Disk-image table], [HDSK handler] |
-| CPU and timer | [HBIOS] reads and adjusts the CPU frequency through FEh and starts periodic 20 ms interrupts in IM 1. | [SIMH handler] |
+| CPU speed | [HBIOS] reads and adjusts the CPU frequency through FEh. | [SIMH handler] |
+| System timer | The [z80ctrl timer driver] polls the native 32-bit, 50 Hz counter through ports 05h/06h and maintains independently settable tick and seconds counts. | [Timer selectors] |
 | Time of day | [SIMRTC driver] uses FEh clock records and session offsets. | [SIMH handler] |
 
 ### Read a block into another bank
@@ -177,32 +178,34 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 | ROM startup or HBIOS disk driver | The [boot replay] checks discovery of `HDSK0:`, boots CP/M 2.2 and banked CP/M 3, and relaunches the ROM. On the companion board, [boot both slices] in one session. |
 | CP/NET requester | Run the suite after an incremental build. The `share22` and `share3` cases start the clients from their respective disk slices and read `K:HELLO.TXT` through a mapped drive. |
 | AVR file handling | The [record I/O regression] checks for extra filesystem operations in the copy loop. To measure throughput on Rev 6, [time a CP/M file copy]. |
-| CPU speed and system timer | The `clock` replay checks that `TIMER` advances and `TIMER /Z` clears seconds while ticks keep increasing. `CPUSPD` selects half speed, rejects double speed at a 10 MHz base, then restores full speed. |
+| CPU speed and system timer | The `clock` replay checks polled operation with interrupts disabled, that `TIMER` advances and `TIMER /Z` clears seconds while ticks keep increasing. `CPUSPD` selects half speed, rejects double speed at a 10 MHz base, then restores full speed. |
 | RTC | On a Rev 6 with the DS1302 fitted, compare the monitor’s `date` with `WDATE` on CP/M 2.2. |
 
 [RomWBW boot guide]: ../guides/romwbw.md
 [monitor loader]: ../../firmware/src/cpm.c
 [reset code]: ../../firmware/lib/bus/z80.c
 [boot both slices]: hardware-validation.md#romwbw-disk-slices-and-cpnet
-[RCZ80_z80ctrl_ram]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/HBIOS/Config/RCZ80_z80ctrl_ram.asm
-[RCZ80_z80ctrl]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/HBIOS/Config/RCZ80_z80ctrl.asm
-[HBIOS]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/HBIOS/hbios.asm
+[RCZ80_z80ctrl_ram]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/HBIOS/Config/RCZ80_z80ctrl_ram.asm
+[RCZ80_z80ctrl]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/HBIOS/Config/RCZ80_z80ctrl.asm
+[HBIOS]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/HBIOS/hbios.asm
 [wire reference]: ../reference/dma-and-byte-io.md
-[Simple serial driver]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/HBIOS/sser.asm
-[HDSK driver]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/HBIOS/hdsk.asm
-[SIMRTC driver]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/HBIOS/simrtc.asm
+[Simple serial driver]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/HBIOS/sser.asm
+[HDSK driver]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/HBIOS/hdsk.asm
+[SIMRTC driver]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/HBIOS/simrtc.asm
 [SIMH handler]: ../../firmware/lib/emulation/simh.c
+[z80ctrl timer driver]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/HBIOS/z8ctmr.asm
+[Timer selectors]: ../reference/dma-and-byte-io.md#timer-port-access
 [HDSK handler]: ../../firmware/lib/emulation/simh_hdsk.c
 [ACIA emulation]: ../../firmware/lib/emulation/acia.c
 [Disk-image table]: ../../firmware/lib/emulation/diskimg.c
-[z80ctrl SNIOS requester]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/CPNET/z80ctrl/snios.asm
+[z80ctrl SNIOS requester]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/CPNET/z80ctrl/snios.asm
 [AVR BDOS handler]: ../../firmware/lib/emulation/bdos.c
 [SNIOS replies]: ../reference/dma-and-byte-io.md#romwbw-snios-replies
 [Standalone ZSDOS]: zsdos-runtime.md#follow-a-call-5-read
 [CP/M file layer]: ../../firmware/lib/emulation/cpmfs.c
 [record I/O regression]: firmware-build.md#cpm-record-io-regression
 [time a CP/M file copy]: hardware-validation.md#time-a-cpm-file-copy
-[requester build]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/CPNET/Makefile
-[image build]: https://github.com/jblang/RomWBW/blob/0cc665f167c77bb30cc7e5d84c01a28282a7c43c/Source/Images/Makefile
+[requester build]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/CPNET/Makefile
+[image build]: https://github.com/jblang/RomWBW/blob/ca5372fbbeb9ad4817a0e78744ea0f6fdf3918dd/Source/Images/Makefile
 [PlatformIO build]: ../../firmware/scripts/romwbw.py
 [boot replay]: host-integration.md#replay-a-boot
