@@ -29,6 +29,7 @@ with one file per item.
 
 | Plan | Next step |
 | --- | --- |
+| [Control interface](firmware-features/control-interface.md) | Record the Rev 6 baseline, then compare sequential FAT and mailbox-free BDOS transfers with stock using fixed and changing addresses. |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture Rev 6 MWAIT handoff traces first, then gate shared `mwait` support on `FEAT_MWAIT` (enabled on Rev 6, evaluated for external-clock Rev 4, off on Rev 3) with one compiled hardware/clock path per build. |
 
 ## Hardware designs

@@ -25,7 +25,7 @@ for remaining work and the [developer guide](../../README.md) for current proced
 | [AVR compiler and linker flags](firmware/avr-compiler-flags.md) | Full `2edb69e` retest (91 extended builds × regular and `FEAT_DISASM=0`, 10 extra hot modules and `ff.c`, 6 cold-only variants, 19 `--benchmark` and 6 `--timed-smoke` Rev 6 batches) confirmed uniform `-Os`, LTO, `-mcall-prologues`, `-mrelax` and `-Wl,--relax` (`84,030 B` flash / `3,835 B` SRAM, `b8e808f05828`; `+1,716 B` / `−32 B` vs `016ca8e`). |
 | [Firmware optimization](firmware/firmware-optimization.md) | All five orders complete and archived (`016ca8e` → `2edb69e`/`75b559f`, `b8e808f05828`): `84,030 B` flash (`+1,716 B`), `3,835 B` static SRAM (`−32 B`), `/WAIT` poll `~41 → 5–6 cyc`, `selector-in/out` `−47.7%/−46.7%`, Altair `PIP` `−46.4%`, slice 0 `−20.5%/−15.1%`, slice 3 `−57.4%/−32.8%`. |
 | [SIMH pseudo-device](firmware/simh-pseudo-device.md) | Stock Rev 6 supports FEh services and FDh hard disks. CP/M 2.2 and native-banked CP/M 3 passed file copies on the board. |
-| [Simplify the DMA interface](firmware/dma-interface.md) | Retained the existing protocol and guest code after Rev 6 timing, size and correctness trials. The marginal gains did not justify the added complexity. |
+| [DMA trials](../firmware-features/control-interface.md#completed-dma-trials) | The Rev 6 trials retained the installed protocol. The control interface plan includes the results and new proposals. |
 
 ## Guest software and storage
 
