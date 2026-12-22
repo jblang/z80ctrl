@@ -37,7 +37,6 @@ int printf_P(const char* format, ...)
     return result;
 }
 uint32_t timer_millis(void) { return millis; }
-uint16_t uart_testrx(uint8_t uart) { (void)uart; return 0; }
 bool iorq_port_enabled(uint8_t port) { (void)port; return true; }
 bool clock_get(bool cpm3, uint8_t* out)
 {
@@ -128,6 +127,8 @@ int main(void)
     out(0xff);
     assert(!simh_read());
     out(0x12);
+    assert(!simh_read());
+    out(0x1b); // Idle returns immediately and leaves no reply.
     assert(!simh_read());
 
     tail(0x80, "SRC/*.TXT");
@@ -290,9 +291,15 @@ int main(void)
     assert(simh_irq_ack(&vector) && vector == 0x40);
     out(0x18); out(0x15); out(0x04); // Consume handler address bytes as parameters.
     assert(!simh_irq_timer_active() && prepares == before);
-    out(0x17); out(10); out(0);
+    out(0x17); out(0x60); out(0xea); // 60-second period.
     out(0x15);
-    millis += 10;
+    millis += 1;
+    out(0x17); out(10); out(0);
+    millis += 9;
+    simh_irq_poll(millis);
+    assert(!simh_irq_pending());
+    out(0x1b);
+    millis += 1;
     simh_irq_poll(millis);
     assert(simh_irq_ack(&vector) && vector == 0xff);
     out(0x16);

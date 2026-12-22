@@ -41,10 +41,11 @@ void irq_stop(void)
     timer_pending = false;
 }
 
-void irq_set_interval(uint16_t interval_ms)
+void irq_set_interval(uint16_t interval_ms, uint32_t now_ms)
 {
-    // Like SIMH, retain the scheduled deadline and use the new interval thereafter.
     interval = interval_ms ? interval_ms : DEFAULT_INTERVAL;
+    if (timer_active)
+        next_interrupt = now_ms + interval;
 }
 
 void irq_request(uint8_t source, uint8_t vector)

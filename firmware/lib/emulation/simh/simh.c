@@ -9,10 +9,8 @@
 #include <stdio.h>
 #include "compiler.h"
 #include <string.h>
-#include <util/delay.h>
 #include "acia.h"
 #include "avr_timer.h"
-#include "avr_uart.h"
 #include "harvard.h"
 #include "io.h"
 #include "internal.h"
@@ -41,7 +39,7 @@ enum {
     CMD_SET_INT_HANDLER, /**< Consume the legacy handler address. */
     CMD_RESET_STOPWATCH, /**< Restart the stopwatch. */
     CMD_READ_STOPWATCH, /**< Latch elapsed milliseconds modulo 65536. */
-    CMD_IDLE, /**< Wait briefly if no work is pending. */
+    CMD_IDLE, /**< Legacy idle command, no action on hardware. */
     CMD_SEPARATOR = 0x1c, /**< Return the path separator. */
     CMD_FIND, /**< Start or continue a wildcard search. */
     CMD_URL, /**< Consume a URL and report no data. */
@@ -177,7 +175,7 @@ static void receive_parameter(uint8_t data)
     else if (command == CMD_SET_CPM3_CLOCK)
         iorq_schedule_dma(set_cpm3_clock);
     else if (command == CMD_SET_INT_INTERVAL)
-        irq_set_interval(argument);
+        irq_set_interval(argument, timer_millis());
     else if (command == CMD_REQUEST_INT && can_interrupt())
         irq_request((uint8_t)argument, argument >> 8);
     command = 0;
@@ -212,11 +210,6 @@ NOINLINE void simh_write(uint8_t data)
         break;
     case CMD_READ_STOPWATCH:
         argument = timing_stopwatch();
-        break;
-    case CMD_IDLE:
-        if (!uart_testrx(0) && !WATCH_FLAG_GET() && !simh_irq_timer_active() &&
-            !simh_irq_pending())
-            _delay_ms(1);
         break;
     case CMD_GET_ZSDOS_CLOCK:
     case CMD_GET_CPM3_CLOCK:

@@ -193,7 +193,7 @@ bytes also use FEh. Multi-byte numbers are little-endian.
 | 15 / 16 | Start / stop periodic interrupts. |
 | 17 / 18 | Write the 16-bit period in milliseconds / write a 16-bit handler address that the firmware ignores. |
 | 19 / 1A | Reset stopwatch / read latched 16-bit elapsed milliseconds. |
-| 1B | Yield up to 1 ms while idle. |
+| 1B | Legacy idle command. Returns immediately. |
 | 1C / 1D | Read path separator / read successive NUL-terminated wildcard matches, ending with an empty name. |
 | 1E | Consume a NUL-terminated URL and return a zero availability byte. |
 | 1F / 20 | Read / write 16-bit CPU frequency in kHz. Zero selects maximum speed. |
@@ -235,7 +235,8 @@ On a physical Z80, the periodic request asserts /INT and supplies FFh on
 interrupt acknowledge. The guest must install its interrupt vector or
 trampoline to reach its handler. Command 18h consumes the address for
 SIMH compatibility. The interval defaults to 100 ms, including when set to
-zero. Changing the interval leaves the next scheduled interrupt in place.
+zero. Changing the interval schedules the next periodic interrupt from
+the time of the change. Any pending request remains pending.
 Software requests follow the periodic request, lowest source number first.
 Multiple requests for one source coalesce. IM 0, IM 1 and IM 2
 follow the Z80's interrupt rules. These requests require hardware-clock

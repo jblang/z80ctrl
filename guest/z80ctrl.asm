@@ -67,7 +67,6 @@ Z8C_SIMH_CMD_DETACH_WRITE:      equ     11h
 Z8C_SIMH_CMD_START_INT:         equ     15h
 Z8C_SIMH_CMD_STOP_INT:          equ     16h
 Z8C_SIMH_CMD_INT_INTERVAL:      equ     17h
-Z8C_SIMH_CMD_INT_HANDLER:       equ     18h
 Z8C_SIMH_CMD_RESET_STOPWATCH:   equ     19h
 Z8C_SIMH_CMD_READ_STOPWATCH:    equ     1ah
 Z8C_SIMH_CMD_IDLE:              equ     1bh
@@ -435,12 +434,9 @@ z8c_simh_stop_int:
         ld      a, Z8C_SIMH_CMD_STOP_INT
         jp      z8c_simh_command
 
-; Set interrupt period in milliseconds or handler address in HL.
+; Set interrupt period in milliseconds in HL.
 z8c_simh_int_interval:
         ld      a, Z8C_SIMH_CMD_INT_INTERVAL
-        jp      z8c_simh_word_out
-z8c_simh_int_handler:
-        ld      a, Z8C_SIMH_CMD_INT_HANDLER
         jp      z8c_simh_word_out
 
 ; Reset stopwatch or return elapsed milliseconds modulo 65536 in HL.
@@ -451,7 +447,7 @@ z8c_simh_read_stopwatch:
         ld      a, Z8C_SIMH_CMD_READ_STOPWATCH
         jp      z8c_simh_word_in
 
-; Yield while idle.
+; Send the legacy idle command (no action on z80ctrl).
 z8c_simh_idle:
         ld      a, Z8C_SIMH_CMD_IDLE
         jp      z8c_simh_command

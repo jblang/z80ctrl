@@ -151,6 +151,10 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
         };
         boot(commands, delay, false);
         return;
+    } else if (!strcmp(scenario, "zsdos-clock")) {
+        board_clock_run();
+        boot((const char*[]){"1.1\r", "LDDS\r", NULL}, delay, false);
+        return;
     } else if (!strcmp(scenario, "share22") || !strcmp(scenario, "share3")) {
         bool cpm3 = !strcmp(scenario, "share3");
         const char* commands[] = {

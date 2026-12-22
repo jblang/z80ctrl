@@ -38,7 +38,7 @@ def run(workdir, execute, card, seed):
     banks = rng.randrange(256)
     print(f"RomWBW seed {seed}, response delay {delay} cycles, alternate mapper {banks:02x}")
     for scenario in ("bare", "acia", "sparse", "aux", "ls", "pending", "banks",
-                     "cpm22", "cpm3", "clock", "share22", "share3"):
+                     "cpm22", "cpm3", "clock", "zsdos-clock", "share22", "share3"):
         # AUX is a reserved device name on Windows, even with an extension.
         image = workdir / ("uart-aux.img" if scenario == "aux" else f"{scenario}.img")
         shutil.copyfile(template, image)
@@ -53,7 +53,7 @@ def run(workdir, execute, card, seed):
         require(len(resets) == boots and resets == fetches and
                 all(line.startswith("banks=10 vector=") for line in resets),
                 image, "each reset and first fetch in the boot bank", trace)
-        for marker in ("RomWBW HBIOS", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
+        for marker in ("RomWBW HBIOS v", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
                        "MD0: TYPE=RAM", "Disk 1      HDSK0:", "Boot [H=Help]:"):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
         require("breaking due to" not in output, image, "silent return on the halt key", output)
@@ -75,6 +75,11 @@ def run(workdir, execute, card, seed):
             require(len(times) == 3 and 0 < times[0][0] < times[1][0] < times[2][0] and
                     times[0][1] < times[1][1] and times[2][1] < times[1][1],
                     image, "advancing ticks and seconds, TIMER /Z resets only seconds", output)
+        if scenario == "zsdos-clock":
+            require("RomWBW HBIOS Clock Driver ...loaded at" in output and
+                    "Clock is : RomWBW HBIOS Clock" in output and
+                    "Clock not working" not in output,
+                    image, "ZSDOS detects a ticking RTC and installs its clock driver", output)
         if scenario.startswith("share"):
             loader = "CP/NET 1.2 loading complete." if scenario == "share22" else "NDOS3 Started."
             require(loader in output, image, loader, output)

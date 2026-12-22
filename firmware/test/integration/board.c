@@ -34,6 +34,8 @@ static uint8_t ram[512 * 1024], banks;
 static uint16_t period;
 static unsigned cycles, timer_phase, last_poll;
 static uint32_t elapsed_ms;
+static bool rtc_running;
+static uint32_t rtc_started;
 static uint8_t address, latch, strobes, high_address;
 static uint8_t iowait_jumper = IOWAIT_ALL;
 static bool driving, memory_request, clock_high, initialized, bus_dma_pending;
@@ -592,5 +594,31 @@ void board_init(void)
 }
 
 void sn76489_mute(void) {}
-void rtc_get(rtc_time_t* value) { *value = rtc; }
-void rtc_set(const rtc_time_t* value) { rtc = *value; }
+/* The ZSDOS clock loader needs to observe a real seconds transition.
+ * Other scenarios retain the historical fixed calendar fixture. */
+void board_clock_run(void)
+{
+    rtc_started = timer_millis();
+    rtc_running = true;
+}
+
+void rtc_get(rtc_time_t* value)
+{
+    *value = rtc;
+    if (rtc_running) {
+        uint32_t seconds = rtc_to_decimal(rtc.hour) * 3600UL +
+            rtc_to_decimal(rtc.minute) * 60UL + rtc_to_decimal(rtc.second) +
+            (timer_millis() - rtc_started) / 1000;
+        // The clock detection scenario runs for a few seconds on one date.
+        assert(seconds < 24UL * 3600);
+        value->hour = rtc_from_decimal(seconds / 3600);
+        value->minute = rtc_from_decimal(seconds / 60 % 60);
+        value->second = rtc_from_decimal(seconds % 60);
+    }
+}
+
+void rtc_set(const rtc_time_t* value)
+{
+    rtc = *value;
+    rtc_started = timer_millis();
+}

@@ -107,11 +107,10 @@ sequence intact if an interrupt handler also accesses FEh.
 | `set_zsdos_clock`, `set_cpm3_clock` | HL = clock record | Set the board RTC. Preserves HL and BC. Read back to verify. |
 | `reset` | None | Reset parser, search, timer stack and tail address. |
 | `start_int`, `stop_int` | None | Start or stop periodic interrupt requests. |
-| `int_interval` | HL = interval in ms | Set the periodic interrupt interval. Zero selects 100 ms. |
-| `int_handler` | HL = handler address | The firmware consumes and ignores the address for SIMH compatibility. Install your own Z80 vector or trampoline. |
+| `int_interval` | HL = interval in ms | Set the periodic interrupt interval and reschedule an active timer. Zero selects 100 ms. |
 | `request_int` | L = source (0–31), H = acknowledge byte | Queue software interrupt. |
 | `reset_stopwatch`, `read_stopwatch` | None | Reset or read elapsed milliseconds in HL (modulo 65536). |
-| `idle` | None | Yield while idle. |
+| `idle` | None | Send the legacy idle command, which returns immediately on z80ctrl. |
 | `separator` | None | A = path separator. |
 | `find` | HL = 140-byte buffer, current command tail | Next NUL-terminated match, Z if empty, HL advanced past terminator. |
 | `get_speed` | None | HL = current CPU kHz. |

@@ -218,10 +218,11 @@ void irq_reset(void);
 void irq_start(uint32_t now_ms);
 /** @brief Stop the timer and clear its request, preserving software requests. */
 void irq_stop(void);
-/** @brief Change the interval after the next scheduled interrupt.
+/** @brief Change the interval and reschedule an active timer.
  * @param interval_ms Period in milliseconds, or zero for the 100 ms default.
+ * @param now_ms Current monotonic millisecond tick.
  */
-void irq_set_interval(uint16_t interval_ms);
+void irq_set_interval(uint16_t interval_ms, uint32_t now_ms);
 /** @brief Queue or replace a software interrupt for one source.
  * @param source Source index, ignored if outside the request table.
  * @param vector Data byte supplied on interrupt acknowledge.
