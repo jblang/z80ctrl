@@ -116,7 +116,7 @@ you combine `check` and `sanitize`, they share one set of header checks.
 
 | Change | Start in the source | Host mocks |
 | --- | --- | --- |
-| Startup and command dispatch | [Startup](../../firmware/src/z80ctrl.c), [CLI](../../firmware/src/cli.c), [command table](../../firmware/src/cli_commands.h) | [Dispatch and guest launch](../../firmware/test/cli_mock_test.c) |
+| Startup and command dispatch | [Startup](../../firmware/src/z80ctrl.c), [CLI](../../firmware/src/cli.c), [program and script search path](../../firmware/lib/util/searchpath.c), [command table](../../firmware/src/cli_commands.h) | [Dispatch and guest launch](../../firmware/test/cli_mock_test.c) |
 | Bus handoff, port mapping, and guest exit | [Bus control](../../firmware/lib/bus/bus.c), [run loop](../../firmware/lib/bus/z80.c), [I/O dispatcher](../../firmware/lib/bus/io.h) | [Reset timing](../../firmware/test/bus_reset_mock_test.c), [I/O map and run loop](../../firmware/test/io_mock_test.c) |
 | DMA mailbox handling and byte I/O | [DMA](../../firmware/lib/emulation/dma.h), [z80ctrl ports](../../firmware/lib/emulation/control.c), [ACIA](../../firmware/lib/emulation/acia.h) | [DMA](../../firmware/test/dma_mock_test.c), [z80ctrl ports](../../firmware/test/control_mock_test.c), [ACIA](../../firmware/test/acia_mock_test.c) |
 | IOX GPIO | [GPIO](../../firmware/lib/emulation/control.c), [MCP23S17 driver](../../firmware/lib/iox/mcp23s17.c) | [Expander and SPI bus](../../firmware/test/iox_mock.c) |

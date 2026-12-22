@@ -163,15 +163,19 @@ def run(workdir, execute):
     # AUTOEXEC and a nested script share the working directory. Check a
     # full line with CRLF, an overlong line and a final command without LF.
     (card / "WORK").mkdir()
-    (card / "AUTOEXEC.Z8C").write_bytes(b"cd WORK\r\ndo INIT.Z8C\r\nbase\n")
+    (card / "AUTOEXEC.Z8C").write_bytes(b"cd WORK\r\nINIT.Z8C\r\nbase\n")
     (card / "WORK" / "INIT.Z8C").write_bytes(
         b"base 10000".ljust(255) + b"\r\n" + b"base 20000".ljust(256) + b"\nbase 30000")
+    (card / "TOOLS").mkdir()
+    (card / "TOOLS" / "OUTER.Z8C").write_bytes(b"path ;\nINIT\n")
     startup = workdir / "startup.img"
     seed(card, startup)
-    output = execute(startup, "interactive", keys=b"about\rquit\r").replace("\r", "")
-    require(output.startswith(banner + hint + "autoexec.z8c>cd WORK\nautoexec.z8c>do INIT.Z8C\n")
+    output = execute(startup, "interactive", keys=b"about\rpath /TOOLS\router\rquit\r").replace("\r", "")
+    require(output.startswith(banner + hint + "autoexec.z8c>cd WORK\nautoexec.z8c>INIT.Z8C\n")
             and "INIT.Z8C>base 10000" in output and "base 20000" not in output
-            and output.count("command line is too long") == 1
+            and output.count("command line is too long") == 2
+            and "/TOOLS/outer.z8c>path ;" in output and "/TOOLS/outer.z8c>INIT" in output
+            and "INIT.z8c>base 10000" in output
             and "autoexec.z8c>base\ncurrent base address is 30000\nz80ctrl:/WORK>about\n" in output,
             startup, "run startup and nested scripts before the first prompt", output)
     require(output.count("by J.B. Langston") == 2 and "MIT License" in output

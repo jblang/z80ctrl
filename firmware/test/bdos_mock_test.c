@@ -42,9 +42,6 @@ static uint8_t last_mode;
 static FRESULT logged_error;
 static unsigned trace_lines;
 
-static const char* shared_path;
-const char* bdos_path(uint8_t index) { return index == 0 ? shared_path : NULL; }
-
 FRESULT f_getcwd(TCHAR* path, UINT len)
 {
     if (strlen(mock_cwd) >= len)
@@ -359,7 +356,9 @@ static void reset(void)
     entries[3] = (mock_file){ "/B", "remote.bin", 2 * RECSIZ, 0, 0xc3, false };
     opens = closes = reads = writes = unlinks = renames = chmods = syncs = 0;
     current_drive = current_user = read_only = 0;
-    shared_path = NULL;
+#if FEAT_PATH
+    assert(searchpath_set((char[]){0}));
+#endif
     strcpy(launch_root, ".");
     mock_cwd = "/";
     mock_fs = (FATFS){ .id = 1, .fs_type = FS_FAT32 };
@@ -709,10 +708,13 @@ static void check_record_writeback(void)
 static void check_shared_paths(void)
 {
     reset();
-    shared_path = "/B";
+#if FEAT_PATH
+    char path[] = "/B";
+    assert(searchpath_set(path));
+#endif
     entries[3].present = true;
     set_fcb("remote.bin", 0);
-    if (!FEAT_BDOS_FAT_PATH) {
+    if (!FEAT_PATH) {
         assert(command(F_OPEN) == BDOS_ERROR);
         return;
     }
@@ -740,7 +742,9 @@ static void check_shared_paths(void)
     assert(command(F_CLOSE) == BDOS_SUCCESS);
     entries[2].present = false;
     cpmfs_invalidate();
-    shared_path = NULL;
+#if FEAT_PATH
+    assert(searchpath_set((char[]){0}));
+#endif
     mock_drives[1] = "/B";
     set_fcb("remote.bin", 0);
     assert(command(F_OPEN) == BDOS_ERROR);

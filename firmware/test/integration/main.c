@@ -57,7 +57,7 @@ static int close_image(void)
         if (!acia_attach(unit, ACIA_INPUT, ACIA_UNATTACHED, NULL))
             failed = true;
     }
-    if (cpmfs_close_all() != FR_OK)
+    if (FEAT_CPM_FAT && cpmfs_close_all() != FR_OK)
         failed = true;
     fat_close_all();
     for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; unit++)

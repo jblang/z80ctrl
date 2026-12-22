@@ -87,6 +87,14 @@ void cli_about(int argc, char *argv[]);
  * @param argv Command name only.
  */
 void cli_help(int argc, char *argv[]);
+#if FEAT_PATH
+/** @brief Display or replace the monitor program and script search path.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional semicolon-delimited list
+ *     of absolute FAT directories. A single semicolon clears the path.
+ */
+void cli_path(int argc, char* argv[]);
+#endif
 #ifndef __AVR__
 /** @brief Close the disk image and exit the host monitor.
  * @param argc Argument count including the command name.
@@ -147,12 +155,6 @@ void cli_mount(int argc, char* argv[]);
 void cli_unmount(int argc, char* argv[]);
 #endif
 #if FEAT_BDOS_FAT
-/** @brief Display or replace the standalone CP/M utility search path.
- * @param argc Argument count including the command name.
- * @param argv Command name followed by an optional semicolon-delimited list
- *     of absolute FAT directories. A single semicolon clears the path.
- */
-void cli_path(int argc, char* argv[]);
 /** @brief Display or set the initial user number for standalone CP/M launches.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional decimal user number from 0–31.
@@ -182,15 +184,13 @@ void cli_share(int argc, char* argv[]);
  */
 void cli_unshare(int argc, char* argv[]);
 #endif
-/** @brief Try to launch a recognized CP/M .COM from the monitor.
+/** @brief Load a resolved COM program and the standalone ZSDOS runtime.
  * @param argc Argument count including the requested program name.
  * @param argv Program name and arguments borrowed for the duration of the call.
- * @param search_path Search the configured utility directories for an unqualified name.
- *     When false, resolve the supplied name directly.
- * @retval 0 The candidate could not be resolved to a .COM file.
- * @retval 1 The .COM was recognized. An error after recognition consumes the command.
+ * @param filename Resolved path to the COM file.
+ * @param size Length of the COM file in bytes.
  */
-uint8_t cli_runcom(int argc, char* argv[], bool search_path);
+void cli_runcom(int argc, char* argv[], const char* filename, uint32_t size);
 
 /* file.c */
 /** @brief Change the current FAT directory used to resolve relative paths.
@@ -314,11 +314,6 @@ void cli_sx(int argc, char* argv[]);
  * @param filename Script path. An absent @ref AUTOEXEC is silently skipped.
  */
 void cli_exec(char* filename);
-/** @brief Execute monitor commands from a FAT file.
- * @param argc Argument count including the command name.
- * @param argv Command name followed by the batch file path.
- */
-void cli_do(int argc, char* argv[]);
 
 /* io.c */
 /** @brief Report detected memory, configured software peripherals, and probed hardware ports.

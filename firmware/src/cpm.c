@@ -239,99 +239,7 @@ void cli_unmount(int argc, char* argv[])
 }
 #endif
 
-#if FEAT_BDOS_FAT
-#if FEAT_BDOS_FAT_PATH
-/** @brief Absolute FAT directories in utility search order. */
-static char utility_dirs[BDOS_PATH_COUNT][CPMFS_ROOT_MAX];
-/** @brief Number of directories configured by the monitor's path command. */
-static uint8_t utility_count;
-
-const char* bdos_path(uint8_t index)
-{
-    return index < utility_count ? utility_dirs[index] : NULL;
-}
-
-/** @brief Canonicalize an absolute FAT 8.3 directory path in place.
- * @param[in,out] path NUL-terminated path in the mutable command line.
- * @return True if normalized within CPMFS_ROOT_MAX bytes. Discard the path on failure.
- */
-static bool normalize_directory(char* path)
-{
-    if (*path != '/' && *path != '\\')
-        return false;
-    *path = '/';
-    char* next = path + 1;
-    size_t used = 1;
-    char* part;
-    while ((part = strsep_P(&next, PSTR("/\\"))) != NULL) {
-        if (!*part || !strcmp_P(part, PSTR(".")))
-            continue;
-        if (!strcmp_P(part, PSTR(".."))) {
-            while (used > 1) {
-                --used;
-                if (path[used] == '/')
-                    break;
-            }
-            continue;
-        }
-        char canonical[13];
-        uint8_t name[11];
-        if (!fcb_short_name(part, name, canonical))
-            return false;
-        size_t len = strlen(canonical);
-        if (used > 1)
-            path[used++] = '/';
-        if (used + len >= CPMFS_ROOT_MAX)
-            return false;
-        memcpy(path + used, canonical, len);
-        used += len;
-    }
-    path[used] = 0;
-    return true;
-}
-
-void cli_path(int argc, char* argv[])
-{
-    if (argc == 1) {
-        for (uint8_t i = 0; i < utility_count; ++i) {
-            if (i)
-                putchar(';');
-            fputs(utility_dirs[i], stdout);
-        }
-        if (!utility_count)
-            putchar(';');
-        putchar('\n');
-        return;
-    }
-
-    /* Validate the whole replacement before changing the active path. */
-    char* dirs[BDOS_PATH_COUNT];
-    uint8_t count = 0;
-    char* next = argv[1];
-    char* dir;
-    while ((dir = strsep_P(&next, PSTR(";"))) != NULL) {
-        if (!*dir)
-            continue;
-        if (count == BDOS_PATH_COUNT || !normalize_directory(dir)) {
-            puts_P(PSTR("invalid CP/M search path"));
-            return;
-        }
-        dirs[count++] = dir;
-    }
-    for (uint8_t i = 0; i < count; ++i)
-        strcpy(utility_dirs[i], dirs[i]);
-    utility_count = count;
-}
-
-#else
-const char* bdos_path(uint8_t index)
-{
-    (void)index;
-    return NULL;
-}
-#endif
-
-#if FEAT_BDOS_FAT_INITIAL_USER
+#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER
 void cli_cpmuser(int argc, char* argv[])
 {
     if (argc == 2) {
@@ -345,7 +253,6 @@ void cli_cpmuser(int argc, char* argv[])
     printf_P(PSTR("CP/M user %u\n"), bdos_initial_user);
 }
 
-#endif
 #endif
 
 #if FEAT_DEBUG_BDOS
@@ -466,78 +373,48 @@ static bool regular_file(const char* path, FILINFO* info)
     return f_stat(path, info) == FR_OK && !(info->fattrib & AM_DIR);
 }
 
-uint8_t cli_runcom(int argc, char* argv[], bool search_path)
+void cli_runcom(int argc, char* argv[], const char* filename, uint32_t size)
 {
-    char filename[MAXBUF]; /* Candidate path with the .com extension. */
-    if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".com")))
-        return 0;
-    FILINFO program; /* File attributes and byte length from the initial lookup. */
-    if (search_path) {
-#if FEAT_BDOS_FAT_PATH
-        if (strpbrk(filename, "/\\:"))
-            return 0;
-        char name[13];
-        if (strlen(filename) >= sizeof name)
-            return 0;
-        strcpy(name, filename);
-        uint8_t i;
-        for (i = 0; i < utility_count; ++i) {
-            const char* dir = utility_dirs[i];
-            strcpy(filename, dir);
-            if (dir[1])
-                strcat(filename, "/");
-            strcat(filename, name);
-            if (regular_file(filename, &program))
-                break;
-        }
-        if (i == utility_count)
-            return 0;
-#else
-        return 0;
-#endif
-    } else if (!regular_file(filename, &program)) {
-        return 0;
-    }
     char tail[BDOS_COMMAND_TAIL_SIZE]; /* Encoded CP/M command tail installed by bdos_init(). */
     if (!bdos_build_command_tail(argc, argv, tail)) {
         puts_P(PSTR("CP/M command tail is too long"));
-        return 1;
+        return;
     }
-    if (program.fsize == 0 || program.fsize > 0xff00UL) {
+    if (size == 0 || size > 0xff00UL) {
         puts_P(PSTR("COM file has an invalid size"));
-        return 1;
+        return;
     }
-    uint32_t program_end = 0x100 + program.fsize;
+    uint32_t program_end = 0x100 + size;
     /* runtime is the first BDOS path found, using current directory before root. */
+    FILINFO info;
     const char* runtime = NULL;
-    if (regular_file("zsdos.bin", &program)) {
+    if (regular_file("zsdos.bin", &info)) {
         runtime = "zsdos.bin";
-    } else if (regular_file("/zsdos.bin", &program)) {
+    } else if (regular_file("/zsdos.bin", &info)) {
         runtime = "/zsdos.bin";
     }
     if (!runtime) {
         puts_P(PSTR("missing zsdos.bin"));
-        return 1;
+        return;
     }
     FRESULT root_result = bdos_capture_launch_root();
     if (root_result != FR_OK) {
         printf_P(PSTR("cannot use the current directory as CP/M drive A: %S\n"), ffw_error(root_result));
-        return 1;
+        return;
     }
     uint32_t start = load_cpm_image(runtime, program_end, 0x10000UL, true);
     if (start == UINT32_MAX) {
         printf_P(PSTR("incompatible, unreadable or oversized ZSDOS runtime: %s\n"), runtime);
-        return 1;
+        return;
     }
     if (load_cpm_image(filename, 0x100, start, false) == UINT32_MAX) {
         puts_P(PSTR("cannot load COM program"));
-        return 1;
+        return;
     }
     bdos_init(argc, argv, tail);
     z80_reset(start);
     z80_run();
     bdos_finish();
     putchar('\n');
-    return 1;
 }
 #endif

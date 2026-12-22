@@ -18,6 +18,14 @@ Use [parse_uint](../../firmware/lib/util/strutil.h) for a bounded number
 and its `_err` variant when the monitor should print the diagnostic.
 `filename_with_suffix` checks the destination size before writing.
 
+After a built-in miss, [the dispatcher](../../firmware/src/cli.c) tries
+programs and scripts in [lookup order](../reference/monitor-commands.md#command-lines-and-paths).
+[searchpath.c](../../firmware/lib/util/searchpath.c) validates and stores
+the directories. The monitor passes the resolved filename to the loader
+and keeps the original command tokens for the guest. Standalone BDOS also
+uses those directories for read-only support files. CP/NET uses only
+the mapped export for each drive.
+
 ## File and memory helpers
 
 - [ffw_write_exact](../../firmware/lib/util/ffwrap.h) reports a short write

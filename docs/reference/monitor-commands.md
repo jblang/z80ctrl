@@ -15,11 +15,14 @@ examples and [firmware installation] for upload instructions.
   contain up to 79 characters. Script lines can contain up to 255 characters
   and 127 tokens including the command name. The monitor discards overlong
   lines in full.
-- The monitor tries built-ins, a local `.COM`, then a local `.PRG`. For an
-  unqualified program name it next searches for a `.COM` in the directories
-  listed by `path`. With `FEAT_BDOS_FAT=0` the monitor searches only built-ins
-  and local `.PRG` files. Include the desired extension when a built-in or
-  another executable shares the same base name.
+- Built-in commands take precedence. For a bare name, the monitor tries
+  `.COM`, `.PRG` and `.Z8C` in the current directory, then in that order
+  in each directory listed by [`path`](#files-directories-and-scripts).
+  The first matching file wins, even if it fails to load.
+- Include the extension to select a file type or bypass a built-in.
+  Include a directory, such as `./` or `/TOOLS/`, to bypass the search path.
+  With `FEAT_BDOS_FAT=0`, the monitor skips `.COM` files.
+  With `FEAT_PATH=0`, it only checks the current or specified directory.
 - Use 8.3 names on the SD card. Leading `/` means the SD root. Relative paths
   begin at the monitor's current directory. Use `.` for the current directory
   and `..` for its parent.
@@ -39,7 +42,11 @@ examples and [firmware installation] for upload instructions.
 | `copy <source> [source ...] <dest>`, `cp`† | Copy files to new destinations. An existing destination file produces an error. |
 | `ren <source> [source ...] <dest>`, `move`†, `mv`† | Rename or move files or directories. |
 | `del <path> [path ...]`, `era`†, `rm`†, `rd`†, `rmdir`† | Delete files or empty directories. All aliases use the same deletion handler. |
-| `do <script>` | Echo and execute monitor commands from a text file. Startup tries `AUTOEXEC.Z8C` at the SD root. |
+| `path [/dir1;/dir2;...]` (`FEAT_PATH`) | Display or replace the search path for programs and scripts. Supply up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
+| `<script>[.Z8C]` | Echo and execute commands from a [monitor script](../guides/monitor.md#write-scripts). Scripts take no arguments. Startup tries `AUTOEXEC.Z8C` at the SD root. |
+
+When updating older scripts, replace `do INIT.Z8C` with `INIT.Z8C`.
+Rename scripts that used another extension to `.Z8C`.
 
 `dir`, `ls`, `copy`, `ren`, and `del` use FatFs patterns in the final path
 component. Use `*` for a run of characters and `?` for one character. For
@@ -193,7 +200,8 @@ drive letters.
 - **Directory exports.** Either standalone BDOS or CP/NET enables `share`
   and `unshare`. Standalone programs use the launch directory as `A:` and
   exports on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`.
-  The `cpmuser` and `path` commands apply to standalone launches.
+  The `cpmuser` command selects the initial user for standalone launches.
+  Standalone programs can also find [support files on the monitor search path](../guides/cpm-on-fat.md#find-shared-utilities).
 
 Close native FAT handles before mounting an image. Write-protected files
 and volumes open read-only. `mount` opens existing files of recognized
@@ -219,7 +227,6 @@ through `E:` to `I:` through `L:`.
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `unshare <drive\|all>` | Remove a directory export or all exports. |
 | `cpmuser [0-31]` (`FEAT_BDOS_FAT_INITIAL_USER`) | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
-| `path [/dir1;/dir2;...]` (`FEAT_BDOS_FAT_PATH`) | Display the CP/M search path, or replace it with up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
 | `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`FEAT_DEBUG_BDOS=1`). |
 
 - [Run CP/M programs directly from the SD card]

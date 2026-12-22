@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "bdos.h"
+#include "searchpath.h"
 #include "floppy.h"
 #include "diskimg.h"
 #include "ff.h"
@@ -48,9 +49,11 @@ static uint32_t program_size, runtime_size, image_bytes;
 static uint16_t runtime_address;
 static bool runtime_open, image_open, fail_runtime_load, fail_program_load;
 static uint8_t memory[65536];
-static char paths[16][MAXBUF];
+static char paths[32][MAXBUF];
 static bool stale_runtime, shadow_dirs;
 static const char* library_com;
+static const char* library_prg;
+static const char* script;
 
 static char loaded[MAXBUF], builtin_arg[MAXBUF];
 static const char* last_message;
@@ -74,7 +77,7 @@ static void reset(void)
     base_addr = reset_address = 0;
     program_size = 32;
     stale_runtime = false;
-    library_com = NULL;
+    library_com = library_prg = script = NULL;
     shadow_dirs = false;
     runtime_address = 0xf0fd;
     runtime_size = BDOS_HEADER_SIZE + 0xff33 - runtime_address;
@@ -111,7 +114,9 @@ FRESULT f_stat(const TCHAR* path, FILINFO* info)
             *info = (FILINFO){ .fsize = program_size };
         return FR_OK;
     }
-    if (prg_present && strcasecmp(path, "Demo.prg") == 0) {
+    if ((prg_present && !strcasecmp(path, "Demo.prg")) ||
+        (library_prg && !strcasecmp(path, library_prg)) ||
+        (script && !strcasecmp(path, script))) {
         *info = (FILINFO){0};
         return FR_OK;
     }
@@ -167,6 +172,8 @@ uint32_t mem_loadbin(mem_writefunc_t write, char* name, int32_t start, uint32_t 
 {
     assert(write == mem_write_banked);
     record_load(name);
+    if (fail_program_load)
+        return UINT32_MAX;
     return start >= 0 ? (uint32_t)start : 0x1234;
 }
 
@@ -254,6 +261,12 @@ void dma_clear_prg_args(void)
     active_prg_argc = 0;
     active_prg_argv = NULL;
     prg_args_cleared = true;
+}
+
+void cli_exec(char* filename)
+{
+    assert(script && !strcasecmp(filename, script));
+    record_load(filename);
 }
 
 void z80_reset(uint32_t addr) { reset_address = addr; }
@@ -435,7 +448,6 @@ UNUSED_COMMAND(debug)
 UNUSED_COMMAND(del)
 UNUSED_COMMAND(dir)
 UNUSED_COMMAND(disasm)
-UNUSED_COMMAND(do)
 UNUSED_COMMAND(esc)
 UNUSED_COMMAND(in)
 UNUSED_COMMAND(loadbin)
@@ -515,16 +527,16 @@ static void check_dispatch(void)
     assert((strstr(last_message, "bdos_fat_clock_set\n") != NULL) == (FEAT_BDOS_FAT && FEAT_RTC && FEAT_BDOS_FAT_CLOCK_SET));
     assert((strstr(last_message, "bdos_fat_file_stamp_write\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_FILE_STAMP_WRITE));
     assert((strstr(last_message, "bdos_fat_initial_user\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER));
-    assert((strstr(last_message, "bdos_fat_path\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_PATH));
+    assert((strstr(last_message, "path\n") != NULL) == FEAT_PATH);
     assert((strstr(last_message, "bdos_fat_submit_scan\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_SUBMIT_SCAN));
     assert((strstr(last_message, "bdos_fat_wildcard_mutations\n") != NULL) == (FEAT_CPM_FAT && FEAT_BDOS_FAT_WILDCARD_MUTATIONS));
     assert((strstr(last_message, "cpnet_fat_cpm3\n") != NULL) == (FEAT_CPNET_FAT && FEAT_CPNET_FAT_CPM3));
     assert((strstr(last_message, "xmodem_1k\n") != NULL) == (FEAT_XYMODEM && FEAT_XMODEM_1K));
     dispatch("x");
-    assert(probes == (FEAT_BDOS_FAT ? 2 : 1) && loads == 0 && writes == 0);
+    assert(probes == (FEAT_BDOS_FAT ? 3 : 2) && loads == 0 && writes == 0);
     if (FEAT_BDOS_FAT)
         assert(strcmp(paths[0], "x.com") == 0);
-    assert(strcmp(paths[probes - 1], "x.prg") == 0);
+    assert(!strcmp(paths[probes - 2], "x.prg") && !strcmp(paths[probes - 1], "x.z8c"));
     assert(strncmp(last_message, "unknown command", 15) == 0);
 
     reset();
@@ -659,6 +671,72 @@ static void check_net_exports(void)
     assert(net_unmount_alls == 1);
 }
 
+/* Exercise the same path and script rules in builds with and without CP/M. */
+static void check_search_path(void)
+{
+    reset();
+    script = "Demo.Z8C";
+    dispatch("do demo.z8c");
+    assert(!loads && !strncmp(last_message, "unknown command", 15));
+    dispatch("DeMo");
+    assert(loads == 1 && !strcmp(loaded, "DeMo.z8c"));
+    dispatch("demo.z8c extra");
+    assert(loads == 1 && !strcmp(last_message, "scripts take no arguments\n"));
+    prg_present = true;
+    dispatch("demo");
+    assert(launches == 1 && !strcmp(loaded, "demo.prg"));
+    dispatch("DeMo.Z8C");
+    assert(loads == 3 && !strcmp(loaded, "DeMo.Z8C"));
+
+    reset();
+    prg_present = fail_program_load = true;
+    script = "demo.z8c";
+    dispatch("demo");
+    assert(!launches && loads == 1 && !strcmp(loaded, "demo.prg"));
+
+    reset();
+    dispatch("path /one;/two");
+    if (!FEAT_PATH) {
+        assert(!searchpath_get(0) && !strncmp(last_message, "unknown command", 15));
+        return;
+    }
+    assert(!strcmp(searchpath_get(0), "/ONE") && !strcmp(searchpath_get(1), "/TWO"));
+    dispatch("path /valid;/toolong99");
+    dispatch("path /bad.*");
+    dispatch("path /a.b.c");
+    assert(!strcmp(searchpath_get(0), "/ONE") && !strcmp(searchpath_get(1), "/TWO"));
+
+    reset();
+    script = "/ONE/DEMO.Z8C";
+    library_prg = "/TWO/DEMO.PRG";
+    library_com = "/TWO/DEMO.COM";
+    dispatch("demo");
+    assert(!launches && loads == 1 && !strcasecmp(loaded, script));
+    dispatch("DeMo.PrG MiXeD");
+    assert(launches == 1 && !strcasecmp(loaded, library_prg));
+    assert(!strcmp(captured_prg_args[0], "DeMo.PrG") && !strcmp(captured_prg_args[1], "MiXeD"));
+    script = "DEMO.Z8C";
+    dispatch("demo");
+    assert(launches == 1 && loads == 3 && !strcasecmp(loaded, script));
+
+    reset();
+    script = "/ONE/DEMO.Z8C";
+    dispatch("./demo");
+    assert(!loads && probes == (FEAT_BDOS_FAT ? 3 : 2));
+    dispatch("/One/demo");
+    assert(loads == 1 && !strcasecmp(loaded, script));
+
+    reset();
+    dispatch("path /;/.bad");
+    assert(!strcmp(searchpath_get(0), "/ONE"));
+    dispatch("path /;/BIN.123");
+    library_prg = "/DEMO.PRG";
+    dispatch("demo");
+    assert(launches == 1 && !strcasecmp(loaded, library_prg));
+    dispatch("path ;");
+    assert(!searchpath_get(0));
+}
+
 static void check_programs(void)
 {
     reset();
@@ -700,8 +778,6 @@ static void check_programs(void)
         assert(captured_prg_argc == 2 && !strcmp(captured_prg_args[1], "MiXeD"));
         dispatch("Demo.com");
         assert(launches == 1 && !strncmp(last_message, "unknown command", 15));
-        dispatch("path");
-        assert(!strncmp(last_message, "unknown command", 15));
         dispatch("cpmuser");
         assert(!strncmp(last_message, "unknown command", 15));
         return;
@@ -750,33 +826,33 @@ static void check_programs(void)
     reset();
     library_com = "/TOOLS/DEMO.COM";
     shadow_dirs = true;
-    if (!FEAT_BDOS_FAT_PATH) {
+    if (!FEAT_PATH) {
         dispatch("path /TOOLS");
         assert(!strncmp(last_message, "unknown command", 15));
         dispatch("demo");
-        assert(!launches && !bdos_path(0));
+        assert(!launches && !searchpath_get(0));
     } else {
-        assert(!bdos_path(0));
+        assert(!searchpath_get(0));
         dispatch("path /zsdos;\\TEMP\\..\\tools/");
-        assert(!strcmp(bdos_path(0), "/ZSDOS") && !strcmp(bdos_path(1), "/TOOLS") && !bdos_path(2));
+        assert(!strcmp(searchpath_get(0), "/ZSDOS") && !strcmp(searchpath_get(1), "/TOOLS") && !searchpath_get(2));
         dispatch("path /OK;relative");
-        assert(!strcmp(last_message, "invalid CP/M search path\n"));
+        assert(!strcmp(last_message, "invalid search path\n"));
         dispatch("path /A;/B;/C;/D;/E");
-        assert(!strcmp(bdos_path(0), "/ZSDOS") && !strcmp(bdos_path(1), "/TOOLS") && !bdos_path(2));
+        assert(!strcmp(searchpath_get(0), "/ZSDOS") && !strcmp(searchpath_get(1), "/TOOLS") && !searchpath_get(2));
         dispatch("cpmuser 31");
         dispatch("demo");
         assert(launches == 1 && !strcasecmp(loaded, library_com));
         assert(memory[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum)] == (FEAT_BDOS_FAT_INITIAL_USER ? 31 : 0));
         dispatch("path /one;/two;/three;/four");
-        assert(!strcmp(bdos_path(0), "/ONE") && !strcmp(bdos_path(3), "/FOUR") && !bdos_path(4));
+        assert(!strcmp(searchpath_get(0), "/ONE") && !strcmp(searchpath_get(3), "/FOUR") && !searchpath_get(4));
         dispatch("path /12345678/12345678/12345678/12345678/12");
-        assert(!strcmp(bdos_path(0), "/12345678/12345678/12345678/12345678/12"));
+        assert(!strcmp(searchpath_get(0), "/12345678/12345678/12345678/12345678/12"));
         dispatch("path /12345678/12345678/12345678/12345678/123");
-        assert(!strcmp(bdos_path(0), "/12345678/12345678/12345678/12345678/12"));
+        assert(!strcmp(searchpath_get(0), "/12345678/12345678/12345678/12345678/12"));
         dispatch("path /tools");
-        assert(!strcmp(bdos_path(0), "/TOOLS") && !bdos_path(1));
+        assert(!strcmp(searchpath_get(0), "/TOOLS") && !searchpath_get(1));
         dispatch("path ;");
-        assert(!bdos_path(0));
+        assert(!searchpath_get(0));
         library_com = "/ZSDOS/DEMO.COM";
         dispatch("cpmuser 0");
         dispatch("demo");
@@ -1098,6 +1174,7 @@ int main(void)
     check_trace_commands();
     check_image_mounts();
     check_net_exports();
+    check_search_path();
     check_programs();
     check_limits();
     check_memory_arguments();

@@ -52,7 +52,6 @@ CMD("dir", 0, 1, CLI_U_PATH_OPT, "shows directory listing in long format", cli_d
 #if FEAT_DISASM
 CMD("disasm", 1, 2, "<start> [end]", "disassembles memory location", cli_disasm)
 #endif
-CMD("do", 1, 1, "<script>", "execute a batch file", cli_do)
 CMD("dump", 0, 2, CLI_U_ADDR_END, "dump memory in hex and ascii (alias d)", cli_dump)
 CMD("d", 0, 2, CLI_U_ADDR_END, "", cli_dump)
 CMD("era", 1, CLI_ANY, CLI_U_FILENAME, "", cli_del)
@@ -85,8 +84,8 @@ CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
 CMD("move", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("mv", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
-#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_PATH
-CMD("path", 0, 1, "[/dir1;/dir2;...]", "set or display the CP/M search path", cli_path)
+#if FEAT_PATH
+CMD("path", 0, 1, "[/dir1;/dir2;...]", "set or display the program and script search path", cli_path)
 #endif
 CMD("poke", 1, CLI_ANY, "<addr> [values]+", "poke values into memory", cli_poke)
 #ifndef __AVR__

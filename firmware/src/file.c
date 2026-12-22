@@ -376,9 +376,3 @@ void cli_exec(char* filename)
         ffw_close(&fil);
     }
 }
-
-void cli_do(int argc, char* argv[])
-{
-    (void)argc;
-    cli_exec(argv[1]);
-}

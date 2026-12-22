@@ -12,6 +12,7 @@ def register_cases(run_rev6_mock, firmware):
         "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
     ))
     cli_sources = (
+        "lib/util/searchpath.c",
         "test/cli_mock_test.c", "lib/util/term.c", "test/memory16_mock.c", "src/cli.c", "src/cpm.c", "src/memory.c",
         "lib/bus/memstream.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/cpmclock.c",
         "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/ihex.c", "lib/util/strutil.c",
@@ -27,7 +28,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("cli-reduced", cli_sources,
                   (*no_rtc, "-DFEAT_DISASM=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",
                    "-DFEAT_HELP_DESCRIPTIONS=0", "-DFEAT_TMS9918=0",
-                   "-DFEAT_BDOS_FAT_PATH=0", "-DFEAT_BDOS_FAT_INITIAL_USER=0"))
+                   "-DFEAT_PATH=0", "-DFEAT_BDOS_FAT_INITIAL_USER=0"))
     run_rev6_mock("cli-no-bdos", cli_sources, (*no_rtc, "-DFEAT_BDOS_FAT=0"))
     run_rev6_mock("cli-no-altair", cli_sources, (*no_rtc, "-DFEAT_SIMH_FLOPPY=0"))
     no_simh = ("-DFEAT_SIMH=0", "-DFEAT_SIMH_HDSK=0")
@@ -94,6 +95,7 @@ def register_cases(run_rev6_mock, firmware):
         "lib/util/ffwrap.c", "lib/util/strutil.c",
     ))
     bdos_sources = (
+        "lib/util/searchpath.c",
         "test/bdos_mock_test.c", "test/memory16_mock.c",
         "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/cpmclock.c", "lib/emulation/fcb.c",
         "lib/util/ffwrap.c", "lib/util/strutil.c",
@@ -101,7 +103,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("bdos", bdos_sources, (*no_rtc, "-Werror=return-type"))
     run_rev6_mock("bdos-bdos-only", bdos_sources, (*no_rtc, "-DFEAT_CPNET_FAT=0"))
     run_rev6_mock("bdos-reduced", bdos_sources,
-                  (*no_rtc, "-DFEAT_BDOS_FAT_PATH=0", "-DFEAT_BDOS_FAT_SUBMIT_SCAN=0",
+                  (*no_rtc, "-DFEAT_PATH=0", "-DFEAT_BDOS_FAT_SUBMIT_SCAN=0",
                    "-DFEAT_BDOS_FAT_FILE_STAMP_WRITE=0", "-DFEAT_BDOS_FAT_CLOCK_SET=0"))
     run_rev6_mock("bdos-trace", bdos_sources,
                   (*no_rtc, "-DFEAT_DEBUG_BDOS=1", "-Werror=return-type"))
@@ -119,6 +121,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("cpmclock-rtc", clock_sources, mock_rtc)
     cpnet_common = (
         "test/memory16_mock.c",
+        "lib/util/searchpath.c",
         "lib/emulation/cpnet.c", "lib/emulation/bdos.c", "lib/emulation/cpmfs.c", "lib/emulation/fat.c", "test/acia_stub.c", "lib/emulation/cpmclock.c", "lib/peripherals/rtc.c",
         "lib/emulation/fcb.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )

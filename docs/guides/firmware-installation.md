@@ -154,8 +154,8 @@ enables a feature and `0` disables it.
 | `FEAT_BDOS_FAT_SUBMIT_SCAN=0` | Skips the submit-file scan after standalone drive reset. A successful reset returns zero. |
 | `FEAT_BDOS_FAT_CLOCK_SET=0` | Disables clock setting through ZSDOS function 99. Clock reads and the monitor’s `date` command still work. |
 | `FEAT_BDOS_FAT_FILE_STAMP_WRITE=0` | Disables ZSDOS function 103. COPY and LBREXT lose modification-time preservation. ZXD can still read directory timestamps. |
-| `FEAT_BDOS_FAT_PATH=0` | Removes the `path` command and utility searches for programs and support files. Local COM and FAT drive lookups still work. |
 | `FEAT_BDOS_FAT_INITIAL_USER=0` | Removes `cpmuser`. Standalone programs start as user zero and can change users through BDOS. |
+| `FEAT_PATH=0` | Removes the monitor `path` command and search directories for programs, scripts and standalone CP/M support files. Local and explicit paths still work. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
 | `FEAT_ZMODEM=0` | Removes `sz`, `rz`, and automatic ZMODEM reception. |
 | `FEAT_XMODEM_1K=0` | Sends 128-byte packets instead of 1 KiB packets in `sx`. |
@@ -199,6 +199,9 @@ See [J4 jumper settings] for valid `IOWAIT_RANGE` constants and
 CP/NET defaults to the standalone BDOS setting. Set either feature explicitly
 to build it on its own. Both provide `share` and `unshare`. CP/M 3 extensions
 require CP/NET. [Flag definitions]
+
+The monitor search path works with or without standalone BDOS.
+Replace `FEAT_BDOS_FAT_PATH` with `FEAT_PATH` in existing build overrides.
 
 You can build either disk controller on its own. If you leave out both Altair
 and RomWBW, the monitor no longer needs image slots, so `mount` and `unmount`

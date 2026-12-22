@@ -51,6 +51,7 @@
 ### Commands and scripts
 
 - [Look up a monitor command].
+- [Find programs and scripts].
 - [Write a monitor script].
 - [Run a monitor script at startup].
 
@@ -188,6 +189,7 @@
 [Troubleshoot uploads, the serial console or SD card access]:
   firmware-installation.md#installation-troubleshooting
 [Look up a monitor command]: ../reference/monitor-commands.md
+[Find programs and scripts]: monitor.md#find-programs-and-scripts
 [Write a monitor script]: monitor.md#write-scripts
 [Run a monitor script at startup]: monitor.md#write-scripts
 [Copy, rename or delete a file]: monitor.md#file-management

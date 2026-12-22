@@ -15,7 +15,7 @@ SOURCES = (
     "lib/emulation/diskimg.c", "lib/emulation/dma.c", "lib/emulation/fat.c",
     "lib/emulation/fcb.c", "lib/emulation/floppy.c", "lib/fatfs/ff.c",
     "lib/iox/mcp23s17.c", "lib/peripherals/rtc.c",
-    "lib/util/disasm.c", "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/term.c",
+    "lib/util/searchpath.c", "lib/util/disasm.c", "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/term.c",
 )
 
 DEFINES = [

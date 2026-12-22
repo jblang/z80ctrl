@@ -48,6 +48,7 @@
 #include "harvard.h"
 
 #include "bdos.h"
+#include "searchpath.h"
 #include "dma.h"
 #include "cpmclock.h"
 #include "cpmfs.h"
@@ -58,6 +59,7 @@
 #endif
 
 #if FEAT_CPM_FAT
+_Static_assert(SEARCHPATH_DIR_SIZE <= CPMFS_ROOT_MAX, "utility directories must fit BDOS paths");
 /** @brief Address of the default CP/M filename fields. */
 #define DEFFCB 0x5c
 /** @brief Address of the default DMA buffer, which initially holds the command tail. */
@@ -356,10 +358,10 @@ static uint8_t open_file(const char* root, const bdos_mailbox_t* mb, fcb_t* fcb,
         return status;
     }
     char name[13];
-    if (!FEAT_BDOS_FAT_PATH || qualified || !lookup_miss(*fr) || !fcb_fatname(name, fcb->fn))
+    if (!FEAT_PATH || qualified || !lookup_miss(*fr) || !fcb_fatname(name, fcb->fn))
         return status;
 
-    for (uint8_t i = 0; (root = bdos_path(i)) != NULL; ++i) {
+    for (uint8_t i = 0; (root = searchpath_get(i)) != NULL; ++i) {
         status = open_area(root, 0, fcb, true, fr);
         if (status == CPMFS_OK) {
             fcb->s1 = FCB_USER_VALID | FCB_MONITOR_PATH | i;
@@ -592,7 +594,7 @@ NOINLINE void bdos_execute(uint16_t addr)
                 (FCB_USER_VALID | FCB_MONITOR_PATH) &&
             (curfcb.fn[6] & FCB_PATH_FLAG) && mb.func != F_OPEN && mb.func != F_MAKE;
         if (path_hit) {
-            root = FEAT_BDOS_FAT_PATH ? bdos_path(curfcb.s1 & 31) : NULL;
+            root = searchpath_get(curfcb.s1 & 31);
             drive_ro = true;
             mb.usernum = 0;
         } else {

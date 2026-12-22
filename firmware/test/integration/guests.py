@@ -316,7 +316,7 @@ def run(workdir, execute, card):
     image, output = launch("args", "/EXAMPLES/args.prg one two-words 3")
     check_tail(image, output, "Args: 3", "0: one", "1: two-words", "2: 3")
 
-    image, output = launch("cat", "/EXAMPLES/cat.prg CAT.TXT")
+    image, output = launch("cat", "path /EXAMPLES", "cat.prg CAT.TXT")
     cat_text = f"{first_line}\r\n{second_line}\r\n{last_line}\r\n"
     require(output.partition(HALT)[0].endswith(cat_text), image,
             f"the full text with CRLF line endings ({cat_text!r})", output)

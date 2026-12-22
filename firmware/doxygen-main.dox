@@ -38,11 +38,12 @@
  * <a href="../../../docs/reference/monitor-commands.md">monitor command reference</a>
  * for user-facing syntax.
  *
- * If the name has no built-in match, @ref cli_runcom() tries a CP/M
- * program first. A recognized COM file owns the request even if loading
- * fails. Otherwise @ref cli_runprg() tries a native program. CP/M launch
- * builds a command tail in Z80 memory. Native launch makes the borrowed
- * arguments available through DMA until the guest exits.
+ * After a built-in miss, try .COM, .PRG and .Z8C in the current directory,
+ * then in each directory from @ref firmware/lib/util/searchpath.c.
+ * An explicit extension selects one type. A directory bypasses the search
+ * path. The first match owns the request even if loading fails.
+ * @ref cli_runcom() prepares a CP/M command tail. Native programs receive
+ * the original arguments through DMA. @ref cli_exec() runs monitor scripts.
  */
 
 /** @defgroup bus Z80 bus and memory

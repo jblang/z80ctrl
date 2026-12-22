@@ -33,8 +33,8 @@
  *    names and operand counts in cli_commands.h.
  * 3. A built-in receives a temporary argv pointing into the mutable line.
  *    Those strings remain valid until its handler returns.
- * 4. An unmatched name is tried as a CP/M .COM, then as a native .PRG.
- *    Recognizing a .COM consumes the command even if loading fails.
+ * 4. Try .COM, .PRG and .Z8C in the current directory, then each path
+ *    directory. A match consumes the command even if loading fails.
  */
 
 #include <stdint.h>
@@ -51,6 +51,7 @@
 #include "harvard.h"
 #include "ihex.h"
 #include "strutil.h"
+#include "searchpath.h"
 #include "term.h"
 
 #include "z80ctrl.h"
@@ -165,9 +166,6 @@ static const char cli_features[] PROGMEM =
 #if FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER
     "bdos_fat_initial_user\n"
 #endif
-#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_PATH
-    "bdos_fat_path\n"
-#endif
 #if FEAT_BDOS_FAT && FEAT_BDOS_FAT_SUBMIT_SCAN
     "bdos_fat_submit_scan\n"
 #endif
@@ -200,6 +198,9 @@ static const char cli_features[] PROGMEM =
 #endif
 #if FEAT_MSX_KEY
     "msx_key\n"
+#endif
+#if FEAT_PATH
+    "path\n"
 #endif
 #if FEAT_ROMWBW
     "romwbw\n"
@@ -292,6 +293,26 @@ cli_command_t cli_parse_command(const char* start)
     return cmd;
 }
 
+#if FEAT_PATH
+void cli_path(int argc, char* argv[])
+{
+    if (argc == 1) {
+        const char* dir;
+        uint8_t i;
+        for (i = 0; (dir = searchpath_get(i)) != NULL; ++i) {
+            if (i)
+                putchar(';');
+            fputs(dir, stdout);
+        }
+        if (!i)
+            putchar(';');
+        putchar('\n');
+    } else if (!searchpath_set(argv[1])) {
+        puts_P(PSTR("invalid search path"));
+    }
+}
+#endif
+
 void cli_help(int argc, char* argv[])
 {
     cli_command_t cmd; /* Current flash table entry, with next as the cursor. */
@@ -310,31 +331,107 @@ void cli_help(int argc, char* argv[])
     term_watch_ctrl_c(false);
 }
 
-/** @brief Try to run a native .PRG with its two-byte little-endian load address.
+/** @brief Run a native program with the original command tokens available over DMA.
+ * @param filename Resolved path to the native program.
  * @param argc Argument count including the requested program name.
- * @param argv Program name and arguments, normally borrowed from cli_dispatch().
- * Keep them valid until the guest returns and the DMA argument registration is cleared.
- * @retval 0 The candidate could not be resolved to a .PRG.
- * @retval 1 The candidate was found and execution returned to the monitor.
+ * @param argv Tokens borrowed until the guest exits.
  */
-uint8_t cli_runprg(int argc, char* argv[])
+static void run_prg(char* filename, int argc, char* argv[])
 {
-    char filename[MAXBUF]; /* Candidate path with the .prg extension. */
-    if (!filename_with_suffix(filename, sizeof filename, argv[0], PSTR(".prg")))
-        return 0;
-    FILINFO info;
-    if (f_stat(filename, &info) == FR_OK && !(info.fattrib & AM_DIR)) {
-        /* start is the 16-bit entry address returned by the raw loader. */
-        uint16_t start = mem_loadbin(mem_write_banked, filename, -1, 0, 0);
-        dma_set_prg_args((uint8_t)argc, argv);
-        z80_reset(start);
-        z80_run();
-        dma_clear_prg_args();
-        putchar('\n');
-        return 1;
-    } else {
-        return 0;
+    uint32_t start = mem_loadbin(mem_write_banked, filename, -1, 0, 0);
+    if (start == UINT32_MAX)
+        return;
+    dma_set_prg_args((uint8_t)argc, argv);
+    z80_reset(start);
+    z80_run();
+    dma_clear_prg_args();
+    putchar('\n');
+}
+
+/** @brief External file types in lookup order within one directory. */
+typedef enum {
+    PROGRAM_COM,    /**< Standalone CP/M program. */
+    PROGRAM_PRG,    /**< Native program. */
+    PROGRAM_Z8C,    /**< Monitor script. */
+    PROGRAM_NONE    /**< No matching file. */
+} program_t;
+
+/** @brief File extensions indexed by program_t. */
+static const char suffixes[][5] PROGMEM = { ".com", ".prg", ".z8c" };
+
+/** @brief Resolve a command without changing the working directory.
+ * @param name Command token, possibly with a directory or extension.
+ * @param[out] filename Buffer of MAXBUF bytes for the first matching path.
+ * @param[out] info Metadata for the matching file.
+ * @return The file type, or PROGRAM_NONE when lookup fails.
+ */
+static program_t find_program(const char* name, char* filename, FILINFO* info)
+{
+    const char* base = name;
+    const char* separator;
+    while ((separator = strpbrk_P(base, PSTR("/\\:"))) != NULL)
+        base = separator + 1;
+    const char* ext = strchr(base, '.');
+    char* dest = filename;
+    for (uint8_t i = 0; ; ++i) {
+        size_t available = MAXBUF - (dest - filename);
+        for (uint8_t type = FEAT_BDOS_FAT ? PROGRAM_COM : PROGRAM_PRG; type < PROGRAM_NONE; ++type) {
+            PGM_P suffix = suffixes[type];
+            if (ext && strcasecmp_P(ext, suffix))
+                continue;
+            if (filename_with_suffix(dest, available, name, suffix) &&
+                f_stat(filename, info) == FR_OK && !(info->fattrib & AM_DIR))
+                return type;
+        }
+        if (!FEAT_PATH || base != name)
+            return PROGRAM_NONE;
+        const char* dir = searchpath_get(i);
+        if (!dir)
+            return PROGRAM_NONE;
+        strcpy(filename, dir);
+        dest = filename + strlen(filename);
+        if (dir[1])
+            *dest++ = '/';
     }
+}
+
+/** @brief A script needs its resolved name only after token processing ends. */
+typedef union {
+    char* argv[MAXARGS];   /**< Borrowed command tokens and a NULL sentinel. */
+    char script[MAXBUF];   /**< Resolved script name for nested dispatch. */
+} command_t;
+
+/** @brief Launch a program or hand a resolved script back to the dispatcher.
+ * Return before entering a nested script to release the lookup and loader buffers.
+ * @param argc Argument count including the requested name.
+ * @param[in,out] cmd Original tokens, replaced by the script path on a script match.
+ * @return True when the dispatcher should execute cmd->script.
+ */
+static NOINLINE bool launch(int argc, command_t* cmd)
+{
+    char filename[MAXBUF];
+    FILINFO info;
+    char** argv = cmd->argv;
+    switch (find_program(argv[0], filename, &info)) {
+    case PROGRAM_COM:
+        if (FEAT_BDOS_FAT)
+            cli_runcom(argc, argv, filename, info.fsize);
+        break;
+    case PROGRAM_PRG:
+        run_prg(filename, argc, argv);
+        break;
+    case PROGRAM_Z8C:
+        if (argc != 1) {
+            puts_P(PSTR("scripts take no arguments"));
+            break;
+        }
+        strcpy(cmd->script, filename);
+        return true;
+    case PROGRAM_NONE:
+        printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
+        break;
+    }
+    return false;
 }
 
 /** @brief Resolve a RAM command name against the packed strings in AVR flash.
@@ -365,9 +462,9 @@ cli_command_t cli_find_command(const char* commands, const char* name)
 
 /** @brief Apply a HEX record or split and run a monitor command.
  * @param[in,out] buf Mutable input line.
- * @param[out] argv Scratch space for command arguments and the NULL sentinel.
+ * @param[out] scratch Storage for tokens or a resolved script path.
  */
-static NOINLINE void dispatch_line(char* buf, char* argv[MAXARGS])
+static NOINLINE void dispatch_line(char* buf, command_t* scratch)
 {
 #if FEAT_INTEL_HEX
     if (buf[0] == ':') {
@@ -375,6 +472,7 @@ static NOINLINE void dispatch_line(char* buf, char* argv[MAXARGS])
         return;
     }
 #endif
+    char** argv = scratch->argv;
     /* Each token points into buf. Reserve one slot for the NULL sentinel. */
     int argc = 0;
     for (char* arg = strtok(buf, WHITESPACE); arg != NULL; arg = strtok(NULL, WHITESPACE)) {
@@ -404,20 +502,15 @@ static NOINLINE void dispatch_line(char* buf, char* argv[MAXARGS])
         cmd_func(argc, argv);
         return;
     }
-    if (FEAT_BDOS_FAT && cli_runcom(argc, argv, false))
-        return;
-    if (cli_runprg(argc, argv))
-        return;
-    if (FEAT_BDOS_FAT && FEAT_BDOS_FAT_PATH && cli_runcom(argc, argv, true))
-        return;
-    printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
+    if (launch(argc, scratch))
+        cli_exec(scratch->script);
 }
 
 void cli_dispatch(char* buf)
 {
-    /* Keep argv in the caller so AVR can use short offsets for dispatch_line's locals. */
-    char* argv[MAXARGS];
-    dispatch_line(buf, argv);
+    /* Keep the large buffer out of dispatch_line for short AVR frame offsets. */
+    command_t scratch;
+    dispatch_line(buf, &scratch);
 }
 
 int cli_readline(FILE* stream, char* buf, size_t capacity)

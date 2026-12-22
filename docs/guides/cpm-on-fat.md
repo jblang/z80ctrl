@@ -115,7 +115,7 @@ drive. Use separate directories when you want separate sets of files.
 ## Find shared utilities
 
 To use one copy of MBASIC with both games directories, move `MBASIC.COM`
-from `/CCGAMES/DISK1` to `/TOOLS`. Set the search path at the monitor and
+from `/CCGAMES/DISK1` to `/TOOLS`. Set the [monitor search path] and
 start the second disk’s menu.
 
 ```text
@@ -170,6 +170,7 @@ For programs that use the z80ctrl clock or timer, see
 https://archive.org/details/Basic_Computer_Games_Microcomputer_Edition_1978_Creative_Computing
 [Microsoft BASIC-80 reference manual]:
 https://bitsavers.org/pdf/microsoft/cpm/Microsoft_BASIC-80_5.0_Reference_1979.pdf
+[monitor search path]: monitor.md#find-programs-and-scripts
 [Read the clock in MBASIC or Turbo Pascal]:
   ../reference/dma-and-byte-io.md#read-the-clock-in-mbasic
 [Wait one second in MBASIC]:

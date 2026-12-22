@@ -72,14 +72,14 @@
 #define FEAT_BDOS_FAT_FILE_STAMP_WRITE FEAT_BDOS_FAT
 #endif
 
-#ifndef FEAT_BDOS_FAT_PATH
-/** @brief Search configured utility directories for standalone programs and support files. */
-#define FEAT_BDOS_FAT_PATH FEAT_BDOS_FAT
-#endif
-
 #ifndef FEAT_BDOS_FAT_INITIAL_USER
 /** @brief Let the monitor set the initial standalone CP/M user. */
 #define FEAT_BDOS_FAT_INITIAL_USER FEAT_BDOS_FAT
+#endif
+
+#ifndef FEAT_PATH
+/** @brief Search monitor directories for programs, scripts and standalone support files. */
+#define FEAT_PATH 1
 #endif
 
 #ifndef FEAT_DISASM

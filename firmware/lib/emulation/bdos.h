@@ -73,13 +73,6 @@ void bdos_execute(uint16_t addr);
  * @return FR_OK if captured, or the FatFs error.
  */
 FRESULT bdos_capture_launch_root(void);
-/** @brief Maximum number of directories in the standalone utility search path. */
-#define BDOS_PATH_COUNT 4
-/** @brief Get a directory in the standalone utility search path.
- * @param index Zero-based position in search order.
- * @return Absolute FAT directory, or NULL if the index is outside the active path.
- */
-const char* bdos_path(uint8_t index);
 /** @brief Default CP/M user number for the next standalone launch. */
 extern uint8_t bdos_initial_user;
 /** @brief Encode command arguments for the CP/M command tail without writing guest RAM.

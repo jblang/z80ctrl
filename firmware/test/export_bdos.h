@@ -5,8 +5,6 @@
 
 enum { EXPORT_FCB = 0x1000, EXPORT_DMA = 0x2000 };
 
-const char* bdos_path(uint8_t index) { (void)index; return NULL; }
-
 static bdos_mailbox_t export_call(uint8_t func, uint8_t user, uint16_t operand, uint8_t ro)
 {
     bdos_mailbox_t mb = {

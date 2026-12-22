@@ -124,6 +124,25 @@ The `-w 1024` setting applies only to uploads from Minicom.
 
 - [Serial transfer command reference]
 
+### Find programs and scripts
+
+Use `path` to run programs and scripts from another directory without
+changing where they look for data files. For example, with `GREET.PRG`
+at the SD root, try these commands from the root.
+
+```text
+z80ctrl:/>path /
+z80ctrl:/>cd /SIMH
+z80ctrl:/SIMH>greet
+Hello from my program!
+z80ctrl:/SIMH>cd /
+z80ctrl:/>path ;
+```
+
+The monitor checks built-ins and local files first. Use `path /TOOLS;/SCRIPTS`
+to search two directories in order. Enter `path` to see the list or
+`path ;` to clear it. See the [lookup order] when files share a name.
+
 ### Write scripts
 
 A monitor script runs commands from a plain-text file, one command per line.
@@ -135,9 +154,11 @@ mount B: /SIMH/app.dsk
 boot /SIMH/cpm2.dsk
 ```
 
-At the monitor, enter `do /SIMH/BOOT.Z8C`. The monitor echoes each command as
-it runs. The script mounts the application disk on `B:` and boots CP/M from
-the system disk on `A:`.
+At the monitor, enter `/SIMH/BOOT.Z8C`. If `/SIMH` is on your search path,
+enter `boot.z8c` to distinguish the script from the built-in `boot` command.
+For names that don't match a built-in or program, you can omit `.Z8C`.
+The monitor echoes each command as it runs. The script mounts the
+application disk on `B:` and boots CP/M from the system disk on `A:`.
 
 Relative paths in scripts start in the monitor's current directory. The
 absolute paths in this example also work if you save the script as
@@ -379,6 +400,8 @@ z80ctrl:/>
   ../reference/monitor-commands.md#files-directories-and-scripts
 [Serial transfer command reference]:
   ../reference/monitor-commands.md#memory-and-file-transfer
+[lookup order]:
+  ../reference/monitor-commands.md#command-lines-and-paths
 [Script command reference]:
   ../reference/monitor-commands.md#files-directories-and-scripts
 [Memory command reference]:
