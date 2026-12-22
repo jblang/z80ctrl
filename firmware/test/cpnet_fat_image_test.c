@@ -426,6 +426,38 @@ static void check_open_image_names(void)
     assert(f_close(&readonly) == FR_OK && f_unlink("/SHARE/NEW.IMG") == FR_OK);
 }
 
+/* Build a path one byte short of the buffer, then one exactly as long. */
+static void check_cwd_limit(unsigned capacity)
+{
+    /* Each /1234567 adds eight bytes. Reserve the last eight for the leaf. */
+    assert(capacity >= 8 && capacity % 8 == 0);
+    unsigned depth = capacity / 8 - 1;
+    for (unsigned i = 0; i < depth; ++i)
+        assert(f_mkdir("1234567") == FR_OK && f_chdir("1234567") == FR_OK);
+
+    for (unsigned full = 0; full <= 1; ++full) {
+        const char* leaf = full ? "ABCDEFG" : "ABCDEF";
+        assert(f_mkdir(leaf) == FR_OK && f_chdir(leaf) == FR_OK);
+        FRESULT expected = full ? FR_NOT_ENOUGH_CORE : FR_OK;
+        if (capacity == BDOS_ROOT_MAX) {
+            assert(bdos_capture_launch_root() == expected);
+            if (!full)
+                assert(strlen(launch_root()) == capacity - 1);
+        } else {
+            fat_mailbox_t mb = { .buf1 = 0x200, .buf2 = FAT_PATH_MAX };
+            mem_write(DMA_MAILBOX_ADDR, &mb, sizeof mb);
+            fat_execute(DMA_MAILBOX_ADDR, FAT_CMD_GETCWD);
+            mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
+            assert(mb.status == expected);
+            if (!full)
+                assert(mb.buf2 == capacity - 1 && !guest[0x200 + mb.buf2]);
+        }
+        assert(f_chdir("..") == FR_OK && f_unlink(leaf) == FR_OK);
+    }
+    for (unsigned i = 0; i < depth; ++i)
+        assert(f_chdir("..") == FR_OK && f_unlink("1234567") == FR_OK);
+}
+
 static void check_absolute_paths(void)
 {
     assert(f_chdir("/SHARE") == FR_OK);
@@ -443,6 +475,13 @@ static void check_absolute_paths(void)
     assert(resolve_absolute("/", root, 1) == FR_INVALID_NAME);
     assert(resolve_absolute("/", root, 0) == FR_INVALID_NAME);
     assert(f_chdir("/") == FR_OK);
+    assert(f_getcwd(root, sizeof root) == FR_OK && !strcmp(root, "/"));
+    root[1] = 'X';
+    assert(f_getcwd(root, 1) == FR_NOT_ENOUGH_CORE && root[1] == 'X');
+    assert(f_getcwd(root, 0) == FR_NOT_ENOUGH_CORE);
+    check_cwd_limit(BDOS_ROOT_MAX);
+    check_cwd_limit(FAT_PATH_MAX);
+    assert(bdos_capture_launch_root() == FR_OK);
 }
 
 static void verify_warm_record_chdir_and_remount(void)

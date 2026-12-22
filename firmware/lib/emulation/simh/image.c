@@ -57,7 +57,7 @@ const simh_image_t* simh_image_get(uint8_t unit)
 bool simh_image_has_file(const FIL* file)
 {
     for (uint8_t i = 0; i < SIMH_IMAGE_COUNT; ++i)
-        if (slots[i].mounted && ffw_same_file(&slots[i].fp, file))
+        if (slots[i].open && ffw_same_file(&slots[i].fp, file))
             return true;
     return false;
 }
@@ -68,7 +68,7 @@ FRESULT simh_image_unmount(uint8_t unit)
         return FR_INVALID_PARAMETER;
 
     simh_image_t* slot = &slots[unit];
-    if (!slot->mounted)
+    if (!slot->open)
         return FR_OK;
 
     FRESULT fr;
@@ -224,10 +224,7 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
     simh_image_t* slot = &slots[unit];
     if (!open_image(slot, filename, automatic))
         return false;
-    slot->mounted = true;
-#if FEAT_ROMWBW && FEAT_SIMH_HDSK
-    slot->automatic = automatic;
-#endif
+    slot->open = true;
 
     FRESULT fr = detect_format(slot, unit, automatic);
 #if FEAT_SIMH_HDSK_ALTAIR
@@ -260,6 +257,10 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
         if (!automatic)
             printf_P(PSTR("error reading file: %S\n"), ffw_error(fr));
     } else if (supported) {
+#if FEAT_ROMWBW && FEAT_SIMH_HDSK
+        slot->automatic = automatic;
+#endif
+        slot->mounted = true;
         return true;
     } else if (!automatic) {
         printf_P(PSTR("unsupported disk image: %s\n"), filename);

@@ -207,7 +207,7 @@ NOINLINE uint16_t record_request(const char* root, const bdos_mailbox_t* mb,
     uint16_t fcb_start = mb->de + offsetof(fcb_t, ex);
     bool overlapped = !writing && (mb->dma <= fcb_start
         ? fcb_start - mb->dma < RECSIZ
-        : mb->dma - fcb_start < FCB_SEQ_SIZE - offsetof(fcb_t, ex));
+        : (uint16_t)(mb->dma - fcb_start) < sizeof before);
     write_fcb(mb->de, fcb, before, overlapped);
     return BDOS_OK;
 }

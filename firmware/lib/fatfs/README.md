@@ -41,6 +41,8 @@ Before tab expansion, the patched LF version of `ff.c` should have SHA-256
 Compare each resulting file with the copy here using `diff -u`. The
 remaining differences implement these project requirements.
 
+- `f_getcwd` reserves space for the terminating NUL when building a FAT
+  path. A buffer that fits only the pathname returns `FR_NOT_ENOUGH_CORE`.
 - `f_getshortname` looks up an open image name through the shared sector
   window without changing the file position. Directory listings use the
   same short-name decoder.
@@ -48,8 +50,8 @@ remaining differences implement these project requirements.
   Ordinary writes preserve the last access date. Replacing a FAT file
   clears the old creation fraction and access date.
 - [ffconf.h](ffconf.h) sets the firmware options, including fast seek
-  when RomWBW is enabled. The configuration and API revision IDs must
-  both be `80386`.
+  when RomWBW and an image controller are enabled. The configuration and
+  API revision IDs must both be `80386`.
 
 Keep the project [disk adapter](diskio.c) and [control codes](diskio.h)
 together. The optional `ffsystem.c` and `ffunicode.c` sources did not

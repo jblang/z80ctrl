@@ -62,10 +62,8 @@
 /** @brief Raw 512-byte hard disk image. */
 #define SIMH_IMAGE_HDSK 3
 
-#if FEAT_SIMH_HDSK
 /** @brief Length of an AltairZ80 HDSK image. */
 #define SIMH_HDSK_BYTES 8388608UL
-#endif
 
 /** @brief Discover a numbered image quietly and refresh it on the next launch. */
 #define SIMH_MOUNT_AUTO 1
@@ -76,15 +74,16 @@
 
 /** @brief Live state for one image slot. The table owns the file handle. */
 typedef struct {
-    FIL fp; /**< FatFs object for the mounted image. */
-    bool mounted; /**< Whether the slot owns an open image. */
+    FIL fp; /**< FatFs object owned by the slot. */
     uint8_t format; /**< Detected SIMH_IMAGE_* layout. */
-    bool readonly; /**< Whether the file was opened read-only. */
+    bool open : 1; /**< Keep exclusive access until close succeeds, even after rejection. */
+    bool mounted : 1; /**< Controllers may access the validated image. */
+    bool readonly : 1; /**< Whether the file was opened read-only. */
 #if FEAT_SIMH_HDSK_ALTAIR
-    bool hdsk_simh; /**< Explicit AltairZ80 HDSK geometry. */
+    bool hdsk_simh : 1; /**< Explicit AltairZ80 HDSK geometry. */
 #endif
 #if FEAT_ROMWBW && FEAT_SIMH_HDSK
-    bool automatic; /**< Whether the next RomWBW launch refreshes this numbered image. */
+    bool automatic : 1; /**< Whether the next RomWBW launch refreshes this numbered image. */
 #endif
 } simh_image_t;
 
@@ -93,9 +92,9 @@ typedef struct {
  * @return Table entry even if unmounted, or NULL for an invalid unit.
  */
 const simh_image_t* simh_image_get(uint8_t unit);
-/** @brief Check whether an open file belongs to a mounted disk image.
+/** @brief Check whether an image slot owns the file.
  * @param file Open FAT handle to check.
- * @return True for a mounted image, including an image with no allocated cluster.
+ * @return True for an open image, including one awaiting a close retry.
  */
 bool simh_image_has_file(const FIL* file);
 

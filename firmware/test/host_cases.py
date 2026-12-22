@@ -65,6 +65,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("io-no-altair", io_sources, (*io_flags, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("io-no-video", io_sources, (*io_flags, "-DFEAT_TMS9918=0"))
     run_rev6_mock("io-no-rtc", io_sources, (*io_flags, *no_rtc))
+    run_rev6_mock("msxkey", ("test/msxkey_mock_test.c", "lib/emulation/msxkey.c"))
     acia_sources = ("test/acia_mock_test.c", *acia_core, "lib/util/strutil.c")
     run_rev6_mock("acia", acia_sources, ("-Werror=return-type",))
     run_rev6_mock("acia-no-simh", acia_sources, ("-Werror=return-type", "-DFEAT_SIMH=0"))

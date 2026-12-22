@@ -96,8 +96,7 @@ FRESULT resolve_absolute(const char* path, char* out, UINT capacity)
     if (*path == '/') {
         out[0] = '/';
     } else {
-        /* The bundled f_getcwd builds the path in len bytes, then appends NUL. */
-        FRESULT fr = f_getcwd(out, capacity - 1);
+        FRESULT fr = f_getcwd(out, capacity);
         if (fr != FR_OK)
             return fr;
         if (out[0] != '/')

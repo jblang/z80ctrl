@@ -138,7 +138,7 @@
 #endif
 
 #ifndef FEAT_RTC
-/** @brief Enable monitor date commands and RTC DMA/BDOS services. */
+/** @brief Enable monitor date commands and clock access through control ports, BDOS and SIMH. */
 #define FEAT_RTC (FEAT_RTC_DS1302 || FEAT_RTC_DS1306)
 #endif
 
@@ -170,6 +170,10 @@
 #ifndef FEAT_BENCHMARK
 /** @brief Enable the monitor bench command and hot-path diagnostic counters. */
 #define FEAT_BENCHMARK 0
+#endif
+
+#if FEAT_SIMH_HDSK_ALTAIR && !FEAT_SIMH_HDSK
+#error "FEAT_SIMH_HDSK_ALTAIR requires FEAT_SIMH_HDSK"
 #endif
 
 #if FEAT_CPNET_FAT_CPM3 && !FEAT_CPNET_FAT

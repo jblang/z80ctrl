@@ -960,6 +960,14 @@ int main(void)
     const char tail[BDOS_COMMAND_TAIL_SIZE] = { 0 };
     assert(command(DRV_LOGINVEC) == (FEAT_CPNET_FAT ? 0 : BDOS_ERROR));
     assert(command(BDOS_PROBE) == (FEAT_CPNET_FAT ? BDOS_REVISION : BDOS_ERROR));
+    char* args[] = { "DIR", "*.*", "B:report.*" };
+    bdos_init(3, args, tail);
+    fcb_t defaults = get_fcb();
+    assert(!memcmp(defaults.fn, "???????????", 11));
+    assert(defaults.al[0] == 2 && !memcmp(defaults.al + 1, "REPORT  ???", 11));
+    fcb_setname(defaults.fn, "*.txt");
+    assert(!memcmp(defaults.fn, "????????TXT", 11));
+    bdos_finish();
     bdos_init(0, NULL, tail);
     guest[DMA_MAILBOX_ADDR - 1] = 0x55;
     assert(command(DRV_LOGINVEC) == 1);

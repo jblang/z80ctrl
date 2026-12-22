@@ -4447,6 +4447,7 @@ FRESULT f_getcwd (
     DEF_NAMEBUFF
 
 
+    if (len < 2) return FR_NOT_ENOUGH_CORE; /* Even the root needs '/' and NUL */
     buff[0] = 0;    /* A null str to get current drive */
     res = mount_volume((const TCHAR**)&buff, &fs, 0);
     if (res == FR_OK) {
@@ -4493,6 +4494,7 @@ FRESULT f_getcwd (
             DWORD ccl;
 
             /* Follow parent directories toward the root directory and create the cwd path */
+            len--;              /* Reserve the terminator before stacking the path */
             i = len;            /* Bottom of buffer (directory stack base) */
             dj.obj.sclust = fs->cdir;               /* Start to follow upper directory from current directory */
             while ((ccl = dj.obj.sclust) != 0) {    /* Repeat while current directory is a sub-directory */

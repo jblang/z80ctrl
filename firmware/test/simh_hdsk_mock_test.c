@@ -9,6 +9,8 @@
 #include "io.h"
 #include "memory.h"
 
+_Static_assert(FEAT_ROMWBW || !FF_USE_FASTSEEK, "Omit fast-seek maps without RomWBW");
+
 static uint8_t ram[65536];
 static uint8_t media[512];
 static uint8_t persisted[512];
@@ -154,6 +156,17 @@ static void check_altair(void)
 {
     assert(!simh_image_mount(0, "BOOT.IMG", SIMH_MOUNT_ALTAIR));
     assert(!simh_image_mount(3, "SMALL.IMG", SIMH_MOUNT_ALTAIR));
+    /* A failed close must not expose the rejected image as a 512-byte disk. */
+    sync_error = FR_DISK_ERR;
+    assert(!simh_image_mount(3, "SMALL.IMG", SIMH_MOUNT_ALTAIR));
+    assert(!simh_image_get(3)->mounted);
+    request(2, 2, 0, 0, 0x100, true);
+    assert(simh_hdsk_read() == 1);
+    request(3, 2, 0, 0, 0x100, true);
+    assert(simh_hdsk_read() == 1 && !writes);
+    assert(!simh_image_mount(3, "I.DSK", SIMH_MOUNT_ALTAIR));
+    sync_error = FR_OK;
+    assert(simh_image_unmount(3) == FR_OK);
     assert(simh_image_mount(1, "I.DSK", SIMH_MOUNT_ALTAIR));
     assert(simh_image_mount(2, "J.DSK", SIMH_MOUNT_ALTAIR));
     assert(image_is_hdsk(simh_image_get(1)));

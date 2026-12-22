@@ -104,7 +104,8 @@ FRESULT directory_request(fat_mailbox_t* mb, uint8_t cmd)
         return close_cursor(slot);
     if (!mb->buf1)
         return FR_INVALID_PARAMETER;
-    FILINFO info;
+    /* At end of directory FatFs sets only fname[0]. */
+    FILINFO info = { 0 };
     FRESULT fr = f_readdir(&slot->dp, &info);
     return fr == FR_OK ? directory_write_stat(mb->buf1, &info, mb) : fr;
 }

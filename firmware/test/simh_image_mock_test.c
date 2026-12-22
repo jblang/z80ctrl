@@ -9,6 +9,7 @@
 
 static unsigned sync_calls, seek_calls, disk_sync_calls;
 static FATFS mock_fs = { .pdrv = 0 };
+static FRESULT close_result;
 #if FF_USE_FASTSEEK
 static FRESULT map_result;
 #endif
@@ -96,6 +97,8 @@ FRESULT f_open(FIL* fp, const TCHAR* path, BYTE mode)
 FRESULT f_close(FIL* fp)
 {
     file_from_fil(fp);
+    if (close_result != FR_OK)
+        return close_result;
     fp->obj.sclust = 0;
     return FR_OK;
 }
@@ -195,9 +198,18 @@ static void test_image_maps(void)
     assert(!one->cltbl && two->cltbl);
     block[0] = 0;
     assert(sector_read_block(1, 3, block) && block[0] == 0x42);
+    assert(simh_image_unmount(1) == FR_OK);
     map_result = FR_DISK_ERR;
     assert(!simh_image_mount(1, "/ONE.IMG", SIMH_MOUNT_AUTO));
+    assert(!simh_image_get(1)->mounted && !one->cltbl && !simh_image_has_file(one));
+    /* Keep the file reserved for a retry without exposing it to the controller. */
+    close_result = FR_DISK_ERR;
+    assert(!simh_image_mount(1, "/ONE.IMG", SIMH_MOUNT_AUTO));
     assert(!simh_image_get(1)->mounted && !one->cltbl);
+    assert(simh_image_has_file(one));
+    assert(!sector_read_block(1, 0, block) && !sector_write_block(1, 0, block));
+    close_result = FR_OK;
+    assert(simh_image_unmount(1) == FR_OK && !simh_image_has_file(one));
     map_result = FR_OK;
     assert(simh_image_mount(1, "/ONE.IMG", 0) && one->cltbl);
     reset_vfiles();

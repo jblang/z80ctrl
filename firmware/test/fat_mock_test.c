@@ -333,7 +333,7 @@ FRESULT f_readdir(DIR* dp, FILINFO* fno)
             return FR_OK;
         }
     }
-    memset(fno, 0, sizeof *fno);
+    fno->fname[0] = '\0'; /* FatFs leaves the metadata untouched at EOF. */
     return FR_OK;
 }
 
@@ -503,6 +503,8 @@ static void test_file_and_dir_ops(void)
     assert(exec_fat(FAT_CMD_READDIR, &mb) == FR_OK);
     mem_read(STAT_BUF, &st, sizeof st);
     assert(st.fname[0] == '\0');
+    assert(!st.fsize && !st.fdate && !st.ftime && !st.fattrib);
+    assert(!mb.ofs && !mb.flags);
 
     mb = (fat_mailbox_t){ .handle = dh };
     assert(exec_fat(FAT_CMD_CLOSEDIR, &mb) == FR_OK);

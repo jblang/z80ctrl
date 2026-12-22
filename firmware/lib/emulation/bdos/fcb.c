@@ -138,7 +138,10 @@ void fcb_setname(uint8_t* fcbname, const char* fatname)
             fcbname[i++] = '?';
         else
             fcbname[i++] = toupper(fatname[j++] & 0x7f);
-    while (fatname[j] == '*' || fatname[j] == '.')
+    /* Leave an extension wildcard for the second field. */
+    while (fatname[j] == '*')
+        j++;
+    if (fatname[j] == '.')
         j++;
     while (i < 11)
         if (fatname[j] == 0)

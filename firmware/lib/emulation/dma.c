@@ -68,7 +68,7 @@ static bool buffer_fits(uint16_t addr, uint16_t len)
 {
     if (addr < mailbox_addr)
         return len <= mailbox_addr - addr;
-    return addr - mailbox_addr >= DMA_MAILBOX_SIZE && addr <= UINT16_MAX - (len - 1u);
+    return (uint16_t)(addr - mailbox_addr) >= DMA_MAILBOX_SIZE && addr <= UINT16_MAX - (len - 1u);
 }
 
 /** @brief Copy NUL-terminated launcher strings after validating the entire destination.
