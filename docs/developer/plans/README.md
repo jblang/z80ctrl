@@ -89,6 +89,11 @@ milestone an acceptance check and put current status above detailed evidence.
 
 ### Finish and archive
 
+Start with the [plan review checklist](../../agent-workflow.md#review-and-finish-a-plan).
+Run `python3 -B docs/review.py plan PATH` to find incoming links, missing
+evidence and unresolved measurement revisions. Repeat with the new path
+after a move. Keep the outcome and decisions above the detailed evidence.
+
 1. Compare the result with the original acceptance criteria. Keep the plan
    open if a required check is blocked or failing. Record independent
    follow-ups in the outcome and give each remaining check its own file

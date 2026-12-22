@@ -52,6 +52,7 @@ nav:
     - DMA and byte I/O: docs/reference/dma-and-byte-io.md
   - Development:
     - Developer guide: docs/developer/README.md
+    - Command cheat sheet: docs/developer/cheat-sheet.md
     - Firmware and guest software:
       - Firmware architecture: docs/developer/firmware-architecture.md
       - Monitor implementation: docs/developer/monitor-implementation.md
@@ -65,7 +66,8 @@ nav:
       - Guest test suites: docs/developer/guest-tests.md
       - Hardware Validation: docs/developer/hardware-validation.md
     - Project maintenance:
-      - Agent workflow: docs/developer/agent-workflow.md
+      - Agent workflow and handoff: docs/agent-workflow.md
+      - Task scope and sandbox setup: docs/developer/agent-workflow.md
       - Documentation style: docs/developer/style-guide.md
       - Coding style: docs/developer/coding-style.md
       - Documentation builds: docs/developer/build-docs.md

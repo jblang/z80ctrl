@@ -1,5 +1,7 @@
 # z80ctrl developer guide
 
+Keep the [command cheat sheet] handy for routine builds, tests and releases.
+
 Build the Rev 6 firmware and run the host unit tests from the repository
 root. On Windows, use `host-win` in place of `host`.
 
@@ -40,7 +42,6 @@ pio run -e host -t check
 ## Documentation
 
 Use the [documentation style guide] to choose where a topic belongs.
-The [coding agent instructions] list the checks for each change.
 
 - [Check links] and [preview the site locally].
 - [Add a page to the site] or [publish a blog post].
@@ -48,8 +49,6 @@ The [coding agent instructions] list the checks for each change.
 
 ## Project maintenance
 
-- [Agent workflow] covers scope checks, when to plan and how to run
-  PlatformIO in the sandbox.
 - [CI and release packaging] describes how the workflows select jobs and
   publish the Rev 6 package. Before release, [test the ZIP] and
   [verify the guest files].
@@ -57,7 +56,23 @@ The [coding agent instructions] list the checks for each change.
   host or board.
 - [Completed plans] record design decisions, measurements and test results.
 
+## Switch coding agents
+
+Ask the outgoing agent for a [handoff] and give it to the next agent
+along with your current request. If the new tool needs a starting
+prompt, replace the placeholders below.
+
+```text
+Read AGENTS.md and docs/agent-workflow.md. Resume <task> from <plan or handoff>.
+Check the actual checkout against the handoff. Keep <constraints>.
+Continue through <stopping point>.
+```
+
+The [repository instructions] cover the rules for every task. The
+[agent workflow] gives the detailed review and verification procedures.
+
 [coding conventions]: coding-style.md
+[command cheat sheet]: cheat-sheet.md
 [Firmware architecture]: firmware-architecture.md
 [source map]: firmware-architecture.md#source-map
 [AVR driver interfaces]: ../../firmware/lib/avr/README.md
@@ -89,14 +104,15 @@ The [coding agent instructions] list the checks for each change.
 [Update the card]: hardware-validation.md#update-the-card
 [optional tests]: hardware-validation.md#optional-tests
 [documentation style guide]: style-guide.md
-[coding agent instructions]: ../../AGENTS.md
+[Repository instructions]: ../../AGENTS.md
 [Check links]: build-docs.md#check-documentation-changes
 [preview the site locally]: build-docs.md#preview-the-site-locally
 [Add a page to the site]: build-docs.md#add-pages-to-the-site
 [publish a blog post]: build-docs.md#publish-a-blog-post
 [Generate the firmware reference]: build-docs.md#generate-the-firmware-reference
 [audit conditional builds]: build-docs.md#audit-conditional-code
-[Agent workflow]: agent-workflow.md
+[agent workflow]: ../agent-workflow.md
+[handoff]: ../agent-workflow.md#hand-off-to-another-agent
 [CI and release packaging]: ci-and-releases.md
 [test the ZIP]: host-integration.md#test-a-package-before-copying-it-to-a-card
 [verify the guest files]: ci-and-releases.md#verify-a-guest-release

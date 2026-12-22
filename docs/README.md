@@ -12,8 +12,8 @@ can do, or use the [task index] to find a particular procedure.
   instructions for your revision.
 - **Reference** — Look up [monitor command arguments] or the [registers used by
   guest assembly routines].
-- **Development** — Use the [developer guide] to find the code behind a feature
-  and build and test a change.
+- **Development** — Use the [command cheat sheet] to build and test a change
+  or the [developer guide] to find the code behind a feature.
 - **Plans** — See [what’s in progress] or [how completed work turned out].
 - **Blog** — Follow the early builds and experiments in the [project blog].
 
@@ -29,6 +29,7 @@ can do, or use the [task index] to find a particular procedure.
 [monitor command arguments]: reference/monitor-commands.md
 [registers used by guest assembly routines]: reference/guest-assembly.md
 [developer guide]: developer/README.md
+[command cheat sheet]: developer/cheat-sheet.md
 [what’s in progress]: developer/plans/README.md
 [how completed work turned out]: developer/plans/complete/README.md
 [project blog]: blog/README.md

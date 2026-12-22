@@ -32,6 +32,10 @@ The runner prints the directory for each run. Open `report.json` for
 individual results, RTC readings, copy times, file hashes and cleanup
 status.
 
+To summarize several runs together, follow the
+[timing comparison procedure](../agent-workflow.md#compare-timings). It includes
+the command to keep raw samples and report medians and ranges.
+
 - `checkout_revision` identifies the host's Git `HEAD`. Record local
   changes separately. `firmware_banner` contains the author line from
   `about`. If the line omits the version, record the installed build too.
