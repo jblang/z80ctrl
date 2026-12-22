@@ -1,8 +1,9 @@
 ; Print a packed BCD date and time from the board RTC via SIMH.
-        org     0feh
-        dw      0100h
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, 0
 
-        ld      sp, z8c_mb
+        ld      sp, Z8C_STACK
         call    z8c_simh_probe
         jr      nz, clock_error
         ld      hl, calendar

@@ -1,0 +1,82 @@
+stage,file,bytes,sha256,flash_bytes,static_sram_bytes,z80ctrl_base,z80ctrl_next,romwbw_base,romwbw_next,measurement
+stock,firmware.hex,245330,0f279493183fc86ee57fef675d30ee8a21eb6b7f97eb3afe7500cf158e533dfa,87212,4570,96d36d3,,,,stock controls
+early-probes,new.hex,253475,e05d83698a6100b5a065d105d8f770451f6a5441dbff48fd10c0bc80c50d302d,90108,4912,96d36d3,pending,,,probes NEW and new-bdos and sysinfo
+first,new-optimized.hex,253454,b63c4f38bb7c24cc1f10c294632a65f129dcf534de0c0082e57ad0584336bb6a,90104,4912,96d36d3,pending,,,"optimized baud probes, candidate-setters, candidate in records and pip"
+scratch128,followup128.hex,255373,e70ffbef7558287d1dee9d326b80483269b5a871e609b946e8794787d6a07a53,90784,4653,96d36d3,pending,,,native-copies new128 and new-setters
+scratch512,final.hex,255377,231f66a68a5c404c94902da5bd699731acc63dd618ab4e8775128f9e2cb23f61,90786,4653,96d36d3,pending,,,native-copies new512 and records final and pip optimized
+six-byte,firmware.hex,255242,08796d78b195f00614c720985d1154865502c54c7a372e639f5c91dbfd4901f8,90738,4653,96d36d3,pending,,,pip review old and control-old
+review,firmware.hex,255361,7dc40c6218963702fa2fd5e80d80f0ffc5f6d9c67ded1531f45e732968d6752d,90778,4654,96d36d3,pending,,,installed firmware and pip review new and control-new
+review,z80ctrl-rev6-review-fixes.zip,6890335,962a5b6459985267d57405a82043fef52c931c8ef76bf65bbb4b7e7406a111f7,,,96d36d3,pending,fe343d9,a415768,extracted review package
+review,romwbw-local.patch,917,f518eccf7da46503f357611d306dcbf80cfa0485c49ba7b2c78ab96456018bda,,,,,fe343d9,a415768,SNIOS changes included in review clients
+review,romwbw.rom,393216,225d82379844bf4bd423f1d9ceef34e5a15b2612b7c93cd473564ef00ab9bca9,,,,,fe343d9,,CPU/RAM ROM in review package
+review,source.txt,109,05c5a7c102a1793455219c081414d42ea4c3aa65382814a6b07d04d689e760e0,,,,,fe343d9,,manifest names fe343d9 and omits the SNIOS patch
+host-tested,firmware.hex,256281,c1a4ce532efb0eee1a141f87fd1c84a52d24a3100a42ff07466465053a8b9257,91108,4654,96d36d3,pending,,,latest and flash.csv
+review,ZSDOS.BIN,3645,f2bdd042db44d919659e69fbfc7fef90f2edd52b6cab04e178af3cccfe4bc784,,,96d36d3,pending,,,installed standalone runtime
+review,ZSDOS.ASM,67345,c92a9c57dd3ea6573e8d9fd403485128ee8e332994f445ab5d852d3f4daf607f,,,96d36d3,pending,,,installed standalone runtime
+review,SNIOS.SPR,2048,3df2905c36e6d13810e5f9cc2054ae2869054282f6ae4375005b7c7cf78b9b0d,,,,,fe343d9,a415768,installed CP/NET client or archive
+review,NDOS3.COM,5248,494a44fc8d2754cf7eb442b5c621761cee9dce541900461ec54dcc2c56bae516,,,,,fe343d9,a415768,installed CP/NET client or archive
+review,CPN12Z8C.LBR,80896,13c41cfca25430f1cc98b1a3cf90996c9689923cd5b22f49f000f3e20977fc58,,,,,fe343d9,a415768,installed CP/NET client or archive
+review,CPN3Z8C.LBR,109696,c95df1ddeff052a5e7e3e45dee19b4373434c848949b0624383cc9c83bcddf97,,,,,fe343d9,a415768,installed CP/NET client or archive
+nosd-before,firmware.hex,257316,2133e524fa6139906c49fa58d1c460b2c396d469b9cd51d0b441d4740757e071,91476,4653,96d36d3,pending,,,setters nosd-before and nosd-before-post
+nosd-after,firmware.hex,257570,186a8952628c226de6515e3e80b127fdc7098b9f0a618998020cf478d3dbce99,91564,4653,96d36d3,pending,,,setters nosd-after
+stack128,firmware.hex,257770,e31fea41f671928e6d49ffdc32cadd0eb2dd38d97b1276bce11928319db526b5,91638,4675,96d36d3,pending,,,native stack watermark
+stack512,firmware.hex,257774,128f902197e3fbf142da7cfd3d1aa21ae119881a27b1eeeec8fb9dbeb8b8c220,91640,4675,96d36d3,pending,,,native and RomWBW stack watermarks
+sdtrace-stock,firmware.hex,247146,427f0a1de95c29419bb8c85ff25c1593af10ad815a957d6c50433ffb06eeba9d,87860,4594,96d36d3,pending,,,sd-waits stock and stock-post including reuse
+sdtrace-final,firmware.hex,257185,f5fe78636b65a505a669e44e52f4b76d2340c1ddf1c30f9f46bfdb017df3d3e4,91430,4677,96d36d3,pending,,,sd-waits final including reuse
+dispatch-inline,firmware.hex,255377,825c30060fd8a4b9ce39efc84c09a4d10b89aab6e682cff63e9a5d3b51fe81fa,90786,4653,96d36d3,pending,,,force BDOS inlining vs scratch512
+dispatch-separate,firmware.hex,255410,f5cbd7595cdc48d9347562cbd412e2ef4750ed8dd8d3a8fe719c968ffd1677ac,90796,4653,96d36d3,pending,,,no-inline FAT and BDOS vs scratch512
+loader-split,,,,90748,4653,96d36d3,pending,,,loader link measurement vs scratch128
+loader-packed,,,,90752,4653,96d36d3,pending,,,loader link measurement vs scratch128
+loader-noinline,,,,90890,4653,96d36d3,pending,,,loader link measurement vs scratch128
+review-explicit,explicit.elf,131464,9d5f75e6bb9d2d788a43cc0665bc66def594c2054607ce50c1f337dd02885d96,90668,4653,96d36d3,pending,,,explicit binary address vs six-byte
+review-setters,setters.elf,131432,acb9620efd3cc03500d16fea36edfac891ffd1a05edbf1fd634c2ae14ce7e91b,90640,4653,96d36d3,pending,,,single setter dispatch vs six-byte
+review-combined,combined.elf,131360,109ae2fe7e8bf2571bb4e29c9a7c6d5ab97e7d4453e5700fc97741e7da788d8e,90568,4653,96d36d3,pending,,,both changes and index correction vs six-byte
+initial-NEW,SNIOS.SPR,2176,d75ad43543bf4aa3ba713a163e8d5bfa0f89476c86066a458483db6764f0557b,,,,,bf4ca64,b53b26e,pip initial NEW
+initial-NEW,NDOS3.COM,5248,39d7d95f7485398e4c3b8b486084ba47fa4db09762023731ab9427ef8b983616,,,,,bf4ca64,b53b26e,pip initial NEW
+baseline,SNIOS.SPR,2176,150bd395bc628b02867d27d161f4926ef9fd7923ffe75bf85dc08c6b2a7b07dc,,,,,b53b26e,,pip initial hot and baseline in guest-cycles and host-pip
+baseline,NDOS3.COM,5376,1b21d07f6c88fcb695f53770614a6b6b54e8639d267e3a907ae79663597a7299,,,,,b53b26e,,pip initial hot and baseline in guest-cycles and host-pip
+trial2,SNIOS.SPR,2048,f38ac49f340f80a412112e298b6ba277e164446eb43f5c14e985730a53e985f5,,,,,1e61ca4,fe343d9,guest-cycles and host-pip trial2 and pip optimized
+trial2,NDOS3.COM,5248,125fddf3b77bd0459bef17efd041ee2f716b43bd5687bd398d6063165b6d6de4,,,,,1e61ca4,fe343d9,guest-cycles and host-pip trial2 and pip optimized
+stock-card,OLD22.SPR,1664,22c7146983fb87d43a4b419265aae168ebdeaa6fd22b8c0d43fa3c52675b0da3,,,,,bf4ca64,b53b26e,"original card backup at initial PIP, source unknown, bounds at readback"
+stock-card,OLD3.COM,4864,23104d0ca67be3a65e216bfc03d4289fa31f3768accb808b56f3c69f71bb2fe3,,,,,bf4ca64,b53b26e,"original card backup at initial PIP, source unknown, bounds at readback"
+size-trial-rom,firmware.elf,132252,87976744cf11ca5f55a5e1d3d7b7fbe99e7ff802946477923f38501f56ae671c,91190,4654,96d36d3,pending,,,separate ROM load from guest run; size only
+size-trial-buf,firmware.elf,132188,d3e90e5bc9520237966bd85a7e9eca72695e249a57ed1c4fe7b233b2989be6a5,91130,4654,96d36d3,pending,,,separate ROM sector buffer; size only
+size-trial-baseline,firmware.elf,132172,fe33bdcbe4fe9480de6e55b9eb50482f80083e8279ddfa02ad0632cf601c2003,91108,4654,96d36d3,pending,,,byte-matched baseline; size only
+size-trial-prg,firmware.elf,132316,1f663c6e79cd14aa1ae2676e0fb00c5f34754d5faabd049c7b3751abae873596,91264,4654,96d36d3,pending,,,non-inlined PRG loader; size only
+size-trial-progmem,firmware.elf,132180,f1368c005132a7acb3ff473ea7fea1b564b103a5d3833c3ae81ec586530a3a9b,91116,4650,96d36d3,pending,,,record opcode table in flash; size only
+size-trial-id,firmware.elf,132112,ef2f1388c9407747d682925c6377321c0bf3ade0afbe72681241826f17b9b26d,91080,4654,96d36d3,pending,,,single ROM marker check with read status; size only
+size-trial-fcb,firmware.elf,132092,a06d9a48c164eee13caeb97f983c57d52f0d6e8be8152a7defc76e302e86f743,91030,4654,96d36d3,pending,,,consolidate FCB span validation; size only
+size-trial-stat,firmware.elf,132108,30b80a112a0960ff2f6ac9c5c5607c6f98a7997014cb98793d236449c9477280,91046,4654,96d36d3,pending,,,16-bit metadata spans; size only
+size-trial-dma,firmware.elf,132164,25ac7747fcc1f59f43c977e51f9db98e898475706dce67149fc4a942519eb3f1,91100,4654,96d36d3,pending,,,merge BDOS DMA span checks; size only
+size-trial-reset,firmware.elf,132188,83619466de1b6b1c12cb7d6c3f2e50ee8ae7c7cf4798af12fc59330488c66f65,91126,4654,96d36d3,pending,,,merge successful BDOS reset checks; size only
+size-trial-rom+prg,firmware.elf,132400,a9e32863a3e8eb582cb65969dce1b099317507d0b1f262fa30db6a8a647dad94,91346,4654,96d36d3,pending,,,"separate ROM load from guest run, non-inlined PRG loader; size only"
+size-trial-rom+prg+progmem+stat+id,firmware.elf,132228,c4bf3fb3e44447edc58e9bd87ceadc2ac912434b341214d4e55ade8a0e91245b,91200,4650,96d36d3,pending,,,"separate ROM load from guest run, non-inlined PRG loader, record opcode table in flash, 16-bit metadata spans, single ROM marker check with read status; size only"
+size-trial-rom+prg+progmem+stat+id+fcb+dma+reset,firmware.elf,132152,8cc83124ead273972f96104c6f14c22f5a733e571a403a921336a5de7b494c5a,91122,4650,96d36d3,pending,,,"separate ROM load from guest run, non-inlined PRG loader, record opcode table in flash, 16-bit metadata spans, single ROM marker check with read status, consolidate FCB span validation, merge BDOS DMA span checks, merge successful BDOS reset checks; size only"
+size-trial-stat+id+exactid,firmware.elf,132056,b72d16c75030140a54fd950eef272e8c1f655ead79b8a722dcbc38228b925ecd,91026,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error; size only"
+size-trial-stat+id+exactid+buf,firmware.elf,132108,29c78635aadd45d6b3cee2ff4b8e98a7a01a167944479e815aa0d5338ed318d9,91050,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, separate ROM sector buffer; size only"
+size-trial-stat+id+exactid+fcb,firmware.elf,131988,5ca41a1c868ada35bf0f2db155f06f2b3005e3e596bf22373d006ac6dcd8ac4a,90948,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, consolidate FCB span validation; size only"
+size-trial-file,firmware.elf,132164,032a3a96131ee07efa01d8160c03c01270a3884b258aa18528ffe4529b988f3f,91104,4654,96d36d3,pending,,,16-bit variable file transfer span; size only
+size-trial-spi,firmware.elf,132164,c3dd7b94ddd2e1c104cc47b95ccddb16e70f41e0e509e256c4582858fc800e98,91100,4654,96d36d3,pending,,,16-bit variable SPI span; size only
+size-trial-stat+id+exactid+fcb+buf,firmware.elf,132036,95decffd0c34d362cb91a2e938096f5d1f16ff33b1e07bb020239f17839ea8ba,90972,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, consolidate FCB span validation, separate ROM sector buffer; size only"
+size-trial-map,firmware.elf,132132,8a221ad3c38d41e6a9f8f5d8c0382884c3cbe659c26054532e5744d151956fd4,91104,4650,96d36d3,pending,,,arithmetic record opcode mapping; size only
+size-trial-prg16,firmware.elf,132132,3fff1cd8ebe8cd47e4a58e6108a21aa91fe41d2a09fa4afc5c3535eaf9ecdc08,91068,4654,96d36d3,pending,,,16-bit PRG argument cursor; size only
+size-trial-stat+id+exactid+spi+file,firmware.elf,132048,f263249a920521dda6c148bc0f7c9f8ecc5e1e7e5f13a822238d0ab55f7a9098,91014,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, 16-bit variable SPI span, 16-bit variable file transfer span; size only"
+size-trial-id+exactid,firmware.elf,132120,dae5d162d3fbdcaa8ce7077cb7cc583c6b508e03e5bdacacfc1b5dbca30b46cb,91088,4654,96d36d3,pending,,,"single ROM marker check with read status, preserve existing revision diagnostic on read error; size only"
+size-trial-stat+id+exactid+spi+file+fcb+map,firmware.elf,131940,7a769de398bece27ad2b3991a2828c073c6059f458073b274c5eb226941cbadc,90932,4650,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, 16-bit variable SPI span, 16-bit variable file transfer span, consolidate FCB span validation, arithmetic record opcode mapping; size only"
+size-trial-prg16+short,firmware.elf,132132,09bdc798b88c996fb8679e4bc26357331d90f65112e2ce29cdad58040dc178ae,91072,4654,96d36d3,pending,,,"16-bit PRG argument cursor, use mem_write16 for initial PRG and argument writes; size only"
+size-trial-stat+prg16,firmware.elf,132068,982bf23952cccec86d09d39f35ede80a46804bb96e94e8b8311f8aafed1cfab5,91006,4654,96d36d3,pending,,,"16-bit metadata spans, 16-bit PRG argument cursor; size only"
+size-trial-stat+id+exactid+prg16,firmware.elf,132016,a624f3efce7d2e98c26f5eeb2f03ca1dfc0b235fe2f48f28a933b25c17dae9d0,90986,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, 16-bit PRG argument cursor; size only"
+size-trial-stat+id+exactid+prg16+buf,firmware.elf,132068,754a12ea3bdf6b3e395506d038e3fe31c0430fc79780578e03f5366fd71443f9,91010,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, 16-bit PRG argument cursor, separate ROM sector buffer; size only"
+size-trial-stat+id+exactid+prg16+short,firmware.elf,132024,619b9b61c4c3e4400742fa4db2c251cbe53236f4ca87ce0e46d3cbc831306cb1,90990,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, 16-bit PRG argument cursor, use mem_write16 for initial PRG and argument writes; size only"
+size-trial-stat+id+exactid+prg16+short+buf,firmware.elf,132076,6023f359321abfc0a0edb1e0e4a631fbb1feb024fe9bd7a0bf8a39954b2b4607,91014,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, 16-bit PRG argument cursor, use mem_write16 for initial PRG and argument writes, separate ROM sector buffer; size only"
+size-trial-stat+id+exactid+prg16+short+buf+fcb,firmware.elf,131996,5128f43d33cf20471fd56aafc97d016e42c99bcc9ff6d6d398cce3dd009f9ce1,90936,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, 16-bit PRG argument cursor, use mem_write16 for initial PRG and argument writes, separate ROM sector buffer, consolidate FCB span validation; size only"
+size-trial-stat+id+exactid+prg16+short+fcb,firmware.elf,131948,c156c063090ef379363f3ab360c2a8ed9e65550a44dfb4d172006863c3b75486,90912,4654,96d36d3,pending,,,"16-bit metadata spans, single ROM marker check with read status, preserve existing revision diagnostic on read error, 16-bit PRG argument cursor, use mem_write16 for initial PRG and argument writes, consolidate FCB span validation; size only"
+precommit-smoke,firmware.hex,256007,c2dc843ff1a6e9962aaed37eaad4237c3e361d56c6c38f3611c95f9e11f4a765,91010,4654,96d36d3,pending,,,final quick optimizations
+precommit-package,z80ctrl-rev6-precommit.zip,6890610,6f4cff2f265949910b263b9b15bf4fddc2fdd2c1eb31b2b5407002e2853d17fa,,,96d36d3,pending,a415768,,package ZIP rebuilt from local source pin
+precommit-package,source.txt,109,0ea580340e4986669901c544e42f9a0730a101f0fa5c3b2d07c2a13c20104aff,,,96d36d3,pending,a415768,,package manifest
+precommit-package,romwbw.rom,393216,225d82379844bf4bd423f1d9ceef34e5a15b2612b7c93cd473564ef00ab9bca9,,,96d36d3,pending,a415768,,package CPU/RAM ROM
+precommit-package,hd0.img,51380224,7332b80368565fbd0ecacbd6cf86c28d62ca72c1739a5b8f195a561805f10df0,,,96d36d3,pending,a415768,,package combo disk
+precommit-package,CPN12Z8C.LBR,80896,13c41cfca25430f1cc98b1a3cf90996c9689923cd5b22f49f000f3e20977fc58,,,96d36d3,pending,a415768,,installed guest or archive compared byte for byte to built file
+precommit-package,SNIOS.SPR,2048,3df2905c36e6d13810e5f9cc2054ae2869054282f6ae4375005b7c7cf78b9b0d,,,96d36d3,pending,a415768,,installed guest or archive compared byte for byte to built file
+precommit-package,CPN3Z8C.LBR,109696,c95df1ddeff052a5e7e3e45dee19b4373434c848949b0624383cc9c83bcddf97,,,96d36d3,pending,a415768,,installed guest or archive compared byte for byte to built file
+precommit-package,NDOS3.COM,5248,494a44fc8d2754cf7eb442b5c621761cee9dce541900461ec54dcc2c56bae516,,,96d36d3,pending,a415768,,installed guest or archive compared byte for byte to built file

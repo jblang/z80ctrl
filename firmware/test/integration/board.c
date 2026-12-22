@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -40,6 +41,61 @@ static uint8_t address, latch, strobes, high_address;
 static uint8_t iowait_jumper = IOWAIT_ALL;
 static bool driving, memory_request, clock_high, initialized, bus_dma_pending;
 static uint8_t pulse, external;
+static unsigned pause_event, io_events;
+static bool pause_after, early_wait_sample, pause_dispatch;
+static int expected_banks = -1;
+static bool bad_probe, bad_revision, reject_probe, probe_after_boot;
+static uint8_t active_ctrl, bdos_function, bad_setting;
+static unsigned setting_attempts;
+static bool setting_abort, setting_exercised;
+static bool bdos_first_operand, halt_next_fetch;
+
+void board_halt_next_fetch(void)
+{
+    halt_next_fetch = true;
+}
+
+void board_bad_probe(bool revision, bool requester)
+{
+    bad_probe = !requester;
+    bad_revision = revision;
+    probe_after_boot = requester;
+}
+
+void board_bad_setting(uint8_t function, bool requester)
+{
+    board_bad_probe(false, requester);
+    bad_setting = function;
+    setting_abort = requester;
+}
+
+void board_check_probe(void)
+{
+    if (bad_setting) {
+        if (!setting_exercised || (!setting_abort && setting_attempts < 3))
+            board_failure("failed setting was not checked and retried");
+        return;
+    }
+    if (!reject_probe)
+        board_failure("malformed probe was not exercised");
+}
+
+void board_pause_io(unsigned event, bool after)
+{
+    pause_event = event;
+    pause_after = after;
+}
+
+void board_check_pause(void)
+{
+    if (pause_event || pause_dispatch)
+        board_failure("requested I/O pause was not exercised");
+}
+
+void board_expect_banks(uint8_t expected)
+{
+    expected_banks = expected;
+}
 static rtc_time_t rtc = {
     .year = 0x26, .month = 0x12, .day = 0x10, .hour = 0x20, .minute = 0x30, .weekday = 5
 };
@@ -64,7 +120,8 @@ static unsigned mapper_count;
 /* Time the batch with two clock reads, including guest validation between
  * requests. Start after loading the PRG and stop before console output. */
 enum { BATCH_SIZE = 4096, BAD_REPLY = BATCH_SIZE / 2 };
-static bool benchmark, corrupt_reply;
+static bool benchmark, corrupt_reply, timed_batch;
+static unsigned free_reply;
 static unsigned requests, selector_reads;
 static double started, finished;
 
@@ -173,6 +230,10 @@ void host_uart_tx(uint8_t byte)
     deliver_at = cycles + delay_cycles;
     if (responses && *responses) {
         input = *responses++;
+        if (probe_after_boot && (!strcmp(input, "CPNETLDR\r") || !strcmp(input, "NDOS3\r"))) {
+            bad_probe = true;
+            probe_after_boot = false;
+        }
         prompt = "A>";
     } else {
         static char halt_input[2];
@@ -205,9 +266,8 @@ static void reset_released(void)
     saw_io = saw_dma = saw_tx = false;
     if (initialized) {
         trace_reset("at reset");
-        /* HEX segments can start anywhere within the selected 64 KiB bank. */
-        if (mapped(0) != &ram[(base_addr & ~0xffffUL) % sizeof ram])
-            board_failure("wrong bank for reset fetch");
+        if (expected_banks >= 0 && banks != expected_banks)
+            board_failure("wrong mapping at reset");
     }
 }
 
@@ -241,9 +301,18 @@ static void clock_edge(void)
         if (!p->rd_n) {
             p->data_in = *mapped(p->addr);
             if (rd && !p->m1_n && p->reset_n) {
+                if (halt_next_fetch) {
+                    halt_next_fetch = false;
+                    p->data_in = *mapped(p->addr) = 0x76;
+                }
                 if (!fetch_count && initialized) {
                     assert(p->addr == 0);
                     trace_reset("first fetch");
+                    if (expected_banks >= 0) {
+                        if (banks != expected_banks)
+                            board_failure("wrong mapping at first fetch");
+                        expected_banks = -1;
+                    }
                 }
                 history[next_fetch] = (struct fetch){ p->addr, banks, p->data_in };
                 next_fetch = (next_fetch + 1) % HISTORY;
@@ -272,13 +341,40 @@ static void clock_edge(void)
                 fprintf(stderr, "cycle %u first guest %s %02x\n", cycles, last_write ? "OUT" : "IN", last_port);
             saw_io = true;
             last_data = last_write ? p->data_out : 0xff;
+            if (pause_event && ++io_events == pause_event) {
+                if (pause_after)
+                    pause_dispatch = true;
+                else {
+                    /* PWM may sample WAIT just before this transaction starts. */
+                    early_wait_sample = period != 0;
+                    host_uart_rx(0, watch_key);
+                }
+                pause_event = 0;
+            }
             /* The 512 KiB RAM board decodes all of 70h-7Fh. */
             if (last_write && (last_port & 0xf0) == (MEM_BANK_BASE & 0xf0))
                 select_banks(last_data);
-            if (last_write && last_port == CTRL_BASE + 2) {
+            if (last_write && last_port == CTRL_BASE) {
+                active_ctrl = last_data;
+                bdos_first_operand = active_ctrl == 0x50;
+                if (reject_probe && active_ctrl >= 0x50 && active_ctrl <= 0x57)
+                    board_failure("BDOS request after failed discovery");
                 bus_dma_pending = true;
-                if (benchmark && last_data == FAT_CMD_GETFREE && !requests)
-                    started = board_seconds();
+                if (benchmark && last_data == 0)
+                    timed_batch = !timed_batch;
+                if (benchmark && timed_batch && last_data == 0x3a) {
+                    free_reply = 7;
+                    if (!requests)
+                        started = board_seconds();
+                }
+            }
+            if (last_write && last_port == CTRL_BASE + 1 && bdos_first_operand) {
+                bdos_function = last_data;
+                bdos_first_operand = false;
+                if (bdos_function == bad_setting && bad_setting)
+                    setting_attempts++;
+                if (bad_probe && bad_revision && bdos_function != 0xff)
+                    board_failure("BDOS side effect before revision probe");
             }
             p->data_in = 0xff;
             p->wait_n = !p->busreq_n;
@@ -312,7 +408,6 @@ static void clock_edge(void)
         if (timer_phase >= F_CPU / 100) {
             timer_phase -= F_CPU / 100;
             elapsed_ms += 10;
-            control_timer_tick_100hz();
         }
     }
 }
@@ -394,6 +489,10 @@ uint8_t mock_gpio_read(uint8_t port)
             run_clock();
         {
             bool wait_n = p->wait_n;
+            if (early_wait_sample) {
+                early_wait_sample = false;
+                wait_n = true;
+            }
             if (!p->busack_n && p->busreq_n &&
                 !(iox[0][IODIRA] & IORQ) && !(iox[0][OLATA] & IORQ) &&
                 !(iox[0][OLATA] & MWAIT) &&
@@ -429,10 +528,28 @@ void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
         if (output && !cpu.pins.iorq_n && (!cpu.pins.rd_n || !cpu.pins.m1_n)) {
             last_data = cpu.pins.data_in = latch;
             /* Change only what reaches the guest, after the AVR supplied the byte. */
-            if (benchmark && last_port == CTRL_BASE) {
+            if (bad_probe && bad_setting && active_ctrl == 0x50 &&
+                bdos_function == bad_setting && last_port == CTRL_BASE + 1 &&
+                setting_attempts == (setting_abort ? 1 : 2)) {
+                bad_probe = false;
+                setting_exercised = true;
+                reject_probe = setting_abort;
+                cpu.pins.data_in ^= 1;
+            }
+            if (bad_probe && !bad_setting &&
+                ((!bad_revision && active_ctrl == 1 && last_port == CTRL_BASE) ||
+                 (bad_revision && active_ctrl == 0x50 && bdos_function == 0xff &&
+                  last_port == CTRL_BASE + 1))) {
+                bad_probe = false;
+                reject_probe = true;
+                cpu.pins.data_in ^= 1;
+            }
+            if (benchmark && timed_batch && last_port == CTRL_BASE) {
                 if (++selector_reads == BAD_REPLY && corrupt_reply)
                     cpu.pins.data_in ^= 1;
             }
+            if (benchmark && timed_batch && last_port == CTRL_BASE + 1 && free_reply && !--free_reply && requests == BATCH_SIZE)
+                finished = board_seconds();
             if (!console_active && last_port == 0x13)
                 fprintf(stderr, "cycle %u guest IN 13=%02x\n", cycles, latch);
         }
@@ -450,6 +567,10 @@ void mock_gpio_write(uint8_t port, uint8_t value)
 void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
 {
     if (port == B && mask == BUSRQ) {
+        if (high && pause_dispatch) {
+            pause_dispatch = false;
+            host_uart_rx(0, watch_key);
+        }
         cpu.pins.busreq_n = high;
         if (!high)
             cpu.pins.wait_n = true;
@@ -458,16 +579,14 @@ void mock_gpio_control(uint8_t port, uint8_t mask, bool high)
             bus_dma_pending = false;
             saw_dma = true;
             last_command = last_data;
-            uint16_t addr = dma_mailbox_address();
-            if (benchmark && last_command == FAT_CMD_GETFREE) {
-                if (++requests == BATCH_SIZE)
-                    finished = board_seconds();
+            if (benchmark && timed_batch && last_command == 0x3a) {
+                ++requests;
                 /* Simulate a failed FAT request. */
                 if (corrupt_reply && requests == BAD_REPLY)
-                    *mapped(addr) = 2;
+                    control_mock_fail_reply();
             }
-            mailbox[0] = *mapped(addr);
-            mailbox[1] = *mapped(addr + 1);
+            mailbox[0] = control_sel_read();
+            mailbox[1] = 0;
         }
     } else if (port == D && mask == CLK) {
         if (high != clock_high)
@@ -564,7 +683,12 @@ uint8_t spi_exchange(uint8_t value)
         if (!chip && reg == GPIOB && regs[IODIRB])
             return cpu.pins.addr >> 8;
         if (chip == 1 && reg == GPIOA && regs[IODIRA] == 0xfe)
-            return (regs[GPIOA] & ~2) | ((regs[GPIOA] & 1) << 1); // A0 to A1
+            return (regs[OLATA] & ~2) | ((regs[OLATA] & 1) << 1); // A0 to A1
+        if (chip && (reg == GPIOA || reg == GPIOB)) {
+            uint8_t bank = reg & 1;
+            uint8_t dir = regs[IODIRA + bank];
+            return ((regs[reg] & dir) | (regs[OLATA + bank] & ~dir)) ^ regs[IPOLA + bank];
+        }
         return regs[reg];
     }
     if (phase == 4 && !(regs[IOCONA] & BANK))

@@ -137,18 +137,40 @@ static void verify_ordinary_subdirectory(void)
 static fat_mailbox_t native_file(uint8_t op, const char* path, uint8_t arg)
 {
     fat_mailbox_t mb = { 0 };
-    if (path) {
-        mb.buf1 = 0x100;
-        mb.flags = arg;
-        mem_write(mb.buf1, path, strlen(path) + 1);
-    } else {
-        mb.handle = arg;
-        mb.buf1 = 0x200;
-        mb.buf2 = 1;
+    uint8_t data[7] = { 0, 1, arg };
+    if (path)
+        mem_write(0x100, path, strlen(path) + 1);
+    switch (op) {
+    case FAT_CMD_OPEN:
+        fat_control_execute(0x30, data);
+        if (data[0] & 0x80)
+            mb.status = data[0] & 0x7f;
+        else {
+            mb.handle = data[0];
+            mb.ofs = (uint32_t)data[1] | ((uint32_t)data[2] << 8) |
+                ((uint32_t)data[3] << 16) | ((uint32_t)data[4] << 24);
+        }
+        break;
+    case FAT_CMD_WRITE:
+        data[0] = 0;
+        data[1] = 2;
+        fat_control_set(0x32, data[0] | (uint16_t)data[1] << 8);
+        data[0] = 1;
+        data[1] = 0;
+        fat_control_set(0x33, data[0] | (uint16_t)data[1] << 8);
+        fat_control_execute(0x44 + arg, data);
+        mb.status = data[0];
+        break;
+    case FAT_CMD_CLOSE:
+        fat_control_execute(0x48 + arg, data);
+        mb.status = data[0];
+        break;
+    default:
+        assert(op == FAT_CMD_UNLINK);
+        fat_control_execute(0x3c, data);
+        mb.status = data[0];
+        break;
     }
-    mem_write(DMA_MAILBOX_ADDR, &mb, sizeof mb);
-    fat_execute(DMA_MAILBOX_ADDR, op);
-    mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
     return mb;
 }
 
@@ -444,13 +466,11 @@ static void check_cwd_limit(unsigned capacity)
             if (!full)
                 assert(strlen(launch_root()) == capacity - 1);
         } else {
-            fat_mailbox_t mb = { .buf1 = 0x200, .buf2 = FAT_PATH_MAX };
-            mem_write(DMA_MAILBOX_ADDR, &mb, sizeof mb);
-            fat_execute(DMA_MAILBOX_ADDR, FAT_CMD_GETCWD);
-            mem_read(DMA_MAILBOX_ADDR, &mb, sizeof mb);
-            assert(mb.status == expected);
+            uint8_t data[7] = { 0, 2, FAT_PATH_MAX };
+            fat_control_execute(0x3f, data);
+            assert(data[0] == expected);
             if (!full)
-                assert(mb.buf2 == capacity - 1 && !guest[0x200 + mb.buf2]);
+                assert(data[1] == capacity - 1 && !guest[0x200 + data[1]]);
         }
         assert(f_chdir("..") == FR_OK && f_unlink(leaf) == FR_OK);
     }

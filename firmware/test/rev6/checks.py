@@ -35,7 +35,7 @@ ALTCOPY_COM = bytes.fromhex(
     "115c000e14cd0500b7200d1100020e15cd0500b728ea181e3d201b115c000e10cd05003c28101100"
     "020e10cd05003c28051167011803116c010e09cd0500c94f4b0d0a244641494c0d0a24"
 )
-FAT_STAT_STUB = bytes.fromhex("3e37d30776")  # ld a,37h; out (07h),a; halt
+FAT_STAT_STUB = bytes.fromhex("3e37d3053e20d3063e21d3063e40d3063e21d306db0632102176")
 DEBUG_BENCH_ROWS = {"debug-step": 16, "debug-break": 128, "debug-watch": 16}
 MICRO_BENCH_ROWS = dict.fromkeys((
     "empty", "wait", "busack", "busrq", "ioxint", "rd", "wr", "addrlo-read", "addrlo-write",
@@ -292,7 +292,7 @@ class Smoke:
         self.report["firmware_banner"] = next(line.decode().strip() for line in about.splitlines()
                                               if b"by J.B. Langston" in line)
         self.report["settings"] = settings = {}
-        for line, wanted in (("clkdiv", b"clkdiv=2"), ("survey", b"  05-07 z80ctrl"),
+        for line, wanted in (("clkdiv", b"clkdiv=2"), ("survey", b"  05-06 z80ctrl"),
                              ("about features", b"simh_hdsk"),
                              ("attach", b"acia0 read uart0 write uart0"), ("base", b"00000"),
                              ("mount", b"no disk images mounted"), ("share", b"no directories shared"),
@@ -401,6 +401,7 @@ class Smoke:
         c.quiet("base 20000", "poke 2000 aa 55")
         self.dump(0x2000, b"\xaa\x55", 0x20000)
         require(c.monitor("/EXAMPLES/GREET.PRG").strip() == GREET, "Banked GREET failed")
+        self.dump(0x2000, b"\xaa\x55", 0x20000)
         c.quiet("base 0")
         self.dump(0x2000, self.data[:16])
 
@@ -416,7 +417,7 @@ class Smoke:
                     f"Unexpected debugger benchmark stop: {reply!r}")
             rows = benchmark_rows(b"\n".join(lines[17:]), DEBUG_BENCH_ROWS, self.unit, positive=True)
             self.report["benchmark"].update(rows)
-        c.monitor("loadbin 1000 /EXAMPLES/GREET.PRG 2")
+        c.monitor("loadbin 1000 /EXAMPLES/GREET.PRG 6")
         listing = c.monitor("disasm 1000 1005").splitlines()
         require(len(listing) == 2 and listing[0].startswith(b"01000 31 ")
                 and listing[1].startswith(b"01003 21 "), repr(listing))
@@ -595,7 +596,7 @@ class Smoke:
                     self.romwbw_slice(n, loader, message)
             else:
                 self.romwbw_slice(n, loader, message)
-        c.quiet("unmount 1")
+        c.quiet("reset", "unmount 1")
         c.monitor("unshare C", b"unmounted C:")
         self.report["romwbw"] = self.romwbw_timings
         self.report["repeat_copies"] = self.repeat_timings
@@ -642,11 +643,9 @@ class Smoke:
         c.quiet("base 0")
         path_bytes = name.encode("ascii") + b"\0"
         self.poke_bytes(0x2120, path_bytes)
-        mailbox = bytes([0xff, 0, 0, 0]) + (0x2120).to_bytes(2, "little") + (0x2140).to_bytes(2, "little") + bytes(4)
-        self.poke_bytes(0xFEF0, mailbox)
         self.poke_bytes(0x2000, FAT_STAT_STUB)
         c.monitor("run 2000")
-        status_bytes = self.dump_bytes(0xFEF0, 12)
+        status_bytes = self.dump_bytes(0x2110, 1)
         require(status_bytes[0] == 0, f"FAT_CMD_STAT failed for {name}: status={status_bytes[0]}")
         stat = self.dump_bytes(0x2140, 22)
         fsize = int.from_bytes(stat[0:4], "little")
@@ -714,7 +713,7 @@ class Smoke:
         """Time SD-free 464-record PIP copies inside RomWBW RAM disk MD0: (B: -> B:)."""
         for n in (0, 3):
             self.md0_slice(n)
-        self.c.quiet("unmount 1")
+        self.c.quiet("reset", "unmount 1")
         self.report["md0"] = self.md0_timings
         for item in self.md0_timings:
             print("MD0 slice {slice} {direction}: {seconds} s".format(**item))
@@ -788,7 +787,7 @@ class Smoke:
         identify(c, self.profile["marker"])
         if self.simh_workload and self.simh_workload.created:
             self.simh_workload.cleanup()
-        c.quiet("attach 1 rw none", "break off", "watch off", "break reset on", "base 0", "cd /")
+        c.quiet("reset", "attach 1 rw none", "break off", "watch off", "break reset on", "base 0", "cd /")
         mounts = c.monitor("mount")
         for name, filename in (("B", "HD0.IMG"), ("A", "CPMTEST.DSK"), ("B", "SECOND.DSK"),
                                ("E", "BLKTEST.IMG")):

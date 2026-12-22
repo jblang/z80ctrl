@@ -21,14 +21,15 @@ The ROM and AVR firmware must agree on how the board switches memory banks.
 | [RCZ80_z80ctrl_ram] (packaged Rev 6 ROM) | `MM_Z80CTRL`, ROMless 512 KiB RAM. HBIOS writes port `78h` to switch the lower 32 KiB and keeps bank 15 in the upper 32 KiB as common memory. The AVR autodetects this card when `FEAT_BANKING=1`. |
 | [RCZ80_z80ctrl] (alternate ROM) | `MM_Z2`, 512 KiB ROM and 512 KiB RAM. The module has four 16 KiB windows and a bank-enable register decoded at `78h–7Ch`. The AVR autodetects this card when `FEAT_BANKING=1`. |
 
-The [monitor loader] checks slots B and C before loading the ROM. Each
-must be empty or hold a hard disk with 512-byte sectors. HBIOS expects
+The [monitor loader] reports incompatible images mounted in slots B–H.
+RomWBW discovers compatible 512-byte hard disks through SYSINFO. HBIOS expects
 a full 512-byte buffer after every successful read. A 128-byte AltairZ80
 transfer would leave most of that buffer unchanged.
 
-With `FEAT_SIMH_HDSK` enabled, the `romwbw` command streams
-`/ROMWBW/ROMWBW.ROM` into banked memory starting at offset zero, calls
-`z80_reset(0)`, then enters `z80_run()`. A large ROM load leaves the last
+With `FEAT_SIMH_HDSK` enabled, the `romwbw` command checks the revision
+marker and image size, streams `/ROMWBW/ROMWBW.ROM` into banked memory
+starting at offset zero, calls `z80_reset_loaded(0)`, then enters
+`z80_run()`. A large ROM load leaves the last
 window selected. On the Rev 6 companion board, the Z80 can fetch its first
 opcode while the AVR is clocking it toward bus acknowledgement after reset.
 The [reset code] selects the starting bank **before** it releases the bus.
@@ -36,15 +37,15 @@ The [reset code] selects the starting bank **before** it releases the bus.
 ## HBIOS drivers and AVR services
 
 Both configurations require the SIMH pseudo-device on FEh and the HDSK
-controller on FDh. The CP/NET requester uses the shared BDOS mailbox
-at FEF0h in common RAM. See the [wire reference] for the two SIMH
-protocols.
+controller on FDh. The CP/NET requester uses shared BDOS commands on
+CTRL and DATA at 05h and 06h. It selects the live FCB and record buffer
+addresses directly. See the [wire reference] for these protocols.
 
 | Service | RomWBW code | AVR code |
 | --- | --- | --- |
 | Console | [Simple serial driver] polls ACIA0 status and data at 10h/11h. Configure routing and baud at the monitor. | [ACIA emulation] |
 | Hard disks | [HDSK driver] sends 512-byte sector requests on FDh. The monitor discovers numbered images before starting the ROM. HD0.IMG maps to monitor slot B and HDSK unit 0. | [Disk-image table], [HDSK handler] |
-| System timer | The [z80ctrl timer driver] polls the native 32-bit, 50 Hz counter through ports 05h/06h and maintains independently settable tick and seconds counts. | [Timer selectors] |
+| System timer | The [z80ctrl timer driver] polls the native millisecond uptime through ports 05h/06h and maintains independently settable tick and seconds counts. | [Timer commands] |
 | Time of day | [SIMRTC driver] uses FEh clock records without the simulator delay. Setting the time writes the board RTC and affects subsequent FAT timestamps. | [SIMH handler], [RTC transfers] |
 
 The [HBIOS] configuration assumes a 10 MHz CPU for its software timing.
@@ -67,7 +68,7 @@ At startup the [z80ctrl SNIOS requester] checks the DMA signature, then
 asks the shared BDOS service for its revision (function `FFh`, expected
 result 1). This second probe detects firmware that provides DMA but has
 `FEAT_CPNET_FAT` disabled. For a mapped file read SNIOS translates the
-CP/NET request into a `50h` mailbox call and saves the reply for `RCVMSG`.
+CP/NET request into a native BDOS control request and saves the reply for `RCVMSG`.
 [Standalone ZSDOS] uses the same [AVR BDOS handler]. See [SNIOS replies]
 for the CP/NET packet formats.
 
@@ -79,15 +80,15 @@ FAT directory. When tracing a PIP copy between them, the port and opcode identif
 | Drive and Z80 driver | Port and command | Request |
 | --- | --- | --- |
 | Local A: via the [HDSK driver] | FDh, 02h read / 03h write | HDSK unit, sector, track and 512-byte buffer address. |
-| Mapped K: via the [CP/NET requester][z80ctrl SNIOS requester] | 07h, `50h` in either direction | BDOS function 20 (sequential read) or 21 (sequential write), plus the addresses of the file control block and the 128-byte record buffer. |
+| Mapped K: via the [CP/NET requester][z80ctrl SNIOS requester] | 05h/06h, command 54h or 55h | Sequential record read or write using selected FCB and 128-byte buffer addresses. |
 
 For a copy from A: to K:, one [disk-image read][Disk-image table] can
 supply four consecutive records to PIP. Each record written to K: produces
-its own `50h` request. For K: to A:, the `50h` requests read records and
+its own `55h` request. For K: to A:, `54h` requests read records and
 HBIOS issues an HDSK write when CP/M flushes a block to the image.
 
-When both drives are mapped, SNIOS sends a `50h` request for each
-record read or written. The [BDOS cache] has two FAT file slots, so
+When both drives are mapped, SNIOS sends `54h` or `55h` for each
+sequential record read or written. The [BDOS cache] has two FAT file slots, so
 it can keep the source and destination open throughout the copy. The
 clients share one directory cursor. The AVR BDOS handler holds one record
 on the stack and usually writes back only the file control block fields
@@ -151,6 +152,58 @@ The libraries are written to `guest/RomWBW/Source/CPNET/`. To update an
 older disk, copy the matching library to its CP/M slice and extract the
 client files into user area 0 of the boot drive.
 
+### Update an existing disk
+
+Keep a backup of the existing HD0.IMG and the matching firmware, ROM
+and guest files. You can update an existing disk over CP/NET while
+the old firmware, ROM and requesters are still working.
+
+Build the two new clients and libraries. Copy `SNIOS.SPR`,
+`NDOS3.COM`, `CPN12Z8C.LBR` and `CPN3Z8C.LBR` from
+`guest/RomWBW/Source/CPNET/` (the two clients are in its
+`z80ctrl/` subdirectory) to a shared directory on the SD card. On
+each slice, start its old requester and map the directory as K:.
+
+With CP/M 2.2 running on slice 0, back up and replace the installed
+requester in user area 0. Check that the backup filename is free first.
+
+```text
+A>PIP A:SNIOSOLD.SPR=A:SNIOS.SPR[O]
+A>PIP A:SNIOS.SPR=K:SNIOS.SPR[O]
+```
+
+Boot CP/M 3 on slice 3, start its old requester and map K: again.
+Back up and replace its installed requester.
+
+```text
+A>PIP A:NDOS3OLD.COM=A:NDOS3.COM[O]
+A>PIP A:NDOS3.COM=K:NDOS3.COM[O]
+```
+
+Check the drive assignments on the CP/M 3 boot screen. In this
+example C: is HDSK0:0 (the CP/M 2.2 slice) and A: is HDSK0:3.
+CP/M 3 PIP supports selecting the destination user with `[G4]`.
+Back up the existing user 4 archives in user 0 and replace them.
+
+```text
+A>PIP C:CPN12OLD.LBR=C:CPN12Z8C.LBR[G4V]
+A>PIP C:CPN12Z8C.LBR[G4]=K:CPN12Z8C.LBR[V]
+A>PIP A:CPN3OLD.LBR=A:CPN3Z8C.LBR[G4V]
+A>PIP A:CPN3Z8C.LBR[G4]=K:CPN3Z8C.LBR[V]
+```
+
+Return to the monitor and enter `reset`, then unmount the image.
+Replace the ROM and the other guest files and upload the matching
+firmware. Boot each slice, run its requester and verify a file copy
+in both directions. You can also copy the updated archive back to
+the shared directory with PIP's source `[G4V]` option for comparison
+with the input.
+
+To roll back, restore the old firmware, ROM and runtime, then boot
+each slice and copy the saved requester and archive back to its
+original filename and user area. The local backup names let you do
+this even if CP/NET cannot start.
+
 ### Alternate ROM for the four-window module
 
 After the standard Linux build, use the same tools to build the ROM for
@@ -187,28 +240,28 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [monitor loader]: ../../firmware/src/cpm.c
 [reset code]: ../../firmware/lib/bus/z80.c
 [boot both slices]: hardware-validation.md#romwbw-disk-slices-and-cpnet
-[RCZ80_z80ctrl_ram]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/HBIOS/Config/RCZ80_z80ctrl_ram.asm
-[RCZ80_z80ctrl]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/HBIOS/Config/RCZ80_z80ctrl.asm
-[HBIOS]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/HBIOS/hbios.asm
+[RCZ80_z80ctrl_ram]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/Config/RCZ80_z80ctrl_ram.asm
+[RCZ80_z80ctrl]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/Config/RCZ80_z80ctrl.asm
+[HBIOS]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/hbios.asm
 [wire reference]: ../reference/dma-and-byte-io.md
-[Simple serial driver]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/HBIOS/sser.asm
-[HDSK driver]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/HBIOS/hdsk.asm
-[SIMRTC driver]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/HBIOS/simrtc.asm
+[Simple serial driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/sser.asm
+[HDSK driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/hdsk.asm
+[SIMRTC driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/simrtc.asm
 [SIMH handler]: ../../firmware/lib/emulation/simh/simh.c
 [RTC transfers]: ../../firmware/lib/emulation/simh/clock.c
-[z80ctrl timer driver]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/HBIOS/z8ctmr.asm
-[Timer selectors]: ../reference/dma-and-byte-io.md#timer-port-access
+[z80ctrl timer driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/z8ctmr.asm
+[Timer commands]: ../reference/dma-and-byte-io.md#timer-port-access
 [HDSK handler]: ../../firmware/lib/emulation/simh/hdsk.c
 [ACIA emulation]: ../../firmware/lib/emulation/simh/acia.c
 [Disk-image table]: ../../firmware/lib/emulation/simh/image.c
-[z80ctrl SNIOS requester]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/CPNET/z80ctrl/snios.asm
+[z80ctrl SNIOS requester]: https://github.com/jblang/RomWBW/blob/a4157687f590dfcb549e1ddb18bc4afc83f82bb8/Source/CPNET/z80ctrl/snios.asm
 [AVR BDOS handler]: ../../firmware/lib/emulation/bdos/bdos.c
 [SNIOS replies]: ../reference/dma-and-byte-io.md#romwbw-snios-replies
 [Standalone ZSDOS]: zsdos-runtime.md#follow-a-call-5-read
 [BDOS cache]: ../../firmware/lib/emulation/bdos/cache.c
 [record I/O regression]: firmware-build.md#cpm-record-io-regression
 [time a CP/M file copy]: hardware-validation.md#time-a-cpm-file-copy
-[requester build]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/CPNET/Makefile
-[image build]: https://github.com/jblang/RomWBW/blob/bf4ca6412ec49bb2ab3a5baa6711b8fe6d1c13df/Source/Images/Makefile
+[requester build]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/CPNET/Makefile
+[image build]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/Images/Makefile
 [PlatformIO build]: ../../firmware/scripts/romwbw.py
 [boot replay]: host-integration.md#replay-a-boot

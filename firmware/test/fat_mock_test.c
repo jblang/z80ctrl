@@ -8,7 +8,7 @@
 #include "simh/image.h"
 #include "ff.h"
 #include "memory.h"
-#include "dma.h"
+#include "fat/internal.h"
 
 enum {
     PATH1_BUF = 0x1000,
@@ -22,6 +22,13 @@ static char mock_cwd[128] = "/";
 static unsigned bdos_cache_closes;
 static unsigned bdos_invalidations;
 static FRESULT bdos_close_result;
+static FRESULT file_close_result;
+static FRESULT dir_close_result;
+static unsigned close_calls;
+static unsigned dir_close_calls;
+static UINT write_limit;
+static uint32_t write_budget;
+static FRESULT write_result;
 static DWORD mounted_cluster;
 static FATFS mock_fs = { .csize = 8 }; /* 4 KiB clusters */
 static DWORD mock_free_clusters = 1024;
@@ -146,6 +153,11 @@ static void reset_fs(void)
     bdos_cache_closes = 0;
     bdos_invalidations = 0;
     bdos_close_result = FR_OK;
+    file_close_result = dir_close_result = FR_OK;
+    close_calls = dir_close_calls = 0;
+    write_limit = (UINT)-1;
+    write_budget = UINT32_MAX;
+    write_result = FR_OK;
     mounted_cluster = 0;
     mock_free_clusters = 1024;
 }
@@ -197,7 +209,8 @@ FRESULT f_close(FIL* fp)
 {
     vnode_from_fil(fp);
     fp->obj.sclust = 0;
-    return FR_OK;
+    close_calls++;
+    return file_close_result;
 }
 
 FRESULT f_read(FIL* fp, void* buff, UINT btr, UINT* br)
@@ -219,6 +232,11 @@ FRESULT f_write(FIL* fp, const void* buff, UINT btw, UINT* bw)
     vnode_t* vn = vnode_from_fil(fp);
     if (!(fp->flag & FA_WRITE))
         return FR_DENIED;
+    if (btw > write_limit)
+        btw = write_limit;
+    if (btw > write_budget)
+        btw = (UINT)write_budget;
+    write_budget -= btw;
     uint32_t end = (uint32_t)fp->fptr + btw;
     if (end > vn->size) {
         uint8_t* grown = realloc(vn->data, end ? end : 1);
@@ -233,7 +251,7 @@ FRESULT f_write(FIL* fp, const void* buff, UINT btw, UINT* bw)
         memcpy(vn->data + fp->fptr, buff, btw);
     fp->fptr = end;
     *bw = btw;
-    return FR_OK;
+    return write_result;
 }
 
 FRESULT f_lseek(FIL* fp, FSIZE_t ofs)
@@ -310,7 +328,8 @@ FRESULT f_opendir(DIR* dp, const TCHAR* path)
 FRESULT f_closedir(DIR* dp)
 {
     dp->dptr = 0xFFFFFFFFUL;
-    return FR_OK;
+    dir_close_calls++;
+    return dir_close_result;
 }
 
 FRESULT f_readdir(DIR* dp, FILINFO* fno)
@@ -414,9 +433,21 @@ static void put_str(uint16_t addr, const char* s)
 
 static uint8_t exec_fat(uint8_t cmd, fat_mailbox_t* mb)
 {
-    mem_write(DMA_MAILBOX_ADDR, mb, sizeof *mb);
-    fat_execute(DMA_MAILBOX_ADDR, cmd);
-    mem_read(DMA_MAILBOX_ADDR, mb, sizeof *mb);
+    mb->reserved = 0;
+    if (!FEAT_NATIVE_FAT) {
+        mb->status = FR_NOT_ENABLED;
+        if (cmd == FAT_CMD_READ || cmd == FAT_CMD_WRITE)
+            mb->buf2 = 0;
+    } else if (cmd == FAT_CMD_CLOSE && mb->handle == 0xff) {
+        fat_close_all();
+        mb->status = FR_OK;
+    } else if (cmd >= FAT_CMD_CLOSE && cmd <= FAT_CMD_SYNC) {
+        mb->status = file_request(mb, cmd);
+    } else if (cmd == FAT_CMD_READDIR || cmd == FAT_CMD_CLOSEDIR) {
+        mb->status = directory_request(mb, cmd);
+    } else {
+        mb->status = path_request(mb, cmd);
+    }
     return mb->status;
 }
 
@@ -627,7 +658,150 @@ static void test_disabled(void)
         assert(exec_fat(cmd, &mb) == FR_NOT_ENABLED);
         assert(memcmp(&mb, &expected, sizeof mb) == 0);
     }
+    uint8_t reply[7] = { 0xff, 0xff, 0xff };
+    fat_control_execute(0x30, reply);
+    assert(reply[0] == (0x80 | FR_NOT_ENABLED) && reply[1] == 0);
+    fat_control_execute(0x40, reply);
+    assert(reply[0] == FR_NOT_ENABLED && reply[1] == 0 && reply[2] == 0);
     fat_close_all();
+}
+
+static void test_control_transfers(void)
+{
+    reset_fs();
+    fat_control_reset();
+    put_str(PATH1_BUF, "/DIRECT.BIN");
+    uint8_t data[7] = { PATH1_BUF & 255, PATH1_BUF >> 8, FA_READ | FA_WRITE | FA_CREATE_ALWAYS };
+    fat_control_execute(0x30, data);
+    assert(data[0] == 0);
+    fat_control_execute(0x40, data);
+    assert(data[0] == FR_INVALID_PARAMETER && data[1] == 0 && data[2] == 0);
+    data[0] = IO_BUF & 255;
+    data[1] = IO_BUF >> 8;
+    fat_control_start(0x32);
+    fat_control_set(0x32, data[0] | (uint16_t)data[1] << 8);
+    data[0] = 3;
+    data[1] = 0;
+    fat_control_start(0x33);
+    fat_control_set(0x33, data[0] | (uint16_t)data[1] << 8);
+    memcpy(guest + IO_BUF, "ABC", 3);
+    fat_control_execute(0x44, data);
+    assert(data[0] == FR_OK && data[1] == 3);
+    fat_control_start(0x33);
+    fat_control_execute(0x44, data);
+    assert(data[0] == FR_INVALID_PARAMETER && data[1] == 0);
+    memset(data, 0, sizeof data);
+    fat_control_execute(0x34, data);
+    assert(data[0] == FR_OK && data[1] == 0);
+    data[0] = 5;
+    data[1] = 0;
+    fat_control_set(0x33, data[0] | (uint16_t)data[1] << 8);
+    memset(guest + IO_BUF, 0, 5);
+    fat_control_execute(0x40, data);
+    assert(data[0] == 0xfe && data[1] == 3);
+    assert(memcmp(guest + IO_BUF, "ABC", 3) == 0);
+    fat_control_execute(0x40, data);
+    assert(data[0] == 0xfd && data[1] == 0);
+    fat_control_execute(0x31, data);
+    assert(data[0] == FR_OK);
+    fat_control_execute(0x40, data);
+    assert(data[0] == FR_INVALID_OBJECT && data[1] == 0);
+
+    put_str(PATH2_BUF, "/");
+    data[0] = PATH2_BUF & 255;
+    data[1] = PATH2_BUF >> 8;
+    data[2] = 0;
+    data[3] = 0;
+    fat_control_execute(0x38, data);
+    assert(data[0] == (0x80 | FR_INVALID_PARAMETER));
+    data[0] = PATH2_BUF & 255;
+    data[1] = PATH2_BUF >> 8;
+    data[2] = STAT_BUF & 255;
+    data[3] = STAT_BUF >> 8;
+    fat_control_execute(0x38, data);
+    assert(data[0] == 0);
+    fat_control_execute(0x4c, data);
+    assert(data[0] == 0 && strcmp((char *)guest + STAT_BUF + 9, "DIRECT.BIN") == 0);
+    fat_control_execute(0x4c, data);
+    assert(data[0] == 0xfd && guest[STAT_BUF + 9] == 0);
+    fat_control_execute(0x4e, data);
+    assert(data[0] == 0);
+    fat_control_execute(0x4c, data);
+    assert(data[0] == FR_INVALID_OBJECT);
+}
+
+static void test_multisector_short_write(void)
+{
+    enum { LENGTH = 1024, WRITTEN = 562, BUFFER = IO_BUF + 1 };
+    uint8_t expected[LENGTH];
+    reset_fs();
+    fat_control_reset();
+    put_str(PATH1_BUF, "/MULTI.BIN");
+    uint8_t data[7] = {PATH1_BUF & 255, PATH1_BUF >> 8, FA_READ | FA_WRITE | FA_CREATE_ALWAYS};
+    fat_control_execute(0x30, data);
+    assert(data[0] == 0);
+    for (unsigned i = 0; i < sizeof expected; i++)
+        expected[i] = (uint8_t)(i * 37 + i / 128);
+    memcpy(guest + BUFFER, expected, sizeof expected);
+
+    fat_control_set(0x32, BUFFER);
+    fat_control_set(0x33, LENGTH);
+    write_budget = WRITTEN;
+    fat_control_execute(0x44, data);
+    assert(data[0] == FR_DENIED && (data[1] | data[2] << 8) == WRITTEN);
+    fat_control_execute(0x48, data);
+    assert(data[0] == FR_OK);
+
+    uint8_t open[7] = {PATH1_BUF & 255, PATH1_BUF >> 8, FA_READ};
+    fat_control_execute(0x30, open);
+    assert(open[0] == 0 && (open[1] | open[2] << 8) == WRITTEN);
+    memset(guest + BUFFER, 0xa5, LENGTH);
+    fat_control_execute(0x40, data);
+    assert(data[0] == 0xfe && (data[1] | data[2] << 8) == WRITTEN);
+    assert(!memcmp(guest + BUFFER, expected, WRITTEN));
+    for (unsigned i = WRITTEN; i < LENGTH; i++)
+        assert(guest[BUFFER + i] == 0xa5);
+    fat_control_execute(0x40, data);
+    assert(data[0] == 0xfd && data[1] == 0 && data[2] == 0);
+    assert(fat_close_all() == FR_OK);
+}
+
+static void test_control_errors(void)
+{
+    reset_fs();
+    fat_control_reset();
+    put_str(PATH1_BUF, "/WRITE.BIN");
+    uint8_t data[7] = { PATH1_BUF & 255, PATH1_BUF >> 8, FA_WRITE | FA_CREATE_ALWAYS };
+    fat_control_execute(0x30, data);
+    assert(data[0] == 0);
+    data[0] = IO_BUF & 255;
+    data[1] = IO_BUF >> 8;
+    fat_control_set(0x32, data[0] | (uint16_t)data[1] << 8);
+    data[0] = 8;
+    data[1] = 0;
+    fat_control_set(0x33, data[0] | (uint16_t)data[1] << 8);
+    write_limit = 3;
+    fat_control_execute(0x44, data);
+    assert(data[0] == FR_DENIED && data[1] == 3 && data[2] == 0);
+    write_result = FR_DISK_ERR;
+    fat_control_execute(0x44, data);
+    assert(data[0] == FR_DISK_ERR && data[1] == 3 && data[2] == 0);
+
+    put_str(PATH2_BUF, "/");
+    data[0] = PATH2_BUF & 255;
+    data[1] = PATH2_BUF >> 8;
+    data[2] = STAT_BUF & 255;
+    data[3] = STAT_BUF >> 8;
+    fat_control_execute(0x38, data);
+    assert(data[0] == 0);
+    file_close_result = FR_DISK_ERR;
+    dir_close_result = FR_INT_ERR;
+    unsigned files = close_calls;
+    unsigned dirs = dir_close_calls;
+    fat_control_execute(0x31, data);
+    assert(data[0] == FR_DISK_ERR && close_calls == files + 1 && dir_close_calls == dirs + 1);
+    fat_control_execute(0x31, data);
+    assert(data[0] == FR_OK && close_calls == files + 1 && dir_close_calls == dirs + 1);
 }
 
 int main(void)
@@ -638,5 +812,8 @@ int main(void)
     }
     test_file_and_dir_ops();
     test_guards_limits_and_wraps();
+    test_control_transfers();
+    test_control_errors();
+    test_multisector_short_write();
     return 0;
 }

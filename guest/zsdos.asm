@@ -73,12 +73,8 @@
 
 ; The file header is consumed by the monitor before loading the payload.
 kernel:         equ     0f100h                  ; Kernel header address used by ZSDOS utilities
-bdos_func:      equ     0fef0h                  ; Function byte in the shared DMA mailbox
-bdos_reply:     equ     bdos_func+7             ; AVR returns the BDOS result low byte first
-dma_port:       equ     07h                     ; z80ctrl DMA command port
-dma_bdos:       equ     50h                     ; Submit a standalone BDOS request
                 org     kernel-3-7              ; Allow for bootstrap jump and seven-byte file header
-                db      'Z8ZS',6                ; Runtime signature and layout revision
+                db      'Z8ZS',7                ; Runtime signature and layout revision
                 dw      bootstrap               ; First payload byte and execution address
 bootstrap:
                 jp      cboot
@@ -243,7 +239,13 @@ get_dpb:        ld      hl,dpb                  ; Address of the fixed disk para
                 jr      save_hl
 get_dma:        ld      hl,(dma)                ; Return the application's record buffer
                 jr      save_hl
-set_dma:        ld      (dma),de                ; Select the buffer for subsequent record transfers
+set_dma:        ld      hl,(dma)
+                or      a
+                sbc     hl,de
+                ret     z                       ; Repeated function 26 needs no new setting
+                ld      (dma),de
+                ld      hl,selected_valid
+                res     1,(hl)
                 ret
 get_drive:      ld      a,(drive)
                 jr      save_a
@@ -256,7 +258,12 @@ user_number:
                 and     1fh                     ; ZSDOS accepts users 0 through 31
                 ld      (hl),a
                 ret
-error_mode:     ld      (ermode),a              ; Save the requested disk-error behavior
+error_mode:     ld      hl,ermode
+                cp      (hl)
+                ret     z
+                ld      (hl),a
+                ld      hl,selected_valid
+                res     3,(hl)
                 ret
 
 ; ZSDOS configuration byte
@@ -287,7 +294,7 @@ stamp_get:      ld      hl,(getstv)             ; Honor the installed get-stamps
 stamp_set:      ld      hl,(putstv)             ; Honor the installed put-stamps vector
 stamp_jump:
                 call    jump_hl
-                jr      save_a
+                jp      save_a
 jump_hl:        jp      (hl)
 unavailable:
                 ld      a,0ffh                  ; Standard failure result for an unavailable hook
@@ -304,6 +311,12 @@ file_call:
                 ld      a,h
                 or      a
                 ret     z                       ; ordinary filename miss
+                cp      5
+                jr      c,error_class_valid
+                ld      h,1                     ; Invalid reason is a sector error
+                ld      (pexit),hl
+                ld      a,h
+error_class_valid:
                 ld      b,a                     ; error class 1..4
                                                 ; Public vector order is sector, select, drive R/O, file R/O.
                 cp      1                       ; Class 1 uses the first vector (sector error)
@@ -332,31 +345,166 @@ vector_index:
                 pop     hl
                 jp      (hl)                    ; Enter the installed error handler with B = class
 
-; Submit a synchronous mailbox request
-;   A = function number. Copy private drive, user and operand state into the mailbox.
-submit:         ld      (bdos_func),a
-                ld      hl,(drive)              ; Drive and user are adjacent in guest state
-                ld      a,h
-                ld      (bdos_func+1),a
-                ld      a,l
-                ld      (bdos_func+2),a
-                ld      hl,(arword)
-                ld      (bdos_func+3),hl
-                ld      hl,(dma)
-                ld      a,(bdos_func)
+; Submit through CTRL/DATA with live FCB and record addresses.
+submit:         push    bc
+                push    af
+                cp      15
+                jr      c,select_dma_check
+                cp      24
+                jr      c,select_fcb_check
+                cp      30
+                jr      z,select_fcb_check
+                cp      33
+                jr      c,select_dma_check
+                cp      37
+                jr      c,select_fcb_check
+                cp      40
+                jr      z,select_fcb_check
                 cp      103
-                jr      nz,submit_data
-                ld      hl,packed_stamp
-submit_data:    ld      (bdos_func+5),hl
+                jr      nz,select_dma_check
+select_fcb_check:
+                cp      18
+                jr      z,select_dma_check
+                ld      hl,(arword)
+                ld      de,(selected_fcb)
+                ld      a,(selected_valid)
+                bit     0,a
+                jr      z,select_fcb
+                or      a
+                sbc     hl,de
+                jr      z,select_dma_check
+select_fcb:     ld      hl,(arword)
+                ld      (selected_fcb),hl
+                ld      a,51h
+                out     (05h),a
+                ld      a,l
+                out     (06h),a
+                ld      a,h
+                out     (06h),a
+                ld      hl,selected_valid
+                set     0,(hl)
+select_dma_check:
+                ld      a,(selected_valid)
+                cp      0fh
+                jr      z,select_state_done     ; All settings are already current
+                bit     1,a
+                jr      nz,select_complete
+                ld      a,52h
+                out     (05h),a
+                ld      hl,(dma)
+                ld      a,l
+                out     (06h),a
+                ld      a,h
+                out     (06h),a
+                ld      hl,selected_valid
+                set     1,(hl)
+select_complete:
+                ld      hl,selected_valid
+                bit     2,(hl)
+                jr      nz,select_mode_check
+                ld      a,50h
+                out     (05h),a
+                ld      a,28
+                out     (06h),a
                 ld      a,(rodsk)
-                ld      (bdos_func+10),a
+                out     (06h),a
+                call    check_setting
+                jp      nz,submit_setup_failed
+                set     2,(hl)
+select_mode_check:
+                bit     3,(hl)
+                jr      nz,select_state_done
+                ld      a,50h
+                out     (05h),a
+                ld      a,45
+                out     (06h),a
                 ld      a,(ermode)
-                ld      (bdos_func+11),a
-                ld      a,dma_bdos
-                out     (dma_port),a            ; The AVR completes the request before execution resumes
-                ld      hl,(bdos_reply)
-                ld      (pexit),hl              ; Keep the full result for the CALL 5 return
+                out     (06h),a
+                call    check_setting
+                jp      nz,submit_setup_failed
+                set     3,(hl)
+select_state_done:
+                pop     af
+                ld      b,a
+                sub     20
+                cp      2
+                jr      c,submit_sequential
+                sub     13
+                cp      2
+                jr      c,submit_random
+                ld      a,b
+                ld      a,50h
+                out     (05h),a
+                ld      a,b
+                out     (06h),a
+                cp      15
+                jr      z,submit_user
+                cp      22
+                jr      z,submit_user
+                cp      17
+                jr      z,submit_user
+                cp      14
+                jr      z,submit_byte
+                cp      37
+                jr      z,submit_word
+                cp      39
+                jr      z,submit_word
+                cp      80h
+                jr      z,submit_word
+                cp      81h
+                jr      z,submit_word
+                cp      103
+                jr      nz,submit_reply
+                ld      hl,packed_stamp
+                jr      submit_send_word
+submit_word:    ld      hl,(arword)
+submit_send_word:
+                ld      a,l
+                out     (06h),a
+                ld      a,h
+                out     (06h),a
+                jr      submit_reply
+submit_byte:    ld      a,(arword)
+                out     (06h),a
+                jr      submit_reply
+submit_user:    ld      a,(user)
+                out     (06h),a
+                jr      submit_reply
+submit_random:  add     a,2
+submit_sequential:
+                add     a,54h
+submit_record:  out     (05h),a
+                in      a,(06h)                 ; Ordinary records need only the low status
+                ld      l,a
+                ld      h,0
+                cp      0ffh
+                jr      nz,submit_record_done
+                in      a,(06h)                 ; Extended failures retain their reason
+                ld      h,a
+submit_record_done:
+                ld      (pexit),hl
+                pop     bc
                 ret
+submit_reply:   in      a,(06h)
+                ld      l,a
+                in      a,(06h)
+                ld      h,a
+                ld      (pexit),hl
+                pop     bc
+                ret
+
+; Verify both status bytes before marking a setting current.
+; Preserves HL, returns NZ on failure.
+check_setting:  in      a,(06h)
+                ld      c,a
+                in      a,(06h)
+                or      c
+                ret
+
+submit_setup_failed:
+                pop     af
+                ld      hl,01ffh
+                jr      submit_record_done
 
 ; Default disk-error handler
 ;   B = error class, DE = message. Function 45 controls printing and return.
@@ -400,21 +548,34 @@ select_drive:
 ; Reset drives
 ;   Function 13 resets drive and DMA. Function 37 enters at reset_mask with DE = mask.
 reset_drives:
-                xor     a
-                ld      (drive),a               ; Reset to drive A
+                call    file_call
+                ld      a,(pexit+1)
+                or      a
+                ret     nz
+                ld      (drive),a               ; Commit defaults only after a successful reset
+                ld      (selected_valid),a
                 ld      hl,80h
-                ld      (dma),hl                ; Restore the default DMA buffer at 0080h
-                ld      de,0ffffh               ; Reset every drive for function 13
+                ld      (dma),hl
+                ld      de,0ffffh
+                jr      reset_protection
 reset_mask:
+                call    file_call
+                ld      a,(pexit+1)
+                or      a
+                ret     nz
+                ld      de,(arword)
+reset_protection:
                 ld      a,(flags)
                 bit     2,a                     ; Keep temporary write protection when bit 2 is set
-                jp      nz,file_call
+                ret     nz
                 ld      a,e
-                cpl                             ; Otherwise clear the selected bits in the R/O mask
+                cpl
                 ld      hl,rodsk
                 and     (hl)
                 ld      (hl),a
-                jp      file_call
+                ld      hl,selected_valid
+                res     2,(hl)
+                ret
 
 ; Get allocation vector for the selected drive
 get_alv:
@@ -438,6 +599,8 @@ set_ro_bit:
                 ld      hl,rodsk
                 or      (hl)
                 ld      (hl),a                  ; Add this drive to the temporary R/O mask
+                ld      hl,selected_valid
+                res     2,(hl)
                 ret
 
 ; END z80ctrl: CALL 5 dispatch and FAT services ---------------------------
@@ -925,7 +1088,7 @@ prstat:         push    bc
 ; BEGIN z80ctrl: Standalone boot and raw disk BIOS returns ----------------
 
 cboot:          ld      sp,0ffffh               ; Start the program stack at the top of guest RAM
-                ld      a,(bdos_func+1)         ; Initial user supplied by the loader
+                xor     a                       ; Cold boots begin at user zero
                 ld      (user),a
                 ld      a,54h                   ; ACIA0 console, ACIA1 reader/punch/list
                 ld      (iobyte),a
@@ -936,6 +1099,33 @@ cboot:          ld      sp,0ffffh               ; Start the program stack at the
                 ld      (1),hl
                 ld      hl,start                ; 0005h enters ZSDOS
                 ld      (6),hl
+                ld      a,1
+                out     (05h),a
+                in      a,(05h)
+                cp      53
+                jr      nz,wboot
+                in      a,(06h)
+                cp      5ah
+                jr      nz,wboot
+                in      a,(06h)
+                cp      38h
+                jr      nz,wboot
+                in      a,(06h)
+                cp      1
+                jr      nz,wboot
+                in      a,(06h)
+                and     2
+                jr      z,wboot
+                ld      a,50h
+                out     (05h),a
+                ld      a,0ffh
+                out     (06h),a
+                in      a,(06h)
+                cp      1
+                jr      nz,wboot
+                in      a,(06h)
+                or      a
+                jr      nz,wboot
                 ld      c,13                    ; Reset the disk system before entering the COM
                 call    start
                 call    100h                    ; A return from the COM falls through to warm boot
@@ -1246,7 +1436,9 @@ month_lengths:  db      31,28,31,30,31,30,31,31,30,31,30,31
 
 ; BEGIN z80ctrl: Fixed DMA context and BIOS jump table --------------------
 
-; Private runtime state. Copy the operands into the shared mailbox on submission.
+; Private runtime state for CTRL/DATA submission.
+selected_fcb:   dw      0
+selected_valid: db      0                       ; Bits 0..3 mark FCB, DMA, R/O mask and mode current
 rodsk:          db      0                       ; Temporary read-only drive mask (bit 0 = A)
 arword:         dw      0                       ; Caller's DE, usually an FCB or clock buffer
 dma:            dw      80h                     ; Application DMA address, initially 0080h
@@ -1254,8 +1446,6 @@ drive:          db      0                       ; Default drive, zero for A
 user:           db      0                       ; Current CP/M user number
 ermode:         db      0                       ; Function 45 error-mode and FCB interpretation bits
 
-                ds      bdos_func-$             ; Keep private runtime state below the mailbox
-                ds      12                      ; Shared DMA mailbox
                 ds      kernel+0e00h-$          ; BIOS at FF00h
 bios:
 bootf:          jp      cboot

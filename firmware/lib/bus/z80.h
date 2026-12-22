@@ -117,10 +117,22 @@ void z80_page(uint32_t p);
  * to the low 16 bits of addr to be written at reset address zero.
  */
 void z80_reset(uint32_t addr);
+/** @brief Reset a newly loaded guest after z80_end_session().
+ * @param addr Requested start address as for z80_reset().
+ */
+void z80_reset_loaded(uint32_t addr);
+/** @brief Reset into a loaded native PRG after z80_end_session().
+ * Call with the AVR holding the bus and the hardware clock stopped.
+ * @param addr Load and entry address; zero starts at the reset vector.
+ * @param banks Native two-window bank byte from the PRG header.
+ */
+void z80_reset_prg(uint16_t addr, uint8_t banks);
+/** Release per-guest resources before replacing or resetting a program. */
+void z80_end_session(void);
 /** @brief Run a guest with the hardware clock until a selected halt signal or key.
  * Call from the monitor with the AVR holding the bus. The loop services
  * waited I/O cycles and synchronizes the guest timer interrupt. On exit it
- * resets guest I/O and closes guest files, stops the clock, and retakes the bus.
+ * stops the clock and retakes the bus. HALT or RESET ends the session.
  */
 void z80_run(void);
 /** @brief Clock the Z80 in software and check the configured debug ranges.

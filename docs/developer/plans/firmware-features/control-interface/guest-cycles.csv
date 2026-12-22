@@ -1,0 +1,114 @@
+client,build,case,t_states,outs,ins
+ZSDOS,baseline,error mode,443.0,0,0
+ZSDOS,baseline,first read,1319.0,13,1
+ZSDOS,baseline,repeat read,1015.0,1,1
+ZSDOS,baseline,repeat write,1029.0,1,1
+ZSDOS,baseline,changed DE,1123.0,4,1
+ZSDOS,baseline,set same DMA,450.0,0,0
+ZSDOS,baseline,after same DMA,1015.0,1,1
+ZSDOS,baseline,set new DMA,450.0,0,0
+ZSDOS,baseline,changed DMA,1137.0,4,1
+ZSDOS,baseline,set new DMA,450.0,0,0
+ZSDOS,baseline,changed both,1231.0,7,1
+ZSDOS,baseline,set user,476.0,0,0
+ZSDOS,baseline,changed user,1015.0,1,1
+ZSDOS,baseline,set mask,495.0,0,0
+ZSDOS,baseline,changed mask,1116.0,4,1
+ZSDOS,baseline,word result,1143.0,2,2
+ZSDOS,baseline,after general,1015.0,1,1
+ZSDOS,baseline,EOF,1015.0,1,1
+ZSDOS,baseline,after EOF,1015.0,1,1
+ZSDOS,baseline,extended error,1265.0,1,2
+ZSDOS,baseline,after error,1015.0,1,1
+ZSDOS,baseline,random read,1085.0,1,1
+ZSDOS,baseline,random write,1087.0,1,1
+ZSDOS,baseline,timestamp,2927.0,4,2
+ZSDOS,baseline,after timestamp,1015.0,1,1
+ZSDOS,baseline,reset,1355.0,5,2
+ZSDOS,baseline,after reset,1319.0,13,1
+ZSDOS,trial,error mode,484.0,0,0
+ZSDOS,trial,first read,1179.0,13,1
+ZSDOS,trial,repeat read,803.0,1,1
+ZSDOS,trial,repeat write,803.0,1,1
+ZSDOS,trial,changed DE,903.0,4,1
+ZSDOS,trial,set same DMA,466.0,0,0
+ZSDOS,trial,after same DMA,803.0,1,1
+ZSDOS,trial,set new DMA,515.0,0,0
+ZSDOS,trial,changed DMA,960.0,4,1
+ZSDOS,trial,set new DMA,515.0,0,0
+ZSDOS,trial,changed both,1060.0,7,1
+ZSDOS,trial,set user,476.0,0,0
+ZSDOS,trial,changed user,803.0,1,1
+ZSDOS,trial,set mask,520.0,0,0
+ZSDOS,trial,changed mask,946.0,4,1
+ZSDOS,trial,word result,926.0,2,2
+ZSDOS,trial,after general,803.0,1,1
+ZSDOS,trial,EOF,803.0,1,1
+ZSDOS,trial,after EOF,803.0,1,1
+ZSDOS,trial,extended error,1072.0,1,2
+ZSDOS,trial,after error,803.0,1,1
+ZSDOS,trial,random read,873.0,1,1
+ZSDOS,trial,random write,873.0,1,1
+ZSDOS,trial,timestamp,2708.0,4,2
+ZSDOS,trial,after timestamp,803.0,1,1
+ZSDOS,trial,invalid class,1094.0,1,2
+ZSDOS,trial,reset,1314.0,8,2
+ZSDOS,trial,after reset,1179.0,13,1
+SNIOS,baseline,init,2119.0,14,10
+SNIOS,baseline,first read,2718.0,10,1
+SNIOS,baseline,receive,3761.0,0,0
+SNIOS,baseline,repeat read,2526.0,1,1
+SNIOS,baseline,receive,3761.0,0,0
+SNIOS,baseline,first write,2656.0,4,1
+SNIOS,baseline,receive,1073.0,0,0
+SNIOS,baseline,repeat write,2573.0,1,1
+SNIOS,baseline,receive,1073.0,0,0
+SNIOS,baseline,changed write,2656.0,4,1
+SNIOS,baseline,receive,1073.0,0,0
+SNIOS,baseline,random read,2980.0,4,1
+SNIOS,baseline,receive,3761.0,0,0
+SNIOS,baseline,random write,3017.0,4,1
+SNIOS,baseline,receive,1073.0,0,0
+SNIOS,baseline,search first,2742.0,10,3
+SNIOS,baseline,receive,3005.0,0,0
+SNIOS,baseline,search next,2603.0,3,3
+SNIOS,baseline,receive,3005.0,0,0
+SNIOS,baseline,after search,2710.0,7,1
+SNIOS,baseline,receive,3761.0,0,0
+SNIOS,baseline,set protection,2832.0,6,3
+SNIOS,baseline,receive,317.0,0,0
+SNIOS,baseline,protected write,2786.0,10,2
+SNIOS,baseline,receive,338.0,0,0
+SNIOS,baseline,reset drive,2762.0,5,3
+SNIOS,baseline,receive,317.0,0,0
+SNIOS,baseline,after reset,2718.0,10,1
+SNIOS,baseline,receive,3761.0,0,0
+SNIOS,trial2,init,1290.0,8,10
+SNIOS,trial2,first read,2285.0,10,1
+SNIOS,trial2,receive,3761.0,0,0
+SNIOS,trial2,repeat read,1956.0,1,1
+SNIOS,trial2,receive,3761.0,0,0
+SNIOS,trial2,first write,2071.0,4,1
+SNIOS,trial2,receive,1073.0,0,0
+SNIOS,trial2,repeat write,1939.0,1,1
+SNIOS,trial2,receive,1073.0,0,0
+SNIOS,trial2,changed write,2071.0,4,1
+SNIOS,trial2,receive,1073.0,0,0
+SNIOS,trial2,random read,2598.0,4,1
+SNIOS,trial2,receive,3761.0,0,0
+SNIOS,trial2,random write,2628.0,4,1
+SNIOS,trial2,receive,1073.0,0,0
+SNIOS,trial2,search first,2405.0,10,3
+SNIOS,trial2,receive,3005.0,0,0
+SNIOS,trial2,search next,2176.0,3,3
+SNIOS,trial2,receive,3005.0,0,0
+SNIOS,trial2,after search,2216.0,7,1
+SNIOS,trial2,receive,3761.0,0,0
+SNIOS,trial2,set protection,2334.0,3,3
+SNIOS,trial2,receive,317.0,0,0
+SNIOS,trial2,protected write,2078.0,7,2
+SNIOS,trial2,receive,338.0,0,0
+SNIOS,trial2,reset drive,2146.0,2,3
+SNIOS,trial2,receive,317.0,0,0
+SNIOS,trial2,after reset,2285.0,10,1
+SNIOS,trial2,receive,3761.0,0,0

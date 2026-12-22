@@ -44,6 +44,16 @@
 /** @brief Image slots and their FatFs objects, one per emulated unit. */
 static simh_image_t slots[SIMH_IMAGE_COUNT];
 
+#if FEAT_SIMH_HDSK
+/** @brief Whether the active guest session prevents mount changes. */
+static bool mounts_locked;
+
+void simh_image_lock(bool locked)
+{
+    mounts_locked = locked;
+}
+#endif
+
 simh_image_t* image_slot(uint8_t unit)
 {
     return unit < SIMH_IMAGE_COUNT ? &slots[unit] : NULL;
@@ -64,6 +74,12 @@ bool simh_image_has_file(const FIL* file)
 
 FRESULT simh_image_unmount(uint8_t unit)
 {
+#if FEAT_SIMH_HDSK
+    if (mounts_locked) {
+        puts_P(PSTR("reset before changing RomWBW mounts"));
+        return FR_LOCKED;
+    }
+#endif
     if (unit >= SIMH_IMAGE_COUNT)
         return FR_INVALID_PARAMETER;
 

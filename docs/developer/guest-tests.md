@@ -8,7 +8,7 @@ suites on an emulated Z80, select the `guests` group in the
 ## Set up the board
 
 Use the [default port assignments](../reference/guest-assembly.md#console-and-byte-io),
-including DMA at `07h`, HDSK at `FDh` and the SIMH pseudo-device at `FEh`.
+including CTRL and DATA at `05h/06h`, HDSK at `FDh` and the SIMH pseudo-device at `FEh`.
 Run `break halt on` and `break reset off` to stop on HALT alone.
 Keep ACIA0 on UART0 for the console. The other three ports start detached.
 Connect ACIA1 to UART1 for `aciatest` and detach it afterwards.
@@ -50,10 +50,10 @@ z80ctrl:/TESTS>
 
 The [z8ctest suite](../../guest/z8ctest.asm) checks the following services.
 
-- DMA discovery, native arguments, buffer limits and mailbox relocation.
+- Control discovery, launch argument delivery, buffer limits and reply cancellation.
 - SIMH CPU speed round trip, stopwatch, and clock snapshot.
 - FAT reads, writes, seeks, metadata, renames and directory listings.
-- GPIO rejection of private chip 0 and reserved selectors.
+- GPIO rejection of private chip 0 commands.
 - HDSK read and bounds checking on an optional disposable image.
 
 The RTC check skips when the clock is unavailable.
@@ -88,7 +88,7 @@ It prints
 `PASS: FGETFREE 4096` after all replies pass or `FAIL: FGETFREE` on the
 first bad reply. The batch skips the regular suite and needs no shares.
 
-Run `/TESTS/Z8CTEST.PRG benchio` to check selector dispatch without DMA.
+Run `/TESTS/Z8CTEST.PRG benchio` to check repeated SYSINFO command dispatch without a bus grant.
 Each of 4,096 writes has a matching read. Expect `PASS: SELECTOR 4096`.
 The first mismatch stops the batch with `FAIL: SELECTOR`.
 

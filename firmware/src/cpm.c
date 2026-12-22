@@ -67,16 +67,29 @@
 #if FEAT_SIMH_FLOPPY
 void cli_boot(int argc, char* argv[])
 {
+    z80_end_session();
     if (argc == 2 && !simh_floppy_mount(0, argv[1]))
         return;
     if (simh_floppy_bootload()) {
-        z80_reset(0);
+        z80_reset_loaded(0);
         z80_run();
     }
 }
 #endif
 
 #if FEAT_SIMH_HDSK
+/** @brief Stream the validated ROM, releasing the sector buffer before guest execution.
+ * @param file Open ROM file positioned at offset zero.
+ * @param size Validated image size in bytes.
+ * @return Transfer result.
+ */
+static NOINLINE FRESULT stream_rom(FIL* file, uint32_t size)
+{
+    uint8_t scratch[512];
+    return mem_stream_from_file(file, mem_write_banked, 0, size,
+                                scratch, sizeof scratch, true, true, NULL);
+}
+
 void cli_romwbw(int argc, char* argv[])
 {
     char default_rom[20]; /* RAM copy of the default path stored in AVR flash. */
@@ -87,20 +100,52 @@ void cli_romwbw(int argc, char* argv[])
         strcpy_P(default_rom, PSTR("/romwbw/romwbw.rom"));
         rom = default_rom;
     }
+    FIL file;
+    uint8_t marker[5];
+    UINT count = 0;
+    if (f_open(&file, rom, FA_READ) != FR_OK) {
+        printf_P(PSTR("cannot open ROM: %s\n"), rom);
+        return;
+    }
+    uint32_t size = f_size(&file);
+    FRESULT fr = f_lseek(&file, 0xfb);
+    if (fr == FR_OK)
+        fr = f_read(&file, marker, sizeof marker, &count);
+    bool identified = count == sizeof marker && !memcmp_P(marker, PSTR("Z8CI"), 4);
+    if (fr != FR_OK || !identified || marker[4] != 1) {
+        printf_P(PSTR("%s requires control interface revision 1"), rom);
+        if (identified)
+            printf_P(PSTR(" (ROM revision %u)"), marker[4]);
+        putchar('\n');
+        ffw_close(&file);
+        return;
+    }
+    /* Complete images for RCZ80_z80ctrl_ram and RCZ80_z80ctrl. */
+    if (!((mem_type == MEM_512K_RAM && size == 384UL * 1024) ||
+          (mem_type == MEM_512K_ROM_RAM && size == 512UL * 1024))) {
+        puts_P(PSTR("incorrect RomWBW ROM size for detected memory"));
+        ffw_close(&file);
+        return;
+    }
+    if (ffw_seek(&file, 0) != FR_OK) {
+        ffw_close(&file);
+        return;
+    }
+    z80_end_session();
     simh_image_discover();
-    /* HBIOS assumes every successful transfer on HDSK0/1 is 512 bytes. */
-    for (uint8_t unit = 1; unit <= 2; ++unit) {
+    for (uint8_t unit = 1; unit < SIMH_IMAGE_COUNT; ++unit) {
         const simh_image_t* slot = simh_image_get(unit);
-        bool compatible = slot->format == SIMH_IMAGE_HDSK && !slot->hdsk_simh;
-        if (slot->mounted && !compatible) {
-            printf_P(PSTR("romwbw requires a 512-byte hard disk or an empty slot at %c:\n"), 'A' + unit);
-            return;
-        }
+        if (slot->mounted && (slot->format != SIMH_IMAGE_HDSK || slot->hdsk_simh))
+            printf_P(PSTR("romwbw skips incompatible geometry at %c:\n"), 'A' + unit);
     }
-    if (mem_loadbin(mem_write_banked, rom, 0, 0, 0) != UINT32_MAX) {
-        z80_reset(0);
+    fr = stream_rom(&file, size);
+    FRESULT closed = ffw_close(&file);
+    if (fr == FR_OK && closed == FR_OK) {
+        z80_reset_loaded(0);
+        simh_image_lock(true);
         z80_run();
-    }
+    } else
+        puts_P(PSTR("incomplete RomWBW ROM load"));
 }
 #endif
 
@@ -231,22 +276,6 @@ void cli_unmount(int argc, char* argv[])
 }
 #endif
 
-#if FEAT_BDOS_FAT
-void cli_cpmuser(int argc, char* argv[])
-{
-    if (argc == 2) {
-        uint32_t user;
-        if (!parse_uint(argv[1], 10, 31, &user)) {
-            puts_P(PSTR("usage: cpmuser [0-31]"));
-            return;
-        }
-        bdos_initial_user = user;
-    }
-    printf_P(PSTR("CP/M user %u\n"), bdos_initial_user);
-}
-
-#endif
-
 #if FEAT_DEBUG_BDOS
 /** @brief Packed mode names for @ref cli_bdosdbg. */
 static const char bdosdbg_modes[] PROGMEM = "off\0on\0";
@@ -328,8 +357,7 @@ static NOINLINE uint32_t load_cpm_image_buf(const char* name, uint32_t first_add
         if (valid) {
             start = buf[5] | ((uint16_t)buf[6] << 8);
             length -= BDOS_HEADER_SIZE;
-            valid = start < DMA_MAILBOX_ADDR &&
-                start + length >= DMA_MAILBOX_ADDR + sizeof(bdos_mailbox_t);
+            valid = start == 0xf0fd && start + length >= 0xff33UL;
         }
     }
     valid = valid && start >= first_address && start < end_address &&
@@ -389,6 +417,7 @@ void cli_runcom(int argc, char* argv[], const char* filename, uint32_t size)
         puts_P(PSTR("missing zsdos.bin"));
         return;
     }
+    z80_end_session();
     FRESULT root_result = bdos_capture_launch_root();
     if (root_result != FR_OK) {
         printf_P(PSTR("cannot use the current directory as CP/M drive A: %S\n"), ffw_error(root_result));
@@ -403,10 +432,9 @@ void cli_runcom(int argc, char* argv[], const char* filename, uint32_t size)
         puts_P(PSTR("cannot load COM program"));
         return;
     }
+    z80_reset_loaded(start);
     bdos_init(argc, argv, tail);
-    z80_reset(start);
     z80_run();
-    bdos_finish();
     putchar('\n');
 }
 #endif

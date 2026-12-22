@@ -1,14 +1,12 @@
 ; Print an SD card text file using native FatFs DMA.
-        org     0feh
-        dw      0100h
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, arg_count
 
-        ld      sp, z8c_mb
+        ld      sp, Z8C_STACK
         call    z8c_dma_require
-        ld      hl, arg_buffer
-        ld      de, 256
-        call    z8c_sys_args
-        jr      nz, usage
-        ld      a, b
+        ld      a, (arg_count)
+        ld      de, arg_buffer
         cp      2                       ; program name and one filename
         jr      nz, usage
         call    z8c_arg_next            ; skip the program name
@@ -18,13 +16,14 @@
         jr      nz, fat_error
         ld      a, b
         ld      (handle), a
+        ld      hl, buffer
+        ld      de, 512
+        call    z8c_fat_setup
 
 ; Read another chunk after every nonempty transfer, including a short one.
 next_chunk:
         ld      a, (handle)
-        ld      hl, buffer
-        ld      de, 128
-        call    z8c_fat_read            ; BC = bytes read
+        call    z8c_fat_read_prepared            ; BC = bytes read
         jr      nz, read_error
         ld      a, b
         or      c
@@ -81,5 +80,6 @@ handle:         db 0
 last_byte:      db 0
 
 ; Scratch RAM immediately after the loaded program.
-arg_buffer:     equ $
-buffer:         equ arg_buffer + 256
+arg_count:      equ $
+arg_buffer:     equ arg_count + 1
+buffer:         equ arg_count + Z8C_ARG_SIZE

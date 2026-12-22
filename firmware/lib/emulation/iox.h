@@ -64,3 +64,21 @@ uint8_t iox_gpio_read(uint8_t selector);
  * @param data Byte to write.
  */
 void iox_gpio_write(uint8_t selector, uint8_t data);
+
+/** Reserved external SPI chip selects, zero for unreserved or invalid chips. */
+uint8_t iox_reserved_pins(uint8_t chip);
+/** @brief Read GPIO through a direct CTRL opcode.
+ * @param command Opcode selecting chip, port and register.
+ * @return Register byte, or FFh for an invalid opcode.
+ */
+uint8_t iox_guest_read(uint8_t command);
+/** @brief Write GPIO through a direct CTRL opcode.
+ * @param command Opcode selecting chip, port and register.
+ * @param data Guest register value.
+ */
+void iox_guest_write(uint8_t command, uint8_t data);
+/** @brief Exchange a guest SPI buffer while asserting a reserved select.
+ * @param data Packed selector, length byte and little-endian buffer address.
+ * @return Zero on success, 2 for invalid operands or 4 for an unavailable select.
+ */
+uint8_t iox_spi_transfer(const uint8_t *data);

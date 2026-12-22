@@ -79,14 +79,13 @@ def assemble(assembler, binary):
 
 
 def chmod_image(smoke, path, readonly):
-    """Set or clear the FAT read-only bit through the native FAT mailbox."""
-    # FCHMOD, then HALT. The monitor reset selects the default DMA mailbox.
-    smoke.poke_bytes(0x2000, bytes.fromhex("3e40d30776"))
+    """Set or clear the FAT read-only bit through the native control pair."""
+    code = bytes.fromhex("3e39d3053e20d3063e21d3063e") + bytes([int(readonly)])
+    code += bytes.fromhex("d3063e01d306db0632102176")
+    smoke.poke_bytes(0x2000, code)
     smoke.poke_bytes(0x2120, path.encode("ascii") + b"\0")
-    mailbox = bytes([0xff, int(readonly), 1, 0]) + (0x2120).to_bytes(2, "little") + bytes(6)
-    smoke.poke_bytes(0xfef0, mailbox)
     smoke.c.monitor("run 2000")
-    require(smoke.dump_bytes(0xfef0, 1) == b"\0", "Could not change the scratch image's read-only bit")
+    require(smoke.dump_bytes(0x2110, 1) == b"\0", "Could not change the scratch image's read-only bit")
 
 
 def raw_read(smoke, path, offset, length):

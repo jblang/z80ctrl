@@ -92,11 +92,19 @@ void mem_bank(uint8_t bank, uint8_t page);
  * @param addr Physical address whose window to select.
  */
 void mem_bank_addr(uint32_t addr);
+/** @brief Map the two native PRG 32 KiB RAM pages independently.
+ * On ROM/RAM cards each page maps to two consecutive 16 KiB RAM pages.
+ * Hold the bus. No-op on unbanked memory.
+ * @param banks Low nibble selects 0000h–7FFFh, high nibble selects 8000h–FFFFh.
+ */
+void mem_bank_native(uint8_t banks);
 #else
 /** @brief Compile out single-bank selection when banking is disabled. */
 #define mem_bank(bank, page)
 /** @brief Compile out window selection when banking is disabled. */
 #define mem_bank_addr(addr)
+/** @brief Compile out native bank selection when banking is disabled. */
+#define mem_bank_native(banks) ((void)(banks))
 #endif
 
 /** @brief Read a short buffer in the current Z80 bank mapping.
@@ -167,15 +175,14 @@ typedef void (*mem_writefunc_t)(uint32_t, const void*, uint32_t);
  * @param mem_writefunc Callback for banked RAM, video RAM, or flash. Set up
  * the bus or device as required by the callback before calling.
  * @param filename Input path on FAT.
- * @param start Destination address. A negative value reads a two-byte
- * little-endian destination from the file after seeking.
- * @param offset File position before reading the optional address and payload.
+ * @param start Destination address.
+ * @param offset File position before reading the payload.
  * @param len Maximum payload bytes to copy. Zero selects 1 MiB.
- * @return Low 16 bits of the destination or UINT32_MAX on open failure.
- * A header read error returns zero. Use mem_stream_from_file() for a
+ * @return Low 16 bits of the destination or UINT32_MAX on file operation failure.
+ * Use mem_stream_from_file() for a
  * checked transfer with an explicit status and byte count.
  */
-uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t start, uint32_t offset, uint32_t len);
+uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, uint32_t start, uint32_t offset, uint32_t len);
 /** @brief Write a binary file using the supplied source reader.
  * Creates or truncates the file. A write error can leave a partial file.
  * @param mem_readfunc Callback for the source memory. Set up the bus or

@@ -660,7 +660,7 @@ class ConsoleTests(unittest.TestCase):
             smoke.debugger()
         modes.assert_called_once_with()
         self.assertEqual(report["benchmark"]["debug-watch"], {"unit": "ns", "count": 16, "total": 96})
-        self.assertEqual(c.monitor.call_args_list[1], call("loadbin 1000 /EXAMPLES/GREET.PRG 2"))
+        self.assertEqual(c.monitor.call_args_list[1], call("loadbin 1000 /EXAMPLES/GREET.PRG 6"))
 
         for wrong in (bench.replace(b"01091", b"01090"), bench.replace(b"NOP", b"NOP8"),
                       bench.replace(b"at 10a0", b"at 10a1"), bench.replace(b"16 96", b"16 0"),
@@ -972,7 +972,7 @@ class ConsoleTests(unittest.TestCase):
         c.send.assert_any_call(b"Y")
         c.guest.assert_any_call("PIP B:PIP.COM=A:PIP.COM[O]")
         c.guest.assert_any_call("PIP COPY.BIN=SRC.BIN[O]", prompt=rb"(?:^|[\r\n])B[0-9]*>")
-        c.quiet.assert_called_with("unmount 1")
+        c.quiet.assert_called_with("reset", "unmount 1")
 
         bad = Mock(cwd="/TESTS")
         bad.guest.return_value = (b"Disk 0 HDSK0:", 0.5)
@@ -1075,6 +1075,7 @@ class ConsoleTests(unittest.TestCase):
                     row(0x2000, data[:16]).encode(),
                     row(0x2000, bytes(16)).encode(),
                     row(0x2000, data[:16]).encode(),
+                    row(0x2000, b"\xaa\x55" + data[2:16], 0x20000).encode(),
                     row(0x2000, b"\xaa\x55" + data[2:16], 0x20000).encode(),
                     row(0x2000, data[:16]).encode(),
                 ],
@@ -1209,7 +1210,7 @@ class ConsoleTests(unittest.TestCase):
             stat += b"PIPCOPY.BIN\0\0"
             row0 = "02140  " + " ".join(f"{b:02X}" for b in stat[:16])
             row1 = "02150  " + " ".join(f"{b:02X}" for b in stat[16:] + bytes(10))
-            mb_row = "0FEF0  " + " ".join(f"{b:02X}" for b in mb + bytes(4))
+            mb_row = "02110  " + " ".join(f"{b:02X}" for b in mb + bytes(4))
             return f"ADDR\n{mb_row}\n".encode(), f"ADDR\n{row0}\n{row1}\n".encode()
 
         def make_console(listing=None, seq=b"OK\r\n", alt=b"OK\r\n", status=0, size=media.SIZE, d=fdate, t=ftime):
@@ -1221,7 +1222,7 @@ class ConsoleTests(unittest.TestCase):
                 "date": date_reply,
                 "pip.com PIPCOPY.BIN=DATA.BIN[O]": b"",
                 "run 2000": b"",
-                "dump fef0 fefb": mb_dump,
+                "dump 2110 2110": mb_dump,
                 "dump 2140 2155": stat_dump,
                 "altcopy.com DATA.BIN ALTCOPY.BIN": alt,
                 "bench report": bdos_rows,

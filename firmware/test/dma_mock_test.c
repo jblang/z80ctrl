@@ -1,181 +1,199 @@
 #include <assert.h>
 #include <string.h>
-
 #include "dma.h"
-#include "io.h"
+#include "memory.h"
+#include "ffwrap.h"
 
-static uint8_t guest[0x10000];
-void (*dma_function)(void);
-uint8_t dma_pending;
-volatile uint8_t SREG;
+uint32_t base_addr;
+mem_type_t mem_type = MEM_512K_RAM;
+static uint8_t guest[0x100000];
+static uint8_t image[1024];
+static uint32_t image_size, short_at;
+static bool opened, close_fail;
+static unsigned writes;
 
-static uint8_t last_fat_cmd;
-static unsigned bdos_calls;
-
-void fat_execute(uint16_t addr, uint8_t cmd) { assert(addr == dma_mailbox_address()); last_fat_cmd = cmd; }
-void bdos_execute(uint16_t addr) { assert(addr == dma_mailbox_address()); ++bdos_calls; }
-
-void mem_read(uint32_t addr, void* buf, uint32_t len)
+int printf_P(const char* format, ...)
 {
-    assert(addr + len <= sizeof guest);
-    memcpy(buf, guest + addr, len);
+    (void)format;
+    return 0;
+}
+
+FRESULT f_open(FIL* file, const TCHAR* name, BYTE mode)
+{
+    assert(!opened && mode == FA_READ && !strcmp(name, "COPY.PRG"));
+    *file = (FIL){.obj.objsize = image_size};
+    opened = true;
+    return FR_OK;
+}
+
+FRESULT ffw_close(FIL* file)
+{
+    (void)file;
+    assert(opened);
+    opened = false;
+    return close_fail ? FR_DISK_ERR : FR_OK;
+}
+
+FRESULT f_read(FIL* file, void* dst, UINT len, UINT* got)
+{
+    assert(opened && f_tell(file) + len <= image_size);
+    *got = f_tell(file) == short_at ? len - 1 : len;
+    memcpy(dst, image + f_tell(file), *got);
+    file->fptr += *got;
+    return FR_OK;
+}
+
+FRESULT ffw_read(FIL* file, void* dst, UINT len, UINT* got)
+{
+    return f_read(file, dst, len, got);
+}
+
+static uint8_t mapped_banks;
+static unsigned selections;
+
+void mem_bank_native(uint8_t banks)
+{
+    mapped_banks = banks;
+    selections++;
+}
+
+static uint32_t physical(uint16_t address)
+{
+    uint8_t page = address < 0x8000 ? mapped_banks & 15 : mapped_banks >> 4;
+    uint32_t offset = mem_type == MEM_512K_ROM_RAM ? 0x80000UL : 0;
+    return offset + (uint32_t)page * 0x8000 + (address & 0x7fff);
 }
 
 void mem_write(uint32_t addr, const void* buf, uint32_t len)
 {
-    assert(addr + len <= sizeof guest);
-    memcpy(guest + addr, buf, len);
+    assert(addr + len <= 0x10000);
+    const uint8_t* data = buf;
+    for (uint32_t i = 0; i < len; i++)
+        guest[physical(addr + i)] = data[i];
+    writes += len;
 }
 
-void mem_write_P(uint32_t addr, const void* buf, uint32_t len) { mem_write(addr, buf, len); }
-
-static void exec_dma_raw(uint8_t cmd, void* mb, size_t sz)
+static void fixture(uint16_t entry, uint16_t dst)
 {
-    mem_write(dma_mailbox_address(), mb, (uint32_t)sz);
-    dma_command(cmd);
-    assert(dma_function != NULL && DMA_PENDING_GET());
-    dma_function();
-    dma_function = NULL;
-    DMA_PENDING_CLEAR();
-    mem_read(dma_mailbox_address(), mb, (uint32_t)sz);
+    base_addr = 0x20000; /* Header mapping must be independent of monitor base. */
+    mem_type = MEM_512K_RAM;
+    writes = selections = 0;
+    mapped_banks = 0x54;
+    close_fail = false;
+    short_at = UINT32_MAX;
+    image_size = sizeof image;
+    memset(image, 0x42, sizeof image);
+    memset(guest, 0xa5, sizeof guest);
+    image[0] = PRG_MAGIC;
+    image[1] = 0x10;
+    image[2] = entry;
+    image[3] = entry >> 8;
+    image[4] = dst;
+    image[5] = dst >> 8;
 }
 
-static void test_args_and_routing(void)
+static uint32_t load(void)
 {
-    /* PRG args */
-    memset(guest, 0xaa, sizeof guest);
-    dma_clear_prg_args();
-    dma_args_mailbox_t amb = { .bufaddr = 0x2000, .maxlen = 0 };
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
-    assert(amb.status == DMA_ST_OK && amb.argc == 0 && amb.total_len == 0);
-
-    char* argv[] = { "copy.prg", "/src/a.bin", "/dst/b.bin" };
-    dma_set_prg_args(3, argv);
-    amb = (dma_args_mailbox_t){ .bufaddr = 0x2000, .maxlen = 10 };
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
-    assert(amb.status == DMA_ST_RANGE && amb.argc == 3 && amb.total_len == 31 && guest[0x2000] == 0xaa);
-
-    amb = (dma_args_mailbox_t){ .bufaddr = 0xFFF0, .maxlen = 64 };
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
-    assert(amb.status == DMA_ST_RANGE);
-
-    /* The shared mailbox reserves all 12 bytes even for an 8-byte request. */
-    amb = (dma_args_mailbox_t){ .bufaddr = DMA_MAILBOX_ADDR - 30, .maxlen = 31 };
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
-    assert(amb.status == DMA_ST_RANGE && amb.argc == 3 && amb.total_len == 31);
-    assert(guest[DMA_MAILBOX_ADDR - 30] == 0xaa && guest[DMA_MAILBOX_ADDR - 1] == 0xaa);
-    amb.bufaddr = DMA_MAILBOX_ADDR + 11;
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
-    assert(amb.status == DMA_ST_RANGE && guest[DMA_MAILBOX_ADDR + 11] == 0xaa);
-
-    /* Only the bytes actually copied need to fit on either side. */
-    const uint16_t destinations[] = { DMA_MAILBOX_ADDR - 31, DMA_MAILBOX_ADDR + 12, 0xffe1 };
-    for (unsigned i = 0; i < sizeof destinations / sizeof destinations[0]; i++) {
-        amb = (dma_args_mailbox_t){ .bufaddr = destinations[i], .maxlen = 64 };
-        exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
-        assert(amb.status == DMA_ST_OK && amb.total_len == 31);
-        assert(!memcmp(guest + destinations[i], "copy.prg\0/src/a.bin\0/dst/b.bin", 31));
-    }
-
-    amb = (dma_args_mailbox_t){ .bufaddr = 0x2000, .maxlen = 31 };
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &amb, sizeof amb);
-    assert(amb.status == DMA_ST_OK && memcmp(guest + 0x2000, "copy.prg\0/src/a.bin\0/dst/b.bin\0", 31) == 0);
-    assert(guest[0x2000 + 31] == 0xaa);
-    dma_clear_prg_args();
-
-    uint8_t reply[DMA_MAILBOX_SIZE] = {0};
-    /* FAT and operating system service routing */
-    exec_dma_raw(FAT_CMD_OPEN, reply, sizeof reply);
-    assert(last_fat_cmd == FAT_CMD_OPEN);
-    exec_dma_raw(FAT_CMD_GETFREE, reply, sizeof reply);
-    assert(last_fat_cmd == FAT_CMD_GETFREE);
-
-    assert(dma_probe() == DMA_MAGIC);
-    const uint8_t bdos_ops[] = { BDOS_PROBE, F_DELETE };
-    for (unsigned i = 0; i < sizeof bdos_ops; ++i) {
-        bdos_mailbox_t mb;
-        memset(&mb, 0xa5, sizeof mb);
-        mb.func = bdos_ops[i];
-        bdos_mailbox_t expected_mb = mb;
-        if (!FEAT_CPM_FAT) {
-            expected_mb.ret = 0xff;
-            expected_mb.count = 0;
-        }
-        exec_dma_raw(DMA_CMD_BDOS, &mb, sizeof mb);
-        assert(!memcmp(&mb, &expected_mb, sizeof mb));
-    }
-    assert(bdos_calls == (FEAT_CPM_FAT ? 2 : 0));
-
-    /* Every retired or unknown opcode is ignored without acquiring the bus. */
-    for (unsigned cmd = 0; cmd <= UINT8_MAX; cmd++) {
-        if (cmd == DMA_CMD_SET_MB || cmd == DMA_CMD_BDOS || cmd == DMA_CMD_SYS_GET_ARGS ||
-            (cmd >= FAT_CMD_OPEN && cmd <= FAT_CMD_GETFREE))
-            continue;
-        dma_command((uint8_t)cmd);
-        assert(!DMA_PENDING_GET() && !dma_function);
-    }
+    char name[] = "copy.prg";
+    char* argv[] = {name, "/src/a.bin", "/dst/b.bin"};
+    uint8_t banks = 0xff;
+    uint32_t result = dma_load_prg("COPY.PRG", 3, argv, &banks);
+    name[0] = 'X';
+    assert(!opened && base_addr == 0x20000);
+    assert(banks == (result == UINT32_MAX ? 0xff : image[1]));
+    return result;
 }
 
-/* A port scan must never start a request or change the selection in progress. */
-static void select_mailbox(uint16_t addr, uint16_t expected)
+static void rejected(void)
 {
-    uint16_t old = dma_mailbox_address();
-    dma_command(DMA_CMD_SET_MB);
-    assert(!dma_function && !DMA_PENDING_GET() && dma_probe() == DMA_MAGIC);
-    dma_command((uint8_t)addr);
-    assert(!dma_function && !DMA_PENDING_GET() && dma_probe() == DMA_MAGIC && dma_mailbox_address() == old);
-    dma_command(addr >> 8);
-    assert(!dma_function && !DMA_PENDING_GET() && dma_probe() == DMA_MAGIC && dma_mailbox_address() == expected);
-}
-
-static void test_mailbox_move(void)
-{
-    memset(guest, 0, sizeof guest);
-    assert(dma_mailbox_address() == DMA_MAILBOX_ADDR);
-    select_mailbox(0x1a1a, 0x1a1a);
-    select_mailbox(0xfff5, 0x1a1a);
-    select_mailbox(0xffff, 0x1a1a);
-
-    guest[DMA_MAILBOX_ADDR] = 0xaa;
-    dma_args_mailbox_t args = { .status = 0xff };
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &args, sizeof args);
-    assert(args.status == DMA_ST_OK && guest[DMA_MAILBOX_ADDR] == 0xaa);
-    fat_mailbox_t fat = { 0 };
-    exec_dma_raw(FAT_CMD_GETFREE, &fat, sizeof fat);
-    assert(last_fat_cmd == FAT_CMD_GETFREE);
-    bdos_calls = 0;
-    bdos_mailbox_t bdos = { .func = BDOS_PROBE };
-    exec_dma_raw(DMA_CMD_BDOS, &bdos, sizeof bdos);
-    assert(FEAT_CPM_FAT ? bdos_calls == 1 : bdos.ret == 0xff);
-
-    dma_command(DMA_CMD_SET_MB);
-    dma_command(0xf4);
-    assert(dma_mailbox_address() == 0x1a1a && dma_probe() == DMA_MAGIC);
-    dma_command(0xff);
-    assert(!dma_function && !DMA_PENDING_GET() && dma_mailbox_address() == 0xfff4);
-
-    select_mailbox(0, 0);
-    char* argv[] = { "a" };
-    dma_set_prg_args(1, argv);
-    args = (dma_args_mailbox_t){ .maxlen = 2, .bufaddr = 11 };
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &args, sizeof args);
-    assert(args.status == DMA_ST_RANGE);
-    args.bufaddr = 12;
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &args, sizeof args);
-    assert(args.status == DMA_ST_OK && !memcmp(guest + 12, "a", 2));
-    dma_clear_prg_args();
-
-    dma_command(DMA_CMD_SET_MB);
-    dma_command(0x34);
-    dma_mailbox_reset();
-    assert(dma_mailbox_address() == DMA_MAILBOX_ADDR);
-    exec_dma_raw(DMA_CMD_SYS_GET_ARGS, &args, sizeof args);
-    assert(args.status == DMA_ST_OK);
+    assert(load() == UINT32_MAX && !writes && !selections);
+    for (size_t i = 0; i < sizeof guest; ++i)
+        assert(guest[i] == 0xa5);
 }
 
 int main(void)
 {
-    test_args_and_routing();
-    test_mailbox_move();
+    fixture(0x100, 0x9000);
+    image[1] = 0x93;
+    assert(load() == 0x100 && selections == 1);
+    assert(!memcmp(guest + 0x18100, image + PRG_HEADER_SIZE, sizeof image - PRG_HEADER_SIZE));
+    assert(guest[0x49000] == 3);
+    assert(!memcmp(guest + 0x49001, "copy.prg\0/src/a.bin\0/dst/b.bin", 31));
+    assert(guest[0x180ff] == 0xa5 && guest[0x49020] == 0xa5);
+    assert(guest[0x100] == 0xa5 && guest[0x2100] == 0xa5 && guest[0x29000] == 0xa5);
+
+    /* A reserved argument area inside the payload is filled after loading. */
+    fixture(0x7e00, 0x7ff0);
+    image[1] = 0x93;
+    assert(load() == 0x7e00);
+    assert(guest[0x1fff0] == 3);
+    assert(!memcmp(guest + 0x1fff1, "copy.prg\0/src/a", 15));
+    assert(!memcmp(guest + 0x48000, ".bin\0/dst/b.bin", 16));
+    assert(guest[0x1ffef] == 0x42 && guest[0x48010] == 0x42);
+
+    fixture(0x100, 0xfeff);
+    char full[256];
+    memset(full, 'X', sizeof full - 1);
+    full[255] = 0;
+    char* argv[] = {full};
+    uint8_t banks;
+    assert(dma_load_prg("COPY.PRG", 1, argv, &banks) == 0x100);
+    assert(guest[0xfeff] == 1 && !memcmp(guest + 0xff00, full, sizeof full));
+    assert(guest[0x10000] == 0xa5);
+
+    fixture(0, 0x9000);
+    mem_type = MEM_512K_ROM_RAM;
+    image[1] = 0xf2;
+    assert(load() == 0);
+    assert(!memcmp(guest + 0x90000, image + PRG_HEADER_SIZE, image_size - PRG_HEADER_SIZE));
+    assert(guest[0xf9000] == 3 && !memcmp(guest + 0xf9001, "copy.prg", 9));
+    assert(guest[0x10000] == 0xa5);
+
+    fixture(0x100, 0x1000);
+    char* too_many[] = {full, "X"};
+    assert(dma_load_prg("COPY.PRG", 2, too_many, &banks) == UINT32_MAX && !writes);
+    assert(dma_load_prg("COPY.PRG", 0, argv, &banks) == UINT32_MAX && !writes);
+
+    fixture(0x100, 0xff00);
+    rejected();
+    fixture(0x100, 2);
+    rejected();
+    fixture(1, 0x1000);
+    rejected();
+    fixture(0x100, 0x1000);
+    image_size = PRG_HEADER_SIZE;
+    rejected();
+    fixture(0x100, 0x1000);
+    image[0] = 0;
+    rejected();
+    fixture(0xfe00, 0x1000);
+    rejected();
+    fixture(0x100, 0x1000);
+    mem_type = MEM_NONE;
+    rejected();
+    fixture(0x100, 0x1000);
+    mem_type = MEM_64K;
+    image[1] = 0x32;
+    rejected();
+    fixture(0x100, 0x1000);
+    mem_type = MEM_64K;
+    assert(load() == 0x100 && guest[0x1000] == 3);
+    fixture(0x100, 0x1000);
+    image_size = 1;
+    rejected();
+    fixture(0x100, 0x1000);
+    short_at = 0;
+    rejected();
+    fixture(0x100, 0x1000);
+    short_at = 512;
+    assert(load() == UINT32_MAX && guest[0x1000] == 0xa5);
+    fixture(0x100, 0x1000);
+    close_fail = true;
+    assert(load() == UINT32_MAX && guest[0x1000] == 0xa5);
+
+    fixture(0x100, 0);
+    assert(load() == 0x100);
+    assert(!memcmp(guest + 0x100, image + PRG_HEADER_SIZE, image_size - PRG_HEADER_SIZE));
+    assert(guest[0] == 0xa5 && writes == image_size - PRG_HEADER_SIZE);
     return 0;
 }

@@ -53,12 +53,11 @@
 #include "simh/hdsk.h"
 #include "simh/irq.h"
 #include "control.h"
-#include "dma.h"
 #if FEAT_BENCHMARK
 #include "../../include/benchmark.h"
 #endif
 
-_Static_assert(CTRL_BASE <= 0xfd, "CTRL_BASE block wraps 8-bit port space");
+_Static_assert(CTRL_BASE <= 0xfe, "CTRL_BASE block wraps 8-bit port space");
 #if FEAT_SIMH_FLOPPY
 _Static_assert(DISK_BASE <= 0xfd, "DISK_BASE block wraps 8-bit port space");
 #endif
@@ -71,7 +70,7 @@ _Static_assert((IOWAIT_RANGE) == IOWAIT_NONE || (IOWAIT_RANGE) == IOWAIT_00_3F |
                    (IOWAIT_RANGE) == IOWAIT_C0_FF || (IOWAIT_RANGE) == IOWAIT_ALL,
                "IOWAIT_RANGE must be one of IOWAIT_NONE, IOWAIT_00_3F, IOWAIT_40_7F, IOWAIT_80_BF, IOWAIT_C0_FF, or IOWAIT_ALL");
 
-_Static_assert((CTRL_BASE >> 6) == ((CTRL_BASE + 2) >> 6),
+_Static_assert((CTRL_BASE >> 6) == ((CTRL_BASE + 1) >> 6),
                "CTRL_BASE block crosses a 64-port J4 boundary");
 #if FEAT_SIMH_FLOPPY
 _Static_assert((DISK_BASE >> 6) == ((DISK_BASE + 2) >> 6),
@@ -180,10 +179,10 @@ uint8_t iorq_last_data;
 
 #if FEAT_SIMH_FLOPPY
 /** @brief Highest port occupied by core internal software peripherals (excluding MSX keyboard). */
-#define INTERNAL_PORT_MAX MAX_PORT(MAX_PORT(CTRL_BASE + 2, ACIA_BASE + 2 * ACIA_COUNT - 1), DISK_BASE + 2)
+#define INTERNAL_PORT_MAX MAX_PORT(MAX_PORT(CTRL_BASE + 1, ACIA_BASE + 2 * ACIA_COUNT - 1), DISK_BASE + 2)
 #else
 /** @brief Highest port occupied by core internal software peripherals (excluding MSX keyboard). */
-#define INTERNAL_PORT_MAX MAX_PORT(CTRL_BASE + 2, ACIA_BASE + 2 * ACIA_COUNT - 1)
+#define INTERNAL_PORT_MAX MAX_PORT(CTRL_BASE + 1, ACIA_BASE + 2 * ACIA_COUNT - 1)
 #endif
 
 #if FEAT_TMS9918
@@ -312,8 +311,8 @@ void iorq_survey(void)
     puts_P(PSTR("Software peripherals:"));
     for (uint16_t p = 0; p < 256;) {
         if (p == CTRL_BASE) {
-            print_sw_entry(CTRL_BASE, CTRL_BASE + 2, PSTR("z80ctrl"));
-            p += 3;
+            print_sw_entry(CTRL_BASE, CTRL_BASE + 1, PSTR("z80ctrl"));
+            p += 2;
 #if FEAT_SIMH_FLOPPY
         } else if (p == DISK_BASE) {
             print_sw_entry(DISK_BASE, DISK_BASE + 2, PSTR("floppy"));
@@ -648,8 +647,6 @@ void iorq_dispatch(void)
 
         if (SW_PORT(CTRL_BASE, addr == CTRL_BASE)) {
             data = control_sel_read();
-        } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 2)) {
-            data = dma_probe();
         } else if (SW_FLOPPY_MATCH(addr)) {
             data = iorq_read_floppy(addr);
         } else if (SW_ACIA_MATCH(addr)) {
@@ -718,8 +715,6 @@ void iorq_dispatch(void)
                     goto external_write;
             } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE)) {
                 control_sel_write(data);
-            } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 2)) {
-                dma_command(data);
             } else if (SW_FLOPPY_MATCH(addr)) {
                 iorq_write_floppy(addr, data);
             } else if (SW_ACIA_MATCH(addr)) {

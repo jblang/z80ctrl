@@ -22,13 +22,14 @@
 ; @file z80ctrl.asm: Z80 assembly client library for FatFs, SIMH and byte I/O
 
 ; ============================================================================
-; Ports, DMA signature & shared mailbox
+; Control pair and serial ports
 ; ============================================================================
 Z8C_CTRL_SEL:   equ     05h
 Z8C_CTRL_DAT:   equ     Z8C_CTRL_SEL + 1
-Z8C_DMA_PORT:   equ     Z8C_CTRL_SEL + 2
-Z8C_DMA_MAGIC:  equ     0a5h
-z8c_mb:         equ     0fef0h          ; default 12-byte DMA mailbox
+Z8C_STACK:      equ     0ff00h          ; guest stack top
+Z8C_PRG_MAGIC:  equ     0a5h            ; six-byte PRG header magic
+Z8C_PRG_BANKS:  equ     10h             ; first two 32 KiB RAM pages
+Z8C_ARG_SIZE:   equ     257             ; count byte and 256 token bytes
 
 Z8C_ACIA0_CTL:  equ     10h
 Z8C_ACIA0_DAT:  equ     11h
@@ -40,10 +41,13 @@ Z8C_ACIA3_CTL:  equ     16h
 Z8C_ACIA3_DAT:  equ     17h
 
 ; ============================================================================
-; Unified port 07h DMA opcodes
+; Native control commands
 ; ============================================================================
-Z8C_CMD_ARGS:   equ     13h
-Z8C_CMD_SET_MB: equ     1ah
+Z8C_CMD_SYSINFO: equ    01h
+Z8C_CMD_GET_MS: equ     11h
+Z8C_CMD_SET_MS: equ     12h
+Z8C_CMD_UPTIME_MS: equ  13h
+Z8C_CMD_SPI_XFER: equ   60h
 
 ; SIMH pseudo-device and hard disk controller
 Z8C_SIMH_PORT:  equ     0feh
@@ -82,55 +86,35 @@ Z8C_HDSK_CMD_WRITE:             equ     03h
 Z8C_HDSK_CMD_PARAM:             equ     04h
 
 Z8C_CMD_FOPEN:  equ     30h
-Z8C_CMD_FCLOSE: equ     31h
-Z8C_CMD_FREAD:  equ     32h
-Z8C_CMD_FWRITE: equ     33h
+Z8C_CMD_FCLOSE: equ     48h
+Z8C_CMD_FCLOSE_ALL: equ 31h
+Z8C_CMD_FBUFFER: equ    32h
+Z8C_CMD_FLENGTH: equ    33h
+Z8C_CMD_FREAD:  equ     40h
+Z8C_CMD_FWRITE: equ     44h
 Z8C_CMD_FSEEK:  equ     34h
 Z8C_CMD_FTRUNC: equ     35h
 Z8C_CMD_FSYNC:  equ     36h
 Z8C_CMD_FSTAT:  equ     37h
 Z8C_CMD_FOPENDIR: equ    38h
-Z8C_CMD_FREADDIR: equ    39h
-Z8C_CMD_FCLOSDIR: equ    3ah
+Z8C_CMD_FREADDIR: equ    4ch
+Z8C_CMD_FCLOSDIR: equ    4eh
 Z8C_CMD_FMKDIR: equ     3bh
 Z8C_CMD_FUNLINK: equ     3ch
 Z8C_CMD_FRENAME: equ     3dh
 Z8C_CMD_FCHDIR: equ     3eh
 Z8C_CMD_FGETCWD: equ     3fh
-Z8C_CMD_FCHMOD: equ     40h
-Z8C_CMD_FGETFREE: equ    41h
+Z8C_CMD_FCHMOD: equ     39h
+Z8C_CMD_FGETFREE: equ    3ah
 
 Z8C_CMD_BDOS:   equ     50h             ; shared standalone and exported-drive service
 
 ; ============================================================================
 ; Status, feature, timer, ACIA, CP/NET, IOX, and FatFs constants
 ; ============================================================================
-Z8C_ST_OK:      equ     00h
-Z8C_ST_RANGE:   equ     02h
-
 Z8C_ACIA_RDRF:  equ     01h
 Z8C_ACIA_TDRE:  equ     02h
 Z8C_ACIA_RESET: equ     03h
-
-; Read TICK0 first to capture all four bytes. Each new TICK0 read refreshes them.
-Z8C_TMR_FREQ:   equ     50
-Z8C_TMR_HZ:     equ     10h
-Z8C_TMR_TICK0:  equ     11h
-Z8C_TMR_TICK1:  equ     12h
-Z8C_TMR_TICK2:  equ     13h
-Z8C_TMR_TICK3:  equ     14h
-
-; Bit n is set if both directions of ACIAn use UARTn (n = 0 or 1).
-Z8C_UART_PAIRS: equ     15h
-
-; Write GPIOSEL with the strapped address 1-7 for GPIO.
-Z8C_IOX_GPIOSEL: equ    20h
-Z8C_IOX_DDRA:   equ     21h
-Z8C_IOX_DDRB:   equ     22h
-Z8C_IOX_GPIOA:  equ     23h
-Z8C_IOX_GPIOB:  equ     24h
-Z8C_IOX_PUEA:   equ     25h
-Z8C_IOX_PUEB:   equ     26h
 
 ; FatFs file open flags (ff.h)
 FA_READ:        equ     01h
@@ -172,69 +156,55 @@ FR_INVALID_PARM: equ     13h
 FR_MAX:         equ     13h
 
 ; ============================================================================
-; Core DMA transport & shared mailbox helpers
+; Control pair identification and DATA helpers
 ; ============================================================================
 
-; Clear all 12 mailbox bytes. Return HL = z8c_mb and A = B = 0. Preserve DE.
-z8c_mb_clear:
-        ld      hl, z8c_mb
-        push    hl
-        ld      b, 12
-        xor     a
-z8c_clear_byte:
-        ld      (hl), a
-        inc     hl
-        djnz    z8c_clear_byte
-        pop     hl
-        ret
-
-; Set Z if port 07h replies with A5h.
+; Check the revision-1 identification. Preserves BC, DE and HL.
+z8c_probe:
 z8c_dma_probe:
-        in      a, (Z8C_DMA_PORT)
-        cp      Z8C_DMA_MAGIC
+        ld      a, Z8C_CMD_SYSINFO
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_SEL)
+        cp      53
+        ret     nz
+        in      a, (Z8C_CTRL_DAT)
+        cp      5ah
+        ret     nz
+        in      a, (Z8C_CTRL_DAT)
+        cp      38h
+        ret     nz
+        in      a, (Z8C_CTRL_DAT)
+        cp      1
         ret
 
-; Check once before using DMA and halt with a diagnostic if absent.
 z8c_dma_require:
-        call    z8c_dma_probe
+        call    z8c_probe
         ret     z
         ld      hl, z8c_dma_missing_msg
         call    z8c_con_puts
         call    z8c_con_crlf
         halt
-
 z8c_dma_missing_msg:
-        db      "z80ctrl DMA not available", 0
+        db      "z80ctrl control revision 1 required", 0
 
-; Select HL as the active mailbox. Clobbers AF.
-; Restore z8c_mb before calling wrappers or returning to a caller that uses it.
-z8c_dma_set_mb:
-        ld      a, i                    ; Save IFF2 in P/V across the three writes
-        di
-        ld      a, Z8C_CMD_SET_MB
-        out     (Z8C_DMA_PORT), a
+; Send a little-endian word in HL.
+z8c_word_out:
         ld      a, l
-        out     (Z8C_DMA_PORT), a
+        out     (Z8C_CTRL_DAT), a
         ld      a, h
-        out     (Z8C_DMA_PORT), a
-        ret     po
-        ei
+        out     (Z8C_CTRL_DAT), a
         ret
 
-; Execute raw port 07h DMA command
-;   IN:  A = command, parameters in the active mailbox
-;   Preserves registers and flags.
-z8c_dma_raw:
-        out     (Z8C_DMA_PORT), a       ; The reply is in guest RAM when OUT completes
+; Read a little-endian word into HL.
+z8c_word_in:
+        in      a, (Z8C_CTRL_DAT)
+        ld      l, a
+        in      a, (Z8C_CTRL_DAT)
+        ld      h, a
         ret
 
-; Execute DMA command with status byte at mailbox +0
-;   IN:  A = command, parameters in z8c_mb
-;   OUT: A = status, Z set iff 0, HL = z8c_mb. Preserves DE.
-z8c_dma_exec:
-        out     (Z8C_DMA_PORT), a
-        ld      hl, z8c_mb
-        ld      a, (hl)
+z8c_status:
+        in      a, (Z8C_CTRL_DAT)
         or      a
         ret
 
@@ -301,24 +271,6 @@ z8c_ctrl_wr:
         inc     c
         out     (c), a
         dec     c
-        ret
-
-; Fetch .PRG CLI args (IN: HL = buf, DE = maxlen -> A = status, B = argc, DE = buf)
-z8c_sys_args:
-        push    hl
-        push    de
-        call    z8c_mb_clear
-        pop     de
-        pop     bc
-        ld      (z8c_mb + 2), bc        ; Address of the packed argument strings
-        ld      (z8c_mb + 4), de        ; Capacity includes the trailing NUL of each string
-        ld      a, Z8C_CMD_ARGS
-        call    z8c_dma_exec
-        ld      de, (z8c_mb + 2)
-        push    af                      ; Keep DMA status in AF while returning the argument count
-        ld      a, (z8c_mb + 1)
-        ld      b, a
-        pop     af
         ret
 
 ; Advance DE past the current NUL-terminated string. Preserves BC and HL.
@@ -578,173 +530,205 @@ z8c_hdsk_params:
 ; Native FatFs DMA wrappers
 ; ============================================================================
 
-; Execute pre-populated FatFs command (IN: A = Z8C_CMD_F*)
-z8c_fat_exec:
-        jp      z8c_dma_exec
-
-; Shared path-only helper (IN: C = cmd, HL = path)
-z8c_fat_path1:
-        push    bc
-        push    hl
-        call    z8c_mb_clear
-        pop     de
-        ld      (z8c_mb + 4), de
-        pop     bc
-        ld      a, c
-        jp      z8c_dma_exec
-
-; Shared read/write helper (IN: C = cmd, A = handle, HL = buf, DE = len -> BC = actual)
-z8c_fat_rw:
-        push    bc
-        push    af
-        push    hl
-        push    de
-        call    z8c_mb_clear
-        pop     de
-        pop     hl
-        ld      (z8c_mb + 4), hl
-        ld      (z8c_mb + 6), de
-        pop     af
-        ld      (z8c_mb + 1), a
-        pop     bc
-        ld      a, c
-        call    z8c_dma_exec
-        ld      bc, (z8c_mb + 6)        ; On return the length field holds the bytes actually transferred
+; File transfer setup can be reused across calls and handles.
+; HL = buffer, DE = length. Preserves BC, DE and HL.
+z8c_fat_setup:
+        call    z8c_fat_set_buffer
+; DE = length. Preserves BC, DE and HL.
+z8c_fat_set_length:
+        ld      a, Z8C_CMD_FLENGTH
+        out     (Z8C_CTRL_SEL), a
+        ld      a, e
+        out     (Z8C_CTRL_DAT), a
+        ld      a, d
+        out     (Z8C_CTRL_DAT), a
         ret
 
-; Open file (IN: HL = path, A = FA_* -> A = status, B = handle)
+; HL = buffer. Preserves BC, DE and HL.
+z8c_fat_set_buffer:
+        ld      a, Z8C_CMD_FBUFFER
+        out     (Z8C_CTRL_SEL), a
+        jp      z8c_word_out
+
+; A = handle, C = base opcode, BC returns actual count.
+z8c_fat_rw:
+        push    af
+        call    z8c_fat_setup
+        pop     af
+z8c_fat_rw_prepared:
+        cp      4
+        jp      nc, z8c_fat_invalid
+        add     a, c
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_DAT)
+        or      a
+        jr      nz, z8c_fat_partial
+        ld      b, d
+        ld      c, e
+        ret
+z8c_fat_partial:
+        push    af
+        call    z8c_word_in
+        ld      b, h
+        ld      c, l
+        pop     af
+        cp      0fdh
+        jp      z, z8c_fat_success
+        cp      0feh
+        jp      z, z8c_fat_success
+        or      a
+        ret
+z8c_fat_success:
+        xor     a
+        ret
+z8c_fat_invalid:
+        ld      bc, 0
+        ld      a, FR_INVALID_OBJ
+        or      a
+        ret
+
+; Open file (HL = path, A = mode; A = status, B = handle).
 z8c_fat_open:
         push    af
-        push    hl
-        call    z8c_mb_clear
-        pop     de
-        ld      (z8c_mb + 4), de
-        pop     af
-        ld      (z8c_mb + 2), a
         ld      a, Z8C_CMD_FOPEN
-        call    z8c_dma_exec
-        push    af                      ; Keep status and Z while returning the handle in B
-        ld      a, (z8c_mb + 1)
-        ld      b, a
+        out     (Z8C_CTRL_SEL), a
+        call    z8c_word_out
         pop     af
+        out     (Z8C_CTRL_DAT), a
+        call    z8c_fat_handle
         ret
 
-; Close file handle (IN: A = handle or 0ffh for all)
-z8c_fat_close:
-        push    af
-        call    z8c_mb_clear
-        pop     af
-        ld      (z8c_mb + 1), a
-        ld      a, Z8C_CMD_FCLOSE
-        jp      z8c_dma_exec
+z8c_fat_handle:
+        in      a, (Z8C_CTRL_DAT)
+        cp      0ffh
+        jr      nz, z8c_fat_check_error
+        or      a
+        ret
+z8c_fat_check_error:
+        bit     7, a
+        jr      nz, z8c_fat_open_error
+        ld      b, a
+        xor     a
+        ret
+z8c_fat_open_error:
+        and     7fh
+        ret
 
-; Read file bytes (IN: A = handle, HL = buf, DE = len -> A = status, BC = read)
+z8c_fat_close:
+        cp      0ffh
+        jr      z, z8c_fat_close_all
+        cp      4
+        jp      nc, z8c_fat_invalid
+        add     a, Z8C_CMD_FCLOSE
+        jp      z8c_fat_cmd_status
+z8c_fat_close_all:
+        ld      a, Z8C_CMD_FCLOSE_ALL
+z8c_fat_cmd_status:
+        out     (Z8C_CTRL_SEL), a
+        jp      z8c_status
+
 z8c_fat_read:
         ld      c, Z8C_CMD_FREAD
         jr      z8c_fat_rw
-
-; Write file bytes (IN: A = handle, HL = buf, DE = len -> A = status, BC = written)
 z8c_fat_write:
         ld      c, Z8C_CMD_FWRITE
         jr      z8c_fat_rw
+; Prepared transfers use the selected buffer and length. A = handle,
+; DE = selected length. Status in A, BC = actual count. Preserves DE.
+z8c_fat_read_prepared:
+        ld      c, Z8C_CMD_FREAD
+        jr      z8c_fat_rw_prepared
+z8c_fat_write_prepared:
+        ld      c, Z8C_CMD_FWRITE
+        jr      z8c_fat_rw_prepared
 
-; Seek to the 32-bit byte offset in DE:HL. A is the file handle.
+; Seek A = handle, DE:HL = offset.
 z8c_fat_seek:
         push    af
-        push    de
-        push    hl
-        call    z8c_mb_clear
-        pop     de                      ; low word of the byte offset
-        ld      (z8c_mb + 8), de
-        pop     de                      ; high word of the byte offset
-        ld      (z8c_mb + 10), de
-        pop     af
-        ld      (z8c_mb + 1), a
         ld      a, Z8C_CMD_FSEEK
-        jp      z8c_dma_exec
+        out     (Z8C_CTRL_SEL), a
+        pop     af
+        out     (Z8C_CTRL_DAT), a
+        call    z8c_word_out
+        ex      de, hl
+        call    z8c_word_out
+        jp      z8c_status
 
-; Stat path at HL. DE is a 22-byte result buffer or zero to omit it.
+; Stat HL = path, DE = metadata destination.
 z8c_fat_stat:
-        push    hl
-        push    de
-        call    z8c_mb_clear
-        pop     de
-        pop     bc
-        ld      (z8c_mb + 4), bc
-        ld      (z8c_mb + 6), de
         ld      a, Z8C_CMD_FSTAT
-        jp      z8c_dma_exec
+        jr      z8c_fat_two_words
 
-; Open directory (IN: HL = path -> A = status, B = dir handle)
+; Open directory HL = path, DE = metadata destination.
 z8c_fat_opendir:
-        ld      c, Z8C_CMD_FOPENDIR
-        call    z8c_fat_path1
-        push    af
-        ld      a, (z8c_mb + 1)
-        ld      b, a
-        pop     af
-        ret
+        ld      a, Z8C_CMD_FOPENDIR
+        out     (Z8C_CTRL_SEL), a
+        call    z8c_word_out
+        ex      de, hl
+        call    z8c_word_out
+        jp      z8c_fat_handle
 
-; Read next directory entry (IN: A = dir handle, HL = 22-byte statbuf)
-; On success, a NUL at statbuf + 9 (first name byte) marks end of directory.
+; Read next directory entry, A = directory handle.
+; EOF returns success with empty record name.
 z8c_fat_readdir:
-        push    af
-        push    hl
-        call    z8c_mb_clear
-        pop     de
-        ld      (z8c_mb + 4), de
-        pop     af
-        ld      (z8c_mb + 1), a
-        ld      a, Z8C_CMD_FREADDIR
-        jp      z8c_dma_exec
-
-; Close directory handle (IN: A = dir handle)
+        cp      2
+        jp      nc, z8c_fat_invalid
+        add     a, Z8C_CMD_FREADDIR
+        call    z8c_fat_cmd_status
+        cp      0fdh
+        jp      z, z8c_fat_success
+        or      a
+        ret
 z8c_fat_closdir:
-        push    af
-        call    z8c_mb_clear
-        pop     af
-        ld      (z8c_mb + 1), a
-        ld      a, Z8C_CMD_FCLOSDIR
-        jp      z8c_dma_exec
+        cp      2
+        jp      nc, z8c_fat_invalid
+        add     a, Z8C_CMD_FCLOSDIR
+        jp      z8c_fat_cmd_status
 
-; Create directory (IN: HL = path)
 z8c_fat_mkdir:
-        ld      c, Z8C_CMD_FMKDIR
-        jp      z8c_fat_path1
-
-; Unlink file or empty directory (IN: HL = path)
+        ld      a, Z8C_CMD_FMKDIR
+        jr      z8c_fat_path1
 z8c_fat_unlink:
-        ld      c, Z8C_CMD_FUNLINK
-        jp      z8c_fat_path1
-
-; Rename path (IN: HL = old path, DE = new path)
+        ld      a, Z8C_CMD_FUNLINK
+z8c_fat_path1:
+        out     (Z8C_CTRL_SEL), a
+        call    z8c_word_out
+        jp      z8c_status
 z8c_fat_rename:
-        push    hl
-        push    de
-        call    z8c_mb_clear
-        pop     de
-        pop     bc
-        ld      (z8c_mb + 4), bc
-        ld      (z8c_mb + 6), de
         ld      a, Z8C_CMD_FRENAME
-        jp      z8c_dma_exec
+z8c_fat_two_words:
+        out     (Z8C_CTRL_SEL), a
+        call    z8c_word_out
+        ex      de, hl
+        call    z8c_word_out
+        jp      z8c_status
 
-; Get current working directory (IN: HL = buf, DE = maxlen)
+; Get current directory, HL = buffer, E = capacity.
 z8c_fat_getcwd:
-        push    hl
-        push    de
-        call    z8c_mb_clear
-        pop     de
-        pop     bc
-        ld      (z8c_mb + 4), bc
-        ld      (z8c_mb + 6), de
         ld      a, Z8C_CMD_FGETCWD
-        jp      z8c_dma_exec
+        out     (Z8C_CTRL_SEL), a
+        call    z8c_word_out
+        ld      a, e
+        out     (Z8C_CTRL_DAT), a
+        jp      z8c_status
 
-; Query free space (IN: HL = path or 0 -> z8c_mb+6 csize, +8..11 free KiB)
+; Free KiB in DE:HL, sectors per cluster in BC.
 z8c_fat_getfree:
-        ld      c, Z8C_CMD_FGETFREE
-        jp      z8c_fat_path1
+        ld      a, Z8C_CMD_FGETFREE
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_DAT)
+        push    af
+        call    z8c_word_in
+        push    hl
+        call    z8c_word_in
+        ex      de, hl
+        call    z8c_word_in
+        ld      b, h
+        ld      c, l
+        pop     hl
+        pop     af
+        or      a
+        ret
 
 ; Look up error message for FR_* result code
 ;   IN: A = FR_* code; OUT: DE = pointer to NUL-terminated error text

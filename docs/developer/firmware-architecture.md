@@ -27,25 +27,25 @@ flowchart TD
 
 ## From a port write to a DMA reply
 
-When the running guest writes `SYS_GET_ARGS` to the DMA port, the
-[port dispatcher](../../firmware/lib/bus/io.c) samples the opcode while
+When the running guest issues a prepared native FAT read, the
+[port dispatcher](../../firmware/lib/bus/io.c) samples the byte while
 the board holds /WAIT low. Asserting /BUSRQ releases /WAIT so the Z80
 can finish the cycle and grant the bus. The AVR can then write the
-reply to RAM.
+file contents to RAM and make the reply available on DATA.
 
 ```mermaid
 sequenceDiagram
-    accTitle: Bus handoff for a successful SYS_GET_ARGS request
+    accTitle: Bus handoff for a successful native file read
     participant Z as Z80
     participant A as AVR firmware
     participant M as Z80 RAM
-    Z->>A: OUT to DMA port (SYS_GET_ARGS, 13h)
-    Note over A: dma_command schedules execute
+    Z->>A: OUT to CTRL (READ opcode)
+    Note over A: Control dispatcher schedules execution
     A->>Z: Assert /BUSRQ, releasing /WAIT
     Z-->>A: Grant bus (/BUSACK low)
-    A->>M: Write 8-byte mailbox reply and argument strings
+    A->>M: Write file contents
     A->>Z: Release bus
-    Z->>M: Read reply
+    Z->>A: Read DATA reply
 ```
 
 If the bus request times out, the dispatcher clears the pending callback
@@ -65,9 +65,9 @@ For the drivers that use these services under RomWBW, see the
 | [src](../../firmware/src) | Startup, command dispatch, file and memory operations, and CP/M and RomWBW loaders. |
 | [include](../../firmware/include) | Shared monitor declarations and limits. |
 | [lib/bus](../../firmware/lib/bus) | Board signal definitions, clock and bus handoff, memory transfers, debugger, and port routing. |
-| [lib/emulation](../../firmware/lib/emulation) | DMA mailbox, z80ctrl control ports, IOX GPIO, MSX keyboard and calendar conversions. |
+| [lib/emulation](../../firmware/lib/emulation) | Native control commands, [program loader](../../firmware/lib/emulation/dma.c), IOX GPIO, MSX keyboard and calendar conversions. |
 | [lib/emulation/fat](../../firmware/lib/emulation/fat) | Native FAT commands, access checks, file handles, directory cursors and path operations. |
-| [lib/emulation/bdos](../../firmware/lib/emulation/bdos) | Shared BDOS mailbox, standalone launch, exported drives and CP/M file operations. |
+| [lib/emulation/bdos](../../firmware/lib/emulation/bdos) | Shared BDOS service, standalone launch, exported drives and CP/M file operations. |
 | [lib/emulation/simh](../../firmware/lib/emulation/simh) | SIMH pseudo-device, serial ports, mounted images and disk controllers. |
 | [lib/avr](../../firmware/lib/avr) | GPIO, UART, SPI, and timer backends for the ATmega1284P and AVR128DB64. |
 | [lib/peripherals](../../firmware/lib/peripherals) and [lib/iox](../../firmware/lib/iox) | SD card, chip selects, RTC, video, sound, flash, and MCP23S17. |
@@ -80,8 +80,7 @@ assignments.
 
 | Port | Where to follow the request |
 | --- | --- |
-| 05h–06h | [control.c](../../firmware/lib/emulation/control.c) selects the timer, UART routing status or [IOX GPIO](../../firmware/lib/emulation/iox.c). |
-| 07h | [dma.c](../../firmware/lib/emulation/dma.c) handles mailbox selection and launch arguments. It sends file requests to [fat.c](../../firmware/lib/emulation/fat/fat.c) and opcode 50h to [bdos_execute]. |
+| 05h–06h | [control.c](../../firmware/lib/emulation/control.c) frames the command and DATA stream, including SYSINFO, timer, [IOX GPIO and SPI](../../firmware/lib/emulation/iox.c), [native FAT](../../firmware/lib/emulation/fat/fat.c) and [BDOS](../../firmware/lib/emulation/bdos/bdos.c). |
 | 08h–0Ah, FDh | [floppy.c](../../firmware/lib/emulation/simh/floppy.c) and [hdsk.c](../../firmware/lib/emulation/simh/hdsk.c) use [image.c](../../firmware/lib/emulation/simh/image.c) for mounts and [sector.c](../../firmware/lib/emulation/simh/sector.c) for transfers. |
 | 10h–17h | [acia.c](../../firmware/lib/emulation/simh/acia.c) routes four 6850 pairs to UARTs or files. The SIMH [reader and punch](../../firmware/lib/emulation/simh/tape.c) use ACIA1. |
 | A9h–AAh | [msxkey.c](../../firmware/lib/emulation/msxkey.c) translates UART input into keyboard matrix rows. |
@@ -93,7 +92,7 @@ FEh clock snapshots and reads guest records during the deferred bus
 handoff. SIMH, standalone ZSDOS and CP/NET share the board RTC through
 [calendar.c](../../firmware/lib/emulation/calendar.c).
 
-Standalone ZSDOS and CP/NET both enter [bdos_execute]. For a file call,
+Standalone ZSDOS and CP/NET both enter [bdos_control_execute]. For a file call,
 [drive.c] selects the directory and checks write protection. Follow the
 operation from there. For example, [record.c] moves data between guest RAM
 and FatFs, [cache.c] reuses open handles, and [fcb.c] updates extent fields.
@@ -104,7 +103,7 @@ Look for public functions by module prefix, such as `bdos_`, `fat_`,
 The prefixes of helpers in [internal.h] identify their files, such as
 `record_transfer()` and `cache_open_record()`.
 
-[bdos_execute]: ../../firmware/lib/emulation/bdos/bdos.c
+[bdos_control_execute]: ../../firmware/lib/emulation/bdos/bdos.c
 [bdos.h]: ../../firmware/lib/emulation/bdos/bdos.h
 [internal.h]: ../../firmware/lib/emulation/bdos/internal.h
 [drive.c]: ../../firmware/lib/emulation/bdos/drive.c

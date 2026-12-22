@@ -26,10 +26,11 @@
 ; An optional argument 0 selects AltairZ80, or 3 for RomWBW.
 ; The benchmark overwrites blocks 0..127 and the final block of slot 1.
 
-        org     0feh
-        dw      0100h
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, arg_count
 
-        ld      sp, z8c_mb
+        ld      sp, Z8C_STACK
         jp      main
 
         include "z80ctrl.asm"
@@ -298,11 +299,8 @@ fail:
 
 ; Select expected HDSK geometry from the optional mode argument.
 load_mode:
-        ld      hl, READBUF
-        ld      de, 512
-        call    z8c_sys_args
-        jp      nz, fail
-        ld      a, b
+        ld      a, (arg_count)
+        ld      de, argbuf
         cp      1
         ret     z                   ; AltairZ80 defaults
         cp      2
@@ -670,3 +668,7 @@ row_hdsk_sw:    db "BENCH hdsk-seq-write 65536", 0
 row_hdsk_sr:    db "BENCH hdsk-seq-read 65536", 0
 row_hdsk_rw:    db "BENCH hdsk-random-write 65536", 0
 row_hdsk_rr:    db "BENCH hdsk-random-read 65536", 0
+
+; Scratch RAM immediately after the loaded program.
+arg_count:      equ $
+argbuf:         equ arg_count + 1

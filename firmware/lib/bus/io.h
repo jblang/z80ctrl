@@ -58,7 +58,7 @@
 #include "../emulation/emulation_config.h"
 
 #ifndef CTRL_BASE
-/** @brief Base of the selector, data and DMA block. */
+/** @brief Base of the command and data pair. */
 #define CTRL_BASE 0x05
 #endif
 #ifndef DISK_BASE

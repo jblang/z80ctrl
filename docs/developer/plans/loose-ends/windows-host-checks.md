@@ -22,7 +22,7 @@ extracted Rev 6 `sd_card` directory and `Z80CTRL_IMAGE` to a new file outside
 that directory.
 
 1. Edit `ls` with Backspace and check for a single echo. Follow the
-   [debugger procedure] using `loadbin 1000 /EXAMPLES/GREET.PRG 2`.
+   [debugger procedure] using `loadbin 1000 /EXAMPLES/GREET.PRG 6`.
 2. Create a HEX fixture from GREET with `savehex 1000 100f IN.HEX`. Clear
    those bytes with `fill 1000 100f 0`, run `loadhex IN.HEX` and
    `savehex 1000 100f OUT.HEX`. Compare the records with `type IN.HEX` and

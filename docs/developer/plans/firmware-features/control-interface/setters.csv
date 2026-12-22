@@ -1,0 +1,12 @@
+build,run,buffer_ms,length_ms,fcb_ms,dma_ms,fixed_read_ms,fixed_write_ms,move_dma_read_ms,move_dma_write_ms,move_fcb_read_ms,move_fcb_write_ms,move_both_read_ms,move_both_write_ms,cross_read_ms,cross_write_ms,separate_read_ms,separate_write_ms
+candidate-setters,0,155,157,145,145,,,,,,,,,,,,
+candidate-setters,1,155,157,145,146,,,,,,,,,,,,
+candidate-setters,2,156,157,144,145,,,,,,,,,,,,
+new-setters,0,114,115,115,116,,,,,,,,,,,,
+new-setters,1,113,115,115,116,,,,,,,,,,,,
+new-setters,2,114,115,115,116,,,,,,,,,,,,
+nosd-before,0,155,157,144,144,1004,965,1159,1121,1167,1129,1315,1277,1057,1004,1012,973
+nosd-before,1,155,156,144,144,1004,965,1160,1121,1167,1129,1315,1276,1057,1004,1012,973
+nosd-after,0,114,115,116,116,1004,966,1131,1093,1138,1100,1258,1219,1057,1004,1012,974
+nosd-after,1,114,115,115,116,1004,966,1132,1093,1139,1100,1257,1219,1057,1004,1011,973
+nosd-before-post,0,154,156,144,145,1004,965,1160,1121,1167,1128,1315,1276,1057,1003,1011,973

@@ -313,20 +313,20 @@ void cli_help(int argc, char* argv[])
     term_watch_ctrl_c(false);
 }
 
-/** @brief Run a native program with the original command tokens available over DMA.
+/** @brief Load and run a native program with its original command tokens.
  * @param filename Resolved path to the native program.
  * @param argc Argument count including the requested program name.
- * @param argv Tokens borrowed until the guest exits.
+ * @param argv Tokens borrowed while loading the program.
  */
 static void run_prg(char* filename, int argc, char* argv[])
 {
-    uint32_t start = mem_loadbin(mem_write_banked, filename, -1, 0, 0);
+    z80_end_session();
+    uint8_t banks;
+    uint32_t start = dma_load_prg(filename, (uint8_t)argc, argv, &banks);
     if (start == UINT32_MAX)
         return;
-    dma_set_prg_args((uint8_t)argc, argv);
-    z80_reset(start);
+    z80_reset_prg((uint16_t)start, banks);
     z80_run();
-    dma_clear_prg_args();
     putchar('\n');
 }
 

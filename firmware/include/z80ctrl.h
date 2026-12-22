@@ -155,11 +155,6 @@ void cli_mount(int argc, char* argv[]);
 void cli_unmount(int argc, char* argv[]);
 #endif
 #if FEAT_BDOS_FAT
-/** @brief Display or set the initial user number for standalone CP/M launches.
- * @param argc Argument count including the command name.
- * @param argv Command name followed by an optional decimal user number from 0–31.
- */
-void cli_cpmuser(int argc, char* argv[]);
 #endif
 #if FEAT_DEBUG_BDOS
 /** @brief Report the BDOS trace setting and optionally change it.

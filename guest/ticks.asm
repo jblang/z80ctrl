@@ -1,51 +1,54 @@
 ; Print the timer before and after waiting approximately one second.
-        org     0feh
-        dw      0100h
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, 0
 
         ld      sp, 0ffffh
-        ld      a, Z8C_TMR_HZ
-        out     (Z8C_CTRL_SEL), a
-        in      a, (Z8C_CTRL_DAT)
-        cp      Z8C_TMR_FREQ
+        call    z8c_probe
         jr      nz, timer_error
-
-        ld      a, Z8C_TMR_TICK0
-        out     (Z8C_CTRL_SEL), a
-        in      a, (Z8C_CTRL_DAT)        ; latch the full count
-        ld      e, a                    ; keep the starting low byte
+        call    sample_ms
+        ld      de, (sample)
+        push    de
         call    print_ticks
         ld      hl, wait_msg
         call    z8c_con_puts
+        pop     de
 
-; Select once, then poll with a single IN. Subtraction wraps modulo 256.
-        ld      a, Z8C_TMR_TICK0
-        out     (Z8C_CTRL_SEL), a
+; Poll the low word and compare modulo 65536.
 wait_second:
-        in      a, (Z8C_CTRL_DAT)
-        sub     e
-        cp      Z8C_TMR_FREQ
+        call    sample_ms
+        ld      hl, (sample)
+        or      a
+        sbc     hl, de
+        ld      bc, 1000
+        or      a
+        sbc     hl, bc
         jr      c, wait_second
-        add     a, e                    ; recover the low byte of the last sample
         call    print_ticks
         halt
 
-; Print the three latched upper bytes, then the low byte supplied in A.
+sample_ms:
+        push    bc
+        push    hl
+        ld      a, 13h
+        out     (Z8C_CTRL_SEL), a
+        ld      hl, sample
+        ld      bc, 0406h
+        inir
+        pop     hl
+        pop     bc
+        ret
+
 print_ticks:
-        ld      d, a
         ld      hl, tick_msg
         call    z8c_con_puts
-        ld      b, Z8C_TMR_TICK3
-        ld      c, Z8C_CTRL_SEL
+        ld      hl, sample + 3
+        ld      b, 4
 print_high:
-        out     (c), b
-        in      a, (Z8C_CTRL_DAT)
+        ld      a, (hl)
         call    print_byte
-        dec     b
-        ld      a, b
-        cp      Z8C_TMR_TICK0
-        jr      nz, print_high
-        ld      a, d
-        call    print_byte
+        dec     hl
+        djnz    print_high
         jp      z8c_con_crlf
 
 print_byte:
@@ -72,6 +75,8 @@ timer_error:
 
         include "z80ctrl.asm"
 
-tick_msg:       db "Ticks: ", 0
+tick_msg:       db "Milliseconds: ", 0
 wait_msg:       db "waiting approx 1 second", 0dh, 0ah, 0
 error_msg:      db "Cannot read the timer.", 0dh, 0ah, 0
+
+sample: dw 0,0

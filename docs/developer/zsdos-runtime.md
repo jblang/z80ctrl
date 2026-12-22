@@ -18,8 +18,8 @@ With `FEAT_BDOS_FAT` enabled, [cli_runcom] looks for `zsdos.bin` in
 the monitor's current directory, then in the card root. This also applies
 when the monitor finds the application on its utility search path.
 The seven-byte runtime file header contains `Z8ZS`, layout revision
-`06h`, and the little-endian load address. The loader checks the
-[header signature], verifies that the payload covers the mailbox, and
+`07h`, and the little-endian load address. The loader checks the
+[header signature], verifies the load range, and
 rejects an application that would overlap the runtime. Only the payload
 is copied to guest memory.
 
@@ -30,7 +30,6 @@ is copied to guest memory.
 | `0080h` | The AVR writes the command tail here. This is also the application's initial 128-byte record buffer. |
 | `0100h` | The monitor loads the COM here. After resetting the disk system, `cboot` calls this address. |
 | `F0FDh`, `F100h` | The monitor resets the Z80 to the bootstrap at `F0FDh`. The ZSDOS kernel header follows at `F100h`. |
-| `FEF0h–FEFBh` | ZSDOS and the AVR exchange BDOS requests and results in this 12-byte mailbox. |
 | `FF00h` | BIOS jump table for warm boot, character devices, and the raw disk entry points. |
 
 A return from the COM falls through to warm boot. The BIOS executes
@@ -39,8 +38,7 @@ open files and returns to the launcher. `bdos_finish` then clears the
 standalone launch flag.
 
 When adding code or workspace, check the padding at the end of the
-assembly. `ds bdos_func-$` places the mailbox at `FEF0h`, and the next
-padding directive after its 12 bytes places `bios` at `FF00h`. The jump
+assembly. The final padding directive places `bios` at `FF00h`. The jump
 table order and the vectors following the six-byte `ZSDOS ` identifier
 are visible to guest programs.
 
@@ -83,13 +81,13 @@ BDOS again from inside a handler would overwrite the outer call's state.
    is `0080h`.
 2. **Request a record.** On function 20, DE points to the open FCB.
    `file_call` loads the original function number from `funct`.
-   `submit` copies the operand from `arword` and the buffer address from
-   `dma` into the mailbox, then writes opcode `50h` to port `07h`.
+   `submit` selects the live FCB and buffer addresses when they change,
+   then writes command 54h to CTRL for a sequential read.
 3. **Complete the read.** The [AVR handler] uses [drive selection] to map A: to the
    launch directory and configured drives B: through H: to monitor
    exports. After [record_transfer] succeeds, the handler writes
    128 bytes to the selected Z80 buffer and updates the FCB. When the Z80 resumes,
-   `submit` reads `bdos_reply` into HL and saves it in `pexit`.
+   `submit` reads the DATA reply and saves the result in `pexit`.
 
 `file_call` inspects both reply bytes. A low byte of 1 means EOF on a
 record read. A result of `00FFh` can mean a filename miss. A low byte of
@@ -97,29 +95,21 @@ record read. A result of `00FFh` can mean a filename miss. A low byte of
 `errors`. The default `disk_error` uses `ermode` to decide whether to
 print a diagnostic and whether to return to the caller.
 
-### BDOS mailbox layout
+<a id="bdos-mailbox-layout"></a>
 
-`bdos_func` is the base of the 12-byte mailbox at `FEF0h`. Offsets below
-are decimal, words are little-endian, and addresses refer to the current
-Z80 mapping. The assembly reserves the mailbox below the BIOS jump table.
-Its AVR counterpart is the packed [bdos_mailbox_t][header signature].
+### BDOS control requests
 
-| Offset | Field | Use in the standalone runtime |
-| --- | --- | --- |
-| +0 | `func` | Request. `submit` stores the function number passed in A. |
-| +1 | `usernum` | Request. Current `user`. At launch the AVR seeds this byte and `cboot` copies it to `user`. |
-| +2 | `curdrv` | Request. Default `drive`, zero for A. |
-| +3–4 | `de` | Request. Saved operand from `arword`. An FCB address for file calls, a buffer address for clock calls, or a scalar such as a drive number or mask. |
-| +5–6 | `dma` | Request. Guest buffer address for record or directory data. For function 103, `submit` uses `packed_stamp`, the four-byte FAT modification stamp. |
-| +7–8 | `ret` | Reply. `bdos_reply` names this word. L holds the status or directory slot for file calls. H carries the reason for an extended error. |
-| +9 | `count` | Reply. Directory bytes written to the guest buffer (0, 32 or 128). |
-| +10 | `rodsk` | Request. Temporary read-only drive mask, with bit 0 for A. |
-| +11 | `error_mode` | Request. `ermode` holds the disk-error and FCB interpretation flags set by BDOS function 45. |
+The AVR keeps the selected FCB and DMA addresses, default drive,
+temporary protection mask and error mode for the standalone session.
+ZSDOS starts at user 0. It sends user numbers for open, create and
+Search First. It keeps its application DMA pointer and sends the
+packed FAT timestamp address separately for function 103.
 
-`submit` rebuilds the request from private Z80 state on every call. The
-AVR writes back the three reply bytes at +7 through +9. FCB updates and
-record data go to the addresses in the request. For the service shared
-with CP/NET, see the [wire reference] and the [mapped-drive copy walkthrough](romwbw-port.md#copy-between-local-and-mapped-drives).
+Commands 51h and 52h select addresses. Commands 54h–57h handle the
+four common record operations. Other operations use 50h and a
+function byte followed by the function's operands. The reply is a
+result word and a directory byte count. The [wire reference] lists
+the full sequences.
 
 ## Where to change a handler
 
@@ -133,7 +123,7 @@ with CP/NET, see the [wire reference] and the [mapped-drive copy walkthrough](ro
   record is located or transferred in a FAT file belong in
   [record_transfer].
 - **Clock and file dates.** Functions 98 and 99 call the installed
-  `gstime` vector. The default `clock_service` translates them to mailbox
+  `gstime` vector. The default `clock_service` translates them to control
   functions `80h` and `81h`. For directory searches, `search_dates` calls
   `file_call`, then converts the returned FAT timestamps in the guest
   buffer. In the other direction, the default `putstv` hook, `put_mtime`,

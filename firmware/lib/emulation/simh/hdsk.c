@@ -14,7 +14,7 @@
 #include "memory.h"
 
 /** @brief Maximum track count for the RomWBW HDSK geometry. */
-#define HDSK_ROMWBW_TRACKS 8192u
+#define HDSK_ROMWBW_TRACKS (SIMH_HDSK_MAX_BLOCKS / 256)
 /** @brief Bytes per record for AltairZ80 HDSK requests. */
 #define HDSK_RECORD_SIZE 128u
 

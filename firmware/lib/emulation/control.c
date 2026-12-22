@@ -23,90 +23,288 @@
 /**
  * @file
  * @ingroup guest
- * @brief z80ctrl selectors for the timer, UART routing and external expanders.
+ * @brief Versioned command and data stream for the native guest services.
  */
 
 #include <string.h>
 #include "compiler.h"
+#include "harvard.h"
 #include "control.h"
-#include "simh/acia.h"
-#include "avr_atomic.h"
+#include "dma.h"
+#include "io.h"
 #include "iox.h"
-/** @brief Read-only selectors for timer polling and physical UART routing. */
-enum {
-    TIMER_HZ = 0x10,     /**< Ticks per second. */
-    TIMER_LOW = 0x11,    /**< Reading the low byte captures the whole counter. */
-    TIMER_HIGH = 0x14,   /**< Last of the three latched upper bytes. */
-    UART_PAIRS = 0x15    /**< Bidirectional ACIA0/UART0 and ACIA1/UART1 routes. */
-};
+#include "avr_timer.h"
+#include "avr_uart.h"
+#include "simh/acia.h"
+#include "simh/image.h"
+#include "simh/hdsk.h"
+#include "simh/simh.h"
 
-/** @brief Last selector written, including invalid selections. */
-static uint8_t current_selector = IOX_GPIOSEL;
-/** @brief The three upper bytes latched by the last low-byte read. */
-static uint8_t tick_high[3];
-/** @brief Free-running 50 Hz counter exposed by the selector ports. */
-static volatile uint32_t ticks;
-/** @brief Divide the 100 Hz timer callback frequency by two. */
-static uint8_t tick_phase;
+/** @brief Active CTRL opcode. */
+static uint8_t command;
+/** @brief Remaining operand bytes. */
+static uint8_t writes;
+/** @brief Remaining reply bytes. */
+static uint8_t reads;
+/** @brief Offset in the active operand or reply stream. */
+static uint8_t cursor;
+/** @brief Operands accumulated before dispatch. */
+static uint8_t operands[5];
+/** @brief Published reply, including a complete SYSINFO snapshot. */
+static uint8_t reply[CONTROL_SYSINFO_SIZE];
+/** @brief Guest stopwatch offset from monotonic uptime, in milliseconds. */
+static uint32_t timer_offset;
 
-void control_timer_tick_100hz(void)
+/** @brief Decode a little-endian word.
+ * @param p Four input bytes.
+ * @return Decoded 32-bit value.
+ */
+static uint32_t read_long(const uint8_t *p)
 {
-    tick_phase ^= 1;
-    if (!tick_phase)
-        ticks++;
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-/** @brief Read the timer without touching the DMA mailbox.
- * @param reg Timer selector 10h–14h.
- * @return Frequency, fresh low byte or a previously captured upper byte.
+/** @brief Encode a little-endian word.
+ * @param[out] p Four output bytes.
+ * @param value Value to encode.
  */
-static uint8_t timer_read(uint8_t reg)
+static void put_long(uint8_t *p, uint32_t value)
 {
-    if (reg == TIMER_HZ)
-        return 50;
-    if (reg == TIMER_LOW) {
-        uint32_t snapshot;
-        AVR_ATOMIC_BLOCK {
-            snapshot = ticks;
-        }
-        tick_high[0] = snapshot >> 8;
-        tick_high[1] = snapshot >> 16;
-        tick_high[2] = snapshot >> 24;
-        return (uint8_t)snapshot;
+    for (uint8_t i = 0; i < 4; i++, value >>= 8)
+        p[i] = value;
+}
+
+/** @brief Encode the configured UART baud rate for SYSINFO.
+ * @param uart Physical UART number.
+ * @return RomWBW baud code, or FFh when unrepresentable.
+ */
+static uint8_t baud_code(uint8_t uart)
+{
+    uint32_t baud = uart_get_baud(uart);
+    uint8_t shift = 0;
+    if (!baud)
+        return 0xff;
+    while (!(baud & 1) && shift < 16) {
+        baud >>= 1;
+        shift++;
     }
-    return tick_high[reg - TIMER_LOW - 1];
+    if (shift == 16)
+        return 0xff;
+    if (baud == 75)
+        return shift;
+    if (baud == 225)
+        return shift | 16;
+    return 0xff;
+}
+
+/** @brief Capture the active hardware and service inventory in the reply.
+ */
+static void sysinfo(void)
+{
+    memset(reply, 0, sizeof reply);
+    reply[0] = 'Z';
+    reply[1] = '8';
+    reply[2] = CONTROL_REVISION;
+    if (FEAT_NATIVE_FAT)
+        reply[3] |= 1;
+    if (bdos_control_standalone()) {
+        if (FEAT_BDOS_FAT)
+            reply[3] |= 2;
+    } else if (FEAT_CPNET_FAT)
+        reply[3] |= 4;
+#if FEAT_SIMH_HDSK
+    if (iorq_port_enabled(SIMH_HDSK_PORT)) {
+        reply[3] |= 8;
+        for (uint8_t i = 0; i < 7; i++) {
+            const simh_image_t *slot = simh_image_get(i + 1);
+            uint8_t *record = reply + 18 + 5 * i;
+            if (!slot->mounted || slot->format != SIMH_IMAGE_HDSK)
+                continue;
+            if (slot->hdsk_simh) {
+                record[4] = 4;
+                continue;
+            }
+            uint32_t blocks = f_size(&slot->fp) / SIMH_BLOCK_SIZE;
+            if (!blocks)
+                continue;
+            record[4] = 1 | (slot->readonly ? 2 : 0);
+            if (blocks > SIMH_HDSK_MAX_BLOCKS) {
+                blocks = SIMH_HDSK_MAX_BLOCKS;
+                record[4] |= 8;
+            }
+            put_long(record, blocks);
+        }
+    }
+#endif
+    if (FEAT_SIMH_FLOPPY && iorq_port_enabled(DISK_BASE))
+        reply[3] |= 16;
+#if FEAT_SIMH_PSEUDO
+    if (iorq_port_enabled(SIMH_PORT))
+        reply[3] |= 32;
+#endif
+    for (uint8_t i = 0; i < ACIA_COUNT; i++)
+        reply[5 + i] = iorq_port_enabled(ACIA_BASE) ? acia_route(i) : 0xff;
+    reply[9] = baud_code(0);
+    reply[10] = baud_code(1);
+    for (uint8_t i = 1; i <= 7; i++) {
+        uint8_t pins = iox_reserved_pins(i);
+        reply[10 + i] = pins;
+        if (pins)
+            reply[3] |= 64;
+    }
+}
+
+/** @brief Check whether the active opcode belongs to BDOS.
+ * @return True for opcodes 50h through 57h.
+ */
+static bool bdos_command(void)
+{
+    return command >= 0x50 && command <= 0x57;
+}
+
+/** @brief Dispatch completed operands and publish the resulting reply.
+ */
+static void execute(void)
+{
+    memcpy(reply, operands, sizeof operands);
+    if (command == 0x60)
+        reply[0] = iox_spi_transfer(reply);
+    else if (bdos_command())
+        bdos_control_execute(command, reply);
+    else
+        fat_control_execute(command, reply);
+}
+
+/** @brief Execute a complete request or schedule its deferred bus work.
+ */
+static void submit(void)
+{
+    cursor = 0;
+    if (command == 0x12) {
+        timer_offset = read_long(operands) - timer_millis();
+        return;
+    }
+    if (command == 0x32 || command == 0x33) {
+        fat_control_set(command, operands[0] | (uint16_t)operands[1] << 8);
+        return;
+    }
+    if (command == 0x51 || command == 0x52) {
+        bdos_control_set(command, operands[0] | (uint16_t)operands[1] << 8);
+        return;
+    }
+    if (command == 0x50 && (operands[0] == 255 || operands[0] == 28 || operands[0] == 45)) {
+        execute();
+        return;
+    }
+    if (command == 0x50 && (operands[0] == 13 || operands[0] == 37))
+        bdos_control_pending_reset();
+    memset(reply, 0, reads);
+    reply[0] = 0xff;
+    if (bdos_command())
+        reply[1] = 1;
+    iorq_schedule_dma(execute);
 }
 
 uint8_t control_sel_read(void)
 {
-    return *(const volatile uint8_t*)&current_selector;
+    return writes + reads;
 }
 
 void control_sel_write(uint8_t data)
 {
-    current_selector = data;
+    command = data;
+    writes = reads = cursor = 0;
+
+    /* Fixed native FAT commands 30h–3Fh. High nibble is writes, low is reads. */
+    static const uint8_t fat_counts[] PROGMEM = {
+        0x35, 0x01, 0x20, 0x20, 0x55, 0x11, 0x11, 0x41,
+        0x41, 0x41, 0x07, 0x21, 0x21, 0x41, 0x21, 0x32
+    };
+    if (data >= 0x30 && data <= 0x3f) {
+        uint8_t count = pgm_read_byte(fat_counts + (data - 0x30));
+        writes = count >> 4;
+        reads = count & 15;
+        fat_control_start(data);
+    } else if (data >= 0x40 && data <= 0x4f) {
+        reads = data < 0x48 ? 3 : 1;
+    } else if (data >= 0x54 && data <= 0x57) {
+        reads = 3;
+    } else if (data == 0x51 || data == 0x52) {
+        writes = 2;
+        bdos_control_start(data);
+    } else if (data == 0x50) {
+        writes = 1;
+        return; /* Function byte determines the remainder. */
+    } else if (data == 0x01) {
+        reads = CONTROL_SYSINFO_SIZE;
+        sysinfo();
+        return;
+    } else if (data == 0x11 || data == 0x13) {
+        reads = 4;
+        put_long(reply, timer_millis() + (data == 0x11 ? timer_offset : 0));
+        return;
+    } else if (data == 0x12) {
+        writes = 4;
+    } else if (data == 0x60) {
+        writes = 4;
+        reads = 1;
+    } else if (data >= 0x88 && data <= 0xbf) {
+        reads = 1; /* The first access chooses the direction. */
+        return;
+    } else {
+        return;
+    }
+    if (!writes)
+        submit();
 }
 
 NOINLINE uint8_t control_dat_read(void)
 {
-    if (current_selector >= IOX_GPIOSEL)
-        return iox_gpio_read(current_selector);
-    if (current_selector >= TIMER_HZ && current_selector <= TIMER_HIGH)
-        return timer_read(current_selector);
-    if (current_selector == UART_PAIRS)
-        return acia_uart_pairs();
-    return 0xff;
+    if (writes || !reads)
+        return 0xff;
+    reads--;
+    if (command >= 0x88 && command <= 0xbf)
+        return iox_guest_read(command);
+    return reply[cursor++];
 }
 
 NOINLINE void control_dat_write(uint8_t data)
 {
-    if (current_selector >= IOX_GPIOSEL)
-        iox_gpio_write(current_selector, data);
+    if (!writes) {
+        if (reads && command >= 0x88 && command <= 0xbf) {
+            reads = 0;
+            iox_guest_write(command, data);
+        }
+        return;
+    }
+    operands[cursor++] = data;
+    writes--;
+    if (command == 0x50 && cursor == 1) {
+        reads = 3;
+        writes = bdos_control_operands(data);
+        if (writes == 0xff) {
+            writes = cursor = 0;
+            reply[0] = 0xff;
+            reply[1] = reply[2] = 0;
+            return;
+        }
+    }
+    if (!writes)
+        submit();
 }
 
 void control_reset(void)
 {
-    current_selector = IOX_GPIOSEL;
-    iox_gpio_write(IOX_GPIOSEL, 1);
-    memset(tick_high, 0, sizeof tick_high);
+    control_sel_write(0);
+    timer_offset = 0;
+    fat_control_reset();
+    bdos_control_reset();
 }
+
+#ifdef Z80CTRL_HOST
+void control_mock_fail_reply(void)
+{
+    reply[0] = 2;
+}
+#endif

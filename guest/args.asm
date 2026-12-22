@@ -1,14 +1,12 @@
 ; Count and number up to ten arguments after the program name.
-        org     0feh
-        dw      0100h
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, arg_count
 
-        ld      sp, z8c_mb              ; Keep the stack below the shared DMA mailbox
+        ld      sp, Z8C_STACK
         call    z8c_dma_require
-        ld      hl, arg_buffer
-        ld      de, 256
-        call    z8c_sys_args            ; B = argc, DE points to argv[0]
-        jr      nz, arg_error
-        ld      a, b
+        ld      a, (arg_count)
+        ld      de, arg_buffer
         dec     a                       ; exclude the program name
         cp      11
         jr      c, count_ready
@@ -53,16 +51,11 @@ next_arg:
         call    z8c_arg_next
         jr      print_arg
 
-arg_error:
-        ld      hl, arg_error_msg
-        call    z8c_con_puts
-        jr      done
-
         include "z80ctrl.asm"
 
 args_label:     db "Args: ", 0
 arg_separator:  db ": ", 0
-arg_error_msg:  db "Could not read monitor arguments.", 0dh, 0ah, 0
 
 ; Scratch RAM immediately after the loaded program.
-arg_buffer:     equ $
+arg_count:      equ $
+arg_buffer:     equ arg_count + 1

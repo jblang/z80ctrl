@@ -1,0 +1,104 @@
+group,symbol,section,latest_byte_range_hex_inclusive,stock_bytes,latest_bytes,delta_bytes
+BDOS,bdos_execute,text,,1252,0,-1252
+BDOS,bdos_share,text,,550,554,4
+BDOS,cache_find_alias,text,,178,180,2
+BDOS,close_selected,text,,110,108,-2
+BDOS,control_state,data,,0,12,12
+BDOS,dma_valid,data,,0,1,1
+BDOS,error_file,text,,306,308,2
+BDOS,execute,text,BDC6-BECB,0,262,262
+BDOS,execute,text,BED2-C471,0,1440,1440
+BDOS,execute,text,C7EC-C7F5,0,10,10
+BDOS,execute,text,C7FE-C817,0,26,26
+BDOS,metadata_request,text,,1066,1056,-10
+BDOS,open_or_create,text,,410,408,-2
+BDOS,path_lookup_pattern,text,,102,106,4
+BDOS,record_request,text,,1032,1040,8
+BDOS,records,data,,0,4,4
+CTRL and DATA,control_dat_read,text,,144,106,-38
+CTRL and DATA,control_dat_write,text,,36,324,288
+CTRL and DATA,control_sel_write,text,13DD0-13E8B,0,188,188
+CTRL and DATA,control_sel_write,text,14010-1407D,0,110,110
+CTRL and DATA,control_timer_tick_100hz,text,,56,0,-56
+CTRL and DATA,current_selector,data,,1,0,-1
+CTRL and DATA,dma_command,text,,94,0,-94
+CTRL and DATA,fat_counts,text,,0,16,16
+CTRL and DATA,iorq_dispatch,text,,412,400,-12
+CTRL and DATA,mailbox_addr,data,,2,0,-2
+CTRL and DATA,submit,text,,0,266,266
+GPIO,cli_ioxread,text,,102,138,36
+GPIO,cli_ioxwrite,text,,96,128,32
+GPIO,iox_gpio_read,text,,56,0,-56
+GPIO,iox_gpio_write,text,,48,0,-48
+GPIO,regs,text,,0,4,4
+GPIO,write_reg,text,,0,22,22
+Launch and banking,__c.* literals,text,,0,80,80
+Launch and banking,launch,text,,1372,1954,582
+Launch and banking,mem_bank_native,text,,0,80,80
+Monitor removals,__c.* literals,text,,36,0,-36
+Monitor removals,cli_arity,text,,67,66,-1
+Monitor removals,cli_commands,text,,2404,2360,-44
+Monitor removals,cli_cpmuser,text,,96,0,-96
+Monitor removals,cli_functions,text,,134,132,-2
+Native FAT,dispatch,text,,1216,1206,-10
+Native FAT,execute,text,C472-C7EB,0,890,890
+Native FAT,execute,text,C7F6-C7FD,0,8,8
+Native FAT,fat_execute,text,,508,0,-508
+Native FAT,file_request,text,,0,358,358
+Native FAT,probe_file,text,,130,132,2
+Native FAT,transfer_data,text,,318,320,2
+Other,Gaps and unsized symbols,combined,,318,319,1
+Other,calendar_get_cpm3,text,,76,78,2
+Other,calendar_set_zsdos,text,,88,90,2
+Other,cli_boot,text,,330,346,16
+Other,cli_coleco,text,,188,196,8
+Other,cli_dir,text,,392,394,2
+Other,cli_out,text,,146,150,4
+Other,cli_share,text,,268,266,-2
+Other,cli_survey,text,,852,856,4
+Other,dir_register,text,,148,150,2
+Other,f_chdir,text,,142,144,2
+Other,f_findfirst,text,,40,42,2
+Other,f_mkdir,text,,506,508,2
+Other,f_read,text,,660,662,2
+Other,f_rename,text,,542,546,4
+Other,get_fat,text,,350,358,8
+Other,iterate_paths,text,,456,460,4
+Other,load_cpm_image_buf,text,,394,374,-20
+Other,main,text,,956,958,2
+Other,mmc_disk_timerproc,text,,72,58,-14
+Other,reset_parser,text,,36,38,2
+Other,set_cpm3_clock,text,,258,254,-4
+Other,set_cpu_speed,text,,82,84,2
+Other,simh_image_mount,text,,554,552,-2
+Other,simh_image_unmount,text,,156,174,18
+Other,simh_write,text,,940,946,6
+Other,tape_detach,text,,76,74,-2
+Other,uart_init,text,,346,370,24
+ROM and binary loads,__c.* literals,text,,62,231,169
+ROM and binary loads,cli_romwbw,text,,224,642,418
+ROM and binary loads,mem_loadbin_buf,text,,244,252,8
+SYSINFO,baud_code,text,,0,84,84
+SYSINFO,control_sel_write,text,13E8C-1400F,0,388,388
+Shared dispatch and SPI,execute,text,,338,0,-338
+Shared dispatch and SPI,execute,text,BD4C-BDC5,0,122,122
+Shared dispatch and SPI,execute,text,BECC-BED1,0,6,6
+Stop and reset,__c.* literals,text,,0,67,67
+Stop and reset,bdos_control_reset,text,,0,38,38
+Stop and reset,cli_debug,text,,102,148,46
+Stop and reset,cli_reset,text,,72,106,34
+Stop and reset,cli_run,text,,64,98,34
+Stop and reset,control_reset,text,,28,0,-28
+Stop and reset,directory_close_all,text,,0,64,64
+Stop and reset,fat_close_all,text,,88,0,-88
+Stop and reset,file_close_all,text,,0,76,76
+Stop and reset,prepare_reset,text,,132,154,22
+Stop and reset,report_signals,text,,116,0,-116
+Stop and reset,reset_cpu,text,,0,72,72
+Stop and reset,simh_end,text,,114,0,-114
+Stop and reset,stop_guest,text,,0,220,220
+Stop and reset,z80_end_session,text,,0,368,368
+Stop and reset,z80_reset,text,,42,0,-42
+Stop and reset,z80_run,text,,452,294,-158
+Unchanged,All unchanged totals,data,,253,253,0
+Unchanged,All unchanged totals,text,,63175,63175,0

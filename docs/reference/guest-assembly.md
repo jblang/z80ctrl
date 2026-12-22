@@ -11,35 +11,24 @@ on failure. Branch on Z/NZ immediately after the call.
 
 | Service | Status family |
 | --- | --- |
-| Native arguments | `Z8C_ST_*` |
 | Native SD files | FatFs `FR_*` |
 | Byte I/O | See the [individual calls](#console-and-byte-io). |
 
-Call `z8c_dma_probe` or `z8c_dma_require` once at startup before using DMA.
+Call `z8c_probe` or `z8c_dma_require` once at startup before using
+the control pair.
 
-| Native argument status | Meaning |
-| --- | --- |
-| `Z8C_ST_OK` (00h) | Success. |
-| `Z8C_ST_RANGE` (02h) | Invalid buffer address or capacity. |
-
-Offsets such as `+4..7` are relative to the default 12-byte mailbox, `z8c_mb`,
-at `FEF0h`.
-
-- Call `z8c_mb_clear` before setting mailbox inputs. Save any registers you
-  need unless the entry specifies that the routine preserves them.
-- Results are valid on success unless a row says otherwise. Copy them before
-  the next call that uses the mailbox.
-- Keep mailboxes, buffers, and strings within the 64 KiB guest address space.
-  Keep their banks mapped until you've copied the results.
-- If an interrupt handler uses DMA, protect the whole operation from setup
-  through copying the result. Keep transfer buffers and the stack outside the
-  mailbox.
+- Save registers you need unless the entry specifies that the routine
+  preserves them.
+- Keep buffers and strings within the mapped 64 KiB guest address space.
+- The wrappers use CTRL and DATA. Protect sequences and reusable settings
+  if an interrupt handler also uses the ports. `Z8C_STACK` is a suggested
+  stack top for native programs.
 
 ## Console and byte I/O
 
 | Default ports | Device |
 | --- | --- |
-| `05h–07h` | `z80ctrl` selector (`Z8C_CTRL_SEL`), data (`Z8C_CTRL_DAT`) and DMA (`Z8C_DMA_PORT`) |
+| `05h/06h` | `z80ctrl` CTRL (`Z8C_CTRL_SEL`) and DATA (`Z8C_CTRL_DAT`) |
 | `08h–0Ah` | Optional Altair 88-DISK controller for 137-byte sectors |
 | `10h/11h` | ACIA0 status/control and data, UART0 console |
 | `12h/13h` | ACIA1 reader/punch, detached at startup |
@@ -51,7 +40,7 @@ Run `survey` to list detected memory and I/O peripherals and `attach` to list
 serial attachments. Use the default addresses with the bundled guests. To build
 a native program for a relocated `z80ctrl` block (set at firmware build time
 with `CTRL_BASE`), set `Z8C_CTRL_SEL` to the new base. The library derives the
-data and DMA ports from it. Check the monitor survey for the 88-DISK ports.
+DATA port from it. Check the monitor survey for the 88-DISK ports.
 
 Console helpers use ACIA0. On any pair, test `Z8C_ACIA_RDRF` before reading and
 `Z8C_ACIA_TDRE` before writing. For example, read status at `Z8C_ACIA1_CTL` and
@@ -64,29 +53,25 @@ send a byte to `Z8C_ACIA1_DAT`. See the [control bits and reset behavior].
 | `z8c_con_putc` | Wait for transmit space and write one console byte. | `A` = byte | No result. Preserves `AF, BC, DE, HL`. |
 | `z8c_con_puts` | Print a string without appending a newline. | `HL` = string | `HL` points to the terminator. Preserves `BC, DE`. |
 | `z8c_con_crlf` | Print carriage return followed by line feed. | None | No result. Preserves `AF, BC, DE, HL`. |
-| `z8c_ctrl_rd` | Select and read a z80ctrl register. | `C` = selector port, `A` = register selector. | `A` = data byte. |
-| `z8c_ctrl_wr` | Select and write a z80ctrl register. | `C` = selector port, `E` = register selector, `A` = data byte. | No result. |
+| `z8c_ctrl_rd` | Read one DATA byte. | `C` = selector port, `A` = command. | `A` = data byte. |
+| `z8c_ctrl_wr` | Write one DATA byte. | `C` = selector port, `E` = command, `A` = data byte. | No result. |
 
-Set `C` to `Z8C_CTRL_SEL`. The data port is at `C+1`. If an interrupt
-handler also uses the ports, protect the entire sequence from chip selection
-through the last data byte.
-
-To check UART routing, call `z8c_ctrl_rd` with `A = Z8C_UART_PAIRS`.
-Bit 0 indicates that ACIA0 uses UART0 in both directions. Bit 1 does the
-same for ACIA1 and UART1. Check for `03h` before a UART1 loopback test.
-Older firmware returns `FFh` for this selector.
-
-For GPIO, write the jumper address (1–7) to `Z8C_IOX_GPIOSEL`, then use
-`Z8C_IOX_DDRA` through `Z8C_IOX_PUEB` directly. See the [selector table] for
-pin direction and pull-ups.
+Set `C` to `Z8C_CTRL_SEL`. The DATA port is at C+1. Use
+SYSINFO to check the ACIA routes. For GPIO, encode the chip, bank
+and register directly in the command. See the [selector table]
+for the command encoding.
 
 <a id="system-and-timer"></a>
 
 ## Native arguments
 
+The [native PRG ABI] places the count at the header's argument address
+and the first string one byte later. Use `Z8C_ARG_SIZE` to reserve the
+area. The library defines `Z8C_PRG_MAGIC` and `Z8C_PRG_BANKS` for the
+header.
+
 | Call | What it does | Parameters | Returns |
 | --- | --- | --- | --- |
-| `z8c_sys_args` | Copy the monitor command line as consecutive strings, beginning with the program name. | `HL` = destination, `DE` = capacity in bytes | Status, `B` = count, `DE` = destination. `+6..7` gives the required bytes including all terminators. Insufficient space, address wrap, or overlap with the 12-byte mailbox returns `Z8C_ST_RANGE` without copying strings. |
 | `z8c_arg_next` | Advance past one string in the argument buffer. | `DE` = current string | `DE` = address just after the terminator. Preserves `BC, HL`. Use the argument count to stop. |
 
 ## SIMH pseudo-device
@@ -118,16 +103,14 @@ sequence intact if an interrupt handler also accesses FEh.
 | `set_tail` | HL = command-tail address | Relocate tail, initially 0080h. |
 
 The command tail contains a length byte followed by a leading space and
-a path or pattern relative to the SD root. Native launch arguments are a
-separate DMA service. See [SIMH files and paper tape](dma-and-byte-io.md#simh-files-and-paper-tape)
+a path or pattern relative to the SD root. Native launch arguments are delivered in guest RAM at launch. See [SIMH files and paper tape](dma-and-byte-io.md#simh-files-and-paper-tape)
 for path rules and the [FEh wire reference](dma-and-byte-io.md#simh-pseudo-device-feh)
 for clock formats and interrupt requirements.
 
-For [timer polling], select `Z8C_TMR_HZ` to read the frequency. Select
-`Z8C_TMR_TICK0` once on `Z8C_CTRL_SEL`, then read `Z8C_CTRL_DAT` for
-each sample. The low-byte read saves the upper bytes for selectors
-`Z8C_TMR_TICK1` through `Z8C_TMR_TICK3`. The [timer example] uses both
-forms of access.
+For [timer polling], write `Z8C_CMD_UPTIME_MS` to CTRL
+and read the four-byte millisecond count from DATA. The [timer example]
+measures elapsed time with this command. Use `Z8C_CMD_GET_MS` and
+`Z8C_CMD_SET_MS` for a separate writable millisecond timer.
 
 To read the calendar, point HL at a six-byte buffer and call
 `z8c_simh_get_zsdos_clock`. The fields are year, month, day, hour,
@@ -138,8 +121,8 @@ for ZSDOS and 2000–2099 for CP/M 3.
 
 <a id="iox-spi"></a>
 
-Guest SPI transfers have been retired. GPIO access remains available
-through the selector and data ports.
+Guest SPI exchanges a buffer through command `Z8C_CMD_SPI_XFER`.
+Use the [control transactions] for the selection byte and DATA sequence.
 
 ## Native SD files
 
@@ -154,24 +137,65 @@ line and use other guest services.
 
 | Call | What it does | Parameters | Returns |
 | --- | --- | --- | --- |
-| `z8c_fat_open` | Open or create a file. | `HL` = path, `A` = open flags. Use `FA_READ` for existing input or `FA_WRITE + FA_CREATE_NEW` to create a new file exclusively. | Status, `B` = handle, `+8..11` = file size in bytes. |
+| `z8c_fat_open` | Open or create a file. | `HL` = path, `A` = open flags. Use `FA_READ` for existing input or `FA_WRITE + FA_CREATE_NEW` to create a new file exclusively. | Status, `B` = handle. Optional file size remains in DATA. |
 | `z8c_fat_close` | Flush and close a file. | `A` = file handle. `FFh` closes all native file and directory handles. | Status. |
-| `z8c_fat_read` | Read from the current file position. | `A` = handle, `HL` = destination, `DE` = requested byte count | Status, `BC` = bytes read, `+8..11` = resulting position. For a nonzero request, a successful zero-byte read means EOF. |
-| `z8c_fat_write` | Write at the current file position. | `A` = handle, `HL` = source, `DE` = byte count | Status, `BC` = bytes written, `+8..11` = resulting position on success. |
-| `z8c_fat_seek` | Move to an absolute byte offset. | `A` = handle, `DE:HL` = offset (high word in `DE`) | Status, `+8..11` = actual position. |
-| `z8c_fat_stat` | Get metadata for a named file or directory. | `HL` = path, `DE` = 22-byte result buffer or zero to omit it | Status, attributes at `z8c_mb+2`, and size at `z8c_mb+8..11`. If supplied, the result buffer holds size at `+0..3` and attributes at `+8`. |
-| `z8c_fat_opendir` | Open a directory for enumeration. | `HL` = path. An empty string selects the current directory. | Status, `B` = directory handle. |
-| `z8c_fat_readdir` | Read the next entry from an open directory. | `A` = directory handle, `HL` = nonzero address of a 22-byte result buffer | Status and one record. An empty name on success marks the end. |
+| `z8c_fat_read` | Read from the current file position. | `A` = handle, `HL` = destination, `DE` = requested byte count | Status, `BC` = bytes read. For a nonzero request, a successful zero-byte read means EOF. |
+| `z8c_fat_write` | Write at the current file position. | `A` = handle, `HL` = source, `DE` = byte count | Status, `BC` = bytes written. |
+| `z8c_fat_seek` | Move to an absolute byte offset. | `A` = handle, `DE:HL` = offset (high word in `DE`) | Status. Optional actual position remains in DATA. |
+| `z8c_fat_stat` | Get metadata for a named file or directory. | `HL` = path, `DE` = 22-byte result buffer or zero to omit it | Status. If supplied, the result buffer holds size at `+0..3` and attributes at `+8`. |
+| `z8c_fat_opendir` | Open a directory for enumeration. | `HL` = path, `DE` = nonzero 22-byte record address. An empty path selects the current directory. | Status, `B` = directory handle. |
+| `z8c_fat_readdir` | Read the next entry from an open directory. | `A` = directory handle | Status and one record. An empty name on success marks the end. |
 | `z8c_fat_closdir` | Release a directory handle. | `A` = directory handle | Status. |
 | `z8c_fat_mkdir` | Create a directory. | `HL` = path | Status. An existing name returns `FR_EXIST`. |
 | `z8c_fat_unlink` | Delete a file or empty directory. | `HL` = path | Status. |
 | `z8c_fat_rename` | Rename or move a file or directory. | `HL` = old path, `DE` = new path | Status. |
-| `z8c_fat_getcwd` | Copy the current SD path. | `HL` = destination, `DE` = capacity including terminator | Status and terminated path. `+6..7` = length excluding terminator. |
-| `z8c_fat_getfree` | Query free space on a volume. | `HL` = path, or zero for the current volume | Status, `+6..7` = sectors per cluster, `+8..11` = free KiB. |
+| `z8c_fat_getcwd` | Copy the current SD path. | `HL` = destination, `E` = capacity including terminator | Status and terminated path. Optional length excluding terminator remains in DATA. |
+| `z8c_fat_getfree` | Query free space on a volume. | None | Status, `BC` = sectors per cluster, `DE:HL` = free KiB. |
 | `z8c_fat_errstr` | Look up a printable FatFs error message. | `A` = `FR_*` code | `DE` = terminated string. An unrecognized code selects “unknown error”. |
-| `z8c_fat_exec` | Send a FatFs opcode using the shared mailbox. | `A` = opcode, command-specific fields in `z8c_mb` | Status and command-specific fields. See below. |
-| `z8c_fat_path1` | Prepare a mailbox for a single-path command, such as changing directory. | `C` = single-path opcode, `HL` = path | Status and any results left in the mailbox. |
-| `z8c_fat_rw` | Perform a file transfer selected at runtime. | `C` = `Z8C_CMD_FREAD` or `Z8C_CMD_FWRITE`, `A` = handle, `HL` = buffer, `DE` = byte count | Same status, `BC` count and mailbox position as the corresponding read or write call. |
+| `z8c_fat_setup` | Select a reusable file buffer and requested length. | `HL` = buffer, `DE` = byte count | No status. Preserves HL and DE. |
+| `z8c_fat_set_buffer` | Select the transfer buffer. | `HL` = address | No status. Preserves BC, DE and HL. |
+| `z8c_fat_set_length` | Select the transfer length. | `DE` = byte count | No status. Preserves BC, DE and HL. |
+| `z8c_fat_read_prepared` | Read using the selected settings. | `A` = handle, `DE` = requested count | Status, `BC` = bytes read. |
+| `z8c_fat_write_prepared` | Write using the selected settings. | `A` = handle, `DE` = requested count | Status, `BC` = bytes written. |
+
+Prepared reads and writes skip both setters and consume only status on
+full success. Keep DE equal to the configured length. They preserve DE.
+A partial transfer returns the actual count in BC and can clobber HL.
+Other routines that configure a buffer or length replace the settings.
+
+For a two-handle file copy, reserve a 512-byte guest buffer. Open the
+source and destination, save their handles, and select the buffer and
+length once. Adjust the length to the actual count for a final partial
+read. The caller's completion and error handlers should close both
+files and check the results.
+
+```asm
+        ld      hl, buffer
+        ld      de, 512
+        call    z8c_fat_setup
+next_block:
+        ld      a, (input_handle)
+        call    z8c_fat_read_prepared
+        jp      nz, copy_error
+        ld      a, b
+        or      c
+        jp      z, copy_done
+        ld      a, b
+        cp      2
+        jr      nz, copy_tail
+        ld      a, (output_handle)
+        call    z8c_fat_write_prepared
+        jp      nz, copy_error
+        jr      next_block
+copy_tail:
+        ld      d, b
+        ld      e, c
+        call    z8c_fat_set_length
+        ld      a, (output_handle)
+        call    z8c_fat_write_prepared
+        jp      nz, copy_error
+        jp      copy_done
+```
 
 Combine `FA_READ`, `FA_WRITE`, or both with one creation mode. The firmware
 guards mounted disk images against native file access.
@@ -196,12 +220,9 @@ guards mounted disk images against native file access.
 
 - [File-reading example]
 
-| Opcode for `z8c_fat_exec` | What it does | Mailbox inputs | Returns |
-| --- | --- | --- | --- |
-| `Z8C_CMD_FSYNC` | Flush file changes while keeping the handle open. | Handle at `+1` | Status and file size at `+8..11`. |
-| `Z8C_CMD_FTRUNC` | Truncate a writable file at its current position. | Handle at `+1` | Status and file size at `+8..11`. |
-| `Z8C_CMD_FCHDIR` | Change the current SD directory. | Path address at `+4..5` | Status. Subsequent relative paths use the new directory. |
-| `Z8C_CMD_FCHMOD` | Change selected FAT attribute bits. | Path address at `+4..5`, desired attribute bits at `+1`, mask at `+2` | Status. |
+For SYNC, TRUNC, CHDIR and CHMOD, use the corresponding CTRL
+opcode and DATA fields in the [control transactions]. Read status
+before proceeding.
 
 ## Disk images
 
@@ -216,37 +237,34 @@ the 88-DISK ports 08h–0Ah.
 | `z8c_hdsk_read`, `z8c_hdsk_write` | A = unit, C = sector, DE = track, HL = buffer | A = status (0 success, 1 failure), Z on success. Preserves BC, DE, HL. |
 | `z8c_hdsk_params` | A = unit, HL = 19-byte buffer | AltairZ80 parameter reply, advances HL, clobbers BC. |
 
-## Raw DMA calls
+<a id="raw-dma-calls"></a>
 
-The wrappers use the assembly constant `z8c_mb`. To use a different address,
-use matching firmware and call `z8c_dma_set_mb` with the new address in `HL`. Prepare requests there and issue
-them with `z8c_dma_raw`. To restore the default, load `HL = z8c_mb` and call
-`z8c_dma_set_mb` again before using the wrappers or returning to a caller that
-expects the default.
+## Raw control calls
 
-The helper masks interrupts for the three writes and restores the previous
-interrupt state. If an interrupt handler uses DMA, keep interrupts disabled
-until the original address is restored. See the [selection protocol] and [guest
-test] for details.
+Write a command to CTRL, its operands to DATA, and read the reply.
+The [control transactions] list all command sequences.
 
 | Call | Parameters | Returns |
 | --- | --- | --- |
-| `z8c_mb_clear` | None | Clears all 12 bytes, returns `HL = z8c_mb` and preserves `DE`. |
-| `z8c_dma_probe` | None | `A` = port byte, Z if it equals `A5h`. |
-| `z8c_dma_require` | None | Returns on a matching signature. Prints a diagnostic and halts on mismatch. |
-| `z8c_dma_set_mb` | `HL` = address (`0000h–FFF4h`). | Clobbers `AF`. No status. An invalid address leaves the selection unchanged. |
-| `z8c_dma_raw` | `A` = opcode | Preserves registers and flags. The command determines where to read the result. |
-| `z8c_dma_exec` | `A` = opcode | `A` = status from +0, Z on success, `HL = z8c_mb`, preserves `DE`. |
+| `z8c_probe`, `z8c_dma_probe` | None | Z on revision 1. Preserves BC, DE, HL. |
+| `z8c_dma_require` | None | Returns on a matching revision. Prints a diagnostic and halts on mismatch. |
+| `z8c_word_out` | HL = word | Writes low and high bytes to DATA. |
+| `z8c_word_in` | None | HL = word from two DATA reads. |
+| `z8c_status` | None | A = DATA status, Z on zero. |
+
+A probe or a new command discards any unread suffix from an earlier
+reply. Optional OPEN and SEEK results remain available to read with
+`z8c_word_in` twice, low word first.
 
 ## Standalone CP/M applications
 
 COM programs call 0005h with the function number in C and its operand in DE.
 Functions 12 and 48 identify CP/M 2.2 and ZSDOS 1.1. The [standalone runtime]
-submits file requests through the [shared BDOS mailbox]. See the
+submits file requests through the [shared BDOS service]. See the
 [runtime interface] for supported calls.
 
-Native programs can submit `Z8C_CMD_BDOS` with `z8c_dma_raw` when CP/NET is
-enabled. Without CP/NET, requests outside a standalone COM launch return
+Native programs can use the same BDOS control commands when CP/NET
+is enabled. Without CP/NET, requests outside a standalone COM launch return
 00FFh and a zero byte count, including the revision probe.
 
 Function 32 selects or queries user numbers 0–31. Each user number accesses the
@@ -265,15 +283,16 @@ clock interface]
 
 [z80ctrl.asm]: ../../guest/z80ctrl.asm
 [native program]: ../guides/native-programming.md
+[native PRG ABI]: dma-and-byte-io.md#native-prg-abi
 [control bits and reset behavior]: dma-and-byte-io.md#acia-serial-ports
 [selector table]: dma-and-byte-io.md#external-expanders
 [timer polling]: dma-and-byte-io.md#timer-port-access
 [timer example]: ../../guest/ticks.asm
 [22-byte result buffer]: ../../firmware/lib/emulation/fat/fat.h
 [File-reading example]: ../../guest/cat.asm
-[selection protocol]: dma-and-byte-io.md#move-the-mailbox-0x1a
+[control transactions]: dma-and-byte-io.md#control-transactions
 [guest test]: ../../guest/z8ctest.asm
-[shared BDOS mailbox]: dma-and-byte-io.md#shared-bdos-service-0x50
+[shared BDOS service]: dma-and-byte-io.md#shared-bdos-service-0x50
 [standalone runtime]: ../developer/zsdos-runtime.md
 [runtime interface]: dma-and-byte-io.md#standalone-zsdos
 [Drive and user behavior]: ../guides/cpm-on-fat.md#drive-letters-and-fat-directories

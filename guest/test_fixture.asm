@@ -34,6 +34,7 @@ unlink_marker:
 ; Before creating the marker, insist on an empty, monitor-prepared directory.
 fixture_empty:
         ld      hl, p_dir
+        ld      de, fixture_buf
         call    z8c_fat_opendir
         ret     nz
         ld      a, b

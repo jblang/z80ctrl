@@ -51,11 +51,17 @@ static FRESULT close_cursor(dir_slot_t* slot)
     return fr;
 }
 
-void directory_close_all(void)
+FRESULT directory_close_all(void)
 {
-    for (uint8_t i = 0; i < FAT_MAX_DIRS; i++)
-        if (slots[i].open)
-            close_cursor(&slots[i]);
+    FRESULT result = FR_OK;
+    for (uint8_t i = 0; i < FAT_MAX_DIRS; i++) {
+        if (slots[i].open) {
+            FRESULT fr = close_cursor(&slots[i]);
+            if (result == FR_OK)
+                result = fr;
+        }
+    }
+    return result;
 }
 
 FRESULT directory_open(fat_mailbox_t* mb, const char* path)
@@ -77,7 +83,7 @@ FRESULT directory_open(fat_mailbox_t* mb, const char* path)
 NOINLINE FRESULT directory_write_stat(
     uint16_t dst, const FILINFO* fno, fat_mailbox_t* mb)
 {
-    if (dst != 0 && (uint32_t)dst + sizeof(fat_stat_t) > 0x10000UL)
+    if (dst != 0 && dst > UINT16_MAX - (sizeof(fat_stat_t) - 1))
         return FR_INVALID_PARAMETER;
     mb->ofs = (uint32_t)fno->fsize;
     mb->flags = fno->fattrib;
@@ -102,10 +108,11 @@ FRESULT directory_request(fat_mailbox_t* mb, uint8_t cmd)
     dir_slot_t* slot = &slots[mb->handle];
     if (cmd == FAT_CMD_CLOSEDIR)
         return close_cursor(slot);
-    if (!mb->buf1)
+    if (!mb->buf1 || mb->buf1 > UINT16_MAX - (sizeof(fat_stat_t) - 1))
         return FR_INVALID_PARAMETER;
     /* At end of directory FatFs sets only fname[0]. */
     FILINFO info = { 0 };
     FRESULT fr = f_readdir(&slot->dp, &info);
+    mb->reserved = !info.fname[0];
     return fr == FR_OK ? directory_write_stat(mb->buf1, &info, mb) : fr;
 }

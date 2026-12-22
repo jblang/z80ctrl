@@ -20,9 +20,10 @@
 ; DEALINGS IN THE SOFTWARE.
 
 ; Exercise the exported-drive BDOS mailbox on a disposable share A.
-        org     0feh
-        dw      0100h
-        ld      sp,z8c_mb
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, 0
+        ld      sp,Z8C_STACK
         call    z8c_dma_require
         jp      main
 
@@ -31,16 +32,40 @@
 
 ; Native FAT calls in check_fixture also use FEF0h. Rebuild all input fields.
 submit:
-        ld      (z8c_mb),a
-        ld      hl,0
-        ld      (z8c_mb+1),hl
-        ld      (z8c_mb+10),hl
-        ld      (z8c_mb+3),de
+        push    af
+        ld      a,51h
+        out     (05h),a
+        ld      a,e
+        out     (06h),a
+        ld      a,d
+        out     (06h),a
+        ld      a,52h
+        out     (05h),a
         ld      hl,record
-        ld      (z8c_mb+5),hl
-        ld      a,Z8C_CMD_BDOS
-        call    z8c_dma_raw
-        ld      a,(z8c_mb+7)
+        ld      a,l
+        out     (06h),a
+        ld      a,h
+        out     (06h),a
+        pop     af
+        cp      20
+        jr      z,submit_read
+        cp      21
+        jr      z,submit_write
+        ld      b,a
+        ld      a,50h
+        out     (05h),a
+        ld      a,b
+        out     (06h),a
+        jr      submit_result
+submit_read:
+        ld      a,54h
+        jr      submit_record
+submit_write:
+        ld      a,55h
+submit_record:
+        out     (05h),a
+submit_result:
+        in      a,(06h)
         or      a
         ret
 

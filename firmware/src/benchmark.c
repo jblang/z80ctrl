@@ -63,6 +63,9 @@ enum {
 
 static timing_t selector_out; /**< Selector write dispatch. */
 static timing_t selector_in;  /**< Selector read dispatch. */
+static bool guest_batch; /**< A CANCEL brackets each timed guest batch. */
+static uint8_t free_reply; /**< Remaining bytes in a timed GETFREE reply. */
+static uint32_t free_elapsed; /**< Dispatch time for the complete GETFREE stream. */
 static timing_t fgetfree;     /**< FGETFREE dispatch including DMA. */
 static timing_t dma_read;      /**< DATA.BIN record reads, excluding EOF. */
 static timing_t dma_write;     /**< NET0.BIN or NET3.BIN record writes. */
@@ -279,13 +282,30 @@ void bench_dispatch(uint8_t port, bool read, uint8_t data, uint32_t elapsed)
 #endif
     if (mode != GUEST)
         return;
-    timing_t* timing;
-    if (port == CTRL_BASE)
-        timing = read ? &selector_in : &selector_out;
-    else if (port == CTRL_BASE + 2 && !read && data == FAT_CMD_GETFREE)
-        timing = &fgetfree;
-    else
+    if (port == CTRL_BASE && !read && !data) {
+        guest_batch = !guest_batch;
+        free_reply = 0;
         return;
+    }
+    if (!guest_batch)
+        return;
+
+    timing_t* timing;
+    if (port == CTRL_BASE && !read && data == 0x3a) {
+        free_reply = 7;
+        free_elapsed = elapsed;
+        return;
+    } else if (port == CTRL_BASE + 1 && read && free_reply) {
+        free_elapsed += elapsed;
+        if (--free_reply)
+            return;
+        timing = &fgetfree;
+        elapsed = free_elapsed;
+    } else if (port == CTRL_BASE && (read || data == 1)) {
+        timing = read ? &selector_in : &selector_out;
+    } else {
+        return;
+    }
     if (timing->count >= REQUESTS || !bench_add(timing, elapsed))
         mode = IDLE;
 }
@@ -678,6 +698,8 @@ void cli_bench(int argc, char* argv[])
         return;
     }
     selector_in = selector_out = fgetfree = (timing_t){ 0 };
+    guest_batch = false;
+    free_reply = 0;
     mode = GUEST;
 }
 

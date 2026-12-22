@@ -109,8 +109,9 @@ Repeat the note example with `OPEN "O",1,"B:BASNOTE.TXT"`. After
 file. Use `unshare B` when you’re done. The files stay in `/WORK`.
 
 Use CP/M filenames of up to eight characters plus a three-character
-extension. Changing CP/M user areas still shows the same files on each
-drive. Use separate directories when you want separate sets of files.
+extension. Standalone programs start at user 0. Changing CP/M user areas
+still shows the same files on each drive. Use separate directories when
+you want separate sets of files.
 
 ## Find shared utilities
 

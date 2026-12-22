@@ -83,7 +83,8 @@ If you're using the [Rev 6 package], you'll find the compiled monitor in
 `firmware/firmware.hex` and its matching SD card files in `sd_card/`. Extract
 the ZIP on your computer. If you’re updating an existing card, back up
 your disk images first and keep your copy of `/SIMH/HD.DSK`. The package
-contains an empty hard disk.
+contains an empty hard disk. For RomWBW, follow the [existing disk upgrade]
+procedure to keep your CP/M files while replacing the requesters.
 
 Copy the contents of `sd_card/` to the root of a new FAT32 card. Even if
 you already have a working card, copy `FONT.BIN`
@@ -142,10 +143,10 @@ enables a feature and `0` disables it.
 
 | Override | Effect on the build |
 | --- | --- |
-| `FEAT_BDOS_FAT=0` | Removes standalone ZSDOS-on-FAT, including COM launch and `cpmuser`. CP/NET stays enabled. |
+| `FEAT_BDOS_FAT=0` | Removes standalone ZSDOS-on-FAT, including COM launch. CP/NET stays enabled. |
 | `FEAT_CPNET_FAT=0` | Removes the CP/NET server for CP/M 2.2 and CP/M 3. Standalone programs can still use directories assigned with `share`. |
 | `FEAT_NATIVE_FAT=0` | Disables native guest file and directory calls. The monitor can still launch PRG files and access the SD card. |
-| `FEAT_SIMH_PSEUDO=0` | Frees FEh and removes SIMH tape commands, file searches, clocks, timers, CPU speed control and interrupts. The packaged RomWBW ROM and `clock.prg` require FEh. |
+| `FEAT_SIMH_PSEUDO=0` | Frees FEh and removes SIMH tape commands, file searches, clocks, timers, CPU speed control and interrupts. The `clock.prg` example requires FEh. |
 | `FEAT_SIMH_HDSK=0` | Frees port FDh and removes RomWBW and AltairZ80 hard disk access, the `romwbw` command and numbered image discovery. The packaged RomWBW ROM requires FDh. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
 | `FEAT_FASTSEEK=0` | Saves RAM and flash by omitting FatFs cluster maps. Seeking in floppy and hard disk images can take longer. |
@@ -178,7 +179,7 @@ these commented unless your hardware differs from the default layout.
 
 | Override | Default | Purpose |
 | --- | --- | --- |
-| `CTRL_BASE` | `0x05` | Three-port `z80ctrl` selector, data, and DMA block. |
+| `CTRL_BASE` | `0x05` | Two-port `z80ctrl` CTRL and DATA block. |
 | `DISK_BASE` | `0x08` | Three-port Altair 88-DISK controller block (`FEAT_SIMH_FLOPPY=1`). |
 | `ACIA_BASE` | `0x10` | Four emulated 6850 ACIA port pairs (eight consecutive ports). |
 | `MSX_KEY_BASE` | `0xA9` | Two-port MSX keyboard matrix (`FEAT_MSX_KEY=1`). |
@@ -366,3 +367,5 @@ https://github.com/jblang/z80ctrl/archive/98723dd7ecfed2f261fc6942183d959b0afec3
 https://github.com/jblang/z80ctrl/tree/98723dd7ecfed2f261fc6942183d959b0afec3b5/firmware
 [Classic Rev 3 and Rev 4 assembly]: ../hardware/classic-assembly-rev34.md
 [First program from the monitor]: monitor.md#run-your-first-program
+
+[existing disk upgrade]: romwbw.md#update-an-existing-disk

@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include "avr_spi.h"
 #include "control.h"
+#include "io.h"
+#include "memory.h"
+#include <string.h>
 #include "iox.h"
 #include "chipsel.h"
 #include "mcp23s17.h"
@@ -77,7 +80,7 @@ uint8_t spi_exchange(uint8_t value)
     if (opcode & 1) {
         for (unsigned i = 0; i < 8; i++)
             assert((regs[i][IOCONA] & (HAEN | BANK)) == HAEN);
-        uint8_t result = regs[chip][reg];
+        uint8_t result = regs[chip][chip && reg == GPIOA ? OLATA : chip && reg == GPIOB ? OLATB : reg];
         reg ^= 1;  // Paired read with BANK=0 and SEQOP=1.
         return result;
     }
@@ -170,73 +173,98 @@ static uint8_t get(uint8_t selector)
     return control_dat_read();
 }
 
-static void test_selectors(void)
-{
-    assert(control_sel_read() == 0x20 && control_dat_read() == 1);
-    unsigned before = frames;
-    for (unsigned s = 0; s < 256; s++) {
-        if (s >= 0x20 && s <= 0x26)
-            continue;
-        control_sel_write(0x23);
-        uint8_t data = get(s);
-        assert(control_sel_read() == s);
-        if (s >= 0x10 && s <= 0x14)
-            assert(data == (s == 0x10 ? 50 : 0));
-        else if (s == 0x15)
-            assert(data == 1); /* Only ACIA0 is connected at startup. */
-        else
-            assert(data == 0xff);
-        control_dat_write(0x35);
-        if (s == 0x15)
-            assert(control_dat_read() == 1);
-        assert(frames == before && control_sel_read() == s);
-    }
-
-    // Invalid targets replace the previous selection and must never alias it.
-    for (unsigned target = 0; target < 256; target++) {
-        set(0x20, target);
-        assert(get(0x20) == target);
-        if (target >= 1 && target <= 7)
-            continue;
-        for (unsigned reg = 0; reg < 6; reg++) {
-            set(0x21 + reg, 0x35);
-            assert(control_dat_read() == 0xff);
-        }
-        assert(frames == before);
-    }
-    control_reset();
-}
-
 static void test_gpio(void)
 {
-    const uint8_t gpio[] = { IODIRA, IODIRB, GPIOA, GPIOB, GPPUA, GPPUB };
-    for (unsigned chip = 1; chip <= 7; chip++) {
-        set(0x20, chip);
-        assert(get(0x20) == chip);
-        for (unsigned offset = 0; offset < 6; offset++) {
-            unsigned before = frames;
-            set(0x21 + offset, 0x35);
-            assert(opcode == (0x40 | chip << 1) && reg == gpio[offset]);
-            uint8_t expected = 0x35;
-            if (offset == 1 || offset == 3)
-                expected |= masks[chip];
-            if (offset == 5)
-                expected &= ~masks[chip];
-            uint8_t wire = offset < 2 ? ~expected : expected;
-            assert(regs[chip][reg] == wire);
-            assert(control_dat_read() == expected);
-            assert(opcode == (0x41 | chip << 1) && (reg ^ 1) == gpio[offset]);
-            assert(frames == before + 2 && !selected);
+    const uint8_t regs_read[] = { IODIRA, GPIOA, GPPUA, IPOLA };
+    for (uint8_t chip = 1; chip <= 7; chip++) {
+        for (uint8_t bank = 0; bank < 2; bank++) {
+            for (uint8_t offset = 0; offset < 4; offset++) {
+                uint8_t cmd = 0x80 + 8 * chip + 4 * bank + offset;
+                uint8_t target = regs_read[offset] + bank;
+                uint8_t expected = 0x35;
+                if (bank) {
+                    if (offset < 2)
+                        expected |= masks[chip];
+                    else
+                        expected &= ~masks[chip];
+                }
+                unsigned before = frames;
+                set(cmd, 0x35);
+                assert(control_sel_read() == 0);
+                assert(opcode == (0x40 | chip << 1));
+                uint8_t wire = offset == 0 ? ~expected : expected;
+                assert(regs[chip][offset == 1 ? OLATA + bank : target] == wire);
+                assert(get(cmd) == expected);
+                assert(control_sel_read() == 0 && control_dat_read() == 255);
+                assert(frames == before + 2 && !selected);
+            }
+        }
+    }
+}
+
+static void test_spi(void)
+{
+    uint8_t data[4] = { 0xc1, 1, 0, 0 };
+    unsigned before = pulses;
+    assert(iox_spi_transfer(data) == 2 && pulses == before);
+    data[0] = 2;
+    assert(iox_spi_transfer(data) == 2 && pulses == before);
+    data[0] = 1;
+    data[1] = 0;
+    data[2] = data[3] = 255;
+    assert(iox_spi_transfer(data) == 2 && pulses == before);
+
+    uint8_t chip = 1;
+    while (chip <= 7 && !masks[chip])
+        chip += 2;
+    data[1] = 1;
+    data[2] = data[3] = 0;
+    if (chip > 7) {
+        assert(iox_spi_transfer(data) == 4 && pulses == before);
+        return;
+    }
+    uint8_t pin = 0;
+    while (!(masks[chip] & (0x10 << pin)))
+        pin++;
+    uint8_t buffer[256];
+    memset(buffer, 0xa5, sizeof buffer);
+    const uint16_t lengths[] = {1, 255, 256};
+    for (unsigned rate = 0; rate < 2; rate++) {
+        for (unsigned i = 0; i < 3; i++) {
+            uint16_t len = lengths[i];
+            uint16_t addr = 0x10000UL - len;
+            mem_write16(addr, buffer, len);
+            data[0] = chip | (pin << 3) | (rate << 5);
+            data[1] = len;
+            data[2] = addr;
+            data[3] = addr >> 8;
+            assert(iox_spi_transfer(data) == 0);
+            assert(pulses == ++before && count == len);
+            assert(last_chip == chip && last_pin == (0x10 << pin));
+            assert(last_speed == (rate ? SPI_FAST : SPI_SLOW));
+            assert(!active && speed == SPI_FAST);
+            for (unsigned j = 0; j < len; j++)
+                assert(tx[j] == 0xa5);
+            uint8_t result[256];
+            mem_read16(addr, result, len);
+            for (unsigned j = 0; j < len; j++)
+                assert(result[j] == (0xa5 ^ 0x55));
         }
     }
 }
 
 void test_iox(void)
 {
-    test_selectors();
+    unsigned before = frames;
+    for (unsigned cmd = 0x80; cmd < 0x88; cmd++) {
+        set(cmd, 0x35);
+        assert(control_dat_read() == 255 && !control_sel_read());
+        assert(frames == before);
+    }
     test_gpio();
+    test_spi();
     control_reset();
-    assert(control_sel_read() == 0x20 && control_dat_read() == 1);
+    assert(control_sel_read() == 0);
 }
 
 unsigned iox_frames(void)

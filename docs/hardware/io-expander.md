@@ -226,7 +226,9 @@ initialization. The standard Rev 6 firmware leaves all pins available for
 GPIO. **Before connecting an SPI peripheral**, strap U2 to an odd address
 (1, 3, 5 or 7) and [reserve its chip select in the firmware]. Build and
 upload the monitor with the peripheral disconnected. The reserved pins
-stay high when idle, even between programs.
+stay high when idle, even between programs. Guest programs can read
+the reserved pin masks in SYSINFO and exchange data with a reserved
+header using the native SPI transfer command.
 
 With J11 tied to VCC, an AVR reset during a transfer can leave the expander
 driving a select low. Each return to AUXCS2 during startup can then pulse that

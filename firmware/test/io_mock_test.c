@@ -27,7 +27,7 @@ static bool mock_busrq, mock_iorq = true, mock_wait_stuck_low, mock_busack_relea
 static uint8_t mock_iowait_jumper = IOWAIT_ALL;
 static uint8_t occupied = 0x76;
 static unsigned bus_outputs, busrq_lo_calls;
-static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, bdos_closes, ctrl_resets, dma_runs;
+static unsigned status_reads, reg_writes, bdos_closes, ctrl_resets, dma_runs;
 static unsigned simh_image_syncs, simh_image_flushes;
 uint8_t acia_attached_units[ACIA_COUNT];
 mem_type_t mem_type = MEM_512K_RAM;
@@ -196,10 +196,13 @@ void acia_reset(void) {}
 #if FEAT_SIMH_PSEUDO
 static uint8_t simh_command;
 static unsigned simh_ends;
+static bool simh_running;
 uint8_t simh_read(void) { return simh_command; }
 void simh_write(uint8_t data) { simh_command = data; }
 void simh_end(void) { simh_command = 0; simh_ends++; }
-void simh_run_start(void) {}
+void simh_run_start(void) { assert(!simh_running); simh_running = true; }
+void simh_run_drain(void) {}
+void simh_run_stop(void) { simh_running = false; }
 uint32_t timer_millis(void) { return 0; }
 #endif
 #if FEAT_SIMH_HDSK
@@ -208,14 +211,15 @@ uint8_t simh_hdsk_read(void) { return hdsk_command; }
 void simh_hdsk_write(uint8_t data) { hdsk_command = data; }
 void simh_hdsk_reset(void) { hdsk_command = 0; }
 #endif
-void fat_close_all(void) {}
+FRESULT fat_close_all(void) { return FR_OK; }
 void simh_image_sync_all(bool flush_floppy)
 {
     simh_image_syncs++;
     if (flush_floppy)
         simh_image_flushes++;
 }
-void dma_mailbox_reset(void) {}
+void bdos_finish(void) {}
+void simh_image_lock(bool locked) { (void)locked; }
 static char list_buf[2048];
 static size_t list_len;
 
@@ -288,8 +292,6 @@ void simh_floppy_select(uint8_t data) { assert(0); }
 void simh_floppy_control(uint8_t data) { assert(0); }
 void simh_floppy_write(uint8_t data) { assert(0); }
 FRESULT bdos_close_all(bool force_search_close) { assert(force_search_close); bdos_closes++; return FR_OK; }
-uint8_t dma_probe(void) { dma_probes++; return DMA_MAGIC; }
-void dma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
 
 
 static uint8_t request(uint8_t port, uint8_t signals, uint8_t data)
@@ -374,10 +376,9 @@ static void check_other_ports(void)
     assert(msx_row == 0x04 && bus_outputs == 0);
 #endif
 
-    assert(request(0x07, WR, 0xff) == DMA_MAGIC && bus_outputs == 1);
-    assert(dma_probes == 1);
+    assert(request(0x07, WR, 0xff) == 0xff && bus_outputs == 0);
     request(0x07, RD, 0x42);
-    assert(hdisk_cmds == 1 && last_data == 0x42 && bus_outputs == 0);
+    assert(bus_outputs == 0);
 
     assert(request(0x0C, WR, 0xff) == 0xff && bus_outputs == 0);
     assert(request(0x0F, WR, 0xff) == 0xff && bus_outputs == 0);
@@ -398,7 +399,7 @@ static void check_device_lookup_and_listing(void)
     const char* wait_pos = strstr(list_buf, "I/O wait: 00-FF\n");
     assert(mem_pos && wait_pos && mem_pos < wait_pos);
     assert(!strstr(list_buf, "Features:"));
-    assert(strstr(list_buf, "  05-07 z80ctrl\n"));
+    assert(strstr(list_buf, "  05-06 z80ctrl\n"));
 #if FEAT_SIMH_FLOPPY
     assert(strstr(list_buf, "  08-0A floppy\n"));
 #endif
@@ -500,10 +501,12 @@ static void check_stops(void)
 #endif
             z80_run();
 #if FEAT_SIMH_PSEUDO
-            assert(simh_ends == prev_ends + 1 && !simh_command);
+            assert(!simh_running);
+            assert(simh_ends == prev_ends + (i < 2));
+            assert(simh_command == (i < 2 ? 0 : 0x06));
             simh_command = 0x06;
 #endif
-            assert(simh_image_syncs == prev_syncs + 1 && simh_image_flushes == prev_flushes + 1);
+            assert(simh_image_syncs == prev_syncs + 1 && simh_image_flushes == prev_flushes + (i < 2));
             assert(!watch_flag && !strcmp(list_buf, expected));
             mock_reset_list();
             control = RD | WR;
@@ -511,9 +514,11 @@ static void check_stops(void)
             prev_flushes = simh_image_flushes;
             z80_debug(1);
 #if FEAT_SIMH_PSEUDO
-            assert(simh_ends == prev_ends + 1 && simh_command == 0x06);
+            assert(!simh_running);
+            assert(simh_ends == prev_ends + 2 * (i < 2));
+            assert(simh_command == (i < 2 ? 0 : 0x06));
 #endif
-            assert(simh_image_syncs == prev_syncs + 1 && simh_image_flushes == prev_flushes);
+            assert(simh_image_syncs == prev_syncs + 1 && simh_image_flushes == prev_flushes + (i < 2));
             assert(!strcmp(list_buf, expected));
         }
         /* A watch alone cannot stop the guest or report the fallback key. */
@@ -670,7 +675,7 @@ static void check_iowait_detection(void)
     iorq_init();
     mock_reset_list();
     iorq_survey();
-    assert(strstr(list_buf, "  05-07 z80ctrl\n"));
+    assert(strstr(list_buf, "  05-06 z80ctrl\n"));
 #if FEAT_SIMH_FLOPPY
     assert(strstr(list_buf, "  08-0A floppy\n"));
 #endif
@@ -706,7 +711,7 @@ static void check_iowait_detection(void)
     iorq_init();
     mock_reset_list();
     iorq_survey();
-    assert(strstr(list_buf, "  05-07 z80ctrl (disabled)\n"));
+    assert(strstr(list_buf, "  05-06 z80ctrl (disabled)\n"));
 #if FEAT_SIMH_FLOPPY
     assert(strstr(list_buf, "  08-0A floppy (disabled)\n"));
 #endif
@@ -727,7 +732,7 @@ static void check_iowait_detection(void)
     iorq_init();
     mock_reset_list();
     iorq_survey();
-    assert(strstr(list_buf, "  05-07 z80ctrl (disabled)\n"));
+    assert(strstr(list_buf, "  05-06 z80ctrl (disabled)\n"));
 #if FEAT_MSX_KEY
     assert(strstr(list_buf, "  A9-AA msxkey (disabled)\n"));
     assert(request(MSX_KEY_BASE, WR, 0xff) == 0xff && !bus_outputs);

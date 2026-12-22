@@ -68,12 +68,6 @@ DRESULT mmc_disk_ioctl(BYTE cmd, void* buff);
  * Runs in the timer ISR and calls the optional hook after updating the driver.
  */
 void mmc_disk_timerproc(void);
-/** @brief Install an optional extra callback for the driver's 100 Hz tick.
- * @param hook ISR-safe callback or NULL to clear it. Configure before starting the timer
- * or with interrupts masked.
- */
-void mmc_set_timer_hook(void (*hook)(void));
-
 #ifdef __cplusplus
 }
 #endif

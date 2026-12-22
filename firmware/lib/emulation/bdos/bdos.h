@@ -38,7 +38,7 @@
 #include "emulation_config.h"
 
 /** @brief Runtime file signature, including the transport revision. */
-#define BDOS_SIGNATURE "Z8ZS\x06"
+#define BDOS_SIGNATURE "Z8ZS\x07"
 /** @brief Size of the signature, revision and little-endian load address. */
 #define BDOS_HEADER_SIZE 7
 
@@ -67,6 +67,33 @@ _Static_assert(sizeof(bdos_mailbox_t) == 12, "bdos_mailbox_t size");
  * @param addr Active mailbox address.
  */
 void bdos_execute(uint16_t addr);
+/** @brief Invalidate an address when its setter begins.
+ * @param cmd CTRL opcode, with 51h and 52h selecting the affected address.
+ */
+void bdos_control_start(uint8_t cmd);
+/** @brief Commit a completed address or length setter without bus work.
+ * @param cmd Setter opcode.
+ * @param value Little-endian operand decoded by the control parser.
+ */
+void bdos_control_set(uint8_t cmd, uint16_t value);
+/** @brief Block file calls until the scheduled disk reset succeeds. */
+void bdos_control_pending_reset(void);
+/** @brief Restore session defaults and clear FCB selection. */
+void bdos_control_reset(void);
+/** @brief Count operands in the active launch context.
+ * @param func BDOS function byte.
+ * @return Additional operand count, or FFh for unknown functions.
+ */
+uint8_t bdos_control_operands(uint8_t func);
+/** @brief Execute a complete direct request.
+ * @param cmd BDOS CTRL opcode.
+ * @param[in,out] data Function and operands, replaced by the three-byte reply.
+ */
+void bdos_control_execute(uint8_t cmd, uint8_t* data);
+/** @brief Inspect the active launch context.
+ * @return True when the guest uses standalone ZSDOS.
+ */
+bool bdos_control_standalone(void);
 /** @brief Install the command tail and default FCB fields and enable requests.
  * Call with the AVR holding the bus.
  * @param argc Argument count including the program name.
@@ -87,8 +114,6 @@ extern uint8_t bdos_debug;
  * @return FR_OK if captured, or the FatFs error.
  */
 FRESULT bdos_capture_launch_root(void);
-/** @brief Default CP/M user number for the next standalone launch. */
-extern uint8_t bdos_initial_user;
 /** @brief Encode command arguments for the CP/M command tail without writing guest RAM.
  * @param argc Argument count including the program name.
  * @param argv Program name followed by NUL-terminated arguments.

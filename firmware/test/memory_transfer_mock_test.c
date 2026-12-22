@@ -32,6 +32,8 @@ static uint8_t vram[512];
 static uint8_t file_data[1024];
 static size_t file_size, read_position, file_position, write_limit;
 static FRESULT read_result, write_result, open_write_result;
+static FRESULT seek_result;
+static bool short_read;
 static FRESULT close_read_result, close_write_result;
 static FILE* device_stream;
 static void* stream_data;
@@ -47,6 +49,7 @@ static bool memory_requested;
 static bool data_output;
 static bool ignore_bank, read_only_mem, four_window_mode;
 static uint8_t four_win_enable, four_win_page;
+static uint8_t mapper_port, mapper_value, four_win_pages[4];
 
 static struct {
     unsigned bus, mem_reads, mem_writes, video_writes;
@@ -66,6 +69,8 @@ static void reset(void)
     file_position = 0;
     write_limit = sizeof file_data;
     read_result = write_result = open_write_result = FR_OK;
+    seek_result = FR_OK;
+    short_read = false;
     close_read_result = close_write_result = FR_OK;
     memory_requested = false;
     data_output = false;
@@ -74,6 +79,7 @@ static void reset(void)
     four_window_mode = false;
     four_win_enable = 0;
     four_win_page = 0;
+    memset(four_win_pages, 0, sizeof four_win_pages);
 }
 
 void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
@@ -148,12 +154,17 @@ void iox0_write_clear16(uint8_t reg, uint8_t first, uint8_t second_mask)
 uint8_t io_out(uint8_t port, uint8_t value)
 {
     calls.bus++;
+    mapper_port = port;
+    mapper_value = value;
     if (four_window_mode) {
         if (port == MEM_BANK_BASE + 4) {
             four_win_enable = value;
-        } else if (port == MEM_BANK_BASE && four_win_enable) {
-            four_win_page = value & 0x3f;
-            bank = (uint32_t)four_win_page << 14;
+        } else if (port >= MEM_BANK_BASE && port < MEM_BANK_BASE + 4 && four_win_enable) {
+            four_win_pages[port - MEM_BANK_BASE] = value & 0x3f;
+            if (port == MEM_BANK_BASE) {
+                four_win_page = value & 0x3f;
+                bank = (uint32_t)four_win_page << 14;
+            }
         }
         return 1;
     }
@@ -183,6 +194,8 @@ FRESULT f_read(FIL* fp, void* buf, UINT len, UINT* read)
         return read_result;
     size_t remaining = read_position < file_size ? file_size - read_position : 0;
     *read = remaining < len ? remaining : len;
+    if (short_read && *read)
+        --*read;
     if (*read > 0)
         memcpy(buf, file_data + read_position, *read);
     read_position += *read;
@@ -234,6 +247,8 @@ FRESULT f_close(FIL* fp)
 
 FRESULT f_lseek(FIL* fp, FSIZE_t offset)
 {
+    if (seek_result != FR_OK)
+        return seek_result;
 #if FF_USE_FASTSEEK
     if (offset == CREATE_LINKMAP && fp->cltbl)
         return FR_NOT_ENOUGH_CORE;
@@ -537,6 +552,35 @@ static void check_copies(void)
     check_copy(FR_INVALID_OBJECT, FA_READ | FA_WRITE, 2);
 }
 
+static void check_binary_load(void)
+{
+    /* A maximum length greater than the remaining file size permits EOF. */
+    reset();
+    file_size = 600;
+    memset(file_data, 0x42, file_size);
+    assert(mem_loadbin(mem_write, "TEST.BIN", 0x100, 100, 1024) == 0x100);
+    assert(calls.mem_writes == 500 && calls.closes == 1);
+    assert(!memcmp(ram + 0x100, file_data + 100, 500));
+
+    reset();
+    file_size = 600;
+    assert(mem_loadbin(mem_write, "TEST.BIN", 0x100, 0, 100) == 0x100);
+    assert(calls.mem_writes == 100 && calls.closes == 1);
+
+    for (unsigned i = 0; i < 4; i++) {
+        reset();
+        file_size = 600;
+        switch (i) {
+        case 0: seek_result = FR_DISK_ERR; break;
+        case 1: read_result = FR_DISK_ERR; break;
+        case 2: short_read = true; break;
+        case 3: close_read_result = FR_DISK_ERR; break;
+        }
+        assert(mem_loadbin(mem_write, "TEST.BIN", 0x100, 0, 0) == UINT32_MAX);
+        assert(calls.closes == 1 && calls.mem_writes == (i == 3 ? 600 : 0));
+    }
+}
+
 static void check_short_binary_save(void)
 {
     char* args[] = { "savebin", "0", "100", "test.bin" };
@@ -631,6 +675,7 @@ int main(void)
     check_stdio();
     check_type();
     check_copies();
+    check_binary_load();
     check_short_binary_save();
     check_short_dma_write();
     check_short_disk_write();
@@ -697,6 +742,8 @@ int main(void)
     assert(mem_detect() == MEM_512K_RAM);
     assert(ram[0x0000] == 0x11 && ram[0x8000] == 0x22 &&
            ram[0x10000] == 0x33 && ram[0x18000] == 0x44);
+    mem_bank_native(0x93);
+    assert(mapper_port == MEM_BANK_BASE && mapper_value == 0x93);
 
     reset();
     ignore_bank = true;
@@ -706,6 +753,7 @@ int main(void)
     assert(ram[0x0000] == 0x5a && ram[0x8000] == 0xa5);
     calls.bus = 0;
     mem_bank_addr(0x20000);
+    mem_bank_native(0x10);
     assert(calls.bus == 0);
 
     reset();
@@ -714,6 +762,9 @@ int main(void)
     ram[0x21UL * 0x4000] = 0x88;
     assert(mem_detect() == MEM_512K_ROM_RAM);
     assert(ram[0x20UL * 0x4000] == 0x77 && ram[0x21UL * 0x4000] == 0x88);
+    mem_bank_native(0xf2);
+    const uint8_t expected_pages[] = {0x24, 0x25, 0x3e, 0x3f};
+    assert(four_win_enable == 1 && !memcmp(four_win_pages, expected_pages, sizeof expected_pages));
 
     reset();
     read_only_mem = true;

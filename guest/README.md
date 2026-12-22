@@ -11,7 +11,9 @@ the file, clock and I/O expander examples.
 
 ## Get the guest binaries
 
-Use the firmware and the guest files from the same Rev 6 ZIP. Extract it on
+Use the firmware and the guest files from the same Rev 6 ZIP.
+Revision 1 uses CTRL and DATA on ports 05h and 06h. Rebuild native
+programs, ZSDOS and the RomWBW ROM and CP/NET requesters together. Extract it on
 your computer, then copy the contents of `sd_card/` to the root of your FAT32
 card. Use `firmware/firmware.hex` when updating the board. [Download the latest
 Rev 6 package]

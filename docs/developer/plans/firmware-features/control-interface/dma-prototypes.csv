@@ -1,0 +1,5 @@
+variant,flash,static_sram,zsdos_code_delta,zsdos_occupied_delta,first_t,repeat_t,changed_de_t,changed_dma_t,changed_both_t
+mailbox,88556,4662,0,0,743,743,743,743,743
+A,89250,4692,136,134,1122,891,1180,1238,1180
+B,89240,4691,136,134,1122,891,1180,1238,1180
+C,89310,4692,223,221,1130,894,1018,1030,1154

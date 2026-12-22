@@ -54,7 +54,13 @@ static uint8_t position; /**< Index of the next reply byte. */
 static uint8_t result; /**< Tape attachment status, zero on success. */
 static uint8_t parameters; /**< Argument bytes still expected. */
 static uint16_t argument; /**< Incoming word or latched speed or stopwatch reply. */
-static bool hardware_clock; /**< True during hardware-clock execution. */
+/** @brief Execution mode, including completion of I/O after stopping PWM. */
+static uint8_t clock_mode;
+enum {
+    SOFTWARE_CLOCK, /**< Debugger or monitor. */
+    HARDWARE_CLOCK, /**< Running PWM. */
+    DRAIN_CLOCK     /**< Finishing hardware-clock I/O with PWM stopped. */
+};
 static uint8_t clock_reply[6]; /**< Snapshot for one ZSDOS or CP/M 3 read. */
 static const char version[] PROGMEM = "SIMH003"; /**< NUL-terminated device signature. */
 
@@ -67,7 +73,7 @@ static void attach_tape(void)
 /** @brief Apply the requested frequency during the deferred bus handoff. */
 static void set_cpu_speed(void)
 {
-    timing_set_speed(argument, hardware_clock);
+    timing_set_speed(argument, clock_mode == HARDWARE_CLOCK);
 }
 
 /** @brief Apply a deferred ZSDOS clock request while the AVR owns the bus. */
@@ -87,13 +93,24 @@ static void set_cpm3_clock(void)
  */
 static bool can_interrupt(void)
 {
-    return hardware_clock && iorq_port_enabled(0x00) && iorq_port_enabled(0x40) &&
+    return clock_mode != SOFTWARE_CLOCK && iorq_port_enabled(0x00) && iorq_port_enabled(0x40) &&
         iorq_port_enabled(0x80) && iorq_port_enabled(0xc0);
 }
 
 void simh_run_start(void)
 {
-    hardware_clock = true;
+    clock_mode = HARDWARE_CLOCK;
+}
+
+void simh_run_drain(void)
+{
+    if (clock_mode == HARDWARE_CLOCK)
+        clock_mode = DRAIN_CLOCK;
+}
+
+void simh_run_stop(void)
+{
+    clock_mode = SOFTWARE_CLOCK;
 }
 
 /** @brief Clear the pending command, FIND cursor and timer stack and restore the default tail. */
@@ -110,7 +127,7 @@ void simh_end(void)
     tape_end();
     irq_reset();
     timing_end();
-    hardware_clock = false;
+    simh_run_stop();
 }
 
 /* Keep the cold controller commands out of the per-byte I/O dispatcher. */

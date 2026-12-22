@@ -52,10 +52,8 @@
 
 /** @brief Function invoked by the periodic Timer0 or TCA0 interrupt. */
 static timer_callback_t timer_callback;
-#if FEAT_SIMH_PSEUDO
 /** @brief Milliseconds accumulated by completed 100 Hz timer interrupts. */
 static volatile uint32_t elapsed_ms;
-#endif
 
 _Static_assert(F_CPU <= UINT32_MAX / 3, "timer setup requires a 32-bit clock calculation");
 
@@ -129,9 +127,7 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
         TIMSK0 &= (uint8_t)~(1 << OCIE0A);
         TCCR0B = 0;
         timer_callback = callback;
-#if FEAT_SIMH_PSEUDO
         elapsed_ms = 0;
-#endif
         TCNT0 = 0;
         OCR0A = (uint8_t)top;
         TCCR0A = (1 << WGM01);
@@ -145,13 +141,10 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
 /** @brief Service the classic Timer0 compare match and invoke the callback. */
 ISR(TIMER0_COMPA_vect)
 {
-#if FEAT_SIMH_PSEUDO
     elapsed_ms += 10;
-#endif
     timer_callback();
 }
 
-#if FEAT_SIMH_PSEUDO
 uint32_t timer_millis(void)
 {
     uint32_t ms;
@@ -168,7 +161,6 @@ uint32_t timer_millis(void)
     }
     return ms + (uint16_t)count * 10 / period;
 }
-#endif
 
 uint8_t timer_pwm_start_ticks(uint16_t period_ticks, uint16_t high_ticks)
 {
@@ -236,9 +228,7 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
         TCA0.SINGLE.INTCTRL &= (uint8_t)~TCA_SINGLE_OVF_bm;
         TCA0.SINGLE.CTRLA = 0;
         timer_callback = callback;
-#if FEAT_SIMH_PSEUDO
         elapsed_ms = 0;
-#endif
         TCA0.SINGLE.CTRLD = 0;
         TCA0.SINGLE.CTRLB = TCA_SINGLE_WGMODE_NORMAL_gc;
         TCA0.SINGLE.CNT = 0;
@@ -254,13 +244,10 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
 ISR(TCA0_OVF_vect)
 {
     TCA0.SINGLE.INTFLAGS = TCA_SINGLE_OVF_bm;
-#if FEAT_SIMH_PSEUDO
     elapsed_ms += 10;
-#endif
     timer_callback();
 }
 
-#if FEAT_SIMH_PSEUDO
 uint32_t timer_millis(void)
 {
     uint32_t ms, period;
@@ -276,7 +263,6 @@ uint32_t timer_millis(void)
     }
     return ms + (uint32_t)count * 10 / period;
 }
-#endif
 
 uint8_t timer_pwm_start_ticks(uint16_t period_ticks, uint16_t high_ticks)
 {

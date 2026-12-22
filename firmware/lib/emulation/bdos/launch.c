@@ -45,7 +45,6 @@
 /** @brief Address of the default DMA buffer, which initially holds the command tail. */
 #define DEFDMA 0x80
 
-uint8_t bdos_initial_user;
 /** @brief Absolute FAT directory captured for standalone drive A:. */
 static char root_dir[BDOS_ROOT_MAX];
 
@@ -108,12 +107,13 @@ void bdos_init(int argc, char* argv[], const char tail[BDOS_COMMAND_TAIL_SIZE])
         memset(deffcb.al + 1, ' ', 11);
     mem_write16(DEFFCB, &deffcb, sizeof(fcb_t));
     mem_write16(DEFDMA, tail, BDOS_COMMAND_TAIL_SIZE);
-    mem_write_banked(DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum), &bdos_initial_user, 1);
     launch_active = true;
+    bdos_control_reset();
 }
 
 void bdos_finish(void)
 {
     launch_active = false;
+    bdos_control_reset();
 }
 #endif

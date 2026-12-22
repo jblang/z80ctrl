@@ -137,7 +137,7 @@ def session(runner, card, name, image=None, interrupt=None, failure=False):
 
 
 def check_greet(console, image, program):
-    console.command(b"loadbin 1000 /examples/greet.prg 2")
+    console.command(b"loadbin 1000 /examples/greet.prg 6")
     console.command(b"break opfetch 1000")
     reply = console.command(b"debug 1000")
     require(not reply, image, "silent breakpoint with watches off", reply)
@@ -150,8 +150,8 @@ def check_greet(console, image, program):
 
     # The library's entry addresses change when its routines change.
     code = program.read_bytes()
-    require(code[8] == 0xcd, image, "GREET calls the console routine", code[:12])
-    target = f"{int.from_bytes(code[9:11], 'little'):04x}".encode()
+    require(code[12] == 0xcd, image, "GREET calls the console routine", code[:16])
+    target = f"{int.from_bytes(code[13:15], 'little'):04x}".encode()
     for pc in (b"0000", b"1000", b"1003", b"1006", target):
         reply = console.command(b"debug 1000" if pc == b"0000" else b"c")
         require(reply.endswith(b"opfetch break at " + pc + b"\n"), image, f"stop at {pc!r}", reply)

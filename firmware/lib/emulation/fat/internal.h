@@ -30,8 +30,10 @@ FRESULT file_open(fat_mailbox_t* mb, const char* path);
  * @return FatFs status, or FR_INVALID_OBJECT for an unused handle.
  */
 FRESULT file_request(fat_mailbox_t* mb, uint8_t cmd);
-/** @brief Release all native file handles, ignoring individual close errors. */
-void file_close_all(void);
+/** @brief Release all native file handles.
+ * @return First close error, or FR_OK.
+ */
+FRESULT file_close_all(void);
 
 /** @brief Start a directory scan in the first free slot.
  * @param[out] mb Receives the handle on success.
@@ -52,8 +54,10 @@ FRESULT directory_request(fat_mailbox_t* mb, uint8_t cmd);
  * @return FR_OK or FR_INVALID_PARAMETER for a result that would wrap.
  */
 FRESULT directory_write_stat(uint16_t dst, const FILINFO* fno, fat_mailbox_t* mb);
-/** @brief Release every native directory handle at guest cleanup. */
-void directory_close_all(void);
+/** @brief Release every native directory handle at guest cleanup.
+ * @return First close error, or FR_OK.
+ */
+FRESULT directory_close_all(void);
 
 /** @brief Allocate scratch buffers for dispatch() so its frame stays compact.
  * @param[in,out] mb Guest path address and command fields, with result fields updated.

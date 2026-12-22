@@ -1,0 +1,254 @@
+field,value
+check_seconds.clock,3.12
+check_seconds.debugger,0.965
+check_seconds.files,0.525
+check_seconds.guests,1.092
+check_seconds.md0,48.859
+check_seconds.memory,4.009
+check_seconds.monitor,0.286
+check_seconds.romwbw,42.084
+check_seconds.simh,6.732
+check_seconds.simh_pseudo,120.546
+check_seconds.standalone,2.347
+check_seconds.transfer,21.309
+checkout_revision,96d36d3
+checks.cleanup,passed
+checks.clock,passed
+checks.debugger,passed
+checks.files,passed
+checks.guests,passed
+checks.md0,passed
+checks.memory,passed
+checks.monitor,passed
+checks.romwbw,passed
+checks.simh,passed
+checks.simh_pseudo,passed
+checks.standalone,passed
+checks.transfer,passed
+command_seconds.PIP B:CHECK.TXT=A:EX.SUB,1.8502514620049624
+command_seconds.R SIMHTST/DATA.BIN,5.102410699997563
+command_seconds.TYPE B:CHECK.TXT,0.5441852310032118
+command_seconds.W SIMHTST/OUT/DATA.BIN B,4.391742115010857
+command_seconds.altcopy.com DATA.BIN ALTCOPY.BIN,1.2032546690024901
+command_seconds.bdostest,0.5782673479989171
+command_seconds.boot CPMTEST.DSK,0.6751752260024659
+command_seconds.copy DATA.BIN COPY.BIN,0.26318573199387174
+command_seconds.loadbin 2000 DATA.BIN,0.07902855299471412
+command_seconds.loadhex RAM.HEX,1.699288111005444
+command_seconds.md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8313295589905465
+command_seconds.md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.198481337996782
+command_seconds.pip.com PIPCOPY.BIN=DATA.BIN[O],0.48578461099532433
+command_seconds.savebin 2000 60ff RAM.BIN,0.1852465310075786
+command_seconds.savehex 2000 60ff RAM.HEX,1.8168957230082015
+command_seconds.seqread.com DATA.BIN,0.18270442899665795
+command_seconds.slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],3.408924629999092
+command_seconds.slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],3.5066325130028417
+command_seconds.slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],3.5510532639891608
+command_seconds.slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],3.4085974780027755
+command_seconds.slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.654016724001849
+command_seconds.slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],2.383338517000084
+command_seconds.slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.2039405980031006
+command_seconds.slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.120171960006701
+copies[0].bytes_per_second,4881
+copies[0].direction,K to A
+copies[0].seconds,3.4089
+copies[0].slice,0
+copies[1].bytes_per_second,4745
+copies[1].direction,A to K
+copies[1].seconds,3.5066
+copies[1].slice,0
+copies[2].bytes_per_second,6270
+copies[2].direction,K to A
+copies[2].seconds,2.654
+copies[2].slice,3
+copies[3].bytes_per_second,6982
+copies[3].direction,A to K
+copies[3].seconds,2.3833
+copies[3].slice,3
+firmware_banner,by J.B. Langston
+firmware_sha256,c2dc843ff1a6e9962aaed37eaad4237c3e361d56c6c38f3611c95f9e11f4a765
+fixture_cleanup,passed
+floppy_fixture,copy of /SIMH/CPM2.DSK
+marker,REV6 FINAL VERIFICATION
+md0[0].direction,B to B
+md0[0].seconds,2.8313
+md0[0].slice,0
+md0[1].direction,B to B
+md0[1].seconds,2.1985
+md0[1].slice,3
+mode,UART0
+received_sha256.ALTCOPY.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.COPY.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.NET0.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.NET3.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.PIPCOPY.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.RAM.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.RAM.HEX,d69801b5472b2da928674d796c8d7640af112279bf4ef1b512c49d4712b7f021
+received_sha256.RPT0.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.RPT3.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.WIRE.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+received_sha256.WIRE.TXT,5537e105ae925710c53298a251f76a86e29ad26c93cf7dd9ab625f3c9f4ea94e
+repeat_copies[0].bytes_per_second,4882
+repeat_copies[0].direction,K to A
+repeat_copies[0].seconds,3.4086
+repeat_copies[0].slice,0
+repeat_copies[1].bytes_per_second,4686
+repeat_copies[1].direction,A to K
+repeat_copies[1].seconds,3.5511
+repeat_copies[1].slice,0
+repeat_copies[2].bytes_per_second,7848
+repeat_copies[2].direction,K to A
+repeat_copies[2].seconds,2.1202
+repeat_copies[2].slice,3
+repeat_copies[3].bytes_per_second,13821
+repeat_copies[3].direction,A to K
+repeat_copies[3].seconds,1.2039
+repeat_copies[3].slice,3
+romwbw[0].menu_seconds,2.0111
+romwbw[0].prompt_seconds,3.6556
+romwbw[0].session_seconds,14.1135
+romwbw[0].slice,0
+romwbw[1].menu_seconds,2.0104
+romwbw[1].prompt_seconds,3.8602
+romwbw[1].session_seconds,11.4684
+romwbw[1].slice,3
+romwbw_revision,a415768
+rtc[0].board,2026-12-22 17:00:15
+rtc[0].local,2026-12-22 17:00:15.875570
+rtc[1].board,2026-12-22 17:00:18
+rtc[1].local,2026-12-22 17:00:18.985275
+seconds,289.506
+settings.about features,"banking
+bdos_fat
+cpnet_fat
+disasm
+fastseek
+help_descriptions
+intel_hex
+msx_key
+native_fat
+rtc_ds1302
+search_path
+simh_floppy
+simh_hdsk
+simh_pseudo
+sn76489
+tms9918
+zmodem
+"
+settings.attach,"acia0 read uart0 write uart0
+acia1 read none write none
+acia2 read none write none
+acia3 read none write none
+"
+settings.base,"current base address is 00000
+"
+settings.break,"break status:
+	memrd	disabled
+	memwr	disabled
+	iord	disabled
+	iowr	disabled
+	opfetch	disabled
+	bus	disabled
+	halt	enabled
+	reset	enabled
+	int	disabled
+	nmi	disabled
+	key	^] (1D)
+
+usage:
+	break <type> [start] [end]
+	break <type> off to disable type
+	break (halt|reset|int|nmi) [on|off]
+	break key [^KEY|01-1F|7F|off]
+	break off to clear address breakpoints
+"
+settings.clkdiv,"current speed is 10.000 MHz (clkdiv=2)
+"
+settings.mount,"no disk images mounted
+"
+settings.share,"no directories shared
+"
+settings.survey,"Board: z80ctrl REV6 (20 MHz)
+Memory: 512K RAM (banked)
+I/O wait: 00-FF
+Software peripherals:
+  05-06 z80ctrl
+  08-0A floppy
+  10-11 acia0
+  12-13 acia1 (unattached)
+  14-15 acia2 (unattached)
+  16-17 acia3 (unattached)
+  A9-AA msxkey
+  FD    hdsk
+  FE    simh
+Hardware peripherals:
+  78    512k ram
+  FF    sn76489
+"
+settings.watch,"watch status:
+	memrd	disabled
+	memwr	disabled
+	iord	disabled
+	iowr	disabled
+	opfetch	disabled
+	bus	disabled
+	halt	disabled
+	reset	disabled
+	int	disabled
+	nmi	disabled
+
+usage:
+	watch <type> [start] [end]
+	watch <type> off to disable type
+	watch (halt|reset|int|nmi) [on|off]
+	watch off to clear all watches
+"
+simh.R SIMHTST/DATA.BIN.bytes_per_second,3261
+simh.R SIMHTST/DATA.BIN.seconds,5.1024
+simh.W SIMHTST/OUT/DATA.BIN B.bytes_per_second,3789
+simh.W SIMHTST/OUT/DATA.BIN B.seconds,4.3917
+simh.cpu.10000,0.8585
+simh.cpu.2000,3.8716
+simh.cpu.4000,1.9932
+simh.hdsk_bytes,4224
+simh.read_version,READ V-2.26 (24-May-24) SIMH Interface V003
+simh.received_sha256.hdsk/SIMHTST/OUT/HDSKBACK.COM,dba0cf4741a79f0057c902444ff04cbd71f4621db9f3f9469cc9305a8ca4cc59
+simh.received_sha256.hdsk/SIMHTST/OUT/R.COM,dba0cf4741a79f0057c902444ff04cbd71f4621db9f3f9469cc9305a8ca4cc59
+simh.received_sha256.refused/SIMHTST/OUT/SHELLO.TXT,e8fb68ce4d4d002dba40c0a459d96807c96ded1c2fdefae3f56f8a0c06a4fecf
+simh.received_sha256.roundtrip/SHELLO.TXT,1a434b3a676adf2f564cca014bca4e5c5ba94e5d954b2c7fe42d5d24bf44f220
+simh.received_sha256.roundtrip/SIMHTST/BIN/SHELLO.TXT,1a434b3a676adf2f564cca014bca4e5c5ba94e5d954b2c7fe42d5d24bf44f220
+simh.received_sha256.roundtrip/SIMHTST/BIN/SHT127.TXT,aa91fd43fc8f63b1eb1c3904e945163702e3e6187f842d6a05ccce36af3ee129
+simh.received_sha256.roundtrip/SIMHTST/BIN/SHT128.TXT,64531077024b8fe57566a3d556ef54fd598bab2e0ca49b43185f765a6a86cb5d
+simh.received_sha256.roundtrip/SIMHTST/BIN/SHT129.TXT,e1335fbfb036be8c844c983cba30b7fde7fd22e405efe22d1bebabce0c64f2a0
+simh.received_sha256.roundtrip/SIMHTST/DATA.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+simh.received_sha256.roundtrip/SIMHTST/OUT/A.TXT,026134f6117e45a37c5c2dc2f330bdd274c6dc087526b91ecec4d6dac9bb7346
+simh.received_sha256.roundtrip/SIMHTST/OUT/B.TXT,95b9362aa85cb5a5ea893c0d7681165e45e9e5c29d73e05efd6f45455bc2a056
+simh.received_sha256.roundtrip/SIMHTST/OUT/DATA.BIN,8ffb2b1a61d84f1632ed6a6ba66fed20d8c0faaaf433b3e7aff1d70e316a561a
+simh.received_sha256.roundtrip/SIMHTST/OUT/SHALL.BIN,40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880
+simh.received_sha256.roundtrip/SIMHTST/OUT/SHELLO.TXT,1a434b3a676adf2f564cca014bca4e5c5ba94e5d954b2c7fe42d5d24bf44f220
+simh.received_sha256.roundtrip/SIMHTST/OUT/SHT127.TXT,88737395400f7485a2c8eb88ca132647c238696e33d0eb11808d3be0631a5b89
+simh.received_sha256.roundtrip/SIMHTST/OUT/SHT128.TXT,64531077024b8fe57566a3d556ef54fd598bab2e0ca49b43185f765a6a86cb5d
+simh.received_sha256.roundtrip/SIMHTST/OUT/SHT129.TXT,184650fc02edfc9e962e3a52a76b90590a2ad411ef20e5c2b183c7bf55bdb890
+simh.received_sha256.roundtrip/SIMHTST/SHALL.BIN,40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880
+simh.received_sha256.roundtrip/SIMHTST/SHCLOCK.COM,300e93d1c9a23a792da1e141d28810b307af0dfed4db0ad57cbcdd3196335a15
+simh.received_sha256.roundtrip/SIMHTST/SHLOOP.COM,78b984bc6f5409c338c12d5d4785b4cfcf1936add8872028f4384eb335995cbb
+simh.received_sha256.roundtrip/SIMHTST/SHPRB.COM,8d43309431dbcd80e24cc4e82e4e2c3ecc9f10809cea992013bb40b36c806df8
+simh.received_sha256.roundtrip/SIMHTST/SHT0.TXT,e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+simh.received_sha256.roundtrip/SIMHTST/SHT127.TXT,88737395400f7485a2c8eb88ca132647c238696e33d0eb11808d3be0631a5b89
+simh.received_sha256.roundtrip/SIMHTST/SHT128.TXT,64531077024b8fe57566a3d556ef54fd598bab2e0ca49b43185f765a6a86cb5d
+simh.received_sha256.roundtrip/SIMHTST/SHT129.TXT,184650fc02edfc9e962e3a52a76b90590a2ad411ef20e5c2b183c7bf55bdb890
+simh.received_sha256.roundtrip/SIMHTST/SRC/A.TXT,026134f6117e45a37c5c2dc2f330bdd274c6dc087526b91ecec4d6dac9bb7346
+simh.received_sha256.roundtrip/SIMHTST/SRC/B.TXT,95b9362aa85cb5a5ea893c0d7681165e45e9e5c29d73e05efd6f45455bc2a056
+simh.received_sha256.roundtrip/SIMHTST/SRC/CPMTEST.DSK,489b6c5a6e6a366fa5c1ab23e46031e4c14bd7f0113684ee9c05298154372777
+simh.write_version,WRITE V-1.18 (24-May-24)  SIMH Interface V003
+standalone_stat.fat_modified,2026-12-22 17:03:14
+standalone_stat.fdate,23958
+standalone_stat.fsize,16640
+standalone_stat.ftime,34919
+standalone_stat.pc_after,2026-12-22 17:03:16.236058
+standalone_stat.pc_before,2026-12-22 17:03:15.750259
+standalone_stat.rtc_after,2026-12-22 17:03:16
+standalone_stat.rtc_before,2026-12-22 17:03:15
+status,passed
+z80ctrl_next,pending

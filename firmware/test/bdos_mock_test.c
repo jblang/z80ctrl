@@ -10,6 +10,7 @@
 #include "ffwrap.h"
 #include "harvard.h"
 
+enum { TEST_REQUEST_ADDR = 0xfef0 };
 enum { FCB_ADDRESS = 0x005c, DMA_ADDRESS = 0x0080 };
 static uint8_t guest[0x10000];
 static const char* mock_cwd = "/";
@@ -332,9 +333,9 @@ static uint16_t command(uint8_t number)
         .curdrv = current_drive,
         .usernum = current_user,
     };
-    mem_write(DMA_MAILBOX_ADDR, &mailbox, sizeof mailbox);
-    bdos_execute(DMA_MAILBOX_ADDR);
-    mem_read(DMA_MAILBOX_ADDR, &mailbox, sizeof mailbox);
+    mem_write(TEST_REQUEST_ADDR, &mailbox, sizeof mailbox);
+    bdos_execute(TEST_REQUEST_ADDR);
+    mem_read(TEST_REQUEST_ADDR, &mailbox, sizeof mailbox);
     assert(mailbox.func == number && mailbox.rodsk == read_only &&
         mailbox.de == fcb_address && mailbox.dma == dma_address &&
         mailbox.curdrv == current_drive && mailbox.usernum == current_user);
@@ -951,6 +952,71 @@ static void check_missing_clock(void)
     assert(memcmp(guest + fcb_address, clock, sizeof clock) == 0);
 }
 
+static void check_control_transport(void)
+{
+    uint8_t data[3] = {BDOS_PROBE, 0, 0};
+    bdos_control_reset();
+    bdos_control_execute(0x50, data);
+    assert(data[0] == BDOS_REVISION && data[1] == 0 && data[2] == 0);
+    assert(bdos_control_operands(F_OPEN) == 1);
+    assert(bdos_control_operands(F_SFIRST) == 1);
+    assert(bdos_control_operands(20) == 0xff);
+    data[0] = data[1] = 0;
+    bdos_control_start(0x51);
+    bdos_control_set(0x51, data[0] | (uint16_t)data[1] << 8);
+    bdos_control_start(0x51); /* Incomplete replacement invalidates address zero. */
+    bdos_control_execute(0x54, data);
+    assert(data[0] == 0xff && data[1] == 1 && data[2] == 0);
+    data[0] = 0x5c;
+    data[1] = 0;
+    bdos_control_set(0x51, data[0] | (uint16_t)data[1] << 8);
+    bdos_control_start(0x52);
+    bdos_control_execute(0x54, data);
+    assert(data[0] == 0xff && data[1] == 1);
+    data[0] = 0xff;
+    data[1] = 0xff;
+    bdos_control_set(0x52, data[0] | (uint16_t)data[1] << 8);
+    bdos_control_execute(0x54, data);
+    assert(data[0] == 0xff && data[1] == 1);
+    bdos_control_reset();
+}
+
+static void check_failed_reset(void)
+{
+    uint8_t data[3];
+    /* A complete reset request starts the interlock before bus acquisition.
+     * A missed grant and a failed close both keep file operations blocked. */
+    reset();
+    bdos_control_reset();
+    set_fcb("alpha.bin", 0);
+    bdos_control_set(0x51, FCB_ADDRESS);
+    data[0] = F_OPEN;
+    data[1] = 0;
+    bdos_control_execute(0x50, data);
+    assert(data[0] == 0 && data[1] == 0);
+    bdos_control_pending_reset();
+    data[0] = F_DELETE;
+    bdos_control_execute(0x50, data);
+    assert(data[0] == 0xff && data[1] == 1 && unlinks == 0);
+    close_failure = FR_DISK_ERR;
+    data[0] = DRV_ALLRESET;
+    bdos_control_execute(0x50, data);
+    assert(data[0] == 0xff && data[1] == 1);
+    data[0] = F_DELETE;
+    bdos_control_execute(0x50, data);
+    assert(data[0] == 0xff && data[1] == 1 && unlinks == 0);
+    close_failure = FR_OK;
+    data[0] = DRV_ALLRESET;
+    bdos_control_execute(0x50, data);
+    assert(data[0] == 0 && data[1] == 0);
+    bdos_control_set(0x51, FCB_ADDRESS);
+    data[0] = F_OPEN;
+    data[1] = 0;
+    bdos_control_execute(0x50, data);
+    assert(data[0] == 0 && data[1] == 0);
+    bdos_control_reset();
+}
+
 int main(void)
 {
     const char tail[BDOS_COMMAND_TAIL_SIZE] = { 0 };
@@ -958,6 +1024,7 @@ int main(void)
     assert(command(BDOS_PROBE) == (FEAT_CPNET_FAT ? BDOS_REVISION : BDOS_ERROR));
     char* args[] = { "DIR", "*.*", "B:report.*" };
     bdos_init(3, args, tail);
+    check_control_transport();
     fcb_t defaults = get_fcb();
     assert(!memcmp(defaults.fn, "???????????", 11));
     assert(defaults.al[0] == 2 && !memcmp(defaults.al + 1, "REPORT  ???", 11));
@@ -965,9 +1032,9 @@ int main(void)
     assert(!memcmp(defaults.fn, "????????TXT", 11));
     bdos_finish();
     bdos_init(0, NULL, tail);
-    guest[DMA_MAILBOX_ADDR - 1] = 0x55;
+    guest[TEST_REQUEST_ADDR - 1] = 0x55;
     assert(command(DRV_LOGINVEC) == 1);
-    assert(guest[DMA_MAILBOX_ADDR - 1] == 0x55);
+    assert(guest[TEST_REQUEST_ADDR - 1] == 0x55);
 
     check_record_counts();
     check_retry_and_close();
@@ -984,6 +1051,7 @@ int main(void)
     check_fixed_launch_root();
     check_file_dates();
     check_missing_clock();
+    check_failed_reset();
     if (!FEAT_CPNET_FAT) {
         reset();
         set_fcb("alpha.bin", 0);
@@ -993,7 +1061,7 @@ int main(void)
     bdos_finish();
     if (!FEAT_CPNET_FAT) {
         assert(command(F_DELETE) == BDOS_ERROR && unlinks == 0);
-        assert(guest[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, count)] == 0);
+        assert(guest[TEST_REQUEST_ADDR + offsetof(bdos_mailbox_t, count)] == 0);
     }
     assert(command(DRV_LOGINVEC) == (FEAT_CPNET_FAT ? 0 : BDOS_ERROR));
     assert(command(BDOS_PROBE) == (FEAT_CPNET_FAT ? BDOS_REVISION : BDOS_ERROR));

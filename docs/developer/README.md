@@ -17,7 +17,7 @@ pio run -e host -t check
 - [Monitor implementation] covers command dispatch, memory access,
   [floppy boot], the [disassembler] and ZMODEM.
 - [Standalone ZSDOS runtime] follows a COM program from launch through
-  CALL 5 to a [BDOS mailbox request].
+  CALL 5 to a [BDOS control request].
 - [RomWBW port] covers bank switching, HBIOS drivers and
   [file copies between local and CP/NET drives].
 
@@ -65,7 +65,7 @@ The [coding agent instructions] list the checks for each change.
 [floppy boot]: monitor-implementation.md#altairz80-floppy-boot
 [disassembler]: monitor-implementation.md#z80-disassembler
 [Standalone ZSDOS runtime]: zsdos-runtime.md
-[BDOS mailbox request]: zsdos-runtime.md#bdos-mailbox-layout
+[BDOS control request]: zsdos-runtime.md#bdos-control-requests
 [RomWBW port]: romwbw-port.md
 [file copies between local and CP/NET drives]: romwbw-port.md#copy-between-local-and-mapped-drives
 [Build Rev 6]: firmware-build.md#build-rev-6

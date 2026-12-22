@@ -27,7 +27,9 @@ z80ctrl:/>
 
 Keep `GREET.PRG` on the card for the next examples. If you need to stop a
 running program yourself, press **Ctrl+]**. The monitor returns quietly.
-**Ctrl+C** goes to the running program.
+**Ctrl+C** goes to the running program. The stopped guest retains its
+open files and pending control replies. Enter `run` to resume or `reset`
+to end its session.
 
 If the monitor lists the file but the program hangs, check that your RAM board
 responds at `0000h` and that J4 is in the All I/O addresses position used for
@@ -168,22 +170,22 @@ absolute paths in this example also work if you save the script as
 
 ## Memory and program loading
 
-When you type `greet`, the monitor reads the load address from the first two
-bytes of `GREET.PRG`, copies the rest of the file into RAM, and starts the Z80
-at that address. You can also do the loading and running separately. That gives
-you a chance to look at the program before it runs.
+When you type `greet`, the monitor reads the six-byte PRG header, selects
+the requested RAM banks, copies the rest of the file into RAM, and starts
+the Z80 at the load address. You can also load and run separately to look
+at the program before it runs.
 
 Here's how to load the same copy of `GREET.PRG` by hand. Its load address is
-`1000h`, so these commands overwrite the program area starting there. The `2`
-at the end of `loadbin` skips the two address bytes in the file. The monitor
+`1000h`, so these commands overwrite the program area starting there. The `6`
+at the end of `loadbin` skips the six-byte header. The monitor
 takes addresses, offsets, and byte values in hexadecimal.
 
 ```text
 z80ctrl:/>base 0
-z80ctrl:/>loadbin 1000 /GREET.PRG 2
+z80ctrl:/>loadbin 1000 /GREET.PRG 6
 z80ctrl:/>dump 1000 1005
 ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
-01000  31 FF FF 21  B8 13 CD 81  10 76 21 F0  FE E5 06 0C   1..!.....v!.....
+01000  31 FF FF 21  16 14 CD 7E  10 76 3E 01  D3 05 DB 05   1..!...~.v>.....
 z80ctrl:/>
 ```
 
@@ -195,7 +197,7 @@ the second instruction points to the greeting and may vary between builds.
 ```text
 z80ctrl:/>disasm 1000 1003
 01000 31 ff ff    1..  ld sp, 0ffffh
-01003 21 b8 13    !..  ld hl, 13b8h
+01003 21 16 14    !..  ld hl, 1416h
 z80ctrl:/>run 1000
 Hello from my program!
 z80ctrl:/>
@@ -249,7 +251,7 @@ instruction fetch at `1000h`.
 
 ```text
 z80ctrl:/>base 0
-z80ctrl:/>loadbin 1000 /GREET.PRG 2
+z80ctrl:/>loadbin 1000 /GREET.PRG 6
 z80ctrl:/>break off
 z80ctrl:/>watch off
 z80ctrl:/>break opfetch 1000
@@ -328,13 +330,15 @@ Board: z80ctrl REV6 (20 MHz)
 Memory: 512K RAM (banked)
 I/O wait: 00-FF
 Software peripherals:
-  05-07 z80ctrl
+  05-06 z80ctrl
   08-0A floppy
   10-11 acia0
   12-13 acia1 (unattached)
   14-15 acia2 (unattached)
   16-17 acia3 (unattached)
   A9-AA msxkey
+  FD    hdsk
+  FE    simh
 Hardware peripherals:
   78    512k ram
   FF    sn76489

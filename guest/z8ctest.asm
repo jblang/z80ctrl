@@ -21,11 +21,11 @@
 
 ; @file z8ctest.asm: Self-checking suite for z80ctrl DMA and byte I/O
 
-        org     0feh
-        dw      0100h                   ; .prg load/entry address
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, arg_count
 
-start:
-        ld      sp, z8c_mb
+        ld      sp, Z8C_STACK
         jp      main
 
         include "z80ctrl.asm"
@@ -36,6 +36,7 @@ start:
 main:
         call    z8c_dma_probe
         jr      nz, suite_no_dma
+        ld      a, (arg_count)
         call    get_bench_arg
         jr      nz, suite_no_bench
         push    de
@@ -113,18 +114,17 @@ test_summary:
         call    z8c_con_crlf
         halt
 
-; Set Z and return DE pointing at argv[1] if GET_ARGS finds exactly two arguments.
+; Set Z and return DE pointing at argv[1] if launched with exactly two arguments.
 get_bench_arg:
-        ld      hl, tbuf
-        ld      de, 128
-        call    z8c_sys_args
-        ret     nz
-        ld      a, b
+        ld      a, (arg_count)
         cp      2
         ret     nz
+        ld      de, argbuf
         jp      z8c_arg_next
 
 run_bench:
+        xor     a
+        out     (Z8C_CTRL_SEL), a       ; Mark the timed batch after startup.
         ld      de, 4096
 bench_getfree:
         push    de
@@ -144,15 +144,17 @@ bench_failed:
         jr      bench_done
 
 run_benchio:
-        ld      bc, Z8C_CTRL_SEL
-        ld      de, 1000h               ; D counts 16 sweeps, E holds the selector
+        xor     a
+        out     (Z8C_CTRL_SEL), a
+        ld      d, 16
+        ld      b, 0
 bench_selector:
-        out     (c), e
-        in      a, (c)
-        cp      e
+        ld      a, 01h
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_SEL)
+        cp      53
         jr      nz, benchio_failed
-        inc     e                       ; Wrap after checking all 256 selectors
-        jr      nz, bench_selector
+        djnz    bench_selector
         dec     d
         jr      nz, bench_selector
         ld      hl, s_benchio_pass
@@ -160,6 +162,8 @@ bench_selector:
 benchio_failed:
         ld      hl, s_benchio_fail
 bench_done:
+        xor     a
+        out     (Z8C_CTRL_SEL), a
         call    z8c_con_puts
         call    z8c_con_crlf
         halt
@@ -254,30 +258,29 @@ t_simh_speed:
         jp      ret_pass
 
 t_prg_args:
-        ld      hl, tbuf
-        ld      de, 128
-        call    z8c_sys_args
+        ld      a, (arg_count)
+        or      a
+        jp      z, ret_fail
+        ld      b, a
+        ld      hl, argbuf
+        ld      c, 0                    ; 256 bytes available
+check_arg_start:
+        ld      a, (hl)
+        or      a
+        jp      z, ret_fail             ; Monitor tokens are nonempty
+check_arg_byte:
+        ld      a, (hl)
+        inc     hl
+        dec     c
+        jr      z, check_arg_end        ; Last permitted byte
+        or      a
+        jr      nz, check_arg_byte
+        djnz    check_arg_start
+        jp      ret_pass
+check_arg_end:
+        or      a
         jp      nz, ret_fail
-        ld      a, b                    ; argc >= 1
-        or      a
-        ld      a, 0e1h
-        jp      z, ret_fail
-        ld      a, (tbuf)               ; argv[0] non-empty
-        or      a
-        ld      a, 0e2h
-        jp      z, ret_fail
-        ld      hl, (z8c_mb + 6)        ; total_len >= 2
-        ld      de, 2
-        or      a
-        sbc     hl, de
-        ld      a, 0e3h
-        jp      c, ret_fail
-
-        ; maxlen = 1 must return Z8C_ST_RANGE
-        ld      hl, tbuf
-        ld      de, 1
-        call    z8c_sys_args
-        cp      Z8C_ST_RANGE
+        dec     b                       ; Exactly full requires the final terminator
         jp      nz, ret_fail
         jp      ret_pass
 
@@ -310,10 +313,13 @@ t_fat_io:
         ld      a, b
         ld      (file_handle), a
 
-        ld      a, (file_handle)
-        ld      hl, p_payload
+        ; Set length first, then buffer, and write using the prepared settings.
         ld      de, 18
-        call    z8c_fat_write
+        call    z8c_fat_set_length
+        ld      hl, p_payload
+        call    z8c_fat_set_buffer
+        ld      a, (file_handle)
+        call    z8c_fat_write_prepared
         jp      nz, fat_fail_clean
         ld      hl, 18
         or      a
@@ -373,10 +379,11 @@ simh_find_done:
         ld      a, b
         ld      (file_handle), a
 
-        ld      a, (file_handle)
         ld      hl, tbuf
         ld      de, 32
-        call    z8c_fat_read
+        call    z8c_fat_setup
+        ld      a, (file_handle)
+        call    z8c_fat_read_prepared
         jp      nz, fat_fail_clean
         ld      hl, 18
         or      a
@@ -388,6 +395,16 @@ simh_find_done:
         ld      b, 18
         call    mem_cmp
         ld      a, 0e5h
+        jp      nz, fat_fail_clean
+
+        ; The short read must leave the selected length and buffer unchanged.
+        ld      de, 32
+        ld      a, (file_handle)
+        call    z8c_fat_read_prepared
+        jp      nz, fat_fail_clean
+        ld      a, b
+        or      c
+        ld      a, 0ech
         jp      nz, fat_fail_clean
 
         ; Seek to offset 6 and verify "z80ctrl"
@@ -424,6 +441,7 @@ simh_find_done:
 
         ; Scan /_Z8CTST via opendir/readdir/closedir for "REN.DAT"
         ld      hl, p_dir
+        ld      de, stbuf
         call    z8c_fat_opendir
         jp      nz, fat_fail_clean
         ld      a, b
@@ -462,7 +480,8 @@ simh_find_done:
         ld      hl, 0
         call    z8c_fat_getfree
         jp      nz, fat_fail_clean
-        ld      hl, (z8c_mb + 6)
+        ld      h, b
+        ld      l, c
         ld      a, h
         or      l
         ld      a, 0eah
@@ -535,28 +554,21 @@ t_simh_clock:
 
 ; GPIO selector behavior is independent of SIMH.
 t_iox:
-        ld      c, Z8C_CTRL_SEL
-        ld      e, Z8C_IOX_GPIOSEL
-        xor     a
-        call    z8c_ctrl_wr
-        ld      a, Z8C_IOX_GPIOA
+        ld      a, 80h
         call    check_invalid_iox
         jp      nz, ret_fail
-        ld      a, 2ah
-        call    check_invalid_iox
-        jp      nz, ret_fail
-        ld      a, 27h
+        ld      a, 87h
         call    check_invalid_iox
         jp      nz, ret_fail
         jp      ret_pass
 
 check_invalid_iox:
-        ld      e, a
-        call    z8c_ctrl_rd
-        cp      0ffh
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_SEL)
+        or      a
         ret     nz
-        in      a, (c)
-        cp      e
+        in      a, (Z8C_CTRL_DAT)
+        cp      0ffh
         ret
 
 ; ============================================================================
@@ -564,13 +576,10 @@ check_invalid_iox:
 ; The two-block fixture has a zero block, then ascending and descending bytes.
 ; ============================================================================
 t_block_read:
-        ld      hl, tbuf
-        ld      de, 128
-        call    z8c_sys_args
-        jp      nz, ret_fail
-        ld      a, b
+        ld      a, (arg_count)
         cp      3
         jp      nz, ret_skip
+        ld      de, argbuf
         call    z8c_arg_next
         ld      hl, p_block
         call    cstr_cmp
@@ -624,24 +633,23 @@ block_usage:
         jp      ret_fail
 
 ; ============================================================================
-; Test 11: Move the mailbox to scratch RAM, probe, then restore the default.
+; Test 11: Read one reply byte, then cancel the unread suffix.
 ; ============================================================================
 t_mailbox:
-        ld      a, 0ffh
-        ld      (stbuf), a
-        ld      (z8c_mb), a
-        ld      hl, 0
-        ld      (stbuf + 4), hl
-        ld      hl, stbuf
-        call    z8c_dma_set_mb
         ld      a, Z8C_CMD_FGETFREE
-        call    z8c_dma_raw
-        ld      hl, z8c_mb
-        call    z8c_dma_set_mb
-        ld      a, (z8c_mb)
-        cp      0ffh
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_SEL)
+        cp      7
         jp      nz, ret_fail
-        ld      a, (stbuf)
+        in      a, (Z8C_CTRL_DAT)
+        or      a
+        jp      nz, ret_fail
+        in      a, (Z8C_CTRL_SEL)
+        cp      6
+        jp      nz, ret_fail
+        xor     a
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_SEL)
         or      a
         jp      nz, ret_fail
         jp      ret_pass
@@ -770,5 +778,7 @@ file_handle:    db 0ffh
 dir_handle:     db 0ffh
 
 ; Scratch RAM immediately after the loaded program.
-stbuf:          equ $
+arg_count:      equ $
+argbuf:         equ arg_count + 1
+stbuf:          equ arg_count + Z8C_ARG_SIZE
 tbuf:           equ stbuf + 22

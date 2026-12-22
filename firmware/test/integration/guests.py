@@ -195,9 +195,9 @@ def run(workdir, execute, card):
     floppy_file.write_bytes(floppy)
     mtools("mcopy", template, floppy_file, FLOPPY_PATH)
 
-    # cat inserts CR for bare LF and must preserve CRLF across a 128-byte read.
+    # cat inserts CR for bare LF and must preserve CRLF across a 512-byte read.
     first_line = "native FAT read"
-    second_line = "x" * (127 - len(first_line) - 1)
+    second_line = "x" * (511 - len(first_line) - 1)
     last_line = "short final read"
     cat_file = workdir / "CAT.TXT"
     cat_file.write_bytes(f"{first_line}\n{second_line}\r\n{last_line}\n".encode("ascii"))
@@ -231,21 +231,107 @@ def run(workdir, execute, card):
 
     # Follow the monitor guide. Stop silently at the entry point, then
     # disassemble the next instruction and switch back to the PWM clock.
-    image, output = launch("greet-step", "loadbin 1000 /examples/greet.prg 2",
+    image, output = launch("greet-step", "loadbin 1000 /examples/greet.prg 6",
                            "break opfetch 1000", "debug 1000", "break opfetch",
                            "watch opfetch 1000 1005", "step", "run")
     require(output.count("opfetch break") == 1 and "01003 21 " in output and
             "opfetch break at 1003\n" in output, image, "step from 1000h to 1003h", output)
     check_tail(image, output, "Hello from my program!")
 
-    # GET_ARGS writes status and count into the active mailbox. Stop on
-    # the OUT, inspect the reply, then copy status to 9000h.
-    image, output = launch("debug-dma", "base 20000", "poke fef0 ff ff",
-                           "poke 1fef0 99", "poke 0 3e 13 d3 07 3a f0 fe 32 00 90 76",
-                           "watch iowr 07", "break iowr 07", "debug 0", "dump fef0 fef2",
-                           "run", "dump 9000 9001", "dump 1fef0 1fef2")
-    for marker in ("iowr break at 1307", "2FEF0  00 00", "29000  00", "3FEF0  99"):
-        require(output.count(marker) == 1, image, marker, output)
+    # Stop in SET_MS after its first operand, complete the setter and
+    # verify idle CTRL and DATA with no write into the neighboring bank.
+    image, output = launch("debug-control", "base 20000", "poke 9000 ff ff ff ff ff ff",
+                           "poke 19000 99", "poke 0 3e 12 d3 05 af d3 06 3e 90 d3 06"
+                           " 3e 02 d3 06 af d3 06 21 00 90 db 05 77 23 db 06 77 76",
+                           "watch iowr 06", "break iowr 06", "debug 0", "dump 9000 9005",
+                           "break iowr off", "run", "dump 9000 9005", "dump 19000 19001")
+    for marker in ("iowr break at 0006", "29000  FF FF FF FF  FF FF",
+                   "29000  00 FF FF FF  FF FF", "39000  99"):
+        require(output.upper().count(marker.upper()) == 1, image, marker, output)
+
+    # Stop after issuing SYSINFO. Attach a new route while paused, then
+    # read the latched header. Reissuing SYSINFO must see the new attachment.
+    image, output = launch("debug-sysinfo", "poke 0 3e 01 d3 05 21 00 90 01 06 09"
+                           " ed b2 3e 01 d3 05 06 09 ed b2 76",
+                           "watch iowr 05", "break iowr 05", "debug 0",
+                           "attach 1 rw uart1", "break iowr off", "run", "dump 9000 9011")
+    require("iowr break at 0105" in output and
+            re.search(r"09000  5a 38 01 ..  00 11 00 00  00 5a 38 01  .. 00 11 22", output, re.I),
+            image, "SYSINFO snapshot preserved across debugger stop; refreshed on new command", output)
+
+    # Commit a native write, stop before reading its result and resume
+    # after a monitor command. The file must contain the record exactly once.
+    program = bytes.fromhex(
+        "3e 30 d3 05 3e 00 d3 06 3e 11 d3 06 3e 06 d3 06 db 06"
+        " 3e 32 d3 05 3e 00 d3 06 3e 12 d3 06"
+        " 3e 33 d3 05 3e 03 d3 06 af d3 06"
+        " 3e 44 d3 05")
+    reply_pc = 0x1000 + len(program)
+    program += bytes.fromhex("db 06 32 00 13 3e 48 d3 05 db 06 32 01 13 76")
+    pokes = tuple(f"poke {0x1000+i:x} {program[i:i+16].hex(' ')}"
+                  for i in range(0, len(program), 16))
+    image, output = launch(
+        "debug-write", *pokes, "poke 1100 50 41 55 53 45 2e 42 49 4e 00",
+        "poke 1200 41 42 43", "poke 1300 ff ff",
+        f"watch opfetch {reply_pc:x}", f"break opfetch {reply_pc:x}", "debug 1000", "dir",
+        "break opfetch off", "run", "dump 1300 1301")
+    require(f"opfetch break at {reply_pc:x}" in output.lower() and
+            "01300  00 00" in output,
+            image, "WRITE reply and CLOSE success after resumption", output)
+    require(mtools("mtype", image, "::/TESTS/PAUSE.BIN") == b"ABC",
+            image, "write committed exactly once", output)
+
+    # Deliver Ctrl+] on the actual I/O strobe (including a PWM WAIT
+    # sample just before it), and after dispatch. Resume without losing
+    # the command or advancing the reply twice.
+    for clock in ("debug", "run"):
+        for timing in ("before", "after"):
+            for event in (1, 2, 3):
+                image, output = launch(
+                    f"pause-{clock}-{timing}-{event}",
+                    "poke 0 3e 01 d3 05 db 06 32 00 90 db 06 32 01 90 76",
+                    clock + " 0", "run", "dump 9000 9001",
+                    mode=f"pause-{timing}-{event}", report=False)
+                require("09000  5A 38" in output, image,
+                        "SYSINFO reply survives I/O pause exactly once", output)
+
+    # Pause at the final length setter byte, deferred native write,
+    # and its reply. The write must advance the file exactly once.
+    for clock in ("debug", "run"):
+        for timing in ("before", "after"):
+            for event in (11, 12, 13):
+                image, output = launch(
+                    f"pause-write-{clock}-{timing}-{event}", *pokes,
+                    "poke 1100 50 41 55 53 45 2e 42 49 4e 00",
+                    "poke 1200 41 42 43", "poke 1300 ff ff",
+                    clock + " 1000", "run", "dump 1300 1301",
+                    mode=f"pause-{timing}-{event}", report=False)
+                require("01300  00 00" in output and
+                        mtools("mtype", image, "::/TESTS/PAUSE.BIN") == b"ABC",
+                        image, "native write and close succeed exactly once", output)
+
+    # FDh accepts a staged sector only on status IN. Pause before and
+    # after that IN and change guest RAM before resuming.
+    hdsk = " ".join(f"3e {value:02x} d3 fd" for value in (3, 0, 1, 0, 0, 0, 0x12))
+    for clock in ("debug", "run"):
+        for timing in ("before", "after"):
+            image, output = launch(
+                f"pause-hdsk-{clock}-{timing}", "mount 1 BLKTEST.IMG",
+                f"poke 0 {hdsk} db fd 32 00 90 76", "poke 1200 5a",
+                clock + " 0", "poke 1200 a5", "run", "dump 9000 9000",
+                "unmount 1", mode=f"pause-{timing}-8", report=False)
+            expected = block[:512] + b"\x5a" + bytes(511) + block[1024:]
+            require("09000  00" in output and mtools("mtype", image, BLOCK_PATH) == expected,
+                    image, "FDh status commits the staged sector once", output)
+
+    # An enabled HALT ends the session under either clock.
+    for clock in ("debug", "run"):
+        image, output = launch(
+            f"{clock}-close-halt", "poke 0 3e 30 d3 05 3e 00 d3 06 3e 11 d3 06"
+            " 3e 06 d3 06 db 06 76", "poke 1100 4c 4f 43 4b 2e 42 49 4e 00",
+            clock + " 0", "del LOCK.BIN", report=False)
+        require("LOCK.BIN" not in mtools("mdir", image, "-b", "::/TESTS/").decode(),
+                image, "native file released on HALT", output)
 
     # SIMH supplies FFh on acknowledge. IM 0 executes RST 38h, IM 1
     # enters 0038h directly, and IM 2 reads the vector across 20FFh.
@@ -304,17 +390,63 @@ def run(workdir, execute, card):
     # LD A,'K' / OUT (11h),A / HALT at a nonzero base. Leave a different
     # window selected with HALT at its reset vector, as a long ROM load can.
     image, output = launch("reset-bank", "base 20000", "poke 0 3e 4b d3 11 76",
-                           "poke 10000 76", "run 0", report=False)
+                           "poke 10000 76", "run 0", mode="banks-54", report=False)
     check_tail(image, output, "K")
 
-    # LD A,1Ah / OUT (7),A four times / HALT selects 1A1Ah and starts
-    # another selection. Launching a fresh PRG must reset both states.
-    image, output = launch("reset-mailbox", "poke 0 3e 1a d3 07 d3 07 d3 07 d3 07 76",
+    # End a guest with a partially written SET_MS command. The next
+    # launch must start with idle CTRL, cleared timer offset and new arguments.
+    image, output = launch("reset-control", "poke 0 3e 12 d3 05 3e aa d3 06 d3 06 76",
                            "run 0", "/EXAMPLES/args.prg fresh", report=False)
     check_tail(image, output, "Args: 1", "0: fresh")
 
     image, output = launch("args", "/EXAMPLES/args.prg one two-words 3")
     check_tail(image, output, "Args: 3", "0: one", "1: two-words", "2: 3")
+
+    image, output = launch("args-empty", "/EXAMPLES/args.prg")
+    check_tail(image, output, "Args: 0")
+
+    prefix = "/EXAMPLES/args.prg "
+    argument = "x" * (255 - len(prefix))
+    script = workdir / "LONG.Z8C"
+    script.write_text(prefix + argument + "\n")
+    mtools("mcopy", template, script, "::/TESTS/")
+    image, output = launch("args-long-script", "long.z8c")
+    require(output.partition(HALT)[0].replace("\r", "").rstrip("\n").endswith("Args: 1\n0: " + argument),
+            image, "full argument from a maximum-length script line", output)
+
+    # Wait for the monitor to set a guest flag after Ctrl+]. Read the
+    # argument count and copy the strings only after the debugger resumes.
+    pause = workdir / "PAUSE.PRG"
+    pause.write_bytes(bytes.fromhex(
+        "a5 54 00 01 00 90"
+        " 3a 00 80 b7 28 fa 3a 00 90 32 00 81"
+        " 21 01 90 11 01 81 01 10 00 ed b0 76"))
+    mtools("mcopy", template, pause, "::/TESTS/")
+    image = workdir / "args-pause.img"
+    shutil.copyfile(template, image)
+    keys = (b"base 20000\rpoke 8000 00\rpoke 19000 99\r"
+            b"/TESTS/PAUSE.PRG hello\r\x1dpoke 8000 01\rrun\r"
+            b"dump 8100 8110\rdump 19000 19001\rquit\r")
+    output = execute(image, "interactive", keys=keys)
+    require("28100  02 2F 54 45  53 54 53 2F" in output.upper() and
+            "39000  99" in output, image, "guest arguments survive pause at a nonzero base", output)
+
+    # The header's bank byte overrides the monitor base. Load across 8000h
+    # and deliver arguments into a reserved region in the loaded image.
+    banked = workdir / "BANKED.PRG"
+    # LD A,(8101h); OUT (11h),A; LD A,(8100h); ADD A,'0'; OUT (11h),A; HALT.
+    # Entry crosses the page boundary, and the argument block starts at 8100h.
+    # The first byte of the argument block is the token count.
+    code = bytes.fromhex("3a 01 81 d3 11 3a 00 81 c6 30 d3 11 76")
+    banked.write_bytes(bytes.fromhex("a5 93 f8 7f 00 81") + code + bytes(0x209))
+    mtools("mcopy", template, banked, "::/TESTS/")
+    image, output = launch("prg-banks", "base 20000", "poke 0 76", "poke 7ff8 76",
+                           "banked.prg two", "base", "base 10000", "dump 8000 8002",
+                           "base 40000", "dump 8100 8105", mode="banks-93", report=False)
+    require("b2" in output and "current base address is 20000" in output and
+            "18000  C3 F8 7F" in output.upper() and
+            "48100  02 62 61 6E  6B 65" in output.upper(),
+            image, "PRG mapping, reset vector and arguments in the selected pages", output)
 
     image, output = launch("cat", "path /EXAMPLES", "cat.prg CAT.TXT")
     cat_text = f"{first_line}\r\n{second_line}\r\n{last_line}\r\n"
@@ -322,11 +454,11 @@ def run(workdir, execute, card):
             f"the full text with CRLF line endings ({cat_text!r})", output)
 
     image, output = launch("ticks", "/EXAMPLES/ticks.prg", report=False)
-    ticks = re.fullmatch(r"Ticks: ([0-9A-F]{8})\nwaiting approx 1 second\nTicks: ([0-9A-F]{8})",
+    ticks = re.fullmatch(r"Milliseconds: ([0-9A-F]{8})\nwaiting approx 1 second\nMilliseconds: ([0-9A-F]{8})",
                          "\n".join(guest_lines(output)[-3:]))
-    require(ticks is not None, image, "two hexadecimal tick readings around the wait message", output)
+    require(ticks is not None, image, "two hexadecimal millisecond readings around the wait message", output)
     delta = (int(ticks[2], 16) - int(ticks[1], 16)) & 0xFFFFFFFF
-    require(50 <= delta <= 51, image, f"50 simulated timer ticks to elapse (got {delta})", output)
+    require(1000 <= delta <= 1001, image, f"1000 simulated milliseconds to elapse (got {delta})", output)
 
     image, output = launch("clock", "/EXAMPLES/clock.prg")
     check_tail(image, output, "26-12-10 20:30:00")
@@ -366,6 +498,83 @@ def run(workdir, execute, card):
     require(all(entry.rstrip(b"/") != b"::/_Z8CTST" for entry in root_entries),
             image, "cleanup of /_Z8CTST", output)
 
+    image, output = launch("zsdos-debug-exit", "cpmtest.com", "debug", mode="zsdos-debug")
+    check_tail(image, output, "CP/M BDOS is ready.")
+
+    # A malformed discovery response must stop before any BDOS setup
+    # and before entering the COM program.
+    for mode in ("bad-count", "bad-revision"):
+        image, output = launch(f"zsdos-{mode}", "cpmtest.com", mode=mode)
+        require(guest_lines(output) == ["mounted A: -> /_CPNTST", "mounted B: -> /_BDOSTST"],
+                image, "COM not entered after a failed probe", output)
+
+    # Force a real reset error by moving the captured standalone root
+    # while the guest is stopped. Protection, default drive and DMA must
+    # remain coherent and no file operation may reach either drive.
+    def bdos_call(fn, de=0, result=None):
+        code = bytes((0x11, de & 255, de >> 8, 0x0e, fn, 0xcd, 5, 0))
+        if result is not None:
+            code += bytes((0x22, result & 255, result >> 8))
+        return code
+
+    # A failed protection or mode reply must leave its setting dirty.
+    # Query protection again and require a successful resend.
+    for setting in (28, 45):
+        image = workdir / f"zsdos-bad-setting-{setting}.img"
+        shutil.copyfile(template, image)
+        com = workdir / "SETTING.COM"
+        com.write_bytes(bdos_call(45, 3) + bdos_call(28) +
+                        bdos_call(29, result=0x9000) + bdos_call(29, result=0x9002) + b"\x76")
+        mtools("mcopy", image, com, "::/TESTS/")
+        output = execute(image, f"bad-setting-{setting}", "setting.com", "dump 9000 9003")
+        require("09000  FF 01 01 00" in output, image,
+                "failed setting rejects the call and is resent", output)
+
+    for fn in (13, 37):
+        for preserve in (0, 4):
+            image = workdir / f"failed-reset-{fn}-{preserve}.img"
+            shutil.copyfile(template, image)
+            code = (bdos_call(45, 3) + bdos_call(101, preserve) +
+                    bdos_call(14, 1) + bdos_call(28) + bdos_call(26, 0x7000) +
+                    bdos_call(29, result=0x9000))
+            # Wait for monitor to invalidate drive A's captured path.
+            wait1 = 0x100 + len(code)
+            code += bytes.fromhex("3a 00 80 b7 28 fa")
+            mask = 2 if fn == 37 else 0
+            code += (bdos_call(fn, mask, 0x9002) +
+                     bdos_call(25, result=0x9004) + bdos_call(29, result=0x9006) +
+                     bdos_call(47, result=0x9008) + bdos_call(22, 0x200, 0x900a))
+            # After a failed create, wait for the monitor to restore A.
+            wait2 = 0x100 + len(code)
+            code += bytes.fromhex("3a 01 80 b7 28 fa")
+            code += (bdos_call(fn, mask, 0x900c) + bdos_call(25, result=0x900e) +
+                     bdos_call(29, result=0x9010) + bdos_call(22, 0x200, 0x9012) +
+                     bdos_call(16, 0x200) + b"\x76")
+            assert len(code) <= 256
+            com = workdir / "RESET.COM"
+            com.write_bytes(code.ljust(256, b"\0") + b"\0WRONG   BIN" + bytes(24))
+            mtools("mcopy", image, com, "::/TESTS/")
+            keys = (f"share B /_BDOSTST\rcd /TESTS\rpoke 8000 00 00\r"
+                    f"break opfetch {wait1:x}\rRESET.COM\r\x1ddebug\rbreak opfetch off\r"
+                    f"cd /\rren TESTS MOVED\rpoke 8000 01\rbreak opfetch {wait2:x}\r"
+                    "run\r\x1ddebug\rbreak opfetch off\rdump 9000 900b\r"
+                    "ren MOVED TESTS\rpoke 8001 01\rrun\r"
+                    "dump 900c 900f\rdump 9010 9013\rquit\r").encode()
+            output = execute(image, "interactive", keys=keys)
+            require("09000  02 00 FF 01  01 00 02 00  00 70 FF 01" in output,
+                    image, "failed reset preserves local and AVR selections and blocks create", output)
+            drive = "00" if fn == 13 else "01"
+            mask = "02" if preserve else "00"
+            status = "FF 02" if preserve and fn == 37 else "00 00"
+            require(f"00 00 {drive} 00" in output and
+                    f"09010  {mask} 00 {status}" in output,
+                    image, "successful reset recovers selections and protection", output)
+            a = mtools("mdir", image, "-b", "::/TESTS/")
+            b = mtools("mdir", image, "-b", "::/_BDOSTST/")
+            require((b"WRONG.BIN" in a) == (fn == 13) and
+                    (b"WRONG.BIN" in b) == (fn == 37 and not preserve),
+                    image, "file created only on selected drive after recovery", output)
+
     image, output = launch("bdostest", "bdostest.com")
     check_suite(image, output, BDOSTEST, "Summary: 13 passed, 0 failed")
     require(mtools("mdir", image, "-b", "::/_BDOSTST") == b"", image, "empty /_BDOSTST", output)
@@ -391,18 +600,23 @@ def run(workdir, execute, card):
     check_suite(image, output, DSKTEST, "Summary: 8 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, FLOPPY_PATH) == floppy, image, "byte-for-byte floppy restoration", output)
 
-    # Probe the filesystem DMA transport and timer byte register independently.
+    # Probe the fixed control pair and confirm that CTRL reports 53 bytes.
+    # Read identification, feature word and all routes without transmitting
+    # anything on the connected console or auxiliary UART.
     image, output = launch("z80ctrl-ports", "survey", "about features", "attach 2 w Z80CTRL.TXT",
-                           "poke 0 db 07 d3 15 3e 10 d3 05 db 06 d3 15 76",
+                           "poke 0 3e 01 d3 05 db 05 d3 15 01 06 09"
+                           " ed 78 d3 15 10 fa af d3 05 db 05 d3 15 76",
                            "run 0")
     require("Board: z80ctrl REV6 (20 MHz)" in output and
             "IOX SPI masks: 0x10,0,0,0,0,0,0" in output and
             "I/O wait: 00-FF\n" in output and "rtc\n" in output and
-            "  05-07 z80ctrl" in output and "Memory: 512K RAM (banked)" in output and
+            "  05-06 z80ctrl" in output and "Memory: 512K RAM (banked)" in output and
             "  12-13 acia1 (unattached)" in output,
             image, "survey output for fixed ports", output)
-    require(mtools("mtype", image, "::/TESTS/Z80CTRL.TXT") == bytes((0xa5, 50)),
-            image, "z80ctrl discovery and timer", output)
+    reply = mtools("mtype", image, "::/TESTS/Z80CTRL.TXT")
+    require(len(reply) == 11 and reply[:4] == bytes((53, 0x5a, 0x38, 1)) and
+            reply[5:] == bytes((0, 0x11, 0, 0x30, 0, 0)),
+            image, "SYSINFO identity, route snapshot and cancellation", output)
 
     # Verify ACIA2/3 fixed ports (14-15, 16-17), survey output, and independent attachments.
     image, output = launch("acia-files", "attach 2 r CAT.TXT", "attach 3 w OUTPUT.TXT",

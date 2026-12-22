@@ -109,7 +109,7 @@ Z80CTRL_SUITE=monitor Z80CTRL_KEEP=1 pio run -e host -t integration
 | `monitor` | [Monitor and file commands], image mounts, directory shares, debugger and console input | The runner creates the files |
 | `disasm` | [Comparison with the assembler listing] | The runner assembles the instruction fixture |
 | `guests` | [Guest programs], the [guest suites] and the [packaged AltairZ80 disks] | Guest binaries and the `SIMH/` directory |
-| `benchmark` | [Time FGETFREE requests], selector dispatch, port I/O and memory transfers | Z8CTEST with `bench` and `benchio` |
+| `benchmark` | [Time FGETFREE requests], SYSINFO dispatch, port I/O and memory transfers | Z8CTEST with `bench` and `benchio` |
 | `romwbw` | [Boots and relaunches], CP/M 2.2, banked CP/M 3 and CP/NET reads | RomWBW ROM and combo disk |
 | `both` | `monitor`, `disasm` and `guests` | Same as `guests` |
 | `all` | `both` and `romwbw` | Guest binaries, ROM and combo disk |
@@ -134,18 +134,18 @@ Z80CTRL_SUITE=benchmark pio run -e host -t integration
 
 The runner checks that `bench micro` cleans up its scratch file when
 the disk image is missing and preserves an existing file with the
-same name. It then flips one bit in selector read 2,048 and sets an error status in
+same name. It then flips one bit in CTRL count read 2,048 and sets an error status in
 `FGETFREE` reply 2,048. Both guests must stop at the bad reply
 and `bench report` must reject the incomplete batch. The runner then
 times three fresh batches of 4,096 requests. Each batch must also
 pass the [port and memory checks](hardware-validation.md#time-bus-operations)
-and 4,096 selector round trips. Each guest must stop on HALT.
+and 4,096 SYSINFO command/count round trips. Each guest must stop on HALT.
 The runner checks every operation count and prints the mean and range
 in nanoseconds per operation, including the timer overhead. The `timer`
 row gives the shortest of 64 empty measurements.
 
 The separate loop timing in microseconds per request starts at the
-first emulated DMA port write for `FGETFREE` and ends
+first CTRL write for `FGETFREE` and ends
 when the AVR releases /BUSRQ for the last reply. This includes emulation
 and guest checks between requests. Loading the program and printing the
 result happen outside the interval. Compare runs on the same host.
@@ -289,7 +289,7 @@ can leave a partial log.
 
 When a scripted guest reaches the cycle limit, the trace shows the PC,
 recent instruction fetches and bank selections. It also reports the last
-port access, DMA mailbox and console byte if the guest used those services.
+port access, received control command and console byte if the guest used those services.
 
 ## How the host runs a guest
 

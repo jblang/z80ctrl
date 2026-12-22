@@ -50,7 +50,6 @@
 #include "bdos/bdos.h"
 #include "control.h"
 #include "simh/image.h"
-#include "dma.h"
 #include "fat/fat.h"
 #include "avr_uart.h"
 #include "z80.h"
@@ -149,36 +148,83 @@ static inline void select_bank_post_reset(void)
 }
 #endif
 
-/** @brief Prepare the guest state and vector while the AVR owns the bus.
- * @param addr Reset destination as for z80_reset().
- */
-static void prepare_reset(uint32_t addr)
+/** @brief Release session resources while the AVR owns the bus. */
+void z80_end_session(void)
 {
-    fetch_state = FETCH_START;
+#if FEAT_CPM_FAT
+    FRESULT closed = bdos_close_all(true);
+    if (closed != FR_OK)
+        printf_P(PSTR("CP/M file close failed (%u)\n"), closed);
+    bdos_finish();
+#endif
+    FRESULT fat_closed = fat_close_all();
+    if (fat_closed != FR_OK)
+        printf_P(PSTR("native file close failed (%u)\n"), fat_closed);
+    acia_reset();
+    simh_image_sync_all(true);
+#if FEAT_SIMH_HDSK
+    simh_image_lock(false);
+#endif
 #if FEAT_SIMH_PSEUDO
     simh_end();
 #endif
 #if FEAT_SIMH_HDSK
     simh_hdsk_reset();
 #endif
-    dma_mailbox_reset();
     control_reset();
+}
+
+/** @brief Prepare guest state and the reset vector while the AVR owns the bus.
+ * @param addr Reset destination as for z80_reset().
+ * @param banks Native PRG mapping, or -1 for the monitor base mapping.
+ */
+static void prepare_reset(uint32_t addr, int16_t banks)
+{
+    fetch_state = FETCH_START;
     sn76489_mute();
     /* JP nn at the reset vector, with a little-endian target operand. */
     uint8_t reset_vect[] = { 0xC3, (addr & 0xFF), ((addr >> 8) & 0xFF) };
-    if (addr > 0x0002) {
-        mem_write_banked(0x0000, reset_vect, 3);
+    if (banks >= 0) {
+        mem_bank_native((uint8_t)banks);
+        if (addr > 0x0002)
+            mem_write(0, reset_vect, sizeof reset_vect);
+    } else {
+        if (addr > 0x0002)
+            mem_write_banked(0, reset_vect, sizeof reset_vect);
+        select_bank_pre_reset();
     }
-    select_bank_pre_reset();
+}
+
+/** @brief Reset the CPU and restore the selected startup bank mapping.
+ * @param addr Reset destination as for z80_reset().
+ * @param banks Native PRG mapping, or -1 for the monitor base mapping.
+ */
+static void reset_cpu(uint32_t addr, int16_t banks)
+{
+    prepare_reset(addr, banks);
+    bus_release();
+    bus_reset();
+    if (banks < 0)
+        select_bank_post_reset();
+    else if (mem_type == MEM_512K_ROM_RAM)
+        mem_bank_native((uint8_t)banks);
+    reset_tms();
 }
 
 void z80_reset(uint32_t addr)
 {
-    prepare_reset(addr);
-    bus_release();
-    bus_reset();
-    select_bank_post_reset();
-    reset_tms();
+    z80_end_session();
+    z80_reset_loaded(addr);
+}
+
+void z80_reset_loaded(uint32_t addr)
+{
+    reset_cpu(addr, -1);
+}
+
+void z80_reset_prg(uint16_t addr, uint8_t banks)
+{
+    reset_cpu(addr, banks);
 }
 
 /* Hardware-clock execution ------------------------------------------------ */
@@ -273,21 +319,6 @@ static inline void timer_irq_stop(void)
 }
 #endif
 
-#if FEAT_CPM_FAT
-/** @brief Close cached CP/M FAT files and report any FatFs error. */
-static inline void close_cpm_files(void)
-{
-    FRESULT closed = bdos_close_all(true);
-    if (closed != FR_OK)
-        printf_P(PSTR("CP/M file close failed (%u)\n"), closed);
-}
-#else
-/** @brief No-op when CP/M FAT support is disabled. */
-static inline void close_cpm_files(void)
-{
-}
-#endif
-
 /** @brief Report only the watched signals that stopped execution.
  * @param asserted Active signals selected by the break mask.
  */
@@ -301,6 +332,33 @@ static void report_signals(uint8_t asserted)
             report &= ~bit;
         }
     }
+}
+
+/** @brief Finish a waited I/O cycle and return the bus to the monitor.
+ * Called with the clock stopped. A completed dispatch may still have
+ * /BUSACK asserted, in which case there is no outstanding guest cycle.
+ * @param asserted Signals that caused the stop, or zero for a key stop.
+ */
+static void stop_guest(uint8_t asserted)
+{
+#if FEAT_SIMH_PSEUDO
+    /* Draining a pending speed request must not restart the stopped PWM. */
+    simh_run_drain();
+#endif
+    if (GET_BUSACK && !GET_WAIT && !(asserted & RESET))
+        iorq_dispatch();
+#if FEAT_SIMH_PSEUDO
+    simh_run_stop();
+#endif
+    timer_irq_stop();
+    if (asserted)
+        report_signals(asserted);
+    while (!bus_request())
+        ;
+    if (asserted & (HALT | RESET))
+        z80_end_session();
+    else
+        simh_image_sync_all(false);
 }
 
 void z80_run(void)
@@ -349,31 +407,9 @@ void z80_run(void)
                 break;
         }
     }
-    if (asserted)
-        report_signals(asserted);
-    timer_irq_stop();
-#if FEAT_SIMH_PSEUDO
-    /* Stop guest execution before releasing its SIMH session resources. */
     clk_stop();
     CLK_LO;
-    while (!bus_request())
-        ;
-    simh_end();
-#endif
-#if FEAT_SIMH_HDSK
-    simh_hdsk_reset();
-#endif
-    acia_reset();
-    control_reset();
-    close_cpm_files();
-    fat_close_all();
-    simh_image_sync_all(true);
-#if !FEAT_SIMH_PSEUDO
-    clk_stop();
-    CLK_LO;
-    while (!bus_request())
-        ;
-#endif
+    stop_guest(asserted);
 }
 
 /* Software-clock debugger ------------------------------------------------- */
@@ -851,6 +887,7 @@ static void debug_loop(uint32_t cycles)
     debug_active_t active = debug_filter_init(&filter);
     /* Start unsynced so the first edge always samples bus_status(). */
     bool iox_synced = false;
+    uint8_t asserted = 0;
     WATCH_FLAG_CLEAR();
     debug_console_start();
 
@@ -874,11 +911,9 @@ static void debug_loop(uint32_t cycles)
         /* Re-check after the slow SPI snapshot to catch keys arriving mid-read. */
         if (WATCH_FLAG_GET())
             break;
-        uint8_t asserted = ~status.xflags & halt_mask;
-        if (asserted) {
-            report_signals(asserted);
+        asserted = ~status.xflags & halt_mask;
+        if (asserted)
             break;
-        }
         if (!IORQ_STATUS) {
             iorq_dispatch();
             status.data = iorq_last_data;
@@ -896,9 +931,7 @@ static void debug_loop(uint32_t cycles)
             break;
         }
     }
-    while (!bus_request())
-        ;
-    simh_image_sync_all(false);
+    stop_guest(asserted);
     debug_console_stop();
 }
 
@@ -918,7 +951,8 @@ void z80_debug_from(uint32_t addr)
         return;
     }
 #endif
-    prepare_reset(addr);
+    z80_end_session();
+    prepare_reset(addr, -1);
     reset_tms();
     bus_release();
     /* Requesting the bus here would clock past the first M1. */

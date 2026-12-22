@@ -68,6 +68,21 @@ void mem_bank_addr(uint32_t addr)
             io_out(MEM_BANK_BASE + i, page + i);
     }
 }
+
+void mem_bank_native(uint8_t banks)
+{
+    if (mem_type == MEM_512K_RAM) {
+        io_out(MEM_BANK_BASE, banks);
+    } else if (mem_type == MEM_512K_ROM_RAM) {
+        uint8_t low = 0x20 + ((banks & 0x0f) << 1);
+        uint8_t high = 0x20 + ((banks >> 4) << 1);
+        io_out(BANK_ENABLE, 1);
+        io_out(MEM_BANK_BASE, low);
+        io_out(MEM_BANK_BASE + 1, low + 1);
+        io_out(MEM_BANK_BASE + 2, high);
+        io_out(MEM_BANK_BASE + 3, high + 1);
+    }
+}
 #else
 mem_type_t mem_type = MEM_64K;
 #endif
@@ -387,38 +402,35 @@ void mem_write_banked_P(uint32_t addr, const void* buf, uint32_t len)
 /** @brief Load a binary file into guest memory using a caller-supplied scratch buffer.
  * @param mem_writefunc Writer callback for guest memory.
  * @param filename FAT path to open for reading.
- * @param start Load address, or negative to read a two-byte little-endian header.
+ * @param start Load address.
  * @param offset Byte offset within the source file.
  * @param len Maximum bytes to copy, or zero for the 1 MiB limit.
  * @param buf Caller-supplied 512-byte transfer buffer.
- * @return Load address on success, 0 on header read failure, or (uint32_t)-1 if open fails.
+ * @return Load address on success or UINT32_MAX on file operation failure.
  */
-static NOINLINE uint32_t mem_loadbin_buf(mem_writefunc_t mem_writefunc, char* filename, int32_t start, uint32_t offset, uint32_t len, uint8_t* buf)
+static NOINLINE uint32_t mem_loadbin_buf(mem_writefunc_t mem_writefunc, char* filename, uint32_t start, uint32_t offset, uint32_t len, uint8_t* buf)
 {
     FIL fil;               /* FAT source file opened for this load. */
-    UINT br;               /* Actual bytes read for an optional address header. */
-    uint16_t load = start; /* Returned address, replaced by the file header when used. */
+    uint16_t load = start; /* Low 16 bits of the destination. */
     if (len == 0)
         len = 0x100000;
     if (ffw_open(&fil, NULL, filename, FA_READ) != FR_OK)
         return -1;
-    if (ffw_seek(&fil, offset) == FR_OK) {
-        if (start < 0) {
-            // if starting address is not specified, get it from
-            // the first two bytes of file a la C64 PRG files
-            if (ffw_read(&fil, &load, 2, &br) != FR_OK) {
-                ffw_close(&fil);
-                return 0;
-            }
-            start = load;
-        }
-        mem_stream_from_file(&fil, mem_writefunc, start, len, buf, 512, false, true, NULL);
+    FRESULT fr = ffw_seek(&fil, offset);
+    if (fr == FR_OK) {
+        /* Retain the requested maximum, but reject short reads before EOF. */
+        uint32_t remaining = f_tell(&fil) < f_size(&fil) ? f_size(&fil) - f_tell(&fil) : 0;
+        if (len > remaining)
+            len = remaining;
+        fr = mem_stream_from_file(&fil, mem_writefunc, start, len, buf, 512, true, true, NULL);
+        if (fr != FR_OK)
+            puts_P(PSTR("incomplete binary load"));
     }
-    ffw_close(&fil);
-    return load;
+    FRESULT closed = ffw_close(&fil);
+    return fr == FR_OK && closed == FR_OK ? load : UINT32_MAX;
 }
 
-uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, int32_t start, uint32_t offset, uint32_t len)
+uint32_t mem_loadbin(mem_writefunc_t mem_writefunc, char* filename, uint32_t start, uint32_t offset, uint32_t len)
 {
     uint8_t buf[512]; /* Scratch between file reads and the destination writer. */
     return mem_loadbin_buf(mem_writefunc, filename, start, offset, len, buf);

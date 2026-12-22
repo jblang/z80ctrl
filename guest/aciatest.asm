@@ -21,11 +21,11 @@
 
 ; @file aciatest.asm: Self-checking suite for the two UART-connected ACIA pairs and UART1
 
-        org     0feh
-        dw      0100h                   ; .prg load/entry address
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, arg_count
 
-start:
-        ld      sp, z8c_mb
+        ld      sp, Z8C_STACK
         call    z8c_dma_require
         jp      main
 
@@ -33,11 +33,8 @@ start:
 
 ; With a UART1 TX-to-RX jumper, the loopback argument enables receive tests.
 main:
-        ld      hl, argbuf
-        ld      de, 128
-        call    z8c_sys_args
-        jr      nz, bad_args
-        ld      a, b
+        ld      a, (arg_count)
+        ld      de, argbuf
         cp      2
         jr      c, start_suite
         jr      nz, bad_args
@@ -150,10 +147,15 @@ ret_fail:
 ; ============================================================================
 ; Require both physical pairs. File outputs can also report TX-ready.
 t_pairs:
-        ld      c, Z8C_CTRL_SEL
-        ld      a, Z8C_UART_PAIRS
-        call    z8c_ctrl_rd
-        cp      03h                     ; FFh on older firmware must fail too
+        call    z8c_probe
+        jp      nz, ret_fail
+        in      a, (Z8C_CTRL_DAT)       ; features low
+        in      a, (Z8C_CTRL_DAT)       ; features high
+        in      a, (Z8C_CTRL_DAT)       ; ACIA0 route
+        cp      11h
+        jp      nz, ret_fail
+        in      a, (Z8C_CTRL_DAT)       ; ACIA1 route
+        cp      22h
         jp      nz, ret_fail
         ld      c, Z8C_ACIA0_CTL
 next_pair:
@@ -295,4 +297,5 @@ n_skip:         db 0
 loopback:       db 0
 
 ; Scratch RAM immediately after the loaded program.
-argbuf:         equ $
+arg_count:      equ $
+argbuf:         equ arg_count + 1

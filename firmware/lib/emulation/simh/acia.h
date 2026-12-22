@@ -70,6 +70,11 @@ void acia_list(void);
  * @return Bit n is set when both directions of ACIAn use UARTn (n = 0 or 1).
  */
 uint8_t acia_uart_pairs(void);
+/** @brief Inspect the serial routes for an ACIA.
+ * @param unit Zero-based ACIA number.
+ * @return Input route in the low nibble and output route in the high nibble.
+ */
+uint8_t acia_route(uint8_t unit);
 /** @brief Check a FAT file against active serial attachments.
  * @param file Candidate file.
  * @param writing Whether the new access can modify the file.

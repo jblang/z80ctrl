@@ -32,7 +32,7 @@ def register_cases(run_rev6_mock, firmware):
     )
     cli_sources = (
         "test/cli_mock_test.c", "lib/util/term.c", "test/memory16_mock.c", "src/cli.c", "src/cpm.c", "src/memory.c",
-        "lib/bus/memstream.c", *bdos_core, *fat_core, "test/acia_stub.c",
+        "lib/bus/memstream.c", "lib/emulation/dma.c", *bdos_core, *fat_core, "test/acia_stub.c",
         "lib/util/ffwrap.c", "lib/util/ihex.c", "lib/util/strutil.c",
     )
     no_rtc = ("-DFEAT_RTC=0",)
@@ -89,7 +89,7 @@ def register_cases(run_rev6_mock, firmware):
     )
     control_flags = ("-Werror=return-type", *no_simh)
     run_rev6_mock("control", control_sources, (*control_flags, *no_rtc))
-    spi_masks = "-DIOX_SPI_MASKS=0xf0,0x20,0x20,0,0x40,0,0x80"
+    spi_masks = "-DIOX_SPI_MASKS=0xf0,0,0x20,0,0x40,0,0x80"
     run_rev6_mock("control-spi-masks", control_sources, (*control_flags, spi_masks))
     run_rev6_mock("control-spi", control_sources,
                   (*control_flags, *no_rtc, "-DIOX_SPI_MASKS=0,0,0,0,0,0,0xf0"))
@@ -108,7 +108,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("simh-image", image_tests)
     run_rev6_mock("simh-image-no-fastseek", image_tests, ("-DFEAT_FASTSEEK=0",))
     run_rev6_mock("simh-image-no-floppy", image_tests, ("-DFEAT_SIMH_FLOPPY=0",))
-    dma_sources = ("test/dma_mock_test.c", "test/memory16_mock.c", "lib/emulation/dma.c")
+    dma_sources = ("test/dma_mock_test.c", "lib/bus/memstream.c", "lib/emulation/dma.c")
     dma_flags = ("-DF_CPU=20000000UL", "-Werror=return-type", *no_rtc)
     run_rev6_mock("dma", dma_sources, dma_flags)
     run_rev6_mock("dma-no-cpm", dma_sources, (*dma_flags, *no_cpm))

@@ -23,7 +23,7 @@
 /**
  * @file
  * @ingroup guest
- * @brief Handle-based native FatFs DMA interface on port 0x07.
+ * @brief Handle-based native FatFs control interface.
  *
  * The firmware owns the FatFs objects. File and directory handles are
  * separate namespaces, valid until close or normal guest exit. Writable
@@ -48,7 +48,7 @@
 /** @brief Path capacity in bytes, including the NUL terminator. */
 #define FAT_PATH_MAX  64
 
-/** @brief Native FAT opcodes sent to the unified DMA port. */
+/** @brief Internal native FAT request operations. */
 enum {
     FAT_CMD_OPEN     = 0x30, /**< Open a path and allocate a file handle. */
     FAT_CMD_CLOSE    = 0x31, /**< Close one file handle, or all files and directories with FFh. */
@@ -70,7 +70,7 @@ enum {
     FAT_CMD_GETFREE  = 0x41, /**< Report free KiB and sectors per cluster. */
 };
 
-/** @brief Twelve-byte mailbox shared by native FAT commands.
+/** @brief Internal request and result fields for native FAT operations.
  * @see @ref mailbox_field_labels
  */
 typedef struct __attribute__((packed)) {
@@ -113,10 +113,10 @@ _Static_assert(sizeof(fat_stat_t) == 22, "fat_stat_t must be 22 bytes");
 /** @brief Release native FAT handles at guest exit or explicit close-all.
  * The firmware attempts to close every open file and directory, then
  * invalidates their handles.
- * Close errors are not reported by this bulk cleanup.
+ * @return First close error, or FR_OK.
  * @ingroup guest
  */
-void fat_close_all(void);
+FRESULT fat_close_all(void);
 /** @brief Check a file against open native handles and ACIA attachments.
  * @param file Open file to compare.
  * @param writing Whether the new operation requires write access.
@@ -130,13 +130,21 @@ FRESULT fat_check_open(const FIL* file, bool writing);
  */
 FRESULT fat_guard_mutation(const char* path, bool close_bdos);
 
-/** @brief Execute a native FAT request and write back its status and results.
- * With FEAT_NATIVE_FAT off, return FR_NOT_ENABLED and report zero bytes for transfers.
- * Call while the AVR owns the bus. The mailbox and data pointers use the
- * current guest memory mapping.
- * @param addr Active mailbox address.
- * @param cmd FAT opcode in the 30h–41h range.
+/** @brief Begin a control command and invalidate a setter field when applicable.
+ * @param cmd Native control opcode.
  */
-void fat_execute(uint16_t addr, uint8_t cmd);
+void fat_control_start(uint8_t cmd);
+/** @brief Commit a completed address or length setter without bus work.
+ * @param cmd Setter opcode.
+ * @param value Little-endian operand decoded by the control parser.
+ */
+void fat_control_set(uint8_t cmd, uint16_t value);
+/** @brief Invalidate all selected file and directory addresses. */
+void fat_control_reset(void);
+/** @brief Consume native control operands and prepare their DATA reply.
+ * @param cmd Native control opcode.
+ * @param[in,out] data Encoded operands, then encoded results.
+ */
+void fat_control_execute(uint8_t cmd, uint8_t *data);
 
 #endif

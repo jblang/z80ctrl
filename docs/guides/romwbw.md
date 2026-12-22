@@ -16,18 +16,18 @@ HD0.IMG in slot B for HDSK unit 0. When the device list appears,
 look for `HDSK0:`, the disk image on your SD card. In this example
 it is disk 1.
 
-If the monitor asks for a 512-byte hard disk or an empty slot, an earlier
-mount is still in use. Run `unmount B:` or `unmount C:` for the slot
-named in the message, then try `romwbw` again.
+If the monitor reports an incompatible geometry, check the named slot
+with `mount`. If needed, press Ctrl+] at the boot prompt, enter `reset`
+to end the session, unmount that slot and try `romwbw` again.
 
 ```text
 z80ctrl:/>romwbw
 
-RomWBW HBIOS v3.7.0-dev.24, 2026-12-21
+RomWBW HBIOS v3.7.0-dev.28, 2026-12-22
 
 z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
-0 MEM W/S, 1 I/O W/S, INT MODE 1, Z80CTRL MMU
-0KB ROM, 512KB RAM, HEAP=0x5BAF
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x5BA0
 
 ...
 
@@ -35,15 +35,15 @@ Unit        Device      Type              Capacity/Mode
 ----------  ----------  ----------------  --------------------
 Char 0      SSER0:      RS-232            115200,8,N,1
 Disk 0      MD0:        RAM Disk          256KB,LBA
-Disk 1      HDSK0:      Hard Disk         1024MB,LBA
-Disk 2      HDSK1:      Hard Disk         1024MB,LBA
+Disk 1      HDSK0:      Hard Disk         49MB,LBA
 
 z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
 ```
 
-RomWBW lists two hard disk units even when only one image is mounted.
-The capacity shown is the driver’s limit. The prepared card has one
-image, so drives `F:` through `I:` on `HDSK1:` have no disk.
+RomWBW discovers the usable mounted hard disks and their capacities.
+The prepared card has one 49 MiB image. To change mounts, press Ctrl+]
+at the boot prompt and enter `reset` at the monitor before replacing an
+image. Then start the ROM again.
 
 Each *slice* in the disk image acts as a separate disk. At
 `Boot [H=Help]:`, enter the disk number followed by `.0` to boot
@@ -57,7 +57,7 @@ Booting Disk Unit 1, Slice 0, Sector 0x00000800...
 
 Volume "CP/M 2.2" [0xD000-0xFE00, entry @ 0xE600]...
 
-CBIOS v3.7.0-dev.24 [WBW]
+CBIOS v3.7.0-dev.28 [WBW]
 
 Configuring Drives...
 
@@ -66,12 +66,12 @@ Configuring Drives...
   C:=HDSK0:1
   D:=HDSK0:2
   E:=HDSK0:3
-  F:=HDSK1:0
-  G:=HDSK1:1
-  H:=HDSK1:2
-  I:=HDSK1:3
+  F:=HDSK0:4
+  G:=HDSK0:5
+  H:=HDSK0:6
+  I:=HDSK0:7
 
-  1907 Disk Buffer Bytes Free
+  2079 Disk Buffer Bytes Free
 
 CP/M-80 v2.2, 54.0K TPA
 
@@ -107,10 +107,9 @@ Un.Sl Label
 Boot [H=Help]:
 ```
 
-After the six labels, the scan can report `I/O ERROR` when it reads past
-the end of the image on `HDSK0:` and probes the empty `HDSK1:`. You can
-boot the listed slices. If the labels are missing, check the mounted
-images with `mount` at the z80ctrl prompt.
+The six labels indicate the bootable slices in the prepared image.
+If the labels are missing, check the mounted images with `mount` at the
+z80ctrl prompt.
 
 | Slice | System | What you can do with it |
 | --- | --- | --- |
@@ -123,6 +122,15 @@ images with `mount` at the z80ctrl prompt.
 
 RomWBW’s user guide covers [booting from disk][guide to booting from disk]
 and the [combo disk contents].
+
+## Update an existing disk
+
+The firmware, native programs, ZSDOS runtime, RomWBW ROM and CP/NET
+requesters must use the same control interface revision. Make a backup
+of your existing card and disk images before updating. Install the
+new distribution on a new card, or follow the [existing disk upgrade]
+procedure while you can still boot the old firmware and old CP/NET
+clients. It lets you keep the files on your existing RomWBW disk.
 
 ## Share SD card files with CP/NET
 
@@ -284,3 +292,5 @@ Boot [H=Help]: H
 [CP/NET file sharing steps]: #share-sd-card-files-with-cpnet
 [guide to booting from disk]: https://wwarthen.github.io/RomWBW/UserGuide/#starting-operating-systems-from-disk
 [combo disk contents]: https://wwarthen.github.io/RomWBW/UserGuide/#combo-hard-disk-image
+
+[existing disk upgrade]: ../developer/romwbw-port.md#update-an-existing-disk

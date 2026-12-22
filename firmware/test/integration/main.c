@@ -17,6 +17,7 @@
 #include "control.h"
 #include "uart.h"
 #include "z80ctrl.h"
+#include "z80.h"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -49,8 +50,6 @@ static FILE* open_image(const char* path)
 static int close_image(void)
 {
     bool failed = false;
-    /* Debug stops keep guest files open so execution can resume. Close
-     * them while the volume is still mounted when the host exits. */
     for (uint8_t unit = 0; unit < ACIA_COUNT; unit++) {
         if (!acia_attach(unit, ACIA_OUTPUT, ACIA_UNATTACHED, NULL))
             failed = true;
@@ -59,7 +58,11 @@ static int close_image(void)
     }
     if (FEAT_CPM_FAT && bdos_close_all(true) != FR_OK)
         failed = true;
-    fat_close_all();
+    if (fat_close_all() != FR_OK)
+        failed = true;
+    /* Report any guest file close failures above, then end the suspended
+     * session to release the RomWBW mount lock before unmounting the images. */
+    z80_end_session();
     for (uint8_t unit = 0; unit < SIMH_IMAGE_COUNT; unit++)
         if (simh_image_get(unit)->mounted && simh_image_unmount(unit) != FR_OK)
             failed = true;
@@ -144,7 +147,43 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
         boot((const char*[]){"1.0\r", NULL}, delay, false);
     else if (!strcmp(scenario, "cpm3"))
         boot((const char*[]){"1.3\r", NULL}, delay, false);
-    else if (!strcmp(scenario, "clock")) {
+    else if (!strcmp(scenario, "mounts")) {
+        command("mount B: /ALTAIR.DSK simh");
+        boot(NULL, delay, false);
+        assert(simh_image_get(1)->mounted && simh_image_get(1)->hdsk_simh);
+        assert(simh_image_get(7)->mounted && !simh_image_get(7)->hdsk_simh);
+        command("mount");
+        command("unmount B:");
+        command("mount B: /ROMWBW/HD0.IMG");
+        command("mount C: /ROMWBW/HD0.IMG");
+        assert(simh_image_get(1)->mounted && simh_image_get(1)->hdsk_simh);
+        assert(!simh_image_get(2)->mounted);
+        command("mount");
+
+        /* Continue from the existing boot prompt and ask for help. */
+        board_boot(NULL, delay, false);
+        host_uart_rx(0, 'H');
+        host_uart_rx(0, '\r');
+        command("run");
+        if (!board_sent_halt() || !watch_flag)
+            board_failure("unexpected return while resuming RomWBW");
+        assert(uart_testrx(0) && uart_getc(0) == watch_key);
+
+        command("reset");
+        command("unmount B:");
+        command("mount B: /ROMWBW/HD0.IMG");
+        assert(simh_image_get(1)->mounted && !simh_image_get(1)->hdsk_simh);
+        command("mount");
+        return;
+    } else if (!strcmp(scenario, "debug-halt")) {
+        boot(NULL, delay, false);
+        assert(simh_image_get(1)->mounted);
+        board_halt_next_fetch();
+        command("debug");
+        command("unmount 1");
+        assert(!simh_image_get(1)->mounted);
+        return;
+    } else if (!strcmp(scenario, "clock")) {
         const char* commands[] = {
             "1.0\r", "TIMER\r", "CPUSPD H\r", "DIR\r",
             "TIMER\r", "TIMER /Z\r", "TIMER\r", NULL,
@@ -154,6 +193,19 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
     } else if (!strcmp(scenario, "zsdos-clock")) {
         board_clock_run();
         boot((const char*[]){"1.1\r", "LDDS\r", NULL}, delay, false);
+        return;
+    } else if (!strncmp(scenario, "bad-count-", 10) || !strncmp(scenario, "bad-revision-", 13) ||
+               !strncmp(scenario, "bad-setting-", 12)) {
+        bool cpm3 = scenario[strlen(scenario) - 1] == '3';
+        bool revision = !strncmp(scenario, "bad-revision-", 13);
+        if (!strncmp(scenario, "bad-setting-", 12))
+            board_bad_setting(28, true);
+        else
+            board_bad_probe(revision, true);
+        command("share C /SHARE");
+        boot((const char*[]){cpm3 ? "1.3\r" : "1.0\r",
+                             cpm3 ? "NDOS3\r" : "CPNETLDR\r", NULL}, delay, false);
+        board_check_probe();
         return;
     } else if (!strcmp(scenario, "share22") || !strcmp(scenario, "share3")) {
         bool cpm3 = !strcmp(scenario, "share3");
@@ -232,10 +284,31 @@ int main(int argc, char** argv)
                 board_pulse(NMI);
             if (!strcmp(argv[2], "reset"))
                 board_pulse(RESET);
+            if (!strncmp(argv[2], "pause-before-", 13))
+                board_pause_io(strtoul(argv[2] + 13, NULL, 10), false);
+            if (!strncmp(argv[2], "pause-after-", 12))
+                board_pause_io(strtoul(argv[2] + 12, NULL, 10), true);
+            bool zsdos_debug = !strcmp(argv[2], "zsdos-debug");
+            if (zsdos_debug)
+                board_pause_io(1, false);
+            bool bad_probe = !strcmp(argv[2], "bad-count") || !strcmp(argv[2], "bad-revision");
+            bool bad_setting = !strncmp(argv[2], "bad-setting-", 12);
+            if (bad_probe)
+                board_bad_probe(!strcmp(argv[2], "bad-revision"), false);
+            if (bad_setting)
+                board_bad_setting(strtoul(argv[2] + 12, NULL, 10), false);
+            if (!strncmp(argv[2], "banks-", 6))
+                board_expect_banks(strtoul(argv[2] + 6, NULL, 16));
             bool benchmark = !strcmp(argv[2], "bench") || !strcmp(argv[2], "bench-bad");
             if (benchmark)
                 board_benchmark(!strcmp(argv[2], "bench-bad"));
             run_guest(argc - 3, argv + 3);
+            if (!strncmp(argv[2], "pause-", 6) || zsdos_debug)
+                board_check_pause();
+            if (zsdos_debug)
+                assert(!bdos_control_standalone());
+            if (bad_probe || bad_setting)
+                board_check_probe();
             if (benchmark)
                 board_benchmark_report();
             assert(board_spi_transfers() == (!strcmp(argv[2], "spi") ? 2 : 0));

@@ -125,5 +125,9 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode);
 #if FEAT_SIMH_HDSK
 /** @brief Refresh /ROMWBW/HD0.IMG through HD6.IMG in slots B–H, preserving manual mounts. */
 void simh_image_discover(void);
+/** @brief Control mount changes during a RomWBW session.
+ * @param locked True to freeze mounts while the guest runs or is paused.
+ */
+void simh_image_lock(bool locked);
 #endif
 #endif

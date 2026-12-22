@@ -39,7 +39,6 @@ CMD("clkdiv", 0, 1, "[divisor]", "set Z80 clock divider", cli_clkdiv)
 CMD("cls", 0, 0, "", "clear screen", cli_cls)
 CMD("coleco", 1, 2, "<rom> [bios]", "run a colecovision game", cli_coleco)
 #if FEAT_BDOS_FAT
-CMD("cpmuser", 0, 1, "[0-31]", "select the initial CP/M user", cli_cpmuser)
 #endif
 CMD("copy", 2, CLI_ANY, CLI_U_FROM_TO, "copy a file (alias cp)", cli_copy)
 CMD("cp", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_copy)

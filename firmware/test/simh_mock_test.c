@@ -222,6 +222,16 @@ int main(void)
     assert(simh_read() == 0xa0 && simh_read() == 0x0f);
     out(0x20); out(0); out(0); // maximum speed
     assert(divider == 2 && clock_restarts == 2);
+    out(0x20); out(0xd0); // Pause before the final speed parameter
+    simh_run_drain();
+    out(0x07);
+    assert(divider == 10 && clock_restarts == 2);
+    simh_run_stop();
+    out(0x20); out(0xa0); out(0x0f); // Change speed in the debugger
+    assert(divider == 5 && clock_restarts == 2);
+    simh_run_start();
+    out(0x20); out(0); out(0);
+    assert(divider == 2 && clock_restarts == 3);
     out(0x13); out(0x14);
     assert(divider == 2);
     out(0x08); out(4); out(0x10); // clock-set address
@@ -286,9 +296,15 @@ int main(void)
     out(0x06);
     assert(simh_read() == 'S');
     simh_run_start();
-    out(0x21); out(2); out(0x40);
+    out(0x21); out(2);
+    simh_run_drain();
+    out(0x40); // Complete an interrupt request issued under PWM.
+    simh_run_stop();
     uint8_t vector;
     assert(simh_irq_ack(&vector) && vector == 0x40);
+    out(0x21); out(2); out(0x40); // Software clock cannot start interrupts.
+    assert(!simh_irq_pending());
+    simh_run_start();
     out(0x18); out(0x15); out(0x04); // Consume handler address bytes as parameters.
     assert(!simh_irq_timer_active() && prepares == before);
     out(0x17); out(0x60); out(0xea); // 60-second period.

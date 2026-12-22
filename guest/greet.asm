@@ -1,6 +1,7 @@
-; The monitor reads the two-byte load address before starting the program.
-        org     0ffeh
-        dw      1000h                   ; monitor load and entry address
+; The monitor reads the six-byte header before starting the program.
+        org     0ffah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      1000h, 0
 
         ld      sp, 0ffffh
         ld      hl, greeting

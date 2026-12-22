@@ -101,7 +101,6 @@ int main(void)
 #if FEAT_SN76489
     sn76489_mute();
 #endif
-    mmc_set_timer_hook(control_timer_tick_100hz);
     ffw_init();
 #if FEAT_TMS9918
     tms_init(TMS_TEXT);

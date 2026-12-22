@@ -327,3 +327,8 @@ NOINLINE uint8_t acia_status(uint8_t port)
         status |= 1 | (control & RX_IRQ);
     return status;
 }
+
+uint8_t acia_route(uint8_t unit)
+{
+    return endpoint(unit, ACIA_INPUT)->mode | (endpoint(unit, ACIA_OUTPUT)->mode << 4);
+}

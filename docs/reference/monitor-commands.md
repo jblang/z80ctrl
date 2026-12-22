@@ -199,7 +199,7 @@ drive letters.
 - **Directory exports.** Either standalone BDOS or CP/NET enables `share`
   and `unshare`. Standalone programs use the launch directory as `A:` and
   exports on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`.
-  The `cpmuser` command selects the initial user for standalone launches.
+  Standalone launches start at user 0.
   Standalone programs can also find [support files on the monitor search path](../guides/cpm-on-fat.md#find-shared-utilities).
 
 Close native FAT handles before mounting an image. Write-protected files
@@ -212,8 +212,7 @@ Altair or AltairZ80 floppies. Hard disks use slots B–H and must have a
 nonzero length divisible by 512. The monitor rejects standard 512-byte
 floppy sizes (`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560`
 bytes) to avoid treating floppy images as hard disks. The SIMH
-FDh controller supports the RomWBW HDSK driver in slots 1 and 2 (B: and
-C:) with `mount B: HD0.IMG`, using 512-byte sectors by default.
+FDh controller supports the RomWBW HDSK driver in slots B–H with `mount B: HD0.IMG`, using 512-byte sectors by default.
 Use `mount B: I.DSK simh` to select
 128-byte sectors for an 8 MiB AltairZ80 hard disk. The supplied CP/M 2.2
 disk maps monitor slots `B:` and `C:` to `I:` and `J:`. CP/M 3 maps `B:`
@@ -225,10 +224,9 @@ through `E:` to `I:` through `L:`.
 | `mount [drive filename [simh]]` | List mounted disk images by letter, FAT short filename and access mode, or mount an existing image. Use `simh` for 8 MiB AltairZ80 hard disk images in B–H. Raw hard disks default to RomWBW geometry. Each file can occupy only one slot. Drives are A–H (optional colon, either case) or decimal 0–7. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
 | `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
-| `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
+| `romwbw [file]` | Load and start a RomWBW ROM with a matching control revision. Defaults to `/ROMWBW/ROMWBW.ROM`. End the session before changing disk mounts. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `unshare <drive\|all>` | Remove a directory export or all exports. |
-| `cpmuser [0-31]` (`FEAT_BDOS_FAT`) | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
 | `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`FEAT_DEBUG_BDOS=1`). |
 
 - [Run CP/M programs directly from the SD card]
@@ -240,16 +238,15 @@ through `E:` to `I:` through `L:`.
 ### RomWBW disk images
 
 Each time you run `romwbw`, the monitor checks `/ROMWBW/HD0.IMG` through
-`HD6.IMG` for slots B–H (HDSK units 0–6). The stock RomWBW HDSK driver
-uses only slots B and C, corresponding to `HD0.IMG` and `HD1.IMG`.
-To use a different filename for a session, mount it in the monitor before
-running `romwbw`. A manual mount takes precedence over the numbered file
-in that slot.
+`HD6.IMG` for slots B–H (HDSK units 0–6). The ROM queries the mounted
+images and registers usable hard disks with 512-byte sectors. It skips
+incompatible images and empty slots.
 
-Slots B and C must be empty or hold hard disks with 512-byte sectors. If
-either holds a floppy or a disk mounted with `simh`, `romwbw` reports the
-slot and leaves the mount in place. Use `unmount B:` or `unmount C:` to
-release that slot and retry.
+To use a different filename, mount it in the monitor before running
+`romwbw`. A manual mount takes precedence over the numbered file in
+that slot. Ctrl+] suspends execution and keeps the current mounts
+locked. At the monitor, enter `reset` to end the session before replacing
+a mount, then run `romwbw` again.
 
 On cards that used `DISKS.CFG`, copy each image to its numbered filename.
 For entries marked `ro`, set the image file's FAT read-only attribute.
@@ -317,7 +314,7 @@ accept only GPIOSEL and the six GPIO registers.
 
 | Device | Default ports (hex) |
 | --- | --- |
-| `z80ctrl` | 05 selector, 06 data, 07 DMA (`CTRL_BASE`) |
+| `z80ctrl` | 05 CTRL, 06 DATA (`CTRL_BASE`) |
 | `floppy` | 08–0A for the optional 88-DISK controller (`DISK_BASE`) |
 | `acia0`–`acia3` | 10–11, 12–13, 14–15, 16–17 (`ACIA_BASE`) |
 | `msxkey` | A9–AA when `FEAT_MSX_KEY` is enabled (`MSX_KEY_BASE`) |

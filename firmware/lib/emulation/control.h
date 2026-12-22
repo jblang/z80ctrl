@@ -23,34 +23,36 @@
 /**
  * @file
  * @ingroup guest
- * @brief Selector and data registers of the z80ctrl block. DMA uses dma.h.
+ * @brief Command and data ports of the native control interface.
  */
-
-#ifndef EMULATION_CONTROL_H
-/** @brief Include guard for the z80ctrl ports. */
-#define EMULATION_CONTROL_H
+#pragma once
 #include <stdint.h>
 
-/** @brief Read back the current selector.
- * @return Last selector written, including invalid selectors.
+/** @brief Native CTRL/DATA wire revision. */
+#define CONTROL_REVISION 1
+/** @brief Number of bytes in the fixed SYSINFO reply. */
+#define CONTROL_SYSINFO_SIZE 53
+
+/** @brief Read the stream byte count.
+ * @return Remaining operand bytes plus reply bytes.
  */
 uint8_t control_sel_read(void);
-/** @brief Select a function.
- * @param data Register selector.
+/** @brief Cancel the current stream and select a command.
+ * @param data New CTRL opcode.
  */
 void control_sel_write(uint8_t data);
-/** @brief Read a byte from the selected function.
- * @return Selected byte or FFh if unavailable.
+/** @brief Read one DATA reply byte.
+ * @return Next reply byte, or FFh when no reply remains.
  */
 uint8_t control_dat_read(void);
-/** @brief Write a byte to the selected function.
- * @param data Byte from the guest.
+/** @brief Accept one DATA operand byte.
+ * @param data Next operand byte; ignored when no operands remain.
  */
 void control_dat_write(uint8_t data);
-/** @brief Reset the guest selector, GPIO chip selection and timer latch. */
+/** Reset framing and all per-session settings. */
 void control_reset(void);
 
-/** Advance the byte-port timer on every second 100 Hz callback. */
-void control_timer_tick_100hz(void);
-
+#ifdef Z80CTRL_HOST
+/** Inject a failed request into the host benchmark. */
+void control_mock_fail_reply(void);
 #endif

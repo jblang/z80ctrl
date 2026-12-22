@@ -7,8 +7,7 @@ open a file anywhere on the SD card, seek to a particular byte, and read just
 the bytes it needs.
 
 The routines for doing this are in [z80ctrl.asm]. The same library gives you
-access to the I/O expander, the real-time clock, and the 50 Hz timer. Reading
-the timer takes a single `call z8c_tmr_get`.
+access to the I/O expander, the real-time clock, and the millisecond timer.
 
 ## Write a first program
 
@@ -17,8 +16,9 @@ library routine it needs is `z8c_con_puts`, which takes the address of the
 string in `HL`.
 
 ```asm
-        org     0ffeh
-        dw      1000h
+        org     0ffah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      1000h, 0
 
         ld      sp, 0ffffh
         ld      hl, greeting
@@ -30,17 +30,17 @@ string in `HL`.
 greeting: db    "Hello from my program!", 0dh, 0ah, 0
 ```
 
-The program starts at `1000h`, so why does the source say `org 0ffeh`? The `dw`
-puts a two-byte load address at the start of the file. Setting the origin two
-bytes early means the assembler puts the first instruction at `1000h` and
-calculates the address of `greeting` accordingly. The monitor reads the load
-address, copies the rest of the file there, and starts the Z80. The program
-sets up its stack, prints the string and, with the default monitor settings,
-returns to the prompt on `halt`.
+The six-byte [PRG header] begins at `0FFAh` so the first instruction
+assembles at `1000h`. The library constants identify the file format
+and select the first two RAM pages. The two words give the load address
+and argument address. Zero in the second word omits the argument area.
+The monitor maps the requested banks, loads the payload and starts the
+Z80. The program sets up its stack, prints the string and, with the
+default monitor settings, returns to the prompt on `halt`.
 
-If your program uses DMA, call `z8c_dma_require` at startup to check the
-firmware ABI. You can set `SP` to `z8c_mb` so the stack grows down from the
-default mailbox. To put the mailbox somewhere else, see the [raw DMA calls].
+If your program uses the control pair, call `z8c_dma_require` at startup
+to check the firmware revision. You can use `Z8C_STACK` as the initial stack
+pointer. See the [raw control calls] for the port sequence.
 
 ## Build native z80ctrl programs
 
@@ -94,15 +94,17 @@ Args: 3
 z80ctrl:/EXAMPLES>
 ```
 
-The program calls `z8c_sys_args` to copy the arguments into a buffer. The count
-in `B` includes the program name, and `DE` points to that name. The example
-subtracts one from the count and uses `z8c_arg_next` to skip the program name.
+The program declares the argument address in its header and reserves
+`Z8C_ARG_SIZE` (257) bytes of RAM there. The monitor writes the count
+followed by the strings before execution. The example reads the count
+into `B` and points `DE` one byte past the count. It subtracts one from
+the count and uses `z8c_arg_next` to skip the program name.
 It then prints each argument, advancing `DE` to the next string until the count
 runs out. With no arguments, it prints `Args: 0` and returns to the monitor.
 
 ### Reading a file from the SD card
 
-[cat.asm] uses the same routine to get a filename from the command line.
+[cat.asm] reads the filename from its launch argument buffer.
 Its file calls require `FEAT_NATIVE_FAT`, enabled in stock firmware.
 
 On your computer, make a text file called `NOTE.TXT` with the line “Hello
@@ -121,28 +123,27 @@ the file itself.
 
 `cat.prg` passes the filename to `z8c_fat_open`. A name like `NOTE.TXT` starts
 in the monitor's current directory. A path beginning with `/` starts at the
-root of the card. Once the file is open, `cat.prg` passes its handle in `A`,
-the buffer address in `HL`, and the buffer size in `DE` to `z8c_fat_read`. On
-success, `BC` holds the number of bytes read. A short read is valid, and a
-count of zero marks the end of the file.
+root of the card. Once the file is open, `cat.prg` calls `z8c_fat_setup`
+with the buffer address in HL and length in DE. The prepared read uses
+these settings and the handle in A. On success, BC holds the number of
+bytes read.
+A short read is valid, and a count of zero marks the end of the file.
 
 ### Measuring elapsed time
 
-The board timer counts 50 ticks per second. The [ticks example] prints the
-counter in hexadecimal, waits until at least 50 more ticks have passed, and
-prints it again. The numbers you see depend on how long the timer has been
-running.
+The [ticks example] prints monotonic milliseconds in hexadecimal,
+waits at least 1000 milliseconds and prints the counter again. The
+numbers depend on how long the board has been running.
 
-The program selects `Z8C_TMR_TICK0` on port 5 once before the polling loop.
-Each `in a, (Z8C_CTRL_DAT)` reads the low byte and captures the upper three
-bytes for printing. Eight-bit subtraction handles a low-byte rollover during
-the wait. See [timer port access].
+The program writes command 13h to CTRL before each sample and reads
+four DATA bytes. Sixteen-bit subtraction handles a low-word rollover
+during the wait. See [timer port access].
 
 ```text
 z80ctrl:/EXAMPLES>ticks
-Ticks: 00000000
+Milliseconds: 00000000
 waiting approx 1 second
-Ticks: 00000032
+Milliseconds: 000003E8
 z80ctrl:/EXAMPLES>
 ```
 
@@ -196,22 +197,88 @@ A0: 1, A1: 1
 z80ctrl:/EXAMPLES>
 ```
 
-The jumper lets you see the output on A0 by reading it back on A1. The program
-first checks `Z8C_FEAT_CTRL`, then selects chip 1 by writing 1 to GPIOSEL
-(`20h`). It writes zero to GPIOA (`23h`) while the pins are still inputs, so A0
-will start low. Writing `01h` to DDRA (`21h`) turns just A0 into an output.
+The jumper lets you see the output on A0 by reading it back on A1.
+The program checks the control revision and writes zero to chip 1
+bank A's latch (89h) while the pins are still inputs. Writing 01h to
+its direction command (88h) turns just A0 into an output.
 
-Now the program writes zero and then one to GPIOA. After each write it reads
-the same selector and checks bit 1. With the jumper in place, A1 should follow
-A0 as in the listing above. Finally the program clears DDRA to make A0 an input
-again.
+Then the program writes zero and one to the latch. After each write
+it reads the pin levels with command 89h and checks bit 1. Finally
+it clears the direction byte to make A0 an input again.
 
 - [iox.asm]
 - [GPIO port routines]
 
+### Sampling an MCP3008
+
+Reserve SPI1 on U2 at address 1 as described in the
+[I/O expander board assembly and hardware details]. With the board
+configured for a 5 V MCP3008 and a suitable reference, the following
+routine reads channel 0. It assumes the shared library is included and
+the caller owns CTRL and DATA until the response is complete.
+
+```asm
+sample_adc:
+        call    z8c_probe
+        jr      nz, no_control
+        ld      b, 8            ; Skip the feature, route and baud fields
+        ld      c, Z8C_CTRL_DAT
+skip_header:
+        in      a, (c)
+        djnz    skip_header
+        in      a, (c)          ; IOX1 reserved select mask
+        and     10h             ; SPI1 on GPB4
+        jr      z, no_adc
+
+        ld      hl, adc_bytes
+        ld      (hl), 01h
+        inc     hl
+        ld      (hl), 80h
+        inc     hl
+        ld      (hl), 00h
+        ld      a, 60h
+        out     (Z8C_CTRL_SEL), a
+        ld      a, 1            ; Chip 1, SPI1, slow SPI clock
+        out     (Z8C_CTRL_DAT), a
+        ld      a, 3
+        out     (Z8C_CTRL_DAT), a
+        ld      hl, adc_bytes
+        ld      a, l
+        out     (Z8C_CTRL_DAT), a
+        ld      a, h
+        out     (Z8C_CTRL_DAT), a
+        in      a, (Z8C_CTRL_DAT)
+        or      a
+        ret     nz
+        ld      a, (adc_bytes+1)
+        and     3
+        ld      h, a
+        ld      a, (adc_bytes+2)
+        ld      l, a
+        xor     a
+        ret
+
+no_adc: ld      a, 04h
+        or      a
+        ret
+no_control:
+        ld      a, 0ffh
+        or      a
+        ret
+
+adc_bytes: db 0, 0, 0
+```
+
+On success A is zero and HL contains the ten-bit ADC sample. On error
+A is nonzero and HL is undefined. Each call sends the three command
+bytes and receives three bytes under one continuous select. Check for
+samples near 0 with channel 0 at ground and near 1023 at the reference
+voltage.
+
 [z80ctrl.asm]: ../../guest/z80ctrl.asm
+[PRG header]: ../reference/dma-and-byte-io.md#native-prg-abi
 [greet.asm]: ../../guest/greet.asm
-[raw DMA calls]: ../reference/guest-assembly.md#raw-dma-calls
+[raw control calls]: ../reference/guest-assembly.md#raw-control-calls
 [Rev 6 package]: ../../README.md#latest-development-build
 [guest README]: ../../guest/README.md#stage-an-sd-card
 [args example]: ../../guest/args.asm

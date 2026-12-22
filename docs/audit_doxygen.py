@@ -177,8 +177,9 @@ def check(profile, options, out, doxygen):
         ("firmware/lib/bus/memory.c", ("mem_write_page", "mem_write_page_P", "mem_detect")),
         ("firmware/src/cli.c", ("cli_dispatch",)),
         ("firmware/lib/bus/io.c", ("iorq_dispatch", "iorq_survey")),
-        ("firmware/lib/emulation/dma.c", ("dma_command", "execute")),
-        ("firmware/lib/emulation/fat/fat.c", ("fat_execute",)),
+        ("firmware/lib/emulation/control.c", ("control_sel_write", "execute", "submit")),
+        ("firmware/lib/emulation/dma.c", ("dma_load_prg",)),
+        ("firmware/lib/emulation/fat/fat.c", ("fat_control_execute",)),
     ):
         for name in functions:
             implementation(source, name)
@@ -203,7 +204,7 @@ def check(profile, options, out, doxygen):
         assert f"{handler}," in handler_list, (profile, handler)
     for handler in ("cli_bench", "cli_erase", "cli_flash", "cli_bdosdbg", "cli_rx", "cli_sx"):
         assert (f"{handler}," in handler_list) == (profile == "optional"), (profile, handler)
-    for handler in ("cli_boot", "cli_romwbw", "cli_mount", "cli_unmount", "cli_date", "cli_base", "cli_tmsreg", "cli_share", "cli_unshare", "cli_path", "cli_cpmuser"):
+    for handler in ("cli_boot", "cli_romwbw", "cli_mount", "cli_unmount", "cli_date", "cli_base", "cli_tmsreg", "cli_share", "cli_unshare", "cli_path"):
         assert (f"{handler}," in handler_list) == (profile != "minimal"), (profile, handler)
 
     setter = member("firmware/lib/emulation/bdos/internal.h", "record_set_byte_count")
@@ -235,7 +236,8 @@ def check(profile, options, out, doxygen):
     for name in ("rtc_read_clock", "rtc_write_clock"):
         assert member("firmware/lib/peripherals/rtc_internal.h", name).find("location").get("bodyfile") == (None if profile == "minimal" else expected_rtc)
     dma = preprocessed("firmware/lib/emulation/dma.c")
-    assert ("bdos_execute(" in dma) == (profile != "minimal")
+    assert "bdos_execute(" not in dma
+    assert "bdos_control_execute(" in preprocessed("firmware/lib/emulation/control.c")
     assert "rtc_get(" not in dma
     assert "rtc_get(" not in preprocessed("firmware/lib/emulation/control.c")
     calendar = preprocessed("firmware/lib/emulation/calendar.c")

@@ -21,11 +21,11 @@
 
 ; @file dsktest.asm: Self-checking suite for the Altair 88-DISK floppy controller
 
-        org     0feh
-        dw      0100h                   ; .prg load/entry address
+        org     0fah
+        db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
+        dw      0100h, arg_count
 
-start:
-        ld      sp, z8c_mb
+        ld      sp, Z8C_STACK
         call    z8c_dma_require
         jp      main
 
@@ -184,11 +184,8 @@ main:
         ld      (unm_drv), a
 
         ; An explicit unit opts in to write tests against a disposable image.
-        ld      hl, argbuf
-        ld      de, 128
-        call    z8c_sys_args
-        jr      nz, bad_arg
-        ld      a, b
+        ld      a, (arg_count)
+        ld      de, argbuf
         cp      2
         jr      c, scan_drvs
         jr      nz, bad_arg
@@ -900,8 +897,9 @@ unm_drv:        db 0ffh
 write_enabled:  db 0
 
 ; Scratch RAM immediately after the loaded program.
-argbuf:         equ $
-orig0:          equ argbuf + 128
+arg_count:      equ $
+argbuf:         equ arg_count + 1
+orig0:          equ arg_count + Z8C_ARG_SIZE
 orig1:          equ orig0 + DSK_SECSIZ
 wbuf:           equ orig1 + DSK_SECSIZ
 wbuf2:          equ wbuf + DSK_SECSIZ

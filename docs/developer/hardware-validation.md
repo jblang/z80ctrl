@@ -109,7 +109,8 @@ one byte and 128-byte records within a page and across 256-byte,
 bytes, restores the memory and selects the first window. Loading
 the two guests then overwrites guest RAM.
 
-The guests check 4,096 selector writes, reads and `FGETFREE` calls each.
+The guests check 4,096 SYSINFO command/count round trips and
+4,096 `FGETFREE` calls.
 `bench report` stops counting and rejects incomplete or overflowed
 batches. It measures dispatch through bus handoff, including any DMA
 work. Use a bus trace for the guest's wait time.
@@ -444,12 +445,14 @@ Use the same binary file for both formats. Stay in `/TESTS/WORK`.
 Note the first row of `dump 2000 200f` at base zero. Select a different
 64 KiB window with `base 20000`. Use `poke 2000 aa 55`
 and check that `dump 2000 200f` starts at 22000h with `AA 55`. Run
-`/EXAMPLES/GREET.PRG` in that window. Expect one greeting and the monitor
-prompt. Restore `base 0` and check that the original row is unchanged.
+`/EXAMPLES/GREET.PRG`. Its header selects the first two RAM pages even
+with the monitor base set to 20000h. Expect one greeting and the
+monitor prompt. Check that both the selected row and the original row
+at `base 0` are unchanged.
 
 ### Breakpoints and watches
 
-Load GREET with `loadbin 1000 /EXAMPLES/GREET.PRG 2`. Use
+Load GREET with `loadbin 1000 /EXAMPLES/GREET.PRG 6`. Use
 `disasm 1000 1005` to identify its first two instructions.
 
 1. Set `break opfetch 1000` and `watch opfetch 1000 1005`. Start
@@ -467,7 +470,7 @@ should be skipped.
 
 | Feature | Commands | Pass condition |
 | --- | --- | --- |
-| Native DMA, timer, FAT and block I/O | `mount 4 BLKTEST.IMG`, `z8ctest block 4`, `unmount 4` | The native suite passes, including the known block contents. |
+| Native control, timer, FAT and block I/O | `mount 4 BLKTEST.IMG`, `z8ctest block 4`, `unmount 4` | The native suite passes, including the known block contents. |
 | ACIA and UART routing | `attach 1 rw uart1`, `aciatest`, `attach 1 rw none` | Both ACIA pairs pass the routing and status checks. ACIA0 prints `[ACIA0 TX OK]`. |
 | Direct CP/M launch | `cpmtest` | The monitor loads the [ZSDOS runtime] and the program prints `CP/M BDOS is ready.` |
 | CP/M files on FAT | `mkdir /_BDOSTST`, `share B /_BDOSTST`, `bdostest`, `unshare B`, `rmdir /_BDOSTST` | All BDOS file checks pass and the empty directory is removed. |
@@ -555,7 +558,7 @@ and stop when the CP/M prompt returns. This includes closing the file.
    `K:RPT0.BIN` or `K:RPT3.BIN`, then remove `A:LOCAL.BIN` again. On slice
    0, copy `PIP.COM` to `K:PIP.COM` for the standalone BDOS check below.
 
-After both boots, run `unmount 1` and `unshare C`. Keep all timings with
+After both boots, run `reset`, `unmount 1` and `unshare C`. Keep all timings with
 the [serial comparison] results. Use the same board, card, clock and
 input file when comparing builds.
 
@@ -586,7 +589,8 @@ runner also exercises a 464-record (~58 KiB) copy inside the guest `MD0:`
    copy `PIP.COM` from `A:` once onto `B:`.
 2. On `B:`, combine `PIP.COM` copies into `SRC.BIN` (464 records), time
    `PIP COPY.BIN=SRC.BIN[O]` back onto `B:`, check `DIR COPY.BIN`, and
-   remove the temporary files before halting and running `unmount 1`.
+   remove the temporary files before halting and running `reset` and
+   `unmount 1`.
 
 ### Real-world CP/M tools (`--apps`)
 

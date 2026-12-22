@@ -1,148 +1,45 @@
-# Port 0x07 DMA and byte I/O
+# Native control interface and byte I/O
 
-Use this reference to write a Z80 driver for the z80ctrl firmware. Have a
-[working monitor] and the default port assignments. The [guest assembly
-library] provides wrappers for these interfaces.
+Revision 1 uses CTRL (05h) to select a command and DATA (06h) for its
+operands and results. DMA still transfers file and sector contents
+between guest RAM and the AVR. The control pair carries request and
+result fields directly. Use matching firmware, native programs, ZSDOS
+and RomWBW, including both CP/NET requesters.
 
-## Make a DMA transaction
+<a id="make-a-dma-transaction"></a>
+<a id="move-the-mailbox-0x1a"></a>
+<a id="read-results"></a>
 
-1. At startup, read port `07h` and check for `A5h`, the DMA ABI signature.
-2. Put the command's input fields in the active 12-byte mailbox in mapped guest
-   RAM. It defaults to `FEF0h–FEFBh`.
-3. Write the opcode to port `07h`. The AVR takes the bus and completes the
-   request before the Z80 resumes.
-4. Read the result before the next caller reuses the mailbox.
+## Control transactions
 
-Keep program data, the stack, and transfer buffers clear of those 12 bytes. A
-secondary buffer at address `A` of length `N` must fit within 64 KiB
-(`A + N <= 0x10000` using wider arithmetic). Keep its banks mapped through
-completion. A caller that shares DMA with an interrupt handler must protect the
-request from the first input store through the last result load. A port read
-only reports the ABI signature.
+1. Write 01h to CTRL and check that reading CTRL returns 53. Read
+   the first three DATA bytes and require `5A 38 01` (Z8, revision 1).
+2. Write a command to CTRL. Send its operands to DATA in the listed
+   order, low byte first for words and long words.
+3. Read its result from DATA. CTRL reads the number of remaining
+   operand and reply bytes. An early DATA read returns FFh.
+4. Check status before starting the next operation. A new CTRL write
+   discards any incomplete request or unread reply. Command 00h
+   cancels the stream.
 
-Install matching firmware, DMA-using native programs, standalone `zsdos.bin`,
-and RomWBW ROM and CP/NET client together. Older callers that send address
-bytes immediately after a port read use an incompatible protocol. Existing CP/M
-applications that use CALL 5 keep their application interface.
+The last operand triggers execution. For commands without operands,
+the CTRL write triggers execution. A request that needs the AVR bus
+grant returns FFh on failure. The next command replaces this result.
+Never retry an uncertain write automatically.
 
-The following native program requests launch arguments and writes a result to UART0
-through ACIA0. Save it as `guest/dmaprobe.asm` and build it from the host
-repository root.
+Keep every DMA address span in the current 64 KiB mapping. An end
+address of 10000h is valid. Protect sequences from interrupt handlers
+that also use the control pair, including any reusable settings.
 
-```asm
-        org     0feh
-        dw      0100h
-
-        in      a, (07h)
-        cp      0a5h
-        jr      nz, failed
-        ld      hl, 0200h
-        ld      (mailbox + 2), hl
-        ld      hl, 256
-        ld      (mailbox + 4), hl
-        ld      a, 13h           ; native launch arguments
-        out     (07h), a
-        ld      a, (mailbox)     ; status at +0
-        or      a
-        jr      nz, failed
-        ld      hl, success
-        jr      next_byte
-
-failed:
-        ld      hl, failure
-next_byte:
-        ld      a, (hl)
-        or      a
-        jr      z, done
-        ld      b, a
-wait_tx:
-        in      a, (10h)
-        bit     1, a            ; UART0 has TX space
-        jr      z, wait_tx
-        ld      a, b
-        out     (11h), a
-        inc     hl
-        jr      next_byte
-done:
-        halt
-
-mailbox: equ    0fef0h
-success: db     "DMA OK", 13, 10, 0
-failure: db     "DMA failed", 13, 10, 0
-```
-
-```sh
-pio run -e host -t z80asm
-firmware/.pio/build/host/z80asm/z80asm -o guest/dmaprobe.prg guest/dmaprobe.asm
-```
-
-On Windows, build with `-e host-win` and run
-`firmware/.pio/build/host-win/z80asm/z80asm.exe` with the same arguments. Copy
-`guest/dmaprobe.prg` to the root of the card and run it at the monitor.
-
-```text
-z80ctrl:/>break halt on
-z80ctrl:/>break reset off
-z80ctrl:/>dmaprobe
-DMA OK
-z80ctrl:/>
-```
-
-If the serial output is missing, check `survey` and the Rev 6 `J4` /WAIT range
-for ports `07h`, `10h` and `11h`.
-
-## Move the mailbox (0x1A)
-
-Install matching firmware before using `SET_MB`. Older firmware can also
-return `A5h` and interpret the address bytes as opcodes.
-
-Write `1Ah`, the low address byte, then the high address byte to port `07h`.
-The next two writes to that port always supply address bytes, even if either
-matches an opcode. Reads always return `A5h` and leave the sequence alone. The
-high byte completes the selection. The next write starts a new command.
-
-The 12 bytes must fit in the 64 KiB mapping. Addresses `0000h–FFF4h` are valid.
-Higher addresses leave the previous mailbox selected. The sequence has no
-status reply and leaves RAM untouched. A Z80 reset cancels any partial
-selection and restores `FEF0h`. Stopping and resuming in the debugger preserves
-both the address and any partial selection.
-
-All DMA services share this address, including FAT and BDOS. Prevent other
-callers from writing port `07h` during the selection. If an interrupt handler
-or operating system expects the original mailbox, protect the entire operation
-until you have restored that address with another `SET_MB`.
-
-## Read results
-
-Mailbox offsets start at the active address. Every field is packed. Multi-byte
-values are unsigned and little-endian. The Z80 guest supplies input fields to
-the firmware, and the firmware returns output fields to the guest. A field can
-serve both roles depending on the opcode. Initialize unused fields to zero and
-the applicable output status to a sentinel, for example `0xFF`.
-
-- FatFs and native arguments return status at mailbox **+0**. BDOS returns
-  a word at **+7**.
-- An invalid secondary buffer can return an error in the mailbox. Address zero
-  is RAM unless a command explicitly treats it as an omitted pointer.
-- An unsupported opcode is ignored and leaves the mailbox unchanged. The
-  probe magic identifies the transport.
-- If the bus request times out, the firmware prints a diagnostic and skips the
-  deferred handler. A status sentinel helps detect unchanged results.
-
-| `DMA_ST_*` | Hex | Meaning |
-| --- | --- | --- |
-| `OK` | 00 | Completed. |
-| `RANGE` | 02 | Invalid argument buffer address or capacity. |
-
-- [Bus dispatch]
-- [DMA handler]
-- [DMA declarations]
+Monitor suspension preserves open handles, configured addresses and
+pending results. Normal exit or reset releases resources and resets
+control state. End a RomWBW session before changing disk mounts.
 
 ## Default ports
 
 The dispatcher uses the low eight address bits. Use J4 pins 11–12 on
 Rev 6 for all I/O addresses. Selecting only `00h–3Fh` keeps the console,
-floppy and DMA ports active and lets the external bank switch and video
+floppy and control ports active and lets the external bank switch and video
 hardware complete their I/O cycles directly. It disables SIMH hard disks
 and the pseudo-device. If you move an emulated port, the jumper must
 still cover its address.
@@ -151,19 +48,19 @@ still cover its address.
 
 | Ports (hex) | Use |
 | --- | --- |
-| 05 / 06 / 07 | `z80ctrl` block. Selector for timer, UART routing and GPIO (initially `20h`), data, then DMA. |
+| 05 / 06 | `z80ctrl` CTRL and DATA. |
 | 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
 | 10 / 11 | ACIA0, UART0 console. |
 | 12 / 13 | ACIA1, auxiliary serial or reader/punch, detached at startup. |
 | 14 / 15 | ACIA2, unattached until opened with `attach`. |
 | 16 / 17 | ACIA3, unattached until opened with `attach`. |
-| 00–04, 0B–0F, 18–3F | No default firmware assignment in Quadrant 0. |
+| 00–04, 07, 0B–0F, 18–3F | No default firmware assignment in Quadrant 0. |
 
 All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
 
 | Ports (hex) | Compatibility |
 | --- | --- |
-| 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Standalone BDOS, native files, and CP/NET now share port 07. |
+| 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Standalone BDOS, native files, and CP/NET now share CTRL and DATA. |
 | 40–41, 80–81 | Legacy ACIA addresses. Set `ACIA_BASE` to 40h or 80h and select a matching `/WAIT` range. All four pairs move together. |
 | 78–7C | External bank-switch hardware (`MEM_BANK_BASE`, default `78h`, autodetected when `FEAT_BANKING=1`). The ROMless `MM_Z80CTRL` and regenerated AltairZ80 CP/M 3 configurations use `78h`. |
 | A9–AA | MSX keyboard column and row (`MSX_KEY_BASE`, default `A9h`, when `FEAT_MSX_KEY=1`). Disabled when outside the active J4 `/WAIT` range. |
@@ -394,237 +291,237 @@ detaches or replaces them.
 
 Rebuild native guests, ZSDOS and RomWBW together with the firmware. The old
 serial ports at `00h–03h` are free. The programmable channel DMA opcodes
-`18h` and `19h` are retired. For program-controlled file I/O use the native FAT DMA
-calls.
+`18h` and `19h` are retired. For program-controlled file I/O use the native FAT calls.
 
-### z80ctrl selectors
+<a id="z80ctrl-selectors"></a>
 
-Use `survey` to check the port assignments. With the default assignments, write the selector to
-port `05h`, then read or write data at port `06h`. Reading port `05h` returns
-the last selector, including an invalid one. Reset and normal guest exit select
-`20h` (GPIOSEL) and chip 1.
+### SYSINFO (01h)
 
-| Range | Function | Selector |
+Read 53 DATA bytes, beginning with the three-byte identification.
+All offsets are decimal.
+
+| Offset | Size | Field |
+| --- | ---: | --- |
+| 0 | 3 | 5Ah, 38h, revision 01h |
+| 3 | 2 | Feature word, little-endian |
+| 5 | 4 | ACIA0–3 routes |
+| 9 | 2 | UART0 and UART1 baud codes |
+| 11 | 7 | Reserved GPB pins for IOX1–7 |
+| 18 | 35 | Seven five-byte disk records |
+
+Feature bits 0–6 indicate native FAT, standalone BDOS, CP/NET, HDSK,
+floppy, SIMH pseudo-device and guest SPI respectively. All other bits
+are zero. Availability depends on firmware features, active session
+and J4 address coverage.
+
+Each route byte uses the low nibble for input and the high nibble
+for output. Values 0–3 mean detached, UART0, UART1 and file.
+For example, 11h means both directions use UART0. Disabled ACIA ports
+report FFh. Baud codes use the RomWBW five-bit encoding (19h for
+115200). Unknown rates report FFh.
+
+Each disk record begins with a four-byte little-endian count of usable
+512-byte blocks. The fifth byte contains flags: bit 0 usable by
+RomWBW, bit 1 read-only, bit 2 AltairZ80 geometry, bit 3 clipped
+capacity. The physical FDh unit is the record index (0–6). An empty
+record has five zero bytes. AltairZ80 media report only bit 2.
+Raw capacity is limited to 2,097,152 blocks.
+
+### Timer port access
+
+| Command | DATA operands | DATA results |
 | --- | --- | --- |
-| `10h–14h` | [50 Hz timer](#timer-port-access) | Frequency and four counter bytes |
-| `15h` | UART routing (read only) | Bit 0 for ACIA0 on UART0, bit 1 for ACIA1 on UART1 |
-| `20h–26h` | [GPIO](#external-expanders) | GPIOSEL and six registers on chip 1–7 |
+| 11h GET_MS | None | Four-byte writable millisecond timer |
+| 12h SET_MS | Four-byte starting value | None |
+| 13h UPTIME_MS | None | Four-byte monotonic milliseconds |
 
-Selector `15h` sets a bit only when both input and output use the
-corresponding UART. Bits 2–7 are zero. The startup value is `01h`.
-After `attach 1 rw uart1`, expect `03h`. Older firmware returns `FFh`
-for this selector.
+All counters wrap at 2³² milliseconds. UPTIME_MS is independent of
+SET_MS. A program can read only the low two bytes when measuring
+short intervals and start a new command to discard the upper bytes.
 
-GPIOSEL reads back the last address written, even if the address is invalid.
-With an address outside 1–7, the other GPIO registers read `FFh` and ignore
-writes. Select a valid chip to resume access.
+<a id="wait-one-second-in-mbasic"></a>
 
-Reserved selectors (`00h–0Fh`, `16h–1Fh`, `27h–FFh`) read `FFh` and
-ignore data writes.
+#### Wait one second in MBASIC
 
-#### Timer port access
+Write `OUT 5,19` and read two bytes with `INP(6)`. Combine them into
+an unsigned 16-bit value, repeat the request and subtract the first
+value modulo 65536. Wait until the difference reaches 1000.
 
-These read-only selectors work with or without an RTC. Write the selector to
-the selector port (`05h` by default) and read the data port (`06h`). Data
-writes have no effect.
+### External expanders
 
-| Selector (hex) | Data read |
-| --- | --- |
-| 10 | Frequency in Hz, currently 50. |
-| 11 | Capture the 32-bit tick count and return bits 0–7. |
-| 12 | Bits 8–15 of the captured count. |
-| 13 | Bits 16–23 of the captured count. |
-| 14 | Bits 24–31 of the captured count. |
+Use command `80h + 8 × chip + 4 × bank + register` for chip 1–7,
+bank A = 0 or B = 1. Read or write one DATA byte.
 
-For a short delay, select `11h` once. Each data read captures a fresh count.
-Subtract the starting low byte modulo 256. This measures intervals shorter than
-256 ticks (5.12 seconds) if you poll often enough to see the target before the
-elapsed count wraps.
-
-For the full counter, read `11h` first, then read the upper bytes in any order.
-The snapshot lasts until the next low-byte read. The upper bytes start at zero
-and clear on Z80 reset or normal guest exit. The counter itself keeps running.
-Use the [SIMH pseudo-device](#simh-pseudo-device-feh) for elapsed time and
-interrupt requests.
-
-##### Wait one second in MBASIC
-
-The board timer runs at 50 Hz even without an RTC. Save this as `TICKS.BAS`
-alongside `MBASIC.COM` and run `mbasic ticks.bas` from the monitor. The program
-prints the elapsed number of ticks.
-
-```basic
-10 OUT 5,17
-20 T=INP(6)
-30 D=(INP(6)-T+256) MOD 256
-40 IF D<50 THEN 30
-50 PRINT D;"ticks"
-60 SYSTEM
-```
-
-#### External expanders
-
-Write the MCP23S17 jumper address to GPIOSEL once, then use the same six
-registers until you switch chips. Address 0 belongs to the onboard chip and
-remains private. Selecting an address does not detect a fitted chip.
-
-For example, to read GPIOA on chip 2 using the default ports, write `20h` to
-port `05h`, then `02h` to port `06h`. Write `23h` to port `05h` and read the
-pins from port `06h`.
-
-| Selector (hex) | Function | Data access |
+| Register offset | Read | Write |
 | --- | --- | --- |
-| 20 | GPIOSEL | Read or select the external chip, 1–7. |
-| 21, 22 | DDRA, DDRB | Direction bits, 1 for output and 0 for input. |
-| 23, 24 | GPIOA, GPIOB | Read pin levels or write the output latch. |
-| 25, 26 | PUEA, PUEB | Set a bit to enable a weak input pull-up. |
+| 0 | Direction, 1 = output | Direction |
+| 1 | Pin levels | Output latch |
+| 2 | Pull-up mask | Pull-up mask |
+| 3 | Input inversion mask | Input inversion mask |
 
-Preload GPIO before changing direction. Keep a local copy of the output byte
-for bit updates because reads sample the pins. At the usual Rev 2 addresses,
-selectors `23h/24h` access GPIO A/B with GPIOSEL set to 1 and GPIO C/D with
-GPIOSEL set to 2. Only U2 drives the [SPI headers]. Declared select pins always
-read back as outputs with pull-ups disabled and stay high between exchanges.
+For example, command 89h accesses chip 1 bank A pins. Preload
+the output latch before enabling outputs. Chip 0 is private to the
+firmware. Its commands 80h–87h are invalid. Reserved SPI select bits
+are protected against GPIO writes.
+
+#### SPI transfer (60h)
+
+Send a selection byte, encoded length (zero means 256 bytes), then
+the two-byte buffer address. Read status (zero on success). The
+firmware exchanges the buffer in place. Status 02h indicates invalid
+selection or span, and 04h indicates an unreserved header. Selection bits 0–2 specify
+the expander address (1, 3, 5 or 7), bits 3–4 select header SPI1–4,
+and bit 5 selects 10 MHz instead of 156.25 kHz on stock Rev 6.
+Bits 6–7 must be zero.
+Check the corresponding reserved pin mask in SYSINFO before using
+a header. See the [SPI headers] for wiring.
 
 #### Upgrading IOX programs
 
-**Install matching firmware and guests together.** The old packed selector
-`20h` set chip 2's port A direction. It now selects a chip. Update monitor
-scripts as well as guest programs before driving pins.
-
-Calendar and NVRAM selectors `00h–0Ah` have been retired. Rebuild clock
-programs for [SIMH command 07h](#simh-pseudo-device-feh) and replace
-`clock.prg` on the SD card. The six packed BCD fields start with the year
-and omit the weekday. Set the board clock with `date` or SIMH command 08h.
-Guest access to battery-backed RAM is no longer available.
-
-Update direct port access from `04h/05h` to `05h/06h`. DMA remains at `07h`.
-Override `CTRL_BASE` at build time if you need a different base. Guest SPI opcodes are retired. DDR inverts MCP23S17 IODIR semantics. Guests
-cannot change IOCON or the register bank.
-
-Update timer selectors from `0Bh–0Fh` to `10h–14h`. Replace packed IOX
-selectors in monitor scripts and guests with a chip selection followed by fixed
-register selectors.
-
-Guest SPI transfers are no longer provided.
-
-<a id="disks-and-floppy-image-info-0x000x04"></a>
-<a id="system-information-baud-and-program-arguments-0x100x13"></a>
-<a id="50-hz-timer-0x160x17"></a>
-<a id="rtc-and-nvram-0x200x23"></a>
-<a id="iox-spi-transfer-0x26"></a>
+Rebuild direct-port programs for the new chip, bank and register
+encoding. The monitor's IOX commands retain their existing syntax.
+Replace old timer selectors with the millisecond commands. Use
+SYSINFO to check serial routes and reserved pins.
 
 ## Retired DMA commands
 
-Install matching firmware and guests. Disk and floppy metadata, clock
-divider, UART baud, system information, timer, RTC, NVRAM and SPI opcodes
-have been removed. Use FDh HDSK for hard disk transfers and FEh SIMH for
-CPU frequency, RTC access, elapsed time and interrupts. The 88-DISK
-controller and z80ctrl byte selectors remain available for floppy access,
-timer polling and GPIO. Set UART baud at the
-monitor.
+Port 07h and the old 12-byte request area at FEF0h have been retired.
+Rebuild programs that used mailbox selection, arguments, native FAT
+or BDOS. Earlier calendar commands use FEh for RTC access. Serial
+bytes continue to use the four ACIA port pairs.
 
-## Native program arguments (0x13)
+<a id="native-program-arguments-0x13"></a>
 
-`SYS_GET_ARGS` (0x13) uses the 8-byte `dma_args_mailbox_t`.
+## Native PRG ABI
 
-| Offset | Direction | Field |
-| --- | --- | --- |
-| +0 | Out | Status. |
-| +1 | Out | Argument count. |
-| +2–3 | In | Destination address. |
-| +4–5 | In | Destination capacity in bytes. |
-| +6–7 | Out | Total bytes required, including terminators. |
+The six-byte header precedes the executable payload. Both addresses
+are 16-bit little-endian Z80 addresses in the initial bank mapping.
 
-The output consists of consecutive NUL-terminated strings starting with the
-monitor command token used to launch the `.PRG`. If execution has no `.PRG`
-launch arguments, count and length are zero. If the strings exceed capacity,
-run past the end of RAM, or overlap the active 12-byte mailbox, the firmware
-returns `RANGE`, count, and required length in the mailbox without copying any
-strings.
+| File offset | Size | Contents |
+| --- | ---: | --- |
+| 0 | 1 | Magic byte A5h (`Z8C_PRG_MAGIC`) |
+| 1 | 1 | Initial bank settings (`Z8C_PRG_BANKS` defaults to 10h) |
+| 2 | 2 | Load and entry address |
+| 4 | 2 | Argument area address, or zero to omit argument delivery |
+| 6 | Rest | Program image |
 
-- [System and argument handlers]
+The low nibble of the bank byte selects the 32 KiB RAM page at
+0000h–7FFFh. The high nibble selects the page at 8000h–FFFFh. On the
+512 KiB CPU/RAM board the byte is written to the bank register at 78h.
+On the 512 KiB ROM/RAM board each page `n` selects two 16 KiB RAM
+pages, `20h + 2*n` and `21h + 2*n`, in the corresponding pair of
+windows. Unbanked 64 KiB RAM accepts 10h, the default mapping.
 
-DMA opcodes `14h` and `15h` are retired. Use the monitor to configure directory
-exports. [Manage exports]
+The loader selects the mapping from the header independently of the
+monitor's `base` setting, then copies the payload into it. The payload
+must contain at least one byte and fit through FFFFh. An entry of 0000h
+starts directly at reset. For entries from 0003h through FFFFh the
+loader writes `JP entry` at 0000h–0002h. Entries 0001h and 0002h are
+invalid. Programs selecting the same RAM page in both windows must
+account for the aliases, including the reset vector and stack.
 
-## Native FAT files and directories (0x30–0x41)
+When the argument address is nonzero, reserve `Z8C_ARG_SIZE` (257)
+contiguous guest bytes, comprising one count byte and space for 256
+bytes of strings, including their NUL terminators. The count includes
+the requested program name as the first token. The loader fills the
+argument area after loading the image, so it can be within the payload
+or in scratch RAM. The program is responsible for reserving that space.
+The area must fit through FFFFh and avoid the reset jump if one is
+required. The guest owns the area after launch and may reuse it.
+A debugger pause leaves the RAM intact. CTRL command 1Bh is reserved.
 
-With `FEAT_NATIVE_FAT=0`, commands 30h–41h return `FR_NOT_ENABLED`
-(`0Ch`) and clear the reserved byte. Read and write also return a zero
-byte count. The firmware ignores guest buffer pointers. The DMA port
-probe and other mailbox services still work.
+Monitor memory commands use `base` and can change the active mapping.
+Restore the guest's mapping before resuming a paused program when a
+memory command selected different banks. For example, on the CPU/RAM
+board, `out 78 93` restores bank byte 93h. On the ROM/RAM board use
+`out 7c 1`, `out 78 26`, `out 79 27`, `out 7a 32` and `out 7b 33`.
+These examples assume the program has kept its initial mapping. Use
+matching firmware and rebuilt PRGs for this header format.
 
-All commands use the 12-byte `fat_mailbox_t`. File handles 0–3 and directory
-handles 0–1 are separate namespaces. The firmware owns the underlying FatFs
-objects and closes them on normal guest exit. Use explicit close on a writable
-file to check its result.
+<a id="native-fat-files-and-directories-0x300x41"></a>
 
-| Offset | Field | Use |
-| --- | --- | --- |
-| +0 | `status` | Output [FatFs result](#fatfs-status-codes). |
-| +1 | `handle` | File or directory handle. Also used for the desired attribute bits by CHMOD. |
-| +2 | `flags` | OPEN mode, CHMOD mask, or returned attributes. |
-| +3 | `reserved` | Returned as zero. |
-| +4–5 | `buf1` | Usually a path or data buffer address. |
-| +6–7 | `buf2` | Transfer count, buffer capacity, secondary pointer, or sectors per cluster. |
-| +8–11 | `ofs` | Byte offset, file size, or free KiB. |
+## Native FAT files and directories (30h–4Fh)
 
-Use NUL-terminated paths of at most 63 bytes plus the terminator. The current
-firmware uses 8.3 names. Absolute paths start at the SD root. Relative paths
-use the current FAT directory. `CHDIR` changes that directory for later monitor
-and guest operations.
+Four file handles (0–3) and two directory handles (0–1) belong to the
+guest session. When native FAT is disabled, requests return
+FR_NOT_ENABLED. Use zero-terminated paths of at most 63 characters,
+relative to the current SD directory or absolute from the root.
 
 ### File operations
 
-Field names refer to the mailbox offsets above. All counts and positions in
-this table are in bytes.
+All operands and replies below use DATA unless specified. Addresses
+and counts are two bytes and positions and file sizes four bytes.
 
-| Opcode | Inputs | Additional result or effect |
+| Command (hex) | Operands | Reply |
 | --- | --- | --- |
-| 30 `OPEN` | Path in `buf1`, mode in `flags`. | File handle in `handle`, file size in `ofs`. |
-| 31 `CLOSE` | File handle, or `0xFF` for all files and directories. | Releases the handle, even if close fails. Close-all discards individual close errors and returns `FR_OK`. |
-| 32 `READ` | File handle, destination in `buf1`, requested count in `buf2`. | Bytes transferred in `buf2`, new position in `ofs`. A successful short read marks EOF. |
-| 33 `WRITE` | File handle, source in `buf1`, requested count in `buf2`. | Bytes transferred in `buf2`, new position in `ofs`. A short write without a lower-level error returns `FR_DENIED`. |
-| 34 `SEEK` | File handle, absolute offset in `ofs`. | Actual position in `ofs`. Read-only seeks beyond EOF clip to EOF. Check the returned position. |
-| 35 `TRUNC` | Writable file handle. | Truncate at the current position, then return size in `ofs`. |
-| 36 `SYNC` | File handle. | Flush data and metadata and return size in `ofs`. |
+| 30 OPEN | Path address, mode | Handle or error, size |
+| 31 CLOSE_ALL | None | Status |
+| 32 SET_BUFFER | Address | None |
+| 33 SET_LENGTH | Byte count | None |
+| 34 SEEK | Handle, absolute position | Status, actual position |
+| 35 TRUNC | Handle | Status |
+| 36 SYNC | Handle | Status |
+| 40–43 READ | None | Outcome, actual byte count |
+| 44–47 WRITE | None | Outcome, actual byte count |
+| 48–4B CLOSE | None | Status |
 
-For READ and WRITE, `buf1 + buf2` must fit in RAM. A wrapping range returns
-`FR_INVALID_PARAMETER` and zero in `buf2`. A transfer error after some chunks
-can leave a nonzero byte count and a changed file position. Invalid or closed
-handles return `FR_INVALID_OBJECT` and leave the input fields as supplied. A
-zero-byte transfer is allowed for an open handle.
+Add the validated file handle to the base opcode for READ, WRITE
+and CLOSE. OPEN returns a handle on success, or 80h OR the FatFs
+error. Check FFh separately for a missed grant.
+
+Set the shared buffer and length before transferring. They remain
+valid across calls, files and changes to file position. Starting a
+setter invalidates only that field until the high byte arrives.
+An unset field or wrapping buffer returns FR_INVALID_PARAMETER.
+An invalid handle returns FR_INVALID_OBJECT. Both transfer zero
+bytes. CLOSE_ALL tries every close and reports the first failure.
+
+| Outcome | Meaning |
+| --- | --- |
+| 00h | Full success, including zero-length requests |
+| FEh | Successful nonempty short read |
+| FDh | End of file on a nonzero read |
+| FatFs error | Failure, possibly with a partial transfer |
+| FFh | Missed bus grant |
+
+A full transfer requires one CTRL write and one DATA read. Use the
+requested count on success, or consume the optional actual count.
+Short writes report an error. Count only bytes accepted on writes
+and bytes delivered to RAM on reads. Check SYNC or CLOSE after writing.
 
 ### Path and directory operations
 
-| Opcode | Inputs | Additional result or effect |
+| Command (hex) | Operands | Reply |
 | --- | --- | --- |
-| 37 `STAT` | Path in `buf1`, optional 22-byte record address in `buf2` (zero to omit). | Attributes at mailbox +2, size at mailbox +8–11. Writes the record if requested. |
-| 38 `OPENDIR` | Path in `buf1`. An empty string opens the current directory. | Directory handle in `handle`. |
-| 39 `READDIR` | Directory handle, nonzero 22-byte record address in `buf1`. | Same attributes and size fields as STAT. An all-zero record marks end of directory. |
-| 3A `CLOSEDIR` | Directory handle. | Releases the handle. |
-| 3B `MKDIR` | Path in `buf1`. | Create a directory. |
-| 3C `UNLINK` | Path in `buf1`. | Remove a file or empty directory. |
-| 3D `RENAME` | Old path in `buf1`, new path in `buf2`. | Rename or move the entry. |
-| 3E `CHDIR` | Path in `buf1`. | Change the current FAT directory. |
-| 3F `GETCWD` | Destination in `buf1`, capacity including NUL in `buf2`. | Up to 63 path bytes plus NUL, with the length excluding NUL in `buf2`. No partial string on short or invalid destination. |
-| 40 `CHMOD` | Path in `buf1`, desired attributes in `handle`, change mask in `flags`. | Apply the masked attribute change. |
-| 41 `GETFREE` | Volume path in `buf1`, or zero for the default volume. | Sectors per cluster in `buf2`, free space in whole KiB in `ofs`. Each sector is 512 bytes. |
+| 37 STAT | Path, record address or zero | Status |
+| 38 OPENDIR | Path, record address | Handle or error |
+| 39 CHMOD | Path, attributes, mask | Status |
+| 3A GETFREE | None | Status, free KiB (4), sectors per cluster (2) |
+| 3B MKDIR | Path | Status |
+| 3C UNLINK | Path | Status |
+| 3D RENAME | Old path, new path | Status |
+| 3E CHDIR | Path | Status |
+| 3F GETCWD | Destination, capacity (1) | Status, length excluding NUL (1) |
+| 4C–4D READDIR | None | Outcome |
+| 4E–4F CLOSEDIR | None | Status |
 
-The 22-byte `fat_stat_t` record has its own offset base, the result buffer
-address supplied to STAT or READDIR.
+OPENDIR binds the nonzero metadata address to the allocated handle.
+Add the validated directory handle to the opcode for READDIR or
+CLOSEDIR. READDIR returns 00h for an entry, FDh at end (with an
+empty record), or a FatFs error. Ignore the record on failure.
 
-| Record offset | Value |
+Both STAT and READDIR write this 22-byte metadata record:
+
+| Offset | Field |
 | --- | --- |
-| +0–3 | File size in bytes. |
-| +4–5 | FAT date. Bits 15–9 are year minus 1980, bits 8–5 month, bits 4–0 day. |
-| +6–7 | FAT time. Bits 15–11 are hour, bits 10–5 minute, bits 4–0 seconds divided by two. |
-| +8 | FAT attributes. |
-| +9–21 | NUL-terminated 8.3 name, at most 12 characters. |
+| 0–3 | Size in bytes |
+| 4–5 | FAT modification date |
+| 6–7 | FAT modification time |
+| 8 | Attributes |
+| 9–21 | Zero-terminated 8.3 name |
 
-A wrapping record destination returns `FR_INVALID_PARAMETER`. For READDIR, the
-directory cursor can already have advanced when this happens. For STAT, a zero
-pointer omits the record but still returns size and attributes in the mailbox.
+STAT with a zero record address checks the path without copying
+metadata. OPENDIR requires space for the whole record.
 
 ### FAT modes, attributes, and protection
 
@@ -681,50 +578,62 @@ errors as well as service-level validation results.
 | 19 | `FR_INVALID_PARAMETER` | Invalid buffer or command parameter. |
 
 - [FatFs handler]
-- [Mailbox and record declarations]
+- [Request engine and record declarations]
 - [FatFs definitions]
 
 ## Shared BDOS service (0x50)
 
-Submit opcode 50h on port 07h with the following fields in the active mailbox.
-The AVR completes the operation before the Z80 resumes. Both the standalone
-runtime and the RomWBW client supply all inputs on each call. Function FFh
-returns revision 1 when the service is available. Set the result to zero before
-probing.
+Standalone ZSDOS and the CP/NET requester use the same commands.
+One resident client owns these settings for the session. The
+firmware chooses the context from the active launch.
 
-| Offset | Bytes | Field |
+| Command (hex) | Operands | Reply |
 | --- | --- | --- |
-| +0 | 1 | Function |
-| +1 | 1 | User. The monitor also supplies the initial standalone user here. |
-| +2 | 1 | Default drive, zero-based |
-| +3 | 2 | Operand. An FCB or clock address, drive number for 14, or drive mask for 37 and 39. |
-| +5 | 2 | Data address for the record, directory result, packed file stamp or five-byte server clock |
-| +7 | 2 | Result. The low byte carries the ordinary status or directory slot. An extended error has FFh in the low byte and the reason in the high byte. |
-| +9 | 1 | Number of directory bytes written, 0, 32 or 128 |
-| +10 | 1 | Temporary read-only mask, bit 0 for A |
-| +11 | 1 | Standalone function 45 error mode |
+| 51 | FCB address (2 bytes) | None |
+| 52 | DMA address (2 bytes) | None |
+| 54, 55 | None | Sequential read or write result |
+| 56, 57 | None | Random read or write result |
+| 50 | Function byte, then function operands | Result |
 
-| Execution context | Drives available to opcode 50h |
+Select an FCB address before using file functions and a DMA address
+before transferring a record. DMA starts at 0080h. Starting either
+setter invalidates that field until the high byte arrives. The
+firmware reads the live FCB on each request. Each record contains 128
+bytes. Neither selected address advances automatically.
+
+For command 50h, write the function number (decimal unless marked)
+and the following operands.
+
+| Function | Further DATA operands |
 | --- | --- |
-| [Standalone COM launch] | A is the launch directory. B through H use monitor exports. |
-| Outside a COM launch with CP/NET enabled | A through H use monitor exports. |
-| Outside a COM launch with CP/NET disabled | None. All requests, including the revision probe, return 00FFh and a zero byte count. |
+| FFh | None (revision probe, returns 1 when available) |
+| 13 | None (reset drive and address settings) |
+| 14, 101 | Drive, zero-based |
+| 15, 22 | User for ZSDOS, none for CP/NET |
+| 16, 19, 23, 30, 35, 36, 99 | None |
+| 17 | User, then current drive for CP/NET only |
+| 18 | User for CP/NET, none for ZSDOS |
+| 24, 27, 29 | None |
+| 28 | Complete temporary write-protection mask |
+| 37, 39 | Two-byte drive mask |
+| 40 | None (random write with zero fill) |
+| 45 | Error mode |
+| 48, 98 | None |
+| 80h, 81h, 105 | Clock address (2 bytes) |
+| 103 | FAT timestamp address (2 bytes) |
 
-With both services disabled, the AVR writes only the failure result and
-byte count at +7 through +9. Native FAT, the DMA port probe, SIMH clocks
-and disk-image commands are independent of these two services.
-
-FCB operations use their BDOS numbers. Functions 98 and 99 on the wire close
-cached files and truncate a file respectively. Function 101 takes a zero-based
-export drive at +3 and returns 01h for a mounted drive or 04FFh for an
-unavailable drive. Functions 80h and 81h read and set the six-byte ZSDOS
-clock. Setting it requires both `FEAT_BDOS_FAT` and `FEAT_RTC`. Function
-105 reads the five-byte CP/M 3 clock. [Service declaration]
+Each call returns three DATA bytes. The first two contain the
+little-endian BDOS result word. The third gives directory bytes
+(0, 32 or 128), zero for other calls. A record caller normally reads
+just the first byte. Read the second after FFh to check for an
+extended error. Unavailable services and unknown functions return
+FF 00 00. Invalid required addresses and missed grants return
+FF 01 00. Never retry an uncertain write.
 
 ## Standalone ZSDOS
 
 Applications enter at 0005h with the function in C and its operand in DE. Use
-the matching seven-byte runtime header `Z8ZS`, revision 06h and a little-endian
+the matching seven-byte runtime header `Z8ZS`, revision 07h and a little-endian
 load address. The bootstrap loads at F0FDh, the ZSDOS header at F100h, the CALL
 5 target at F106h and the BIOS jump table at FF00h.
 
@@ -742,8 +651,8 @@ arithmetic and the fixed-disk vector run on the Z80. ZSDOS functions 98 and 99
 translate to 80h and 81h. They read and set the board RTC directly, within
 the shared date range of 2000–2077. Their buffer holds six packed-BCD bytes
 in year, month, day, hour, minute, second order. They return 01h on success
-or FFh on failure. Function 102 returns FFh. For 103 the runtime points +5 at a four-byte
-little-endian FAT date and time pair and +3 at the FCB. [Direct launch
+or FFh on failure. Function 102 returns FFh. For 103 the runtime sends the address of a four-byte
+little-endian FAT date and time pair after selecting the FCB. [Direct launch
 settings]
 
 Function 32 selects user numbers 0–31 and queries the current user with `FFh`.
@@ -909,7 +818,7 @@ Initialization and shutdown use the SNIOS entry vectors. Both flush the shared
 file service.
 
 - [Resident driver]
-- [Shared mailbox]
+- [BDOS command declarations]
 - [Guest export test]
 - [CP/NET reference manual]
 - [NDOS3 source]
@@ -926,9 +835,9 @@ file service.
 [System and argument handlers]: ../../firmware/lib/emulation/dma.c
 [Manage exports]: ../guides/romwbw.md#manage-exports
 [FatFs handler]: ../../firmware/lib/emulation/fat/fat.c
-[Mailbox and record declarations]: ../../firmware/lib/emulation/fat/fat.h
+[Request engine and record declarations]: ../../firmware/lib/emulation/fat/fat.h
 [FatFs definitions]: ../../firmware/lib/fatfs/ff.h
-[Standalone COM launch]: ../developer/zsdos-runtime.md#bdos-mailbox-layout
+[Standalone COM launch]: ../developer/zsdos-runtime.md#bdos-control-requests
 [Service declaration]: ../../firmware/lib/emulation/bdos/bdos.h
 [Direct launch settings]: ../guides/cpm-on-fat.md#file-dates
 [ZSDOS runtime and DPB]: ../../guest/zsdos.asm
@@ -937,8 +846,8 @@ file service.
 [shared BDOS request]: #shared-bdos-service-0x50
 [combo disk]: ../developer/romwbw-port.md#cpnet-client-archives
 [Resident driver]:
-https://github.com/jblang/RomWBW/blob/63e655c268066c95edfd38fc4c713f67d316aa43/Source/CPNET/z80ctrl/snios.asm
-[Shared mailbox]: ../../firmware/lib/emulation/bdos/bdos.h
+https://github.com/jblang/RomWBW/blob/fe343d991f0674f0e5569e3bb3cbc900e7eb2726/Source/CPNET/z80ctrl/snios.asm
+[BDOS command declarations]: ../../firmware/lib/emulation/bdos/bdos.h
 [Guest export test]: ../../guest/cpntest.asm
 [CP/NET reference manual]:
 https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf

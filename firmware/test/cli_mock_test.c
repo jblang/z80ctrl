@@ -36,7 +36,7 @@ const char z80ctrl_banner[] = "test";
 const char z80ctrl_copyright[] = "test";
 
 static bool com_present, prg_present, mount_ok;
-static unsigned probes, launches, loads, reads, writes, bootloads, discoveries;
+static unsigned probes, launches, loads, reads, writes, bootloads, discoveries, session_ends;
 static unsigned builtins, builtin_argc;
 static unsigned net_mounts, net_unmounts, net_unmount_alls, net_lists;
 static uint8_t net_drive;
@@ -45,12 +45,13 @@ static simh_image_t image_slots[SIMH_IMAGE_COUNT];
 static char image_names[SIMH_IMAGE_COUNT][13];
 static char net_path[MAXBUF];
 static uint32_t reset_address;
-static uint32_t program_size, runtime_size, image_bytes;
+static uint32_t program_size, runtime_size, rom_size, image_bytes;
 static uint16_t runtime_address;
-static bool runtime_open, image_open, fail_runtime_load, fail_program_load;
+static bool runtime_open, image_open, prg_open, fail_runtime_load, fail_program_load;
 static uint8_t memory[65536];
 static char paths[32][MAXBUF];
-static bool stale_runtime, shadow_dirs;
+static bool stale_runtime, shadow_dirs, rom_open;
+static bool fail_rom_close;
 static const char* library_com;
 static const char* library_prg;
 static const char* script;
@@ -61,33 +62,31 @@ static char last_usage[MAXBUF];
 static char last_puts[MAXBUF];
 static char help_copy_usage[32], help_del_usage[32], help_dump_usage[32], help_type_usage[32], help_loadbin_usage[48];
 static bool help_has_about, help_has_quit, help_has_reset, help_has_type, help_has_cat;
-static uint8_t active_prg_argc, captured_prg_argc;
-static char* const* active_prg_argv;
+static uint8_t captured_prg_argc;
 static char captured_prg_args[4][MAXBUF];
-static bool prg_args_cleared;
 
 static void reset(void)
 {
     term_cancelled = false;
     com_present = prg_present = false;
     mount_ok = true;
-    probes = launches = loads = reads = writes = bootloads = discoveries = 0;
+    probes = launches = loads = reads = writes = bootloads = discoveries = session_ends = 0;
     builtins = builtin_argc = 0;
     net_mounts = net_unmounts = net_unmount_alls = net_lists = 0;
     base_addr = reset_address = 0;
     program_size = 32;
+    rom_size = 384UL * 1024;
+    fail_rom_close = false;
     stale_runtime = false;
     library_com = library_prg = script = NULL;
     shadow_dirs = false;
     runtime_address = 0xf0fd;
     runtime_size = BDOS_HEADER_SIZE + 0xff33 - runtime_address;
     image_bytes = 0;
-    runtime_open = image_open = fail_runtime_load = fail_program_load = false;
+    rom_open = runtime_open = image_open = prg_open = fail_runtime_load = fail_program_load = false;
     last_message = NULL;
-    active_prg_argc = captured_prg_argc = 0;
-    active_prg_argv = NULL;
+    captured_prg_argc = 0;
     memset(captured_prg_args, 0, sizeof captured_prg_args);
-    prg_args_cleared = false;
 }
 
 FRESULT f_getcwd(TCHAR* path, UINT len)
@@ -134,17 +133,27 @@ FRESULT f_open(FIL* file, const TCHAR* path, BYTE mode)
 {
     assert(mode == FA_READ && !image_open);
     record_load(path);
+    rom_open = strstr(path, ".rom") != NULL;
     runtime_open = !strcmp(path, "zsdos.bin") || !strcmp(path, "/zsdos.bin");
-    assert(runtime_open || (library_com && !strcasecmp(path, library_com)) || !strcasecmp(path, "demo.com"));
-    *file = (FIL){ .obj.objsize = runtime_open ? runtime_size : program_size };
+    const char* suffix = strrchr(path, '.');
+    prg_open = suffix && !strcasecmp(suffix, ".prg");
+    assert(rom_open || runtime_open || prg_open ||
+           (library_com && !strcasecmp(path, library_com)) || !strcasecmp(path, "demo.com"));
+    *file = (FIL){ .obj.objsize = rom_open ? rom_size : runtime_open ? runtime_size : program_size };
     image_open = true;
     return FR_OK;
 }
 
+FRESULT f_lseek(FIL* file, FSIZE_t pos) { file->fptr = pos; return FR_OK; }
+
 FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
 {
     assert(image_open && len <= f_size(file) - f_tell(file));
-    if (runtime_open && f_tell(file) == 0) {
+    if (rom_open && f_tell(file) == 0xfb) {
+        assert(len == 5);
+        memcpy(data, "Z8CI\x01", len);
+        *read = len;
+    } else if (runtime_open && f_tell(file) == 0) {
         assert(len == BDOS_HEADER_SIZE);
         uint8_t* header = data;
         memcpy(header, BDOS_SIGNATURE, 5);
@@ -153,6 +162,12 @@ FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
         header[5] = runtime_address;
         header[6] = runtime_address >> 8;
         *read = len;
+    } else if (prg_open && f_tell(file) == 0) {
+        const uint8_t header[] = {PRG_MAGIC, 0x10, 0x34, 0x12, 0, 0x20, 0x76};
+        assert(len >= sizeof header);
+        memset(data, 0x42, len);
+        memcpy(data, header, sizeof header);
+        *read = fail_program_load ? len - 1 : len;
     } else {
         memset(data, 0x42, len);
         *read = (runtime_open ? fail_runtime_load : fail_program_load) ? len - 1 : len;
@@ -165,10 +180,10 @@ FRESULT f_close(FIL* file)
 {
     assert(image_open);
     image_open = false;
-    return FR_OK;
+    return rom_open && fail_rom_close ? FR_DISK_ERR : FR_OK;
 }
 
-uint32_t mem_loadbin(mem_writefunc_t write, char* name, int32_t start, uint32_t offset, uint32_t len)
+uint32_t mem_loadbin(mem_writefunc_t write, char* name, uint32_t start, uint32_t offset, uint32_t len)
 {
     assert(write == mem_write_banked);
     record_load(name);
@@ -181,12 +196,20 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
 {
     assert(addr + len <= sizeof memory);
     memcpy(memory + addr, buf, len);
-    writes += len;
+    if (image_open && prg_open)
+        image_bytes += len;
+    else
+        writes += len;
 }
 
 void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 {
     if (image_open) {
+        if (rom_open) {
+            assert(addr + len <= rom_size);
+            image_bytes += len;
+            return;
+        }
         assert(addr + base_addr + len <= sizeof memory);
         memcpy(memory + addr + base_addr, buf, len);
         image_bytes += len;
@@ -249,33 +272,33 @@ int printf_P(const char* format, ...)
     return 0;
 }
 
-void dma_set_prg_args(uint8_t argc, char* const argv[])
-{
-    active_prg_argc = argc;
-    active_prg_argv = argv;
-    prg_args_cleared = false;
-}
-
-void dma_clear_prg_args(void)
-{
-    active_prg_argc = 0;
-    active_prg_argv = NULL;
-    prg_args_cleared = true;
-}
-
 void cli_exec(char* filename)
 {
     assert(script && !strcasecmp(filename, script));
     record_load(filename);
 }
 
-void z80_reset(uint32_t addr) { reset_address = addr; }
+void z80_end_session(void) { session_ends++; }
+void z80_reset(uint32_t addr) { reset_address = addr; z80_end_session(); }
+void z80_reset_loaded(uint32_t addr) { reset_address = addr; }
+void mem_bank_native(uint8_t banks) { assert(banks == 0x10); }
+void z80_reset_prg(uint16_t addr, uint8_t banks)
+{
+    assert(banks == 0x10);
+    z80_reset_loaded(addr);
+}
+void simh_image_lock(bool locked) { (void)locked; }
 void z80_run(void)
 {
     launches++;
-    captured_prg_argc = active_prg_argc;
-    for (uint8_t i = 0; i < active_prg_argc && i < 4; i++)
-        strcpy(captured_prg_args[i], active_prg_argv[i]);
+    if (prg_open && reset_address == 0x1234) {
+        captured_prg_argc = memory[0x2000];
+        const char* arg = (const char*)memory + 0x2001;
+        for (uint8_t i = 0; i < captured_prg_argc && i < 4; i++) {
+            strcpy(captured_prg_args[i], arg);
+            arg += strlen(arg) + 1;
+        }
+    }
 }
 void simh_image_discover(void) { discoveries++; }
 const simh_image_t* simh_image_get(uint8_t drive) { return &image_slots[drive]; }
@@ -680,7 +703,7 @@ static void check_search_path(void)
     assert(loads == 1 && !strcmp(last_message, "scripts take no arguments\n"));
     prg_present = true;
     dispatch("demo");
-    assert(launches == 1 && !strcmp(loaded, "demo.prg"));
+    assert(launches == 1 && session_ends == 1 && !strcmp(loaded, "demo.prg"));
     dispatch("DeMo.Z8C");
     assert(loads == 3 && !strcmp(loaded, "DeMo.Z8C"));
 
@@ -750,19 +773,41 @@ static void check_programs(void)
     dispatch("romwbw");
     assert(discoveries == FEAT_SIMH_HDSK);
     if (FEAT_SIMH_HDSK) {
-        assert(launches == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
+        assert(launches == 1 && session_ends == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
+        assert(image_bytes == rom_size);
         image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };
         dispatch("romwbw custom.rom");
-        assert(launches == 2 && !strcmp(loaded, "custom.rom"));
+        assert(launches == 2 && session_ends == 2 && !strcmp(loaded, "custom.rom"));
 #if FEAT_SIMH_HDSK
         image_slots[1].hdsk_simh = true;
         dispatch("romwbw");
-        assert(launches == 2 && loads == 2 && strstr(last_message, "512-byte hard disk"));
+        assert(strstr(last_message, "incompatible geometry"));
         image_slots[1].hdsk_simh = false;
 #endif
         image_slots[2] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_ALTAIRZ80 };
         dispatch("romwbw");
-        assert(launches == 2 && loads == 2 && strstr(last_message, "512-byte hard disk"));
+        assert(strstr(last_message, "incompatible geometry"));
+        unsigned prev_launches = launches, prev_discoveries = discoveries, prev_ends = session_ends;
+        rom_size = 256;
+        dispatch("romwbw");
+        assert(launches == prev_launches && discoveries == prev_discoveries && session_ends == prev_ends);
+        rom_size = 384UL * 1024;
+        fail_rom_close = true;
+        dispatch("romwbw");
+        assert(launches == prev_launches);
+        fail_rom_close = false;
+        fail_program_load = true;
+        dispatch("romwbw");
+        assert(launches == prev_launches);
+        fail_program_load = false;
+        mem_type = MEM_512K_ROM_RAM;
+        rom_size = 512UL * 1024;
+        dispatch("romwbw");
+        assert(launches == prev_launches + 1);
+        rom_size = 384UL * 1024;
+        dispatch("romwbw");
+        assert(launches == prev_launches + 1);
+        mem_type = MEM_512K_RAM;
     } else {
         assert(!launches && !loads && !strncmp(last_message, "unknown command", 15));
     }
@@ -780,7 +825,7 @@ static void check_programs(void)
         return;
     }
     dispatch("DeMo A:Foo.TxT MiXeD");
-    assert(launches == 1 && probes == 2 && loads == 2 && reset_address == runtime_address);
+    assert(launches == 1 && session_ends == 1 && probes == 2 && loads == 2 && reset_address == runtime_address);
     assert(image_bytes == runtime_size - BDOS_HEADER_SIZE + program_size &&
         memory[runtime_address] == 0x42 && memory[0x100] == 0x42);
     assert(strcmp(paths[0], "DeMo.com") == 0 && strcmp(loaded, "DeMo.com") == 0);
@@ -804,9 +849,9 @@ static void check_programs(void)
     reset();
     prg_present = true;
     dispatch("DeMo MiXeD Second");
-    assert(launches == 1 && probes == 2 && loads == 1 && writes == 0);
+    assert(launches == 1 && probes == 2 && loads == 1 && writes == 19);
     assert(strcmp(paths[0], "DeMo.com") == 0 && strcmp(loaded, "DeMo.prg") == 0);
-    assert(captured_prg_argc == 3 && prg_args_cleared && active_prg_argc == 0);
+    assert(captured_prg_argc == 3 && memory[0x2000] == 3);
     assert(strcmp(captured_prg_args[0], "DeMo") == 0);
     assert(strcmp(captured_prg_args[1], "MiXeD") == 0);
     assert(strcmp(captured_prg_args[2], "Second") == 0);
@@ -817,7 +862,7 @@ static void check_programs(void)
     assert(!launches && !image_open && !image_bytes);
     reset();
     com_present = true;
-    runtime_size = BDOS_HEADER_SIZE + DMA_MAILBOX_ADDR - runtime_address;
+    runtime_size = BDOS_HEADER_SIZE + 0xff32 - runtime_address;
     dispatch("demo");
     assert(!launches && loads == 1 && !image_bytes && !image_open);
     reset();
@@ -836,10 +881,8 @@ static void check_programs(void)
         assert(!strcmp(last_message, "invalid search path\n"));
         dispatch("path /A;/B;/C;/D;/E");
         assert(!strcmp(searchpath_get(0), "/ZSDOS") && !strcmp(searchpath_get(1), "/TOOLS") && !searchpath_get(2));
-        dispatch("cpmuser 31");
         dispatch("demo");
         assert(launches == 1 && !strcasecmp(loaded, library_com));
-        assert(memory[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum)] == 31);
         dispatch("path /one;/two;/three;/four");
         assert(!strcmp(searchpath_get(0), "/ONE") && !strcmp(searchpath_get(3), "/FOUR") && !searchpath_get(4));
         dispatch("path /12345678/12345678/12345678/12345678/12");
@@ -851,7 +894,6 @@ static void check_programs(void)
         dispatch("path ;");
         assert(!searchpath_get(0));
         library_com = "/ZSDOS/DEMO.COM";
-        dispatch("cpmuser 0");
         dispatch("demo");
         assert(launches == 1);
         dispatch("path /ZSDOS");
@@ -926,7 +968,7 @@ static void check_limits(void)
     snprintf(line, sizeof line, "DeMo.PrG %.246s", arg);
     dispatch(line);
     assert(launches == 1 && strcmp(loaded, "DeMo.PrG") == 0);
-    assert(captured_prg_argc == 2 && prg_args_cleared && active_prg_argc == 0);
+    assert(captured_prg_argc == 2 && memory[0x2000] == 2);
     assert(strcmp(captured_prg_args[0], "DeMo.PrG") == 0);
     assert(strcmp(captured_prg_args[1], arg) == 0);
 
@@ -1162,7 +1204,7 @@ int main(void)
     const char* commands[] = { "rz file", "sz", "disasm", "loadhex a b", "sx", "sx a b",
                                "tmsreg a", "cpmuser a b", "type", "cat" };
     const bool enabled[] = { FEAT_ZMODEM, FEAT_ZMODEM, FEAT_DISASM, FEAT_INTEL_HEX,
-                             FEAT_XYMODEM, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT, true, true };
+                             FEAT_XYMODEM, FEAT_XYMODEM, FEAT_TMS9918, false, true, true };
     for (unsigned i = 0; i < sizeof enabled / sizeof enabled[0]; i++) {
         reset();
         dispatch(commands[i]);

@@ -138,11 +138,10 @@
 - [Reserve SPI chip selects].
 - [Update an older IOX program].
 
-### DMA requests and the mailbox
+### Native control commands
 
-- [Probe the DMA interface].
-- [Submit a DMA request].
-- [Relocate the mailbox].
+- [Probe the control interface].
+- [Submit a control request].
 
 ## Follow the project
 
@@ -253,10 +252,9 @@
 [Reserve SPI chip selects]: firmware-installation.md#reserve-spi-chip-selects
 [Update an older IOX program]:
   ../reference/dma-and-byte-io.md#upgrading-iox-programs
-[Probe the DMA interface]:
-  ../reference/dma-and-byte-io.md#make-a-dma-transaction
-[Submit a DMA request]: ../reference/dma-and-byte-io.md#make-a-dma-transaction
-[Relocate the mailbox]: ../reference/dma-and-byte-io.md#move-the-mailbox-0x1a
+[Probe the control interface]:
+  ../reference/dma-and-byte-io.md#control-transactions
+[Submit a control request]: ../reference/dma-and-byte-io.md#control-transactions
 [Read the project blog]: ../blog/README.md
 [Find the code behind a feature]: ../developer/README.md#firmware-and-guest-software
 [Build and test a change]: ../developer/README.md#build-and-test

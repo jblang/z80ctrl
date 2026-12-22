@@ -6,6 +6,9 @@
 #include <stdint.h>
 #include "emulation_config.h"
 
+/** @brief Maximum HDSK capacity in 512-byte blocks. */
+#define SIMH_HDSK_MAX_BLOCKS (8192UL * 256)
+
 #if FEAT_SIMH_HDSK
 /** @brief HDSK commands, parameters and replies. */
 #define SIMH_HDSK_PORT 0xfd

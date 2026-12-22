@@ -82,12 +82,17 @@ static FRESULT close_file(file_slot_t* slot)
     return fr;
 }
 
-void file_close_all(void)
+FRESULT file_close_all(void)
 {
+    FRESULT result = FR_OK;
     for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
-        if (slots[i].open)
-            close_file(&slots[i]);
+        if (slots[i].open) {
+            FRESULT fr = close_file(&slots[i]);
+            if (result == FR_OK)
+                result = fr;
+        }
     }
+    return result;
 }
 
 FRESULT file_open(fat_mailbox_t* mb, const char* path)
@@ -137,8 +142,8 @@ static NOINLINE FRESULT transfer_data(fat_mailbox_t* mb, FIL* fp, bool writing)
         mb->buf2 = 0;
         return fr;
     }
-    /* Shared transfer buffer. transferred counts actual bytes and fr records the transfer result. */
-    uint8_t scratch[128];
+    /* A sector-sized buffer lets aligned FatFs transfers bypass the shared window. */
+    uint8_t scratch[512];
     uint32_t transferred = 0;
     fr = writing
         ? mem_stream_to_file(fp, mem_read, mb->buf1, mb->buf2, scratch, sizeof scratch, false, &transferred)
@@ -151,8 +156,11 @@ static NOINLINE FRESULT transfer_data(fat_mailbox_t* mb, FIL* fp, bool writing)
 
 FRESULT file_request(fat_mailbox_t* mb, uint8_t cmd)
 {
-    if (mb->handle >= FAT_MAX_FILES || !slots[mb->handle].open)
+    if (mb->handle >= FAT_MAX_FILES || !slots[mb->handle].open) {
+        if (cmd == FAT_CMD_READ || cmd == FAT_CMD_WRITE)
+            mb->buf2 = 0;
         return FR_INVALID_OBJECT;
+    }
     file_slot_t* slot = &slots[mb->handle];
     FIL* fp = &slot->fp;
     FRESULT fr;
