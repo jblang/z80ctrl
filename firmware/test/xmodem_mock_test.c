@@ -29,6 +29,9 @@ typedef struct {
 static sender_event events[320];
 static size_t event_count, next_event, input_left;
 static const uint8_t* input;
+static bool capture_tx;
+static uint8_t transmitted[3 + MAX_BLOCK + 2 + 1];
+static size_t tx_length;
 
 typedef struct {
     char name[32];
@@ -59,6 +62,11 @@ uint8_t uart_getc(uint8_t uart)
 
 void uart_putc(uint8_t uart, uint8_t data)
 {
+    if (capture_tx) {
+        assert(uart == 0 && tx_length < sizeof transmitted);
+        transmitted[tx_length++] = data;
+        return;
+    }
     assert(uart == 0 && next_event < event_count && input_left == 0);
     const sender_event* event = &events[next_event++];
     if (event->reply != data)
@@ -130,13 +138,21 @@ FRESULT f_close(FIL* file)
 
 FRESULT f_read(FIL* file, void* buf, UINT size, UINT* count)
 {
+    assert(size == XMODEM_TX_SIZE);
     *count = 0;
-    return FR_DISK_ERR; // Used by the transmit error test.
+    if (!capture_tx)
+        return FR_DISK_ERR;
+    if (!file->fptr) {
+        memset(buf, 0x5a, size);
+        file->fptr = *count = size;
+    }
+    return FR_OK;
 }
 
 static void reset(void)
 {
-    event_count = next_event = input_left = 0;
+    event_count = next_event = input_left = tx_length = 0;
+    capture_tx = false;
     memset(files, 0, sizeof files);
     open_count = open_attempts = seeks = truncates = 0;
     file_open = false;
@@ -451,6 +467,27 @@ static void check_finalize_errors(void)
     assert(seeks == 0 && truncates == 0);
 }
 
+/** Verify one CRC packet followed by EOT at the selected transmit size. */
+static void check_transmit(void)
+{
+    reset();
+    static const uint8_t replies[] = { 'C', ACK, ACK };
+    input = replies;
+    input_left = sizeof replies;
+    capture_tx = true;
+    FIL file = {0};
+    assert(xm_transmit(&file) == XMODEM_TX_SIZE);
+    assert(tx_length == XMODEM_TX_SIZE + 6);
+    assert(transmitted[0] == (XMODEM_TX_SIZE == 128 ? SOH : STX));
+    assert(transmitted[1] == 1 && transmitted[2] == 0xfe);
+    for (size_t i = 0; i < XMODEM_TX_SIZE; ++i)
+        assert(transmitted[i + 3] == 0x5a);
+    uint16_t crc = sender_crc(transmitted + 3, XMODEM_TX_SIZE);
+    assert(transmitted[tx_length - 3] == crc >> 8);
+    assert(transmitted[tx_length - 2] == (crc & 0xff));
+    assert(transmitted[tx_length - 1] == EOT);
+}
+
 static void check_transmit_io_error(void)
 {
     reset();
@@ -475,6 +512,7 @@ int main(void)
     check_metadata();
     check_cancel_and_errors();
     check_finalize_errors();
+    check_transmit();
     check_transmit_io_error();
     return 0;
 }

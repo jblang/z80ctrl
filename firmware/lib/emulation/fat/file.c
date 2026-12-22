@@ -49,6 +49,8 @@ FRESULT fat_check_open(const FIL* file, bool writing)
 {
     if (acia_conflict(file, writing))
         return FR_LOCKED;
+    if (!FEAT_NATIVE_FAT)
+        return FR_OK;
     for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
         const file_slot_t* slot = &slots[i];
         if (slot->open && (writing || (slot->fp.flag & FA_WRITE)) &&

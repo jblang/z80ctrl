@@ -292,7 +292,7 @@ FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
 
 bool simh_image_mount(uint8_t drive, const char* name, uint8_t flags)
 {
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
     assert((flags & ~SIMH_MOUNT_ALTAIR) == 0);
 #else
     assert(flags == 0);
@@ -300,7 +300,7 @@ bool simh_image_mount(uint8_t drive, const char* name, uint8_t flags)
     assert(drive < SIMH_IMAGE_COUNT);
     if (mount_ok) {
         image_slots[drive].mounted = 1;
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
         image_slots[drive].hdsk_simh = flags == SIMH_MOUNT_ALTAIR;
 #endif
         snprintf(image_names[drive], sizeof image_names[drive], "%s", name);
@@ -516,7 +516,6 @@ static void check_dispatch(void)
     assert(FF_USE_FASTSEEK == FEAT_FASTSEEK);
     assert((strstr(last_message, "simh_floppy\n") != NULL) == FEAT_SIMH_FLOPPY);
     assert((strstr(last_message, "simh_hdsk\n") != NULL) == FEAT_SIMH_HDSK);
-    assert((strstr(last_message, "simh_hdsk_altair\n") != NULL) == FEAT_SIMH_HDSK_ALTAIR);
     assert((strstr(last_message, "bdos_fat\n") != NULL) == FEAT_BDOS_FAT);
     assert((strstr(last_message, "cpnet_fat\n") != NULL) == FEAT_CPNET_FAT);
     assert((strstr(last_message, "disasm\n") != NULL) == FEAT_DISASM);
@@ -526,14 +525,9 @@ static void check_dispatch(void)
     assert((strstr(last_message, "tms9918\n") != NULL) == FEAT_TMS9918);
     assert((strstr(last_message, "banking\n") != NULL) == FEAT_BANKING);
     assert((strstr(last_message, "debug_bdos\n") != NULL) == (FEAT_CPM_FAT && FEAT_DEBUG_BDOS));
-    assert((strstr(last_message, "bdos_fat_clock_set\n") != NULL) == (FEAT_BDOS_FAT && FEAT_RTC && FEAT_BDOS_FAT_CLOCK_SET));
-    assert((strstr(last_message, "bdos_fat_file_stamp_write\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_FILE_STAMP_WRITE));
-    assert((strstr(last_message, "bdos_fat_initial_user\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER));
-    assert((strstr(last_message, "path\n") != NULL) == FEAT_PATH);
-    assert((strstr(last_message, "bdos_fat_submit_scan\n") != NULL) == (FEAT_BDOS_FAT && FEAT_BDOS_FAT_SUBMIT_SCAN));
-    assert((strstr(last_message, "bdos_fat_wildcard_mutations\n") != NULL) == (FEAT_CPM_FAT && FEAT_BDOS_FAT_WILDCARD_MUTATIONS));
-    assert((strstr(last_message, "cpnet_fat_cpm3\n") != NULL) == (FEAT_CPNET_FAT && FEAT_CPNET_FAT_CPM3));
-    assert((strstr(last_message, "xmodem_1k\n") != NULL) == (FEAT_XYMODEM && FEAT_XMODEM_1K));
+    assert((strstr(last_message, "native_fat\n") != NULL) == FEAT_NATIVE_FAT);
+    assert((strstr(last_message, "search_path\n") != NULL) == FEAT_SEARCH_PATH);
+    assert((strstr(last_message, "simh_pseudo\n") != NULL) == FEAT_SIMH_PSEUDO);
     dispatch("x");
     assert(probes == (FEAT_BDOS_FAT ? 3 : 2) && loads == 0 && writes == 0);
     if (FEAT_BDOS_FAT)
@@ -610,7 +604,7 @@ static void check_image_mounts(void)
     assert(!strcmp(image_names[0], "BOOT.DSK"));
     dispatch("mount");
     assert(!strcmp(last_message, "%c: %s (%S)\n"));
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
     dispatch("mount h END.IMG SIMH");
     assert(image_slots[7].hdsk_simh);
     dispatch("mount");
@@ -698,7 +692,7 @@ static void check_search_path(void)
 
     reset();
     dispatch("path /one;/two");
-    if (!FEAT_PATH) {
+    if (!FEAT_SEARCH_PATH) {
         assert(!searchpath_get(0) && !strncmp(last_message, "unknown command", 15));
         return;
     }
@@ -760,7 +754,7 @@ static void check_programs(void)
         image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };
         dispatch("romwbw custom.rom");
         assert(launches == 2 && !strcmp(loaded, "custom.rom"));
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
         image_slots[1].hdsk_simh = true;
         dispatch("romwbw");
         assert(launches == 2 && loads == 2 && strstr(last_message, "512-byte hard disk"));
@@ -829,7 +823,7 @@ static void check_programs(void)
     reset();
     library_com = "/TOOLS/DEMO.COM";
     shadow_dirs = true;
-    if (!FEAT_PATH) {
+    if (!FEAT_SEARCH_PATH) {
         dispatch("path /TOOLS");
         assert(!strncmp(last_message, "unknown command", 15));
         dispatch("demo");
@@ -845,7 +839,7 @@ static void check_programs(void)
         dispatch("cpmuser 31");
         dispatch("demo");
         assert(launches == 1 && !strcasecmp(loaded, library_com));
-        assert(memory[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum)] == (FEAT_BDOS_FAT_INITIAL_USER ? 31 : 0));
+        assert(memory[DMA_MAILBOX_ADDR + offsetof(bdos_mailbox_t, usernum)] == 31);
         dispatch("path /one;/two;/three;/four");
         assert(!strcmp(searchpath_get(0), "/ONE") && !strcmp(searchpath_get(3), "/FOUR") && !searchpath_get(4));
         dispatch("path /12345678/12345678/12345678/12345678/12");
@@ -1168,7 +1162,7 @@ int main(void)
     const char* commands[] = { "rz file", "sz", "disasm", "loadhex a b", "sx", "sx a b",
                                "tmsreg a", "cpmuser a b", "type", "cat" };
     const bool enabled[] = { FEAT_ZMODEM, FEAT_ZMODEM, FEAT_DISASM, FEAT_INTEL_HEX,
-                             FEAT_XYMODEM, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT_INITIAL_USER, true, true };
+                             FEAT_XYMODEM, FEAT_XYMODEM, FEAT_TMS9918, FEAT_BDOS_FAT, true, true };
     for (unsigned i = 0; i < sizeof enabled / sizeof enabled[0]; i++) {
         reset();
         dispatch(commands[i]);

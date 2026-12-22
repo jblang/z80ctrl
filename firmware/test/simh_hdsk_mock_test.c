@@ -136,7 +136,6 @@ static void request(uint8_t cmd, uint8_t disk, uint8_t sector, uint16_t track,
     transfer(sector, track, address, acquire);
 }
 
-#if FEAT_SIMH_HDSK_ALTAIR
 static void check_dpb(uint8_t disk)
 {
     static const uint8_t expected[] = {
@@ -276,7 +275,6 @@ static void check_altair(void)
     assert(simh_hdsk_read() == 0);
     readonly = false;
 }
-#endif
 
 static void check_media_change(uint8_t flags)
 {
@@ -352,13 +350,9 @@ static void check_romwbw(void)
 
 int main(void)
 {
-#if FEAT_SIMH_HDSK_ALTAIR
     check_altair();
-#endif
     check_romwbw();
     check_media_change(0);
-#if FEAT_SIMH_HDSK_ALTAIR
     check_media_change(SIMH_MOUNT_ALTAIR);
-#endif
     return 0;
 }

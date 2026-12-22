@@ -6,7 +6,7 @@
 
 #include "internal.h"
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 #include <stddef.h>
 #include "ff.h"
 #include "io.h"

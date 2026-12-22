@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include "emulation_config.h"
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 /** @brief SIMH pseudo-device commands, parameters and replies. */
 #define SIMH_PORT 0xfe
 

@@ -73,8 +73,10 @@ FRESULT fat_check_access(const char* path, uint8_t mode)
 
 void fat_close_all(void)
 {
-    file_close_all();
-    directory_close_all();
+    if (FEAT_NATIVE_FAT) {
+        file_close_all();
+        directory_close_all();
+    }
 }
 
 NOINLINE void fat_execute(uint16_t addr, uint8_t cmd)
@@ -84,7 +86,11 @@ NOINLINE void fat_execute(uint16_t addr, uint8_t cmd)
     mb.reserved = 0;
 
     FRESULT fr;
-    if (cmd == FAT_CMD_CLOSE && mb.handle == 0xff) {
+    if (!FEAT_NATIVE_FAT) {
+        fr = FR_NOT_ENABLED;
+        if (cmd == FAT_CMD_READ || cmd == FAT_CMD_WRITE)
+            mb.buf2 = 0;
+    } else if (cmd == FAT_CMD_CLOSE && mb.handle == 0xff) {
         fat_close_all();
         fr = FR_OK;
     } else if (cmd >= FAT_CMD_CLOSE && cmd <= FAT_CMD_SYNC) {

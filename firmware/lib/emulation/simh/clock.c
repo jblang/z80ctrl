@@ -4,7 +4,7 @@
  */
 #include "internal.h"
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 #include <string.h>
 #include "calendar.h"
 #include "rtc.h"

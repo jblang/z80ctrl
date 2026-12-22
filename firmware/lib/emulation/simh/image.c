@@ -211,7 +211,7 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
             printf_P(PSTR("error: valid drive numbers are 0-%d\n"), SIMH_IMAGE_COUNT - 1);
         return false;
     }
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
     bool simh = mode == SIMH_MOUNT_ALTAIR;
     if (simh && unit == 0) {
         puts_P(PSTR("HDSK sector size requires a drive B-H"));
@@ -227,7 +227,7 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
     slot->open = true;
 
     FRESULT fr = detect_format(slot, unit, automatic);
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
     if (fr == FR_OK && simh) {
         if (slot->format != SIMH_IMAGE_HDSK || f_size(&slot->fp) != SIMH_HDSK_BYTES) {
             puts_P(PSTR("SIMH hard disk requires an 8 MiB image"));

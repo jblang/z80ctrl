@@ -73,9 +73,9 @@ static uint8_t request_flags(uint8_t func)
 {
     if (func <= F_WRITEZF)
         return pgm_read_byte(&call_flags[func]);
-    if (FEAT_CPNET_FAT_CPM3 && func == F_TRUNC)
+    if (FEAT_CPNET_FAT && func == F_TRUNC)
         return BDOS_F_FCB | BDOS_F_RAND | BDOS_F_WRITE;
-    if (FEAT_BDOS_FAT_FILE_STAMP_WRITE && func == F_SETSTAMP)
+    if (FEAT_BDOS_FAT && func == F_SETSTAMP)
         return BDOS_F_FCB | BDOS_F_BOUND | BDOS_F_WRITE;
     return 0;
 }
@@ -121,7 +121,7 @@ static uint16_t clock_request(const bdos_mailbox_t* mb)
     if (mb->de > UINT16_MAX - (sizeof clock - 1))
         return BDOS_ERROR;
     if (mb->func == BDOS_CLOCK_WRITE) {
-        if (!FEAT_BDOS_FAT_CLOCK_SET)
+        if (!FEAT_BDOS_FAT || !FEAT_RTC)
             return BDOS_ERROR;
         mem_read16(mb->de, &clock, sizeof clock);
         return calendar_set_zsdos(&clock) ? 1 : BDOS_ERROR;

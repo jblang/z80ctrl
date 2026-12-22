@@ -102,10 +102,13 @@ runs out. With no arguments, it prints `Args: 0` and returns to the monitor.
 
 ### Reading a file from the SD card
 
-[cat.asm] uses the same routine to get a filename from the command line. On
-your computer, make a text file called `NOTE.TXT` with the line “Hello from the
-SD card.” in it. Save it alongside `cat.prg` in `/EXAMPLES`. Put the card back
-in the board, change to `/EXAMPLES`, and try reading the file from the Z80.
+[cat.asm] uses the same routine to get a filename from the command line.
+Its file calls require `FEAT_NATIVE_FAT`, enabled in stock firmware.
+
+On your computer, make a text file called `NOTE.TXT` with the line “Hello
+from the SD card.” in it. Save it alongside `cat.prg` in `/EXAMPLES`. Put
+the card back in the board, change to `/EXAMPLES` and read the file from
+the Z80.
 
 ```text
 z80ctrl:/EXAMPLES>cat.prg NOTE.TXT

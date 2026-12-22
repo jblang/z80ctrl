@@ -91,10 +91,7 @@ void cli_romwbw(int argc, char* argv[])
     /* HBIOS assumes every successful transfer on HDSK0/1 is 512 bytes. */
     for (uint8_t unit = 1; unit <= 2; ++unit) {
         const simh_image_t* slot = simh_image_get(unit);
-        bool compatible = slot->format == SIMH_IMAGE_HDSK;
-#if FEAT_SIMH_HDSK_ALTAIR
-        compatible = compatible && !slot->hdsk_simh;
-#endif
+        bool compatible = slot->format == SIMH_IMAGE_HDSK && !slot->hdsk_simh;
         if (slot->mounted && !compatible) {
             printf_P(PSTR("romwbw requires a 512-byte hard disk or an empty slot at %c:\n"), 'A' + unit);
             return;
@@ -179,7 +176,7 @@ void cli_mount(int argc, char* argv[])
             char name[13];
             if (f_getshortname(&slot->fp, name) != FR_OK)
                 strcpy_P(name, PSTR("?"));
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
             if (slot->hdsk_simh) {
                 printf_P(PSTR("%c: %s (%S) HDSK SIMH\n"), 'A' + i, name,
                          slot->readonly ? PSTR("R/O") : PSTR("R/W"));
@@ -193,12 +190,8 @@ void cli_mount(int argc, char* argv[])
             puts_P(PSTR("no disk images mounted"));
         return;
     }
-    if (argc != 3
-#if FEAT_SIMH_HDSK_ALTAIR
-        && argc != 4
-#endif
-       ) {
-#if FEAT_SIMH_HDSK_ALTAIR
+    if (argc != 3 && !(FEAT_SIMH_HDSK && argc == 4)) {
+#if FEAT_SIMH_HDSK
         puts_P(PSTR("usage: mount [drive filename [simh]]"));
 #else
         puts_P(PSTR("usage: mount [drive filename]"));
@@ -208,7 +201,7 @@ void cli_mount(int argc, char* argv[])
     int8_t drive = image_drive(argv[1]);
     if (drive < 0)
         return;
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
     if (argc == 4) {
         if (!strcasecmp_P(argv[3], PSTR("simh")))
             simh_image_mount(drive, argv[2], SIMH_MOUNT_ALTAIR);
@@ -238,7 +231,7 @@ void cli_unmount(int argc, char* argv[])
 }
 #endif
 
-#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER
+#if FEAT_BDOS_FAT
 void cli_cpmuser(int argc, char* argv[])
 {
     if (argc == 2) {

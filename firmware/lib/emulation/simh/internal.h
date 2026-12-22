@@ -78,7 +78,7 @@ bool sector_write_block(uint8_t unit, uint32_t lba, const uint8_t* buf);
 #endif
 #endif
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 /* Session clocks. */
 /** @brief Read the RTC with the session offset for the selected clock.
  * @param cpm3 True for CP/M 3, false for ZSDOS.

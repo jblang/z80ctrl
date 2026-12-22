@@ -53,7 +53,7 @@ typedef void (*timer_callback_t)(void);
  * rates use the first supported prescaler within two percent of the request.
  */
 uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback);
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 /** @brief Include the fractional tick and any pending timer interrupt.
  * @return Milliseconds since the nominal 100 Hz timer started, modulo 2^32.
  */

@@ -259,7 +259,7 @@ static void clock_edge(void)
     } else if (!p->iorq_n) {
         if (!p->m1_n) {
             p->data_in = driving ? latch : 0xff;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
             if (iorq && simh_irq_pending())
                 p->wait_n = !p->busreq_n;
 #endif
@@ -355,12 +355,12 @@ static void run_clock(void)
     const z80_pins_t* p = &cpu.pins;
     while (p->busreq_n && p->wait_n && !watch_flag &&
            !expander_interrupt()
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
            && !(p->int_n && simh_irq_pending())
 #endif
            ) {
         clock_edge();
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
         if (simh_irq_timer_active())
             simh_irq_poll(timer_millis());
 #endif

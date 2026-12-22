@@ -254,8 +254,7 @@ Each timed row transfers 64 KiB using 128 HDSK sectors of 512 bytes or
 the same 512-byte groups with a stride of 73 modulo 128. Each AltairZ80
 HDSK group uses four physical sectors. Use `--romwbw` to select
 RomWBW's 512-byte sectors and 256 sectors per track. This also tests
-small raw images and rejects requests past their actual file length. The RomWBW mode works with or
-without `FEAT_SIMH_HDSK_ALTAIR`.
+small raw images and rejects requests past their actual file length.
 
 The FEh elapsed timer measures guest execution and disk I/O, including
 the cost of marking or checking each 128-byte record with its block
@@ -493,7 +492,7 @@ the selected drive. Start in `/TESTS`.
 
 The stock Rev 6 survey lists `simh` at FEh and `hdsk` at FDh. Select the
 all-I/O J4 setting and use a CP/M system disk containing READ, WRITE,
-HDIR, RSETSIMH and CPU. Builds with `FEAT_SIMH=0` skip this check.
+HDIR, RSETSIMH and CPU. Builds with `FEAT_SIMH_PSEUDO=0` skip this check.
 The runner copies `/TESTS/CPMTEST.DSK` to `/SIMHTST/CPMTEST.DSK` and
 creates disposable transfer inputs including `/SHELLO.TXT`. Leave both
 scratch names free. Existing prepared cards need no new guest files.
@@ -511,12 +510,12 @@ stopwatch, nested timer stack, both RTC formats and reset behavior.
 Native probes switch all fifteen private banks through port 78h from
 common RAM and exercise software and
 periodic interrupts in IM 1 and IM 2. When the survey lists `hdsk` at
-FDh and `about features` lists `simh_hdsk_altair`, the runner creates
+FDh and `about features` lists `native_fat`, the runner creates
 a disposable 8 MiB image, mounts it with the `simh` option and copies
 a CP/M file to I: and back with byte-for-byte readback. Builds without
-AltairZ80 hard disk support skip the CP/M copy and record the reason
-in `report.json`. The runner restores the
-monitor clock and detaches ACIA1 before proceeding to RomWBW.
+HDSK or the native FAT calls needed by the image creator skip the copy
+and record the reason in `report.json`. The runner restores the monitor
+clock and detaches ACIA1 before proceeding to RomWBW.
 
 The `simh` section of `report.json` includes client versions, 130-record
 transfer times and throughput, CPU loop times and returned file hashes.
@@ -645,14 +644,14 @@ extra hardware. XMODEM and YMODEM use UART0 and a separate firmware build.
 When changing a [feature switch], run the [host tests] first. Compare
 stock with the affected configuration on the same board, card and clock.
 Record the flags and the differences in linked flash and static SRAM.
-The [smoke test] expects both standalone BDOS and CP/NET. If you disable
-either one, run the applicable commands by hand.
+The [smoke test] expects standalone BDOS, CP/NET and native FAT. If you
+disable any of these, run the applicable commands by hand.
 
 | Build | What to check |
 | --- | --- |
 | `FEAT_CPNET_FAT=0` | Run [BDOSTEST] with B shared. Standalone programs should still read and write the shared directory. |
-| `FEAT_BDOS_FAT=0`, `FEAT_CPNET_FAT=1` | Map K on [both RomWBW slices]. Time the [PIP copies] through close and compare both returned files with the original 16,640 bytes. |
-| `FEAT_CPNET_FAT_CPM3=0` | Repeat the copies and check `RDATE`. Compare the CP/M 3 label and last-record replies with the [emulator results]. A rejected length update must leave the file and its attributes intact. |
+| `FEAT_BDOS_FAT=0` | Map K on [both RomWBW slices]. Time the [PIP copies] through close and compare both returned files with the original 16,640 bytes. |
+| `FEAT_NATIVE_FAT=0` | Run `cat.prg NOTE.TXT` in `/EXAMPLES` with a disposable text file. Expect `drive not mounted`. Check that `type NOTE.TXT` still displays the file. |
 
 Remove test files, unmount the images and clear the shares before
 restoring stock firmware. Run the smoke test again to check the setup.
@@ -720,7 +719,6 @@ the original font afterwards.
 [BDOSTEST]: #native-and-cpm-programs
 [both RomWBW slices]: #romwbw-disk-slices-and-cpnet
 [PIP copies]: #time-a-cpm-file-copy
-[emulator results]: plans/complete/firmware/firmware-feature-flags.md#verification-at-handoff
 [wired loopback test]: guest-tests.md#aciatest--acia-and-uart
 [those protocols enabled]: ../guides/firmware-installation.md#select-firmware-features
 [reserve the SPI header]: ../hardware/io-expander.md#reserve-populated-spi-headers

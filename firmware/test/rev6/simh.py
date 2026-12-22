@@ -152,7 +152,7 @@ class SimhWorkload:
         self.hdsk_mounted = False
         settings = smoke.report.get("settings", {})
         self.hdsk = "  FD    hdsk\n" in settings.get("survey", "")
-        self.hdsk_altair = "simh_hdsk_altair" in settings.get("about features", "").splitlines()
+        self.native_fat = "native_fat" in settings.get("about features", "").splitlines()
 
     def stage(self):
         c = self.c
@@ -161,7 +161,7 @@ class SimhWorkload:
         self.created = True
         c.quiet("mkdir " + DIRECTORY, "mkdir " + DIRECTORY + "/SRC",
                 "mkdir " + DIRECTORY + "/OUT", "mkdir " + DIRECTORY + "/BIN")
-        inputs = INPUTS | ({CREATOR: HDSK_CREATOR} if self.hdsk and self.hdsk_altair else {})
+        inputs = INPUTS | ({CREATOR: HDSK_CREATOR} if self.hdsk and self.native_fat else {})
         for path, data in (inputs | {DIRECTORY + "/OUT/SHELLO.TXT": REFUSED_OUTPUT}).items():
             if path == DIRECTORY + "/DATA.BIN":
                 c.quiet("copy /" + WORK + "/DATA.BIN " + path)
@@ -337,8 +337,8 @@ class SimhWorkload:
         self.c.monitor("run 2000", b"SIMH IRQ PASS", timeout=30)
 
     def check_hdsk(self):
-        if not self.hdsk_altair:
-            self.report["hdsk"] = "skipped: 128-byte sectors unavailable"
+        if not self.native_fat:
+            self.report["hdsk"] = "skipped: native FAT image creator unavailable"
             return
         self.c.monitor(CREATOR, b"HDSK IMAGE PASS", timeout=180)
         self.c.quiet("mount 1 " + HDSK + " simh")

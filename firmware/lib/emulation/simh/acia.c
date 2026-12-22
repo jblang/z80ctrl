@@ -176,7 +176,7 @@ bool acia_attach(uint8_t port, uint8_t dir, uint8_t mode, const char* filename)
     uint8_t flags = dir == ACIA_OUTPUT ? FA_WRITE | FA_OPEN_APPEND : FA_READ;
     if (!replace_endpoint(endpoint(port, dir), mode, filename, flags, &next))
         return false;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     if (port == 1)
         tape_clear(dir);
     else
@@ -211,7 +211,7 @@ void acia_list(void)
     }
 }
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 void acia_clear_reader_reset(void)
 {
     if ((control_bits[1] & 3) == 3)
@@ -255,7 +255,7 @@ NOINLINE uint8_t acia_read(uint8_t port)
     if (port >= ACIA_COUNT)
         return 0;
     endpoint_t* ep = endpoint(port, ACIA_INPUT);
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     if (port == 1 && tape_input_blocked())
         return 0;
 #endif
@@ -265,7 +265,7 @@ NOINLINE uint8_t acia_read(uint8_t port)
         FRESULT fr = ffw_read(&ep->file, &data, 1, &count);
         if (fr == FR_OK && count)
             return data;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
         if (port == 1 && tape_mark_eof())
             return 0x1a;
 #endif
@@ -281,7 +281,7 @@ NOINLINE void acia_write(uint8_t port, uint8_t data)
     endpoint_t* ep = endpoint(port, ACIA_OUTPUT);
     if (ep->mode == ACIA_FILE) {
         UINT count;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
         if (port == 1 && tape_write_failed())
             return;
         if (ffw_write(&ep->file, &data, 1, &count) != FR_OK && port == 1)
@@ -309,7 +309,7 @@ NOINLINE uint8_t acia_status(uint8_t port)
     uint8_t in = endpoint(port, ACIA_INPUT)->mode;
     uint8_t out = endpoint(port, ACIA_OUTPUT)->mode;
     bool tape = false;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     tape = port == 1 && tape_status(&in);
     if (tape)
         control = 0;

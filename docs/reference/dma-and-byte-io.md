@@ -168,7 +168,7 @@ All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
 | 78–7C | External bank-switch hardware (`MEM_BANK_BASE`, default `78h`, autodetected when `FEAT_BANKING=1`). The ROMless `MM_Z80CTRL` and regenerated AltairZ80 CP/M 3 configurations use `78h`. |
 | A9–AA | MSX keyboard column and row (`MSX_KEY_BASE`, default `A9h`, when `FEAT_MSX_KEY=1`). Disabled when outside the active J4 `/WAIT` range. |
 | FD | SIMH raw hard disk controller (`FEAT_SIMH_HDSK=1`). |
-| FE | SIMH003 pseudo-device (`FEAT_SIMH=1`). |
+| FE | SIMH003 pseudo-device (`FEAT_SIMH_PSEUDO=1`). |
 | BE–BF, FF | Autodetected TMS9918A video ports (`FEAT_TMS9918=1`) and configured SN76489 sound port (`SN76489_PORT`, default `FFh`, when `FEAT_SN76489=1`). |
 
 ### SIMH pseudo-device (FEh)
@@ -315,12 +315,11 @@ The BIOS determines how many HDSK units CP/M can use. The supplied
 CP/M 2.2 disk maps units 0–1 to `I:` and `J:`. The supplied CP/M 3 disk
 maps units 0–3 to `I:` through `L:`.
 
-With the default `FEAT_SIMH_HDSK_ALTAIR=1`, AltairZ80 hard disks use
-exactly 8 MiB images with 2048 tracks, 4096 bytes per track, six
-reserved tracks and 4096-byte allocation blocks. Each track contains
-32 sectors of 128 bytes. Select this geometry with
+AltairZ80 hard disks use 8 MiB images with 2048 tracks, 4096 bytes per
+track, six reserved tracks and 4096-byte allocation blocks. Each track
+contains 32 sectors of 128 bytes. Select this geometry with
 `mount B: I.DSK simh`. The monitor lists these mounts with the suffix
-`HDSK SIMH`. Set `FEAT_SIMH_HDSK_ALTAIR=0` to omit the `simh` option.
+`HDSK SIMH`.
 
 The 19-byte parameter reply contains the 17-byte DPB, with PSH and PHM
 both zero at offsets 15 and 16, followed by the little-endian physical
@@ -542,6 +541,11 @@ exports. [Manage exports]
 
 ## Native FAT files and directories (0x30–0x41)
 
+With `FEAT_NATIVE_FAT=0`, commands 30h–41h return `FR_NOT_ENABLED`
+(`0Ch`) and clear the reserved byte. Read and write also return a zero
+byte count. The firmware ignores guest buffer pointers. The DMA port
+probe and other mailbox services still work.
+
 All commands use the 12-byte `fat_mailbox_t`. File handles 0–3 and directory
 handles 0–1 are separate namespaces. The firmware owns the underlying FatFs
 objects and closes them on normal guest exit. Use explicit close on a writable
@@ -659,7 +663,7 @@ errors as well as service-level validation results.
 | 9 | `FR_INVALID_OBJECT` | Invalid or closed object handle. |
 | 10 | `FR_WRITE_PROTECTED` | Volume is write-protected. |
 | 11 | `FR_INVALID_DRIVE` | Invalid volume or export drive. |
-| 12 | `FR_NOT_ENABLED` | No filesystem work area. |
+| 12 | `FR_NOT_ENABLED` | Native FAT disabled or no filesystem work area. |
 | 13 | `FR_NO_FILESYSTEM` | No recognized FAT filesystem. |
 | 14 | `FR_MKFS_ABORTED` | Format aborted. |
 | 15 | `FR_TIMEOUT` | Filesystem lock timed out. |
@@ -704,9 +708,10 @@ and disk-image commands are independent of these two services.
 
 FCB operations use their BDOS numbers. Functions 98 and 99 on the wire close
 cached files and truncate a file respectively. Function 101 takes a zero-based
-export drive at +3 and returns its label mode (1 or 0), or 04FFh for an
-unavailable drive. Functions 80h and 81h read and set the six-byte ZSDOS clock.
-Function 105 reads the five-byte CP/M 3 clock. [Service declaration]
+export drive at +3 and returns 01h for a mounted drive or 04FFh for an
+unavailable drive. Functions 80h and 81h read and set the six-byte ZSDOS
+clock. Setting it requires both `FEAT_BDOS_FAT` and `FEAT_RTC`. Function
+105 reads the five-byte CP/M 3 clock. [Service declaration]
 
 ## Standalone ZSDOS
 
@@ -867,13 +872,6 @@ at offset 12. The other slots in the first sector and all four slots in later
 sectors can hold file entries. The 256-sector limit leaves 1,023 slots for file
 extents, with one entry per 64 KiB physical extent and one for an empty file.
 
-With `FEAT_CPNET_FAT_CPM3=0`, an exact-length open succeeds with a zero
-final-record byte count. Ordinary directory entries also return zero for this
-field. Function 30 with the byte-count flag and function 99 return `FFh`,
-preserving file length and attributes. A `BFh` search first invalidates the
-cursor and returns `09FFh` with zero directory bytes. Function 101 returns zero
-on a mounted export. Function 105 remains available for both requesters.
-
 ### Server and drive functions
 
 Drive operands at payload +0 use zero-based server drives 0–7.
@@ -892,7 +890,7 @@ Drive operands at payload +0 use zero-based server drives 0–7.
 | 65 | Placeholder | Local success. |
 | 70 | Compatibility byte | Status. The server acknowledges the compatibility byte. All closes release the FAT handle, and later I/O reopens the file from the FCB. |
 | 71 | Placeholder | 23-byte record. +0 temporary drive, +1 server status, +2 server ID, +3 maximum requesters (1). The temporary drive is FFh. Other bytes are zero. |
-| 101 | Drive | One label byte, `01h` for a directory label with file dates and passwords disabled, or `00h` when labels are disabled. |
+| 101 | Drive | One label byte, `01h` for a directory label with file dates and passwords disabled. |
 | 105 | Placeholder | Five-byte clock value. Two-byte day count (1 = January 1, 1978) followed by BCD hour, minute, and second. Unavailable time returns five zero bytes. |
 | 106 | Eight password bytes | Status. Accept the default-password call on a passwordless server. |
 The effective write-protection vector combines the mount policy with the

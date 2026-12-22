@@ -22,7 +22,7 @@ examples and [firmware installation] for upload instructions.
 - Include the extension to select a file type or bypass a built-in.
   Include a directory, such as `./` or `/TOOLS/`, to bypass the search path.
   With `FEAT_BDOS_FAT=0`, the monitor skips `.COM` files.
-  With `FEAT_PATH=0`, it only checks the current or specified directory.
+  With `FEAT_SEARCH_PATH=0`, it only checks the current or specified directory.
 - Use 8.3 names on the SD card. Leading `/` means the SD root. Relative paths
   begin at the monitor's current directory. Use `.` for the current directory
   and `..` for its parent.
@@ -42,7 +42,7 @@ examples and [firmware installation] for upload instructions.
 | `copy <source> [source ...] <dest>`, `cp`† | Copy files to new destinations. An existing destination file produces an error. |
 | `ren <source> [source ...] <dest>`, `move`†, `mv`† | Rename or move files or directories. |
 | `del <path> [path ...]`, `era`†, `rm`†, `rd`†, `rmdir`† | Delete files or empty directories. All aliases use the same deletion handler. |
-| `path [/dir1;/dir2;...]` (`FEAT_PATH`) | Display or replace the search path for programs and scripts. Supply up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
+| `path [/dir1;/dir2;...]` (`FEAT_SEARCH_PATH`) | Display or replace the search path for programs and scripts. Supply up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
 | `<script>[.Z8C]` | Echo and execute commands from a [monitor script](../guides/monitor.md#write-scripts). Scripts take no arguments. Startup tries `AUTOEXEC.Z8C` at the SD root. |
 
 When updating older scripts, replace `do INIT.Z8C` with `INIT.Z8C`.
@@ -80,7 +80,7 @@ depends on the installed RAM and the current `base`.
 | `rz` | Receive a CRC-16 ZMODEM batch on UART 0. [Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) uses `sz -vv -b -w 1024`, which sends this command automatically. Truncates incoming names to 8.3 in the current directory, skips existing files and reports both conditions after the batch. |
 | `sz <file> [file ...]` | [Send SD files to Minicom](../guides/monitor.md#send-to-minicom-with-zmodem) as a CRC-16 ZMODEM batch on UART 0. Sends each filename without its path. The host handles duplicate names. |
 | `rx [file ...]` (optional, `FEAT_XYMODEM=1`) | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
-| `sx <file>` (optional, `FEAT_XYMODEM=1`) | Send the file to the terminal's XMODEM receiver. |
+| `sx <file>` (optional, `FEAT_XYMODEM=1`) | Send the file to the terminal's XMODEM receiver. The default packet size is 1024 bytes. Set `XMODEM_TX_SIZE=128` at build time for 128-byte packets. |
 
 - [Memory handlers]
 - [File handlers]
@@ -213,8 +213,8 @@ nonzero length divisible by 512. The monitor rejects standard 512-byte
 floppy sizes (`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560`
 bytes) to avoid treating floppy images as hard disks. The SIMH
 FDh controller supports the RomWBW HDSK driver in slots 1 and 2 (B: and
-C:) with `mount B: HD0.IMG`, using 512-byte sectors by default. With
-`FEAT_SIMH_HDSK_ALTAIR=1`, use `mount B: I.DSK simh` to select
+C:) with `mount B: HD0.IMG`, using 512-byte sectors by default.
+Use `mount B: I.DSK simh` to select
 128-byte sectors for an 8 MiB AltairZ80 hard disk. The supplied CP/M 2.2
 disk maps monitor slots `B:` and `C:` to `I:` and `J:`. CP/M 3 maps `B:`
 through `E:` to `I:` through `L:`.
@@ -228,7 +228,7 @@ through `E:` to `I:` through `L:`.
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `unshare <drive\|all>` | Remove a directory export or all exports. |
-| `cpmuser [0-31]` (`FEAT_BDOS_FAT_INITIAL_USER`) | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
+| `cpmuser [0-31]` (`FEAT_BDOS_FAT`) | Show or set the initial CP/M user number for subsequent standalone COM launches. Defaults to 0. All user numbers share the same files on each FAT drive. |
 | `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`FEAT_DEBUG_BDOS=1`). |
 
 - [Run CP/M programs directly from the SD card]
@@ -322,7 +322,7 @@ accept only GPIOSEL and the six GPIO registers.
 | `acia0`–`acia3` | 10–11, 12–13, 14–15, 16–17 (`ACIA_BASE`) |
 | `msxkey` | A9–AA when `FEAT_MSX_KEY` is enabled (`MSX_KEY_BASE`) |
 | `hdsk` | FD for the hard disk controller (`FEAT_SIMH_HDSK`) |
-| `simh` | FE for the SIMH pseudo-device (`FEAT_SIMH`) |
+| `simh` | FE for the SIMH pseudo-device (`FEAT_SIMH_PSEUDO`) |
 
 Software port bases are fixed at build time. To move a block, override
 `CTRL_BASE`, `DISK_BASE`, `ACIA_BASE`, or `MSX_KEY_BASE` in `firmware/avr.ini`

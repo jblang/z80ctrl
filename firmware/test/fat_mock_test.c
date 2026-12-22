@@ -612,8 +612,30 @@ static void test_guards_limits_and_wraps(void)
     fat_close_all();
 }
 
+/** A disabled service reports failure without following guest pointers. */
+static void test_disabled(void)
+{
+    reset_fs();
+    for (uint8_t cmd = FAT_CMD_OPEN; cmd <= FAT_CMD_GETFREE; cmd++) {
+        fat_mailbox_t mb;
+        memset(&mb, 0xa5, sizeof mb);
+        fat_mailbox_t expected = mb;
+        expected.status = FR_NOT_ENABLED;
+        expected.reserved = 0;
+        if (cmd == FAT_CMD_READ || cmd == FAT_CMD_WRITE)
+            expected.buf2 = 0;
+        assert(exec_fat(cmd, &mb) == FR_NOT_ENABLED);
+        assert(memcmp(&mb, &expected, sizeof mb) == 0);
+    }
+    fat_close_all();
+}
+
 int main(void)
 {
+    if (!FEAT_NATIVE_FAT) {
+        test_disabled();
+        return 0;
+    }
     test_file_and_dir_ops();
     test_guards_limits_and_wraps();
     return 0;

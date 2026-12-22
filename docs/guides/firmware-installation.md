@@ -142,23 +142,16 @@ enables a feature and `0` disables it.
 
 | Override | Effect on the build |
 | --- | --- |
-| `FEAT_BDOS_FAT=0` | Removes standalone COM launch. Set `FEAT_CPNET_FAT=1` to keep RomWBW CP/NET file access. |
-| `FEAT_CPNET_FAT=0` | Disables the CP/NET server. Standalone programs can still use directories assigned with `share`. |
-| `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
-| `FEAT_SIMH=0` | Frees FEh and removes SIMH tape commands, file searches, clocks, timers, CPU speed control and interrupts. The packaged RomWBW ROM and `clock.prg` require FEh. |
-| `FEAT_SIMH_HDSK=0` | Frees port FDh and removes hard disk access, the `romwbw` command and numbered image discovery. The packaged RomWBW ROM requires FDh. |
-| `FEAT_SIMH_HDSK_ALTAIR=0` | Omits 8 MiB AltairZ80 hard disks while keeping RomWBW hard disk support. |
+| `FEAT_BDOS_FAT=0` | Removes standalone ZSDOS-on-FAT, including COM launch and `cpmuser`. CP/NET stays enabled. |
+| `FEAT_CPNET_FAT=0` | Removes the CP/NET server for CP/M 2.2 and CP/M 3. Standalone programs can still use directories assigned with `share`. |
+| `FEAT_NATIVE_FAT=0` | Disables native guest file and directory calls. The monitor can still launch PRG files and access the SD card. |
+| `FEAT_SIMH_PSEUDO=0` | Frees FEh and removes SIMH tape commands, file searches, clocks, timers, CPU speed control and interrupts. The packaged RomWBW ROM and `clock.prg` require FEh. |
+| `FEAT_SIMH_HDSK=0` | Frees port FDh and removes RomWBW and AltairZ80 hard disk access, the `romwbw` command and numbered image discovery. The packaged RomWBW ROM requires FDh. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
 | `FEAT_FASTSEEK=0` | Saves RAM and flash by omitting FatFs cluster maps. Seeking in floppy and hard disk images can take longer. |
-| `FEAT_BDOS_FAT_WILDCARD_MUTATIONS=0` | Restricts rename and attribute updates to exact filenames. Wildcard listing and deletion still work. |
-| `FEAT_BDOS_FAT_SUBMIT_SCAN=0` | Skips the submit-file scan after standalone drive reset. A successful reset returns zero. |
-| `FEAT_BDOS_FAT_CLOCK_SET=0` | Disables clock setting through ZSDOS function 99. Clock reads and the monitor’s `date` command still work. |
-| `FEAT_BDOS_FAT_FILE_STAMP_WRITE=0` | Disables ZSDOS function 103. COPY and LBREXT lose modification-time preservation. ZXD can still read directory timestamps. |
-| `FEAT_BDOS_FAT_INITIAL_USER=0` | Removes `cpmuser`. Standalone programs start as user zero and can change users through BDOS. |
-| `FEAT_PATH=0` | Removes the monitor `path` command and search directories for programs, scripts and standalone CP/M support files. Local and explicit paths still work. |
+| `FEAT_SEARCH_PATH=0` | Removes the monitor `path` command and search directories for programs, scripts and standalone CP/M support files. Local and explicit paths still work. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
 | `FEAT_ZMODEM=0` | Removes `sz`, `rz`, and automatic ZMODEM reception. |
-| `FEAT_XMODEM_1K=0` | Sends 128-byte packets instead of 1 KiB packets in `sx`. |
 | `FEAT_INTEL_HEX=0` | Removes Intel HEX input at the prompt, `loadhex` and `savehex`. Binary load and save remain available. |
 | `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
 | `FEAT_BANKING=0` | Removes memory bank autodetection, banked transfers and `base`. The build assumes unbanked 64 KiB RAM. |
@@ -196,30 +189,37 @@ these commented unless your hardware differs from the default layout.
 See [J4 jumper settings] for valid `IOWAIT_RANGE` constants and
 [Peripheral survey] for how `survey` reports active and disabled ports.
 
-CP/NET defaults to the standalone BDOS setting. Set either feature explicitly
-to build it on its own. Both provide `share` and `unshare`. CP/M 3 extensions
-require CP/NET. [Flag definitions]
-
-The monitor search path works with or without standalone BDOS.
-Replace `FEAT_BDOS_FAT_PATH` with `FEAT_PATH` in existing build overrides.
+Standalone ZSDOS and CP/NET default to on independently. Either one
+provides `share`, `unshare` and wildcard file operations. ZSDOS includes
+submit-file checks and timestamp updates. Setting the clock with ZSDOS
+function 99 also requires `FEAT_RTC`. CP/NET includes CP/M 3 operations
+such as exact file lengths and full directory searches. [Flag definitions]
 
 The FEh pseudo-device, FDh hard disk controller and 88-DISK floppy
-controller have separate switches. `FEAT_SIMH_HDSK_ALTAIR` defaults to
-`FEAT_SIMH_HDSK` and requires it. Disable both `FEAT_SIMH_HDSK` and
+controller have separate switches. Disable both `FEAT_SIMH_HDSK` and
 `FEAT_SIMH_FLOPPY` to remove `mount` and `unmount`. The four serial
-pairs and native FAT commands remain available.
+pairs remain available. `FEAT_FASTSEEK` defaults to on when either disk
+controller is enabled.
 
-`FEAT_FASTSEEK` defaults to on when either disk controller is enabled.
-Remove `FEAT_ROMWBW` from older build overrides. To omit the maps and
-keep hard disk support, use `FEAT_FASTSEEK=0`. The `romwbw` command
-remains available whenever HDSK is enabled.
+#### Updating build overrides
+
+- Replace `FEAT_SIMH` with `FEAT_SIMH_PSEUDO` and `FEAT_PATH` or
+  `FEAT_BDOS_FAT_PATH` with `FEAT_SEARCH_PATH`.
+- If you used `FEAT_BDOS_FAT=0` to disable both CP/M services, also set
+  `FEAT_CPNET_FAT=0`. Remove overrides for individual BDOS and CP/NET
+  operations.
+- Remove `FEAT_ROMWBW` and `FEAT_SIMH_HDSK_ALTAIR`. HDSK includes both
+  disk geometries and the `romwbw` command. Use `FEAT_FASTSEEK=0` to
+  omit the cluster maps.
+- Replace `FEAT_XMODEM_1K=0` with `XMODEM_TX_SIZE=128` for 128-byte
+  `sx` packets. The default is 1024 bytes. Reception accepts both sizes.
 
 For a one-off build in a POSIX shell, pass the flags on the command line. This
 example keeps RomWBW disk images and native FAT while dropping floppy support,
 standalone BDOS, and CP/NET.
 
 ```sh
-PLATFORMIO_BUILD_FLAGS="-DFEAT_SIMH_FLOPPY=0 -DFEAT_BDOS_FAT=0" pio run -e rev6
+PLATFORMIO_BUILD_FLAGS="-DFEAT_SIMH_FLOPPY=0 -DFEAT_BDOS_FAT=0 -DFEAT_CPNET_FAT=0" pio run -e rev6
 ```
 
 To upload that selection, add `-t upload --upload-port PORT` to the same

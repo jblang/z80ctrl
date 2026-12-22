@@ -52,7 +52,7 @@
 
 /** @brief Function invoked by the periodic Timer0 or TCA0 interrupt. */
 static timer_callback_t timer_callback;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 /** @brief Milliseconds accumulated by completed 100 Hz timer interrupts. */
 static volatile uint32_t elapsed_ms;
 #endif
@@ -129,7 +129,7 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
         TIMSK0 &= (uint8_t)~(1 << OCIE0A);
         TCCR0B = 0;
         timer_callback = callback;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
         elapsed_ms = 0;
 #endif
         TCNT0 = 0;
@@ -145,13 +145,13 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
 /** @brief Service the classic Timer0 compare match and invoke the callback. */
 ISR(TIMER0_COMPA_vect)
 {
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     elapsed_ms += 10;
 #endif
     timer_callback();
 }
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 uint32_t timer_millis(void)
 {
     uint32_t ms;
@@ -236,7 +236,7 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
         TCA0.SINGLE.INTCTRL &= (uint8_t)~TCA_SINGLE_OVF_bm;
         TCA0.SINGLE.CTRLA = 0;
         timer_callback = callback;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
         elapsed_ms = 0;
 #endif
         TCA0.SINGLE.CTRLD = 0;
@@ -254,13 +254,13 @@ uint8_t timer_callback_start(uint32_t hz, timer_callback_t callback)
 ISR(TCA0_OVF_vect)
 {
     TCA0.SINGLE.INTFLAGS = TCA_SINGLE_OVF_bm;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     elapsed_ms += 10;
 #endif
     timer_callback();
 }
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 uint32_t timer_millis(void)
 {
     uint32_t ms, period;

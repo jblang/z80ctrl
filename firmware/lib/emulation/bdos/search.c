@@ -58,17 +58,17 @@ static uint8_t search_drive = UINT8_MAX;
 static search_t directory_search;
 
 /** @brief Prefix full CP/M 3 searches with a directory label. */
-#if FEAT_CPNET_FAT_CPM3
+#if FEAT_CPNET_FAT
 static bool directory_label;
 #else
 static const bool directory_label = false;
 #endif
 
 /** @brief Reserve slot three for ZSDOS modification stamps on standalone searches. */
-#if FEAT_CPNET_FAT
+#if FEAT_BDOS_FAT && FEAT_CPNET_FAT
 static bool directory_stamped;
 #else
-static const bool directory_stamped = true;
+static const bool directory_stamped = FEAT_BDOS_FAT;
 #endif
 
 static struct {
@@ -289,7 +289,7 @@ static void fill_sector(void)
             break;
         if (directory_stamped)
             memcpy(stamps + 5 + 10 * slot, entry_mtime, sizeof entry_mtime);
-        else if (FEAT_CPNET_FAT_CPM3)
+        else
             entry->s1 = directory_search.size % RECSIZ;
         if (!directory_stamped || matches_filter(entry))
             directory_record.matches |= 1u << slot;
@@ -335,13 +335,13 @@ static FRESULT next_slot(void)
 FRESULT search_begin(const char* root, uint8_t user, bool stamped,
                      const fcb_t* fcb)
 {
-#if FEAT_CPNET_FAT
+#if FEAT_BDOS_FAT && FEAT_CPNET_FAT
     directory_stamped = stamped;
 #else
     (void)stamped;
 #endif
-#if FEAT_CPNET_FAT_CPM3
-    directory_label = !stamped && fcb->dr == 0xbf;
+#if FEAT_CPNET_FAT
+    directory_label = !directory_stamped && fcb->dr == 0xbf;
 #endif
     directory_record.matches = 0;
     directory_record.sectors = 0;

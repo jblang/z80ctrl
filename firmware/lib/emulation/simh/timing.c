@@ -6,7 +6,7 @@
 
 #include "internal.h"
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 #include <stdio.h>
 #include "avr_timer.h"
 #include "harvard.h"

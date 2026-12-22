@@ -46,6 +46,14 @@
 #include <stdbool.h>
 #include "ff.h"
 
+#ifndef XMODEM_TX_SIZE
+/** @brief XMODEM transmit payload in bytes. Reception accepts both sizes. */
+#define XMODEM_TX_SIZE 1024
+#endif
+#if XMODEM_TX_SIZE != 128 && XMODEM_TX_SIZE != 1024
+#error "XMODEM_TX_SIZE must be 128 or 1024"
+#endif
+
 /** @brief Read a raw byte from UART 0, polling at one-millisecond intervals.
  * @param timeout Approximate timeout in milliseconds, or zero for an indefinite wait.
  * @return Unsigned byte as int, or -2 on timeout.

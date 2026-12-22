@@ -155,7 +155,7 @@ static inline void select_bank_post_reset(void)
 static void prepare_reset(uint32_t addr)
 {
     fetch_state = FETCH_START;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     simh_end();
 #endif
 #if FEAT_SIMH_HDSK
@@ -183,7 +183,7 @@ void z80_reset(uint32_t addr)
 
 /* Hardware-clock execution ------------------------------------------------ */
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 /** @brief Cached state of the physical /INT driver. */
 static uint8_t irq_asserted = 0;
 
@@ -314,7 +314,7 @@ void z80_run(void)
     iox0_write(IOX_GPINTEN(CTRLX_PORT), mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); /* Clear pending expander interrupts. */
     WATCH_FLAG_CLEAR();
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     simh_run_start();
 #endif
     timer_irq_start();
@@ -352,7 +352,7 @@ void z80_run(void)
     if (asserted)
         report_signals(asserted);
     timer_irq_stop();
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     /* Stop guest execution before releasing its SIMH session resources. */
     clk_stop();
     CLK_LO;
@@ -368,7 +368,7 @@ void z80_run(void)
     close_cpm_files();
     fat_close_all();
     simh_image_sync_all(true);
-#if !FEAT_SIMH
+#if !FEAT_SIMH_PSEUDO
     clk_stop();
     CLK_LO;
     while (!bus_request())

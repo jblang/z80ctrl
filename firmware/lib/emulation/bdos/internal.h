@@ -85,7 +85,7 @@ FRESULT mutate_files(const char* root, uint8_t op, const fcb_t* fcb);
 uint16_t record_request(const char* root, const bdos_mailbox_t* mb, fcb_t* fcb, uint8_t flags);
 uint8_t record_transfer(const char* root, uint8_t user, fcb_t* fcb, uint8_t mode,
                         uint8_t buffer[RECSIZ], FRESULT* out_fr);
-#if FEAT_CPNET_FAT_CPM3
+#if FEAT_CPNET_FAT
 uint8_t record_truncate(const char* root, fcb_t* fcb, FRESULT* fr);
 FRESULT record_set_byte_count(const char* root, uint8_t user, const uint8_t* name,
                               uint8_t count);

@@ -162,7 +162,7 @@ def exercise(console, profile, folder, image, binary, report, romwbw):
     smoke.monitor()
     survey = report["settings"]["survey"]
     require("I/O wait: 00-FF" in survey and "  FD    hdsk\n" in survey and "  FE    simh\n" in survey,
-            "Install FEAT_SIMH=1 and FEAT_SIMH_HDSK=1 with all-I/O wait coverage")
+            "Install FEAT_SIMH_PSEUDO=1 and FEAT_SIMH_HDSK=1 with all-I/O wait coverage")
     require(Path(DIRECTORY).name + "/" not in console.listing("/"), "Disk benchmark scratch directory in use")
     console.quiet(f"mkdir {DIRECTORY}")
     try:

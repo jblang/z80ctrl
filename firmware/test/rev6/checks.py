@@ -264,7 +264,7 @@ class Smoke:
                     result = getattr(self, name)()
                 finally:
                     durations[name] = round(time.monotonic() - start, 3)
-                status[name] = "skipped: FEAT_SIMH=0" if name == "simh_pseudo" and result is False else "passed"
+                status[name] = "skipped: FEAT_SIMH_PSEUDO=0" if name == "simh_pseudo" and result is False else "passed"
                 if self.image and name == "clock":
                     status[name] = "simulated read only"
                 if self.image and name == "transfer":
@@ -556,7 +556,7 @@ class Smoke:
 
     def simh_pseudo(self):
         if not simh_available(self.report["settings"]["survey"]):
-            print("Skipping SIMH pseudo-device (FEAT_SIMH=0)", flush=True)
+            print("Skipping SIMH pseudo-device (FEAT_SIMH_PSEUDO=0)", flush=True)
             return False
         self.simh_workload = SimhWorkload(self)
         self.simh_workload.run()

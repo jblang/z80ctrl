@@ -38,7 +38,7 @@
  * @return Absolute FAT directory, or NULL if the index is outside the active path.
  */
 const char* searchpath_get(uint8_t index);
-#if FEAT_PATH
+#if FEAT_SEARCH_PATH
 /** @brief Replace the monitor search path after validating all its directories.
  * @param[in,out] path Mutable semicolon-separated list, modified in place.
  * @return True on success. On failure the active path stays unchanged.

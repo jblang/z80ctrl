@@ -157,29 +157,11 @@ static const char cli_features[] PROGMEM =
 #if FEAT_BDOS_FAT
     "bdos_fat\n"
 #endif
-#if FEAT_BDOS_FAT && FEAT_RTC && FEAT_BDOS_FAT_CLOCK_SET
-    "bdos_fat_clock_set\n"
-#endif
-#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_FILE_STAMP_WRITE
-    "bdos_fat_file_stamp_write\n"
-#endif
-#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER
-    "bdos_fat_initial_user\n"
-#endif
-#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_SUBMIT_SCAN
-    "bdos_fat_submit_scan\n"
-#endif
-#if FEAT_CPM_FAT && FEAT_BDOS_FAT_WILDCARD_MUTATIONS
-    "bdos_fat_wildcard_mutations\n"
-#endif
 #if FEAT_BENCHMARK
     "benchmark\n"
 #endif
 #if FEAT_CPNET_FAT
     "cpnet_fat\n"
-#endif
-#if FEAT_CPNET_FAT && FEAT_CPNET_FAT_CPM3
-    "cpnet_fat_cpm3\n"
 #endif
 #if FEAT_CPM_FAT && FEAT_DEBUG_BDOS
     "debug_bdos\n"
@@ -202,8 +184,8 @@ static const char cli_features[] PROGMEM =
 #if FEAT_MSX_KEY
     "msx_key\n"
 #endif
-#if FEAT_PATH
-    "path\n"
+#if FEAT_NATIVE_FAT
+    "native_fat\n"
 #endif
 #if FEAT_RTC && FEAT_RTC_DS1302
     "rtc_ds1302\n"
@@ -212,14 +194,17 @@ static const char cli_features[] PROGMEM =
 #elif FEAT_RTC
     "rtc\n"
 #endif
+#if FEAT_SEARCH_PATH
+    "search_path\n"
+#endif
 #if FEAT_SIMH_FLOPPY
     "simh_floppy\n"
 #endif
 #if FEAT_SIMH_HDSK
     "simh_hdsk\n"
 #endif
-#if FEAT_SIMH_HDSK_ALTAIR
-    "simh_hdsk_altair\n"
+#if FEAT_SIMH_PSEUDO
+    "simh_pseudo\n"
 #endif
 #if FEAT_SN76489
     "sn76489\n"
@@ -229,9 +214,6 @@ static const char cli_features[] PROGMEM =
 #endif
 #if FEAT_TMS9918
     "tms9918\n"
-#endif
-#if FEAT_XYMODEM && FEAT_XMODEM_1K
-    "xmodem_1k\n"
 #endif
 #if FEAT_XYMODEM
     "xymodem\n"
@@ -293,7 +275,7 @@ cli_command_t cli_parse_command(const char* start)
     return cmd;
 }
 
-#if FEAT_PATH
+#if FEAT_SEARCH_PATH
 void cli_path(int argc, char* argv[])
 {
     if (argc == 1) {
@@ -383,7 +365,7 @@ static program_t find_program(const char* name, char* filename, FILINFO* info)
                 f_stat(filename, info) == FR_OK && !(info->fattrib & AM_DIR))
                 return type;
         }
-        if (!FEAT_PATH || base != name)
+        if (!FEAT_SEARCH_PATH || base != name)
             return PROGRAM_NONE;
         const char* dir = searchpath_get(i);
         if (!dir)

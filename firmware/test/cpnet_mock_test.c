@@ -463,6 +463,8 @@ static void test_session_and_meta(void)
     assert(export_call(DRV_ROVEC, 0, 0, 0).ret == 0x80);
     bdos_unshare(7);
     assert(export_call(DRV_ROVEC, 0, 0, 0).ret == 0);
+    if (!FEAT_BDOS_FAT)
+        assert(export_call(F_SETSTAMP, 0, 0, 0).ret == BDOS_ERROR);
     assert(export_call(S_GETTIME, 0, 0, 0).ret == 0);
 #if FEAT_RTC
     uint8_t clock[] = { 0xcf, 0x45, 0x21, 0x34, 0x56 };
@@ -472,8 +474,8 @@ static void test_session_and_meta(void)
     assert(!memcmp(dma_guest + EXPORT_DMA, clock, sizeof clock));
 #if FEAT_RTC
     assert(export_call(BDOS_CLOCK_READ, 0, EXPORT_DMA, 0).ret == 1);
-    assert(export_call(BDOS_CLOCK_WRITE, 0, EXPORT_DMA, 0).ret == (FEAT_BDOS_FAT_CLOCK_SET ? 1 : BDOS_ERROR));
-    assert(clock_sets == FEAT_BDOS_FAT_CLOCK_SET);
+    assert(export_call(BDOS_CLOCK_WRITE, 0, EXPORT_DMA, 0).ret == (FEAT_BDOS_FAT ? 1 : BDOS_ERROR));
+    assert(clock_sets == FEAT_BDOS_FAT);
 #endif
 }
 
@@ -522,8 +524,8 @@ static void test_files(void)
     memset(dma_guest + EXPORT_DMA, 0, RECSIZ);
     assert(export_file(F_READRAND, 0, &fcb) == 0 && dma_guest[EXPORT_DMA + 127] == 0xa5);
     fcb_setrand(&fcb, 1);
-    assert(export_file(F_TRUNC, 0, &fcb) == (FEAT_CPNET_FAT_CPM3 ? 0 : BDOS_ERROR));
-    assert(file->size == (FEAT_CPNET_FAT_CPM3 ? RECSIZ : 130 * RECSIZ));
+    assert(export_file(F_TRUNC, 0, &fcb) == 0);
+    assert(file->size == RECSIZ);
     fcb.dr = 2;
     assert(export_file(F_MAKE, 15, &fcb) == 0x02ff && !find_vfile("/D2/SHARED.BIN"));
     assert(export_file(F_DELETE, 0, &fcb) == 0x02ff);
@@ -537,36 +539,35 @@ static void test_cpm3_exports(void)
 {
     reset_env();
     assert(bdos_share(0, "/D1", false));
-    assert(export_call(F_DIRLBL, 0, 0, 0).ret == FEAT_CPNET_FAT_CPM3);
+    assert(export_call(F_DIRLBL, 0, 0, 0).ret == 1);
     assert(export_call(F_DIRLBL, 0, 1, 0).ret == 0x04ff);
     add_vfile("/D1", "ODD.BIN", 0x42, RECSIZ + 1, 0);
     add_vfile("/D1", "OTHER.BIN", 0x41, RECSIZ, 0);
 
     fcb_t file = make_fcb(1, "ODD.BIN");
     file.cr = 0xff;
-    assert(export_file(F_OPEN, 0, &file) == 0 && file.cr == (FEAT_CPNET_FAT_CPM3 ? 1 : 0));
+    assert(export_file(F_OPEN, 0, &file) == 0 && file.cr == 1);
     assert(export_file(F_CLOSE, 0, &file) == 0);
     file.fn[5] |= 0x80; /* Request an exact length and a FAT system attribute together. */
     file.fn[9] |= 0x80;
     file.cr = 2;
-    assert(export_file(F_ATTRIB, 0, &file) == (FEAT_CPNET_FAT_CPM3 ? 0 : BDOS_ERROR));
+    assert(export_file(F_ATTRIB, 0, &file) == 0);
     mock_file_t* saved = find_vfile("/D1/ODD.BIN");
-    assert(saved->size == RECSIZ + (FEAT_CPNET_FAT_CPM3 ? 2 : 1));
-    assert(!!(saved->attr & AM_SYS) == FEAT_CPNET_FAT_CPM3);
+    assert(saved->size == RECSIZ + 2);
+    assert(saved->attr & AM_SYS);
 
     fcb_t scan = { .dr = '?' };
     mem_write(EXPORT_FCB, &scan, sizeof scan);
     bdos_mailbox_t mb = export_call(F_SFIRST, 0, EXPORT_FCB, 0);
     assert(mb.ret == 0 && mb.count == sizeof(dir_t));
-    assert(dma_guest[EXPORT_DMA + offsetof(dir_t, s1)] == (FEAT_CPNET_FAT_CPM3 ? 2 : 0));
+    assert(dma_guest[EXPORT_DMA + offsetof(dir_t, s1)] == 2);
     scan.dr = 0xbf;
     mem_write(EXPORT_FCB, &scan, sizeof scan);
     mb = export_call(F_SFIRST, 0, EXPORT_FCB, 0);
-    assert(mb.ret == (FEAT_CPNET_FAT_CPM3 ? 0 : 0x09ff) && mb.count == (FEAT_CPNET_FAT_CPM3 ? RECSIZ : 0));
-    if (FEAT_CPNET_FAT_CPM3)
-        assert(dma_guest[EXPORT_DMA] == 0x20);
+    assert(mb.ret == 0 && mb.count == RECSIZ);
+    assert(dma_guest[EXPORT_DMA] == 0x20);
     mb = export_call(F_SNEXT, 0, EXPORT_FCB, 0);
-    assert(mb.ret == (FEAT_CPNET_FAT_CPM3 ? 1 : BDOS_ERROR) && mb.count == 0);
+    assert(mb.ret == 1 && mb.count == 0);
 }
 
 int main(void)

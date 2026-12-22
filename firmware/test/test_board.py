@@ -450,7 +450,7 @@ class SimhTests(unittest.TestCase):
             workload.return_value.run.assert_called_once()
         self.assertLess(Smoke.steps.index("simh_pseudo"), Smoke.steps.index("romwbw"))
 
-    def test_romwbw_only_hdsk_skips_cpm_copy(self):
+    def test_hdsk_without_native_fat_skips_cpm_copy(self):
         console = Mock()
         report = {"settings": {"survey": "  FD    hdsk\n", "about features": "simh_hdsk\n"}}
         smoke = Smoke(console, {"marker": "TEST"}, report, Path("."), None)
@@ -1189,7 +1189,7 @@ class ConsoleTests(unittest.TestCase):
                     finally:
                         patch.stopall()
                 self.assertEqual(set(report["check_seconds"]), set(smoke.steps))
-                self.assertEqual(report["checks"]["simh_pseudo"], "skipped: FEAT_SIMH=0")
+                self.assertEqual(report["checks"]["simh_pseudo"], "skipped: FEAT_SIMH_PSEUDO=0")
                 for val in report["check_seconds"].values():
                     self.assertIsInstance(val, float)
                     self.assertGreaterEqual(val, 0.0)

@@ -18,13 +18,13 @@ profiles = {
     "rev4": (set(), {"BOARD_REV": "4"}, True),
     "ds1306": (set(), {"FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "1"}, True),
     "optional": (set(), {"FEAT_BENCHMARK": "1", "FEAT_SST_FLASH": "1",
-                         "FEAT_DEBUG_BDOS": "1", "FEAT_XYMODEM": "1"}, True),
+                         "FEAT_DEBUG_BDOS": "1", "FEAT_XYMODEM": "1", "XMODEM_TX_SIZE": "128"}, True),
     "minimal": (set(),
                 {"FEAT_RTC": "0", "FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "0",
                  "FEAT_SN76489": "0", "FEAT_MSX_KEY": "0",
-                 "FEAT_PATH": "0", "FEAT_FASTSEEK": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0",
-                 "FEAT_SIMH": "0", "FEAT_SIMH_HDSK": "0", "FEAT_SIMH_HDSK_ALTAIR": "0",
-                 "FEAT_CPNET_FAT": "0", "FEAT_CPNET_FAT_CPM3": "0",
+                 "FEAT_SEARCH_PATH": "0", "FEAT_FASTSEEK": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0",
+                 "FEAT_SIMH_PSEUDO": "0", "FEAT_SIMH_HDSK": "0",
+                 "FEAT_CPNET_FAT": "0", "FEAT_NATIVE_FAT": "0",
                  "FEAT_TMS9918": "0", "FEAT_BANKING": "0"}, True),
     "avr128db64": ({"__AVR_ATmega1284P__"}, {"__AVR_AVR128DB64__": "1"}, None),
 }
@@ -195,7 +195,8 @@ def check(profile, options, out, doxygen):
     for operation in ("iox0_set(SD_GPPU, SDCD);", "iox0_clear(SD_IODIR, SDEN);"):
         assert (operation in mmc) == rev34, operation
     xmodem = preprocessed("firmware/lib/util/xmodem.c")
-    assert "const int bufsz = 1024;" in xmodem and "const int bufsz = 128;" not in xmodem
+    tx_size = 128 if profile == "optional" else 1024
+    assert f"const int bufsz = {tx_size};" in xmodem, profile
     cli = preprocessed("firmware/src/cli.c")
     handler_list = cli.split("static cli_handler_t const cli_functions[]", 1)[1].split("};", 1)[0]
     for handler in ("cli_about", "cli_dump", "cli_rz", "cli_sz"):

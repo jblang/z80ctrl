@@ -6,19 +6,14 @@
 
 #pragma once
 
-#ifndef FEAT_SIMH
+#ifndef FEAT_SIMH_PSEUDO
 /** @brief Include the SIMH FEh pseudo-device for AltairZ80 guests. */
-#define FEAT_SIMH 1
+#define FEAT_SIMH_PSEUDO 1
 #endif
 
 #ifndef FEAT_SIMH_HDSK
 /** @brief Include the SIMH FDh hard disk controller, numbered images and RomWBW launcher. */
 #define FEAT_SIMH_HDSK 1
-#endif
-
-#ifndef FEAT_SIMH_HDSK_ALTAIR
-/** @brief Include the standard AltairZ80 8 MiB HDSK geometry. */
-#define FEAT_SIMH_HDSK_ALTAIR FEAT_SIMH_HDSK
 #endif
 
 #ifndef FEAT_SIMH_FLOPPY
@@ -41,45 +36,20 @@
 
 #ifndef FEAT_CPNET_FAT
 /** @brief Enable the RomWBW CP/NET file service. */
-#define FEAT_CPNET_FAT FEAT_BDOS_FAT
+#define FEAT_CPNET_FAT 1
 #endif
 
 /** @brief Include the shared FAT file service and monitor directory exports. */
 #define FEAT_CPM_FAT (FEAT_BDOS_FAT || FEAT_CPNET_FAT)
 
-#ifndef FEAT_CPNET_FAT_CPM3
-/** @brief Include exact lengths, truncation and labeled full-directory searches on exports. */
-#define FEAT_CPNET_FAT_CPM3 FEAT_CPNET_FAT
+#ifndef FEAT_NATIVE_FAT
+/** @brief Provide native guest file and directory access through the DMA mailbox. */
+#define FEAT_NATIVE_FAT 1
 #endif
 
-#ifndef FEAT_BDOS_FAT_WILDCARD_MUTATIONS
-/** @brief Allow wildcard renames and attribute changes on FAT-backed CP/M drives. */
-#define FEAT_BDOS_FAT_WILDCARD_MUTATIONS FEAT_CPM_FAT
-#endif
-
-#ifndef FEAT_BDOS_FAT_SUBMIT_SCAN
-/** @brief Scan for submit files after standalone drive reset. */
-#define FEAT_BDOS_FAT_SUBMIT_SCAN FEAT_BDOS_FAT
-#endif
-
-#ifndef FEAT_BDOS_FAT_CLOCK_SET
-/** @brief Allow standalone programs to set the real-time clock. */
-#define FEAT_BDOS_FAT_CLOCK_SET FEAT_BDOS_FAT
-#endif
-
-#ifndef FEAT_BDOS_FAT_FILE_STAMP_WRITE
-/** @brief Allow ZSDOS function 103 to set FAT modification times. */
-#define FEAT_BDOS_FAT_FILE_STAMP_WRITE FEAT_BDOS_FAT
-#endif
-
-#ifndef FEAT_BDOS_FAT_INITIAL_USER
-/** @brief Let the monitor set the initial standalone CP/M user. */
-#define FEAT_BDOS_FAT_INITIAL_USER FEAT_BDOS_FAT
-#endif
-
-#ifndef FEAT_PATH
+#ifndef FEAT_SEARCH_PATH
 /** @brief Search monitor directories for programs, scripts and standalone support files. */
-#define FEAT_PATH 1
+#define FEAT_SEARCH_PATH 1
 #endif
 
 #ifndef FEAT_DISASM
@@ -147,11 +117,6 @@
 #define FEAT_SST_FLASH 0
 #endif
 
-#ifndef FEAT_XMODEM_1K
-/** @brief Transmit 1024-byte packets in XMODEM send instead of 128-byte packets. */
-#define FEAT_XMODEM_1K 1
-#endif
-
 #ifndef FEAT_BANKING
 /** @brief Enable behavioral autodetection and switching for 2-window and 4-window banked memory cards. */
 #define FEAT_BANKING 1
@@ -170,14 +135,6 @@
 #ifndef FEAT_BENCHMARK
 /** @brief Enable the monitor bench command and hot-path diagnostic counters. */
 #define FEAT_BENCHMARK 0
-#endif
-
-#if FEAT_SIMH_HDSK_ALTAIR && !FEAT_SIMH_HDSK
-#error "FEAT_SIMH_HDSK_ALTAIR requires FEAT_SIMH_HDSK"
-#endif
-
-#if FEAT_CPNET_FAT_CPM3 && !FEAT_CPNET_FAT
-#error "FEAT_CPNET_FAT_CPM3 requires FEAT_CPNET_FAT"
 #endif
 
 #if FEAT_DEBUG_BDOS && !FEAT_CPM_FAT

@@ -67,7 +67,7 @@
 
 /** @brief Discover a numbered image quietly and refresh it on the next launch. */
 #define SIMH_MOUNT_AUTO 1
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
 /** @brief Use AltairZ80 128-byte HDSK geometry. */
 #define SIMH_MOUNT_ALTAIR 2
 #endif
@@ -79,10 +79,8 @@ typedef struct {
     bool open : 1; /**< Keep exclusive access until close succeeds, even after rejection. */
     bool mounted : 1; /**< Controllers may access the validated image. */
     bool readonly : 1; /**< Whether the file was opened read-only. */
-#if FEAT_SIMH_HDSK_ALTAIR
-    bool hdsk_simh : 1; /**< Explicit AltairZ80 HDSK geometry. */
-#endif
 #if FEAT_SIMH_HDSK
+    bool hdsk_simh : 1; /**< Explicit AltairZ80 HDSK geometry. */
     bool automatic : 1; /**< Whether the next RomWBW launch refreshes this numbered image. */
 #endif
 } simh_image_t;

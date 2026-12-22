@@ -193,7 +193,7 @@ void clk_stop(void) {}
 uint8_t bus_request(void) { assert(pending_samples); return 1; }
 uint8_t bus_release(void) { assert(pending_samples); return 1; }
 void acia_reset(void) {}
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 static uint8_t simh_command;
 static unsigned simh_ends;
 uint8_t simh_read(void) { return simh_command; }
@@ -348,7 +348,7 @@ static void check_other_ports(void)
 #else
     assert(request(0xfd, WR, 0xff) == 0xff && !bus_outputs);
 #endif
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     request(SIMH_PORT, RD, 0x06);
     assert(request(SIMH_PORT, WR, 0xff) == 0x06 && bus_outputs == 1);
 #else
@@ -405,7 +405,7 @@ static void check_device_lookup_and_listing(void)
     assert(strstr(list_buf, "  10-11 acia0\n"));
     assert(strstr(list_buf, "  12-13 acia1 (unattached)\n"));
     assert((strstr(list_buf, "  FD    hdsk\n") != NULL) == FEAT_SIMH_HDSK);
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     assert(strstr(list_buf, "  FE    simh\n"));
 #else
     assert(!strstr(list_buf, "simh"));
@@ -494,12 +494,12 @@ static void check_stops(void)
             pending_samples = samples;
             samples_left = sizeof samples;
             unsigned prev_syncs = simh_image_syncs, prev_flushes = simh_image_flushes;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
             unsigned prev_ends = simh_ends;
             simh_command = 0x06;
 #endif
             z80_run();
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
             assert(simh_ends == prev_ends + 1 && !simh_command);
             simh_command = 0x06;
 #endif
@@ -510,7 +510,7 @@ static void check_stops(void)
             prev_syncs = simh_image_syncs;
             prev_flushes = simh_image_flushes;
             z80_debug(1);
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
             assert(simh_ends == prev_ends + 1 && simh_command == 0x06);
 #endif
             assert(simh_image_syncs == prev_syncs + 1 && simh_image_flushes == prev_flushes);
@@ -680,7 +680,7 @@ static void check_iowait_detection(void)
     assert(strstr(list_buf, "  FD    hdsk (disabled)\n"));
     assert(request(SIMH_HDSK_PORT, WR, 0xff) == 0xff && !bus_outputs);
 #endif
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     assert(strstr(list_buf, "  FE    simh (disabled)\n"));
     assert(request(SIMH_PORT, WR, 0xff) == 0xff && !bus_outputs);
 #endif

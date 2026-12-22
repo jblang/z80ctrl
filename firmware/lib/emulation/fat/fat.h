@@ -131,6 +131,7 @@ FRESULT fat_check_open(const FIL* file, bool writing);
 FRESULT fat_guard_mutation(const char* path, bool close_bdos);
 
 /** @brief Execute a native FAT request and write back its status and results.
+ * With FEAT_NATIVE_FAT off, return FR_NOT_ENABLED and report zero bytes for transfers.
  * Call while the AVR owns the bus. The mailbox and data pointers use the
  * current guest memory mapping.
  * @param addr Active mailbox address.

@@ -89,7 +89,7 @@ static FRESULT open_or_create(const char* root, fcb_t* fcb, bool make, bool driv
     }
     fcb_update_extent(fcb, fcb_seqoffset(fcb), f_size(&slot->file));
     if (byte_count)
-        *byte_count = FEAT_CPNET_FAT_CPM3 ? f_size(&slot->file) % RECSIZ : 0;
+        *byte_count = f_size(&slot->file) % RECSIZ;
     return FR_OK;
 }
 
@@ -127,7 +127,7 @@ static FRESULT open_selected(const char* root, const bdos_mailbox_t* mb, fcb_t* 
         fcb->fn[7] &= 0x7f;
         if (exact)
             fcb->cr = 0;
-        FRESULT fr = metadata_open(root, selected, fcb, ro || readonly, FEAT_CPNET_FAT_CPM3 && exact ? &fcb->cr : NULL);
+        FRESULT fr = metadata_open(root, selected, fcb, ro || readonly, exact ? &fcb->cr : NULL);
         if (readonly)
             fcb->fn[6] |= 0x80;
         return fr;
@@ -140,7 +140,7 @@ static FRESULT open_selected(const char* root, const bdos_mailbox_t* mb, fcb_t* 
         return fr;
     }
     char name[13];
-    if (!FEAT_PATH || qualified || !ffw_missing(fr) || !fcb_fatname(name, fcb->fn))
+    if (!FEAT_SEARCH_PATH || qualified || !ffw_missing(fr) || !fcb_fatname(name, fcb->fn))
         return fr;
 
     for (uint8_t i = 0; (root = searchpath_get(i)) != NULL; ++i) {
@@ -222,7 +222,7 @@ NOINLINE uint8_t metadata_apply(uint8_t op, const char* root, uint8_t user, fcb_
     root = path_root(root);
     if (!path_valid_root_user(root, user)) {
         fr = FR_INVALID_PARAMETER;
-#if FEAT_CPNET_FAT_CPM3
+#if FEAT_CPNET_FAT
     } else if (op == F_TRUNC) {
         status = record_truncate(root, fcb, &fr);
 #endif
@@ -265,7 +265,7 @@ NOINLINE uint16_t metadata_request(const char* root, bool drive_ro,
                                    const bdos_mailbox_t* mb, fcb_t* fcb, uint8_t flags)
 {
     uint8_t cmd = mb->func;
-    if (cmd == F_SETSTAMP) {
+    if (FEAT_BDOS_FAT && cmd == F_SETSTAMP) {
         uint16_t stamp[2];  /* Packed FAT date and time. */
         if (mb->dma > UINT16_MAX - (sizeof stamp - 1))
             return BDOS_ERROR;
@@ -275,11 +275,11 @@ NOINLINE uint16_t metadata_request(const char* root, bool drive_ro,
     }
     FRESULT fr;
     bool exact = !launch_standalone() && (fcb->fn[5] & 0x80);
-    bool truncate = FEAT_CPNET_FAT_CPM3 && cmd == F_TRUNC;
+    bool truncate = FEAT_CPNET_FAT && cmd == F_TRUNC;
     if (truncate && !launch_standalone() && (fcb->fn[6] & 0x80))
         return 0x03ff;
     if (cmd == F_ATTRIB && exact) {
-#if FEAT_CPNET_FAT_CPM3
+#if FEAT_CPNET_FAT
         fr = record_set_byte_count(root, mb->usernum, fcb->fn, fcb->cr);
         if (fr != FR_OK)
             return fr == FR_WRITE_PROTECTED ? 0x02ff : BDOS_ERROR;

@@ -27,7 +27,7 @@
 #include "searchpath.h"
 #include <stddef.h>
 
-#if FEAT_PATH
+#if FEAT_SEARCH_PATH
 #include <ctype.h>
 #include <string.h>
 #include "harvard.h"

@@ -150,8 +150,6 @@ static FRESULT preflight_rename(const char* root, const fcb_t* fcb, const FILINF
 
     /* A retained destination byte constrains the matching source byte.
      * When every wildcard is retained, each target has at most one source. */
-    if (!FEAT_BDOS_FAT_WILDCARD_MUTATIONS)
-        return FR_OK; /* Both names are exact. */
     uint8_t same_target[11];
     bool may_collide = false;
     for (uint8_t i = 0; i < sizeof same_target; i++) {
@@ -250,11 +248,7 @@ static FRESULT scan_matches(const char* root, uint8_t op, const fcb_t* fcb,
 FRESULT mutate_files(const char* root, uint8_t op, const fcb_t* fcb)
 {
     FRESULT fr;
-    if (!FEAT_BDOS_FAT_WILDCARD_MUTATIONS && op == F_RENAME && path_wildcard(fcb->al + 1))
-        return FR_INVALID_NAME;
     if (path_wildcard(fcb->fn)) {
-        if (!FEAT_BDOS_FAT_WILDCARD_MUTATIONS && op != F_DELETE)
-            return FR_INVALID_NAME;
         if (op == F_RENAME && (fr = scan_matches(root, op, fcb, true)) != FR_OK)
             return fr;
         return scan_matches(root, op, fcb, false);

@@ -26,7 +26,6 @@ enum {
     HDSK_PARAM /**< Return AltairZ80 disk parameters. */
 };
 
-#if FEAT_SIMH_HDSK_ALTAIR
 /** @brief AltairZ80 disk parameter block followed by the sector size.
  * The disk has 2048 tracks of 32 128-byte sectors, six reserved tracks
  * and 4096-byte allocation blocks. PSH and PHM are zero. */
@@ -34,16 +33,13 @@ static const uint8_t dpb[] PROGMEM = {
     32, 0, 5, 31, 1, 0xf9, 7, 0xff, 3, 0xff,
     0, 0, 0, 6, 0, 0, 0, 128, 0
 };
-#endif
 
 static uint8_t command; /**< Active FDh command. */
 static uint8_t position; /**< Parameter count or one-based reply index. */
 static uint8_t status; /**< Transfer result, zero on success. */
 static uint8_t unit; /**< Monitor image slot, one above the guest unit. */
 static uint8_t sector; /**< Zero-based sector on the track. */
-#if FEAT_SIMH_HDSK_ALTAIR
 static bool altair; /**< Transfer a 128-byte record within a 512-byte block. */
-#endif
 static uint16_t track; /**< Zero-based disk track. */
 static uint16_t address; /**< Guest buffer address in the current mapping. */
 static uint8_t payload[SIMH_BLOCK_SIZE]; /**< Read buffer or staged data awaiting status IN. */
@@ -70,14 +66,11 @@ void simh_hdsk_closed(uint8_t slot)
  */
 static uint32_t block_number(void)
 {
-#if FEAT_SIMH_HDSK_ALTAIR
     if (altair)
         return track * 8u + (sector >> 2);
-#endif
     return ((uint32_t)track << 8) | sector;
 }
 
-#if FEAT_SIMH_HDSK_ALTAIR
 /** @brief Locate an AltairZ80 record inside its containing block.
  * @return Byte offset of the selected 128-byte record.
  */
@@ -100,7 +93,6 @@ static NOINLINE uint8_t commit_record(void)
     memcpy(payload + record_offset(), record, sizeof record);
     return !sector_write_block(unit, lba, payload);
 }
-#endif
 
 /** @brief Validate a complete request and transfer data while the AVR owns the bus.
  * Reads fill guest memory immediately. Writes stay in the payload buffer
@@ -113,16 +105,13 @@ static void prepare_transfer(void)
         return;
     uint16_t size = SIMH_BLOCK_SIZE;
     uint16_t offset = 0;
-#if FEAT_SIMH_HDSK_ALTAIR
     altair = slot->hdsk_simh;
     if (altair) {
         if (track >= 2048 || sector >= 32u)
             return;
         size = HDSK_RECORD_SIZE;
         offset = record_offset();
-    } else
-#endif
-    if (track >= HDSK_ROMWBW_TRACKS)
+    } else if (track >= HDSK_ROMWBW_TRACKS)
         return;
     if (address > UINT16_MAX - (size - 1u))
         return;
@@ -149,25 +138,21 @@ NOINLINE uint8_t simh_hdsk_read(void)
          * Accept only on IN, while the Z80 is held in WAIT, so a reset
          * discards unacknowledged writes. A full sector is flushed on IN. */
         if (!result && command == HDSK_WRITE) {
-#if FEAT_SIMH_HDSK_ALTAIR
             if (altair)
                 result = commit_record();
             else
-#endif
                 result = !sector_write_block(unit, block_number(), payload);
         }
         simh_hdsk_reset();
         return result;
     }
 
-#if FEAT_SIMH_HDSK_ALTAIR
     if (command == HDSK_PARAM && position) {
         uint8_t value = pgm_read_byte(dpb + position - 1);
         if (position++ == sizeof dpb)
             simh_hdsk_reset();
         return value;
     }
-#endif
 
     simh_hdsk_reset();
     return 1;
@@ -193,7 +178,6 @@ NOINLINE void simh_hdsk_write(uint8_t data)
         }
         return;
     }
-#if FEAT_SIMH_HDSK_ALTAIR
     if (command == HDSK_PARAM && !position) {
         /* The default DPB is also returned for an unattached drive. */
         const simh_image_t* slot = data < SIMH_IMAGE_COUNT - 1 ? simh_image_get(data + 1) : NULL;
@@ -204,14 +188,8 @@ NOINLINE void simh_hdsk_write(uint8_t data)
         position = 1;
         return;
     }
-#endif
     simh_hdsk_reset();
-    if (data >= HDSK_READ && data <=
-#if FEAT_SIMH_HDSK_ALTAIR
-             HDSK_PARAM)
-#else
-             HDSK_WRITE)
-#endif
+    if (data >= HDSK_READ && data <= HDSK_PARAM)
         command = data;
 }
 #endif

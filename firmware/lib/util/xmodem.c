@@ -584,17 +584,8 @@ static NOINLINE int send_file(FIL* file, uint8_t* xbuff)
     if (sync < 0)
         return sync;
 
-#if FEAT_XMODEM_1K
-    /* Start marker for the selected transmit packet size. */
-    const uint8_t header = STX;
-    /* Selected transmit payload size. */
-    const int bufsz = 1024;
-#else
-    /* Start marker for the selected transmit packet size. */
-    const uint8_t header = SOH;
-    /* Selected transmit payload size. */
-    const int bufsz = 128;
-#endif
+    const uint8_t header = XMODEM_TX_SIZE == 1024 ? STX : SOH;
+    const int bufsz = XMODEM_TX_SIZE;
     /* Wire bytes per packet including the selected trailer. */
     const int pkt_len = bufsz + 4 + (crc ? 1 : 0);
     /* Current transmit block number, modulo 256. */
@@ -648,6 +639,6 @@ static NOINLINE int send_file(FIL* file, uint8_t* xbuff)
 int xm_transmit(FIL* file)
 {
     /* Keep the packet out of send_file's stack frame as in xm_receive. */
-    uint8_t packet[1030];
+    uint8_t packet[3 + XMODEM_TX_SIZE + 2];
     return send_file(file, packet);
 }

@@ -38,7 +38,7 @@ CMD("chdir", 1, 1, CLI_U_PATH, "", cli_chdir)
 CMD("clkdiv", 0, 1, "[divisor]", "set Z80 clock divider", cli_clkdiv)
 CMD("cls", 0, 0, "", "clear screen", cli_cls)
 CMD("coleco", 1, 2, "<rom> [bios]", "run a colecovision game", cli_coleco)
-#if FEAT_BDOS_FAT && FEAT_BDOS_FAT_INITIAL_USER
+#if FEAT_BDOS_FAT
 CMD("cpmuser", 0, 1, "[0-31]", "select the initial CP/M user", cli_cpmuser)
 #endif
 CMD("copy", 2, CLI_ANY, CLI_U_FROM_TO, "copy a file (alias cp)", cli_copy)
@@ -75,7 +75,7 @@ CMD("ls", 0, 1, CLI_U_PATH_OPT, "shows directory listing in wide format", cli_di
 CMD("md", 1, CLI_ANY, CLI_U_PATH, "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, CLI_U_PATH, "create a subdirectory (alias md)", cli_mkdir)
 #if FEAT_DISK_IMAGES
-#if FEAT_SIMH_HDSK_ALTAIR
+#if FEAT_SIMH_HDSK
 CMD("mount", 0, 3, "[drive filename [simh]]", "list or mount disk images", cli_mount)
 #else
 CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
@@ -84,7 +84,7 @@ CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
 CMD("move", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("mv", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
-#if FEAT_PATH
+#if FEAT_SEARCH_PATH
 CMD("path", 0, 1, "[/dir1;/dir2;...]", "set or display the program and script search path", cli_path)
 #endif
 CMD("poke", 1, CLI_ANY, "<addr> [values]+", "poke values into memory", cli_poke)

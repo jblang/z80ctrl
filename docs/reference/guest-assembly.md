@@ -143,6 +143,10 @@ through the selector and data ports.
 
 ## Native SD files
 
+These calls require `FEAT_NATIVE_FAT`, enabled by default. If disabled,
+they return `FR_NOT_ENABLED` (`0Ch`). Programs can still read their command
+line and use other guest services.
+
 - Use 8.3 filenames. A full path can hold 63 bytes plus its zero terminator.
   Relative paths start in the current SD directory.
 - The firmware supports four open files and two open directories. Close handles

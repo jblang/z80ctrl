@@ -16,7 +16,7 @@ static uint8_t mock_last_tx[2];
 static unsigned tx_calls[2];
 
 static FRESULT open_result = FR_OK;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 static FRESULT close_result = FR_OK;
 static unsigned open_calls, write_calls;
 #endif
@@ -49,7 +49,7 @@ FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
     (void)file;
     if (open_result != FR_OK)
         return open_result;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     open_calls++;
     if (mode == (FA_WRITE | FA_CREATE_ALWAYS)) {
         FIL candidate = { .obj.sclust = filename[0] };
@@ -66,7 +66,7 @@ FRESULT ffw_open(FIL* fil, FILE* file, const TCHAR* filename, BYTE mode)
 
 FRESULT ffw_close(FIL* fil)
 {
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     if (close_result != FR_OK)
         return close_result;
 #endif
@@ -89,7 +89,7 @@ FRESULT ffw_read(FIL* fil, void* buff, UINT btr, UINT* br)
 FRESULT ffw_write(FIL* fil, const void* buff, UINT btw, UINT* bw)
 {
     (void)fil;
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     write_calls++;
 #endif
     size_t cap = sizeof file_written - file_written_len;
@@ -101,7 +101,7 @@ FRESULT ffw_write(FIL* fil, const void* buff, UINT btw, UINT* bw)
     return *bw == btw ? FR_OK : FR_DENIED;
 }
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 FRESULT ffw_seek(FIL* fil, FSIZE_t ofs)
 {
     assert(fil->obj.sclust);
@@ -127,7 +127,7 @@ FRESULT f_sync(FIL* fil) { assert(fil->obj.sclust); syncs++; return FR_OK; }
 bool simh_image_has_file(const FIL* file) { return file->obj.sclust == 'd'; }
 bool ffw_same_file(const FIL* a, const FIL* b) { return a->obj.sclust == b->obj.sclust; }
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 static void check_simh(void)
 {
     open_result = FR_OK;
@@ -233,7 +233,7 @@ int main(void)
     mock_txfree[0] = 64;
     mock_txfree[1] = 64;
     assert(acia_status(0) == 0x02);
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     /* Reader and punch can attach straight from startup. */
     file_bytes[0] = 0x55;
     file_len = 1;
@@ -370,7 +370,7 @@ int main(void)
     assert(acia_conflict(&(FIL){ .obj.sclust = 'e' }, false));
     assert(acia_attach(3, ACIA_INPUT, ACIA_UNATTACHED, NULL) && acia_attached(3));
     assert(acia_attach(3, ACIA_OUTPUT, ACIA_UNATTACHED, NULL) && !acia_attached(3));
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
     check_simh();
 #endif
     return 0;

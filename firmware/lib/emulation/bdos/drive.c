@@ -121,8 +121,6 @@ static FRESULT has_submit_file(const char* root, bool* present)
 static NOINLINE FRESULT scan_logged_drives(bool* present)
 {
     *present = false;
-    if (!FEAT_BDOS_FAT_SUBMIT_SCAN)
-        return FR_OK;
     for (uint8_t drive = 0; drive < BDOS_MAX_DRIVES; drive++) {
         if (!(logged_drives & (1u << drive)))
             continue;
@@ -190,8 +188,7 @@ bool drive_select(drive_t* drive, bdos_mailbox_t* mb, const fcb_t* fcb, uint8_t 
     if (mb->func == F_ATTRIB && !fcb_valid_attributes(fcb))
         return false;
     if (mb->func == F_SFIRST) {
-        bool unsupported = !FEAT_CPNET_FAT_CPM3 && !standalone && fcb->dr == 0xbf;
-        if (!drive->root || unsupported || (!all_users && fcb->ex != '?' && fcb->ex >= EXTCNT)) {
+        if (!drive->root || (!all_users && fcb->ex != '?' && fcb->ex >= EXTCNT)) {
             search_close();
             search_forget_drive();
             if (!standalone)
@@ -263,7 +260,7 @@ uint16_t drive_request(const bdos_mailbox_t* mb)
         if (!resolve_root(drive))
             return mb->func == DRV_ALLOCVEC ? error_result(mb, NULL, FR_INVALID_PARAMETER) : 0x04ff;
         login(drive);
-        return FEAT_CPNET_FAT_CPM3 && mb->func == F_DIRLBL ? 1 : BDOS_OK;
+        return mb->func == F_DIRLBL ? 1 : BDOS_OK;
     }
     case DRV_ALLRESET:
     case DRV_RESET:

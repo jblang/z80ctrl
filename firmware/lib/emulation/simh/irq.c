@@ -6,7 +6,7 @@
 #include "irq.h"
 #include "internal.h"
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 enum {
     DEFAULT_INTERVAL = 100 /**< Period in milliseconds at reset or after a zero request. */
 };

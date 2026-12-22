@@ -596,8 +596,8 @@ static void test_ordinary_files_and_subdirectories(void)
     add_vfile("/WORK", "\xc1.TXT", 14, 0x16, RECSIZ, 0);
     fcb_t all = make_fcb("????????.???");
     all.fn[9] |= 0x80;
-    assert(metadata_apply(F_ATTRIB, "/WORK", 0, &all, &fr) == (FEAT_BDOS_FAT_WILDCARD_MUTATIONS ? BDOS_OK : BDOS_ERROR));
-    assert(!!(find_vfile("/WORK/_USERS.CPM")->attr & AM_SYS) == FEAT_BDOS_FAT_WILDCARD_MUTATIONS);
+    assert(metadata_apply(F_ATTRIB, "/WORK", 0, &all, &fr) == BDOS_OK);
+    assert(find_vfile("/WORK/_USERS.CPM")->attr & AM_SYS);
     assert(find_vfile("/WORK/\xc1.TXT")->attr == 0);
     assert(metadata_apply(F_DELETE, "/WORK", 0, &all, &fr) == BDOS_OK);
     assert(find_vfile("/WORK/_USERS.CPM") == NULL);
@@ -635,14 +635,6 @@ static void test_wildcard_rename(void)
     FRESULT fr;
     fcb_setname(rename.al + 1, "SAME.TXT");
     assert(metadata_apply(F_RENAME, "/WORK", 0, &rename, &fr) == BDOS_ERROR);
-    if (!FEAT_BDOS_FAT_WILDCARD_MUTATIONS) {
-        assert(fr == FR_INVALID_NAME);
-        rename = make_fcb("FILE1.TXT");
-        fcb_setname(rename.al + 1, "?????.BIN");
-        assert(metadata_apply(F_RENAME, "/WORK", 0, &rename, &fr) == BDOS_ERROR);
-        assert(fr == FR_INVALID_NAME && find_vfile("/WORK/FILE1.TXT") && find_vfile("/WORK/FILE2.TXT"));
-        return;
-    }
     assert(fr == FR_EXIST && find_vfile("/WORK/FILE1.TXT") && find_vfile("/WORK/FILE2.TXT"));
 
     unsigned reads_before = dir_reads;

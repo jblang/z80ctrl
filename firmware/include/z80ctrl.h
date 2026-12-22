@@ -87,7 +87,7 @@ void cli_about(int argc, char *argv[]);
  * @param argv Command name only.
  */
 void cli_help(int argc, char *argv[]);
-#if FEAT_PATH
+#if FEAT_SEARCH_PATH
 /** @brief Display or replace the monitor program and script search path.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional semicolon-delimited list

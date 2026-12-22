@@ -355,7 +355,7 @@ static void reset(void)
     entries[3] = (mock_file){ "/B", "remote.bin", 2 * RECSIZ, 0, 0xc3, false };
     opens = closes = reads = writes = unlinks = renames = chmods = syncs = 0;
     current_drive = current_user = read_only = 0;
-#if FEAT_PATH
+#if FEAT_SEARCH_PATH
     assert(searchpath_set((char[]){0}));
 #endif
     mock_cwd = ".";
@@ -712,13 +712,13 @@ static void check_record_writeback(void)
 static void check_shared_paths(void)
 {
     reset();
-#if FEAT_PATH
+#if FEAT_SEARCH_PATH
     char path[] = "/B";
     assert(searchpath_set(path));
 #endif
     entries[3].present = true;
     set_fcb("remote.bin", 0);
-    if (!FEAT_PATH) {
+    if (!FEAT_SEARCH_PATH) {
         assert(command(F_OPEN) == BDOS_ERROR);
         return;
     }
@@ -746,7 +746,7 @@ static void check_shared_paths(void)
     assert(command(F_CLOSE) == BDOS_OK);
     entries[2].present = false;
     bdos_invalidate_search();
-#if FEAT_PATH
+#if FEAT_SEARCH_PATH
     assert(searchpath_set((char[]){0}));
 #endif
     mock_drives[1] = "/B";
@@ -891,7 +891,7 @@ static void check_selective_reset(void)
     fcb_address = 1;
     assert(command(DRV_SET) == BDOS_OK);
     fcb_address = 4;
-    assert(command(DRV_RESET) == (FEAT_BDOS_FAT_SUBMIT_SCAN ? 0xff : 0));
+    assert(command(DRV_RESET) == 0xff);
     assert(command(DRV_ALLRESET) == BDOS_OK && command(DRV_LOGINVEC) == 1);
 }
 
@@ -928,10 +928,6 @@ static void check_file_dates(void)
     const uint8_t stamp[4] = { 0x5d, 0x58, 0x60, 0xbf };
     dma_address = 0x400;
     mem_write(dma_address, stamp, sizeof stamp);
-    if (!FEAT_BDOS_FAT_FILE_STAMP_WRITE) {
-        assert(command(F_SETSTAMP) == BDOS_ERROR && mtime_writes == 0);
-        return;
-    }
     assert(command(F_SETSTAMP) == 1 && mtime_writes == 1);
     entries[0].attr = AM_RDO;
     assert(command(F_SETSTAMP) == BDOS_ERROR && mtime_writes == 1);

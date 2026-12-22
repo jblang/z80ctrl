@@ -9,7 +9,7 @@
 #include <stdint.h>
 #include "emulation_config.h"
 
-#if FEAT_SIMH
+#if FEAT_SIMH_PSEUDO
 /** @brief Number of independently queued software interrupt sources. */
 #define SIMH_IRQ_COUNT 32
 /** @brief Z80 data-bus value for periodic interrupt acknowledgement. */

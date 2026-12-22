@@ -212,7 +212,7 @@ NOINLINE uint16_t record_request(const char* root, const bdos_mailbox_t* mb,
     return BDOS_OK;
 }
 
-#if FEAT_CPNET_FAT_CPM3
+#if FEAT_CPNET_FAT
 /** @brief Truncate and synchronize a writable cached file.
  * @param slot Writable cache slot.
  * @param offset Desired file length in bytes.
