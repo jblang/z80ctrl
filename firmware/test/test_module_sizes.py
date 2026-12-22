@@ -15,12 +15,12 @@ import module_sizes as sizes
 class ModuleSizes(unittest.TestCase):
     def test_fatfs_outside_ranking(self):
         rows = {"lib/fatfs/ff.c": (100, 5), "lib/fatfs/diskio.c": (10, 0),
-                "lib/emulation/fat.c": (30, 2), "src/cli.c": (20, 0)}
+                "lib/emulation/fat/fat.c": (30, 2), "src/cli.c": (20, 0)}
         with redirect_stdout(StringIO()) as output:
             sizes.print_rows(rows, 160, 7)
         ranked, excluded = output.getvalue().split("Excluded from optimization")
         self.assertNotIn("lib/fatfs/", ranked)
-        self.assertLess(ranked.index("lib/emulation/fat.c"), ranked.index("src/cli.c"))
+        self.assertLess(ranked.index("lib/emulation/fat/fat.c"), ranked.index("src/cli.c"))
         self.assertIn("lib/fatfs/ff.c", excluded)
         self.assertIn("lib/fatfs/diskio.c", excluded)
         self.assertEqual(excluded.splitlines()[-1].split(), ["160", "7", "Total"])
@@ -51,13 +51,17 @@ class ModuleSizes(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             build = Path(tmp)
             lines = []
-            for name in ("src/z80.o", "lib123/bus/z80.o"):
+            for name in ("src/z80.o", "lib123/bus/z80.o", "lib456/emulation/bdos/bdos.o",
+                         "lib456/emulation/bdos/cache.o"):
                 obj = build / name
-                obj.parent.mkdir(parents=True)
+                obj.parent.mkdir(parents=True, exist_ok=True)
                 obj.touch()
                 lines.append(f"{obj}:00000000 00000010 t fn.isra.1")
-            with patch.object(sizes, "tool", return_value=lines):
-                self.assertEqual(sizes.definitions(build)["fn"], {"src/z80.c", "lib/bus/z80.c"})
+            with patch.object(sizes, "tool", return_value=lines) as nm:
+                self.assertEqual(sizes.definitions(build)["fn"],
+                                 {"src/z80.c", "lib/bus/z80.c", "lib/emulation/bdos/bdos.c",
+                                  "lib/emulation/bdos/cache.c"})
+                self.assertIn(build / "lib456/emulation/bdos/cache.o", nm.call_args.args)
 
     def test_reject_different_firmware(self):
         with TemporaryDirectory() as tmp:

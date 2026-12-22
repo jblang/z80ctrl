@@ -26,7 +26,7 @@ def tool(name, *args):
 
 def definitions(build):
     """Use fat objects only for names. Their code sizes precede the LTO link."""
-    objects = sorted(build.glob("src/*.o")) + sorted(build.glob("lib*/*/*.o"))
+    objects = sorted(build.glob("src/*.o")) + sorted(build.glob("lib*/**/*.o"))
     if not objects:
         raise ValueError("No AVR object files in " + str(build))
     owners = defaultdict(set)
