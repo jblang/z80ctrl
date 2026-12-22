@@ -9,6 +9,7 @@
 #include "emulation_config.h"
 
 #if FEAT_SIMH
+/** @brief SIMH pseudo-device commands, parameters and replies. */
 #define SIMH_PORT 0xfe
 
 /** @brief Read the next byte of the current FEh reply.

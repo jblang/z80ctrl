@@ -132,8 +132,8 @@ you build.
 
 ### Select firmware features
 
-The stock Rev 6 image enables the 21 default-on features below and leaves the
-7 optional features disabled. To change the selection, find `build_flags` under
+The tables below show the stock Rev 6 settings.
+To change the selection, find `build_flags` under
 `[common]` in [firmware/avr.ini]. Remove the leading semicolon from the `-D`
 line for each override you want, then build and upload as usual. A value of `1`
 enables a feature and `0` disables it.
@@ -145,7 +145,7 @@ enables a feature and `0` disables it.
 | `FEAT_BDOS_FAT=0` | Removes standalone COM launch. Set `FEAT_CPNET_FAT=1` to keep RomWBW CP/NET file access. |
 | `FEAT_CPNET_FAT=0` | Disables the CP/NET server. Standalone programs can still use directories assigned with `share`. |
 | `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
-| `FEAT_SIMH=0` | Removes SIMH file transfers, clocks and interrupts and frees port FEh. The packaged RomWBW ROM and `clock.prg` require FEh. |
+| `FEAT_SIMH=0` | Frees FEh and removes SIMH tape commands, file searches, clocks, timers, CPU speed control and interrupts. The packaged RomWBW ROM and `clock.prg` require FEh. |
 | `FEAT_SIMH_HDSK=0` | Removes SIMH hard disk access and frees port FDh. The packaged RomWBW ROM requires FDh. |
 | `FEAT_SIMH_HDSK_ALTAIR=0` | Omits 8 MiB AltairZ80 hard disks while keeping RomWBW hard disk support. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
@@ -165,7 +165,7 @@ enables a feature and `0` disables it.
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
 | `FEAT_SN76489=0` | Removes startup muting and `survey` reporting for the SN76489 sound chip (`SN76489_PORT`, default `0xFF`). |
 | `FEAT_MSX_KEY=0` | Removes the emulated MSX keyboard matrix (`MSX_KEY_BASE`, default `0xA9`). |
-| `FEAT_RTC=0` | Removes `date` and physical RTC and BDOS clock services. SIMH clock reads return all zeros. |
+| `FEAT_RTC=0` | Removes `date` and physical RTC access. ZSDOS clock calls fail. SIMH and CP/NET clock reads return all zeros. |
 
 #### Optional features (`=1` to enable)
 
@@ -203,13 +203,14 @@ require CP/NET. [Flag definitions]
 The monitor search path works with or without standalone BDOS.
 Replace `FEAT_BDOS_FAT_PATH` with `FEAT_PATH` in existing build overrides.
 
-You can build either disk controller on its own. If you leave out both Altair
-and RomWBW, the monitor no longer needs image slots, so `mount` and `unmount`
-disappear from its command list. You can still use the primary serial console
-and read and write ordinary files on the SD card.
+The FEh pseudo-device, FDh hard disk controller and 88-DISK floppy
+controller have separate switches. `FEAT_SIMH_HDSK_ALTAIR` defaults to
+`FEAT_SIMH_HDSK` and requires it. Disable both `FEAT_SIMH_HDSK` and
+`FEAT_SIMH_FLOPPY` to remove `mount` and `unmount`. The four serial
+pairs and native FAT commands remain available.
 
 For a one-off build in a POSIX shell, pass the flags on the command line. This
-example keeps RomWBW disk images and native FAT while dropping Altair,
+example keeps RomWBW disk images and native FAT while dropping floppy support,
 standalone BDOS, and CP/NET.
 
 ```sh

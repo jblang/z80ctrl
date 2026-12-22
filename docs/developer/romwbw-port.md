@@ -45,7 +45,7 @@ protocols.
 | Console | [Simple serial driver] polls ACIA0 status and data at 10h/11h. Configure routing and baud at the monitor. | [ACIA emulation] |
 | Hard disks | [HDSK driver] sends 512-byte sector requests on FDh. The monitor discovers numbered images before starting the ROM. HD0.IMG maps to monitor slot B and HDSK unit 0. | [Disk-image table], [HDSK handler] |
 | System timer | The [z80ctrl timer driver] polls the native 32-bit, 50 Hz counter through ports 05h/06h and maintains independently settable tick and seconds counts. | [Timer selectors] |
-| Time of day | [SIMRTC driver] uses FEh clock records and session offsets. | [SIMH handler] |
+| Time of day | [SIMRTC driver] uses FEh clock records. Setting the time adjusts a guest offset and leaves the board RTC unchanged. | [SIMH handler], [session clocks] |
 
 The [HBIOS] configuration assumes a 10 MHz CPU for its software timing.
 Adjust the actual clock at the monitor with `clkdiv`.
@@ -195,6 +195,7 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [HDSK driver]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/HBIOS/hdsk.asm
 [SIMRTC driver]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/HBIOS/simrtc.asm
 [SIMH handler]: ../../firmware/lib/emulation/simh/simh.c
+[session clocks]: ../../firmware/lib/emulation/simh/clock.c
 [z80ctrl timer driver]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/HBIOS/z8ctmr.asm
 [Timer selectors]: ../reference/dma-and-byte-io.md#timer-port-access
 [HDSK handler]: ../../firmware/lib/emulation/simh/hdsk.c

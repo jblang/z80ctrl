@@ -19,25 +19,34 @@
 #define HDSK_RECORD_SIZE 128u
 
 enum {
-    HDSK_IDLE, HDSK_RESET, HDSK_READ, HDSK_WRITE, HDSK_PARAM
+    HDSK_IDLE, /**< Wait for a command. */
+    HDSK_RESET, /**< Discard the current request. */
+    HDSK_READ, /**< Read a sector into guest RAM. */
+    HDSK_WRITE, /**< Stage a sector and commit it on status IN. */
+    HDSK_PARAM /**< Return AltairZ80 disk parameters. */
 };
 
-/* Standard AltairZ80 geometry: 2048 tracks, 32 128-byte sectors/track,
- * six reserved tracks, 4096-byte allocation blocks, PSH/PHM zero. */
 #if FEAT_SIMH_HDSK_ALTAIR
+/** @brief AltairZ80 disk parameter block followed by the sector size.
+ * The disk has 2048 tracks of 32 128-byte sectors, six reserved tracks
+ * and 4096-byte allocation blocks. PSH and PHM are zero. */
 static const uint8_t dpb[] PROGMEM = {
     32, 0, 5, 31, 1, 0xf9, 7, 0xff, 3, 0xff,
     0, 0, 0, 6, 0, 0, 0, 128, 0
 };
 #endif
 
-static uint8_t command, position, status;
-static uint8_t unit, sector;
+static uint8_t command; /**< Active FDh command. */
+static uint8_t position; /**< Parameter count or one-based reply index. */
+static uint8_t status; /**< Transfer result, zero on success. */
+static uint8_t unit; /**< Monitor image slot, one above the guest unit. */
+static uint8_t sector; /**< Zero-based sector on the track. */
 #if FEAT_SIMH_HDSK_ALTAIR
-static bool altair;
+static bool altair; /**< Transfer a 128-byte record within a 512-byte block. */
 #endif
-static uint16_t track, address;
-static uint8_t payload[SIMH_BLOCK_SIZE];
+static uint16_t track; /**< Zero-based disk track. */
+static uint16_t address; /**< Guest buffer address in the current mapping. */
+static uint8_t payload[SIMH_BLOCK_SIZE]; /**< Read buffer or staged data awaiting status IN. */
 
 void simh_hdsk_reset(void)
 {

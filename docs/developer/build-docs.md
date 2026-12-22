@@ -104,10 +104,15 @@ guide links, which are relative to the default HTML output directory.
 | `avr128db64` | AVR library and chip select files only. Checks SPI0, GPIO latch access, chip selects, and the UART and timer interrupt vectors. |
 | `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC burst routines linked from the declarations, the `date` command and RTC access in the calendar adapter. |
 | `optional` | Rev 6 with `FEAT_BENCHMARK`, `FEAT_SST_FLASH`, `FEAT_DEBUG_BDOS`, and `FEAT_XYMODEM`. Checks autodetected banking, optional commands, 1 KiB XMODEM transmit, timer interrupts and flash write. |
-| `minimal` | Rev 6 with banking, RTC, video, sound, MSX keyboard and both Altair emulation and AVR BDOS (including CP/NET) disabled. Checks the absence of gated command entries and implementation bodies. |
+| `minimal` | Rev 6 with banking, RTC, video, sound, MSX keyboard, RomWBW, the SIMH pseudo-device, both disk controllers, standalone BDOS and CP/NET disabled. Checks that the corresponding commands and implementations are absent. |
 | `host` | Host versions of the atomic and program-memory headers, with `__AVR__` undefined. |
 
-The five full-firmware profiles compare the ordered debugger (`z80.h`) and
+All five full-firmware profiles check native FAT and ACIA handlers.
+With emulation features enabled, the audit also checks BDOS dispatch,
+FEh commands and their helpers, image mounts, 88-DISK and both HDSK
+geometries. The stock profile checks links on each emulation file page.
+
+These profiles compare the ordered debugger (`z80.h`) and
 Intel HEX result (`ihex.c`) enum values against the source and check their
 descriptions in HTML. They inspect Doxygen's preprocessor trace for conditional
 paths (`iorq_dispatch`, `iorq_survey`, `mem_detect`, `mem_bank`, RTC/flash, and

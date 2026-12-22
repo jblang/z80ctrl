@@ -12,14 +12,14 @@
 #include "io.h"
 #include "memory.h"
 
-static uint16_t tail = 0x80;
-static DIR search;
-static FILINFO match;
-/* FatFs retains a pointer to the search pattern. Attach commands must
- * use a different buffer, including when READ changes its command tail. */
+static uint16_t tail = 0x80; /**< Guest address of the command-tail length byte. */
+static DIR search; /**< Directory cursor for the current FIND request. */
+static FILINFO match; /**< Current match, with an empty name at end of search. */
+/** @brief Path and wildcard retained by FatFs across FIND replies.
+ * Tape attachment uses a separate buffer to preserve the active search. */
 static char pattern[128];
-static uint8_t prefix_length; // Zero means no active search.
-static uint8_t name_position;
+static uint8_t prefix_length; /**< Offset of the final component, or zero when idle. */
+static uint8_t name_position; /**< Next byte of the path and name, starting at offset one. */
 
 void files_set_tail(uint16_t address)
 {

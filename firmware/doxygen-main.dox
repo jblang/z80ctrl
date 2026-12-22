@@ -93,13 +93,17 @@
 /** @defgroup guest Emulated devices
  * @section device_dma DMA requests
  *
- * A guest prepares the fixed mailbox at 0xFEF0 and writes the opcode to
- * port 0x07. A read returns the ABI signature. @ref dma_command()
+ * Reading port 07h returns A5h. A Z80 reset selects the 12-byte mailbox
+ * at FEF0h. To move it, write 1Ah followed by the low and high address
+ * bytes to the same port. Addresses above FFF4h leave the selection intact.
+ *
+ * Prepare the mailbox and write the opcode to 07h. @ref dma_command()
  * schedules the handler in @ref firmware/lib/emulation/dma.c. The @ref bus
  * dispatcher acquires the Z80 bus so the handler can access the mailbox
- * and buffers in the current bank mapping. The guest must keep that memory
- * mapped until the results have been written. See
- * @ref firmware/lib/emulation/dma.h for mailbox declarations.
+ * and buffers. Keep that memory mapped until the results have been copied.
+ * See @ref firmware/lib/emulation/dma.h for program arguments,
+ * @ref firmware/lib/emulation/fat/fat.h for native files and
+ * @ref firmware/lib/emulation/bdos/bdos.h for the shared BDOS request.
  *
  * @subsection mailbox_field_labels Mailbox field labels
  *
@@ -113,21 +117,40 @@
  *
  * Each of the four ACIAs has a status/control port and a data port.
  * @ref acia_attach() routes each direction to a physical UART or file.
- * The monitor lists routes through attach and survey.
+ * Use `attach` to list routes and `survey` to check the mapped ports.
  *
  * The z80ctrl block contains the selector, data and DMA ports at 05h–07h.
- * @ref control_dat_read() and @ref control_dat_write() handle the RTC at 00h–0Ah,
- * timer at 10h–14h and GPIO at 20h–26h. Reading the low tick byte latches
- * the upper three bytes. The monitor uses @ref iox_gpio_read() and
- * @ref iox_gpio_write() for GPIO.
+ * @ref control_dat_read() and @ref control_dat_write() handle the 50 Hz
+ * timer at selectors 10h–14h, UART routing status at 15h and IOX GPIO at
+ * 20h–26h. Reading the low tick byte latches the upper three bytes.
  * See the <a href="../../../docs/reference/dma-and-byte-io.md#default-ports">byte-I/O reference</a>.
+ *
+ * @section device_simh SIMH pseudo-device
+ *
+ * With FEAT_SIMH enabled, @ref firmware/lib/emulation/simh/simh.c
+ * decodes commands on FEh. @ref firmware/lib/emulation/simh/files.c
+ * reads guest command tails for wildcard searches and ACIA1 tape paths.
+ * @ref firmware/lib/emulation/simh/tape.c manages the reader and punch.
+ * The four ACIA pairs also work independently of the pseudo-device.
+ *
+ * @ref firmware/lib/emulation/simh/clock.c keeps separate ZSDOS and CP/M 3
+ * offsets from the board RTC. @ref firmware/lib/emulation/simh/timing.c
+ * handles elapsed timers, the stopwatch and CPU speed.
+ * @ref firmware/lib/emulation/simh/irq.c tracks periodic and software
+ * interrupt requests. The bus dispatcher supplies the acknowledge byte.
  *
  * @section device_storage Mounted images and FAT handles
  *
- * @ref firmware/lib/emulation/simh/image.c owns the mounted image files.
- * FEAT_SIMH_HDSK enables hard disk transfers. FEAT_ROMWBW adds the ROM
- * launcher and numbered HDSK image discovery. With FEAT_SIMH_FLOPPY
- * enabled, the 88-DISK controller presents 137-byte sectors as a byte stream
+ * @ref firmware/lib/emulation/simh/image.c owns the mounted image files
+ * and @ref firmware/lib/emulation/simh/sector.c transfers sectors and blocks.
+ * Both controllers work independently of FEh and the port 07h mailbox.
+ * FEAT_SIMH_HDSK enables @ref firmware/lib/emulation/simh/hdsk.c on FDh.
+ * Units 0–6 use slots B–H. RomWBW uses 512-byte sectors. The optional
+ * AltairZ80 geometry uses 128-byte records on 8 MiB images.
+ * FEAT_ROMWBW adds the ROM launcher and numbered HDSK image discovery.
+ *
+ * With FEAT_SIMH_FLOPPY enabled, the 88-DISK controller presents
+ * 137-byte sectors as a byte stream
  * and caches one sector. @ref simh_floppy_flush() runs before a full sync
  * or an image close. A failed flush leaves the sector dirty so a later attempt
  * can retry it. See @ref firmware/lib/emulation/simh/floppy.c.
@@ -150,7 +173,9 @@
  * Its resident Z80 code holds the reply between NDOS send and receive calls.
  * Without a standalone launch, drive A names the monitor's A export.
  *
- * BDOS uses two file slots for record transfers and one directory cursor.
+ * Both clients use @ref firmware/lib/emulation/bdos/record.c for record
+ * transfers, @ref firmware/lib/emulation/bdos/cache.c for two file slots
+ * and @ref firmware/lib/emulation/bdos/search.c for one directory cursor.
  * Each search reply supplies the byte count and slot for the caller's
  * directory format. @ref bdos_close_all releases the files and cursor.
  * The clock adapter in @ref firmware/lib/emulation/calendar.h uses the
@@ -162,10 +187,12 @@
  *
  * @section device_cleanup Guest exit
  *
- * On exit, @ref z80_run() clears the timer IRQ state, resets the ACIA
- * control bytes and IOX state, closes CP/M files and native FAT
- * handles, and retakes the bus for the monitor.
- * See @ref fat_close_all() for handle cleanup.
+ * On exit, @ref z80_run() retakes the bus, stops guest interrupts,
+ * resets the ACIA controls and z80ctrl selectors, closes CP/M and native
+ * FAT handles and syncs mounted images. Guest exit and Z80 reset both
+ * discard pending HDSK writes, close guest tape files, clear SIMH clock
+ * offsets and restore the original CPU divider. Monitor attachments
+ * persist unless the guest detaches or replaces them.
  */
 
 /** @defgroup peripherals AVR and peripherals

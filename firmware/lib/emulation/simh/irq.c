@@ -7,14 +7,17 @@
 #include "internal.h"
 
 #if FEAT_SIMH
-enum { DEFAULT_INTERVAL = 100 };
+enum {
+    DEFAULT_INTERVAL = 100 /**< Period in milliseconds at reset or after a zero request. */
+};
 
-static uint32_t next_interrupt;
-static uint16_t interval = DEFAULT_INTERVAL;
+static uint32_t next_interrupt; /**< Deadline in milliseconds on the wrapping AVR clock. */
+static uint16_t interval = DEFAULT_INTERVAL; /**< Period applied at the next deadline. */
 bool simh_irq_busy;
-static bool timer_active, timer_pending;
-static uint32_t requests;
-static uint8_t vectors[SIMH_IRQ_COUNT];
+static bool timer_active; /**< Periodic interrupts enabled. */
+static bool timer_pending; /**< Periodic request awaiting acknowledgement. */
+static uint32_t requests; /**< One pending bit per software interrupt source. */
+static uint8_t vectors[SIMH_IRQ_COUNT]; /**< Latest acknowledge byte for each source. */
 
 void irq_reset(void)
 {

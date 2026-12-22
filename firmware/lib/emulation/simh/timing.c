@@ -12,10 +12,10 @@
 #include "harvard.h"
 #include "io.h"
 
-static uint8_t saved_divider;
-static uint32_t timer_stack[10];
-static uint8_t timer_depth;
-static uint32_t stopwatch_start;
+static uint8_t saved_divider; /**< Original CPU clock divider, or zero until changed. */
+static uint32_t timer_stack[10]; /**< Nested timer start times in milliseconds. */
+static uint8_t timer_depth; /**< Number of active timers. */
+static uint32_t stopwatch_start; /**< Millisecond counter at the last stopwatch reset. */
 
 uint16_t timing_speed(void)
 {

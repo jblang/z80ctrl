@@ -7,6 +7,7 @@
 #include "emulation_config.h"
 
 #if FEAT_SIMH_HDSK
+/** @brief HDSK commands, parameters and replies. */
 #define SIMH_HDSK_PORT 0xfd
 
 /** @brief Read the disk parameter block or complete a pending transfer.

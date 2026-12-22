@@ -68,12 +68,29 @@ For the drivers that use these services under RomWBW, see the
 | [lib/emulation](../../firmware/lib/emulation) | DMA mailbox, z80ctrl control ports, IOX GPIO, MSX keyboard and calendar conversions. |
 | [lib/emulation/fat](../../firmware/lib/emulation/fat) | Native FAT commands, access checks, file handles, directory cursors and path operations. |
 | [lib/emulation/bdos](../../firmware/lib/emulation/bdos) | Shared BDOS mailbox, standalone launch, exported drives and CP/M file operations. |
-| [lib/emulation/simh](../../firmware/lib/emulation/simh) | SIMH command parser, paper tape, guest file searches, timers, session clocks, interrupts, mounted images, HDSK and Altair floppy controllers. |
-| [lib/emulation/simh/acia.c](../../firmware/lib/emulation/simh/acia.c) | 6850 serial ports can use UARTs or files even with SIMH disabled. The [reader and punch](../../firmware/lib/emulation/simh/tape.c) require SIMH. |
+| [lib/emulation/simh](../../firmware/lib/emulation/simh) | SIMH pseudo-device, serial ports, mounted images and disk controllers. |
 | [lib/avr](../../firmware/lib/avr) | GPIO, UART, SPI, and timer backends for the ATmega1284P and AVR128DB64. |
 | [lib/peripherals](../../firmware/lib/peripherals) and [lib/iox](../../firmware/lib/iox) | SD card, chip selects, RTC, video, sound, flash, and MCP23S17. |
 | [lib/fatfs](../../firmware/lib/fatfs) | Bundled FatFs, its configuration, and the disk I/O adapter. |
 | [lib/util](../../firmware/lib/util) | Terminal helpers, FatFs wrappers, Intel HEX, X/Ymodem, ZMODEM, disassembler, and string parsing. |
+
+For a guest I/O request, start in [io.c](../../firmware/lib/bus/io.c).
+The low byte of the port address selects the handler. These are the stock
+assignments.
+
+| Port | Where to follow the request |
+| --- | --- |
+| 05h–06h | [control.c](../../firmware/lib/emulation/control.c) selects the timer, UART routing status or [IOX GPIO](../../firmware/lib/emulation/iox.c). |
+| 07h | [dma.c](../../firmware/lib/emulation/dma.c) handles mailbox selection and launch arguments. It sends file requests to [fat.c](../../firmware/lib/emulation/fat/fat.c) and opcode 50h to [bdos_execute]. |
+| 08h–0Ah, FDh | [floppy.c](../../firmware/lib/emulation/simh/floppy.c) and [hdsk.c](../../firmware/lib/emulation/simh/hdsk.c) use [image.c](../../firmware/lib/emulation/simh/image.c) for mounts and [sector.c](../../firmware/lib/emulation/simh/sector.c) for transfers. |
+| 10h–17h | [acia.c](../../firmware/lib/emulation/simh/acia.c) routes four 6850 pairs to UARTs or files. The SIMH [reader and punch](../../firmware/lib/emulation/simh/tape.c) use ACIA1. |
+| A9h–AAh | [msxkey.c](../../firmware/lib/emulation/msxkey.c) translates UART input into keyboard matrix rows. |
+| FEh | [simh.c](../../firmware/lib/emulation/simh/simh.c) decodes commands for tape, file searches, timers, CPU speed, clocks and interrupts. |
+
+The disk controllers and serial ports work with the FEh pseudo-device
+disabled. [clock.c](../../firmware/lib/emulation/simh/clock.c) keeps the
+two FEh session offsets. It shares [calendar.c](../../firmware/lib/emulation/calendar.c)
+with BDOS, which accesses the board RTC directly.
 
 Standalone ZSDOS and CP/NET both enter [bdos_execute]. For a file call,
 [drive.c] selects the directory and checks write protection. Follow the
@@ -81,9 +98,10 @@ operation from there. For example, [record.c] moves data between guest RAM
 and FatFs, [cache.c] reuses open handles, and [fcb.c] updates extent fields.
 See [handlers and matching tests] for the other operations.
 
-Public functions in each emulation subdirectory start with the module name.
-[bdos.h] declares the BDOS interface. The prefixes of helpers in [internal.h]
-identify their files, such as `record_transfer()` and `cache_open_record()`.
+Look for public functions by module prefix, such as `bdos_`, `fat_`,
+`simh_` or `acia_`. For example, [bdos.h] declares the BDOS interface.
+The prefixes of helpers in [internal.h] identify their files, such as
+`record_transfer()` and `cache_open_record()`.
 
 [bdos_execute]: ../../firmware/lib/emulation/bdos/bdos.c
 [bdos.h]: ../../firmware/lib/emulation/bdos/bdos.h

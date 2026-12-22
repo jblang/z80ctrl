@@ -20,22 +20,46 @@
 #include "irq.h"
 
 enum {
-    CMD_PRINT_TIME, CMD_START_TIMER, CMD_STOP_TIMER,
-    CMD_REWIND, CMD_ATTACH_READ, CMD_DETACH_READ, CMD_VERSION,
-    CMD_GET_ZSDOS_CLOCK, CMD_SET_ZSDOS_CLOCK, CMD_GET_CPM3_CLOCK, CMD_SET_CPM3_CLOCK,
-    CMD_IGNORE_BANK_SELECT = 0x0c,
-    CMD_RESET = 0x0e, CMD_SHOW_TIMER, CMD_ATTACH_WRITE, CMD_DETACH_WRITE,
-    CMD_START_INT = 0x15, CMD_STOP_INT, CMD_SET_INT_INTERVAL, CMD_SET_INT_HANDLER,
-    CMD_RESET_STOPWATCH, CMD_READ_STOPWATCH, CMD_IDLE,
-    CMD_SEPARATOR = 0x1c, CMD_FIND, CMD_URL, CMD_GET_SPEED, CMD_SET_SPEED,
-    CMD_REQUEST_INT, CMD_SET_TAIL
+    CMD_PRINT_TIME, /**< Print the millisecond counter. */
+    CMD_START_TIMER, /**< Push a timer start time. */
+    CMD_STOP_TIMER, /**< Print and pop the top timer. */
+    CMD_REWIND, /**< Rewind the ACIA1 reader. */
+    CMD_ATTACH_READ, /**< Attach a reader file. */
+    CMD_DETACH_READ, /**< Detach the reader file. */
+    CMD_VERSION, /**< Return the SIMH003 signature. */
+    CMD_GET_ZSDOS_CLOCK, /**< Latch six ZSDOS clock bytes. */
+    CMD_SET_ZSDOS_CLOCK, /**< Adjust the ZSDOS session offset. */
+    CMD_GET_CPM3_CLOCK, /**< Latch five CP/M 3 clock bytes. */
+    CMD_SET_CPM3_CLOCK, /**< Adjust the CP/M 3 session offset. */
+    CMD_IGNORE_BANK_SELECT = 0x0c, /**< Discard one legacy bank selector. */
+    CMD_RESET = 0x0e, /**< Reset the parser, search, tail and timer stack. */
+    CMD_SHOW_TIMER, /**< Print the top timer without popping it. */
+    CMD_ATTACH_WRITE, /**< Attach a punch file. */
+    CMD_DETACH_WRITE, /**< Detach the punch file. */
+    CMD_START_INT = 0x15, /**< Start periodic interrupts. */
+    CMD_STOP_INT, /**< Stop periodic interrupts. */
+    CMD_SET_INT_INTERVAL, /**< Set the period in milliseconds. */
+    CMD_SET_INT_HANDLER, /**< Consume the legacy handler address. */
+    CMD_RESET_STOPWATCH, /**< Restart the stopwatch. */
+    CMD_READ_STOPWATCH, /**< Latch elapsed milliseconds modulo 65536. */
+    CMD_IDLE, /**< Wait briefly if no work is pending. */
+    CMD_SEPARATOR = 0x1c, /**< Return the path separator. */
+    CMD_FIND, /**< Start or continue a wildcard search. */
+    CMD_URL, /**< Consume a URL and report no data. */
+    CMD_GET_SPEED, /**< Latch CPU speed in kHz. */
+    CMD_SET_SPEED, /**< Request a CPU speed in kHz. */
+    CMD_REQUEST_INT, /**< Queue a software interrupt. */
+    CMD_SET_TAIL /**< Select the guest command-tail address. */
 };
 
-static uint8_t command, position, result, parameters;
-static uint16_t argument; // Also holds the current CPU speed reply.
-static bool hardware_clock;
-static uint8_t clock_reply[6];
-static const char version[] PROGMEM = "SIMH003";
+static uint8_t command; /**< Current FEh command. */
+static uint8_t position; /**< Index of the next reply byte. */
+static uint8_t result; /**< Tape attachment status, zero on success. */
+static uint8_t parameters; /**< Argument bytes still expected. */
+static uint16_t argument; /**< Incoming word or latched speed or stopwatch reply. */
+static bool hardware_clock; /**< True during hardware-clock execution. */
+static uint8_t clock_reply[6]; /**< Snapshot for one ZSDOS or CP/M 3 read. */
+static const char version[] PROGMEM = "SIMH003"; /**< NUL-terminated device signature. */
 
 /** @brief Complete a deferred tape request after acquiring the guest bus. */
 static void attach_tape(void)

@@ -9,13 +9,14 @@
 #include "calendar.h"
 #include "rtc.h"
 
-/* Separate day and second offsets cover the full 16-bit CP/M day range
+/** @brief Offset between a guest clock and the board RTC.
+ * Separate day and second offsets cover the full 16-bit CP/M day range
  * without overflowing a 32-bit epoch in seconds. */
 typedef struct {
-    int32_t days;
-    int32_t seconds;
+    int32_t days; /**< Difference between the two CP/M day numbers. */
+    int32_t seconds; /**< Difference between the two times of day in seconds. */
 } clock_offset_t;
-static clock_offset_t offsets[2];
+static clock_offset_t offsets[2]; /**< ZSDOS at index 0, CP/M 3 at index 1. */
 
 #if FEAT_RTC
 /** @brief Convert the time fields shared by both guest clocks.

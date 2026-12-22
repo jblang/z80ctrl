@@ -204,8 +204,10 @@ drive letters.
   Standalone programs can also find [support files on the monitor search path](../guides/cpm-on-fat.md#find-shared-utilities).
 
 Close native FAT handles before mounting an image. Write-protected files
-and volumes open read-only. `mount` opens existing files of recognized
-fixed sizes only and never creates missing files. Use a 77-track
+and volumes open read-only. `mount` requires an existing file. When you
+replace a disk, the monitor closes the old image before opening and
+checking the new one. If the old image fails to flush or close, the
+monitor stops the replacement. Use a 77-track
 (`337,568`-byte) or 254-track (`1,113,536`-byte) 137-byte-sector image for
 Altair or AltairZ80 floppies. Hard disks use slots B–H and must have a
 nonzero length divisible by 512. The monitor rejects standard 512-byte
@@ -221,7 +223,7 @@ through `E:` to `I:` through `L:`.
 
 | Syntax | Behavior |
 | --- | --- |
-| `mount [drive filename [simh]]` | List mounted disk images by letter, FAT short filename and access mode. With a drive and filename, mount an existing image of a recognized fixed size. Use `simh` for 8 MiB AltairZ80 hard disk images in B–H. Raw hard disks default to RomWBW geometry. Each file can occupy only one slot. Drives are A–H (optional colon, either case) or decimal 0–7. |
+| `mount [drive filename [simh]]` | List mounted disk images by letter, FAT short filename and access mode, or mount an existing image. Use `simh` for 8 MiB AltairZ80 hard disk images in B–H. Raw hard disks default to RomWBW geometry. Each file can occupy only one slot. Drives are A–H (optional colon, either case) or decimal 0–7. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
 | `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
 | `romwbw [file]` | Load and start a RomWBW ROM. Defaults to `/ROMWBW/ROMWBW.ROM`. |
@@ -238,14 +240,14 @@ through `E:` to `I:` through `L:`.
 
 ### RomWBW disk images
 
-RomWBW discovers numbered images in `/ROMWBW/` when it starts.
-`HD0.IMG` occupies slot B (HDSK unit 0), and `HD1.IMG` occupies
-slot C (HDSK unit 1). The stock RomWBW HDSK driver provides two units.
+Each time you run `romwbw`, the monitor checks `/ROMWBW/HD0.IMG` through
+`HD6.IMG` for slots B–H (HDSK units 0–6). The stock RomWBW HDSK driver
+uses only slots B and C, corresponding to `HD0.IMG` and `HD1.IMG`.
 To use a different filename for a session, mount it in the monitor before
 running `romwbw`. A manual mount takes precedence over the numbered file
 in that slot.
 
-Both slots must be empty or hold hard disks with 512-byte sectors. If
+Slots B and C must be empty or hold hard disks with 512-byte sectors. If
 either holds a floppy or a disk mounted with `simh`, `romwbw` reports the
 slot and leaves the mount in place. Use `unmount B:` or `unmount C:` to
 release that slot and retry.
@@ -320,6 +322,8 @@ accept only GPIOSEL and the six GPIO registers.
 | `floppy` | 08–0A for the optional 88-DISK controller (`DISK_BASE`) |
 | `acia0`–`acia3` | 10–11, 12–13, 14–15, 16–17 (`ACIA_BASE`) |
 | `msxkey` | A9–AA when `FEAT_MSX_KEY` is enabled (`MSX_KEY_BASE`) |
+| `hdsk` | FD for the hard disk controller (`FEAT_SIMH_HDSK`) |
+| `simh` | FE for the SIMH pseudo-device (`FEAT_SIMH`) |
 
 Software port bases are fixed at build time. To move a block, override
 `CTRL_BASE`, `DISK_BASE`, `ACIA_BASE`, or `MSX_KEY_BASE` in `firmware/avr.ini`
@@ -351,6 +355,8 @@ creating the file if needed. Normal guest exit syncs output and leaves both
 files open at their current positions. The listing shows basenames. Use
 `attach 1 rw none` to close both or `attach 1 rw uart1` to connect both
 directions to the auxiliary UART.
+The [SIMH tape commands](dma-and-byte-io.md#simh-files-and-paper-tape)
+can replace ACIA1 file routes. A guest punch creates or truncates its file.
 Detach files before editing or removing them on the card. Units sharing a UART
 share the same receive queue and baud rate.
 

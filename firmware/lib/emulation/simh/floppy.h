@@ -54,7 +54,9 @@ int simh_floppy_bootload(void);
  * @param drv Drive number, 0 through 7.
  */
 void simh_floppy_unmount(uint8_t drv);
-/** @brief Open an existing image of a recognized fixed size for the selected drive.
+/** @brief Mount an image and preserve the head state for a floppy swap.
+ * Uses simh_image_mount() with default geometry. Only a floppy in the
+ * currently selected slot inherits the previous head state.
  * @param drv Drive number, 0 through 7.
  * @param filename Image path on FAT.
  * @return One on success, or zero if the drive or image cannot be mounted.

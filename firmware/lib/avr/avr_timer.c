@@ -53,8 +53,7 @@
 /** @brief Function invoked by the periodic Timer0 or TCA0 interrupt. */
 static timer_callback_t timer_callback;
 #if FEAT_SIMH
-/* The SD driver selects 100 Hz. Include the current fractional tick and
- * any compare match that occurred before its ISR could run. */
+/** @brief Milliseconds accumulated by completed 100 Hz timer interrupts. */
 static volatile uint32_t elapsed_ms;
 #endif
 

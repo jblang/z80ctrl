@@ -33,13 +33,21 @@
 #include "acia.h"
 #include "harvard.h"
 
-/* Tape status is independent of the 6850 controls. A pending read masks
- * the previous endpoint even if deferred bus acquisition fails. */
-/* Both pending and exhausted readers suppress further input. */
-enum { TAPE_NORMAL, TAPE_READY, TAPE_BLOCKED = 0x80, TAPE_PENDING = TAPE_BLOCKED, TAPE_EOF };
-enum { TAPE_OUTPUT_OWNED = 1, TAPE_INPUT_OWNED = 2, TAPE_WRITE_FAILED = 4 };
-static uint8_t tape_reader;
-static uint8_t tape_flags;
+/* Tape status is independent of the 6850 controls. */
+enum {
+    TAPE_NORMAL, /**< Use the regular ACIA input route. */
+    TAPE_READY, /**< Read from the tape file. */
+    TAPE_BLOCKED = 0x80, /**< Mask shared by pending and exhausted readers. */
+    TAPE_PENDING = TAPE_BLOCKED, /**< Block the previous route while attaching a reader. */
+    TAPE_EOF /**< Suppress input after the first EOF byte. */
+};
+enum {
+    TAPE_OUTPUT_OWNED = 1, /**< Close the guest punch on exit. */
+    TAPE_INPUT_OWNED = 2, /**< Close the guest reader on exit. */
+    TAPE_WRITE_FAILED = 4 /**< Discard further writes to the failed punch. */
+};
+static uint8_t tape_reader; /**< Current ACIA1 reader state. */
+static uint8_t tape_flags; /**< Guest file ownership and punch error bits. */
 
 /** @brief Publish the current reader state alongside both ACIA1 routes. */
 static void refresh(void)

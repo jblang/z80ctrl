@@ -164,7 +164,7 @@ All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
 | Ports (hex) | Compatibility |
 | --- | --- |
 | 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Standalone BDOS, native files, and CP/NET now share port 07. |
-| 40–41, 80–81 | Legacy ACIA addresses. Override `ACIA_BASE` at build time and select a matching `/WAIT` range to use them. |
+| 40–41, 80–81 | Legacy ACIA addresses. Set `ACIA_BASE` to 40h or 80h and select a matching `/WAIT` range. All four pairs move together. |
 | 78–7C | External bank-switch hardware (`MEM_BANK_BASE`, default `78h`, autodetected when `FEAT_BANKING=1`). The ROMless `MM_Z80CTRL` and regenerated AltairZ80 CP/M 3 configurations use `78h`. |
 | A9–AA | MSX keyboard column and row (`MSX_KEY_BASE`, default `A9h`, when `FEAT_MSX_KEY=1`). Disabled when outside the active J4 `/WAIT` range. |
 | FD | SIMH raw hard disk controller (`FEAT_SIMH_HDSK=1`). |
@@ -189,9 +189,9 @@ bytes also use FEh. Multi-byte numbers are little-endian.
 | 0C | Consume and ignore the legacy bank selector byte. |
 | 0E | Reset the parser, filename enumeration, timer stack and command-tail address. |
 | 10 / 11 | Attach ACIA1 output and read status / detach output. |
-| 13 / 14 | Accept CPU type requests. |
+| 13 / 14 | Ignore legacy CPU type requests. |
 | 15 / 16 | Start / stop periodic interrupts. |
-| 17 / 18 | Write the 16-bit period in milliseconds / consume the 16-bit handler address. |
+| 17 / 18 | Write the 16-bit period in milliseconds / write a 16-bit handler address that the firmware ignores. |
 | 19 / 1A | Reset stopwatch / read latched 16-bit elapsed milliseconds. |
 | 1B | Yield up to 1 ms while idle. |
 | 1C / 1D | Read path separator / read successive NUL-terminated wildcard matches, ending with an empty name. |
@@ -199,6 +199,10 @@ bytes also use FEh. Multi-byte numbers are little-endian.
 | 1F / 20 | Read / write 16-bit CPU frequency in kHz. Zero selects maximum speed. |
 | 21 | Write interrupt source number (0–31), then the Z80 acknowledge byte. |
 | 22 | Write the four-byte command-tail address (upper two bytes must be zero). |
+
+Finish writing the parameters before issuing another command. If a
+parameter is due, even `0Eh` counts as data. The FEh reset preserves
+the stopwatch, clock offsets, CPU speed, tape attachments and interrupts.
 
 Clock reads return a snapshot of the board RTC plus the session offset.
 A missing or invalid RTC returns an all-zero record. The ZSDOS clock also
@@ -210,20 +214,51 @@ The stopwatch wraps at 65536 ms. The monotonic counter uses the AVR 100 Hz SD
 timer and its fractional tick, with the nominal timer rate subject to
 AVR prescaler rounding.
 
+For command `20h`, the firmware divides the AVR clock in kHz by the
+requested frequency, rounds the divider to an integer and limits it to
+2–255. A request of zero selects divider 2. Read back the resulting
+frequency with `1Fh`. Guest exit or Z80 reset restores the original divider.
+
 The regenerated AltairZ80 CP/M 3 BIOS uses the native two-window 512 KiB
 RAM mapper on port 78h. It keeps physical page 1 mapped at 8000h–FFFFh,
 selecting page 0 or pages 2–15 below 8000h for logical banks 0–14. The
-bank-switch routine executes in common RAM. The FEh interface reset
-preserves the clock offsets.
+bank-switch routine executes in common RAM.
 
 On a physical Z80, the periodic request asserts /INT and supplies FFh on
 interrupt acknowledge. The guest must install its interrupt vector or
 trampoline to reach its handler. Command 18h consumes the address for
-SIMH compatibility. The interval defaults to 100 ms, including when set to zero. Software
-requests are serviced after the periodic request, lowest source number
-first. Multiple requests for one source coalesce. IM 0, IM 1 and IM 2
+SIMH compatibility. The interval defaults to 100 ms, including when set to
+zero. Changing the interval leaves the next scheduled interrupt in place.
+Software requests follow the periodic request, lowest source number first.
+Multiple requests for one source coalesce. IM 0, IM 1 and IM 2
 follow the Z80's interrupt rules. These requests require hardware-clock
 execution and all-I/O wait coverage.
+
+#### SIMH files and paper tape
+
+Commands `04h`, `10h` and `1Dh` use a CP/M command tail at `0080h`.
+To move it, send `22h` and a four-byte little-endian address. The upper
+word must be zero and the low word must be below `FFFFh`. An invalid
+address leaves the previous selection in place.
+
+The low seven bits of the first byte count the leading space and up to
+126 bytes of path or pattern. The firmware skips the space and reads the
+path without a terminator. Keep the entire tail in mapped RAM. Paths start
+at the SD root, even without a leading slash. Backslashes become slashes.
+Omit drive letters, colons, spaces, control characters and `..` components.
+End with a filename or pattern.
+
+For a wildcard search, send `1Dh` and read NUL-terminated matches until
+you get an empty name. Each match includes the supplied directory prefix.
+You can also send `1Dh` before each name, as `z8c_simh_find` does.
+Use `0Eh` to abandon the search before starting another one.
+
+For the ACIA1 reader, `04h` opens an existing input file. For the punch,
+`10h` creates or **truncates** the output file. Read FEh once for status,
+zero on success or one on failure. Either command can replace a file
+attached to that direction, but fails if the direction uses a UART.
+Transfer data through the [ACIA1 ports](#acia-serial-ports). Guest exit
+and Z80 reset close files attached through FEh.
 
 #### Read the clock in MBASIC
 
@@ -296,7 +331,7 @@ selection. The geometry also supports CP/M 2.2.
 | --- | --- |
 | 01 | Reset the command parser. |
 | 02 / 03 | Read / write. OUT unit, zero-based sector, 16-bit zero-based track and 16-bit DMA address, then IN status (0 success, 1 failure). |
-| 04 | AltairZ80 only. OUT unit, then IN 19 bytes of the standard disk parameter block and sector size. |
+| 04 | With AltairZ80 support, OUT unit, then IN 19 bytes of disk parameters for an AltairZ80 or unattached unit. A mounted 512-byte hard disk returns error 01h instead. |
 
 To recover from a partial command, write `01h` to FDh 32 times, as
 RomWBW does. The controller treats the first bytes as any missing
@@ -324,12 +359,21 @@ one byte. Poll bit 0 before reading and bit 1 before writing.
 
 | Status bit | Meaning |
 | --- | --- |
-| 0 (RDRF) | Input is ready. A file stays ready and returns `1Ah` at EOF. |
+| 0 (RDRF) | Input is ready. A regular file stays ready and returns `1Ah` at EOF. |
 | 1 (TDRE) | The UART has transmit space or an output file is attached. |
 | 7 (IRQ) | RX-ready with receive interrupts enabled. This is a status flag only. |
 
-On a mapped pair, a detached direction never signals ready. A direct read
-returns zero and a direct write is discarded. Control bits 5–6 set to `40h`
+With no attachments or active tape reader, reads fall through to external hardware
+or return `FFh` on an undriven bus. With one direction attached, the
+other normally reports no readiness. A direct read from a detached input
+returns zero and writes to a detached output are discarded.
+
+The [SIMH reader](#simh-files-and-paper-tape) has its own status rules.
+At EOF it returns `1Ah` once, then clears RDRF until rewound or replaced.
+In tape reader mode ACIA1 ignores the control bits and reports transmit
+space even with no punch attached.
+
+In ordinary ACIA mode, control bits 5–6 set to `40h`
 suppress receive readiness. Bit 7 enables the receive IRQ flag. Writing both
 low bits set requests a master reset. The first status read then returns zero
 and clears reset, so the AltairZ80 CP/M BIOS can poll for transmit space
@@ -338,11 +382,12 @@ control byte does not set the physical baud rate.
 
 Use [`attach`][attach] to select UARTs or files and [`survey`][survey] to
 inspect configured and detected peripherals. The four controls reset on normal
-guest exit. Attachments and file positions persist.
+guest exit. Monitor attachments and file positions persist unless a guest
+detaches or replaces them.
 
 Rebuild native guests, ZSDOS and RomWBW together with the firmware. The old
-serial ports at `00h–03h` are free. The programmable channel commands `18h` and
-`19h` are retired. For program-controlled file I/O use the native FAT DMA
+serial ports at `00h–03h` are free. The programmable channel DMA opcodes
+`18h` and `19h` are retired. For program-controlled file I/O use the native FAT DMA
 calls.
 
 ### z80ctrl selectors
@@ -544,13 +589,13 @@ zero-byte transfer is allowed for an open handle.
 | --- | --- | --- |
 | 37 `STAT` | Path in `buf1`, optional 22-byte record address in `buf2` (zero to omit). | Attributes at mailbox +2, size at mailbox +8–11. Writes the record if requested. |
 | 38 `OPENDIR` | Path in `buf1`. An empty string opens the current directory. | Directory handle in `handle`. |
-| 39 `READDIR` | Directory handle, nonzero 22-byte record address in `buf1`. | Same attributes and size fields as STAT. An empty record name marks end of directory. |
+| 39 `READDIR` | Directory handle, nonzero 22-byte record address in `buf1`. | Same attributes and size fields as STAT. An all-zero record marks end of directory. |
 | 3A `CLOSEDIR` | Directory handle. | Releases the handle. |
 | 3B `MKDIR` | Path in `buf1`. | Create a directory. |
 | 3C `UNLINK` | Path in `buf1`. | Remove a file or empty directory. |
 | 3D `RENAME` | Old path in `buf1`, new path in `buf2`. | Rename or move the entry. |
 | 3E `CHDIR` | Path in `buf1`. | Change the current FAT directory. |
-| 3F `GETCWD` | Destination in `buf1`, capacity including NUL in `buf2`. | NUL-terminated path with its length excluding NUL in `buf2`. No partial string on short or invalid destination. |
+| 3F `GETCWD` | Destination in `buf1`, capacity including NUL in `buf2`. | Up to 63 path bytes plus NUL, with the length excluding NUL in `buf2`. No partial string on short or invalid destination. |
 | 40 `CHMOD` | Path in `buf1`, desired attributes in `handle`, change mask in `flags`. | Apply the masked attribute change. |
 | 41 `GETFREE` | Volume path in `buf1`, or zero for the default volume. | Sectors per cluster in `buf2`, free space in whole KiB in `ofs`. Each sector is 512 bytes. |
 
@@ -587,7 +632,7 @@ values 01, 02, 04, 10, and 20. CHMOD accepts read-only, hidden, system, and
 archive bits in the change mask.
 
 The native file API rejects opens and mutations of mounted disk images,
-including empty images and alternate spellings of the mounted path. A writable
+including alternate spellings of the mounted path. A writable
 native file handle reserves the file against other native handles and against
 standalone BDOS and CP/NET file access. A native reader can share the file with
 CP/M readers and blocks conflicting writes, renames, deletes, and attribute
@@ -681,9 +726,10 @@ detached direction waits indefinitely.
 
 Console I/O, DMA and user selection, BDOS identification, function 36 record
 arithmetic and the fixed-disk vector run on the Z80. ZSDOS functions 98 and 99
-translate to 80h and 81h. Their buffer holds six packed-BCD bytes in year,
-month, day, hour, minute, second order. They return 01h on success or FFh on
-failure. Function 102 returns FFh. For 103 the runtime points +5 at a four-byte
+translate to 80h and 81h. They read and set the board RTC directly, within
+the shared date range of 2000–2077. Their buffer holds six packed-BCD bytes
+in year, month, day, hour, minute, second order. They return 01h on success
+or FFh on failure. Function 102 returns FFh. For 103 the runtime points +5 at a four-byte
 little-endian FAT date and time pair and +3 at the FCB. [Direct launch
 settings]
 

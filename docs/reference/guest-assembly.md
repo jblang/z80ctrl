@@ -103,24 +103,26 @@ sequence intact if an interrupt handler also accesses FEh.
 | `start_timer`, `stop_timer`, `show_timer` | None | Push, print and pop, or print without popping an elapsed timer. |
 | `rewind`, `detach_read`, `detach_write` | None | Rewind or detach ACIA1 file routes. |
 | `attach_read`, `attach_write` | Current CP/M-format command tail | A = status, Z on success. |
-| `get_zsdos_clock`, `get_cpm3_clock` | HL = six- or five-byte buffer | Clock record, advances HL, clobbers BC. Zero bytes if unavailable. |
+| `get_zsdos_clock`, `get_cpm3_clock` | HL = six- or five-byte buffer | Clock record, advances HL, clobbers BC. The entire record is zero if unavailable. |
 | `set_zsdos_clock`, `set_cpm3_clock` | HL = clock record | Set session clock offset. |
 | `reset` | None | Reset parser, search, timer stack and tail address. |
 | `start_int`, `stop_int` | None | Start or stop periodic interrupt requests. |
-| `int_interval`, `int_handler` | HL = interval in ms or handler address | Set periodic interrupt parameters. Install the appropriate Z80 vector or trampoline. |
+| `int_interval` | HL = interval in ms | Set the periodic interrupt interval. Zero selects 100 ms. |
+| `int_handler` | HL = handler address | The firmware consumes and ignores the address for SIMH compatibility. Install your own Z80 vector or trampoline. |
 | `request_int` | L = source (0–31), H = acknowledge byte | Queue software interrupt. |
 | `reset_stopwatch`, `read_stopwatch` | None | Reset or read elapsed milliseconds in HL (modulo 65536). |
 | `idle` | None | Yield while idle. |
 | `separator` | None | A = path separator. |
 | `find` | HL = 140-byte buffer, current command tail | Next NUL-terminated match, Z if empty, HL advanced past terminator. |
 | `get_speed` | None | HL = current CPU kHz. |
-| `set_speed` | HL = requested CPU kHz (zero = maximum) | Set nearest supported clock. |
+| `set_speed` | HL = requested CPU kHz (zero = maximum) | Set the rounded clock divider. Read back the actual frequency with `get_speed`. |
 | `set_tail` | HL = command-tail address | Relocate tail, initially 0080h. |
 
 The command tail contains a length byte followed by a leading space and
-a path or pattern. Native launch arguments are a separate DMA service.
-See the [FEh wire reference](dma-and-byte-io.md#simh-pseudo-device-feh) for
-clock formats, file paths and interrupt requirements.
+a path or pattern relative to the SD root. Native launch arguments are a
+separate DMA service. See [SIMH files and paper tape](dma-and-byte-io.md#simh-files-and-paper-tape)
+for path rules and the [FEh wire reference](dma-and-byte-io.md#simh-pseudo-device-feh)
+for clock formats and interrupt requirements.
 
 For [timer polling], select `Z8C_TMR_HZ` to read the frequency. Select
 `Z8C_TMR_TICK0` once on `Z8C_CTRL_SEL`, then read `Z8C_CTRL_DAT` for
@@ -228,7 +230,7 @@ test] for details.
 | `z8c_mb_clear` | None | Clears all 12 bytes, returns `HL = z8c_mb` and preserves `DE`. |
 | `z8c_dma_probe` | None | `A` = port byte, Z if it equals `A5h`. |
 | `z8c_dma_require` | None | Returns on a matching signature. Prints a diagnostic and halts on mismatch. |
-| `z8c_dma_set_mb` | `HL` = address (`0000h–FFF4h`).. | Clobbers `AF`. No status. An invalid address leaves the selection unchanged. |
+| `z8c_dma_set_mb` | `HL` = address (`0000h–FFF4h`). | Clobbers `AF`. No status. An invalid address leaves the selection unchanged. |
 | `z8c_dma_raw` | `A` = opcode | Preserves registers and flags. The command determines where to read the result. |
 | `z8c_dma_exec` | `A` = opcode | `A` = status from +0, Z on success, `HL = z8c_mb`, preserves `DE`. |
 
@@ -246,7 +248,8 @@ enabled. Without CP/NET, requests outside a standalone COM launch return
 Function 32 selects or queries user numbers 0–31. Each user number accesses the
 same files in the selected drive's FAT directory. [Drive and user behavior]
 
-Functions 98 and 99 read and set the RTC. Function 102 returns FFh. Function
+Functions 98 and 99 read and set the board RTC for years 2000–2077.
+The SIMH session offsets do not affect these calls. Function 102 returns FFh. Function
 103 takes an exact file FCB at DE and a 15-byte stamp buffer at the current DMA
 address. Bytes 10–14 contain the modification year, month, day, hour and minute
 in packed BCD. The runtime ignores the creation and access fields. A successful

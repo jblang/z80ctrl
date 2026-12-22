@@ -23,6 +23,7 @@ profiles = {
                 {"FEAT_RTC": "0", "FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "0",
                  "FEAT_SN76489": "0", "FEAT_MSX_KEY": "0",
                  "FEAT_PATH": "0", "FEAT_ROMWBW": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0",
+                 "FEAT_SIMH": "0", "FEAT_SIMH_HDSK": "0", "FEAT_SIMH_HDSK_ALTAIR": "0",
                  "FEAT_CPNET_FAT": "0", "FEAT_CPNET_FAT_CPM3": "0",
                  "FEAT_TMS9918": "0", "FEAT_BANKING": "0"}, True),
     "avr128db64": ({"__AVR_ATmega1284P__"}, {"__AVR_AVR128DB64__": "1"}, None),
@@ -177,6 +178,7 @@ def check(profile, options, out, doxygen):
         ("firmware/src/cli.c", ("cli_dispatch",)),
         ("firmware/lib/bus/io.c", ("iorq_dispatch", "iorq_survey")),
         ("firmware/lib/emulation/dma.c", ("dma_command", "execute")),
+        ("firmware/lib/emulation/fat/fat.c", ("fat_execute",)),
     ):
         for name in functions:
             implementation(source, name)
@@ -205,6 +207,25 @@ def check(profile, options, out, doxygen):
 
     setter = member("firmware/lib/emulation/bdos/internal.h", "record_set_byte_count")
     assert (setter is not None) == (profile != "minimal"), profile
+    for source, name in (
+        ("bdos/bdos.c", "bdos_execute"),
+        ("simh/simh.c", "simh_write"),
+        ("simh/clock.c", "clock_get"),
+        ("simh/files.c", "files_find"),
+        ("simh/tape.c", "tape_attach"),
+        ("simh/irq.c", "simh_irq_poll"),
+        ("simh/timing.c", "timing_set_speed"),
+        ("simh/image.c", "simh_image_mount"),
+        ("simh/sector.c", "sector_read_block"),
+        ("simh/floppy.c", "simh_floppy_select"),
+        ("simh/hdsk.c", "simh_hdsk_write"),
+        ("simh/hdsk.c", "commit_record"),
+    ):
+        path = f"firmware/lib/emulation/{source}"
+        if profile == "minimal":
+            assert member(path, name) is None, (profile, path, name)
+        else:
+            implementation(path, name)
     rtc = "firmware/lib/peripherals/rtc.h"
     expected_rtc = "firmware/lib/peripherals/rtc_ds1306.c" if profile == "ds1306" else "firmware/lib/peripherals/rtc_ds1302.c"
     shared_rtc = "firmware/lib/peripherals/rtc.c"
@@ -246,7 +267,9 @@ def check(profile, options, out, doxygen):
                 assert f'href="{file_id}.html"' in page, (group, file_id)
                 file_page = (html / f"{file_id}.html").read_text()
                 assert f'href="{file_id}_source.html"' in file_page, file_id
-        for page_name in ("index.html", "group__monitor.html", "group__bus.html", "group__guest.html"):
+        pages = ["index.html", "group__monitor.html", "group__bus.html", "group__guest.html"]
+        pages.extend(f"{file_id}.html" for file_id in group_inputs["guest"])
+        for page_name in pages:
             page = (html / page_name).read_text()
             for link in re.findall(r'href="([^"]*)"', page):
                 if link.startswith("../"):

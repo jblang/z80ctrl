@@ -111,8 +111,11 @@ FRESULT simh_image_unmount(uint8_t unit);
 void simh_image_sync_all(bool flush_floppy);
 /** @brief Replace a slot's image and detect its layout.
  * First unmounts the old image. A failed flush or close aborts replacement.
- * Opens existing images of recognized fixed sizes only and never creates files.
- * Rejects other image and native FAT handles and closes matching CP/M cache entries.
+ * Floppies require 77 or 254 tracks of 32 137-byte sectors. Hard disks in
+ * B–H require a nonempty multiple of 512 bytes, excluding common floppy
+ * sizes. The AltairZ80 hard disk mode requires exactly 8 MiB.
+ * Opens existing files only. Checks for conflicting handles and closes
+ * matching CP/M cache entries before opening the image.
  * Access falls back to read-only if a read/write open is denied.
  * @param unit Slot number, 0 through 7.
  * @param filename Image path on FAT.
