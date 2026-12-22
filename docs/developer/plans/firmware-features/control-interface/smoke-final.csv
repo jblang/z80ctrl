@@ -251,4 +251,5 @@ standalone_stat.pc_before,2026-12-22 17:03:15.750259
 standalone_stat.rtc_after,2026-12-22 17:03:16
 standalone_stat.rtc_before,2026-12-22 17:03:15
 status,passed
-z80ctrl_next,pending
+z80ctrl_next,27db328
+firmware_source_revision,27db328

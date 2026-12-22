@@ -103,8 +103,8 @@ matches the saved patch used to build the tested distribution.
 1. Check both worktrees. Publish `a415768` and verify another checkout
    can fetch it. Match the gitlink and `SOURCE.TXT` to the updated
    [port source links][port].
-   Fill in the pending [measurement revisions](#measurement-revisions)
-   as each repository gains its next commit. Keep the tested hashes.
+   The [measurement revisions](#measurement-revisions) now identify
+   implementation commit `27db328` and the earlier trial bounds.
 2. The final local [ROM and disk build][build ROM] stages a new package
    with the updated source manifest. User 0 `SNIOS.SPR` on slice 0
    and `NDOS3.COM` on slice 3 match the build and their members in
@@ -338,15 +338,16 @@ SHA-256 hashes, linked sizes and commits. A single revision identifies
 the source. A pair gives the nearest commits before and after a local
 build. Neither endpoint necessarily reproduces that build. In the CSV,
 `base` and `next` are separate for z80ctrl and the RomWBW fork.
-`pending` means the later commit does not yet exist.
 
 **2026-12-22.** Stock z80ctrl was `96d36d3`, pinned to RomWBW
 `bf4ca64`. All revision 1 AVR, host and standalone guest measurements
-fall between **`96d36d3` and pending**. This includes the flash
+fall between **`96d36d3` and `27db328`**, inclusive. This includes the flash
 breakdown, memory watermarks, native probes, guest cycles, sector
 counts, timing controls, PIP runs and smoke checks. The stock side of
 the flash comparison reproduced `96d36d3` exactly. Instrumented stock
-controls also contain local test code.
+controls also contain local test code. Rebuilding `27db328` reproduced
+the final installed HEX byte for byte. The final smoke and package rows
+identify that source revision directly.
 
 | Measurement | RomWBW source or bounds |
 | --- | --- |
@@ -387,7 +388,7 @@ dispatch added 10. Removing redundant load and setter paths saved
 
 The final size pass used the same compiler and flags and reproduced the
 91,108-byte baseline HEX exactly. All measurements fall between
-`96d36d3` and the pending parent commit. The accepted changes combine
+`96d36d3` and `27db328`. The accepted changes combine
 to save 98 bytes. Local-frame sizes come from linked AVR disassembly.
 
 | Change | Independent flash delta |
