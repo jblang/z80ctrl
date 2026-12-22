@@ -335,6 +335,18 @@ def run(workdir, execute, card):
     image, output = launch("clock-set", "date 24 02 29 5 23 58 37", "/EXAMPLES/clock.prg")
     check_tail(image, output, "24-02-29 23:58:37")
 
+    # Write each FEh clock format from 2000h, then halt and check the
+    # monitor and a fresh guest. Only the emulated RTC gets test dates.
+    for cmd, record, monitor, guest in (
+        ("08", "24 02 29 12 34 56", "12:34:56 on 2/29/24", "24-02-29 12:34:56"),
+        ("0a", "64 1f 01 02 03", "1:02:03 on 1/1/00", "00-01-01 01:02:03"),
+    ):
+        image, output = launch(f"clock-write-{cmd}", f"poke 2000 {record}",
+                               f"poke 100 3e {cmd} d3 fe af d3 fe 3e 20 d3 fe 76",
+                               "run 100", "date", "/EXAMPLES/clock.prg", report=False)
+        require(f"The time is {monitor}" in output, image, "RTC after guest exit", output)
+        check_tail(image, output, guest)
+
     # The ZSDOS year range ends in 2077. An unavailable snapshot is all zeros.
     image, output = launch("clock-unavailable", "date 78 01 01 7 00 00 00", "/EXAMPLES/clock.prg")
     check_tail(image, output, "Cannot read the clock.")

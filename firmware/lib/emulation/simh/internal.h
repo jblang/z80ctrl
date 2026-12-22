@@ -79,21 +79,18 @@ bool sector_write_block(uint8_t unit, uint32_t lba, const uint8_t* buf);
 #endif
 
 #if FEAT_SIMH_PSEUDO
-/* Session clocks. */
-/** @brief Read the RTC with the session offset for the selected clock.
+/* Board RTC. */
+/** @brief Read one RTC snapshot in the requested guest format.
  * @param cpm3 True for CP/M 3, false for ZSDOS.
  * @param[out] out Five CP/M 3 bytes or six ZSDOS bytes on success.
  * @return False for an unavailable RTC or a date outside the guest range.
  */
 bool clock_get(bool cpm3, uint8_t* out);
-/** @brief Adjust one guest clock without changing the board RTC.
+/** @brief Read a guest clock record and set the RTC during the deferred bus handoff.
  * @param cpm3 True for CP/M 3, false for ZSDOS.
- * @param in Five CP/M 3 bytes or six ZSDOS bytes.
- * @return True if the RTC and guest fields produced a valid offset.
+ * @param addr Guest address of the five- or six-byte record.
  */
-bool clock_set(bool cpm3, const uint8_t* in);
-/** @brief Discard both clock offsets at the end of a session. */
-void clock_reset(void);
+void clock_set(bool cpm3, uint16_t addr);
 
 /* ACIA1 file routing for the reader and punch. */
 /** @brief Clear a pending ACIA1 master reset before a SIMH reader attach. */

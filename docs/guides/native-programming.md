@@ -164,9 +164,11 @@ snapshot supplies the date and time, even if the clock passes midnight
 during the read. Each byte contains two decimal digits. The program
 prints the upper four bits first, then the lower four.
 
-A zero month means the clock is unavailable. The ZSDOS format covers
-1978–2077. To change the board clock, use `date` at the monitor. SIMH
-clock settings last only for the current guest session.
+A zero month means the clock is unavailable or the year falls outside
+2000–2077. To set the board clock, use `date` at the monitor or call
+`z8c_simh_set_zsdos_clock` with HL pointing at a record in the same format.
+The new time also applies to other programs and FAT timestamps. Read the
+clock back to check the change.
 
 - [clock.asm]
 - [SIMH clock calls]

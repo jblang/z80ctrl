@@ -30,18 +30,16 @@ PROBE_COM = bytes.fromhex(
     "248b205348454c4c4f2e545854"
 )
 
-# COM probe: stopwatch latch, nested elapsed timers, independent RTC offsets,
-# invalid dates and interface reset. Prints SIMH CLOCK PASS or a failure stage.
+# COM probe: stopwatch latch, nested elapsed timers and interface reset.
+# Check the ZSDOS month, CP/M day count and both BCD seconds before and
+# after reset. Only host integration tests set the RTC to test dates.
 CLOCK_COM = bytes.fromhex(
-    "3e31325a023e00d3fe3e19d3fecd1d02cd26027cb5ca0c02225b023e1ad3fedbfe325d020604c5cd1d02c110f9dbfe32"
-    "5e022a5d02ed5b5b02b7ed527cb7c20c027dfe40d20c02cd2602ed5b5d02b7ed527cb7ca0c023e01d3fecd1d023e01d3"
-    "fecd1d023e0fd3fe3e02d3fe3e0fd3fe060a3e01d3fe10fa3e32325a023e0a216b02cd31023e08215f02cd31023e0921"
-    "6b020604cd3a023e07215f020605cd3a023e0a217002cd31023e07215f020605cd3a023e092170020604cd3a023e3332"
-    "5a023e08216502cd31023e0a217502cd31023e07215f020605cd3a023e092170020604cd3a023e34325a023e0ed3fe3e"
-    "02d3fe3e07215f020605cd3a023e092170020604cd3a02117a0218093a5a02329c02118c020e09cd0500c30000010000"
-    "0b78b120fbc93e1ad3fedbfe6fdbfe67c9d3fe7dd3fe7cd3fec9d3fedbfebec20c022310f7dbfefe60d20c02e60ffe0a"
-    "d20c02dbfeb7c20c02c90000000000240229123400240230123400641f0910003930102000000010200053494d482043"
-    "4c4f434b20504153530d0a2453494d4820434c4f434b204641494c203f0d0a24"
+    "3e3132f1013e00d3fe3e19d3fecda601cdaf017cb5ca950122f2013e1ad3fedbfe32f4010604c5cda601c110f9dbfe32"
+    "f5012af401ed5bf201b7ed527cb7c295017dfe40d29501cdaf01ed5bf401b7ed527cb7ca95013e01d3fecda6013e01d3"
+    "fecda6013e0fd3fe3e02d3fe3e0fd3fe060a3e01d3fe10fa3e3232f101cdba013e3332f1013e0ed3fe3e02d3fecdba01"
+    "11f60118093af1013218021108020e09cd0500c300000100000b78b120fbc93e1ad3fedbfe6fdbfe67c93e07d3fedbfe"
+    "dbfeb7ca9501dbfecdd8013e09d3fedbfe47dbfeb0ca9501dbfedbfedbfefe60d29501e60ffe0ad29501dbfeb7c29501"
+    "c9000000000053494d4820434c4f434b20504153530d0a2453494d4820434c4f434b204641494c203f0d0a24"
 )
 # Native probe at C100h: write and verify all 15 private banks using
 # port 78h, preserving common RAM at 8000h and restoring bank zero.

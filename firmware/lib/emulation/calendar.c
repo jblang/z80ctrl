@@ -14,59 +14,21 @@
 _Static_assert(offsetof(rtc_time_t, weekday) == sizeof(zsdos_clock_t), "clock prefix");
 
 #if FEAT_RTC
-/** @brief Days in a month for a year in 1978–2099.
- * @param year Four-digit year.
+/** @brief CP/M day numbers that fit the board RTC. */
+enum {
+    RTC_FIRST_DAY = 8036, /**< January 1, 2000. */
+    RTC_LAST_DAY = 44560 /**< December 31, 2099. */
+};
+
+/** @brief Days in a month within the RTC century.
+ * @param year Binary year since 2000.
  * @param month Binary month (1–12).
- * @return Days in the selected month.
+ * @return Days including February 29 in leap years.
  */
-static uint8_t month_length(uint16_t year, uint8_t month)
+static uint8_t month_length(uint8_t year, uint8_t month)
 {
     static const uint8_t lengths[] PROGMEM = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
     return pgm_read_byte(lengths + month - 1) + (month == 2 && (year & 3) == 0);
-}
-
-/** @brief Convert a validated date in 1978–2099 to a CP/M day number.
- * @param year Four-digit year.
- * @param month Binary month (1–12).
- * @param day Binary day of the month.
- * @return Days since 1978-01-01, starting at one.
- */
-static uint16_t day_number(uint16_t year, uint8_t month, uint8_t day)
-{
-    /* CP/M day one is 1978-01-01, and 1980 is the first leap year. */
-    uint16_t years = year - 1978;
-    uint16_t days = years * 365u + (years + 1u) / 4u + day;
-    for (uint8_t m = 1; m < month; m++)
-        days += month_length(year, m);
-    return days;
-}
-
-uint16_t calendar_decode_date(const uint8_t date[3])
-{
-    uint8_t y = rtc_to_decimal(date[0]);
-    uint16_t year = y >= 78 ? 1900 + y : 2000 + y;
-    return day_number(year, rtc_to_decimal(date[1]), rtc_to_decimal(date[2]));
-}
-
-bool calendar_encode_date(uint16_t days, uint8_t out[3])
-{
-    if (!days)
-        return false;
-    uint16_t year = 1978;
-    while (days > 365 + ((year & 3) == 0)) {
-        days -= 365 + ((year & 3) == 0);
-        if (++year == 2078)
-            return false;
-    }
-    uint8_t month = 1;
-    while (days > month_length(year, month)) {
-        days -= month_length(year, month);
-        month++;
-    }
-    out[0] = rtc_from_decimal(year % 100);
-    out[1] = rtc_from_decimal(month);
-    out[2] = rtc_from_decimal(days);
-    return true;
 }
 
 /** @brief Convert the validated board RTC date to a CP/M day number.
@@ -75,8 +37,23 @@ bool calendar_encode_date(uint16_t days, uint8_t out[3])
  */
 static uint16_t rtc_days(const rtc_time_t* time)
 {
-    return day_number(2000 + rtc_to_decimal(time->year),
-                      rtc_to_decimal(time->month), rtc_to_decimal(time->day));
+    uint8_t year = rtc_to_decimal(time->year);
+    uint8_t month = rtc_to_decimal(time->month);
+    /* The first year of each four-year cycle is a leap year. */
+    uint16_t days = RTC_FIRST_DAY - 1 + year * 365u + (year + 3u) / 4u;
+    for (uint8_t m = 1; m < month; m++)
+        days += month_length(year, m);
+    return days + rtc_to_decimal(time->day);
+}
+
+/** @brief Supply the weekday omitted by both guest formats and write the RTC.
+ * @param time Validated BCD calendar fields.
+ * @param days One-based CP/M day number. Day one was Sunday.
+ */
+static void set_rtc(rtc_time_t* time, uint16_t days)
+{
+    time->weekday = (days - 1) % 7 + 1;
+    rtc_set(time);
 }
 #endif
 
@@ -102,9 +79,7 @@ bool calendar_set_zsdos(const zsdos_clock_t* in)
     memcpy(&time, in, sizeof *in);
     if (time.year > 0x77 || !rtc_valid_time(&time))
         return false;
-    /* CP/M day one was Sunday, weekday 1 on both chips. */
-    time.weekday = (rtc_days(&time) - 1) % 7 + 1;
-    rtc_set(&time);
+    set_rtc(&time, rtc_days(&time));
     return true;
 #else
     (void)in;
@@ -126,6 +101,40 @@ bool calendar_get_cpm3(uint8_t out[5])
     return true;
 #else
     (void)out;
+    return false;
+#endif
+}
+
+bool calendar_set_cpm3(const uint8_t in[5])
+{
+#if FEAT_RTC
+    uint16_t days = in[0] | ((uint16_t)in[1] << 8);
+    if (days < RTC_FIRST_DAY || days > RTC_LAST_DAY)
+        return false;
+
+    uint16_t day = days - RTC_FIRST_DAY;
+    uint8_t year = 0;
+    while (day >= 365 + ((year & 3) == 0)) {
+        day -= 365 + ((year & 3) == 0);
+        year++;
+    }
+    uint8_t month = 1;
+    while (day >= month_length(year, month)) {
+        day -= month_length(year, month);
+        month++;
+    }
+    rtc_time_t time = {
+        .year = rtc_from_decimal(year),
+        .month = rtc_from_decimal(month),
+        .day = rtc_from_decimal(day + 1),
+        .hour = in[2], .minute = in[3], .second = in[4],
+    };
+    if (!rtc_valid_time(&time))
+        return false;
+    set_rtc(&time, days);
+    return true;
+#else
+    (void)in;
     return false;
 #endif
 }

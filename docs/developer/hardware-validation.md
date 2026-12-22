@@ -506,7 +506,9 @@ command tails, rewind and EOF. It repeats a transfer
 after a warm boot and checks the exported file after remounting the
 image. CPU queries select 2, 4 and 10 MHz and a fixed CPU loop checks
 the relative execution times on hardware. A COM probe verifies the
-stopwatch, nested timer stack, both RTC formats and reset behavior.
+stopwatch, nested timer stack and reset behavior. It reads both RTC
+formats before and after reset. The host integration suite exercises
+both SIMH setters with test dates on the emulated RTC.
 Native probes switch all fifteen private banks through port 78h from
 common RAM and exercise software and
 periodic interrupts in IM 1 and IM 2. When the survey lists `hdsk` at
@@ -514,8 +516,8 @@ FDh and `about features` lists `native_fat`, the runner creates
 a disposable 8 MiB image, mounts it with the `simh` option and copies
 a CP/M file to I: and back with byte-for-byte readback. Builds without
 HDSK or the native FAT calls needed by the image creator skip the copy
-and record the reason in `report.json`. The runner restores the monitor
-clock and detaches ACIA1 before proceeding to RomWBW.
+and record the reason in `report.json`. The runner restores the CPU
+clock divider and detaches ACIA1 before proceeding to RomWBW.
 
 The `simh` section of `report.json` includes client versions, 130-record
 transfer times and throughput, CPU loop times and returned file hashes.

@@ -184,7 +184,7 @@ bytes also use FEh. Multi-byte numbers are little-endian.
 | 03 / 04 / 05 | Rewind ACIA1 reader / attach input and read status / detach input. |
 | 06 | Read the NUL-terminated version `SIMH003`. |
 | 07 / 09 | Read six BCD ZSDOS bytes (YY MM DD HH MM SS) / five CP/M 3 bytes (day number since 1978-01-01, starting at 1, followed by BCD HH MM SS). |
-| 08 / 0A | Write the 16-bit guest address of the respective clock record. |
+| 08 / 0A | Set the board RTC. Write the 16-bit guest address of the corresponding clock record, low byte first. |
 | 0B / 0D / 12 | Unsupported banking queries. Reply with zero. |
 | 0C | Consume and ignore the legacy bank selector byte. |
 | 0E | Reset the parser, filename enumeration, timer stack and command-tail address. |
@@ -202,13 +202,20 @@ bytes also use FEh. Multi-byte numbers are little-endian.
 
 Finish writing the parameters before issuing another command. If a
 parameter is due, even `0Eh` counts as data. The FEh reset preserves
-the stopwatch, clock offsets, CPU speed, tape attachments and interrupts.
+the stopwatch, CPU speed, tape attachments and interrupts.
 
-Clock reads return a snapshot of the board RTC plus the session offset.
-A missing or invalid RTC returns an all-zero record. The ZSDOS clock also
-returns zeros outside 1978–2077. Commands 08h and 0Ah adjust independent
-session offsets until guest exit or Z80 reset. Invalid writes leave the
-offset unchanged. Use the monitor's `date` command to set the board RTC.
+Both formats use the same board RTC as the monitor's `date` command,
+standalone ZSDOS and FAT timestamps. **Commands 08h and 0Ah change the
+board clock.** The change survives guest exit and Z80 reset. Older firmware
+kept a separate temporary offset for each format. Remove any test writes
+that relied on those offsets before running a guest on this firmware.
+
+The ZSDOS format supports 2000–2077. CP/M 3 supports 2000–2099 (day numbers
+8036–44560). Reads latch one snapshot and return all zeros for an unavailable
+clock or a date outside the requested range. The firmware rejects invalid
+BCD, impossible dates, out-of-range years and records that wrap past FFFFh.
+It calculates the weekday from the date. The setters return no status.
+Read the clock back with 07h or 09h to verify a change.
 
 The stopwatch wraps at 65536 ms. The monotonic counter uses the AVR 100 Hz SD
 timer and its fractional tick, with the nominal timer rate subject to
@@ -486,8 +493,8 @@ scripts as well as guest programs before driving pins.
 Calendar and NVRAM selectors `00h–0Ah` have been retired. Rebuild clock
 programs for [SIMH command 07h](#simh-pseudo-device-feh) and replace
 `clock.prg` on the SD card. The six packed BCD fields start with the year
-and omit the weekday. Set the board clock with `date`. Guest access to
-battery-backed RAM is no longer available.
+and omit the weekday. Set the board clock with `date` or SIMH command 08h.
+Guest access to battery-backed RAM is no longer available.
 
 Update direct port access from `04h/05h` to `05h/06h`. DMA remains at `07h`.
 Override `CTRL_BASE` at build time if you need a different base. Guest SPI opcodes are retired. DDR inverts MCP23S17 IODIR semantics. Guests
@@ -510,7 +517,7 @@ Guest SPI transfers are no longer provided.
 Install matching firmware and guests. Disk and floppy metadata, clock
 divider, UART baud, system information, timer, RTC, NVRAM and SPI opcodes
 have been removed. Use FDh HDSK for hard disk transfers and FEh SIMH for
-CPU frequency, clock offsets, elapsed time and interrupts. The 88-DISK
+CPU frequency, RTC access, elapsed time and interrupts. The 88-DISK
 controller and z80ctrl byte selectors remain available for floppy access,
 timer polling and GPIO. Set UART baud at the
 monitor.

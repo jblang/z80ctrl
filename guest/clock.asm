@@ -1,4 +1,4 @@
-; Print a packed BCD date and time from the SIMH session clock.
+; Print a packed BCD date and time from the board RTC via SIMH.
         org     0feh
         dw      0100h
 

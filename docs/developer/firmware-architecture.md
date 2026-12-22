@@ -88,9 +88,10 @@ assignments.
 | FEh | [simh.c](../../firmware/lib/emulation/simh/simh.c) decodes commands for tape, file searches, timers, CPU speed, clocks and interrupts. |
 
 The disk controllers and serial ports work with the FEh pseudo-device
-disabled. [clock.c](../../firmware/lib/emulation/simh/clock.c) keeps the
-two FEh session offsets. It shares [calendar.c](../../firmware/lib/emulation/calendar.c)
-with BDOS, which accesses the board RTC directly.
+disabled. [clock.c](../../firmware/lib/emulation/simh/clock.c) handles
+FEh clock snapshots and reads guest records during the deferred bus
+handoff. SIMH, standalone ZSDOS and CP/NET share the board RTC through
+[calendar.c](../../firmware/lib/emulation/calendar.c).
 
 Standalone ZSDOS and CP/NET both enter [bdos_execute]. For a file call,
 [drive.c] selects the directory and checks write protection. Follow the

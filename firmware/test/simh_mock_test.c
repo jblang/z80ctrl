@@ -22,7 +22,7 @@ static const char* find_directory = "/SRC";
 static uint8_t divider = 4;
 static unsigned clock_restarts;
 static uint32_t millis;
-static uint8_t set_clock_data[6];
+static uint16_t set_clock_addr;
 static bool set_clock_cpm3;
 volatile uint8_t watch_flag;
 uint8_t get_clkdiv(void) { return divider; }
@@ -45,13 +45,11 @@ bool clock_get(bool cpm3, uint8_t* out)
         out[i] = i + 1;
     return true;
 }
-bool clock_set(bool cpm3, const uint8_t* in)
+void clock_set(bool cpm3, uint16_t addr)
 {
     set_clock_cpm3 = cpm3;
-    memcpy(set_clock_data, in, cpm3 ? 5 : 6);
-    return true;
+    set_clock_addr = addr;
 }
-void clock_reset(void) {}
 
 void mem_read16(uint16_t addr, void* buf, uint16_t len)
 {
@@ -267,11 +265,10 @@ int main(void)
     for (uint8_t i = 1; i <= 6; i++)
         assert(simh_read() == i);
     assert(!simh_read());
-    memcpy(ram + 0x200, "\x24\x02\x29\x12\x34\x56", 6);
     out(0x08); out(0); out(2);
-    assert(!set_clock_cpm3 && !memcmp(set_clock_data, ram + 0x200, 6));
-    out(0x0a); out(0); out(2);
-    assert(set_clock_cpm3 && !memcmp(set_clock_data, ram + 0x200, 5));
+    assert(!set_clock_cpm3 && set_clock_addr == 0x200);
+    out(0x0a); out(0x34); out(0x12);
+    assert(set_clock_cpm3 && set_clock_addr == 0x1234);
     out(0x09);
     for (uint8_t i = 1; i <= 5; i++)
         assert(simh_read() == i);

@@ -23,20 +23,49 @@ void rtc_set(const rtc_time_t* time)
 #endif
 
 #if FEAT_RTC
-/** @brief Check every CP/M day that fits the two-digit ZSDOS date window. */
+/** @brief Check both formats against every day the RTC can represent. */
 static void test_dates(void)
 {
-    uint8_t date[3];
-    assert(!calendar_encode_date(0, date));
-    assert(calendar_decode_date((uint8_t[]){0x78, 1, 1}) == 1);
-    assert(calendar_decode_date((uint8_t[]){0, 1, 1}) == 8036);
-    assert(calendar_decode_date((uint8_t[]){0x24, 2, 0x29}) == 16861);
-    for (uint16_t day = 1; day <= 36525; day++) {
-        assert(calendar_encode_date(day, date));
-        assert(calendar_decode_date(date) == day);
+    static const unsigned lengths[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    uint16_t days = 8036; /* Saturday, January 1, 2000. */
+    unsigned weekday = 7;
+    for (unsigned year = 0; year < 100; year++) {
+        for (unsigned month = 1; month <= 12; month++) {
+            unsigned last = lengths[month - 1] + (month == 2 && year % 4 == 0);
+            for (unsigned day = 1; day <= last; day++, days++) {
+                uint8_t record[5] = { (uint8_t)days, days >> 8, 0x23, 0x59, 0x58 };
+                assert(calendar_set_cpm3(record));
+                assert(rtc_to_decimal(mock_clock.year) == year);
+                assert(rtc_to_decimal(mock_clock.month) == month);
+                assert(rtc_to_decimal(mock_clock.day) == day);
+                assert(mock_clock.weekday == weekday);
+                weekday = weekday % 7 + 1;
+
+                uint8_t out[5];
+                assert(calendar_get_cpm3(out) && !memcmp(out, record, sizeof out));
+                zsdos_clock_t zsdos;
+                assert(calendar_get_zsdos(&zsdos) == (year <= 77));
+                if (year <= 77)
+                    assert(!memcmp(&zsdos, &mock_clock, sizeof zsdos));
+            }
+        }
     }
-    assert(date[0] == 0x77 && date[1] == 0x12 && date[2] == 0x31);
-    assert(!calendar_encode_date(36526, date));
+    assert(days == 44561);
+}
+
+/** @brief Reject unrepresentable dates and invalid packed BCD before writing. */
+static void test_invalid_cpm3(void)
+{
+    unsigned before = clock_writes;
+    const uint16_t invalid[] = { 0, 1, 8035, 44561, UINT16_MAX };
+    for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        uint16_t day = invalid[i];
+        assert(!calendar_set_cpm3((uint8_t[]){ (uint8_t)day, day >> 8, 0, 0, 0 }));
+    }
+    assert(!calendar_set_cpm3((uint8_t[]){ 0x64, 0x1f, 0x24, 0, 0 }));
+    assert(!calendar_set_cpm3((uint8_t[]){ 0x64, 0x1f, 0, 0x1a, 0 }));
+    assert(!calendar_set_cpm3((uint8_t[]){ 0x64, 0x1f, 0, 0, 0x60 }));
+    assert(clock_writes == before);
 }
 #endif
 
@@ -95,14 +124,16 @@ static void test_clock(void)
     assert(calendar_get_cpm3(cpm3) && (cpm3[0] | cpm3[1] << 8) == 44560);
 #else
     assert(!calendar_set_zsdos(&leap));
+    assert(!calendar_set_cpm3((uint8_t[]){ 0x64, 0x1f, 0, 0, 0 }));
 #endif
 }
 
 int main(void)
 {
+    test_clock();
 #if FEAT_RTC
     test_dates();
+    test_invalid_cpm3();
 #endif
-    test_clock();
     return 0;
 }

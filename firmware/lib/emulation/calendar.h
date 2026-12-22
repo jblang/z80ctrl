@@ -39,18 +39,10 @@ bool calendar_set_zsdos(const zsdos_clock_t* in);
  */
 bool calendar_get_cpm3(uint8_t out[5]);
 
-#if FEAT_RTC
-/** @brief Interpret a two-digit ZSDOS year in the 1978–2077 window.
- * @param date Validated BCD year, month and day from the guest.
- * @return CP/M day number, starting at one on 1978-01-01.
+/** @brief Set the board RTC from a CP/M 3 clock record.
+ * @param[in] in Little-endian day number followed by BCD hours, minutes and seconds.
+ * @return True if the date fits 2000–2099 and the time is valid.
  */
-uint16_t calendar_decode_date(const uint8_t date[3]);
-/** @brief Convert a CP/M day number to the ZSDOS calendar format.
- * @param days One-based day number from the adjusted session clock.
- * @param[out] out BCD year, month and day on success.
- * @return False for day zero or a date after 2077.
- */
-bool calendar_encode_date(uint16_t days, uint8_t out[3]);
-#endif
+bool calendar_set_cpm3(const uint8_t in[5]);
 
 #endif

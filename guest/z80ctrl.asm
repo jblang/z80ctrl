@@ -413,7 +413,8 @@ z8c_simh_read_clock:
         inir
         ret
 
-; Set the SIMH session offset from the clock record at HL. Preserves HL and BC.
+; Set the board RTC from the clock record at HL. Preserves HL and BC.
+; Both formats change the same clock. Read it back to verify the write.
 z8c_simh_set_zsdos_clock:
         ld      a, Z8C_SIMH_CMD_SET_ZSDOS
         jp      z8c_simh_word_out

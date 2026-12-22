@@ -15,7 +15,6 @@
 #include "avr_uart.h"
 #include "harvard.h"
 #include "io.h"
-#include "memory.h"
 #include "internal.h"
 #include "irq.h"
 
@@ -28,9 +27,9 @@ enum {
     CMD_DETACH_READ, /**< Detach the reader file. */
     CMD_VERSION, /**< Return the SIMH003 signature. */
     CMD_GET_ZSDOS_CLOCK, /**< Latch six ZSDOS clock bytes. */
-    CMD_SET_ZSDOS_CLOCK, /**< Adjust the ZSDOS session offset. */
+    CMD_SET_ZSDOS_CLOCK, /**< Set the RTC from a ZSDOS record. */
     CMD_GET_CPM3_CLOCK, /**< Latch five CP/M 3 clock bytes. */
-    CMD_SET_CPM3_CLOCK, /**< Adjust the CP/M 3 session offset. */
+    CMD_SET_CPM3_CLOCK, /**< Set the RTC from a CP/M 3 record. */
     CMD_IGNORE_BANK_SELECT = 0x0c, /**< Discard one legacy bank selector. */
     CMD_RESET = 0x0e, /**< Reset the parser, search, tail and timer stack. */
     CMD_SHOW_TIMER, /**< Print the top timer without popping it. */
@@ -73,30 +72,16 @@ static void set_cpu_speed(void)
     timing_set_speed(argument, hardware_clock);
 }
 
-/** @brief Read the clock record at the guest address in the command argument.
- * @param cpm3 True for a five-byte CP/M 3 record, false for six-byte ZSDOS.
- */
-static void load_guest_clock(bool cpm3)
-{
-    uint8_t record[6];
-    uint8_t length = cpm3 ? 5 : 6;
-    if (mem_type == MEM_NONE || argument > UINT16_MAX - (length - 1))
-        return;
-    mem_read16(argument, record, length);
-    if (!clock_set(cpm3, record))
-        puts_P(PSTR("SIMH: invalid or unavailable clock"));
-}
-
 /** @brief Apply a deferred ZSDOS clock request while the AVR owns the bus. */
 static void set_zsdos_clock(void)
 {
-    load_guest_clock(false);
+    clock_set(false, argument);
 }
 
 /** @brief Apply a deferred CP/M 3 clock request while the AVR owns the bus. */
 static void set_cpm3_clock(void)
 {
-    load_guest_clock(true);
+    clock_set(true, argument);
 }
 
 /** @brief Check whether the bus can service SIMH interrupt requests.
@@ -125,7 +110,6 @@ void simh_end(void)
 {
     reset_parser();
     tape_end();
-    clock_reset();
     irq_reset();
     timing_end();
     hardware_clock = false;

@@ -104,7 +104,7 @@ sequence intact if an interrupt handler also accesses FEh.
 | `rewind`, `detach_read`, `detach_write` | None | Rewind or detach ACIA1 file routes. |
 | `attach_read`, `attach_write` | Current CP/M-format command tail | A = status, Z on success. |
 | `get_zsdos_clock`, `get_cpm3_clock` | HL = six- or five-byte buffer | Clock record, advances HL, clobbers BC. The entire record is zero if unavailable. |
-| `set_zsdos_clock`, `set_cpm3_clock` | HL = clock record | Set session clock offset. |
+| `set_zsdos_clock`, `set_cpm3_clock` | HL = clock record | Set the board RTC. Preserves HL and BC. Read back to verify. |
 | `reset` | None | Reset parser, search, timer stack and tail address. |
 | `start_int`, `stop_int` | None | Start or stop periodic interrupt requests. |
 | `int_interval` | HL = interval in ms | Set the periodic interrupt interval. Zero selects 100 ms. |
@@ -133,8 +133,9 @@ forms of access.
 To read the calendar, point HL at a six-byte buffer and call
 `z8c_simh_get_zsdos_clock`. The fields are year, month, day, hour,
 minute and second in packed BCD. A zero month indicates an unavailable
-clock. Set the physical RTC with the monitor's `date` command. The SIMH
-setters affect only the guest session.
+clock. Both SIMH setters change the board RTC, including the time used
+for FAT timestamps. The change survives guest exit. Use years 2000–2077
+for ZSDOS and 2000–2099 for CP/M 3.
 
 <a id="iox-spi"></a>
 
@@ -253,8 +254,8 @@ Function 32 selects or queries user numbers 0–31. Each user number accesses th
 same files in the selected drive's FAT directory. [Drive and user behavior]
 
 Functions 98 and 99 read and set the board RTC for years 2000–2077.
-The SIMH session offsets do not affect these calls. Function 102 returns FFh. Function
-103 takes an exact file FCB at DE and a 15-byte stamp buffer at the current DMA
+SIMH uses the same clock. Function 102 returns FFh. Function 103 takes
+an exact file FCB at DE and a 15-byte stamp buffer at the current DMA
 address. Bytes 10–14 contain the modification year, month, day, hour and minute
 in packed BCD. The runtime ignores the creation and access fields. A successful
 write returns 01h in A. A missing or invalid modification stamp, an unwritable

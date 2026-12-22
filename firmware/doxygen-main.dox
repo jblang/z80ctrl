@@ -133,8 +133,9 @@
  * @ref firmware/lib/emulation/simh/tape.c manages the reader and punch.
  * The four ACIA pairs also work independently of the pseudo-device.
  *
- * @ref firmware/lib/emulation/simh/clock.c keeps separate ZSDOS and CP/M 3
- * offsets from the board RTC. @ref firmware/lib/emulation/simh/timing.c
+ * @ref firmware/lib/emulation/simh/clock.c transfers ZSDOS and CP/M 3
+ * records through @ref firmware/lib/emulation/calendar.c. Both setters
+ * update the board RTC. @ref firmware/lib/emulation/simh/timing.c
  * handles elapsed timers, the stopwatch and CPU speed.
  * @ref firmware/lib/emulation/simh/irq.c tracks periodic and software
  * interrupt requests. The bus dispatcher supplies the acknowledge byte.
