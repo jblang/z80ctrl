@@ -113,21 +113,6 @@ Z8C_ACIA_RDRF:  equ     01h
 Z8C_ACIA_TDRE:  equ     02h
 Z8C_ACIA_RESET: equ     03h
 
-; z80ctrl selectors 00h..0Ah access the physical RTC in binary.
-; Read SECOND first to latch the calendar. Write SECOND last to commit it.
-; Use FFh to skip a field. Invalid values are ignored. Only seconds 0-59 commit.
-; Keep reads and writes separate. A calendar read discards pending writes.
-Z8C_RTC_SECOND: equ     00h
-Z8C_RTC_MINUTE: equ     01h
-Z8C_RTC_HOUR:   equ     02h
-Z8C_RTC_DAY:    equ     03h
-Z8C_RTC_MONTH:  equ     04h
-Z8C_RTC_YEAR:   equ     05h
-Z8C_RTC_WEEKDAY: equ    06h
-Z8C_RTC_SIZE:   equ     08h
-Z8C_RTC_INDEX:  equ     09h
-Z8C_RTC_DATA:   equ     0ah
-
 ; Read TICK0 first to capture all four bytes. Each new TICK0 read refreshes them.
 Z8C_TMR_FREQ:   equ     50
 Z8C_TMR_HZ:     equ     10h
@@ -304,7 +289,7 @@ z8c_con_crlf:
 ; Read a z80ctrl register via the selector and data ports
 ;   IN: C = selector port (data port = C+1), A = register selector; OUT: A = value
 z8c_ctrl_rd:
-        out     (c), a                  ; Select an RTC, timer, UART or GPIO register
+        out     (c), a                  ; Select a timer, UART or GPIO register
         inc     c
         in      a, (c)
         dec     c                       ; Restore C so the next register access uses the same port pair
@@ -428,7 +413,7 @@ z8c_simh_read_clock:
         inir
         ret
 
-; Set the clock from the respective record at HL.
+; Set the SIMH session offset from the clock record at HL. Preserves HL and BC.
 z8c_simh_set_zsdos_clock:
         ld      a, Z8C_SIMH_CMD_SET_ZSDOS
         jp      z8c_simh_word_out

@@ -102,7 +102,7 @@ guide links, which are relative to the default HTML output directory.
 | `rev6` | Stock ATmega1284P build with DS1302. Checks the Rev 5/6 WAIT expression, classic SPI, generated UART, timer and ACIA handlers, SD write and ioctl, and ZMODEM commands. Checks the five groups, source links, and search index. |
 | `rev4` | Classic Rev 3/4 WAIT expression and I/O expander paths for SD card detection and power. |
 | `avr128db64` | AVR library and chip select files only. Checks SPI0, GPIO latch access, chip selects, and the UART and timer interrupt vectors. |
-| `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC implementation linked from the declarations, the `date` command, and SIMH and byte-port clock access. |
+| `ds1306` | Rev 6 with DS1306 in place of DS1302. Checks the RTC burst routines linked from the declarations, the `date` command and RTC access in the calendar adapter. |
 | `optional` | Rev 6 with `FEAT_BENCHMARK`, `FEAT_SST_FLASH`, `FEAT_DEBUG_BDOS`, and `FEAT_XYMODEM`. Checks autodetected banking, optional commands, 1 KiB XMODEM transmit, timer interrupts and flash write. |
 | `minimal` | Rev 6 with banking, RTC, video, sound, MSX keyboard and both Altair emulation and AVR BDOS (including CP/NET) disabled. Checks the absence of gated command entries and implementation bodies. |
 | `host` | Host versions of the atomic and program-memory headers, with `__AVR__` undefined. |

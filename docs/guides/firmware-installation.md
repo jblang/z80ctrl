@@ -145,7 +145,7 @@ enables a feature and `0` disables it.
 | `FEAT_BDOS_FAT=0` | Removes standalone COM launch. Set `FEAT_CPNET_FAT=1` to keep RomWBW CP/NET file access. |
 | `FEAT_CPNET_FAT=0` | Disables the CP/NET server. Standalone programs can still use directories assigned with `share`. |
 | `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
-| `FEAT_SIMH=0` | Removes SIMH file transfers, clocks and interrupts and frees port FEh. The packaged RomWBW ROM requires FEh. |
+| `FEAT_SIMH=0` | Removes SIMH file transfers, clocks and interrupts and frees port FEh. The packaged RomWBW ROM and `clock.prg` require FEh. |
 | `FEAT_SIMH_HDSK=0` | Removes SIMH hard disk access and frees port FDh. The packaged RomWBW ROM requires FDh. |
 | `FEAT_SIMH_HDSK_ALTAIR=0` | Omits 8 MiB AltairZ80 hard disks while keeping RomWBW hard disk support. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
@@ -165,7 +165,7 @@ enables a feature and `0` disables it.
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
 | `FEAT_SN76489=0` | Removes startup muting and `survey` reporting for the SN76489 sound chip (`SN76489_PORT`, default `0xFF`). |
 | `FEAT_MSX_KEY=0` | Removes the emulated MSX keyboard matrix (`MSX_KEY_BASE`, default `0xA9`). |
-| `FEAT_RTC=0` | Removes `date` and physical RTC and BDOS clock services. |
+| `FEAT_RTC=0` | Removes `date` and physical RTC and BDOS clock services. SIMH clock reads return all zeros. |
 
 #### Optional features (`=1` to enable)
 

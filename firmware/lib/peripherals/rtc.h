@@ -23,7 +23,7 @@
 /**
  * @file
  * @ingroup peripherals
- * @brief Clock and nonvolatile RAM interface shared by the RTC backends.
+ * @brief Clock interface shared by the RTC backends.
  *
  * The selected backend owns SPI for each transaction. Call with the bus
  * idle and chip selects initialized. Packed BCD fields use a two-digit year,
@@ -56,20 +56,6 @@ void rtc_get(rtc_time_t* time);
  */
 void rtc_set(const rtc_time_t* time);
 
-/** @brief Report capacity of the selected RTC's byte-addressable NVRAM.
- * @return Capacity in bytes, 31 for DS1302 or 96 for DS1306.
- */
-uint8_t rtc_nvram_size(void);
-/** @brief Read one RTC NVRAM byte.
- * @param idx Zero-based index below rtc_nvram_size().
- * @return Stored byte, or FFh for an out-of-range index.
- */
-uint8_t rtc_nvram_read(uint8_t idx);
-/** @brief Write one RTC NVRAM byte, clearing chip write protection as needed.
- * @param idx Zero-based index below rtc_nvram_size(). Out-of-range indices are ignored.
- * @param value Byte to store.
- */
-void rtc_nvram_write(uint8_t idx, uint8_t value);
 /** @brief Convert a packed two-digit decimal field to binary.
  * @param value Packed BCD byte.
  * @return Decimal value obtained from the two nibbles.

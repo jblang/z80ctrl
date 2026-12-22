@@ -1,22 +1,15 @@
-; Read the real-time clock and print the date and time.
+; Print a packed BCD date and time from the SIMH session clock.
         org     0feh
         dw      0100h
 
         ld      sp, z8c_mb
-        ld      c, Z8C_CTRL_SEL
-        ld      b, Z8C_RTC_SECOND       ; seconds latch the remaining fields
-        ld      hl, calendar + 5        ; store in display order, year first
-read_field:
-        ld      a, b
-        call    z8c_ctrl_rd
-        cp      0ffh
+        call    z8c_simh_probe
+        jr      nz, clock_error
+        ld      hl, calendar
+        call    z8c_simh_get_zsdos_clock
+        ld      a, (calendar + 1)       ; month zero means the clock is unavailable
+        or      a
         jr      z, clock_error
-        ld      (hl), a
-        dec     hl
-        inc     b
-        ld      a, b
-        cp      Z8C_RTC_YEAR + 1
-        jr      c, read_field
 
         ld      hl, calendar            ; year, month, day
         ld      b, 3
@@ -32,21 +25,19 @@ read_field:
         call    z8c_con_crlf
         halt
 
-; Print B binary fields from HL with separator C and two digits per field.
+; Print B packed BCD bytes from HL, separated by C. Advances HL and clears B.
+; Clobbers AF and preserves C and DE.
 print_fields:
-        ld      d, '0'
         ld      a, (hl)
-count_tens:
-        cp      10
-        jr      c, print_pair
-        sub     10
-        inc     d
-        jr      count_tens
-print_pair:
-        ld      e, a
-        ld      a, d
+        rrca
+        rrca
+        rrca
+        rrca
+        and     0fh                     ; tens digit
+        add     a, '0'
         call    z8c_con_putc
-        ld      a, e
+        ld      a, (hl)
+        and     0fh                     ; units digit
         add     a, '0'
         call    z8c_con_putc
         inc     hl

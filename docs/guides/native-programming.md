@@ -155,18 +155,18 @@ z80ctrl:/EXAMPLES>clock.prg
 z80ctrl:/EXAMPLES>
 ```
 
-The example reads selectors 0 through 5 in order with `z8c_ctrl_rd`. Reading
-seconds captures the whole calendar. Minutes, hours, day, month and year all
-come from that reading, even if the clock passes midnight. The program stores
-the binary fields in reverse order so it can print the year first. Read seconds
-again for a fresh date and time.
+The example checks for the SIMH pseudo-device on port FEh, then calls
+`z8c_simh_get_zsdos_clock` with HL pointing at a six-byte buffer. One
+snapshot supplies the date and time, even if the clock passes midnight
+during the read. Each byte contains two decimal digits. The program
+prints the upper four bits first, then the lower four.
 
-When setting the clock, **write seconds last**. Write weekday, year, month,
-day, hour and minute, then write seconds to commit the full calendar. Finish
-the write sequence before reading any calendar field.
+A zero month means the clock is unavailable. The ZSDOS format covers
+1978–2077. To change the board clock, use `date` at the monitor. SIMH
+clock settings last only for the current guest session.
 
 - [clock.asm]
-- [RTC calls and mailbox layout]
+- [SIMH clock calls]
 
 ### Accessing the I/O expander
 
@@ -214,7 +214,7 @@ again.
 [ticks example]: ../../guest/ticks.asm
 [timer port access]: ../reference/dma-and-byte-io.md#timer-port-access
 [clock.asm]: ../../guest/clock.asm
-[RTC calls and mailbox layout]: ../reference/guest-assembly.md#rtc-and-nvram
+[SIMH clock calls]: ../reference/guest-assembly.md#simh-pseudo-device
 [I/O expander board assembly and hardware details]: ../hardware/io-expander.md
 [iox.asm]: ../../guest/iox.asm
 [GPIO port routines]: ../reference/guest-assembly.md#console-and-byte-io

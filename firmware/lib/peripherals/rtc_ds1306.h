@@ -60,11 +60,6 @@
 /** @brief Trickle charger configuration register address. */
 #define RTC_CHARGE 0x11
 
-/** @brief Address of NVRAM byte zero. */
-#define RTC_RAM_BASE 0x20
-/** @brief Number of DS1306 NVRAM bytes. */
-#define RTC_RAM_SIZE 96
-
 /** @brief Alarm zero interrupt-enable bit number. */
 #define RTC_AIE0 0
 /** @brief Alarm one interrupt-enable bit number. */

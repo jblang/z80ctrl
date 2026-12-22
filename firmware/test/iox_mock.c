@@ -1,7 +1,6 @@
 /* Exercise GPIO ports and the MCP23S17 at the SPI wire boundary. */
 #include <assert.h>
 #include <stdint.h>
-#include "emulation_config.h"
 #include "avr_spi.h"
 #include "control.h"
 #include "iox.h"
@@ -185,12 +184,8 @@ static void test_selectors(void)
             assert(data == (s == 0x10 ? 50 : 0));
         else if (s == 0x15)
             assert(data == 1); /* Only ACIA0 is connected at startup. */
-        else if (s >= 0x0b || s == 7)
-            assert(data == 0xff);
-#if !FEAT_RTC
         else
             assert(data == 0xff);
-#endif
         control_dat_write(0x35);
         if (s == 0x15)
             assert(control_dat_read() == 1);

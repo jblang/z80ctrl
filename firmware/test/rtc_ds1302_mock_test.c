@@ -81,38 +81,11 @@ static void check_clock(void)
         assert(date.hour == rtc_from_decimal(h) && date.second == 0x59 && date.minute == 0x58);
         assert(date.year == 0x26 && date.month == 0x11 && date.day == 0x22 && date.weekday == 6);
     }
-    rx[0] = 0x59;
-    rx[2] = 0x23;
-}
-
-static void check_nvram(void)
-{
-    assert(rtc_nvram_size() == RTC_RAMSIZE);
-
-    reset();
-    uint8_t val = rtc_nvram_read(5);
-    assert(starts == 1 && ends == 1 && tx_count == 1 && rx_count == 1);
-    assert(tx[0] == ((RTC_RAMBASE + (5 << 1)) | RTC_READ) && val == rx[0]);
-
-    reset();
-    val = rtc_nvram_read(RTC_RAMSIZE);
-    assert(starts == 0 && ends == 0 && tx_count == 0 && rx_count == 0 && val == 0xff);
-
-    reset();
-    rtc_nvram_write(RTC_RAMSIZE - 1, 0x57);
-    assert(starts == 2 && ends == 2 && tx_count == 4 && rx_count == 0);
-    assert(tx[0] == RTC_WPREG && tx[1] == 0);
-    assert(tx[2] == (RTC_RAMBASE + ((RTC_RAMSIZE - 1) << 1)) && tx[3] == 0x57);
-
-    reset();
-    rtc_nvram_write(RTC_RAMSIZE, 0x12);
-    assert(starts == 0 && ends == 0 && tx_count == 0 && rx_count == 0);
 }
 
 int main(void)
 {
     check_set_date();
     check_clock();
-    check_nvram();
     return 0;
 }

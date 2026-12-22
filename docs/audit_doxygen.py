@@ -210,12 +210,14 @@ def check(profile, options, out, doxygen):
     shared_rtc = "firmware/lib/peripherals/rtc.c"
     for name in ("rtc_get", "rtc_set"):
         assert member(rtc, name).find("location").get("bodyfile") == (None if profile == "minimal" else shared_rtc)
-    for name in ("rtc_nvram_read", "rtc_nvram_write"):
-        assert member(rtc, name).find("location").get("bodyfile") == (None if profile == "minimal" else expected_rtc)
+    for name in ("rtc_read_clock", "rtc_write_clock"):
+        assert member("firmware/lib/peripherals/rtc_internal.h", name).find("location").get("bodyfile") == (None if profile == "minimal" else expected_rtc)
     dma = preprocessed("firmware/lib/emulation/dma.c")
     assert ("bdos_execute(" in dma) == (profile != "minimal")
     assert "rtc_get(" not in dma
-    assert ("rtc_get(" in preprocessed("firmware/lib/emulation/control.c")) == (profile != "minimal")
+    assert "rtc_get(" not in preprocessed("firmware/lib/emulation/control.c")
+    calendar = preprocessed("firmware/lib/emulation/calendar.c")
+    assert ("rtc_get(" in calendar) == (profile != "minimal")
     for source, name, body, enabled in (
         ("firmware/lib/bus/memory.h", "mem_bank", "firmware/lib/bus/memory.c", profile != "minimal"),
         ("firmware/lib/bus/memory.h", "mem_bank_addr", "firmware/lib/bus/memory.c", profile != "minimal"),

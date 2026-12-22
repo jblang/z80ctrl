@@ -151,7 +151,7 @@ still cover its address.
 
 | Ports (hex) | Use |
 | --- | --- |
-| 05 / 06 / 07 | `z80ctrl` block. Selector for RTC, timer, UART routing and GPIO (initially `20h`), data, then DMA. |
+| 05 / 06 / 07 | `z80ctrl` block. Selector for timer, UART routing and GPIO (initially `20h`), data, then DMA. |
 | 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
 | 10 / 11 | ACIA0, UART0 console. |
 | 12 / 13 | ACIA1, auxiliary serial or reader/punch, detached at startup. |
@@ -200,10 +200,13 @@ bytes also use FEh. Multi-byte numbers are little-endian.
 | 21 | Write interrupt source number (0–31), then the Z80 acknowledge byte. |
 | 22 | Write the four-byte command-tail address (upper two bytes must be zero). |
 
-Clock reads are snapshots. A missing or invalid RTC returns zero bytes;
-invalid clock writes leave the session offset intact. The ZSDOS year
-range is 1978–2077. Both offsets last until guest exit or Z80 reset. The
-stopwatch wraps at 65536 ms. The monotonic counter uses the AVR 100 Hz SD
+Clock reads return a snapshot of the board RTC plus the session offset.
+A missing or invalid RTC returns an all-zero record. The ZSDOS clock also
+returns zeros outside 1978–2077. Commands 08h and 0Ah adjust independent
+session offsets until guest exit or Z80 reset. Invalid writes leave the
+offset unchanged. Use the monitor's `date` command to set the board RTC.
+
+The stopwatch wraps at 65536 ms. The monotonic counter uses the AVR 100 Hz SD
 timer and its fractional tick, with the nominal timer rate subject to
 AVR prescaler rounding.
 
@@ -221,6 +224,49 @@ requests are serviced after the periodic request, lowest source number
 first. Multiple requests for one source coalesce. IM 0, IM 1 and IM 2
 follow the Z80's interrupt rules. These requests require hardware-clock
 execution and all-I/O wait coverage.
+
+#### Read the clock in MBASIC
+
+Save this program as `CLOCK.BAS` alongside `MBASIC.COM`. From that directory at
+the monitor, run `mbasic clock.bas`.
+
+```basic
+10 DEF FNT$(X)=RIGHT$("0"+HEX$(X),2)
+20 OUT 254,7
+30 FOR I=1 TO 6: T(I)=INP(254): NEXT I
+40 IF T(2)=0 THEN PRINT "Cannot read the clock.": SYSTEM
+50 PRINT FNT$(T(4));":";FNT$(T(5));":";FNT$(T(6))
+60 SYSTEM
+```
+
+Port 254 is FEh. Command 7 captures the whole calendar. Read all six bytes
+in order, even if you only want the time. A zero month means the clock is
+unavailable. Each BCD byte holds two decimal digits, so printing it as two
+hexadecimal digits gives the correct time, including leading zeros.
+
+#### Read the clock in Turbo Pascal
+
+Save this program as `CLOCK.PAS` in your Turbo Pascal directory. Start `turbo`
+from that directory, choose Run and enter `CLOCK` when prompted for the work
+file.
+
+```pascal
+program Clock;
+var t: array[1..6] of byte;
+    i: integer;
+begin
+  Port[$FE] := 7;
+  for i := 1 to 6 do t[i] := Port[$FE];
+  if t[2] = 0 then WriteLn('Cannot read the clock.')
+  else begin
+    for i := 4 to 6 do begin
+      if i > 4 then Write(':');
+      Write(t[i] div 16, t[i] mod 16)
+    end;
+    WriteLn
+  end
+end.
+```
 
 ### SIMH hard disk controller (FDh)
 
@@ -308,8 +354,6 @@ the last selector, including an invalid one. Reset and normal guest exit select
 
 | Range | Function | Selector |
 | --- | --- | --- |
-| `00h–06h` | [RTC calendar](#rtc-port-access) | Seconds through year, then weekday |
-| `08h–0Ah` | [RTC NVRAM](#rtc-port-access) | Size, index and data |
 | `10h–14h` | [50 Hz timer](#timer-port-access) | Frequency and four counter bytes |
 | `15h` | UART routing (read only) | Bit 0 for ACIA0 on UART0, bit 1 for ACIA1 on UART1 |
 | `20h–26h` | [GPIO](#external-expanders) | GPIOSEL and six registers on chip 1–7 |
@@ -323,86 +367,8 @@ GPIOSEL reads back the last address written, even if the address is invalid.
 With an address outside 1–7, the other GPIO registers read `FFh` and ignore
 writes. Select a valid chip to resume access.
 
-Reserved selectors (`07h`, `0Bh–0Fh`, `16h–1Fh`, `27h–FFh`) read `FFh` and
+Reserved selectors (`00h–0Fh`, `16h–1Fh`, `27h–FFh`) read `FFh` and
 ignore data writes.
-
-#### RTC port access
-
-**Read seconds first. Write seconds last.** Keep calendar reads and writes
-separate. They use the same buffer, so a calendar read discards any pending
-writes.
-
-To read the clock, select `00h` at port `05h` and read port `06h`. That read
-captures the whole calendar. Select `01h` through `05h` in turn and read the
-data port after each selection. Weekday at `06h` comes from the same reading.
-Reading seconds again refreshes all fields.
-
-| Selector (hex) | Function | Data access |
-| --- | --- | --- |
-| 00 | Second | 0–59. Read to latch the calendar. Write to commit it. |
-| 01 | Minute | 0–59 |
-| 02 | Hour | 0–23 |
-| 03 | Day of month | 1–31, subject to month and leap year |
-| 04 | Month | 1–12 |
-| 05 | Year | 0–99 for 2000–2099 |
-| 06 | Weekday | 1–7, Sunday is 1 by convention |
-| 07 | Reserved | Reads return `FFh`. Writes are ignored. |
-| 08 | NVRAM size | Read 31 for DS1302 or 96 for DS1306. |
-| 09 | NVRAM index | Read or write the zero-based index. Initially `FFh`. |
-| 0A | NVRAM data | Read or immediately write the indexed byte. The index stays fixed. |
-
-To set the clock, write the binary fields in order from `06h` down to `00h`.
-Select each field at port `05h` and write its value to port `06h`. The first
-valid field write captures the current calendar, preserving any fields you
-omit. Include the weekday when changing the date. Writing seconds writes the
-entire calendar to the RTC in one burst.
-
-Use `FFh` to leave any field at selectors 1–6 unchanged. The firmware ignores
-all out-of-range values, preserving any earlier valid writes. Writing `FFh` or
-any other invalid value to seconds leaves the write pending. Only seconds in
-the range 0–59 end the sequence. If the combined calendar is invalid, the
-firmware discards the pending fields and leaves the RTC unchanged. Start a new
-write sequence to retry. To check the result, read seconds first and then the
-remaining fields. An invalid calendar read from the RTC returns `FFh` for all
-seven fields.
-
-NVRAM access is independent of the calendar snapshot. An out-of-range index
-reads `FFh` from the data selector and ignores writes. Z80 reset or normal
-guest exit clears the latch, pending edits and the index.
-
-Without RTC support these selectors read `FFh` and ignore writes. Selector 8
-reports the configured capacity even if the chip is missing. The [SIMH clock
-commands](#simh-pseudo-device-feh) maintain session clock offsets.
-
-##### Read the clock in MBASIC
-
-Save this program as `CLOCK.BAS` alongside `MBASIC.COM`. From that directory at
-the monitor, run `mbasic clock.bas`.
-
-```basic
-10 OUT 5,0: S=INP(6)
-20 OUT 5,1: M=INP(6)
-30 OUT 5,2: H=INP(6)
-40 PRINT H; M; S
-50 SYSTEM
-```
-
-##### Read the clock in Turbo Pascal
-
-Save this program as `CLOCK.PAS` in your Turbo Pascal directory. Start `turbo`
-from that directory, choose Run and enter `CLOCK` when prompted for the work
-file.
-
-```pascal
-program Clock;
-var h, m, s: byte;
-begin
-  Port[5] := 0; s := Port[6];
-  Port[5] := 1; m := Port[6];
-  Port[5] := 2; h := Port[6];
-  WriteLn(h, ':', m, ':', s)
-end.
-```
 
 #### Timer port access
 
@@ -473,10 +439,11 @@ read back as outputs with pull-ups disabled and stay high between exchanges.
 `20h` set chip 2's port A direction. It now selects a chip. Update monitor
 scripts as well as guest programs before driving pins.
 
-RTC field selectors 0–5 now run from seconds to year. For an old year-first
-selector `n` in that range, use `5 - n` for reads and writes. Remove the old
-commands to selector 7. Read seconds first and write seconds last. Weekday,
-and NVRAM are unchanged.
+Calendar and NVRAM selectors `00h–0Ah` have been retired. Rebuild clock
+programs for [SIMH command 07h](#simh-pseudo-device-feh) and replace
+`clock.prg` on the SD card. The six packed BCD fields start with the year
+and omit the weekday. Set the board clock with `date`. Guest access to
+battery-backed RAM is no longer available.
 
 Update direct port access from `04h/05h` to `05h/06h`. DMA remains at `07h`.
 Override `CTRL_BASE` at build time if you need a different base. Guest SPI opcodes are retired. DDR inverts MCP23S17 IODIR semantics. Guests
@@ -500,8 +467,8 @@ Install matching firmware and guests. Disk and floppy metadata, clock
 divider, UART baud, system information, timer, RTC, NVRAM and SPI opcodes
 have been removed. Use FDh HDSK for hard disk transfers and FEh SIMH for
 CPU frequency, clock offsets, elapsed time and interrupts. The 88-DISK
-controller and z80ctrl byte selectors remain available for floppy,
-physical RTC, NVRAM, timer polling and GPIO access. Set UART baud at the
+controller and z80ctrl byte selectors remain available for floppy access,
+timer polling and GPIO. Set UART baud at the
 monitor.
 
 ## Native program arguments (0x13)
@@ -687,8 +654,8 @@ probing.
 | Outside a COM launch with CP/NET disabled | None. All requests, including the revision probe, return 00FFh and a zero byte count. |
 
 With both services disabled, the AVR writes only the failure result and
-byte count at +7 through +9. Native FAT, RTC, the DMA port probe and
-disk-image commands remain available.
+byte count at +7 through +9. Native FAT, the DMA port probe, SIMH clocks
+and disk-image commands are independent of these two services.
 
 FCB operations use their BDOS numbers. Functions 98 and 99 on the wire close
 cached files and truncate a file respectively. Function 101 takes a zero-based

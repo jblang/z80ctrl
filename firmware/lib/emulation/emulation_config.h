@@ -138,7 +138,7 @@
 #endif
 
 #ifndef FEAT_RTC
-/** @brief Enable monitor date commands and clock access through control ports, BDOS and SIMH. */
+/** @brief Enable the monitor date command and RTC access through BDOS and SIMH. */
 #define FEAT_RTC (FEAT_RTC_DS1302 || FEAT_RTC_DS1306)
 #endif
 

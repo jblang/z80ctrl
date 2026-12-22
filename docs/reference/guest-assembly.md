@@ -128,30 +128,11 @@ each sample. The low-byte read saves the upper bytes for selectors
 `Z8C_TMR_TICK1` through `Z8C_TMR_TICK3`. The [timer example] uses both
 forms of access.
 
-## RTC and NVRAM
-
-For [binary RTC port access], use `z8c_ctrl_rd` and `z8c_ctrl_wr`
-with `C = Z8C_CTRL_SEL`. Read `Z8C_RTC_SECOND` first to capture the calendar.
-Increment the selector through `Z8C_RTC_YEAR` to read one consistent date and
-time. Weekday comes from the same reading. Read seconds again to refresh all
-fields.
-
-Write `Z8C_RTC_SECOND` last to commit the whole calendar. For a complete
-update, write selectors 6 down to 0. Keep calendar reads and writes separate.
-Reading a calendar field discards pending writes. Use `FFh` to skip selectors
-1–6. Invalid values are ignored. Writing `FFh` to seconds keeps the edits
-pending until you write valid seconds (0–59). An impossible date at commit
-discards the edits and leaves the RTC unchanged.
-
-| Selectors | Meaning |
-| --- | --- |
-| `Z8C_RTC_SECOND`, `Z8C_RTC_MINUTE`, `Z8C_RTC_HOUR` | Selectors 0–2, 24-hour time. |
-| `Z8C_RTC_DAY`, `Z8C_RTC_MONTH`, `Z8C_RTC_YEAR` | Selectors 3–5, day, month and year within 2000–2099. |
-| `Z8C_RTC_WEEKDAY` | Selector 6, weekday 1–7. |
-| `Z8C_RTC_SIZE`, `Z8C_RTC_INDEX`, `Z8C_RTC_DATA` | Capacity, zero-based index and NVRAM byte. |
-
-For indices at or above the NVRAM size the data selector reads FFh and
-ignores writes. SIMH clock wrappers access session clocks.
+To read the calendar, point HL at a six-byte buffer and call
+`z8c_simh_get_zsdos_clock`. The fields are year, month, day, hour,
+minute and second in packed BCD. A zero month indicates an unavailable
+clock. Set the physical RTC with the monitor's `date` command. The SIMH
+setters affect only the guest session.
 
 <a id="iox-spi"></a>
 
@@ -281,7 +262,6 @@ clock interface]
 [selector table]: dma-and-byte-io.md#external-expanders
 [timer polling]: dma-and-byte-io.md#timer-port-access
 [timer example]: ../../guest/ticks.asm
-[binary RTC port access]: dma-and-byte-io.md#rtc-port-access
 [22-byte result buffer]: ../../firmware/lib/emulation/fat/fat.h
 [File-reading example]: ../../guest/cat.asm
 [selection protocol]: dma-and-byte-io.md#move-the-mailbox-0x1a

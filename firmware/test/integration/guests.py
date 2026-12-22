@@ -331,12 +331,13 @@ def run(workdir, execute, card):
     image, output = launch("clock", "/EXAMPLES/clock.prg")
     check_tail(image, output, "26-12-10 20:30:00")
 
-    # OUT selectors 6 down to 0 and the corresponding binary fields from 0020h.
-    # Seconds commit the calendar. Read it back with the installed clock example.
-    image, output = launch("clock-set", "poke 20 05 18 02 1d 17 3a 25",
-                           "poke 0 21 20 00 01 05 06 ed 41 7e d3 06 23 05 f2 06 00 76",
-                           "run 0", "/EXAMPLES/clock.prg", report=False)
+    # Change the physical clock and read the new BCD snapshot through FEh.
+    image, output = launch("clock-set", "date 24 02 29 5 23 58 37", "/EXAMPLES/clock.prg")
     check_tail(image, output, "24-02-29 23:58:37")
+
+    # The ZSDOS year range ends in 2077. An unavailable snapshot is all zeros.
+    image, output = launch("clock-unavailable", "date 78 01 01 7 00 00 00", "/EXAMPLES/clock.prg")
+    check_tail(image, output, "Cannot read the clock.")
 
     image, output = launch("cpmtest", "cpmtest.com")
     check_tail(image, output, "CP/M BDOS is ready.")

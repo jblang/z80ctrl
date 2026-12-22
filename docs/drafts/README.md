@@ -306,12 +306,9 @@ to show the difference between counting instructions and measuring time.
 Allow for terminal latency. For a second version, use a button and LED
 on the expander.
 
-The basic game works without an RTC. With a battery-backed clock fitted,
-reserve a few unused NVRAM bytes for initials and the best time. Check
-capacity first, preserve any existing data and demonstrate the score
-surviving a power cycle. The earlier clock articles used the calendar.
-The stopwatch and persistent score use two independent services.
-[Timer example](../../guest/ticks.asm) · [Console polling](../reference/guest-assembly.md#console-and-byte-io) · [NVRAM calls](../reference/guest-assembly.md#rtc-and-nvram).
+Save initials and the best time in a file on the SD card. Show that
+the score survives a power cycle. The game works without an RTC.
+[Timer example](../../guest/ticks.asm) · [Console polling](../reference/guest-assembly.md#console-and-byte-io) · [Native SD files](../reference/guest-assembly.md#native-sd-files).
 
 - **2018-05-21** — Added run-time clock selection. [`3c08d9a`](https://github.com/jblang/z80ctrl/commit/3c08d9a26c8978dbf1e240b4bfa26d14159a214f)
 - **2026-12-07** — Exposed RTC RAM to guests and added a 50 Hz timer, then moved the timer to the shared DMA port. Authored on 2026-12-05 and 2026-12-06 respectively. [`1b67be5`](https://github.com/jblang/z80ctrl/commit/1b67be5ced48bca3732c822bb775a6d89f661ec4) [`adc68f6`](https://github.com/jblang/z80ctrl/commit/adc68f6444079546d2d73c51fc42e0358428028c)
@@ -529,16 +526,16 @@ before and after the read. Readers can supply their own file of jokes.
 
 Bring back the [2019 clock](../blog/2019-01-02-msx-basic-on-rc2014.md)
 and the [2020 source for both RTCs](https://github.com/jblang/z80ctrl/blob/466d6baf21e84658cd577b9ff4ae17ce1cf89e82/examples/graphclk.bas).
-Keep the drawing routines. Replace the chip selection, register lists
-and BCD conversion with one set of binary reads on ports 5 and 6.
-Pause between reading seconds and minutes across a minute rollover
+Keep the drawing routines and BCD conversion. Replace the chip selection
+and register lists with SIMH command 07h on port FEh.
+Pause between reading minutes and seconds across a minute rollover
 to show how a snapshot keeps the hands together.
 
 Try the same BASIC listing with each clock's matching firmware.
-Use a TMS9918A, MSX-BASIC and a J4 setting that covers both the RTC
+Use a TMS9918A, MSX-BASIC and a J4 setting that covers both FEh
 and emulated MSX keyboard. Include a short console-only MBASIC version
 for anyone without the video board.
-[BASIC clock](../reference/dma-and-byte-io.md#read-the-clock-in-mbasic) · [RTC selectors](../reference/dma-and-byte-io.md#rtc-port-access) · [J4 settings](../reference/classic-jumpers.md#j4-io-wait-address).
+[BASIC clock](../reference/dma-and-byte-io.md#read-the-clock-in-mbasic) · [SIMH clock](../reference/dma-and-byte-io.md#simh-pseudo-device-feh) · [J4 settings](../reference/classic-jumpers.md#j4-io-wait-address).
 
 - **2019-01-01 and 2019-01-03** — Added MSX keyboard support and then tick marks on the clock face. [`f9d8e7a`](https://github.com/jblang/z80ctrl/commit/f9d8e7a37e192c53b08b8d8cfbf789daf95f1697) [`aa36ebd`](https://github.com/jblang/z80ctrl/commit/aa36ebdfa2bcde9ec009e3765a54144b7d2f00b9)
 - **2020-11-26** — Adapted the RTC and graphical clock programs for the DS1306 and DS1302. [`45d1bc6`](https://github.com/jblang/z80ctrl/commit/45d1bc6fdd7e1e4119afcd7a0af1088aaf52f2e9) [`466d6ba`](https://github.com/jblang/z80ctrl/commit/466d6baf21e84658cd577b9ff4ae17ce1cf89e82)

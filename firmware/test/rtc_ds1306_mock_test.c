@@ -10,7 +10,7 @@
 #include "rtc_ds1306.h"
 #include "z80ctrl.h"
 
-static uint8_t regs[RTC_RAM_BASE + RTC_RAM_SIZE];
+static uint8_t regs[RTC_CONTROL + 1];
 static bool selected;
 static spi_speed_t cur_speed = SPI_FAST;
 static spi_phase_t cur_phase = SPI_PHASE0;
@@ -124,15 +124,6 @@ int main(void)
         assert(time.hour == rtc_from_decimal(h) && time.year == 0x26 && time.minute == 0x42);
     }
 
-    assert(rtc_nvram_size() == RTC_RAM_SIZE);
-    regs[RTC_CONTROL] = (1 << RTC_WP);
-    rtc_nvram_write(0, 0x57);
-    rtc_nvram_write(RTC_RAM_SIZE - 1, 0xa5);
-    rtc_nvram_write(RTC_RAM_SIZE, 0x11);
-    assert((regs[RTC_CONTROL] & (1 << RTC_WP)) == 0);
-    assert(rtc_nvram_read(0) == 0x57);
-    assert(rtc_nvram_read(RTC_RAM_SIZE - 1) == 0xa5);
-    assert(rtc_nvram_read(RTC_RAM_SIZE) == 0xff);
     check_date_command();
     return 0;
 }

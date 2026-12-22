@@ -88,27 +88,4 @@ void rtc_write_clock(const uint8_t regs[RTC_CLOCK_BYTES])
     rtc_end();
 }
 
-uint8_t rtc_nvram_size(void)
-{
-    return RTC_RAMSIZE;
-}
-
-uint8_t rtc_nvram_read(uint8_t idx)
-{
-    if (idx >= RTC_RAMSIZE)
-        return 0xff;
-    rtc_begin((RTC_RAMBASE + (idx << 1)) | RTC_READ);
-    uint8_t value = miso_multiplex_in();
-    rtc_end();
-    return value;
-}
-
-void rtc_nvram_write(uint8_t idx, uint8_t value)
-{
-    if (idx >= RTC_RAMSIZE)
-        return;
-    rtc_write(RTC_WPREG, 0);
-    rtc_write(RTC_RAMBASE + (idx << 1), value);
-}
-
 #endif

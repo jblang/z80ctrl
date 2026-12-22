@@ -6,7 +6,7 @@ verify GPIO loopback, reserved pin states and both RTC drivers. Record the firmw
 revision, expander addresses, jumper settings and results.
 
 The [z80ctrl port reference](../../../reference/dma-and-byte-io.md#z80ctrl-selectors)
-covers the RTC at `00h–0Ah`, timer at `10h–14h` and GPIO at `20h–26h`.
+covers the timer at `10h–14h` and GPIO at `20h–26h`.
 The onboard MCP23S17 at address 0 stays private. The [upgrade notes](../../../reference/dma-and-byte-io.md#upgrading-iox-programs)
 cover retired DMA commands and the new GPIO layout. Use disposable media
 and follow [Hardware Validation].
@@ -21,7 +21,7 @@ and follow [Hardware Validation].
   Capture power-up and an AVR reset mid-transfer. With J11 tied to VCC,
   check how long a retained low GPB output can select a header.
   Verify selects stay inactive through SD and RTC traffic.
-- Check [RTC port access](../../../reference/dma-and-byte-io.md#rtc-port-access)
+- Check [SIMH clock reads](../../../guides/native-programming.md#reading-the-real-time-clock)
   with each RTC driver and verify the timer works without an RTC.
 
 The [driver](../../../../firmware/lib/iox/mcp23s17.c) writes zero to physical

@@ -58,13 +58,6 @@
 /** @brief Bytes in a clock burst, including write protection. */
 #define RTC_CLKSIZE 8
 
-/** @brief Command address of NVRAM byte zero. */
-#define RTC_RAMBASE 0xC0
-/** @brief Number of DS1302 NVRAM bytes. */
-#define RTC_RAMSIZE 31
-/** @brief RAM-burst command address. */
-#define RTC_RAMBURST 0xFE
-
 /** @brief Clock halt bit number in the seconds register. */
 #define RTC_CHBIT 7
 /** @brief Write-protection bit number. */

@@ -38,7 +38,6 @@ static uint8_t address, latch, strobes, high_address;
 static uint8_t iowait_jumper = IOWAIT_ALL;
 static bool driving, memory_request, clock_high, initialized, bus_dma_pending;
 static uint8_t pulse, external;
-static uint8_t nvram[31];
 static rtc_time_t rtc = {
     .year = 0x26, .month = 0x12, .day = 0x10, .hour = 0x20, .minute = 0x30, .weekday = 5
 };
@@ -595,6 +594,3 @@ void board_init(void)
 void sn76489_mute(void) {}
 void rtc_get(rtc_time_t* value) { *value = rtc; }
 void rtc_set(const rtc_time_t* value) { rtc = *value; }
-uint8_t rtc_nvram_size(void) { return sizeof nvram; }
-uint8_t rtc_nvram_read(uint8_t index) { return index < sizeof nvram ? nvram[index] : 0xff; }
-void rtc_nvram_write(uint8_t index, uint8_t value) { if (index < sizeof nvram) nvram[index] = value; }

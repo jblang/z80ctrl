@@ -333,7 +333,7 @@ the halt key leaves port reads and writes intact.
 | Device | Host behavior |
 | --- | --- |
 | [UARTs] | Transmit interrupts run immediately. UART0 uses the terminal in a live session. UART1 loops each transmitted byte back to its receiver. |
-| Timer and RTC | The system timer advances with PWM cycles. Each session starts with the same RTC value and zeroed NVRAM, even when you reopen a saved image. The RTC changes only when set. |
+| Timer and RTC | The system timer advances with PWM cycles. Each session starts with the same RTC value, even when you reopen a saved image. The RTC changes only when set. |
 
 See [Hardware Validation] for clock progression, interrupt timing,
 UART wiring, SPI signals and physical SD media. The host build omits

@@ -47,7 +47,7 @@ uint8_t control_dat_read(void);
  * @param data Byte from the guest.
  */
 void control_dat_write(uint8_t data);
-/** @brief Reset the guest selector and GPIO chip and discard pending snapshots. */
+/** @brief Reset the guest selector, GPIO chip selection and timer latch. */
 void control_reset(void);
 
 /** Advance the byte-port timer on every second 100 Hz callback. */

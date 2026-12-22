@@ -89,8 +89,7 @@ def register_cases(run_rev6_mock, firmware):
     control_flags = ("-Werror=return-type", *no_simh)
     run_rev6_mock("control", control_sources, (*control_flags, *no_rtc))
     spi_masks = "-DIOX_SPI_MASKS=0xf0,0x20,0x20,0,0x40,0,0x80"
-    run_rev6_mock("control-rtc", (*control_sources, "lib/peripherals/rtc.c"),
-                  (*control_flags, *mock_rtc, spi_masks))
+    run_rev6_mock("control-spi-masks", control_sources, (*control_flags, spi_masks))
     run_rev6_mock("control-spi", control_sources,
                   (*control_flags, *no_rtc, "-DIOX_SPI_MASKS=0,0,0,0,0,0,0xf0"))
     run_rev6_mock("floppy", (

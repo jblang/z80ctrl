@@ -109,24 +109,4 @@ void rtc_write_clock(const uint8_t regs[RTC_CLOCK_BYTES])
         rtc_write(RTC_CONTROL, control);
 }
 
-uint8_t rtc_nvram_size(void)
-{
-    return RTC_RAM_SIZE;
-}
-
-uint8_t rtc_nvram_read(uint8_t idx)
-{
-    if (idx >= RTC_RAM_SIZE)
-        return 0xff;
-    return rtc_read(RTC_RAM_BASE + idx);
-}
-
-void rtc_nvram_write(uint8_t idx, uint8_t value)
-{
-    if (idx >= RTC_RAM_SIZE)
-        return;
-    rtc_enable_writes();
-    rtc_write(RTC_RAM_BASE + idx, value);
-}
-
 #endif
