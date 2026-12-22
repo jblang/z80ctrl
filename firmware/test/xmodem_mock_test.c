@@ -5,7 +5,7 @@
 #include <string.h>
 
 #include "avr_uart.h"
-#include "fat.h"
+#include "fat/fat.h"
 #include "xmodem.h"
 
 enum {
@@ -68,9 +68,9 @@ void uart_putc(uint8_t uart, uint8_t data)
     input_left = event->length;
 }
 
-FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+FRESULT fat_guard_mutation(const char* path, bool close_bdos)
 {
-    assert(close_cpmfs);
+    assert(close_bdos);
     return !strcmp(path, "locked.bin") ? FR_LOCKED : FR_OK;
 }
 

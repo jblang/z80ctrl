@@ -195,8 +195,8 @@ available as individual files. Image slots and exports use independent
 drive letters.
 
 - **Disk images.** `boot` requires `FEAT_SIMH_FLOPPY=1` and `romwbw` requires
-  `FEAT_ROMWBW=1`. Either, or `FEAT_SIMH_HDSK=1`, enables `mount` and
-  `unmount`.
+  `FEAT_ROMWBW=1`. Either `FEAT_SIMH_FLOPPY=1` or `FEAT_SIMH_HDSK=1`
+  enables `mount` and `unmount`.
 - **Directory exports.** Either standalone BDOS or CP/NET enables `share`
   and `unshare`. Standalone programs use the launch directory as `A:` and
   exports on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`.
@@ -207,9 +207,10 @@ Close native FAT handles before mounting an image. Write-protected files
 and volumes open read-only. `mount` opens existing files of recognized
 fixed sizes only and never creates missing files. Use a 77-track
 (`337,568`-byte) or 254-track (`1,113,536`-byte) 137-byte-sector image for
-Altair or AltairZ80 floppies, a standard 512-byte floppy geometry
-(`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560` bytes), or a
-non-zero multiple of 512 bytes for RomWBW hard disk images. The SIMH
+Altair or AltairZ80 floppies. Hard disks use slots B–H and must have a
+nonzero length divisible by 512. The monitor rejects standard 512-byte
+floppy sizes (`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560`
+bytes) to avoid treating floppy images as hard disks. The SIMH
 FDh controller supports the RomWBW HDSK driver in slots 1 and 2 (B: and
 C:) with `mount B: HD0.IMG`, using 512-byte sectors by default. With
 `FEAT_SIMH_HDSK_ALTAIR=1`, use `mount B: I.DSK simh` to select

@@ -35,7 +35,7 @@ after replacing an existing file.
 1. Record the starting revision, clean Rev 6 build size and host test results. The isolated FatFs fixes in `b178968` measure 87,806 bytes of flash and 3,761 bytes of static SRAM on Rev 6. Rebuild the actual starting revision before the upgrade. Compare the current library against its upstream R0.15 patch 1 source to identify local edits, including configuration and platform glue.
 2. Import the corresponding library files from the official archive, retain copyright notices, then apply the two official patches to `ff.c` in order. Keep the upstream import and the project-specific changes separately reviewable. Record archive and patch URLs and SHA-256 digests with the vendored version so the resulting source can be reproduced. [Release archive](https://elm-chan.org/fsw/ff/arc/ff16.zip) · [Official patches](https://elm-chan.org/fsw/ff/patches.html)
 3. Start from the R0.16 configuration template and transfer the project's settings. Verify the matching revision IDs in `ff.h` and `ffconf.h`. Keep 512-byte sectors, one volume, CP437 short names, current-directory support, RTC modification times and the shared tiny-mode sector buffer. Leave exFAT, LFN and the new creation-time API disabled in the stock build. Check the changed `f_utime` contract against current callers. [Project configuration](../../../../../firmware/lib/fatfs/ffconf.h) · [Migration notes](https://elm-chan.org/fsw/ff/updates.html)
-4. Reconcile upstream disk I/O declarations with the existing SD backend and its ioctl commands. Check `get_fattime`, the AVR wrapper, host mocks, and every caller using FatFs internals. In particular, confirm that the fields used to identify an open file and detect remounts still have the same meaning. Test relative and absolute aliases of one file, including empty files whose first cluster is zero. [Disk adapter](../../../../../firmware/lib/fatfs/diskio.c) · [Wrappers](../../../../../firmware/lib/util/ffwrap.c) · [Native open-file conflicts](../../../../../firmware/lib/emulation/fat.c) · [CP/M cache](../../../../../firmware/lib/emulation/cpmfs.c)
+4. Reconcile upstream disk I/O declarations with the existing SD backend and its ioctl commands. Check `get_fattime`, the AVR wrapper, host mocks, and every caller using FatFs internals. In particular, confirm that the fields used to identify an open file and detect remounts still have the same meaning. Test relative and absolute aliases of one file, including empty files whose first cluster is zero. [Disk adapter](../../../../../firmware/lib/fatfs/diskio.c) · [Wrappers](../../../../../firmware/lib/util/ffwrap.c) · [Native open-file conflicts](../../../../../firmware/lib/emulation/fat/fat.c) · [CP/M cache](../../../../../firmware/lib/emulation/bdos/cache.c)
 
 ## Local changes to carry forward
 
@@ -74,7 +74,7 @@ The new configuration uses revision `80386` and keeps the existing feature
 settings. Creation time remains disabled and the new path depth limit
 applies only to exFAT. R0.16 skips a modification time update when
 `fdate` is zero. The ZSDOS function 103 hook validates the date before
-[cpmfs_set_mtime](../../../../../firmware/lib/emulation/cpmfs.c) calls `f_utime`.
+[mutate_set_mtime](../../../../../firmware/lib/emulation/bdos/mutate.c) calls `f_utime`.
 The disk commands used by FatFs still match the SD adapter. No changes
 were needed to the RTC, disk drivers, wrappers or mocks. File identity
 still uses the volume and mount ID plus the directory entry or a shared

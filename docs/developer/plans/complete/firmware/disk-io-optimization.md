@@ -274,7 +274,7 @@ sector reads per image, even on fallback. Trace the first block request
 per unit through the first prompt and both copies. If the guest touches
 every drive at startup, deferral just shifts the wait.
 
-If some images stay idle, compare mapping at [mount](../../../../../firmware/lib/emulation/diskimg.c)
+If some images stay idle, compare mapping at [mount](../../../../../firmware/lib/emulation/simh/image.c)
 with mapping on the first valid block access for automatic mounts.
 Attempt once per mount, including fallback, and clear state on remount.
 Check the drive mask, later reads and writes on an idle drive, read-only
@@ -507,14 +507,14 @@ Exclude any run that fails verification or leaves scratch files behind.
    before any board trial. If the cost is prohibitive, use the result
    only to estimate the value of narrower buffering.
 5. **BDOS and CP/NET.** Measure `exact_path` and `open_cached` inside
-   [open_record](../../../../../firmware/lib/emulation/cpmfs.c) on warm hits.
+   [open_record](../../../../../firmware/lib/emulation/bdos/cache.c) on warm hits.
    If worthwhile, compare a direct match against the open slot with
    rebuilding the path each time. Fall back on any uncertainty. Verify
    aliases, changes of drive or user, access mode, stale handles, EOF,
    FCB updates and exact length after remount. Repeat both directions
    with CPNETLDR on slice 0 and NDOS3 on slice 3. Keep open, search
    and close costs separate.
-6. **Altair.** Split [floppy reads](../../../../../firmware/lib/emulation/floppy.c)
+6. **Altair.** Split [floppy reads](../../../../../firmware/lib/emulation/simh/floppy.c)
    into first byte of a sector and remaining buffered bytes. If the
    latter dominate, try a shorter common path. Compare with the
    [isolated 137-byte reads](#isolated-file-calls). Preserve the 137-byte
@@ -769,12 +769,12 @@ Rev 6 run IDs under `~/.local/state/z80ctrl/rev6/E94E-A264/runs/`:
 
 Trial 5a (`0e51361`) added canonical uppercase 7-bit `fn[11]` and
 `dir_len` to `file_slot_t` in
-[cpmfs.c](../../../../../firmware/lib/emulation/cpmfs.c) (reordered so
+[cpmfs.c](../../../../../firmware/lib/emulation/bdos/cache.c) (reordered so
 `cdir`, `fn`, `dir_len`, `valid` and `path[0]` stay within AVR's
 63-byte `ldd` displacement), checked warm hits directly via
 `slot_matches()` inside `open_record()`, and moved the fallback
 `exact_path()` + `open_cached()` path into `NOINLINE open_record_slow()`.
-[cpmfs_mock_test.c](../../../../../firmware/test/cpmfs_mock_test.c) and
+[cpmfs_mock_test.c](../../../../../firmware/test/bdos_files_mock_test.c) and
 [cpnet_fat_image_test.c](../../../../../firmware/test/cpnet_fat_image_test.c)
 added tests for attribute bits, fallback spellings, invalid names, root
 boundaries, access upgrades, `f_chdir` across relative `"."` slots and
@@ -867,7 +867,7 @@ images walking the FAT chain linearly on every backward seek.
 
 Trial 6a (`e469503`) reused the existing `static DWORD
 maps[DISKIMG_NUM_DRIVES][6]` in
-[diskimg.c](../../../../../firmware/lib/emulation/diskimg.c) for all
+[diskimg.c](../../../../../firmware/lib/emulation/simh/sector.c) for all
 supported non-empty disk images (`+0 B` static SRAM), skipped redundant
 `ffw_seek()` calls in `raw137_seek()` when `!f_error(fp) && f_tell(fp)
 == offset`, and cleared `fp->cltbl` before extending past EOF on writes.
@@ -1041,7 +1041,7 @@ of the smoke test gave identical counts below. Count from the PIP
 command through the returning prompt, including loading PIP. Count
 completed block requests at DMA handoff and 512-byte sectors at the
 host image stream. Mark the interval around `f_lseek` in
-[`prepare_block_io`](../../../../../firmware/lib/emulation/diskimg.c) to
+[`prepare_block_io`](../../../../../firmware/lib/emulation/simh/sector.c) to
 identify the subset of reads needed for positioning.
 
 | Slice, copy | Block reads | Block writes | Seeks | Sectors read during seeks | Total sectors read |
@@ -1081,7 +1081,7 @@ from CP/NET record calls when counting repeated directory work.
 
 At `016ca8e`, stock disabled `FF_USE_FASTSEEK`. The option adds a
 pointer to every `FIL`. FatFs clears the pointer on open. The
-[disk image handler](../../../../../firmware/lib/emulation/diskimg.c) supplies a
+[disk image handler](../../../../../firmware/lib/emulation/simh/sector.c) supplies a
 cluster map in `FIL.cltbl` and calls `f_lseek` with `CREATE_LINKMAP`
 on each fixed-size hard disk mount. This walks the cluster chain once.
 Ordinary files and floppy images retain normal seeks. Only the

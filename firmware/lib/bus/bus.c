@@ -36,7 +36,7 @@
 #include "strutil.h"
 
 #include "bus.h"
-#include "control.h"
+#include "iox.h"
 
 void clk_cycle(uint8_t cycles)
 {

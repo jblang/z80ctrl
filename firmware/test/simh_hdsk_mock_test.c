@@ -1,10 +1,10 @@
 #include <assert.h>
 #include <string.h>
 
-#include "simh_hdsk.h"
-#include "diskimg.h"
+#include "simh/hdsk.h"
+#include "simh/internal.h"
 #include "diskio.h"
-#include "fat.h"
+#include "fat/fat.h"
 #include "ffwrap.h"
 #include "io.h"
 #include "memory.h"
@@ -44,7 +44,7 @@ FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)
 {
     if (readonly && (mode & FA_WRITE))
         return FR_DENIED;
-    FSIZE_t size = DISKIMG_HDSK_BYTES;
+    FSIZE_t size = SIMH_HDSK_BYTES;
     if (!strcmp(name, "SMALL.IMG"))
         size = 1024;
     else if (!strcmp(name, "COMBO.IMG"))
@@ -55,8 +55,8 @@ FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)
     return FR_OK;
 }
 FRESULT ffw_close(FIL* fp) { return f_sync(fp); }
-FRESULT floppy_flush(uint8_t unit) { (void)unit; return FR_OK; }
-void floppy_closed(uint8_t unit) { (void)unit; }
+FRESULT simh_floppy_flush(uint8_t unit) { (void)unit; return FR_OK; }
+void simh_floppy_closed(uint8_t unit) { (void)unit; }
 FRESULT f_lseek(FIL* fp, FSIZE_t offset)
 {
 #if FF_USE_FASTSEEK
@@ -152,11 +152,11 @@ static void check_dpb(uint8_t disk)
 
 static void check_altair(void)
 {
-    assert(!diskimg_mount(0, "BOOT.IMG", DISKIMG_MNT_SIMH));
-    assert(!diskimg_mount(3, "SMALL.IMG", DISKIMG_MNT_SIMH));
-    assert(diskimg_mount(1, "I.DSK", DISKIMG_MNT_SIMH));
-    assert(diskimg_mount(2, "J.DSK", DISKIMG_MNT_SIMH));
-    assert(diskimg_is_hdsk(diskimg_get(1)));
+    assert(!simh_image_mount(0, "BOOT.IMG", SIMH_MOUNT_ALTAIR));
+    assert(!simh_image_mount(3, "SMALL.IMG", SIMH_MOUNT_ALTAIR));
+    assert(simh_image_mount(1, "I.DSK", SIMH_MOUNT_ALTAIR));
+    assert(simh_image_mount(2, "J.DSK", SIMH_MOUNT_ALTAIR));
+    assert(image_is_hdsk(simh_image_get(1)));
     simh_hdsk_reset();
     check_dpb(0);
     check_dpb(1);
@@ -167,7 +167,7 @@ static void check_altair(void)
     request(2, 0, 0, 0, 0xff80, true);
     assert(simh_hdsk_read() == 0 && ram[0xffff] == 0x21);
     request(2, 0, 31, 2047, 0x100, true);
-    assert(simh_hdsk_read() == 0 && last_offset == DISKIMG_HDSK_BYTES - 512);
+    assert(simh_hdsk_read() == 0 && last_offset == SIMH_HDSK_BYTES - 512);
     memset(ram + 0x100, 0x31, 128);
     short_transfer = true;
     request(2, 0, 0, 0, 0x100, true);
@@ -199,7 +199,7 @@ static void check_altair(void)
     request(3, 0, 1, 0, 0x100, true);
     uint8_t block[512];
     memset(block, 0x65, sizeof block);
-    assert(diskimg_write_block(1, 0, block) == DISKIMG_OK);
+    assert(sector_write_block(1, 0, block));
     assert(simh_hdsk_read() == 0 && writes == 3 && block_syncs == 3);
     for (unsigned i = 0; i < sizeof persisted; i++)
         assert(persisted[i] == ((i >= 128 && i < 256) ? 0x42 : 0x65));
@@ -243,16 +243,16 @@ static void check_altair(void)
         assert(simh_hdsk_read() == 0 && block_syncs == syncs + i + 1);
         assert(persisted[i * 128] == 0x51 + i);
     }
-    assert(diskimg_read_block(1, 0, block) == DISKIMG_OK);
+    assert(sector_read_block(1, 0, block));
     for (unsigned i = 0; i < sizeof persisted; i++)
         assert(block[i] == persisted[i] && persisted[i] == 0x51 + i / 128);
 
     sync_error = FR_DISK_ERR;
-    assert(diskimg_unmount(1) == FR_DISK_ERR && diskimg_is_mounted(1));
+    assert(simh_image_unmount(1) == FR_DISK_ERR && simh_image_get(1)->mounted);
     sync_error = FR_OK;
-    assert(diskimg_unmount(1) == FR_OK);
+    assert(simh_image_unmount(1) == FR_OK);
     readonly = true;
-    assert(diskimg_mount(1, "I.DSK", DISKIMG_MNT_SIMH));
+    assert(simh_image_mount(1, "I.DSK", SIMH_MOUNT_ALTAIR));
     before = writes;
     request(3, 0, 0, 0, 0x100, true);
     assert(simh_hdsk_read() == 1 && writes == before);
@@ -269,36 +269,35 @@ static void check_altair(void)
 
 static void check_media_change(uint8_t flags)
 {
-    assert(diskimg_mount(1, "FIRST.IMG", flags));
-    assert(diskimg_mount(2, "OTHER.IMG", flags));
+    assert(simh_image_mount(1, "FIRST.IMG", flags));
+    assert(simh_image_mount(2, "OTHER.IMG", flags));
     unsigned before = writes;
     request(3, 0, 0, 0, 0x100, true);
-    assert(diskimg_mount(1, "SECOND.IMG", flags));
+    assert(simh_image_mount(1, "SECOND.IMG", flags));
     assert(simh_hdsk_read() == 1 && writes == before);
 
     /* A swap between the unit byte and the DMA address also cancels
      * the transfer without interpreting the trailing bytes as commands. */
     simh_hdsk_write(3);
     simh_hdsk_write(0);
-    assert(diskimg_mount(1, "FIRST.IMG", flags));
+    assert(simh_image_mount(1, "FIRST.IMG", flags));
     transfer(3, 0, 0x100, true);
     assert(simh_hdsk_read() == 1 && writes == before);
 
     /* An unrelated close or a failed close leaves the original target. */
     request(3, 0, 0, 0, 0x100, true);
-    assert(diskimg_unmount(2) == FR_OK);
+    assert(simh_image_unmount(2) == FR_OK);
     sync_error = FR_DISK_ERR;
-    assert(diskimg_unmount(1) == FR_DISK_ERR);
+    assert(simh_image_unmount(1) == FR_DISK_ERR);
     sync_error = FR_OK;
     assert(simh_hdsk_read() == 0 && writes == before + 1);
 }
 
 static void check_romwbw(void)
 {
-    assert(diskimg_mount(0, "COMBO.IMG", 0) == FEAT_ROMWBW);
-    assert(diskimg_unmount(0) == FR_OK);
-    assert(diskimg_mount(1, "COMBO.IMG", 0));
-    assert(diskimg_mount(2, "LARGE.IMG", 0));
+    assert(!simh_image_mount(0, "COMBO.IMG", 0));
+    assert(simh_image_mount(1, "COMBO.IMG", 0));
+    assert(simh_image_mount(2, "LARGE.IMG", 0));
     simh_hdsk_reset();
     request(2, 0, 8, 0, 0xfe00, true);
     assert(simh_hdsk_read() == 0 && last_offset == 8 * 512 && ram[0xffff] == 0x5a);
@@ -326,13 +325,13 @@ static void check_romwbw(void)
     simh_hdsk_write(0);
     assert(simh_hdsk_read() == 1);
     readonly = true;
-    assert(diskimg_mount(1, "COMBO.IMG", 0));
+    assert(simh_image_mount(1, "COMBO.IMG", 0));
     request(3, 0, 0, 0, 0x100, true);
     assert(simh_hdsk_read() == 1 && block_syncs == before + 1);
     readonly = false;
 
     /* Even an 8 MiB image defaults to 512-byte sectors. */
-    assert(diskimg_mount(1, "I.DSK", 0));
+    assert(simh_image_mount(1, "I.DSK", 0));
     request(2, 0, 8, 1, 0xfe00, true);
     assert(simh_hdsk_read() == 0 && last_offset == (256UL + 8) * 512);
     simh_hdsk_write(4);
@@ -348,7 +347,7 @@ int main(void)
     check_romwbw();
     check_media_change(0);
 #if FEAT_SIMH_HDSK_ALTAIR
-    check_media_change(DISKIMG_MNT_SIMH);
+    check_media_change(SIMH_MOUNT_ALTAIR);
 #endif
     return 0;
 }

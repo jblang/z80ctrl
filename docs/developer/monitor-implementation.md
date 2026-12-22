@@ -42,11 +42,12 @@ the mapped export for each drive.
 With `FEAT_SIMH_FLOPPY` enabled, [`cli_boot`][boot handler] mounts the
 requested image in slot 0 or uses the image already there. The [disk image
 layer] identifies the format. The [floppy controller] accepts original
-Altair and SIMH AltairZ80 images. The [RomWBW loader] uses 512-byte blocks
-and can be built independently with `FEAT_ROMWBW`.
+Altair and SIMH AltairZ80 images. The [RomWBW loader] discovers numbered
+hard disks when `FEAT_SIMH_HDSK` is enabled. HDSK transfers 512-byte blocks
+for RomWBW.
 
 Both floppy formats store 32 sectors of 137 bytes per track.
-`floppy_bootload` skips the three-byte header of each sector and copies
+`simh_floppy_bootload` skips the three-byte header of each sector and copies
 the 128-byte CP/M record into successive addresses from `0000h` through
 `5BFFh`. It reads even sectors first, then odd sectors on each track.
 
@@ -93,8 +94,8 @@ The [serial transfer checks](hardware-validation.md#serial-file-transfers) exerc
 receive windows, file contents and return to the monitor on a Rev 6 board.
 
 [boot handler]: ../../firmware/src/cpm.c
-[disk image layer]: ../../firmware/lib/emulation/diskimg.c
-[floppy controller]: ../../firmware/lib/emulation/floppy.c
+[disk image layer]: ../../firmware/lib/emulation/simh/image.c
+[floppy controller]: ../../firmware/lib/emulation/simh/floppy.c
 [RomWBW loader]: romwbw-port.md
 [check disk writes across a reboot]: hardware-validation.md#simh-floppy-disks
 [opcode map]: ../../firmware/lib/util/disasm_opcodes.h

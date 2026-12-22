@@ -4,13 +4,13 @@
 #include <stdarg.h>
 #include <string.h>
 
-#include "bdos.h"
+#include "bdos/bdos.h"
 #include "searchpath.h"
-#include "floppy.h"
-#include "diskimg.h"
+#include "simh/floppy.h"
+#include "simh/image.h"
 #include "ff.h"
 #include "memory.h"
-#include "acia.h"
+#include "simh/acia.h"
 #include "strutil.h"
 #include "tms9918.h"
 #include "z80.h"
@@ -41,8 +41,8 @@ static unsigned builtins, builtin_argc;
 static unsigned net_mounts, net_unmounts, net_unmount_alls, net_lists;
 static uint8_t net_drive;
 static bool net_readonly;
-static diskimg_slot_t image_slots[DISKIMG_NUM_DRIVES];
-static char image_names[DISKIMG_NUM_DRIVES][13];
+static simh_image_t image_slots[SIMH_IMAGE_COUNT];
+static char image_names[SIMH_IMAGE_COUNT][13];
 static char net_path[MAXBUF];
 static uint32_t reset_address;
 static uint32_t program_size, runtime_size, image_bytes;
@@ -277,12 +277,12 @@ void z80_run(void)
     for (uint8_t i = 0; i < active_prg_argc && i < 4; i++)
         strcpy(captured_prg_args[i], active_prg_argv[i]);
 }
-uint8_t diskimg_init(void) { return 0; }
-const diskimg_slot_t* diskimg_get(uint8_t drive) { return &image_slots[drive]; }
+void simh_image_discover(void) {}
+const simh_image_t* simh_image_get(uint8_t drive) { return &image_slots[drive]; }
 
 FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
 {
-    for (uint8_t i = 0; i < DISKIMG_NUM_DRIVES; ++i)
+    for (uint8_t i = 0; i < SIMH_IMAGE_COUNT; ++i)
         if (&image_slots[i].fp == fp) {
             strcpy(name, image_names[i]);
             return FR_OK;
@@ -290,35 +290,35 @@ FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
     return FR_INVALID_OBJECT;
 }
 
-uint8_t diskimg_mount(uint8_t drive, const char* name, uint8_t flags)
+bool simh_image_mount(uint8_t drive, const char* name, uint8_t flags)
 {
 #if FEAT_SIMH_HDSK_ALTAIR
-    assert((flags & ~DISKIMG_MNT_SIMH) == 0);
+    assert((flags & ~SIMH_MOUNT_ALTAIR) == 0);
 #else
     assert(flags == 0);
 #endif
-    assert(drive < DISKIMG_NUM_DRIVES);
+    assert(drive < SIMH_IMAGE_COUNT);
     if (mount_ok) {
         image_slots[drive].mounted = 1;
 #if FEAT_SIMH_HDSK_ALTAIR
-        image_slots[drive].hdsk_simh = flags == DISKIMG_MNT_SIMH;
+        image_slots[drive].hdsk_simh = flags == SIMH_MOUNT_ALTAIR;
 #endif
         snprintf(image_names[drive], sizeof image_names[drive], "%s", name);
     }
     return mount_ok;
 }
-uint8_t floppy_mount(uint8_t drive, const char* name)
+uint8_t simh_floppy_mount(uint8_t drive, const char* name)
 {
-    return diskimg_mount(drive, name, 0);
+    return simh_image_mount(drive, name, 0);
 }
-FRESULT diskimg_unmount(uint8_t drive)
+FRESULT simh_image_unmount(uint8_t drive)
 {
-    assert(drive < DISKIMG_NUM_DRIVES);
+    assert(drive < SIMH_IMAGE_COUNT);
     image_slots[drive].mounted = 0;
     return FR_OK;
 }
-void floppy_unmount(uint8_t drive) { diskimg_unmount(drive); }
-int floppy_bootload(void) { bootloads++; return 0; }
+void simh_floppy_unmount(uint8_t drive) { simh_image_unmount(drive); }
+int simh_floppy_bootload(void) { bootloads++; return 0; }
 static unsigned listed, attached;
 void acia_list(void) { listed++; }
 bool acia_attach(uint8_t port, uint8_t dir, uint8_t mode, const char* filename)
@@ -331,7 +331,7 @@ bool acia_attach(uint8_t port, uint8_t dir, uint8_t mode, const char* filename)
     attached++;
     return true;
 }
-bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
+bool bdos_share(uint8_t drive, const char* path, bool readonly)
 {
     net_mounts++;
     net_drive = drive;
@@ -339,10 +339,10 @@ bool cpnet_mount(uint8_t drive, const char* path, bool readonly)
     strcpy(net_path, path);
     return true;
 }
-void cpnet_unmount(uint8_t drive) { net_unmounts++; net_drive = drive; }
-void cpnet_unmount_all(void) { net_unmount_alls++; }
-void cpnet_list_mounts(void) { net_lists++; }
-bool diskimg_has_file(const FIL* file) { (void)file; return false; }
+void bdos_unshare(uint8_t drive) { net_unmounts++; net_drive = drive; }
+void bdos_unshare_all(void) { net_unmount_alls++; }
+void bdos_list_shares(void) { net_lists++; }
+bool simh_image_has_file(const FIL* file) { (void)file; return false; }
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
 
@@ -754,7 +754,8 @@ static void check_programs(void)
     dispatch("romwbw");
     if (FEAT_ROMWBW) {
         assert(launches == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
-        image_slots[1] = (diskimg_slot_t){ .mounted = 1, .format = DISKIMG_FMT_RAW512_HD };
+#if FEAT_SIMH_HDSK
+        image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };
         dispatch("romwbw custom.rom");
         assert(launches == 2 && !strcmp(loaded, "custom.rom"));
 #if FEAT_SIMH_HDSK_ALTAIR
@@ -763,9 +764,10 @@ static void check_programs(void)
         assert(launches == 2 && loads == 2 && strstr(last_message, "512-byte hard disk"));
         image_slots[1].hdsk_simh = false;
 #endif
-        image_slots[2] = (diskimg_slot_t){ .mounted = 1, .format = DISKIMG_FMT_RAW512_FD };
+        image_slots[2] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_ALTAIRZ80 };
         dispatch("romwbw");
         assert(launches == 2 && loads == 2 && strstr(last_message, "512-byte hard disk"));
+#endif
     } else {
         assert(!launches && !loads && !strncmp(last_message, "unknown command", 15));
     }

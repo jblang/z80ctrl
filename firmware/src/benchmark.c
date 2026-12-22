@@ -35,7 +35,7 @@
 
 #include "benchmark.h"
 #include "dma.h"
-#include "cpmfs.h"
+#include "bdos/calls.h"
 #include "bus.h"
 #include "memory.h"
 #include "io.h"

@@ -30,10 +30,10 @@
 #include "compiler.h"
 #include "emulation_config.h"
 #include "control.h"
-#include "acia.h"
+#include "simh/acia.h"
 #include "avr_atomic.h"
 #include "harvard.h"
-#include "mcp23s17.h"
+#include "iox.h"
 #if FEAT_RTC
 #include "rtc.h"
 #endif
@@ -179,78 +179,17 @@ static void clock_write(uint8_t reg, uint8_t data)
 }
 #endif
 
-/** @brief GPIO chip address, including invalid selections. */
-static uint8_t gpio_chip = 1;
-
-uint8_t iox_reserved_pins(uint8_t chip)
-{
-#ifdef IOX_SPI_MASKS
-    static const uint8_t masks[] PROGMEM = { IOX_SPI_MASKS };
-    _Static_assert(sizeof masks == 7, "supply one IOX SPI mask per address");
-    return pgm_read_byte(&masks[chip - 1]) & 0xf0;
-#else
-    (void)chip;
-    return 0;
-#endif
-}
-
-void iox_init(void)
-{
-    iox_init_chips(iox_reserved_pins);
-}
-
-/** @brief Translate the six validated GPIO selectors to register pairs.
- * @param selector IOX_DDRA through IOX_PUEB.
- * @return BANK=0 register number.
- */
-static uint8_t gpio_reg(uint8_t selector)
-{
-    uint8_t base = selector <= IOX_DDRB ? IODIRA : selector <= IOX_GPIOB ? GPIOA : GPPUA;
-    return base + ((selector - IOX_DDRA) & 1);
-}
-
-uint8_t iox_gpio_read(uint8_t selector)
-{
-    if (selector == IOX_GPIOSEL)
-        return gpio_chip;
-    if (!iox_gpio_valid(selector) || gpio_chip == 0 || gpio_chip > 7)
-        return 0xff;
-
-    uint8_t reg = gpio_reg(selector);
-    uint8_t data = iox_read(gpio_chip, reg);
-    return reg <= IODIRB ? ~data : data;
-}
-
-void iox_gpio_write(uint8_t selector, uint8_t data)
-{
-    if (selector == IOX_GPIOSEL) {
-        gpio_chip = data;
-        return;
-    }
-    if (!iox_gpio_valid(selector) || gpio_chip == 0 || gpio_chip > 7)
-        return;
-
-    uint8_t reg = gpio_reg(selector);
-    if (reg <= IODIRB)
-        data = ~data;
-    if (reg & 1) {
-        uint8_t pins = iox_reserved_pins(gpio_chip);
-        data = reg == GPIOB ? data | pins : data & ~pins;
-    }
-    iox_write(gpio_chip, reg, data);
-}
-
-uint8_t ctrl_sel_read(void)
+uint8_t control_sel_read(void)
 {
     return *(const volatile uint8_t*)&current_selector;
 }
 
-void ctrl_sel_write(uint8_t data)
+void control_sel_write(uint8_t data)
 {
     current_selector = data;
 }
 
-NOINLINE uint8_t ctrl_dat_read(void)
+NOINLINE uint8_t control_dat_read(void)
 {
     if (current_selector >= IOX_GPIOSEL)
         return iox_gpio_read(current_selector);
@@ -265,7 +204,7 @@ NOINLINE uint8_t ctrl_dat_read(void)
     return 0xff;
 }
 
-NOINLINE void ctrl_dat_write(uint8_t data)
+NOINLINE void control_dat_write(uint8_t data)
 {
     if (current_selector >= IOX_GPIOSEL)
         iox_gpio_write(current_selector, data);
@@ -275,10 +214,10 @@ NOINLINE void ctrl_dat_write(uint8_t data)
 #endif
 }
 
-void ctrl_reset(void)
+void control_reset(void)
 {
     current_selector = IOX_GPIOSEL;
-    gpio_chip = 1;
+    iox_gpio_write(IOX_GPIOSEL, 1);
     memset(tick_high, 0, sizeof tick_high);
 #if FEAT_RTC
     clock_mode = CLOCK_IDLE;

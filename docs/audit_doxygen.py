@@ -35,8 +35,10 @@ groups = {
     "firmware/lib/fatfs": "peripherals",
 }
 vendor = {"ff.c", "ff.h", "ffsystem.c", "ffunicode.c"}
-full_sources = {src.as_posix() for root in groups for src in Path(root).glob("*")
-                if src.suffix in {".c", ".h"} and src.name not in vendor}
+source_groups = {src.as_posix(): group for root, group in groups.items()
+                 for src in Path(root).rglob("*")
+                 if src.suffix in {".c", ".h"} and src.name not in vendor}
+full_sources = set(source_groups)
 avr_sources = {src for src in full_sources if src.startswith("firmware/lib/avr/")
                or Path(src).stem == "chipsel"}
 debug_ids = re.findall(r'^\s*X\((\w+),', Path("firmware/lib/bus/z80.h").read_text(), re.M) + ["DEBUGCNT"]
@@ -167,7 +169,7 @@ def check(profile, options, out, doxygen):
     for name in ("USART0_RX_vect", "USART1_RX_vect", "USART0_UDRE_vect", "USART1_UDRE_vect"):
         implementation(uart, name)
     for name in ("acia_status", "acia_control", "acia_read", "acia_write"):
-        implementation("firmware/lib/emulation/acia.c", name)
+        implementation("firmware/lib/emulation/simh/acia.c", name)
     for source, functions in (
         ("firmware/lib/fatfs/diskio.c", ("disk_write", "disk_ioctl")),
         ("firmware/lib/peripherals/mmc.c", ("mmc_disk_write", "mmc_disk_ioctl")),
@@ -201,7 +203,7 @@ def check(profile, options, out, doxygen):
     for handler in ("cli_boot", "cli_romwbw", "cli_mount", "cli_unmount", "cli_date", "cli_base", "cli_tmsreg", "cli_share", "cli_unshare", "cli_path", "cli_cpmuser"):
         assert (f"{handler}," in handler_list) == (profile != "minimal"), (profile, handler)
 
-    setter = member("firmware/lib/emulation/cpmfs.h", "cpmfs_set_byte_count")
+    setter = member("firmware/lib/emulation/bdos/internal.h", "record_set_byte_count")
     assert (setter is not None) == (profile != "minimal"), profile
     rtc = "firmware/lib/peripherals/rtc.h"
     expected_rtc = "firmware/lib/peripherals/rtc_ds1306.c" if profile == "ds1306" else "firmware/lib/peripherals/rtc_ds1302.c"
@@ -232,7 +234,7 @@ def check(profile, options, out, doxygen):
 
         group_inputs = {group: [] for group in groups.values()}
         for source in inputs:
-            group_inputs[groups[Path(source).parent.as_posix()]].append(files[source][0])
+            group_inputs[source_groups[source]].append(files[source][0])
         home = (html / "index.html").read_text()
         for group, file_ids in group_inputs.items():
             group_path = f"group__{group}.html"

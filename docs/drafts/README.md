@@ -438,7 +438,7 @@ Follow a sector of that save through the emulated 88-DISK ports into a
 knowing about FAT. The [2018 DMA experiment](../blog/2018-05-24-dma-disk-transfers.md)
 used a different interface at `FDh`. Keep this demo on the floppy path
 at `08h–0Ah` with the same geometry on both machines.
-[Boot and SPL walkthrough](../guides/altairz80-disk-images.md) · [Floppy controller](../../firmware/lib/emulation/floppy.c).
+[Boot and SPL walkthrough](../guides/altairz80-disk-images.md) · [Floppy controller](../../firmware/lib/emulation/simh/floppy.c).
 
 - **2018-01-15** — Added disk emulation and the boot command. [`1d7fe35`](https://github.com/jblang/z80ctrl/commit/1d7fe356954c9d6161cb91b0932360fc709d1a2e) [`1d6990f`](https://github.com/jblang/z80ctrl/commit/1d6990f777e74f268ac12502a0130ffc626181d1)
 - **2018-01-16 and 2018-01-18** — Added boot support for AltairZ80 images and their bootstrap. [`645ebbf`](https://github.com/jblang/z80ctrl/commit/645ebbf6791b5d5754e16fe6733908dd5e836743) [`3f9c6cc`](https://github.com/jblang/z80ctrl/commit/3f9c6ccf8592bb39de69b2408732188155cec59a)

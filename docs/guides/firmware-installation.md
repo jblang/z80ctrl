@@ -149,7 +149,7 @@ enables a feature and `0` disables it.
 | `FEAT_SIMH_HDSK=0` | Removes SIMH hard disk access and frees port FDh. The packaged RomWBW ROM requires FDh. |
 | `FEAT_SIMH_HDSK_ALTAIR=0` | Omits 8 MiB AltairZ80 hard disks while keeping RomWBW hard disk support. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
-| `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery, and RomWBW image support. |
+| `FEAT_ROMWBW=0` | Removes the RomWBW launcher and numbered image discovery. HDSK still accepts manual mounts. |
 | `FEAT_BDOS_FAT_WILDCARD_MUTATIONS=0` | Restricts rename and attribute updates to exact filenames. Wildcard listing and deletion still work. |
 | `FEAT_BDOS_FAT_SUBMIT_SCAN=0` | Skips the submit-file scan after standalone drive reset. A successful reset returns zero. |
 | `FEAT_BDOS_FAT_CLOCK_SET=0` | Disables clock setting through ZSDOS function 99. Clock reads and the monitor’s `date` command still work. |

@@ -4,8 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "cpmfs.h"
-#include "diskimg.h"
+#include "bdos/bdos.h"
+#include "simh/image.h"
 #include "ff.h"
 #include "memory.h"
 #include "dma.h"
@@ -19,9 +19,9 @@ enum {
 
 static uint8_t guest[0x10000];
 static char mock_cwd[128] = "/";
-static unsigned cpmfs_cache_closes;
-static unsigned cpmfs_invalidations;
-static FRESULT cpmfs_close_result;
+static unsigned bdos_cache_closes;
+static unsigned bdos_invalidations;
+static FRESULT bdos_close_result;
 static DWORD mounted_cluster;
 static FATFS mock_fs = { .csize = 8 }; /* 4 KiB clusters */
 static DWORD mock_free_clusters = 1024;
@@ -52,34 +52,30 @@ void mem_write(uint32_t addr, const void* buf, uint32_t len)
 }
 
 #if FEAT_DISK_IMAGES
-bool diskimg_has_file(const FIL* file)
+bool simh_image_has_file(const FIL* file)
 {
     return mounted_cluster && file->obj.sclust == mounted_cluster;
 }
 #endif
 
-FRESULT cpmfs_close_file(const FIL* file, bool writers_only)
+FRESULT bdos_close_file(const FIL* file, bool writers_only)
 {
     (void)file;
     (void)writers_only;
     return FR_OK;
 }
 
-FRESULT cpmfs_close_cache(void)
+FRESULT bdos_close_all(bool force_search_close)
 {
-    cpmfs_cache_closes++;
-    return cpmfs_close_result;
+    bdos_cache_closes++;
+    if (bdos_close_result == FR_OK || force_search_close)
+        bdos_invalidations++;
+    return bdos_close_result;
 }
 
-FRESULT cpmfs_close_search(void)
+void bdos_invalidate_search(void)
 {
-    cpmfs_invalidations++;
-    return FR_OK;
-}
-
-void cpmfs_invalidate(void)
-{
-    cpmfs_invalidations++;
+    bdos_invalidations++;
 }
 
 int printf_P(const char* fmt, ...) { (void)fmt; return 0; }
@@ -147,9 +143,9 @@ static void reset_fs(void)
     }
     memset(guest, 0, sizeof guest);
     strcpy(mock_cwd, "/");
-    cpmfs_cache_closes = 0;
-    cpmfs_invalidations = 0;
-    cpmfs_close_result = FR_OK;
+    bdos_cache_closes = 0;
+    bdos_invalidations = 0;
+    bdos_close_result = FR_OK;
     mounted_cluster = 0;
     mock_free_clusters = 1024;
 }
@@ -530,7 +526,7 @@ static void test_guards_limits_and_wraps(void)
     img->data = calloc(512, 1);
     mounted_cluster = (DWORD)((img - vnodes) + 1);
 
-    /* Mounted diskimg is rejected on OPEN (read, write, create_always), UNLINK, RENAME, CHMOD */
+    /* Mounted image is rejected on OPEN (read, write, create_always), UNLINK, RENAME, CHMOD */
     put_str(PATH1_BUF, "/HD0.IMG");
     put_str(PATH2_BUF, "/OTHER.IMG");
     fat_mailbox_t mb = { .flags = FA_READ, .buf1 = PATH1_BUF };
@@ -571,9 +567,9 @@ static void test_guards_limits_and_wraps(void)
     mb = (fat_mailbox_t){ .handle = 0xFF };
     assert(exec_fat(FAT_CMD_CLOSE, &mb) == FR_OK);
 
-    /* Open for write blocks concurrent FA_READ open too, and flushes cpmfs cache */
-    unsigned prev_closes = cpmfs_cache_closes;
-    cpmfs_close_result = FR_DISK_ERR;
+    /* Open for write blocks concurrent FA_READ open too, and flushes BDOS cache */
+    unsigned prev_closes = bdos_cache_closes;
+    bdos_close_result = FR_DISK_ERR;
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE | FA_CREATE_ALWAYS, .buf1 = PATH1_BUF };
     if (FEAT_CPM_FAT) {
         assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_DISK_ERR);
@@ -581,13 +577,13 @@ static void test_guards_limits_and_wraps(void)
         assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK);
         assert(exec_fat(FAT_CMD_CLOSE, &mb) == FR_OK);
     }
-    assert(cpmfs_cache_closes == prev_closes + FEAT_CPM_FAT);
-    assert(cpmfs_invalidations == 0);
-    cpmfs_close_result = FR_OK;
-    prev_closes = cpmfs_cache_closes;
+    assert(bdos_cache_closes == prev_closes + FEAT_CPM_FAT);
+    assert(bdos_invalidations == 0);
+    bdos_close_result = FR_OK;
+    prev_closes = bdos_cache_closes;
     mb = (fat_mailbox_t){ .flags = FA_READ | FA_WRITE, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_OK && mb.handle == 0);
-    assert(cpmfs_cache_closes == prev_closes + FEAT_CPM_FAT);
+    assert(bdos_cache_closes == prev_closes + FEAT_CPM_FAT);
 
     mb = (fat_mailbox_t){ .flags = FA_READ, .buf1 = PATH1_BUF };
     assert(exec_fat(FAT_CMD_OPEN, &mb) == FR_LOCKED);

@@ -41,8 +41,8 @@
 #define FF_USE_MKFS 0
 /* This option switches f_mkfs(). (0:Disable or 1:Enable) */
 
-/** @brief Enable cluster link maps unless the build omits RomWBW. */
-#if defined(FEAT_ROMWBW) && !FEAT_ROMWBW
+/** @brief Enable cluster link maps when either image controller is built. */
+#if defined(FEAT_SIMH_HDSK) && !FEAT_SIMH_HDSK && defined(FEAT_SIMH_FLOPPY) && !FEAT_SIMH_FLOPPY
 #define FF_USE_FASTSEEK 0
 #else
 #define FF_USE_FASTSEEK 1

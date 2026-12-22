@@ -4,9 +4,8 @@
 #include <string.h>
 
 #include "avr_uart.h"
-#include "bdos.h"
-#include "cpnet.h"
-#include "floppy.h"
+#include "bdos/bdos.h"
+#include "simh/floppy.h"
 #include "io.h"
 #include "memory.h"
 #include "msxkey.h"
@@ -15,12 +14,12 @@
 #endif
 #include "tms9918.h"
 #include "z80.h"
-#include "acia.h"
-#include "simh.h"
-#include "simh_hdsk.h"
+#include "simh/acia.h"
+#include "simh/simh.h"
+#include "simh/hdsk.h"
 #include "control.h"
 #include "dma.h"
-#include "fat.h"
+#include "fat/fat.h"
 
 static uint8_t address, bus_in, bus_latch, control;
 static bool driving;
@@ -28,8 +27,8 @@ static bool mock_busrq, mock_iorq = true, mock_wait_stuck_low, mock_busack_relea
 static uint8_t mock_iowait_jumper = IOWAIT_ALL;
 static uint8_t occupied = 0x76;
 static unsigned bus_outputs, busrq_lo_calls;
-static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, cpmfs_closes, ctrl_resets, dma_runs;
-static unsigned diskimg_syncs, diskimg_flushes;
+static unsigned status_reads, reg_writes, dma_probes, hdisk_cmds, bdos_closes, ctrl_resets, dma_runs;
+static unsigned simh_image_syncs, simh_image_flushes;
 uint8_t acia_attached_units[ACIA_COUNT];
 mem_type_t mem_type = MEM_512K_RAM;
 static unsigned ctl_reads[4], ctl_writes[4], dat_reads[4], dat_writes[4];
@@ -210,11 +209,11 @@ void simh_hdsk_write(uint8_t data) { hdsk_command = data; }
 void simh_hdsk_reset(void) { hdsk_command = 0; }
 #endif
 void fat_close_all(void) {}
-void diskimg_sync_all(bool flush_floppy)
+void simh_image_sync_all(bool flush_floppy)
 {
-    diskimg_syncs++;
+    simh_image_syncs++;
     if (flush_floppy)
-        diskimg_flushes++;
+        simh_image_flushes++;
 }
 void dma_mailbox_reset(void) {}
 static char list_buf[2048];
@@ -273,22 +272,22 @@ void acia_init(void)
     memset(acia_attached_units, 0, sizeof acia_attached_units);
     acia_attached_units[0] = 1;
 }
-void ctrl_reset(void) { ctrl_resets++; }
-uint8_t ctrl_sel_read(void) { return 0x90; }
-uint8_t ctrl_dat_read(void) { return 0x91; }
-void ctrl_sel_write(uint8_t d) { last_data = d; }
-void ctrl_dat_write(uint8_t d) { last_data = d; }
+void control_reset(void) { ctrl_resets++; }
+uint8_t control_sel_read(void) { return 0x90; }
+uint8_t control_dat_read(void) { return 0x91; }
+void control_sel_write(uint8_t d) { last_data = d; }
+void control_dat_write(uint8_t d) { last_data = d; }
 uint8_t acia_status(uint8_t n) { ctl_reads[n]++; return (uint8_t)(0xa0 + n); }
 void acia_control(uint8_t n, uint8_t data) { ctl_writes[n]++; last_data = data; }
 uint8_t acia_read(uint8_t n) { dat_reads[n]++; return (uint8_t)(0xb0 + n); }
 void acia_write(uint8_t n, uint8_t data) { dat_writes[n]++; last_data = data; }
-uint8_t floppy_status(void) { assert(0); return 0; }
-uint8_t floppy_sector(void) { assert(0); return 0; }
-uint8_t floppy_read(void) { assert(0); return 0; }
-void floppy_select(uint8_t data) { assert(0); }
-void floppy_control(uint8_t data) { assert(0); }
-void floppy_write(uint8_t data) { assert(0); }
-FRESULT cpmfs_close_all(void) { cpmfs_closes++; return FR_OK; }
+uint8_t simh_floppy_status(void) { assert(0); return 0; }
+uint8_t simh_floppy_sector(void) { assert(0); return 0; }
+uint8_t simh_floppy_read(void) { assert(0); return 0; }
+void simh_floppy_select(uint8_t data) { assert(0); }
+void simh_floppy_control(uint8_t data) { assert(0); }
+void simh_floppy_write(uint8_t data) { assert(0); }
+FRESULT bdos_close_all(bool force_search_close) { assert(force_search_close); bdos_closes++; return FR_OK; }
 uint8_t dma_probe(void) { dma_probes++; return DMA_MAGIC; }
 void dma_command(uint8_t data) { hdisk_cmds++; last_data = data; }
 
@@ -494,7 +493,7 @@ static void check_stops(void)
             mock_reset_list();
             pending_samples = samples;
             samples_left = sizeof samples;
-            unsigned prev_syncs = diskimg_syncs, prev_flushes = diskimg_flushes;
+            unsigned prev_syncs = simh_image_syncs, prev_flushes = simh_image_flushes;
 #if FEAT_SIMH
             unsigned prev_ends = simh_ends;
             simh_command = 0x06;
@@ -504,17 +503,17 @@ static void check_stops(void)
             assert(simh_ends == prev_ends + 1 && !simh_command);
             simh_command = 0x06;
 #endif
-            assert(diskimg_syncs == prev_syncs + 1 && diskimg_flushes == prev_flushes + 1);
+            assert(simh_image_syncs == prev_syncs + 1 && simh_image_flushes == prev_flushes + 1);
             assert(!watch_flag && !strcmp(list_buf, expected));
             mock_reset_list();
             control = RD | WR;
-            prev_syncs = diskimg_syncs;
-            prev_flushes = diskimg_flushes;
+            prev_syncs = simh_image_syncs;
+            prev_flushes = simh_image_flushes;
             z80_debug(1);
 #if FEAT_SIMH
             assert(simh_ends == prev_ends + 1 && simh_command == 0x06);
 #endif
-            assert(diskimg_syncs == prev_syncs + 1 && diskimg_flushes == prev_flushes);
+            assert(simh_image_syncs == prev_syncs + 1 && simh_image_flushes == prev_flushes);
             assert(!strcmp(list_buf, expected));
         }
         /* A watch alone cannot stop the guest or report the fallback key. */

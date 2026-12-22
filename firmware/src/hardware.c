@@ -32,7 +32,7 @@
 #include <stdlib.h>
 
 #include "emulation_config.h"
-#include "control.h"
+#include "iox.h"
 #include "rtc.h"
 #include "avr_uart.h"
 

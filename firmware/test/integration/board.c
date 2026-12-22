@@ -25,7 +25,7 @@
 #include "io.h"
 #include "memory.h"
 #include "rtc.h"
-#include "simh_irq.h"
+#include "simh/irq.h"
 #include "uart.h"
 
 static z80_t cpu;

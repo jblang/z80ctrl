@@ -36,8 +36,8 @@ The [reset code] selects the starting bank **before** it releases the bus.
 ## HBIOS drivers and AVR services
 
 Both configurations require the SIMH pseudo-device on FEh and the HDSK
-controller on FDh. The common RAM mailbox at FEF0h remains reserved for
-the CP/NET BDOS requester. See the [wire reference] for the two SIMH
+controller on FDh. The CP/NET requester uses the shared BDOS mailbox
+at FEF0h in common RAM. See the [wire reference] for the two SIMH
 protocols.
 
 | Service | RomWBW code | AVR code |
@@ -87,7 +87,7 @@ its own `50h` request. For K: to A:, the `50h` requests read records and
 HBIOS issues an HDSK write when CP/M flushes a block to the image.
 
 When both drives are mapped, SNIOS sends a `50h` request for each
-record read or written. The [CP/M file layer] has two FAT file slots, so
+record read or written. The [BDOS cache] has two FAT file slots, so
 it can keep the source and destination open throughout the copy. The
 clients share one directory cursor. The AVR BDOS handler holds one record
 on the stack and usually writes back only the file control block fields
@@ -194,17 +194,17 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [Simple serial driver]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/HBIOS/sser.asm
 [HDSK driver]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/HBIOS/hdsk.asm
 [SIMRTC driver]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/HBIOS/simrtc.asm
-[SIMH handler]: ../../firmware/lib/emulation/simh.c
+[SIMH handler]: ../../firmware/lib/emulation/simh/simh.c
 [z80ctrl timer driver]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/HBIOS/z8ctmr.asm
 [Timer selectors]: ../reference/dma-and-byte-io.md#timer-port-access
-[HDSK handler]: ../../firmware/lib/emulation/simh_hdsk.c
-[ACIA emulation]: ../../firmware/lib/emulation/acia.c
-[Disk-image table]: ../../firmware/lib/emulation/diskimg.c
+[HDSK handler]: ../../firmware/lib/emulation/simh/hdsk.c
+[ACIA emulation]: ../../firmware/lib/emulation/simh/acia.c
+[Disk-image table]: ../../firmware/lib/emulation/simh/image.c
 [z80ctrl SNIOS requester]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/CPNET/z80ctrl/snios.asm
-[AVR BDOS handler]: ../../firmware/lib/emulation/bdos.c
+[AVR BDOS handler]: ../../firmware/lib/emulation/bdos/bdos.c
 [SNIOS replies]: ../reference/dma-and-byte-io.md#romwbw-snios-replies
 [Standalone ZSDOS]: zsdos-runtime.md#follow-a-call-5-read
-[CP/M file layer]: ../../firmware/lib/emulation/cpmfs.c
+[BDOS cache]: ../../firmware/lib/emulation/bdos/cache.c
 [record I/O regression]: firmware-build.md#cpm-record-io-regression
 [time a CP/M file copy]: hardware-validation.md#time-a-cpm-file-copy
 [requester build]: https://github.com/jblang/RomWBW/blob/115b67cf7b6ddc24e91fc7ef751acf2dd3d1a7ce/Source/CPNET/Makefile

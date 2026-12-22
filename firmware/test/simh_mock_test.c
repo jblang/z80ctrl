@@ -3,11 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "acia.h"
+#include "simh/acia.h"
 #include "io.h"
 #include "memory.h"
-#include "simh.h"
-#include "simh_irq.h"
+#include "simh/simh.h"
+#include "simh/irq.h"
+#include "simh/internal.h"
 
 static uint8_t ram[65536];
 mem_type_t mem_type = MEM_64K;
@@ -38,19 +39,19 @@ int printf_P(const char* format, ...)
 uint32_t timer_millis(void) { return millis; }
 uint16_t uart_testrx(uint8_t uart) { (void)uart; return 0; }
 bool iorq_port_enabled(uint8_t port) { (void)port; return true; }
-bool simh_clock_get(bool cpm3, uint8_t* out)
+bool clock_get(bool cpm3, uint8_t* out)
 {
     for (uint8_t i = 0; i < (cpm3 ? 5 : 6); i++)
         out[i] = i + 1;
     return true;
 }
-bool simh_clock_set(bool cpm3, const uint8_t* in)
+bool clock_set(bool cpm3, const uint8_t* in)
 {
     set_clock_cpm3 = cpm3;
     memcpy(set_clock_data, in, cpm3 ? 5 : 6);
     return true;
 }
-void simh_clock_reset(void) {}
+void clock_reset(void) {}
 
 void mem_read16(uint16_t addr, void* buf, uint16_t len)
 {
@@ -58,17 +59,17 @@ void mem_read16(uint16_t addr, void* buf, uint16_t len)
     memcpy(buf, ram + addr, len);
 }
 
-void acia_simh_prepare_read(void) { prepares++; }
-bool acia_simh_attach(uint8_t dir, const char* filename)
+void tape_prepare_read(void) { prepares++; }
+bool tape_attach(uint8_t dir, const char* filename)
 {
     assert(dir <= ACIA_INPUT);
     strcpy(attached, filename);
     attaches++;
     return true;
 }
-bool acia_simh_detach(uint8_t dir) { assert(dir <= ACIA_INPUT); detaches++; return true; }
-void acia_simh_rewind(void) { rewinds++; }
-void acia_simh_end(void) { ends++; }
+bool tape_detach(uint8_t dir) { assert(dir <= ACIA_INPUT); detaches++; return true; }
+void tape_rewind(void) { rewinds++; }
+void tape_end(void) { ends++; }
 
 FRESULT f_findfirst(DIR* dp, FILINFO* fno, const TCHAR* path, const TCHAR* pattern)
 {
@@ -290,6 +291,8 @@ int main(void)
     out(0x21); out(2); out(0x40);
     uint8_t vector;
     assert(simh_irq_ack(&vector) && vector == 0x40);
+    out(0x18); out(0x15); out(0x04); // Consume handler address bytes as parameters.
+    assert(!simh_irq_timer_active() && prepares == before);
     out(0x17); out(10); out(0);
     out(0x15);
     millis += 10;

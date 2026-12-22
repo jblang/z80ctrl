@@ -2,16 +2,16 @@
 #include <stdbool.h>
 #include <string.h>
 
-#include "floppy.h"
-#include "diskimg.h"
+#include "simh/floppy.h"
+#include "simh/internal.h"
 #include "diskio.h"
-#include "fat.h"
+#include "fat/fat.h"
 #include "ffwrap.h"
 
 enum {
     SECTOR_SIZE = 137,
     SECTORS_PER_TRACK = 32,
-    IMAGE_SIZE = DISKIMG_RAW137_77_BYTES,
+    IMAGE_SIZE = SIMH_RAW137_77_BYTES,
     STEP_IN = 0x01,
     STEP_OUT = 0x02,
     LOAD_HEAD = 0x04,
@@ -45,9 +45,9 @@ static disk_image* get_image(FIL* file)
     return &images[file->obj.sclust - 1];
 }
 
-FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+FRESULT fat_guard_mutation(const char* path, bool close_bdos)
 {
-    assert(close_cpmfs);
+    assert(close_bdos);
     return FR_OK;
 }
 
@@ -174,9 +174,9 @@ static void clear_failures(void)
 static void reset(void)
 {
     clear_failures();
-    floppy_select(0xff);
-    floppy_unmount(0);
-    floppy_unmount(1);
+    simh_floppy_select(0xff);
+    simh_floppy_unmount(0);
+    simh_floppy_unmount(1);
     memset(&calls, 0, sizeof calls);
     for (unsigned i = 0; i < sizeof images / sizeof images[0]; i++) {
         memset(images[i].bytes, 0x5c + i, IMAGE_SIZE);
@@ -189,9 +189,9 @@ static void check_unselected_port_reads(void)
     reset();
     /* RomWBW SURVEY probes each port three times before any drive selection. */
     for (unsigned i = 0; i < 3; i++) {
-        assert(floppy_status() == 0xff);
-        assert(floppy_sector() == 0);
-        assert(floppy_read() == 0);
+        assert(simh_floppy_status() == 0xff);
+        assert(simh_floppy_sector() == 0);
+        assert(simh_floppy_read() == 0);
     }
     assert(calls.diagnostics == 0);
 }
@@ -203,24 +203,24 @@ static unsigned offset(uint8_t track, uint8_t sector)
 
 static void position_drive(uint8_t drv, uint8_t track, uint8_t sector)
 {
-    floppy_select(drv);
-    floppy_control(LOAD_HEAD);
-    for (unsigned tries = 0; floppy_status() & NOT_TRACK_ZERO; tries++) {
+    simh_floppy_select(drv);
+    simh_floppy_control(LOAD_HEAD);
+    for (unsigned tries = 0; simh_floppy_status() & NOT_TRACK_ZERO; tries++) {
         assert(tries < 5);
-        floppy_control(STEP_OUT);
+        simh_floppy_control(STEP_OUT);
     }
     for (unsigned t = 0; t < track; t++)
-        floppy_control(STEP_IN);
+        simh_floppy_control(STEP_IN);
     for (unsigned s = 0; s <= sector; s++)
-        assert(floppy_sector() == s * 2);
+        assert(simh_floppy_sector() == s * 2);
 }
 
 static void write_partial(void)
 {
-    floppy_control(WRITE_SECTOR);
-    assert(!(floppy_status() & WRITE_NOT_READY));
-    floppy_write(0xab);
-    floppy_write(0xcd);
+    simh_floppy_control(WRITE_SECTOR);
+    assert(!(simh_floppy_status() & WRITE_NOT_READY));
+    simh_floppy_write(0xab);
+    simh_floppy_write(0xcd);
 }
 
 static void check_saved_sector(disk_image* image, uint8_t track, uint8_t sector)
@@ -237,48 +237,48 @@ static void check_saved_sector(disk_image* image, uint8_t track, uint8_t sector)
 static void check_step(uint8_t command)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 3, 2);
     write_partial();
-    floppy_control(command);
+    simh_floppy_control(command);
     assert(calls.writes == 1);
     check_saved_sector(&images[0], 3, 2);
-    assert(floppy_sector() == 0);
+    assert(simh_floppy_sector() == 0);
 }
 
 static void check_drive_switch(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk") && floppy_mount(1, "second.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk") && simh_floppy_mount(1, "second.dsk"));
     position_drive(0, 3, 2);
     write_partial();
-    floppy_select(1);
+    simh_floppy_select(1);
     assert(calls.writes == 1 && calls.closes == 0);
     check_saved_sector(&images[0], 3, 2);
-    floppy_control(LOAD_HEAD);
-    assert(floppy_sector() == 0 && floppy_read() == 0x5d);
-    floppy_select(0);
-    assert(floppy_status() & NOT_TRACK_ZERO);
-    assert(floppy_read() == 0xff);
-    floppy_control(LOAD_HEAD);
-    assert(floppy_sector() == 0 && floppy_sector() == 2 && floppy_sector() == 4);
-    assert(floppy_read() == 0xab && floppy_read() == 0xcd);
+    simh_floppy_control(LOAD_HEAD);
+    assert(simh_floppy_sector() == 0 && simh_floppy_read() == 0x5d);
+    simh_floppy_select(0);
+    assert(simh_floppy_status() & NOT_TRACK_ZERO);
+    assert(simh_floppy_read() == 0xff);
+    simh_floppy_control(LOAD_HEAD);
+    assert(simh_floppy_sector() == 0 && simh_floppy_sector() == 2 && simh_floppy_sector() == 4);
+    assert(simh_floppy_read() == 0xab && simh_floppy_read() == 0xcd);
 }
 
 static void check_other_unit(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk") && floppy_mount(1, "second.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk") && simh_floppy_mount(1, "second.dsk"));
     position_drive(1, 2, 1);
     write_partial();
-    floppy_unmount(0);
-    assert(floppy_mount(0, "replacement.dsk"));
-    assert(floppy_bootload());
-    assert(calls.writes == 0 && !(floppy_status() & WRITE_NOT_READY));
-    floppy_write(0xef);
-    assert(floppy_read() == 0xab);
-    floppy_unmount(0);
-    assert(floppy_read() == 0xcd && floppy_read() == 0xef);
+    simh_floppy_unmount(0);
+    assert(simh_floppy_mount(0, "replacement.dsk"));
+    assert(simh_floppy_bootload());
+    assert(calls.writes == 0 && !(simh_floppy_status() & WRITE_NOT_READY));
+    simh_floppy_write(0xef);
+    assert(simh_floppy_read() == 0xab);
+    simh_floppy_unmount(0);
+    assert(simh_floppy_read() == 0xcd && simh_floppy_read() == 0xef);
     assert(calls.writes == 1 && calls.written_image == &images[1]);
     assert(calls.written_offset == offset(2, 1));
 }
@@ -286,62 +286,62 @@ static void check_other_unit(void)
 static void check_unmount(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 3, 2);
     write_partial();
-    floppy_unmount(0);
+    simh_floppy_unmount(0);
     assert(calls.writes == 1 && calls.closes == 1);
-    assert(floppy_status() == 0xff);
+    assert(simh_floppy_status() == 0xff);
     check_saved_sector(&images[0], 3, 2);
-    floppy_unmount(0);
-    floppy_write(0x42);
+    simh_floppy_unmount(0);
+    simh_floppy_write(0x42);
     assert(calls.writes == 1 && calls.closes == 1);
 }
 
 static void check_media_status(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 0, 0);
-    floppy_unmount(0);
-    floppy_control(LOAD_HEAD | STEP_IN);
-    assert(floppy_status() == 0xff);
-    assert(floppy_mount(0, "second.dsk"));
-    assert(floppy_status() == 0xa5); /* Mounted, enabled, movable, track zero. */
-    assert(floppy_read() == 0xff);
+    simh_floppy_unmount(0);
+    simh_floppy_control(LOAD_HEAD | STEP_IN);
+    assert(simh_floppy_status() == 0xff);
+    assert(simh_floppy_mount(0, "second.dsk"));
+    assert(simh_floppy_status() == 0xa5); /* Mounted, enabled, movable, track zero. */
+    assert(simh_floppy_read() == 0xff);
 }
 
 static void check_image_replacement(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 3, 2);
     write_partial();
 
     seek_result = FR_DISK_ERR;
-    floppy_unmount(0);
-    assert(calls.closes == 0 && !(floppy_status() & IMAGE_NOT_MOUNTED));
-    assert(!floppy_mount(0, "replacement.dsk"));
+    simh_floppy_unmount(0);
+    assert(calls.closes == 0 && !(simh_floppy_status() & IMAGE_NOT_MOUNTED));
+    assert(!simh_floppy_mount(0, "replacement.dsk"));
     assert(calls.opens == 1 && calls.closes == 0 && calls.writes == 0);
 
     clear_failures();
     close_result = FR_DISK_ERR;
-    assert(!floppy_mount(0, "replacement.dsk"));
+    assert(!simh_floppy_mount(0, "replacement.dsk"));
     assert(calls.opens == 1 && calls.writes == 1 && calls.closes == 1);
-    assert(!(floppy_status() & IMAGE_NOT_MOUNTED));
+    assert(!(simh_floppy_status() & IMAGE_NOT_MOUNTED));
     check_saved_sector(&images[0], 3, 2);
-    assert(floppy_read() == 0xab); /* A failed close preserves the old sector. */
+    assert(simh_floppy_read() == 0xab); /* A failed close preserves the old sector. */
 
     clear_failures();
-    assert(floppy_mount(0, "replacement.dsk"));
+    assert(simh_floppy_mount(0, "replacement.dsk"));
     assert(calls.opens == 2 && calls.writes == 1 && calls.closes == 2);
-    assert(floppy_sector() == 0 && floppy_read() == 0x5e);
+    assert(simh_floppy_sector() == 0 && simh_floppy_read() == 0x5e);
 }
 
 static void check_failed_flush(FRESULT seek, FRESULT write, UINT limit)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk") && floppy_mount(1, "second.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk") && simh_floppy_mount(1, "second.dsk"));
     position_drive(0, 3, 2);
     write_partial();
 
@@ -349,38 +349,38 @@ static void check_failed_flush(FRESULT seek, FRESULT write, UINT limit)
     write_result = write;
     write_limit = limit;
     unsigned reads_before = calls.reads;
-    floppy_control(STEP_IN);
-    assert(!(floppy_status() & WRITE_NOT_READY));
-    floppy_select(1);
-    assert(!(floppy_status() & WRITE_NOT_READY));
-    assert(floppy_sector() == 0xff);
-    assert(floppy_read() == 0xff && calls.reads == reads_before);
+    simh_floppy_control(STEP_IN);
+    assert(!(simh_floppy_status() & WRITE_NOT_READY));
+    simh_floppy_select(1);
+    assert(!(simh_floppy_status() & WRITE_NOT_READY));
+    assert(simh_floppy_sector() == 0xff);
+    assert(simh_floppy_read() == 0xff && calls.reads == reads_before);
     assert(calls.writes == (seek == FR_OK ? 4u : 0u));
 
     clear_failures();
-    assert(floppy_sector() == 6); // Still drive 0, track 3, now sector 3.
+    assert(simh_floppy_sector() == 6); // Still drive 0, track 3, now sector 3.
     assert(calls.rewinds == (seek == FR_DISK_ERR || write == FR_DISK_ERR ? 4u : 0u));
     check_saved_sector(&images[0], 3, 2);
-    assert(floppy_status() & WRITE_NOT_READY);
+    assert(simh_floppy_status() & WRITE_NOT_READY);
 }
 
 static void check_failed_rewind(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 3, 2);
     write_partial();
 
     write_result = FR_DISK_ERR;
-    assert(floppy_sector() == 0xff);
+    assert(simh_floppy_sector() == 0xff);
     clear_failures();
     rewind_result = FR_INVALID_OBJECT;
-    floppy_unmount(0);
+    simh_floppy_unmount(0);
     assert(calls.rewinds == 1 && calls.writes == 1 && calls.closes == 0);
-    assert(!(floppy_status() & IMAGE_NOT_MOUNTED));
+    assert(!(simh_floppy_status() & IMAGE_NOT_MOUNTED));
 
     clear_failures();
-    assert(floppy_sector() == 6);
+    assert(simh_floppy_sector() == 6);
     assert(calls.rewinds == 2 && calls.writes == 2);
     check_saved_sector(&images[0], 3, 2);
 }
@@ -388,81 +388,81 @@ static void check_failed_rewind(void)
 static void check_failed_write_is_frozen(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk") && floppy_mount(1, "second.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk") && simh_floppy_mount(1, "second.dsk"));
     position_drive(0, 3, 2);
     write_partial();
     write_result = FR_DISK_ERR;
-    floppy_select(1);
-    floppy_control(WRITE_SECTOR);
-    floppy_write(0x42);
+    simh_floppy_select(1);
+    simh_floppy_control(WRITE_SECTOR);
+    simh_floppy_write(0x42);
     clear_failures();
-    floppy_unmount(0);
+    simh_floppy_unmount(0);
     check_saved_sector(&images[0], 3, 2);
 }
 
 static void check_failed_read(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 0, 1);
     seek_result = FR_DISK_ERR;
-    assert(floppy_read() == 0xff);
+    assert(simh_floppy_read() == 0xff);
     clear_failures();
     for (unsigned i = 1; i < SECTOR_SIZE; i++)
-        assert(floppy_read() == 0xff);
-    assert(floppy_sector() == 4 && floppy_read() == 0x5c);
+        assert(simh_floppy_read() == 0xff);
+    assert(simh_floppy_sector() == 4 && simh_floppy_read() == 0x5c);
 
     /* A failed pre-read flush also has to preserve the 137-byte boundary. */
     write_partial();
     write_result = FR_DISK_ERR;
-    assert(floppy_read() == 0xff);
+    assert(simh_floppy_read() == 0xff);
     clear_failures();
     for (unsigned i = 1; i < SECTOR_SIZE; i++)
-        assert(floppy_read() == 0xff);
-    assert(floppy_read() == 0xab && floppy_read() == 0xcd);
+        assert(simh_floppy_read() == 0xff);
+    assert(simh_floppy_read() == 0xab && simh_floppy_read() == 0xcd);
     check_saved_sector(&images[0], 0, 2);
 }
 
 static void check_clipped_seek(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 3, 2);
     write_partial();
 
     // FatFs can return FR_OK at a lower offset if extending a file runs out of space.
     seek_clipped = true;
-    assert(floppy_sector() == 0xff);
+    assert(simh_floppy_sector() == 0xff);
     assert(calls.writes == 0);
 
     clear_failures();
-    assert(floppy_sector() == 6);
+    assert(simh_floppy_sector() == 6);
     check_saved_sector(&images[0], 3, 2);
 }
 
 static void check_write_sequence(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
-    floppy_select(0);
-    floppy_write(0x42);
-    floppy_control(WRITE_SECTOR);
-    floppy_write(0x42);
+    assert(simh_floppy_mount(0, "first.dsk"));
+    simh_floppy_select(0);
+    simh_floppy_write(0x42);
+    simh_floppy_control(WRITE_SECTOR);
+    simh_floppy_write(0x42);
     assert(calls.writes == 0 && calls.seeks == 0);
 
-    floppy_control(LOAD_HEAD);
-    assert(floppy_sector() == 0);
-    floppy_write(0x42);
-    assert(floppy_read() == 0x5c);
-    floppy_write(0x42);
+    simh_floppy_control(LOAD_HEAD);
+    assert(simh_floppy_sector() == 0);
+    simh_floppy_write(0x42);
+    assert(simh_floppy_read() == 0x5c);
+    simh_floppy_write(0x42);
     assert(calls.writes == 0);
-    floppy_control(WRITE_SECTOR);
+    simh_floppy_control(WRITE_SECTOR);
     for (unsigned i = 0; i < SECTOR_SIZE; i++)
-        floppy_write(i);
-    assert(calls.writes == 0 && !(floppy_status() & WRITE_NOT_READY));
-    floppy_write(0xee); // Completion byte belongs to the protocol, not the image.
-    assert(calls.writes == 1 && (floppy_status() & WRITE_NOT_READY));
-    floppy_write(0xaa);
+        simh_floppy_write(i);
+    assert(calls.writes == 0 && !(simh_floppy_status() & WRITE_NOT_READY));
+    simh_floppy_write(0xee); // Completion byte belongs to the protocol, not the image.
+    assert(calls.writes == 1 && (simh_floppy_status() & WRITE_NOT_READY));
+    simh_floppy_write(0xaa);
     assert(calls.writes == 1 && images[0].bytes[SECTOR_SIZE] == 0x5c);
     for (unsigned i = 0; i < SECTOR_SIZE; i++)
         assert(images[0].bytes[i] == i);
@@ -471,21 +471,21 @@ static void check_write_sequence(void)
 static void check_short_sector_read(void)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 0, 0);
-    assert(floppy_read() == 0x5c);
-    assert(floppy_sector() == 2);
+    assert(simh_floppy_read() == 0x5c);
+    assert(simh_floppy_sector() == 2);
     images[0].length = SECTOR_SIZE + 1;
     images[0].bytes[SECTOR_SIZE] = 0x28;
-    assert(floppy_read() == 0x28);
+    assert(simh_floppy_read() == 0x28);
     unsigned reads = calls.reads;
     for (unsigned i = 1; i < SECTOR_SIZE; i++)
-        assert(floppy_read() == 0);
+        assert(simh_floppy_read() == 0);
     assert(calls.reads == reads);
-    assert(floppy_read() == 0x28 && calls.reads == reads + 1);
-    assert(floppy_sector() == 4);
+    assert(simh_floppy_read() == 0x28 && calls.reads == reads + 1);
+    assert(simh_floppy_sector() == 4);
     for (unsigned i = 0; i < SECTOR_SIZE; i++)
-        assert(floppy_read() == 0);
+        assert(simh_floppy_read() == 0);
 }
 
 void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
@@ -497,42 +497,42 @@ void mem_write_banked(uint32_t addr, const void* buf, uint32_t len)
 static void check_boot_asset(const char* filename)
 {
     reset();
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 0, 0);
     images[1].length = 50 * 512; /* Large enough to boot, but a block image. */
-    assert(floppy_mount(0, "second.dsk"));
-    assert(floppy_status() == 0xff);
-    floppy_control(LOAD_HEAD);
-    assert(floppy_sector() == 0 && floppy_read() == 0xff);
-    floppy_control(WRITE_SECTOR);
-    floppy_write(0xab);
-    assert(floppy_flush(0) == FR_OK && !calls.writes);
-    assert(!floppy_bootload() && !guest_ram[0]);
+    assert(!simh_floppy_mount(0, "second.dsk"));
+    assert(simh_floppy_status() == 0xff);
+    simh_floppy_control(LOAD_HEAD);
+    assert(simh_floppy_sector() == 0 && simh_floppy_read() == 0xff);
+    simh_floppy_control(WRITE_SECTOR);
+    simh_floppy_write(0xab);
+    assert(simh_floppy_flush(0) == FR_OK && !calls.writes);
+    assert(!simh_floppy_bootload() && !guest_ram[0]);
     images[1].length = IMAGE_SIZE;
     memset(images[0].bytes, 0xe5, 3);
     /* Mark the first record and both interleave transitions on track zero. */
     images[0].bytes[offset(0, 8) + 3] = 8;
     images[0].bytes[offset(0, 1) + 3] = 1;
     images[0].bytes[offset(1, 0) + 3] = 32;
-    assert(floppy_mount(0, "first.dsk"));
+    assert(simh_floppy_mount(0, "first.dsk"));
     images[3].length = 0;
-    assert(!floppy_bootload());
+    assert(!simh_floppy_bootload());
     images[3].length = 255;
-    assert(!floppy_bootload());
+    assert(!simh_floppy_bootload());
     assert(!guest_ram[0xff00] && !guest_ram[0]);
     FILE* input = fopen(filename, "rb");
     assert(input && fread(images[3].bytes, 1, 256, input) == 256 && fgetc(input) == EOF);
     fclose(input);
     images[3].length = 256;
-    assert(floppy_bootload());
+    assert(simh_floppy_bootload());
     assert(!memcmp(guest_ram + 0xff00, images[3].bytes, 256));
     assert(guest_ram[0] == 8 && guest_ram[12 * 128] == 1 && guest_ram[28 * 128] == 32);
-    assert(floppy_mount(0, "second.dsk"));
+    assert(simh_floppy_mount(0, "second.dsk"));
     images[3].length = 0;
-    assert(floppy_bootload() && guest_ram[0] == 0x5d);
+    assert(simh_floppy_bootload() && guest_ram[0] == 0x5d);
     images[1].length = 3 + 127;
     guest_ram[0] = 0;
-    assert(!floppy_bootload() && guest_ram[0] == 0);
+    assert(!simh_floppy_bootload() && guest_ram[0] == 0);
 }
 
 static void check_fast_seek_and_sequential(void)
@@ -540,36 +540,36 @@ static void check_fast_seek_and_sequential(void)
     reset();
 #if FF_USE_FASTSEEK
     map_result = FR_OK;
-    images[0].length = DISKIMG_RAW137_77_BYTES;
-    assert(floppy_mount(0, "first.dsk"));
+    images[0].length = SIMH_RAW137_77_BYTES;
+    assert(simh_floppy_mount(0, "first.dsk"));
     assert(calls.maps == 1);
-    const FIL* fp = &diskimg_get(0)->fp;
+    const FIL* fp = &simh_image_get(0)->fp;
     assert(fp->cltbl != NULL);
 
     /* Consecutive sequential sector reads skip redundant f_lseek calls. */
     uint8_t buf[SECTOR_SIZE];
     UINT io = 0;
-    assert(diskimg_read_raw137(0, 0, 0, buf, &io) == FR_OK && io == SECTOR_SIZE);
+    assert(sector_read_floppy(0, 0, 0, buf, &io) == FR_OK && io == SECTOR_SIZE);
     unsigned seeks_after_first = calls.seeks;
-    assert(diskimg_read_raw137(0, 0, 1, buf, &io) == FR_OK && io == SECTOR_SIZE);
+    assert(sector_read_floppy(0, 0, 1, buf, &io) == FR_OK && io == SECTOR_SIZE);
     assert(calls.seeks == seeks_after_first);
 
     /* Writing within 77 tracks keeps cltbl; writing past EOF is rejected. */
     memset(buf, 0x33, sizeof buf);
-    assert(diskimg_write_raw137(0, 0, 1, buf, &io) == FR_OK && io == SECTOR_SIZE);
+    assert(sector_write_floppy(0, 0, 1, buf, &io) == FR_OK && io == SECTOR_SIZE);
     assert(fp->cltbl != NULL);
-    assert(!diskimg_can_write_raw137(diskimg_get(0), 77, 0));
-    assert(diskimg_write_raw137(0, 77, 0, buf, &io) == FR_DENIED);
+    assert(!sector_can_write_floppy(simh_image_get(0), 77, 0));
+    assert(sector_write_floppy(0, 77, 0, buf, &io) == FR_DENIED);
     assert(fp->cltbl != NULL);
 
     /* Empty and non-standard short images are rejected without creating a link map. */
-    floppy_unmount(0);
+    simh_floppy_unmount(0);
     unsigned maps_before = calls.maps;
     images[0].length = 0;
-    assert(!floppy_mount(0, "first.dsk"));
+    assert(!simh_floppy_mount(0, "first.dsk"));
     assert(calls.maps == maps_before && fp->cltbl == NULL);
     images[0].length = 2 * SECTOR_SIZE;
-    assert(!floppy_mount(0, "first.dsk"));
+    assert(!simh_floppy_mount(0, "first.dsk"));
     assert(calls.maps == maps_before && fp->cltbl == NULL);
 #endif
 }

@@ -1,5 +1,5 @@
 /* Shared DMA fixture for exported drives. Addresses are in emulated guest RAM. */
-#include "bdos.h"
+#include "bdos/bdos.h"
 #include "dma.h"
 #include "memory.h"
 

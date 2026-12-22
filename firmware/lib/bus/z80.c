@@ -38,20 +38,20 @@
 #include "compiler.h"
 #include "io.h"
 #include "memory.h"
-#include "acia.h"
-#include "simh.h"
-#include "simh_hdsk.h"
-#include "simh_irq.h"
+#include "simh/acia.h"
+#include "simh/simh.h"
+#include "simh/hdsk.h"
+#include "simh/irq.h"
 #include "sn76489.h"
 #include "avr_timer.h"
 #if FEAT_TMS9918
 #include "tms9918.h"
 #endif
-#include "cpmfs.h"
+#include "bdos/bdos.h"
 #include "control.h"
-#include "diskimg.h"
+#include "simh/image.h"
 #include "dma.h"
-#include "fat.h"
+#include "fat/fat.h"
 #include "avr_uart.h"
 #include "z80.h"
 #if FEAT_BENCHMARK
@@ -162,7 +162,7 @@ static void prepare_reset(uint32_t addr)
     simh_hdsk_reset();
 #endif
     dma_mailbox_reset();
-    ctrl_reset();
+    control_reset();
     sn76489_mute();
     /* JP nn at the reset vector, with a little-endian target operand. */
     uint8_t reset_vect[] = { 0xC3, (addr & 0xFF), ((addr >> 8) & 0xFF) };
@@ -277,7 +277,7 @@ static inline void timer_irq_stop(void)
 /** @brief Close cached CP/M FAT files and report any FatFs error. */
 static inline void close_cpm_files(void)
 {
-    FRESULT closed = cpmfs_close_all();
+    FRESULT closed = bdos_close_all(true);
     if (closed != FR_OK)
         printf_P(PSTR("CP/M file close failed (%u)\n"), closed);
 }
@@ -364,10 +364,10 @@ void z80_run(void)
     simh_hdsk_reset();
 #endif
     acia_reset();
-    ctrl_reset();
+    control_reset();
     close_cpm_files();
     fat_close_all();
-    diskimg_sync_all(true);
+    simh_image_sync_all(true);
 #if !FEAT_SIMH
     clk_stop();
     CLK_LO;
@@ -898,7 +898,7 @@ static void debug_loop(uint32_t cycles)
     }
     while (!bus_request())
         ;
-    diskimg_sync_all(false);
+    simh_image_sync_all(false);
     debug_console_stop();
 }
 

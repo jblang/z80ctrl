@@ -1,0 +1,129 @@
+/* z80ctrl (https://github.com/jblang/z80ctrl)
+ * Copyright 2018-2026 J.B. Langston
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a
+ * copy of this software and associated documentation files (the "Software"),
+ * to deal in the Software without restriction, including without limitation
+ * the rights to use, copy, modify, merge, publish, distribute, sublicense,
+ * and/or sell copies of the Software, and to permit persons to whom the
+ * Software is furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in
+ * all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ * FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+ * DEALINGS IN THE SOFTWARE.
+ */
+
+/**
+ * @file
+ * @ingroup guest
+ * @brief Mounted disk images shared by HDSK and the Altair controller.
+ *
+ * The table owns eight slots and their FatFs files. Block I/O transfers
+ * 512 bytes on raw block images. The Altair controller uses 137-byte sectors.
+ */
+
+#ifndef SIMH_IMAGE_H
+/** @brief Include guard for mounted image support. */
+#define SIMH_IMAGE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "ff.h"
+#include "emulation_config.h"
+
+/** @brief Shared image slots numbered 0 through 7. */
+#define SIMH_IMAGE_COUNT 8
+/** @brief Bytes in one raw 137-byte floppy sector. */
+#define SIMH_RAW137_SIZE 137u
+/** @brief Sectors in one raw AltairZ80 or original Altair track. */
+#define SIMH_RAW137_SPT 32u
+/** @brief Maximum tracks addressable by the 88-DISK controller. */
+#define SIMH_RAW137_TRACKS 254u
+/** @brief Exact byte length of a 77-track raw 137-byte floppy image. */
+#define SIMH_RAW137_77_BYTES (77UL * SIMH_RAW137_SPT * SIMH_RAW137_SIZE)
+/** @brief Exact byte length of a 254-track raw 137-byte floppy image. */
+#define SIMH_RAW137_254_BYTES ((uint32_t)SIMH_RAW137_TRACKS * SIMH_RAW137_SPT * SIMH_RAW137_SIZE)
+/** @brief Bytes in one raw block transfer. */
+#define SIMH_BLOCK_SIZE 512u
+/** @brief No image format assigned. */
+#define SIMH_IMAGE_UNKNOWN 0
+/** @brief Raw 137-byte sectors with the AltairZ80 image signature. */
+#define SIMH_IMAGE_ALTAIRZ80 1
+/** @brief Raw 137-byte sectors without the AltairZ80 image signature. */
+#define SIMH_IMAGE_ALTAIR 2
+/** @brief Raw 512-byte hard disk image. */
+#define SIMH_IMAGE_HDSK 3
+
+#if FEAT_SIMH_HDSK
+/** @brief Length of an AltairZ80 HDSK image. */
+#define SIMH_HDSK_BYTES 8388608UL
+#endif
+
+/** @brief Discover a numbered image quietly and refresh it on the next launch. */
+#define SIMH_MOUNT_AUTO 1
+#if FEAT_SIMH_HDSK_ALTAIR
+/** @brief Use AltairZ80 128-byte HDSK geometry. */
+#define SIMH_MOUNT_ALTAIR 2
+#endif
+
+/** @brief Live state for one image slot. The table owns the file handle. */
+typedef struct {
+    FIL fp; /**< FatFs object for the mounted image. */
+    bool mounted; /**< Whether the slot owns an open image. */
+    uint8_t format; /**< Detected SIMH_IMAGE_* layout. */
+    bool readonly; /**< Whether the file was opened read-only. */
+#if FEAT_SIMH_HDSK_ALTAIR
+    bool hdsk_simh; /**< Explicit AltairZ80 HDSK geometry. */
+#endif
+#if FEAT_ROMWBW && FEAT_SIMH_HDSK
+    bool automatic; /**< Whether the next RomWBW launch refreshes this numbered image. */
+#endif
+} simh_image_t;
+
+/** @brief Borrow read-only metadata for an image slot.
+ * @param unit Slot number, 0 through 7.
+ * @return Table entry even if unmounted, or NULL for an invalid unit.
+ */
+const simh_image_t* simh_image_get(uint8_t unit);
+/** @brief Check whether an open file belongs to a mounted disk image.
+ * @param file Open FAT handle to check.
+ * @return True for a mounted image, including an image with no allocated cluster.
+ */
+bool simh_image_has_file(const FIL* file);
+
+/** @brief Flush and close the image before clearing the slot.
+ * @param unit Slot to unmount.
+ * @return FR_OK for success or an empty slot, FR_INVALID_PARAMETER for an
+ * invalid unit, or the flush/close error. Errors leave the slot registered.
+ */
+FRESULT simh_image_unmount(uint8_t unit);
+/** @brief Flush pending floppy data (if requested) and sync modified writable images.
+ * @param flush_floppy True to commit any pending partial Altair sector write
+ * before syncing. False preserves a partial sector while syncing completed writes.
+ */
+void simh_image_sync_all(bool flush_floppy);
+/** @brief Replace a slot's image and detect its layout.
+ * First unmounts the old image. A failed flush or close aborts replacement.
+ * Opens existing images of recognized fixed sizes only and never creates files.
+ * Rejects other image and native FAT handles and closes matching CP/M cache entries.
+ * Access falls back to read-only if a read/write open is denied.
+ * @param unit Slot number, 0 through 7.
+ * @param filename Image path on FAT.
+ * @param mode Zero for the default geometry, SIMH_MOUNT_ALTAIR for 128-byte
+ * records or SIMH_MOUNT_AUTO for numbered discovery.
+ * @return True when a controller can use the mounted image.
+ */
+bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode);
+#if FEAT_ROMWBW && FEAT_SIMH_HDSK
+/** @brief Refresh /ROMWBW/HD0.IMG through HD6.IMG in slots B–H, preserving manual mounts. */
+void simh_image_discover(void);
+#endif
+#endif

@@ -66,6 +66,25 @@ const char* ffw_splitpath(char* path, const char** parent);
  * @return True when both handles identify the same file on the same volume mount.
  */
 bool ffw_same_file(const FIL* a, const FIL* b);
+/** @brief Recognize a missing FAT file or directory.
+ * @param fr FatFs result.
+ * @return True for FR_NO_FILE or FR_NO_PATH.
+ */
+static inline bool ffw_missing(FRESULT fr)
+{
+    return fr == FR_NO_FILE || fr == FR_NO_PATH;
+}
+/** @brief Append a name to a directory prefix.
+ * @param dst Nonoverlapping destination.
+ * @param cap Destination capacity including the NUL.
+ * @param dir Directory prefix, or NULL if dir_len is zero.
+ * @param dir_len Length of the prefix to copy.
+ * @param separator Insert a slash between the prefix and name.
+ * @param name NUL-terminated name.
+ * @return True on success, or false with dst untouched if the result will not fit.
+ */
+bool ffw_join_path(char* dst, size_t cap, const char* dir, size_t dir_len,
+                   bool separator, const char* name);
 /** @brief Open a FatFs file and optionally wrap its handle in an AVR stdio stream.
  * FA_CREATE_ALWAYS checks for conflicting open files before truncation.
  * @param fil Caller-owned FatFs handle to initialize.

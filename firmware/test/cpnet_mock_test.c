@@ -5,10 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "cpmfs.h"
+#include "bdos/internal.h"
 #include "emulation_config.h"
-#include "cpnet.h"
-#include "fcb.h"
 #include "ff.h"
 #include "memory.h"
 #include "rtc.h"
@@ -42,7 +40,7 @@ static const char* last_message_format;
 static char last_puts[128];
 static uint8_t dma_guest[0x10000];
 
-bool diskimg_has_file(const FIL* file) { (void)file; return false; }
+bool simh_image_has_file(const FIL* file) { (void)file; return false; }
 
 void mem_read(uint32_t addr, void* buf, uint32_t len)
 {
@@ -186,7 +184,7 @@ static void add_vfile(const char* dir, const char* name, uint8_t fill, uint32_t 
 
 static void reset_env(void)
 {
-    cpnet_unmount_all();
+    bdos_unshare_all();
     for (unsigned i = 0; i < MAX_VFILES; i++) {
         free(vfiles[i].data);
         vfiles[i] = (mock_file_t){ 0 };
@@ -329,7 +327,7 @@ FRESULT f_closedir(DIR* dp)
 
 FRESULT f_readdir(DIR* dp, FILINFO* fno)
 {
-    char path[CPMFS_PATH_MAX];
+    char path[BDOS_PATH_MAX];
     const char* target = NULL;
     if (dp->obj.sclust <= sizeof valid_dirs / sizeof valid_dirs[0]) {
         target = valid_dirs[dp->obj.sclust - 1];
@@ -440,30 +438,30 @@ static void test_session_and_meta(void)
 {
     reset_env();
 
-    /* Relative/cwd/validation checks for cpnet_mount */
-    assert(cpnet_mount(0, ".", false));
-    assert(strcmp(cpnet_drive_root(0), "/D1") == 0);
-    assert(cpnet_mount(1, "SUB", false));
-    assert(strcmp(cpnet_drive_root(1), "/D1/SUB") == 0);
-    assert(cpnet_mount(1, "/D2", false));
+    /* Check relative paths, the current directory and invalid shares. */
+    assert(bdos_share(0, ".", false));
+    assert(strcmp(share_drive_root(0), "/D1") == 0);
+    assert(bdos_share(1, "SUB", false));
+    assert(strcmp(share_drive_root(1), "/D1/SUB") == 0);
+    assert(bdos_share(1, "/D2", false));
     add_vfile("/D1", "NOTADIR.TXT", 0x11, 10, 0);
-    assert(!cpnet_mount(2, "/D1/NOTADIR.TXT", false));
+    assert(!bdos_share(2, "/D1/NOTADIR.TXT", false));
     assert(strstr(last_message_format, "Specify a directory."));
-    assert(!cpnet_mount(2, "/MISSING", false));
+    assert(!bdos_share(2, "/MISSING", false));
     assert(!strstr(last_message_format, "Specify a directory."));
-    assert(!cpnet_mount(CPNET_MAX_DRIVES, "/D1", false));
+    assert(!bdos_share(BDOS_MAX_DRIVES, "/D1", false));
 
     assert(export_call(BDOS_PROBE, 0, 0, 0).ret == BDOS_REVISION);
     assert(export_call(DRV_SET, 0, 1, 0).ret == 0);
     assert(export_call(DRV_SET, 0, 2, 0).ret == 0x04ff);
     assert(export_call(DRV_LOGINVEC, 0, 0, 0).ret == 3);
-    assert(cpnet_mount(1, "/D2", true));
+    assert(bdos_share(1, "/D2", true));
     assert(export_call(DRV_ROVEC, 0, 0, 1).ret == 3);
-    assert(cpnet_mount(1, "/D2", false));
+    assert(bdos_share(1, "/D2", false));
     assert(export_call(DRV_ROVEC, 0, 0, 1).ret == 1);
-    assert(cpnet_mount(7, "/D2", true));
+    assert(bdos_share(7, "/D2", true));
     assert(export_call(DRV_ROVEC, 0, 0, 0).ret == 0x80);
-    cpnet_unmount(7);
+    bdos_unshare(7);
     assert(export_call(DRV_ROVEC, 0, 0, 0).ret == 0);
     assert(export_call(S_GETTIME, 0, 0, 0).ret == 0);
 #if FEAT_RTC
@@ -474,7 +472,7 @@ static void test_session_and_meta(void)
     assert(!memcmp(dma_guest + EXPORT_DMA, clock, sizeof clock));
 #if FEAT_RTC
     assert(export_call(BDOS_CLOCK_READ, 0, EXPORT_DMA, 0).ret == 1);
-    assert(export_call(BDOS_CLOCK_WRITE, 0, EXPORT_DMA, 0).ret == (FEAT_BDOS_FAT_CLOCK_SET ? 1 : CPMFS_ERROR));
+    assert(export_call(BDOS_CLOCK_WRITE, 0, EXPORT_DMA, 0).ret == (FEAT_BDOS_FAT_CLOCK_SET ? 1 : BDOS_ERROR));
     assert(clock_sets == FEAT_BDOS_FAT_CLOCK_SET);
 #endif
 }
@@ -482,25 +480,25 @@ static void test_session_and_meta(void)
 static void test_export_paths(void)
 {
     reset_env();
-    assert(cpnet_mount(0, ".//SUB/.././SUB//", true));
-    assert(strcmp(cpnet_drive_root(0), "/D1/SUB") == 0);
-    assert(cpnet_mount(1, "../../../D2", false));
-    assert(strcmp(cpnet_drive_root(1), "/D2") == 0);
+    assert(bdos_share(0, ".//SUB/.././SUB//", true));
+    assert(strcmp(share_drive_root(0), "/D1/SUB") == 0);
+    assert(bdos_share(1, "../../../D2", false));
+    assert(strcmp(share_drive_root(1), "/D2") == 0);
 
     /* Exactly 39 path bytes fit, including separators. The next byte must fail
      * before stat or replacement of the existing read-only export. */
-    _Static_assert(sizeof longest_dir == CPNET_ROOT_MAX, "exercise the full path buffer");
-    assert(cpnet_mount(0, longest_dir, true));
+    _Static_assert(sizeof longest_dir == BDOS_ROOT_MAX, "exercise the full path buffer");
+    assert(bdos_share(0, longest_dir, true));
     unsigned before = stats;
-    assert(!cpnet_mount(0, "/12345678/12345678/12345678/12345678/ABC", false));
+    assert(!bdos_share(0, "/12345678/12345678/12345678/12345678/ABC", false));
     assert(stats == before);
-    assert(strcmp(cpnet_drive_root(0), longest_dir) == 0 && cpnet_readonly_drives() == 1);
+    assert(strcmp(share_drive_root(0), longest_dir) == 0 && share_readonly_drives() == 1);
 }
 
 static void test_files(void)
 {
     reset_env();
-    assert(cpnet_mount(0, "/D1", false) && cpnet_mount(1, "/D2", true));
+    assert(bdos_share(0, "/D1", false) && bdos_share(1, "/D2", true));
     fcb_t fcb = make_fcb(1, "SHARED.BIN");
     assert(export_file(F_MAKE, 15, &fcb) == 0);
     memset(dma_guest + EXPORT_DMA, 0xa5, RECSIZ);
@@ -511,9 +509,9 @@ static void test_files(void)
     file->fail_sync = true;
     assert(export_call(F_FLUSH, 0, 0, 0).ret == 0x01ff);
     assert(export_call(DRV_RESET, 0, 1, 0).ret == 0x01ff);
-    assert(!cpnet_mount(0, "/D2", false));
-    cpnet_unmount(0);
-    assert(cpnet_drive_root(0) && !strcmp(cpnet_drive_root(0), "/D1"));
+    assert(!bdos_share(0, "/D2", false));
+    bdos_unshare(0);
+    assert(share_drive_root(0) && !strcmp(share_drive_root(0), "/D1"));
     file->fail_sync = false;
     assert(export_call(F_FLUSH, 0, 0, 0).ret == 0);
     assert(export_file(F_CLOSE, 1, &fcb) == 0);
@@ -524,7 +522,7 @@ static void test_files(void)
     memset(dma_guest + EXPORT_DMA, 0, RECSIZ);
     assert(export_file(F_READRAND, 0, &fcb) == 0 && dma_guest[EXPORT_DMA + 127] == 0xa5);
     fcb_setrand(&fcb, 1);
-    assert(export_file(F_TRUNC, 0, &fcb) == (FEAT_CPNET_FAT_CPM3 ? 0 : CPMFS_ERROR));
+    assert(export_file(F_TRUNC, 0, &fcb) == (FEAT_CPNET_FAT_CPM3 ? 0 : BDOS_ERROR));
     assert(file->size == (FEAT_CPNET_FAT_CPM3 ? RECSIZ : 130 * RECSIZ));
     fcb.dr = 2;
     assert(export_file(F_MAKE, 15, &fcb) == 0x02ff && !find_vfile("/D2/SHARED.BIN"));
@@ -532,13 +530,13 @@ static void test_files(void)
     fcb.dr = 1;
     assert(export_file(F_DELETE, 0, &fcb) == 0);
     assert(export_file(F_OPEN, 0, &fcb) == 0xff);
-    cpnet_unmount_all();
+    bdos_unshare_all();
 }
 
 static void test_cpm3_exports(void)
 {
     reset_env();
-    assert(cpnet_mount(0, "/D1", false));
+    assert(bdos_share(0, "/D1", false));
     assert(export_call(F_DIRLBL, 0, 0, 0).ret == FEAT_CPNET_FAT_CPM3);
     assert(export_call(F_DIRLBL, 0, 1, 0).ret == 0x04ff);
     add_vfile("/D1", "ODD.BIN", 0x42, RECSIZ + 1, 0);
@@ -551,7 +549,7 @@ static void test_cpm3_exports(void)
     file.fn[5] |= 0x80; /* Request an exact length and a FAT system attribute together. */
     file.fn[9] |= 0x80;
     file.cr = 2;
-    assert(export_file(F_ATTRIB, 0, &file) == (FEAT_CPNET_FAT_CPM3 ? 0 : CPMFS_ERROR));
+    assert(export_file(F_ATTRIB, 0, &file) == (FEAT_CPNET_FAT_CPM3 ? 0 : BDOS_ERROR));
     mock_file_t* saved = find_vfile("/D1/ODD.BIN");
     assert(saved->size == RECSIZ + (FEAT_CPNET_FAT_CPM3 ? 2 : 1));
     assert(!!(saved->attr & AM_SYS) == FEAT_CPNET_FAT_CPM3);
@@ -568,7 +566,7 @@ static void test_cpm3_exports(void)
     if (FEAT_CPNET_FAT_CPM3)
         assert(dma_guest[EXPORT_DMA] == 0x20);
     mb = export_call(F_SNEXT, 0, EXPORT_FCB, 0);
-    assert(mb.ret == (FEAT_CPNET_FAT_CPM3 ? 1 : CPMFS_ERROR) && mb.count == 0);
+    assert(mb.ret == (FEAT_CPNET_FAT_CPM3 ? 1 : BDOS_ERROR) && mb.count == 0);
 }
 
 int main(void)

@@ -191,7 +191,7 @@ bytes also use FEh. Multi-byte numbers are little-endian.
 | 10 / 11 | Attach ACIA1 output and read status / detach output. |
 | 13 / 14 | Accept CPU type requests. |
 | 15 / 16 | Start / stop periodic interrupts. |
-| 17 / 18 | Write the 16-bit period in milliseconds / interrupt handler address. |
+| 17 / 18 | Write the 16-bit period in milliseconds / consume the 16-bit handler address. |
 | 19 / 1A | Reset stopwatch / read latched 16-bit elapsed milliseconds. |
 | 1B | Yield up to 1 ms while idle. |
 | 1C / 1D | Read path separator / read successive NUL-terminated wildcard matches, ending with an empty name. |
@@ -215,8 +215,8 @@ preserves the clock offsets.
 
 On a physical Z80, the periodic request asserts /INT and supplies FFh on
 interrupt acknowledge. The guest must install its interrupt vector or
-trampoline to reach the handler selected by 18h (default FC00h). The
-interval defaults to 100 ms, including when set to zero. Software
+trampoline to reach its handler. Command 18h consumes the address for
+SIMH compatibility. The interval defaults to 100 ms, including when set to zero. Software
 requests are serviced after the periodic request, lowest source number
 first. Multiple requests for one source coalesce. IM 0, IM 1 and IM 2
 follow the Z80's interrupt rules. These requests require hardware-clock
@@ -769,8 +769,8 @@ use FAT's space and directory capacity and retain the per-file CP/M size limit.
 FAT short writes report disk-full errors.
 
 - [ZSDOS runtime and DPB]
-- [BDOS adapter]
-- [Shared CP/M filesystem]
+- [BDOS dispatch]
+- [BDOS file operations]
 
 ## RomWBW SNIOS replies
 
@@ -906,20 +906,20 @@ file service.
 [SPI headers]: ../hardware/io-expander.md#spi-connectors
 [System and argument handlers]: ../../firmware/lib/emulation/dma.c
 [Manage exports]: ../guides/romwbw.md#manage-exports
-[FatFs handler]: ../../firmware/lib/emulation/fat.c
-[Mailbox and record declarations]: ../../firmware/lib/emulation/fat.h
+[FatFs handler]: ../../firmware/lib/emulation/fat/fat.c
+[Mailbox and record declarations]: ../../firmware/lib/emulation/fat/fat.h
 [FatFs definitions]: ../../firmware/lib/fatfs/ff.h
 [Standalone COM launch]: ../developer/zsdos-runtime.md#bdos-mailbox-layout
-[Service declaration]: ../../firmware/lib/emulation/bdos.h
+[Service declaration]: ../../firmware/lib/emulation/bdos/bdos.h
 [Direct launch settings]: ../guides/cpm-on-fat.md#file-dates
 [ZSDOS runtime and DPB]: ../../guest/zsdos.asm
-[BDOS adapter]: ../../firmware/lib/emulation/bdos.c
-[Shared CP/M filesystem]: ../../firmware/lib/emulation/cpmfs.h
+[BDOS dispatch]: ../../firmware/lib/emulation/bdos/bdos.c
+[BDOS file operations]: ../../firmware/lib/emulation/bdos
 [shared BDOS request]: #shared-bdos-service-0x50
 [combo disk]: ../developer/romwbw-port.md#cpnet-client-archives
 [Resident driver]:
 https://github.com/jblang/RomWBW/blob/63e655c268066c95edfd38fc4c713f67d316aa43/Source/CPNET/z80ctrl/snios.asm
-[Shared mailbox]: ../../firmware/lib/emulation/bdos.h
+[Shared mailbox]: ../../firmware/lib/emulation/bdos/bdos.h
 [Guest export test]: ../../guest/cpntest.asm
 [CP/NET reference manual]:
 https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf

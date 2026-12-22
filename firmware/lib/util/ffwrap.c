@@ -40,7 +40,7 @@
 #include "harvard.h"
 
 #include "ffwrap.h"
-#include "fat.h"
+#include "fat/fat.h"
 #include "strutil.h"
 
 /** @brief Copy a file in sector-sized chunks and close any opened handles.
@@ -277,29 +277,32 @@ FRESULT ffw_copy(const TCHAR* path_old, const TCHAR* path_new)
     return ffw_check(f_copy(path_old, path_new), PSTR("error copying '%s' to '%s': %S\n"), path_old, path_new);
 }
 
-/** @brief Join a directory and name and insert a separator when needed.
+bool ffw_join_path(char* dst, size_t cap, const char* dir, size_t dir_len,
+                   bool separator, const char* name)
+{
+    size_t name_len = strlen(name);
+    if (dir_len + separator + name_len >= cap)
+        return false;
+    if (dir_len)
+        memcpy(dst, dir, dir_len);
+    if (separator)
+        dst[dir_len++] = '/';
+    memcpy(dst + dir_len, name, name_len + 1);
+    return true;
+}
+
+/** @brief Join a monitor path, accepting either slash as a separator.
  * @param dst Nonoverlapping destination buffer.
- * @param cap Capacity including the NUL.
+ * @param cap Destination capacity including the NUL.
  * @param dir Optional directory prefix.
  * @param name Final component or complete path when dir is NULL.
- * @return True on success, or false with dst untouched when the result will not fit.
+ * @return True on success, or false when the path does not fit.
  */
 static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
 {
-    /* Directory prefix length. */
-    size_t dlen = dir ? strlen(dir) : 0;
-    /* Name length before the NUL. */
-    size_t nlen = strlen(name);
-    /* Whether an extra slash is required. */
-    bool separator = dlen && dir[dlen - 1] != '/' && dir[dlen - 1] != '\\';
-    if (dlen + separator + nlen + 1 > cap)
-        return false;
-    if (dlen)
-        memcpy(dst, dir, dlen);
-    if (separator)
-        dst[dlen++] = '/';
-    memcpy(dst + dlen, name, nlen + 1);
-    return true;
+    size_t len = dir ? strlen(dir) : 0;
+    bool separator = len && dir[len - 1] != '/' && dir[len - 1] != '\\';
+    return ffw_join_path(dst, cap, dir, len, separator, name);
 }
 
 /** @brief Enumerate wildcard arguments using caller-supplied path buffers.

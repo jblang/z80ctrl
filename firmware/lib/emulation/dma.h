@@ -38,8 +38,8 @@
 
 #include <stdint.h>
 
-#include "bdos.h"
-#include "fat.h"
+#include "bdos/bdos.h"
+#include "fat/fat.h"
 
 /** @brief DMA ABI signature returned by port 07h. */
 #define DMA_MAGIC               0xA5

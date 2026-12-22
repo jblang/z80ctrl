@@ -116,7 +116,7 @@
  * The monitor lists routes through attach and survey.
  *
  * The z80ctrl block contains the selector, data and DMA ports at 05h–07h.
- * @ref ctrl_dat_read() and @ref ctrl_dat_write() handle the RTC at 00h–0Ah,
+ * @ref control_dat_read() and @ref control_dat_write() handle the RTC at 00h–0Ah,
  * timer at 10h–14h and GPIO at 20h–26h. Reading the low tick byte latches
  * the upper three bytes. The monitor uses @ref iox_gpio_read() and
  * @ref iox_gpio_write() for GPIO.
@@ -124,13 +124,13 @@
  *
  * @section device_storage Mounted images and FAT handles
  *
- * @ref firmware/lib/emulation/diskimg.c owns the mounted image files.
- * FEAT_ROMWBW enables 512-byte transfers, numbered image discovery,
- * and the ROM launcher. With FEAT_SIMH_FLOPPY enabled, the 88-DISK controller
- * presents 137-byte sectors as a byte stream and keeps one sector in a
- * cache. @ref floppy_flush() runs before another client seeks or closes
- * the image. A failed flush leaves the sector dirty so a later attempt
- * can retry it. See @ref firmware/lib/emulation/floppy.c.
+ * @ref firmware/lib/emulation/simh/image.c owns the mounted image files.
+ * FEAT_SIMH_HDSK enables hard disk transfers. FEAT_ROMWBW adds the ROM
+ * launcher and numbered HDSK image discovery. With FEAT_SIMH_FLOPPY
+ * enabled, the 88-DISK controller presents 137-byte sectors as a byte stream
+ * and caches one sector. @ref simh_floppy_flush() runs before a full sync
+ * or an image close. A failed flush leaves the sector dirty so a later attempt
+ * can retry it. See @ref firmware/lib/emulation/simh/floppy.c.
  *
  * @ref fat_execute() gives native guests access to files and directories
  * on the SD card. File and directory handles have separate number spaces.
@@ -150,11 +150,11 @@
  * Its resident Z80 code holds the reply between NDOS send and receive calls.
  * Without a standalone launch, drive A names the monitor's A export.
  *
- * Both clients use @ref cpmfs_transfer_record() for record I/O, two cached
- * file slots, and one directory cursor. @ref cpmfs_search_result() supplies
- * the byte count and slot for each client's directory format.
- * @ref cpmfs_close_all() releases the shared state.
- * The clock adapter in @ref cpmclock.h uses the physical RTC for BDOS clock operations.
+ * BDOS uses two file slots for record transfers and one directory cursor.
+ * Each search reply supplies the byte count and slot for the caller's
+ * directory format. @ref bdos_close_all releases the files and cursor.
+ * The clock adapter in @ref firmware/lib/emulation/calendar.h uses the
+ * physical RTC for BDOS clock operations.
  * Guest directory entries carry file and label data. Native FAT metadata
  * calls expose FAT modification dates. For the protocol details, see the
  * <a href="../../../docs/reference/dma-and-byte-io.md">DMA wire reference</a>

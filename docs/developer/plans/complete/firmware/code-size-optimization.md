@@ -207,43 +207,43 @@ The four largest modules account for 20,218 flash bytes. Start the
 
 | Rank | Module under `firmware/` | Flash | Static SRAM |
 | ---: | --- | ---: | ---: |
-| 1 | [lib/emulation/cpmfs.c](../../../../../firmware/lib/emulation/cpmfs.c) | 5,704 | 443 |
-| 2 | [lib/emulation/bdos.c](../../../../../firmware/lib/emulation/bdos.c) | 5,655 | 44 |
+| 1 | [lib/emulation/cpmfs.c](../../../../../firmware/lib/emulation/bdos/cache.c) | 5,704 | 443 |
+| 2 | [lib/emulation/bdos.c](../../../../../firmware/lib/emulation/bdos/bdos.c) | 5,655 | 44 |
 | 3 | [src/cli.c](../../../../../firmware/src/cli.c) | 4,476 | 0 |
 | 4 | [src/cpm.c](../../../../../firmware/src/cpm.c) | 4,383 | 161 |
 | 5 | [lib/util/zmodem.c](../../../../../firmware/lib/util/zmodem.c) | 3,372 | 0 |
 | 6 | [lib/util/ffwrap.c](../../../../../firmware/lib/util/ffwrap.c) | 3,019 | 564 |
-| 7 | [lib/emulation/fat.c](../../../../../firmware/lib/emulation/fat.c) | 2,700 | 234 |
+| 7 | [lib/emulation/fat.c](../../../../../firmware/lib/emulation/fat/fat.c) | 2,700 | 234 |
 | 8 | [src/memory.c](../../../../../firmware/src/memory.c) | 2,492 | 4 |
 | 9 | [src/file.c](../../../../../firmware/src/file.c) | 2,426 | 0 |
 | 10 | [src/z80.c](../../../../../firmware/src/z80.c) | 2,219 | 0 |
 | 11 | [lib/emulation/dma.c](../../../../../firmware/lib/emulation/dma.c) | 2,115 | 40 |
-| 12 | [lib/emulation/diskimg.c](../../../../../firmware/lib/emulation/diskimg.c) | 2,075 | 568 |
+| 12 | [lib/emulation/diskimg.c](../../../../../firmware/lib/emulation/simh/image.c) | 2,075 | 568 |
 | 13 | [lib/util/disasm.c](../../../../../firmware/lib/util/disasm.c) | 1,748 | 0 |
 | 14 | [src/z80ctrl.c](../../../../../firmware/src/z80ctrl.c) | 1,655 | 0 |
 | 15 | [lib/bus/z80.c](../../../../../firmware/lib/bus/z80.c) | 1,600 | 52 |
 | 16 | [lib/util/ihex.c](../../../../../firmware/lib/util/ihex.c) | 1,515 | 2 |
 | 17 | [lib/avr/avr_uart.c](../../../../../firmware/lib/avr/avr_uart.c) | 1,491 | 432 |
 | 18 | [lib/bus/memory.c](../../../../../firmware/lib/bus/memory.c) | 1,360 | 4 |
-| 19 | [lib/emulation/acia.c](../../../../../firmware/lib/emulation/acia.c) | 1,211 | 404 |
+| 19 | [lib/emulation/acia.c](../../../../../firmware/lib/emulation/simh/acia.c) | 1,211 | 404 |
 | 20 | [lib/peripherals/tms9918.c](../../../../../firmware/lib/peripherals/tms9918.c) | 1,128 | 16 |
-| 21 | [lib/emulation/floppy.c](../../../../../firmware/lib/emulation/floppy.c) | 1,032 | 150 |
+| 21 | [lib/emulation/floppy.c](../../../../../firmware/lib/emulation/simh/floppy.c) | 1,032 | 150 |
 | 22 | [lib/bus/memstream.c](../../../../../firmware/lib/bus/memstream.c) | 1,026 | 0 |
 | 23 | [src/io.c](../../../../../firmware/src/io.c) | 1,005 | 0 |
 | 24 | [lib/bus/io.c](../../../../../firmware/lib/bus/io.c) | 922 | 260 |
 | 25 | [src/hardware.c](../../../../../firmware/src/hardware.c) | 824 | 0 |
 | 26 | [lib/bus/bus.c](../../../../../firmware/lib/bus/bus.c) | 780 | 1 |
 | 27 | [lib/peripherals/mmc.c](../../../../../firmware/lib/peripherals/mmc.c) | 755 | 8 |
-| 28 | [lib/emulation/cpnet.c](../../../../../firmware/lib/emulation/cpnet.c) | 730 | 321 |
+| 28 | [lib/emulation/cpnet.c](../../../../../firmware/lib/emulation/bdos/share.c) | 730 | 321 |
 | 29 | [lib/util/strutil.c](../../../../../firmware/lib/util/strutil.c) | 724 | 0 |
 | 30 | [lib/emulation/control.c](../../../../../firmware/lib/emulation/control.c) | 600 | 14 |
-| 31 | [lib/emulation/fcb.c](../../../../../firmware/lib/emulation/fcb.c) | 581 | 0 |
+| 31 | [lib/emulation/fcb.c](../../../../../firmware/lib/emulation/bdos/fcb.c) | 581 | 0 |
 | 32 | [lib/util/term.c](../../../../../firmware/lib/util/term.c) | 578 | 98 |
 | 33 | [lib/peripherals/rtc.c](../../../../../firmware/lib/peripherals/rtc.c) | 524 | 0 |
 | 34 | [src/term.c](../../../../../firmware/src/term.c) | 500 | 2 |
 | 35 | [lib/emulation/msxkey.c](../../../../../firmware/lib/emulation/msxkey.c) | 346 | 2 |
 | 36 | [src/coleco.c](../../../../../firmware/src/coleco.c) | 208 | 0 |
-| 37 | [lib/emulation/cpmclock.c](../../../../../firmware/lib/emulation/cpmclock.c) | 180 | 0 |
+| 37 | [lib/emulation/cpmclock.c](../../../../../firmware/lib/emulation/calendar.c) | 180 | 0 |
 | 38 | [lib/iox/mcp23s17.c](../../../../../firmware/lib/iox/mcp23s17.c) | 176 | 22 |
 | 39 | [lib/peripherals/rtc_ds1302.c](../../../../../firmware/lib/peripherals/rtc_ds1302.c) | 152 | 0 |
 | 40 | [lib/avr/avr_spi.c](../../../../../firmware/lib/avr/avr_spi.c) | 132 | 0 |
@@ -281,7 +281,7 @@ changes that only move bytes between functions.
    missing or oversized files, the command tail, FCBs and boot behavior.
    Check `load_cpm_image` (516 bytes) and `cli_path` (440) for any
    remaining duplicate path logic.
-3. **BDOS metadata.** Check whether [file_metadata](../../../../../firmware/lib/emulation/bdos.c)
+3. **BDOS metadata.** Check whether [file_metadata](../../../../../firmware/lib/emulation/bdos/metadata.c)
    already shares the `mem_write16` call for `F_RANDREC` and `F_SIZE`.
    If the calls are separate, try one common write of the three bytes
    starting at `r0`. Keep `F_RANDREC` free of file lookups. Verify failed
@@ -336,7 +336,7 @@ Each row kept the listed functions out of line.
 | `cpmfs_set_mtime` | −242 | −242 | 138 |
 | `search_files` | −56 | −56 | 187 |
 | `write_record_fcb` | −10 | −10 | 188 |
-| `cpmfs_transfer_record` | +18 | +18 | 188 |
+| `record_transfer` | +18 | +18 | 188 |
 | `submit_present` and `cpmfs_set_mtime` | −508 | −518 | 76 |
 | Both plus `search_files` | −428 | −438 | 76 |
 

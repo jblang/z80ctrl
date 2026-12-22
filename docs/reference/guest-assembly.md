@@ -282,7 +282,7 @@ clock interface]
 [timer polling]: dma-and-byte-io.md#timer-port-access
 [timer example]: ../../guest/ticks.asm
 [binary RTC port access]: dma-and-byte-io.md#rtc-port-access
-[22-byte result buffer]: ../../firmware/lib/emulation/fat.h
+[22-byte result buffer]: ../../firmware/lib/emulation/fat/fat.h
 [File-reading example]: ../../guest/cat.asm
 [selection protocol]: dma-and-byte-io.md#move-the-mailbox-0x1a
 [guest test]: ../../guest/z8ctest.asm

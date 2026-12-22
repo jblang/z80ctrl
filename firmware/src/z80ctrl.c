@@ -29,7 +29,6 @@
 #include "z80ctrl.h"
 #include "harvard.h"
 #ifdef __AVR__
-#include "diskimg.h"
 #include "io.h"
 #include "memory.h"
 #include "mmc.h"

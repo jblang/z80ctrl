@@ -3,7 +3,7 @@
 #include <util/crc16.h>
 
 #include "avr_uart.h"
-#include "fat.h"
+#include "fat/fat.h"
 #include "zmodem.h"
 
 /* Recorded hex headers for sz -b -w 1024. Release the next burst only
@@ -79,9 +79,9 @@ void uart_set_rx_hook(uart_rx_hook_t fn, void* arg)
     context = arg;
 }
 
-FRESULT fat_guard_mutation(const char* name, bool close_cpmfs)
+FRESULT fat_guard_mutation(const char* name, bool close_bdos)
 {
-    assert(close_cpmfs);
+    assert(close_bdos);
     return !strcmp(name, "LOCK.BIN") ? FR_LOCKED : FR_OK;
 }
 

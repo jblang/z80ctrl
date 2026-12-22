@@ -28,7 +28,7 @@
 #include "chipsel.h"
 
 #if (BOARD_REV == 3 || BOARD_REV == 4)
-#include "control.h"
+#include "iox.h"
 #include "mcp23s17.h"
 /** @brief Expander direction register for the Rev 3/4 SD socket signals. */
 #define SD_IODIR IODIRB

@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "fat.h"
+#include "fat/fat.h"
 #include "ffwrap.h"
 
 #include "io.h"
@@ -48,7 +48,7 @@ static unsigned font_size;
 static bool missing;
 static unsigned reports, opens;
 
-FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+FRESULT fat_guard_mutation(const char* path, bool close_bdos)
 {
     assert(0); // The font loader only opens files for reading.
     return FR_DENIED;

@@ -7,7 +7,7 @@
 #pragma once
 
 #ifndef FEAT_ROMWBW
-/** @brief Include the RomWBW monitor launcher, numbered image discovery, and RomWBW image support. */
+/** @brief Include the RomWBW monitor launcher and numbered HDSK image discovery. */
 #define FEAT_ROMWBW 1
 #endif
 
@@ -32,7 +32,7 @@
 #endif
 
 /** @brief Whether a guest image controller owns monitor mounts. */
-#define FEAT_DISK_IMAGES (FEAT_ROMWBW || FEAT_SIMH_FLOPPY || FEAT_SIMH_HDSK)
+#define FEAT_DISK_IMAGES (FEAT_SIMH_FLOPPY || FEAT_SIMH_HDSK)
 
 #ifndef FEAT_BDOS_FAT
 /** @brief Enable standalone CP/M programs with FAT-backed BDOS. */

@@ -65,12 +65,35 @@ For the drivers that use these services under RomWBW, see the
 | [src](../../firmware/src) | Startup, command dispatch, file and memory operations, and CP/M and RomWBW loaders. |
 | [include](../../firmware/include) | Shared monitor declarations and limits. |
 | [lib/bus](../../firmware/lib/bus) | Board signal definitions, clock and bus handoff, memory transfers, debugger, and port routing. |
-| [lib/emulation](../../firmware/lib/emulation) | ACIA and z80ctrl ports, DMA, Altair floppy, block images, FAT handles, standalone BDOS, and CP/NET. |
+| [lib/emulation](../../firmware/lib/emulation) | DMA mailbox, z80ctrl control ports, IOX GPIO, MSX keyboard and calendar conversions. |
+| [lib/emulation/fat](../../firmware/lib/emulation/fat) | Native FAT commands, access checks, file handles, directory cursors and path operations. |
+| [lib/emulation/bdos](../../firmware/lib/emulation/bdos) | Shared BDOS mailbox, standalone launch, exported drives and CP/M file operations. |
+| [lib/emulation/simh](../../firmware/lib/emulation/simh) | SIMH command parser, paper tape, guest file searches, timers, session clocks, interrupts, mounted images, HDSK and Altair floppy controllers. |
+| [lib/emulation/simh/acia.c](../../firmware/lib/emulation/simh/acia.c) | 6850 serial ports can use UARTs or files even with SIMH disabled. The [reader and punch](../../firmware/lib/emulation/simh/tape.c) require SIMH. |
 | [lib/avr](../../firmware/lib/avr) | GPIO, UART, SPI, and timer backends for the ATmega1284P and AVR128DB64. |
 | [lib/peripherals](../../firmware/lib/peripherals) and [lib/iox](../../firmware/lib/iox) | SD card, chip selects, RTC, video, sound, flash, and MCP23S17. |
 | [lib/fatfs](../../firmware/lib/fatfs) | Bundled FatFs, its configuration, and the disk I/O adapter. |
 | [lib/util](../../firmware/lib/util) | Terminal helpers, FatFs wrappers, Intel HEX, X/Ymodem, ZMODEM, disassembler, and string parsing. |
 
+Standalone ZSDOS and CP/NET both enter [bdos_execute]. For a file call,
+[drive.c] selects the directory and checks write protection. Follow the
+operation from there. For example, [record.c] moves data between guest RAM
+and FatFs, [cache.c] reuses open handles, and [fcb.c] updates extent fields.
+See [handlers and matching tests] for the other operations.
+
+Public functions in each emulation subdirectory start with the module name.
+[bdos.h] declares the BDOS interface. The prefixes of helpers in [internal.h]
+identify their files, such as `record_transfer()` and `cache_open_record()`.
+
+[bdos_execute]: ../../firmware/lib/emulation/bdos/bdos.c
+[bdos.h]: ../../firmware/lib/emulation/bdos/bdos.h
+[internal.h]: ../../firmware/lib/emulation/bdos/internal.h
+[drive.c]: ../../firmware/lib/emulation/bdos/drive.c
+[fcb.c]: ../../firmware/lib/emulation/bdos/fcb.c
+[handlers and matching tests]: firmware-build.md#handlers-and-matching-tests
+
+[record.c]: ../../firmware/lib/emulation/bdos/record.c
+[cache.c]: ../../firmware/lib/emulation/bdos/cache.c
 [load command]: ../../firmware/src/file.c
 [run command]: ../../firmware/src/z80.c
 [Rev 6 schematic]: ../../hardware/rev6/z80ctrl_schematic_REV6.pdf

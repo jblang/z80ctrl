@@ -186,7 +186,7 @@ run under CP/M 2.2. `URL.COM` requested version 004 or later and quit.
 
 ##### ACIA1 file attachments
 
-Check [ACIA1](../../../../../firmware/lib/emulation/acia.c) input and output
+Check [ACIA1](../../../../../firmware/lib/emulation/simh/acia.c) input and output
 independently on every FEh tape command, including after a debugger
 stop. Use the existing [serial attachment](../../../../reference/monitor-commands.md#serial-attachments)
 code and file handles. ACIA0 continues to serve the console.
@@ -295,7 +295,7 @@ timer or driver changes, leave it for a separate follow-up.
 
 ##### CPU speed and elapsed time
 
-- Reuse the [clock divider and restart path](../../../../../firmware/lib/emulation/simh.c).
+- Reuse the [clock divider and restart path](../../../../../firmware/lib/emulation/simh/simh.c).
   On a 20 MHz Rev 6, verify `CPU 2` and `CPU 4` select divisors 10 and 5.
   Map the zero request from `CPU M` to the maximum configured speed.
   For other requests select a supported divider within board limits.
@@ -313,7 +313,7 @@ timer or driver changes, leave it for a separate follow-up.
 
 ##### RTC
 
-- Reuse [cpmclock.c](../../../../../firmware/lib/emulation/cpmclock.c). Latch
+- Reuse [cpmclock.c](../../../../../firmware/lib/emulation/calendar.c). Latch
   six BCD bytes (year through second) for ZSDOS or a little-endian day
   number (1 on 1978-01-01) and three BCD time bytes for CP/M 3. Add the
   inverse day conversion for setting CP/M 3 time. Use the deferred
@@ -446,7 +446,7 @@ Derive the layout from the test image before reusing any transfer code.
   directory listing and a file copy. Record the image geometry and status
   bytes. Compare the copy after remounting.
 - Gate FDh behind a separate compile-time flag
-  (`FEAT_SIMH_HDSK=1` by default) on fixed port FDh. Reuse the [disk image slots](../../../../../firmware/lib/emulation/diskimg.h)
+  (`FEAT_SIMH_HDSK=1` by default) on fixed port FDh. Reuse the [disk image slots](../../../../../firmware/lib/emulation/simh/image.h)
   and their file ownership, write protection and flush handling. Define
   how HDSK0 selects a slot while floppy A: occupies slot 0. Match the
   reported sector size and preserve neighboring records on partial
@@ -1938,12 +1938,12 @@ At the end of the pre-migration hardware tests the card held the native
 
 ## Modified files
 
-- **Firmware.** [FEh parser](../../../../../firmware/lib/emulation/simh.c),
-  [ACIA attachments](../../../../../firmware/lib/emulation/acia.c),
-  [clocks](../../../../../firmware/lib/emulation/simh_clock.c),
-  [interrupts](../../../../../firmware/lib/emulation/simh_irq.c),
-  [FDh controller](../../../../../firmware/lib/emulation/simh_hdsk.c),
-  [image slots](../../../../../firmware/lib/emulation/diskimg.c) and
+- **Firmware.** [FEh parser](../../../../../firmware/lib/emulation/simh/simh.c),
+  [ACIA attachments](../../../../../firmware/lib/emulation/simh/acia.c),
+  [clocks](../../../../../firmware/lib/emulation/simh/clock.c),
+  [interrupts](../../../../../firmware/lib/emulation/simh/irq.c),
+  [FDh controller](../../../../../firmware/lib/emulation/simh/hdsk.c),
+  [image slots](../../../../../firmware/lib/emulation/simh/image.c) and
   [port dispatch](../../../../../firmware/lib/bus/io.c).
   The follow-up removes the redundant handlers from
   [DMA dispatch](../../../../../firmware/lib/emulation/dma.c) and

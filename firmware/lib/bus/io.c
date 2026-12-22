@@ -31,7 +31,7 @@
 #include <stdio.h>
 #include <util/delay.h>
 
-#include "floppy.h"
+#include "simh/floppy.h"
 #include "emulation_config.h"
 #if FEAT_MSX_KEY
 #include "msxkey.h"
@@ -48,10 +48,10 @@
 #if FEAT_TMS9918
 #include "tms9918.h"
 #endif
-#include "acia.h"
-#include "simh.h"
-#include "simh_hdsk.h"
-#include "simh_irq.h"
+#include "simh/acia.h"
+#include "simh/simh.h"
+#include "simh/hdsk.h"
+#include "simh/irq.h"
 #include "control.h"
 #include "dma.h"
 #if FEAT_BENCHMARK
@@ -495,10 +495,10 @@ static NOINLINE void iorq_run_dma(void)
 static NOINLINE uint8_t iorq_read_floppy(uint8_t addr)
 {
     if (addr == DISK_BASE)
-        return floppy_status();
+        return simh_floppy_status();
     if (addr == DISK_BASE + 1)
-        return floppy_sector();
-    return floppy_read();
+        return simh_floppy_sector();
+    return simh_floppy_read();
 }
 /** @brief Write an Altair 88-DISK controller port out of line so iorq_dispatch() avoids register spills.
  * @param addr Port address in DISK_BASE..DISK_BASE+2.
@@ -507,11 +507,11 @@ static NOINLINE uint8_t iorq_read_floppy(uint8_t addr)
 static NOINLINE void iorq_write_floppy(uint8_t addr, uint8_t data)
 {
     if (addr == DISK_BASE)
-        floppy_select(data);
+        simh_floppy_select(data);
     else if (addr == DISK_BASE + 1)
-        floppy_control(data);
+        simh_floppy_control(data);
     else
-        floppy_write(data);
+        simh_floppy_write(data);
 }
 #else
 /** @brief Altair 88-DISK controller disabled at build time. */
@@ -647,7 +647,7 @@ void iorq_dispatch(void)
         IOWAIT_DISPATCH_LABEL(dispatch_read)
 
         if (SW_PORT(CTRL_BASE, addr == CTRL_BASE)) {
-            data = ctrl_sel_read();
+            data = control_sel_read();
         } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 2)) {
             data = dma_probe();
         } else if (SW_FLOPPY_MATCH(addr)) {
@@ -659,7 +659,7 @@ void iorq_dispatch(void)
                 goto external_read;
             data = (off & 1) ? acia_read(unit) : acia_status(unit);
         } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 1)) {
-            data = ctrl_dat_read();
+            data = control_dat_read();
 #if FEAT_SIMH_HDSK
         } else if (SW_PORT(SIMH_HDSK_PORT, addr == SIMH_HDSK_PORT)) {
             data = simh_hdsk_read();
@@ -717,7 +717,7 @@ void iorq_dispatch(void)
                 else
                     goto external_write;
             } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE)) {
-                ctrl_sel_write(data);
+                control_sel_write(data);
             } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 2)) {
                 dma_command(data);
             } else if (SW_FLOPPY_MATCH(addr)) {
@@ -732,7 +732,7 @@ void iorq_dispatch(void)
                 else
                     acia_control(unit, data);
             } else if (SW_PORT(CTRL_BASE, addr == CTRL_BASE + 1)) {
-                ctrl_dat_write(data);
+                control_dat_write(data);
             } else if (SW_MSX_WRITE_LO(addr)) {
                 msxkey_setrow(data);
             } else {

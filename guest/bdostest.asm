@@ -30,7 +30,7 @@ start:
         include "z80ctrl.asm"
 
 ; ============================================================================
-; BDOS function codes (firmware/lib/emulation/cpmfs.h)
+; BDOS function codes (firmware/lib/emulation/bdos/calls.h)
 ; ============================================================================
 BDOS_FN_TERM:   equ     0
 BDOS_FN_ALLRST: equ     13

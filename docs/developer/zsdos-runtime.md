@@ -85,9 +85,9 @@ BDOS again from inside a handler would overwrite the outer call's state.
    `file_call` loads the original function number from `funct`.
    `submit` copies the operand from `arword` and the buffer address from
    `dma` into the mailbox, then writes opcode `50h` to port `07h`.
-3. **Complete the read.** The [AVR handler] resolves drive A: to the
+3. **Complete the read.** The [AVR handler] uses [drive selection] to map A: to the
    launch directory and configured drives B: through H: to monitor
-   exports. After [cpmfs_transfer_record] succeeds, the handler writes
+   exports. After [record_transfer] succeeds, the handler writes
    128 bytes to the selected Z80 buffer and updates the FCB. When the Z80 resumes,
    `submit` reads `bdos_reply` into HL and saves it in `pexit`.
 
@@ -131,7 +131,7 @@ with CP/NET, see the [wire reference] and the [mapped-drive copy walkthrough](ro
 - **Record positioning.** `random_record` (function 36) calculates the
   random record number in the caller's FCB on the Z80. Changes to how a
   record is located or transferred in a FAT file belong in
-  [cpmfs_transfer_record].
+  [record_transfer].
 - **Clock and file dates.** Functions 98 and 99 call the installed
   `gstime` vector. The default `clock_service` translates them to mailbox
   functions `80h` and `81h`. For directory searches, `search_dates` calls
@@ -166,10 +166,11 @@ For a board run, use the [guest test setup] with disposable media.
 [RomWBW port]: romwbw-port.md
 [guest/zsdos.asm]: ../../guest/zsdos.asm
 [cli_runcom]: ../../firmware/src/cpm.c
-[header signature]: ../../firmware/lib/emulation/bdos.h
+[header signature]: ../../firmware/lib/emulation/bdos/bdos.h
 [z80_run]: ../../firmware/lib/bus/z80.c
-[AVR handler]: ../../firmware/lib/emulation/bdos.c
-[cpmfs_transfer_record]: ../../firmware/lib/emulation/cpmfs.c
+[drive selection]: ../../firmware/lib/emulation/bdos/drive.c
+[AVR handler]: ../../firmware/lib/emulation/bdos/bdos.c
+[record_transfer]: ../../firmware/lib/emulation/bdos/record.c
 [wire reference]: ../reference/dma-and-byte-io.md#shared-bdos-service-0x50
 [runtime reference]: ../reference/dma-and-byte-io.md#standalone-zsdos
 [guest build]: ../../firmware/scripts/guest_build.py

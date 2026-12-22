@@ -810,13 +810,13 @@ checks for this plan.
 [Rev 6]: ../../../../../firmware/lib/bus/bus_rev56.h
 [expander driver]: ../../../../../firmware/lib/iox/mcp23s17.c
 [memory transfer]: ../../../../../firmware/lib/bus/memory.c
-[bdos.c]: ../../../../../firmware/lib/emulation/bdos.c
+[bdos.c]: ../../../../../firmware/lib/emulation/bdos/bdos.c
 [earlier PIP traces]: iorq-optimization.md#individual-file-and-bus-operations
 [HDSK]: ../../../../reference/dma-and-byte-io.md#simh-hard-disk-controller-fdh
 [deferred bus work]: ../../../firmware-architecture.md#from-a-port-write-to-a-dma-reply
 [existing three ports]: ../../../../reference/dma-and-byte-io.md#default-ports
-[file engine]: ../../../../../firmware/lib/emulation/cpmfs.c
-[FatFs handler]: ../../../../../firmware/lib/emulation/fat.c
+[file engine]: ../../../../../firmware/lib/emulation/bdos/record.c
+[FatFs handler]: ../../../../../firmware/lib/emulation/fat/fat.c
 [guest library]: ../../../../../guest/z80ctrl.asm
 [CAT]: ../../../../../guest/cat.asm
 [ZSDOS]: ../../../../../guest/zsdos.asm

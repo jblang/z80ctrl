@@ -24,7 +24,7 @@
 
 #include "avr_uart.h"
 #include "compiler.h"
-#include "fat.h"
+#include "fat/fat.h"
 #include "ffwrap.h"
 #include "strutil.h"
 #include "xmodem.h"

@@ -8,7 +8,7 @@
 #include "io.h"
 #include "memory.h"
 #include "msxkey.h"
-#include "acia.h"
+#include "simh/acia.h"
 #include "tms9918.h"
 #include "emulation_config.h"
 #include "control.h"
@@ -82,12 +82,12 @@ void tms_save_status(uint8_t d) { (void)d; }
 void tms_save_reg(uint8_t d) { (void)d; }
 uint8_t msxkey_scanrow(void) { return 0; }
 void msxkey_setrow(uint8_t r) { (void)r; }
-uint8_t floppy_status(void) { return 0; }
-uint8_t floppy_sector(void) { return 0; }
-uint8_t floppy_read(void) { return 0; }
-void floppy_select(uint8_t d) { (void)d; }
-void floppy_control(uint8_t d) { (void)d; }
-void floppy_write(uint8_t d) { (void)d; }
+uint8_t simh_floppy_status(void) { return 0; }
+uint8_t simh_floppy_sector(void) { return 0; }
+uint8_t simh_floppy_read(void) { return 0; }
+void simh_floppy_select(uint8_t d) { (void)d; }
+void simh_floppy_control(uint8_t d) { (void)d; }
+void simh_floppy_write(uint8_t d) { (void)d; }
 uint8_t dma_probe(void) { return DMA_MAGIC; }
 void dma_command(uint8_t d) { (void)d; }
 
@@ -134,10 +134,10 @@ static void test_timer_ports(void)
     assert(port_in(CTRL_BASE + 1) == 1);
     port_out(CTRL_BASE + 1, 0xff);
     assert(port_in(CTRL_BASE + 1) == 1);
-    ctrl_reset();
+    control_reset();
     port_out(CTRL_BASE, 0x12);
     assert(port_in(CTRL_BASE + 1) == 0);
-    ctrl_reset();
+    control_reset();
 }
 
 #if FEAT_RTC
@@ -193,7 +193,7 @@ static void test_seconds_latch(void)
     assert(port_in(CTRL_BASE + 1) == 12 && port_in(CTRL_BASE) == 0);
     assert(read_field(4) == 1 && clock_reads == 7);
     clock_value.minute = 0x14;
-    ctrl_reset();
+    control_reset();
     assert(read_field(1) == 14);
 }
 
@@ -252,7 +252,7 @@ static void test_seconds_write(void)
     write_field(0, 3);
     assert(clock_writes == 4 && clock_value.minute == 0x42);
     write_field(1, 18);
-    ctrl_reset();
+    control_reset();
     write_field(0, 4);
     assert(clock_writes == 5 && clock_value.minute == 0x42);
 }
@@ -273,9 +273,9 @@ static void test_nvram(void)
         assert(ram[capacity - 1] == 0x9a && !ram[0]);
     }
     write_field(9, 1);
-    ctrl_reset();
+    control_reset();
     assert(read_field(9) == 0xff && !clock_reads && !clock_writes);
-    ctrl_reset();
+    control_reset();
 }
 #endif
 
@@ -285,7 +285,7 @@ int main(void)
     test_iox_startup();
     iorq_init();
     test_iox();
-    ctrl_reset();
+    control_reset();
     test_timer_ports();
 
 #if FEAT_RTC

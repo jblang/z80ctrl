@@ -4,6 +4,7 @@
 #include "emulation_config.h"
 #include "avr_spi.h"
 #include "control.h"
+#include "iox.h"
 #include "chipsel.h"
 #include "mcp23s17.h"
 
@@ -160,26 +161,26 @@ void test_iox_startup(void)
 
 static void set(uint8_t selector, uint8_t data)
 {
-    ctrl_sel_write(selector);
-    ctrl_dat_write(data);
+    control_sel_write(selector);
+    control_dat_write(data);
 }
 
 static uint8_t get(uint8_t selector)
 {
-    ctrl_sel_write(selector);
-    return ctrl_dat_read();
+    control_sel_write(selector);
+    return control_dat_read();
 }
 
 static void test_selectors(void)
 {
-    assert(ctrl_sel_read() == 0x20 && ctrl_dat_read() == 1);
+    assert(control_sel_read() == 0x20 && control_dat_read() == 1);
     unsigned before = frames;
     for (unsigned s = 0; s < 256; s++) {
         if (s >= 0x20 && s <= 0x26)
             continue;
-        ctrl_sel_write(0x23);
+        control_sel_write(0x23);
         uint8_t data = get(s);
-        assert(ctrl_sel_read() == s);
+        assert(control_sel_read() == s);
         if (s >= 0x10 && s <= 0x14)
             assert(data == (s == 0x10 ? 50 : 0));
         else if (s == 0x15)
@@ -190,10 +191,10 @@ static void test_selectors(void)
         else
             assert(data == 0xff);
 #endif
-        ctrl_dat_write(0x35);
+        control_dat_write(0x35);
         if (s == 0x15)
-            assert(ctrl_dat_read() == 1);
-        assert(frames == before && ctrl_sel_read() == s);
+            assert(control_dat_read() == 1);
+        assert(frames == before && control_sel_read() == s);
     }
 
     // Invalid targets replace the previous selection and must never alias it.
@@ -204,11 +205,11 @@ static void test_selectors(void)
             continue;
         for (unsigned reg = 0; reg < 6; reg++) {
             set(0x21 + reg, 0x35);
-            assert(ctrl_dat_read() == 0xff);
+            assert(control_dat_read() == 0xff);
         }
         assert(frames == before);
     }
-    ctrl_reset();
+    control_reset();
 }
 
 static void test_gpio(void)
@@ -228,7 +229,7 @@ static void test_gpio(void)
                 expected &= ~masks[chip];
             uint8_t wire = offset < 2 ? ~expected : expected;
             assert(regs[chip][reg] == wire);
-            assert(ctrl_dat_read() == expected);
+            assert(control_dat_read() == expected);
             assert(opcode == (0x41 | chip << 1) && (reg ^ 1) == gpio[offset]);
             assert(frames == before + 2 && !selected);
         }
@@ -239,8 +240,8 @@ void test_iox(void)
 {
     test_selectors();
     test_gpio();
-    ctrl_reset();
-    assert(ctrl_sel_read() == 0x20 && ctrl_dat_read() == 1);
+    control_reset();
+    assert(control_sel_read() == 0x20 && control_dat_read() == 1);
 }
 
 unsigned iox_frames(void)

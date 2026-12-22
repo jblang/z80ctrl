@@ -6,9 +6,9 @@
 #include "diskio.h"
 #include "avr_uart.h"
 #include "bus.h"
-#include "diskimg.h"
-#include "floppy.h"
-#include "fat.h"
+#include "simh/image.h"
+#include "simh/floppy.h"
+#include "fat/fat.h"
 #include "ihex.h"
 #include "io.h"
 #include "memory.h"
@@ -202,9 +202,9 @@ FRESULT f_write(FIL* fp, const void* buf, UINT len, UINT* written)
     return write_result;
 }
 
-FRESULT fat_guard_mutation(const char* path, bool close_cpmfs)
+FRESULT fat_guard_mutation(const char* path, bool close_bdos)
 {
-    assert(close_cpmfs);
+    assert(close_bdos);
     return FR_OK;
 }
 
@@ -581,28 +581,28 @@ static void check_short_dma_write(void)
 static void check_short_disk_write(void)
 {
     reset();
-    file_size = DISKIMG_RAW137_77_BYTES;
+    file_size = SIMH_RAW137_77_BYTES;
     memset(file_data, 0, 3);
-    assert(floppy_mount(0, "disk.img"));
-    floppy_select(0);
-    floppy_control(0x04); // Load the head.
-    assert(floppy_sector() == 0);
-    floppy_control(0x80); // Start writing.
+    assert(simh_floppy_mount(0, "disk.img"));
+    simh_floppy_select(0);
+    simh_floppy_control(0x04); // Load the head.
+    assert(simh_floppy_sector() == 0);
+    simh_floppy_control(0x80); // Start writing.
     for (unsigned i = 0; i < 137; i++)
-        floppy_write(i);
+        simh_floppy_write(i);
 
     write_limit = 80;
-    floppy_write(0xff); // The extra byte triggers the sector write.
+    simh_floppy_write(0xff); // The extra byte triggers the sector write.
     assert(calls.file_writes == 1 && calls.write_errors == 1);
-    assert(floppy_sector() == 0xff);
+    assert(simh_floppy_sector() == 0xff);
 
     write_limit = sizeof file_data;
-    assert(floppy_sector() == 2);
+    assert(simh_floppy_sector() == 2);
     assert(calls.file_writes == 3 && file_position == 137);
     for (unsigned i = 0; i < 137; i++)
         assert(file_data[i] == i);
-    floppy_unmount(0);
-    floppy_select(8);
+    simh_floppy_unmount(0);
+    simh_floppy_select(8);
 }
 
 static void check_short_xmodem_write(void)

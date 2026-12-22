@@ -47,7 +47,7 @@
 #include "compiler.h"
 #include "xmodem.h"
 #include "ffwrap.h"
-#include "fat.h"
+#include "fat/fat.h"
 
 #include "avr_uart.h"
 

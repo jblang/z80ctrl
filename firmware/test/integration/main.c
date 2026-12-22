@@ -5,13 +5,13 @@
 
 #define FAT_IMAGE_STREAMS
 #include "../fat_image.h"
-#include "acia.h"
+#include "simh/acia.h"
 #include "avr_uart.h"
 #include "board.h"
 #include "console.h"
-#include "cpmfs.h"
-#include "diskimg.h"
-#include "fat.h"
+#include "bdos/bdos.h"
+#include "simh/image.h"
+#include "fat/fat.h"
 #include "io.h"
 #include "memory.h"
 #include "control.h"
@@ -57,11 +57,11 @@ static int close_image(void)
         if (!acia_attach(unit, ACIA_INPUT, ACIA_UNATTACHED, NULL))
             failed = true;
     }
-    if (FEAT_CPM_FAT && cpmfs_close_all() != FR_OK)
+    if (FEAT_CPM_FAT && bdos_close_all(true) != FR_OK)
         failed = true;
     fat_close_all();
-    for (uint8_t unit = 0; unit < DISKIMG_NUM_DRIVES; unit++)
-        if (diskimg_get(unit)->mounted && diskimg_unmount(unit) != FR_OK)
+    for (uint8_t unit = 0; unit < SIMH_IMAGE_COUNT; unit++)
+        if (simh_image_get(unit)->mounted && simh_image_unmount(unit) != FR_OK)
             failed = true;
     if (f_mount(NULL, "", 0) != FR_OK)
         failed = true;

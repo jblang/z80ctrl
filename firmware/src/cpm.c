@@ -47,12 +47,11 @@
 
 #include "ff.h"
 
-#include "bdos.h"
+#include "bdos/bdos.h"
 #include "dma.h"
-#include "cpnet.h"
-#include "diskimg.h"
-#include "floppy.h"
-#include "acia.h"
+#include "simh/image.h"
+#include "simh/floppy.h"
+#include "simh/acia.h"
 
 #include "memory.h"
 #include "memstream.h"
@@ -68,9 +67,9 @@
 #if FEAT_SIMH_FLOPPY
 void cli_boot(int argc, char* argv[])
 {
-    if (argc == 2 && !floppy_mount(0, argv[1]))
+    if (argc == 2 && !simh_floppy_mount(0, argv[1]))
         return;
-    if (floppy_bootload()) {
+    if (simh_floppy_bootload()) {
         z80_reset(0);
         z80_run();
     }
@@ -88,11 +87,12 @@ void cli_romwbw(int argc, char* argv[])
         strcpy_P(default_rom, PSTR("/romwbw/romwbw.rom"));
         rom = default_rom;
     }
-    diskimg_init();
+#if FEAT_SIMH_HDSK
+    simh_image_discover();
     /* HBIOS assumes every successful transfer on HDSK0/1 is 512 bytes. */
     for (uint8_t unit = 1; unit <= 2; ++unit) {
-        const diskimg_slot_t* slot = diskimg_get(unit);
-        bool compatible = slot->format == DISKIMG_FMT_RAW512_HD;
+        const simh_image_t* slot = simh_image_get(unit);
+        bool compatible = slot->format == SIMH_IMAGE_HDSK;
 #if FEAT_SIMH_HDSK_ALTAIR
         compatible = compatible && !slot->hdsk_simh;
 #endif
@@ -101,6 +101,7 @@ void cli_romwbw(int argc, char* argv[])
             return;
         }
     }
+#endif
     if (mem_loadbin(mem_write_banked, rom, 0, 0, 0) != UINT32_MAX) {
         z80_reset(0);
         z80_run();
@@ -162,7 +163,7 @@ static int8_t image_drive(const char* arg)
     if (drive < 0) {
         /* Existing image scripts may use decimal spellings such as 01. */
         uint32_t number;
-        if (parse_dec(arg, DISKIMG_NUM_DRIVES - 1, &number))
+        if (parse_dec(arg, SIMH_IMAGE_COUNT - 1, &number))
             return number;
         puts_P(PSTR("drive must be A-H or 0-7"));
     }
@@ -173,8 +174,8 @@ void cli_mount(int argc, char* argv[])
 {
     if (argc == 1) {
         bool any = false;
-        for (uint8_t i = 0; i < DISKIMG_NUM_DRIVES; ++i) {
-            const diskimg_slot_t* slot = diskimg_get(i);
+        for (uint8_t i = 0; i < SIMH_IMAGE_COUNT; ++i) {
+            const simh_image_t* slot = simh_image_get(i);
             if (!slot->mounted)
                 continue;
             char name[13];
@@ -212,16 +213,16 @@ void cli_mount(int argc, char* argv[])
 #if FEAT_SIMH_HDSK_ALTAIR
     if (argc == 4) {
         if (!strcasecmp_P(argv[3], PSTR("simh")))
-            diskimg_mount(drive, argv[2], DISKIMG_MNT_SIMH);
+            simh_image_mount(drive, argv[2], SIMH_MOUNT_ALTAIR);
         else
             puts_P(PSTR("HDSK geometry must be simh"));
         return;
     }
 #endif
 #if FEAT_SIMH_FLOPPY
-    floppy_mount(drive, argv[2]);
+    simh_floppy_mount(drive, argv[2]);
 #else
-    diskimg_mount(drive, argv[2], 0);
+    simh_image_mount(drive, argv[2], 0);
 #endif
 }
 
@@ -232,9 +233,9 @@ void cli_unmount(int argc, char* argv[])
     if (drive < 0)
         return;
 #if FEAT_SIMH_FLOPPY
-    floppy_unmount(drive);
+    simh_floppy_unmount(drive);
 #else
-    diskimg_unmount(drive);
+    simh_image_unmount(drive);
 #endif
 }
 #endif
@@ -274,29 +275,29 @@ void cli_bdosdbg(int argc, char* argv[])
 void cli_share(int argc, char* argv[])
 {
     if (argc == 1) {
-        cpnet_list_mounts();
+        bdos_list_shares();
         return;
     }
     int8_t drv = parse_drive(argv[1]);
     if (argc == 2) {
         if (drv >= 0)
-            cpnet_mount(drv, ".", false);
+            bdos_share(drv, ".", false);
         else
-            cpnet_mount(0, argv[1], false);
+            bdos_share(0, argv[1], false);
         return;
     }
     if (drv < 0 || (argc == 4 && strcasecmp_P(argv[3], PSTR("ro")) != 0)) {
         puts_P(PSTR("usage: share [drive] [directory] [ro]"));
         return;
     }
-    cpnet_mount(drv, argv[2], argc == 4);
+    bdos_share(drv, argv[2], argc == 4);
 }
 
 void cli_unshare(int argc, char* argv[])
 {
     (void)argc;
     if (strcasecmp_P(argv[1], PSTR("all")) == 0) {
-        cpnet_unmount_all();
+        bdos_unshare_all();
         return;
     }
     int8_t drv = parse_drive(argv[1]);
@@ -304,7 +305,7 @@ void cli_unshare(int argc, char* argv[])
         puts_P(PSTR("usage: unshare <drive|all>"));
         return;
     }
-    cpnet_unmount(drv);
+    bdos_unshare(drv);
 }
 #endif
 
