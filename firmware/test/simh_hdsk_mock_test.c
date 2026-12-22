@@ -9,8 +9,6 @@
 #include "io.h"
 #include "memory.h"
 
-_Static_assert(FEAT_ROMWBW || !FF_USE_FASTSEEK, "Omit fast-seek maps without RomWBW");
-
 static uint8_t ram[65536];
 static uint8_t media[512];
 static uint8_t persisted[512];

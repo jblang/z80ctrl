@@ -190,6 +190,9 @@ static const char cli_features[] PROGMEM =
 #if FEAT_DISASM
     "disasm\n"
 #endif
+#if FEAT_FASTSEEK
+    "fastseek\n"
+#endif
 #if FEAT_HELP_DESCRIPTIONS
     "help_descriptions\n"
 #endif
@@ -201,9 +204,6 @@ static const char cli_features[] PROGMEM =
 #endif
 #if FEAT_PATH
     "path\n"
-#endif
-#if FEAT_ROMWBW
-    "romwbw\n"
 #endif
 #if FEAT_RTC && FEAT_RTC_DS1302
     "rtc_ds1302\n"

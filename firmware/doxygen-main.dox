@@ -147,7 +147,9 @@
  * FEAT_SIMH_HDSK enables @ref firmware/lib/emulation/simh/hdsk.c on FDh.
  * Units 0–6 use slots B–H. RomWBW uses 512-byte sectors. The optional
  * AltairZ80 geometry uses 128-byte records on 8 MiB images.
- * FEAT_ROMWBW adds the ROM launcher and numbered HDSK image discovery.
+ * HDSK also provides the RomWBW launcher and numbered image discovery.
+ * FEAT_FASTSEEK enables FatFs cluster maps for both controllers. Images
+ * with more than two extents fall back to ordinary seeks.
  *
  * With FEAT_SIMH_FLOPPY enabled, the 88-DISK controller presents
  * 137-byte sectors as a byte stream

@@ -127,7 +127,7 @@ void cli_coleco(int argc, char* argv[]);
  */
 void cli_boot(int argc, char* argv[]);
 #endif
-#if FEAT_ROMWBW
+#if FEAT_SIMH_HDSK
 /** @brief Load a RomWBW ROM image at address zero and start the Z80.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by an optional image path (defaults to

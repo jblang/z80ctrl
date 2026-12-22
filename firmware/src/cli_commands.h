@@ -95,7 +95,7 @@ CMD("rd", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
 CMD("ren", 2, CLI_ANY, CLI_U_FROM_TO, "rename/move a file or directory (alias mv)", cli_ren)
 CMD("rm", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
 CMD("rmdir", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
-#if FEAT_ROMWBW
+#if FEAT_SIMH_HDSK
 CMD("romwbw", 0, 1, CLI_U_FILENAME_OPT, "load and run RomWBW ROM image", cli_romwbw)
 #endif
 CMD("run", 0, 1, CLI_U_ADDR_OPT, "execute code at address", cli_run)

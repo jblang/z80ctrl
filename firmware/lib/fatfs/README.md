@@ -49,9 +49,11 @@ remaining differences implement these project requirements.
 - `f_sync` keeps the file marked as modified until the flush succeeds.
   Ordinary writes preserve the last access date. Replacing a FAT file
   clears the old creation fraction and access date.
-- [ffconf.h](ffconf.h) sets the firmware options, including fast seek
-  when RomWBW and an image controller are enabled. The configuration and
-  API revision IDs must both be `80386`.
+- [ffconf.h](ffconf.h) sets `FF_USE_FASTSEEK` from `FEAT_FASTSEEK` in
+  [emulation_config.h](../emulation/emulation_config.h). It defaults to
+  on when either disk controller is enabled. All users of `FIL` must see
+  the same setting. The configuration and API revision IDs must both
+  be `80386`.
 
 Keep the project [disk adapter](diskio.c) and [control codes](diskio.h)
 together. The optional `ffsystem.c` and `ffunicode.c` sources did not

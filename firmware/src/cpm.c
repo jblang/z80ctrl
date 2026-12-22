@@ -76,7 +76,7 @@ void cli_boot(int argc, char* argv[])
 }
 #endif
 
-#if FEAT_ROMWBW
+#if FEAT_SIMH_HDSK
 void cli_romwbw(int argc, char* argv[])
 {
     char default_rom[20]; /* RAM copy of the default path stored in AVR flash. */
@@ -87,7 +87,6 @@ void cli_romwbw(int argc, char* argv[])
         strcpy_P(default_rom, PSTR("/romwbw/romwbw.rom"));
         rom = default_rom;
     }
-#if FEAT_SIMH_HDSK
     simh_image_discover();
     /* HBIOS assumes every successful transfer on HDSK0/1 is 512 bytes. */
     for (uint8_t unit = 1; unit <= 2; ++unit) {
@@ -101,7 +100,6 @@ void cli_romwbw(int argc, char* argv[])
             return;
         }
     }
-#endif
     if (mem_loadbin(mem_write_banked, rom, 0, 0, 0) != UINT32_MAX) {
         z80_reset(0);
         z80_run();

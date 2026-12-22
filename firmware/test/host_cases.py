@@ -50,8 +50,8 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("cli-no-bdos", cli_sources, (*no_rtc, "-DFEAT_BDOS_FAT=0"))
     run_rev6_mock("cli-no-altair", cli_sources, (*no_rtc, "-DFEAT_SIMH_FLOPPY=0"))
     no_simh = ("-DFEAT_SIMH=0", "-DFEAT_SIMH_HDSK=0")
-    native_flags = (*no_simh, "-DFEAT_ROMWBW=0", "-DFEAT_SIMH_FLOPPY=0", "-DFEAT_BDOS_FAT=0")
-    run_rev6_mock("cli-no-romwbw", cli_sources, (*no_rtc, "-DFEAT_ROMWBW=0"))
+    native_flags = (*no_simh, "-DFEAT_SIMH_FLOPPY=0", "-DFEAT_BDOS_FAT=0")
+    run_rev6_mock("cli-no-fastseek", cli_sources, (*no_rtc, "-DFEAT_FASTSEEK=0"))
     run_rev6_mock("cli-no-disks", cli_sources, (*no_rtc, "-DFEAT_SIMH_HDSK=0", "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("cli-native", cli_sources, (*no_rtc, *native_flags))
     run_rev6_mock("cli-trace", cli_sources,
@@ -76,7 +76,7 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("simh-irq", ("test/simh_irq_mock_test.c", "lib/emulation/simh/irq.c"))
     hdsk_sources = ("test/simh_hdsk_mock_test.c", *image_sources)
     run_rev6_mock("simh-hdsk", hdsk_sources)
-    run_rev6_mock("simh-hdsk-no-romwbw", hdsk_sources, ("-DFEAT_ROMWBW=0",))
+    run_rev6_mock("simh-hdsk-no-fastseek", hdsk_sources, ("-DFEAT_FASTSEEK=0",))
     run_rev6_mock("simh-hdsk-romwbw-only", hdsk_sources, ("-DFEAT_SIMH_HDSK_ALTAIR=0",))
     run_rev6_mock("simh-clock", ("test/simh_clock_mock_test.c", "lib/emulation/simh/clock.c",
                                 "lib/emulation/calendar.c", "lib/peripherals/rtc.c"),
@@ -92,15 +92,20 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("control-spi-masks", control_sources, (*control_flags, spi_masks))
     run_rev6_mock("control-spi", control_sources,
                   (*control_flags, *no_rtc, "-DIOX_SPI_MASKS=0,0,0,0,0,0,0xf0"))
-    run_rev6_mock("floppy", (
+    floppy_sources = (
         "test/floppy_mock_test.c", "lib/emulation/simh/floppy.c", *image_sources,
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
-    ), test_args=(firmware.parent / "guest/assets/SIMHBOOT.BIN",))
+    )
+    boot_asset = (firmware.parent / "guest/assets/SIMHBOOT.BIN",)
+    run_rev6_mock("floppy", floppy_sources, test_args=boot_asset)
+    run_rev6_mock("floppy-only", floppy_sources, ("-DFEAT_SIMH_HDSK=0",), test_args=boot_asset)
+    run_rev6_mock("floppy-no-fastseek", floppy_sources, ("-DFEAT_FASTSEEK=0",), test_args=boot_asset)
     image_tests = (
         "test/simh_image_mock_test.c", "lib/emulation/simh/floppy.c", *image_sources,
         "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     run_rev6_mock("simh-image", image_tests)
+    run_rev6_mock("simh-image-no-fastseek", image_tests, ("-DFEAT_FASTSEEK=0",))
     run_rev6_mock("simh-image-no-floppy", image_tests, ("-DFEAT_SIMH_FLOPPY=0",))
     dma_sources = ("test/dma_mock_test.c", "test/memory16_mock.c", "lib/emulation/dma.c")
     dma_flags = ("-DF_CPU=20000000UL", "-Werror=return-type", *no_rtc)

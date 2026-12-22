@@ -195,8 +195,7 @@ available as individual files. Image slots and exports use independent
 drive letters.
 
 - **Disk images.** `boot` requires `FEAT_SIMH_FLOPPY=1` and `romwbw` requires
-  `FEAT_ROMWBW=1`. Either `FEAT_SIMH_FLOPPY=1` or `FEAT_SIMH_HDSK=1`
-  enables `mount` and `unmount`.
+  `FEAT_SIMH_HDSK=1`. Either controller enables `mount` and `unmount`.
 - **Directory exports.** Either standalone BDOS or CP/NET enables `share`
   and `unshare`. Standalone programs use the launch directory as `A:` and
   exports on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`.

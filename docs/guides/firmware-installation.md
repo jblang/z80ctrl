@@ -146,10 +146,10 @@ enables a feature and `0` disables it.
 | `FEAT_CPNET_FAT=0` | Disables the CP/NET server. Standalone programs can still use directories assigned with `share`. |
 | `FEAT_CPNET_FAT_CPM3=0` | Removes exact-length operations, truncation, and full-directory searches on exports. Record-sized transfers, ordinary searches, and network time still work. |
 | `FEAT_SIMH=0` | Frees FEh and removes SIMH tape commands, file searches, clocks, timers, CPU speed control and interrupts. The packaged RomWBW ROM and `clock.prg` require FEh. |
-| `FEAT_SIMH_HDSK=0` | Removes SIMH hard disk access and frees port FDh. The packaged RomWBW ROM requires FDh. |
+| `FEAT_SIMH_HDSK=0` | Frees port FDh and removes hard disk access, the `romwbw` command and numbered image discovery. The packaged RomWBW ROM requires FDh. |
 | `FEAT_SIMH_HDSK_ALTAIR=0` | Omits 8 MiB AltairZ80 hard disks while keeping RomWBW hard disk support. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
-| `FEAT_ROMWBW=0` | Removes the RomWBW launcher, numbered image discovery and FatFs fast-seek maps. HDSK still accepts manual mounts. |
+| `FEAT_FASTSEEK=0` | Saves RAM and flash by omitting FatFs cluster maps. Seeking in floppy and hard disk images can take longer. |
 | `FEAT_BDOS_FAT_WILDCARD_MUTATIONS=0` | Restricts rename and attribute updates to exact filenames. Wildcard listing and deletion still work. |
 | `FEAT_BDOS_FAT_SUBMIT_SCAN=0` | Skips the submit-file scan after standalone drive reset. A successful reset returns zero. |
 | `FEAT_BDOS_FAT_CLOCK_SET=0` | Disables clock setting through ZSDOS function 99. Clock reads and the monitor’s `date` command still work. |
@@ -208,6 +208,11 @@ controller have separate switches. `FEAT_SIMH_HDSK_ALTAIR` defaults to
 `FEAT_SIMH_HDSK` and requires it. Disable both `FEAT_SIMH_HDSK` and
 `FEAT_SIMH_FLOPPY` to remove `mount` and `unmount`. The four serial
 pairs and native FAT commands remain available.
+
+`FEAT_FASTSEEK` defaults to on when either disk controller is enabled.
+Remove `FEAT_ROMWBW` from older build overrides. To omit the maps and
+keep hard disk support, use `FEAT_FASTSEEK=0`. The `romwbw` command
+remains available whenever HDSK is enabled.
 
 For a one-off build in a POSIX shell, pass the flags on the command line. This
 example keeps RomWBW disk images and native FAT while dropping floppy support,

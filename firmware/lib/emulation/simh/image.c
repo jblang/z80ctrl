@@ -205,7 +205,7 @@ static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, bool aut
 
 bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
 {
-    bool automatic = FEAT_ROMWBW && FEAT_SIMH_HDSK && mode == SIMH_MOUNT_AUTO;
+    bool automatic = FEAT_SIMH_HDSK && mode == SIMH_MOUNT_AUTO;
     if (unit >= SIMH_IMAGE_COUNT) {
         if (!automatic)
             printf_P(PSTR("error: valid drive numbers are 0-%d\n"), SIMH_IMAGE_COUNT - 1);
@@ -257,7 +257,7 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
         if (!automatic)
             printf_P(PSTR("error reading file: %S\n"), ffw_error(fr));
     } else if (supported) {
-#if FEAT_ROMWBW && FEAT_SIMH_HDSK
+#if FEAT_SIMH_HDSK
         slot->automatic = automatic;
 #endif
         slot->mounted = true;
@@ -269,7 +269,7 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
     return false;
 }
 
-#if FEAT_ROMWBW && FEAT_SIMH_HDSK
+#if FEAT_SIMH_HDSK
 NOINLINE void simh_image_discover(void)
 {
     char path[sizeof "/ROMWBW/HD0.IMG"];

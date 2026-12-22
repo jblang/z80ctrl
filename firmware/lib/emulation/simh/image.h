@@ -82,7 +82,7 @@ typedef struct {
 #if FEAT_SIMH_HDSK_ALTAIR
     bool hdsk_simh : 1; /**< Explicit AltairZ80 HDSK geometry. */
 #endif
-#if FEAT_ROMWBW && FEAT_SIMH_HDSK
+#if FEAT_SIMH_HDSK
     bool automatic : 1; /**< Whether the next RomWBW launch refreshes this numbered image. */
 #endif
 } simh_image_t;
@@ -124,7 +124,7 @@ void simh_image_sync_all(bool flush_floppy);
  * @return True when a controller can use the mounted image.
  */
 bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode);
-#if FEAT_ROMWBW && FEAT_SIMH_HDSK
+#if FEAT_SIMH_HDSK
 /** @brief Refresh /ROMWBW/HD0.IMG through HD6.IMG in slots B–H, preserving manual mounts. */
 void simh_image_discover(void);
 #endif

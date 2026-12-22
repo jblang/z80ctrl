@@ -26,7 +26,7 @@ must be empty or hold a hard disk with 512-byte sectors. HBIOS expects
 a full 512-byte buffer after every successful read. A 128-byte AltairZ80
 transfer would leave most of that buffer unchanged.
 
-With `FEAT_ROMWBW` enabled, the monitor streams
+With `FEAT_SIMH_HDSK` enabled, the `romwbw` command streams
 `/ROMWBW/ROMWBW.ROM` into banked memory starting at offset zero, calls
 `z80_reset(0)`, then enters `z80_run()`. A large ROM load leaves the last
 window selected. On the Rev 6 companion board, the Z80 can fetch its first

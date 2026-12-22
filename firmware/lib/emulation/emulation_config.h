@@ -6,18 +6,13 @@
 
 #pragma once
 
-#ifndef FEAT_ROMWBW
-/** @brief Include the RomWBW monitor launcher and numbered HDSK image discovery. */
-#define FEAT_ROMWBW 1
-#endif
-
 #ifndef FEAT_SIMH
 /** @brief Include the SIMH FEh pseudo-device for AltairZ80 guests. */
 #define FEAT_SIMH 1
 #endif
 
 #ifndef FEAT_SIMH_HDSK
-/** @brief Include the SIMH FDh hard disk controller. */
+/** @brief Include the SIMH FDh hard disk controller, numbered images and RomWBW launcher. */
 #define FEAT_SIMH_HDSK 1
 #endif
 
@@ -33,6 +28,11 @@
 
 /** @brief Whether a guest image controller owns monitor mounts. */
 #define FEAT_DISK_IMAGES (FEAT_SIMH_FLOPPY || FEAT_SIMH_HDSK)
+
+#ifndef FEAT_FASTSEEK
+/** @brief Build FatFs cluster maps for faster seeks in mounted disk images. */
+#define FEAT_FASTSEEK FEAT_DISK_IMAGES
+#endif
 
 #ifndef FEAT_BDOS_FAT
 /** @brief Enable standalone CP/M programs with FAT-backed BDOS. */

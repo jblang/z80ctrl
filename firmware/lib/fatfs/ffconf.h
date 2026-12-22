@@ -8,6 +8,8 @@
  * @brief FatFs build options used by the firmware.
  */
 
+#include "../emulation/emulation_config.h"
+
 /** @brief FatFs configuration revision ID. */
 #define FFCONF_DEF 80386
 
@@ -41,13 +43,8 @@
 #define FF_USE_MKFS 0
 /* This option switches f_mkfs(). (0:Disable or 1:Enable) */
 
-/** @brief Reserve cluster link maps only in RomWBW builds with image support. */
-#if (defined(FEAT_ROMWBW) && !FEAT_ROMWBW) || \
-    (defined(FEAT_SIMH_HDSK) && !FEAT_SIMH_HDSK && defined(FEAT_SIMH_FLOPPY) && !FEAT_SIMH_FLOPPY)
-#define FF_USE_FASTSEEK 0
-#else
-#define FF_USE_FASTSEEK 1
-#endif
+/** @brief Enable cluster link maps for mounted floppy and hard disk images. */
+#define FF_USE_FASTSEEK FEAT_FASTSEEK
 /* This option switches fast seek feature. (0:Disable or 1:Enable) */
 
 /** @brief Enable f_expand() for allocating contiguous file space. Disabled here. */

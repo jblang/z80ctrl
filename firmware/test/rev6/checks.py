@@ -293,14 +293,14 @@ class Smoke:
                                               if b"by J.B. Langston" in line)
         self.report["settings"] = settings = {}
         for line, wanted in (("clkdiv", b"clkdiv=2"), ("survey", b"  05-07 z80ctrl"),
-                             ("about features", b"romwbw"),
+                             ("about features", b"simh_hdsk"),
                              ("attach", b"acia0 read uart0 write uart0"), ("base", b"00000"),
                              ("mount", b"no disk images mounted"), ("share", b"no directories shared"),
                              ("break", b"^] (1D)"), ("watch", b"watch status")):
             settings[line] = c.monitor(line, wanted).decode()
         require("acia1 read none write none" in settings["attach"] and
                 "banking\n" in settings["about features"] and
-                "romwbw\n" in settings["about features"] and
+                "simh_hdsk\n" in settings["about features"] and
                 all(p in settings["survey"] for p in (
                     "Board: z80ctrl REV6 (20 MHz)",
                     "I/O wait: ",

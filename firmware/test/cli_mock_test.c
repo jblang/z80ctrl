@@ -36,7 +36,7 @@ const char z80ctrl_banner[] = "test";
 const char z80ctrl_copyright[] = "test";
 
 static bool com_present, prg_present, mount_ok;
-static unsigned probes, launches, loads, reads, writes, bootloads;
+static unsigned probes, launches, loads, reads, writes, bootloads, discoveries;
 static unsigned builtins, builtin_argc;
 static unsigned net_mounts, net_unmounts, net_unmount_alls, net_lists;
 static uint8_t net_drive;
@@ -71,7 +71,7 @@ static void reset(void)
     term_cancelled = false;
     com_present = prg_present = false;
     mount_ok = true;
-    probes = launches = loads = reads = writes = bootloads = 0;
+    probes = launches = loads = reads = writes = bootloads = discoveries = 0;
     builtins = builtin_argc = 0;
     net_mounts = net_unmounts = net_unmount_alls = net_lists = 0;
     base_addr = reset_address = 0;
@@ -277,7 +277,7 @@ void z80_run(void)
     for (uint8_t i = 0; i < active_prg_argc && i < 4; i++)
         strcpy(captured_prg_args[i], active_prg_argv[i]);
 }
-void simh_image_discover(void) {}
+void simh_image_discover(void) { discoveries++; }
 const simh_image_t* simh_image_get(uint8_t drive) { return &image_slots[drive]; }
 
 FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
@@ -511,7 +511,9 @@ static void check_dispatch(void)
             p = nl + 1;
         }
     }
-    assert((strstr(last_message, "romwbw\n") != NULL) == FEAT_ROMWBW);
+    assert(strstr(last_message, "romwbw\n") == NULL);
+    assert((strstr(last_message, "fastseek\n") != NULL) == FEAT_FASTSEEK);
+    assert(FF_USE_FASTSEEK == FEAT_FASTSEEK);
     assert((strstr(last_message, "simh_floppy\n") != NULL) == FEAT_SIMH_FLOPPY);
     assert((strstr(last_message, "simh_hdsk\n") != NULL) == FEAT_SIMH_HDSK);
     assert((strstr(last_message, "simh_hdsk_altair\n") != NULL) == FEAT_SIMH_HDSK_ALTAIR);
@@ -752,9 +754,9 @@ static void check_programs(void)
     reset();
     memset(image_slots, 0, sizeof image_slots);
     dispatch("romwbw");
-    if (FEAT_ROMWBW) {
+    assert(discoveries == FEAT_SIMH_HDSK);
+    if (FEAT_SIMH_HDSK) {
         assert(launches == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
-#if FEAT_SIMH_HDSK
         image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };
         dispatch("romwbw custom.rom");
         assert(launches == 2 && !strcmp(loaded, "custom.rom"));
@@ -767,7 +769,6 @@ static void check_programs(void)
         image_slots[2] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_ALTAIRZ80 };
         dispatch("romwbw");
         assert(launches == 2 && loads == 2 && strstr(last_message, "512-byte hard disk"));
-#endif
     } else {
         assert(!launches && !loads && !strncmp(last_message, "unknown command", 15));
     }
