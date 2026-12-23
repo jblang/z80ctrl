@@ -33,8 +33,8 @@ coverage. The [full plan] has the original steps and target table.
   [RomWBW script] supplies PlatformIO's interpreter so the build works
   without a system alias. It also checks that both outputs changed, because
   `BuildDsk.ps1` exits successfully even when its final copy fails.
-- **Paths with spaces.** Every job uses one except RomWBW on macOS. Its Unix
-  Makefiles expand absolute paths without quoting them.
+- **Paths with spaces.** Every Windows and macOS job uses one except RomWBW on
+  macOS. Its Unix Makefiles expand absolute paths without quoting them.
 - **Skipped checks.** AVR header checks are mandatory in Linux CI. Local runs
   report a skip when the headers are missing.
 
@@ -45,7 +45,7 @@ Four steps were still unchecked. They closed as follows.
 | Step | Result |
 | --- | --- |
 | Remove nested compiler and Make calls | Done in `377d88f`. |
-| Build and test on native Windows from a path with spaces | The `windows-latest` firmware, check, guest and integration jobs passed at `1129e1f` on 2026-12-17. A run on a local Windows machine is still [open][Windows host checks]. |
+| Build and test on native Windows from a path with spaces | The `windows-latest` firmware, check, guest and integration jobs passed at `1129e1f` on 2026-12-17. The step also asked for automatic compiler installation on a clean Windows machine. That and a run on a local machine are still [open][Windows host checks]. |
 | Repeat the incremental guest builds on Windows and macOS | The guest jobs on both systems passed at `1129e1f`. They edit each shared include, check which programs reassemble and compare the staged copies. |
 | Build RomWBW with its Windows scripts | The Windows job built and booted RomWBW at `1129e1f`. |
 
@@ -79,8 +79,8 @@ Other requirements were to
 - MinGW executables passed 53 mocks and the monitor, guest and boot tests
   under Wine. Wine needed a private setup file to skip missing WinMD files.
 - All 13 guest binaries matched the system z80asm and SjASMPlus builds. An
-  external program using the unmodified guest library also matched. Windows
-  z80asm handled CRLF input and paths with spaces.
+  external program using the unmodified guest library also matched. Under Wine,
+  the Windows z80asm handled CRLF input and paths with spaces.
 - Editing `test_fixture.asm` reassembled only BDOSTEST and CPNTEST. Editing
   `z80ctrl.asm` reassembled its 11 users. An assembly error failed the build.
 - Nine RomWBW logs and traces matched between the Python and PlatformIO

@@ -15,8 +15,9 @@ has the original instructions for each subsystem.
 - **Audits.** Doxygen 1.18.0 checked the six profiles below and the host
   compatibility headers. The [audit script] repeats the checks.
 - **Navigation.** We generated the reference from a clean source copy and
-  checked its group, declaration, source and repository links. Search found
-  the three pilot symbols. A person reviewed the generated pages.
+  checked its group, declaration, source and repository links. Search found the
+  three pilot symbols, `get_haltmask()`, `mem_stream_from_file()` and
+  `channel_mailbox_t`. A person reviewed the generated pages.
 - **Firmware.** The Rev 6 build and host regression suite passed. This host
   had no sanitizers or AVR Clang headers, so the runner skipped those checks.
 
@@ -70,8 +71,8 @@ Defines are those in use at `ef775d0`.
 A function's declaration can stay visible when its feature is off. Check the
 implementation location in the XML to tell whether the code is really there.
 
-We reviewed the host branches of `avr_atomic.h` and `harvard.h` directly
-with `__AVR__` undefined.
+The audit script's `host` profile checks `avr_atomic.h` and `harvard.h` with
+`__AVR__` undefined.
 
 [Generate the firmware reference]: ../../../build-docs.md#generate-the-firmware-reference
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/builds-tests-and-documentation/doxygen.md

@@ -28,8 +28,14 @@ Three rules from this review still apply.
 ### Limits
 
 - Physical clock and bus timing were not measured. The bench check was waived
-  and the passing host timer and I/O checks were accepted instead.
-- The 768-entry TMS9918A table was checked on the host only.
+  and the passing host timer and I/O checks were accepted instead. To do it,
+  run at `clkdiv 10` (2 MHz) and capture CLK, /BUSREQ and /BUSACK during a
+  monitor memory operation. The Z80 must release the bus before the AVR asserts
+  the memory strobes.
+- The 768-entry TMS9918A table was checked on the host only. To check it on a
+  board, build with `tms_init(TMS_MULTICOLOR)` in `src/z80ctrl.c` and run
+  `tmsdump 3800 3aff`. Expect six groups of four identical 32-byte rows, from
+  `00`–`1f` through `a0`–`bf`. Restore the regular firmware afterward.
 - LeakSanitizer was off in the sandbox.
 
 The original brief also asked for shared abstractions once the fixes had

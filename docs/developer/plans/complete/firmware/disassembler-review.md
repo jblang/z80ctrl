@@ -1,11 +1,16 @@
 # Disassembler review
 
-**Complete · 2026-12-13.** Commit `9ace449` corrected indexed decoding and the
-debugger's instruction boundaries, at a cost of 132 flash bytes. The [Rev 6
-serial tests] confirmed the boundaries for IX, IY and unindexed CB operations.
+**Complete · 2026-12-16.** Commit `9ace449` (December 12) corrected indexed
+decoding and the debugger's instruction boundaries, at a cost of 132 flash
+bytes. The [Rev 6 serial tests] confirmed the boundaries for IX, IY and
+unindexed CB operations.
 
-The [size and performance record] covers the optimization that followed. No
-separate plan was recorded before this fix.
+The [size and performance record] covers the optimization that followed. The
+defect turned up during the Doxygen review. The follow-up plan (`caa4612`,
+`90899f6`) reproduced it at `828a0df`: `DD 7E FF` printed `ld a, (ix)` and `FD
+CB 80 46` printed `bit 0, (iy)`. The decoder used −1 to mean "no displacement"
+and printed only offsets of zero or more, so every negative displacement was
+lost.
 
 ## Correctness
 

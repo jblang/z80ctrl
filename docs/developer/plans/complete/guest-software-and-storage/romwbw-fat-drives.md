@@ -37,8 +37,9 @@ SRAM bytes. The resident Z80 driver grew by 834 bytes.
 
 - **Replacing SNIOS alone doesn't remove packet copies.** NDOS has already
   copied the request into a packet when it calls SNDMSG. The plan was to patch
-  NDOS for this reason. The final design left NDOS unpatched, so the copy
-  remains.
+  NDOS for this reason. The final design kept NDOS's drive routing and packets,
+  so that copy remains. The CP/M 3 build patches NDOS3 only to call the new
+  SNIOS.
 - **An exact length can be lost in the application.** The CP/M 3 requester
   returned the right last-record count for a 129-byte file, but stock `PIP`
   opened it with CR=0 and set the destination count to zero. Its copies of 0,
@@ -140,11 +141,11 @@ The CP/M 2.2 loader reserves five 256-byte pages for SNIOS, up from two.
 ### What removing the service would save
 
 Disconnecting opcode 50h in the 91,620-byte image gave 78,480 flash and 3,928
-static SRAM bytes. The 13,140 bytes of flash include file and clock code that
-only standalone ZSDOS uses. FatFs, native file requests, disk images and the
-monitor have other callers. An earlier link attributed about 20.3 kB to monitor
-sources, 14.6 kB to FatFs and 7.5 kB to the disassembler, Intel HEX and
-X/YMODEM combined.
+static SRAM bytes. The 13,140 bytes of flash cover every guest's use of the
+shared service, including the file and clock code used by both standalone ZSDOS
+and RomWBW. FatFs, native file requests, disk images and the monitor have other
+callers. An earlier link attributed about 20.3 kB to monitor sources, 14.6 kB
+to FatFs and 7.5 kB to the disassembler, Intel HEX and X/YMODEM combined.
 
 ### DMA caller audit
 

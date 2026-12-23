@@ -131,7 +131,7 @@ the read-only export.
 
 - A nonzero DPH pointer does not mean a CP/M 3 drive is in use. Use the stock
   NETWORK command, which handles this correctly.
-- Update the firmware, ROM and disk together. The dev.23 ROM could not find
+- Update the firmware and ROM together. The dev.23 ROM could not find
   the new firmware's devices.
 - When a launch fails, capture UART1 as well as UART0. These runs recorded only
   UART0, and the [boot investigation][unexpected exits] later found that a byte
@@ -149,6 +149,11 @@ the read-only export.
 | [default-boot.log] | Final card layout, including the halt-key exit and the retry |
 | [session.log] | December 12 guest suites |
 | [verify.log] | Both scripted runs on December 12 |
+
+In `board.log` and `hardware.log`, `GSVTEST.ROM` is the dev.24 ROM,
+`GSVTEST.IMG` the first test disk, `HD1.IMG` the replacement disk, `HD0.IMG`
+the old default disk and `HD7.IMG` the read-only image. In `default-boot.log`,
+`HD0.IMG` is the replacement disk after installation.
 
 For reading in Git, the copies drop carriage returns and trailing spaces and
 show other control and non-ASCII bytes as `\xNN`. [originals.sha256] has the

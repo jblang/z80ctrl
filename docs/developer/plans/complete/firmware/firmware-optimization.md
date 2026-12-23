@@ -92,7 +92,7 @@ if the firmware is running out of flash.
 
 Before accepting a major increase, weigh the gain against the extra bytes, the
 space left and smaller alternatives. Set a budget in bytes first and deduct
-each major increase from it. This series never needed one. About 47 KiB remains
+each major increase from it. This series never needed one. About 46 KiB remains
 free on Rev 6.
 
 ## Measurements
@@ -188,9 +188,10 @@ its [backup][backups].
   the cause, confirm [cleanup][backups] and restart the smoke test. Leave
   failed runs out of averages.
 - Watch peak stack when adding buffers to a diagnostic build. The disk work had
-  two failures in about 35 runs that never recurred: a CP/M 2.2 prompt timeout
-  (`20261218-161314`) and an AVR reset during `MD0:` on diagnostic firmware
-  (`20261218-201612`). No cause was recorded for either.
+  three failures with no recorded cause: a CP/M 2.2 prompt timeout
+  (`20261218-161314`), an AVR reset during `MD0:` on diagnostic firmware
+  (`20261218-201612`) and an AVR reset in `zas.com` on `d6fdab0`
+  (`20261219-201815`). Later runs passed.
 
 ## Verification
 

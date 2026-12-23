@@ -1,8 +1,9 @@
 # macOS host checks
 
-**Complete · 2026-12-17.** Three fixes to pseudoterminal (PTY) handling got
-the host tests working on macOS. `check`, `integration` and the
-[packaged integration suite] passed, along with a live console session.
+**Complete · 2026-12-17.** Three fixes to pseudoterminal (PTY) handling got the
+interactive terminal tests (`test_terminal`) working on macOS. Afterward
+`check`, `integration` and the [packaged integration suite] passed, along with
+a live console session.
 
 ## Outcome
 
@@ -24,7 +25,7 @@ Local runs used `galactica` with macOS 27.2.1 on arm64 and Apple clang
 | Local | `932db28` | `interactive` | Passed the session below. |
 | Local | `0e1f745` | `integration` | 1.99 s. The first tool download needed `SSL_CERT_FILE` set to PlatformIO's `certifi` bundle. |
 | GitHub `macos-26-arm64` | `0e1f745` | `integration` | 1 min 4 s, run `50228166936`, job `154911678635`. |
-| GitHub `macos-26-arm64` | `1129e1f` | `checks`, `guest`, `romwbw` | 57 s, 65 s and 137 s, run #37 (`50214346504`). |
+| GitHub `macos-26-arm64` | `1129e1f` | `checks`, `guest`, `romwbw` | 57 s, 65 s and 137 s, run #37 (`50214346504`), before the three fixes. |
 
 ### Live console session
 

@@ -26,10 +26,10 @@ ZSDOS runtime takes 3,645 bytes and leaves room for a 61,437-byte `.COM`.
 | Handle the console, drive and user state and record arithmetic on the Z80, and FAT on the AVR | The record gives no separate reason. ZSDOS kept its entry points, flags, clock vectors and file-stamp hooks. |
 | Convert timestamps on the Z80 | Doing it on the AVR passed the same 186 calendar cases but cost 242 more flash bytes. The runtime was the same size either way. |
 | Support only modification times | ZXD, COPY and LBREXT need nothing else. FILEDATE and DATSWEEP need a DateStamper database, which belongs on a disk image. |
-| Keep A: on the launch directory, even for a program found on the path | An open without a drive letter tries the selected drive first and then the path. |
+| Keep A: on the launch directory, even for a program found on the path | The record gives no reason. An open without a drive letter tries the selected drive first and then the path. |
 | Open files found through the path read-only, even from a copied FCB | The record states the rule but not the reason. An explicit drive bypasses the path. |
 | Show the same directory to every user number | An all-user search then lists it once. |
-| List only files whose names survive conversion to 8.3 | Exact opens can still reach files beyond the listing limit. |
+| List only files whose names survive conversion to 8.3 | The record gives no reason. Exact opens can still reach files beyond the listing limit. |
 | Report a fixed 8 MiB drive | It avoids scanning the directory and free space. FAT decides whether a write fits. |
 | Manage exports only from the monitor | It removed the guest commands and saved 594 flash bytes. |
 | Look up mounted image names on demand | It saves a filename buffer in every slot. |

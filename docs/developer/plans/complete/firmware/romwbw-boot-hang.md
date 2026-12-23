@@ -175,16 +175,33 @@ The `-results.txt` files list each launch and any memory readback.
 | [before-0-aux.trace], [after-0-aux.trace] | 19h received on UART1 before and after `58cb5ec` |
 | [drop.trace], [silent-tx.trace] | The two injected faults |
 
-The copies drop carriage returns and trailing spaces and show other control
-and non-ASCII bytes as `\xNN`. [originals.sha256] has the hashes and paths of
-the raw files. The binaries, disk images, capture scripts and remaining logs are
+To read them:
+
+- **Results files.** `bare` launches with no command before it and `ls` runs
+  `ls` first. `-DTR` marks the first launch after a reset, and `after22` and
+  `after3` are relaunches after CP/M 2.2 and 3. `menu` is a success. `echo` is
+  a miss that returned only the typed command.
+- **`m1-*.trace`.** Read the `first opcode` line. The `first fetch` line comes
+  from the older harness and shows the mapping *after* the switch, so it looks
+  correct even when the opcode was wrong.
+- **`PROBE` lines.** `rx` and `err` give counts for UART0,UART1, so `rx=1,131`
+  means 1 and 131. `key` is the halt-key channel and its UART status. `stop`
+  and `bank0` are the byte at address 0 after the run, read through the current
+  mapping and from bank 0. `io` lists the first port and data pairs. The short
+  `poke 0` programs only set HL and B and aren't among the ten launches.
+
+The copies drop carriage returns and trailing spaces and show other control and
+non-ASCII bytes as `\xNN`. [originals.sha256] has the hashes and paths of the
+raw files. The binaries, disk images, capture scripts and remaining logs are
 ignored by Git and exist only in the original checkout, under `guest/build/`.
 The first host experiments logged input bytes before I/O dispatch, so those
 values are placeholders. Use [after-0-aux.trace] for the actual UART1 read.
 
-The tests used stock AVR revision `f37047b`, a 10 MHz Z80, the 512 KiB RAM
+The original failures were on stock AVR revision `f37047b`. The board trials
+used the builds in the table above. All runs had a 10 MHz Z80, the 512 KiB RAM
 mapper with two 32 KiB windows at port 78h and the dev.24 ROM built from RomWBW
-`4ac3cc1`. The production sources in `9493b85` match `f37047b`.
+`4ac3cc1`. `HD0.IMG` is the stock NETWORK combo image from `63e655c`. The
+production sources in `9493b85` match `f37047b`.
 
 | Default-card build artifact | SHA-256 before guest writes |
 | --- | --- |

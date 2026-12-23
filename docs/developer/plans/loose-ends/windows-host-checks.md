@@ -11,9 +11,10 @@ verification and the live interactive console check remain open.
 
 ## Automated suites
 
-Run `check`, `integration` and the [packaged integration suite] with
-`host-win`. The redirected input tests cover EOF at the prompt and during guest
-execution.
+On a machine without a compiler, check that PlatformIO installs one
+automatically. Hosted runners can't show this. Then run `check`, `integration`
+and the [packaged integration suite] with `host-win`. The redirected input
+tests cover EOF at the prompt and during guest execution.
 
 ## Interactive console check
 
@@ -43,12 +44,12 @@ those diagnostics.
 
 ## CP/M 3 disk builder
 
-The [CP/M 3 disk builder] has never been run on Windows. Follow its instructions with
-`host-win`, but write the result to a scratch file instead of the packaged
-asset. The script should finish its own checks and leave both source disks
-unchanged. Boot the new disk and run `DIR`. Record the mtools build used and
-compare the disk's SHA-256 with `guest/assets/CPM3.DSK`. If they differ, find
-out which files or timestamps changed.
+The [CP/M 3 disk builder] has never been run on Windows. Follow its
+instructions with `host-win`, but write the result to a scratch file instead of
+the packaged asset. The script should finish its own checks and leave both
+source disks unchanged. Boot the new disk and run `DIR`. Record the mtools
+build used and compare the disk's SHA-256 with `guest/assets/CPM3.DSK`. If they
+differ, find out which files or timestamps changed.
 
 [CP/M 3 disk builder]: ../../guest-build.md#regenerate-the-packaged-cpm-3-disk
 [interactive target]: ../../host-monitor.md#start-the-monitor

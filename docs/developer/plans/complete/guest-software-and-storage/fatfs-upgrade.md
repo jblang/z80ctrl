@@ -30,6 +30,9 @@ Keep each change small enough to review separately at the next upgrade.
 | `f_getshortname` for open files (`77a77b3`) | Lists mounted image names from the directory entry and the shared window, so no slot needs a filename buffer. |
 | Bounded fast seek maps (`a22d0cd`) | See the [fast seek evaluation]. |
 
+The [import instructions] have the current list, including the later `f_getcwd`
+buffer fix (`faaa004`).
+
 ### Checks for the next upgrade
 
 - **File identity.** Open files are matched by volume and mount ID plus the

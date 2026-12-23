@@ -50,8 +50,9 @@ NOPs (4.07×) and from 199 to 967 kHz for the write loop (4.86×).
   With one `_NOP()`, a tighter loop missed `/RD` on Rev 6.
 - **Plain `inline` does nothing at `-Os`.** AVR GCC produced an identical HEX.
   `always_inline` gave the speed without a local `-O2`.
-- **Inline the test, not the report.** Splitting out rare reporting code kept
-  the hit counter in registers and made the build smaller and faster.
+- **Inline the test, not the report.** Inlining the test kept the hit counter
+  in registers. Splitting out the rare reports as well made the build smaller
+  and faster.
 - **Watch for spilled registers.** One combined state struct moved flags to the
   stack. Returning a small struct by value and keeping `iox_synced` separate
   fixed it. Early returns also avoided 20 bytes of code that GCC used to build
@@ -59,8 +60,10 @@ NOPs (4.07×) and from 199 to 967 kHz for the write loop (4.86×).
 
 ### Limits
 
-- The NMOS timing passed disassembly checks and board runs with a CMOS Z80. It
-  hasn't been tested with an NMOS Z80. See [NMOS Z80 debugger timing].
+- The 200 and 250 ns NMOS delays passed board runs with a CMOS Z80 in `7da7427`
+  and `ed6ad48`. The final `FEAT_DEBUG_SLOW_CPU=1` build was checked only by
+  disassembly. Neither has been tested with an NMOS Z80. See [NMOS Z80 debugger
+  timing].
 - A break or watch range of 256 bytes or more fills the low-address filter.
   Every read then takes the slow path, at about 195–250 kHz. Memory-wait
   debugging could remove that limit.
@@ -107,8 +110,8 @@ bytes.
 
 ### Hit checks and reports
 
-**Trials 1 and 2.** Inlining `debug_hit` let GCC keep the cycle count in
-registers and remove a multiply. It cut `step 4096` by about 22%, but the
+**Trials 1 and 2.** Inlining `debug_hit` let GCC keep the remaining hit count
+in registers and remove a multiply. It cut `step 4096` by about 22%, but the
 loop's stack frame grew from 9 to 20 bytes. Trial 2a still pushed 14 registers
 and called the multiply on every miss, so it wasn't run on the board. Trial 2b
 combined both ideas, cut the frame to 5 bytes and beat 1b in flash and every
@@ -257,7 +260,10 @@ An early test compiled `bus/io.c` and `bus/z80.c` at `-O2`. There, marking
 `debug_hit` plain `inline` cut `opfetch` from 136.292 to 110.652 ms, `memrd`
 from 139.556 to 113.002 ms and `miss` from 136.314 to 110.501 ms. At uniform
 `-Os` the same change left the HEX identical (`cbeb0bb5e55d`). This is why
-Trial 1 used `always_inline`.
+Trial 1 used `always_inline`. In the [stepping samples], `test-local` is the
+`-O2` build and `test-onlyinline` adds plain `inline`. `test-enabled` also
+checks for enabled read ranges. The meaning of `test-reference` wasn't
+recorded.
 
 ## Verification
 

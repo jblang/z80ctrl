@@ -1,8 +1,9 @@
 # Firmware feature flags
 
 **Complete · 2026-12-16.** Builders can leave out individual monitor tools,
-disk controllers and CP/M services. The largest saving at `f37047b` came from
-turning off standalone BDOS, at 19,270 bytes of flash and 981 of static SRAM.
+disk controllers and CP/M services. The largest saving from one switch at
+`f37047b` came from turning off standalone BDOS, at 19,270 bytes of flash and
+981 of static SRAM.
 
 Many of these switches were renamed or merged on December 22. See
 [feature selection] for the current names and defaults. The [full plan] has the
@@ -169,8 +170,10 @@ Deltas compare each build with stock at `f37047b`, which included X/YMODEM.
 | Six BDOS subfeatures and five monitor switches off | 72,886 | 3,731 | −15,948 / −203 |
 
 [Sizes when each flag was introduced] compare each switch with the build just
-before it. With its feature left on, no switch added more than 12 bytes. The
-later stock figures also include [numbered RomWBW disk images].
+before it. All columns are total bytes. `added_*` is the build with the new
+switch and its feature still on. With its feature left on, no switch added more
+than 12 bytes. The later stock figures also include [numbered RomWBW disk
+images].
 
 ### Historical packet tracing
 

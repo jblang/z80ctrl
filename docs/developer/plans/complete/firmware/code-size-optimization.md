@@ -56,19 +56,19 @@ and the bus request timeout message.
 
 ### Rejected trials
 
-| Pass | Trial | Flash | Why it was dropped |
-| ---: | --- | ---: | --- |
-| 1 | `NOINLINE submit_present` alone | +50 | The frame stayed at 188 bytes. It pays only with `cpmfs_set_mtime`. |
-| 1 | `NOINLINE search_step` alone | +2 | Combined stack rose from 48 to 59 bytes. |
-| 1 | `NOINLINE` on `search_step` and `next_search_match` | −48 | 18 bytes worse than `next_search_match` alone |
-| 1 | Share the random record reply in `file_metadata` | +2 | GCC already shares it. |
-| 1 | `NOINLINE rename_op` in `fat.c` | +4 | `path_op` kept a 96-byte frame. |
-| 1 | `NOINLINE op_mutate` in `cpmfs.c` | +12 | Larger image |
-| 2 | Pass `batch_t*` out of `receive_batch` in `zmodem.c` | +108 | Pointer access cost more than frame access. |
-| 2 | Pass `FIL*` out of `send_batch` in `zmodem.c` | +16 | Same |
-| 3 | `NOINLINE mem_savebin_buf` | +8 | The wrapper cost more than the frame saved. |
-| 3 | Bundle the `ffw_iterate` buffers in a struct | +14 | Offset arithmetic outweighed a 12-byte smaller `iterate_paths`. |
-| 3 | `if` chain in `mailbox_size()` | +38 | Saved the same 20 SRAM bytes as the flash table, which cost 6. |
+| Pass | Trial | Measured against | Flash | Why it was dropped |
+| ---: | --- | ---: | ---: | --- |
+| 1 | `NOINLINE submit_present` alone | 85,886 | +50 | The frame stayed at 188 bytes. It pays only with `cpmfs_set_mtime`. |
+| 1 | `NOINLINE search_step` alone | 85,506 | +2 | Combined stack rose from 48 to 59 bytes. |
+| 1 | `NOINLINE` on `search_step` and `next_search_match` | 85,506 | −48 | 18 bytes worse than `next_search_match` alone |
+| 1 | Share the random record reply in `file_metadata` | 85,414 | +2 | GCC already shares it. |
+| 1 | `NOINLINE rename_op` in `fat.c` | 85,250 | +4 | `path_op` kept a 96-byte frame. |
+| 1 | `NOINLINE op_mutate` in `cpmfs.c` | 85,250 | +12 | Larger image |
+| 2 | Pass `batch_t*` out of `receive_batch` in `zmodem.c` | 84,202 | +108 | Pointer access cost more than frame access. |
+| 2 | Pass `FIL*` out of `send_batch` in `zmodem.c` | 84,202 | +16 | Same |
+| 3 | `NOINLINE mem_savebin_buf` | 84,072 | +8 | The wrapper cost more than the frame saved. |
+| 3 | Bundle the `ffw_iterate` buffers in a struct | 84,080 | +14 | Offset arithmetic outweighed a 12-byte smaller `iterate_paths`. |
+| 3 | `if` chain in `mailbox_size()` | 84,024 | +38 | Saved the same 20 SRAM bytes as the flash table, which cost 6. |
 
 ### Lessons
 
@@ -83,8 +83,9 @@ and the bus request timeout message.
   grew.
 - **GCC can put switch tables in SRAM.** Look for `CSWTCH` symbols in
   `.data`.
-- **Frame figures cover function entry only.** `cpmfs_set_mtime` still takes
-  133 bytes when called. No peak stack measurement was recorded.
+- **Frame figures cover function entry only.** Before Pass 2 split it,
+  `cpmfs_set_mtime` took another 133 bytes when called. The later figure wasn't
+  recorded. No peak stack measurement was recorded.
 - **Large functions may hold inlined callees.** `ffw_write_exact` is 866 bytes
   because LTO puts FatFs's `f_write` in its only caller. It has no duplicate
   error handling to remove.
@@ -115,10 +116,12 @@ modules:
 | Share the random record reply in `bdos.c` | Rejected. GCC had already done it. |
 | Share repeated usage text in `src/cli.c` | Accepted |
 
-Every change had to shrink the complete image, pass the affected tests and
-cause no repeatable slowdown on a common path. A warm 130-record transfer could
-gain no extra opens, stats, directory reads or syncs. The compiler settings
-were to be [rechecked on the final code]. They stayed the same.
+Savings were judged on the complete image, and changes that only moved bytes
+between functions were to be dropped. Every change also had to pass the
+affected tests and cause no repeatable slowdown on a common path. A warm
+130-record transfer could gain no extra opens, stats, directory reads or syncs.
+The compiler settings were to be [rechecked on the final code]. They stayed the
+same.
 
 ## Linked image
 
@@ -156,8 +159,10 @@ a longer one.
   row. Blank names mark gaps. Add `.text` and `.data` for flash, `.data` and
   `.bss` for static SRAM.
 - [Helper trials] repeat the whole build's flash and SRAM on each function row.
-  An entry size of `?` means the prologue didn't match the frame calculation.
-  Disassembly lines measure neither bytes nor cycles.
+  Group them by build and trial, because the same trial name has different
+  results on different builds. An entry size of `?` means the prologue didn't
+  match the frame calculation. Disassembly lines measure neither bytes nor
+  cycles.
 - [Board comparison] has the final smoke and application timings.
 - [Firmware images] and the [run log] are shared by the series.
 

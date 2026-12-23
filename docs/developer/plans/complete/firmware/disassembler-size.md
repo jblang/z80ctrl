@@ -190,13 +190,13 @@ values.
 | --- | ---: |
 | Share the signed decimal byte between JR, DJNZ and indexed operands | −12 to −14 in the opcode trials, −52 in the 86,980-byte packed prototype |
 | Use one common IX/IY index (87,048 bytes) | −16 |
-| Handle indirect jumps and displaced memory together | −12 |
+| Handle indirect jumps and displaced memory together (after the row above) | −12 |
 | Reuse `MEM_HL` to mean “no register copy” for indexed CB (86,960 bytes) | −6 |
-| Pass the output pointer first so GCC returns it in the same registers | −10 |
+| Pass the output pointer first so GCC returns it in the same registers (shared-writer trial) | −10 |
 | Calculate RST vectors instead of storing 27 bytes of strings (86,928 bytes) | +36 to +90 |
-| Attach separators to tokens | +128 or +144 |
-| Scan masked rules | +10 to +28 |
-| Scan exact exceptions | +36 |
+| Attach separators to tokens (86,928 bytes) | +128 or +144 |
+| Scan masked rules (86,928 bytes) | +10 to +28 |
+| Scan exact exceptions (86,928 bytes) | +36 |
 
 ### Shared hex writer
 

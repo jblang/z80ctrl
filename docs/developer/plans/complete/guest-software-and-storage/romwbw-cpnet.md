@@ -48,6 +48,8 @@ bytes of static SRAM.
 - **Floppy seeks set bit 31 of the block number.** HBIOS needs the bit to
   advance through multi-sector reads. The firmware must mask it before checking
   the range.
+- **`RTC.COM` doesn't use the z80ctrl clock.** It reads a DS1302 attached
+  directly to the RCBus RTC port. `WDATE` reads the clock through HBIOS.
 - **HBIOS handles banks for a disk driver.** A driver that transfers one sector
   always sees its buffer in the current 64 KiB, so ordinary memory transfers
   work with both bank modules.

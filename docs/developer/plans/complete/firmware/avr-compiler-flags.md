@@ -19,7 +19,7 @@ original tables and narrative.
 - **Keep `-Os` everywhere.** No `-O2` or `-O3` override for a single module
   improved a complete workload.
 - **Add no size flag.** The five best global flags save 142 to 510 bytes each.
-  All five made some code path worse, and about 47 KiB of flash is free.
+  All five made some code path worse, and about 46 KiB of flash is free.
 - **Don't build cold modules separately.** The one flag that stayed within its
   source files saved 258 bytes (0.3%), too little to justify per-file build
   rules.
@@ -71,6 +71,8 @@ overlap stock over three runs.
 
 ### Limitations
 
+- Many builds were compared by size only: `-O2` on `floppy.c`, `disasm.c`,
+  `fat.c` and `bdos.c`, and every `-O3` build in the final screen.
 - Only five candidates ran the timed smoke test: `-O2` on `mcp23s17.c` and
   `ff.c`, and the scalar evolution, loop invariant and `1to1` flags. The case
   against `-mstrict-X` rests on its disassembly and the watch results at
@@ -83,8 +85,9 @@ overlap stock over three runs.
   1.1667 to 1.2347 s in the [code size tests], wider than the 2.3–2.7%
   slowdowns above. Don't rely on that command alone.
 - With `1to1` partitioning, `pip.com` averaged 1.105 s against 0.502 on stock,
-  with one run at 2.272. Closing the file accounted for most of it. No cause
-  was recorded and the decision didn't use it.
+  with one run at 2.272. Slower record writes account for about 0.36 s of the
+  0.60 s mean increase and closing the file for 0.20. No cause was recorded and
+  the decision didn't use it.
 - Smaller savings, such as 124 bytes from `-fno-guess-branch-probability`, were
   not run on the board.
 - Time from /IORQ to /BUSACK was not measured. No logic analyzer was connected.
@@ -184,7 +187,7 @@ Three timed runs ruled it out. The write ranges overlapped.
 
 | Operation (cycles) | Stock | Finalist | Change |
 | --- | ---: | ---: | ---: |
-| Step | 1,834.0 | 1,817.0 | −0.93% |
+| Step | 1,834.0 | 1,817.0 | −0.93%\* |
 | Counted hit | 796.6 | 798.5 | +0.24%\* |
 | Watch | 9,499.0 | 9,546.7 | +0.50%\* |
 | Slice 0 read | 27,749.7 | 27,796.3 | +0.17%\* |
@@ -313,8 +316,8 @@ delta column.
 | [First screen] | 85 builds at `7e0fc5d`. `stock` is uniform `-Os`. |
 | [Extended recheck] | 91 builds, 80 distinct. `stock` is the two-module `-O2` build and `Os` the original. |
 | [Additional builds] | Regular, diagnostic, relinked and no-disassembler series |
-| [First board screen] | Ten diagnostic builds and the first finalist, three batches each |
-| [Timed runs] | First finalist and stock. Divide cycle totals by count. |
+| [First board screen] | Ten diagnostic builds, including the first finalist, with three batches each. The regular stock and finalist rows hold three of their five runs. |
+| [Timed runs] | First finalist and stock. Divide cycle totals by count. `release` rows are the five regular runs, in seconds. |
 | [Follow-up runs] | Five samples for each of the seven builds |
 | [Second finalist] | Its individual runs and the stock means |
 | [Local optimization runs] | `stock` and `local`, regular and diagnostic |

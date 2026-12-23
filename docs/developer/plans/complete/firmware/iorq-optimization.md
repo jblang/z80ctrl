@@ -254,8 +254,9 @@ whose results fill its other columns.
 | `MD0:` slice 3 (s) | 2.1938 | 2.1810 | 2.1838 | 2.1838 (−0.46%) |
 | Altair `PIP` (s) | 3.0760 | — | 3.0813 | 3.0763 (3.071–3.086) |
 
-5a was faster on `MD0:`, which only writes to 78h. 5b2 was kept because it also
-speeds up external reads and sound and video ports, and is smaller.
+5a was faster on `MD0:`, whose only external port traffic is writes to 78h. 5b2
+was kept because it also speeds up external reads and sound and video ports,
+and is smaller.
 
 ### Phase 2: Fixed port dispatch, survey, autodetection, and GPIOR0 flags
 

@@ -36,7 +36,7 @@ disks, and `5d40b1b` removed the DMA services.
 | Refuse to replace a UART on ACIA1. Replace a file or attach to a free direction. | The user's serial route must survive a guest command. Input and output are checked separately, so READ can work while WRITE is refused. |
 | Start ACIA1 detached in every build | A plain boot can then run READ and WRITE with no monitor command. |
 | Resolve host paths from the card root | Results don't depend on the monitor's directory or the boot image's location. |
-| Report `SIMH003` | `URL.COM` wants 004 or later and quits before opening its destination. The other clients work with 003. |
+| Report `SIMH003` | `URL.COM` wants 004 or later and quits. The other clients work with 003. |
 | Match CP/M 3's common memory to the hardware at 8000h | The C000h layout copied 32 KiB on every bank switch. `DIR` fell from 138.234 to 2.704 s with the same 57K TPA. |
 | Bank with a direct OUT to 78h | It saved another 542 bytes of flash and removed the FEh bank module, its deferred bus callback and the debugger restore hooks. |
 | Finish each disk write before returning status | The guest sees seek, transfer and sync errors for the request that caused them. |
@@ -140,11 +140,11 @@ These details are easy to break.
   discards further bytes and stays ready so WRITE can detach. A failed close
   keeps the handle for retry.
 
-State first persisted across guest resets and monitor returns. The shipped
-version keeps it at debugger stops and releases it on reset or final exit.
-Exit closes files that SIMH opened and never reconnects a UART. A proposed
-port override became a fixed FEh, following the [fixed-port dispatch] work.
-The usual 00h–3Fh wait range misses FEh, so [J4] must select all I/O.
+The first proposal kept state across guest resets and monitor returns. The
+shipped version keeps it at debugger stops and releases it on reset or final
+exit. Exit closes files that SIMH opened and never reconnects a UART. A
+proposed port override became a fixed FEh, following the [fixed-port dispatch]
+work. The usual 00h–3Fh wait range misses FEh, so [J4] must select all I/O.
 
 Sharing attachment code with the monitor, flattening the ACIA table and
 parsing paths in one pass cut the feature's cost from 2,324 to 1,712 bytes of
@@ -161,7 +161,8 @@ to 100 iterations, which wraps its 16-bit millisecond stopwatch at 2 and
 transfers by about 20%. Polling only when interrupt service was needed
 recovered part of that. The compiler was still saving 14 registers and
 reserving five stack bytes on *every* I/O cycle. Moving controller and
-acknowledge handling into separate functions removed both.
+acknowledge handling into separate functions removed both. Each row below is
+one run.
 
 | 130-record transfer | Import (s) | Export (s) |
 | --- | ---: | ---: |
@@ -227,8 +228,8 @@ A reset before the status IN cancels a write. So does closing the slot, after
 review found that a debugger pause could swap in another image between the
 last OUT and the IN.
 
-We tried five ways to handle 128-byte records. Each figure is for 64 KiB on
-Rev 6.
+We tried five ways to handle 128-byte records. Each figure is one run of 64 KiB
+on Rev 6.
 
 | 128-byte HDSK writes | Sequential (ms) | Nonsequential (ms) | Enabled build, flash / SRAM (B) |
 | --- | ---: | ---: | ---: |
@@ -262,10 +263,11 @@ the wrong bank. The SBC configuration inherits that latch address even when
 the SIMH clock is selected. The host model decoded only 78h, so it hid the
 bug. It now decodes 70h–7Fh and reproduces the hang.
 
-The first fix moved the latch to unused port C0h. The final one skips the
-latch in both HBIOS startup paths and NASCOM BASIC's `PLAY` whenever
-`MM_Z80CTRL` is selected, since that memory manager owns 70h–7Fh. The standard
-SBC build keeps its latch writes. The listings show no other access.
+The first fix moved the latch to unused port C0h. The final one skips the latch
+in both HBIOS startup paths and NASCOM BASIC's `PLAY` whenever `MM_Z80CTRL` is
+selected, since that memory manager owns 70h–7Fh. The standard SBC build keeps
+its latch writes. The listings show no other compiled latch access. Port
+commands typed in the ROM monitor or BASIC can still reach 70h–7Fh.
 
 The experimental ROM (`f8893b6`, on upstream `2b893bc`) reported zero timer
 ticks on the board because it expected the simulator to start interrupts. The
@@ -339,9 +341,14 @@ and heap.
 
 - [builds.csv] has the size and known HEX hash of each build, with the nearest
   commit on each side.
-- [raw-disk.csv] has 21 board and two host runs of the disk benchmark.
+- [raw-disk.csv] has 21 board and two host runs of the disk benchmark. Each
+  time covers 64 KiB, and `transfer_bytes` is the request size.
 - [smoke-runs.csv] has the board smoke runs, including failures, with file
-  transfer, RomWBW copy, BDOS and CPU loop times.
+  transfer, RomWBW copy, BDOS and CPU loop times. `checkout_revision` is the
+  host's checkout, not the installed firmware, so use `flash_bytes` to match a
+  run to a build. `optimized-board` is the build that polls only when needed
+  (90,150 bytes, not in [builds.csv]). `cold-board` moved handling out of the
+  dispatcher.
 - [cpm3-runs.csv] has the CP/M 3 timings for each memory layout.
 - [artifacts.csv][artifact hashes] identifies the disks, utilities and ROM.
 
@@ -401,19 +408,21 @@ No cause was established for any of these.
   where the rest took 496–538. The sequential DMA read in the same four runs
   was also the slowest, 243–255 ms against 233–239. HDSK showed no such
   outliers.
-- **Slower RomWBW slice 0 copies.** Repeated copies took 2.73–2.79 s from K:
-  to A: through the parser cleanup, then 3.51–3.55 s in all four full runs from
-  the first clock and interrupt build until the ROM changed. Copies to K: went
-  from about 2.3 to 3.4 s. The runner recorded identical card inputs in those
-  runs. The trial notes didn't mention this. It turned up in the board reports
-  when this plan was condensed on 2026-12-23. The firmware may not be to blame.
-  Slow first copies had already occurred on December 20 before this work, in
-  one of three runs of the same stock build. See [slice 0 copies].
+- **Slower RomWBW slice 0 copies.** Each copy moves 130 records. Repeated
+  copies took 2.73–2.79 s from K: to A: through the parser cleanup, then
+  3.51–3.55 s in all four full runs from the first clock and interrupt build
+  until the ROM changed. Copies to K: went from about 2.3 to 3.4 s. The runner
+  recorded identical card inputs in those runs. The trial notes didn't mention
+  this. It turned up in the board reports when this plan was condensed on
+  2026-12-23. The firmware may not be to blame. Slow first copies had already
+  occurred before this work, on December 18 and in one of three runs of the
+  same stock build on December 20. See [slice 0 copies].
 - **Copies after the ROM migration.** With the new ROM, slice 0 took 3.9331 and
   3.7050 s and slice 3 took 3.0369 and 2.4944 s. The preceding run took 3.5047,
   3.3618, 1.9974 and 1.1886 s. The ROM and firmware changed together and there
-  is only one run with that pair. A later run at `48523dd`, with a different
-  ROM, copied from K: to A: in 2.7493 s but took 4.0146 s to copy back.
+  is only one run with that pair. A later run used the same firmware source
+  with the next ROM. It copied from K: to A: in 2.7493 s but took 4.0146 s to
+  copy back.
 - **First copies and slice 3.** Two builds had slow first copies on slice 0
   (3.32–3.53 s). The first of these was also slow on slice 3. After the parser
   cleanup, all slice 3 copies took 2.71–2.74 and 2.21–2.27 s against about 1.97

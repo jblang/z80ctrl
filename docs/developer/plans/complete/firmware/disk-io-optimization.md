@@ -67,15 +67,15 @@ Flash and SRAM changes are against the previous kept build.
 | Rank 1 | 10 MHz SPI and overlapped buffer loops | Kept, `7c3f622` | −2 | 0 | 512-byte reads about −28%, writes −43% |
 | Rank 2 | Shorter port expander writes | Kept, `7c3f622` | +186 | 0 | Port and byte access −41% to −47%, copies about −1% to −2% |
 | Rank 3 | Simpler page loops | Kept, `4f7bf1d` | −12 | 0 | Block writes −23.0%, record reads −23.3% |
-| Rank 4 | `FF_FS_TINY=0` | Rejected without a trial | | +11,264 | Leaves about 1,021 bytes for stack and heap |
+| Rank 4 | `FF_FS_TINY=0` | Rejected without a board trial | | +11,264 | Leaves about 1,021 bytes for stack and heap |
 | Rank 4 | 512-byte read cache for CP/M files | Reverted | +466 | +520 | Under 0.5% on real programs |
 | Rank 4 | Benchmarks for repeated copies, standalone files and compilers | Kept, `efad9d5` | 0 | 0 | Needed to judge the cache |
 | Rank 5 | Direct match for an open file | Kept, `0e51361` | +280 | +24 | About 2,250 cycles less per record read |
 | Rank 6 | Maps for floppy images | Kept, `e469503` | +136 | 0 | Floppy reads −35.5%, writes −58.9% |
 | Milestone 1 | Fixed image sizes | Kept, `2cb86d8` | † | † | A mount can't create or extend an image |
 | Milestone 1 | `zero` command | Dropped | | | User decision. No other reason was recorded |
-| Milestone 2 | Sync the card, not the FAT entry, after each block | Kept, `2cb86d8` | † | † | Sync time −54.8% to −62.2% |
-| Milestone 3 | One directory walk per open | Kept, `2cb86d8` | † | † | Opens −36.8% |
+| Milestone 2 | Sync the card, not the FAT entry, after each block | Kept, `2cb86d8` | † | † | Sync time −54.8% to −62.2% against `e469503` |
+| Milestone 3 | One directory walk per open | Kept, `2cb86d8` | † | † | Opens −36.8% against `e469503` |
 | Polish | Code layout and merged error paths | Kept, `2cb86d8` | −254 | 0 | See [the breakdown](#polish) |
 | Polish | `resolve_file()` for file size and close | Reverted | +314 | | Helps only uncached files while another slot is open |
 | Polish | Inline Altair sector write | Reverted | +42 | | Saves under 1 ms per Altair copy |
@@ -95,8 +95,8 @@ the polish.
   floppy read time was in 549 sector loads. Neither was in the byte loop.
 - **Coalescing alone can lose.** Combining expander writes slowed single port
   accesses until the helpers they call were forced inline.
-- **Compare times taken the same way.** The runner changed how it times
-  commands between Ranks 2 and 3. See [the timing change](#timing-change).
+- **Compare times taken the same way.** The menu and Altair times come from two
+  sources. See [the timing change](#timing-change).
 - **SD cards stall.** Occasional writes take a second or more. Keep them in
   the mean, show the range and don't draw conclusions from the affected row.
 
@@ -273,11 +273,12 @@ changed by less than 2% from `8631492` to the final build.
 
 ### Timing change
 
-Commit `db8121c` changed how the runner times a command. Older menu and Altair
-times came from the event log and include typing the command to the guest. The
-runner now starts the clock after the last character. Typing adds about 0.07 s
-to the menu and 0.29 s to an Altair `PIP`. The logs of later runs give both
-times.
+Before Trial 1a, regular runs recorded only the copy times. Menu and Altair
+times had to come from the event log, which includes typing the command to the
+guest. Later runs also record them from the final Enter, a change committed in
+`db8121c`. The K and A copy times always started at Enter and are comparable
+throughout. Typing adds about 0.07 s to the menu and 0.29 s to an Altair `PIP`.
+The logs of later runs give both times.
 
 | Altair `PIP`, s | `8631492` | `7c3f622` | `e469503` | `83f411bbf2ad` |
 | --- | ---: | ---: | ---: | ---: |
@@ -300,7 +301,7 @@ original summary compared 3.076 with 1.802 s, which overstates the gain.
 | [Earlier diagnostics] | File, block, record and floppy timings by run |
 | [Isolated file calls][primitives] | Early host and board times per FatFs call |
 | [Block timing] | Block, seek and sync times before the maps |
-| [Host seeks], [mapped seeks] and [block ranges] | Sector traffic and request order on the host |
+| [Host seeks], [mapped seeks] and [block ranges] | Sector traffic and request order on the host. In the mapped seeks, offset 4294967295 requests map creation, and empty copy fields mark calls outside the four timed copies. |
 | [Stock samples] | Original firmware timings |
 | [Run log] and [firmware images] | Full run details and hashes for the kept builds |
 
@@ -312,8 +313,8 @@ only on the development PC. The FatFs upgrade has its own [comparison] from
 
 This breakdown is from `f115218`, after the first maps and before Ranks 1–6.
 Times are milliseconds per copy, from three diagnostic runs. Sync is part of
-the write time. Running the guest and reading directories account for the rest
-of each copy.
+the write time. Running the guest and reading file metadata also take time. The
+last column covers only the 130 successful CP/NET records.
 
 | Slice, copy | Block reads | Block writes | Sync | Backward seeks | Forward seeks | CP/NET records |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -371,10 +372,11 @@ AVR cycles per operation at 20 MHz. The `59975d0` column is from the
 | `sys-info` request | | 4,118.9 | | 3,614.7 | 3,467.0 | 3,219.8 |
 | Debugger step | | 1,531.5 | 1,528.0 | 1,215.0 | 1,058.0 | 882.5 |
 
-The two ranks together cut RomWBW copies by 7.1% to 10.0%, the Altair `PIP`
-by 12.8% and BDOSTEST by 19.0%. Nearly all of that came from Rank 1. Rank 2
-took the slice 0 K to A copy from 2.999 to 2.962 s and left the Altair `PIP`
-at 2.68 s. Its value is in short port, memory and debugger operations.
+The two ranks together cut RomWBW copies by 7.1% to 10.0%, the Altair `PIP` by
+12.8% and BDOSTEST by 19.0%. Rank 1 gave all of the Altair gain and about 75%
+to 84% of the copy gains. Rank 2 took the slice 0 K to A copy from 2.999 to
+2.962 s and left the Altair `PIP` at 2.68 s. Its value is in short port, memory
+and debugger operations.
 
 SD card stalls affected two of the three runs with the 10 MHz clock alone
 (copies of 3.083, 3.847 and 4.716 s) and one BDOSTEST with overlapped loops
@@ -532,15 +534,19 @@ Board means per call from temporary image `fcae9d942ebe`.
 | Read 128 and 137 bytes | 0.584 and 0.682 |
 | `f_stat` or read-only `f_open` | 7.560 |
 
-Directory contents, allocation and cache state affect these times.
+Directory contents, allocation and cache state affect these times. The seek and
+512-byte read tests (`back-*`, `forward-*` and `read512-*`) open the image
+read-only **without a map**, so they stay slow in later builds. Use the
+`slice-*-back` rows for mapped seeks.
 
 ### RomWBW host profile
 
-Host traces explain the slow seeks. During the slice 3 copy to A, `PIP` read
-the directory at blocks 51,232–51,245 six times and wrote block 51,246 four
-times. Eight backward seeks accounted for 808 of the 831 sectors read while
-seeking. The slice 0 copies needed 92 and 50 such reads, and the slice 3 copy
-back needed 314.
+Host traces explain the slow seeks. The host's image layout can differ from the
+card's, so they show where to measure and not how long it takes. During the
+slice 3 copy to A, `PIP` read the directory at blocks 51,232–51,245 six times
+and wrote block 51,246 four times. Eight backward seeks accounted for 808 of
+the 831 sectors read while seeking. The slice 0 copies needed 92 and 50 such
+reads, and the slice 3 copy back needed 314.
 
 Caching the directory was considered. Holding only its first block would move
 the backward seek to the second, and the whole range needs 7,168 bytes. A map
@@ -564,8 +570,8 @@ mount.
 
 With RomWBW disabled, both HEX files matched.
 
-Seconds on the board, three runs per build. The menu, prompt and session
-include a 0.2 s delay in the runner.
+Seconds on the board, three runs per build. The prompt and session include a
+0.2 s delay in the runner.
 
 | Interval | Stock slice 0 | Mapped slice 0 | Stock slice 3 | Mapped slice 3 |
 | --- | ---: | ---: | ---: | ---: |
@@ -576,19 +582,20 @@ include a 0.2 s delay in the runner.
 | Both copies | 6.188 | 5.834 | 6.810 | 3.714 |
 | Session | 14.185 | 14.011 | 16.053 | 10.904 |
 
-**The menu got slower.** Building the maps delayed it by 0.417 s. Slice 3 made
-that up before its first prompt, which came 0.943 s sooner. Slice 0 reached
-its prompt 0.354 s later and saved only 0.174 s over the session. The slice 3
-gain justified the cost.
+**The menu got slower.** It came 0.417 s later. That includes ROM loading and
+guest startup, so it only estimates the cost of building the maps. Slice 3 made
+that up before its first prompt, which came 0.943 s sooner. Slice 0 reached its
+prompt 0.354 s later and saved only 0.174 s over the session. The slice 3 gain
+justified the cost.
 
 Diagnostic image `b4cdb55b65f7` confirmed the cause. The eight backward seeks
 in the slice 3 copy to A fell from 2,168.4 to 0.486 ms, with the same number
 of seeks. BDOSTEST and Altair `PIP` times overlapped the stock ranges.
 
 Host tests used FAT12 images and three 51,380,224-byte FAT32 images with one,
-two and three extents. Reading two distant blocks took 2 sector reads on the
-mapped images and 204 on the third. Writes survived a remount in every case.
-Other tests covered read-only images, independent drives and a read error
+two and three extents. Reading block 51,232 and then 51,230 took 2 sector reads
+on the mapped images and 204 on the third. Writes survived a remount in every
+case. Other tests covered read-only images, independent drives and a read error
 while building the map.
 
 ## Verification
@@ -598,7 +605,7 @@ while building the map.
   of 7 profiles and the link check.
 - Integration tests include undersized and empty floppy images, which `mount`
   must reject.
-- Every board run counted above passed readback by SHA-256, the clock and
+- Every smoke run counted above passed readback by SHA-256, the clock and
   cleanup. The Altair copy was checked again after a second boot.
 - Failed runs are listed with the others in [trial runs]. Besides the two AVR
   resets, one run found no CP/M prompt, one ended when the PC went to sleep

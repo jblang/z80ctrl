@@ -63,9 +63,10 @@ comparison with Rev 6 uncovered a third defect in I/O tracing.
 
 ### Bus samples
 
-The debugger swapped the upper address byte and the control signals. The
-[bus driver] now starts the expander's [paired read] at the port carrying A8
-through A15. That is GPIOB on Revs 5 and 6 and GPIOA on Revs 3 and 4.
+The debugger swapped the upper address byte and the control signals. The [bus
+driver] now starts the expander's [paired read] at the port carrying A8 through
+A15. That is GPIOB on Revs 5 and 6 and GPIOA on Revs 3 and 4. A separate check
+covered the paired read on all four board mappings.
 
 ### First fetch after reset
 
