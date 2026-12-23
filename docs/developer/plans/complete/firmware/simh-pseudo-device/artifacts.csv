@@ -1,0 +1,14 @@
+file,description,sha256
+cpm2.zip,Peter Schorn archive,8c9e085a818cb37c623e59d30fc5cac2e82d23412bca033d0ca4ac3e7d283d8e
+cpm2.dsk,original from cpm2.zip with READ 2.26 and WRITE 1.18,4dd50c78e3503d127f73e467268eeb377b556463370893546aded235faabe69c
+cpm2.dsk,local backup with READ 2.25 and WRITE 1.17,717927fdc2701b574199b7858325880125587b73beba58ddaa828ac098417bf6
+R.COM,READ 2.26 exported from the original disk,dba0cf4741a79f0057c902444ff04cbd71f4621db9f3f9469cc9305a8ca4cc59
+W.COM,WRITE 1.18 exported from the original disk,ac03302ccfdea98fdbbffa36ac215d14b723abb48d3b3a71b08b5ce0f55ee4ca
+cpm3.dsk,original from cpm3.zip with C000h common memory,92e8b4b87517f5289d9c309e9f85c23f2b3077597418353795fb6e95ea946493
+CPM8000.DSK,hand-regenerated 8000h trial,ca7d963fe52499498bada6d2b4f9b1e4d4cf02539d5a223f37328cdf0c8b92b1
+CPM3.DSK,first disk builder output with FEh banking,2ba33394f7dc5d4214c13517c8f041c1aca5d6970bf3bd019dad0582de8bd1d1
+CPM3.DSK,builder output with native 78h banking,a5a9a76ad0a537a3b68e7c8dfa2aa8571fce5cc317a6b9f3ec4fd08ccd436bc0
+CPM3.DSK,packaged disk with z80ctrl banking banner,76c4cd38f112135a7c23e12fc2a468e6ff1f1f9d562826f47d8cb3c07a765740
+ROMWBW.ROM,installed for the final board run from 0cc665f,db059557ccdb8bb14f1b9786e2f91ade420231a5814a44ba90606b4b44ecd96f
+HD0.IMG,combo disk for the final board run,fb327a83c60dc8abdd57e5e6f82724ba8683963f5b9a8389eb23d415d415f495
+CPMTEST.DSK,CP/M 2.2 disk on the prepared test card,8f3100329a7e972b9438e3fe98e0a4309788809e9540c214fac1bd14a91a6901

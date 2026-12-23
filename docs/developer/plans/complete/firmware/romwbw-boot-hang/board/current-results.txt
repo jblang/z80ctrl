@@ -1,0 +1,39 @@
+current 0 bare-DTR menu 2.247 nul 0
+current 0 ls echo 10.026 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+current 1 ls-DTR echo 10.02 nul 0 b'romwbw\r\n'
+current 1 bare echo 10.027 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+b'mount\r\nno disk images mounted\r\nz80ctrl:/>'
+b'00000  04 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+loadbin 0 /romwbw/romwbw.rom 0 200
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+loadbin 0 /romwbw/romwbw.rom
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+reset
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+poke 0 c3
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+reset
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+10 b'run 0\r\nbreaking due to halt signal\r\nz80ctrl:/>' b'00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....\'.....'
+ba b'run 0\r\nbreaking due to halt signal\r\nz80ctrl:/>' b"00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'....."
+10 b'run 0\r\nbreaking due to halt signal\r\nz80ctrl:/>' b'00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....\'.....'
+ba b'run 0\r\nbreaking due to halt signal\r\nz80ctrl:/>' b"00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'....."
+ba b'run 0\r\nbreaking due to halt signal\r\nz80ctrl:/>' b"00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'....."
+10 b'run 0\r\nbreaking due to halt signal\r\nz80ctrl:/>' b'00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....\'.....'
+ba b'run 0\r\n'
+b'00000  02 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+10 menu
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+ba b'run 0\r\n'
+b'00000  01 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+10 menu
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+b'unmount 0\r\nz80ctrl:/>' b'mount\r\nno disk images mounted\r\nz80ctrl:/>'
+b'watch halt off\r\nz80ctrl:/>'
+b'base 20000\r\nz80ctrl:/>'
+b'poke 0 3e 4b d3 01 76\r\nz80ctrl:/>'
+b'poke 10000 76\r\nz80ctrl:/>'
+b'run 0\r\nz80ctrl:/>'
+b'base 0\r\nz80ctrl:/>'

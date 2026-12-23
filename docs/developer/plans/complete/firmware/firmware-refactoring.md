@@ -1,21 +1,43 @@
-# Firmware refactoring plan
+# Firmware refactoring
 
-**Complete.** The command table landed in `44f2617`. The subsequent
-helper and module changes are documented in the
-[developer guide](../../../monitor-implementation.md#command-dispatch). The project
-retired this plan in `90899f6`.
+**Complete · 2026-12-12.** Commit `44f2617` generated the monitor's command
+tables from one list. Later changes added shared helpers, and `90899f6` retired
+the plan.
 
-## Original scope
+See [Command dispatch] for the current design. This work began as stage 11 of
+the [code review].
 
-- Keep command names, usage, handlers, and argument constraints together in `firmware/src/cli_commands.h`. Preserve aliases and conditional compilation when changing the table.
-- Consider a count-based memory-transfer iterator that handles page and bank boundaries centrally. Preserve program-memory reads, bus ownership requirements, and intentional guest-address wrapping. Use byte-pointer arithmetic.
-- Reuse bounded numeric parsing, string construction, and complete-write helpers where they eliminate duplicated validation. Keep error presentation in CLI code where practical.
-- Build the firmware for the Rev 6 board using the PlatformIO `rev6` environment before and after refactoring. Use clean builds to measure flash and static RAM changes. Avoid dynamic allocation and heavyweight generic interfaces.
-- Preserve the File DMA protocol and its raw FatFs object exchange. This was the pre-RomWBW compatibility condition. The later port introduced firmware-owned handles on port `0x07`. See the [native SD file API](../../../../reference/guest-assembly.md#native-sd-files).
+## Outcome
 
-The acceptance criteria were to preserve tested behavior and public interfaces,
-reduce duplicated rules and record changes in flash and static RAM.
+Command names, usage, handlers and argument limits live together in
+`firmware/src/cli_commands.h`. The generated tables produced a byte-for-byte
+identical Rev 6 image, so the change cost no flash or SRAM.
 
-## Command-table baseline
+AVR object comparisons also matched the packed strings and handler references
+with optional features disabled, with the benchmark and flash commands enabled
+and with `BANK_BASE` defined. Use similar configurations to check later table
+changes.
 
-Generating the command tables from `firmware/src/cli_commands.h` produced a byte-for-byte identical firmware image for the Rev 6 board. AVR object comparisons also matched the packed strings and handler references with optional features disabled, with benchmark and flash commands enabled, and with `BANK_BASE` defined. These configurations provide a starting point for later command-table checks.
+The review's fixes had already added shared parsing, bounded strings and
+complete-write helpers. This plan did not record separate size changes for the
+other items.
+
+## Original plan
+
+Preserve tested behavior and public interfaces, reduce duplicated rules and
+record any change in flash and static SRAM. Avoid dynamic allocation and
+heavyweight generic interfaces.
+
+- Keep command metadata together, including aliases and conditional commands.
+- Consider one memory-transfer iterator to handle page and bank boundaries.
+  Preserve program-memory reads, bus ownership and intentional address
+  wrapping.
+- Reuse the numeric parsing, string and complete-write helpers. Keep error
+  messages in the command code where practical.
+- Preserve the File DMA protocol and its raw FatFs objects. Replacing them
+  needed a versioned protocol and coordinated guest updates. The RomWBW port
+  later moved to handles owned by the firmware. See [Native SD files].
+
+[Command dispatch]: ../../../monitor-implementation.md#command-dispatch
+[code review]: firmware-code-review.md
+[Native SD files]: ../../../../reference/guest-assembly.md#native-sd-files

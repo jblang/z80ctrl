@@ -1,11 +1,36 @@
 # ZMODEM receiver peak stack use
 
-**Complete · 2026-12-17.** Measured peak AVR stack use and minimum
-stack-to-heap gap on Rev 6 at checkout `6f6b567` (marker
-`REV6 E94E-A264 11f053528bf1`, 20 MHz AVR, 10 MHz Z80, 115200 baud, 8N1,
-flow control off). Across the idle prompt, a 65,539-byte two-window upload
-and a mid-transfer cancellation, stock-adjusted peak stack use stayed below
-2,910 bytes with over 9,370 bytes of free SRAM gap and zero overflow.
+**Complete · 2026-12-17.** ZMODEM uploads leave more than 9,370 bytes of SRAM
+free on stock Rev 6. Peak stack use reached 2,903 bytes in a 65,539-byte upload
+and 2,907 bytes when one was canceled. The stack never met the heap.
+
+The measurements used checkout `6f6b567` with a 20 MHz AVR, 10 MHz Z80 and
+UART0 at 115200 baud, 8N1 without flow control. The card marker was
+`REV6 E94E-A264 11f053528bf1`.
+
+## Outcome
+
+| Case | Raw peak (B) | Raw gap (B) | Stock-adjusted peak (B) | Stock-adjusted gap (B) | `low_water` |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Idle monitor prompt | 690 | 11,569 | 685 | 11,596 | `0x3e4e` |
+| 65,539-byte upload (`ZM65K.BIN`, 6.127 s) | 2,910 | 9,349 | 2,903 | 9,378 | `0x35a2` |
+| Canceled 65,539-byte upload (`ZMCAN.BIN`, 1.914 s) | 2,914 | 9,345 | 2,907 | 9,374 | `0x359e` |
+
+- **Dual-window and ISR overlap:** during the normal 65,539-byte upload
+  (`(37 * i + i // 256) % 256`, containing all 256 byte values, SHA-256
+  `8d2645344f57d6b16ea2a53e9e7204801d308ed85f8ad17275f19d1010ac209b`),
+  both buffers filled to 1,024 bytes. They held 33 and 32 windows, or
+  64 × 1,024 + 3 bytes. The UART0 receive interrupt wrote 1,194 decoded bytes
+  during 64 SD writes, with at most 489 bytes in one write.
+- **Readback and cleanup:** downloading `ZM65K.BIN` via `rz -b -u --restricted`
+  matched the source SHA-256 byte for byte.
+- **Cancellation:** interrupting `sz` after 1.8 s, 19 windows into the
+  transfer, returned to the monitor prompt and left no partial file. The
+  interrupt had written 269 bytes during 19 SD writes, with at most 81 in one.
+  `sz` exited with status 128 and the monitor printed
+  `ZMODEM needs sz -w 1024`.
+- Stock Rev 6 firmware was restored and verified (`run_board.py run --upload`
+  passed in 83.213 s).
 
 ## Original plan
 
@@ -55,35 +80,8 @@ instrumentation:
   (5 in `cli_loop` + 2 in `receive_batch`) from raw peak and add 29 bytes
   (+22 `.bss` + 7 stack) to raw gap.
 
-**Deviation from Minicom:** transfers were driven directly by `sz -vv -b -w 1024`
-over a blocking `/dev/ttyUSB0` file descriptor at 115200 baud (8N1,
-`xonxoff=False`, `rtscts=False`, `dsrdtr=False`) rather than interactively
-inside Minicom.
-
-## Outcome
-
-| Case | Raw peak (B) | Raw gap (B) | Stock-adjusted peak (B) | Stock-adjusted gap (B) | `low_water` |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Idle monitor prompt | 690 | 11,569 | 685 | 11,596 | `0x3e4e` |
-| 65,539-byte upload (`ZM65K.BIN`, 6.127 s) | 2,910 | 9,349 | 2,903 | 9,378 | `0x35a2` |
-| Canceled 65,539-byte upload (`ZMCAN.BIN`, 1.914 s) | 2,914 | 9,345 | 2,907 | 9,374 | `0x359e` |
-
-- **Dual-window and ISR overlap:** during the normal 65,539-byte upload
-  (`(37 * i + i // 256) % 256`, containing all 256 byte values, SHA-256
-  `8d2645344f57d6b16ea2a53e9e7204801d308ed85f8ad17275f19d1010ac209b`),
-  both alternating buffers filled to 1,024 bytes (`mask=3`, `w0=33`,
-  `w1=32`, totaling 65 windows = 64 × 1,024 + 3 = 65,539 bytes). The UART0
-  RX interrupt wrote `1,194` decoded bytes across `64` overlapping SD write
-  calls (`max_isr_fill=489` bytes).
-- **Readback and cleanup:** downloading `ZM65K.BIN` via `rz -b -u --restricted`
-  matched the source SHA-256 byte for byte.
-- **Cancellation:** interrupting `sz` with `SIGINT` after 1.8 s (after
-  `w0=10`, `w1=9`, `isr_bytes=269`, `isr_writes=19`, `max_isr_fill=81`)
-  triggered ZMODEM cancellation (`sz` exit status 128 on `Got ZCAN`),
-  printed `ZMODEM needs sz -w 1024`, returned cleanly to the monitor prompt
-  and left no partial `ZMCAN.BIN` file on the card.
-- Stock Rev 6 firmware was restored and verified (`run_board.py run --upload`
-  passed in 83.213 s).
+**Deviation from the plan:** a script ran `sz -vv -b -w 1024` directly on the
+serial port instead of from Minicom.
 
 [ZMODEM receiver]: ../../../../../firmware/lib/util/zmodem.c
 [set up Minicom]: ../../../../guides/monitor.md#send-from-minicom-with-zmodem

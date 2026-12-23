@@ -1,0 +1,19 @@
+baseline 0 bare-DTR menu 2.245 nul 0
+baseline 0 ls menu 2.246 nul 0
+baseline 0 after22 menu 2.245 nul 0
+baseline 0 after3 echo 45.015 nul 0 b'romwbw\r\n'
+baseline 0 bare menu 2.247 nul 0
+b'unmount 0\r\nz80ctrl:/>'
+baseline 1 ls-DTR menu 2.245 nul 0
+baseline 1 bare menu 2.246 nul 0
+baseline 1 after22 menu 2.246 nul 0
+baseline 1 after3 echo 10.021 nul 0 b'romwbw\r\n'
+baseline 1 bare echo 10.019 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+baseline 2 bare-DTR echo 10.02 nul 0 b'romwbw\r\n'
+baseline 2 ls echo 10.02 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+baseline 3 ls-DTR echo 10.019 nul 0 b'romwbw\r\n'
+baseline 3 bare echo 10.02 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+b'mount\r\nno disk images mounted\r\nz80ctrl:/>'

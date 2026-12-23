@@ -1,0 +1,18 @@
+build,description,stepping_image,regular_flash_bytes,regular_static_sram_bytes,regular_hex_prefix,diagnostic_flash_bytes,diagnostic_static_sram_bytes,diagnostic_hex_prefix,nop_pure_khz,nop_raw_khz,write_loop_pure_khz,write_loop_raw_khz
+baseline,9db03ea,9db03ea-regular,83682,4123,24547a9e20ba,97210,4402,f5e01ec6139b,166,156,199,190
+trial1b,always_inline,uncommitted-trial1b-regular,83842,4123,f34a48ec62b1,97354,4402,d42004e14771,216,199,260,246
+trial2a,skipped,,83750,4123,2d0a49d94598,,,,,,,
+trial2b,inline + cold,uncommitted-trial2b-regular,83768,4123,d5424007f28a,97282,4402,be547e855437,223,205,269,254
+trial3,append_hex_byte,uncommitted-trial3-regular,83826,4123,584029b7c89b,97340,4402,f0bf7aef3cd7,223,205,269,254
+trial4a,dynamic 8/16 B,uncommitted-trial4-regular,83866,4123,828f15e2b733,97380,4402,e65646edb927,223,205,269,254
+trial5,2 _NOP() loop,uncommitted-trial5-regular,83860,4123,9610efc15770,97374,4402,f8aae1aa705d,227,209,277,260
+trial6,fast-miss filter,uncommitted-trial6-regular,84428,4123,4a7fe3f6cfa4,97944,4402,31ed0e1266db,671,531,960,789
+trial4b,fixed window[4],uncommitted-trial4w4-regular,84398,4123,7eed95e910dc,97914,4402,fe4e44cd0c92,671,531,961,789
+trial5b,3 _NOP() margin,uncommitted-trial5nop3-regular,84400,4123,62820facc7b6,97916,4402,e924bb35bf20,649,517,916,759
+trial7,overlap + entry cleanup,uncommitted-trial7-regular,84198,4123,2b8d439393e2,97712,4402,38a59d6d1d0d,676,534,970,796
+trial8a,no printf_P disasm,uncommitted-trial8-regular,84398,4123,49ee67d8b7df,97912,4402,1134015b9d65,677,535,971,797
+trial8b,compact buf[16],uncommitted-trial8b-regular,84276,4123,f7c293ba920c,97790,4402,564c267c4d16,677,535,971,796
+trial10,7da7427 F_CPU 200/250 ns,7da7427-regular,84280,4123,1f7dd2a0261c,97794,4402,79b0a534fd8c,596,483,813,687
+refactor,z80.c cleanup,uncommitted-refactor-regular,84270,4123,0ee3a1850617,97792,4402,690ca4a9f53b,597,484,810,684
+ed6ad48,ALWAYS_INLINE + cleanup,ed6ad48-regular,84232,4123,e224fc2e531b,97760,4402,dbe08e991a09,597,484,810,684
+369e4b8,FEAT_DEBUG_SLOW_CPU=0,369e4b8-regular,84226,4123,4a9d1ec0cd44,97754,4402,2ab27a276b8f,676,534,967,794

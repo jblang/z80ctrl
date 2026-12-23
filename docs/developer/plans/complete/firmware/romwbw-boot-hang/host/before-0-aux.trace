@@ -1,0 +1,12 @@
+scenario=aux prompt delay=60494 cycles
+before load banks=00 vector=00 00 00 watch=0
+ROM/program loaded banks=ba vector=ed 73 26 watch=0
+first fetch banks=10 vector=c3 6c 05 watch=0
+cycle 769982 UART1 RX=19 watch=1
+unexpected monitor return after 769982 cycles, PC=1c5d banks=f0 watch=1
+Last OUT 01=59
+DMA=20 mailbox=00 26
+Last UART0 TX=59
+Recent bank selections: ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba 10 f0
+Recent fetches (banks:PC=opcode)
+f0:12e3=23 f0:12e4=66 f0:12e5=6f f0:12e6=78 f0:12e7=e6 f0:12e9=87 f0:12ea=85 f0:12eb=6f f0:12ec=30 f0:12ef=7e f0:12f0=23 f0:12f1=66 f0:12f2=6f f0:12f3=af f0:12f4=c9 f0:12c1=20 f0:12c3=e3 f0:12c4=c9 f0:1c53=cd f0:1c5f=fd f0:1c60=4e f0:1c62=ed f0:1c63=78 f0:1c64=e6 f0:1c66=ca f0:1c69=3e f0:1c6b=c9 f0:1c56=28 f0:1c58=fd f0:1c59=4e f0:1c5b=ed f0:1c5c=59

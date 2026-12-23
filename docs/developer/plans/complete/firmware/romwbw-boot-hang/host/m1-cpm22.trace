@@ -1,0 +1,49 @@
+scenario=cpm22 prompt delay=93810 cycles
+before load banks=00 vector=00 00 00 watch=0
+ROM/program loaded banks=ba vector=ed 73 26 watch=0
+first opcode ed HL=ffff BC=ffff SP=ffff
+  1 read 0000=ed
+first fetch banks=10 vector=c3 6c 05 watch=0
+  5 read 0001=6c
+  9 read 0002=05
+  13 read 0003=00
+  17 read 0004=70
+  22 write ffff=fe
+  24 read 0005=00
+  28 read 0006=ff
+  34 write fffe=00
+  37 write fffd=07
+  39 read 0038=c9
+  44 read fffd=07
+  47 read fffe=00
+  49 read 0007=ff
+  55 write fffe=00
+  58 write fffd=08
+cycle 816 first guest OUT c0
+cycle 1672826 UART0 RX=31 watch=0
+cycle 1673695 UART0 RX=2e watch=0
+cycle 1674564 UART0 RX=30 watch=0
+cycle 1675433 UART0 RX=0d watch=0
+cycle 11237777 UART0 RX=1d watch=1
+before load banks=f0 vector=c3 6c 05 watch=1
+ROM/program loaded banks=ba vector=ed 73 26 watch=1
+first opcode ed HL=e664 BC=0000 SP=04fa
+  1 read 0000=ed
+first fetch banks=10 vector=c3 6c 05 watch=0
+  5 read 0001=6c
+  9 read 0002=05
+  13 read 0003=00
+  17 read 0004=70
+  22 write e664=ff
+  24 read 0005=00
+  28 read 0006=ff
+  34 write 04f9=00
+  37 write 04f8=07
+  39 read 0038=c9
+  44 read 04f8=07
+  47 read 04f9=00
+  49 read 0007=ff
+  55 write 04f9=00
+  58 write 04f8=08
+cycle 456 first guest OUT c0
+cycle 1672466 UART0 RX=1d watch=1

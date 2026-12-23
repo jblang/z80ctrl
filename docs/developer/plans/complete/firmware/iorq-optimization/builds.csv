@@ -1,0 +1,32 @@
+phase,build,revision,image,options,flash_bytes,static_sram_bytes,hex_prefix
+1,Baseline (f115218),f115218,regular,,83260,4103,4ce8bc49d0f2
+1,Trial 1 (avr_gpio.h + io.c),,regular,,83234,4103,bbfeee1a8576
+1,Trial 1 + 2 (+ z80.c),,regular,,83240,4103,455f8680fe7c
+1,Trial 2 alone (z80.c only),,regular,,83266,4103,a831672e1eb0
+1,Trial 3b (FEAT_TIMER_IRQ=1),,regular,,83316,4103,f070174f6264
+1,Trials 1–4 (59975d0 IRQ=0),59975d0,regular,,83112,4099,c8941eb3023f
+1,Trial 5a (superseded),,regular,,83116,4099,420ee220891f
+1,Trial 5b inlined (rejected),,regular,,83114,4099,084722522eaf
+1,Accepted (8631492 + Trial 5b2),8631492,regular,,83094,4099,9dc7de36025a
+2-3,Baseline (0230ec0),0230ec0,regular,,84226,4123,4a9d1ec0cd44
+2-3,Phase 2 Trial A (fixed dispatch survey autodetect),,regular,,84980,3871,4ea4c2052006
+2-3,Phase 2 Trial B (+ INTERNAL_PORT_MAX GPIOR0 loop split),,regular,,84974,3870,b9e0bd23c903
+2-3,Phase 3 (FEAT_* names; J4 autodetect sbic + ctrl_sel_read wrapped Features:),,regular,,85964,3871,7c57634527d7
+2-3,Phase 3 (standalone feature command no wrapping),,regular,,85736,3871,50269e6d1d82
+2-3,Phase 3 (about features sorted & gated),,regular,,85824,3871,4e1fd4254ceb
+2-3,Phase 3 Final (Memory: before I/O wait:),d6fdab0,regular,,85822,3871,8715b0bdab1a
+1,Baseline (f115218),f115218,diagnostic,,96510,4286,
+1,Trials 1–4 (59975d0 IRQ=0),59975d0,diagnostic,,96330,,
+1,Accepted (8631492),8631492,diagnostic,,96318,4282,52c89a3ed40d
+2-3,Baseline (0230ec0),0230ec0,diagnostic,,97754,4402,2ab27a276b8f
+2-3,Phase 2 Trial A,,diagnostic,,98604,4152,9d6862cd5662
+2-3,Phase 2 Trial B,,diagnostic,,98600,4151,3f92f4fc4b77
+2-3,Phase 3 Final,d6fdab0,diagnostic,,99414,4152,1b73574ce342
+1,Accepted (8631492),8631492,regular,-DFEAT_TMS9918=0,80692,4069,
+2-3,Phase 2 Trial B,,regular,-DFEAT_TMS9918=0,82458,3840,
+2-3,Phase 2 Trial B,,regular,-DFEAT_SIMH_FLOPPY=0,82440,3721,
+2-3,Phase 2 Trial B,,regular,-DFEAT_BANKING=0,83886,3869,
+2-3,Phase 2 Trial B,,regular,-DFEAT_TIMER_IRQ=1,85198,3874,
+2-3,Phase 2 Trial B,,regular,-DSST_FLASH=1,85652,3870,
+2-3,Phase 3 Final,d6fdab0,regular,-DIOWAIT_RANGE=IOWAIT_NONE,65462,3802,
+2-3,Phase 3 Final,d6fdab0,regular,-DFEAT_SST_FLASH=1,86784,3871,

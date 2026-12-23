@@ -1,33 +1,11 @@
 # Disassembler and file service stack measurements
 
-**Complete · 2026-12-17.** Measured peak AVR stack use, minimum stack-to-heap
-gap and elapsed time on Rev 6 at checkout `6f6b567` (marker
-`REV6 E94E-A264 11f053528bf1`, 20 MHz AVR, 10 MHz Z80 `clkdiv=2`,
-115200 baud on UART0) for fixed disassembly listings and mapped `PIP` copies
-through final close on both RomWBW slices.
+**Complete · 2026-12-17.** Disassembly listings use at most 755 bytes of stack
+on stock Rev 6. Copies through a mapped drive use at most 1,348 bytes, or 1,372
+in a full `romwbw` session. More than 10,900 bytes of SRAM stay free.
 
-## Original plan
-
-The [decoder comparison] counted stack bytes only through entry to
-`printf_P`. Measure peak stack use and elapsed time on the board for a fixed
-listing, recording the address range, input bytes, baud rate and output
-destination.
-
-The [mapped file service] also stages a record on the AVR stack. Measure
-peak use during a [mapped PIP copy], including the final close. Use the
-[stack measurement method] and keep the card and clock fixed.
-
-## Measurement method and overhead
-
-Measurements used the same isolated diagnostic Rev 6 watermark build
-described in the [stack measurement method] (`RAMEND = 0x40ff`,
-`heap_start = heap_before = heap_after = 0x111d`, `idle_sp = 0x3eda`,
-+22 bytes static `.bss`). Comparing `avr-objdump` prologues against stock
-Rev 6 (`6f6b567`) confirmed zero frame-size change in `disasm_mem` (56-byte
-local frame, 18 saved registers), `cli_romwbw`, `cli_run` and
-`ffw_write_exact`, and +5 saved-register bytes in `cli_loop`. Therefore,
-every case below subtracts 5 bytes from raw peak stack and adds 27 bytes
-(+22 `.bss` + 5 stack) to raw gap.
+The measurements used checkout `6f6b567` with a 20 MHz AVR, 10 MHz Z80 and
+UART0 at 115200 baud. The card marker was `REV6 E94E-A264 11f053528bf1`.
 
 ## Outcome
 
@@ -68,8 +46,32 @@ ROM load through both copies and `ERA A:LOCAL.BIN`) was also measured.
 `NET0.BIN` and `NET3.BIN` read back over ZMODEM matched `DATA.BIN` byte for
 byte. Peak mapped file-service stack use (including FatFs write and final
 close) stayed at 1,348 bytes via `run` (1,372 bytes from `romwbw`), leaving
-10,909–10,933 bytes (10.65–10.68 KiB) of free SRAM gap. Stock Rev 6 firmware was restored and
-verified afterward (`run_board.py run --upload` passed in 83.213 s).
+10,909–10,933 bytes (10.65–10.68 KiB) of free SRAM gap. Stock Rev 6 firmware
+was restored and verified afterward (`run_board.py run --upload` passed in
+83.213 s).
+
+## Original plan
+
+The [decoder comparison] counted stack bytes only through entry to
+`printf_P`. Measure peak stack use and elapsed time on the board for a fixed
+listing, recording the address range, input bytes, baud rate and output
+destination.
+
+The [mapped file service] also stages a record on the AVR stack. Measure
+peak use during a [mapped PIP copy], including the final close. Use the
+[stack measurement method] and keep the card and clock fixed.
+
+## Measurement method and overhead
+
+Measurements used the same isolated diagnostic Rev 6 watermark build
+described in the [stack measurement method] (`RAMEND = 0x40ff`,
+`heap_start = heap_before = heap_after = 0x111d`, `idle_sp = 0x3eda`,
++22 bytes static `.bss`). Comparing `avr-objdump` prologues against stock
+Rev 6 (`6f6b567`) confirmed zero frame-size change in `disasm_mem` (56-byte
+local frame, 18 saved registers), `cli_romwbw`, `cli_run` and
+`ffw_write_exact`, and +5 saved-register bytes in `cli_loop`. Therefore,
+every case above subtracts 5 bytes from raw peak stack and adds 27 bytes
+(+22 `.bss` + 5 stack) to raw gap.
 
 [decoder comparison]: disassembler-size.md#memory-reads-and-stack-use
 [mapped file service]: ../guest-software-and-storage/romwbw-fat-drives.md#rev-6-and-z80-size

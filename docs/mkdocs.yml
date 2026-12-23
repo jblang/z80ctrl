@@ -99,6 +99,8 @@ nav:
           - HDSK without FEh: docs/developer/plans/loose-ends/hdsk-without-feh.md
           - SIMH clock and interrupt signals: docs/developer/plans/loose-ends/simh-signals.md
           - SIMH peak stack use: docs/developer/plans/loose-ends/simh-stack.md
+          - SIMH writes to a full card: docs/developer/plans/loose-ends/simh-full-card.md
+          - Slow RomWBW slice 0 copies: docs/developer/plans/loose-ends/romwbw-slice-0-copies.md
           - Assembly illustrations: docs/developer/plans/loose-ends/assembly-illustrations.md
         - Firmware features:
           - Control interface: docs/developer/plans/firmware-features/control-interface.md

@@ -1,8 +1,8 @@
 # Windows host checks
 
-**Open · 2026-12-17.** Verify the full `host-win` suite locally and run the live
-interactive console on Windows. Record the OS, terminal and revision with each
-result.
+**Open · 2026-12-23.** Verify the full `host-win` suite locally, run the live
+interactive console and rebuild the CP/M 3 disk on Windows. Record the OS,
+terminal and revision with each result.
 
 The MinGW cross-build linked on Linux, and GitHub Actions `windows-latest`
 passed `firmware` (56s), `checks` (91s), `guest` (88s), `integration` (73s),
@@ -41,6 +41,16 @@ the same ROM and disk. Record the seed printed by the runner and keep the
 trace showing the bank mapping and first fetch. Only scripted boots provide
 those diagnostics.
 
+## CP/M 3 disk builder
+
+The [CP/M 3 disk builder] has never been run on Windows. Follow its instructions with
+`host-win`, but write the result to a scratch file instead of the packaged
+asset. The script should finish its own checks and leave both source disks
+unchanged. Boot the new disk and run `DIR`. Record the mtools build used and
+compare the disk's SHA-256 with `guest/assets/CPM3.DSK`. If they differ, find
+out which files or timestamps changed.
+
+[CP/M 3 disk builder]: ../../guest-build.md#regenerate-the-packaged-cpm-3-disk
 [interactive target]: ../../host-monitor.md#start-the-monitor
 [debugger procedure]: ../../../guides/monitor.md#debugging
 [packaged integration suite]: ../../host-integration.md#test-a-package-before-copying-it-to-a-card

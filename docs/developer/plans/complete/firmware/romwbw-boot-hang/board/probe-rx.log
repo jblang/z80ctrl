@@ -1,0 +1,463 @@
+
+[host] {'t': 1797106365.5994, 'pos': 0, 'kind': 'DTR'}
+
+     ___   ___       _        _
+ ___( _ ) / _ \  ___| |_ _ __| |
+|_  / _ \| | | |/ __| __| '__| |
+ / / (_) | |_| | (__| |_| |  | |
+/___\___/ \___/ \___|\__|_|  |_|
+by J.B. Langston
+
+
+type help to list available commands; about for credits
+z80ctrl:/>
+[host] {'t': 1797106367.1597, 'pos': 262, 'kind': 'tx', 'line': "'haltkey ^Y'"}
+haltkey ^Y
+halt key is 19 (^Y)
+z80ctrl:/>
+[host] {'t': 1797106367.2933, 'pos': 305, 'kind': 'tx', 'line': "'haltsig halt'"}
+haltsig halt
+halt on reset signal is disabled
+halt on halt signal is enabled
+z80ctrl:/>
+[host] {'t': 1797106367.4505, 'pos': 395, 'kind': 'tx', 'line': "'clkdiv'"}
+clkdiv
+current speed is 10.000 MHz (clkdiv=2)
+z80ctrl:/>
+[host] {'t': 1797106367.5354, 'pos': 453, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106367.8378, 'pos': 489, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=af ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:00 rx=0,1 err=0,1 io=
+z80ctrl:/>
+[host] {'t': 1797106367.9189, 'pos': 695, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106370.2407, 'pos': 735, 'kind': 'tx', 'line': "'out 78 ba'"}
+out 78 ba
+z80ctrl:/>
+[host] {'t': 1797106370.3618, 'pos': 756, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+[host] {'t': 1797106372.6009, 'pos': 763, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=ed ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=03 bank0=03 tx=0 dma=0 last=00 key=0:e0 rx=1,131 err=0,131 io=
+z80ctrl:/>
+[host] {'t': 1797106372.619, 'pos': 962, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106372.9214, 'pos': 998, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106373.0024, 'pos': 1204, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106375.324, 'pos': 1244, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106375.445, 'pos': 1265, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:53:14 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106375.9374, 'pos': 2056, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,41 err=0,39 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+[host] {'t': 1797106375.961, 'pos': 2316, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106376.2634, 'pos': 2352, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106376.3445, 'pos': 2558, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106378.6657, 'pos': 2598, 'kind': 'tx', 'line': "'out 78 ba'"}
+out 78 ba
+z80ctrl:/>
+[host] {'t': 1797106378.7867, 'pos': 2619, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+[host] {'t': 1797106381.0255, 'pos': 2626, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=ed ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=05 bank0=05 tx=0 dma=0 last=00 key=0:e0 rx=1,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106381.0432, 'pos': 2821, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106381.3458, 'pos': 2857, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106381.427, 'pos': 3063, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106383.7482, 'pos': 3103, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106383.87, 'pos': 3124, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:53:23 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106384.3621, 'pos': 3915, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+[host] {'t': 1797106384.3854, 'pos': 4173, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106384.6879, 'pos': 4209, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106384.769, 'pos': 4415, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106387.0903, 'pos': 4455, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106387.2113, 'pos': 4476, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:53:26 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106387.7035, 'pos': 5267, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+[host] {'t': 1797106387.7269, 'pos': 5525, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106388.0293, 'pos': 5561, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106388.1104, 'pos': 5767, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106390.4315, 'pos': 5807, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106390.5526, 'pos': 5828, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:53:29 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106391.0447, 'pos': 6619, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+[host] {'t': 1797106391.068, 'pos': 6877, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106391.3705, 'pos': 6913, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106391.4515, 'pos': 7119, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106393.7724, 'pos': 7159, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106393.8934, 'pos': 7180, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:53:33 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106394.3857, 'pos': 7971, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+[host] {'t': 1797106394.409, 'pos': 8229, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106394.7116, 'pos': 8265, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106394.7927, 'pos': 8471, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106397.1124, 'pos': 8511, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106397.2335, 'pos': 8532, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:53:36 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106397.7261, 'pos': 9323, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+[host] {'t': 1797106397.7495, 'pos': 9581, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106398.0518, 'pos': 9617, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106398.133, 'pos': 9823, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106400.453, 'pos': 9863, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106400.5741, 'pos': 9884, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:53:39 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106401.0663, 'pos': 10675, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=00 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+[host] {'t': 1797106401.0897, 'pos': 10933, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106401.3922, 'pos': 10969, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to reset signal
+FETCH edge=6 addr=0000 data=21 ctrl=3e avr=ab ack=13
+PROBE sd=21 first=21 clk=0 reset=210000 stop=21 bank0=21 tx=0 dma=0 last=00 key=0:e0 rx=0,0 err=0,0 io=
+z80ctrl:/>
+[host] {'t': 1797106401.4733, 'pos': 11175, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106403.7948, 'pos': 11215, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106403.9159, 'pos': 11236, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:53:43 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106404.4082, 'pos': 12027, 'kind': 'tx', 'line': "b'\\x19'"}
+breaking due to halt key
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+[host] {'t': 1797106404.4315, 'pos': 12285, 'kind': 'tx', 'line': "'unmount 0'"}
+unmount 0
+z80ctrl:/>
+[host] {'t': 1797106404.5525, 'pos': 12306, 'kind': 'tx', 'line': "'mount'"}
+mount
+no disk images mounted
+z80ctrl:/>

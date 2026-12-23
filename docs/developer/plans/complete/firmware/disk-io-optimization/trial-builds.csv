@@ -1,0 +1,18 @@
+trial,change,decision,flash_bytes,sram_bytes,hex_prefix,diagnostic_flash_bytes,diagnostic_sram_bytes,diagnostic_hex_prefix
+baseline-8631492,Before Ranks 1-6,kept,83094,4099,9dc7de36025a,96318,4282,52c89a3ed40d
+1a,SPI2X=1 (10 MHz SPI),kept,83094,4099,e74db740974b,96318,4282,edbff60aca0a
+1b,1a + pipelined SPI buffers,kept,83092,4099,06e424e4c822,96316,4282,0d875ffc1d0c
+2a,1b + streamlined MCP23S17 driver and shadow skips,kept,83166,4099,02f6893a7df2,96390,4282,fdc56be4bc36
+2b,2a + iox0_write16 coalescing,kept,83264,4099,7ca1e75edc8e,96488,4282,e353e887ed3a
+2c,2b + always_inline CS and SPI helpers,kept,83278,4099,227d371e10e4,96502,4282,45cfd31a9f59
+3-phase-a,2c + 512-byte guest write benchmark,kept,83278,4099,227d371e10e4,96692,4282,ebd3ea911224
+3a,stop = end + 1 in DEFINE_MEM_WRITE_PAGE,kept,83272,4099,7f0c04e24389,96686,4282,2cd434405d1f
+3b,3a + the same loop in mem_read_page,kept,83266,4099,0b3535041619,96680,4282,044c70bc5f26
+3b-repeat,3b + Rank 4 counters (benchmark only),kept,83266,4099,0b3535041619,96792,4378,8f2f08137241
+4a,512-byte read cache in cpmfs.c,reverted,83732,4619,41e53404ab98,97258,4898,9e90d7c2ae4f
+5a,Direct warm match in open_record,kept,83546,4123,15d54e1314e5,97074,4402,fb83b9a17ae8
+6a,Cluster maps for floppy images,kept,83682,4123,24547a9e20ba,97210,4402,f5e01ec6139b
+d6fdab0,Baseline after debugger and IORQ work,kept,85822,3871,8715b0bdab1a,99414,4152,1b73574ce342
+m1-m3-ioctl,Milestones 1-3 calling disk_ioctl for sync,superseded,86904,3873,6bce5046b460,100498,4154,0cf5c859d682
+m1-m3-disk-sync,Milestones 1-3 with disk_sync,superseded,86140,3873,e1770bebc8ee,99730,4154,5cbd14e61fd6
+final,Milestones 1-3 with disk_sync and polish,kept,85886,3873,83f411bbf2ad,99530,4154,edaee35a9c97

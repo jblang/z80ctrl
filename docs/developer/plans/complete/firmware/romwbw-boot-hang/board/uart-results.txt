@@ -1,0 +1,30 @@
+uart 0 bare-DTR echo 45.028 nul 0 b'romwbw\r\n'
+uart 0 ls echo 10.021 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+uart 1 ls-DTR echo 10.02 nul 0 b'romwbw\r\n'
+uart 1 bare menu 2.245 nul 0
+uart 1 after22 menu 2.245 nul 0
+uart 1 after3 echo 10.019 nul 0 b'romwbw\r\n'
+uart 1 bare echo 10.02 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+uart 2 bare-DTR echo 10.02 nul 0 b'romwbw\r\n'
+uart 2 ls echo 10.02 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+uart 3 ls-DTR menu 2.246 nul 0
+uart 3 bare menu 2.246 nul 0
+uart 3 after22 menu 2.245 nul 0
+uart 3 after3 echo 10.02 nul 0 b'romwbw\r\n'
+uart 3 bare echo 10.02 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+b'mount\r\nno disk images mounted\r\nz80ctrl:/>'
+b'00000  05 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+loadbin 0 /romwbw/romwbw.rom 0 200
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+loadbin 0 /romwbw/romwbw.rom
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+reset
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+poke 0 c3
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+reset
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'

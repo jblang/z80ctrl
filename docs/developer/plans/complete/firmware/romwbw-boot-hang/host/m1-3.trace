@@ -1,0 +1,25 @@
+scenario=bare prompt delay=93810 cycles
+before load banks=00 vector=00 00 00 watch=0
+ROM/program loaded banks=ba vector=ed 73 26 watch=0
+first opcode ed HL=0000 BC=03ff SP=ffff
+  1 read 0000=ed
+first fetch banks=10 vector=c3 6c 05 watch=0
+  5 read 0001=6c
+  9 read 0002=05
+  13 read 0003=00
+  17 read 0004=70
+  22 write 0000=02
+  24 read 0005=00
+  28 read 0006=ff
+  34 write fffe=00
+  37 write fffd=07
+  39 read 0038=c9
+  44 read fffd=07
+  47 read fffe=00
+  49 read 0007=ff
+  55 write fffe=00
+  58 write fffd=08
+cycle budget exceeded after 100000000 cycles, PC=0003 banks=10 watch=0
+Recent bank selections: ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba ba 10
+Recent fetches (banks:PC=opcode)
+10:0038=c9 10:fff1=ff 10:0038=c9 10:fff2=ff 10:0038=c9 10:fff3=ff 10:0038=c9 10:fff4=ff 10:0038=c9 10:fff5=ff 10:0038=c9 10:fff6=ff 10:0038=c9 10:fff7=ff 10:0038=c9 10:fff8=ff 10:0038=c9 10:fff9=ff 10:0038=c9 10:fffa=ff 10:0038=c9 10:fffb=ff 10:0038=c9 10:fffc=ff 10:0038=c9 10:fffd=fd 10:fffe=ff 10:0038=c9 10:ffff=5e 10:0000=02 10:0001=6c 10:0002=05

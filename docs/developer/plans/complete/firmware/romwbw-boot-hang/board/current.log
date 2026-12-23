@@ -1,0 +1,537 @@
+
+[host] {'t': 1797106236.5722, 'pos': 0, 'kind': 'DTR'}
+
+     ___   ___       _        _
+ ___( _ ) / _ \  ___| |_ _ __| |
+|_  / _ \| | | |/ __| __| '__| |
+ / / (_) | |_| | (__| |_| |  | |
+/___\___/ \___/ \___|\__|_|  |_|
+by J.B. Langston
+
+
+type help to list available commands; about for credits
+z80ctrl:/>
+[host] {'t': 1797106238.1323, 'pos': 262, 'kind': 'tx', 'line': "'watch halt on'"}
+watch halt on
+z80ctrl:/>
+[host] {'t': 1797106238.3018, 'pos': 287, 'kind': 'tx', 'line': "'watch reset on'"}
+watch reset on
+z80ctrl:/>
+[host] {'t': 1797106238.4833, 'pos': 313, 'kind': 'tx', 'line': "'break reset off'"}
+break reset off
+z80ctrl:/>
+[host] {'t': 1797106238.677, 'pos': 340, 'kind': 'tx', 'line': "'break key ^Y'"}
+break key ^Y
+z80ctrl:/>
+[host] {'t': 1797106238.8342, 'pos': 364, 'kind': 'tx', 'line': "'break key'"}
+break key
+	key	^Y (19)
+z80ctrl:/>
+[host] {'t': 1797106238.9553, 'pos': 399, 'kind': 'tx', 'line': "'clkdiv'"}
+clkdiv
+current speed is 10.000 MHz (clkdiv=2)
+z80ctrl:/>
+[host] {'t': 1797106239.0401, 'pos': 457, 'kind': 'start', 'label': 'bare-DTR'}
+
+[host] {'t': 1797106239.0402, 'pos': 457, 'kind': 'tx', 'line': "'romwbw'"}
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:51:00 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106241.3722, 'pos': 1249, 'kind': 'end', 'label': 'bare-DTR', 'result': 'menu', 'dt': 2.247, 'nul': 0}
+
+[host] {'t': 1797106241.5225, 'pos': 1249, 'kind': 'tx', 'line': "b'\\x19'"}
+z80ctrl:/>
+[host] {'t': 1797106241.524, 'pos': 1259, 'kind': 'tx', 'line': "'ls'"}
+ls
+TESTS/       AZ80SIMH/    CCGAMES/     DISKS/       GAMES/       HITECH/
+TP3/         ZDE/         MUSIC/       TMS/         VGM/         CV/
+BBCBASIC/    LS.COM       BDOS.BIN     PMA/         STAT.COM     HELLO.PRG
+RX128.BIN    RX1K.BIN     ROMWBW/      EXAMPLES/    EMPTY.BIN    YMDATA.BIN
+GSVTEST/     SHARE/       TOOLS/       WORK/        ZSDOS/       _BDOSTST/
+_CPNTST/     FONT.BIN     SIMHBOOT.BIN SIMHBOOT.TXT ZSDOS.BIN    BACKUP/
+36 item(s)
+z80ctrl:/>
+[host] {'t': 1797106241.6046, 'pos': 1765, 'kind': 'start', 'label': 'ls'}
+
+[host] {'t': 1797106241.6047, 'pos': 1765, 'kind': 'tx', 'line': "'romwbw'"}
+romwbw
+
+[host] {'t': 1797106251.7152, 'pos': 1773, 'kind': 'end', 'label': 'ls', 'result': 'echo', 'dt': 10.026, 'nul': 0}
+
+[host] {'t': 1797106251.8654, 'pos': 1773, 'kind': 'tx', 'line': "b'\\x19'"}
+z80ctrl:/>
+[host] {'t': 1797106251.8669, 'pos': 1783, 'kind': 'tx', 'line': "'bus'"}
+bus
+	7f00 ff                      busrq busack
+z80ctrl:/>
+[host] {'t': 1797106251.9152, 'pos': 1866, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  03 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106252.0281, 'pos': 2042, 'kind': 'tx', 'line': "'unmount 0'"}
+unmount 0
+z80ctrl:/>
+[host] {'t': 1797106252.1492, 'pos': 2063, 'kind': 'DTR'}
+
+     ___   ___       _        _
+ ___( _ ) / _ \  ___| |_ _ __| |
+|_  / _ \| | | |/ __| __| '__| |
+ / / (_) | |_| | (__| |_| |  | |
+/___\___/ \___/ \___|\__|_|  |_|
+by J.B. Langston
+
+
+type help to list available commands; about for credits
+z80ctrl:/>
+[host] {'t': 1797106253.7097, 'pos': 2325, 'kind': 'tx', 'line': "'watch halt on'"}
+watch halt on
+z80ctrl:/>
+[host] {'t': 1797106253.879, 'pos': 2350, 'kind': 'tx', 'line': "'watch reset on'"}
+watch reset on
+z80ctrl:/>
+[host] {'t': 1797106254.0606, 'pos': 2376, 'kind': 'tx', 'line': "'break reset off'"}
+break reset off
+z80ctrl:/>
+[host] {'t': 1797106254.2541, 'pos': 2403, 'kind': 'tx', 'line': "'break key ^Y'"}
+break key ^Y
+z80ctrl:/>
+[host] {'t': 1797106254.4114, 'pos': 2427, 'kind': 'tx', 'line': "'break key'"}
+break key
+	key	^Y (19)
+z80ctrl:/>
+[host] {'t': 1797106254.5324, 'pos': 2462, 'kind': 'tx', 'line': "'clkdiv'"}
+clkdiv
+current speed is 10.000 MHz (clkdiv=2)
+z80ctrl:/>
+[host] {'t': 1797106254.6171, 'pos': 2520, 'kind': 'tx', 'line': "'ls'"}
+ls
+TESTS/       AZ80SIMH/    CCGAMES/     DISKS/       GAMES/       HITECH/
+TP3/         ZDE/         MUSIC/       TMS/         VGM/         CV/
+BBCBASIC/    LS.COM       BDOS.BIN     PMA/         STAT.COM     HELLO.PRG
+RX128.BIN    RX1K.BIN     ROMWBW/      EXAMPLES/    EMPTY.BIN    YMDATA.BIN
+GSVTEST/     SHARE/       TOOLS/       WORK/        ZSDOS/       _BDOSTST/
+_CPNTST/     FONT.BIN     SIMHBOOT.BIN SIMHBOOT.TXT ZSDOS.BIN    BACKUP/
+36 item(s)
+z80ctrl:/>
+[host] {'t': 1797106254.6974, 'pos': 3026, 'kind': 'start', 'label': 'ls-DTR'}
+
+[host] {'t': 1797106254.6975, 'pos': 3026, 'kind': 'tx', 'line': "'romwbw'"}
+romwbw
+
+[host] {'t': 1797106264.8024, 'pos': 3034, 'kind': 'end', 'label': 'ls-DTR', 'result': 'echo', 'dt': 10.02, 'nul': 0}
+
+[host] {'t': 1797106264.9526, 'pos': 3034, 'kind': 'tx', 'line': "b'\\x19'"}
+z80ctrl:/>
+[host] {'t': 1797106264.9542, 'pos': 3044, 'kind': 'tx', 'line': "'bus'"}
+bus
+	7f00 ff                      busrq busack
+z80ctrl:/>
+[host] {'t': 1797106265.0026, 'pos': 3127, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  05 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106265.1154, 'pos': 3303, 'kind': 'start', 'label': 'bare'}
+
+[host] {'t': 1797106265.1155, 'pos': 3303, 'kind': 'tx', 'line': "'romwbw'"}
+romwbw
+
+[host] {'t': 1797106275.2275, 'pos': 3311, 'kind': 'end', 'label': 'bare', 'result': 'echo', 'dt': 10.027, 'nul': 0}
+
+[host] {'t': 1797106275.3777, 'pos': 3311, 'kind': 'tx', 'line': "b'\\x19'"}
+z80ctrl:/>
+[host] {'t': 1797106275.3792, 'pos': 3321, 'kind': 'tx', 'line': "'bus'"}
+bus
+	7f00 ff                      busrq busack
+z80ctrl:/>
+[host] {'t': 1797106275.4277, 'pos': 3404, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  04 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106275.5403, 'pos': 3580, 'kind': 'tx', 'line': "'unmount 0'"}
+unmount 0
+z80ctrl:/>
+[host] {'t': 1797106275.6614, 'pos': 3601, 'kind': 'tx', 'line': "'mount'"}
+mount
+no disk images mounted
+z80ctrl:/>
+[host] {'t': 1797106275.734, 'pos': 3642, 'kind': 'separate load tests'}
+
+[host] {'t': 1797106275.7341, 'pos': 3642, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  04 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106275.8468, 'pos': 3818, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom 0 200'"}
+loadbin 0 /romwbw/romwbw.rom 0 200
+z80ctrl:/>
+[host] {'t': 1797106276.2715, 'pos': 3864, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106276.3843, 'pos': 4040, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106278.7049, 'pos': 4080, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106278.8176, 'pos': 4256, 'kind': 'tx', 'line': "'reset'"}
+reset
+z80ctrl:/>
+[host] {'t': 1797106278.8902, 'pos': 4273, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106279.003, 'pos': 4449, 'kind': 'tx', 'line': "'poke 0 c3'"}
+poke 0 c3
+z80ctrl:/>
+[host] {'t': 1797106279.124, 'pos': 4470, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106279.2368, 'pos': 4646, 'kind': 'tx', 'line': "'reset'"}
+reset
+z80ctrl:/>
+[host] {'t': 1797106279.3094, 'pos': 4663, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106279.4223, 'pos': 4839, 'kind': 'first opcode test'}
+
+[host] {'t': 1797106279.4223, 'pos': 4839, 'kind': 'tx', 'line': "'poke 0 c3 10 00 3e 11 32 00 01 76'"}
+poke 0 c3 10 00 3e 11 32 00 01 76
+z80ctrl:/>
+[host] {'t': 1797106279.8337, 'pos': 4884, 'kind': 'tx', 'line': "'poke 10 3e 22 32 00 01 76'"}
+poke 10 3e 22 32 00 01 76
+z80ctrl:/>
+[host] {'t': 1797106280.1483, 'pos': 4921, 'kind': 'tx', 'line': "'poke 50000 00 10 00 3e 33 32 00 01 76'"}
+poke 50000 00 10 00 3e 33 32 00 01 76
+z80ctrl:/>
+[host] {'t': 1797106280.6081, 'pos': 4970, 'kind': 'tx', 'line': "'poke 50010 3e 44 32 00 01 76'"}
+poke 50010 3e 44 32 00 01 76
+z80ctrl:/>
+[host] {'t': 1797106280.9591, 'pos': 5010, 'kind': 'tx', 'line': "'poke 100 ff'"}
+poke 100 ff
+z80ctrl:/>
+[host] {'t': 1797106281.1043, 'pos': 5033, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106281.2254, 'pos': 5054, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106281.298, 'pos': 5100, 'kind': 'tx', 'line': "'dump 100 10f'"}
+dump 100 10f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....'.....
+z80ctrl:/>
+[host] {'t': 1797106281.4592, 'pos': 5280, 'kind': 'tx', 'line': "'poke 100 ff'"}
+poke 100 ff
+z80ctrl:/>
+[host] {'t': 1797106281.6044, 'pos': 5303, 'kind': 'tx', 'line': "'out 78 ba'"}
+out 78 ba
+z80ctrl:/>
+[host] {'t': 1797106281.7254, 'pos': 5324, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106281.7981, 'pos': 5370, 'kind': 'tx', 'line': "'dump 100 10f'"}
+dump 100 10f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'.....
+z80ctrl:/>
+[host] {'t': 1797106281.9594, 'pos': 5550, 'kind': 'tx', 'line': "'poke 100 ff'"}
+poke 100 ff
+z80ctrl:/>
+[host] {'t': 1797106282.1047, 'pos': 5573, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106282.2256, 'pos': 5594, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106282.2982, 'pos': 5640, 'kind': 'tx', 'line': "'dump 100 10f'"}
+dump 100 10f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....'.....
+z80ctrl:/>
+[host] {'t': 1797106282.4595, 'pos': 5820, 'kind': 'tx', 'line': "'poke 100 ff'"}
+poke 100 ff
+z80ctrl:/>
+[host] {'t': 1797106282.6046, 'pos': 5843, 'kind': 'tx', 'line': "'out 78 ba'"}
+out 78 ba
+z80ctrl:/>
+[host] {'t': 1797106282.7257, 'pos': 5864, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106282.7982, 'pos': 5910, 'kind': 'tx', 'line': "'dump 100 10f'"}
+dump 100 10f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'.....
+z80ctrl:/>
+[host] {'t': 1797106282.9592, 'pos': 6090, 'kind': 'tx', 'line': "'poke 100 ff'"}
+poke 100 ff
+z80ctrl:/>
+[host] {'t': 1797106283.1045, 'pos': 6113, 'kind': 'tx', 'line': "'out 78 ba'"}
+out 78 ba
+z80ctrl:/>
+[host] {'t': 1797106283.2255, 'pos': 6134, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106283.2981, 'pos': 6180, 'kind': 'tx', 'line': "'dump 100 10f'"}
+dump 100 10f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'.....
+z80ctrl:/>
+[host] {'t': 1797106283.4595, 'pos': 6360, 'kind': 'tx', 'line': "'poke 100 ff'"}
+poke 100 ff
+z80ctrl:/>
+[host] {'t': 1797106283.6046, 'pos': 6383, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106283.7257, 'pos': 6404, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106283.7983, 'pos': 6450, 'kind': 'tx', 'line': "'dump 100 10f'"}
+dump 100 10f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....'.....
+z80ctrl:/>
+[host] {'t': 1797106283.9594, 'pos': 6630, 'kind': 'control HL and B'}
+
+[host] {'t': 1797106283.9595, 'pos': 6630, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106284.262, 'pos': 6666, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106284.3347, 'pos': 6712, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106286.6551, 'pos': 6752, 'kind': 'tx', 'line': "'out 78 ba'"}
+out 78 ba
+z80ctrl:/>
+[host] {'t': 1797106286.7761, 'pos': 6773, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+[host] {'t': 1797106290.0078, 'pos': 6780, 'kind': 'tx', 'line': "b'\\x19'"}
+z80ctrl:/>
+[host] {'t': 1797106290.0093, 'pos': 6790, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  02 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106290.1223, 'pos': 6966, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106290.4249, 'pos': 7002, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106290.4976, 'pos': 7048, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106292.8172, 'pos': 7088, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106292.9382, 'pos': 7109, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:51:52 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106293.4289, 'pos': 7900, 'kind': 'tx', 'line': "b'\\x19'"}
+z80ctrl:/>
+[host] {'t': 1797106293.4304, 'pos': 7910, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106293.5432, 'pos': 8086, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106293.8453, 'pos': 8122, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106293.9179, 'pos': 8168, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106296.2372, 'pos': 8208, 'kind': 'tx', 'line': "'out 78 ba'"}
+out 78 ba
+z80ctrl:/>
+[host] {'t': 1797106296.3582, 'pos': 8229, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+[host] {'t': 1797106299.5909, 'pos': 8236, 'kind': 'tx', 'line': "b'\\x19'"}
+z80ctrl:/>
+[host] {'t': 1797106299.5924, 'pos': 8246, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  01 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106299.7056, 'pos': 8422, 'kind': 'tx', 'line': "'poke 0 21 00 00 06 04 76'"}
+poke 0 21 00 00 06 04 76
+z80ctrl:/>
+[host] {'t': 1797106300.008, 'pos': 8458, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+breaking due to halt signal
+z80ctrl:/>
+[host] {'t': 1797106300.0807, 'pos': 8504, 'kind': 'tx', 'line': "'loadbin 0 /romwbw/romwbw.rom'"}
+loadbin 0 /romwbw/romwbw.rom
+z80ctrl:/>
+[host] {'t': 1797106302.3999, 'pos': 8544, 'kind': 'tx', 'line': "'out 78 10'"}
+out 78 10
+z80ctrl:/>
+[host] {'t': 1797106302.5209, 'pos': 8565, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-11
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x59BB
+
+Z8CSER0: IO=0x00 MODE=115200,8,N,1
+Z8CSER1: IO=0x02 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 08:52:01 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[host] {'t': 1797106303.0115, 'pos': 9356, 'kind': 'tx', 'line': "b'\\x19'"}
+z80ctrl:/>
+[host] {'t': 1797106303.013, 'pos': 9366, 'kind': 'tx', 'line': "'dump 0 f'"}
+dump 0 f
+ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
+00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........
+z80ctrl:/>
+[host] {'t': 1797106303.1257, 'pos': 9542, 'kind': 'tx', 'line': "'unmount 0'"}
+unmount 0
+z80ctrl:/>
+[host] {'t': 1797106303.2468, 'pos': 9563, 'kind': 'tx', 'line': "'mount'"}
+mount
+no disk images mounted
+z80ctrl:/>
+[host] {'t': 1797106303.3194, 'pos': 9604, 'kind': 'nonzero base fixture'}
+
+[host] {'t': 1797106303.3194, 'pos': 9604, 'kind': 'DTR'}
+
+     ___   ___       _        _
+ ___( _ ) / _ \  ___| |_ _ __| |
+|_  / _ \| | | |/ __| __| '__| |
+ / / (_) | |_| | (__| |_| |  | |
+/___\___/ \___/ \___|\__|_|  |_|
+by J.B. Langston
+
+
+type help to list available commands; about for credits
+z80ctrl:/>
+[host] {'t': 1797106304.8799, 'pos': 9866, 'kind': 'tx', 'line': "'watch halt on'"}
+watch halt on
+z80ctrl:/>
+[host] {'t': 1797106305.0492, 'pos': 9891, 'kind': 'tx', 'line': "'watch reset on'"}
+watch reset on
+z80ctrl:/>
+[host] {'t': 1797106305.2307, 'pos': 9917, 'kind': 'tx', 'line': "'break reset off'"}
+break reset off
+z80ctrl:/>
+[host] {'t': 1797106305.4242, 'pos': 9944, 'kind': 'tx', 'line': "'break key ^Y'"}
+break key ^Y
+z80ctrl:/>
+[host] {'t': 1797106305.5815, 'pos': 9968, 'kind': 'tx', 'line': "'break key'"}
+break key
+	key	^Y (19)
+z80ctrl:/>
+[host] {'t': 1797106305.7025, 'pos': 10003, 'kind': 'tx', 'line': "'clkdiv'"}
+clkdiv
+current speed is 10.000 MHz (clkdiv=2)
+z80ctrl:/>
+[host] {'t': 1797106305.7872, 'pos': 10061, 'kind': 'tx', 'line': "'watch halt off'"}
+watch halt off
+z80ctrl:/>
+[host] {'t': 1797106305.9686, 'pos': 10087, 'kind': 'tx', 'line': "'base 20000'"}
+base 20000
+z80ctrl:/>
+[host] {'t': 1797106306.1016, 'pos': 10109, 'kind': 'tx', 'line': "'poke 0 3e 4b d3 01 76'"}
+poke 0 3e 4b d3 01 76
+z80ctrl:/>
+[host] {'t': 1797106306.3675, 'pos': 10142, 'kind': 'tx', 'line': "'poke 10000 76'"}
+poke 10000 76
+z80ctrl:/>
+[host] {'t': 1797106306.537, 'pos': 10167, 'kind': 'tx', 'line': "'run 0'"}
+run 0
+z80ctrl:/>
+[host] {'t': 1797106306.6096, 'pos': 10184, 'kind': 'tx', 'line': "'base 0'"}
+base 0
+z80ctrl:/>

@@ -1,0 +1,41 @@
+build,hex_prefix,runs,workload,mean_seconds
+e469503,,,MD0: slice 0,2.858
+e469503,,,MD0: slice 3,2.185
+Trial 6,4a7fe3f6cfa4,3,MD0: slice 0,2.8576
+Trial 6,4a7fe3f6cfa4,3,MD0: slice 3,2.1845
+ed6ad48,e224fc2e531b,1,MD0: slice 0,2.8576
+ed6ad48,e224fc2e531b,1,MD0: slice 3,2.1845
+369e4b8,4a9d1ec0cd44,1,MD0: slice 0,2.8576
+369e4b8,4a9d1ec0cd44,1,MD0: slice 3,2.1846
+e469503,,,Altair PIP,1.802
+Trial 6,4a7fe3f6cfa4,3,Altair PIP,1.8029
+ed6ad48,e224fc2e531b,1,Altair PIP,1.8028
+369e4b8,4a9d1ec0cd44,1,Altair PIP,1.8032
+e469503,,,RomWBW slice 0 K to A,2.917
+e469503,,,RomWBW slice 0 A to K,2.290
+Trial 6,4a7fe3f6cfa4,3,RomWBW slice 0 K to A,2.8911
+Trial 6,4a7fe3f6cfa4,3,RomWBW slice 0 A to K,2.3106
+ed6ad48,e224fc2e531b,1,RomWBW slice 0 K to A,2.9150
+ed6ad48,e224fc2e531b,1,RomWBW slice 0 A to K,2.2988
+369e4b8,4a9d1ec0cd44,1,RomWBW slice 0 K to A,2.8987
+369e4b8,4a9d1ec0cd44,1,RomWBW slice 0 A to K,2.2933
+e469503,,,RomWBW slice 3 K to A,2.107
+e469503,,,RomWBW slice 3 A to K,1.185
+Trial 6,4a7fe3f6cfa4,3,RomWBW slice 3 K to A,2.1205
+Trial 6,4a7fe3f6cfa4,3,RomWBW slice 3 A to K,1.1924
+ed6ad48,e224fc2e531b,1,RomWBW slice 3 K to A,2.1339
+ed6ad48,e224fc2e531b,1,RomWBW slice 3 A to K,1.1667
+369e4b8,4a9d1ec0cd44,1,RomWBW slice 3 K to A,2.1281
+369e4b8,4a9d1ec0cd44,1,RomWBW slice 3 A to K,1.1933
+e469503,,,loadbin 2000 DATA.BIN,0.076
+Trial 6,4a7fe3f6cfa4,3,loadbin 2000 DATA.BIN,0.0761
+ed6ad48,e224fc2e531b,1,loadbin 2000 DATA.BIN,0.0761
+369e4b8,4a9d1ec0cd44,1,loadbin 2000 DATA.BIN,0.0761
+e469503,,,copy DATA.BIN COPY.BIN,0.287
+Trial 6,4a7fe3f6cfa4,3,copy DATA.BIN COPY.BIN,0.2736
+ed6ad48,e224fc2e531b,1,copy DATA.BIN COPY.BIN,0.2700
+369e4b8,4a9d1ec0cd44,1,copy DATA.BIN COPY.BIN,0.2611
+e469503,,,bdostest,0.471
+Trial 6,4a7fe3f6cfa4,3,bdostest,0.4874
+ed6ad48,e224fc2e531b,1,bdostest,0.4843
+369e4b8,4a9d1ec0cd44,1,bdostest,0.4720

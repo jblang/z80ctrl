@@ -1,0 +1,41 @@
+0 ba timeout
+FETCH edge=6 addr=0000 data=ed ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=03 bank0=03 tx=0 dma=0 last=00 key=0:e0 rx=1,131 err=0,131 io=
+z80ctrl:/>
+1 10 menu
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,41 err=0,39 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+2 ba timeout
+FETCH edge=6 addr=0000 data=ed ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=05 bank0=05 tx=0 dma=0 last=00 key=0:e0 rx=1,0 err=0,0 io=
+z80ctrl:/>
+3 10 menu
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+4 10 menu
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+5 10 menu
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+6 10 menu
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+7 10 menu
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+8 10 menu
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=00 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+9 10 menu
+FETCH edge=6 addr=0000 data=c3 ctrl=3e avr=ab ack=13
+PROBE sd=c3 first=c3 clk=0 reset=c36c05 stop=c3 bank0=c3 tx=784 dma=14 last=78 key=0:e0 rx=1,0 err=0,0 io= c0:00 78:f0 c0:00 00:ff 02:ff 07:ff 07:10 07:ff 07:12 07:ff
+z80ctrl:/>
+b'unmount 0\r\nz80ctrl:/>' b'mount\r\nno disk images mounted\r\nz80ctrl:/>'

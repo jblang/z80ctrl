@@ -1,0 +1,23 @@
+suite,workload,unit,baseline_hex,baseline_mean,baseline_min,baseline_max,final_hex,final_mean,final_min,final_max,note
+smoke,MD0: slice 0,s,83f411bbf2ad,2.8542,,,b8e808f05828,2.8539,,,
+smoke,MD0: slice 3,s,83f411bbf2ad,2.1820,,,b8e808f05828,2.1819,,,
+smoke,boot CPMTEST.DSK,s,83f411bbf2ad,0.6338,,,b8e808f05828,0.6342,,,
+smoke,Altair PIP B:CHECK.TXT=A:EX.SUB,s,83f411bbf2ad,1.7722,,,b8e808f05828,1.7731,,,
+smoke,bdostest,s,83f411bbf2ad,0.4617,0.4575,0.4695,b8e808f05828,0.4535,0.4520,0.4565,
+smoke,seqread.com DATA.BIN,s,83f411bbf2ad,0.1852,0.1851,0.1854,b8e808f05828,0.1856,0.1856,0.1857,
+smoke,pip.com PIPCOPY.BIN=DATA.BIN[O],s,83f411bbf2ad,0.5108,0.4853,0.5249,b8e808f05828,0.4997,0.4977,0.5020,
+smoke,altcopy.com DATA.BIN ALTCOPY.BIN,s,83f411bbf2ad,1.1979,1.1667,1.2347,b8e808f05828,1.2023,1.1859,1.2198,
+smoke,loadbin 2000 DATA.BIN,s,83f411bbf2ad,,,,b8e808f05828,0.0767,0.0766,0.0768,No baseline recorded
+smoke,slice 0 K to A,s,83f411bbf2ad,2.7414,2.7316,2.7481,b8e808f05828,2.7539,2.7399,2.7681,
+smoke,slice 0 K to A repeat,s,83f411bbf2ad,2.7441,,,b8e808f05828,2.7409,,,
+smoke,slice 0 A to K,s,83f411bbf2ad,2.2992,2.2895,2.3050,b8e808f05828,2.3133,2.2931,2.3294,
+smoke,slice 0 A to K repeat,s,83f411bbf2ad,2.3176,,,b8e808f05828,2.2921,,,
+smoke,slice 3 K to A,s,83f411bbf2ad,1.9464,1.9463,1.9466,b8e808f05828,1.9666,1.9575,1.9712,
+smoke,slice 3 K to A repeat,s,83f411bbf2ad,1.9656,,,b8e808f05828,1.9662,,,
+smoke,slice 3 A to K,s,83f411bbf2ad,1.4847,1.1941,2.0417,b8e808f05828,1.4765,1.1818,2.0477,One SD write stall in each set
+smoke,slice 3 A to K repeat,s,83f411bbf2ad,1.1943,,,b8e808f05828,1.1830,,,
+apps,m80_l80,s,83f411bbf2ad,16.449,16.363,16.522,b8e808f05828,17.156,16.444,18.578,One SD write stall in final run 2
+apps,z80asm_slrnk,s,83f411bbf2ad,4.375,4.329,4.408,b8e808f05828,4.383,4.340,4.435,
+apps,hitechc_build,s,83f411bbf2ad,67.172,67.122,67.248,b8e808f05828,67.224,67.178,67.256,
+apps,hitechc_run,s,83f411bbf2ad,1.440,1.436,1.448,b8e808f05828,1.441,1.439,1.444,
+apps,all_builds,s,83f411bbf2ad,87.996,87.813,88.157,b8e808f05828,88.762,88.057,90.156,One SD write stall in final run 2

@@ -1,0 +1,8 @@
+scenario=aux prompt delay=60494 cycles
+before load banks=00 vector=00 00 00 watch=0
+ROM/program loaded banks=ba vector=ed 73 26 watch=0
+first fetch banks=10 vector=c3 6c 05 watch=0
+cycle 55 first guest OUT c0
+cycle 769982 UART1 RX=19 watch=0
+cycle 1585104 guest IN 03=19
+cycle 1638749 UART0 RX=19 watch=1

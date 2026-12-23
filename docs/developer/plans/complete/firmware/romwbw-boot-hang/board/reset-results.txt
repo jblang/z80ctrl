@@ -1,0 +1,36 @@
+reset 0 bare-DTR echo 45.015 nul 0 b'romwbw\r\n'
+reset 0 ls echo 10.02 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+reset 1 ls-DTR menu 2.245 nul 0
+reset 1 bare menu 2.245 nul 0
+reset 1 after22 menu 2.246 nul 0
+reset 1 after3 echo 10.02 nul 0 b'romwbw\r\n'
+reset 1 bare echo 10.02 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+reset 2 bare-DTR echo 10.02 nul 0 b'romwbw\r\n'
+reset 2 ls echo 10.02 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+reset 3 ls-DTR menu 2.246 nul 0
+reset 3 bare menu 2.245 nul 0
+reset 3 after22 menu 2.245 nul 0
+reset 3 after3 echo 10.022 nul 0 b'romwbw\r\n'
+reset 3 bare echo 10.007 nul 0 b'romwbw\r\n'
+b'unmount 0\r\nz80ctrl:/>'
+b'mount\r\nno disk images mounted\r\nz80ctrl:/>'
+b'00000  01 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+loadbin 0 /romwbw/romwbw.rom 0 200
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+loadbin 0 /romwbw/romwbw.rom
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+reset
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+poke 0 c3
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+reset
+b'00000  C3 6C 05 00  70 00 FF FF  C3 F0 FF FF  FF FF FF FF   .l..p...........'
+10 b'run 0\r\nbreaking due to reset signal\r\nz80ctrl:/>' b'00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....\'.....'
+ba b'run 0\r\nbreaking due to reset signal\r\nz80ctrl:/>' b"00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'....."
+10 b'run 0\r\nbreaking due to reset signal\r\nz80ctrl:/>' b'00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....\'.....'
+ba b'run 0\r\nbreaking due to reset signal\r\nz80ctrl:/>' b"00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'....."
+ba b'run 0\r\nbreaking due to reset signal\r\nz80ctrl:/>' b"00100  11 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   .l.W.7....'....."
+10 b'run 0\r\nbreaking due to reset signal\r\nz80ctrl:/>' b'00100  22 6C 05 57  A8 37 00 07  0A 10 27 10  00 00 00 00   "l.W.7....\'.....'

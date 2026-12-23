@@ -1,0 +1,11 @@
+cooked base 0 queued=0 watch=0
+cooked haltkey ^Y queued=0 watch=0
+cooked haltsig halt queued=0 watch=0
+scenario=bare prompt delay=60494 cycles
+before load banks=00 vector=00 00 00 watch=0
+cooked romwbw queued=0 watch=0
+ROM/program loaded banks=ba vector=ed 73 26 watch=0
+first fetch banks=10 vector=c3 6c 05 watch=0
+first IO c0
+before recovery PC=82dc fetches=11771842 banks=fe watch=0 saw_io=1 last_io=78 dma=1 tx=0
+cycle 100000001 UART0 RX=19 watch=1

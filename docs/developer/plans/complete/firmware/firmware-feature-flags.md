@@ -1,46 +1,62 @@
 # Firmware feature flags
 
-**Complete · 2026-12-16.** The Rev 6 build supports individual monitor
-and CP/M switches. The [size comparisons](#rev-6-size) and [test results](#verification-at-handoff)
-describe `f37047b`. See the [installation guide](../../../../guides/custom-firmware.md#select-firmware-features)
-for current defaults.
+**Complete · 2026-12-16.** Builders can leave out individual monitor tools,
+disk controllers and CP/M services. The largest saving at `f37047b` came from
+turning off standalone BDOS, at 19,270 bytes of flash and 981 of static SRAM.
+
+Many of these switches were renamed or merged on December 22. See
+[feature selection] for the current names and defaults. The [full plan] has the
+complete proposal and test matrix.
 
 ## Outcome
 
-Commits `8d1548d`, `71f5110` and `d250c87` made monitor tools, disk
-controllers and BDOS features selectable. The font and bootstrap moved
-to the card in `2eeb9f1`. The shared BDOS handler (`15b8a08`) replaced
-the packet service, so the proposed packet switch became unnecessary.
-Host tests and emulated copies passed with the CP/M 3 extensions both
-enabled and disabled.
+- Commits `8d1548d`, `71f5110` and `d250c87` made monitor tools, disk
+  controllers and BDOS features selectable.
+- `2eeb9f1` moved the font and AltairZ80 bootstrap to the SD card.
+- `15b8a08` replaced the CP/NET packet service with a shared BDOS handler, so
+  the proposed packet switch was no longer needed.
+- X/YMODEM later became opt-in (`4e01bf1`), and CP/NET no longer needs
+  standalone BDOS (`989233f`).
+- `74b51b6` folded the fine-grained CP/M switches into their parent services.
+  Commit `db2beb6` made the search path independent of BDOS.
 
-Since those measurements, X/YMODEM became opt-in (`4e01bf1`) and
-CP/NET can run without standalone BDOS (`989233f`). Use the
-[reduced build checks](../../../hardware-validation.md#reduced-feature-builds)
-when changing those switches; see
-[deferred and retired build options](#deferred-and-retired-build-options)
-for the directory buffer proposal and benchmark switch.
+Use the [reduced build checks] when changing a switch.
+
+### Decisions
+
+- **One environment.** All switches are overrides of `rev6`, with shared
+  defaults for the AVR and host builds.
+- **The same guest interface in every build.** Ports, mailbox layouts and
+  function numbers don't change. A disabled operation returns an error through
+  its usual entry point.
+- **One switch for CP/M 3.** The two proposed switches were combined. The
+  requester discovers the mode through the drive label query, which saved 13
+  bytes in each resident requester.
+- **Keep the host-test-only DMA commands.** Removing all five saved only 162
+  bytes, and they remained part of the native guest API. See the
+  [audit](#dma-caller-audit).
+
+### Deferred and retired options
+
+- **Smaller directory buffer, deferred.** Moving the 128-byte result to the
+  stack saved 130 bytes of static SRAM in the prototype. Later [stack
+  measurements] found 9,374–11,596 bytes free on stock Rev 6, so revisit this
+  only if static SRAM gets tight. Check peak stack use, Search Next, extent
+  limits and ZXD modification stamps.
+- **`DEBUG_BENCHMARK`, retired.** The [diagnostic build] already had a
+  benchmark option.
 
 ## Original proposal
 
-The proposal aimed to let builders omit CP/M services and monitor tools
-while keeping one implementation of sequential record I/O. It called for
-shared AVR and host defaults, numeric overrides in a custom PlatformIO
-environment and separate changes for CP/M, monitor tools and FatFs.
+Let builders omit CP/M services and monitor tools while keeping one
+implementation of sequential record I/O. Each switch would guard a command or
+protocol handler together with its aliases, help, persistent state and buffers.
 
-Each switch would guard the command or protocol handler together with its
-aliases, help strings, persistent state and buffers. Guests would keep the
-same ports, mailbox layout and function numbers across builds. Disabled
-operations would return errors through their existing entry points.
-[Original configuration](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/platformio.ini) · [Command table](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/src/cli_commands.h) · [Dispatch mock](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/test/cli_mock_test.c)
+The names below are provisional. Savings are relative to a linked Rev 6 build
+with 97,294 bytes of flash and 4,397 of static SRAM. Rows marked † used an
+earlier 101,316 / 4,480 build.
 
 ### CP/M options
-
-These prototypes used provisional names and the packet-based CP/NET
-interface. Savings are bytes relative to a linked Rev 6 build with 97,294
-bytes of flash and 4,397 bytes of static SRAM. Rows marked † used an
-earlier 101,316 / 4,480 build. A later stock build with an empty startup
-path and tracing disabled used 94,786 / 4,376.
 
 | Proposed switch | Flash / static SRAM saved | Prototype details |
 | --- | ---: | --- |
@@ -54,16 +70,9 @@ path and tracing disabled used 94,786 / 4,376.
 | `BDOS_INITIAL_USER_COMMAND` | 204 / 0 † | All users shared the drive’s FAT directory. |
 | `CPNET_PACKETS` | 4,628 / 299 † | Keep standalone access to exports B–H while omitting the packet server, its storage and network tracing. |
 
-The proposed packet switch reserved DMA commands C0h/C1h. With packets
-disabled, SEND and RECV would leave guest memory untouched. The requester
-would detect the surviving FFh sentinel and report a receive error.
-Tests would check buffer guards, reply lengths, capability reporting and
-cursor cleanup. [Bundled requester](https://github.com/jblang/RomWBW/blob/4ac3cc131f08d57a5c80c020a02b6eab0b804abf/Source/CPNET/z80ctrl/snios.asm) · [DMA dispatch](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/lib/emulation/dma.c) · [CP/NET](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/lib/emulation/cpnet.c)
-
 ### Monitor experiments
 
-Each experiment used the † baseline. The proposed font modes were embedded
-by default, packed in flash or read from the SD card.
+Each experiment used the † baseline.
 
 | Experiment | Flash bytes saved | Static SRAM change in bytes |
 | --- | ---: | ---: |
@@ -75,32 +84,20 @@ by default, packed in flash or read from the SD card.
 | Pack the font in flash | 684 | 0 |
 | Load the font from the SD card | 2,062 | +10 |
 
-### Other design measurements
+### Other measurements
 
-- Displaying modification times in ZXD added 118 flash and 4 static SRAM
-  bytes. Function 103 added 424 flash bytes for COPY and LBREXT. An earlier
-  read-only prototype added 1,114 flash and 8 static SRAM bytes.
-- The proposal kept compact FCB writeback and the two-file cache. The
-  [shared-handler measurements](../guest-software-and-storage/romwbw-fat-drives.md#shared-avr-implementation)
-  cover the fast-relog, partial-close, lock-check and writeback experiments.
+- Showing modification times in ZXD added 118 flash and 4 static SRAM bytes.
+  Function 103 added 424 flash bytes for COPY and LBREXT.
 - On the † baseline, linker relaxation saved 854 flash bytes, shared call
-  prologues saved 5,484 and the combined link saved 6,442. These were
-  separate compiler experiments.
+  prologues saved 5,484 and both together saved 6,442. The [compiler flag
+  comparison] covers that work.
+- The proposal kept compact FCB writeback and the two-file cache. See the
+  [shared handler measurements].
 
-### Proposed test coverage
+## DMA caller audit
 
-The original matrix included packet service with both CP/M 3 extensions
-disabled, standalone exports with tracing, and each font mode. Host mocks
-would exercise failed flushes, malformed requests, copied FCBs, mounted
-images and write protection. Guest tests would compare both assemblers,
-check exact lengths at 0, 128 and 129 bytes, save and rename a file in an
-editor, and exercise both local and utility-path lookup.
-
-### DMA caller audit
-
-The audit counted 40 opcodes in the packet-based firmware. It included
-direct assembly calls as well as guest library calls. For example, RomWBW
-used disk init, disk write and RTC set directly.
+The audit counted 40 opcodes in the packet-based firmware, including direct
+assembly calls as well as library calls.
 
 | Bundled callers | Opcodes (hex) |
 | --- | --- |
@@ -108,10 +105,9 @@ used disk init, disk write and RTC set directly.
 | Guest tests only (15) | Floppy image info `04`, channel configuration/info `18–19`, IOX read `24`, FAT write/seek `33–34`, stat/directory operations `37–3D`, current directory `3F`, free space `41` |
 | Host tests only (5) | IOX write `25`, FAT truncate `35`, sync `36`, change directory `3E`, change attributes `40` |
 
-Isolated Rev 6 links against 96,138 flash and 4,387 static SRAM bytes gave
-the following savings for omitting individual host-test-only commands.
-Removing all five together measured **162 flash bytes and 2 static SRAM
-bytes** (95,976 / 4,385). All five remain part of the native guest API.
+These savings are for omitting one host-test-only command at a time from a
+build of 96,138 flash and 4,387 static SRAM bytes. Removing all five saved
+**162 flash bytes and 2 static SRAM bytes**.
 
 | Opcode | Flash saved | Static SRAM saved | Guest operation lost |
 | --- | ---: | ---: | --- |
@@ -122,41 +118,31 @@ bytes** (95,976 / 4,385). All five remain part of the native guest API.
 | `40` | 34 | 0 | Change FAT attributes through the native API. |
 
 Test-only callers include useful public operations such as writing files,
-enumerating directories and binding a byte channel to a FAT handle. Keep
-those uses in mind when deciding on build switches. The measurements cover
-the guest entry points only. [DMA reference](../../../../reference/control-interface.md) ·
-[Guest calls](../../../../reference/guest-assembly.md)
+listing directories and binding a byte channel to a FAT handle. Keep those uses
+in mind before adding a switch.
 
 ## Outcome at f37047b
 
-The implementation used one `rev6` environment. It grouped the two CP/M 3
-prototypes under one switch. The packaged requester discovered the mode
-through the drive label query, saving 13 bytes in each resident requester.
-
-- Disabling BDOS removed the CP/M file slots and directory cursor. Opcode
-  `50h` reported the service unavailable even on discovery. Native FAT
-  handles still checked for conflicts with each other and mounted images.
-- Omitting CP/NET freed eight 40-byte export paths. Both packaged requesters
-  detected the missing service before mapping a drive. Omitting the utility
-  path freed four directory buffers.
-- Omitting Altair removed the sector cache and the default 88-2SIO aliases
-  used at this revision. Omitting RomWBW eliminated a 512-byte stack buffer.
-  Disk initialization then returned an empty unit mask and block requests
-  reported no media.
-- The font and AltairZ80 bootstrap moved to the SD card. Each load used a
-  64-byte stack buffer and a local FatFs handle. Asset errors appeared on
-  the serial console and a failed bootstrap returned to the monitor.
+- **BDOS off** removed the CP/M file slots and directory cursor. Opcode `50h`
+  reported the service unavailable even on discovery. Native FAT handles still
+  checked for conflicts with each other and mounted images.
+- **CP/NET off** freed eight 40-byte export paths. Both packaged requesters
+  detected the missing service before mapping a drive.
+- **Search path off** freed four directory buffers.
+- **Altair off** removed the sector cache and the default 88-2SIO aliases.
+- **RomWBW off** removed a 512-byte stack buffer. Disk initialization returned
+  an empty unit mask and block requests reported no media.
+- **Font and bootstrap on the card** used a 64-byte stack buffer for each load.
+  Errors appeared on the serial console, and a failed bootstrap returned to the
+  monitor.
 
 ### Rev 6 size
 
-Before the monitor and CP/M switches and SD assets, stock used 90,830
-flash and 3,934 static SRAM bytes. With the same toolchain and hardware
-settings, the net change was −1,996 flash and 0 static SRAM bytes. This
-includes 20 flash bytes added during final review to reject boot sectors
-with fewer than 128 payload bytes.
+The switches and SD files together took stock from 90,830 to 88,834 bytes of
+flash (−1,996) with no change in static SRAM. That includes 20 bytes added in
+review to reject boot sectors with fewer than 128 payload bytes.
 
-Deltas compare each linked build with the stock row at `f37047b`.
-That build included X/YMODEM. Static SRAM excludes stack and heap.
+Deltas compare each build with stock at `f37047b`, which included X/YMODEM.
 
 | Overrides | Flash bytes | Static SRAM bytes | Flash / SRAM delta |
 | --- | ---: | ---: | ---: |
@@ -182,40 +168,17 @@ That build included X/YMODEM. Static SRAM excludes stack and heap.
 | BDOS and Altair off | 66,528 | 2,781 | −22,306 / −1,153 |
 | Six BDOS subfeatures and five monitor switches off | 72,886 | 3,731 | −15,948 / −203 |
 
-#### Size when each flag was introduced
+[Sizes when each flag was introduced] compare each switch with the build just
+before it. With its feature left on, no switch added more than 12 bytes. The
+later stock figures also include [numbered RomWBW disk images].
 
-These earlier builds isolate the cost of adding each switch and the saving
-from turning it off at that point. Both numbers in each cell are bytes of
-flash / static SRAM. Each row compares builds at the same stage. The
-stock comparison above includes the subsequent disk-discovery change.
-[Numbered RomWBW disk images](../guest-software-and-storage/romwbw-fat-drives.md#numbered-romwbw-disk-images)
+### Historical packet tracing
 
-| Switch introduced | Starting build | Same features after change | New switch off | Off versus starting build |
-| --- | ---: | ---: | ---: | ---: |
-| CP/M 3 extensions | 91,620 / 3,936 | 91,632 / 3,936 | 90,772 / 3,935 | −848 / −1 |
-| CP/NET exports | 91,632 / 3,936 | 91,620 / 3,936 | 87,588 / 3,613 | −4,044 / −323 |
-| Standalone BDOS | 91,620 / 3,936 | 91,582 / 3,936 | 72,224 / 2,955 | −19,396 / −981 |
-| Altair | 91,582 / 3,936 | 91,582 / 3,936 | 88,536 / 3,764 | −3,046 / −172 |
-| Altair with BDOS off | 72,224 / 2,955 | 72,224 / 2,955 | 69,246 / 2,783 | −2,978 / −172 |
-| RomWBW | 91,582 / 3,936 | 91,574 / 3,936 | 89,126 / 3,870 | −2,456 / −66 |
-| RomWBW with BDOS and Altair off | 69,246 / 2,783 | 69,242 / 2,783 | 65,508 / 2,421 | −3,738 / −362 |
-
-When CP/NET became optional, the record-sized build used 90,758 / 3,935
-bytes. After the BDOS switch it used 90,720 / 3,935, and standalone BDOS
-alone used 87,550 / 3,613. Turning BDOS off in the latter saved another 15,326 flash and 658
-static SRAM bytes. Removing the separate block-DMA override changed neither
-flash nor static SRAM in the stock, RomWBW-disabled and native-only builds.
-
-#### Historical packet tracing
-
-The packet-based firmware had separate flags for `bdosdbg` (`DEBUG_BDOS`)
-and `netdbg` (`DEBUG_CPNET`). Making both optional took stock from 96,162
-flash / 4,383 static SRAM bytes to 94,834 / 4,381 (−1,328 / −2).
-The following comparison was measured after the subsequent file and
-interface review. FatFs errors followed the guest’s BDOS error mode in
-every build. The shared BDOS handler later replaced packet header tracing
-with transaction, FCB and directory-entry dumps for both guests. Removing
-the packet server retired `DEBUG_CPNET` and `netdbg`.
+The packet-based firmware had separate flags for `bdosdbg` (`DEBUG_BDOS`) and
+`netdbg` (`DEBUG_CPNET`). Making both optional saved 1,328 flash and 2 static
+SRAM bytes. The shared handler later replaced packet headers with transaction,
+FCB and directory-entry dumps for both guests, and retired `DEBUG_CPNET` and
+`netdbg`. These sizes follow a later file and interface review.
 
 | Trace support compiled in | Flash bytes | Static SRAM bytes |
 | --- | ---: | ---: |
@@ -224,21 +187,18 @@ the packet server retired `DEBUG_CPNET` and `netdbg`.
 | CP/NET | 95,086 | 4,382 |
 | Both | 96,108 | 4,383 |
 
-### Verification at handoff
+## Verification at handoff
 
-The eight guest-feature combinations reproduced the former preset images
-byte for byte after the flag rename. Making the tracing default explicit
-also produced an identical stock image. The host suite, both dependency
-error checks and seven Doxygen audit profiles passed.
-
-Both assemblers staged identical card files. The font and bootstrap matched
-the retired C arrays byte for byte. Host tests verified that text and tile
-initialization reloaded changed glyphs, other modes skipped the font and
-the bootstrap loaded at `FF00h`. They also covered missing and short files
-and a truncated boot-sector payload.
-
-In emulation, the same packaged disk passed CP/M 2.2 and CP/M 3 PIP round
-trips, RDATE and standalone record tests in both builds.
+- The host suite, both dependency error checks and seven Doxygen audit profiles
+  passed. The eight guest-feature combinations matched the former preset images
+  byte for byte after the flags were renamed.
+- Both assemblers staged identical card files. The font and bootstrap matched
+  the C arrays they replaced.
+- Host tests covered missing and short font and bootstrap files, a truncated
+  boot sector and reloading changed glyphs.
+- In emulation, the same packaged disk passed CP/M 2.2 and CP/M 3 PIP round
+  trips, RDATE and standalone record tests with the CP/M 3 extensions on and
+  off.
 
 | CP/M 3 check | Stock | `FEAT_CPNET_FAT_CPM3=0` |
 | --- | --- | --- |
@@ -246,19 +206,12 @@ trips, RDATE and standalone record tests in both builds.
 | Last-record byte count on opening a 129-byte file | 1 | 0 |
 | Update the last-record byte count | Accepted | Rejected |
 
-### Deferred and retired build options
-
-Neither option below is a
-[supported switch](../../../../guides/custom-firmware.md#select-firmware-features):
-
-- **`FEAT_BDOS_FAT_FULL_DIRECTORY` (default on, deferred):** the
-  [standalone prototype](#cpm-options) saved 130 bytes of static SRAM by
-  moving a 128-byte result to the stack. Subsequent
-  [stack measurements](zmodem-stack-use.md) left 9,374–11,596 bytes
-  (9.15–11.32 KiB) of free SRAM gap on stock Rev 6, so revisit this only
-  if static SRAM gets tight
-  and verify peak stack use, Search Next, extent limits and ZXD
-  modification stamps using the
-  [reduced build checks](../../../hardware-validation.md#reduced-feature-builds).
-- **`DEBUG_BENCHMARK` (retired):** replaced by the existing `BENCHMARK`
-  option in the [diagnostic build](../../../measuring-performance.md#time-bus-operations).
+[feature selection]: ../../../../guides/custom-firmware.md#select-firmware-features
+[full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/firmware/firmware-feature-flags.md
+[reduced build checks]: ../../../hardware-validation.md#reduced-feature-builds
+[stack measurements]: zmodem-stack-use.md
+[diagnostic build]: ../../../measuring-performance.md#time-bus-operations
+[compiler flag comparison]: avr-compiler-flags.md
+[shared handler measurements]: ../guest-software-and-storage/romwbw-fat-drives.md#shared-avr-implementation
+[Sizes when each flag was introduced]: firmware-feature-flags/introduction-sizes.csv
+[numbered RomWBW disk images]: ../guest-software-and-storage/romwbw-fat-drives.md#numbered-romwbw-disk-images

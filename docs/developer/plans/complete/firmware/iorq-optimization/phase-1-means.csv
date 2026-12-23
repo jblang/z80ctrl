@@ -1,0 +1,92 @@
+build,metric,unit,mean
+f115218,selector-in,cycles/operation,132.15
+Trial 1+2+3b,selector-in,cycles/operation,119.09
+59975d0,selector-in,cycles/operation,97.08
+f115218,selector-out,cycles/operation,137.13
+Trial 1+2+3b,selector-out,cycles/operation,121.09
+59975d0,selector-out,cycles/operation,99.03
+f115218,benchio cmd,s,0.2125
+Trial 1+2+3b,benchio cmd,s,0.1997
+59975d0,benchio cmd,s,0.1857
+f115218,sys-info,cycles/operation,4580.1
+Trial 1+2+3b,sys-info,cycles/operation,4523.9
+59975d0,sys-info,cycles/operation,4501.9
+f115218,bench 4096× SYS_INFO,s,1.2750
+Trial 1+2+3b,bench 4096× SYS_INFO,s,1.2673
+59975d0,bench 4096× SYS_INFO,s,1.2587
+f115218,write-byte,cycles/operation,873.6
+Trial 1+2+3b,write-byte,cycles/operation,821.4
+59975d0,write-byte,cycles/operation,821.6
+f115218,write-record,cycles/operation,2907.2
+Trial 1+2+3b,write-record,cycles/operation,2855.6
+59975d0,write-record,cycles/operation,2854.4
+f115218,write-page,cycles/operation,3168.8
+Trial 1+2+3b,write-page,cycles/operation,3170.6
+59975d0,write-page,cycles/operation,3170.4
+f115218,data-turn,cycles/operation,4.58
+Trial 1+2+3b,data-turn,cycles/operation,2.58
+59975d0,data-turn,cycles/operation,2.58
+f115218,floppy-control,cycles/operation,154.5
+Trial 1+2+3b,floppy-control,cycles/operation,138.40
+59975d0,floppy-control,cycles/operation,116.43
+f115218,floppy-read,cycles/operation,903.3
+Trial 1+2+3b,floppy-read,cycles/operation,887.46
+59975d0,floppy-read,cycles/operation,867.28
+f115218,floppy-write,cycles/operation,606.6
+Trial 1+2+3b,floppy-write,cycles/operation,594.24
+59975d0,floppy-write,cycles/operation,570.13
+f115218,Regular Altair PIP,s,3.3110
+Trial 1+2+3b,Regular Altair PIP,s,3.2230
+59975d0,Regular Altair PIP,s,3.0760
+f115218,Regular Altair simh,s,9.4153
+Trial 1+2+3b,Regular Altair simh,s,9.1987
+59975d0,Regular Altair simh,s,8.8824
+f115218,Regular boot1+dir,s,2.4733
+f115218,Regular TYPE,s,1.0720
+Trial 1+2+3b,Regular boot1+dir,s,2.4217
+Trial 1+2+3b,Regular TYPE,s,1.0440
+59975d0,Regular boot1+dir,s,2.3500
+59975d0,Regular TYPE,s,1.0048
+2e7ef47,MD0: slice 0 B:→B:,s,2.9190
+Trial 5a,MD0: slice 0 B:→B:,s,2.9037
+Trial 5b inlined,MD0: slice 0 B:→B:,s,2.9085
+8631492,MD0: slice 0 B:→B:,s,2.9069
+2e7ef47,MD0: slice 3 B:→B:,s,2.1938
+Trial 5a,MD0: slice 3 B:→B:,s,2.1810
+Trial 5b inlined,MD0: slice 3 B:→B:,s,2.1838
+8631492,MD0: slice 3 B:→B:,s,2.1838
+2e7ef47,selector-in,cycles/operation,97.08
+2e7ef47,selector-out,cycles/operation,99.03
+Trial 5a,selector-in,cycles/operation,97.28
+Trial 5a,selector-out,cycles/operation,102.32
+Trial 5b inlined,selector-in,cycles/operation,97.09
+Trial 5b inlined,selector-out,cycles/operation,101.16
+8631492,selector-in,cycles/operation,98.06
+8631492,selector-out,cycles/operation,100.07
+2e7ef47,benchio cmd,s,0.1857
+Trial 5a,benchio cmd,s,0.1864
+Trial 5b inlined,benchio cmd,s,0.1829
+8631492,benchio cmd,s,0.1860
+2e7ef47,sys-info,cycles/operation,4501.9
+2e7ef47,bench 4096× SYS_INFO,s,1.2587
+Trial 5a,sys-info,cycles/operation,4506.1
+Trial 5a,bench 4096× SYS_INFO,s,1.2595
+Trial 5b inlined,sys-info,cycles/operation,4504.0
+Trial 5b inlined,bench 4096× SYS_INFO,s,1.2597
+8631492,sys-info,cycles/operation,4503.2
+8631492,bench 4096× SYS_INFO,s,1.2588
+2e7ef47,Regular Altair PIP,s,3.0760
+Trial 5b inlined,Regular Altair PIP,s,3.0813
+8631492,Regular Altair PIP,s,3.0763
+2e7ef47,Regular simh,s,8.8824
+8631492,Regular simh,s,8.8733
+8631492,Regular boot1+dir,s,2.3477
+8631492,Regular TYPE,s,1.0037
+8631492,BDOSTEST,s,0.5940
+8631492,RomWBW slice 0 K to A,s,3.1993
+8631492,RomWBW slice 0 A to K,s,2.5514
+8631492,RomWBW slice 3 K to A,s,2.3205
+8631492,RomWBW slice 3 A to K,s,1.3293
+8631492,write-byte,cycles/operation,821.88
+8631492,write-record,cycles/operation,2855.23
+8631492,write-page,cycles/operation,3170.82

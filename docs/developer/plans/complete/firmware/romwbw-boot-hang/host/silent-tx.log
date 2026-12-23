@@ -1,0 +1,8 @@
+base 0
+haltkey ^Y
+halt key is 19 (^Y)
+haltsig halt
+halt on reset signal is disabled
+halt on halt signal is enabled
+romwbw
+breaking due to halt key

@@ -1,0 +1,520 @@
+trial,check,hex_prefix,workload,mean_s,run_1_s,run_2_s,run_3_s
+baseline-8631492,regular,9dc7de36025a,slice-0 K to A,3.1993,3.1983,3.2136,3.1861
+baseline-8631492,regular,9dc7de36025a,slice-0 A to K,2.5514,2.5466,2.5374,2.5703
+baseline-8631492,regular,9dc7de36025a,slice-3 K to A,2.3205,2.3034,2.3273,2.3309
+baseline-8631492,regular,9dc7de36025a,slice-3 A to K,1.3293,1.3315,1.3422,1.3141
+baseline-8631492,regular,9dc7de36025a,check_simh,8.8733,8.8700,8.8680,8.8820
+1a,regular,e74db740974b,slice-0 menu,2.2627,2.2629,2.2629,2.2623
+1a,regular,e74db740974b,slice-0 prompt,3.9603,3.9615,3.9613,3.9581
+1a,regular,e74db740974b,slice-0 session,13.5916,12.9750,12.9702,14.8295
+1a,regular,e74db740974b,slice-3 menu,2.2621,2.2626,2.2629,2.2609
+1a,regular,e74db740974b,slice-3 prompt,4.0901,4.0936,4.0938,4.0830
+1a,regular,e74db740974b,slice-3 session,11.2660,10.0323,11.9002,11.8654
+1a,regular,e74db740974b,check_simh,8.0653,8.0660,8.0660,8.0640
+1a,regular,e74db740974b,check_md0,49.5187,49.5260,49.5040,49.5260
+1a,regular,e74db740974b,PIP B:CHECK.TXT=A:EX.SUB,2.4811,2.4813,2.4812,2.4807
+1a,regular,e74db740974b,TYPE B:CHECK.TXT,0.7220,0.7222,0.7219,0.7220
+1a,regular,e74db740974b,bdostest,0.5243,0.5195,0.5360,0.5174
+1a,regular,e74db740974b,boot CPMTEST.DSK,0.7992,0.7993,0.7995,0.7988
+1a,regular,e74db740974b,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8771,2.8778,2.8759,2.8777
+1a,regular,e74db740974b,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1846,2.1845,2.1846,2.1846
+1a,regular,e74db740974b,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],3.6021,3.0444,3.0462,4.7155
+1a,regular,e74db740974b,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.4603,2.4013,2.3947,2.5850
+1a,regular,e74db740974b,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7581,2.2059,2.2212,3.8473
+1a,regular,e74db740974b,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.9152,1.2311,3.0834,1.4311
+1b,regular,06e424e4c822,slice-0 menu,2.1455,2.1462,2.1438,2.1464
+1b,regular,06e424e4c822,slice-0 prompt,3.8223,3.8232,3.8203,3.8235
+1b,regular,06e424e4c822,slice-0 session,12.7465,12.7438,12.7639,12.7317
+1b,regular,06e424e4c822,slice-3 menu,2.1456,2.1457,2.1452,2.1460
+1b,regular,06e424e4c822,slice-3 prompt,3.9556,3.9556,3.9551,3.9562
+1b,regular,06e424e4c822,slice-3 session,9.8550,9.8898,9.8292,9.8460
+1b,regular,06e424e4c822,check_simh,7.8263,7.8230,7.8200,7.8360
+1b,regular,06e424e4c822,check_md0,49.1723,49.1710,49.1710,49.1750
+1b,regular,06e424e4c822,PIP B:CHECK.TXT=A:EX.SUB,2.3937,2.3899,2.3893,2.4019
+1b,regular,06e424e4c822,TYPE B:CHECK.TXT,0.6957,0.6956,0.6957,0.6957
+1b,regular,06e424e4c822,bdostest,0.6417,0.5081,0.9415,0.4756
+1b,regular,06e424e4c822,boot CPMTEST.DSK,0.7645,0.7646,0.7637,0.7651
+1b,regular,06e424e4c822,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8694,2.8694,2.8693,2.8696
+1b,regular,06e424e4c822,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1845,2.1844,2.1845,2.1845
+1b,regular,06e424e4c822,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9994,2.9963,3.0038,2.9981
+1b,regular,06e424e4c822,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3861,2.3858,2.4017,2.3709
+1b,regular,06e424e4c822,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1884,2.1994,2.1838,2.1819
+1b,regular,06e424e4c822,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2179,1.2415,1.1974,1.2147
+2a,regular,02f6893a7df2,slice-0 menu,2.1331,2.1332,2.1328,2.1333
+2a,regular,02f6893a7df2,slice-0 prompt,3.8041,3.8046,3.8035,3.8041
+2a,regular,02f6893a7df2,slice-0 session,12.6689,12.6762,12.6673,12.6632
+2a,regular,02f6893a7df2,slice-3 menu,2.1330,2.1329,2.1326,2.1334
+2a,regular,02f6893a7df2,slice-3 prompt,3.9371,3.9370,3.9368,3.9376
+2a,regular,02f6893a7df2,slice-3 session,9.8168,9.8128,9.8249,9.8128
+2a,regular,02f6893a7df2,check_simh,7.8193,7.8180,7.8190,7.8210
+2a,regular,02f6893a7df2,check_md0,49.1113,49.1120,49.1120,49.1100
+2a,regular,02f6893a7df2,PIP B:CHECK.TXT=A:EX.SUB,2.3912,2.3910,2.3910,2.3915
+2a,regular,02f6893a7df2,TYPE B:CHECK.TXT,0.6962,0.6960,0.6958,0.6969
+2a,regular,02f6893a7df2,bdostest,0.4807,0.4780,0.4814,0.4827
+2a,regular,02f6893a7df2,boot CPMTEST.DSK,0.7614,0.7612,0.7616,0.7615
+2a,regular,02f6893a7df2,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8670,2.8670,2.8670,2.8670
+2a,regular,02f6893a7df2,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1845,2.1846,2.1844,2.1846
+2a,regular,02f6893a7df2,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9918,2.9932,3.0027,2.9795
+2a,regular,02f6893a7df2,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3424,2.3475,2.3306,2.3491
+2a,regular,02f6893a7df2,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1779,2.1742,2.1720,2.1876
+2a,regular,02f6893a7df2,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2111,1.2108,1.2254,1.1971
+2b,regular,7ca1e75edc8e,slice-0 menu,2.1326,2.1332,2.1328,2.1319
+2b,regular,7ca1e75edc8e,slice-0 prompt,3.8014,3.8019,3.8016,3.8008
+2b,regular,7ca1e75edc8e,slice-0 session,12.6376,12.6541,12.6279,12.6309
+2b,regular,7ca1e75edc8e,slice-3 menu,2.1318,2.1327,2.1313,2.1314
+2b,regular,7ca1e75edc8e,slice-3 prompt,3.9339,3.9350,3.9334,3.9333
+2b,regular,7ca1e75edc8e,slice-3 session,9.7966,9.7791,9.8001,9.8107
+2b,regular,7ca1e75edc8e,check_simh,7.8263,7.8220,7.8190,7.8380
+2b,regular,7ca1e75edc8e,check_md0,49.0980,49.1000,49.0970,49.0970
+2b,regular,7ca1e75edc8e,PIP B:CHECK.TXT=A:EX.SUB,2.3971,2.3917,2.3915,2.4082
+2b,regular,7ca1e75edc8e,TYPE B:CHECK.TXT,0.6960,0.6960,0.6958,0.6963
+2b,regular,7ca1e75edc8e,bdostest,0.4764,0.4774,0.4808,0.4710
+2b,regular,7ca1e75edc8e,boot CPMTEST.DSK,0.7621,0.7627,0.7619,0.7618
+2b,regular,7ca1e75edc8e,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8662,2.8661,2.8662,2.8663
+2b,regular,7ca1e75edc8e,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1845,2.1845,2.1845,2.1846
+2b,regular,7ca1e75edc8e,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9685,2.9826,2.9630,2.9597
+2b,regular,7ca1e75edc8e,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3402,2.3417,2.3362,2.3428
+2b,regular,7ca1e75edc8e,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1612,2.1562,2.1545,2.1729
+2b,regular,7ca1e75edc8e,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2119,1.1981,1.2225,1.2150
+2c,regular,227d371e10e4,slice-0 menu,2.1224,2.1216,2.1232,2.1225
+2c,regular,227d371e10e4,slice-0 prompt,3.7866,3.7854,3.7876,3.7868
+2c,regular,227d371e10e4,slice-0 session,12.6012,12.6196,12.5747,12.6093
+2c,regular,227d371e10e4,slice-3 menu,2.1221,2.1215,2.1228,2.1221
+2c,regular,227d371e10e4,slice-3 prompt,3.9199,3.9193,3.9206,3.9198
+2c,regular,227d371e10e4,slice-3 session,9.7593,9.7659,9.7528,9.7591
+2c,regular,227d371e10e4,check_simh,7.8207,7.8200,7.8220,7.8200
+2c,regular,227d371e10e4,check_md0,49.0553,49.0550,49.0550,49.0560
+2c,regular,227d371e10e4,PIP B:CHECK.TXT=A:EX.SUB,2.3931,2.3925,2.3937,2.3930
+2c,regular,227d371e10e4,TYPE B:CHECK.TXT,0.6968,0.6966,0.6970,0.6968
+2c,regular,227d371e10e4,bdostest,0.4814,0.4859,0.4902,0.4680
+2c,regular,227d371e10e4,boot CPMTEST.DSK,0.7604,0.7603,0.7607,0.7602
+2c,regular,227d371e10e4,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8646,2.8645,2.8647,2.8646
+2c,regular,227d371e10e4,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1846,2.1845,2.1845,2.1846
+2c,regular,227d371e10e4,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9616,2.9907,2.9347,2.9593
+2c,regular,227d371e10e4,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3321,2.3231,2.3313,2.3420
+2c,regular,227d371e10e4,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1556,2.1583,2.1615,2.1471
+2c,regular,227d371e10e4,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.1955,1.2002,1.1829,1.2033
+2c-repeat,regular,227d371e10e4,slice-0 menu,2.1235,2.1236,2.1231,2.1239
+2c-repeat,regular,227d371e10e4,slice-0 prompt,3.7875,3.7878,3.7870,3.7878
+2c-repeat,regular,227d371e10e4,slice-0 session,12.6088,12.5773,12.6312,12.6178
+2c-repeat,regular,227d371e10e4,slice-3 menu,2.1236,2.1249,2.1230,2.1228
+2c-repeat,regular,227d371e10e4,slice-3 prompt,3.9222,3.9236,3.9217,3.9213
+2c-repeat,regular,227d371e10e4,slice-3 session,9.7694,9.7660,9.7604,9.7817
+2c-repeat,regular,227d371e10e4,check_simh,7.8330,7.8310,7.8360,7.8320
+2c-repeat,regular,227d371e10e4,check_md0,49.0547,49.0550,49.0550,49.0540
+2c-repeat,regular,227d371e10e4,PIP B:CHECK.TXT=A:EX.SUB,2.4020,2.4042,2.4093,2.3926
+2c-repeat,regular,227d371e10e4,TYPE B:CHECK.TXT,0.6967,0.6969,0.6968,0.6965
+2c-repeat,regular,227d371e10e4,bdostest,0.4709,0.4707,0.4710,0.4712
+2c-repeat,regular,227d371e10e4,boot CPMTEST.DSK,0.7598,0.7599,0.7596,0.7600
+2c-repeat,regular,227d371e10e4,copy DATA.BIN COPY.BIN,0.2568,0.2552,0.2770,0.2382
+2c-repeat,regular,227d371e10e4,loadbin 2000 DATA.BIN,0.0791,0.0792,0.0791,0.0790
+2c-repeat,regular,227d371e10e4,loadhex RAM.HEX,1.7027,1.7027,1.7027,1.7027
+2c-repeat,regular,227d371e10e4,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8644,2.8645,2.8643,2.8643
+2c-repeat,regular,227d371e10e4,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1845,2.1845,2.1845,2.1845
+2c-repeat,regular,227d371e10e4,savebin 2000 60ff RAM.BIN,0.2134,0.1754,0.2302,0.2345
+2c-repeat,regular,227d371e10e4,savehex 2000 60ff RAM.HEX,1.8434,1.8281,1.8287,1.8734
+2c-repeat,regular,227d371e10e4,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9522,2.9507,2.9713,2.9345
+2c-repeat,regular,227d371e10e4,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3482,2.3183,2.3517,2.3745
+2c-repeat,regular,227d371e10e4,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1555,2.1461,2.1745,2.1461
+2c-repeat,regular,227d371e10e4,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2036,1.2084,1.1761,1.2262
+3b,regular,0b3535041619,slice-0 menu,2.0425,2.0431,2.0423,2.0420
+3b,regular,0b3535041619,slice-0 prompt,3.6890,3.6898,3.6887,3.6886
+3b,regular,0b3535041619,slice-0 session,12.7003,13.2712,12.3882,12.4414
+3b,regular,0b3535041619,slice-3 menu,2.0419,2.0421,2.0418,2.0417
+3b,regular,0b3535041619,slice-3 prompt,3.8238,3.8240,3.8235,3.8240
+3b,regular,0b3535041619,slice-3 session,9.6330,9.6414,9.6187,9.6389
+3b,regular,0b3535041619,check_simh,7.8097,7.8100,7.8080,7.8110
+3b,regular,0b3535041619,check_md0,48.7967,48.7980,48.7950,48.7970
+3b,regular,0b3535041619,PIP B:CHECK.TXT=A:EX.SUB,2.3927,2.3931,2.3917,2.3932
+3b,regular,0b3535041619,TYPE B:CHECK.TXT,0.6969,0.6971,0.6969,0.6968
+3b,regular,0b3535041619,bdostest,0.4717,0.4685,0.4787,0.4680
+3b,regular,0b3535041619,boot CPMTEST.DSK,0.7552,0.7549,0.7547,0.7560
+3b,regular,0b3535041619,copy DATA.BIN COPY.BIN,0.2746,0.3127,0.2471,0.2641
+3b,regular,0b3535041619,loadbin 2000 DATA.BIN,0.0757,0.0758,0.0758,0.0757
+3b,regular,0b3535041619,loadhex RAM.HEX,1.6995,1.6995,1.7000,1.6991
+3b,regular,0b3535041619,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8577,2.8577,2.8575,2.8579
+3b,regular,0b3535041619,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1845,2.1845,2.1845,2.1845
+3b,regular,0b3535041619,savebin 2000 60ff RAM.BIN,0.2146,0.2518,0.1759,0.2161
+3b,regular,0b3535041619,savehex 2000 60ff RAM.HEX,1.8398,1.8806,1.8099,1.8290
+3b,regular,0b3535041619,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9313,2.9410,2.9006,2.9523
+3b,regular,0b3535041619,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.5822,3.1421,2.3015,2.3029
+3b,regular,0b3535041619,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1448,2.1551,2.1421,2.1373
+3b,regular,0b3535041619,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.1823,1.1803,1.1709,1.1958
+3b-repeat,regular,0b3535041619,slice-0 menu,2.0432,2.0434,2.0425,2.0436
+3b-repeat,regular,0b3535041619,slice-0 prompt,3.6905,3.6904,3.6891,3.6921
+3b-repeat,regular,0b3535041619,slice-0 session,12.4381,12.4392,12.4584,12.4166
+3b-repeat,regular,0b3535041619,slice-3 menu,2.0428,2.0428,2.0428,2.0428
+3b-repeat,regular,0b3535041619,slice-3 prompt,3.8252,3.8252,3.8250,3.8253
+3b-repeat,regular,0b3535041619,slice-3 session,9.6526,9.6191,9.6867,9.6520
+3b-repeat,regular,0b3535041619,check_simh,7.8163,7.8130,7.8230,7.8130
+3b-repeat,regular,0b3535041619,check_md0,48.7973,48.7950,48.7970,48.8000
+3b-repeat,regular,0b3535041619,PIP B:CHECK.TXT=A:EX.SUB,2.3934,2.3938,2.3931,2.3933
+3b-repeat,regular,0b3535041619,TYPE B:CHECK.TXT,0.6969,0.6972,0.6966,0.6971
+3b-repeat,regular,0b3535041619,altcopy.com DATA.BIN ALTCOPY.BIN,1.2477,1.2388,1.2392,1.2650
+3b-repeat,regular,0b3535041619,bdostest,0.4890,0.4845,0.4691,0.5135
+3b-repeat,regular,0b3535041619,boot CPMTEST.DSK,0.7555,0.7558,0.7558,0.7548
+3b-repeat,regular,0b3535041619,copy DATA.BIN COPY.BIN,0.2685,0.2637,0.2928,0.2491
+3b-repeat,regular,0b3535041619,loadbin 2000 DATA.BIN,0.0760,0.0757,0.0761,0.0762
+3b-repeat,regular,0b3535041619,loadhex RAM.HEX,1.6993,1.6991,1.6994,1.6993
+3b-repeat,regular,0b3535041619,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8579,2.8576,2.8579,2.8580
+3b-repeat,regular,0b3535041619,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1844,2.1844,2.1844,2.1845
+3b-repeat,regular,0b3535041619,pip.com PIPCOPY.BIN=DATA.BIN[O],0.5339,0.5379,0.5424,0.5215
+3b-repeat,regular,0b3535041619,savebin 2000 60ff RAM.BIN,0.1907,0.2065,0.1828,0.1827
+3b-repeat,regular,0b3535041619,savehex 2000 60ff RAM.HEX,1.8522,1.8388,1.8976,1.8202
+3b-repeat,regular,0b3535041619,seqread.com DATA.BIN,0.2042,0.2010,0.2057,0.2059
+3b-repeat,regular,0b3535041619,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9071,2.9009,2.9178,2.9025
+3b-repeat,regular,0b3535041619,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3374,2.3358,2.3526,2.3237
+3b-repeat,regular,0b3535041619,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.3339,2.3229,2.3632,2.3154
+3b-repeat,regular,0b3535041619,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9360,2.9452,2.9292,2.9335
+3b-repeat,regular,0b3535041619,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1378,2.1296,2.1408,2.1429
+3b-repeat,regular,0b3535041619,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2078,1.1826,1.2390,1.2019
+3b-repeat,regular,0b3535041619,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.4876,1.2100,2.0377,1.2151
+3b-repeat,regular,0b3535041619,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1272,2.1181,2.1451,2.1185
+3b-repeat,apps,0b3535041619,cb.com,1.4549,1.4625,1.4519,1.4504
+3b-repeat,apps,0b3535041619,cgen.com CB.P1 CB.AS,12.7021,12.6857,12.6872,12.7332
+3b-repeat,apps,0b3535041619,cpp.com -DCPM -DHI_TECH_C -Dz80 -I CB.C CB.I,2.9200,2.8818,2.9490,2.9292
+3b-repeat,apps,0b3535041619,"l80.com mbench,mbench/n/e",1.1406,1.1259,1.1266,1.1692
+3b-repeat,apps,0b3535041619,"linq.com -Z -Ptext=0,data,bss -C100H -OCB.COM CRTCPM.OBJ CB.OBJ LIBC.LIB",18.5089,18.4676,18.5038,18.5552
+3b-repeat,apps,0b3535041619,"m80.com mbench,mbench=mbench",15.4821,15.4362,15.4704,15.5398
+3b-repeat,apps,0b3535041619,mbench.com,0.0780,0.0779,0.0778,0.0782
+3b-repeat,apps,0b3535041619,optim.com CB.AS CB.OPT,11.0893,11.0775,11.1138,11.0768
+3b-repeat,apps,0b3535041619,p1.com CB.I CB.P1,6.8220,6.8425,6.8119,6.8115
+3b-repeat,apps,0b3535041619,sbench.com,0.0787,0.0785,0.0791,0.0786
+3b-repeat,apps,0b3535041619,"slrnk.com /p:100,sbench,sbench/n/e",0.3010,0.2971,0.3089,0.2970
+3b-repeat,apps,0b3535041619,z80asm.com sbench/rf,4.1924,4.1698,4.1824,4.2249
+3b-repeat,apps,0b3535041619,zas.com -J -N -OCB.OBJ CB.OPT,15.6351,15.6429,15.6318,15.6307
+3b-repeat,apps,0b3535041619,all_builds,88.7935,88.6272,88.7858,88.9675
+3b-repeat,apps,0b3535041619,hitechc_build,67.6774,67.5981,67.6974,67.7366
+3b-repeat,apps,0b3535041619,hitechc_run,1.4549,1.4625,1.4519,1.4504
+3b-repeat,apps,0b3535041619,m80_l80,16.6227,16.5622,16.5970,16.7090
+3b-repeat,apps,0b3535041619,z80asm_slrnk,4.4934,4.4669,4.4914,4.5219
+4a,regular,41e53404ab98,slice-0 menu,2.0412,2.0412,2.0413,2.0410
+4a,regular,41e53404ab98,slice-0 prompt,3.6860,3.6875,3.6872,3.6834
+4a,regular,41e53404ab98,slice-0 session,12.4393,12.4361,12.4105,12.4712
+4a,regular,41e53404ab98,slice-3 menu,2.0417,2.0413,2.0421,2.0417
+4a,regular,41e53404ab98,slice-3 prompt,3.8197,3.8227,3.8144,3.8220
+4a,regular,41e53404ab98,slice-3 session,10.2338,9.6155,11.4545,9.6315
+4a,regular,41e53404ab98,check_simh,7.8103,7.8130,7.8100,7.8080
+4a,regular,41e53404ab98,check_md0,48.7850,48.7940,48.7700,48.7910
+4a,regular,41e53404ab98,PIP B:CHECK.TXT=A:EX.SUB,2.3927,2.3925,2.3930,2.3925
+4a,regular,41e53404ab98,TYPE B:CHECK.TXT,0.6967,0.6966,0.6968,0.6968
+4a,regular,41e53404ab98,altcopy.com DATA.BIN ALTCOPY.BIN,0.4084,0.4137,0.3931,0.4184
+4a,regular,41e53404ab98,bdostest,0.4692,0.4686,0.4692,0.4697
+4a,regular,41e53404ab98,boot CPMTEST.DSK,0.7547,0.7553,0.7548,0.7540
+4a,regular,41e53404ab98,copy DATA.BIN COPY.BIN,0.2568,0.2483,0.2612,0.2609
+4a,regular,41e53404ab98,loadbin 2000 DATA.BIN,0.0760,0.0761,0.0760,0.0759
+4a,regular,41e53404ab98,loadhex RAM.HEX,1.7006,1.7000,1.7026,1.6993
+4a,regular,41e53404ab98,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8571,2.8578,2.8560,2.8575
+4a,regular,41e53404ab98,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1845,2.1845,2.1845,2.1845
+4a,regular,41e53404ab98,pip.com PIPCOPY.BIN=DATA.BIN[O],0.5353,0.5156,0.5518,0.5385
+4a,regular,41e53404ab98,savebin 2000 60ff RAM.BIN,0.2283,0.2339,0.2003,0.2506
+4a,regular,41e53404ab98,savehex 2000 60ff RAM.HEX,2.3730,1.8285,3.4629,1.8277
+4a,regular,41e53404ab98,seqread.com DATA.BIN,0.1997,0.1998,0.1996,0.1998
+4a,regular,41e53404ab98,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9319,2.9217,2.9112,2.9629
+4a,regular,41e53404ab98,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3230,2.3292,2.3148,2.3252
+4a,regular,41e53404ab98,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.3102,2.3196,2.3090,2.3021
+4a,regular,41e53404ab98,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9167,2.9211,2.9091,2.9199
+4a,regular,41e53404ab98,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.6849,2.1193,3.7901,2.1454
+4a,regular,41e53404ab98,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2460,1.1909,1.3652,1.1820
+4a,regular,41e53404ab98,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.2019,1.2116,1.1821,1.2118
+4a,regular,41e53404ab98,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1515,2.1416,2.1605,2.1524
+4a,apps,41e53404ab98,cb.com,1.4515,1.4514,1.4519,1.4513
+4a,apps,41e53404ab98,cgen.com CB.P1 CB.AS,12.6558,12.6426,12.6623,12.6625
+4a,apps,41e53404ab98,cpp.com -DCPM -DHI_TECH_C -Dz80 -I CB.C CB.I,2.8734,2.8625,2.8784,2.8792
+4a,apps,41e53404ab98,"l80.com mbench,mbench/n/e",1.1249,1.1205,1.1268,1.1274
+4a,apps,41e53404ab98,"linq.com -Z -Ptext=0,data,bss -C100H -OCB.COM CRTCPM.OBJ CB.OBJ LIBC.LIB",19.2645,20.5093,18.6251,18.6593
+4a,apps,41e53404ab98,"m80.com mbench,mbench=mbench",15.4693,15.5138,15.4368,15.4572
+4a,apps,41e53404ab98,mbench.com,0.0784,0.0785,0.0781,0.0785
+4a,apps,41e53404ab98,optim.com CB.AS CB.OPT,11.1625,11.3605,11.0634,11.0636
+4a,apps,41e53404ab98,p1.com CB.I CB.P1,6.8153,6.8290,6.7924,6.8247
+4a,apps,41e53404ab98,sbench.com,0.0795,0.0795,0.0793,0.0796
+4a,apps,41e53404ab98,"slrnk.com /p:100,sbench,sbench/n/e",0.2951,0.2911,0.2967,0.2974
+4a,apps,41e53404ab98,z80asm.com sbench/rf,4.1794,4.1888,4.1557,4.1939
+4a,apps,41e53404ab98,zas.com -J -N -OCB.OBJ CB.OPT,15.6484,15.6982,15.6253,15.6216
+4a,apps,41e53404ab98,all_builds,89.4887,91.0164,88.6628,88.7868
+4a,apps,41e53404ab98,hitechc_build,68.4199,69.9021,67.6468,67.7109
+4a,apps,41e53404ab98,hitechc_run,1.4515,1.4514,1.4519,1.4513
+4a,apps,41e53404ab98,m80_l80,16.5942,16.6344,16.5636,16.5846
+4a,apps,41e53404ab98,z80asm_slrnk,4.4745,4.4799,4.4524,4.4913
+5a,regular,15d54e1314e5,slice-0 menu,2.0424,2.0433,2.0411,2.0427
+5a,regular,15d54e1314e5,slice-0 prompt,3.6888,3.6900,3.6874,3.6891
+5a,regular,15d54e1314e5,slice-0 session,12.4045,12.4126,12.3972,12.4037
+5a,regular,15d54e1314e5,slice-3 menu,2.0425,2.0427,2.0414,2.0433
+5a,regular,15d54e1314e5,slice-3 prompt,3.8206,3.8211,3.8156,3.8251
+5a,regular,15d54e1314e5,slice-3 session,9.6499,9.6645,9.6311,9.6541
+5a,regular,15d54e1314e5,check_simh,7.8113,7.8120,7.8100,7.8120
+5a,regular,15d54e1314e5,check_md0,48.7920,48.7830,48.7970,48.7960
+5a,regular,15d54e1314e5,PIP B:CHECK.TXT=A:EX.SUB,2.3930,2.3930,2.3927,2.3934
+5a,regular,15d54e1314e5,TYPE B:CHECK.TXT,0.6969,0.6968,0.6967,0.6972
+5a,regular,15d54e1314e5,altcopy.com DATA.BIN ALTCOPY.BIN,1.8327,3.0961,1.1930,1.2091
+5a,regular,15d54e1314e5,bdostest,0.4905,0.4954,0.4803,0.4956
+5a,regular,15d54e1314e5,boot CPMTEST.DSK,0.7550,0.7554,0.7547,0.7550
+5a,regular,15d54e1314e5,copy DATA.BIN COPY.BIN,0.2573,0.2505,0.2596,0.2619
+5a,regular,15d54e1314e5,loadbin 2000 DATA.BIN,0.0760,0.0760,0.0760,0.0759
+5a,regular,15d54e1314e5,loadhex RAM.HEX,1.7012,1.7017,1.7014,1.7005
+5a,regular,15d54e1314e5,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8576,2.8577,2.8577,2.8575
+5a,regular,15d54e1314e5,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1845,2.1845,2.1846,2.1845
+5a,regular,15d54e1314e5,pip.com PIPCOPY.BIN=DATA.BIN[O],0.5228,0.5560,0.5092,0.5034
+5a,regular,15d54e1314e5,savebin 2000 60ff RAM.BIN,0.2199,0.2381,0.1843,0.2374
+5a,regular,15d54e1314e5,savehex 2000 60ff RAM.HEX,1.8636,1.8990,1.8537,1.8382
+5a,regular,15d54e1314e5,seqread.com DATA.BIN,0.1911,0.1912,0.1910,0.1910
+5a,regular,15d54e1314e5,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.8981,2.8857,2.9122,2.8965
+5a,regular,15d54e1314e5,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3198,2.3393,2.2998,2.3204
+5a,regular,15d54e1314e5,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.3035,2.3350,2.2879,2.2876
+5a,regular,15d54e1314e5,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9359,2.9435,2.9394,2.9246
+5a,regular,15d54e1314e5,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1406,2.1210,2.1506,2.1503
+5a,regular,15d54e1314e5,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2054,1.2408,1.1790,1.1965
+5a,regular,15d54e1314e5,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.2072,1.2409,1.1678,1.2128
+5a,regular,15d54e1314e5,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1182,2.1030,2.1365,2.1153
+5a,apps,15d54e1314e5,cb.com,1.4481,1.4478,1.4485,1.4480
+5a,apps,15d54e1314e5,cgen.com CB.P1 CB.AS,12.6708,12.6691,12.6720,12.6715
+5a,apps,15d54e1314e5,cpp.com -DCPM -DHI_TECH_C -Dz80 -I CB.C CB.I,2.8800,2.8693,2.8988,2.8717
+5a,apps,15d54e1314e5,"l80.com mbench,mbench/n/e",1.1328,1.1359,1.1343,1.1281
+5a,apps,15d54e1314e5,"linq.com -Z -Ptext=0,data,bss -C100H -OCB.COM CRTCPM.OBJ CB.OBJ LIBC.LIB",18.3438,18.2998,18.3287,18.4029
+5a,apps,15d54e1314e5,"m80.com mbench,mbench=mbench",15.3557,15.3263,15.3706,15.3703
+5a,apps,15d54e1314e5,mbench.com,0.0784,0.0784,0.0781,0.0786
+5a,apps,15d54e1314e5,optim.com CB.AS CB.OPT,11.1003,11.0645,11.1238,11.1126
+5a,apps,15d54e1314e5,p1.com CB.I CB.P1,6.8257,6.8358,6.8018,6.8394
+5a,apps,15d54e1314e5,sbench.com,0.0795,0.0794,0.0794,0.0796
+5a,apps,15d54e1314e5,"slrnk.com /p:100,sbench,sbench/n/e",0.2920,0.2902,0.2928,0.2930
+5a,apps,15d54e1314e5,z80asm.com sbench/rf,4.0885,4.0436,4.1047,4.1170
+5a,apps,15d54e1314e5,zas.com -J -N -OCB.OBJ CB.OPT,15.6207,15.6418,15.6115,15.6088
+5a,apps,15d54e1314e5,all_builds,88.3102,88.1764,88.3389,88.4153
+5a,apps,15d54e1314e5,hitechc_build,67.4412,67.3802,67.4365,67.5069
+5a,apps,15d54e1314e5,hitechc_run,1.4481,1.4478,1.4485,1.4480
+5a,apps,15d54e1314e5,m80_l80,16.4885,16.4623,16.5049,16.4984
+5a,apps,15d54e1314e5,z80asm_slrnk,4.3805,4.3339,4.3975,4.4100
+6a,regular,24547a9e20ba,slice-0 menu,2.0440,2.0439,2.0440,2.0442
+6a,regular,24547a9e20ba,slice-0 prompt,3.6905,3.6909,3.6902,3.6905
+6a,regular,24547a9e20ba,slice-0 session,12.3954,12.4047,12.4005,12.3811
+6a,regular,24547a9e20ba,slice-3 menu,2.0442,2.0438,2.0438,2.0449
+6a,regular,24547a9e20ba,slice-3 prompt,3.8263,3.8260,3.8258,3.8270
+6a,regular,24547a9e20ba,slice-3 session,9.6011,9.6057,9.5972,9.6003
+6a,regular,24547a9e20ba,check_simh,6.5980,6.6010,6.5900,6.6030
+6a,regular,24547a9e20ba,check_md0,48.7987,48.7980,48.7990,48.7990
+6a,regular,24547a9e20ba,PIP B:CHECK.TXT=A:EX.SUB,1.8023,1.8024,1.8021,1.8025
+6a,regular,24547a9e20ba,TYPE B:CHECK.TXT,0.5538,0.5538,0.5538,0.5539
+6a,regular,24547a9e20ba,altcopy.com DATA.BIN ALTCOPY.BIN,1.1865,1.1935,1.1757,1.1903
+6a,regular,24547a9e20ba,bdostest,0.4708,0.4657,0.4658,0.4809
+6a,regular,24547a9e20ba,boot CPMTEST.DSK,0.6404,0.6403,0.6400,0.6409
+6a,regular,24547a9e20ba,copy DATA.BIN COPY.BIN,0.2874,0.3109,0.2898,0.2617
+6a,regular,24547a9e20ba,loadbin 2000 DATA.BIN,0.0761,0.0761,0.0762,0.0760
+6a,regular,24547a9e20ba,loadhex RAM.HEX,1.7001,1.6994,1.7005,1.7004
+6a,regular,24547a9e20ba,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8575,2.8576,2.8575,2.8575
+6a,regular,24547a9e20ba,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1845,2.1845,2.1845,2.1846
+6a,regular,24547a9e20ba,pip.com PIPCOPY.BIN=DATA.BIN[O],0.5159,0.5140,0.5309,0.5029
+6a,regular,24547a9e20ba,savebin 2000 60ff RAM.BIN,0.2112,0.2449,0.1949,0.1937
+6a,regular,24547a9e20ba,savehex 2000 60ff RAM.HEX,1.8489,1.8960,1.8331,1.8176
+6a,regular,24547a9e20ba,seqread.com DATA.BIN,0.1911,0.1911,0.1910,0.1911
+6a,regular,24547a9e20ba,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9174,2.9278,2.9256,2.8989
+6a,regular,24547a9e20ba,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.2897,2.2881,2.2870,2.2939
+6a,regular,24547a9e20ba,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.3236,2.3838,2.2873,2.2997
+6a,regular,24547a9e20ba,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9128,2.9108,2.9117,2.9159
+6a,regular,24547a9e20ba,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1068,2.0990,2.1112,2.1101
+6a,regular,24547a9e20ba,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.1855,1.1979,1.1775,1.1810
+6a,regular,24547a9e20ba,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.1726,1.1672,1.1672,1.1834
+6a,regular,24547a9e20ba,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1354,2.1438,2.1448,2.1176
+d6fdab0,regular,8715b0bdab1a,slice-0 menu,2.0401,2.0399,2.0405,2.0398
+d6fdab0,regular,8715b0bdab1a,slice-0 prompt,3.6859,3.6852,3.6868,3.6858
+d6fdab0,regular,8715b0bdab1a,slice-0 session,12.4180,12.4187,12.4167,12.4187
+d6fdab0,regular,8715b0bdab1a,slice-3 menu,2.0400,2.0401,2.0406,2.0393
+d6fdab0,regular,8715b0bdab1a,slice-3 prompt,3.8200,3.8203,3.8207,3.8191
+d6fdab0,regular,8715b0bdab1a,slice-3 session,9.6034,9.6066,9.6175,9.5860
+d6fdab0,regular,8715b0bdab1a,check_simh,6.5323,6.5230,6.5370,6.5370
+d6fdab0,regular,8715b0bdab1a,check_md0,48.8127,48.8110,48.8130,48.8140
+d6fdab0,regular,8715b0bdab1a,PIP B:CHECK.TXT=A:EX.SUB,1.7706,1.7709,1.7705,1.7704
+d6fdab0,regular,8715b0bdab1a,TYPE B:CHECK.TXT,0.5451,0.5452,0.5451,0.5451
+d6fdab0,regular,8715b0bdab1a,altcopy.com DATA.BIN ALTCOPY.BIN,1.1958,1.2162,1.1921,1.1789
+d6fdab0,regular,8715b0bdab1a,bdostest,0.4699,0.4660,0.4775,0.4664
+d6fdab0,regular,8715b0bdab1a,boot CPMTEST.DSK,0.6325,0.6329,0.6323,0.6323
+d6fdab0,regular,8715b0bdab1a,copy DATA.BIN COPY.BIN,0.2580,0.2617,0.2611,0.2513
+d6fdab0,regular,8715b0bdab1a,loadbin 2000 DATA.BIN,0.0761,0.0761,0.0763,0.0761
+d6fdab0,regular,8715b0bdab1a,loadhex RAM.HEX,1.6985,1.6984,1.6986,1.6985
+d6fdab0,regular,8715b0bdab1a,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8546,2.8547,2.8547,2.8545
+d6fdab0,regular,8715b0bdab1a,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1820,2.1818,2.1821,2.1822
+d6fdab0,regular,8715b0bdab1a,pip.com PIPCOPY.BIN=DATA.BIN[O],0.5032,0.5034,0.5035,0.5028
+d6fdab0,regular,8715b0bdab1a,savebin 2000 60ff RAM.BIN,0.1908,0.1829,0.1831,0.2063
+d6fdab0,regular,8715b0bdab1a,savehex 2000 60ff RAM.HEX,1.8209,1.8117,1.8274,1.8237
+d6fdab0,regular,8715b0bdab1a,seqread.com DATA.BIN,0.1910,0.1911,0.1910,0.1910
+d6fdab0,regular,8715b0bdab1a,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9228,2.9241,2.9080,2.9364
+d6fdab0,regular,8715b0bdab1a,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.2979,2.2982,2.3105,2.2849
+d6fdab0,regular,8715b0bdab1a,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.2976,2.2908,2.2845,2.3176
+d6fdab0,regular,8715b0bdab1a,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.9097,2.9329,2.8978,2.8985
+d6fdab0,regular,8715b0bdab1a,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1142,2.1090,2.1254,2.1082
+d6fdab0,regular,8715b0bdab1a,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.1749,1.1830,1.1771,1.1647
+d6fdab0,regular,8715b0bdab1a,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.1830,1.2022,1.1730,1.1737
+d6fdab0,regular,8715b0bdab1a,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.1325,2.1286,2.1135,2.1554
+d6fdab0,apps,8715b0bdab1a,cb.com,1.4462,1.4468,1.4455,
+d6fdab0,apps,8715b0bdab1a,cgen.com CB.P1 CB.AS,12.6810,12.6974,12.6645,
+d6fdab0,apps,8715b0bdab1a,cpp.com -DCPM -DHI_TECH_C -Dz80 -I CB.C CB.I,2.8937,2.9017,2.8856,
+d6fdab0,apps,8715b0bdab1a,"l80.com mbench,mbench/n/e",1.1163,1.1139,1.1188,
+d6fdab0,apps,8715b0bdab1a,"linq.com -Z -Ptext=0,data,bss -C100H -OCB.COM CRTCPM.OBJ CB.OBJ LIBC.LIB",18.3741,18.3777,18.3705,
+d6fdab0,apps,8715b0bdab1a,"m80.com mbench,mbench=mbench",16.4997,15.3965,17.6029,
+d6fdab0,apps,8715b0bdab1a,mbench.com,0.0777,0.0775,0.0780,
+d6fdab0,apps,8715b0bdab1a,optim.com CB.AS CB.OPT,11.0854,11.0996,11.0712,
+d6fdab0,apps,8715b0bdab1a,p1.com CB.I CB.P1,6.7828,6.7833,6.7824,
+d6fdab0,apps,8715b0bdab1a,sbench.com,0.0786,0.0788,0.0784,
+d6fdab0,apps,8715b0bdab1a,"slrnk.com /p:100,sbench,sbench/n/e",0.2866,0.2850,0.2882,
+d6fdab0,apps,8715b0bdab1a,z80asm.com sbench/rf,4.0792,4.0875,4.0709,
+d6fdab0,apps,8715b0bdab1a,zas.com -J -N -OCB.OBJ CB.OPT,15.6047,15.6037,15.6056,
+d6fdab0,apps,8715b0bdab1a,all_builds,89.4035,88.3464,90.4607,
+d6fdab0,apps,8715b0bdab1a,hitechc_build,67.4216,67.4634,67.3799,
+d6fdab0,apps,8715b0bdab1a,hitechc_run,1.4462,1.4468,1.4455,
+d6fdab0,apps,8715b0bdab1a,m80_l80,17.6161,16.5104,18.7217,
+d6fdab0,apps,8715b0bdab1a,z80asm_slrnk,4.3659,4.3726,4.3591,
+m1-m3-ioctl,regular,6bce5046b460,slice-0 menu,2.0387,2.0396,2.0379,2.0385
+m1-m3-ioctl,regular,6bce5046b460,slice-0 prompt,3.6851,3.6865,3.6841,3.6846
+m1-m3-ioctl,regular,6bce5046b460,slice-0 session,12.2416,12.2695,12.2153,12.2401
+m1-m3-ioctl,regular,6bce5046b460,slice-3 menu,2.0382,2.0389,2.0375,2.0383
+m1-m3-ioctl,regular,6bce5046b460,slice-3 prompt,3.8130,3.8108,3.8096,3.8187
+m1-m3-ioctl,regular,6bce5046b460,slice-3 session,10.0693,11.2991,9.4659,9.4428
+m1-m3-ioctl,regular,6bce5046b460,check_simh,6.5450,6.5410,6.5530,6.5410
+m1-m3-ioctl,regular,6bce5046b460,check_md0,48.7960,48.7940,48.8100,48.7840
+m1-m3-ioctl,regular,6bce5046b460,PIP B:CHECK.TXT=A:EX.SUB,1.7756,1.7711,1.7857,1.7701
+m1-m3-ioctl,regular,6bce5046b460,TYPE B:CHECK.TXT,0.5449,0.5452,0.5448,0.5449
+m1-m3-ioctl,regular,6bce5046b460,altcopy.com DATA.BIN ALTCOPY.BIN,1.7827,1.2092,1.1914,2.9475
+m1-m3-ioctl,regular,6bce5046b460,bdostest,0.4428,0.4386,0.4450,0.4448
+m1-m3-ioctl,regular,6bce5046b460,boot CPMTEST.DSK,0.6327,0.6332,0.6324,0.6325
+m1-m3-ioctl,regular,6bce5046b460,copy DATA.BIN COPY.BIN,0.2715,0.2995,0.2513,0.2635
+m1-m3-ioctl,regular,6bce5046b460,loadbin 2000 DATA.BIN,0.0761,0.0761,0.0762,0.0761
+m1-m3-ioctl,regular,6bce5046b460,loadhex RAM.HEX,1.6976,1.6966,1.6981,1.6981
+m1-m3-ioctl,regular,6bce5046b460,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8538,2.8544,2.8548,2.8524
+m1-m3-ioctl,regular,6bce5046b460,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1820,2.1821,2.1822,2.1819
+m1-m3-ioctl,regular,6bce5046b460,pip.com PIPCOPY.BIN=DATA.BIN[O],1.1186,2.3618,0.4974,0.4965
+m1-m3-ioctl,regular,6bce5046b460,savebin 2000 60ff RAM.BIN,0.1990,0.1924,0.2106,0.1941
+m1-m3-ioctl,regular,6bce5046b460,savehex 2000 60ff RAM.HEX,1.8300,1.8659,1.8114,1.8127
+m1-m3-ioctl,regular,6bce5046b460,seqread.com DATA.BIN,0.1851,0.1854,0.1850,0.1849
+m1-m3-ioctl,regular,6bce5046b460,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7431,2.7437,2.7421,2.7434
+m1-m3-ioctl,regular,6bce5046b460,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3079,2.3327,2.2837,2.3072
+m1-m3-ioctl,regular,6bce5046b460,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.2921,2.2853,2.2952,2.2957
+m1-m3-ioctl,regular,6bce5046b460,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7608,2.7735,2.7601,2.7487
+m1-m3-ioctl,regular,6bce5046b460,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.2377,2.7424,1.9992,1.9716
+m1-m3-ioctl,regular,6bce5046b460,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.5265,2.2503,1.1648,1.1645
+m1-m3-ioctl,regular,6bce5046b460,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.1899,1.2131,1.1758,1.1806
+m1-m3-ioctl,regular,6bce5046b460,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],1.9692,1.9923,1.9638,1.9516
+m1-m3-ioctl,apps,6bce5046b460,cb.com,1.4472,1.4528,1.4516,1.4370
+m1-m3-ioctl,apps,6bce5046b460,cgen.com CB.P1 CB.AS,12.6633,12.6376,12.6652,12.6873
+m1-m3-ioctl,apps,6bce5046b460,cpp.com -DCPM -DHI_TECH_C -Dz80 -I CB.C CB.I,2.8298,2.8177,2.8352,2.8366
+m1-m3-ioctl,apps,6bce5046b460,"l80.com mbench,mbench/n/e",1.1094,1.1053,1.1111,1.1118
+m1-m3-ioctl,apps,6bce5046b460,"linq.com -Z -Ptext=0,data,bss -C100H -OCB.COM CRTCPM.OBJ CB.OBJ LIBC.LIB",18.2962,18.2998,18.2637,18.3252
+m1-m3-ioctl,apps,6bce5046b460,"m80.com mbench,mbench=mbench",15.5549,15.3279,15.9980,15.3389
+m1-m3-ioctl,apps,6bce5046b460,mbench.com,0.0776,0.0773,0.0779,0.0776
+m1-m3-ioctl,apps,6bce5046b460,optim.com CB.AS CB.OPT,11.0643,11.0892,11.0515,11.0521
+m1-m3-ioctl,apps,6bce5046b460,p1.com CB.I CB.P1,6.7919,6.7937,6.7894,6.7925
+m1-m3-ioctl,apps,6bce5046b460,sbench.com,0.0786,0.0786,0.0784,0.0788
+m1-m3-ioctl,apps,6bce5046b460,"slrnk.com /p:100,sbench,sbench/n/e",0.2782,0.2753,0.2788,0.2805
+m1-m3-ioctl,apps,6bce5046b460,z80asm.com sbench/rf,4.0874,4.1356,4.0560,4.0706
+m1-m3-ioctl,apps,6bce5046b460,zas.com -J -N -OCB.OBJ CB.OPT,15.5786,15.5620,15.5941,15.5796
+m1-m3-ioctl,apps,6bce5046b460,all_builds,88.2540,88.0440,88.6429,88.0752
+m1-m3-ioctl,apps,6bce5046b460,hitechc_build,67.2242,67.2001,67.1991,67.2734
+m1-m3-ioctl,apps,6bce5046b460,hitechc_run,1.4471,1.4528,1.4516,1.4370
+m1-m3-ioctl,apps,6bce5046b460,m80_l80,16.6643,16.4331,17.1090,16.4508
+m1-m3-ioctl,apps,6bce5046b460,z80asm_slrnk,4.3655,4.4108,4.3348,4.3510
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-0 menu,2.0407,2.0407,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-0 prompt,3.6879,3.6879,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-0 session,12.2331,12.2331,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-3 menu,2.0410,2.0410,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-3 prompt,3.8223,3.8223,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-3 session,9.4669,9.4669,,
+m1-m3-disk-sync,regular,e1770bebc8ee,check_simh,6.5550,6.5550,,
+m1-m3-disk-sync,regular,e1770bebc8ee,check_md0,48.8230,48.8230,,
+m1-m3-disk-sync,regular,e1770bebc8ee,PIP B:CHECK.TXT=A:EX.SUB,1.7820,1.7820,,
+m1-m3-disk-sync,regular,e1770bebc8ee,TYPE B:CHECK.TXT,0.5451,0.5451,,
+m1-m3-disk-sync,regular,e1770bebc8ee,altcopy.com DATA.BIN ALTCOPY.BIN,1.2236,1.2236,,
+m1-m3-disk-sync,regular,e1770bebc8ee,bdostest,0.4804,0.4804,,
+m1-m3-disk-sync,regular,e1770bebc8ee,boot CPMTEST.DSK,0.6336,0.6336,,
+m1-m3-disk-sync,regular,e1770bebc8ee,copy DATA.BIN COPY.BIN,0.2481,0.2481,,
+m1-m3-disk-sync,regular,e1770bebc8ee,loadbin 2000 DATA.BIN,0.0762,0.0762,,
+m1-m3-disk-sync,regular,e1770bebc8ee,loadhex RAM.HEX,1.6968,1.6968,,
+m1-m3-disk-sync,regular,e1770bebc8ee,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8547,2.8547,,
+m1-m3-disk-sync,regular,e1770bebc8ee,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1819,2.1819,,
+m1-m3-disk-sync,regular,e1770bebc8ee,pip.com PIPCOPY.BIN=DATA.BIN[O],0.5261,0.5261,,
+m1-m3-disk-sync,regular,e1770bebc8ee,savebin 2000 60ff RAM.BIN,0.1830,0.1830,,
+m1-m3-disk-sync,regular,e1770bebc8ee,savehex 2000 60ff RAM.HEX,1.8603,1.8603,,
+m1-m3-disk-sync,regular,e1770bebc8ee,seqread.com DATA.BIN,0.1853,0.1853,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7442,2.7442,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.2911,2.2911,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.3367,2.3367,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7384,2.7384,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],1.9465,1.9465,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2086,1.2086,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.1760,1.1760,,
+m1-m3-disk-sync,regular,e1770bebc8ee,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],1.9644,1.9644,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-0 menu,2.0409,2.0409,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-0 prompt,3.6869,3.6869,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-0 session,12.2709,12.2709,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-3 menu,2.0414,2.0414,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-3 prompt,3.8218,3.8218,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-3 session,9.4848,9.4848,,
+m1-m3-polish,regular,e4676dcdd3cd,check_simh,6.5530,6.5530,,
+m1-m3-polish,regular,e4676dcdd3cd,check_md0,48.8200,48.8200,,
+m1-m3-polish,regular,e4676dcdd3cd,PIP B:CHECK.TXT=A:EX.SUB,1.7824,1.7824,,
+m1-m3-polish,regular,e4676dcdd3cd,TYPE B:CHECK.TXT,0.5455,0.5455,,
+m1-m3-polish,regular,e4676dcdd3cd,altcopy.com DATA.BIN ALTCOPY.BIN,1.1982,1.1982,,
+m1-m3-polish,regular,e4676dcdd3cd,bdostest,0.4475,0.4475,,
+m1-m3-polish,regular,e4676dcdd3cd,boot CPMTEST.DSK,0.6340,0.6340,,
+m1-m3-polish,regular,e4676dcdd3cd,copy DATA.BIN COPY.BIN,0.2934,0.2934,,
+m1-m3-polish,regular,e4676dcdd3cd,loadbin 2000 DATA.BIN,0.0761,0.0761,,
+m1-m3-polish,regular,e4676dcdd3cd,loadhex RAM.HEX,1.6967,1.6967,,
+m1-m3-polish,regular,e4676dcdd3cd,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8545,2.8545,,
+m1-m3-polish,regular,e4676dcdd3cd,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1820,2.1820,,
+m1-m3-polish,regular,e4676dcdd3cd,pip.com PIPCOPY.BIN=DATA.BIN[O],0.5140,0.5140,,
+m1-m3-polish,regular,e4676dcdd3cd,savebin 2000 60ff RAM.BIN,0.2323,0.2323,,
+m1-m3-polish,regular,e4676dcdd3cd,savehex 2000 60ff RAM.HEX,1.8761,1.8761,,
+m1-m3-polish,regular,e4676dcdd3cd,seqread.com DATA.BIN,0.1850,0.1850,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7433,2.7433,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.3365,2.3365,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.3368,2.3368,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7526,2.7526,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],1.9465,1.9465,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.2236,1.2236,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],2.0399,2.0399,,
+m1-m3-polish,regular,e4676dcdd3cd,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],1.9635,1.9635,,
+final,regular,83f411bbf2ad,slice-0 menu,2.0420,2.0427,2.0424,2.0409
+final,regular,83f411bbf2ad,slice-0 prompt,3.6875,3.6883,3.6881,3.6862
+final,regular,83f411bbf2ad,slice-0 session,12.2352,12.2418,12.2500,12.2139
+final,regular,83f411bbf2ad,slice-3 menu,2.0414,2.0421,2.0413,2.0408
+final,regular,83f411bbf2ad,slice-3 prompt,3.8223,3.8230,3.8219,3.8219
+final,regular,83f411bbf2ad,slice-3 session,9.7432,9.4572,9.4746,10.2977
+final,regular,83f411bbf2ad,check_simh,6.5437,6.5440,6.5400,6.5470
+final,regular,83f411bbf2ad,check_md0,48.8177,48.8180,48.8230,48.8120
+final,regular,83f411bbf2ad,PIP B:CHECK.TXT=A:EX.SUB,1.7722,1.7726,1.7721,1.7718
+final,regular,83f411bbf2ad,TYPE B:CHECK.TXT,0.5450,0.5453,0.5448,0.5448
+final,regular,83f411bbf2ad,altcopy.com DATA.BIN ALTCOPY.BIN,1.1979,1.1667,1.2347,1.1923
+final,regular,83f411bbf2ad,bdostest,0.4617,0.4575,0.4695,0.4582
+final,regular,83f411bbf2ad,boot CPMTEST.DSK,0.6338,0.6340,0.6338,0.6337
+final,regular,83f411bbf2ad,copy DATA.BIN COPY.BIN,0.2611,0.2463,0.2461,0.2908
+final,regular,83f411bbf2ad,loadbin 2000 DATA.BIN,0.0763,0.0764,0.0764,0.0762
+final,regular,83f411bbf2ad,loadhex RAM.HEX,1.6965,1.6968,1.6965,1.6963
+final,regular,83f411bbf2ad,md0 slice-0 PIP COPY.BIN=SRC.BIN[O],2.8542,2.8545,2.8540,2.8541
+final,regular,83f411bbf2ad,md0 slice-3 PIP COPY.BIN=SRC.BIN[O],2.1820,2.1820,2.1820,2.1819
+final,regular,83f411bbf2ad,pip.com PIPCOPY.BIN=DATA.BIN[O],0.5108,0.5249,0.5222,0.4853
+final,regular,83f411bbf2ad,savebin 2000 60ff RAM.BIN,0.2136,0.2304,0.1810,0.2296
+final,regular,83f411bbf2ad,savehex 2000 60ff RAM.HEX,1.8521,1.8082,1.8362,1.9121
+final,regular,83f411bbf2ad,seqread.com DATA.BIN,0.1852,0.1854,0.1852,0.1851
+final,regular,83f411bbf2ad,slice-0 PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7414,2.7446,2.7481,2.7316
+final,regular,83f411bbf2ad,slice-0 PIP K:NET0.BIN=A:LOCAL.BIN[O],2.2992,2.3030,2.3050,2.2895
+final,regular,83f411bbf2ad,slice-0 PIP K:RPT0.BIN=A:LOCAL.BIN[O],2.3176,2.2883,2.3235,2.3410
+final,regular,83f411bbf2ad,slice-0 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],2.7441,2.7363,2.7480,2.7481
+final,regular,83f411bbf2ad,slice-3 PIP A:LOCAL.BIN=K:DATA.BIN[O],1.9464,1.9466,1.9463,1.9464
+final,regular,83f411bbf2ad,slice-3 PIP K:NET3.BIN=A:LOCAL.BIN[O],1.4847,1.1941,1.2182,2.0417
+final,regular,83f411bbf2ad,slice-3 PIP K:RPT3.BIN=A:LOCAL.BIN[O],1.1943,1.1721,1.1721,1.2388
+final,regular,83f411bbf2ad,slice-3 repeat PIP A:LOCAL.BIN=K:DATA.BIN[O],1.9656,1.9809,1.9646,1.9512
+final,apps,83f411bbf2ad,cb.com,1.4400,1.4477,1.4359,1.4365
+final,apps,83f411bbf2ad,cgen.com CB.P1 CB.AS,12.6427,12.6385,12.6384,12.6511
+final,apps,83f411bbf2ad,cpp.com -DCPM -DHI_TECH_C -Dz80 -I CB.C CB.I,2.8269,2.8350,2.8294,2.8164
+final,apps,83f411bbf2ad,"l80.com mbench,mbench/n/e",1.1114,1.1134,1.1163,1.1045
+final,apps,83f411bbf2ad,"linq.com -Z -Ptext=0,data,bss -C100H -OCB.COM CRTCPM.OBJ CB.OBJ LIBC.LIB",18.2918,18.2353,18.3149,18.3252
+final,apps,83f411bbf2ad,"m80.com mbench,mbench=mbench",15.3380,15.2495,15.3466,15.4179
+final,apps,83f411bbf2ad,mbench.com,0.0770,0.0766,0.0774,0.0769
+final,apps,83f411bbf2ad,optim.com CB.AS CB.OPT,11.0672,11.0610,11.0527,11.0879
+final,apps,83f411bbf2ad,p1.com CB.I CB.P1,6.7730,6.7736,6.7458,6.7997
+final,apps,83f411bbf2ad,sbench.com,0.0781,0.0779,0.0784,0.0781
+final,apps,83f411bbf2ad,"slrnk.com /p:100,sbench,sbench/n/e",0.2876,0.2752,0.3120,0.2756
+final,apps,83f411bbf2ad,z80asm.com sbench/rf,4.0870,4.0534,4.0960,4.1115
+final,apps,83f411bbf2ad,zas.com -J -N -OCB.OBJ CB.OPT,15.5700,15.5783,15.5645,15.5674
+final,apps,83f411bbf2ad,all_builds,87.9957,87.8131,88.0167,88.1573
+final,apps,83f411bbf2ad,hitechc_build,67.1717,67.1216,67.1456,67.2478
+final,apps,83f411bbf2ad,hitechc_run,1.4400,1.4477,1.4359,1.4365
+final,apps,83f411bbf2ad,m80_l80,16.4494,16.3629,16.4630,16.5224
+final,apps,83f411bbf2ad,z80asm_slrnk,4.3746,4.3286,4.4081,4.3871

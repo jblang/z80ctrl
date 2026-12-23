@@ -1,0 +1,7 @@
+workload,stock_reads,stock_writes,cache_reads,cache_writes,private_buffer_reads,private_buffer_writes
+seq read 130 rec,53,0,38,0,38,0
+seq read 512 rec,195,0,133,0,133,0
+burst-130 copy 130 rec,73,69,58,69,41,37
+1-for-1 alt copy 130 rec,267,166,58,69,41,37
+burst-256 copy 512 rec,262,258,199,258,136,132
+1-for-1 alt copy 512 rec,1032,644,257,260,249,248
