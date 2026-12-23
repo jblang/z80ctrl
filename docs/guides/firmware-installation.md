@@ -24,33 +24,34 @@ The instructions here assume you have a USBasp programmer. The bootloader
 command already tells AVRDUDE to find it over USB (`-P usb`). You'll pick a
 serial port later, when you upload the monitor through the USB-to-TTL adapter.
 
-1. Install [PlatformIO Core] if you haven't already. PlatformIO downloads the
-   bootloader for you.
+1. Follow the [source checkout setup] through the PlatformIO installation
+    steps. PlatformIO downloads the bootloader when you run the programming
+    command.
 
 2. With the board powered off, plug the programmer's cable into J3, the six-pin
-   ISP header. Pin 1 on the cable goes to pin 1 on the board. Decide which
-   device will power the board before you connect the USBasp to your computer.
-   If the backplane supplies power, disable target power on the USBasp and turn
-   on the backplane. If the USBasp supplies power, leave the backplane supply
-   off.
+    ISP header. Pin 1 on the cable goes to pin 1 on the board. Decide which
+    device will power the board before you connect the USBasp to your computer.
+    If the backplane supplies power, disable target power on the USBasp and turn
+    on the backplane. If the USBasp supplies power, leave the backplane supply
+    off.
 
 3. Open a terminal in the repository root or in its `firmware/` directory. This
-   command erases the AVR's flash, sets its fuses, and writes the bootloader.
+    command erases the AVR's flash, sets its fuses, and writes the bootloader.
 
-   ```sh
-   pio run -e classic-bootloader -t bootloader
-   ```
+    ```sh
+    pio run -e classic-bootloader -t bootloader
+    ```
 
-   On the first run, PlatformIO downloads MightyCore 2.1.3 and selects its
-   Optiboot image for UART0 at 115200 baud. It uses AVRDUDE to program the chip
-   and verify what it wrote. A new AVR starts out with a slow clock, so the
-   programmer has to talk to it slowly too. If an older USBasp reports that it
-   can't set the clock speed, use the programmer's slow-clock jumper and try
-   again.
+    On the first run, PlatformIO downloads MightyCore 2.1.3 and selects its
+    Optiboot image for UART0 at 115200 baud. It uses AVRDUDE to program the chip
+    and verify what it wrote. A new AVR starts out with a slow clock, so the
+    programmer has to talk to it slowly too. If an older USBasp reports that it
+    can't set the clock speed, use the programmer's slow-clock jumper and try
+    again.
 
 4. Once PlatformIO reports success, turn off the board and disconnect the
-   programmer. The AVR can now receive the monitor through its serial port.
-   Follow the section for your board revision below.
+    programmer. The AVR can now receive the monitor through its serial port.
+    Follow the section for your board revision below.
 
 ### Other ISP programmers
 
@@ -75,61 +76,118 @@ with a few changes to the PlatformIO configuration.
 ## Build and upload on Rev 6
 
 The Rev 6 firmware in this repository is set up for the CPU, RAM, and RTC
-companion board. If you have an I/O expander, [choose its RTC driver] if
-you use its clock and [reserve SPI chip selects] for any peripherals you
-plan to connect. Make these changes before you build.
+companion board. Use the firmware and guest programs from the same build.
 
-If you're using the [Rev 6 package], you'll find the compiled monitor in
-`firmware/firmware.hex` and its matching SD card files in `sd_card/`. Extract
-the ZIP on your computer. If you’re updating an existing card, back up
-your disk images first and keep your copy of `/SIMH/HD.DSK`. The package
+- For the stock configuration, download the [Rev 6 package] and
+  [upload its HEX file].
+- To change the configuration, [build from source] and stage matching guest
+  files. If you have an I/O expander, [choose its RTC driver] if you use its
+  clock and [reserve SPI chip selects] for any peripherals you plan to connect.
+
+### Prepare the SD card
+
+Start with an empty FAT32 card. If you need to format it, back up its
+contents, select the correct removable drive in your computer's formatting
+tool, and choose FAT32. exFAT support is disabled in the firmware. Some
+formatting tools only offer FAT32 on cards of 32 GB or less.
+
+For the [Rev 6 package], extract the ZIP and copy the contents of `sd_card/`
+to the root of the card. If you're building from source, use the staged
+files from that checkout. The card should contain `examples/`, `tests/`,
+`SIMH/`, and `zsdos.bin` at its root.
+
+When upgrading an existing card, back up the entire card first. Keep your
+copy of `/SIMH/HD.DSK` and any disk images you've been using. The package
 contains an empty hard disk. For RomWBW, follow the [existing disk upgrade]
-procedure to keep your CP/M files while replacing the requesters.
+procedure while the old firmware and clients are still installed to keep
+your CP/M files while replacing the requesters. Update the other guest
+files to match the new firmware. Copy `FONT.BIN` (2,048 bytes) if you use
+the TMS9918A text or tile modes, and `SIMHBOOT.BIN` (256 bytes) if you boot
+AltairZ80 images.
 
-Copy the contents of `sd_card/` to the root of a new FAT32 card. Even if
-you already have a working card, copy `FONT.BIN`
-(2,048 bytes) if you use the TMS9918A text or tile modes, and `SIMHBOOT.BIN`
-(256 bytes) if you boot AltairZ80 images.
+### Connect the serial adapter
 
-Here's how to build and upload the monitor from source. If you want to change
-which commands and drivers it includes, [select the firmware features] before
-you build.
+1. With the board off, connect your USB-to-TTL adapter to the primary serial
+    header (UART0). Connect ground to ground, the adapter's TX to the board's
+    RX and its RX to the board's TX. If the adapter has a DTR pin, connect
+    that as well. The uploader uses it to reset the AVR just before sending
+    the firmware. Leave J6 open if the backplane powers the board.
 
-1. Install [PlatformIO Core] if you haven't already.
+    - [Rev 6 schematic with the serial pinout]
+    - [Classic Rev 6 assembly]
+
+2. Power up the board and plug the adapter into your computer. Find its
+    serial port name (for example, `/dev/ttyUSB0` on Linux,
+    `/dev/cu.usbserial-...` on macOS, or `COM3` in Windows Device Manager).
+    If you have PlatformIO installed, `pio device list` lists the serial
+    devices. Close any terminal program that has that port open.
+
+### Upload the downloaded HEX
+
+With the UART0 bootloader installed, you can upload the monitor from the
+[Rev 6 package] using [AVRDUDE] without a source checkout. Install AVRDUDE
+with its configuration file using your operating system's package manager
+or the project's releases, and put its executable on your PATH.
+
+Extract the ZIP and [prepare the matching SD card][Prepare the SD card]
+before updating the firmware.
+
+[Connect your serial adapter], open a terminal in the extracted ZIP
+directory and replace `PORT` with its serial device name.
+
+```sh
+avrdude -p atmega1284p -c arduino -P PORT -b 115200 -D -U flash:w:firmware/firmware.hex:i
+```
+
+This uses the same Arduino upload protocol and baud rate as the PlatformIO
+Rev 6 build. It writes the downloaded HEX through the bootloader and
+verifies the result. When it reports success, [open the serial console]
+with the matching prepared card inserted.
+
+### Build and upload from source
+
+1. Follow the [source checkout setup] through the PlatformIO installation
+    steps. If you want to change which commands and drivers the monitor
+    includes, [select the firmware features] before you build.
 
 2. Open a terminal in the repository root and build the monitor.
 
-   ```sh
-   pio run -e rev6
-   ```
+    ```sh
+    pio run -e rev6
+    ```
 
-   The first build takes a little longer because PlatformIO installs the AVR
-   toolchain. When it finishes, you'll find the compiled monitor in
-   `firmware/.pio/build/rev6/firmware.hex`. You can also run the command from
-   the `firmware/` directory. Both commands produce the same file.
+    The first build downloads the AVR toolchain. When it finishes, you'll
+    find the compiled monitor in `firmware/.pio/build/rev6/firmware.hex`.
 
-3. With the board off, connect your USB-to-TTL adapter to the primary serial
-   header (UART0). Connect ground to ground. The adapter sends on TX and the
-   board listens on RX, so connect the adapter's TX to the board's RX and its
-   RX to the board's TX. If the adapter has a DTR pin, connect that as well.
-   PlatformIO uses it to reset the AVR just before sending the firmware. Leave
-   J6 open if the backplane powers the board.
+3. Build the matching guests into a fresh staging directory. Choose a new
+    path in place of `scratch/card` if that directory already exists. On
+    Linux or macOS, use the following command.
 
-   - [Rev 6 schematic with the serial pinout]
-   - [Classic Rev 6 assembly]
+    ```sh
+    Z80CTRL_SD_CARD_DIR=scratch/card pio run -e host -t sd-card
+    ```
 
-4. Power up the board and plug the adapter into your computer. Close any
-   terminal program that has the serial port open so PlatformIO can use it. The
-   first command below lists the serial devices on your computer. In the second
-   command, replace `PORT` with the device name for your adapter.
+    On Windows, use PowerShell.
 
-   ```sh
-   pio device list
-   pio run -e rev6 -t upload --upload-port PORT
-   ```
+    ```powershell
+    $env:Z80CTRL_SD_CARD_DIR = 'scratch/card'
+    pio run -e host-win -t sd-card
+    Remove-Item Env:Z80CTRL_SD_CARD_DIR
+    ```
 
-   PlatformIO sends the monitor using the Arduino upload protocol at 115200
-   baud. When it reports success, [open the serial console].
+    If you plan to boot RomWBW, install the [RomWBW build tools] and add
+    `-t romwbw` to the same staging command. Copy the contents of
+    `scratch/card/` to the card as described in [Prepare the SD card].
+
+4. [Connect your serial adapter], then upload from the repository root.
+    Replace `PORT` with the device name for your adapter.
+
+    ```sh
+    pio run -e rev6 -t upload --upload-port PORT
+    ```
+
+    PlatformIO builds and sends the monitor using the Arduino upload protocol
+    at 115200 baud. When it reports success, [open the serial console].
 
 ### Select firmware features
 
@@ -298,24 +356,25 @@ archived source lets you select the wiring for your board.
 ## Open the serial console
 
 1. After the upload, turn off the board, insert a FAT32 SD card, and turn the
-   board back on.
+    board back on.
 
-2. Open your serial terminal on the same port you used for the upload and set
-   it to 115200 baud. If you're using PlatformIO on Rev 6, you can open its
-   terminal with this command.
+2. Open your serial terminal on the same port you used for the upload. Set
+    it to 115200 baud, 8 data bits, no parity, one stop bit, no flow control,
+    and send CR on Enter. If you have PlatformIO installed, you can open its
+    terminal with this command from any directory.
 
-   ```sh
-   pio device monitor -e rev6 --port PORT --baud 115200
-   ```
+    ```sh
+    pio device monitor --port PORT --baud 115200 --eol CR --raw
+    ```
 
 3. If the board started before you opened the terminal, press Reset to see the
-   startup banner again. In minicom, with the adapter's DTR wired to board
-   reset, press **Ctrl+A**, release both keys, then press **H**. Minicom's
-   Hangup command toggles DTR and resets z80ctrl. When the monitor prints
-   `z80ctrl:/>`, it's ready to accept commands. Try `dir` to see the files on
-   your card.
+    startup banner again. In minicom, with the adapter's DTR wired to board
+    reset, press **Ctrl+A**, release both keys, then press **H**. Minicom's
+    Hangup command toggles DTR and resets z80ctrl. When the monitor prints
+    `z80ctrl:/>`, it's ready to accept commands. Try `dir` to see the files on
+    your card.
 
-   - [First program from the monitor]
+    - [First program from the monitor]
 
 ## Installation troubleshooting
 
@@ -325,6 +384,14 @@ DTR connection and the wiring to UART0. The board and adapter need a common
 ground, and each TX pin should go to the other device's RX. A factory-new chip
 needs the bootloader installed before it will answer.
 
+**If opening the serial device reports permission denied**, check your
+account's access to the port. On Linux, `ls -l /dev/ttyUSB0` (substitute
+your port) shows which group owns the device. Many distributions use
+`dialout` or `uucp`. If your account lacks access, have your system
+administrator add it to the appropriate group, then log out and back in.
+If you cannot see the device at all, check whether the operating system
+recognizes the USB adapter and whether its serial driver is installed.
+
 **If the upload succeeds but the terminal is blank**, open the port you used
 for the upload at 115200 baud and press Reset. If you see the banner but never
 get a prompt, try starting with a card that has no `AUTOEXEC.Z8C`. A program in
@@ -332,15 +399,21 @@ that file can take control at startup. If the board still stops at the banner,
 check the CPU, its clock, and the connections to the extended bus.
 
 **If the monitor reports an SD mount error**, or the prompt is missing its
-directory, try a FAT32 card you know works. If you get the same result, check
+directory, check the card's filesystem on your computer and try a FAT32 card
+you know works. If you get the same result, check
 that the breakout is soldered into the correct row and look over its solder
 joints.
 
 [install the bootloader]: #first-time-bootloader-programming
 [Rev 6]: #build-and-upload-on-rev-6
 [Rev 3 and Rev 4]: #build-and-upload-on-rev-3-and-rev-4
-[PlatformIO Core]:
-  https://docs.platformio.org/en/latest/core/installation/index.html
+[source checkout setup]: ../developer/README.md#set-up-a-fresh-checkout
+[AVRDUDE]: https://github.com/avrdudes/avrdude/releases
+[upload its HEX file]: #upload-the-downloaded-hex
+[build from source]: #build-and-upload-from-source
+[Connect your serial adapter]: #connect-the-serial-adapter
+[Prepare the SD card]: #prepare-the-sd-card
+[RomWBW build tools]: ../developer/romwbw-port.md#build-the-rom-and-disk-image
 [z80ctrl PlatformIO configuration]: ../../firmware/avr.ini
 [PlatformIO bootloader programming]:
 https://docs.platformio.org/en/latest/platforms/atmelavr.html#bootloader-programming

@@ -64,6 +64,7 @@ nav:
       - Guest software and builds: guest/README.md
       - Run and test z80ctrl on your computer: docs/developer/host-integration.md
       - Guest test suites: docs/developer/guest-tests.md
+      - Hardware design: docs/developer/hardware-design.md
       - Hardware Validation: docs/developer/hardware-validation.md
     - Project maintenance:
       - Agent workflow and handoff: docs/agent-workflow.md

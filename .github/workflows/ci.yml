@@ -67,6 +67,7 @@ jobs:
           pio run -e rev6
           mkdir "$RUNNER_TEMP/component"
           cp firmware/.pio/build/rev6/firmware.hex "$RUNNER_TEMP/component/"
+          python -B .github/ci/package.py firmware "$RUNNER_TEMP/component"
       - name: Assemble guests and stage card files
         if: matrix.component == 'guest'
         run: Z80CTRL_SD_CARD_DIR="$RUNNER_TEMP/component" pio run -e host -t sd-card
@@ -161,9 +162,13 @@ jobs:
           run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.romwbw || github.run_id }}
       - name: Package firmware and SD card files
         if: fromJSON(needs.plan.outputs.tasks).package
+        env:
+          FIRMWARE_RUN: ${{ fromJSON(needs.plan.outputs.tasks).reuse.firmware || github.run_id }}
+          GUEST_RUN: ${{ fromJSON(needs.plan.outputs.tasks).reuse.guest || github.run_id }}
+          ROMWBW_RUN: ${{ fromJSON(needs.plan.outputs.tasks).reuse.romwbw || github.run_id }}
         run: |
-          cd "$RUNNER_TEMP/package"
-          python -m zipfile -c "$RUNNER_TEMP/z80ctrl-rev6.zip" firmware sd_card
+          python -B .github/ci/package.py create "$RUNNER_TEMP/package" "$RUNNER_TEMP/z80ctrl-rev6.zip" \
+            --firmware-run "$FIRMWARE_RUN" --guest-run "$GUEST_RUN" --romwbw-run "$ROMWBW_RUN"
       - name: Get unchanged ZIP for harness tests
         if: fromJSON(needs.plan.outputs.tasks).reuse.package
         uses: actions/download-artifact@v8
@@ -176,7 +181,7 @@ jobs:
       - name: Test the extracted package
         run: |
           python -m zipfile -e "$RUNNER_TEMP/z80ctrl-rev6.zip" "$RUNNER_TEMP/extracted"
-          test -s "$RUNNER_TEMP/extracted/firmware/firmware.hex"
+          python -B .github/ci/package.py verify "$RUNNER_TEMP/extracted"
           export Z80CTRL_CARD="$RUNNER_TEMP/extracted/sd_card"
           pio run -e host -t integration-all
           Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 pio run -e host -t integration-all

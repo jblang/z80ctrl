@@ -6,11 +6,10 @@ Under CP/M, the CP/NET requester gives applications a drive letter for an
 exported FAT directory.
 
 The monitor and AVR service handlers live in `firmware/`. Edit HBIOS and
-the requester in the pinned `guest/RomWBW/` submodule. Commit port changes
-there and update the submodule revision in z80ctrl. To test the result,
-[build the ROM and disk image](#build-the-rom-and-disk-image) and
-[run the boot tests](#verify-a-change). For a first boot from the prepared
-SD card, see the [RomWBW boot guide].
+the requester in the pinned `guest/RomWBW/` submodule. You can
+[test changes in the fork] before committing them. When the port is ready,
+commit there first and update the submodule revision in z80ctrl. For a
+first boot from the prepared SD card, see the [RomWBW boot guide].
 
 ## Boot and bank switching
 
@@ -64,11 +63,14 @@ NDOS checks the drive on each file request. Local drives use the system
 BDOS and BIOS. For a mapped drive, NDOS calls SNIOS, the transport in
 the CP/NET requester.
 
-At startup the [z80ctrl SNIOS requester] checks the DMA signature, then
-asks the shared BDOS service for its revision (function `FFh`, expected
-result 1). This second probe detects firmware that provides DMA but has
-`FEAT_CPNET_FAT` disabled. For a mapped file read SNIOS translates the
-CP/NET request into a native BDOS control request and saves the reply for `RCVMSG`.
+At startup the [z80ctrl SNIOS requester] expects a 53-byte [SYSINFO]
+reply with the `Z8` signature, control revision 1 and the CP/NET feature
+bit set. It then asks the shared BDOS service for its revision (function
+`FFh`, expected result 1). If either check fails, the requester stops
+before resetting the drives.
+
+For a mapped file read SNIOS translates the CP/NET request into a native
+BDOS control request and saves the reply for `RCVMSG`.
 [Standalone ZSDOS] uses the same [AVR BDOS handler]. See [SNIOS replies]
 for the CP/NET packet formats.
 
@@ -106,6 +108,14 @@ On Linux or macOS, use a case-sensitive filesystem with GNU Make, a C
 and C++ toolchain, ncurses headers, Python 3, unzip, hexdump and SRecord
 (`srec_cat` on your path). RomWBW builds its assembler, ZXCC and CP/M
 disk utilities.
+
+On macOS, install GNU Make and SRecord with `brew install make srecord`
+after installing the Xcode command line tools. Homebrew installs GNU Make
+as `gmake`, which the build script selects when available. Keep the
+checkout in a case-sensitive volume with no spaces anywhere in its path.
+Some upstream Makefiles expand paths without quoting them, so use the
+same path convention on Linux. The [cross-platform CI build] uses these
+settings for RomWBW.
 
 ```sh
 git submodule update --init guest/RomWBW
@@ -237,6 +247,9 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 | RTC | The `zsdos-clock` replay boots ZSDOS and installs the DateStamper clock driver using `LDDS`. On Rev 6 with the DS1302 fitted, compare the monitor’s `date` with `WDATE` on CP/M 2.2. |
 
 [RomWBW boot guide]: ../guides/romwbw.md
+[test changes in the fork]: ../agent-workflow.md#test-uncommitted-romwbw-changes
+[SYSINFO]: ../reference/dma-and-byte-io.md#sysinfo-01h
+[cross-platform CI build]: ci-and-releases.md
 [monitor loader]: ../../firmware/src/cpm.c
 [reset code]: ../../firmware/lib/bus/z80.c
 [boot both slices]: hardware-validation.md#romwbw-disk-slices-and-cpnet

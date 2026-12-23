@@ -1,7 +1,8 @@
 # A hapless human’s guide to surviving without AI
 
-Run these from the repository root. Start with **[what changed]**
-and **[the usual checks]**. Pick the other rows you need.
+Run these from the repository root. For a new checkout, [install the tools]
+first. Start with **[what changed]** and **[the usual checks]**. Pick the
+other rows you need.
 The commands assume Linux, Python 3.11+ and [PlatformIO] on PATH. For a
 VS Code install, try `source ~/.platformio/penv/bin/activate`. On Windows
 use `host-win` for `host`. The serial test runner needs Linux.
@@ -44,6 +45,7 @@ that step below. A successful run ends with Git status. Read the
 | [Compare both assemblers] with SjASMPlus on PATH | `pio run -e host -t guest-compare` |
 | [Stage card files] in `guest/build/sd-card` | `pio run -e host -t sd-card` |
 | [Build the RomWBW ROM and disk] | `pio run -e host -t romwbw` |
+| [Compare staged CP/NET clients with the fork build] | `python3 -B docs/review.py clients guest/build/sd-card scratch/clients` |
 | [Test everything including RomWBW][integration] | `pio run -e host -t integration-all` |
 | [Check documentation links] | `python3 -B docs/check_links.py` |
 | [Audit Doxygen] | `pio run -e host -t audit-doxygen` |
@@ -67,8 +69,9 @@ card="$PWD/scratch/release/extracted/sd_card"
 Z80CTRL_CARD="$card" Z80CTRL_CPM2="$card/SIMH/CPM2.DSK" pio run -e host -t board-rehearse
 ```
 
-Find the ZIP and `build.json` in `scratch/release/`. To test a ZIP you
-already have, [extract it and point the runner at its card][package check].
+Find the ZIP and `build.json` in `scratch/release/`. For a downloaded
+ZIP, [verify the manifest] after extraction, then [point the runner at
+its card][package check].
 
 ## Try it on the board
 
@@ -129,9 +132,10 @@ Lost? Start with the [source map], [task index], [monitor commands],
 [guest API], [wire format] or [open plans].
 
 [what changed]: #what-changed
+[install the tools]: README.md#set-up-a-fresh-checkout
 [the usual checks]: #the-usual-checks
 [PlatformIO]: firmware-build.md#build-rev-6
-[change checklist]: ../../AGENTS.md#required-checks
+[change checklist]: ../agent-workflow.md#required-checks
 [Run unit tests]: firmware-build.md#run-the-host-tests
 [Run the monitor on my computer]: host-integration.md#start-the-monitor
 [integration]: host-integration.md#run-the-integration-tests
@@ -140,12 +144,14 @@ Lost? Start with the [source map], [task index], [monitor commands],
 [Compare both assemblers]: ../../guest/README.md#check-compatibility-with-sjasmplus
 [Stage card files]: ../../guest/README.md#stage-an-sd-card
 [Build the RomWBW ROM and disk]: romwbw-port.md#build-the-rom-and-disk-image
+[Compare staged CP/NET clients with the fork build]: ../agent-workflow.md#test-uncommitted-romwbw-changes
 [RomWBW build tools]: romwbw-port.md#build-the-rom-and-disk-image
 [Check documentation links]: build-docs.md#check-documentation-changes
 [Audit Doxygen]: build-docs.md#audit-conditional-code
 [Build the site]: build-docs.md#preview-the-site-locally
 [Review a plan]: ../agent-workflow.md#review-and-finish-a-plan
 [package check]: host-integration.md#test-a-package-before-copying-it-to-a-card
+[verify the manifest]: ci-and-releases.md#verify-a-guest-release
 [prepared disposable card]: hardware-validation.md#prepare-the-card
 [smoke test]: hardware-validation.md#smoke-test
 [Back up and update guests]: hardware-validation.md#update-the-card

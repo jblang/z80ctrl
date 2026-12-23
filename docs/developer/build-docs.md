@@ -34,8 +34,9 @@ Use the [style guide](style-guide.md#choose-a-home-for-the-information)
 to decide where a new page belongs.
 The [Pages build](../build_pages.py) stages tracked Markdown, extensionless
 READMEs, assets and a fresh Doxygen reference. It runs MkDocs NG in strict
-mode and points source links to the Git revision being built. Stage new
-pages and assets with Git before building. Edit
+mode and points source links to the Git revision being built. Include new
+pages and assets in the Git index or [preview them before staging](#preview-new-pages-before-staging).
+Edit
 [`docs/mkdocs.yml`](../mkdocs.yml) to add a page to the menus. Search
 also indexes Markdown pages outside the menus, except for article drafts.
 When adding or completing a plan, update its entry in the Development
@@ -46,6 +47,44 @@ To include a guide in Getting Started, use its source path with
 `docs/getting-started/` in place of `docs/` in that menu. The build renders
 the same Markdown with the Getting Started sidebar. Keep the guide's
 ordinary path in Guides for direct links and search results.
+
+### Preview new pages before staging
+
+The standalone link check sees untracked pages too. Run it and the
+[task scope check] before staging. If you need a strict site build before
+the user has authorized staging, create a temporary Git index for the
+preview. Use the same Python and Doxygen as for a normal Pages build.
+
+In a POSIX shell from the repository root, replace `NEWPAGE` with the
+actual new page path and list any new assets and pages to include.
+
+```sh
+(
+    set -e
+    mkdir -p scratch
+    preview=$(mktemp -d "$PWD/scratch/pages-XXXXXX")
+    cp "$(git rev-parse --git-path index)" "$preview/index"
+    mkdir "$preview/objects"
+    objects=$(git rev-parse --path-format=absolute --git-path objects)
+    export GIT_INDEX_FILE="$preview/index"
+    export GIT_OBJECT_DIRECTORY="$preview/objects"
+    export GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects"
+    git -c core.splitIndex=false add -N -- NEWPAGE
+    python -B docs/build_pages.py "$preview/site"
+    printf 'Preview in %s/site\n' "$preview"
+)
+```
+
+Open `site/index.html` under the preview directory. This copies the real
+index and records only the new path names in the copy. Temporary Git
+objects also stay in the preview directory. The builder reads file
+contents from the working tree. If a tracked path was deleted or moved
+away, run `git update-index --remove -- OLDPATH` in the subshell before
+building to remove its missing old path from the copy. A plan check can
+use the same subshell. The subshell keeps the preview settings local, so
+run the edit checker outside it with the real index. If the temporary
+index or build tools are unavailable, report the strict build as pending
+and repeat the build when the new files are staged.
 
 ## Publish a blog post
 
@@ -118,3 +157,5 @@ descriptions in HTML. They inspect Doxygen's preprocessor trace for conditional
 paths (`iorq_dispatch`, `iorq_survey`, `mem_detect`, `mem_bank`, RTC/flash, and
 CLI guards). Every profile checks its input-file inventory and reports
 warnings.
+
+[task scope check]: agent-workflow.md#limit-a-task-to-specific-files

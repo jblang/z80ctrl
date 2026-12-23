@@ -26,6 +26,9 @@ def classify_paths(paths):
             return dict.fromkeys(OUTPUTS, True)
         if path == ".github/workflows/native.yml":
             tasks["native"] = True
+        if path == ".github/ci/package.py":
+            # Rebuild the firmware record along with any changed package format.
+            tasks["firmware"] = True
 
         # Both PlatformIO entry points load the AVR and host environments.
         if path in SHARED_CONFIG or path in HOST_BUILD:

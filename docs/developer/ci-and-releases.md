@@ -22,9 +22,10 @@ checkout with spaces in its path.
 | Markdown guide | Check links and build the site, including the firmware reference. |
 | Doxygen configuration | Audit the firmware profiles and build the site. |
 | Firmware source or [AVR build flags](../../firmware/avr.ini) | Build Rev 6, run host and integration checks, audit and build the docs, and test the ZIP with existing guest and RomWBW artifacts. |
-| Unit test such as `dma_mock_test.c` or [test variants](../../firmware/test/host_cases.py) | Run Linux host checks and sanitizers. |
+| Unit test such as `control_mock_test.c` or [test variants](../../firmware/test/host_cases.py) | Run Linux host checks and sanitizers. |
 | Guest assembly | Compare all 13 binaries with SjASMPlus, stage the guests and test the updated ZIP. |
 | Integration harness or its [sources and flags](../../firmware/test/integration/build.py) | Retest the existing ZIP. |
+| [Package manifest and ZIP script](../../.github/ci/package.py) | Rebuild the firmware component with its build record, assemble the ZIP and test it. |
 
 Keep AVR flags in `firmware/avr.ini`. Changes to either `platformio.ini`
 or the [host configuration](../../firmware/host.ini) affect all host
@@ -73,19 +74,57 @@ flowchart TD
     checks["Host tests and sanitizers,<br/>guest comparison, Doxygen audit"] -.->|When selected| deploy
 ```
 
-The package test boots clients from the extracted card files. Pages puts
-that same ZIP in `downloads/`. Pull requests never deploy.
+The package test verifies the extracted files against the manifest, then
+boots clients from the extracted card files. Pages puts that same ZIP in
+`downloads/`. Pull requests never deploy.
 
 To enable deployment in the repository, set **Settings → Pages → Build and
 deployment → Source** to **GitHub Actions**. Under **Settings → Environments
 → github-pages**, allow `master` under **Deployment branches and tags**.
 
+## Identify a package
+
+Keep the top-level `manifest.json` with the downloaded ZIP. Use these
+fields to identify the build and check the files.
+
+- `checkout_revision` and `romwbw_revision`, the parent assembly revision
+  and the RomWBW pin.
+- `firmware_build`, the firmware-producing revision, AVR compiler,
+  PlatformIO version and installed packages, Rev 6 build configuration,
+  and firmware HEX digest.
+- `ci_run_id` and `ci_run_attempt`, plus `component_runs` identifying the
+  Actions runs that supplied firmware, guests and RomWBW. A reused firmware
+  record can have an earlier parent revision because its build inputs
+  stayed the same. A guide-only deployment can reuse the entire ZIP.
+- `sha256`, the SHA-256 digests of every firmware and card payload file.
+
+The local [package check](../agent-workflow.md#test-the-package-and-board)
+writes the same manifest inside its ZIP. Its `dirty` flags indicate local
+changes in the assembly checkout and firmware build, and the CI run fields
+are empty when built outside Actions. Keep the original patch and the
+adjacent `build.json` to identify a dirty build precisely. A published CI
+package requires clean checkouts.
+
+When reporting a problem, include the manifest or its revisions, firmware
+digest and run ID. You can also keep an older ZIP for rollback together with
+the matching guest software and disk backup.
+
 ## Verify a guest release
 
 Start with a fresh recursive checkout of the release revision. Check that
 the RomWBW pin can be fetched and matches the revision in the extracted
-card's `romwbw/source.txt`. Compare the following files with the build
-outputs before booting a writable copy.
+card's `romwbw/source.txt`. For a ZIP with a manifest, verify every extracted
+file before changing it. From the matching checkout, replace `EXTRACTED`
+with the directory containing `manifest.json`.
+
+```sh
+python3 -B .github/ci/package.py verify EXTRACTED --current-revision
+```
+
+The current-revision option checks the parent assembly revision. CI can
+retest an older ZIP against an updated integration harness when the package
+inputs are unchanged. In that case omit the option. Compare the following
+files with the build outputs before booting a writable copy.
 
 | In the ZIP under `sd_card/` | Compare with |
 | --- | --- |

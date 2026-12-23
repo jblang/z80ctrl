@@ -70,6 +70,18 @@ Review changes within it separately.
 For a standalone style check against `HEAD`, run
 `python3 -B .github/ci/edits.py`.
 
+### Check changes in a dirty checkout
+
+`python3 -B docs/review.py check` runs the standalone style check, so it
+can report unrelated changes that predate your task. Compare any reported
+paths and lines with the starting scope. For a failure in unchanged user
+work, leave that work alone and report the failure. Use the scoped check
+above to validate your changes and run the other applicable checks from
+the [required checks] table individually. Review untracked files and run
+`git diff --check -- PATH ...` and `git diff --cached --check -- PATH ...`
+with the paths from the task scope. Keep the scope check on the real
+index even if you use a [temporary index] to preview new documentation.
+
 ## Keep temporary artifacts local
 
 Create a directory under `scratch/` at the repository root for one-off
@@ -109,7 +121,30 @@ packages into its `platforms/` and `packages/` directories. You can symlink
 the installed AVR toolchain into `packages/` to avoid copying it.
 Use the same toolchain and settings for baseline and final measurements.
 
+For example, on Linux with a populated default cache, activate the
+[PlatformIO environment] and run these commands from the repository root
+in Bash. The two platforms and packages below cover Rev 6 builds and host
+tests. Integration also needs the [host tool archives] and the RomWBW
+submodule for card staging.
+
+```sh
+mkdir -p scratch
+cache=$(mktemp -d "$PWD/scratch/pio-XXXXXX")
+mkdir "$cache/platforms" "$cache/packages"
+cp -a ~/.platformio/platforms/{atmelavr,native} "$cache/platforms/"
+cp -a ~/.platformio/packages/tool-scons "$cache/packages/"
+ln -s ~/.platformio/packages/toolchain-atmelavr "$cache/packages/toolchain-atmelavr"
+export PLATFORMIO_CORE_DIR="$cache"
+printf 'PlatformIO cache %s\n' "$PLATFORMIO_CORE_DIR"
+```
+
+In a new shell, set `PLATFORMIO_CORE_DIR` to the printed absolute path
+before running `pio` or `docs/review.py` again.
+
 [agent workflow]: ../agent-workflow.md
+[PlatformIO environment]: README.md#set-up-a-fresh-checkout
+[host tool archives]: host-integration.md#build-the-host-tools
 [plan guidelines]: plans/README.md#how-to-keep-a-plan
 [edit checker]: ../../.github/ci/edits.py
 [required checks]: ../agent-workflow.md#required-checks
+[temporary index]: build-docs.md#preview-new-pages-before-staging

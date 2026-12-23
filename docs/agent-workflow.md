@@ -78,6 +78,8 @@ local integration, links, style and whitespace. It clears inherited suite,
 seed and card selections. Use individual commands to reproduce a specific
 configuration. On Windows substitute `host-win` for `host`. Use the
 [PlatformIO cache workaround] if the sandbox blocks cache writes.
+If the style check reports existing work outside your task, use the
+[scoped check] and run the needed build and test commands individually.
 
 | Change | Verify |
 | --- | --- |
@@ -87,6 +89,7 @@ configuration. On Windows substitute `host-win` for `host`. Use the
 | DMA layout | Check [service headers and handlers], [guest library], [wire format], [calling conventions], [mocks] and [guest suites]. |
 | Monitor or guest scenarios | `pio run -e host -t integration`. For [packages], set `Z80CTRL_CARD` to the extracted `sd_card` and use `-t integration-all`. |
 | HBIOS | Work in the `guest/RomWBW/` submodule and [verify the port]. |
+| Board design | Follow the [hardware design guide] for the KiCad checks and exported files. |
 | Board integration | Follow [Hardware Validation] with disposable media. |
 | Documentation | `python3 docs/check_links.py` or `pio run -e host -t check-links`. Verify examples with the named equipment and inputs. Use [Doxygen and Pages checks] as applicable. |
 | CI or edit checker | `python3 -B -m unittest discover -s .github/ci`. |
@@ -101,10 +104,11 @@ until the software passes on the host.
 - **Package.** Run `python3 -B docs/review.py package scratch/release`
   with a new output directory and an initialized RomWBW fork.
   It verifies the clean fork against the Git index, builds into a fresh
-  staging directory, checks the extracted source manifest, compares both
-  installed clients and library members, then runs the same two integration
-  suites as CI. The local ZIP can contain uncommitted parent changes.
-  Inspect `build.json` and the Git diff.
+  staging directory, verifies the extracted file hashes and revisions,
+  compares the installed clients and library members, then runs the same
+  two integration suites as CI. The local ZIP can contain uncommitted
+  parent changes.
+  Inspect the [package manifest], local `build.json` and Git diff.
 - **Guest changes.** Test a fresh build and rebuild over older outputs.
   A fresh staging directory can reuse incremental compiler outputs.
   The package check extracts user 0 clients and user 4 libraries from
@@ -124,6 +128,30 @@ until the software passes on the host.
   is authorized, publish the fork first and verify a clean checkout can
   fetch it. Repeat the [package tests] before distribution. Check upgrade
   and rollback on disposable media when changing an installed interface.
+
+### Test uncommitted RomWBW changes
+
+Build and test from the fork's working tree before committing or staging
+the parent pin. Use the [RomWBW build prerequisites] and a fresh card path.
+
+```sh
+card="$PWD/scratch/romwbw-test/sd_card"
+Z80CTRL_SD_CARD_DIR="$card" pio run -e host -t sd-card -t romwbw
+python3 -B docs/review.py clients "$card" scratch/romwbw-test/clients
+Z80CTRL_CARD="$card" Z80CTRL_SUITE=all Z80CTRL_SEED=0 pio run -e host -t integration-all
+Z80CTRL_CARD="$card" Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 pio run -e host -t integration-all
+```
+
+The `clients` check extracts the [installed clients and archives] and
+compares them with the fork build. Expect a match on slices 0 and 3.
+After a requester edit, rebuild into the same card directory to test
+incremental dependencies. Repeat the comparison with a fresh extraction
+directory and rerun both suites.
+
+The staged `romwbw/source.txt` names the fork's HEAD even when its
+contents have changed. Save the fork diff and hashes with the results.
+Use the package check once a clean fork commit and matching parent
+index have been authorized and prepared.
 
 ## Measure flash and SRAM
 
@@ -233,8 +261,11 @@ Keep the plan open with its next action if a required check remains.
 Otherwise [archive it] with the supporting files. Recheck the destination,
 both indexes, sidebar and strict Pages build. Pages uses Git's file list.
 For new files, run the [scope check] before staging, then the plan and
-Pages checks after staging. If a check needs a correction, review the
-new diff before staging again. Finish with `git diff --cached --check`,
+Pages checks after staging. If staging has not been requested, use the
+[temporary index preview] and run the plan check against that index, or
+report the checks that need to wait for staging. If a check needs a
+correction, review the new diff before staging again. Finish with
+`git diff --cached --check`,
 `git diff --cached`, `git status --short` and a separate submodule review.
 Commit or publish only when requested.
 
@@ -269,10 +300,16 @@ from the checkout and explicit approvals before writing.
 [Decide whether to plan]: developer/agent-workflow.md#decide-whether-to-plan
 [size baseline]: #measure-flash-and-sram
 [PlatformIO cache workaround]: developer/agent-workflow.md#run-platformio-in-the-sandbox
+[scoped check]: developer/agent-workflow.md#check-changes-in-a-dirty-checkout
 [same-session continuation]: developer/agent-workflow.md#continue-in-the-same-session
 [archive members]: developer/romwbw-port.md#cpnet-client-archives
+[RomWBW build prerequisites]: developer/romwbw-port.md#build-the-rom-and-disk-image
+[hardware design guide]: developer/hardware-design.md
+[temporary index preview]: developer/build-docs.md#preview-new-pages-before-staging
 [test card procedure]: developer/hardware-validation.md#prepare-the-card
 [package tests]: developer/host-integration.md#test-a-package-before-copying-it-to-a-card
+[package manifest]: developer/ci-and-releases.md#identify-a-package
+[installed clients and archives]: developer/ci-and-releases.md#verify-a-guest-release
 [linked symbols]: developer/firmware-build.md#measure-flash-and-static-sram-by-module
 [regular board runner]: developer/hardware-validation.md#run-the-checks
 [diagnostic build and rehearsal]: developer/hardware-validation.md#time-bus-operations

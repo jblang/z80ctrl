@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import hashlib
 import json
 import math
 import os
@@ -15,7 +14,7 @@ import subprocess
 import struct
 import sys
 from urllib.parse import unquote, urlsplit
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile
 
 import check_links
 
@@ -25,6 +24,8 @@ FORK = Path("guest/RomWBW")
 HOST = "host-win" if os.name == "nt" else "host"
 sys.path.insert(0, str(ROOT / "firmware/scripts"))
 from avr_flags import measurement
+sys.path.insert(0, str(ROOT / ".github/ci"))
+import package as release_package
 
 
 def git(*args, repo="."):
@@ -64,14 +65,8 @@ def snapshot(folder):
     packages = Path(os.getenv("PLATFORMIO_PACKAGES_DIR", core / "packages"))
     tools = packages / "toolchain-atmelavr/bin"
     flash, ram, digest = measurement(folder, tools)
-    record = {
-        "checkout_revision": git("rev-parse", "HEAD"),
-        "changes": git("status", "--short", "--untracked-files=all"),
-        "compiler": subprocess.check_output([tools / "avr-gcc", "--version"], text=True).splitlines()[0],
-        "flags": os.getenv("PLATFORMIO_BUILD_FLAGS", ""),
-        "avr_ini_sha256": hashlib.sha256(Path("firmware/avr.ini").read_bytes()).hexdigest(),
-        "flash": flash, "static_sram": ram, "hex_sha256": digest,
-    }
+    record = release_package.firmware_record(folder / "firmware.hex")
+    record.update(flash=flash, static_sram=ram)
     (folder / "build.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(f"{folder}: {flash} flash, {ram} static SRAM, HEX SHA-256 {digest}")
     if record["changes"]:
@@ -110,7 +105,7 @@ def verify_clients(image, output):
     tools = FORK / "Tools"
     copy = tools / ("cpmtools/cpmcp.exe" if os.name == "nt" else platform.system() + "/cpmcp")
     builds = FORK / "Source/CPNET"
-    output.mkdir()
+    output.mkdir(parents=True)
     for number, client, archive in ((0, "SNIOS.SPR", "CPN12Z8C.LBR"), (3, "NDOS3.COM", "CPN3Z8C.LBR")):
         for user, name, source in ((0, client, builds / "z80ctrl"), (4, archive, builds)):
             target = output / name
@@ -130,26 +125,20 @@ def package(folder):
     revision = git("rev-parse", "HEAD", repo=FORK)
     if git("status", "--porcelain", repo=FORK) or revision != git("rev-parse", ":guest/RomWBW"):
         raise ValueError("Check RomWBW changes and the staged submodule pin before packaging")
-    snapshot(folder)
+    build = snapshot(folder)
     card = folder / "sd_card"
     pio(HOST, "sd-card", "romwbw", Z80CTRL_SD_CARD_DIR=str(card.resolve()))
     archive = folder / "z80ctrl-rev6.zip"
-    with ZipFile(archive, "x", ZIP_DEFLATED) as output:
-        output.write(folder / "firmware.hex", "firmware/firmware.hex")
-        for path in sorted(card.rglob("*")):
-            if path.is_file():
-                output.write(path, path.relative_to(folder))
+    release_package.write_package(archive, folder / "firmware.hex", card, build)
     with ZipFile(archive) as source:
         source.extractall(folder / "extracted")
     extracted = folder / "extracted/sd_card"
-    manifest = (extracted / "romwbw/source.txt").read_text(encoding="ascii")
-    if not manifest.rstrip().endswith("/" + revision):
-        raise ValueError("Packaged RomWBW source revision differs from the pin")
+    release_package.verify(folder / "extracted", revision, git("rev-parse", "HEAD"))
     verify_clients(extracted / "romwbw/hd0.img", folder / "clients")
     for suite, seed in (("all", "0"), ("romwbw", "42")):
         pio(HOST, "integration-all", Z80CTRL_CARD=str(extracted.resolve()),
             Z80CTRL_SUITE=suite, Z80CTRL_SEED=seed)
-    print(f"Passed {archive} SHA-256 {hashlib.sha256(archive.read_bytes()).hexdigest()}")
+    print(f"Passed {archive} SHA-256 {release_package.sha256(archive)}")
 
 
 def destinations(page):
@@ -306,6 +295,9 @@ def main():
     commands.add_parser("check", help="Rev 6 build, host checks, integration, links and Git checks")
     audit = commands.add_parser("plan", help="check a plan and list incoming links")
     audit.add_argument("page", type=Path)
+    clients = commands.add_parser("clients", help="compare staged CP/NET clients and archives with the fork build")
+    clients.add_argument("card", type=Path, help="staged SD card directory")
+    clients.add_argument("folder", type=Path, help="new extraction directory under scratch/")
     for name, help_text in (("size", "save Rev 6 image, sizes and hash"),
                             ("package", "build a ZIP, extract and run package integration twice")):
         command = commands.add_parser(name, help=help_text)
@@ -319,7 +311,7 @@ def main():
     if Path.cwd() != ROOT:
         parser.error("Run from the repository root")
     try:
-        if args.command in ("size", "package") and ROOT / "scratch" not in args.folder.resolve().parents:
+        if hasattr(args, "folder") and ROOT / "scratch" not in args.folder.resolve().parents:
             raise ValueError("Choose a new directory under scratch/")
         if args.command == "plan":
             plan(args.page)
@@ -327,6 +319,8 @@ def main():
             check()
         elif args.command == "package":
             package(args.folder)
+        elif args.command == "clients":
+            verify_clients(args.card / "romwbw/hd0.img", args.folder)
         elif args.command == "size":
             before = json.loads((args.against / "build.json").read_text(encoding="utf-8")) if args.against else None
             after = snapshot(args.folder)

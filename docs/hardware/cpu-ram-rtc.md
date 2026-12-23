@@ -8,6 +8,16 @@ read the RTC.
 
 ![Assembled Rev 2 CPU, RAM, and RTC board]
 
+## Order a PCB
+
+The Rev 2 PCB is a two-layer, 1.6 mm design. Open the [KiCad project], then
+open its board layout, `z80ram.kicad_pcb`, in the PCB Editor. Use the
+[Gerber export procedure] to generate the board outline, copper, solder
+mask, silkscreen and drill files. Check the resulting plots before sending
+them to your PCB fabricator. Order the board with the layer count and
+thickness shown in the design. The PCB can then be assembled from the parts
+list below.
+
 - [Rev 2 CPU, RAM, and RTC schematic]
 - [KiCad files]
 - [Hardware selection]
@@ -30,6 +40,8 @@ expander's clock, [select its RTC driver] before building the firmware.
 The table lists the parts for one board, including the RTC. If you plan to use
 the clock on the I/O expander, leave out the parts marked RTC here. Both bus
 headers use 2.54 mm spacing.
+
+The [bill of materials (CSV)] includes supplier part numbers.
 
 | Reference | Quantity | Part |
 | --- | ---: | --- |
@@ -195,6 +207,9 @@ protocol, so MISO carries data in both directions.
 [Rev 2 CPU, RAM, and RTC schematic]:
   ../../hardware/z80ram/z80ram_schematic_REV2.pdf
 [KiCad files]: ../../hardware/z80ram
+[KiCad project]: ../../hardware/z80ram/z80ram.kicad_pro
+[Gerber export procedure]: ../developer/hardware-design.md#export-fabrication-files
+[bill of materials (CSV)]: ../../hardware/z80ram/z80ram_bom_REV2.csv
 [Hardware selection]: getting-started.md
 [select its RTC driver]:
   ../guides/firmware-installation.md#rtc-firmware-selection

@@ -4,7 +4,8 @@ The host targets compile the monitor and device handlers from your checkout.
 The interactive monitor and the [integration tests] use the same executable,
 with an emulated Z80, 512 KiB of banked RAM and a FAT disk image.
 
-Run [PlatformIO Core] from the repository root. Use `host` with Clang or GCC
+If you're starting with a fresh checkout, [install the development tools]
+first. Run PlatformIO from the repository root. Use `host` with Clang or GCC
 on macOS and Linux, or `host-win` with PlatformIO's MinGW on Windows.
 PlatformIO builds the [host tools] on demand.
 
@@ -23,6 +24,16 @@ or supply the `sd_card` directory from the [Rev 6 package].
 The [launcher] runs the monitor in the current terminal. The monitor
 executes `/AUTOEXEC.Z8C` at startup if present. Live sessions have no
 cycle or time limit.
+
+At the `z80ctrl:/>` prompt, change to the directory containing the sample
+programs and run the greeting example. Enter `quit` to leave the monitor.
+
+```text
+z80ctrl:/>cd /examples
+z80ctrl:/EXAMPLES>greet
+Hello from my program!
+z80ctrl:/EXAMPLES>quit
+```
 
 - At the prompt, **Ctrl+C** cancels the current line. During a listing
   such as `dump`, the host leaves the key queued until the next prompt.
@@ -362,7 +373,7 @@ the download cache intact. If a checksum fails, remove just the named
 archive and retry with network access.
 
 [integration tests]: #run-the-integration-tests
-[PlatformIO Core]: https://docs.platformio.org/en/latest/core/installation/index.html
+[install the development tools]: README.md#set-up-a-fresh-checkout
 [host tools]: #build-the-host-tools
 [launcher]: ../../firmware/test/integration/interactive.py
 [monitor command reference]: ../reference/monitor-commands.md

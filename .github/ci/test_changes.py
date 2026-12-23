@@ -80,6 +80,9 @@ class ClassifyPathsTests(unittest.TestCase):
     def test_native_workflow_requests_only_native_job(self):
         self.assertEqual(enabled([".github/workflows/native.yml"]), {"native"})
 
+    def test_package_format_change_rebuilds_firmware_record_and_zip(self):
+        self.assertEqual(enabled([".github/ci/package.py"]), {"firmware", "package", "test_package"})
+
     def test_doxygen_and_pages_have_independent_inputs(self):
         self.assertEqual(enabled(["docs/audit_doxygen.py"]), {"audit"})
         self.assertEqual(enabled(["firmware/doxygen-main.dox"]), {"docs", "audit"})
