@@ -1,38 +1,45 @@
-# z80ctrl NG
+# Next-generation board
 
-On the classic board, the AVR has to go through an SPI expander to
-reach some of the Z80 bus signals. The next-generation design uses
-Microchip's [AVR128DB64](https://www.microchip.com/en-us/product/avr128db64),
-which has enough pins to connect straight to the bus.
+**Open · 2026-12-23.** The board is designed but hasn't been tried on hardware.
+Work resumes when an AVR128DB64 board is available.
 
-So far the [host tests](../../firmware-build.md#run-the-host-tests)
-cover the AVR128DB64 GPIO, UART, SPI and timer drivers. The PCB still
-needs to be tried on hardware, and the breadboard PlatformIO target
-is disabled.
+**Next.** Check the PCB and the [WAIT logic](#wait-logic) on that board. The
+breadboard build is commented out in [avr.ini].
 
-- [KiCad project and board files](../../../../hardware/nextgen/)
-- [Next-generation schematic](../../../../hardware/nextgen/z80ctrlng.pdf)
+## Original plan
 
-The direct connection lets the 64-pin AVR read and write the bus in
-parallel. Its built-in [WAIT logic](#wait-logic) can also assert WAIT when
-the Z80 makes an I/O request. One port can run at 3.3 V, so the SD
-card and other 3.3 V peripherals can connect directly to it.
+On the classic board the AVR reaches some Z80 signals through an SPI expander.
+The [AVR128DB64] has 64 pins, enough to connect to the whole bus and read or
+write it in parallel. Its built-in logic can also assert /WAIT when the Z80
+makes an I/O request, and one of its ports runs at 3.3 V for the SD card and
+other peripherals.
 
-The board's USB-to-serial adapter can also program a blank AVR over
-the single-wire UPDI connection. You can also connect a PICkit there to
-debug the firmware in MPLAB X. The fine-pitch TQFP package leaves
-enough room on the board for 512 KiB of banked RAM and an RTC. You
-can have a board assembly service fit the surface-mount parts.
+The small surface-mount package leaves room for 512 KiB of banked RAM and an
+RTC on the same board. An assembly service can fit the surface-mount parts.
 
-![Front Render](../../../../hardware/nextgen/z80ctrlng-front.png)
+See the [KiCad project], the [schematic] and the render below. The [host tests]
+cover the AVR128DB64 GPIO, UART, SPI and timer drivers.
+
+![Render of the front of the next-generation board][front render]
+
+## Steps
+
+The original design listed no steps. These were suggested on 2026-12-23.
+
+1. Program a blank AVR through the USB adapter and check the clock, serial
+   console and 3.3 V port.
+2. Check each row of the WAIT tables with a logic analyzer, including release
+   on /BUSREQ.
+3. Test RAM in both bank modes, then the RTC and SD card.
+4. Restore the build target, run the host tests and record the results here.
 
 ## WAIT logic
 
-The AVR128DB64 uses three lookup tables in its configurable custom logic
-(CCL) to decide when to hold the Z80 in a wait state. LUT 0 decodes the I/O
-address range and passes IOWAIT to LUT 5. LUT 5 uses M1 and WR to identify
-the bus cycle and passes CYCLE to LUT 4. LUT 4 drives WAIT low for a
-selected cycle and releases it when the AVR asserts BUSRQ.
+The AVR's configurable custom logic uses three lookup tables to decide when to
+hold the Z80. LUT 0 decodes the I/O address range. LUT 5 uses /M1 and /WR to
+identify the cycle. LUT 4 drives /WAIT low for a selected cycle and releases it
+when the AVR asserts /BUSREQ. In the tables, 0 is low, the active level for the
+control signals.
 
 ### LUT 0
 
@@ -75,62 +82,44 @@ selected cycle and releases it when the AVR asserts BUSRQ.
 
 ## RAM
 
-This board combines the controller with the RAM and RTC from the
-companion board. The CPU stays on its own board so you can choose
-which processor to use.
+The board combines the controller with the RAM and RTC from the companion
+board. The CPU stays on its own board so you can choose the processor.
 
 | Bank switch | Address mapping |
 | --- | --- |
-| Enabled | Two 32 KiB windows into 512 KiB of RAM. The upper and lower halves of the 74HCT574 register hold the bank numbers for the upper and lower windows. A15 selects the window through the 74HCT257 multiplexer. |
-| Disabled | The slide switch disables the multiplexer output and connects A15 directly to SRAM. A CPU with extra address lines can drive A16–A18 from the bus. |
+| Enabled | Two 32 KiB windows into 512 KiB. A 74HCT574 holds both bank numbers, and A15 selects one through a 74HCT257. |
+| Disabled | A15 goes straight to the RAM. A CPU with more address lines can drive A16–A18 from the bus. |
 
-The AVR connects directly to A16–A18, so it can reach all 512 KiB in
-either mode. Firmware decodes writes to the bank register at a
-configurable I/O port and updates the 74HCT574 when the CPU changes banks.
+The AVR drives A16–A18 itself, so it can reach all 512 KiB in either mode. The
+firmware decodes writes to the bank register at a configurable port and updates
+the 74HCT574.
 
-The RAM and bank logic use DIP packages. If your computer already has
-RAM and ROM, as the SC126 does, you should be able to leave the RAM
-socket empty. Leaving out both the RAM and the bank logic frees A0–A18,
-D0–D7, and the Z80 control pins for GPIO. You can then use the board for
-AVR development and connect peripherals through a passive RCBus backplane.
+The RAM and bank logic use DIP packages. With a computer that already has
+memory, such as the SC126, it should be possible to leave the RAM out. Leaving
+out both the RAM and the bank logic frees the bus pins for GPIO, so the board
+can be used for AVR development with a passive backplane.
 
-## MicroSD Card
+## Peripherals
 
-The board incorporates a MicroSD card holder that the AVR controls over SPI on its 3.3 V port.
+- **Storage.** A MicroSD holder is on the 3.3 V SPI port.
+- **Clock.** A [PCF8563T] keeps time for file dates, with a CR1216 cell for
+  backup. Other I2C devices can share its bus.
+- **USB.** A [CH340C] provides the serial connection over Micro USB. With the
+  PROG EN switch set, it programs the AVR over UPDI, even a blank one. A PICkit
+  can connect there to debug in MPLAB X.
+- **UEXT.** This header carries 3.3 V SPI, I2C and UART for [Olimex modules].
+  An [ESP8266 module] running [ESP-AT] could provide a network connection.
+- **RCBus.** Jumpers connect the second 5 V UART to RX1 or RX2 and TX1 or TX2.
+  Solder jumpers bring 3.3 V SPI, I2C or UART signals to D8–D15.
 
-## RTC
-
-The PCF8563T real-time clock provides timestamps for files stored on
-the SD card. A CR1216 coin cell keeps the clock running when the board
-is off. Other peripherals can share its I2C bus if they use different
-addresses.
-
-- [NXP PCF8563T](https://www.nxp.com/part/PCF8563T)
-
-## USB Adapter
-
-The on-board CH340C USB-to-serial adapter connects z80ctrl to a host
-computer over a Micro USB cable.
-
-Set the PROG EN slide switch to program the AVR over UPDI using the
-same USB connection. The AVR can be blank.
-
-- [CH340C datasheet](https://cdn.sparkfun.com/assets/9/3/0/2/e/ch3402CDS.pdf)
-
-## UEXT Bus
-
-The UEXT header brings out the 3.3 V SPI, I2C, and UART signals for
-peripherals. An Olimex ESP8266 module running ESP-AT firmware can give
-z80ctrl network access over the UART. The AVR can also provide a
-parallel interface to peripherals through I/O requests on the RCBus.
-
-- [Olimex UEXT modules](https://www.olimex.com/Products/Modules/UEXT/)
-- [Olimex ESP8266 module](https://www.olimex.com/Products/IoT/ESP8266/MOD-WIFI-ESP8266/open-source-hardware)
-- [ESP-AT firmware](https://github.com/espressif/esp-at)
-
-## Optional RCBus Connections
-
-- Jumpers on the serial header connect the second 5 V UART to RX1 or RX2
-  and TX1 or TX2 on the RCBus.
-- To bring 3.3 V SPI, I2C, or UART signals to D8–D15, bridge the corresponding
-  surface-mount jumpers.
+[avr.ini]: ../../../../firmware/avr.ini
+[AVR128DB64]: https://www.microchip.com/en-us/product/avr128db64
+[CH340C]: https://cdn.sparkfun.com/assets/9/3/0/2/e/ch3402CDS.pdf
+[ESP-AT]: https://github.com/espressif/esp-at
+[ESP8266 module]: https://www.olimex.com/Products/IoT/ESP8266/MOD-WIFI-ESP8266/open-source-hardware
+[front render]: ../../../../hardware/nextgen/z80ctrlng-front.png
+[host tests]: ../../firmware-build.md#run-the-host-tests
+[KiCad project]: ../../../../hardware/nextgen/
+[Olimex modules]: https://www.olimex.com/Products/Modules/UEXT/
+[PCF8563T]: https://www.nxp.com/part/PCF8563T
+[schematic]: ../../../../hardware/nextgen/z80ctrlng.pdf
