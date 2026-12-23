@@ -50,6 +50,7 @@ nav:
     - Jumpers: docs/reference/classic-jumpers.md
     - Assembly library: docs/reference/guest-assembly.md
     - DMA and byte I/O: docs/reference/dma-and-byte-io.md
+    - Glossary: docs/reference/glossary.md
   - Development:
     - Developer guide: docs/developer/README.md
     - Command cheat sheet: docs/developer/cheat-sheet.md
@@ -68,7 +69,7 @@ nav:
       - Hardware Validation: docs/developer/hardware-validation.md
     - Project maintenance:
       - Agent workflow and handoff: docs/agent-workflow.md
-      - Task scope and sandbox setup: docs/developer/agent-workflow.md
+      - Task scope and sandbox setup: docs/developer/task-scope.md
       - Documentation style: docs/developer/style-guide.md
       - Coding style: docs/developer/coding-style.md
       - Documentation builds: docs/developer/build-docs.md
@@ -77,7 +78,6 @@ nav:
       - Open plans:
         - Index and priorities: docs/developer/plans/README.md
         - Loose ends:
-          - Index: docs/developer/plans/loose-ends/README.md
           - Windows host checks: docs/developer/plans/loose-ends/windows-host-checks.md
           - IOX hardware validation: docs/developer/plans/loose-ends/iox-hardware-validation.md
           - USBasp bootloader: docs/developer/plans/loose-ends/usbasp-bootloader.md

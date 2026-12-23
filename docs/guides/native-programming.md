@@ -198,7 +198,7 @@ z80ctrl:/EXAMPLES>
 ```
 
 The jumper lets you see the output on A0 by reading it back on A1.
-The program checks the control revision and writes zero to chip 1
+The program checks the control interface revision and writes zero to chip 1
 bank A's latch (89h) while the pins are still inputs. Writing 01h to
 its direction command (88h) turns just A0 into an output.
 

@@ -109,7 +109,7 @@ deploys the site automatically after the required checks pass. There is
 no separate publishing step.
 
 To revise a published post, edit it in `docs/blog/`, check the links and
-push the changes. If you ask a [coding agent](agent-workflow.md#limit-a-task-to-specific-files)
+push the changes. If you ask a [coding agent](task-scope.md#limit-a-task-to-specific-files)
 to make the edit, specify the post and the changes you want.
 
 ## Generate the firmware reference
@@ -158,4 +158,4 @@ paths (`iorq_dispatch`, `iorq_survey`, `mem_detect`, `mem_bank`, RTC/flash, and
 CLI guards). Every profile checks its input-file inventory and reports
 warnings.
 
-[task scope check]: agent-workflow.md#limit-a-task-to-specific-files
+[task scope check]: task-scope.md#limit-a-task-to-specific-files

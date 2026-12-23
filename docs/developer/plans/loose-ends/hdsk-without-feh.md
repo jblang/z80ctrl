@@ -1,7 +1,7 @@
 # HDSK without the FEh pseudo-device
 
 **Open · 2026-12-21.** Verify the independent FDh controller on Rev 6
-with `FEAT_SIMH=0` and both HDSK switches enabled. This configuration
+with `FEAT_SIMH_PSEUDO=0` and `FEAT_SIMH_HDSK=1`. This configuration
 [linked successfully](../complete/firmware/simh-pseudo-device.md#final-linked-sizes-and-board-timings).
 The physical copy used stock firmware with both ports enabled.
 

@@ -11,7 +11,7 @@ can do, or use the [task index] to find a particular procedure.
 - **Hardware guides** — [Choose boards for your system] and find the assembly
   instructions for your revision.
 - **Reference** — Look up [monitor command arguments] or the [registers used by
-  guest assembly routines].
+  guest assembly routines], or check an unfamiliar term in the [glossary].
 - **Development** — Use the [command cheat sheet] to build and test a change
   or the [developer guide] to find the code behind a feature.
 - **Plans** — See [what’s in progress] or [how completed work turned out].
@@ -28,6 +28,7 @@ can do, or use the [task index] to find a particular procedure.
 [start RomWBW and share files with CP/NET]: guides/romwbw.md
 [monitor command arguments]: reference/monitor-commands.md
 [registers used by guest assembly routines]: reference/guest-assembly.md
+[glossary]: reference/glossary.md
 [developer guide]: developer/README.md
 [command cheat sheet]: developer/cheat-sheet.md
 [what’s in progress]: developer/plans/README.md

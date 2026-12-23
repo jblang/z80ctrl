@@ -315,7 +315,7 @@ revision, mapper and clock divider):
 [boot tests]: ../../../../../firmware/test/integration/romwbw.py
 [GREET walkthrough]: ../../../../guides/monitor.md#debugging
 [rehearse the board checks]: automated-rev6-validation.md#host-verification
-[Loose ends]: ../../loose-ends/README.md
+[Loose ends]: ../../README.md#loose-ends
 [macOS host checks]: macos-host-checks.md
 [Windows host checks]: ../../loose-ends/windows-host-checks.md
 [four-window mapper check]: ../../loose-ends/four-window-mapper.md

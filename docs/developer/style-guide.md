@@ -113,5 +113,5 @@ Plans follow the [plan guidelines] and are exempt from this style guide.
 [site instructions]: build-docs.md#add-pages-to-the-site
 [check links]: build-docs.md#check-documentation-changes
 [publishing workflow]: build-docs.md#publish-a-blog-post
-[explicit request]: agent-workflow.md#limit-a-task-to-specific-files
+[explicit request]: task-scope.md#limit-a-task-to-specific-files
 [plan guidelines]: plans/README.md#how-to-keep-a-plan

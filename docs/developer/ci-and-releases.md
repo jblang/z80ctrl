@@ -40,7 +40,7 @@ selection rules and run `python3 -B -m unittest discover -s .github/ci`.
 
 Before selecting build jobs, CI runs the [edit checker](../../.github/ci/edits.py)
 against the pull request base or the previous tip of an existing branch.
-See the [agent workflow](agent-workflow.md#limit-a-task-to-specific-files)
+See the [task scope guide](task-scope.md#limit-a-task-to-specific-files)
 for local scope and style checks.
 
 The [style checks](../check_style.py) cover wrapping and reference links in

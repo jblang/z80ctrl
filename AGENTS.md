@@ -15,7 +15,7 @@ before editing. Follow the user's scope and stopping point.
 - List exact paths, including tests and docs. Run
   `python3 -B .github/ci/edits.py --start PATH ...` once from the root.
   Keep the printed filename. Ask before expanding scope or touching user
-  edits. Honor prior approval. See [scope and permissions](docs/developer/agent-workflow.md#limit-a-task-to-specific-files).
+  edits. Honor prior approval. See [scope and permissions](docs/developer/task-scope.md#limit-a-task-to-specific-files).
 - Keep temporary work in `scratch/` and blog drafts in `docs/drafts/`.
   Every change to a post in `docs/blog/`, including a link repair, needs
   an explicit request for that post and `--approved PATH`.

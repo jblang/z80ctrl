@@ -1,7 +1,9 @@
 # Native control interface and byte I/O
 
-Revision 1 uses CTRL (05h) to select a command and DATA (06h) for its
-operands and results. DMA still transfers file and sector contents
+Z80 programs ask the AVR for services through two I/O ports. CTRL (05h)
+selects a command and DATA (06h) carries its operands and results. This
+page describes control interface revision 1. That number is separate from
+the board revision. DMA still transfers file and sector contents
 between guest RAM and the AVR. The control pair carries request and
 result fields directly. Use matching firmware, native programs, ZSDOS
 and RomWBW, including both CP/NET requesters.
@@ -12,8 +14,9 @@ and RomWBW, including both CP/NET requesters.
 
 ## Control transactions
 
-1. Write 01h to CTRL and check that reading CTRL returns 53. Read
-   the first three DATA bytes and require `5A 38 01` (Z8, revision 1).
+1. Write 01h to CTRL and check that reading CTRL returns 35h (53 decimal),
+   the length of the reply. Read the first three DATA bytes and require
+   5Ah, 38h and 01h (`Z8`, control interface revision 1).
 2. Write a command to CTRL. Send its operands to DATA in the listed
    order, low byte first for words and long words.
 3. Read its result from DATA. CTRL reads the number of remaining

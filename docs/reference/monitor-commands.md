@@ -224,7 +224,7 @@ through `E:` to `I:` through `L:`.
 | `mount [drive filename [simh]]` | List mounted disk images by letter, FAT short filename and access mode, or mount an existing image. Use `simh` for 8 MiB AltairZ80 hard disk images in B–H. Raw hard disks default to RomWBW geometry. Each file can occupy only one slot. Drives are A–H (optional colon, either case) or decimal 0–7. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
 | `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
-| `romwbw [file]` | Load and start a RomWBW ROM with a matching control revision. Defaults to `/ROMWBW/ROMWBW.ROM`. End the session before changing disk mounts. |
+| `romwbw [file]` | Load and start a RomWBW ROM with a matching control interface revision. Defaults to `/ROMWBW/ROMWBW.ROM`. End the session before changing disk mounts. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `unshare <drive\|all>` | Remove a directory export or all exports. |
 | `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`FEAT_DEBUG_BDOS=1`). |

@@ -246,7 +246,7 @@ The [control transactions] list all command sequences.
 
 | Call | Parameters | Returns |
 | --- | --- | --- |
-| `z8c_probe`, `z8c_dma_probe` | None | Z on revision 1. Preserves BC, DE, HL. |
+| `z8c_probe`, `z8c_dma_probe` | None | Z on control interface revision 1. Preserves BC, DE, HL. |
 | `z8c_dma_require` | None | Returns on a matching revision. Prints a diagnostic and halts on mismatch. |
 | `z8c_word_out` | HL = word | Writes low and high bytes to DATA. |
 | `z8c_word_in` | None | HL = word from two DATA reads. |

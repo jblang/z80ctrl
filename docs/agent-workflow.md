@@ -297,11 +297,11 @@ from the checkout and explicit approvals before writing.
 [source map]: developer/firmware-architecture.md#source-map
 [handlers and mocks]: developer/firmware-build.md#handlers-and-matching-tests
 [Choose one home]: developer/style-guide.md#choose-a-home-for-the-information
-[Decide whether to plan]: developer/agent-workflow.md#decide-whether-to-plan
+[Decide whether to plan]: developer/task-scope.md#decide-whether-to-plan
 [size baseline]: #measure-flash-and-sram
-[PlatformIO cache workaround]: developer/agent-workflow.md#run-platformio-in-the-sandbox
-[scoped check]: developer/agent-workflow.md#check-changes-in-a-dirty-checkout
-[same-session continuation]: developer/agent-workflow.md#continue-in-the-same-session
+[PlatformIO cache workaround]: developer/task-scope.md#run-platformio-in-the-sandbox
+[scoped check]: developer/task-scope.md#check-changes-in-a-dirty-checkout
+[same-session continuation]: developer/task-scope.md#continue-in-the-same-session
 [archive members]: developer/romwbw-port.md#cpnet-client-archives
 [RomWBW build prerequisites]: developer/romwbw-port.md#build-the-rom-and-disk-image
 [hardware design guide]: developer/hardware-design.md
@@ -318,7 +318,7 @@ from the checkout and explicit approvals before writing.
 [build register]: developer/plans/firmware-features/control-interface/images.csv
 [smoke record]: developer/plans/firmware-features/control-interface/smoke-final.csv
 [archive it]: developer/plans/README.md#finish-and-archive
-[scope check]: developer/agent-workflow.md#limit-a-task-to-specific-files
+[scope check]: developer/task-scope.md#limit-a-task-to-specific-files
 [SjASMPlus]: ../guest/README.md#check-compatibility-with-sjasmplus
 [handler]: ../firmware/src
 [table]: ../firmware/src/cli_commands.h

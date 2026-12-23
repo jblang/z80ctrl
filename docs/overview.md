@@ -19,6 +19,7 @@ instruction at a time. You can keep all of these on the same FAT32 card.
 - [Hardware selection]
 - [Firmware installation]
 - [First program from the monitor]
+- [Glossary]
 
 ## Ways to run programs
 
@@ -116,6 +117,7 @@ monitor's `coleco` command to load a ColecoVision BIOS and cartridge.
 [Hardware selection]: hardware/getting-started.md
 [Firmware installation]: guides/firmware-installation.md
 [First program from the monitor]: guides/monitor.md#run-your-first-program
+[Glossary]: reference/glossary.md
 [Run CP/M programs directly from the SD card]: guides/cpm-on-fat.md
 [CP/M operating system manual]:
 https://ftpmirror.infania.net/sites/www.gaby.de/cpm/manuals/archive/cpm22htm/index.htm

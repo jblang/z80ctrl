@@ -64,8 +64,8 @@ BDOS and BIOS. For a mapped drive, NDOS calls SNIOS, the transport in
 the CP/NET requester.
 
 At startup the [z80ctrl SNIOS requester] expects a 53-byte [SYSINFO]
-reply with the `Z8` signature, control revision 1 and the CP/NET feature
-bit set. It then asks the shared BDOS service for its revision (function
+reply with the `Z8` signature, control interface revision 1 and the
+CP/NET feature bit set. It then asks the shared BDOS service for its revision (function
 `FFh`, expected result 1). If either check fails, the requester stops
 before resetting the drives.
 

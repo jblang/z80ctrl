@@ -43,7 +43,7 @@ plans. Only the completed index and its sidebar section list this example.
 
 ## Outcome
 
-The [agent workflow](../../../agent-workflow.md) and
+The [task scope guide](../../../task-scope.md) and
 [plan guidelines](../../README.md#how-to-keep-a-plan) cover new and resumed
 work, blocked checks and independent follow-ups. This task exercised the
 workflow without changing any earlier plan. The guidance relies on the

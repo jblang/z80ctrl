@@ -11,12 +11,14 @@ the file, clock and I/O expander examples.
 
 ## Get the guest binaries
 
-Use the firmware and the guest files from the same Rev 6 ZIP.
-Revision 1 uses CTRL and DATA on ports 05h and 06h. Rebuild native
-programs, ZSDOS and the RomWBW ROM and CP/NET requesters together. Extract it on
-your computer, then copy the contents of `sd_card/` to the root of your FAT32
-card. Use `firmware/firmware.hex` when updating the board. [Download the latest
-Rev 6 package]
+[Download the latest Rev 6 package] and extract it on your computer. Copy the
+contents of `sd_card/` to the root of your FAT32 card, and use
+`firmware/firmware.hex` from the same ZIP when updating the board. If you
+already use RomWBW, [update your disk] to keep your CP/M files.
+
+The firmware and guest programs must use the same version of the [control
+interface]. If you build from source, rebuild the native programs, ZSDOS, the
+RomWBW ROM and the CP/NET requesters together.
 
 You'll find the sample programs in `/examples` and the tests in `/tests`. For
 the [RomWBW companion board setup], the ROM (`romwbw.rom`) and the disk
@@ -103,6 +105,8 @@ card untouched.
 [Run CP/M programs directly from the SD card]: ../docs/guides/cpm-on-fat.md
 [Download the latest Rev 6 package]:
   https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+[update your disk]: ../docs/guides/romwbw.md#update-an-existing-disk
+[control interface]: ../docs/reference/dma-and-byte-io.md
 [RomWBW companion board setup]: ../docs/guides/romwbw.md
 [Upstream source and notices]:
 https://github.com/jblang/RomWBW/blob/be6c515459f5074bfda0ee293c3d31397cb5db44/Source/ZSDOS/zsdos.z80

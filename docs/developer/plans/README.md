@@ -12,18 +12,19 @@ before changing FatFs, feature switches or compiler settings.
 ## Loose ends
 
 `loose-ends/` holds independent checks and follow-ups from completed work,
-with one file per item.
+with one file per item. Each needs hardware or an operating system
+that wasn't available for the original work.
 
 | Follow-up | Next step |
 | --- | --- |
 | [Windows host checks](loose-ends/windows-host-checks.md) | Run the full `host-win` suites and live interactive console check on a Windows machine. |
-| [IOX hardware validation](loose-ends/iox-hardware-validation.md) | With an expander, check header selects through reset with peripherals disconnected. Then test GPIO, reserved pin states and both RTC drivers. |
+| [IOX hardware validation](loose-ends/iox-hardware-validation.md) | With an expander and a logic analyzer, check header selects through reset with peripherals disconnected. Then test GPIO, reserved pin states, an MCP3008 ADC and both RTC drivers. |
 | [USBasp bootloader](loose-ends/usbasp-bootloader.md) | Verify first-time USBasp bootloader programming on a blank ATmega1284P and upload the monitor over UART0. |
-| [Four-window mapper](loose-ends/four-window-mapper.md) | Verify `mem_detect()` reports `512K ROM/RAM (banked)`, `debug 0` stops on the first opcode after reset, and the `MM_Z2` alternate RomWBW ROM boots. |
+| [Four-window mapper](loose-ends/four-window-mapper.md) | With a four-window memory module fitted, verify `mem_detect()` reports `512K ROM/RAM (banked)`, `debug 0` stops on the first opcode after reset, and the `MM_Z2` alternate RomWBW ROM boots. |
 | [NMOS Z80 debugger timing](loose-ends/nmos-debugger-timing.md) | With a physical NMOS Z80 fitted on Rev 6, verify `FEAT_DEBUG_SLOW_CPU=1` (`200 ns` high / `250 ns` settle) misses no `/RD` or `/WR` edges. |
-| [HDSK without FEh](loose-ends/hdsk-without-feh.md) | Verify a CP/M 2.2 hard disk copy, floppy access and 512-byte HDSK transfers on Rev 6 with `FEAT_SIMH=0`. |
-| [SIMH clock and interrupt signals](loose-ends/simh-signals.md) | Measure Z80 clock rates and capture interrupt acknowledge cycles on Rev 6. |
-| [SIMH peak stack use](loose-ends/simh-stack.md) | Measure peak stack use during file attachment and 128-byte hard disk writes. |
+| [HDSK without FEh](loose-ends/hdsk-without-feh.md) | Verify a CP/M 2.2 hard disk copy, floppy access and 512-byte HDSK transfers on Rev 6 with `FEAT_SIMH_PSEUDO=0`. |
+| [SIMH clock and interrupt signals](loose-ends/simh-signals.md) | With a logic analyzer, measure Z80 clock rates and capture interrupt acknowledge cycles on Rev 6. |
+| [SIMH peak stack use](loose-ends/simh-stack.md) | With instrumented firmware and disposable media, measure peak stack use during file attachment and 128-byte hard disk writes. |
 
 ## Firmware features
 
@@ -43,7 +44,7 @@ with one file per item.
 
 Routine changes need no plan. For an existing plan, pick up where it left
 off. If the work warrants a new plan and the user hasn't requested one,
-[suggest a planning session](../agent-workflow.md#decide-whether-to-plan)
+[suggest a planning session](../task-scope.md#decide-whether-to-plan)
 and get agreement before creating the file.
 
 Keep the proposal, progress and outcome in one Markdown file. Give each
