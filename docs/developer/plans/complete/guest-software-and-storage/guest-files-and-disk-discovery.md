@@ -1,73 +1,51 @@
 # Guest files and disk discovery
 
-**Complete · 2026-12-17.** Verified all three checks on Rev 6 at checkout
-`6f6b567` (card profile `E94E-A264`, marker `REV6 E94E-A264 11f053528bf1`).
+**Complete · 2026-12-17.** An editor's save and rename, the CP/M 2.2 CP/NET
+status display and a renamed read-only disk image all worked on Rev 6 at
+`6f6b567`.
 
-## Original plan
-
-The [smoke test card](../../../hardware-validation.md#test-files) carries a
-smaller set of programs. Record both firmware and guest revisions, the card
-image and the UART log.
-
-- **Editor save and rename.** Open an existing scratch file in a
-  [standalone CP/M editor](../../../../guides/cpm-on-fat.md#program-compatibility).
-  Change a line, save over the file, rename it and exit to the monitor.
-  After a cold restart, check the new name and edited contents. Remount
-  the card on the computer and verify them again. The monitor's rename
-  test and BDOSTEST don't exercise an editor's temporary file sequence.
-- **CP/M 2.2 status display (low priority).** Extract `CPNETSTS.COM`
-  from the [user 4 library](../../../romwbw-port.md#cpnet-client-archives)
-  `CPN12Z8C.LBR` into user 0 on slice 0.
-  [Map K to export C](../../../../guides/cpnet.md#start-cpnet-and-map-the-drive)
-  and check that CPNETSTS shows K as the sole remote drive. The
-  [earlier status check](../builds-tests-and-documentation/guest-service-board-tests.md#hardware-run-on-2026-12-11)
-  used CP/M 3.
-- **Offline image rename (low priority).** With only `HD0.IMG` and a
-  read-only `HD7.IMG` in the
-  [numbered slots](../../../../reference/monitor-commands.md#romwbw-disk-images),
-  confirm slot 7 is read-only. Unmount the images and power down. On the
-  computer, rename `HD7.IMG` to `HD5.IMG`, preserving the FAT read-only
-  attribute. On the next cold boot, start RomWBW and check that slot 5
-  is read-only and slot 7 is empty. The
-  [DMA mock](../../../../../firmware/test/dma_mock_test.c) already tests the
-  slot change.
+These checks were left over from the [guest service board tests]. The [full
+plan] has the exact files and commands.
 
 ## Outcome
 
-All three checks passed on the prepared Rev 6 disposable card over `/dev/ttyUSB0`
-at 115200 baud:
+| Check | Result |
+| --- | --- |
+| Edit a file in `ED`, save it over the original and rename it | `EDITED.TXT` kept its new second line after a reset. The ZMODEM readback matched, padded with 1Ah to 128 bytes. |
+| Run `CPNETSTS` under CP/M 2.2 with K: mapped to export C | Requester FEh reported network status 10h and K: as the only remote drive. |
+| Make `HD7.IMG` read-only and rename it to `HD5.IMG` | Slot 7 was read-only before the rename. Afterward slot 5 was read-only and slot 7 empty. |
 
-- **Editor save and rename (deviation: DTR reset and ZMODEM readback):**
-  Uploaded `ED.COM` (from `guest/RomWBW/Source/Images/d_cpm22/u0/ED.COM`)
-  and `EDITME.TXT` (`Line one\r\nLine two\r\nLine three\r\n`) to
-  `/TESTS/WORK`. Launched `ed EDITME.TXT` under standalone ZSDOS, replaced
-  line 2 with `Line two edited`, and exited with `E` (leaving `EDITME.TXT`
-  and `EDITME.BAK`). Renamed `EDITME.TXT` to `EDITED.TXT` with `ren`,
-  removed `EDITME.BAK` and `ED.COM`, and triggered an AVR DTR reset
-  (fresh SD initialization and FatFs mount). `type EDITED.TXT` and
-  ZMODEM readback (`rz`) confirmed `Line one\r\nLine two edited\r\nLine three\r\n`
-  before `0x1A` EOF (128 bytes total). Removed `EDITED.TXT` afterward.
-- **CP/M 2.2 status display:** Booted `/ROMWBW/HD0.IMG` slice 0
-  (`CP/M-80 v2.2`), extracted `CPNETSTS.COM` from `A4:CPN12Z8C.LBR` into
-  `A0:` with `NULU`, ran `CPNETLDR` and `NETWORK K:=C:[0]` (with
-  `/TESTS/WORK` shared as `C`), and ran `CPNETSTS`. It reported
-  `Requester ID = FEH`, `Network Status Byte = 10H`, and
-  `Drive K: = Drive C: on Network Server ID = 00H` as the sole remote
-  drive (A–J, L–P, Console and List all `LOCAL`). Erased `A:CPNETSTS.COM`,
-  unmounted `0` and unshared `C`.
-- **Read-only slot rename (deviation: on-board `STAT` + `ren` and DTR reset):**
-  Copied `/TESTS/BLKTEST.IMG` to `/ROMWBW/HD7.IMG`, uploaded `STAT.COM`
-  and set `HD7.IMG` read-only with `stat HD7.IMG $R/O`. `romwbw` listed
-  `Z8CDSK0:` (`49MB`) and `Z8CDSK7:` (`1KB RO`), and `mount` showed
-  `A: HD0.IMG (R/W)` and `H: HD7.IMG (R/O)`. Unmounted both slots,
-  renamed `HD7.IMG` to `HD5.IMG` with `ren` (preserving `AM_RDO`), and
-  triggered an AVR DTR reset. `romwbw` listed `Z8CDSK0:` and `Z8CDSK5:`
-  (`1KB RO`) with `Z8CDSK7:` absent, and `mount` showed `A: HD0.IMG (R/W)`
-  and `F: HD5.IMG (R/O)`. Cleared `AM_RDO` with `stat HD5.IMG $R/W`,
-  removed `HD5.IMG` and `STAT.COM`, and verified clean `/ROMWBW`,
-  `/TESTS/WORK`, `mount` and `share`.
+### Deviations
 
-**Deviation note:** instead of pulling the card to power-cycle and inspect or
-rename files with the Linux host FAT32 driver, both persistence checks used an
-AVR DTR soft reset (which re-initializes the SD card and FatFs mount),
-on-board `STAT`/`ren` and ZMODEM readback.
+The plan called for a cold restart and for checking and renaming the files on a
+computer. The checks used an AVR reset over DTR instead, which initializes the
+card and mounts FatFs again but doesn't remove power. `STAT` set the read-only
+attribute, the monitor's `ren` renamed the image and ZMODEM returned the
+edited file. No computer read the card's FAT directory.
+
+## Original plan
+
+- **Editor.** The monitor's rename test and BDOSTEST don't exercise the
+  temporary files an editor uses to save.
+- **`CPNETSTS`.** The earlier check used CP/M 3. This one extracted the program
+  from `CPN12Z8C.LBR` in user 4 on slice 0.
+- **Renamed image.** Slots follow the digit in the filename. The [DMA mock
+  test] already covered a slot change on the host.
+
+## How it was run
+
+The board used the prepared card (marker `REV6 E94E-A264 11f053528bf1`) over
+UART0 at 115200 baud.
+
+1. `ED.COM` came from RomWBW's `d_cpm22` files. It ran under standalone ZSDOS
+   and left `EDITME.TXT` and `EDITME.BAK` on exit.
+2. `NULU` extracted `CPNETSTS.COM`. `CPNETLDR` and `NETWORK K:=C:[0]` ran with
+   `/TESTS/WORK` shared as C.
+3. `HD7.IMG` was a copy of the 1 KB `/TESTS/BLKTEST.IMG`, so this tested
+   discovery and protection but not booting from slot 5.
+
+All test files, mounts and exports were removed afterward.
+
+[DMA mock test]: ../../../../../firmware/test/dma_mock_test.c
+[full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/guest-software-and-storage/guest-files-and-disk-discovery.md
+[guest service board tests]: ../builds-tests-and-documentation/guest-service-board-tests.md#hardware-run-on-2026-12-11

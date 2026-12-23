@@ -41,6 +41,8 @@ from December 19 to 21 that recorded these copies.
 - **The RAM disk rules out a general slowdown** in most runs. `MD0:` copies on
   slice 0 took 2.85–2.89 s whether or not the card copies were slow. The
   exceptions were 2.974 s at 09:42 and 3.436 s in the first run with a new ROM.
+  That ROM used 50 Hz interrupts and the next one a [polled timer], which may
+  explain the slower RAM disk.
 - **Slice 3 varies separately.** It has its own usual times, about 1.97 and
   1.19 s, and slow times, about 2.74 and 2.25 s.
 
@@ -74,5 +76,6 @@ result is either fixed or explained in the timing instructions.
 [compiler flag trials]: ../complete/firmware/avr-compiler-flags.md
 [copies.csv]: romwbw-slice-0-copies/copies.csv
 [diagnostic build]: ../../measuring-performance.md#time-debugger-operations-and-sequential-records
+[polled timer]: ../complete/firmware/simh-pseudo-device.md#changes-since-completion
 [prepare the card]: ../../hardware-validation.md#prepare-the-card
 [timing instructions]: ../../measuring-performance.md#compare-timings
