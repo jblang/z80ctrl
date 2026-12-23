@@ -215,7 +215,7 @@ def plan(page):
         errors.append("Fix repository links")
     if errors:
         raise ValueError("\n".join(errors))
-    print("Mechanical checks passed. Review the outcome and remaining work in docs/agent-workflow.md.")
+    print("Mechanical checks passed. Review the outcome and remaining work in docs/developer/plan-guide.md.")
 
 
 def fields(value, key=""):

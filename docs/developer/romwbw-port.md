@@ -198,7 +198,7 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 
 [RomWBW boot guide]: ../guides/romwbw.md
 [disk update procedure]: ../guides/romwbw.md#update-an-existing-disk
-[test changes in the fork]: ../agent-workflow.md#test-uncommitted-romwbw-changes
+[test changes in the fork]: verifying-changes.md#test-uncommitted-romwbw-changes
 [SYSINFO]: ../reference/dma-and-byte-io.md#sysinfo-01h
 [cross-platform CI build]: ci-and-releases.md
 [monitor loader]: ../../firmware/src/cpm.c

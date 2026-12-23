@@ -33,7 +33,7 @@ individual results, RTC readings, copy times, file hashes and cleanup
 status.
 
 To summarize several runs together, follow the
-[timing comparison procedure](../agent-workflow.md#compare-timings). It includes
+[timing comparison procedure](verifying-changes.md#compare-timings). It includes
 the command to keep raw samples and report medians and ranges.
 
 - `checkout_revision` identifies the host's Git `HEAD`. Record local

@@ -82,6 +82,9 @@ To try the monitor and run a guest without any hardware, follow the
 
 ## Build and test
 
+Before submitting a change, use [Verifying changes] to choose the checks
+and measure its size and speed.
+
 | Change | Build | Verify |
 | --- | --- | --- |
 | AVR firmware | [Build Rev 6] | [Find the handler and its tests] and [run the host checks]. |
@@ -144,13 +147,13 @@ along with your current request. If the new tool needs a starting
 prompt, replace the placeholders below.
 
 ```text
-Read AGENTS.md and docs/agent-workflow.md. Resume <task> from <plan or handoff>.
+Read AGENTS.md and docs/developer/agent-workflow.md. Resume <task> from <plan or handoff>.
 Check the actual checkout against the handoff. Keep <constraints>.
 Continue through <stopping point>.
 ```
 
 The [repository instructions] cover the rules for every task. The
-[agent workflow] gives the detailed review and verification procedures.
+[agent workflow] covers resuming, scope and handoffs.
 
 [coding conventions]: coding-style.md
 [command cheat sheet]: cheat-sheet.md
@@ -197,8 +200,8 @@ The [repository instructions] cover the rules for every task. The
 [publish a blog post]: build-docs.md#publish-a-blog-post
 [Generate the firmware reference]: build-docs.md#generate-the-firmware-reference
 [audit conditional builds]: build-docs.md#audit-conditional-code
-[agent workflow]: ../agent-workflow.md
-[handoff]: ../agent-workflow.md#hand-off-to-another-agent
+[agent workflow]: agent-workflow.md
+[handoff]: agent-workflow.md#hand-off-to-another-agent
 [CI and release packaging]: ci-and-releases.md
 [test the ZIP]: host-integration.md#test-a-package-before-copying-it-to-a-card
 [verify the guest files]: ci-and-releases.md#verify-a-guest-release
@@ -207,4 +210,5 @@ The [repository instructions] cover the rules for every task. The
 [retro-comp]: https://groups.google.com/g/retro-comp
 [GitHub issues]: https://github.com/jblang/z80ctrl/issues
 [pull request]: https://github.com/jblang/z80ctrl/pulls
-[checks for affected paths]: ../agent-workflow.md#required-checks
+[Verifying changes]: verifying-changes.md
+[checks for affected paths]: verifying-changes.md#required-checks

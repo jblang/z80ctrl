@@ -40,7 +40,7 @@ selection rules and run `python3 -B -m unittest discover -s .github/ci`.
 
 Before selecting build jobs, CI runs the [edit checker](../../.github/ci/edits.py)
 against the pull request base or the previous tip of an existing branch.
-See the [task scope guide](task-scope.md#limit-a-task-to-specific-files)
+See the [agent workflow](agent-workflow.md#limit-a-task-to-specific-files)
 for local scope and style checks.
 
 The [style checks](../check_style.py) cover wrapping and reference links in
@@ -98,7 +98,7 @@ fields to identify the build and check the files.
   stayed the same. A guide-only deployment can reuse the entire ZIP.
 - `sha256`, the SHA-256 digests of every firmware and card payload file.
 
-The local [package check](../agent-workflow.md#test-the-package-and-board)
+The local [package check](verifying-changes.md#test-the-package-and-board)
 writes the same manifest inside its ZIP. Its `dirty` flags indicate local
 changes in the assembly checkout and firmware build, and the CI run fields
 are empty when built outside Actions. Keep the original patch and the

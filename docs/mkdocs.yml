@@ -67,14 +67,15 @@ nav:
       - Guest test suites: docs/developer/guest-tests.md
       - Hardware design: docs/developer/hardware-design.md
       - Hardware Validation: docs/developer/hardware-validation.md
+      - Verifying changes: docs/developer/verifying-changes.md
     - Project maintenance:
-      - Agent workflow and handoff: docs/agent-workflow.md
-      - Task scope and sandbox setup: docs/developer/task-scope.md
+      - Workflow for coding agents: docs/developer/agent-workflow.md
       - Documentation style: docs/developer/style-guide.md
       - Coding style: docs/developer/coding-style.md
       - Documentation builds: docs/developer/build-docs.md
       - CI and release packaging: docs/developer/ci-and-releases.md
     - Plans:
+      - How to keep a plan: docs/developer/plan-guide.md
       - Open plans:
         - Index and priorities: docs/developer/plans/README.md
         - Loose ends:

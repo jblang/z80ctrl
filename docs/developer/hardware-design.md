@@ -120,6 +120,6 @@ remain outstanding.
 [next-generation plan]: plans/hardware-designs/nextgen-design.md
 [front panel plan]: plans/hardware-designs/front-panel-proposal.md
 [firmware architecture]: firmware-architecture.md#source-map
-[firmware and host checks]: ../agent-workflow.md#required-checks
+[firmware and host checks]: verifying-changes.md#required-checks
 [Rev 6 smoke test]: hardware-validation.md#smoke-test
 [chip select setup]: ../hardware/io-expander.md#reserve-populated-spi-headers

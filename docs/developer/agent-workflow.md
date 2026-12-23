@@ -1,23 +1,50 @@
-# Task scope and sandbox setup
+# Workflow for coding agents
 
-Use this reference when the [agent workflow] calls for a planning
-decision, edit scope check or writable PlatformIO cache.
+This page is for coding agents working in this checkout. It covers how to
+pick up a task, stay within its scope and hand it off. For checks and
+measurements, see [Verifying changes]. For plans, see the [plan guidelines].
 
-## Decide whether to plan
+Work from the repository root with the [repository instructions]. Follow
+the user's latest scope, including test limits and requests to stop after
+a review, plan, host test, staging or a local commit.
 
-A focused fix, a guide correction or a change with an agreed approach can
-usually proceed directly. A plan is useful when there are design choices to
-settle, dependent milestones to sequence or work to hand off. For example,
-changing a DMA layout may require a decision about compatibility before
-updating firmware, guest code and packaged clients.
+## Start or resume work
 
-- If the user asks for a plan, start with the [plan guidelines].
-  A request to plan alone doesn't authorize implementation.
-- If a new plan seems warranted, suggest a planning session and explain
-  which questions it would resolve. Get agreement before creating a plan.
-  If the user wants to proceed directly, respect that choice.
-- If continuing work covered by an open plan, update that plan. Keep it
-  current during implementation and record the outcome before archiving it.
+1. Identify the requested outcome, acceptance criteria and stopping point.
+   For a handoff, read the current plan and the last handoff first.
+   Recover the user's decisions, outstanding questions and limits on
+   edits, hardware, media, commits and publication. If the task is unclear,
+   ask only for the missing decision.
+2. Verify the actual checkout, including staged and untracked work.
+   Inspect changed files before attributing them to anyone. For RomWBW,
+   compare the parent pin, index, checked-out revision and local diff.
+
+   ```sh
+   git status --short --untracked-files=all
+   git log -3 --oneline
+   git diff
+   git diff --cached
+   git submodule status
+   ```
+
+   For an initialized fork, also run `git -C guest/RomWBW status --short`,
+   `git -C guest/RomWBW diff` and `git -C guest/RomWBW diff --cached`.
+   Reconcile any differences with the handoff before continuing.
+3. Use the [task index] for user procedures, the [source map] for code and
+   [handlers and mocks] for tests. Confirm current behavior in source,
+   tests and shipped artifacts. Search drafts, plans and posts separately
+   for history. For walkthroughs assume stock Rev 6 and the prepared card
+   unless the task specifies otherwise. [Choose one home] for each topic.
+4. [Decide whether to plan]. Get agreement before creating a plan. A
+   request for a plan alone doesn't authorize implementation. If the user
+   wants to proceed without one, respect that choice. Resume a matching
+   open plan. Keep the dated state, decisions, evidence and next action
+   current at milestones.
+   For edits, [capture the exact scope][scope check] before writing.
+   Include tests, evidence, indexes and both sides of moves. Save the
+   printed filename if commands will run in separate shells.
+5. If the AVR image will change, [measure the starting image][size baseline]
+   before editing. Save the exact workload and inputs for comparisons.
 
 ## Limit a task to specific files
 
@@ -82,13 +109,6 @@ the [required checks] table individually. Review untracked files and run
 with the paths from the task scope. Keep the scope check on the real
 index even if you use a [temporary index] to preview new documentation.
 
-## Keep temporary artifacts local
-
-Create a directory under `scratch/` at the repository root for one-off
-scripts, logs and trial builds. Git ignores this directory. Leave other
-tasks' files alone. Before handing off, save the measurements needed to
-continue the work alongside the relevant plan.
-
 ## Continue in the same session
 
 For a new task that touches your own uncommitted work, pass the previous
@@ -110,6 +130,23 @@ unclear, ask before editing. Finish with the new scope file.
 ```sh
 python3 -B .github/ci/edits.py --task "$next"
 ```
+
+## Keep temporary artifacts local
+
+Create a directory under `scratch/` at the repository root for one-off
+scripts, logs and trial builds. Git ignores this directory. Leave other
+tasks' files alone. Before handing off, save the measurements needed to
+continue the work alongside the relevant plan.
+
+## Divide work when useful
+
+If delegation is available and permitted, assign independent, well-defined
+work to a capable lower-cost model when that saves effort. Select the model
+explicitly where supported. Examples include tracing callers, checking links
+or adding tests for specified behavior. Give each worker a deliverable,
+relevant context, test limits and disjoint write access within the agreed
+scope. Keep design decisions, integration and final verification with the
+lead. Work directly when delegation costs more or only one agent is available.
 
 ## Run PlatformIO in the sandbox
 
@@ -141,10 +178,42 @@ printf 'PlatformIO cache %s\n' "$PLATFORMIO_CORE_DIR"
 In a new shell, set `PLATFORMIO_CORE_DIR` to the printed absolute path
 before running `pio` or `docs/review.py` again.
 
-[agent workflow]: ../agent-workflow.md
+## Hand off to another agent
+
+Assume the next agent has a checkout and the user's request, with no access
+to chat history, shell variables, temporary files or your tools. For planned
+work, update the existing plan within scope. For a review or an unplanned
+task, put the handoff in the reply. Omit fields that do not apply.
+
+| Include | What the next agent needs |
+| --- | --- |
+| Goal and limits | Requested result, acceptance criteria, decisions, approvals and explicit stopping point. |
+| Checkout | Branch, parent and fork revisions, local edits by owner, staged paths and any pending publication. |
+| Evidence | Commands, inputs, results, hashes, regressions, skips and links to durable data. Identify the last tested revision for each target. |
+| Hardware | Installed firmware and guests, board and card profile, backups, mounts, paused state, incomplete writes or cleanup still needed. |
+| Next action | First safe step, expected observation and any decision or resource needed to proceed. |
+
+Distinguish completed work from proposed changes. State which artifacts
+exist only on the current machine. Preserve raw evidence needed elsewhere
+beside the plan. Keep temporary logs in a task directory under `scratch/`.
+For an active edit task on the same checkout, pass along its scope file
+if accessible. Use [same-session continuation] only for verified edits
+that meet its conditions. A new agent must establish ownership and scope
+from the checkout and explicit approvals before writing.
+
+[Verifying changes]: verifying-changes.md
+[repository instructions]: ../../AGENTS.md
+[task index]: ../guides/task-index.md
+[source map]: firmware-architecture.md#source-map
+[handlers and mocks]: firmware-build.md#handlers-and-matching-tests
+[Choose one home]: style-guide.md#choose-a-home-for-the-information
+[Decide whether to plan]: plan-guide.md#decide-whether-to-plan
+[size baseline]: verifying-changes.md#measure-flash-and-sram
+[same-session continuation]: #continue-in-the-same-session
+[scope check]: #limit-a-task-to-specific-files
 [PlatformIO environment]: README.md#set-up-a-fresh-checkout
 [host tool archives]: host-integration.md#build-the-host-tools
-[plan guidelines]: plans/README.md#how-to-keep-a-plan
+[plan guidelines]: plan-guide.md
 [edit checker]: ../../.github/ci/edits.py
-[required checks]: ../agent-workflow.md#required-checks
+[required checks]: verifying-changes.md#required-checks
 [temporary index]: build-docs.md#preview-new-pages-before-staging

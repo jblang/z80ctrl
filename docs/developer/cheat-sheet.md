@@ -135,7 +135,7 @@ Lost? Start with the [source map], [task index], [monitor commands],
 [install the tools]: README.md#set-up-a-fresh-checkout
 [the usual checks]: #the-usual-checks
 [PlatformIO]: firmware-build.md#build-rev-6
-[change checklist]: ../agent-workflow.md#required-checks
+[change checklist]: verifying-changes.md#required-checks
 [Run unit tests]: firmware-build.md#run-the-host-tests
 [Run the monitor on my computer]: host-integration.md#start-the-monitor
 [integration]: host-integration.md#run-the-integration-tests
@@ -144,21 +144,21 @@ Lost? Start with the [source map], [task index], [monitor commands],
 [Compare both assemblers]: ../../guest/README.md#check-compatibility-with-sjasmplus
 [Stage card files]: ../../guest/README.md#stage-an-sd-card
 [Build the RomWBW ROM and disk]: romwbw-port.md#build-the-rom-and-disk-image
-[Compare staged CP/NET clients with the fork build]: ../agent-workflow.md#test-uncommitted-romwbw-changes
+[Compare staged CP/NET clients with the fork build]: verifying-changes.md#test-uncommitted-romwbw-changes
 [RomWBW build tools]: romwbw-port.md#build-the-rom-and-disk-image
 [Check documentation links]: build-docs.md#check-documentation-changes
 [Audit Doxygen]: build-docs.md#audit-conditional-code
 [Build the site]: build-docs.md#preview-the-site-locally
-[Review a plan]: ../agent-workflow.md#review-and-finish-a-plan
+[Review a plan]: plan-guide.md#review-before-finishing
 [package check]: host-integration.md#test-a-package-before-copying-it-to-a-card
 [verify the manifest]: ci-and-releases.md#verify-a-guest-release
 [prepared disposable card]: hardware-validation.md#prepare-the-card
 [smoke test]: hardware-validation.md#smoke-test
 [Back up and update guests]: hardware-validation.md#update-the-card
 [Recover an interrupted card update]: hardware-validation.md#backups-and-recovery
-[measurement rules]: ../agent-workflow.md#measure-flash-and-sram
-[repeat the workload]: ../agent-workflow.md#compare-timings
-[finish the plan]: plans/README.md#finish-and-archive
+[measurement rules]: verifying-changes.md#measure-flash-and-sram
+[repeat the workload]: verifying-changes.md#compare-timings
+[finish the plan]: plan-guide.md#finish-and-archive
 [source map]: firmware-architecture.md#source-map
 [task index]: ../guides/task-index.md
 [monitor commands]: ../reference/monitor-commands.md
