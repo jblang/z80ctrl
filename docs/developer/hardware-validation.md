@@ -9,6 +9,9 @@ writes to the test disks and corrects a stopped or inaccurate RTC
 from the computer's local clock. Leave UART1 disconnected. The
 [optional tests] require extra setup.
 
+This page is for anyone checking a firmware or guest change on a board. For
+bus, debugger and disk benchmarks, see [Measuring size and speed].
+
 ## Run the checks
 
 Use Linux and Python 3.11 or newer. Run the commands below in PlatformIO's
@@ -25,16 +28,17 @@ Allow several minutes at 10 MHz with the stock firmware. The runner
 stops on failure. For a successful run, look for `UART0 passed` and the
 elapsed time.
 
-- To build and upload first, use `python -B firmware/test/run_board.py run --upload`.
-- To compare consecutive runs, use `python -B firmware/test/run_board.py run --repeat 2`.
+- To build and upload first, use
+  `python -B firmware/test/run_board.py run --upload`.
+- To compare consecutive runs, use
+  `python -B firmware/test/run_board.py run --repeat 2`.
 
 The runner prints the directory for each run. Open `report.json` for
 individual results, RTC readings, copy times, file hashes and cleanup
 status.
 
-To summarize several runs together, follow the
-[timing comparison procedure](verifying-changes.md#compare-timings). It includes
-the command to keep raw samples and report medians and ranges.
+To summarize several runs together, follow the [timing comparison procedure].
+It includes the command to keep raw samples and report medians and ranges.
 
 - `checkout_revision` identifies the host's Git `HEAD`. Record local
   changes separately. `firmware_banner` contains the author line from
@@ -71,202 +75,6 @@ ZMODEM and clock progression. Copy times measure the emulator.
 Keep `Z80CTRL_CPM2` local to the rehearsal command. The runner tests in
 `pio run -e host -t check` use their own disk images to check card
 handling, recovery and serial error paths.
-
-### Time bus operations
-
-Use a prepared card with the [Z8CTEST benchmarks](guest-tests.md#benchmark-sys_info).
-Start with the [host suite](host-integration.md#time-sys_info-requests).
-Rehearse the same commands on the host before installing a diagnostic
-image. Run these commands together so the runner still includes `bench`.
-
-```sh
-Z80CTRL_SUITE=benchmark pio run -e host -t integration
-Z80CTRL_MTOOLS=firmware/.pio/build/host/mtools/mtools \
-    python -B firmware/test/run_board.py rehearse --benchmark --repeat 3 \
-    --card guest/build/sd-card --cpm2 guest/build/sd-card/SIMH/CPM2.DSK
-```
-
-[Build the diagnostic images](firmware-build.md#compare-avr-compiler-and-linker-options)
-and record the HEX checksum. Upload and verify each image separately.
-Leave out `--upload` because it rebuilds the regular firmware.
-
-```sh
-python -B firmware/test/run_board.py run --benchmark --repeat 3
-```
-
-The runner checks the card marker, base address, clock, disks, shares
-and debugger settings. It sends these commands at the root prompt.
-
-```text
-bench
-/TESTS/Z8CTEST.PRG benchio
-/TESTS/Z8CTEST.PRG bench
-bench report
-```
-
-The first command checks Timer1 against a 512-cycle delay on the AVR.
-It times 256 operations per case. The idle port must read FFh. Writes
-to the bank register must select the expected data. Memory tests cover
-one byte and 128-byte records within a page and across 256-byte,
-32 KiB and 64 KiB boundaries, plus 512-byte unaligned guest writes at
-4064h and 406Ch. The command checks the data and adjacent
-bytes, restores the memory and selects the first window. Loading
-the two guests then overwrites guest RAM.
-
-The guests check 4,096 SYSINFO command/count round trips and
-4,096 `FGETFREE` calls.
-`bench report` stops counting and rejects incomplete or overflowed
-batches. It measures dispatch through bus handoff, including any DMA
-work. Use a bus trace for the guest's wait time.
-
-Each `BENCH` line gives the unit, operation, count and total. Divide
-the total by the count for cycles per operation on hardware or
-nanoseconds on the host. Values include timer overhead. The `timer`
-row measures an empty interval. Use `benchmark` in `report.json` for
-raw values, `command_seconds` for command times including UART traffic
-and `benchmark_summary` for means and ranges across successful runs
-in this invocation. Use the regular firmware for final [smoke test]
-and copy-time comparisons.
-
-### Time debugger operations and sequential records
-
-`--timed-smoke` adds bus, file and debugger timings to the [smoke test]
-on diagnostic firmware. It uses the existing guests and disposable card.
-Rehearse first with the same host build as the [bus tests](#time-bus-operations).
-
-```sh
-Z80CTRL_SUITE=benchmark pio run -e host -t integration
-Z80CTRL_MTOOLS=firmware/.pio/build/host/mtools/mtools \
-    python -B firmware/test/run_board.py rehearse --timed-smoke --repeat 3 \
-    --card guest/build/sd-card --cpm2 guest/build/sd-card/SIMH/CPM2.DSK
-```
-
-After verifying the diagnostic image on the board, run the same checks
-over UART0. Allow about a minute per repetition.
-
-```sh
-python -B firmware/test/run_board.py run --timed-smoke --repeat 3
-```
-
-**Bus and file operations.** The runner sends `bench micro` before the
-file tests. At base zero with the Z80 stopped, the AVR checks bus
-ownership, samples the signals and restores the address. Each bus
-row measures 128 operations, eight per iteration. A pair includes
-both edges. The request strobes stay inactive during /RD and /WR
-pulses. The `data-read` test selects memory for the whole batch.
-The `empty` row shows the cost of timing a batch with no bus access.
-Check the linked instructions before subtracting overhead. The
-compiler can unroll the empty loop differently.
-
-Leave `/TESTS/WORK/Z8TIME.TMP` absent. The command creates this file
-exclusively, allocates 8 KiB, then times public FatFs calls. It syncs
-each aligned 512-byte write and closes after 64 sequential 128-byte
-writes. It also checks both patterns, times 128-byte and 137-byte
-reads, checks the size and removes the file. If interrupted, check
-for a leftover file before repeating. A separate read-only handle on
-`/ROMWBW/HD0.IMG` measures 512-byte reads and 16-block seeks back
-and forth at blocks 2,080 and 51,232.
-
-**Debugger.** `bench debug` resets the Z80 and steps through NOPs at
-1000h. Start at base zero with address breakpoints and watches disabled.
-The command restores the reset vector, scratch memory and debugger
-settings. The previous guest cannot resume. The runner checks the
-listing at 1091h–10A0h and the final stop, then checks GREET as usual.
-
-| Row | What the time includes | Count |
-| --- | --- | ---: |
-| `debug-step` | Release the bus, stop at the next opcode and reclaim the bus. | 16 steps |
-| `debug-break` | Count eight opcode breakpoint hits per call, including one release and reclaim per call. | 128 hits |
-| `debug-watch` | Obtain the bus and format and queue one disassembly line. Timing ends before waiting for the UART to drain. | 16 listings |
-
-**Standalone BDOS.** The runner wraps BDOSTEST in `bench bdos` and
-`bench report`. The five `bdos-` rows cover open, close, first and
-next search combined, sequential read and sequential write. They
-include unsuccessful calls and EOF probes. Check `command_seconds`
-for the entire suite, which also exercises other BDOS functions.
-
-**Altair floppy.** The runner sends `bench floppy` before the first
-SIMH boot and `bench report` after leaving CP/M. The `floppy-` rows
-count data reads, data writes and status or control accesses through
-the copy. They include any disk work performed during dispatch.
-Use the separate PIP command time for the copy alone. The runner
-remounts the second disk and checks the result outside the interval.
-
-**Sequential transfers.** The runner starts `bench records` before
-booting each CP/M slice and uses `bench report` after returning to the
-monitor. Each slice must complete 130 sequential reads from `DATA.BIN`
-and 130 writes to the PIP destination. PIP writes under a temporary
-extension before renaming the file. The count excludes marker reads,
-EOF probes and close. The runner verifies the final contents of both
-files after close. A failed verification or cleanup excludes the run
-from the averages.
-
-Use `slice-0-dma-read`, `slice-0-dma-write` and the corresponding
-`slice-3` rows in `report.json`. Each interval covers IORQ dispatch
-through the DMA handoff, including the record identification check.
-The `ka-` and `ak-` rows under each slice measure local disk activity
-during K to A and A to K respectively. After the marker read, three
-carriage returns delimit the two commands. Block reads and writes
-include positioning and sync. The `back`, `forward` and `sync` rows
-measure those calls separately within the block totals. Count them
-only once.
-
-**Interpreting results.** For each timed row, `benchmark_summary`
-records the count range and the mean and range of the per-run totals.
-The `per_operation` statistics average each run's total divided by its
-count. Runs with no calls contribute only to the totals. Timer1 uses
-a divide-by-64 clock for the file and floppy tests. Before each batch
-the firmware forces a wrap and checks that the overflow
-interrupt counts it. At 20 MHz a single request can span nearly
-53.5 seconds. An unserviced overflow, a saturated counter or a total
-that exceeds 32 bits invalidates the batch. The reported totals are
-CPU cycles. Use `copies` for complete PIP times, including guest work
-and close.
-
-<a id="compare-raw-disk-interfaces"></a>
-
-### Check raw HDSK transfers
-
-Use a prepared test card and stock Rev 6 firmware.
-The board must run at 10 MHz with I/O wait
-coverage from 00h to FFh. Leave `/SIMHTST` free and use the prepared
-card’s standard files. Run the direct drive tests and benchmark from the repository root.
-
-```sh
-pio run -e host -t z80asm
-python -B firmware/test/run_disk_bench.py run
-```
-
-To rehearse first, build the host integration runner and use the
-extracted card contents and CP/M 2.2 reference disk as for the normal
-[rehearsal](#rehearse-without-hardware).
-
-```sh
-pio run -e host -t integration
-python -B firmware/test/run_disk_bench.py rehearse \
-    --card guest/build/sd-card --cpm2 guest/build/sd-card/SIMH/CPM2.DSK
-```
-
-The runner creates two disposable 8 MiB raw images, one read-only, a
-1 KiB raw image and a copy of the test floppy. The guest checks mount
-discovery, geometry, read/write round trips, the last block,
-invalid requests, write protection and HDSK reset behavior. After the
-benchmark, the runner unmounts the images, reads back the data from the
-files and removes the fixtures.
-
-Each timed row transfers 64 KiB using 128 HDSK sectors of 512 bytes or
-512 HDSK records of 128 bytes by default. The nonsequential rows visit
-the same 512-byte groups with a stride of 73 modulo 128. Each AltairZ80
-HDSK group uses four physical sectors. Use `--romwbw` to select
-RomWBW's 512-byte sectors and 256 sectors per track. This also tests
-small raw images and rejects requests past their actual file length.
-
-The FEh elapsed timer measures guest execution and disk I/O, including
-the cost of marking or checking each 128-byte record with its block
-number. After timing, the guest verifies writes and repeats reads through HDSK.
-It clears the read buffer before each verification and compares every byte. The `benchmark` rows in
-`report.json` give elapsed milliseconds and bytes per second. Use
-hardware results for throughput comparisons.
 
 ## Prepare the card
 
@@ -562,9 +370,9 @@ and stop when the CP/M prompt returns. This includes closing the file.
    `K:RPT0.BIN` or `K:RPT3.BIN`, then remove `A:LOCAL.BIN` again. On slice
    0, copy `PIP.COM` to `K:PIP.COM` for the standalone BDOS check below.
 
-After both boots, run `reset`, `unmount 1` and `unshare C`. Keep all timings with
-the [serial comparison] results. Use the same board, card, clock and
-input file when comparing builds.
+After both boots, run `reset`, `unmount 1` and `unshare C`. Keep all timings
+with the [serial comparison] results. Use the same board, card, clock and input
+file when comparing builds.
 
 ### Standalone BDOS copies
 
@@ -707,9 +515,9 @@ the original font afterwards.
 [smoke test]: #smoke-test
 [optional tests]: #optional-tests
 [CP/M copy times]: #time-a-cpm-file-copy
-[host monitor]: host-integration.md#start-the-monitor
+[host monitor]: host-monitor.md#start-the-monitor
 [prepare a dedicated SD card]: #prepare-the-card
-[initialized from the distribution]: ../../guest/README.md#get-the-guest-binaries
+[initialized from the distribution]: ../guides/sd-card.md#whats-on-the-card
 [backup directory]: #backups-and-recovery
 [test files]: #test-files
 [RTC]: #real-time-clock
@@ -720,15 +528,19 @@ the original font afterwards.
 [guest tests]: guest-tests.md
 [ZSDOS runtime]: zsdos-runtime.md#from-the-monitor-to-0100h
 [boot the OS]: ../guides/romwbw.md#start-the-rom-and-choose-a-disk-slice
-[map the share]: ../guides/romwbw.md#start-cpnet-and-map-the-drive
+[map the share]: ../guides/cpnet.md#start-cpnet-and-map-the-drive
 [Send a batch]: ../guides/monitor.md#send-from-minicom-with-zmodem
 [Receive the results]: ../guides/monitor.md#send-to-minicom-with-zmodem
 [local and mapped drives]: romwbw-port.md#copy-between-local-and-mapped-drives
-[feature switch]: ../guides/firmware-installation.md#select-firmware-features
+[feature switch]: ../guides/custom-firmware.md#select-firmware-features
 [host tests]: firmware-build.md#run-the-host-tests
 [BDOSTEST]: #native-and-cpm-programs
 [both RomWBW slices]: #romwbw-disk-slices-and-cpnet
 [PIP copies]: #time-a-cpm-file-copy
 [wired loopback test]: guest-tests.md#aciatest--acia-and-uart
-[those protocols enabled]: ../guides/firmware-installation.md#select-firmware-features
-[reserve the SPI header]: ../hardware/io-expander.md#reserve-populated-spi-headers
+[those protocols enabled]:
+  ../guides/custom-firmware.md#select-firmware-features
+[reserve the SPI header]:
+  ../hardware/io-expander.md#reserve-populated-spi-headers
+[Measuring size and speed]: measuring-performance.md
+[timing comparison procedure]: measuring-performance.md#compare-timings

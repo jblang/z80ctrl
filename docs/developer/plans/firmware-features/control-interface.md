@@ -812,30 +812,30 @@ scripts and the report generator were under
 `35448d57d3b314d6afb1772bb9b4786c9511cd0de9f10fd8b1f4a48fa0c03063`.
 
 [installation guide]: ../../../guides/firmware-installation.md
-[RomWBW guide]: ../../../guides/romwbw.md#update-an-existing-disk
+[RomWBW guide]: ../../../guides/sd-card.md#upgrade-a-romwbw-disk
 [port]: ../../romwbw-port.md
 [build ROM]: ../../romwbw-port.md#build-the-rom-and-disk-image
 [checks]: ../../firmware-build.md#run-the-host-tests
-[module size tool]: ../../firmware-build.md#measure-flash-and-static-sram-by-module
-[guest build]: ../../../../guest/README.md#build-the-guest-software
+[module size tool]: ../../measuring-performance.md#measure-flash-and-static-sram-by-module
+[guest build]: ../../guest-build.md#assemble-the-programs
 [package]: ../../host-integration.md#test-a-package-before-copying-it-to-a-card
 [hardware]: ../../hardware-validation.md
 [audit]: ../../build-docs.md#audit-conditional-code
 [IOX validation]: ../loose-ends/iox-hardware-validation.md
 [bdos.c]: ../../../../firmware/lib/emulation/bdos/bdos.c
 [ZSDOS]: ../../../../guest/zsdos.asm
-[wire reference]: ../../../reference/dma-and-byte-io.md
+[wire reference]: ../../../reference/control-interface.md
 [guest calling conventions]: ../../../reference/guest-assembly.md
 [ZSDOS runtime]: ../../zsdos-runtime.md
 [control.c]: ../../../../firmware/lib/emulation/control.c
-[PRG]: ../../../reference/dma-and-byte-io.md#native-prg-abi
-[FAT]: ../../../reference/dma-and-byte-io.md#native-fat-files-and-directories-0x300x41
+[PRG]: ../../../reference/control-interface.md#native-prg-abi
+[FAT]: ../../../reference/control-interface.md#native-fat-files-and-directories-30h4fh
 [library]: ../../../../guest/z80ctrl.asm
 [CAT]: ../../../../guest/cat.asm
-[metadata]: ../../../reference/dma-and-byte-io.md#path-and-directory-operations
-[SYSINFO]: ../../../reference/dma-and-byte-io.md#sysinfo-01h
+[metadata]: ../../../reference/control-interface.md#path-and-directory-operations
+[SYSINFO]: ../../../reference/control-interface.md#sysinfo-01h
 [SIMH cleanup]: ../complete/firmware/simh-pseudo-device.md#retiring-redundant-dma-services
-[SPI transfer]: ../../../reference/dma-and-byte-io.md#spi-transfer-60h
+[SPI transfer]: ../../../reference/control-interface.md#spi-transfer-60h
 [stop]: ../../../../firmware/lib/bus/z80.c
 [Guest regressions]: ../../../../firmware/test/integration/guests.py
 [BDOS mocks]: ../../../../firmware/test/bdos_mock_test.c

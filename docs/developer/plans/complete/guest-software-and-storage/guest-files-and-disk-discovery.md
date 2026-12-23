@@ -18,7 +18,7 @@ image and the UART log.
 - **CP/M 2.2 status display (low priority).** Extract `CPNETSTS.COM`
   from the [user 4 library](../../../romwbw-port.md#cpnet-client-archives)
   `CPN12Z8C.LBR` into user 0 on slice 0.
-  [Map K to export C](../../../../guides/romwbw.md#start-cpnet-and-map-the-drive)
+  [Map K to export C](../../../../guides/cpnet.md#start-cpnet-and-map-the-drive)
   and check that CPNETSTS shows K as the sole remote drive. The
   [earlier status check](../builds-tests-and-documentation/guest-service-board-tests.md#hardware-run-on-2026-12-11)
   used CP/M 3.

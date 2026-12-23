@@ -137,12 +137,12 @@ Lost? Start with the [source map], [task index], [monitor commands],
 [PlatformIO]: firmware-build.md#build-rev-6
 [change checklist]: verifying-changes.md#required-checks
 [Run unit tests]: firmware-build.md#run-the-host-tests
-[Run the monitor on my computer]: host-integration.md#start-the-monitor
+[Run the monitor on my computer]: host-monitor.md#start-the-monitor
 [integration]: host-integration.md#run-the-integration-tests
 [Investigate a failure]: host-integration.md#investigate-a-failure
-[Build guest programs]: ../../guest/README.md#build-the-guest-software
-[Compare both assemblers]: ../../guest/README.md#check-compatibility-with-sjasmplus
-[Stage card files]: ../../guest/README.md#stage-an-sd-card
+[Build guest programs]: guest-build.md#assemble-the-programs
+[Compare both assemblers]: guest-build.md#check-compatibility-with-sjasmplus
+[Stage card files]: guest-build.md#stage-an-sd-card
 [Build the RomWBW ROM and disk]: romwbw-port.md#build-the-rom-and-disk-image
 [Compare staged CP/NET clients with the fork build]: verifying-changes.md#test-uncommitted-romwbw-changes
 [RomWBW build tools]: romwbw-port.md#build-the-rom-and-disk-image
@@ -156,12 +156,12 @@ Lost? Start with the [source map], [task index], [monitor commands],
 [smoke test]: hardware-validation.md#smoke-test
 [Back up and update guests]: hardware-validation.md#update-the-card
 [Recover an interrupted card update]: hardware-validation.md#backups-and-recovery
-[measurement rules]: verifying-changes.md#measure-flash-and-sram
-[repeat the workload]: verifying-changes.md#compare-timings
+[measurement rules]: measuring-performance.md#measure-flash-and-sram
+[repeat the workload]: measuring-performance.md#compare-timings
 [finish the plan]: plan-guide.md#finish-and-archive
 [source map]: firmware-architecture.md#source-map
 [task index]: ../guides/task-index.md
 [monitor commands]: ../reference/monitor-commands.md
 [guest API]: ../reference/guest-assembly.md
-[wire format]: ../reference/dma-and-byte-io.md
+[wire format]: ../reference/control-interface.md
 [open plans]: plans/README.md

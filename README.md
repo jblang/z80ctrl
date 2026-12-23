@@ -32,9 +32,8 @@ retrocomputer.
 ## Latest development build
 
 Get the Rev 6 firmware, guest programs, and RomWBW in a single ZIP. Extract it
-on your computer. For a new FAT32 card, copy the contents of `sd_card/` to
-the root. For an existing card, [back up and upgrade your disk images]
-first. Then [upload the packaged firmware].
+on your computer and [prepare a new SD card] or [upgrade the one you have].
+Then [upload the packaged firmware].
 
 New packages include `manifest.json`, which identifies the source revisions
 and records the build details and file hashes. Keep it with your download
@@ -66,7 +65,7 @@ See the [license and third-party attribution].
 [AltairZ80 disk images]: docs/guides/altairz80-disk-images.md
 [RomWBW]: docs/guides/romwbw.md
 [directly from a FAT32 SD card]: docs/guides/cpm-on-fat.md
-[CP/NET]: docs/guides/romwbw.md#share-sd-card-files-with-cpnet
+[CP/NET]: docs/guides/cpnet.md
 [Serial monitor]: docs/guides/monitor.md
 [file management]: docs/guides/monitor.md#file-management
 [ZMODEM file transfers]: docs/guides/monitor.md#transfer-a-file-over-serial
@@ -80,14 +79,15 @@ See the [license and third-party attribution].
 [Firmware installation]: docs/guides/firmware-installation.md
 [Run a program from the monitor]: docs/guides/monitor.md#run-your-first-program
 [Test the monitor and guest software without a board]:
-  docs/developer/host-integration.md
+  docs/developer/host-monitor.md
 [Set up a developer checkout]: docs/developer/README.md
 [Command cheat sheet for builds and tests]: docs/developer/cheat-sheet.md
 [Project blog]: docs/blog/README.md
 [Download the latest Rev 6 package]:
   https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
-[back up and upgrade your disk images]:
-  docs/guides/firmware-installation.md#prepare-the-sd-card
+[prepare a new SD card]: docs/guides/sd-card.md
+[upgrade the one you have]:
+  docs/guides/sd-card.md#upgrade-an-existing-card
 [Upload the packaged firmware]:
   docs/guides/firmware-installation.md#upload-the-downloaded-hex
 [Boot RomWBW on the 512 KiB CPU/RAM/RTC companion board]: docs/guides/romwbw.md
@@ -98,5 +98,5 @@ https://www.youtube.com/watch?v=M8EIAxMpA-o&list=PLwP_dSEH4Oi_jAljWQ1H-TBiBL34Lq
 [RC2014 discussion group]: https://groups.google.com/forum/#!forum/rc2014-z80
 [GitHub issues]: https://github.com/jblang/z80ctrl/issues
 [pull requests]: https://github.com/jblang/z80ctrl/pulls
-[contribution guide]: docs/developer/README.md#contribute-changes
+[contribution guide]: CONTRIBUTING.md
 [license and third-party attribution]: LICENSE.md

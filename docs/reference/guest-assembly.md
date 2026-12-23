@@ -12,7 +12,7 @@ on failure. Branch on Z/NZ immediately after the call.
 | Service | Status family |
 | --- | --- |
 | Native SD files | FatFs `FR_*` |
-| Byte I/O | See the [individual calls](#console-and-byte-io). |
+| Byte I/O | See the [individual calls]. |
 
 Call `z8c_probe` or `z8c_dma_require` once at startup before using
 the control pair.
@@ -102,10 +102,10 @@ sequence intact if an interrupt handler also accesses FEh.
 | `set_speed` | HL = requested CPU kHz (zero = maximum) | Set the rounded clock divider. Read back the actual frequency with `get_speed`. |
 | `set_tail` | HL = command-tail address | Relocate tail, initially 0080h. |
 
-The command tail contains a length byte followed by a leading space and
-a path or pattern relative to the SD root. Native launch arguments are delivered in guest RAM at launch. See [SIMH files and paper tape](dma-and-byte-io.md#simh-files-and-paper-tape)
-for path rules and the [FEh wire reference](dma-and-byte-io.md#simh-pseudo-device-feh)
-for clock formats and interrupt requirements.
+The command tail contains a length byte followed by a leading space and a path
+or pattern relative to the SD root. Native launch arguments are delivered in
+guest RAM at launch. See [SIMH files and paper tape] for path rules and the
+[FEh wire reference] for clock formats and interrupt requirements.
 
 For [timer polling], write `Z8C_CMD_UPTIME_MS` to CTRL
 and read the four-byte millisecond count from DATA. The [timer example]
@@ -226,10 +226,9 @@ before proceeding.
 
 ## Disk images
 
-Use the [SIMH HDSK controller](dma-and-byte-io.md#simh-hard-disk-controller-fdh).
-HDSK units 0–6 correspond to monitor slots 1–7. Sector size and track
-geometry depend on the mounted image. Altair floppy images still use
-the 88-DISK ports 08h–0Ah.
+Use the [SIMH HDSK controller]. HDSK units 0–6 correspond to monitor slots 1–7.
+Sector size and track geometry depend on the mounted image. Altair floppy
+images still use the 88-DISK ports 08h–0Ah.
 
 | Call | Parameters | Returns |
 | --- | --- | --- |
@@ -283,17 +282,22 @@ clock interface]
 
 [z80ctrl.asm]: ../../guest/z80ctrl.asm
 [native program]: ../guides/native-programming.md
-[native PRG ABI]: dma-and-byte-io.md#native-prg-abi
-[control bits and reset behavior]: dma-and-byte-io.md#acia-serial-ports
-[selector table]: dma-and-byte-io.md#external-expanders
-[timer polling]: dma-and-byte-io.md#timer-port-access
+[native PRG ABI]: control-interface.md#native-prg-abi
+[control bits and reset behavior]: io-ports.md#acia-serial-ports
+[selector table]: control-interface.md#external-expanders
+[timer polling]: control-interface.md#timer-commands-11h13h
 [timer example]: ../../guest/ticks.asm
 [22-byte result buffer]: ../../firmware/lib/emulation/fat/fat.h
 [File-reading example]: ../../guest/cat.asm
-[control transactions]: dma-and-byte-io.md#control-transactions
+[control transactions]: control-interface.md#control-transactions
 [guest test]: ../../guest/z8ctest.asm
-[shared BDOS service]: dma-and-byte-io.md#shared-bdos-service-0x50
+[shared BDOS service]: bdos-service.md#shared-bdos-service-50h57h
 [standalone runtime]: ../developer/zsdos-runtime.md
-[runtime interface]: dma-and-byte-io.md#standalone-zsdos
-[Drive and user behavior]: ../guides/cpm-on-fat.md#drive-letters-and-fat-directories
-[Standalone clock interface]: dma-and-byte-io.md#standalone-zsdos
+[runtime interface]: bdos-service.md#standalone-zsdos
+[Drive and user behavior]:
+  ../guides/cpm-on-fat.md#drive-letters-and-fat-directories
+[Standalone clock interface]: bdos-service.md#standalone-zsdos
+[individual calls]: #console-and-byte-io
+[SIMH files and paper tape]: io-ports.md#simh-files-and-paper-tape
+[FEh wire reference]: io-ports.md#simh-pseudo-device-feh
+[SIMH HDSK controller]: io-ports.md#simh-hard-disk-controller-fdh

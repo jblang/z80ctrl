@@ -212,7 +212,7 @@ protocol, so MISO carries data in both directions.
 [bill of materials (CSV)]: ../../hardware/z80ram/z80ram_bom_REV2.csv
 [Hardware selection]: getting-started.md
 [select its RTC driver]:
-  ../guides/firmware-installation.md#rtc-firmware-selection
+  ../guides/custom-firmware.md#select-the-rtc-driver
 [Bench tools and soldering preparation]: getting-started.md#before-you-solder
 [Backplane options]: getting-started.md#backplane-options
 [SPI I/O expander board]: io-expander.md

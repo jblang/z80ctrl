@@ -395,7 +395,7 @@ two partial pages. Confirm the offsets and page counts on the current
 host build. Measure the file read and guest write separately in
 [block_io](../../../../../firmware/lib/emulation/dma.c).
 
-1. Add two cases to the [bus benchmark](../../../hardware-validation.md#time-bus-operations).
+1. Add two cases to the [bus benchmark](../../../measuring-performance.md#time-bus-operations).
    Time only `mem_write16` from a prepared 512-byte RAM buffer to
    guest addresses 4064h and 406Ch. Their low bytes are 100 and 108
    decimal. Report each offset separately. The existing `write512`
@@ -603,7 +603,7 @@ and `write-block-406c` cases to [benchmark.c](../../../../../firmware/src/benchm
 (diagnostic `transfer()` stack frame `0x0636` = 1,590 bytes before saved
 registers and nested calls), [guests.py](../../../../../firmware/test/integration/guests.py),
 [test_board.py](../../../../../firmware/test/test_board.py), and
-[hardware-validation.md](../../../hardware-validation.md#time-bus-operations).
+[hardware-validation.md](../../../measuring-performance.md#time-bus-operations).
 [memory_transfer_mock_test.c](../../../../../firmware/test/memory_transfer_mock_test.c)
 was extended with `data_output` direction assertions, unaligned 512-byte,
 single-byte, and full-page RAM/flash checks, and a failed `f_read` test
@@ -980,7 +980,7 @@ or sequence of repeated copies on the accepted build first.
 
 ### Integrated benchmarks
 
-The [timed smoke test](../../../hardware-validation.md#time-debugger-operations-and-sequential-records)
+The [timed smoke test](../../../measuring-performance.md#time-debugger-operations-and-sequential-records)
 now collects 71 rows in one diagnostic build. Three host rehearsals
 and three board runs passed with all 12 copies per platform, readback
 and cleanup. See the [integrated results](firmware-optimization/integrated-means.csv) for the counts,
@@ -1174,7 +1174,7 @@ The original board firmware was restored and all 131,072 flash bytes verified.
 ### RomWBW block timing
 
 A temporary diagnostic build at `7e0fc5d` used the stock flags and
-the [extended record timer](../../../hardware-validation.md#time-debugger-operations-and-sequential-records).
+the [extended record timer](../../../measuring-performance.md#time-debugger-operations-and-sequential-records).
 After the marker read, the next two carriage returns on ACIA0 start
 the PIP copies. The third ends the measurement. Count block requests
 through bus handoff. Time forward and backward seeks in `prepare_block_io`

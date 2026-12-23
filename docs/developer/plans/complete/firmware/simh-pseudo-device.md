@@ -81,8 +81,8 @@ bundled the CP/M disks. It was the baseline for the DMA removal.
 
 The phases below follow the implementation order. The detailed trial
 notes retain the original acceptance criteria, including checks replaced
-when the design changed. The [FEh reference](../../../../reference/dma-and-byte-io.md#simh-pseudo-device-feh)
-and [FDh reference](../../../../reference/dma-and-byte-io.md#simh-hard-disk-controller-fdh)
+when the design changed. The [FEh reference](../../../../reference/io-ports.md#simh-pseudo-device-feh)
+and [FDh reference](../../../../reference/io-ports.md#simh-hard-disk-controller-fdh)
 describe the shipped protocols.
 
 | Phase | Experiment | Decision and evidence |
@@ -415,7 +415,7 @@ implementation.
 
 The final mapper keeps page 1 mapped at 8000h–FFFFh. Bank 0 uses page 0
 and banks 1–14 use pages 2–15, with no memory copies on switches. Generate
-the matching guest with the [CP/M 3 disk builder](../../../host-integration.md#regenerate-the-packaged-cpm-3-disk).
+the matching guest with the [CP/M 3 disk builder](../../../guest-build.md#regenerate-the-packaged-cpm-3-disk).
 
 #### Hard disk transfers
 
@@ -514,7 +514,7 @@ partial request. The read-only UART routing selector at 15h lets the
 ACIA test detect file redirection before sending a loopback byte.
 
 The [RomWBW port guide](../../../romwbw-port.md#hbios-drivers-and-avr-services)
-describes the drivers. The [retired DMA commands](../../../../reference/dma-and-byte-io.md#retired-dma-commands)
+describes the drivers. The [retired DMA commands](../../../../reference/control-interface.md#update-programs-from-older-firmware)
 and [guest assembly reference](../../../../reference/guest-assembly.md#simh-pseudo-device)
 cover the changes for native programs.
 
@@ -569,7 +569,7 @@ consumes the URL and returns an empty stream. An attach reply is one
 byte, zero on success. The reader returns 1Ah on its first read past
 EOF and zero thereafter. The CPU rate is latched in kHz, low byte first,
 and a zero request selects maximum speed. See the
-[byte I/O reference](../../../../reference/dma-and-byte-io.md#simh-pseudo-device-feh)
+[byte I/O reference](../../../../reference/io-ports.md#simh-pseudo-device-feh)
 for the hardware bank layout and interrupt delivery.
 
 | Command | Following I/O |
@@ -1157,7 +1157,7 @@ Removed the experimental C000h mapper, its copy routine and the
 it. Subsequent switches need only the mapper write and use no temporary
 AVR buffer. Full session exit returns the hardware mapping to bank zero.
 
-The [CP/M 3 disk builder](../../../host-integration.md#regenerate-the-packaged-cpm-3-disk)
+The [CP/M 3 disk builder](../../../guest-build.md#regenerate-the-packaged-cpm-3-disk)
 uses the final host runner with copies of the CP/M 2.2 reference disk
 in A: and the CP/M 3 reference disk in B:. The CP/M 2.2 READ and WRITE
 clients exchange the BIOS and GENCPM configuration with the host, and
@@ -1594,7 +1594,7 @@ replace the disk after regenerating the asset. The extracted ZIP's
 disk matches the asset byte for byte, and `integration-all` passes on
 that ZIP. The user guide covers the supplied disk and its native
 banking requirements, while the regeneration procedure is in the
-[developer guide](../../../host-integration.md#regenerate-the-packaged-cpm-3-disk).
+[developer guide](../../../guest-build.md#regenerate-the-packaged-cpm-3-disk).
 Logs and the tested ZIP are in `scratch/cpm3-package/`.
 
 #### Stock Rev 6 firmware and disk images (2026-12-21)
@@ -1709,7 +1709,7 @@ UART route packing, unused disk metadata and DMA timer state saved
 
 #### HDSK timings on the host (2026-12-21)
 
-The revised [disk benchmark](../../../hardware-validation.md#check-raw-hdsk-transfers)
+The revised [disk benchmark](../../../measuring-performance.md#check-raw-hdsk-transfers)
 transferred 64 KiB per row on the host. The earlier DMA comparisons
 used physical hardware. These timings cannot establish a change in
 board throughput.
@@ -1843,7 +1843,7 @@ size deltas, peak stack use, host mocks and integration, repeat transfers
 with the packaged assets, throughput comparisons and published setup
 and protocol details. The results above cover those checks apart from
 [peak stack use](../../loose-ends/simh-stack.md). The [user guide](../../../../guides/altairz80-disk-images.md)
-and [protocol reference](../../../../reference/dma-and-byte-io.md#simh-pseudo-device-feh)
+and [protocol reference](../../../../reference/io-ports.md#simh-pseudo-device-feh)
 give the verified setup and limitations.
 
 #### Rev 6 hardware runs

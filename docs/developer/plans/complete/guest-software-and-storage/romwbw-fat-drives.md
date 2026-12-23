@@ -3,9 +3,9 @@
 **Complete.** Commit `15b8a08` moved file requests to the shared BDOS
 mailbox. Commit `f23d9d8` restored stock `NETWORK` drive mapping on both
 slices. The proposed `FATDRV` command below was superseded. See the
-[implementation and tests](#outcome) and [CP/NET setup](../../../../guides/romwbw.md#share-sd-card-files-with-cpnet).
+[implementation and tests](#outcome) and [CP/NET setup](../../../../guides/cpnet.md#share-sd-card-files-with-cpnet).
 
-Make a monitor-exported FAT directory available as an ordinary drive in a booted RomWBW CP/M 2.2 or CP/M 3 system. Keep CP/NET's resident drive routing and replace its Z80-to-AVR packet exchange with direct file operations. A user who has exported `/SHARE` as server drive C should be able to map it to K with one CP/M command, run `PIP A:=K:FILE.BIN`, and still use K at the next prompt. Keep `RDATE` working on boards with an RTC. [Current setup](../../../../guides/romwbw.md#share-sd-card-files-with-cpnet)
+Make a monitor-exported FAT directory available as an ordinary drive in a booted RomWBW CP/M 2.2 or CP/M 3 system. Keep CP/NET's resident drive routing and replace its Z80-to-AVR packet exchange with direct file operations. A user who has exported `/SHARE` as server drive C should be able to map it to K with one CP/M command, run `PIP A:=K:FILE.BIN`, and still use K at the next prompt. Keep `RDATE` working on boards with an RTC. [Current setup](../../../../guides/cpnet.md#share-sd-card-files-with-cpnet)
 
 ## Where to change the requester
 
@@ -15,7 +15,7 @@ Make a monitor-exported FAT directory available as an ordinary drive in a booted
 
 ## Direct file operations
 
-Use one synchronous submission on the existing RomWBW DMA port, 07h. Use the fixed shared mailbox at FEF0h. The request carries an operation, resolved export, user, FCB or other operand address, application DMA address and result. Define the packed layout and completion status together in C and assembly. Probe the service revision at installation so a mismatched guest and firmware fail before changing the drive table. Allocate a distinct opcode for the redirector. Standalone opcode 50h uses kernel state belonging to the COM launcher. [DMA contract](../../../../reference/dma-and-byte-io.md) · [Standalone mailbox](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/lib/emulation/bdos.h)
+Use one synchronous submission on the existing RomWBW DMA port, 07h. Use the fixed shared mailbox at FEF0h. The request carries an operation, resolved export, user, FCB or other operand address, application DMA address and result. Define the packed layout and completion status together in C and assembly. Probe the service revision at installation so a mismatched guest and firmware fail before changing the drive table. Allocate a distinct opcode for the redirector. Standalone opcode 50h uses kernel state belonging to the COM launcher. [DMA contract](../../../../reference/control-interface.md) · [Standalone mailbox](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/lib/emulation/bdos.h)
 
 For a sequential read, the AVR reads the required FCB fields, gets one 128-byte record through `cpmfs`, writes that record once to application DMA, updates the caller-visible FCB fields and returns status. A write reads the record once from application DMA. Preserve the logical drive byte, sequential and random positions, EOF behavior and partial-record padding. Reuse the standalone adapter's guest-memory transfer code where the semantics match. Keep the existing FAT cache and export write-protection checks. [Standalone record handling](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/lib/emulation/bdos.c) · [Shared filesystem](https://github.com/jblang/z80ctrl/blob/d250c877cded3136f45b9c764b2206bd3bf5769d/firmware/lib/emulation/cpmfs.h)
 
@@ -54,7 +54,7 @@ CPNETLDR on CP/M 2.2 or NDOS3 on CP/M 3 installs the matching requester.
 On either slice, the stock `NETWORK K:=C:[0]` command records the mapping
 in NDOS. When an application reads K, NDOS
 routes the request to SNIOS. When it reads a local drive, NDOS passes the
-call to local BDOS. [CP/NET setup](../../../../guides/romwbw.md#share-sd-card-files-with-cpnet)
+call to local BDOS. [CP/NET setup](../../../../guides/cpnet.md#share-sd-card-files-with-cpnet)
 
 ZSDOS and SNIOS submit opcode `50h` with the drive, user, operand and data
 address in the 12-byte mailbox at `FEF0h`. The AVR resolves the drive,
@@ -63,7 +63,7 @@ Standalone A names the launch directory and supports utility-path lookup. Outsid
 launch, A names export A and opens stay within the selected export. The
 shared service replaces AVR packet send and receive (`C0h` and `C1h`).
 Install the firmware, revision-05h ZSDOS runtime, ROM and matching combo
-image together. [Shared BDOS interface](../../../../reference/dma-and-byte-io.md#shared-bdos-service-0x50)
+image together. [Shared BDOS interface](../../../../reference/bdos-service.md#shared-bdos-service-50h57h)
 
 | Guest responsibility | Why it belongs there |
 | --- | --- |

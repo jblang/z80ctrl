@@ -80,7 +80,7 @@ the same ROM and disk. Record the seed printed by the runner and keep the
 trace showing the bank mapping and first fetch. Only scripted boots provide
 those diagnostics.
 
-[interactive target]: ../../../host-integration.md#start-the-monitor
+[interactive target]: ../../../host-monitor.md#start-the-monitor
 [debugger procedure]: ../../../../guides/monitor.md#debugging
 [packaged integration suite]: ../../../host-integration.md#test-a-package-before-copying-it-to-a-card
 [scripted boot]: ../../../host-integration.md#replay-a-boot

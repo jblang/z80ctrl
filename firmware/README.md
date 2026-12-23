@@ -4,4 +4,5 @@ This directory contains the AVR firmware and its PlatformIO configuration.
 
 - [Firmware installation](../docs/guides/firmware-installation.md)
 - [Developer guide](../docs/developer/README.md)
-- [Guest DMA and byte-I/O reference](../docs/reference/dma-and-byte-io.md)
+- [Build custom firmware](../docs/guides/custom-firmware.md)
+- [Control interface reference](../docs/reference/control-interface.md)

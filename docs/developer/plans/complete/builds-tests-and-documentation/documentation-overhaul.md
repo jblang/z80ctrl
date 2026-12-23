@@ -96,7 +96,7 @@ The DMA and byte-I/O reference is in `a421fb2`. Its raw example
 printed `DMA OK` in the emulator.
 
 - [Native z80ctrl programming](../../../../guides/native-programming.md)
-- [DMA and byte-I/O reference](../../../../reference/dma-and-byte-io.md)
+- [DMA and byte-I/O reference](../../../../reference/control-interface.md)
 
 ## 3. Generate a complete firmware code reference with Doxygen
 

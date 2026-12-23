@@ -12,8 +12,8 @@
  * - @ref utilities for parsers, file transfers, and terminal I/O.
  *
  * Use the <a href="../../../docs/developer/firmware-architecture.md">firmware architecture guide</a>
- * to trace a request, then find the <a href="../../../docs/developer/firmware-build.md#handlers-and-matching-tests">matching host tests</a>. See the
- * <a href="../../../docs/reference/dma-and-byte-io.md">DMA and byte-I/O reference</a>
+ * to trace a request, then find the <a href="../../../docs/developer/firmware-architecture.md#handlers-and-matching-tests">matching host tests</a>. See the
+ * <a href="../../../docs/reference/control-interface.md">control interface reference</a>
  * for the guest wire protocol, and the <a href="../../../docs/reference/guest-assembly.md">assembly library reference</a>
  * for Z80 register conventions.
  */
@@ -117,7 +117,7 @@
  * BDOS, IOX GPIO and guest SPI. Use @ref control_sel_write() to start
  * a command and @ref control_dat_read() or @ref control_dat_write()
  * to transfer DATA bytes.
- * See the <a href="../../../docs/reference/dma-and-byte-io.md#default-ports">byte-I/O reference</a>.
+ * See the <a href="../../../docs/reference/io-ports.md#default-ports">I/O port reference</a>.
  *
  * @section device_simh SIMH pseudo-device
  *
@@ -180,8 +180,8 @@
  * physical RTC for BDOS clock operations.
  * Guest directory entries carry file and label data. Native FAT metadata
  * calls expose FAT modification dates. For the protocol details, see the
- * <a href="../../../docs/reference/dma-and-byte-io.md">control wire reference</a>
- * and the <a href="../../../docs/guides/romwbw.md#share-sd-card-files-with-cpnet">CP/NET guide</a>.
+ * <a href="../../../docs/reference/bdos-service.md">BDOS and CP/NET service reference</a>
+ * and the <a href="../../../docs/guides/cpnet.md">CP/NET guide</a>.
  *
  * @section device_cleanup Guest exit
  *

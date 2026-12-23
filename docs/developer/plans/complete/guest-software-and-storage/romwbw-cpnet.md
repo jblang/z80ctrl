@@ -3,7 +3,7 @@
 **Complete.** The port and Rev 6 acceptance run closed in `3228010`.
 The [implementation record](#verification-record)
 covers the final runs and skipped checks. The port map below predates
-the [current DMA and byte-I/O interface](../../../../reference/dma-and-byte-io.md).
+the [current DMA and byte-I/O interface](../../../../reference/control-interface.md).
 The [RomWBW port guide](../../../romwbw-port.md#copy-between-local-and-mapped-drives)
 follows a file copy through the shipped HBIOS and CP/NET drivers.
 
@@ -334,7 +334,7 @@ The z80ctrl port supports RomWBW with CP/M 2.2, ZSDOS, and CP/M 3. Its HBIOS
 drivers use programmable byte-I/O channels and a shared port `0x07` for DMA.
 Standalone `.COM` and `.PRG` programs use the same firmware services. The
 implementation and its Rev 6 acceptance run are complete.
-[RomWBW boot guide](../../../../guides/romwbw.md) · [CP/NET guide](../../../../guides/romwbw.md#share-sd-card-files-with-cpnet)
+[RomWBW boot guide](../../../../guides/romwbw.md) · [CP/NET guide](../../../../guides/cpnet.md#share-sd-card-files-with-cpnet)
 
 ### RomWBW checkout and boot
 
@@ -376,7 +376,7 @@ restores defaults when the guest exits. [Default port mappings](https://github.c
 
 ### DMA and storage design
 
-Use the [DMA and byte-I/O reference](../../../../reference/dma-and-byte-io.md)
+Use the [DMA and byte-I/O reference](../../../../reference/control-interface.md)
 for opcode layouts and result values.
 
 - Reading port `0x07` resets framing and returns `0x5A`. A caller then writes
@@ -410,7 +410,7 @@ for opcode layouts and result values.
   The RomWBW fork builds the 8080-compatible DMA SNIOS for `CPN12Z8C.LBR`
   and uses `mkndos3.py` to install it in `NDOS3.COM` for `CPN3Z8C.LBR`.
   [CP/NET engine](https://github.com/jblang/z80ctrl/blob/df954436820602d70b3940436db3ce66c29653ff/firmware/lib/emulation/cpnet.c) · [CP/NET declarations](https://github.com/jblang/z80ctrl/blob/df954436820602d70b3940436db3ce66c29653ff/firmware/lib/emulation/cpnet.h)
-- The [CP/NET setup guide](../../../../guides/romwbw.md#share-sd-card-files-with-cpnet) covers client startup, drive mapping, and copying files on both CP/M versions.
+- The [CP/NET setup guide](../../../../guides/cpnet.md#share-sd-card-files-with-cpnet) covers client startup, drive mapping, and copying files on both CP/M versions.
 
 ### Rev 6 compatibility details
 

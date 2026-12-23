@@ -1,79 +1,23 @@
-# Run and test z80ctrl on your computer
+# Host integration tests
 
-The host targets compile the monitor and device handlers from your checkout.
-The interactive monitor and the [integration tests] use the same executable,
-with an emulated Z80, 512 KiB of banked RAM and a FAT disk image.
+This page is for anyone checking a change to the firmware or guest programs
+before trying it on a board. The integration tests run scripted sessions on the
+monitor and device handlers from your checkout, with an emulated Z80, 512 KiB
+of banked RAM and a FAT disk image. To type at the monitor yourself, see [Run
+the monitor on your computer].
 
 If you're starting with a fresh checkout, [install the development tools]
 first. Run PlatformIO from the repository root. Use `host` with Clang or GCC
 on macOS and Linux, or `host-win` with PlatformIO's MinGW on Windows.
 PlatformIO builds the [host tools] on demand.
 
-## Start the monitor
+## Run the integration tests
+
+The default suite assembles the guests and stages a card. That step needs the
+ZSDOS license from the RomWBW submodule.
 
 ```sh
 git submodule update --init guest/RomWBW
-pio run -e host -t interactive
-```
-
-The `interactive` target assembles the guests and stages them in
-`guest/build/sd-card/`. Staging requires the RomWBW submodule for the
-ZSDOS license. To boot RomWBW, [build the ROM and disk image] separately
-or supply the `sd_card` directory from the [Rev 6 package].
-
-The [launcher] runs the monitor in the current terminal. The monitor
-executes `/AUTOEXEC.Z8C` at startup if present. Live sessions have no
-cycle or time limit.
-
-At the `z80ctrl:/>` prompt, change to the directory containing the sample
-programs and run the greeting example. Enter `quit` to leave the monitor.
-
-```text
-z80ctrl:/>cd /examples
-z80ctrl:/EXAMPLES>greet
-Hello from my program!
-z80ctrl:/EXAMPLES>quit
-```
-
-- At the prompt, **Ctrl+C** cancels the current line. During a listing
-  such as `dump`, the host leaves the key queued until the next prompt.
-- While the Z80 runs, **Ctrl+C** goes to the guest. **Ctrl+]** or the
-  configured halt key returns to the monitor.
-- At the monitor prompt, `quit` closes the image and exits. The launcher
-  restores the terminal settings.
-
-See the [monitor command reference] for program loading, debugging and
-file operations.
-
-### Select the card and image
-
-The launcher copies the source directory into a writable 128 MiB FAT image.
-Writes leave the source directory untouched. By default the launcher
-discards the image on exit.
-
-| Variable | Effect |
-| --- | --- |
-| `Z80CTRL_CARD` | Use an existing directory as the card root and skip guest assembly and staging. |
-| `Z80CTRL_IMAGE` | Create or reopen a persistent image at this path outside the source directory. |
-
-```sh
-Z80CTRL_CARD=sd_card Z80CTRL_IMAGE=session.img pio run -e host -t interactive
-```
-
-An existing image takes precedence over `Z80CTRL_CARD`. Reopening it
-preserves disk contents and starts the Z80 with fresh RAM. Only one
-monitor can open an image at a time. Use `quit` to release it or choose
-a different image for each session.
-
-After rebuilding guests or switching cards, omit `Z80CTRL_IMAGE` or
-choose a new filename to pick up the changed files.
-
-## Run the integration tests
-
-The default suite stages the same guests as `interactive`. On a fresh
-checkout, [initialize the RomWBW submodule] first.
-
-```sh
 pio run -e host -t integration
 ```
 
@@ -135,37 +79,6 @@ adds GREET's debugger stops and ACIA trace. The `all` group boots both
 CP/M versions in that session. Set `Z80CTRL_BOOT_IDLE` to the number of
 seconds to wait at the first boot menu. The default is 0.2 seconds.
 
-<a id="time-sys_info-requests"></a>
-
-### Time FGETFREE requests
-
-```sh
-Z80CTRL_SUITE=benchmark pio run -e host -t integration
-```
-
-The runner checks that `bench micro` cleans up its scratch file when
-the disk image is missing and preserves an existing file with the
-same name. It then flips one bit in CTRL count read 2,048 and sets an error status in
-`FGETFREE` reply 2,048. Both guests must stop at the bad reply
-and `bench report` must reject the incomplete batch. The runner then
-times three fresh batches of 4,096 requests. Each batch must also
-pass the [port and memory checks](hardware-validation.md#time-bus-operations)
-and 4,096 SYSINFO command/count round trips. Each guest must stop on HALT.
-The runner checks every operation count and prints the mean and range
-in nanoseconds per operation, including the timer overhead. The `timer`
-row gives the shortest of 64 empty measurements.
-
-The separate loop timing in microseconds per request starts at the
-first CTRL write for `FGETFREE` and ends
-when the AVR releases /BUSRQ for the last reply. This includes emulation
-and guest checks between requests. Loading the program and printing the
-result happen outside the interval. Compare runs on the same host.
-Run [the same guest on hardware] to check the board separately.
-
-Use this build to [rehearse bus, file and debugger timings](hardware-validation.md#time-debugger-operations-and-sequential-records)
-with the two CP/M slices. The rehearsal needs the staged card and
-the system disk used by the board tests.
-
 ### Check monitor and file operations
 
 The [monitor tests] check command output and use mtools to verify the
@@ -201,35 +114,6 @@ halted Z80. The following cases isolate device and filesystem failures.
 | `zsdos-serial` | `cpmtest.com serial` checks IOBYTE routing and buffered input across console switches. |
 | `dsktest-block` | `dsktest` refuses a 512-byte block image and leaves it unchanged. |
 | `dsktest-short-floppy` and `dsktest-empty-floppy` | `mount` rejects short and empty disk images and leaves their bytes unchanged. |
-
-## Regenerate the packaged CP/M 3 disk
-
-The SD-card staging target copies the verified `guest/assets/CPM3.DSK`
-asset into `SIMH/CPM3.DSK`. The image adapts Peter Schorn's AltairZ80
-CP/M 3 disk to the z80ctrl two-window banking scheme. The modified
-`BIOS3.MAC` selects physical pages through port 78h, keeping page 1
-mapped at 8000h–FFFFh. The original C000h-common system is regenerated
-for 8000h using the CP/M 3 disk's assembler, linker and GENCPM.
-
-To update the packaged asset, use the supplied CP/M 2.2 disk and
-download the [CP/M 3 archive]. Install GNU mtools or build it with
-`pio run -e host -t mtools`. Run from the repository root.
-
-```sh
-pio run -e host
-python3 -B firmware/scripts/cpm3_image.py guest/assets/CPM2.DSK cpm3.zip -o guest/assets/CPM3.DSK
-pio run -e host -t sd-card
-Z80CTRL_SUITE=guests pio run -e host -t integration
-```
-
-On Windows, use `host-win`. Use `--runner` to specify an integration
-executable in another build directory. If mtools is outside your PATH,
-set `Z80CTRL_MTOOLS` to the executable built by PlatformIO.
-
-The [disk builder] runs CP/M 2.2 on the host to assemble and regenerate
-the modified system. It verifies the `z80ctrl banking` BIOS banner,
-57K TPA, banked load addresses and saved regeneration files before
-replacing the asset. The downloaded source disks are preserved.
 
 ## Check the packaged AltairZ80 disks
 
@@ -298,9 +182,9 @@ can leave a partial log.
 | [Console tests] with redirected input | 90 seconds per process, no cycle limit | Each case has a `.trace`. Cases from `console` through `guest-eof` rename the same image as they run. |
 | [Terminal tests] using a pseudoterminal | 30 seconds per expected response, 10 seconds for the launcher to exit | The `.log` includes diagnostics. The main session and reopen test share `session.img`. |
 
-When a scripted guest reaches the cycle limit, the trace shows the PC,
-recent instruction fetches and bank selections. It also reports the last
-port access, received control command and console byte if the guest used those services.
+When a scripted guest reaches the cycle limit, the trace shows the PC, recent
+instruction fetches and bank selections. It also reports the last port access,
+received control command and console byte if the guest used those services.
 
 ## How the host runs a guest
 
@@ -372,18 +256,13 @@ platforms and compilers before going offline. Cleaning a build leaves
 the download cache intact. If a checksum fails, remove just the named
 archive and retry with network access.
 
-[integration tests]: #run-the-integration-tests
+[Run the monitor on your computer]: host-monitor.md
 [install the development tools]: README.md#set-up-a-fresh-checkout
 [host tools]: #build-the-host-tools
-[launcher]: ../../firmware/test/integration/interactive.py
-[monitor command reference]: ../reference/monitor-commands.md
-[Rev 6 package]: ../../README.md#latest-development-build
-[build the ROM and disk image]: romwbw-port.md#build-the-rom-and-disk-image
-[initialize the RomWBW submodule]: #start-the-monitor
 [test runner]: ../../firmware/test/run_integration.py
 [RomWBW build prerequisites]: romwbw-port.md#build-the-rom-and-disk-image
 [replay a boot]: #replay-a-boot
-[locally staged card]: ../../guest/README.md#stage-an-sd-card
+[locally staged card]: guest-build.md#stage-an-sd-card
 [images, logs and traces]: #investigate-a-failure
 [Monitor and file commands]: #check-monitor-and-file-operations
 [monitor tests]: ../../firmware/test/integration/monitor.py
@@ -391,22 +270,19 @@ archive and retry with network access.
 [Comparison with the assembler listing]: #check-the-assembler-listing
 [Guest programs]: #check-the-guest-programs
 [guest suites]: guest-tests.md
-[Time FGETFREE requests]: #time-fgetfree-requests
-[the same guest on hardware]: guest-tests.md#benchmark-sys_info
+[Time FGETFREE requests]: measuring-performance.md#time-fgetfree-requests
 [Boots and relaunches]: #replay-a-boot
 [terminal tests]: ../../firmware/test/integration/test_terminal.py
 [disassembler test]: ../../firmware/test/integration/disasm.py
 [z80ops.asm]: ../../firmware/test/fixtures/z80ops.asm
 [guest tests]: ../../firmware/test/integration/guests.py
 [CP/M 2.2 archive]: https://schorn.ch/cpm/zip/cpm2.zip
-[CP/M 3 archive]: https://schorn.ch/cpm/zip/cpm3.zip
-[disk builder]: ../../firmware/scripts/cpm3_image.py
 [packaged AltairZ80 disks]: ../../firmware/test/integration/simh.py
 [selected bank]: hardware-validation.md#bank-isolation-and-guest-launch
 [boot tests]: ../../firmware/test/integration/romwbw.py
 [host build]: ../../firmware/test/integration/build.py
 [disk adapter]: ../../firmware/test/fat_image.h
-[CP/NET drive]: ../guides/romwbw.md#share-sd-card-files-with-cpnet
+[CP/NET drive]: ../guides/cpnet.md#share-sd-card-files-with-cpnet
 [host adapter]: ../../firmware/test/integration/board.c
 [RZ80 model]: https://github.com/rejunity/z80-from-schematics/tree/bfdb6a9c683ab60f23de313b066ca19a5a142295/cmodel
 [emulator build]: ../../firmware/test/integration/rz80.c

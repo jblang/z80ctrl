@@ -229,7 +229,7 @@ fault occurred spontaneously in the emulator.
 ## Original capture plan
 
 The old captures used console data port 01h and auxiliary data port 03h.
-With the [current default assignments](../../../../reference/dma-and-byte-io.md#default-ports),
+With the [current default assignments](../../../../reference/io-ports.md#default-ports),
 trigger on 11h for ACIA0 and 13h for ACIA1. Save the output of `assign`
 and `attach` with the trace.
 

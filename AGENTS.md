@@ -19,7 +19,7 @@ before editing. Follow the user's scope and stopping point.
 - Keep temporary work in `scratch/` and blog drafts in `docs/drafts/`.
   Every change to a post in `docs/blog/`, including a link repair, needs
   an explicit request for that post and `--approved PATH`.
-- Before AVR changes, [record the Rev 6 baseline](docs/developer/verifying-changes.md#measure-flash-and-sram).
+- Before AVR changes, [record the Rev 6 baseline](docs/developer/measuring-performance.md#measure-flash-and-sram).
   Preserve correctness and sequential record I/O speed.
 
 ## When to plan

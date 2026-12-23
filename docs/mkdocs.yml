@@ -11,6 +11,7 @@ not_in_nav: |
   /docs/README.md
   /docs/drafts/
   /firmware/lib/avr/README.md
+  /guest/README.md
 validation:
   links:
     anchors: warn
@@ -23,24 +24,30 @@ nav:
     - What you can do with z80ctrl: docs/overview.md
     - Hardware selection: docs/getting-started/hardware/getting-started.md
     - Firmware installation: docs/getting-started/guides/firmware-installation.md
+    - SD card setup: docs/getting-started/guides/sd-card.md
     - Monitor guide: docs/getting-started/guides/monitor.md
     - Running CP/M programs: docs/getting-started/guides/cpm-on-fat.md
     - Guides: docs/guides/monitor.html
     - Navigate by task: docs/getting-started/guides/task-index.md
   - Guides:
     - Software:
+      - Firmware installation: docs/guides/firmware-installation.md
+      - SD card setup and upgrades: docs/guides/sd-card.md
       - Monitor: docs/guides/monitor.md
       - CP/M on FAT: docs/guides/cpm-on-fat.md
       - AltairZ80 disk images: docs/guides/altairz80-disk-images.md
       - RomWBW: docs/guides/romwbw.md
+      - CP/NET file sharing: docs/guides/cpnet.md
       - Native programming: docs/guides/native-programming.md
-      - Firmware installation: docs/guides/firmware-installation.md
-    - Hardware:
+      - BASIC and Pascal: docs/guides/basic-and-pascal.md
+      - Custom firmware: docs/guides/custom-firmware.md
+    - Hardware assembly:
       - Hardware selection: docs/hardware/getting-started.md
       - Rev 6 assembly: docs/hardware/classic-assembly-rev6.md
       - Rev 3 and 4 assembly: docs/hardware/classic-assembly-rev34.md
       - CPU, RAM and RTC: docs/hardware/cpu-ram-rtc.md
       - I/O expander: docs/hardware/io-expander.md
+    - Hardware background:
       - Known issues: docs/hardware/known-issues.md
       - Classic design: docs/hardware/classic-design.md
       - Breadboard: docs/hardware/breadboard.md
@@ -49,11 +56,14 @@ nav:
     - Monitor commands: docs/reference/monitor-commands.md
     - Jumpers: docs/reference/classic-jumpers.md
     - Assembly library: docs/reference/guest-assembly.md
-    - DMA and byte I/O: docs/reference/dma-and-byte-io.md
+    - Control interface: docs/reference/control-interface.md
+    - I/O ports: docs/reference/io-ports.md
+    - BDOS and CP/NET service: docs/reference/bdos-service.md
     - Glossary: docs/reference/glossary.md
   - Development:
     - Developer guide: docs/developer/README.md
     - Command cheat sheet: docs/developer/cheat-sheet.md
+    - Contributing: CONTRIBUTING.md
     - Firmware and guest software:
       - Firmware architecture: docs/developer/firmware-architecture.md
       - Monitor implementation: docs/developer/monitor-implementation.md
@@ -62,12 +72,14 @@ nav:
       - Firmware API: doxygen/index.html
     - Build and test:
       - Firmware builds and unit tests: docs/developer/firmware-build.md
-      - Guest software and builds: guest/README.md
-      - Run and test z80ctrl on your computer: docs/developer/host-integration.md
+      - Building the guest software: docs/developer/guest-build.md
+      - Run the monitor on your computer: docs/developer/host-monitor.md
+      - Host integration tests: docs/developer/host-integration.md
       - Guest test suites: docs/developer/guest-tests.md
       - Hardware design: docs/developer/hardware-design.md
       - Hardware Validation: docs/developer/hardware-validation.md
       - Verifying changes: docs/developer/verifying-changes.md
+      - Measuring size and speed: docs/developer/measuring-performance.md
     - Project maintenance:
       - Workflow for coding agents: docs/developer/agent-workflow.md
       - Documentation style: docs/developer/style-guide.md

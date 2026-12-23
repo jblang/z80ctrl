@@ -1,22 +1,20 @@
 # Guest test suites
 
 The five suites run at the z80ctrl monitor. On a Rev 6 board you can exercise
-the fitted peripherals and check writes on disposable media. To run the
-suites on an emulated Z80, select the `guests` group in the
-[host integration guide](host-integration.md#choose-what-to-run).
+the fitted peripherals and check writes on disposable media. To run the suites
+on an emulated Z80, select the `guests` group in the [host integration guide].
 
 ## Set up the board
 
-Use the [default port assignments](../reference/guest-assembly.md#console-and-byte-io),
-including CTRL and DATA at `05h/06h`, HDSK at `FDh` and the SIMH pseudo-device at `FEh`.
-Run `break halt on` and `break reset off` to stop on HALT alone.
-Keep ACIA0 on UART0 for the console. The other three ports start detached.
-Connect ACIA1 to UART1 for `aciatest` and detach it afterwards.
+Use the [default port assignments], including CTRL and DATA at `05h/06h`, HDSK
+at `FDh` and the SIMH pseudo-device at `FEh`. Run `break halt on` and
+`break reset off` to stop on HALT alone. Keep ACIA0 on UART0 for the console.
+The other three ports start detached. Connect ACIA1 to UART1 for `aciatest` and
+detach it afterwards.
 
-Copy the [prepared card files](../../guest/README.md#get-the-guest-binaries)
-or [stage a card from source](../../guest/README.md#stage-an-sd-card).
-Check that the five suites and `cpmtest.com` are in `/TESTS` and that
-`zsdos.bin` is in the card root.
+Copy the [prepared card files] or [stage a card from source]. Check that the
+five suites and `cpmtest.com` are in `/TESTS` and that `zsdos.bin` is in the
+card root.
 
 On a disposable card, create two empty directories. Use server drive B:
 for `bdostest` and A: for `cpntest`. The commands below run each suite
@@ -48,9 +46,10 @@ z80ctrl:/TESTS>
 
 ### z8ctest — DMA and board services
 
-The [z8ctest suite](../../guest/z8ctest.asm) checks the following services.
+The [z8ctest suite] checks the following services.
 
-- Control discovery, launch argument delivery, buffer limits and reply cancellation.
+- Control discovery, launch argument delivery, buffer limits and reply
+  cancellation.
 - SIMH CPU speed round trip, stopwatch, and clock snapshot.
 - FAT reads, writes, seeks, metadata, renames and directory listings.
 - GPIO rejection of private chip 0 commands.
@@ -88,43 +87,41 @@ It prints
 `PASS: FGETFREE 4096` after all replies pass or `FAIL: FGETFREE` on the
 first bad reply. The batch skips the regular suite and needs no shares.
 
-Run `/TESTS/Z8CTEST.PRG benchio` to check repeated SYSINFO command dispatch without a bus grant.
-Each of 4,096 writes has a matching read. Expect `PASS: SELECTOR 4096`.
-The first mismatch stops the batch with `FAIL: SELECTOR`.
+Run `/TESTS/Z8CTEST.PRG benchio` to check repeated SYSINFO command dispatch
+without a bus grant. Each of 4,096 writes has a matching read. Expect
+`PASS: SELECTOR 4096`. The first mismatch stops the batch with
+`FAIL: SELECTOR`.
 
-For a whole-command timing, measure from the final carriage return to
-the next monitor prompt. This includes loading the guest and printing
-the result. The [host benchmark] also times the request loop. Use the
-[diagnostic build](hardware-validation.md#time-bus-operations) for
+For a whole-command timing, measure from the final carriage return to the next
+monitor prompt. This includes loading the guest and printing the result. The
+[host benchmark] also times the request loop. Use the [diagnostic build] for
 individual operations.
 
 ### bdostest — FAT-backed BDOS calls
 
-The [bdostest suite](../../guest/bdostest.asm) uses CALL 5 to verify drive
-and allocation information, sequential and random 128-byte records,
-zero-filled gaps, wildcard searches, shared file access across user
-numbers, rename, attributes, deletion, and write protection. It also
-checks that function 102 preserves the DMA buffer, function 103 accepts a
-leap-day modification stamp, and an invalid date leaves that stamp intact
-in the next directory search.
-The suite selects return-to-caller error handling so it can test write
-protection and continue with the other checks.
+The [bdostest suite] uses CALL 5 to verify drive and allocation information,
+sequential and random 128-byte records, zero-filled gaps, wildcard searches,
+shared file access across user numbers, rename, attributes, deletion, and write
+protection. It also checks that function 102 preserves the DMA buffer, function
+103 accepts a leap-day modification stamp, and an invalid date leaves that
+stamp intact in the next directory search. The suite selects return-to-caller
+error handling so it can test write protection and continue with the other
+checks.
 
 ### cpntest — exported-drive DMA
 
-The [cpntest suite](../../guest/cpntest.asm) checks the service revision
-and verifies the export with a marker. It creates a file, writes a record,
-reopens the file, verifies all 128 bytes and EOF, then removes the file.
-The last line reports `CPNTEST PASS` or `CPNTEST FAIL`.
+The [cpntest suite] checks the service revision and verifies the export with a
+marker. It creates a file, writes a record, reopens the file, verifies all 128
+bytes and EOF, then removes the file. The last line reports `CPNTEST PASS` or
+`CPNTEST FAIL`.
 
 ### aciatest — ACIA and UART
 
-The [aciatest suite](../../guest/aciatest.asm) checks the ACIA0 and ACIA1
-status ports, reset followed by polling, explicit initialization and
-optional UART1 loopback. Connect ACIA1 with `attach 1 rw uart1` before
-running the suite. Look for `[ACIA0 TX OK]`. The default run gives one
-pass and one skip. If either pair is redirected, the routing check fails
-and the suite stops before sending the loopback byte.
+The [aciatest suite] checks the ACIA0 and ACIA1 status ports, reset followed by
+polling, explicit initialization and optional UART1 loopback. Connect ACIA1
+with `attach 1 rw uart1` before running the suite. Look for `[ACIA0 TX OK]`.
+The default run gives one pass and one skip. If either pair is redirected, the
+routing check fails and the suite stops before sending the loopback byte.
 
 For both checks, disconnect other UART1 equipment, connect UART1 TX to
 UART1 RX and run `aciatest loopback`. Verify the UART1 attachment at the
@@ -134,10 +131,9 @@ flag, pauses and resumes RX with RTS, then verifies the byte. Run
 
 ### dsktest — Altair 88-DISK
 
-The eight checks in [dsktest](../../guest/dsktest.asm) cover mounted and
-unmounted status, drive selection, head movement, sector wraparound and
-sector writes and restoration. One write test checks that moving the head
-flushes a pending sector.
+The eight checks in [dsktest] cover mounted and unmounted status, drive
+selection, head movement, sector wraparound and sector writes and restoration.
+One write test checks that moving the head flushes a pending sector.
 
 - Without an argument, `dsktest` skips the three write checks.
 - With no disk mounted, only the unmounted-unit check runs. That check
@@ -194,27 +190,39 @@ CP/M BDOS is ready.
 z80ctrl:/TESTS>
 ```
 
-The [test program](../../guest/cpmtest.asm) loads at `0100h`, checks the
-drive login vector, and prints through the [BDOS runtime](../../guest/zsdos.asm)
-at CP/M's `CALL 0005h` entry point.
-To check filename arguments, also launch a known `.COM` that takes a
-filename and confirm it can read and write a disposable file. See the
-[standalone runtime](zsdos-runtime.md#from-the-monitor-to-0100h) for
-runtime lookup and argument setup.
+The [test program] loads at `0100h`, checks the drive login vector, and prints
+through the [BDOS runtime] at CP/M's `CALL 0005h` entry point. To check
+filename arguments, also launch a known `.COM` that takes a filename and
+confirm it can read and write a disposable file. See the [standalone runtime]
+for runtime lookup and argument setup.
 
 ## Interpret the results
 
-A full `z8ctest block <unit>` run reports `Summary: 9 passed, 0 failed, 0 skipped`.
-With the same setup, plain `z8ctest` reports 10 passes and one skip. Check
-a skip against the prerequisites above. For `FAIL: <name> (XX)`, look up the
-test's `nm_*` label and routine in its source. `XX` is a hexadecimal status
-or a test-specific tag. For example, `fat_file_io (08)` during setup signals
-an existing scratch directory. If a floppy write check reports `E5`, the
-suite could not verify restoration. Keep the image for inspection.
+A full `z8ctest block <unit>` run reports
+`Summary: 9 passed, 0 failed, 0 skipped`. With the same setup, plain `z8ctest`
+reports 8 passes and one skip. Check a skip against the prerequisites above.
+For `FAIL: <name> (XX)`, look up the test's `nm_*` label and routine in its
+source. `XX` is a hexadecimal status or a test-specific tag. For example,
+`fat_file_io (08)` during setup signals an existing scratch directory. If a
+floppy write check reports `E5`, the suite could not verify restoration. Keep
+the image for inspection.
 
 BDOSTEST and CPNTEST check their mapped directory before writing test files
 and leave both exports mounted. Use `unshare B` and `unshare A` at the
 monitor when finished. After an interrupted run, inspect any leftover files
 before reusing a fixture. Z8CTEST creates and cleans up its own `/_Z8CTST`.
 
-[host benchmark]: host-integration.md#time-sys_info-requests
+[host benchmark]: measuring-performance.md#time-fgetfree-requests
+[host integration guide]: host-integration.md#choose-what-to-run
+[default port assignments]: ../reference/guest-assembly.md#console-and-byte-io
+[prepared card files]: ../guides/sd-card.md#whats-on-the-card
+[stage a card from source]: guest-build.md#stage-an-sd-card
+[z8ctest suite]: ../../guest/z8ctest.asm
+[diagnostic build]: measuring-performance.md#time-bus-operations
+[bdostest suite]: ../../guest/bdostest.asm
+[cpntest suite]: ../../guest/cpntest.asm
+[aciatest suite]: ../../guest/aciatest.asm
+[dsktest]: ../../guest/dsktest.asm
+[test program]: ../../guest/cpmtest.asm
+[BDOS runtime]: ../../guest/zsdos.asm
+[standalone runtime]: zsdos-runtime.md#from-the-monitor-to-0100h

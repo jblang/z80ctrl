@@ -1,9 +1,9 @@
 # Verifying changes
 
 This page is for anyone changing the firmware, guest programs or docs. It
-covers how to review a change, choose the checks to run and measure its
-effect on size and speed. Run the commands from the repository root. For a
-quick list of commands, use the [command cheat sheet].
+covers how to review a change and choose the checks to run. Run the commands
+from the repository root. For a quick list of commands, use the [command cheat
+sheet]. To find out what a change costs, see [Measuring size and speed].
 
 ## Review the change
 
@@ -42,7 +42,7 @@ The style check covers every local change. Coding agents can use the
 | AVR firmware | `pio run -e rev6` and `pio run -e host -t check`. |
 | Guest assembly | `pio run -e host -t guest` and `pio run -e host -t guest-compare` with [SjASMPlus] on PATH. |
 | Monitor command | Check the [handler], [table], [reference] and [dispatch mock] together. |
-| DMA layout | Check [service headers and handlers], [guest library], [wire format], [calling conventions], [mocks] and [guest suites]. |
+| Control interface | Check [service headers and handlers], [guest library], [wire format], [calling conventions], [mocks] and [guest suites]. |
 | Monitor or guest scenarios | `pio run -e host -t integration`. For [packages], set `Z80CTRL_CARD` to the extracted `sd_card` and use `-t integration-all`. |
 | HBIOS | Work in the `guest/RomWBW/` submodule and [verify the port]. |
 | Board design | Follow the [hardware design guide] for the KiCad checks and exported files. |
@@ -109,74 +109,8 @@ contents have changed. Save the fork diff and hashes with the results.
 Use the package check once a clean fork commit and matching parent
 index have been authorized and prepared.
 
-## Measure flash and SRAM
-
-Keep the review within the change. Look first for redundant code, data
-and buffers. Preserve correctness and sequential record speed. Quantify
-costs on frequent paths and prefer simple code on uncommon paths.
-
-Choose fresh paths. Run the first command before edits and the second
-afterward with the same compiler, flags and features.
-
-```sh
-python3 -B docs/review.py size scratch/before
-python3 -B docs/review.py size scratch/after --against scratch/before
-```
-
-Each new folder contains the linked ELF, HEX and a JSON
-record with the checkout, changed paths, AVR compiler, environment flags,
-AVR configuration hash, image digest and totals. The comparison rejects
-different recorded build settings. Also check platform versions, headers,
-project overrides and local patches. A commit plus a list of modified
-paths cannot reconstruct a dirty build. Retain the patch or commit.
-
-Report totals and signed byte changes. Flash counts `.text + .data`,
-static SRAM counts `.data + .bss`. Measure stack and heap separately
-and flag material increases in peak use.
-Check large caller frames across guest execution. Confirm actual peak use
-with interrupts on the deepest path. Use [linked symbols] to explain
-growth, allowing for inlining, shared helpers, literals, alignment and
-unassigned bytes. Reconcile the breakdown to the linked total. Test one
-candidate at a time and remeasure the combination. Linker relaxation
-can change the combined saving.
-
-## Compare timings
-
-1. State the workload, metric, unit, direction and expected result.
-   Fix the board, clock, card, filesystem layout, guest versions and
-   initial data. Save image hashes, compiler options and the exact commands.
-   Distinguish host elapsed time, guest cycles, AVR cycles and UART time.
-2. Repeat the baseline on the same setup. Alternate baseline and candidate
-   to expose drift. Separate first allocation, repeated overwrite, close
-   and sync. Compare each slice and direction independently. For a client
-   and firmware change, hold one fixed while varying the other where
-   compatible. Use a RAM disk or fixed buffer to isolate storage costs.
-3. Verify bytes and adjacent guards, operation counts, status and cleanup.
-   Keep slow samples and failures. Report sample count, median and range
-   for each comparable group. Investigate reversals with focused counters
-   or a bus trace. Check SD ready waits and sector counts before blaming
-   dispatch. Label hypotheses and the next discriminating test.
-4. Use the [regular board runner] for end-to-end times. For deeper work
-   follow the [diagnostic build and rehearsal] and [record timing] steps.
-   Repeat on regular firmware to rule out instrumentation effects.
-
-Pass explicit run directories or `report.json` files from one setup.
-Choose a fresh CSV path. Repeat separately for the other build.
-
-```sh
-python3 -B docs/review.py reports RUN1 RUN2 RUN3 --csv scratch/samples.csv
-```
-
-The command exports raw fields in input order before checking comparability.
-It rejects failed or incomplete steps, mixed setups and mismatched timing
-keys. Rehearsal accepts the runner's simulated clock and image readback.
-It prints seconds per command and totals divided by positive operation
-counts for diagnostic counters. Zero counts stay in the CSV. Compare the
-recorded counts too. Check firmware identity manually when the runner
-only recorded the host revision. Keep original JSON and console logs in
-scratch. Review paths and machine-specific data before publishing a CSV.
-
 [command cheat sheet]: cheat-sheet.md
+[Measuring size and speed]: measuring-performance.md
 [PlatformIO cache workaround]: agent-workflow.md#run-platformio-in-the-sandbox
 [scoped check]: agent-workflow.md#check-changes-in-a-dirty-checkout
 [archive members]: romwbw-port.md#cpnet-client-archives
@@ -186,18 +120,14 @@ scratch. Review paths and machine-specific data before publishing a CSV.
 [package tests]: host-integration.md#test-a-package-before-copying-it-to-a-card
 [package manifest]: ci-and-releases.md#identify-a-package
 [installed clients and archives]: ci-and-releases.md#verify-a-guest-release
-[linked symbols]: firmware-build.md#measure-flash-and-static-sram-by-module
-[regular board runner]: hardware-validation.md#run-the-checks
-[diagnostic build and rehearsal]: hardware-validation.md#time-bus-operations
-[record timing]: hardware-validation.md#time-debugger-operations-and-sequential-records
-[SjASMPlus]: ../../guest/README.md#check-compatibility-with-sjasmplus
+[SjASMPlus]: guest-build.md#check-compatibility-with-sjasmplus
 [handler]: ../../firmware/src
 [table]: ../../firmware/src/cli_commands.h
 [reference]: ../reference/monitor-commands.md
 [dispatch mock]: ../../firmware/test/cli_mock_test.c
 [service headers and handlers]: ../../firmware/lib/emulation
 [guest library]: ../../guest/z80ctrl.asm
-[wire format]: ../reference/dma-and-byte-io.md
+[wire format]: ../reference/control-interface.md
 [calling conventions]: ../reference/guest-assembly.md
 [mocks]: ../../firmware/test
 [guest suites]: guest-tests.md

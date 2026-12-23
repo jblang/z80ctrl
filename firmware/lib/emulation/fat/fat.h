@@ -28,7 +28,7 @@
  * The firmware owns the FatFs objects. File and directory handles are
  * separate namespaces, valid until close or normal guest exit. Writable
  * streams should be explicitly synced or closed to get a status.
- * See the <a href="../../../docs/reference/dma-and-byte-io.md#native-fat-files-and-directories-0x300x41">native FAT wire reference</a>
+ * See the <a href="../../../docs/reference/control-interface.md#native-fat-files-and-directories-30h4fh">native FAT wire reference</a>
  * for the argument and result fields of each opcode.
  */
 

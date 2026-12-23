@@ -2,7 +2,7 @@
 
 **Complete · 2026-12-16.** The Rev 6 build supports individual monitor
 and CP/M switches. The [size comparisons](#rev-6-size) and [test results](#verification-at-handoff)
-describe `f37047b`. See the [installation guide](../../../../guides/firmware-installation.md#select-firmware-features)
+describe `f37047b`. See the [installation guide](../../../../guides/custom-firmware.md#select-firmware-features)
 for current defaults.
 
 ## Outcome
@@ -124,7 +124,7 @@ bytes** (95,976 / 4,385). All five remain part of the native guest API.
 Test-only callers include useful public operations such as writing files,
 enumerating directories and binding a byte channel to a FAT handle. Keep
 those uses in mind when deciding on build switches. The measurements cover
-the guest entry points only. [DMA reference](../../../../reference/dma-and-byte-io.md) ·
+the guest entry points only. [DMA reference](../../../../reference/control-interface.md) ·
 [Guest calls](../../../../reference/guest-assembly.md)
 
 ## Outcome at f37047b
@@ -249,7 +249,7 @@ trips, RDATE and standalone record tests in both builds.
 ### Deferred and retired build options
 
 Neither option below is a
-[supported switch](../../../../guides/firmware-installation.md#select-firmware-features):
+[supported switch](../../../../guides/custom-firmware.md#select-firmware-features):
 
 - **`FEAT_BDOS_FAT_FULL_DIRECTORY` (default on, deferred):** the
   [standalone prototype](#cpm-options) saved 130 bytes of static SRAM by
@@ -261,4 +261,4 @@ Neither option below is a
   modification stamps using the
   [reduced build checks](../../../hardware-validation.md#reduced-feature-builds).
 - **`DEBUG_BENCHMARK` (retired):** replaced by the existing `BENCHMARK`
-  option in the [diagnostic build](../../../hardware-validation.md#time-bus-operations).
+  option in the [diagnostic build](../../../measuring-performance.md#time-bus-operations).

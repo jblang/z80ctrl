@@ -292,7 +292,7 @@ revision, mapper and clock divider):
   board, capturing bank-select outputs and comparing with
   [bank selection at reset](#bank-selection-at-reset).
 
-[interactive target]: ../../../host-integration.md#start-the-monitor
+[interactive target]: ../../../host-monitor.md#start-the-monitor
 [integration harness]: test-harness.md#outcome
 [launcher]: ../../../../../firmware/test/integration/interactive.py
 [monitor]: ../../../../../firmware/src/cli.c

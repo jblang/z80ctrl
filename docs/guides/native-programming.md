@@ -73,7 +73,8 @@ firmware/.pio/build/host/z80asm/z80asm -I guest -o hello.prg hello.asm
 
 On Windows the executable is `firmware/.pio/build/host-win/z80asm/z80asm.exe`.
 Copy `hello.prg` to the same directory on the card and type `hello` to run it.
-See the [guest README] to build and stage the whole card from source.
+To build and stage the whole card from source, see [Building the guest
+software].
 
 ## Try the examples
 
@@ -276,15 +277,15 @@ samples near 0 with channel 0 at ground and near 1023 at the reference
 voltage.
 
 [z80ctrl.asm]: ../../guest/z80ctrl.asm
-[PRG header]: ../reference/dma-and-byte-io.md#native-prg-abi
+[PRG header]: ../reference/control-interface.md#native-prg-abi
 [greet.asm]: ../../guest/greet.asm
 [raw control calls]: ../reference/guest-assembly.md#raw-control-calls
 [Rev 6 package]: ../../README.md#latest-development-build
-[guest README]: ../../guest/README.md#stage-an-sd-card
+[Building the guest software]: ../developer/guest-build.md#stage-an-sd-card
 [args example]: ../../guest/args.asm
 [cat.asm]: ../../guest/cat.asm
 [ticks example]: ../../guest/ticks.asm
-[timer port access]: ../reference/dma-and-byte-io.md#timer-port-access
+[timer port access]: ../reference/control-interface.md#timer-commands-11h13h
 [clock.asm]: ../../guest/clock.asm
 [SIMH clock calls]: ../reference/guest-assembly.md#simh-pseudo-device
 [I/O expander board assembly and hardware details]: ../hardware/io-expander.md

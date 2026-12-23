@@ -30,15 +30,19 @@
 ### SD card setup and upgrades
 
 - [Download the Rev 6 package].
-- [Copy the runtime, guests, font and AltairZ80 bootstrap to the card].
-- [Update an older standalone CP/M runtime].
-- [Upgrade RomWBW and keep your CP/M files].
+- [Prepare a new SD card].
+- [See what's on the card].
+- [Upgrade a card and keep your files].
+- [Upgrade a RomWBW disk and keep your CP/M files].
+- [Update older monitor scripts].
 
 ### Firmware options and programming
 
 - [Choose firmware features, including optional X/YMODEM transfers].
 - [Select the driver for your RTC].
+- [Build custom firmware].
 - [Program the bootloader on a blank AVR].
+- [Wire a 10-pin USBasp to J3].
 - [Upload the monitor for Rev 6].
 - [Upload the monitor for Rev 3 or 4].
 
@@ -143,19 +147,22 @@
 
 - [Probe the control interface].
 - [Submit a control request].
+- [Look up an I/O port].
 
 ## Follow the project
 
 - [Read the project blog].
 - [Find the code behind a feature].
 - [Build and test a change].
+- [Measure firmware size and speed].
+- [Report a problem or submit a change].
 - [Work on the documentation].
 - [Find open work].
 - [Look up completed work and measurements].
 
 [See what you can do with z80ctrl]: ../overview.md
 [Run your first program at the monitor]: monitor.md#run-your-first-program
-[Run z80ctrl on your computer]: ../developer/host-integration.md#start-the-monitor
+[Run z80ctrl on your computer]: ../developer/host-monitor.md#start-the-monitor
 [Look up an unfamiliar term]: ../reference/glossary.md
 [Choose a backplane and boards for a first build]:
   ../hardware/getting-started.md
@@ -170,20 +177,23 @@
 [Set the jumpers for your board]: ../reference/classic-jumpers.md
 [Check for known hardware issues]: ../hardware/known-issues.md
 [Download the Rev 6 package]: ../../README.md#latest-development-build
-[Copy the runtime, guests, font and AltairZ80 bootstrap to the card]:
-  ../../guest/README.md#get-the-guest-binaries
-[Update an older standalone CP/M runtime]:
-  cpm-on-fat.md#run-a-standalone-com-program
-[Upgrade RomWBW and keep your CP/M files]:
-  romwbw.md#update-an-existing-disk
+[Prepare a new SD card]: sd-card.md#prepare-a-new-card
+[See what's on the card]: sd-card.md#whats-on-the-card
+[Upgrade a card and keep your files]: sd-card.md#upgrade-an-existing-card
+[Update older monitor scripts]: sd-card.md#update-older-scripts
+[Upgrade a RomWBW disk and keep your CP/M files]:
+  sd-card.md#upgrade-a-romwbw-disk
 [Choose firmware features, including optional X/YMODEM transfers]:
-  firmware-installation.md#select-firmware-features
+  custom-firmware.md#select-firmware-features
 [Select the driver for your RTC]:
-  firmware-installation.md#rtc-firmware-selection
+  custom-firmware.md#select-the-rtc-driver
+[Build custom firmware]: custom-firmware.md
+[Wire a 10-pin USBasp to J3]:
+  firmware-installation.md#wire-a-10-pin-usbasp-to-j3
 [Program the bootloader on a blank AVR]:
   firmware-installation.md#first-time-bootloader-programming
 [Upload the monitor for Rev 6]:
-  firmware-installation.md#build-and-upload-on-rev-6
+  firmware-installation.md#upload-the-monitor-on-rev-6
 [Upload the monitor for Rev 3 or 4]:
   firmware-installation.md#build-and-upload-on-rev-3-and-rev-4
 [Open the serial console]: firmware-installation.md#open-the-serial-console
@@ -237,10 +247,10 @@
 [Boot a CP/M slice]: romwbw.md#start-the-rom-and-choose-a-disk-slice
 [Choose an operating system]: romwbw.md#operating-systems-on-the-prepared-disk
 [Look up a boot menu program]: romwbw.md#boot-menu-programs
-[Export an SD directory through CP/NET]: romwbw.md#export-a-directory
-[Map a CP/NET drive in CP/M 2.2 or CP/M 3]: romwbw.md#start-cpnet-and-map-the-drive
-[Copy a file between CP/M and the SD card]: romwbw.md#copy-a-file-in-either-direction
-[Manage writable and read-only exports]: romwbw.md#manage-exports
+[Export an SD directory through CP/NET]: cpnet.md#export-a-directory
+[Map a CP/NET drive in CP/M 2.2 or CP/M 3]: cpnet.md#start-cpnet-and-map-the-drive
+[Copy a file between CP/M and the SD card]: cpnet.md#copy-a-file-in-either-direction
+[Manage writable and read-only exports]: cpnet.md#manage-exports
 [Write a native PRG]: native-programming.md#write-a-first-program
 [Read a FAT file from assembly]:
   native-programming.md#reading-a-file-from-the-sd-card
@@ -248,18 +258,21 @@
   ../reference/guest-assembly.md
 [Measure elapsed time]: native-programming.md#measuring-elapsed-time
 [Read the RTC from assembly]: native-programming.md#reading-the-real-time-clock
-[Read the RTC from MBASIC]: ../reference/dma-and-byte-io.md#read-the-clock-in-mbasic
-[Read the RTC from Turbo Pascal]: ../reference/dma-and-byte-io.md#read-the-clock-in-turbo-pascal
+[Read the RTC from MBASIC]: basic-and-pascal.md#read-the-clock-in-mbasic
+[Read the RTC from Turbo Pascal]: basic-and-pascal.md#read-the-clock-in-turbo-pascal
 [Try GPIO loopback]: native-programming.md#accessing-the-io-expander
-[Reserve SPI chip selects]: firmware-installation.md#reserve-spi-chip-selects
+[Reserve SPI chip selects]: custom-firmware.md#reserve-spi-chip-selects
 [Update an older IOX program]:
-  ../reference/dma-and-byte-io.md#upgrading-iox-programs
+  ../reference/control-interface.md#io-expander-programs
 [Probe the control interface]:
-  ../reference/dma-and-byte-io.md#control-transactions
-[Submit a control request]: ../reference/dma-and-byte-io.md#control-transactions
+  ../reference/control-interface.md#control-transactions
+[Look up an I/O port]: ../reference/io-ports.md
+[Submit a control request]: ../reference/control-interface.md#control-transactions
 [Read the project blog]: ../blog/README.md
 [Find the code behind a feature]: ../developer/README.md#firmware-and-guest-software
 [Build and test a change]: ../developer/README.md#build-and-test
+[Measure firmware size and speed]: ../developer/measuring-performance.md
+[Report a problem or submit a change]: ../../CONTRIBUTING.md
 [Work on the documentation]: ../developer/README.md#documentation
 [Find open work]: ../developer/plans/README.md
 [Look up completed work and measurements]:

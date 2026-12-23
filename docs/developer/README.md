@@ -1,6 +1,8 @@
 # z80ctrl developer guide
 
-Keep the [command cheat sheet] handy for routine builds, tests and releases.
+This guide is for anyone building or changing z80ctrl from source. Keep the
+[command cheat sheet] handy for routine builds, tests and releases. To report a
+problem or send a change, see [Contributing to z80ctrl].
 
 ## Set up a fresh checkout
 
@@ -82,8 +84,8 @@ To try the monitor and run a guest without any hardware, follow the
 
 ## Build and test
 
-Before submitting a change, use [Verifying changes] to choose the checks
-and measure its size and speed.
+Before submitting a change, use [Verifying changes] to choose the checks and
+[Measuring size and speed] to find out what it costs.
 
 | Change | Build | Verify |
 | --- | --- | --- |
@@ -93,8 +95,7 @@ and measure its size and speed.
 | RomWBW and CP/NET | [Build the ROM, disk and clients] | [Replay a boot] and [test the packaged clients]. |
 | Hardware designs | [Edit and export KiCad designs] | Check the design and [test on hardware][Hardware Validation]. |
 
-- **Host.** [Run z80ctrl on your computer] to step through a program at
-  the monitor or [run the integration tests].
+- **Host.** [Run the monitor on your computer] to step through a program or [run the integration tests].
 - **[Hardware Validation].** On Linux, [prepare the test card] once and
   [run the smoke test] with the CPU/RAM/RTC board.
   [Update the card] only when a firmware change requires matching guest
@@ -117,29 +118,6 @@ Use the [documentation style guide] to choose where a topic belongs.
   host or board.
 - [Completed plans] record design decisions, measurements and test results.
 
-## Contribute changes
-
-For setup and hardware questions, use [retro-comp]. For a reproducible
-problem, search [GitHub issues] and open an issue if necessary. Include the
-following information where applicable.
-
-- Board and memory revision, or host operating system and compiler.
-- Firmware and guest versions, parent and RomWBW Git revisions, local build
-  flags, or the downloaded package's `manifest.json` if present. See
-  [CI and release packaging] for the build record and file hashes.
-- Monitor `survey` and `about features` output, the shortest command sequence
-  that reproduces the problem, and the expected and actual result.
-- Relevant console output, failing test logs and disposable test inputs.
-
-To submit a fix, fork the repository, create a branch with the change, and
-open a [pull request] against `master`. Use the [source map] and
-[coding conventions], update the relevant guides and tests, and run the
-[checks for affected paths] before submitting. Keep the firmware and guest
-changes together when changing their interface. For changes in RomWBW,
-follow the [release procedure][CI and release packaging] so a reviewer can
-fetch the pinned fork commit. Include the results and any checks you could
-not run in the pull request.
-
 ## Switch coding agents
 
 Ask the outgoing agent for a [handoff] and give it to the next agent
@@ -157,9 +135,11 @@ The [repository instructions] cover the rules for every task. The
 
 [coding conventions]: coding-style.md
 [command cheat sheet]: cheat-sheet.md
+[Contributing to z80ctrl]: ../../CONTRIBUTING.md
+[Measuring size and speed]: measuring-performance.md
 [PlatformIO Core]: https://docs.platformio.org/en/latest/core/installation/index.html
 [host test prerequisites]: firmware-build.md#run-the-host-tests
-[host console walkthrough]: host-integration.md#start-the-monitor
+[host console walkthrough]: host-monitor.md#start-the-monitor
 [additional RomWBW tools]: romwbw-port.md#build-the-rom-and-disk-image
 [Firmware architecture]: firmware-architecture.md
 [source map]: firmware-architecture.md#source-map
@@ -172,19 +152,19 @@ The [repository instructions] cover the rules for every task. The
 [RomWBW port]: romwbw-port.md
 [file copies between local and CP/NET drives]: romwbw-port.md#copy-between-local-and-mapped-drives
 [Build Rev 6]: firmware-build.md#build-rev-6
-[Find the handler and its tests]: firmware-build.md#handlers-and-matching-tests
+[Find the handler and its tests]: firmware-architecture.md#handlers-and-matching-tests
 [run the host checks]: firmware-build.md#run-the-host-tests
 [Opcode map and decoder]: monitor-implementation.md#z80-disassembler
 [Compare with an assembler listing]: host-integration.md#check-the-assembler-listing
 [step through GREET]: hardware-validation.md#breakpoints-and-watches
-[Assemble the guests]: ../../guest/README.md#build-the-guest-software
-[stage a card]: ../../guest/README.md#stage-an-sd-card
-[Compare all 13 binaries with SjASMPlus]: ../../guest/README.md#check-compatibility-with-sjasmplus
+[Assemble the guests]: guest-build.md#assemble-the-programs
+[stage a card]: guest-build.md#stage-an-sd-card
+[Compare all 13 binaries with SjASMPlus]: guest-build.md#check-compatibility-with-sjasmplus
 [run the guest suites]: guest-tests.md
 [Build the ROM, disk and clients]: romwbw-port.md#build-the-rom-and-disk-image
 [Replay a boot]: host-integration.md#replay-a-boot
 [test the packaged clients]: romwbw-port.md#verify-a-change
-[Run z80ctrl on your computer]: host-integration.md#start-the-monitor
+[Run the monitor on your computer]: host-monitor.md#start-the-monitor
 [run the integration tests]: host-integration.md#run-the-integration-tests
 [Hardware Validation]: hardware-validation.md
 [Edit and export KiCad designs]: hardware-design.md
@@ -207,8 +187,4 @@ The [repository instructions] cover the rules for every task. The
 [verify the guest files]: ci-and-releases.md#verify-a-guest-release
 [Open plans]: plans/README.md
 [Completed plans]: plans/complete/README.md
-[retro-comp]: https://groups.google.com/g/retro-comp
-[GitHub issues]: https://github.com/jblang/z80ctrl/issues
-[pull request]: https://github.com/jblang/z80ctrl/pulls
 [Verifying changes]: verifying-changes.md
-[checks for affected paths]: verifying-changes.md#required-checks

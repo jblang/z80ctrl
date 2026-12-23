@@ -53,9 +53,9 @@ These are the short names you'll meet most often in the z80ctrl guides.
 
 [SPI I/O expander]: ../hardware/io-expander.md
 [jumper J4]: classic-jumpers.md#j4-io-wait-address
-[ask the AVR for services]: dma-and-byte-io.md#control-transactions
+[ask the AVR for services]: control-interface.md#control-transactions
 [native z80ctrl program]: ../guides/native-programming.md
-[find out what the firmware supports]: dma-and-byte-io.md#sysinfo-01h
+[find out what the firmware supports]: control-interface.md#sysinfo-01h
 [`share` command]: monitor-commands.md#disk-images-and-directory-exports
 [run COM files from the SD card]: ../guides/cpm-on-fat.md
 [disk images]: ../guides/altairz80-disk-images.md

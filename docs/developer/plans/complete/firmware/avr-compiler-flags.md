@@ -321,7 +321,7 @@ images differed and used 3,867 bytes of static SRAM (+0).
 
 ##### Screen compiler and linker options
 
-The initial [flag comparison](../../../firmware-build.md#compare-avr-compiler-and-linker-options)
+The initial [flag comparison](../../../measuring-performance.md#compare-avr-compiler-and-linker-options)
 covered global flags, combinations and per-module overrides beyond
 the original project settings.
 The extended screen produced 75 distinct HEX files from 85 builds
@@ -418,7 +418,7 @@ give no timing result.
 
 ##### Diagnostic results
 
-All 30 [board batches](../../../hardware-validation.md#time-bus-operations)
+All 30 [board batches](../../../measuring-performance.md#time-bus-operations)
 passed with the AVR at 20 MHz, Z80 at 10 MHz, UART0 at 115200 baud,
 the packed bank register at 78h and card E94E-A264 version `11f053528bf1`.
 Each row gives the verified diagnostic HEX SHA-256 prefix and the mean
@@ -499,7 +499,7 @@ whole-copy times alone do not establish a speed change.
 
 ##### Debugger and sequential records
 
-Three [timed smoke rehearsals](../../../hardware-validation.md#time-debugger-operations-and-sequential-records)
+Three [timed smoke rehearsals](../../../measuring-performance.md#time-debugger-operations-and-sequential-records)
 passed after accounting for PIP's temporary extension on writes. On the
 host, a step averaged 532 ns, a counted hit 334 ns and a watch 3,004 ns.
 Reads and writes averaged 3,613 and 4,317 ns on slice 0 and 3,638 and
@@ -553,7 +553,7 @@ changed on each link, even with a fixed `-frandom-seed` on the linker
 command. The board ran all three repetitions on one verified upload.
 Keep that checksum with those results.
 
-The [flag script](../../../firmware-build.md#compare-avr-compiler-and-linker-options)
+The [flag script](../../../measuring-performance.md#compare-avr-compiler-and-linker-options)
 reproduced all seven regular images and all seven diagnostic images
 from the temporary builds. Each regular image used 3,867 static SRAM
 bytes (+0). Three host batches and a timed smoke rehearsal passed
@@ -620,7 +620,7 @@ record timer.
 
 ##### Local optimization of the bus modules
 
-The [extended record timer](../../../hardware-validation.md#time-debugger-operations-and-sequential-records)
+The [extended record timer](../../../measuring-performance.md#time-debugger-operations-and-sequential-records)
 originally counted Timer1 wraps during record tests only. It checked
 a forced wrap before each slice. A host test checked all 16,711,680
 valid tick values, a pending overflow and saturation. Three timed rehearsals

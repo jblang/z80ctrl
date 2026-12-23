@@ -563,7 +563,7 @@ at exactly that request):
 
 | Measurement | Run 1 | Run 2 | Run 3 | Mean |
 | --- | ---: | ---: | ---: | ---: |
-| [Host loop](../../../host-integration.md#time-sys_info-requests), µs/request | 43.486 | 44.234 | 43.396 | 43.705 |
+| [Host loop](../../../measuring-performance.md#time-fgetfree-requests), µs/request | 43.486 | 44.234 | 43.396 | 43.705 |
 | [Board command](../../../guest-tests.md#benchmark-sys_info), seconds/batch | 1.269787 | 1.269784 | 1.269700 | 1.269757 |
 
 The host used an i5-8400 and GCC 16.2.1 at `-O1`. The board ran at 10 MHz with
@@ -683,7 +683,7 @@ the 3 diagnostic runs on `1b73574ce342`.
   [task-index.md](../../../../guides/task-index.md),
   [monitor-commands.md](../../../../reference/monitor-commands.md),
   [classic-jumpers.md](../../../../reference/classic-jumpers.md),
-  [dma-and-byte-io.md](../../../../reference/dma-and-byte-io.md),
+  [dma-and-byte-io.md](../../../../reference/control-interface.md),
   [guest-assembly.md](../../../../reference/guest-assembly.md),
   [build-docs.md](../../../build-docs.md),
   [firmware-build.md](../../../firmware-build.md),

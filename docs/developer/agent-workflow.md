@@ -205,10 +205,10 @@ from the checkout and explicit approvals before writing.
 [repository instructions]: ../../AGENTS.md
 [task index]: ../guides/task-index.md
 [source map]: firmware-architecture.md#source-map
-[handlers and mocks]: firmware-build.md#handlers-and-matching-tests
+[handlers and mocks]: firmware-architecture.md#handlers-and-matching-tests
 [Choose one home]: style-guide.md#choose-a-home-for-the-information
 [Decide whether to plan]: plan-guide.md#decide-whether-to-plan
-[size baseline]: verifying-changes.md#measure-flash-and-sram
+[size baseline]: measuring-performance.md#measure-flash-and-sram
 [same-session continuation]: #continue-in-the-same-session
 [scope check]: #limit-a-task-to-specific-files
 [PlatformIO environment]: README.md#set-up-a-fresh-checkout

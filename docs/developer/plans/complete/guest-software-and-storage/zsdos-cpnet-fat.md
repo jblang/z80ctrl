@@ -50,7 +50,7 @@ ROM, card, and clock used so the throughput figures can be reproduced.
 - Keep `A:` bound to the launch directory, even for a COM found elsewhere.
   Use monitor exports for standalone drives `B:`–`H:`. Honor login and
   read-only vectors, selective reset, submit-file detection, and ZSDOS error
-  handling. [Standalone guide](../../../../guides/cpm-on-fat.md) · [BDOS interface](../../../../reference/dma-and-byte-io.md#standalone-zsdos)
+  handling. [Standalone guide](../../../../guides/cpm-on-fat.md) · [BDOS interface](../../../../reference/bdos-service.md#standalone-zsdos)
 
 | Monitor setting | Behavior to preserve |
 | --- | --- |
@@ -60,7 +60,7 @@ ROM, card, and clock used so the throughput figures can be reproduced.
 | `share` and `unshare` | Let the monitor assign, list, and remove exports. For example, `share C /WORK ro` exports a directory read-only. RomWBW can map it to a local letter such as `K:`. |
 | `mount` and `unmount` | Accept image slots 0–7 or drive letters A–H, in either case, with an optional colon. Bare `mount` lists the letters, FAT short filenames, and access modes. |
 
-[Monitor command reference](../../../../reference/monitor-commands.md) · [RomWBW sharing guide](../../../../guides/romwbw.md#share-sd-card-files-with-cpnet)
+[Monitor command reference](../../../../reference/monitor-commands.md) · [RomWBW sharing guide](../../../../guides/cpnet.md#share-sd-card-files-with-cpnet)
 
 ### Translate CP/M file operations to FAT
 
@@ -126,7 +126,7 @@ the request. CP/NET passes a packet pointer. Standalone BDOS uses opcode
 `50h` and keeps its drive, user, FCB operand, and record-buffer address
 below the mailbox so an intervening native call preserves them. This
 replaces the address-selection sequence, private BDOS port, and guest
-export-management commands. [Wire reference](../../../../reference/dma-and-byte-io.md) · [Guest assembly reference](../../../../reference/guest-assembly.md)
+export-management commands. [Wire reference](../../../../reference/control-interface.md) · [Guest assembly reference](../../../../reference/guest-assembly.md)
 
 Upgrade the firmware, DMA-using programs, standalone runtime, ROM, and both
 requesters together. The polled HBIOS disk, serial, timer, and RTC paths use

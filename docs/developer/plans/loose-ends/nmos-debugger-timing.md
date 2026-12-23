@@ -8,7 +8,7 @@ Stock Rev 6 builds (`FEAT_DEBUG_SLOW_CPU=0`) target a 10 MHz CMOS Z80
 (`60 ns` `CLK_HI` / `150 ns` settle, `13` AVR cycles/T-state at 20 MHz) and
 passed all [debugger optimization](../complete/firmware/debugger-optimization.md#outcome)
 benchmarks and smoke checks on the installed CMOS Z80. Enabling
-[`FEAT_DEBUG_SLOW_CPU=1`](../../../guides/firmware-installation.md#select-firmware-features)
+[`FEAT_DEBUG_SLOW_CPU=1`](../../../guides/custom-firmware.md#select-firmware-features)
 widens the margins to `200 ns` `CLK_HI` / `250 ns` settle (`17` cycles/T-state
 at 20 MHz, `19` cycles at 24 MHz) for 2.5–4 MHz NMOS Z80 parts. That path
 passed disassembly checks and Rev 6 runs on the CMOS CPU (`ed6ad48`), but has

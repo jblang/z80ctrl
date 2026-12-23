@@ -131,7 +131,7 @@ boards use that pin.
 - [Initial setup for Rev 3 and Rev 4]
 - [Initial setup for Rev 6]
 
-[Default I/O port assignments]: dma-and-byte-io.md#default-ports
+[Default I/O port assignments]: io-ports.md#default-ports
 [Boot RomWBW on Rev 6]: ../guides/romwbw.md
 [Known Rev 1 hardware issues]: ../hardware/known-issues.md#rev1-board
 [SPI headers]: ../hardware/io-expander.md#reserve-populated-spi-headers

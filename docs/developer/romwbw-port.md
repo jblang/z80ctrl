@@ -63,11 +63,11 @@ NDOS checks the drive on each file request. Local drives use the system
 BDOS and BIOS. For a mapped drive, NDOS calls SNIOS, the transport in
 the CP/NET requester.
 
-At startup the [z80ctrl SNIOS requester] expects a 53-byte [SYSINFO]
-reply with the `Z8` signature, control interface revision 1 and the
-CP/NET feature bit set. It then asks the shared BDOS service for its revision (function
-`FFh`, expected result 1). If either check fails, the requester stops
-before resetting the drives.
+At startup the [z80ctrl SNIOS requester] expects a 53-byte [SYSINFO] reply with
+the `Z8` signature, control interface revision 1 and the CP/NET feature bit
+set. It then asks the shared BDOS service for its revision (function `FFh`,
+expected result 1). If either check fails, the requester stops before resetting
+the drives.
 
 For a mapped file read SNIOS translates the CP/NET request into a native
 BDOS control request and saves the reply for `RCVMSG`.
@@ -76,8 +76,9 @@ for the CP/NET packet formats.
 
 ### Copy between local and mapped drives
 
-Suppose A: is on the RomWBW disk image and K: is mapped to an exported
-FAT directory. When tracing a PIP copy between them, the port and opcode identify which driver is moving file data.
+Suppose A: is on the RomWBW disk image and K: is mapped to an exported FAT
+directory. When tracing a PIP copy between them, the port and opcode identify
+which driver is moving file data.
 
 | Drive and Z80 driver | Port and command | Request |
 | --- | --- | --- |
@@ -96,8 +97,8 @@ clients share one directory cursor. The AVR BDOS handler holds one record
 on the stack and usually writes back only the file control block fields
 that changed. Metadata requests do not need the record buffer.
 
-See [Verify a change](#verify-a-change) for the record I/O regression
-and the board timing procedure.
+See [Verify a change] for the record I/O regression and the board timing
+procedure.
 
 ## Build the ROM and disk image
 
@@ -145,11 +146,11 @@ such as `hd1k_cpm22.img` and `hd1k_cpm3.img` are in `guest/RomWBW/Binary/`.
 
 ### CP/NET client archives
 
-The [requester build] assembles `snios.asm` into `SNIOS.SPR` for CP/M 2.2
-and installs the same transport in `NDOS3.COM` for CP/M 3. The [image
-build] puts each runnable client in user area 0 of its slice and its
-archive (`CPN12Z8C.LBR` or `CPN3Z8C.LBR`) in user area 4. After editing
-SNIOS, rerun the `romwbw` target so the staged disk contains both updated clients.
+The [requester build] assembles `snios.asm` into `SNIOS.SPR` for CP/M 2.2 and
+installs the same transport in `NDOS3.COM` for CP/M 3. The [image build] puts
+each runnable client in user area 0 of its slice and its archive
+(`CPN12Z8C.LBR` or `CPN3Z8C.LBR`) in user area 4. After editing SNIOS, rerun
+the `romwbw` target so the staged disk contains both updated clients.
 
 To build just the two libraries after building the RomWBW host tools, run
 the following from the z80ctrl repository root.
@@ -173,8 +174,8 @@ make -C guest/RomWBW/Source/HBIOS ROM=RCZ80_z80ctrl
 ```
 
 Copy `guest/RomWBW/Binary/RCZ80_z80ctrl.rom` to the test card as
-`/ROMWBW/ROMWBW.ROM`. The stock firmware [autodetects the module](#boot-and-bank-switching).
-This combination still needs a [hardware check](plans/loose-ends/four-window-mapper.md).
+`/ROMWBW/ROMWBW.ROM`. The stock firmware [autodetects the module]. This
+combination still needs a [hardware check].
 
 ## Verify a change
 
@@ -197,9 +198,10 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 | RTC | The `zsdos-clock` replay boots ZSDOS and installs the DateStamper clock driver using `LDDS`. On Rev 6 with the DS1302 fitted, compare the monitor’s `date` with `WDATE` on CP/M 2.2. |
 
 [RomWBW boot guide]: ../guides/romwbw.md
-[disk update procedure]: ../guides/romwbw.md#update-an-existing-disk
-[test changes in the fork]: verifying-changes.md#test-uncommitted-romwbw-changes
-[SYSINFO]: ../reference/dma-and-byte-io.md#sysinfo-01h
+[disk update procedure]: ../guides/sd-card.md#upgrade-a-romwbw-disk
+[test changes in the fork]:
+  verifying-changes.md#test-uncommitted-romwbw-changes
+[SYSINFO]: ../reference/control-interface.md#sysinfo-01h
 [cross-platform CI build]: ci-and-releases.md
 [monitor loader]: ../../firmware/src/cpm.c
 [reset code]: ../../firmware/lib/bus/z80.c
@@ -207,20 +209,20 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [RCZ80_z80ctrl_ram]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/Config/RCZ80_z80ctrl_ram.asm
 [RCZ80_z80ctrl]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/Config/RCZ80_z80ctrl.asm
 [HBIOS]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/hbios.asm
-[wire reference]: ../reference/dma-and-byte-io.md
+[wire reference]: ../reference/control-interface.md
 [Simple serial driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/sser.asm
 [HDSK driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/hdsk.asm
 [SIMRTC driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/simrtc.asm
 [SIMH handler]: ../../firmware/lib/emulation/simh/simh.c
 [RTC transfers]: ../../firmware/lib/emulation/simh/clock.c
 [z80ctrl timer driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/z8ctmr.asm
-[Timer commands]: ../reference/dma-and-byte-io.md#timer-port-access
+[Timer commands]: ../reference/control-interface.md#timer-commands-11h13h
 [HDSK handler]: ../../firmware/lib/emulation/simh/hdsk.c
 [ACIA emulation]: ../../firmware/lib/emulation/simh/acia.c
 [Disk-image table]: ../../firmware/lib/emulation/simh/image.c
 [z80ctrl SNIOS requester]: https://github.com/jblang/RomWBW/blob/a4157687f590dfcb549e1ddb18bc4afc83f82bb8/Source/CPNET/z80ctrl/snios.asm
 [AVR BDOS handler]: ../../firmware/lib/emulation/bdos/bdos.c
-[SNIOS replies]: ../reference/dma-and-byte-io.md#romwbw-snios-replies
+[SNIOS replies]: ../reference/bdos-service.md#romwbw-snios-replies
 [Standalone ZSDOS]: zsdos-runtime.md#follow-a-call-5-read
 [BDOS cache]: ../../firmware/lib/emulation/bdos/cache.c
 [record I/O regression]: firmware-build.md#cpm-record-io-regression
@@ -229,3 +231,6 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [image build]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/Images/Makefile
 [PlatformIO build]: ../../firmware/scripts/romwbw.py
 [boot replay]: host-integration.md#replay-a-boot
+[Verify a change]: #verify-a-change
+[autodetects the module]: #boot-and-bank-switching
+[hardware check]: plans/loose-ends/four-window-mapper.md

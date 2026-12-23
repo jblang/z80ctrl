@@ -5,8 +5,8 @@ examples and [firmware installation] for upload instructions.
 
 ## Command lines and paths
 
-- On the board, **Ctrl+C** stops `type`, `cat`, `dir`, `ls`, `help`, `dump`, `d`,
-  `tmsdump`, `disasm` and console output from `savehex`. It also stops any
+- On the board, **Ctrl+C** stops `type`, `cat`, `dir`, `ls`, `help`, `dump`,
+  `d`, `tmsdump`, `disasm` and console output from `savehex`. It also stops any
   enclosing scripts. The [host monitor] finishes the output before reading
   **Ctrl+C** at the next prompt. Running Z80 programs and serial transfers
   handle their own input.
@@ -15,14 +15,14 @@ examples and [firmware installation] for upload instructions.
   contain up to 79 characters. Script lines can contain up to 255 characters
   and 127 tokens including the command name. The monitor discards overlong
   lines in full.
-- Built-in commands take precedence. For a bare name, the monitor tries
-  `.COM`, `.PRG` and `.Z8C` in the current directory, then in that order
-  in each directory listed by [`path`](#files-directories-and-scripts).
-  The first matching file wins, even if it fails to load.
-- Include the extension to select a file type or bypass a built-in.
-  Include a directory, such as `./` or `/TOOLS/`, to bypass the search path.
-  With `FEAT_BDOS_FAT=0`, the monitor skips `.COM` files.
-  With `FEAT_SEARCH_PATH=0`, it only checks the current or specified directory.
+- Built-in commands take precedence. For a bare name, the monitor tries `.COM`,
+  `.PRG` and `.Z8C` in the current directory, then in that order in each
+  directory listed by [`path`]. The first matching file wins, even if it fails
+  to load.
+- Include the extension to select a file type or bypass a built-in. Include a
+  directory, such as `./` or `/TOOLS/`, to bypass the search path. With
+  `FEAT_BDOS_FAT=0`, the monitor skips `.COM` files. With `FEAT_SEARCH_PATH=0`,
+  it only checks the current or specified directory.
 - Use 8.3 names on the SD card. Leading `/` means the SD root. Relative paths
   begin at the monitor's current directory. Use `.` for the current directory
   and `..` for its parent.
@@ -43,10 +43,7 @@ examples and [firmware installation] for upload instructions.
 | `ren <source> [source ...] <dest>`, `move`†, `mv`† | Rename or move files or directories. |
 | `del <path> [path ...]`, `era`†, `rm`†, `rd`†, `rmdir`† | Delete files or empty directories. All aliases use the same deletion handler. |
 | `path [/dir1;/dir2;...]` (`FEAT_SEARCH_PATH`) | Display or replace the search path for programs and scripts. Supply up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
-| `<script>[.Z8C]` | Echo and execute commands from a [monitor script](../guides/monitor.md#write-scripts). Scripts take no arguments. Startup tries `AUTOEXEC.Z8C` at the SD root. |
-
-When updating older scripts, replace `do INIT.Z8C` with `INIT.Z8C`.
-Rename scripts that used another extension to `.Z8C`.
+| `<script>[.Z8C]` | Echo and execute commands from a [monitor script]. Scripts take no arguments. Startup tries `AUTOEXEC.Z8C` at the SD root. |
 
 `dir`, `ls`, `copy`, `ren`, and `del` use FatFs patterns in the final path
 component. Use `*` for a run of characters and `?` for one character. For
@@ -74,11 +71,11 @@ depends on the installed RAM and the current `base`.
 | `poke <addr> [byte ...]` | Write successive bytes. With an address alone, prompt for each byte. Enter a blank line to skip it or `x` to return to the monitor. |
 | `loadbin <addr> <file> [offset] [length]` | Load bytes into RAM. A zero or omitted length reads the rest of the file. |
 | `savebin <start> <end> <file>` | Save bytes from RAM to the SD card. |
-| `:<Intel HEX record body>` (`FEAT_INTEL_HEX`) | Apply one [Intel HEX record](#intel-hex-records) at the prompt. Address changes persist until another address, a `base` setting or an end-of-file record. |
+| `:<Intel HEX record body>` (`FEAT_INTEL_HEX`) | Apply one [Intel HEX record] at the prompt. Address changes persist until another address, a `base` setting or an end-of-file record. |
 | `loadhex [file]` (`FEAT_INTEL_HEX`) | Load Intel HEX and report the byte count, physical address range and errors. Without a file, read the console until EOF, a blank line or **Ctrl+C**. Restore the incoming base on every exit. |
 | `savehex <start> <end> [file]` (`FEAT_INTEL_HEX`) | Write Intel HEX from a 16-bit address range, using the console when no file is given. |
-| `rz` | Receive a CRC-16 ZMODEM batch on UART 0. [Minicom setup](../guides/monitor.md#send-from-minicom-with-zmodem) uses `sz -vv -b -w 1024`, which sends this command automatically. Truncates incoming names to 8.3 in the current directory, skips existing files and reports both conditions after the batch. |
-| `sz <file> [file ...]` | [Send SD files to Minicom](../guides/monitor.md#send-to-minicom-with-zmodem) as a CRC-16 ZMODEM batch on UART 0. Sends each filename without its path. The host handles duplicate names. |
+| `rz` | Receive a CRC-16 ZMODEM batch on UART 0. [Minicom setup] uses `sz -vv -b -w 1024`, which sends this command automatically. Truncates incoming names to 8.3 in the current directory, skips existing files and reports both conditions after the batch. |
+| `sz <file> [file ...]` | [Send SD files to Minicom] as a CRC-16 ZMODEM batch on UART 0. Sends each filename without its path. The host handles duplicate names. |
 | `rx [file ...]` (optional, `FEAT_XYMODEM=1`) | Receive XMODEM into the supplied filename or `NONAME`. For YMODEM, supplied names override the transmitted names in order. Receiving replaces existing files. |
 | `sx <file>` (optional, `FEAT_XYMODEM=1`) | Send the file to the terminal's XMODEM receiver. The default packet size is 1024 bytes. Set `XMODEM_TX_SIZE=128` at build time for 128-byte packets. |
 
@@ -136,7 +133,7 @@ base before starting the Z80.
 | `watch <signal> [state]` | Report stops caused by the selected signal. Each signal has its own watch, off by default. |
 | `clkdiv [divider]` | Display or set the decimal clock divisor 2–255. At 20 MHz, `clkdiv 4` selects 5 MHz. |
 | `coleco <rom> [bios]` | Load BIOS at `0000h` and cartridge at `8000h`, then run with clock divisor 5 and reset stop. Default BIOS file is `COLECO.ROM`. |
-| `bench [micro\|debug\|records\|bdos\|floppy\|report]`† (`FEAT_BENCHMARK`) | With no argument, [time port I/O and memory transfers](../developer/hardware-validation.md#time-bus-operations) and start counting guest requests. [Use `micro` for bus and file operations, `debug` to reset and step the Z80, or `records`, `bdos` and `floppy` for file workloads](../developer/hardware-validation.md#time-debugger-operations-and-sequential-records). Use `report` to stop counting and print dispatch times. |
+| `bench [micro\|debug\|records\|bdos\|floppy\|report]`† (`FEAT_BENCHMARK`) | With no argument, [time port I/O and memory transfers] and start counting guest requests. [Use `micro` for bus and file operations, `debug` to reset and step the Z80, or `records`, `bdos` and `floppy` for file workloads]. Use `report` to stop counting and print dispatch times. |
 
 Use `halt`, `reset`, `int` or `nmi` as the signal name. Omit the state to query
 a setting and append `on` or `off` to change it.
@@ -157,18 +154,7 @@ always returns quietly.
 `break off` clears address breakpoints and leaves the stop signals and halt key
 alone. `watch off` clears all address and signal watches.
 
-In older scripts, replace `haltkey` with `break key`. If the old shortcut used
-a printable character, choose a control code instead. You can omit the command
-when using the default key. The signal switches replace `haltsig`. Each command
-changes one signal. To migrate a script that sets HALT and RESET, use the
-commands in order. These commands leave INT and NMI unchanged.
-
-| Previous command | First command | Second command |
-| --- | --- | --- |
-| `haltsig halt` | `break halt on` | `break reset off` |
-| `haltsig reset` or `haltsig off` | `break reset on` | `break halt off` |
-| `haltsig all`, `haltsig both` or `haltsig on` | `break halt on` | `break reset on` |
-| `haltsig none` | `break halt off` | `break reset off` |
+Older scripts may use `haltkey` or `haltsig`. See [Update older scripts].
 
 For address-based `break` and `watch` conditions use `memrd`, `memwr`, `iord`,
 `iowr`, or `opfetch`. The handler also accepts `bus` and displays the range in
@@ -196,27 +182,25 @@ drive letters.
 
 - **Disk images.** `boot` requires `FEAT_SIMH_FLOPPY=1` and `romwbw` requires
   `FEAT_SIMH_HDSK=1`. Either controller enables `mount` and `unmount`.
-- **Directory exports.** Either standalone BDOS or CP/NET enables `share`
-  and `unshare`. Standalone programs use the launch directory as `A:` and
-  exports on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`.
-  Standalone launches start at user 0.
-  Standalone programs can also find [support files on the monitor search path](../guides/cpm-on-fat.md#find-shared-utilities).
+- **Directory exports.** Either standalone BDOS or CP/NET enables `share` and
+  `unshare`. Standalone programs use the launch directory as `A:` and exports
+  on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`. Standalone
+  launches start at user 0. Standalone programs can also find [support files on
+  the monitor search path].
 
-Close native FAT handles before mounting an image. Write-protected files
-and volumes open read-only. `mount` requires an existing file. When you
-replace a disk, the monitor closes the old image before opening and
-checking the new one. If the old image fails to flush or close, the
-monitor stops the replacement. Use a 77-track
-(`337,568`-byte) or 254-track (`1,113,536`-byte) 137-byte-sector image for
-Altair or AltairZ80 floppies. Hard disks use slots B–H and must have a
-nonzero length divisible by 512. The monitor rejects standard 512-byte
-floppy sizes (`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560`
-bytes) to avoid treating floppy images as hard disks. The SIMH
-FDh controller supports the RomWBW HDSK driver in slots B–H with `mount B: HD0.IMG`, using 512-byte sectors by default.
-Use `mount B: I.DSK simh` to select
-128-byte sectors for an 8 MiB AltairZ80 hard disk. The supplied CP/M 2.2
-disk maps monitor slots `B:` and `C:` to `I:` and `J:`. CP/M 3 maps `B:`
-through `E:` to `I:` through `L:`.
+Close native FAT handles before mounting an image. Write-protected files and
+volumes open read-only. `mount` requires an existing file. When you replace a
+disk, the monitor closes the old image before opening and checking the new one.
+If the old image fails to flush or close, the monitor stops the replacement.
+Use a 77-track (`337,568`-byte) or 254-track (`1,113,536`-byte) 137-byte-sector
+image for Altair or AltairZ80 floppies. Hard disks use slots B–H and must have
+a nonzero length divisible by 512. The monitor rejects standard 512-byte floppy
+sizes (`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560` bytes) to
+avoid treating floppy images as hard disks. The SIMH FDh controller supports
+the RomWBW HDSK driver in slots B–H with `mount B: HD0.IMG`, using 512-byte
+sectors by default. Use `mount B: I.DSK simh` to select 128-byte sectors for an
+8 MiB AltairZ80 hard disk. The supplied CP/M 2.2 disk maps monitor slots `B:`
+and `C:` to `I:` and `J:`. CP/M 3 maps `B:` through `E:` to `I:` through `L:`.
 [Feature switches]
 
 | Syntax | Behavior |
@@ -248,11 +232,7 @@ that slot. Ctrl+] suspends execution and keeps the current mounts
 locked. At the monitor, enter `reset` to end the session before replacing
 a mount, then run `romwbw` again.
 
-On cards that used `DISKS.CFG`, copy each image to its numbered filename.
-For entries marked `ro`, set the image file's FAT read-only attribute.
-
-To upgrade a disk you already use, see
-[Update an existing disk](../guides/romwbw.md#update-an-existing-disk).
+To upgrade a disk you already use, see [Update an existing disk].
 
 ## I/O and terminal
 
@@ -262,7 +242,7 @@ To upgrade a disk you already use, see
 | `in <port>`, `out <port> <byte> [byte ...]` | Read an I/O port or write one or more bytes to the same port. Port and bytes are hex. |
 | `attach [unit r\|w\|rw uart0\|uart1\|none\|file]` | List ACIA attachments or connect unit 0–3. Use `r` for guest input, `w` for guest output or `rw` for both directions on a UART or `none`. Give each file its own direction. |
 | `baud <uart> <rate>` | Set UART 0 or 1 to a decimal baud rate. Adjust the host terminal after changing UART0. |
-| `ioxrd <selector>`†, `ioxwr <selector> <byte>`† | Read or write [IOX GPIO](dma-and-byte-io.md#external-expanders). Selectors and data bytes are hexadecimal. See [IOX chip selection](#iox-chip-selection). |
+| `ioxrd <selector>`†, `ioxwr <selector> <byte>`† | Read or write [IOX GPIO]. Selectors and data bytes are hexadecimal. See [IOX chip selection]. |
 | `date [yy mm dd wd hh mm ss]` (`FEAT_RTC`) | Read the fitted RTC or set seven decimal fields using a valid calendar date, weekday 1–7, and 24-hour time. Partial argument lists display the clock and usage. |
 | `screen [width] [height]` | Show or set console dimensions in decimal characters. Width 40–255 and height 24–255. |
 | `cls` | Clear an ANSI terminal. |
@@ -278,7 +258,7 @@ Use `ioxwr 20 01` to select chip 1 and `ioxrd 20` to check the selection. This
 reports the selected address even when the chip is absent. Use addresses 1–7.
 Any other address disables access until you select a valid chip. The selection
 applies only to these monitor commands. Guest programs name the chip in each
-[control command](dma-and-byte-io.md#external-expanders).
+[control command].
 
 | Function | Port A selector | Port B selector |
 | --- | --- | --- |
@@ -319,10 +299,10 @@ accept only the chip selector `20` and the six GPIO selectors in the table.
 | `simh` | FE for the SIMH pseudo-device (`FEAT_SIMH_PSEUDO`) |
 
 Software port bases are fixed at build time. To move a block, override
-`CTRL_BASE`, `DISK_BASE`, `ACIA_BASE`, or `MSX_KEY_BASE` in `firmware/avr.ini`
-and remove any `assign` lines from older `AUTOEXEC.Z8C` scripts. The bus probe
-can miss hardware that reads as `FFh`. Check the board addresses and [J4 range]
-before relying on external hardware. Bundled guests use the default addresses.
+`CTRL_BASE`, `DISK_BASE`, `ACIA_BASE`, or `MSX_KEY_BASE` in `firmware/avr.ini`.
+The bus probe can miss hardware that reads as `FFh`. Check the board addresses
+and [J4 range] before relying on external hardware. Bundled guests use the
+default addresses.
 
 ### Serial attachments
 
@@ -347,11 +327,10 @@ Input starts at the beginning and returns `1Ah` at EOF. Output appends,
 creating the file if needed. Normal guest exit syncs output and leaves both
 files open at their current positions. The listing shows basenames. Use
 `attach 1 rw none` to close both or `attach 1 rw uart1` to connect both
-directions to the auxiliary UART.
-The [SIMH tape commands](dma-and-byte-io.md#simh-files-and-paper-tape)
-can replace ACIA1 file routes. A guest punch creates or truncates its file.
-Detach files before editing or removing them on the card. Units sharing a UART
-share the same receive queue and baud rate.
+directions to the auxiliary UART. The [SIMH tape commands] can replace ACIA1
+file routes. A guest punch creates or truncates its file. Detach files before
+editing or removing them on the card. Units sharing a UART share the same
+receive queue and baud rate.
 
 - [Port dispatch and survey]
 - [Port handlers]
@@ -374,7 +353,7 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 - [Command table and build guards]
 
 [monitor guide]: ../guides/monitor.md
-[host monitor]: ../developer/host-integration.md#start-the-monitor
+[host monitor]: ../developer/host-monitor.md#start-the-monitor
 [firmware installation]: ../guides/firmware-installation.md
 [File handlers]: ../../firmware/src/file.c
 [Path and wildcard helpers]: ../../firmware/lib/util/ffwrap.c
@@ -383,11 +362,11 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 [X/Ymodem]: ../../firmware/lib/util/xmodem.c
 [Debugger commands]: ../../firmware/src/z80.c
 [Z80 debugger]: ../../firmware/lib/bus/z80.c
-[Feature switches]: ../guides/firmware-installation.md#select-firmware-features
+[Feature switches]: ../guides/custom-firmware.md#select-firmware-features
 [Run CP/M programs directly from the SD card]: ../guides/cpm-on-fat.md
 [AltairZ80 disk images]: ../guides/altairz80-disk-images.md
 [RomWBW boot guide]: ../guides/romwbw.md
-[CP/NET file access]: ../guides/romwbw.md#share-sd-card-files-with-cpnet
+[CP/NET file access]: ../guides/cpnet.md#share-sd-card-files-with-cpnet
 [Disk and CP/NET handlers]: ../../firmware/src/cpm.c
 [J4 range]: classic-jumpers.md#j4-io-wait-address
 [Port dispatch and survey]: ../../firmware/lib/bus/io.h
@@ -395,3 +374,20 @@ Addresses, lengths, offsets, and byte values are hexadecimal.
 [Hardware handlers]: ../../firmware/src/hardware.c
 [Terminal handlers]: ../../firmware/src/term.c
 [Command table and build guards]: ../../firmware/src/cli_commands.h
+[Update older scripts]: ../guides/sd-card.md#update-older-scripts
+[`path`]: #files-directories-and-scripts
+[monitor script]: ../guides/monitor.md#write-scripts
+[Intel HEX record]: #intel-hex-records
+[Minicom setup]: ../guides/monitor.md#send-from-minicom-with-zmodem
+[Send SD files to Minicom]: ../guides/monitor.md#send-to-minicom-with-zmodem
+[time port I/O and memory transfers]:
+  ../developer/measuring-performance.md#time-bus-operations
+[Use `micro` for bus and file operations, `debug` to reset and step the Z80, or `records`, `bdos` and `floppy` for file workloads]:
+  ../developer/measuring-performance.md#time-debugger-operations-and-sequential-records
+[support files on the monitor search path]:
+  ../guides/cpm-on-fat.md#find-shared-utilities
+[Update an existing disk]: ../guides/sd-card.md#upgrade-a-romwbw-disk
+[IOX GPIO]: control-interface.md#external-expanders
+[IOX chip selection]: #iox-chip-selection
+[control command]: control-interface.md#external-expanders
+[SIMH tape commands]: io-ports.md#simh-files-and-paper-tape

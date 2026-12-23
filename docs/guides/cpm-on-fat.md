@@ -10,8 +10,7 @@ directories their own drive letters.
 
 ## Run a standalone COM program
 
-Start with the [z80ctrl Rev 6 package] that matches your firmware. Copy
-**the contents of `sd_card/`** to the root of a FAT32 card. Leave
+Start with a [prepared SD card] that matches your firmware. Leave
 `zsdos.bin` in the root so programs in any directory can use it.
 
 Run the supplied test program from the monitor. The greeting and the
@@ -25,9 +24,9 @@ CP/M BDOS is ready.
 z80ctrl:/TESTS>
 ```
 
-If you’re updating a card that used `bdos.bin`, install the matching
-`zsdos.bin` in the root. If a program still won’t start, check its
-directory for an older `zsdos.bin`. The monitor tries that copy first.
+If the program won’t start, check its directory for an older `zsdos.bin`.
+The monitor tries that copy first. If you’ve updated the firmware, [upgrade
+the card] to match.
 
 ## BASIC games from the SD card
 
@@ -159,10 +158,9 @@ disk image with DateStamper installed.
 - [BASIC Computer Games, Microcomputer Edition (1978)]
 - [Digital Research CP/M operating system manual]
 
-For programs that use the z80ctrl clock or timer, see
-[Read the clock in MBASIC or Turbo Pascal] and [Wait one second in MBASIC].
+To write your own programs that use the z80ctrl clock or timer, see [Use the
+clock and timer from BASIC and Pascal].
 
-[z80ctrl Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
 [MBASIC]:
   http://www.retroarchive.org/cpm/lang/mbasic.zip
 [BASIC games collection]:
@@ -172,10 +170,9 @@ https://archive.org/details/Basic_Computer_Games_Microcomputer_Edition_1978_Crea
 [Microsoft BASIC-80 reference manual]:
 https://bitsavers.org/pdf/microsoft/cpm/Microsoft_BASIC-80_5.0_Reference_1979.pdf
 [monitor search path]: monitor.md#find-programs-and-scripts
-[Read the clock in MBASIC or Turbo Pascal]:
-  ../reference/dma-and-byte-io.md#read-the-clock-in-mbasic
-[Wait one second in MBASIC]:
-  ../reference/dma-and-byte-io.md#wait-one-second-in-mbasic
+[Use the clock and timer from BASIC and Pascal]: basic-and-pascal.md
+[prepared SD card]: sd-card.md
+[upgrade the card]: sd-card.md#upgrade-an-existing-card
 [AltairZ80 disk images]: altairz80-disk-images.md
 [RomWBW boot guide]: romwbw.md
 [Humongous CP/M Archive]: http://www.classiccmp.org/cpmarchives/

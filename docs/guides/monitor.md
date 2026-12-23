@@ -415,7 +415,7 @@ z80ctrl:/>
   ../reference/monitor-commands.md#execution-and-debugging
 [I/O and terminal command reference]:
   ../reference/monitor-commands.md#io-and-terminal
-[RTC firmware selection]: firmware-installation.md#rtc-firmware-selection
+[RTC firmware selection]: custom-firmware.md#select-the-rtc-driver
 [AltairZ80 disk images]: altairz80-disk-images.md
 [standalone CP/M programs]: cpm-on-fat.md
-[CP/NET under RomWBW]: romwbw.md#share-sd-card-files-with-cpnet
+[CP/NET under RomWBW]: cpnet.md

@@ -1,5 +1,10 @@
 # Documentation builds
 
+This page is for anyone editing the docs or the site that publishes them. It
+covers checking links, previewing the site, adding pages, publishing blog
+posts and generating the firmware reference. For organization and wording,
+follow the [documentation style guide].
+
 ## Check documentation changes
 
 Run `pio run -e host -t check-links` from the repository root. This check
@@ -11,10 +16,10 @@ Verify changed examples with the equipment and inputs they specify.
 
 ## Preview the site locally
 
-Run these commands from the repository root. Put Doxygen
-1.18.0 on your PATH and install the [documentation dependencies](../requirements.txt)
-in the Python environment that runs PlatformIO. Use Python 3.11.5 or newer.
-Replace `python` below with the Python executable listed by `pio system info`.
+Run these commands from the repository root. Put Doxygen 1.18.0 on your PATH
+and install the [documentation dependencies] in the Python environment that
+runs PlatformIO. Use Python 3.11.5 or newer. Replace `python` below with the
+Python executable listed by `pio system info`.
 
 ```sh
 python -m pip install -r docs/requirements.txt
@@ -22,26 +27,21 @@ pio run -e host -t pages
 python -m http.server 8000 --bind 127.0.0.1 --directory firmware/.pio/build/host/pages
 ```
 
-On Windows, use `host-win` in both the build command and the server path.
-Open [the local preview](http://127.0.0.1:8000/) to use search. Press Ctrl+C
-to stop the server. Rerun the Pages target after an edit, then refresh
-the browser. The [deployment workflow](ci-and-releases.md#publish-to-github-pages)
+On Windows, use `host-win` in both the build command and the server path. Open
+[the local preview] to use search. Press Ctrl+C to stop the server. Rerun the
+Pages target after an edit, then refresh the browser. The [deployment workflow]
 adds the Rev 6 ZIP when it publishes the site.
 
 ## Add pages to the site
 
-Use the [style guide](style-guide.md#choose-a-home-for-the-information)
-to decide where a new page belongs.
-The [Pages build](../build_pages.py) stages tracked Markdown, extensionless
-READMEs, assets and a fresh Doxygen reference. It runs MkDocs NG in strict
-mode and points source links to the Git revision being built. Include new
-pages and assets in the Git index or [preview them before staging](#preview-new-pages-before-staging).
-Edit
-[`docs/mkdocs.yml`](../mkdocs.yml) to add a page to the menus. Search
-also indexes Markdown pages outside the menus, except for article drafts.
-When adding or completing a plan, update its entry in the Development
-sidebar along with the [open](plans/README.md) and
-[completed](plans/complete/README.md) plan indexes.
+Use the [style guide] to decide where a new page belongs. The [Pages build]
+stages tracked Markdown, extensionless READMEs, assets and a fresh Doxygen
+reference. It runs MkDocs NG in strict mode and points source links to the Git
+revision being built. Include new pages and assets in the Git index or [preview
+them before staging]. Edit [`docs/mkdocs.yml`] to add a page to the menus.
+Search also indexes Markdown pages outside the menus, except for article
+drafts. When adding or completing a plan, update its entry in the Development
+sidebar along with the [open] and [completed] plan indexes.
 
 To include a guide in Getting Started, use its source path with
 `docs/getting-started/` in place of `docs/` in that menu. The build renders
@@ -95,22 +95,21 @@ can still read a draft once the site rebuilds.
 When the article is ready to publish, make these changes together.
 
 1. Move the draft to `docs/blog/YYYY-MM-DD-title.md`. Use the actual
-   publication date in the filename and byline. A future date won't
-   delay publication.
-2. Add the date and linked title to the [blog archive](../blog/README.md),
-   newest first. Update links to the old draft and check images and links
-   from the new location. The build generates the sidebar from filenames.
-3. [Check the links](#check-documentation-changes) and commit the move,
-   archive entry, assets and link changes together.
+   publication date in the filename and byline. A future date won't delay
+   publication.
+2. Add the date and linked title to the [blog archive], newest first. Update
+   links to the old draft and check images and links from the new location. The
+   build generates the sidebar from filenames.
+3. [Check the links] and commit the move, archive entry, assets and link
+   changes together.
 
-Once the commit reaches `master` by push or merge, the
-[Pages workflow](ci-and-releases.md#publish-to-github-pages) rebuilds and
-deploys the site automatically after the required checks pass. There is
-no separate publishing step.
+Once the commit reaches `master` by push or merge, the [Pages workflow]
+rebuilds and deploys the site automatically after the required checks pass.
+There is no separate publishing step.
 
-To revise a published post, edit it in `docs/blog/`, check the links and
-push the changes. If you ask a [coding agent](agent-workflow.md#limit-a-task-to-specific-files)
-to make the edit, specify the post and the changes you want.
+To revise a published post, edit it in `docs/blog/`, check the links and push
+the changes. If you ask a [coding agent] to make the edit, specify the post and
+the changes you want.
 
 ## Generate the firmware reference
 
@@ -123,18 +122,19 @@ a /WAIT request into **Emulated devices**. File pages link to the source.
 
 ### Audit conditional code
 
-From the repository root, run the [Doxygen audit](../audit_doxygen.py)
-with Doxygen 1.18.0 on your PATH. Use `host-win` in place of
-`host` on Windows for all documentation targets.
+From the repository root, run the [Doxygen audit] with Doxygen 1.18.0 on your
+PATH. Use `host-win` in place of `host` on Windows for all documentation
+targets.
 
 ```sh
 pio run -e host -t audit-doxygen
 ```
 
-Each run prints a new directory under `firmware/.doxygen/audit-*/`. The subdirectories
-contain HTML, XML, a preprocessor trace in `preprocessor.log`, and any Doxygen
-warnings in `warnings.log`. Open the stock home page to follow repository
-guide links, which are relative to the default HTML output directory.
+Each run prints a new directory under `firmware/.doxygen/audit-*/`. The
+subdirectories contain HTML, XML, a preprocessor trace in `preprocessor.log`,
+and any Doxygen warnings in `warnings.log`. Open the stock home page to follow
+repository guide links, which are relative to the default HTML output
+directory.
 
 | Audit directory | Configuration and checks |
 | --- | --- |
@@ -159,3 +159,18 @@ CLI guards). Every profile checks its input-file inventory and reports
 warnings.
 
 [task scope check]: agent-workflow.md#limit-a-task-to-specific-files
+[documentation style guide]: style-guide.md
+[documentation dependencies]: ../requirements.txt
+[the local preview]: http://127.0.0.1:8000/
+[deployment workflow]: ci-and-releases.md#publish-to-github-pages
+[style guide]: style-guide.md#choose-a-home-for-the-information
+[Pages build]: ../build_pages.py
+[preview them before staging]: #preview-new-pages-before-staging
+[`docs/mkdocs.yml`]: ../mkdocs.yml
+[open]: plans/README.md
+[completed]: plans/complete/README.md
+[blog archive]: ../blog/README.md
+[Check the links]: #check-documentation-changes
+[Pages workflow]: ci-and-releases.md#publish-to-github-pages
+[coding agent]: agent-workflow.md#limit-a-task-to-specific-files
+[Doxygen audit]: ../audit_doxygen.py

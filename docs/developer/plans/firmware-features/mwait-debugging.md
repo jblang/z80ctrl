@@ -248,7 +248,7 @@ builds retain direct AVR clock control.
   passes.
 
 - [Firmware builds and testing](../../firmware-build.md#build-rev-6)
-- [Select firmware features](../../../guides/firmware-installation.md#select-firmware-features)
+- [Select firmware features](../../../guides/custom-firmware.md#select-firmware-features)
 - [Monitor command table](../../../../firmware/src/cli_commands.h)
 - [Monitor command dispatch mock](../../../../firmware/test/cli_mock_test.c)
 - [Monitor debugging guide](../../../guides/monitor.md#debugging)

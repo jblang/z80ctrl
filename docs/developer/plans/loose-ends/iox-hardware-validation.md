@@ -5,9 +5,9 @@ header selects across power-up and reset with peripherals disconnected, then
 verify GPIO loopback, reserved pin states and both RTC drivers. Record the firmware
 revision, expander addresses, jumper settings and results.
 
-The [z80ctrl port reference](../../../reference/dma-and-byte-io.md#z80ctrl-selectors)
-covers the timer at `10h–14h` and GPIO at `20h–26h`.
-The onboard MCP23S17 at address 0 stays private. The [upgrade notes](../../../reference/dma-and-byte-io.md#upgrading-iox-programs)
+The control interface reference covers the [timer commands](../../../reference/control-interface.md#timer-commands-11h13h)
+(`11h–13h`) and [GPIO commands](../../../reference/control-interface.md#external-expanders) (`88h–BFh`).
+The onboard MCP23S17 at address 0 stays private. The [upgrade notes](../../../reference/control-interface.md#io-expander-programs)
 cover retired DMA commands and the new GPIO layout. Use disposable media
 and follow [Hardware Validation].
 

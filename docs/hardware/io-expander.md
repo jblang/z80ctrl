@@ -260,7 +260,7 @@ clock running when the backplane is off.
 [OSH Park shared project]: https://oshpark.com/shared_projects/txaliuVZ
 [Hardware selection]: getting-started.md
 [select its RTC driver]:
-  ../guides/firmware-installation.md#rtc-firmware-selection
+  ../guides/custom-firmware.md#select-the-rtc-driver
 [Bench tools and soldering preparation]: getting-started.md#before-you-solder
 [Address and reset jumper reference]:
   ../reference/classic-jumpers.md#rev-2-spi-io-expander-jumpers
@@ -272,7 +272,7 @@ clock running when the backplane is off.
   ../guides/native-programming.md#accessing-the-io-expander
 [a0-a1-loopback]: ../guides/native-programming.md#accessing-the-io-expander
 [reserve its chip select in the firmware]:
-  ../guides/firmware-installation.md#reserve-spi-chip-selects
+  ../guides/custom-firmware.md#reserve-spi-chip-selects
 [j11-pins-1-2]: ../reference/classic-jumpers.md#rev-2-spi-io-expander-jumpers
 [DS1306 datasheet]:
 https://www.analog.com/media/en/technical-documentation/data-sheets/ds1306.pdf

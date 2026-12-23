@@ -96,7 +96,7 @@ Map it with `NETWORK`, copy a file to the local image with PIP and read
 it back. Draw the two paths taken by that one copy. K: goes through
 NDOS and the resident SNIOS to the AVR's shared BDOS service. A: goes
 through the block driver to the disk image.
-[RomWBW guide](../guides/romwbw.md) · [CP/NET setup](../guides/romwbw.md#start-cpnet-and-map-the-drive).
+[RomWBW guide](../guides/romwbw.md) · [CP/NET setup](../guides/cpnet.md#start-cpnet-and-map-the-drive).
 
 ### z80ctrl firmware and tests
 
@@ -323,7 +323,7 @@ option, such as which RTC to use, and show where it moved. Build the
 
 Then personalize the greeting in [greet.asm](../../guest/greet.asm)
 in a scratch checkout. Follow the change through the [`guest` and
-`sd-card` targets](../../guest/README.md#build-the-guest-software)
+`sd-card` targets](../developer/guest-build.md#assemble-the-programs)
 to the serial console on Rev 6. Show which outputs changed, check that
 the AVR image stayed the same and repeat the build without edits.
 
@@ -487,7 +487,7 @@ Show the port map and detach the output before reading the file at
 the monitor. ACIA0 remains the console throughout. The host suite's
 [`acia-files` test](../../firmware/test/integration/guests.py)
 is a starting point for the routing.
-[Earlier dual-UART post](../blog/2018-05-22-new-and-improved.md) · [Peripheral survey](../reference/monitor-commands.md#peripheral-survey) · [ACIA wire reference](../reference/dma-and-byte-io.md#acia-serial-ports).
+[Earlier dual-UART post](../blog/2018-05-22-new-and-improved.md) · [Peripheral survey](../reference/monitor-commands.md#peripheral-survey) · [ACIA wire reference](../reference/io-ports.md#acia-serial-ports).
 
 - **2019-07-30 and 2020-06-12** — Added file attachments and later run-time I/O port assignment. [`a28bfe6`](https://github.com/jblang/z80ctrl/commit/a28bfe6c56ffe4e0b5e1cd09935a31ac661ff7f3) [`a812c27`](https://github.com/jblang/z80ctrl/commit/a812c27e25019d9a8acd78d3429d5d962bdc0712)
 - **2026-12-07** — Added the programmable byte-channel design, authored 2026-12-06. [`37a3d82`](https://github.com/jblang/z80ctrl/commit/37a3d825a9f699050d90fb97ba13963cd91353dc)
@@ -516,7 +516,7 @@ fortunes as its argument. Use the file size to count complete entries,
 choose one using the timer, seek straight to it and print just that
 entry. Reject an empty file and close the handle. Show the mailbox
 before and after the read. Readers can supply their own file of jokes.
-[Earlier DMA article](../blog/2019-12-22-new-features.md#fatfs-dma-interface) · [Native examples](../guides/native-programming.md#try-the-examples) · [File calls](../reference/guest-assembly.md#native-sd-files) · [Mailbox relocation](../reference/dma-and-byte-io.md#move-the-mailbox-0x1a).
+[Earlier DMA article](../blog/2019-12-22-new-features.md#fatfs-dma-interface) · [Native examples](../guides/native-programming.md#try-the-examples) · [File calls](../reference/guest-assembly.md#native-sd-files) · [Mailbox relocation](../reference/control-interface.md#control-transactions).
 
 - **2019-08-01 and 2019-12-22** — Added general FatFs DMA and monitor launch for native programs. [`48b784a`](https://github.com/jblang/z80ctrl/commit/48b784a5b7f62ebfba53ba01dcc552e89370a962) [`4451aaa`](https://github.com/jblang/z80ctrl/commit/4451aaaabf5a29fa2a7615b1dddad272c95316fb)
 - **2026-12-07** — Moved native FAT to port `07h` with firmware-owned handles, authored 2026-12-06, and added the guest library and examples. [`0272a79`](https://github.com/jblang/z80ctrl/commit/0272a7945b58139234e975ceee3b7a08bb865621) [`06dc9d2`](https://github.com/jblang/z80ctrl/commit/06dc9d22488bd233c5fc495c2d4a80b027a60e79)
@@ -535,7 +535,7 @@ Try the same BASIC listing with each clock's matching firmware.
 Use a TMS9918A, MSX-BASIC and a J4 setting that covers both FEh
 and emulated MSX keyboard. Include a short console-only MBASIC version
 for anyone without the video board.
-[BASIC clock](../reference/dma-and-byte-io.md#read-the-clock-in-mbasic) · [SIMH clock](../reference/dma-and-byte-io.md#simh-pseudo-device-feh) · [J4 settings](../reference/classic-jumpers.md#j4-io-wait-address).
+[BASIC clock](../guides/basic-and-pascal.md#read-the-clock-in-mbasic) · [SIMH clock](../reference/io-ports.md#simh-pseudo-device-feh) · [J4 settings](../reference/classic-jumpers.md#j4-io-wait-address).
 
 - **2019-01-01 and 2019-01-03** — Added MSX keyboard support and then tick marks on the clock face. [`f9d8e7a`](https://github.com/jblang/z80ctrl/commit/f9d8e7a37e192c53b08b8d8cfbf789daf95f1697) [`aa36ebd`](https://github.com/jblang/z80ctrl/commit/aa36ebdfa2bcde9ec009e3765a54144b7d2f00b9)
 - **2020-11-26** — Adapted the RTC and graphical clock programs for the DS1306 and DS1302. [`45d1bc6`](https://github.com/jblang/z80ctrl/commit/45d1bc6fdd7e1e4119afcd7a0af1088aaf52f2e9) [`466d6ba`](https://github.com/jblang/z80ctrl/commit/466d6baf21e84658cd577b9ff4ae17ce1cf89e82)
@@ -556,7 +556,7 @@ Revisit the [SIMH pseudo-device] and [front panel] when each has a
 working demo.
 
 [chips Z80 emulator]: https://github.com/floooh/chips/blob/7ef8776f637a6424ac615da64de6b968b06de791/chips/z80.h
-[interactive host monitor]: ../developer/host-integration.md#start-the-monitor
+[interactive host monitor]: ../developer/host-monitor.md#start-the-monitor
 [scripted boot]: ../developer/host-integration.md#replay-a-boot
 [package check]: ../developer/host-integration.md#test-a-package-before-copying-it-to-a-card
 [SIMH pseudo-device]: ../developer/plans/complete/firmware/simh-pseudo-device.md

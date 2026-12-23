@@ -189,7 +189,7 @@ per diagnostic run (board totals: AVR cycles at 20 MHz; host totals: ns).
 Compare one code change at a time against the last accepted build with fixed
 toolchain, flags, and features:
 
-1. Run [matching host tests](../../../firmware-build.md#handlers-and-matching-tests)
+1. Run [matching host tests](../../../firmware-architecture.md#handlers-and-matching-tests)
    and benchmarks. Rank candidates by workload time saved, guest command
    times, and linked flash savings.
 2. [Schedule the comparisons](#schedule-the-comparisons) for affected paths

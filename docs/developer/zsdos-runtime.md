@@ -161,8 +161,8 @@ For a board run, use the [guest test setup] with disposable media.
 [drive selection]: ../../firmware/lib/emulation/bdos/drive.c
 [AVR handler]: ../../firmware/lib/emulation/bdos/bdos.c
 [record_transfer]: ../../firmware/lib/emulation/bdos/record.c
-[wire reference]: ../reference/dma-and-byte-io.md#shared-bdos-service-0x50
-[runtime reference]: ../reference/dma-and-byte-io.md#standalone-zsdos
+[wire reference]: ../reference/bdos-service.md#shared-bdos-service-50h57h
+[runtime reference]: ../reference/bdos-service.md#standalone-zsdos
 [guest build]: ../../firmware/scripts/guest_build.py
 [guest integration cases]: ../../firmware/test/integration/guests.py
 [dispatch mock]: ../../firmware/test/cli_mock_test.c

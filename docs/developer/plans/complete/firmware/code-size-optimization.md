@@ -159,7 +159,7 @@ in `lib/emulation/fat.c` remain in scope.
 | Unattributed | 4,165 | 104 |
 | **Whole image** | **83,260** | **4,103** |
 
-Run the [module report](../../../firmware-build.md#measure-flash-and-static-sram-by-module)
+Run the [module report](../../../measuring-performance.md#measure-flash-and-static-sram-by-module)
 from the repository root after each accepted change.
 
 ```sh
@@ -377,7 +377,7 @@ change. These builds have no runtime measurements.
 
 ## Earlier module report
 
-The [size report](../../../firmware-build.md#measure-flash-and-static-sram-by-module)
+The [size report](../../../measuring-performance.md#measure-flash-and-static-sram-by-module)
 reproduced the `cee9f25` stock build at `7e0fc5d` with the benchmark
 changes. AVR GCC 7.3.0, `-Os` and link-time optimization (LTO) gave
 **82,314 bytes of flash** (81,930 text + 384 data) and **3,867 bytes

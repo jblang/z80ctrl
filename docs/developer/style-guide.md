@@ -24,6 +24,10 @@ An overview helps readers decide where to start. An index helps them find
 a page. Group related tasks under headings readers will recognize. Start
 task links with a verb and describe one outcome per link.
 
+Open each page by saying what it covers. In a guide, the task usually makes
+the reader clear. On a developer or reference page, name the reader and link
+to the page other readers are likely to want.
+
 Give independent tasks their own pages. When moving a page or section,
 update incoming links, the indexes and the [sidebar]. Follow the
 [site instructions] for new pages and [check links] after the move.

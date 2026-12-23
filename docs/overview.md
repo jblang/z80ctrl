@@ -130,7 +130,7 @@ https://ftpmirror.infania.net/sites/www.gaby.de/cpm/manuals/archive/cpm22htm/ind
 https://bitsavers.trailing-edge.com/simh.trailing-edge.com_201206/pdf/altairz80_doc.pdf#page=15
 [Native z80ctrl programming]: guides/native-programming.md
 [Guest assembly library reference]: reference/guest-assembly.md
-[CP/NET]: guides/romwbw.md#share-sd-card-files-with-cpnet
+[CP/NET]: guides/cpnet.md
 [Monitor tutorials]: guides/monitor.md
 [SPI I/O expander board assembly]: hardware/io-expander.md
 [Monitor commands for optional hardware]:

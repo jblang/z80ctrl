@@ -1,13 +1,12 @@
 # RomWBW on z80ctrl
 
-Start with the prepared SD card files in the [z80ctrl Rev 6 package].
-They include RomWBW and a bootable CP/M disk for a Rev 6 z80ctrl with
-the [512 KiB CPU/RAM/RTC companion board]. The matching [monitor firmware]
-is `firmware/firmware.hex` in the same ZIP.
+RomWBW gives you a choice of CP/M systems on one disk image, along with
+BASIC, Forth and a game in ROM. You'll need a Rev 6 z80ctrl with the [512 KiB
+CPU/RAM/RTC companion board], the current [monitor firmware] and a [prepared
+SD card]. Check that `/ROMWBW/ROMWBW.ROM` and `/ROMWBW/HD0.IMG` are on it.
 
-Extract the ZIP on your computer. Copy **the contents of `sd_card/`**
-to the root of an empty FAT32 card. You should see `/ROMWBW/ROMWBW.ROM`
-and `/ROMWBW/HD0.IMG` on the card.
+If you already have a RomWBW disk with your own files on it, [upgrade the
+disk] when you install new firmware.
 
 ## Start the ROM and choose a disk slice
 
@@ -48,7 +47,7 @@ image. Then start the ROM again.
 Each *slice* in the disk image acts as a separate disk. At
 `Boot [H=Help]:`, enter the disk number followed by `.0` to boot
 CP/M 2.2 from slice 0. Here the command is `1.0`. Enter `H` at this
-prompt to see the other [boot menu programs](#boot-menu-programs).
+prompt to see the other [boot menu programs].
 
 ```text
 Boot [H=Help]: 1.0
@@ -83,9 +82,6 @@ At `A>`, you’re running CP/M. Drive `A:` is the slice you booted and
 [CP/M 2.2 disk catalog] describes them. To return to z80ctrl, wait for
 the CP/M prompt, then press **Ctrl+]**.
 
-To copy files between this disk and a directory on the SD card, follow
-the [CP/NET file sharing steps].
-
 ## Operating systems on the prepared disk
 
 To try another system, start `romwbw` again and enter `S` at the boot
@@ -113,7 +109,7 @@ z80ctrl prompt.
 
 | Slice | System | What you can do with it |
 | --- | --- | --- |
-| 0 | [CP/M 2.2] | Boot this slice to run classic CP/M programs and follow the file-sharing example below. |
+| 0 | [CP/M 2.2] | Boot this slice to run classic CP/M programs or [share files with CP/NET]. |
 | 1 | [ZSDOS 1.1 (Z-System)] | Run CP/M 2.2 applications with file date and time stamps. This slice pairs ZSDOS with the ZCPR-DJ command prompt. |
 | 2 | [NZ-COM] | Try a customizable command prompt with aliases for frequently used commands. This slice starts ZSDOS, then loads the ZCPR 3.4 environment automatically. |
 | 3 | [CP/M 3 (CP/M Plus)] | Digital Research’s successor to CP/M 2.2 uses banked memory to give applications more room. It also includes an interactive help system. |
@@ -123,180 +119,11 @@ z80ctrl prompt.
 RomWBW’s user guide covers [booting from disk][guide to booting from disk]
 and the [combo disk contents].
 
-## Update an existing disk
-
-A new firmware release can need new CP/NET clients on your RomWBW disk. The
-disk in the ZIP already has them. To keep your own CP/M files, put both disks
-on the card, boot the new one and copy its clients to yours. You can do this
-even if the old clients no longer start.
-
-1. Back up the whole card, including `/ROMWBW/HD0.IMG`. Keep the firmware
-   that goes with it in case you want to go back.
-2. Upload `firmware/firmware.hex` from the ZIP as described in [monitor
-   firmware]. On your computer, copy the contents of `sd_card/` to the card,
-   **except `romwbw/hd0.img` and any disk images in `SIMH/` you want to
-   keep**. Copy the ZIP's `hd0.img` to the card as `/ROMWBW/HD1.IMG`. If you
-   already have an `HD1.IMG`, use the next free number.
-3. At the monitor, enter `romwbw`. In this example your disk is unit 1 and
-   the new one is unit 2. Enter `2.3` to boot CP/M 3 from the new disk and
-   check the drive letters it lists.
-
-```text
-Boot [H=Help]: 2.3
-...
-  A:=HDSK1:3
-  B:=MD0:0
-  C:=HDSK0:0
-  D:=HDSK0:1
-  E:=HDSK0:2
-  F:=HDSK0:3
-  G:=HDSK1:0
-...
-A>
-```
-
-Here your CP/M 2.2 slice (`HDSK0:0`) is `C:` and your CP/M 3 slice
-(`HDSK0:3`) is `F:`. The new ones are `G:` and `A:`. If your list is
-different, change the letters in the commands below to match. **The drive
-before the equals sign receives the file.**
-
-Save your old clients under new names, then copy the new ones.
-
-```text
-A>PIP C:SNIOSOLD.SPR=C:SNIOS.SPR[OV]
-A>PIP C:SNIOS.SPR=G:SNIOS.SPR[OV]
-A>PIP F:NDOS3OLD.COM=F:NDOS3.COM[OV]
-A>PIP F:NDOS3.COM=A:NDOS3.COM[OV]
-```
-
-User area 4 holds a library with another copy of each client. Update those
-too, so you don't reinstall an old client from them later.
-
-```text
-A>PIP C:CPN12OLD.LBR=C:CPN12Z8C.LBR[G4OV]
-A>PIP C:CPN12Z8C.LBR[G4]=G:CPN12Z8C.LBR[G4OV]
-A>PIP F:CPN3OLD.LBR=F:CPN3Z8C.LBR[G4OV]
-A>PIP F:CPN3Z8C.LBR[G4]=A:CPN3Z8C.LBR[G4OV]
-```
-
-Press **Ctrl+]** to return to the monitor, then close both disks. Move the
-new disk out of `/ROMWBW` so it isn't mounted next time.
-
-```text
-z80ctrl:/>reset
-z80ctrl:/>unmount C:
-z80ctrl:/>unmount B:
-z80ctrl:/>ren /ROMWBW/HD1.IMG /NEWDISK.IMG
-```
-
-Follow the CP/NET steps below on `1.0` and `1.3` to check both clients. If
-one prints `Init Err`, it doesn't match the firmware. Repeat its copy
-commands. When both work, you can delete `/NEWDISK.IMG`. To go back, restore
-the card from your backup and upload the old firmware.
-
 ## Share SD card files with CP/NET
 
-CP/NET lets CP/M open a directory on the SD card as a drive. Here you’ll
-use `K:` for that directory and `A:` for the CP/M boot disk.
-
-### Export a directory
-
-On your computer, open the prepared card and create a directory named
-`SHARE` alongside `ROMWBW`. In `SHARE`, save a plain text file named
-`HELLO.TXT` containing the line `Hello from the SD card.`
-
-Put the card back in the board. At the z80ctrl monitor, share the directory
-as server drive `C:`. Enter `share` to check the assignment. `(R/W)` means
-CP/M can read and write files there.
-
-```text
-z80ctrl:/>share C /SHARE
-mounted C: -> /SHARE
-z80ctrl:/>share
-C: /SHARE (R/W)
-```
-
-### Start CP/NET and map the drive
-
-At the monitor, enter `romwbw`. Boot one of the two disk slices below,
-then run its CP/NET loader once per session. You’ll find it on the boot
-drive (`A:`) in the default user area (0).
-
-| System | Boot entry when the SD disk is unit 1 | Command at `A>` | Startup message |
-| --- | --- | --- | --- |
-| CP/M 2.2 | `1.0` | `CPNETLDR` | `CP/NET 1.2 loading complete.` |
-| CP/M 3 | `1.3` | `NDOS3` | `NDOS3 Started.` |
-
-Map the shared directory to an unused CP/M drive letter. Here `K:` is the
-letter you’ll type in CP/M, and `C:[0]` selects the monitor’s share on
-server 0. Read the file to check the mapping.
-
-```text
-A>NETWORK K:=C:[0]
-A>TYPE K:HELLO.TXT
-Hello from the SD card.
-```
-
-If `TYPE` can’t find the file, check `dir /SHARE` and `share` at the
-monitor. The first should list `HELLO.TXT` and the second should show
-`C: /SHARE`. When you boot CP/M again, repeat the loader and `NETWORK`
-commands.
-
-### Copy a file in either direction
-
-`PIP` takes the destination first. To copy the shared file to the boot
-drive under the same name, enter the following at the CP/M prompt.
-
-```text
-A>PIP A:=K:HELLO.TXT
-A>TYPE A:HELLO.TXT
-Hello from the SD card.
-```
-
-To write a file back to the SD card, give the copy a new name.
-
-```text
-A>PIP K:BACK.TXT=A:HELLO.TXT
-```
-
-When CP/M returns to its prompt, press **Ctrl+]** to return to the
-monitor. Enter `dir /SHARE`. You should see both `HELLO.TXT` and `BACK.TXT`.
-
-If you switch CP/M user areas, you’ll still see the same files on `K:`.
-For binary files, keep the original byte count. `PIP` copies in 128-byte
-records, so a 129-byte file copied to CP/M 3 and back can occupy 256 bytes.
-
-### Manage exports
-
-You can share several SD card directories at once. For example, keep
-`/SHARE` read-only for originals and use `/WORK` for files you want to
-write. At the z80ctrl monitor, create `/WORK` if needed, then give it a
-free server drive letter from `A:` through `H:`.
-
-```text
-z80ctrl:/>mkdir /WORK
-z80ctrl:/>share C /SHARE ro
-mounted C: -> /SHARE
-z80ctrl:/>share D /WORK
-mounted D: -> /WORK
-z80ctrl:/>share
-C: /SHARE (R/O)
-D: /WORK (R/W)
-```
-
-After booting CP/M and loading CP/NET, map the two directories and copy
-a file from the read-only drive to the writable one.
-
-```text
-A>NETWORK K:=C:[0]
-A>NETWORK L:=D:[0]
-A>PIP L:=K:HELLO.TXT
-```
-
-Back at the monitor, `dir /WORK` should list `HELLO.TXT`. To allow writes
-to `/SHARE` again, enter `share C /SHARE` and check for `(R/W)` with
-`share`. Use `unshare C` to remove just that export or `unshare all` to
-remove every export. The files stay on the SD card.
+The CP/M 2.2 and CP/M 3 slices include CP/NET, which opens a directory on the
+SD card as a CP/M drive. To copy files between that directory and this disk,
+[share files with CP/NET].
 
 ## Boot menu programs
 
@@ -341,7 +168,6 @@ Boot [H=Help]: H
 | `U` | Launch the sample user application. Press a key to return to the boot loader. | [User application](https://wwarthen.github.io/RomWBW/Applications/#user-application) |
 | `I`, `V`, `R` | Select the console (`I`), change diagnostic output (`V`) or restart RomWBW (`R`). Set the UART baud rate at the z80ctrl monitor. | [Boot loader settings](https://wwarthen.github.io/RomWBW/UserGuide/#system-management) |
 
-[z80ctrl Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
 [512 KiB CPU/RAM/RTC companion board]: ../hardware/cpu-ram-rtc.md
 [monitor firmware]: firmware-installation.md
 [CP/M 2.2 disk catalog]: https://wwarthen.github.io/RomWBW/Catalog/#cpm-22
@@ -351,6 +177,9 @@ Boot [H=Help]: H
 [CP/M 3 (CP/M Plus)]: https://wwarthen.github.io/RomWBW/UserGuide/#digital-research-cpm-3
 [ZPM3]: https://wwarthen.github.io/RomWBW/UserGuide/#zpm3
 [Word Processing]: https://wwarthen.github.io/RomWBW/Catalog/#word-processing
-[CP/NET file sharing steps]: #share-sd-card-files-with-cpnet
+[share files with CP/NET]: cpnet.md
+[prepared SD card]: sd-card.md
+[upgrade the disk]: sd-card.md#upgrade-a-romwbw-disk
+[boot menu programs]: #boot-menu-programs
 [guide to booting from disk]: https://wwarthen.github.io/RomWBW/UserGuide/#starting-operating-systems-from-disk
 [combo disk contents]: https://wwarthen.github.io/RomWBW/UserGuide/#combo-hard-disk-image

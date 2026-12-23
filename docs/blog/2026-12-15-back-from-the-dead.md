@@ -154,7 +154,7 @@ programs](../guides/native-programming.md).
 
 The library provides a convenient interface for accessing the filesystem, RTC,
 and other peripherals. The Z80 code puts the arguments in a 12-byte area of RAM
-called the [mailbox](../reference/dma-and-byte-io.md#make-a-dma-transaction),
+called the [mailbox](../reference/control-interface.md#control-transactions),
 then writes the command to the DMA port (`07h` by default). The AVR takes over
 the bus, does the work, and leaves the results in memory for the Z80 at the
 requested address.
@@ -215,7 +215,7 @@ think. Find me over on [retro-comp].
 [my fork of RomWBW]: https://github.com/jblang/RomWBW/tree/z80ctrl
 [one hard disk image]:
   ../guides/romwbw.md#start-the-rom-and-choose-a-disk-slice
-[same file requests]: ../reference/dma-and-byte-io.md#shared-bdos-service-0x50
+[same file requests]: ../reference/bdos-service.md#shared-bdos-service-50h57h
 [CP/NET]: ../guides/romwbw.md#share-sd-card-files-with-cpnet
 [run CP/M programs directly from the monitor]: ../guides/cpm-on-fat.md
 [announced that feature in 2019]:
