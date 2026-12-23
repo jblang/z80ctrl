@@ -1,0 +1,278 @@
+
+     ___   ___       _        _
+ ___( _ ) / _ \  ___| |_ _ __| |
+|_  / _ \| | | |/ __| __| '__| |
+ / / (_) | |_| | (__| |_| |  | |
+/___\___/ \___/ \___|\__|_|  |_|
+by J.B. Langston
+
+>>
+
+
+type help to list available commands; about for credits
+z80ctrl:/>
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> attach
+attach
+acia0 read uart0 write uart0
+acia1 read uart1 write uart1
+acia2 read none write none
+acia3 read none write none
+z80ctrl:/>
+>> base
+base
+current base address is 00000
+z80ctrl:/>
+>> clkdiv
+clkdiv
+current speed is 10.000 MHz (clkdiv=2)
+z80ctrl:/>
+>> break
+break
+break status:
+	memrd	disabled
+	memwr	disabled
+	iord	disabled
+	iowr	disabled
+	opfetch	disabled
+	bus	disabled
+	halt	enabled
+	reset	enabled
+	int	disabled
+	nmi	disabled
+	key	^] (1D)
+
+usage:
+	break <type> [start] [end]
+	break <type> off to disable type
+	break (halt|reset|int|nmi) [on|off]
+	break key [^KEY|01-1F|7F|off]
+	break off to clear address breakpoints
+z80ctrl:/>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> dir
+dir
+TESTS/       AZ80SIMH/    CCGAMES/     DISKS/       GAMES/       HITECH/
+TP3/         ZDE/         MUSIC/       TMS/         VGM/         CV/
+BBCBASIC/    LS.COM       BDOS.BIN     PMA/         STAT.COM     HELLO.PRG
+RX128.BIN    RX1K.BIN     ROMWBW/      EXAMPLES/    EMPTY.BIN    YMDATA.BIN
+GSVTEST/     SHARE/       TOOLS/       WORK/        ZSDOS/       _BDOSTST/
+_CPNTST/     FONT.BIN     SIMHBOOT.BIN SIMHBOOT.TXT ZSDOS.BIN    BACKUP/
+36 item(s)
+z80ctrl:/>
+>> break reset off
+break reset off
+z80ctrl:/>
+>> watch halt on
+watch halt on
+z80ctrl:/>
+>> assign 0e ctrl
+assign 0e ctrl
+error: port range unavailable or ACIA still attached
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> assign 20 ctrl
+assign 20 ctrl
+z80ctrl:/>
+>> assign
+assign
+08-0A disk
+10-11 acia0
+12-13 acia1
+20-22 ctrl
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> poke 0 db 22 d3 11 3e 0b d3 20 3e 10 d3 22
+poke 0 db 22 d3 11 3e 0b d3 20 3e 10 d3 22
+z80ctrl:/>
+>> poke c db 21 d3 11 3a f9 fe c6 30 d3 11 76
+poke c db 21 d3 11 3a f9 fe c6 30 d3 11 76
+z80ctrl:/>
+>> run 0
+run 0
+\xa529breaking due to halt signal
+z80ctrl:/>
+>> assign 05 ctrl
+assign 05 ctrl
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> date
+date
+The time is 14:12:37 on 12/12/26
+usage: date <yy mm dd wd hh mm ss>
+z80ctrl:/>
+>> dir /_BDOSTST
+dir /_BDOSTST
+file not found
+z80ctrl:/>
+>> dir /_CPNTST
+dir /_CPNTST
+file not found
+z80ctrl:/>
+>> cd /tests
+cd /tests
+z80ctrl:/TESTS>
+>> dir
+dir
+ACIATEST.PRG BDOSTEST.PRG CAT.PRG      CPMHELLO.COM CPNTEST.PRG  DSKTEST.PRG
+HELLO.PRG    Z8CTEST.PRG  CAT.ASM      TEST.DSK     TICKS.PRG    BLKTEST.IMG
+BDOSTEST.COM CPMTEST.COM
+14 item(s)
+z80ctrl:/TESTS>
+>> cd /_bdostst
+cd /_bdostst
+z80ctrl:/_BDOSTST>
+>> dir
+dir
+file not found
+z80ctrl:/_BDOSTST>
+>> cd /_cpntst
+cd /_cpntst
+z80ctrl:/_CPNTST>
+>> dir
+dir
+file not found
+z80ctrl:/_CPNTST>
+>> cd /tests
+cd /tests
+z80ctrl:/TESTS>
+>> share B /_BDOSTST
+share B /_BDOSTST
+mounted B: -> /_BDOSTST
+z80ctrl:/TESTS>
+>> share A /_CPNTST
+share A /_CPNTST
+mounted A: -> /_CPNTST
+z80ctrl:/TESTS>
+>> mount 4 BLKTEST.IMG
+mount 4 BLKTEST.IMG
+z80ctrl:/TESTS>
+>> mount
+mount
+E: BLKTEST.IMG (R/W)
+z80ctrl:/TESTS>
+>> z8ctest block 4
+z8ctest block 4
+z80ctrl hardware test suite
+PASS: dma_probe
+PASS: sys_info
+PASS: clkdiv_roundtrip
+PASS: prg_args
+PASS: timer_50hz
+PASS: fat_file_io
+PASS: rtc_nvram
+PASS: iox_selectors
+PASS: disk_info_probe
+PASS: disk_block_read
+PASS: mailbox_move
+Summary: 11 passed, 0 failed, 0 skipped
+breaking due to halt signal
+
+z80ctrl:/TESTS>
+>> unmount 4
+unmount 4
+z80ctrl:/TESTS>
+>> cpmtest
+cpmtest
+CP/M BDOS is ready.
+breaking due to halt signal
+
+z80ctrl:/TESTS>
+>> bdostest.com
+bdostest.com
+z80ctrl ZSDOS CALL 5 test suite
+PASS: bdos_vectors
+PASS: bdos_allocvec
+PASS: bdos_make_write
+PASS: bdos_open_read
+PASS: bdos_size_rand
+PASS: bdos_wrrand_zf
+PASS: bdos_sfirst_snext
+PASS: bdos_rename
+PASS: bdos_attrib
+PASS: bdos_ro_guard
+PASS: bdos_user_aliases
+PASS: zsdos_file_dates
+PASS: bdos_delete
+Summary: 13 passed, 0 failed
+breaking due to halt signal
+
+z80ctrl:/TESTS>
+>> cpntest
+cpntest
+CPNTEST PASS
+breaking due to halt signal
+
+z80ctrl:/TESTS>
+>> aciatest
+aciatest
+z80ctrl ACIA/UART test suite
+  [ACIA0 TX OK]
+PASS: acia_pairs
+SKIP: acia_loopback
+PASS: uart1_baud_rt
+Summary: 2 passed, 0 failed, 1 skipped
+breaking due to halt signal
+
+z80ctrl:/TESTS>
+>> date
+date
+The time is 14:12:57 on 12/12/26
+usage: date <yy mm dd wd hh mm ss>
+z80ctrl:/TESTS>
+>> /examples/clock.prg
+/examples/clock.prg
+26-12-12 14:12:57
+breaking due to halt signal
+
+z80ctrl:/TESTS>
+>> /examples/ticks.prg
+/examples/ticks.prg
+Ticks: 00000849
+waiting approx 1 second
+Ticks: 0000087B
+breaking due to halt signal
+
+z80ctrl:/TESTS>
+>> date
+date
+The time is 14:12:59 on 12/12/26
+usage: date <yy mm dd wd hh mm ss>
+z80ctrl:/TESTS>

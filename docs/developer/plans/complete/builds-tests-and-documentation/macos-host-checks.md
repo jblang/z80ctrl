@@ -1,86 +1,58 @@
 # macOS host checks
 
-**Complete · 2026-12-17.** After three macOS PTY fixes (`f56fee1`, `ae2bccc`,
-`0e1f745`), all automated host suites (`check`, `integration`, and the
-[packaged integration suite] `integration-all`) plus a live interactive console
-session passed locally on `galactica` (macOS 27.2.1, arm64).
+**Complete · 2026-12-17.** Three fixes to pseudoterminal (PTY) handling got
+the host tests working on macOS. `check`, `integration` and the
+[packaged integration suite] passed, along with a live console session.
 
 ## Outcome
 
-### Fixes
-
-Three macOS-specific fixes resolved the `test_terminal` PTY hang and failures:
-
-- `f56fee1`: Opened PTYs with `O_NOCTTY` in `open_pty()` and `interactive.py`,
-  switched `Console.expect()` to non-blocking PTY master I/O, and added
-  `faulthandler` diagnostics and a `ProcessLookupError` guard in
-  `test_terminal.py`.
-- `ae2bccc`: Caught `SIGINT` alongside `SIGTERM` in `interactive.py` so
-  headless macOS `launchd` runners (which start jobs with `SIGINT = SIG_IGN`)
-  interrupt and restore the terminal cleanly.
-- `0e1f745`: Masked the transient macOS/BSD kernel `termios.PENDIN` bit in
-  `test_terminal.py` when comparing saved and restored `lflag` values after
-  returning from raw mode to `ICANON`.
+| Commit | Problem | Fix |
+| --- | --- | --- |
+| `f56fee1` | `test_terminal` hung. | Open PTYs with `O_NOCTTY` and use nonblocking I/O in `Console.expect()`. Added `faulthandler` diagnostics and a guard for `ProcessLookupError`. |
+| `ae2bccc` | Jobs started by `launchd` ignore SIGINT, so an interrupt did not restore the terminal cleanly. | Catch SIGINT alongside SIGTERM in `interactive.py`. |
+| `0e1f745` | The kernel's temporary `PENDIN` bit made restored settings look different. | Mask the bit when comparing terminal settings. |
 
 ### Recorded results
 
-| Environment | Revision | Check | Result |
+Local runs used `galactica` with macOS 27.2.1 on arm64 and Apple clang
+21.0.0. The package was the extracted Rev 6 `sd_card` with RomWBW `c58179c`.
+
+| Where | Revision | Check | Result |
 | --- | --- | --- | --- |
-| Local `galactica` (macOS 27.2.1, arm64, Apple clang 21.0.0) | `932db28` | `pio run -e host -t check` | Passed in 7.92s (60 C host checks, ATmega1284P and AVR128DB64 AVR device header checks, and 15 host-tool Python unit tests). |
-| Local `galactica` (macOS 27.2.1, arm64, Apple clang 21.0.0) | `932db28` | `Z80CTRL_CARD=... pio run -e host -t integration-all` (packaged Rev 6 `sd_card`, RomWBW `c58179c`) | Passed in 8.67s (monitor, redirected console, guests, 11 scripted RomWBW/CP/NET cases at seed 0, and all 5 PTY `test_terminal` sessions including CP/M 2.2, CP/M 3 and custom halt key). |
-| Local `galactica` (macOS 27.2.1, arm64, `zsh`) | `932db28` | `Z80CTRL_CARD=... pio run -e host -t interactive` (packaged Rev 6 `sd_card`) | Passed manual spot check (see below). |
-| Local `galactica` (macOS) | `0e1f745` | `pio run -e host -t integration` | Passed in 1.99s (required `SSL_CERT_FILE` from PlatformIO `penv`'s `certifi` bundle for initial `host_tools.py` archive downloads). |
-| GitHub Actions `macos-latest` (`macos-26-arm64`) | `0e1f745` | `integration` (run `50228166936`, job `154911678635`) | Passed in 1m4s. |
-| GitHub Actions `macos-latest` (`macos-26-arm64`) | `1129e1f` | `checks`, `guest`, `romwbw` (run #37, `50214346504`) | Passed (`checks` 57s, `guest` 65s, `romwbw` 137s). |
+| Local | `932db28` | `check` | 7.92 s. 60 C host checks, both AVR header checks and 15 Python tests. |
+| Local | `932db28` | `integration-all` | 8.67 s. Monitor, guests, 11 RomWBW and CP/NET cases at seed 0 and five PTY sessions. |
+| Local | `932db28` | `interactive` | Passed the session below. |
+| Local | `0e1f745` | `integration` | 1.99 s. The first tool download needed `SSL_CERT_FILE` set to PlatformIO's `certifi` bundle. |
+| GitHub `macos-26-arm64` | `0e1f745` | `integration` | 1 min 4 s, run `50228166936`, job `154911678635`. |
+| GitHub `macos-26-arm64` | `1129e1f` | `checks`, `guest`, `romwbw` | 57 s, 65 s and 137 s, run #37 (`50214346504`). |
 
-### Live interactive console session and deviations
+### Live console session
 
-The manual live session on `galactica` (`932db28`, packaged Rev 6 `sd_card`)
-ran with a temporary image (`Z80CTRL_IMAGE` unset) and directly exercised:
+The session used the packaged card and a temporary image.
 
-- `ls`, `base 0`, `loadbin 1000 /EXAMPLES/GREET.PRG 2`, and `run 1000`.
-- Debugger stop and watch flow: `break opfetch 1000`, `debug 1000`,
-  `watch opfetch 1000 100f`, and `c`, tracing `1003h` (`ld hl, 13b8h`),
-  `1006h` (`call 1081h`), greeting output, and `1009h` (`halt`).
-- Intel HEX round trip: `fill 0 ffff asc`, `savehex 0 ff test.hex`,
-  `fill 0 ffff 0`, `loadhex test.hex` (256 bytes reloaded), confirmed with
-  `dump 0` (also confirmed error handling on missing `in.hex`).
-- RomWBW boot menu (`romwbw`), booting slice `1.0` (CP/M 2.2), running `dir`,
-  and returning cleanly to `z80ctrl:/>` with Ctrl+].
+- Loaded and ran GREET, then stopped at 1000h and watched it step through
+  1003h, 1006h and 1009h.
+- Saved, cleared and reloaded 256 bytes of Intel HEX. A missing file gave
+  an error and left the prompt usable.
+- Booted CP/M 2.2 from slice `1.0`, ran `dir` and returned to the monitor
+  with Ctrl+].
 
-Compared to the original manual checklist below, Backspace editing,
-`Z80CTRL_IMAGE` persistence/reopen, guest Ctrl+C, CP/M 3 (`1.3`) relaunch,
-custom halt key (`^E`), `quit` terminal restoration, and source-card
-immutability were not re-typed manually; all of them passed on `galactica`
-under the automated macOS PTY sessions (`test_terminal.py`) in packaged
-`integration-all` at `932db28`.
+## Original plan
 
-## Original interactive console checklist
+Check the [interactive console] by hand on macOS with the packaged card and
+a persistent image. The checklist covered line editing, the [debugger],
+Intel HEX files, both CP/M versions, a custom halt key and terminal recovery.
+The [full plan] has each step, and the [Windows checks] use a similar list.
 
-Check the [interactive target] directly on macOS. Set `Z80CTRL_CARD` to the
-extracted Rev 6 `sd_card` directory and `Z80CTRL_IMAGE` to a new file outside
-that directory.
+We left these steps to the automated PTY sessions, which passed at `932db28`.
 
-1. Edit `ls` with Backspace and check for a single echo. Follow the
-   [debugger procedure] using `loadbin 1000 /EXAMPLES/GREET.PRG 2`.
-2. Create a HEX fixture from GREET with `savehex 1000 100f IN.HEX`. Clear
-   those bytes with `fill 1000 100f 0`, run `loadhex IN.HEX` and
-   `savehex 1000 100f OUT.HEX`. Compare the records with `type IN.HEX` and
-   `type OUT.HEX`. Both files should contain the same data and EOF records.
-3. Pause at the RomWBW menu. Boot `1.0`, run `DIR` and check that Ctrl+C
-   reaches CP/M. Press Ctrl+], run `ls`, boot `1.3` and run `DIR` again. Try
-   a custom halt key. Each halt should leave one clean prompt.
-4. Check that `quit` restores the terminal. Reopen the saved image and read
-   back `OUT.HEX`. Quit, unset `Z80CTRL_IMAGE` and start a temporary session.
-   The HEX files should be absent and the source card unchanged.
+- Backspace editing and Ctrl+C in a guest
+- CP/M 3 after CP/M 2.2, and the custom halt key
+- Reopening a saved image and restoring the terminal on `quit`
+- Leaving the source card unchanged
 
-If a live boot fails, keep the transcript, keystrokes, timing and the card or
-saved image used to reproduce it. Try the corresponding [scripted boot] with
-the same ROM and disk. Record the seed printed by the runner and keep the
-trace showing the bank mapping and first fetch. Only scripted boots provide
-those diagnostics.
-
-[interactive target]: ../../../host-monitor.md#start-the-monitor
-[debugger procedure]: ../../../../guides/monitor.md#debugging
 [packaged integration suite]: ../../../host-integration.md#test-a-package-before-copying-it-to-a-card
-[scripted boot]: ../../../host-integration.md#replay-a-boot
+[interactive console]: ../../../host-monitor.md#start-the-monitor
+[debugger]: ../../../../guides/monitor.md#debugging
+[full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/builds-tests-and-documentation/macos-host-checks.md
+[Windows checks]: ../../loose-ends/windows-host-checks.md

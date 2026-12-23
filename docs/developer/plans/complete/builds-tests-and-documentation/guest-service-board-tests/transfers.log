@@ -1,0 +1,28 @@
+/GSVTEST/GSVX128.BIN: 33792 bytes e764caf955fd301a1eef13b30efb195dea209d53622595766c96ddd65747bf4e
+/SHARE/BACK22.BIN: 16640 bytes 411fba6808165b1e25d241118ae9cc55a4fe940a6057c0f120203e8023911fbf
+/WORK/DATED.BIN: 16640 bytes 411fba6808165b1e25d241118ae9cc55a4fe940a6057c0f120203e8023911fbf
+/GSVTEST/DSKTST.DSK: 337568 bytes 452b147e3d5d960dc5e72581dbed6c38b06a8bd7e5afeca384152f912e145af2
+/SIMHBOOT.BIN: 256 bytes dfdf7f60254a697da1b7237868a35f7aee3c5995103e95d5c0d0663bd52bc7f2
+/SHARE/BACK3.BIN: 16640 bytes 411fba6808165b1e25d241118ae9cc55a4fe940a6057c0f120203e8023911fbf
+/SHARE/TAIL.BIN: 256 bytes a363ff4983c4f7f9da780d2140937dd15a1303c949a243ba26254b1effa9050c
+cd /WORK
+z80ctrl:/WORK>
+path /TOOLS
+z80ctrl:/WORK>
+date
+The time is 10:11:42 on 12/11/26
+usage: date <yy mm dd wd hh mm ss>
+z80ctrl:/WORK>
+b'td.com 12/11/26 10:13:42\r\nPress any key to set time'
+date
+The time is 10:13:42 on 12/11/26
+usage: date <yy mm dd wd hh mm ss>
+z80ctrl:/WORK>
+date 26 12 11 6 10 11 42
+z80ctrl:/WORK>
+date
+The time is 10:11:42 on 12/11/26
+usage: date <yy mm dd wd hh mm ss>
+z80ctrl:/WORK>
+cd /
+z80ctrl:/>

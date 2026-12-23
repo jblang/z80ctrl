@@ -13,7 +13,7 @@ before changing FatFs, feature switches or compiler settings.
 ## Loose ends
 
 `loose-ends/` holds independent checks and follow-ups from completed work,
-with one file per item. Each needs hardware or an operating system
+with one file per item. Most need hardware or an operating system
 that wasn't available for the original work.
 
 | Follow-up | Next step |
@@ -26,6 +26,7 @@ that wasn't available for the original work.
 | [HDSK without FEh](loose-ends/hdsk-without-feh.md) | Verify a CP/M 2.2 hard disk copy, floppy access and 512-byte HDSK transfers on Rev 6 with `FEAT_SIMH_PSEUDO=0`. |
 | [SIMH clock and interrupt signals](loose-ends/simh-signals.md) | With a logic analyzer, measure Z80 clock rates and capture interrupt acknowledge cycles on Rev 6. |
 | [SIMH peak stack use](loose-ends/simh-stack.md) | With instrumented firmware and disposable media, measure peak stack use during file attachment and 128-byte hard disk writes. |
+| [Assembly illustrations](loose-ends/assembly-illustrations.md) | Export one top-down picture of the Rev 6 SD breakout step from KiCad and review it before making the rest. |
 
 ## Firmware features
 

@@ -1,0 +1,129 @@
+Processing rev6 (platform: atmelavr; board: ATmega1284P)
+--------------------------------------------------------------------------------
+Verbose mode can be enabled via `-v, --verbose` option
+CONFIGURATION: https://docs.platformio.org/page/boards/atmelavr/ATmega1284P.html
+PLATFORM: Atmel AVR (5.3.0) > ATmega1284P
+HARDWARE: ATMEGA1284P 20MHz, 16KB RAM, 128KB Flash
+DEBUG: Current (simavr) External (simavr)
+PACKAGES:
+ - tool-avrdude @ 1.60300.200527 (6.3.0)
+ - toolchain-atmelavr @ 3.70300.220127 (7.3.0)
+LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
+LDF Modes: Finder ~ chain, Compatibility ~ soft
+Found 7 compatible libraries
+Scanning dependencies...
+Dependency Graph
+|-- avr
+|-- bus
+|-- fatfs
+|-- util
+|-- emulation
+|-- peripherals
+|-- iox
+Building in release mode
+Compiling firmware/.pio/build/rev6/src/benchmark.o
+Compiling firmware/.pio/build/rev6/src/cli.o
+Compiling firmware/.pio/build/rev6/src/coleco.o
+Compiling firmware/.pio/build/rev6/src/cpm.o
+Compiling firmware/.pio/build/rev6/src/file.o
+Compiling firmware/.pio/build/rev6/src/hardware.o
+Compiling firmware/.pio/build/rev6/src/io.o
+Compiling firmware/.pio/build/rev6/src/memory.o
+Compiling firmware/.pio/build/rev6/src/term.o
+Compiling firmware/.pio/build/rev6/src/z80.o
+Compiling firmware/.pio/build/rev6/src/z80ctrl.o
+Compiling firmware/.pio/build/rev6/lib02c/avr/avr_spi.o
+Compiling firmware/.pio/build/rev6/lib02c/avr/avr_timer.o
+Compiling firmware/.pio/build/rev6/lib02c/avr/avr_uart.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/acia.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/bdos.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/channel.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/cpmclock.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/cpmfs.o
+Archiving firmware/.pio/build/rev6/lib02c/libavr.a
+Compiling firmware/.pio/build/rev6/libc81/emulation/cpnet.o
+Indexing firmware/.pio/build/rev6/lib02c/libavr.a
+Compiling firmware/.pio/build/rev6/libc81/emulation/diskimg.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/dma.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/fat.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/fcb.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/floppy.o
+Compiling firmware/.pio/build/rev6/libc81/emulation/msxkey.o
+Compiling firmware/.pio/build/rev6/libd3b/peripherals/chipsel.o
+Compiling firmware/.pio/build/rev6/libd3b/peripherals/mmc.o
+Compiling firmware/.pio/build/rev6/libd3b/peripherals/rtc.o
+Compiling firmware/.pio/build/rev6/libd3b/peripherals/rtc_ds1302.o
+Compiling firmware/.pio/build/rev6/libd3b/peripherals/rtc_ds1306.o
+Archiving firmware/.pio/build/rev6/libc81/libemulation.a
+Compiling firmware/.pio/build/rev6/libd3b/peripherals/sn76489.o
+Compiling firmware/.pio/build/rev6/libd3b/peripherals/sst39sf0x0.o
+Indexing firmware/.pio/build/rev6/libc81/libemulation.a
+Compiling firmware/.pio/build/rev6/libd3b/peripherals/tms9918.o
+Compiling firmware/.pio/build/rev6/liba83/fatfs/diskio.o
+Compiling firmware/.pio/build/rev6/liba83/fatfs/ff.o
+Compiling firmware/.pio/build/rev6/liba83/fatfs/ffsystem.o
+Compiling firmware/.pio/build/rev6/liba83/fatfs/ffunicode.o
+Compiling firmware/.pio/build/rev6/libef0/util/disasm.o
+Compiling firmware/.pio/build/rev6/libef0/util/ffwrap.o
+Compiling firmware/.pio/build/rev6/libef0/util/ihex.o
+Archiving firmware/.pio/build/rev6/libd3b/libperipherals.a
+Indexing firmware/.pio/build/rev6/libd3b/libperipherals.a
+Compiling firmware/.pio/build/rev6/libef0/util/strutil.o
+Compiling firmware/.pio/build/rev6/libef0/util/term.o
+Compiling firmware/.pio/build/rev6/libef0/util/xmodem.o
+Compiling firmware/.pio/build/rev6/lib966/iox/mcp23s17.o
+Compiling firmware/.pio/build/rev6/libddc/bus/bus.o
+Compiling firmware/.pio/build/rev6/libddc/bus/io.o
+Compiling firmware/.pio/build/rev6/libddc/bus/memory.o
+Archiving firmware/.pio/build/rev6/lib966/libiox.a
+Archiving firmware/.pio/build/rev6/libef0/libutil.a
+Indexing firmware/.pio/build/rev6/lib966/libiox.a
+Indexing firmware/.pio/build/rev6/libef0/libutil.a
+Compiling firmware/.pio/build/rev6/libddc/bus/memstream.o
+Compiling firmware/.pio/build/rev6/libddc/bus/z80.o
+Archiving firmware/.pio/build/rev6/liba83/libfatfs.a
+Indexing firmware/.pio/build/rev6/liba83/libfatfs.a
+Archiving firmware/.pio/build/rev6/libddc/libbus.a
+Indexing firmware/.pio/build/rev6/libddc/libbus.a
+Linking firmware/.pio/build/rev6/firmware.elf
+Checking size firmware/.pio/build/rev6/firmware.elf
+Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
+RAM:   [==        ]  24.0% (used 3934 bytes from 16384 bytes)
+Flash: [=======   ]  67.8% (used 88834 bytes from 131072 bytes)
+Building firmware/.pio/build/rev6/firmware.hex
+Configuring upload protocol...
+AVAILABLE: arduino
+CURRENT: upload_protocol = arduino
+Looking for upload port...
+Using manually specified: /dev/ttyUSB0
+Uploading firmware/.pio/build/rev6/firmware.hex
+
+avrdude: AVR device initialized and ready to accept instructions
+
+Reading | ################################################## | 100% 0.00s
+
+avrdude: Device signature = 0x1e9705 (probably m1284p)
+avrdude: reading input file "firmware/.pio/build/rev6/firmware.hex"
+avrdude: writing flash (88834 bytes):
+
+Writing | ################################################## | 100% 11.39s
+
+avrdude: 88834 bytes of flash written
+avrdude: verifying flash memory against firmware/.pio/build/rev6/firmware.hex:
+avrdude: load data flash data from input file firmware/.pio/build/rev6/firmware.hex:
+avrdude: input file firmware/.pio/build/rev6/firmware.hex contains 88834 bytes
+avrdude: reading on-chip flash data:
+
+Reading | ################################################## | 100% 8.58s
+
+avrdude: verifying ...
+avrdude: 88834 bytes of flash verified
+
+avrdude done.  Thank you.
+
+========================= [SUCCESS] Took 23.44 seconds =========================
+
+Environment    Status    Duration
+-------------  --------  ------------
+rev6           SUCCESS   00:00:23.439
+========================= 1 succeeded in 00:00:23.439 =========================

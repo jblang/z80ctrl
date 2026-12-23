@@ -28,7 +28,7 @@ sidebar, with no stale entry in the open list.
   so the move can be checked against the same starting state.
 - The two RomWBW boot investigations share a filename. Give new plans names
   that remain unique when archived so one investigation cannot replace another.
-- The PlatformIO migration preserves four unchecked boxes from before the
+- The PlatformIO migration had four unchecked boxes from before the
   switch. Account for historical steps in the outcome so a reader can tell
   which ones still need action.
 

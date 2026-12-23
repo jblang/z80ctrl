@@ -3,6 +3,10 @@
 This guide is for anyone writing, resuming or finishing a plan. The [open
 plans] and [completed plans] indexes list the plans themselves.
 
+A plan is a record that people and agents can return to. It should show why
+things are the way they are and keep us from repeating past mistakes. Keep the
+decisions, the lessons learned and the evidence that supports them.
+
 Keep the proposal, progress and outcome in one Markdown file. Give each
 milestone an acceptance check and put current status above detailed evidence.
 
@@ -63,11 +67,14 @@ from scratch. Keep the outcome and decisions above the detailed evidence.
   changes and upgrade path. Summarize decisions with reasons, verification
   limits, costs and concrete follow-ups. Say what would justify reopening
   a deferred optimization.
-- **Details.** Account for each original acceptance criterion. Keep the
-  current contract in its reference. Link to source, tests and supporting
-  files. Use terse tables for the comparisons. Preserve useful history
-  and lessons. Drop the narrative of discarded uncommitted designs while
-  keeping their measurements, workload labels and interpretation.
+- **Details.** Account for each original acceptance criterion. Keep the current
+  contract in its reference. Link to source, tests and supporting files. Use
+  terse tables for the comparisons. Preserve useful history and lessons. When
+  editing for length, keep any passage that explains a choice, records a
+  failure or supports a claim. A link to an older revision can supplement it.
+  If a reason was never recorded, say so. Drop the narrative of discarded
+  uncommitted designs while keeping their measurements, workload labels and
+  interpretation.
 - **Evidence.** Keep raw samples alongside the plan, including regressions,
   failures and outliers. Link them from the summary. Use one source commit
   when known. For an intermediate build give the nearest commit on each

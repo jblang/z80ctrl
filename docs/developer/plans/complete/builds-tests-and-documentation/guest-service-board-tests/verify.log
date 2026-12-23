@@ -1,0 +1,1986 @@
+
+[Rev 6 ZC7ACCDC]
+
+     ___   ___       _        _
+ ___( _ ) / _ \  ___| |_ _ __| |
+|_  / _ \| | | |/ __| __| '__| |
+ / / (_) | |_| | (__| |_| |  | |
+/___\___/ \___/ \___|\__|_|  |_|
+by J.B. Langston
+
+
+type help to list available commands; about for credits
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> attach
+attach
+acia0 read uart0 write uart0
+acia1 read uart1 write uart1
+acia2 read none write none
+acia3 read none write none
+z80ctrl:/>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> cd /
+cd /
+z80ctrl:/>
+>> dir
+dir
+TESTS/       AZ80SIMH/    CCGAMES/     DISKS/       GAMES/       HITECH/
+TP3/         ZDE/         MUSIC/       TMS/         VGM/         CV/
+BBCBASIC/    LS.COM       BDOS.BIN     PMA/         STAT.COM     HELLO.PRG
+RX128.BIN    RX1K.BIN     ROMWBW/      EXAMPLES/    EMPTY.BIN    YMDATA.BIN
+GSVTEST/     SHARE/       TOOLS/       WORK/        ZSDOS/       _BDOSTST/
+_CPNTST/     FONT.BIN     SIMHBOOT.BIN SIMHBOOT.TXT ZSDOS.BIN    BACKUP/
+36 item(s)
+z80ctrl:/>
+>> mkdir ZC7ACCDC
+mkdir ZC7ACCDC
+z80ctrl:/>
+>> cd /ZC7ACCDC
+cd /ZC7ACCDC
+z80ctrl:/ZC7ACCDC>
+>> dir
+dir
+file not found
+z80ctrl:/ZC7ACCDC>
+>> break reset off
+break reset off
+z80ctrl:/ZC7ACCDC>
+>> break halt on
+break halt on
+z80ctrl:/ZC7ACCDC>
+>> watch halt off
+watch halt off
+z80ctrl:/ZC7ACCDC>
+>> base 0
+base 0
+z80ctrl:/ZC7ACCDC>
+[ACIA file guards]
+
+>> assign 15 ctrl
+assign 15 ctrl
+z80ctrl:/ZC7ACCDC>
+>> attach 2 w BAD.TXT
+attach 2 w BAD.TXT
+ACIA2 ports in use
+z80ctrl:/ZC7ACCDC>
+>> dir
+dir
+file not found
+z80ctrl:/ZC7ACCDC>
+[OK blocked pair leaves no file]
+
+>> assign 05 ctrl
+assign 05 ctrl
+z80ctrl:/ZC7ACCDC>
+>> attach 2 w ZCHK.TXT
+attach 2 w ZCHK.TXT
+z80ctrl:/ZC7ACCDC>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+14-15 acia2
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/ZC7ACCDC>
+>> attach 2 w zchk.txt
+attach 2 w zchk.txt
+z80ctrl:/ZC7ACCDC>
+[OK ACIA2 reserve and repeat attach]
+
+>> ren ZCHK.TXT ZCHK2.TXT
+ren ZCHK.TXT ZCHK2.TXT
+error renaming 'ZCHK.TXT' to 'ZCHK2.TXT': file locked
+z80ctrl:/ZC7ACCDC>
+[OK ren ZCHK.TXT ZCHK2.TXT rejected]
+
+>> del ZCHK.TXT
+del ZCHK.TXT
+error deleting 'ZCHK.TXT': file locked
+z80ctrl:/ZC7ACCDC>
+[OK del ZCHK.TXT rejected]
+
+>> savebin 0 3 ZCHK.TXT
+savebin 0 3 ZCHK.TXT
+error opening 'ZCHK.TXT': file locked
+z80ctrl:/ZC7ACCDC>
+[OK savebin 0 3 ZCHK.TXT rejected]
+
+>> poke 0 3e 4b d3 15 76
+poke 0 3e 4b d3 15 76
+z80ctrl:/ZC7ACCDC>
+>> run 0
+run 0
+z80ctrl:/ZC7ACCDC>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/ZC7ACCDC>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/ZC7ACCDC>
+[OK ACIA2 release]
+
+>> /examples/cat.prg ZCHK.TXT
+/examples/cat.prg ZCHK.TXT
+K
+z80ctrl:/ZC7ACCDC>
+[OK contents of ZCHK.TXT = 'K']
+
+>> attach 1 w ZLOOP.TXT
+attach 1 w ZLOOP.TXT
+z80ctrl:/ZC7ACCDC>
+>> attach
+attach
+acia0 read uart0 write uart0
+acia1 read uart1 write ZLOOP.TXT
+acia2 read none write none
+acia3 read none write none
+z80ctrl:/ZC7ACCDC>
+>> /tests/aciatest.prg loopback
+/tests/aciatest.prg loopback
+z80ctrl ACIA/UART test suite
+FAIL: acia_pairs (0D)
+Summary: 0 passed, 1 failed, 0 skipped
+
+z80ctrl:/ZC7ACCDC>
+[OK expected rejection of redirected loopback]
+
+>> attach 1 rw uart1
+attach 1 rw uart1
+z80ctrl:/ZC7ACCDC>
+>> /examples/cat.prg ZLOOP.TXT
+/examples/cat.prg ZLOOP.TXT
+
+z80ctrl:/ZC7ACCDC>
+[OK contents of ZLOOP.TXT = '']
+
+>> poke 0 41 42 43 44
+poke 0 41 42 43 44
+z80ctrl:/ZC7ACCDC>
+>> savebin 0 3 SRC.TXT
+savebin 0 3 SRC.TXT
+z80ctrl:/ZC7ACCDC>
+>> attach 0 r SRC.TXT
+attach 0 r SRC.TXT
+z80ctrl:/ZC7ACCDC>
+>> attach 1 r SRC.TXT
+attach 1 r SRC.TXT
+z80ctrl:/ZC7ACCDC>
+>> attach 1 w AUX1.TXT
+attach 1 w AUX1.TXT
+z80ctrl:/ZC7ACCDC>
+>> attach 2 w PUNCH.TXT
+attach 2 w PUNCH.TXT
+z80ctrl:/ZC7ACCDC>
+>> attach 3 w LIST.TXT
+attach 3 w LIST.TXT
+z80ctrl:/ZC7ACCDC>
+>> attach
+attach
+acia0 read SRC.TXT write uart0
+acia1 read SRC.TXT write AUX1.TXT
+acia2 read none write PUNCH.TXT
+acia3 read none write LIST.TXT
+z80ctrl:/ZC7ACCDC>
+[OK ZSDOS redirected routes]
+
+>> /tests/cpmtest.com serial
+/tests/cpmtest.com serial
+
+z80ctrl:/ZC7ACCDC>
+>> attach 0 rw uart0
+attach 0 rw uart0
+z80ctrl:/ZC7ACCDC>
+>> attach 1 rw uart1
+attach 1 rw uart1
+z80ctrl:/ZC7ACCDC>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/ZC7ACCDC>
+>> attach 3 rw none
+attach 3 rw none
+z80ctrl:/ZC7ACCDC>
+>> /examples/cat.prg AUX1.TXT
+/examples/cat.prg AUX1.TXT
+A
+z80ctrl:/ZC7ACCDC>
+[OK contents of AUX1.TXT = 'A']
+
+>> /examples/cat.prg PUNCH.TXT
+/examples/cat.prg PUNCH.TXT
+BCAC
+z80ctrl:/ZC7ACCDC>
+[OK contents of PUNCH.TXT = 'BCAC']
+
+>> /examples/cat.prg LIST.TXT
+/examples/cat.prg LIST.TXT
+L
+z80ctrl:/ZC7ACCDC>
+[OK contents of LIST.TXT = 'L']
+
+>> mount
+mount
+no disk images mounted
+z80ctrl:/ZC7ACCDC>
+>> attach 0 rw uart0
+attach 0 rw uart0
+z80ctrl:/ZC7ACCDC>
+>> attach 1 rw uart1
+attach 1 rw uart1
+z80ctrl:/ZC7ACCDC>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/ZC7ACCDC>
+>> attach 3 rw none
+attach 3 rw none
+z80ctrl:/ZC7ACCDC>
+[SIMH scratch copy]
+
+>> cp /DISKS/SIMH/CPM2.DSK SIMH.DSK
+cp /DISKS/SIMH/CPM2.DSK SIMH.DSK
+z80ctrl:/ZC7ACCDC>
+>> dir
+dir
+ZCHK.TXT     ZLOOP.TXT    SRC.TXT      AUX1.TXT     PUNCH.TXT    LIST.TXT
+SIMH.DSK
+7 item(s)
+z80ctrl:/ZC7ACCDC>
+[OK SIMH copy]
+
+>> mount 0 SIMH.DSK
+mount 0 SIMH.DSK
+z80ctrl:/ZC7ACCDC>
+>> mount
+mount
+A: SIMH.DSK (R/W)
+z80ctrl:/ZC7ACCDC>
+[OK SIMH mount]
+
+>> /tests/dsktest.prg 0
+/tests/dsktest.prg 0
+z80ctrl 88-DISK floppy test suite
+PASS: dsk_unmounted
+PASS: dsk_select_stat
+PASS: dsk_home_step
+PASS: dsk_head_sector
+PASS: dsk_rw_trk0
+PASS: dsk_rw_trk1
+PASS: dsk_multi_sec
+PASS: dsk_reselect
+Summary: 8 passed, 0 failed, 0 skipped
+
+z80ctrl:/ZC7ACCDC>
+[OK 8 floppy checks]
+
+>> unmount 0
+unmount 0
+z80ctrl:/ZC7ACCDC>
+>> boot SIMH.DSK
+boot SIMH.DSK
+
+64K CP/M Version 2.2 (SIMH ALTAIR 8800, BIOS V1.27, 2 HD, 02-May-2009)
+
+A>
+[OK SIMH boot]
+
+>> DIR
+DIR
+A: ASM      COM : BDOS     MAC : SYSCPM2  SUB : BOOT     MAC
+A: SYSCPM2Z SUB : CBIOSX   MAC : CCP      MAC : CCPZ     MAC
+A: CCPZ     TXT : CFGCCP   LIB : CFGCCPZ  LIB : COPY     COM
+A: CPU      COM : CPU      MAC : CREF80   COM : DDT      COM
+A: DDTZ     COM : MOVER    MAC : DO       COM : DSKBOOT  MAC
+A: DUMP     COM : ED       COM : ELIZA    BAS : EX       MAC
+A: EX       SUB : EX8080   COM : EXZ80ALL COM : EXZ80DOC COM
+A: FORMAT   COM : GO       COM : HALT     COM : PRELIM   MAC
+A: HDSKBOOT MAC : L80      COM : LADDER   COM : LADDER   DAT
+A: LIB80    COM : LOAD     COM : LS       COM : LU       COM
+A: M80      COM : MBASIC   COM : MC       SUB : MCC      SUB
+A: MCCL     SUB : OTHELLO  COM : PIP      COM : EC8080   LIB
+A: PRELIM   COM : ECZ80ALL LIB : RSETSIMH COM : RSETSIMH MAC
+A: ECZ80DOC LIB : SID      COM : HDIR     COM : STAT     COM
+A: SUBMIT   COM : SURVEY   COM : SURVEY   MAC : W        COM
+A: XFORMAT  COM : TIMER    COM : TIMER    MAC : UNCR     COM
+A: UNERA    COM : UNERA    MAC : USQ      COM : BOOT     COM
+A: WM       COM : WM       HLP : WORM     COM : DIF      COM
+A: XSUB     COM : ZAP      COM : ZSID     COM : ZTRAN4   COM
+A: R        COM : SHOWSEC  COM : SPEED    COM : SYSCOPY  COM
+A: URL      COM : BOOTGEN  COM
+A>
+[OK SIMH full directory]
+
+>> PIP ZCHK.COM=STAT.COM
+PIP ZCHK.COM=STAT.COM
+
+A>
+>> DIR ZCHK.COM
+DIR ZCHK.COM
+A: ZCHK     COM
+A>
+[OK SIMH write]
+
+>> @halt
+z80ctrl:/ZC7ACCDC>
+>> unmount 0
+unmount 0
+z80ctrl:/ZC7ACCDC>
+>> boot SIMH.DSK
+boot SIMH.DSK
+
+64K CP/M Version 2.2 (SIMH ALTAIR 8800, BIOS V1.27, 2 HD, 02-May-2009)
+
+A>
+>> DIR ZCHK.COM
+DIR ZCHK.COM
+A: ZCHK     COM
+A>
+>> ZCHK
+ZCHK
+A: R/W, Space: 240k
+
+
+A>
+[FAIL SIMH reboot and copied STAT]
+
+>> @halt
+z80ctrl:/ZC7ACCDC>
+>> unmount 0
+unmount 0
+z80ctrl:/ZC7ACCDC>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/ZC7ACCDC>
+>> cd /
+cd /
+z80ctrl:/>
+>> date
+date
+The time is 14:18:05 on 12/12/26
+usage: date <yy mm dd wd hh mm ss>
+z80ctrl:/>
+>> share C /SHARE ro
+share C /SHARE ro
+mounted C: -> /SHARE
+z80ctrl:/>
+>> share
+share
+C: /SHARE (R/O)
+z80ctrl:/>
+>> romwbw
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x12 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 14:18:07 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[OK RomWBW ACIA discovery [('0', '10'), ('1', '12')]]
+
+[OK RomWBW disk discovery]
+
+>> 1.0
+1.0
+
+Booting Disk Unit 1, Slice 0, Sector 0x00000800...
+
+Volume "CP/M 2.2" [0xD000-0xFE00, entry @ 0xE600]...
+
+CBIOS v3.7.0-dev.24 [WBW]
+
+Configuring Drives...
+
+  A:=Z8CDSK0:0
+  B:=MD0:0
+  C:=Z8CDSK0:1
+  D:=Z8CDSK0:2
+  E:=Z8CDSK0:3
+  F:=Z8CDSK0:4
+  G:=Z8CDSK0:5
+  H:=Z8CDSK0:6
+  I:=Z8CDSK0:7
+
+  1907 Disk Buffer Bytes Free
+
+CP/M-80 v2.2, 54.0K TPA
+
+A>
+[OK CP/M boot]
+
+>> DIR
+DIR
+A: ASM      COM : DDT      COM : DUMP     COM : ED       COM
+A: HELP     COM : HELP     HLP : LIB      COM : LINK     COM
+A: LOAD     COM : MAC      COM : PIP      COM : RMAC     COM
+A: STAT     COM : SUBMIT   COM : XREF     COM : XSUB     COM
+A: ZSID     COM : README   TXT : ASSIGN   COM : BBCBASIC COM
+A: BBCBASIC TXT : CPUSPD   COM : COPYSL   COM : COPYSL   DOC
+A: DEVLIST  COM : FAT      COM : FDU      COM : FDU      DOC
+A: FORMAT   COM : HTALK    COM : MODE     COM : REBOOT   COM
+A: RTC      COM : RZ       COM : SLABEL   COM : SURVEY   COM
+A: SYSCONF  COM : SYSCOPY  COM : SYSGEN   COM : SZ       COM
+A: TALK     COM : TBASIC   COM : TIMER    COM : TUNE     COM
+A: VGMINFO  COM : VGMPLAY  COM : XM       COM : ZMP      COM
+A: ZMP      HLP : ZMP      DOC : ZMP      CFG : ZMP      FON
+A: ZMXFER   OVR : ZMTERM   OVR : ZMINIT   OVR : ZMCONFIG OVR
+A: ZMD      COM : CPNETLDR COM : NETWORK  COM : RDATE    COM
+A: SNIOS    SPR : NDOS     SPR : CCP      SPR : CPM      SYS
+A: ASCIIART BAS : BU       DOC : DDTZ     DOC : FLASH    DOC
+A: LDIR     DOC : SUPERSUB DOC : TE       DOC : UNARC    DOC
+A: UNZIP    DOC : ZDE      DOC : CRUNCH28 CFG : BU       COM
+A: CLRDIR   COM : COMPARE  COM : CRUNCH   COM : DDTZ     COM
+A: DOWNLOAD COM : EX       COM : FDISK80  COM : FIND     COM
+A: FLASH    COM : GENHEX   COM : LDIR     COM : LS       COM
+A: LSWEEP   COM : MBASIC   COM : NULU     COM : PMARC    COM
+A: PMEXT    COM : RMXSUB1  COM : SUPERSUB COM : TDLBASIC COM
+A: TE       COM : UNARC    COM : UNCR     COM : UNZIP    COM
+A: WDATE    COM : XSUB1    COM : ZAP      COM : ZDE      COM
+A: ZDENST   COM : ZMRX     COM : ZMTX     COM : HELLO    ASM
+A: KERCPM22 COM
+A>
+>> TIMER
+TIMER
+
+TIMER v1.4, 25-Sep-2025
+Copyright (C) 2019, Wayne Warthen, GNU GPL v3
+Updated by MartinR 2024 & 2025
+
+
+2527 Ticks   50.54 Seconds   0:00:50.54 HH:MM:SS
+
+A>
+>> TIMER
+TIMER
+
+TIMER v1.4, 25-Sep-2025
+Copyright (C) 2019, Wayne Warthen, GNU GPL v3
+Updated by MartinR 2024 & 2025
+
+
+2573 Ticks   51.46 Seconds   0:00:51.46 HH:MM:SS
+
+A>
+>> WDATE
+WDATE
+Saturday 12 December 14:18:12 2026
+
+
+A>
+>> SURVEY
+SURVEY
+
+
+        *** RomWBW System Survey (Mar 2023) ***
+
+Drive A: 2232K bytes in 199 files with 5944K bytes remaining
+
+Memory map:
+0       8       16      24      32      40      48      56      64
+|       |       |       |       |       |       |       |       |
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTCCCBBBBBBB
+T=TPA   C=CPM   B=BIOS or unassigned    R=ROM or bad
+BIOS at E600    iobyte 94       drive 00        BDOS at D800
+
+65535 Bytes RAM         0 Bytes ROM             55296 Bytes in TPA
+0 Bytes Empty           65535 Total Active Bytes
+
+Active I/O ports:
+05 06 07 08 09
+10 11 12 13
+9 Ports active
+
+A>
+[OK SURVEY]
+
+>> DIR SURVEY.COM
+DIR SURVEY.COM
+A: SURVEY   COM
+A>
+[OK disk after survey]
+
+>> TIMER
+TIMER
+
+TIMER v1.4, 25-Sep-2025
+Copyright (C) 2019, Wayne Warthen, GNU GPL v3
+Updated by MartinR 2024 & 2025
+
+
+2743 Ticks   54.86 Seconds   0:00:54.86 HH:MM:SS
+
+A>
+>> CPNETLDR
+CPNETLDR
+
+
+CP/NET 1.2 Loader
+=================
+
+BIOS         E600H  1A00H
+BDOS         D800H  0E00H
+SNIOS   SPR  D300H  0500H
+NDOS    SPR  C700H  0C00H
+TPA          0000H  C700H
+
+CP/NET 1.2 loading complete.
+
+A>
+[OK network driver]
+
+>> NETWORK K:=C:[0]
+NETWORK K:=C:[0]
+
+A>
+>> TYPE K:HELLO.TXT
+TYPE K:HELLO.TXT
+Hello from the SD card.
+
+A>
+[OK network file]
+
+>> @halt
+z80ctrl:/>
+>> mount
+mount
+A: HD0.IMG (R/W)
+z80ctrl:/>
+>> unmount 0
+unmount 0
+z80ctrl:/>
+>> romwbw
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x12 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 14:18:21 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[OK RomWBW ACIA discovery [('0', '10'), ('1', '12')]]
+
+[OK RomWBW disk discovery]
+
+>> 1.3
+1.3
+
+Booting Disk Unit 1, Slice 3, Sector 0x0000C800...
+
+Volume "CP/M 3" [0x0100-0x1000, entry @ 0x0100]...
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+CP/M V3.0 Loader
+Copyright (C) 1998, Caldera Inc.
+
+ BNKBIOS3 SPR  F600  0800
+ BNKBIOS3 SPR  4700  3900
+ RESBDOS3 SPR  F000  0600
+ BNKBDOS3 SPR  1900  2E00
+
+ 60K TPA
+
+CP/M v3.0 [BANKED] for HBIOS v3.7.0-dev.23
+
+A>
+[OK CP/M boot]
+
+>> DIR NDOS3.COM
+DIR NDOS3.COM
+A: NDOS3    COM
+A>
+>> RDATE
+RDATE
+\x07This program requires CP/NET.
+A>
+>> NDOS3
+NDOS3
+NDOS3 Started.
+
+A>
+[OK network driver]
+
+>> NETWORK K:=C:[0]
+NETWORK K:=C:[0]
+
+A>
+>> TYPE K:HELLO.TXT
+TYPE K:HELLO.TXT
+Hello from the SD card.
+
+A>
+[OK network file]
+
+>> @halt
+z80ctrl:/>
+>> mount
+mount
+A: HD0.IMG (R/W)
+z80ctrl:/>
+>> unmount 0
+unmount 0
+z80ctrl:/>
+>> netunmount C
+netunmount C
+unmounted C:
+z80ctrl:/>
+>> cd /ZC7ACCDC
+cd /ZC7ACCDC
+z80ctrl:/ZC7ACCDC>
+>> attach 2 w AUX2.TXT
+attach 2 w AUX2.TXT
+z80ctrl:/ZC7ACCDC>
+>> attach 3 rw uart1
+attach 3 rw uart1
+z80ctrl:/ZC7ACCDC>
+>> cd /
+cd /
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+14-15 acia2
+16-17 acia3
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> romwbw
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x12 MODE=115200,8,N,1
+Z8CSER2: IO=0x14 MODE=115200,8,N,1
+Z8CSER3: IO=0x16 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 14:18:31 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Char 2      Z8CSER2:    RS-232            115200,8,N,1
+Char 3      Z8CSER3:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[OK RomWBW ACIA discovery [('0', '10'), ('1', '12'), ('2', '14'), ('3', '16')]]
+
+[OK RomWBW disk discovery]
+
+>> @halt
+z80ctrl:/>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/>
+>> assign 20 acia1
+assign 20 acia1
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+16-17 acia3
+20-21 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> romwbw
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x16 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 14:18:35 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[OK RomWBW ACIA discovery [('0', '10'), ('1', '16')]]
+
+[OK RomWBW disk discovery]
+
+>> @halt
+z80ctrl:/>
+>> assign 12 acia1
+assign 12 acia1
+z80ctrl:/>
+>> attach 3 rw none
+attach 3 rw none
+z80ctrl:/>
+>> mount
+mount
+A: HD0.IMG (R/W)
+z80ctrl:/>
+>> unmount 0
+unmount 0
+z80ctrl:/>
+>> attach 0 rw uart0
+attach 0 rw uart0
+z80ctrl:/>
+>> attach 1 rw uart1
+attach 1 rw uart1
+z80ctrl:/>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/>
+>> attach 3 rw none
+attach 3 rw none
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> cd /ZC7ACCDC
+cd /ZC7ACCDC
+z80ctrl:/ZC7ACCDC>
+>> dir
+dir
+ZCHK.TXT     ZLOOP.TXT    SRC.TXT      AUX1.TXT     PUNCH.TXT    LIST.TXT
+SIMH.DSK     AUX2.TXT
+8 item(s)
+z80ctrl:/ZC7ACCDC>
+>> del ZCHK.TXT
+del ZCHK.TXT
+z80ctrl:/ZC7ACCDC>
+>> del ZLOOP.TXT
+del ZLOOP.TXT
+z80ctrl:/ZC7ACCDC>
+>> del SRC.TXT
+del SRC.TXT
+z80ctrl:/ZC7ACCDC>
+>> del AUX1.TXT
+del AUX1.TXT
+z80ctrl:/ZC7ACCDC>
+>> del PUNCH.TXT
+del PUNCH.TXT
+z80ctrl:/ZC7ACCDC>
+>> del LIST.TXT
+del LIST.TXT
+z80ctrl:/ZC7ACCDC>
+>> del SIMH.DSK
+del SIMH.DSK
+z80ctrl:/ZC7ACCDC>
+>> del AUX2.TXT
+del AUX2.TXT
+z80ctrl:/ZC7ACCDC>
+>> cd /
+cd /
+z80ctrl:/>
+>> rmdir ZC7ACCDC
+rmdir ZC7ACCDC
+z80ctrl:/>
+>> dir
+dir
+TESTS/       AZ80SIMH/    CCGAMES/     DISKS/       GAMES/       HITECH/
+TP3/         ZDE/         MUSIC/       TMS/         VGM/         CV/
+BBCBASIC/    LS.COM       BDOS.BIN     PMA/         STAT.COM     HELLO.PRG
+RX128.BIN    RX1K.BIN     ROMWBW/      EXAMPLES/    EMPTY.BIN    YMDATA.BIN
+GSVTEST/     SHARE/       TOOLS/       WORK/        ZSDOS/       _BDOSTST/
+_CPNTST/     FONT.BIN     SIMHBOOT.BIN SIMHBOOT.TXT ZSDOS.BIN    BACKUP/
+36 item(s)
+z80ctrl:/>
+[OK scratch removed]
+
+>> base 0
+base 0
+z80ctrl:/>
+>> watch halt off
+watch halt off
+z80ctrl:/>
+>> break reset on
+break reset on
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> attach
+attach
+acia0 read uart0 write uart0
+acia1 read uart1 write uart1
+acia2 read none write none
+acia3 read none write none
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/>
+>> break
+break
+break status:
+	memrd	disabled
+	memwr	disabled
+	iord	disabled
+	iowr	disabled
+	opfetch	disabled
+	bus	disabled
+	halt	enabled
+	reset	enabled
+	int	disabled
+	nmi	disabled
+	key	^] (1D)
+
+usage:
+	break <type> [start] [end]
+	break <type> off to disable type
+	break (halt|reset|int|nmi) [on|off]
+	break key [^KEY|01-1F|7F|off]
+	break off to clear address breakpoints
+z80ctrl:/>
+[Finished. Failed checks ['SIMH reboot and copied STAT']]
+
+[Rev 6 ZC7D003C]
+
+     ___   ___       _        _
+ ___( _ ) / _ \  ___| |_ _ __| |
+|_  / _ \| | | |/ __| __| '__| |
+ / / (_) | |_| | (__| |_| |  | |
+/___\___/ \___/ \___|\__|_|  |_|
+by J.B. Langston
+
+
+type help to list available commands; about for credits
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> attach
+attach
+acia0 read uart0 write uart0
+acia1 read uart1 write uart1
+acia2 read none write none
+acia3 read none write none
+z80ctrl:/>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> cd /
+cd /
+z80ctrl:/>
+>> dir
+dir
+TESTS/       AZ80SIMH/    CCGAMES/     DISKS/       GAMES/       HITECH/
+TP3/         ZDE/         MUSIC/       TMS/         VGM/         CV/
+BBCBASIC/    LS.COM       BDOS.BIN     PMA/         STAT.COM     HELLO.PRG
+RX128.BIN    RX1K.BIN     ROMWBW/      EXAMPLES/    EMPTY.BIN    YMDATA.BIN
+GSVTEST/     SHARE/       TOOLS/       WORK/        ZSDOS/       _BDOSTST/
+_CPNTST/     FONT.BIN     SIMHBOOT.BIN SIMHBOOT.TXT ZSDOS.BIN    BACKUP/
+36 item(s)
+z80ctrl:/>
+>> mkdir ZC7D003C
+mkdir ZC7D003C
+z80ctrl:/>
+>> cd /ZC7D003C
+cd /ZC7D003C
+z80ctrl:/ZC7D003C>
+>> dir
+dir
+file not found
+z80ctrl:/ZC7D003C>
+>> break reset off
+break reset off
+z80ctrl:/ZC7D003C>
+>> break halt on
+break halt on
+z80ctrl:/ZC7D003C>
+>> watch halt off
+watch halt off
+z80ctrl:/ZC7D003C>
+>> base 0
+base 0
+z80ctrl:/ZC7D003C>
+[ACIA file guards]
+
+>> assign 15 ctrl
+assign 15 ctrl
+z80ctrl:/ZC7D003C>
+>> attach 2 w BAD.TXT
+attach 2 w BAD.TXT
+ACIA2 ports in use
+z80ctrl:/ZC7D003C>
+>> dir
+dir
+file not found
+z80ctrl:/ZC7D003C>
+[OK blocked pair leaves no file]
+
+>> assign 05 ctrl
+assign 05 ctrl
+z80ctrl:/ZC7D003C>
+>> attach 2 w ZCHK.TXT
+attach 2 w ZCHK.TXT
+z80ctrl:/ZC7D003C>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+14-15 acia2
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/ZC7D003C>
+>> attach 2 w zchk.txt
+attach 2 w zchk.txt
+z80ctrl:/ZC7D003C>
+[OK ACIA2 reserve and repeat attach]
+
+>> ren ZCHK.TXT ZCHK2.TXT
+ren ZCHK.TXT ZCHK2.TXT
+error renaming 'ZCHK.TXT' to 'ZCHK2.TXT': file locked
+z80ctrl:/ZC7D003C>
+[OK ren ZCHK.TXT ZCHK2.TXT rejected]
+
+>> del ZCHK.TXT
+del ZCHK.TXT
+error deleting 'ZCHK.TXT': file locked
+z80ctrl:/ZC7D003C>
+[OK del ZCHK.TXT rejected]
+
+>> savebin 0 3 ZCHK.TXT
+savebin 0 3 ZCHK.TXT
+error opening 'ZCHK.TXT': file locked
+z80ctrl:/ZC7D003C>
+[OK savebin 0 3 ZCHK.TXT rejected]
+
+>> poke 0 3e 4b d3 15 76
+poke 0 3e 4b d3 15 76
+z80ctrl:/ZC7D003C>
+>> run 0
+run 0
+z80ctrl:/ZC7D003C>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/ZC7D003C>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/ZC7D003C>
+[OK ACIA2 release]
+
+>> /examples/cat.prg ZCHK.TXT
+/examples/cat.prg ZCHK.TXT
+K
+z80ctrl:/ZC7D003C>
+[OK contents of ZCHK.TXT = 'K']
+
+>> attach 1 w ZLOOP.TXT
+attach 1 w ZLOOP.TXT
+z80ctrl:/ZC7D003C>
+>> attach
+attach
+acia0 read uart0 write uart0
+acia1 read uart1 write ZLOOP.TXT
+acia2 read none write none
+acia3 read none write none
+z80ctrl:/ZC7D003C>
+>> /tests/aciatest.prg loopback
+/tests/aciatest.prg loopback
+z80ctrl ACIA/UART test suite
+FAIL: acia_pairs (0D)
+Summary: 0 passed, 1 failed, 0 skipped
+
+z80ctrl:/ZC7D003C>
+[OK expected rejection of redirected loopback]
+
+>> attach 1 rw uart1
+attach 1 rw uart1
+z80ctrl:/ZC7D003C>
+>> /examples/cat.prg ZLOOP.TXT
+/examples/cat.prg ZLOOP.TXT
+
+z80ctrl:/ZC7D003C>
+[OK contents of ZLOOP.TXT = '']
+
+>> poke 0 41 42 43 44
+poke 0 41 42 43 44
+z80ctrl:/ZC7D003C>
+>> savebin 0 3 SRC.TXT
+savebin 0 3 SRC.TXT
+z80ctrl:/ZC7D003C>
+>> attach 0 r SRC.TXT
+attach 0 r SRC.TXT
+z80ctrl:/ZC7D003C>
+>> attach 1 r SRC.TXT
+attach 1 r SRC.TXT
+z80ctrl:/ZC7D003C>
+>> attach 1 w AUX1.TXT
+attach 1 w AUX1.TXT
+z80ctrl:/ZC7D003C>
+>> attach 2 w PUNCH.TXT
+attach 2 w PUNCH.TXT
+z80ctrl:/ZC7D003C>
+>> attach 3 w LIST.TXT
+attach 3 w LIST.TXT
+z80ctrl:/ZC7D003C>
+>> attach
+attach
+acia0 read SRC.TXT write uart0
+acia1 read SRC.TXT write AUX1.TXT
+acia2 read none write PUNCH.TXT
+acia3 read none write LIST.TXT
+z80ctrl:/ZC7D003C>
+[OK ZSDOS redirected routes]
+
+>> /tests/cpmtest.com serial
+/tests/cpmtest.com serial
+
+z80ctrl:/ZC7D003C>
+>> attach 0 rw uart0
+attach 0 rw uart0
+z80ctrl:/ZC7D003C>
+>> attach 1 rw uart1
+attach 1 rw uart1
+z80ctrl:/ZC7D003C>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/ZC7D003C>
+>> attach 3 rw none
+attach 3 rw none
+z80ctrl:/ZC7D003C>
+>> /examples/cat.prg AUX1.TXT
+/examples/cat.prg AUX1.TXT
+A
+z80ctrl:/ZC7D003C>
+[OK contents of AUX1.TXT = 'A']
+
+>> /examples/cat.prg PUNCH.TXT
+/examples/cat.prg PUNCH.TXT
+BCAC
+z80ctrl:/ZC7D003C>
+[OK contents of PUNCH.TXT = 'BCAC']
+
+>> /examples/cat.prg LIST.TXT
+/examples/cat.prg LIST.TXT
+L
+z80ctrl:/ZC7D003C>
+[OK contents of LIST.TXT = 'L']
+
+>> mount
+mount
+no disk images mounted
+z80ctrl:/ZC7D003C>
+>> attach 0 rw uart0
+attach 0 rw uart0
+z80ctrl:/ZC7D003C>
+>> attach 1 rw uart1
+attach 1 rw uart1
+z80ctrl:/ZC7D003C>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/ZC7D003C>
+>> attach 3 rw none
+attach 3 rw none
+z80ctrl:/ZC7D003C>
+[SIMH scratch copy]
+
+>> cp /DISKS/SIMH/CPM2.DSK SIMH.DSK
+cp /DISKS/SIMH/CPM2.DSK SIMH.DSK
+z80ctrl:/ZC7D003C>
+>> dir
+dir
+ZCHK.TXT     ZLOOP.TXT    SRC.TXT      AUX1.TXT     PUNCH.TXT    LIST.TXT
+SIMH.DSK
+7 item(s)
+z80ctrl:/ZC7D003C>
+[OK SIMH copy]
+
+>> mount 0 SIMH.DSK
+mount 0 SIMH.DSK
+z80ctrl:/ZC7D003C>
+>> mount
+mount
+A: SIMH.DSK (R/W)
+z80ctrl:/ZC7D003C>
+[OK SIMH mount]
+
+>> /tests/dsktest.prg 0
+/tests/dsktest.prg 0
+z80ctrl 88-DISK floppy test suite
+PASS: dsk_unmounted
+PASS: dsk_select_stat
+PASS: dsk_home_step
+PASS: dsk_head_sector
+PASS: dsk_rw_trk0
+PASS: dsk_rw_trk1
+PASS: dsk_multi_sec
+PASS: dsk_reselect
+Summary: 8 passed, 0 failed, 0 skipped
+
+z80ctrl:/ZC7D003C>
+[OK 8 floppy checks]
+
+>> unmount 0
+unmount 0
+z80ctrl:/ZC7D003C>
+>> boot SIMH.DSK
+boot SIMH.DSK
+
+64K CP/M Version 2.2 (SIMH ALTAIR 8800, BIOS V1.27, 2 HD, 02-May-2009)
+
+A>
+[OK SIMH boot]
+
+>> DIR
+DIR
+A: ASM      COM : BDOS     MAC : SYSCPM2  SUB : BOOT     MAC
+A: SYSCPM2Z SUB : CBIOSX   MAC : CCP      MAC : CCPZ     MAC
+A: CCPZ     TXT : CFGCCP   LIB : CFGCCPZ  LIB : COPY     COM
+A: CPU      COM : CPU      MAC : CREF80   COM : DDT      COM
+A: DDTZ     COM : MOVER    MAC : DO       COM : DSKBOOT  MAC
+A: DUMP     COM : ED       COM : ELIZA    BAS : EX       MAC
+A: EX       SUB : EX8080   COM : EXZ80ALL COM : EXZ80DOC COM
+A: FORMAT   COM : GO       COM : HALT     COM : PRELIM   MAC
+A: HDSKBOOT MAC : L80      COM : LADDER   COM : LADDER   DAT
+A: LIB80    COM : LOAD     COM : LS       COM : LU       COM
+A: M80      COM : MBASIC   COM : MC       SUB : MCC      SUB
+A: MCCL     SUB : OTHELLO  COM : PIP      COM : EC8080   LIB
+A: PRELIM   COM : ECZ80ALL LIB : RSETSIMH COM : RSETSIMH MAC
+A: ECZ80DOC LIB : SID      COM : HDIR     COM : STAT     COM
+A: SUBMIT   COM : SURVEY   COM : SURVEY   MAC : W        COM
+A: XFORMAT  COM : TIMER    COM : TIMER    MAC : UNCR     COM
+A: UNERA    COM : UNERA    MAC : USQ      COM : BOOT     COM
+A: WM       COM : WM       HLP : WORM     COM : DIF      COM
+A: XSUB     COM : ZAP      COM : ZSID     COM : ZTRAN4   COM
+A: R        COM : SHOWSEC  COM : SPEED    COM : SYSCOPY  COM
+A: URL      COM : BOOTGEN  COM
+A>
+[OK SIMH full directory]
+
+>> PIP ZCHK.COM=STAT.COM
+PIP ZCHK.COM=STAT.COM
+
+A>
+>> DIR ZCHK.COM
+DIR ZCHK.COM
+A: ZCHK     COM
+A>
+[OK SIMH write]
+
+>> @halt
+z80ctrl:/ZC7D003C>
+>> unmount 0
+unmount 0
+z80ctrl:/ZC7D003C>
+>> boot SIMH.DSK
+boot SIMH.DSK
+
+64K CP/M Version 2.2 (SIMH ALTAIR 8800, BIOS V1.27, 2 HD, 02-May-2009)
+
+A>
+>> DIR ZCHK.COM
+DIR ZCHK.COM
+A: ZCHK     COM
+A>
+>> ZCHK
+ZCHK
+A: R/W, Space: 240k
+
+
+A>
+[OK SIMH reboot and copied STAT]
+
+>> @halt
+z80ctrl:/ZC7D003C>
+>> unmount 0
+unmount 0
+z80ctrl:/ZC7D003C>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/ZC7D003C>
+>> cd /
+cd /
+z80ctrl:/>
+>> date
+date
+The time is 14:20:02 on 12/12/26
+usage: date <yy mm dd wd hh mm ss>
+z80ctrl:/>
+>> share C /SHARE ro
+share C /SHARE ro
+mounted C: -> /SHARE
+z80ctrl:/>
+>> share
+share
+C: /SHARE (R/O)
+z80ctrl:/>
+>> romwbw
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x12 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 14:20:04 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[OK RomWBW ACIA discovery [('0', '10'), ('1', '12')]]
+
+[OK RomWBW disk discovery]
+
+>> 1.0
+1.0
+
+Booting Disk Unit 1, Slice 0, Sector 0x00000800...
+
+Volume "CP/M 2.2" [0xD000-0xFE00, entry @ 0xE600]...
+
+CBIOS v3.7.0-dev.24 [WBW]
+
+Configuring Drives...
+
+  A:=Z8CDSK0:0
+  B:=MD0:0
+  C:=Z8CDSK0:1
+  D:=Z8CDSK0:2
+  E:=Z8CDSK0:3
+  F:=Z8CDSK0:4
+  G:=Z8CDSK0:5
+  H:=Z8CDSK0:6
+  I:=Z8CDSK0:7
+
+  1907 Disk Buffer Bytes Free
+
+CP/M-80 v2.2, 54.0K TPA
+
+A>
+[OK CP/M boot]
+
+>> DIR
+DIR
+A: ASM      COM : DDT      COM : DUMP     COM : ED       COM
+A: HELP     COM : HELP     HLP : LIB      COM : LINK     COM
+A: LOAD     COM : MAC      COM : PIP      COM : RMAC     COM
+A: STAT     COM : SUBMIT   COM : XREF     COM : XSUB     COM
+A: ZSID     COM : README   TXT : ASSIGN   COM : BBCBASIC COM
+A: BBCBASIC TXT : CPUSPD   COM : COPYSL   COM : COPYSL   DOC
+A: DEVLIST  COM : FAT      COM : FDU      COM : FDU      DOC
+A: FORMAT   COM : HTALK    COM : MODE     COM : REBOOT   COM
+A: RTC      COM : RZ       COM : SLABEL   COM : SURVEY   COM
+A: SYSCONF  COM : SYSCOPY  COM : SYSGEN   COM : SZ       COM
+A: TALK     COM : TBASIC   COM : TIMER    COM : TUNE     COM
+A: VGMINFO  COM : VGMPLAY  COM : XM       COM : ZMP      COM
+A: ZMP      HLP : ZMP      DOC : ZMP      CFG : ZMP      FON
+A: ZMXFER   OVR : ZMTERM   OVR : ZMINIT   OVR : ZMCONFIG OVR
+A: ZMD      COM : CPNETLDR COM : NETWORK  COM : RDATE    COM
+A: SNIOS    SPR : NDOS     SPR : CCP      SPR : CPM      SYS
+A: ASCIIART BAS : BU       DOC : DDTZ     DOC : FLASH    DOC
+A: LDIR     DOC : SUPERSUB DOC : TE       DOC : UNARC    DOC
+A: UNZIP    DOC : ZDE      DOC : CRUNCH28 CFG : BU       COM
+A: CLRDIR   COM : COMPARE  COM : CRUNCH   COM : DDTZ     COM
+A: DOWNLOAD COM : EX       COM : FDISK80  COM : FIND     COM
+A: FLASH    COM : GENHEX   COM : LDIR     COM : LS       COM
+A: LSWEEP   COM : MBASIC   COM : NULU     COM : PMARC    COM
+A: PMEXT    COM : RMXSUB1  COM : SUPERSUB COM : TDLBASIC COM
+A: TE       COM : UNARC    COM : UNCR     COM : UNZIP    COM
+A: WDATE    COM : XSUB1    COM : ZAP      COM : ZDE      COM
+A: ZDENST   COM : ZMRX     COM : ZMTX     COM : HELLO    ASM
+A: KERCPM22 COM
+A>
+>> TIMER
+TIMER
+
+TIMER v1.4, 25-Sep-2025
+Copyright (C) 2019, Wayne Warthen, GNU GPL v3
+Updated by MartinR 2024 & 2025
+
+
+2534 Ticks   50.68 Seconds   0:00:50.68 HH:MM:SS
+
+A>
+>> TIMER
+TIMER
+
+TIMER v1.4, 25-Sep-2025
+Copyright (C) 2019, Wayne Warthen, GNU GPL v3
+Updated by MartinR 2024 & 2025
+
+
+2580 Ticks   51.60 Seconds   0:00:51.60 HH:MM:SS
+
+A>
+>> WDATE
+WDATE
+Saturday 12 December 14:20:09 2026
+
+
+A>
+>> SURVEY
+SURVEY
+
+
+        *** RomWBW System Survey (Mar 2023) ***
+
+Drive A: 2232K bytes in 199 files with 5944K bytes remaining
+
+Memory map:
+0       8       16      24      32      40      48      56      64
+|       |       |       |       |       |       |       |       |
+TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTCCCBBBBBBB
+T=TPA   C=CPM   B=BIOS or unassigned    R=ROM or bad
+BIOS at E600    iobyte 94       drive 00        BDOS at D800
+
+65535 Bytes RAM         0 Bytes ROM             55296 Bytes in TPA
+0 Bytes Empty           65535 Total Active Bytes
+
+Active I/O ports:
+05 06 07 08 09
+10 11 12 13
+9 Ports active
+
+A>
+[OK SURVEY]
+
+>> DIR SURVEY.COM
+DIR SURVEY.COM
+A: SURVEY   COM
+A>
+[OK disk after survey]
+
+>> TIMER
+TIMER
+
+TIMER v1.4, 25-Sep-2025
+Copyright (C) 2019, Wayne Warthen, GNU GPL v3
+Updated by MartinR 2024 & 2025
+
+
+2750 Ticks   55.00 Seconds   0:00:55.00 HH:MM:SS
+
+A>
+>> CPNETLDR
+CPNETLDR
+
+
+CP/NET 1.2 Loader
+=================
+
+BIOS         E600H  1A00H
+BDOS         D800H  0E00H
+SNIOS   SPR  D300H  0500H
+NDOS    SPR  C700H  0C00H
+TPA          0000H  C700H
+
+CP/NET 1.2 loading complete.
+
+A>
+[OK network driver]
+
+>> NETWORK K:=C:[0]
+NETWORK K:=C:[0]
+
+A>
+>> TYPE K:HELLO.TXT
+TYPE K:HELLO.TXT
+Hello from the SD card.
+
+A>
+[OK network file]
+
+>> RDATE
+RDATE
+Remote Time is: Sat 12/12/26 14:20:15
+A>
+[OK CP/NET clock]
+
+>> @halt
+z80ctrl:/>
+>> mount
+mount
+A: HD0.IMG (R/W)
+z80ctrl:/>
+>> unmount 0
+unmount 0
+z80ctrl:/>
+>> romwbw
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x12 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 14:20:18 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[OK RomWBW ACIA discovery [('0', '10'), ('1', '12')]]
+
+[OK RomWBW disk discovery]
+
+>> 1.3
+1.3
+
+Booting Disk Unit 1, Slice 3, Sector 0x0000C800...
+
+Volume "CP/M 3" [0x0100-0x1000, entry @ 0x0100]...
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+CP/M V3.0 Loader
+Copyright (C) 1998, Caldera Inc.
+
+ BNKBIOS3 SPR  F600  0800
+ BNKBIOS3 SPR  4700  3900
+ RESBDOS3 SPR  F000  0600
+ BNKBDOS3 SPR  1900  2E00
+
+ 60K TPA
+
+CP/M v3.0 [BANKED] for HBIOS v3.7.0-dev.23
+
+A>
+[OK CP/M boot]
+
+>> DIR NDOS3.COM
+DIR NDOS3.COM
+A: NDOS3    COM
+A>
+>> NDOS3
+NDOS3
+NDOS3 Started.
+
+A>
+[OK network driver]
+
+>> NETWORK K:=C:[0]
+NETWORK K:=C:[0]
+
+A>
+>> TYPE K:HELLO.TXT
+TYPE K:HELLO.TXT
+Hello from the SD card.
+
+A>
+[OK network file]
+
+>> RDATE
+RDATE
+Remote Time is: Sat 12/12/26 14:20:24
+A>
+[OK CP/NET clock]
+
+>> @halt
+z80ctrl:/>
+>> mount
+mount
+A: HD0.IMG (R/W)
+z80ctrl:/>
+>> unmount 0
+unmount 0
+z80ctrl:/>
+>> netunmount C
+netunmount C
+unmounted C:
+z80ctrl:/>
+>> cd /ZC7D003C
+cd /ZC7D003C
+z80ctrl:/ZC7D003C>
+>> attach 2 w AUX2.TXT
+attach 2 w AUX2.TXT
+z80ctrl:/ZC7D003C>
+>> attach 3 rw uart1
+attach 3 rw uart1
+z80ctrl:/ZC7D003C>
+>> cd /
+cd /
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+14-15 acia2
+16-17 acia3
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> romwbw
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x12 MODE=115200,8,N,1
+Z8CSER2: IO=0x14 MODE=115200,8,N,1
+Z8CSER3: IO=0x16 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 14:20:29 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Char 2      Z8CSER2:    RS-232            115200,8,N,1
+Char 3      Z8CSER3:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[OK RomWBW ACIA discovery [('0', '10'), ('1', '12'), ('2', '14'), ('3', '16')]]
+
+[OK RomWBW disk discovery]
+
+>> @halt
+z80ctrl:/>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/>
+>> assign 20 acia1
+assign 20 acia1
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+16-17 acia3
+20-21 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> romwbw
+romwbw
+
+
+RomWBW HBIOS v3.7.0-dev.24, 2026-12-12
+
+z80ctrl [RCZ80_z80ctrl_ram] Z80 @ 10.000MHz
+0 MEM W/S, 1 I/O W/S, Z80CTRL MMU
+0KB ROM, 512KB RAM, HEAP=0x599C
+
+Z8CSER0: IO=0x10 MODE=115200,8,N,1
+Z8CSER1: IO=0x16 MODE=115200,8,N,1
+Z8CRTC: IO=0x07 Sat 2026-12-12 14:20:32 NVRAM=31B
+MD0: TYPE=RAM BLOCKS=0x00000200 SIZE=256KB
+Z8CDSK: IO=0x07
+Z8CDSK0: BLOCKS=0x00018800 SIZE=49MB
+
+Unit        Device      Type              Capacity/Mode
+----------  ----------  ----------------  --------------------
+Char 0      Z8CSER0:    RS-232            115200,8,N,1
+Char 1      Z8CSER1:    RS-232            115200,8,N,1
+Disk 0      MD0:        RAM Disk          256KB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
+
+
+z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
+
+Boot [H=Help]:
+[OK RomWBW ACIA discovery [('0', '10'), ('1', '16')]]
+
+[OK RomWBW disk discovery]
+
+>> @halt
+z80ctrl:/>
+>> assign 12 acia1
+assign 12 acia1
+z80ctrl:/>
+>> attach 3 rw none
+attach 3 rw none
+z80ctrl:/>
+>> mount
+mount
+A: HD0.IMG (R/W)
+z80ctrl:/>
+>> unmount 0
+unmount 0
+z80ctrl:/>
+>> attach 0 rw uart0
+attach 0 rw uart0
+z80ctrl:/>
+>> attach 1 rw uart1
+attach 1 rw uart1
+z80ctrl:/>
+>> attach 2 rw none
+attach 2 rw none
+z80ctrl:/>
+>> attach 3 rw none
+attach 3 rw none
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> cd /ZC7D003C
+cd /ZC7D003C
+z80ctrl:/ZC7D003C>
+>> dir
+dir
+ZCHK.TXT     ZLOOP.TXT    SRC.TXT      AUX1.TXT     PUNCH.TXT    LIST.TXT
+SIMH.DSK     AUX2.TXT
+8 item(s)
+z80ctrl:/ZC7D003C>
+>> del ZCHK.TXT
+del ZCHK.TXT
+z80ctrl:/ZC7D003C>
+>> del ZLOOP.TXT
+del ZLOOP.TXT
+z80ctrl:/ZC7D003C>
+>> del SRC.TXT
+del SRC.TXT
+z80ctrl:/ZC7D003C>
+>> del AUX1.TXT
+del AUX1.TXT
+z80ctrl:/ZC7D003C>
+>> del PUNCH.TXT
+del PUNCH.TXT
+z80ctrl:/ZC7D003C>
+>> del LIST.TXT
+del LIST.TXT
+z80ctrl:/ZC7D003C>
+>> del SIMH.DSK
+del SIMH.DSK
+z80ctrl:/ZC7D003C>
+>> del AUX2.TXT
+del AUX2.TXT
+z80ctrl:/ZC7D003C>
+>> cd /
+cd /
+z80ctrl:/>
+>> rmdir ZC7D003C
+rmdir ZC7D003C
+z80ctrl:/>
+>> dir
+dir
+TESTS/       AZ80SIMH/    CCGAMES/     DISKS/       GAMES/       HITECH/
+TP3/         ZDE/         MUSIC/       TMS/         VGM/         CV/
+BBCBASIC/    LS.COM       BDOS.BIN     PMA/         STAT.COM     HELLO.PRG
+RX128.BIN    RX1K.BIN     ROMWBW/      EXAMPLES/    EMPTY.BIN    YMDATA.BIN
+GSVTEST/     SHARE/       TOOLS/       WORK/        ZSDOS/       _BDOSTST/
+_CPNTST/     FONT.BIN     SIMHBOOT.BIN SIMHBOOT.TXT ZSDOS.BIN    BACKUP/
+36 item(s)
+z80ctrl:/>
+[OK scratch removed]
+
+>> base 0
+base 0
+z80ctrl:/>
+>> watch halt off
+watch halt off
+z80ctrl:/>
+>> break reset on
+break reset on
+z80ctrl:/>
+>> assign
+assign
+05-07 ctrl
+08-0A disk
+10-11 acia0
+12-13 acia1
+   78 extern
+A9-AA msxkey
+   FF sn76489
+z80ctrl:/>
+>> attach
+attach
+acia0 read uart0 write uart0
+acia1 read uart1 write uart1
+acia2 read none write none
+acia3 read none write none
+z80ctrl:/>
+>> share
+share
+no network drives mounted
+z80ctrl:/>
+>> mount
+mount
+no disk images mounted
+z80ctrl:/>
+>> break
+break
+break status:
+	memrd	disabled
+	memwr	disabled
+	iord	disabled
+	iowr	disabled
+	opfetch	disabled
+	bus	disabled
+	halt	enabled
+	reset	enabled
+	int	disabled
+	nmi	disabled
+	key	^] (1D)
+
+usage:
+	break <type> [start] [end]
+	break <type> off to disable type
+	break (halt|reset|int|nmi) [on|off]
+	break key [^KEY|01-1F|7F|off]
+	break off to clear address breakpoints
+z80ctrl:/>
+[Finished. Failed checks []]
