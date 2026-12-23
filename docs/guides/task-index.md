@@ -31,7 +31,7 @@
 - [Download the Rev 6 package].
 - [Copy the runtime, guests, font and AltairZ80 bootstrap to the card].
 - [Update an older standalone CP/M runtime].
-- [Upgrade RomWBW while keeping the old disk image].
+- [Upgrade RomWBW and keep your CP/M files].
 
 ### Firmware options and programming
 
@@ -172,8 +172,8 @@
   ../../guest/README.md#get-the-guest-binaries
 [Update an older standalone CP/M runtime]:
   cpm-on-fat.md#run-a-standalone-com-program
-[Upgrade RomWBW while keeping the old disk image]:
-  ../reference/monitor-commands.md#romwbw-disk-images
+[Upgrade RomWBW and keep your CP/M files]:
+  romwbw.md#update-an-existing-disk
 [Choose firmware features, including optional X/YMODEM transfers]:
   firmware-installation.md#select-firmware-features
 [Select the driver for your RTC]:

@@ -110,11 +110,11 @@ CMD("savebin", 3, 3, "<from> <to> <file>", "save binary file from memory", cli_s
 CMD("savehex", 2, 3, "<from> <to> [file]", "save intel hex file from memory", cli_savehex)
 #endif
 CMD("screen", 0, 2, "[width] [height]", "set screen size", cli_screen)
-CMD("s", 0, 1, CLI_U_CYCLES, "", cli_step)
+CMD("s", 0, 1, CLI_U_COUNT, "", cli_step)
 #if FEAT_CPM_FAT
 CMD("share", 0, 3, "[drive] [directory] [ro]", "list or share FAT directories", cli_share)
 #endif
-CMD("step", 0, 1, CLI_U_CYCLES, "step processor N cycles (alias s)", cli_step)
+CMD("step", 0, 1, CLI_U_COUNT, "run to the Nth breakpoint match (alias s)", cli_step)
 #if FEAT_XYMODEM
 CMD("sx", 1, 1, "<file>", "send file via xmodem", cli_sx)
 #endif

@@ -214,7 +214,8 @@ The stock firmware includes HDSK independently of the FEh pseudo-device.
 HDSK units 0–6 map to monitor image slots 1–7. For RomWBW,
 mount a raw hard disk with `mount B: HD0.IMG`. The default geometry uses
 512-byte blocks, 256 sectors per track and up to 8192 tracks. Requests are
-bounded by the mounted file length. RomWBW supports two HDSK devices.
+bounded by the mounted file length. The z80ctrl RomWBW port supports all
+seven units.
 
 The BIOS determines how many HDSK units CP/M can use. The supplied
 CP/M 2.2 disk maps units 0–1 to `I:` and `J:`. The supplied CP/M 3 disk

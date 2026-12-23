@@ -81,7 +81,7 @@ typedef void (*cli_handler_t)(int argc, char* argv[]);
 #define CLI_U_ADDR_END     "\x09" /**< Index into @ref cli_shared_usages for `[addr] [end]`. */
 #define CLI_U_FILL         "\x0a" /**< Index into @ref cli_shared_usages for `<from> <to> <value>`. */
 #define CLI_U_LOAD         "\x0b" /**< Index into @ref cli_shared_usages for `<from> <filename> [offset] [length]`. */
-#define CLI_U_CYCLES       "\x0c" /**< Index into @ref cli_shared_usages for `[cycles]`. */
+#define CLI_U_COUNT        "\x0c" /**< Index into @ref cli_shared_usages for `[count]`. */
 /** @} */
 
 /** @def CMD
@@ -117,7 +117,7 @@ static const char cli_commands[] PROGMEM = {
 #undef CLI_U_ADDR_END
 #undef CLI_U_FILL
 #undef CLI_U_LOAD
-#undef CLI_U_CYCLES
+#undef CLI_U_COUNT
 
 /** @brief Packed repeated usage strings referenced by 1-based control-byte tags in the command table. */
 static const char cli_shared_usages[] PROGMEM =
@@ -132,7 +132,7 @@ static const char cli_shared_usages[] PROGMEM =
     "[addr] [end]\0"
     "<from> <to> <value>\0"
     "<from> <filename> [offset] [length]\0"
-    "[cycles]\0";
+    "[count]\0";
 
 /** @brief AVR flash table of built-in handlers indexed by command ordinal. */
 static cli_handler_t const cli_functions[] PROGMEM = {

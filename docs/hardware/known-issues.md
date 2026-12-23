@@ -1,7 +1,9 @@
 # Known issues for classic revisions
 
-For a new z80ctrl build, use Rev 6. Rev 3 and 4 are also still supported by the
-firmware. Avoid Rev 1, Rev 2, and Rev 5, which contain design errors and are
+For a new z80ctrl build, use Rev 6. If you have a Rev 3 or Rev 4, install the
+[archived firmware for those boards]. The current packages and monitor guides
+are for Rev 6, so some commands they describe are missing from the archived
+version. Avoid Rev 1, Rev 2, and Rev 5, which contain design errors and are
 unsupported.
 
 Avoid Rev 1 of the CPU/RAM/RTC companion board and Rev 1 of the SPI I/O
@@ -93,6 +95,8 @@ the serial signals to the backplane.
 - [Rev 6 schematic PDF]
 - [Rev 6 KiCad board]
 
+[archived firmware for those boards]:
+  ../guides/firmware-installation.md#build-and-upload-on-rev-3-and-rev-4
 [installation troubleshooting]:
   ../guides/firmware-installation.md#installation-troubleshooting
 [JP1 and JP2]: ../reference/classic-jumpers.md#jp1-and-jp2-on-rev-1-to-rev-4

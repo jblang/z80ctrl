@@ -4,9 +4,10 @@
 host checks and all 13 CPU/RAM board smoke checks. Targeted clock
 stop and invalid ROM failure cases remain host-tested only.
 
-**Next action.** Publish RomWBW `a415768`, then verify a clean checkout
-can reproduce the [release package](#release-checks). The locally rebuilt
-ZIP now names that revision and passed host integration.
+**Next action.** RomWBW `a415768` is published on the fork's `z80ctrl`
+branch. Verify that a clean checkout can reproduce the
+[release package](#release-checks). The locally rebuilt ZIP now names
+that revision and passed host integration.
 
 ## Outcome
 
@@ -100,7 +101,7 @@ disk reporting), `fe343d9` (shorter requester) and `a415768`
 matches the saved patch used to build the tested distribution.
 [Image hashes] identify the binaries tested at each stage.
 
-1. Check both worktrees. Publish `a415768` and verify another checkout
+1. Check both worktrees. `a415768` is published. Verify another checkout
    can fetch it. Match the gitlink and `SOURCE.TXT` to the updated
    [port source links][port].
    The [measurement revisions](#measurement-revisions) now identify
@@ -122,6 +123,10 @@ matches the saved patch used to build the tested distribution.
    Restore the previous set and repeat. Include native PRGs, ZSDOS,
    the ROM, both installed clients and both archives. Verify the
    [board workload][hardware] and the new failure paths below.
+   On 2026-12-22 the [disk update procedure][RomWBW guide] passed in the
+   host emulator, taking a disk from fork `c58179c` to the `a415768`
+   clients. Both slices then read and wrote a share, and the clients and
+   archives matched the build. The board run and rollback remain.
 5. All seven [Doxygen profiles][audit] pass after documenting
    `reset_cpu`, `stop_guest` and `z80_reset_loaded`. Rerun links
    and Pages after archiving.

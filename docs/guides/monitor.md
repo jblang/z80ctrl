@@ -270,7 +270,7 @@ the program.
 z80ctrl:/>break opfetch
 z80ctrl:/>watch opfetch 1000 1005
 z80ctrl:/>step
-01003 21 b8 13    !..  ld hl, 13b8h
+01003 21 16 14    !..  ld hl, 1416h
 opfetch break at 1003
 z80ctrl:/>
 ```

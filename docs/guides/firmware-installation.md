@@ -98,12 +98,10 @@ files from that checkout. The card should contain `examples/`, `tests/`,
 
 When upgrading an existing card, back up the entire card first. Keep your
 copy of `/SIMH/HD.DSK` and any disk images you've been using. The package
-contains an empty hard disk. For RomWBW, follow the [existing disk upgrade]
-procedure while the old firmware and clients are still installed to keep
-your CP/M files while replacing the requesters. Update the other guest
-files to match the new firmware. Copy `FONT.BIN` (2,048 bytes) if you use
-the TMS9918A text or tile modes, and `SIMHBOOT.BIN` (256 bytes) if you boot
-AltairZ80 images.
+contains an empty hard disk. If you use RomWBW, follow the [existing disk
+upgrade] to keep your CP/M files. Update the other guest files to match the
+new firmware. Copy `FONT.BIN` (2,048 bytes) if you use the TMS9918A text or
+tile modes, and `SIMHBOOT.BIN` (256 bytes) if you boot AltairZ80 images.
 
 ### Connect the serial adapter
 

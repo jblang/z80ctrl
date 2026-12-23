@@ -158,61 +158,10 @@ the following from the z80ctrl repository root.
 make -C guest/RomWBW/Source/CPNET cpn12z8c.lbr cpn3z8c.lbr
 ```
 
-The libraries are written to `guest/RomWBW/Source/CPNET/`. To update an
-older disk, copy the matching library to its CP/M slice and extract the
-client files into user area 0 of the boot drive.
-
-### Update an existing disk
-
-Keep a backup of the existing HD0.IMG and the matching firmware, ROM
-and guest files. You can update an existing disk over CP/NET while
-the old firmware, ROM and requesters are still working.
-
-Build the two new clients and libraries. Copy `SNIOS.SPR`,
-`NDOS3.COM`, `CPN12Z8C.LBR` and `CPN3Z8C.LBR` from
-`guest/RomWBW/Source/CPNET/` (the two clients are in its
-`z80ctrl/` subdirectory) to a shared directory on the SD card. On
-each slice, start its old requester and map the directory as K:.
-
-With CP/M 2.2 running on slice 0, back up and replace the installed
-requester in user area 0. Check that the backup filename is free first.
-
-```text
-A>PIP A:SNIOSOLD.SPR=A:SNIOS.SPR[O]
-A>PIP A:SNIOS.SPR=K:SNIOS.SPR[O]
-```
-
-Boot CP/M 3 on slice 3, start its old requester and map K: again.
-Back up and replace its installed requester.
-
-```text
-A>PIP A:NDOS3OLD.COM=A:NDOS3.COM[O]
-A>PIP A:NDOS3.COM=K:NDOS3.COM[O]
-```
-
-Check the drive assignments on the CP/M 3 boot screen. In this
-example C: is HDSK0:0 (the CP/M 2.2 slice) and A: is HDSK0:3.
-CP/M 3 PIP supports selecting the destination user with `[G4]`.
-Back up the existing user 4 archives in user 0 and replace them.
-
-```text
-A>PIP C:CPN12OLD.LBR=C:CPN12Z8C.LBR[G4V]
-A>PIP C:CPN12Z8C.LBR[G4]=K:CPN12Z8C.LBR[V]
-A>PIP A:CPN3OLD.LBR=A:CPN3Z8C.LBR[G4V]
-A>PIP A:CPN3Z8C.LBR[G4]=K:CPN3Z8C.LBR[V]
-```
-
-Return to the monitor and enter `reset`, then unmount the image.
-Replace the ROM and the other guest files and upload the matching
-firmware. Boot each slice, run its requester and verify a file copy
-in both directions. You can also copy the updated archive back to
-the shared directory with PIP's source `[G4V]` option for comparison
-with the input.
-
-To roll back, restore the old firmware, ROM and runtime, then boot
-each slice and copy the saved requester and archive back to its
-original filename and user area. The local backup names let you do
-this even if CP/NET cannot start.
+The libraries are written to `guest/RomWBW/Source/CPNET/`. To put new
+clients on an older disk, follow the [disk update procedure]. It copies
+them from the new combo disk with PIP, so the old requesters don't have
+to work with the new firmware.
 
 ### Alternate ROM for the four-window module
 
@@ -224,7 +173,8 @@ make -C guest/RomWBW/Source/HBIOS ROM=RCZ80_z80ctrl
 ```
 
 Copy `guest/RomWBW/Binary/RCZ80_z80ctrl.rom` to the test card as
-`/ROMWBW/ROMWBW.ROM` and use the [matching AVR bank settings](#boot-and-bank-switching).
+`/ROMWBW/ROMWBW.ROM`. The stock firmware [autodetects the module](#boot-and-bank-switching).
+This combination still needs a [hardware check](plans/loose-ends/four-window-mapper.md).
 
 ## Verify a change
 
@@ -247,6 +197,7 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 | RTC | The `zsdos-clock` replay boots ZSDOS and installs the DateStamper clock driver using `LDDS`. On Rev 6 with the DS1302 fitted, compare the monitor’s `date` with `WDATE` on CP/M 2.2. |
 
 [RomWBW boot guide]: ../guides/romwbw.md
+[disk update procedure]: ../guides/romwbw.md#update-an-existing-disk
 [test changes in the fork]: ../agent-workflow.md#test-uncommitted-romwbw-changes
 [SYSINFO]: ../reference/dma-and-byte-io.md#sysinfo-01h
 [cross-platform CI build]: ci-and-releases.md

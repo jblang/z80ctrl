@@ -62,7 +62,9 @@ use that CPU card without buying the companion board.
   that fits in that memory.
 - **Z80 CPU v2.1 and a compatible 512 KiB ROM/512 KiB RAM module.** The
   separate CPU and memory cards take the place of the companion board.
-  This module needs firmware configured for its bank registers.
+  The stock Rev 6 firmware is designed to detect this module automatically,
+  but I haven't tested that on the hardware yet. RomWBW needs an [alternate
+  ROM] for it.
 
 Start with z80ctrl, the CPU, and RAM on the backplane. Leave the standard
 RC2014 clock, serial, ROM, and CompactFlash cards out. z80ctrl supplies the
@@ -71,7 +73,7 @@ clock and console itself and loads software from the SD card into RAM.
 - [RC2014 Z80 CPU v2.1]
 - [RC2014 64 KiB RAM module and its jumpers]
 - [RC2014 512 KiB ROM/512 KiB RAM module]
-- [Firmware bank settings for the memory modules]
+- [Bank switching on the memory modules]
 
 ## Assembly guides by revision
 
@@ -118,7 +120,9 @@ https://smallcomputercentral.com/rcbus/sc100-series/sc113-modular-backplane-rc20
   https://rc2014.co.uk/modules/64k-ram/
 [RC2014 512 KiB ROM/512 KiB RAM module]:
   https://rc2014.co.uk/modules/512k-rom-512k-ram-module/
-[Firmware bank settings for the memory modules]:
+[alternate ROM]:
+  ../developer/romwbw-port.md#alternate-rom-for-the-four-window-module
+[Bank switching on the memory modules]:
   ../developer/romwbw-port.md#boot-and-bank-switching
 [Classic Rev 6 assembly]: classic-assembly-rev6.md
 [Classic Rev 3 and Rev 4 assembly]: classic-assembly-rev34.md

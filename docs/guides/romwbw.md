@@ -125,12 +125,74 @@ and the [combo disk contents].
 
 ## Update an existing disk
 
-The firmware, native programs, ZSDOS runtime, RomWBW ROM and CP/NET
-requesters must use the same control interface revision. Make a backup
-of your existing card and disk images before updating. Install the
-new distribution on a new card, or follow the [existing disk upgrade]
-procedure while you can still boot the old firmware and old CP/NET
-clients. It lets you keep the files on your existing RomWBW disk.
+A new firmware release can need new CP/NET clients on your RomWBW disk. The
+disk in the ZIP already has them. To keep your own CP/M files, put both disks
+on the card, boot the new one and copy its clients to yours. You can do this
+even if the old clients no longer start.
+
+1. Back up the whole card, including `/ROMWBW/HD0.IMG`. Keep the firmware
+   that goes with it in case you want to go back.
+2. Upload `firmware/firmware.hex` from the ZIP as described in [monitor
+   firmware]. On your computer, copy the contents of `sd_card/` to the card,
+   **except `romwbw/hd0.img` and any disk images in `SIMH/` you want to
+   keep**. Copy the ZIP's `hd0.img` to the card as `/ROMWBW/HD1.IMG`. If you
+   already have an `HD1.IMG`, use the next free number.
+3. At the monitor, enter `romwbw`. In this example your disk is unit 1 and
+   the new one is unit 2. Enter `2.3` to boot CP/M 3 from the new disk and
+   check the drive letters it lists.
+
+```text
+Boot [H=Help]: 2.3
+...
+  A:=HDSK1:3
+  B:=MD0:0
+  C:=HDSK0:0
+  D:=HDSK0:1
+  E:=HDSK0:2
+  F:=HDSK0:3
+  G:=HDSK1:0
+...
+A>
+```
+
+Here your CP/M 2.2 slice (`HDSK0:0`) is `C:` and your CP/M 3 slice
+(`HDSK0:3`) is `F:`. The new ones are `G:` and `A:`. If your list is
+different, change the letters in the commands below to match. **The drive
+before the equals sign receives the file.**
+
+Save your old clients under new names, then copy the new ones.
+
+```text
+A>PIP C:SNIOSOLD.SPR=C:SNIOS.SPR[OV]
+A>PIP C:SNIOS.SPR=G:SNIOS.SPR[OV]
+A>PIP F:NDOS3OLD.COM=F:NDOS3.COM[OV]
+A>PIP F:NDOS3.COM=A:NDOS3.COM[OV]
+```
+
+User area 4 holds a library with another copy of each client. Update those
+too, so you don't reinstall an old client from them later.
+
+```text
+A>PIP C:CPN12OLD.LBR=C:CPN12Z8C.LBR[G4OV]
+A>PIP C:CPN12Z8C.LBR[G4]=G:CPN12Z8C.LBR[G4OV]
+A>PIP F:CPN3OLD.LBR=F:CPN3Z8C.LBR[G4OV]
+A>PIP F:CPN3Z8C.LBR[G4]=A:CPN3Z8C.LBR[G4OV]
+```
+
+Press **Ctrl+]** to return to the monitor, then close both disks. Move the
+new disk out of `/ROMWBW` so it isn't mounted next time.
+
+```text
+z80ctrl:/>reset
+z80ctrl:/>unmount C:
+z80ctrl:/>unmount B:
+z80ctrl:/>ren /ROMWBW/HD1.IMG /NEWDISK.IMG
+```
+
+Follow the CP/NET steps below on `1.0` and `1.3` to check both clients. If
+one prints `Init Err`, it doesn't match the firmware. Repeat its copy
+commands. When both work, you can delete `/NEWDISK.IMG`. To go back, restore
+the card from your backup and upload the old firmware.
 
 ## Share SD card files with CP/NET
 
@@ -292,5 +354,3 @@ Boot [H=Help]: H
 [CP/NET file sharing steps]: #share-sd-card-files-with-cpnet
 [guide to booting from disk]: https://wwarthen.github.io/RomWBW/UserGuide/#starting-operating-systems-from-disk
 [combo disk contents]: https://wwarthen.github.io/RomWBW/UserGuide/#combo-hard-disk-image
-
-[existing disk upgrade]: ../developer/romwbw-port.md#update-an-existing-disk

@@ -1165,8 +1165,8 @@ int main(void)
         { "d 1 2 3", "d [addr] [end]", true },
         { "loadbin 0", "loadbin <from> <filename> [offset] [length]", true },
         { "tmslbin 0", "tmslbin <from> <filename> [offset] [length]", FEAT_TMS9918 },
-        { "step 1 2", "step [cycles]", true },
-        { "s 1 2", "s [cycles]", true },
+        { "step 1 2", "step [count]", true },
+        { "s 1 2", "s [count]", true },
         { "cat", "cat <file> [file ...]", true },
         { "type", "type <file> [file ...]", true },
     };

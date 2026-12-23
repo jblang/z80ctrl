@@ -126,7 +126,7 @@ base before starting the Z80.
 | `run [addr]` | Run at full speed. An address resets the Z80 and sets the start address. Omit it to resume. |
 | `reset [addr]`† | Reset without entering the run loop. Defaults to address 0. |
 | `debug [addr]`, `c`† | Start or continue debugger execution until a breakpoint or halt condition. An address resets and starts at that address. |
-| `step [count]`, `s`† | Advance through the debugger using a decimal count, default 1. For single-instruction stepping, set an `opfetch` breakpoint across the address space. |
+| `step [count]`, `s`† | Run in the debugger until the given number of address breakpoint matches, in decimal, default 1. To step by instruction, enter `break opfetch` first. With no address breakpoint set, the Z80 keeps running until a stop signal or the halt key. |
 | `disasm <start> [end]` (`FEAT_DISASM`) | Disassemble memory using hex addresses. The default end is start plus `0Fh`. The end limits the start of the last instruction. |
 | `bus` | Print a bus snapshot. |
 | `break [type] [start] [end]` | Stop on a matching bus condition in the debugger. Use `break` alone to list address breakpoints, stop signals and the UART0 halt key. |
@@ -251,12 +251,8 @@ a mount, then run `romwbw` again.
 On cards that used `DISKS.CFG`, copy each image to its numbered filename.
 For entries marked `ro`, set the image file's FAT read-only attribute.
 
-To upgrade a card you already use, power off the board and open the card
-on your computer. Move `/ROMWBW/ROMWBW.ROM` and `/ROMWBW/HD0.IMG` into a
-fresh backup directory outside `/ROMWBW/` so you can recover files from
-the old disk. Copy the matching pair from the new package's `sd_card/romwbw/`
-into `/ROMWBW/`, verify the copies and eject the card. If you keep using
-the old disk for CP/NET, install the [matching client files](../developer/romwbw-port.md#cpnet-client-archives).
+To upgrade a disk you already use, see
+[Update an existing disk](../guides/romwbw.md#update-an-existing-disk).
 
 ## I/O and terminal
 
@@ -280,8 +276,9 @@ the old disk for CP/NET, install the [matching client files](../developer/romwbw
 
 Use `ioxwr 20 01` to select chip 1 and `ioxrd 20` to check the selection. This
 reports the selected address even when the chip is absent. Use addresses 1–7.
-Any other address disables access until you select a valid chip. The monitor
-shares GPIOSEL with the guest.
+Any other address disables access until you select a valid chip. The selection
+applies only to these monitor commands. Guest programs name the chip in each
+[control command](dma-and-byte-io.md#external-expanders).
 
 | Function | Port A selector | Port B selector |
 | --- | --- | --- |
@@ -290,7 +287,7 @@ shares GPIOSEL with the guest.
 | Pull-ups (1 to enable) | `25` | `26` |
 
 For example, `ioxrd 23` reads port A on the selected chip. These commands
-accept only GPIOSEL and the six GPIO registers.
+accept only the chip selector `20` and the six GPIO selectors in the table.
 
 ### Peripheral survey
 
