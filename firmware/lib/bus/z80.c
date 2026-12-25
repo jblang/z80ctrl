@@ -399,10 +399,15 @@ void z80_run(void)
                 break;
             }
             /* Skip the slow SPI status read when no expander interrupt is pending. */
+#if (BOARD_REV == 3 || BOARD_REV == 4)
+	    /* Rev 3/4: poll live control signals. */
+	    asserted = ~CTRLX_READ & mask;
+#else
             if (GET_IOXINT)
                 continue;
             /* Invert active-low levels before masking out disabled signals. */
             asserted = ~iox0_read(IOX_INTCAP(CTRLX_PORT)) & mask;
+#endif
             if (asserted)
                 break;
         }
