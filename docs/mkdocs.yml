@@ -104,7 +104,6 @@ nav:
           - Disable RomWBW RTCIO writes: docs/developer/plans/loose-ends/romwbw-rtcio-disable.md
           - Assembly illustrations: docs/developer/plans/loose-ends/assembly-illustrations.md
         - Firmware features:
-          - Control interface: docs/developer/plans/firmware-features/control-interface.md
           - Memory-wait debugging: docs/developer/plans/firmware-features/mwait-debugging.md
         - Hardware designs:
           - Front panel: docs/developer/plans/hardware-designs/front-panel-proposal.md
@@ -127,6 +126,7 @@ nav:
           - AVR compiler and linker flags: docs/developer/plans/complete/firmware/avr-compiler-flags.md
           - Firmware optimization: docs/developer/plans/complete/firmware/firmware-optimization.md
           - SIMH pseudo-device: docs/developer/plans/complete/firmware/simh-pseudo-device.md
+          - Control interface: docs/developer/plans/complete/firmware/control-interface.md
         - Guest software and storage:
           - FatFs upgrade: docs/developer/plans/complete/guest-software-and-storage/fatfs-upgrade.md
           - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/guest-software-and-storage/romwbw-cpnet.md

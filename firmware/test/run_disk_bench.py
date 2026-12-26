@@ -173,7 +173,7 @@ def exercise(console, profile, folder, image, binary, report, romwbw):
         console.quiet("unmount L:", "unmount I:")
         require(raw_read(smoke, READONLY, 0, 512) == before, "Read-only media changed")
         report["readonly_unchanged"] = True
-        image_bytes = ROMWBW_BYTES if romwbw else RAW_BYTES
+        image_bytes = RAW_BYTES
         for offset, seed in ((0, 0x44), (BENCH_BYTES - BLOCK_BYTES, 0x44),
                              (image_bytes - BLOCK_BYTES, 0x91)):
             expected = bytearray((i & 0xff) ^ seed ^ (0x80 + (i >> 8)) for i in range(BLOCK_BYTES))

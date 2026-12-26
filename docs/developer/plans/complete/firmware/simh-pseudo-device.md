@@ -510,7 +510,7 @@ None of these needed a firmware change.
 [builds.csv]: simh-pseudo-device/builds.csv
 [card staging]: ../../../../../firmware/scripts/guest_build.py
 [clock and interrupt signals]: ../../loose-ends/simh-signals.md
-[control interface]: ../../firmware-features/control-interface.md
+[control interface]: control-interface.md
 [copy files between CP/M and the SD card]: ../../../../guides/altairz80-disk-images.md#copy-files-between-cpm-and-the-sd-card
 [CP/M 3 disk builder]: ../../../guest-build.md#regenerate-the-packaged-cpm-3-disk
 [CP/M 3 disk script]: ../../../../../firmware/scripts/cpm3_image.py

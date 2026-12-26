@@ -20,9 +20,9 @@
 ; DEALINGS IN THE SOFTWARE.
 
 ; @file dskbench.asm: SIMH HDSK checks and timings.
-; Requires a disposable writable 8 MiB image in slot I: (8 MiB + 128 KiB for
-; RomWBW), 1 KiB raw image in slot J:, absent slot K:, read-only copy in
-; slot L:, and a 254-track floppy in slot A:.
+; Requires a disposable writable 8 MiB image in slot I:, 1 KiB raw image in
+; slot J:, absent slot K:, read-only copy in slot L:, and a 254-track floppy
+; in slot A:.
 ; An optional argument 0 selects AltairZ80, or 3 for RomWBW.
 ; The benchmark overwrites blocks 0..127 and the final block of unit 0 (I:).
 
@@ -757,7 +757,7 @@ dpb:    db      32, 0, 5, 31, 1, 0f9h, 7, 0ffh, 3, 0ffh
 ; Group count, sectors/track, mode, sector size, invalid DMA address, tracks, last LBA.
 romwbw_geometry:
         db      1, 0, 3             ; 256 sectors per track, encoded as zero
-        dw      512, 0fe01h, 65, 40ffh
+        dw      512, 0fe01h, 64, 3fffh
 hdsk_group_count: db 4
 hdsk_spt:       db 32
 hdsk_mode:      db 0

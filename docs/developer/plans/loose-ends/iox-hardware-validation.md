@@ -30,7 +30,7 @@ pins. See the [MCP23S17 datasheet], Table 3-1 and section 3.5.6, and the [Rev A
 erratum] about addresses with A2 high.
 
 [A0–A1 loopback]: ../../../guides/native-programming.md#accessing-the-io-expander
-[control interface plan]: ../firmware-features/control-interface.md#hardware-still-needed
+[control interface plan]: ../complete/firmware/control-interface.md#hardware-still-needed
 [driver]: ../../../../firmware/lib/iox/mcp23s17.c
 [GPIO commands]: ../../../reference/control-interface.md#external-expanders
 [Hardware Validation]: ../../hardware-validation.md

@@ -1,20 +1,26 @@
 # Control interface
 
-**In progress · 2026-12-26.** The [Revision 2 and SIMH cleanup] (`13febdc`,
-`guest/RomWBW` `z80ctrl` at `7b6646a`, `scratch/romwbw-simh/RomWBW`
-`z80ctrl-simh` at `ab0ba93`) and the follow-up [12-slot disk model] (`A:`–`H:`
-and `I:`–`L:` with `mount [drive filename [128|512]]`) are implemented and
-verified on physical Rev 6 hardware. The `13febdc` Revision 2 baseline used
-**89,456 B flash / 4,522 B static SRAM** (`UART0 passed in 271.318 s`, all 13
-checks, `E94E-A264`). With the 12-slot `[128|512]` build, Rev 6 uses
-**89,426 B flash / 4,770 B static SRAM** (−30 B / +248 B vs `13febdc`), zero
-stack spills in `iorq_dispatch()`, and passed the full physical Rev 6 smoke
-test (`UART0 passed in 283.091 s`, all 13 checks, `REV6 E94E-A264 59f68770a83d`).
+**Complete · 2026-12-26.** Replaced the three-port mailbox with CTRL/DATA
+(`05h/06h`), shipped Revision 2 native services and the SIMH `FEh` cleanup,
+and moved to the 12-slot `A:`–`H:` / `I:`–`L:` disk model with
+`mount [drive filename [128|512]]`. Implementation landed in `27db328`
+(RomWBW `a415768`, Revision 1), `13febdc` (RomWBW `7b6646a`, `z80ctrl-simh`
+`ab0ba93`, Revision 2 & SIMH cleanup), and `ea2cf52` (RomWBW `7204d68`,
+12-slot `[128|512]`). Final Rev 6 firmware uses **89,426 B flash / 4,770 B
+static SRAM** (`88,076 / 4,511 B` with `FEAT_SIMH_HDSK=0`), with zero stack
+spills in `iorq_dispatch()`.
 
-**Next action.** Run the remaining [release checks](#release-checks)
-(reproducible package, upgrade/rollback, Doxygen audit) and [equipment
-checks](#hardware-still-needed). The earlier package and size measurements
-below reflect the pre-addition `05h/06h` build (`27db328` / RomWBW `a415768`).
+All CPU/RAM Rev 6 checks passed on `REV6 E94E-A264 59f68770a83d`: full smoke
+test (`UART0 passed in 283.091 s`, 13/13 checks), `dskbench` in 128-byte
+(`47 s`) and 512-byte `--romwbw` (`36 s`) modes, short/wrong-revision marked
+ROM rejection, `FEh 20h` `SET_SPEED` stop and software stepping,
+`mount [128|512]` validation, and `SBC_simh_z80ctrl` booting from `I:`.
+Deferred hardware and stack checks live in [four-window-mapper.md],
+[iox-hardware-validation.md], [simh-stack.md] and [simh-signals.md].
+Release-time checks (`guest-compare`, clean package, upgrade/rollback,
+seven-profile Doxygen audit and strict Pages build; `doxygen` and `mkdocs`
+were unavailable here) are deferred to the next release per
+[verifying-changes.md] and [ci-and-releases.md].
 
 [Revision 2 and SIMH cleanup]: #revision-2-and-simh-cleanup
 [12-slot disk model]: #12-slot-disk-model-follow-up
@@ -59,11 +65,14 @@ repeatable general slowdown was found. An apparent 6.9% `PIP` slowdown
 disappeared when both builds ran on the same card. Card latency and disk layout
 can still reverse the order of two builds. See [Performance](#performance).
 
-### Remaining work
+### Follow-ups
 
-1. Finish the [release checks](#release-checks), including upgrade, rollback
-   and the two failure cases on Rev 6.
-2. Do the [checks that need equipment](#hardware-still-needed).
+1. Equipment and stack checks are tracked in `loose-ends/`:
+   [four-window-mapper.md], [iox-hardware-validation.md], [simh-stack.md]
+   and [simh-signals.md].
+2. Release-time checks (`guest-compare`, clean package, upgrade/rollback,
+   Doxygen audit and strict Pages build) run at the next release per
+   [verifying-changes.md] and [ci-and-releases.md].
 3. Leave the [optional optimizations](#optional-optimizations) for a separate
    change. The largest measured saving is 78 bytes.
 
@@ -147,7 +156,7 @@ These cuts preserve `CPM2.DSK`, `CPM3.DSK`, `R.COM`, `W.COM`, `HDIR.COM`,
 
 | Commands | Action | Reason and estimated saving |
 | --- | --- | --- |
-| `15h–18h`, `21h` (periodic & software IRQs) | Drop (`simh/irq.c`, `simh/irq.h`, `iorq_simh_ack()`, `simh_irq_busy`/`simh_irq_pending()` checks in `z80.c`/`io.c`). Optionally keep `17h`/`18h`/`21h` in `parameters = 2;` to avoid desync. | Hardware cannot emulate SIMH's direct handler jump (`18h`); RomWBW `SBC_simh_z80ctrl` never starts `15h`. Saves ~650–800 B flash and ~48 B SRAM. Update [simh-signals.md](../loose-ends/simh-signals.md) for the removed interrupt scope. |
+| `15h–18h`, `21h` (periodic & software IRQs) | Drop (`simh/irq.c`, `simh/irq.h`, `iorq_simh_ack()`, `simh_irq_busy`/`simh_irq_pending()` checks in `z80.c`/`io.c`). Optionally keep `17h`/`18h`/`21h` in `parameters = 2;` to avoid desync. | Hardware cannot emulate SIMH's direct handler jump (`18h`); RomWBW `SBC_simh_z80ctrl` never starts `15h`. Saves ~650–800 B flash and ~48 B SRAM. Update [simh-signals.md] for the removed interrupt scope. |
 | `00h`, `01h`, `02h`, `0Fh` (nested debug timers) | Drop (`timer_stack[10]`, `timer_depth`, `timing_start`/`elapsed`/`print`/`reset`, 3 `PROGMEM` strings). | Prints raw text onto the Z80 console UART from inside I/O dispatch. AltairZ80 `TIMER.COM` becomes a clean no-op; RomWBW `TIMER.COM` is unaffected. Saves ~250–350 B flash and 41 B SRAM. |
 | `1Eh` (`CMD_URL`) | Drop string consumer. | `SIMH003` already causes `URL.COM` to exit immediately. Saves ~16–24 B flash. |
 | `06h` `VERSION` (`SIMH003`) | Keep. | Required probe for `R`, `W`, `HDIR`, `DATE`, `CPU`, and `URL`. |
@@ -303,7 +312,30 @@ RomWBW gets 8 drives:
     (14,158 B/s), repeat 1.9775 s (8,415 B/s) / 1.1643 s (14,292 B/s).
   - **`MD0:` RAM disk (B→B):** slice 0 2.8084 s, slice 3 2.1882 s.
   - **SIMH `FEh`:** `R` 5.1257 s (3,246 B/s), `W` 4.3702 s (3,808 B/s).
-- **Skipped:** Doxygen audit (`doxygen` not installed).
+- **Additional physical Rev 6 checks (2026-12-26):** Fixed `romwbw_geometry`
+  in `guest/dskbench.asm` (`64, 3fffh`) and `image_bytes = RAW_BYTES` in
+  `firmware/test/run_disk_bench.py` for exact 8 MiB `mount I:/L: ... 512`,
+  rebuilt `dskbench.prg` and passed both local rehearsals before running on
+  `E94E-A264`:
+  - **`dskbench` 128-byte (47 s, auto-detected 8 MiB on `I:`/`L:`):**
+    `seq-read` 927 ms, `seq-write` 3,129 ms, `random-read` 890 ms,
+    `random-write` 3,194 ms (all 8 raw checks, read-only and persistence
+    passed).
+  - **`dskbench` 512-byte `--romwbw` (36 s, `mount I:/L: ... 512`):**
+    `seq-read` 239 ms, `seq-write` 534 ms, `random-read` 244 ms,
+    `random-write` 519 ms (all 8 raw checks, read-only and persistence
+    passed).
+  - **Edge cases & `SBC_simh_z80ctrl` (48 s):** short (`512 B`, `Z8CI\x02`)
+    and wrong-revision (`Z8CI\x01`) marked ROMs were rejected without
+    disturbing `A: BLKTEST.IMG`; 5× `run`/HALT loops on `FEh 20h` stopped
+    cleanly at `2.000 MHz (clkdiv=10)`; software-clock debugger stepping
+    through `2004`/`2008`/`200c` applied `4.000 MHz (clkdiv=5)` without
+    restarting PWM and halted cleanly; `mount [128|512]` validation matched;
+    `SBC_simh_z80ctrl` auto-detected 512-byte `I: HD0.IMG` (49 MiB) and
+    booted `1.0` (`HDSK0:` slice 0) to `A>` with working `DIR`.
+- **Skipped:** Doxygen audit and strict Pages build (`doxygen` and `mkdocs`
+  not installed), stack-watermark diagnostic build and external-equipment
+  checks (tracked in `loose-ends/`).
 
 ## Original plan
 
@@ -742,47 +774,53 @@ the mailbox reply for 130 reads cut transfers from 1,302 to 1,172 but doubled
 the high-address writes, from 260 to 519. Count transfers after moving a
 client. Counting memory calls misses this.
 
-[audit]: ../../build-docs.md#audit-conditional-code
-[BDOS mocks]: ../../../../firmware/test/bdos_mock_test.c
-[bdos.c]: ../../../../firmware/lib/emulation/bdos/bdos.c
+[audit]: ../../../build-docs.md#audit-conditional-code
+[BDOS mocks]: ../../../../../firmware/test/bdos_mock_test.c
+[bdos.c]: ../../../../../firmware/lib/emulation/bdos/bdos.c
 [build register]: control-interface/images.csv
-[build ROM]: ../../romwbw-port.md#build-the-rom-and-disk-image
-[checks]: ../../firmware-build.md#run-the-host-tests
+[build ROM]: ../../../romwbw-port.md#build-the-rom-and-disk-image
+[checks]: ../../../firmware-build.md#run-the-host-tests
+[ci-and-releases.md]: ../../../ci-and-releases.md
 [dma-prototypes.csv]: control-interface/dma-prototypes.csv
-[expander]: ../../../../firmware/lib/iox/mcp23s17.c
-[file tests]: ../../../../firmware/test/fat_mock_test.c
+[expander]: ../../../../../firmware/lib/iox/mcp23s17.c
+[file tests]: ../../../../../firmware/test/fat_mock_test.c
 [flash.csv]: control-interface/flash.csv
+[four-window-mapper.md]: ../../loose-ends/four-window-mapper.md
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/firmware-features/control-interface.md
-[guest build]: ../../guest-build.md#assemble-the-programs
-[guest calling conventions]: ../../../reference/guest-assembly.md
-[Guest regressions]: ../../../../firmware/test/integration/guests.py
+[guest build]: ../../../guest-build.md#assemble-the-programs
+[guest calling conventions]: ../../../../reference/guest-assembly.md
+[Guest regressions]: ../../../../../firmware/test/integration/guests.py
 [guest-cycles.csv]: control-interface/guest-cycles.csv
-[hardware]: ../../hardware-validation.md
+[hardware]: ../../../hardware-validation.md
 [host-copies.csv]: control-interface/host-copies.csv
 [host-pip.csv]: control-interface/host-pip.csv
 [hybrid-sizes.csv]: control-interface/hybrid-sizes.csv
 [hybrid-trials.csv]: control-interface/hybrid-trials.csv
-[installation guide]: ../../../guides/firmware-installation.md
-[IOX validation]: ../loose-ends/iox-hardware-validation.md
+[installation guide]: ../../../../guides/firmware-installation.md
+[IOX validation]: ../../loose-ends/iox-hardware-validation.md
+[iox-hardware-validation.md]: ../../loose-ends/iox-hardware-validation.md
 [native-copies.csv]: control-interface/native-copies.csv
-[package]: ../../host-integration.md#test-a-package-before-copying-it-to-a-card
-[parser tests]: ../../../../firmware/test/control_mock_test.c
+[package]: ../../../host-integration.md#test-a-package-before-copying-it-to-a-card
+[parser tests]: ../../../../../firmware/test/control_mock_test.c
 [pip.csv]: control-interface/pip.csv
-[port]: ../../romwbw-port.md
-[PRG]: ../../../reference/control-interface.md#native-prg-abi
+[port]: ../../../romwbw-port.md
+[PRG]: ../../../../reference/control-interface.md#native-prg-abi
 [probes.csv]: control-interface/probes.csv
 [records.csv]: control-interface/records.csv
-[RomWBW guide]: ../../../guides/sd-card.md#upgrade-a-romwbw-disk
-[RomWBW replay]: ../../../../firmware/test/integration/romwbw.py
+[RomWBW guide]: ../../../../guides/sd-card.md#upgrade-a-romwbw-disk
+[RomWBW replay]: ../../../../../firmware/test/integration/romwbw.py
 [sd-waits.csv]: control-interface/sd-waits.csv
 [setters.csv]: control-interface/setters.csv
-[SIMH clock state]: ../../../../firmware/lib/emulation/simh/simh.c
+[SIMH clock state]: ../../../../../firmware/lib/emulation/simh/simh.c
+[simh-signals.md]: ../../loose-ends/simh-signals.md
+[simh-stack.md]: ../../loose-ends/simh-stack.md
 [smoke-final.csv]: control-interface/smoke-final.csv
-[stop]: ../../../../firmware/lib/bus/z80.c
-[SYSINFO]: ../../../reference/control-interface.md#sysinfo-01h
-[The loader]: ../../../../firmware/src/cpm.c
+[stop]: ../../../../../firmware/lib/bus/z80.c
+[SYSINFO]: ../../../../reference/control-interface.md#sysinfo-01h
+[The loader]: ../../../../../firmware/src/cpm.c
 [trials.csv]: control-interface/trials.csv
-[wire reference]: ../../../reference/control-interface.md
+[verifying-changes.md]: ../../../verifying-changes.md
+[wire reference]: ../../../../reference/control-interface.md
 [workloads.csv]: control-interface/workloads.csv
-[ZSDOS]: ../../../../guest/zsdos.asm
-[ZSDOS runtime]: ../../zsdos-runtime.md
+[ZSDOS]: ../../../../../guest/zsdos.asm
+[ZSDOS runtime]: ../../../zsdos-runtime.md

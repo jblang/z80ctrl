@@ -26,7 +26,8 @@ Commands, file names and sizes are from the time of the work. See the
 | [AVR compiler and linker flags](firmware/avr-compiler-flags.md) | Kept the existing flags after a full comparison. |
 | [Firmware optimization](firmware/firmware-optimization.md) | Overview of the five plans above. CP/M copy times fell by 15 to 57%. |
 | [SIMH pseudo-device](firmware/simh-pseudo-device.md) | Ran AltairZ80 CP/M 2.2 and CP/M 3 disks with their original file utilities. |
-| [DMA trials](../firmware-features/control-interface.md#completed-dma-trials) | Kept the stock mailbox. The control interface plan has the lessons. |
+| [Control interface](firmware/control-interface.md) | Replaced the three-port mailbox with CTRL/DATA (05h/06h), Revision 2 native services, SIMH cleanup, and the 12-slot A–H/I–L disk model. |
+| [DMA trials](firmware/control-interface.md#completed-dma-trials) | Kept the stock mailbox. The control interface plan has the lessons. |
 
 ## Guest software and storage
 

@@ -32,7 +32,6 @@ Most need hardware or an operating system that wasn't available at the time.
 
 | Plan | Next step |
 | --- | --- |
-| [Control interface](firmware-features/control-interface.md) | Run the Revision 2 release checks (reproducible package, upgrade/rollback, Doxygen audit) and remaining equipment checks. |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture bus handoffs with memory waits on Rev 6 before adding the `mwait` command. |
 
 ## Hardware designs
