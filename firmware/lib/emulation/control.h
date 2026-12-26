@@ -37,7 +37,7 @@
 enum {
     CTRL_CMD_CANCEL = 0x00,       /**< Cancel any pending request or unread reply. */
     CTRL_CMD_SYSINFO = 0x01,      /**< Latch the hardware and service inventory snapshot. */
-    CTRL_CMD_DISK_INFO = 0x02,    /**< Query five-byte block disk record for a unit (0–6). */
+    CTRL_CMD_DISK_INFO = 0x02,    /**< Query five-byte block disk record for a unit (0–7). */
     CTRL_CMD_SPI_XFER = 0x03,     /**< Exchange a RAM buffer over an external IOX SPI select. */
     CTRL_CMD_GET_SPEED = 0x04,    /**< Read CPU frequency in kHz. */
     CTRL_CMD_SET_SPEED = 0x05,    /**< Set CPU frequency in kHz (zero selects maximum speed). */
@@ -50,8 +50,8 @@ enum {
     CTRL_CMD_SET_SECS = 0x15,     /**< Set the HBIOS seconds counter. */
     CTRL_CMD_SET_RTC = 0x17,      /**< Write six packed BCD ZSDOS clock bytes and read status. */
 
-    CTRL_CMD_BLK_READ = 0x20,     /**< First raw 512-byte block read opcode (units 0–6). */
-    CTRL_CMD_BLK_WRITE = 0x28,    /**< First raw 512-byte block write opcode (units 0–6). */
+    CTRL_CMD_BLK_READ = 0x20,     /**< First raw 512-byte block read opcode (units 0–7). */
+    CTRL_CMD_BLK_WRITE = 0x28,    /**< First raw 512-byte block write opcode (units 0–7). */
 
     CTRL_CMD_FAT_OPEN = 0x30,     /**< Open a native FAT file handle. */
     CTRL_CMD_FAT_CLOSE_ALL = 0x31, /**< Close all native FAT files and directories. */

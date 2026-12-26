@@ -148,16 +148,18 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
     else if (!strcmp(scenario, "cpm3"))
         boot((const char*[]){"1.3\r", NULL}, delay, false);
     else if (!strcmp(scenario, "mounts")) {
-        command("mount B: /ALTAIR.DSK simh");
+        command("mount A: /FLOPPY.DSK");
+        command("mount I: /ALTAIR.DSK");
         boot(NULL, delay, false);
-        assert(simh_image_get(1)->mounted && simh_image_get(1)->hdsk_simh);
-        assert(simh_image_get(7)->mounted && !simh_image_get(7)->hdsk_simh);
+        assert(simh_image_get(0)->mounted && simh_image_get(0)->format == SIMH_IMAGE_ALTAIRZ80);
+        assert(simh_image_get(7)->mounted && simh_image_get(7)->format == SIMH_IMAGE_HDSK);
+        assert(simh_image_get(8)->mounted && simh_image_get(8)->hdsk_simh);
         command("mount");
-        command("unmount B:");
+        command("unmount A:");
+        command("mount A: /ROMWBW/HD0.IMG");
         command("mount B: /ROMWBW/HD0.IMG");
-        command("mount C: /ROMWBW/HD0.IMG");
-        assert(simh_image_get(1)->mounted && simh_image_get(1)->hdsk_simh);
-        assert(!simh_image_get(2)->mounted);
+        assert(simh_image_get(0)->mounted && simh_image_get(0)->format == SIMH_IMAGE_ALTAIRZ80);
+        assert(!simh_image_get(1)->mounted);
         command("mount");
 
         /* Continue from the existing boot prompt and ask for help. */
@@ -170,18 +172,18 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
         assert(uart_testrx(0) && uart_getc(0) == watch_key);
 
         command("reset");
-        command("unmount B:");
-        command("mount B: /ROMWBW/HD0.IMG");
-        assert(simh_image_get(1)->mounted && !simh_image_get(1)->hdsk_simh);
+        command("unmount A:");
+        command("mount A: /ROMWBW/HD0.IMG");
+        assert(simh_image_get(0)->mounted && simh_image_get(0)->format == SIMH_IMAGE_HDSK);
         command("mount");
         return;
     } else if (!strcmp(scenario, "debug-halt")) {
         boot(NULL, delay, false);
-        assert(simh_image_get(1)->mounted);
+        assert(simh_image_get(0)->mounted);
         board_halt_next_fetch();
         command("debug");
-        command("unmount 1");
-        assert(!simh_image_get(1)->mounted);
+        command("unmount 0");
+        assert(!simh_image_get(0)->mounted);
         return;
     } else if (!strcmp(scenario, "clock")) {
         const char* commands[] = {

@@ -50,21 +50,20 @@ If CP/M reports `Bad Sector` on `B:`, press **Ctrl+]** to return to the
 monitor. Enter `mount` to check which file is on `B:`. If you mounted the
 wrong file, enter `unmount B:` and repeat the boot steps with `APP.DSK`.
 
-To use the hard disk with CP/M 2.2, enter
-`mount B: /SIMH/HD.DSK simh` in place of the application disk mount
-before booting. CP/M sees the hard disk as `I:`.
+To use the hard disk with CP/M 2.2, enter `mount I: /SIMH/HD.DSK` before
+booting. CP/M sees the hard disk as `I:`.
 
 ### Boot banked CP/M 3
 
 Use the supplied `/SIMH/CPM3.DSK` with the [512 KiB CPU/RAM/RTC board].
 This version of CP/M 3 uses the z80ctrl banking scheme.
 
-Mount the hard disk as `B:` at the monitor, then boot the system disk.
+Mount the hard disk as `I:` at the monitor, then boot the system disk.
 Look for `z80ctrl banking` in the startup message. At the `A>` prompt,
 enter `DIR` to list the files on the system disk.
 
 ```text
-z80ctrl:/>mount B: /SIMH/HD.DSK simh
+z80ctrl:/>mount I: /SIMH/HD.DSK
 z80ctrl:/>boot /SIMH/CPM3.DSK
 ...
 A>DIR
@@ -120,7 +119,7 @@ removing the card. If you booted with just the system disk, skip
 `unmount B:`.
 
 ```text
-z80ctrl:/>unmount B:
+z80ctrl:/>unmount I:
 z80ctrl:/>unmount A:
 z80ctrl:/>
 ```

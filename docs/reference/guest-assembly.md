@@ -202,9 +202,11 @@ before proceeding.
 
 ## Disk images
 
-Use the [SIMH HDSK controller]. HDSK units 0–6 correspond to monitor slots 1–7.
-Sector size and track geometry depend on the mounted image. Altair floppy
-images still use the 88-DISK ports 08h–0Ah.
+Use the [SIMH HDSK controller]. HDSK units 0–3 correspond to monitor slots 8–11
+(`I:`–`L:`). Sector size defaults by mounted image size (exact 8 MiB for
+128-byte AltairZ80, other 512-byte multiples for 512-byte `FDh`), and
+`mount [drive filename [128|512]]` overrides it on `I:`–`L:`. Altair floppy
+images use the 88-DISK ports 08h–0Ah in slots 0–7 (`A:`–`H:`).
 
 | Call | Parameters | Returns |
 | --- | --- | --- |

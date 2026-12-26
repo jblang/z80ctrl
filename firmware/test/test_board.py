@@ -974,7 +974,7 @@ class ConsoleTests(unittest.TestCase):
                 c.send.assert_any_call(b"Y")
                 c.guest.assert_any_call("PIP B:PIP.COM=A:PIP.COM[O]")
                 c.guest.assert_any_call("PIP COPY.BIN=SRC.BIN[O]", prompt=rb"(?:^|[\r\n])B[0-9]*>")
-                c.quiet.assert_called_with("reset", "unmount 1")
+                c.quiet.assert_called_with("reset", "unmount 0")
 
         bad = Mock(cwd="/TESTS")
         bad.guest.return_value = (b"Disk 0 HDSK0:", 0.5)

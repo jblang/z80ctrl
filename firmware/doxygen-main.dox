@@ -130,19 +130,21 @@
  * @ref firmware/lib/emulation/simh/clock.c transfers ZSDOS and CP/M 3
  * records through @ref firmware/lib/emulation/calendar.c. Both setters
  * update the board RTC. @ref firmware/lib/emulation/simh/timing.c
- * handles elapsed timers, the stopwatch and CPU speed.
- * @ref firmware/lib/emulation/simh/irq.c tracks periodic and software
- * interrupt requests. The bus dispatcher supplies the acknowledge byte.
+ * handles the stopwatch and CPU speed.
  *
  * @section device_storage Mounted images and FAT handles
  *
  * @ref firmware/lib/emulation/simh/image.c owns the mounted image files
  * and @ref firmware/lib/emulation/simh/sector.c transfers sectors and blocks.
  * Both controllers work independently of FEh and the control pair.
- * FEAT_SIMH_HDSK enables @ref firmware/lib/emulation/simh/hdsk.c on FDh.
- * Units 0–6 use slots B–H. RomWBW uses 512-byte sectors.
- * AltairZ80 uses 128-byte records on 8 MiB images.
- * HDSK also provides the RomWBW launcher and numbered image discovery.
+ * Slots A–H (0–7) hold either 137-byte Altair/AltairZ80 floppies
+ * (FEAT_SIMH_FLOPPY) or 512-byte raw block disks (FEAT_BLOCK_DISK) accessed
+ * via 20h–2Fh / DISK_INFO (0–7), with numbered discovery of
+ * /ROMWBW/HD0.IMG–HD7.IMG.
+ * FEAT_SIMH_HDSK enables @ref firmware/lib/emulation/simh/hdsk.c on FDh
+ * for slots I–L (8–11, units 0–3). Exact 8 MiB images default to 128-byte
+ * AltairZ80 records and other valid 512-byte multiples default to 512-byte
+ * sectors; mount accepts [128|512] to override the default.
  * FEAT_FASTSEEK enables FatFs cluster maps for both controllers. Images
  * with more than two extents fall back to ordinary seeks.
  *

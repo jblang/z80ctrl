@@ -174,7 +174,7 @@ class SimhWorkload:
             self.c.quiet("unmount A:")
             self.mounted = False
         if self.hdsk_mounted:
-            self.c.quiet("unmount B:")
+            self.c.quiet("unmount I:")
             self.hdsk_mounted = False
 
     def readback(self, files, label):
@@ -303,10 +303,10 @@ class SimhWorkload:
             self.report["hdsk"] = "skipped: native FAT image creator unavailable"
             return
         self.c.monitor(CREATOR, b"HDSK IMAGE PASS", timeout=180)
-        self.c.quiet("mount 1 " + HDSK + " simh")
+        self.c.quiet("mount I: " + HDSK)
         self.hdsk_mounted = True
         mounts = self.c.monitor("mount").splitlines()
-        require(b"B: HDSK.IMG (R/W) HDSK SIMH" in mounts, f"Unexpected HDSK mount: {mounts!r}")
+        require(b"I: HDSK.IMG (R/W) HDSK SIMH" in mounts, f"Unexpected HDSK mount: {mounts!r}")
         self.boot()
         self.guest("DIR I:", b"No file", failure=True)
         self.guest("PIP I:HDSKTST.COM=A:R.COM[O]")

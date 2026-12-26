@@ -327,7 +327,7 @@ both SIMH setters with test dates on the emulated RTC.
 A native probe switches all fifteen private banks through port 78h from
 common RAM. When the survey lists `hdsk` at
 FDh and `about features` lists `native_fat`, the runner creates
-a disposable 8 MiB image, mounts it with the `simh` option and copies
+a disposable 8 MiB image, mounts it on `I:` and copies
 a CP/M file to I: and back with byte-for-byte readback. Builds without
 HDSK or the native FAT calls needed by the image creator skip the copy
 and record the reason in `report.json`. The runner restores the CPU
@@ -370,7 +370,7 @@ and stop when the CP/M prompt returns. This includes closing the file.
    `K:RPT0.BIN` or `K:RPT3.BIN`, then remove `A:LOCAL.BIN` again. On slice
    0, copy `PIP.COM` to `K:PIP.COM` for the standalone BDOS check below.
 
-After both boots, run `reset`, `unmount 1` and `unshare C`. Keep all timings
+After both boots, run `reset`, `unmount 0` and `unshare C`. Keep all timings
 with the [serial comparison] results. Use the same board, card, clock and input
 file when comparing builds.
 
@@ -402,7 +402,7 @@ runner also exercises a 464-record (~58 KiB) copy inside the guest `MD0:`
 2. On `B:`, combine `PIP.COM` copies into `SRC.BIN` (464 records), time
    `PIP COPY.BIN=SRC.BIN[O]` back onto `B:`, check `DIR COPY.BIN`, and
    remove the temporary files before halting and running `reset` and
-   `unmount 1`.
+   `unmount 0`.
 
 ### Real-world CP/M tools (`--apps`)
 

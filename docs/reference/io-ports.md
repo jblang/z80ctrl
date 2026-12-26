@@ -128,12 +128,21 @@ direction, but fails if the direction uses a UART. Transfer data through the
 ## SIMH hard disk controller (FDh)
 
 The stock firmware includes HDSK at `FDh` for AltairZ80 compatibility
-independently of the SIMH pseudo-device. HDSK units 0–6 map to monitor image
-slots 1–7. For RomWBW, mount a raw hard disk with `mount B: HD0.IMG`. The
-default geometry uses 512-byte blocks, 256 sectors per track and up to 8192
-tracks. Requests are bounded by the mounted file length. Native programs and
-the z80ctrl RomWBW port can also access these 512-byte blocks directly through
-CTRL/DATA (`20h–2Eh`).
+independently of the SIMH pseudo-device. HDSK units 0–3 map to monitor image
+slots 8–11 (`I:`–`L:`). Geometry defaults by drive letter and image size, and
+`mount` accepts an optional `[128|512]` sector-size override:
+
+- Slots `A:`–`H:` (0–7) hold either 137-byte Altair/AltairZ80 floppies (77 or
+  254 tracks) or 512-byte raw block disks for RomWBW and native `CTRL`/`DATA`
+  (`20h–2Fh`). Each OS sees only the drives matching its controller; the other
+  type appears empty.
+- Slots `I:`–`L:` (8–11) hold SIMH `FDh` hard disks. An exact 8 MiB image
+  (8,388,608 bytes) defaults to AltairZ80 128-byte geometry and appears in
+  `mount` with the suffix `HDSK SIMH`. Other nonempty 512-byte multiples
+  (excluding standard floppy sizes) default to 512-byte geometry (256 sectors
+  per track, up to 8192 tracks). Pass `512` (for example,
+  `mount I: HD.IMG 512`) to mount an exact 8 MiB image with 512-byte `FDh`
+  geometry, or `128` to require AltairZ80 geometry on an exact 8 MiB image.
 
 The BIOS determines how many HDSK units CP/M can use. The supplied
 CP/M 2.2 disk maps units 0–1 to `I:` and `J:`. The supplied CP/M 3 disk
@@ -141,9 +150,7 @@ maps units 0–3 to `I:` through `L:`.
 
 AltairZ80 hard disks use 8 MiB images with 2048 tracks, 4096 bytes per
 track, six reserved tracks and 4096-byte allocation blocks. Each track
-contains 32 sectors of 128 bytes. Select this geometry with
-`mount B: I.DSK simh`. The monitor lists these mounts with the suffix
-`HDSK SIMH`.
+contains 32 sectors of 128 bytes. Mount one directly with `mount I: I.DSK`.
 
 The 19-byte parameter reply contains the 17-byte DPB, with PSH and PHM
 both zero at offsets 15 and 16, followed by the little-endian physical

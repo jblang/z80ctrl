@@ -25,8 +25,10 @@
  * @ingroup guest
  * @brief Mounted disk images shared by HDSK and the Altair controller.
  *
- * The table owns eight slots and their FatFs files. Block I/O transfers
- * 512 bytes on raw block images. The Altair controller uses 137-byte sectors.
+ * The table owns eight shared A–H slots (floppies or RomWBW 512-byte block
+ * images) and four optional I–L slots for the SIMH FDh hard disk controller.
+ * Block I/O transfers 512 bytes on raw block images. The Altair controller
+ * uses 137-byte sectors.
  */
 
 #ifndef SIMH_IMAGE_H
@@ -39,8 +41,19 @@
 #include "ff.h"
 #include "emulation_config.h"
 
-/** @brief Shared image slots numbered 0 through 7. */
-#define SIMH_IMAGE_COUNT 8
+/** @brief Shared A–H slots (0 through 7) for floppies or RomWBW block disks. */
+#define SIMH_DRIVE_COUNT 8
+/** @brief First SIMH FDh hard disk slot (I:, slot 8). */
+#define SIMH_HDSK_FIRST SIMH_DRIVE_COUNT
+/** @brief Number of SIMH FDh hard disk slots (I–L, slots 8 through 11). */
+#define SIMH_HDSK_COUNT 4
+#if FEAT_SIMH_HDSK
+/** @brief Total image slots including I–L for SIMH FDh hard disks. */
+#define SIMH_IMAGE_COUNT (SIMH_DRIVE_COUNT + SIMH_HDSK_COUNT)
+#else
+/** @brief Total image slots when SIMH FDh hard disks are disabled. */
+#define SIMH_IMAGE_COUNT SIMH_DRIVE_COUNT
+#endif
 /** @brief Bytes in one raw 137-byte floppy sector. */
 #define SIMH_RAW137_SIZE 137u
 /** @brief Sectors in one raw AltairZ80 or original Altair track. */
@@ -67,10 +80,10 @@
 
 /** @brief Discover a numbered image quietly and refresh it on the next launch. */
 #define SIMH_MOUNT_AUTO 1
-#if FEAT_SIMH_HDSK
-/** @brief Use AltairZ80 128-byte HDSK geometry. */
-#define SIMH_MOUNT_ALTAIR 2
-#endif
+/** @brief Mount as 128-byte AltairZ80 HDSK (slots I–L, exact 8 MiB). */
+#define SIMH_MOUNT_128 2
+/** @brief Mount as 512-byte raw hard disk (skips floppy and 128-byte auto-detection). */
+#define SIMH_MOUNT_512 3
 
 /** @brief Live state for one image slot. The table owns the file handle. */
 typedef struct {
@@ -80,7 +93,7 @@ typedef struct {
     bool mounted : 1; /**< Controllers may access the validated image. */
     bool readonly : 1; /**< Whether the file was opened read-only. */
 #if FEAT_SIMH_HDSK
-    bool hdsk_simh : 1; /**< Explicit AltairZ80 HDSK geometry. */
+    bool hdsk_simh : 1; /**< AltairZ80 128-byte HDSK geometry on I–L (default for exact 8 MiB). */
 #endif
 #if FEAT_HARD_DISK
     bool automatic : 1; /**< Whether the next RomWBW launch refreshes this numbered image. */
@@ -88,7 +101,7 @@ typedef struct {
 } simh_image_t;
 
 /** @brief Borrow read-only metadata for an image slot.
- * @param unit Slot number, 0 through 7.
+ * @param unit Slot number, 0 through SIMH_IMAGE_COUNT - 1.
  * @return Table entry even if unmounted, or NULL for an invalid unit.
  */
 const simh_image_t* simh_image_get(uint8_t unit);
@@ -109,23 +122,26 @@ FRESULT simh_image_unmount(uint8_t unit);
  * before syncing. False preserves a partial sector while syncing completed writes.
  */
 void simh_image_sync_all(bool flush_floppy);
-/** @brief Replace a slot's image and detect its layout.
+/** @brief Replace a slot's image and detect its layout from drive letter, size, and mode.
  * First unmounts the old image. A failed flush or close aborts replacement.
- * Floppies require 77 or 254 tracks of 32 137-byte sectors. Hard disks in
- * B–H require a nonempty multiple of 512 bytes, excluding common floppy
- * sizes. The AltairZ80 hard disk mode requires exactly 8 MiB.
+ * Slots A–H (0–7) accept 77- or 254-track 137-byte floppies or raw 512-byte
+ * block images (excluding common floppy sizes). Slots I–L (8–11) accept raw
+ * 512-byte hard disk images (8 MiB defaults to AltairZ80 128-byte HDSK geometry;
+ * other sizes default to 512-byte FDh geometry; SIMH_MOUNT_128 and SIMH_MOUNT_512
+ * override the default).
  * Opens existing files only. Checks for conflicting handles and closes
  * matching CP/M cache entries before opening the image.
  * Access falls back to read-only if a read/write open is denied.
- * @param unit Slot number, 0 through 7.
+ * @param unit Slot number, 0 through SIMH_IMAGE_COUNT - 1.
  * @param filename Image path on FAT.
- * @param mode Zero for the default geometry, SIMH_MOUNT_ALTAIR for 128-byte
- * records or SIMH_MOUNT_AUTO for numbered discovery.
+ * @param mode Zero to auto-detect, SIMH_MOUNT_AUTO for numbered discovery,
+ * SIMH_MOUNT_128 for 128-byte AltairZ80 HDSK, or SIMH_MOUNT_512 for 512-byte
+ * raw hard disk geometry.
  * @return True when a controller can use the mounted image.
  */
 bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode);
 #if FEAT_HARD_DISK
-/** @brief Refresh /ROMWBW/HD0.IMG through HD6.IMG in slots B–H, preserving manual mounts. */
+/** @brief Refresh /ROMWBW/HD0.IMG through HD7.IMG in slots A–H, preserving manual mounts. */
 void simh_image_discover(void);
 /** @brief Control mount changes during a RomWBW session.
  * @param locked True to freeze mounts while the guest runs or is paused.

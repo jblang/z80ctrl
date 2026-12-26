@@ -168,12 +168,14 @@ static void test_numbered_images(void)
     reset_vfiles();
     add_vfile("/ROMWBW/HD0.IMG", 1024 * 512UL, 0);
     add_vfile("/ROMWBW/HD1.IMG", 1024 * 512UL, 0);
+    add_vfile("/ROMWBW/HD7.IMG", 1024 * 512UL, 0);
     add_vfile("/MANUAL.IMG", 512, 0);
     assert(simh_image_mount(2, "/MANUAL.IMG", 0));
     simh_image_discover();
-    assert(simh_image_get(1)->mounted && simh_image_get(2)->mounted);
-    assert(!simh_image_get(0)->mounted);
-    assert(simh_image_get(1)->automatic && !simh_image_get(2)->automatic);
+    assert(simh_image_get(0)->mounted && simh_image_get(1)->mounted &&
+           simh_image_get(2)->mounted && simh_image_get(7)->mounted);
+    assert(simh_image_get(0)->automatic && simh_image_get(1)->automatic &&
+           !simh_image_get(2)->automatic && simh_image_get(7)->automatic);
     assert(f_size(&simh_image_get(2)->fp) == 512);
     reset_vfiles();
 }
@@ -247,10 +249,44 @@ static void test_image_formats(void)
     for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
         add_vfile("/ROMWBW/HD0.IMG", sizes[i], 0);
         simh_image_discover();
-        assert(!simh_image_get(1)->mounted);
-        assert(!simh_image_mount(1, "/ROMWBW/HD0.IMG", 0));
+        assert(!simh_image_get(0)->mounted);
+        assert(!simh_image_mount(0, "/ROMWBW/HD0.IMG", 0));
         reset_vfiles();
     }
+
+    /* Slot 0 (A:) can hold either a floppy or a 512-byte block disk. */
+    add_vfile("/BOOT.DSK", SIMH_RAW137_77_BYTES, 0);
+    memset(find_vfile("/BOOT.DSK")->data, 0xe5, 3);
+    assert(simh_image_mount(0, "/BOOT.DSK", 0) == FEAT_SIMH_FLOPPY);
+    assert(!image_is_hdsk(simh_image_get(0)));
+    assert(!simh_image_mount(0, "/BOOT.DSK", SIMH_MOUNT_512));
+    add_vfile("/ROMWBW/HD0.IMG", 4096, 0);
+    assert(simh_image_mount(0, "/ROMWBW/HD0.IMG", 0) && image_is_hdsk(simh_image_get(0)));
+    assert(!simh_image_mount(0, "/ROMWBW/HD0.IMG", SIMH_MOUNT_128));
+    assert(simh_image_mount(0, "/ROMWBW/HD0.IMG", SIMH_MOUNT_512) && image_is_hdsk(simh_image_get(0)));
+
+#if FEAT_SIMH_HDSK
+    /* Slots I-L (8-11) reject floppies, auto-detect 8 MiB as 128-byte HDSK, and honor explicit overrides. */
+    assert(!simh_image_mount(8, "/BOOT.DSK", 0));
+    assert(!simh_image_mount(8, "/BOOT.DSK", SIMH_MOUNT_512));
+    add_vfile("/I.DSK", SIMH_HDSK_BYTES, 0);
+    assert(simh_image_mount(8, "/I.DSK", 0));
+    assert(image_is_hdsk(simh_image_get(8)) && simh_image_get(8)->hdsk_simh);
+    assert(simh_image_mount(8, "/I.DSK", SIMH_MOUNT_512));
+    assert(image_is_hdsk(simh_image_get(8)) && !simh_image_get(8)->hdsk_simh);
+    assert(simh_image_mount(8, "/I.DSK", SIMH_MOUNT_128));
+    assert(image_is_hdsk(simh_image_get(8)) && simh_image_get(8)->hdsk_simh);
+    add_vfile("/LARGE.IMG", 4096, 0);
+    assert(!simh_image_mount(11, "/LARGE.IMG", SIMH_MOUNT_128));
+    assert(simh_image_mount(11, "/LARGE.IMG", SIMH_MOUNT_512));
+    assert(image_is_hdsk(simh_image_get(11)) && !simh_image_get(11)->hdsk_simh);
+    assert(simh_image_mount(11, "/LARGE.IMG", 0));
+    assert(image_is_hdsk(simh_image_get(11)) && !simh_image_get(11)->hdsk_simh);
+    assert(!simh_image_mount(12, "/LARGE.IMG", 0));
+#else
+    assert(!simh_image_mount(8, "/ROMWBW/HD0.IMG", 0));
+#endif
+    reset_vfiles();
 
     add_vfile("/ROMWBW/simh.dsk", 254UL * 4384UL, 0);
     memset(find_vfile("/ROMWBW/simh.dsk")->data, 0xe5, 3);

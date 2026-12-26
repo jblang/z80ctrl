@@ -75,7 +75,7 @@ CMD("md", 1, CLI_ANY, CLI_U_PATH, "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, CLI_U_PATH, "create a subdirectory (alias md)", cli_mkdir)
 #if FEAT_DISK_IMAGES
 #if FEAT_SIMH_HDSK
-CMD("mount", 0, 3, "[drive filename [simh]]", "list or mount disk images", cli_mount)
+CMD("mount", 0, 3, "[drive filename [128|512]]", "list or mount disk images", cli_mount)
 #else
 CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
 #endif

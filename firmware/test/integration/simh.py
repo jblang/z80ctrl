@@ -32,7 +32,7 @@ def run(workdir, runner, card):
     with image.with_suffix(".log").open("w", encoding="utf-8") as log:
         with GuestConsole(runner, image) as guest:
             log.write(guest.command("mount B: /SIMH/APP.DSK"))
-            log.write(guest.command("mount C: /SIMH/I.DSK simh"))
+            log.write(guest.command("mount J: /SIMH/I.DSK"))
             boot = guest.command("boot /SIMH/CPM2.DSK", CPM_A)
             log.write(boot)
             require("CP/M Version 2.2" in boot, image, "CP/M 2.2 boot", boot)
@@ -48,7 +48,7 @@ def run(workdir, runner, card):
             guest.finish()
 
         with GuestConsole(runner, image) as guest:
-            log.write(guest.command("mount B: /SIMH/HD.DSK simh"))
+            log.write(guest.command("mount I: /SIMH/HD.DSK"))
             guest.send(b"boot /SIMH/CPM3.DSK\r")
             boot = guest.expect(rb"Date format used").decode("latin1")
             log.write(boot)

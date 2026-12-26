@@ -316,7 +316,7 @@ FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
 bool simh_image_mount(uint8_t drive, const char* name, uint8_t flags)
 {
 #if FEAT_SIMH_HDSK
-    assert((flags & ~SIMH_MOUNT_ALTAIR) == 0);
+    assert(flags == 0 || flags == SIMH_MOUNT_128 || flags == SIMH_MOUNT_512);
 #else
     assert(flags == 0);
 #endif
@@ -324,7 +324,7 @@ bool simh_image_mount(uint8_t drive, const char* name, uint8_t flags)
     if (mount_ok) {
         image_slots[drive].mounted = 1;
 #if FEAT_SIMH_HDSK
-        image_slots[drive].hdsk_simh = flags == SIMH_MOUNT_ALTAIR;
+        image_slots[drive].hdsk_simh = flags == SIMH_MOUNT_128 || (!flags && drive >= SIMH_HDSK_FIRST);
 #endif
         snprintf(image_names[drive], sizeof image_names[drive], "%s", name);
     }
@@ -629,28 +629,46 @@ static void check_image_mounts(void)
     dispatch("mount");
     assert(!strcmp(last_message, "%c: %s (%S)\n"));
 #if FEAT_SIMH_HDSK
-    dispatch("mount h END.IMG SIMH");
-    assert(image_slots[7].hdsk_simh);
+    dispatch("mount I: I.DSK");
+    assert(image_slots[8].hdsk_simh);
     dispatch("mount");
     assert(!strcmp(last_message, "%c: %s (%S) HDSK SIMH\n"));
-    dispatch("mount h WRONG.IMG 512");
-    assert(image_slots[7].hdsk_simh && !strcmp(image_names[7], "END.IMG"));
-    dispatch("mount h WRONG.IMG 256");
-    assert(image_slots[7].hdsk_simh && !strcmp(image_names[7], "END.IMG"));
-    dispatch("mount h END.IMG simh");
-    assert(image_slots[7].hdsk_simh);
-    dispatch("mount h END.IMG");
-    assert(!image_slots[7].hdsk_simh);
+    dispatch("mount I: I.DSK 512");
+    assert(!image_slots[8].hdsk_simh);
+    dispatch("mount");
+    assert(!strcmp(last_message, "%c: %s (%S)\n"));
+    dispatch("mount I: I.DSK 128");
+    assert(image_slots[8].hdsk_simh);
+    dispatch("mount I: WRONG.IMG 256");
+    assert(!strcmp(last_message, "HDSK sector size must be 128 or 512\n"));
+    assert(image_slots[8].hdsk_simh && !strcmp(image_names[8], "I.DSK"));
+    dispatch("mount I: WRONG.IMG simh");
+    assert(!strcmp(last_message, "HDSK sector size must be 128 or 512\n"));
+    assert(image_slots[8].hdsk_simh && !strcmp(image_names[8], "I.DSK"));
+    dispatch("mount A: WRONG.IMG 128");
+    assert(!strcmp(last_message, "128-byte HDSK requires drive I-L\n"));
+    assert(!strcmp(image_names[0], "BOOT.DSK"));
+    dispatch("mount A: BLOCK.IMG 512");
+    assert(!image_slots[0].hdsk_simh && !strcmp(image_names[0], "BLOCK.IMG"));
+    dispatch("mount l L.DSK");
+    dispatch("mount 11 END.IMG");
+    assert(!strcmp(image_names[8], "I.DSK") && !strcmp(image_names[11], "END.IMG"));
+    dispatch("mount M: NO.DSK");
+    assert(!strcmp(last_message, "drive must be A-L or 0-11\n"));
+    dispatch("unmount 12");
+    assert(!strcmp(last_message, "drive must be A-L or 0-11\n"));
+    dispatch("unmount I:");
+    dispatch("unmount 11");
 #else
-    dispatch("mount h WRONG.IMG simh");
-    assert(!strcmp(image_names[7], "END.IMG"));
-#endif
-    dispatch("mount B:");
+    dispatch("mount B: DATA.DSK 512");
     assert(!strncmp(last_message, "usage:", 6));
     dispatch("mount I: NO.DSK");
     assert(!strcmp(last_message, "drive must be A-H or 0-7\n"));
     dispatch("unmount 8");
     assert(!strcmp(last_message, "drive must be A-H or 0-7\n"));
+#endif
+    dispatch("mount B:");
+    assert(!strncmp(last_message, "usage:", 6));
     dispatch("unmount b");
     dispatch("unmount 7");
     dispatch("unmount A:");
@@ -779,15 +797,10 @@ static void check_programs(void)
         image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };
         dispatch("romwbw custom.rom");
         assert(launches == 2 && session_ends == 2 && !strcmp(loaded, "custom.rom"));
-#if FEAT_SIMH_HDSK
-        image_slots[1].hdsk_simh = true;
-        dispatch("romwbw");
-        assert(strstr(last_message, "incompatible geometry"));
-        image_slots[1].hdsk_simh = false;
-#endif
+        /* Floppies in A-H are silently ignored by RomWBW. */
         image_slots[2] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_ALTAIRZ80 };
         dispatch("romwbw");
-        assert(strstr(last_message, "incompatible geometry"));
+        assert(launches == 3 && (!last_message || !strstr(last_message, "incompatible geometry")));
         unsigned prev_launches = launches, prev_discoveries = discoveries, prev_ends = session_ends;
         rom_size = 256;
         dispatch("romwbw");

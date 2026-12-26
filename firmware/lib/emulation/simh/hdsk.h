@@ -33,12 +33,12 @@ void simh_hdsk_closed(uint8_t slot);
 
 #if FEAT_BLOCK_DISK
 /** @brief Fill a five-byte disk record (little-endian block count and flags).
- * @param unit Physical disk unit (0–6).
+ * @param unit Physical disk unit (0–7, corresponding to slots A–H).
  * @param[out] record Five-byte destination buffer.
  */
 void block_control_info(uint8_t unit, uint8_t record[5]);
 /** @brief Execute a native CTRL/DATA raw 512-byte block transfer.
- * @param cmd Opcode 20h–26h (read) or 28h–2Eh (write) for units 0–6.
+ * @param cmd Opcode 20h–27h (read) or 28h–2Fh (write) for units 0–7.
  * @param operands Four-byte little-endian LBA (bit 31 masked) followed by 16-bit DMA address.
  * @return HBIOS status: CTRL_ERR_NONE, CTRL_ERR_RANGE, CTRL_ERR_IO, or CTRL_ERR_READONLY.
  */

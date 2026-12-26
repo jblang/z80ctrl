@@ -541,8 +541,8 @@ t_block_read:
         jp      nz, ret_skip
         inc     de
         ld      a, (de)
-        sub     '1'                    ; monitor slots 1-7 map to HDSK units 0-6
-        cp      7
+        sub     '0'                    ; monitor slots 0-7 (A:-H:) map to units 0-7
+        cp      8
         jr      nc, block_usage
         ld      (test_unit), a
         ld      hl, tbuf
@@ -722,7 +722,7 @@ nm_mailbox:     db "mailbox_move", 0
 p_block:        db "block", 0
 p_bench:        db "bench", 0
 p_benchio:      db "benchio", 0
-s_block_usage:  db "Usage: z8ctest block <unit 1-7>", 0dh, 0ah, 0
+s_block_usage:  db "Usage: z8ctest block <unit 0-7>", 0dh, 0ah, 0
 
 p_dir:          db "/_Z8CTST", 0
 p_file1:        db "/_Z8CTST/TEST.DAT", 0

@@ -20,11 +20,11 @@
 ; DEALINGS IN THE SOFTWARE.
 
 ; @file dskbench.asm: SIMH HDSK checks and timings.
-; Requires a disposable writable 8 MiB image in slot 1, read-only copy in
-; slot 7, a 254-track floppy in slot 3, 1 KiB raw image in slot 4,
-; and absent slot 6.
+; Requires a disposable writable 8 MiB image in slot I: (8 MiB + 128 KiB for
+; RomWBW), 1 KiB raw image in slot J:, absent slot K:, read-only copy in
+; slot L:, and a 254-track floppy in slot A:.
 ; An optional argument 0 selects AltairZ80, or 3 for RomWBW.
-; The benchmark overwrites blocks 0..127 and the final block of slot 1.
+; The benchmark overwrites blocks 0..127 and the final block of unit 0 (I:).
 
         org     0fah
         db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
@@ -60,10 +60,10 @@ main:
         call    begin_test
         ld      a, 2
         ld      (command), a
-        ld      b, 3
+        ld      b, 1
         ld      hl, 0
         ld      de, READBUF
-        ; The 1 KiB image always uses the default RomWBW geometry.
+        ; The 1 KiB image on J: always uses the default 512-byte geometry.
         ld      c, 1
         call    hdsk_request
         jp      nz, fail
@@ -75,12 +75,12 @@ main:
         call    begin_test
         xor     a
         call    check_dpb
-        ld      a, 6
+        ld      a, 3
         call    check_dpb
         ld      a, (hdsk_mode)
         cp      3
         jr      z, dpb_done
-        ld      a, 5
+        ld      a, 2
         call    check_dpb
 dpb_done:
         call    pass
@@ -131,12 +131,12 @@ dpb_done:
         call    begin_test
         ld      a, 91h
         call    fill_block
-        ld      hl, 3fffh
+        ld      hl, (hdsk_last_lba)
         ld      de, BUF
         call    hdsk_write_group
         ld      a, 2
         ld      (command), a
-        ld      hl, 3fffh
+        ld      hl, (hdsk_last_lba)
         ld      de, READBUF
         call    hdsk_group
         call    compare_block
@@ -159,7 +159,7 @@ dpb_done:
         ld      b, 0
         call    hdsk_request
         jp      nz, fail
-        ld      hl, 3fffh
+        ld      hl, (hdsk_last_lba)
         ld      de, READBUF
         call    hdsk_read_group
         call    compare_block
@@ -172,9 +172,7 @@ dpb_done:
         ld      hl, 0
         ld      c, 0
         ld      de, READBUF
-        ld      b, 7
-        call    hdsk_bad
-        ld      b, 5
+        ld      b, 4
         call    hdsk_bad
         ld      b, 2
         call    hdsk_bad
@@ -192,7 +190,7 @@ hdsk_read_bad_track:
         ld      de, (hdsk_bad_addr)
         call    hdsk_bad
         ld      de, READBUF
-        ld      b, 6
+        ld      b, 3
         call    hdsk_request
         jp      nz, fail
         ld      a, (READBUF)
@@ -200,11 +198,9 @@ hdsk_read_bad_track:
         ld      (READBUF), a
         ld      a, 3
         ld      (command), a
-        ld      b, 6
+        ld      b, 3
         call    hdsk_bad
-        ld      b, 7
-        call    hdsk_bad
-        ld      b, 5
+        ld      b, 4
         call    hdsk_bad
         ld      b, 2
         call    hdsk_bad
@@ -326,7 +322,7 @@ mode_valid:
         ret     z
         ld      hl, romwbw_geometry
         ld      de, hdsk_group_count
-        ld      bc, 9
+        ld      bc, 11
         ldir
         ret
 
@@ -758,16 +754,17 @@ bench_rows:
 
 dpb:    db      32, 0, 5, 31, 1, 0f9h, 7, 0ffh, 3, 0ffh
         db      0, 0, 0, 6, 0, 0, 0, 128, 0
-; Group count, sectors/track, mode, sector size, invalid DMA address, tracks.
+; Group count, sectors/track, mode, sector size, invalid DMA address, tracks, last LBA.
 romwbw_geometry:
         db      1, 0, 3             ; 256 sectors per track, encoded as zero
-        dw      512, 0fe01h, 64
+        dw      512, 0fe01h, 65, 40ffh
 hdsk_group_count: db 4
 hdsk_spt:       db 32
 hdsk_mode:      db 0
 hdsk_size:      dw 128
 hdsk_bad_addr:  dw 0ff81h
 hdsk_tracks:    dw 2048
+hdsk_last_lba:  dw 3fffh
 test_name:      dw 0
 row_ptr:        dw 0
 command:        db 0

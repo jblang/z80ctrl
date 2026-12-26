@@ -12,7 +12,7 @@
 #endif
 
 #ifndef FEAT_BLOCK_DISK
-/** @brief Include native 512-byte block disks (20h–2Eh, 27h), numbered image discovery and romwbw. */
+/** @brief Include native 512-byte block disks (20h–2Fh, 02h), numbered image discovery and romwbw. */
 #define FEAT_BLOCK_DISK 1
 #endif
 

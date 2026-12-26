@@ -500,7 +500,7 @@ static void check_boot_asset(const char* filename)
     assert(simh_floppy_mount(0, "first.dsk"));
     position_drive(0, 0, 0);
     images[1].length = 50 * 512; /* Large enough to boot, but a block image. */
-    assert(!simh_floppy_mount(0, "second.dsk"));
+    assert(simh_floppy_mount(0, "second.dsk") == FEAT_BLOCK_DISK);
     assert(simh_floppy_status() == 0xff);
     simh_floppy_control(LOAD_HEAD);
     assert(simh_floppy_sector() == 0 && simh_floppy_read() == 0xff);

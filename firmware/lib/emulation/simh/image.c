@@ -189,35 +189,49 @@ static bool floppy_blocks(uint32_t blocks)
 
 /** @brief Identify media addressable by a controller in the selected slot.
  * @param slot Newly opened image with its cursor at the start.
- * @param unit Monitor drive number. Only B–H have HDSK addresses.
- * @param automatic Numbered discovery accepts hard disks only.
+ * @param unit Monitor drive number (0–7 for A–H, 8–11 for I–L).
+ * @param mode Mount mode: zero to auto-detect, SIMH_MOUNT_AUTO for numbered
+ * discovery, SIMH_MOUNT_128 for 128-byte AltairZ80 HDSK, or SIMH_MOUNT_512
+ * for raw 512-byte hard disk geometry.
  * @return FatFs result. An unsupported layout leaves the format unknown.
  */
-static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, bool automatic)
+static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, uint8_t mode)
 {
     FSIZE_t size = f_size(&slot->fp);
+    if (unit < SIMH_DRIVE_COUNT) {
 #if FEAT_SIMH_FLOPPY
-    if (!automatic && (size == SIMH_RAW137_77_BYTES || size == SIMH_RAW137_254_BYTES)) {
-        uint8_t header[3];
-        UINT read;
-        FRESULT fr = f_read(&slot->fp, header, sizeof header, &read);
-        if (fr != FR_OK)
-            return fr;
-        if (read != sizeof header)
-            return FR_DISK_ERR;
-        slot->format = (header[0] == 0xe5 && header[1] == 0xe5 && header[2] == 0xe5)
-            ? SIMH_IMAGE_ALTAIRZ80 : SIMH_IMAGE_ALTAIR;
-        return FR_OK;
+        if (!mode && (size == SIMH_RAW137_77_BYTES || size == SIMH_RAW137_254_BYTES)) {
+            uint8_t header[3];
+            UINT read;
+            FRESULT fr = f_read(&slot->fp, header, sizeof header, &read);
+            if (fr != FR_OK)
+                return fr;
+            if (read != sizeof header)
+                return FR_DISK_ERR;
+            slot->format = (header[0] == 0xe5 && header[1] == 0xe5 && header[2] == 0xe5)
+                ? SIMH_IMAGE_ALTAIRZ80 : SIMH_IMAGE_ALTAIR;
+            return FR_OK;
+        }
+#endif
+#if FEAT_BLOCK_DISK
+        if (mode != SIMH_MOUNT_128 && size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE))
+            slot->format = SIMH_IMAGE_HDSK;
+#endif
+#if !FEAT_SIMH_FLOPPY && !FEAT_BLOCK_DISK
+        (void)mode;
+#endif
+    } else {
+#if FEAT_SIMH_HDSK
+        if (mode != SIMH_MOUNT_AUTO && size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE)) {
+            if (mode == SIMH_MOUNT_128 && size != SIMH_HDSK_BYTES)
+                return FR_OK;
+            slot->format = SIMH_IMAGE_HDSK;
+            slot->hdsk_simh = mode == SIMH_MOUNT_128 || (!mode && size == SIMH_HDSK_BYTES);
+        }
+#else
+        (void)mode;
+#endif
     }
-#else
-    (void)automatic;
-#endif
-#if FEAT_HARD_DISK
-    if (unit && size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE))
-        slot->format = SIMH_IMAGE_HDSK;
-#else
-    (void)unit;
-#endif
     return FR_OK;
 }
 
@@ -229,13 +243,6 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
             printf_P(PSTR("error: valid drive numbers are 0-%d\n"), SIMH_IMAGE_COUNT - 1);
         return false;
     }
-#if FEAT_SIMH_HDSK
-    bool simh = mode == SIMH_MOUNT_ALTAIR;
-    if (simh && unit == 0) {
-        puts_P(PSTR("HDSK sector size requires a drive B-H"));
-        return false;
-    }
-#endif
     if (simh_image_unmount(unit) != FR_OK)
         return false;
 
@@ -244,17 +251,7 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
         return false;
     slot->open = true;
 
-    FRESULT fr = detect_format(slot, unit, automatic);
-#if FEAT_SIMH_HDSK
-    if (fr == FR_OK && simh) {
-        if (slot->format != SIMH_IMAGE_HDSK || f_size(&slot->fp) != SIMH_HDSK_BYTES) {
-            puts_P(PSTR("SIMH hard disk requires an 8 MiB image"));
-            simh_image_unmount(unit);
-            return false;
-        }
-        slot->hdsk_simh = true;
-    }
-#endif
+    FRESULT fr = detect_format(slot, unit, mode);
     bool supported = slot->format != SIMH_IMAGE_UNKNOWN;
 #if FF_USE_FASTSEEK
     if (fr == FR_OK && supported) {
@@ -292,10 +289,10 @@ NOINLINE void simh_image_discover(void)
 {
     char path[sizeof "/ROMWBW/HD0.IMG"];
     strcpy_P(path, PSTR("/ROMWBW/HD0.IMG"));
-    for (uint8_t unit = 1; unit < SIMH_IMAGE_COUNT; ++unit) {
+    for (uint8_t unit = 0; unit < SIMH_DRIVE_COUNT; ++unit) {
         const simh_image_t* slot = &slots[unit];
         if (!slot->mounted || slot->automatic) {
-            path[sizeof "/ROMWBW/HD" - 1] = '0' + unit - 1;
+            path[sizeof "/ROMWBW/HD" - 1] = '0' + unit;
             simh_image_mount(unit, path, SIMH_MOUNT_AUTO);
         }
     }

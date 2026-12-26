@@ -33,15 +33,17 @@ def run(workdir, execute, card, seed):
     with altair.open("wb") as stream:
         stream.truncate(8 * 1024 * 1024)
     mtools("mcopy", image, altair, "::/")
-    output = execute(image, "monitor", "mount B: ALTAIR.DSK simh",
+    output = execute(image, "monitor", "mount I: ALTAIR.DSK",
                      "romwbw OLD.ROM", "mount")
     require("OLD.ROM requires control interface revision 2" in output and
-            "B: ALTAIR.DSK (R/W) HDSK SIMH" in output and
+            "I: ALTAIR.DSK (R/W) HDSK SIMH" in output and
             "RomWBW HBIOS" not in output and "HD0.IMG" not in output.upper(),
             image, "reject an old ROM before replacing manual or automatic mounts", output)
 
-    high_disk = workdir / "HD6.IMG"
+    high_disk = workdir / "HD7.IMG"
     high_disk.write_bytes(bytes(512 * 32))
+    floppy = workdir / "FLOPPY.DSK"
+    floppy.write_bytes(b"\xe5\xe5\xe5" + bytes(77 * 32 * 137 - 3))
 
     # All controls use the same prompt response time. Change only one
     # initial condition per launch, and keep the previous guest's RAM on relaunch.
@@ -58,9 +60,9 @@ def run(workdir, execute, card, seed):
         if scenario in ("sparse", "mounts"):
             mtools("mcopy", image, high_disk, "::/ROMWBW/")
         if scenario == "sparse":
-            mtools("mattrib", image, "+r", "::/ROMWBW/HD6.IMG")
+            mtools("mattrib", image, "+r", "::/ROMWBW/HD7.IMG")
         if scenario == "mounts":
-            mtools("mcopy", image, altair, "::/")
+            mtools("mcopy", image, floppy, altair, "::/")
         if scenario.startswith("share") or scenario == "iowait-00-3f":
             mtools("mmd", image, "::/SHARE")
             mtools("mcopy", image, shared, "::/SHARE/")
@@ -81,13 +83,14 @@ def run(workdir, execute, card, seed):
         if scenario == "mounts":
             require(output.count("RomWBW HBIOS v") == 1 and
                     output.count("Boot [H=Help]:") == 2 and
-                    "romwbw skips incompatible geometry at B:" in output and
+                    "incompatible geometry" not in output and
                     "Z8CDSK0: IO=" not in output and
-                    "Z8CDSK6: IO=0x05 BLOCKS=0x00000020" in output and
-                    "Disk 1      Z8CDSK6:" in output and
+                    "Z8CDSK7: IO=0x05 BLOCKS=0x00000020" in output and
+                    "Disk 1      Z8CDSK7:" in output and
                     output.count("reset before changing RomWBW mounts") == 3 and
-                    output.count("B: ALTAIR.DSK (R/W) HDSK SIMH") == 2 and
-                    "B: HD0.IMG (R/W)" in output,
+                    output.count("A: FLOPPY.DSK (R/W)") == 2 and
+                    output.count("I: ALTAIR.DSK (R/W) HDSK SIMH") == 3 and
+                    "A: HD0.IMG (R/W)" in output,
                     image, "preserved manual geometry, mount lock, resume and reset", output)
             continue
         for marker in ("RomWBW HBIOS v", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
@@ -95,14 +98,14 @@ def run(workdir, execute, card, seed):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
         blocks = disk.stat().st_size // 512
         require(output.count(f"Z8CDSK0: IO=0x05 BLOCKS=0x{blocks:08X}") == boots and
-                not re.search(r"^Z8CDSK[1-5]: IO=", output, re.M),
+                not re.search(r"^Z8CDSK[1-6]: IO=", output, re.M),
                 image, "actual disk capacity and no phantom hard disks", output)
         if scenario == "sparse":
-            require("Z8CDSK6: IO=0x05 READ ONLY BLOCKS=0x00000020" in output and
-                    re.search(r"^Disk 2\s+Z8CDSK6:.*LBA,R/O", output, re.M),
-                    image, "read-only physical unit 6 registered and listed across empty slots", output)
+            require("Z8CDSK7: IO=0x05 READ ONLY BLOCKS=0x00000020" in output and
+                    re.search(r"^Disk 2\s+Z8CDSK7:.*LBA,R/O", output, re.M),
+                    image, "read-only physical unit 7 registered and listed across empty slots", output)
         else:
-            require("Z8CDSK6: IO=" not in output, image, "no phantom Z8CDSK6", output)
+            require("Z8CDSK7: IO=" not in output, image, "no phantom Z8CDSK7", output)
         if scenario == "debug-halt":
             require(output.count("breaking due to halt signal") == 1, image,
                     "debugger HALT ends the RomWBW mount lock", output)

@@ -54,7 +54,7 @@ All offsets are decimal.
 | 9 | 7 | Reserved GPB pins for IOX1–7 |
 
 Feature bits 0–7 indicate native FAT, standalone BDOS, CP/NET, raw block
-disks (`20h–2Eh`), floppy, SIMH pseudo-device (`FEh`), guest SPI
+disks (`20h–2Fh`), floppy, SIMH pseudo-device (`FEh`), guest SPI
 and board RTC (`FEAT_RTC`) respectively. All other bits are zero. Availability
 depends on firmware features, active session and J4 address coverage.
 
@@ -67,17 +67,17 @@ report FFh.
 
 | Command | DATA operands | DATA results |
 | --- | --- | --- |
-| 02h DISK_INFO | Unit number (0–6) | Four-byte block count, flags byte |
+| 02h DISK_INFO | Unit number (0–7) | Four-byte block count, flags byte |
 | 03h SPI_XFER | Selection byte, length (0 = 256), buffer address (2) | Status (1) |
 | 04h GET_SPEED | None | CPU frequency in kHz (2) |
 | 05h SET_SPEED | Requested CPU frequency in kHz (2) | None |
 
 `DISK_INFO` returns a five-byte disk record synchronously without DMA
-(zeroed when the unit is unmounted, out of range or `FEAT_BLOCK_DISK=0`).
-Each record begins with a four-byte little-endian count of usable
-512-byte blocks followed by a flags byte: bit 0 usable by RomWBW, bit 1
-read-only, bit 2 AltairZ80 geometry, bit 3 clipped capacity. AltairZ80
-media report only bit 2. Raw capacity is limited to 2,097,152 blocks.
+(zeroed when the unit is unmounted, holds a floppy, is out of range or
+`FEAT_BLOCK_DISK=0`). Each record begins with a four-byte little-endian count
+of usable 512-byte blocks followed by a flags byte: bit 0 usable by RomWBW,
+bit 1 read-only, bit 3 clipped capacity. Raw capacity is limited to 2,097,152
+blocks.
 
 `GET_SPEED` and `SET_SPEED` read and write the Z80 clock divider using the
 same shared timing engine as SIMH `FEh` commands `1Fh/20h` (available even
@@ -115,16 +115,15 @@ failure, all six following bytes are zero. SET_RTC computes the weekday
 automatically and updates the board clock immediately on the sixth operand
 byte.
 
-## Raw block disk commands (20h–2Eh)
+## Raw block disk commands (20h–2Fh)
 
-Add the physical unit number (0–6, corresponding to monitor slots 1–7 /
-`B:`–`H:`) to `20h` for a 512-byte read or `28h` for a 512-byte write.
-Opcodes `27h` and `2Fh` are invalid.
+Add the physical unit number (0–7, corresponding to monitor slots 0–7 /
+`A:`–`H:`) to `20h` for a 512-byte read or `28h` for a 512-byte write.
 
 | Command | DATA operands | DATA results |
 | --- | --- | --- |
-| 20h–26h BLOCK_READ | Four-byte LBA, two-byte buffer address | HBIOS status (1) |
-| 28h–2Eh BLOCK_WRITE | Four-byte LBA, two-byte buffer address | HBIOS status (1) |
+| 20h–27h BLOCK_READ | Four-byte LBA, two-byte buffer address | HBIOS status (1) |
+| 28h–2Fh BLOCK_WRITE | Four-byte LBA, two-byte buffer address | HBIOS status (1) |
 
 Block reads and writes commit when the sixth operand byte arrives, mask bit
 31 of the LBA (HBIOS's LBA flag) and require the entire 512-byte span to fit
@@ -135,7 +134,7 @@ cancels any pending staged `FDh` write.
 | --- | --- | --- |
 | 00h | `ERR_NONE` | Success (writes are synced before returning) |
 | F6h | `ERR_READONLY` | Write attempted on a read-only image |
-| F7h | `ERR_IO` | Unmounted, AltairZ80 geometry, wrapping buffer or I/O error |
+| F7h | `ERR_IO` | Unmounted, floppy mounted, wrapping buffer or I/O error |
 | FAh | `ERR_RANGE` | LBA out of range for the mounted image |
 | FFh | `ERR_UNDEF` | Missed bus grant |
 

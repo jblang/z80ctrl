@@ -102,7 +102,7 @@ static uint8_t block_ops[6];
 void block_control_info(uint8_t unit, uint8_t record[5])
 {
     memset(record, 0, 5);
-    if (unit < 7) {
+    if (unit < 8) {
         record[0] = unit;
         record[4] = 1;
     }
@@ -239,7 +239,7 @@ static void test_decoder(void)
         unsigned left = control_sel_read();
         bool valid = (cmd >= 0x01 && cmd <= 0x05) ||
             (cmd >= 0x10 && cmd <= 0x15) || cmd == 0x17 ||
-            ((cmd & 0xf0) == 0x20 && cmd != 0x27 && cmd != 0x2f) ||
+            (cmd & 0xf0) == 0x20 ||
             (cmd >= 0x30 && cmd <= 0x57) ||
             (cmd >= 0x88 && cmd <= 0xbf);
         assert((left != 0) == valid);
@@ -431,14 +431,9 @@ static void test_hbios_timer_ports(void)
 
 static void test_block_ports(void)
 {
-    port_out(CTRL_BASE, 0x2f);
-    assert(port_in(CTRL_BASE) == 0);
-    port_out(CTRL_BASE, 0x27);
-    assert(port_in(CTRL_BASE) == 0);
-
-    /* 02h DISK_INFO: synchronous 1-byte write, 5-byte reply. */
+    /* 02h DISK_INFO: synchronous 1-byte write, 5-byte reply for units 0-7. */
     uint8_t info[5];
-    for (unsigned unit = 0; unit <= 7; unit++) {
+    for (unsigned unit = 0; unit <= 8; unit++) {
         port_out(CTRL_BASE, CTRL_CMD_DISK_INFO);
         assert(port_in(CTRL_BASE) == 6 && !DMA_PENDING_GET());
         port_out(CTRL_BASE + 1, unit);
@@ -447,7 +442,7 @@ static void test_block_ports(void)
             info[i] = port_in(CTRL_BASE + 1);
         assert(port_in(CTRL_BASE) == 0);
 #if FEAT_BLOCK_DISK
-        if (unit < 7)
+        if (unit < 8)
             assert(info[0] == unit && info[1] == 0 && info[2] == 0 && info[3] == 0 && info[4] == 1);
         else
             assert(!info[0] && !info[1] && !info[2] && !info[3] && !info[4]);
@@ -463,7 +458,7 @@ static void test_block_ports(void)
     assert(!DMA_PENDING_GET());
 
     for (unsigned pass = 0; pass < 2; pass++) {
-        uint8_t cmd = pass ? 0x2e : 0x20;
+        uint8_t cmd = pass ? 0x2f : 0x20;
         if (pass == 0) {
             control_sel_write(cmd);
             for (unsigned i = 0; i < 6; i++) {

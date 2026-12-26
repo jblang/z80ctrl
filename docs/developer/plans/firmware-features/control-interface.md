@@ -1,16 +1,15 @@
 # Control interface
 
-**In progress · 2026-12-26.** The [Revision 2 and SIMH cleanup] is implemented
-and verified on physical Rev 6 hardware (`guest/RomWBW` `z80ctrl` at `7b6646a`,
-`scratch/romwbw-simh/RomWBW` `z80ctrl-simh` at `ab0ba93`). All 71 host C mocks,
-all 14 rebuilt guests (including `iox.prg` and `dskbench.prg`), all three
-`Z8CI\x02` RomWBW ROMs, the `both` integration suite, `romwbw --seed 0`
-(22/22), `test_board.py` (60/60), local board rehearsal (`45.557 s`), and the
-full physical Rev 6 smoke test (`UART0 passed in 271.318 s`, all 13 checks,
-`89,456 B` flash verified on `E94E-A264`) passed. Default Rev 6 firmware
-dropped to **89,456 B flash / 4,522 B static SRAM** (−1,986 B / −98 B vs
-Phase 1, −1,560 B / −132 B vs Dec 22), with zero stack spills in
-`iorq_dispatch()`.
+**In progress · 2026-12-26.** The [Revision 2 and SIMH cleanup] (`13febdc`,
+`guest/RomWBW` `z80ctrl` at `7b6646a`, `scratch/romwbw-simh/RomWBW`
+`z80ctrl-simh` at `ab0ba93`) and the follow-up [12-slot disk model] (`A:`–`H:`
+and `I:`–`L:` with `mount [drive filename [128|512]]`) are implemented and
+verified on physical Rev 6 hardware. The `13febdc` Revision 2 baseline used
+**89,456 B flash / 4,522 B static SRAM** (`UART0 passed in 271.318 s`, all 13
+checks, `E94E-A264`). With the 12-slot `[128|512]` build, Rev 6 uses
+**89,426 B flash / 4,770 B static SRAM** (−30 B / +248 B vs `13febdc`), zero
+stack spills in `iorq_dispatch()`, and passed the full physical Rev 6 smoke
+test (`UART0 passed in 283.091 s`, all 13 checks, `REV6 E94E-A264 59f68770a83d`).
 
 **Next action.** Run the remaining [release checks](#release-checks)
 (reproducible package, upgrade/rollback, Doxygen audit) and [equipment
@@ -18,6 +17,7 @@ checks](#hardware-still-needed). The earlier package and size measurements
 below reflect the pre-addition `05h/06h` build (`27db328` / RomWBW `a415768`).
 
 [Revision 2 and SIMH cleanup]: #revision-2-and-simh-cleanup
+[12-slot disk model]: #12-slot-disk-model-follow-up
 
 The [full plan] has the longer implementation notes and measurement tables.
 
@@ -114,8 +114,8 @@ clean `scratch/romwbw-simh/RomWBW` `z80ctrl-simh` at `5e43aca`.
 | `15h` | `SET_SECS` | 4 / 0 | sync | Set seconds offset. |
 | `16h` | *(reserved)* | — | — | Unused slot keeping bit 2 = SET, bit 0 = ticks/secs. |
 | `17h` | `SET_RTC` | 6 / 1 | sync | Write 6 BCD ZSDOS bytes. |
-| `20h–26h` | `BLK_READ` | 6 / 1 | DMA | Units 0–6, 512-byte blocks. |
-| `28h–2Eh` | `BLK_WRITE` | 6 / 1 | DMA | Units 0–6, 512-byte blocks. |
+| `20h–27h` | `BLK_READ` | 6 / 1 | DMA | Units 0–7, 512-byte blocks. |
+| `28h–2Fh` | `BLK_WRITE` | 6 / 1 | DMA | Units 0–7, 512-byte blocks. |
 | `30h–3Fh`, `40h–4Fh` | Native FAT | same | DMA | Fix swapped `CTRL_CMD_FAT_MKDIR` (`3Bh`) / `CTRL_CMD_FAT_UNLINK` (`3Ch`) names in `control.h`; unify `FAT_CMD_*` 1:1 with `CTRL_CMD_FAT_*` to drop remapping in `fat.c`; remove duplicate `directory_request()`/`directory_write_stat()` wrap check. |
 | `50h` | `BDOS_CALL` | 3 / 3 | DMA | Fixed `[func, arg_lo, arg_hi]`; deletes 27-case `bdos_control_operands()`. |
 | `51h` | `BDOS_FCB` | 2 / 0 | sync | Set FCB address. |
@@ -166,7 +166,7 @@ These cuts preserve `CPM2.DSK`, `CPM3.DSK`, `R.COM`, `W.COM`, `HDIR.COM`,
   wrappers.
 - Make `guest/z8ctest.asm` 100% native `05h/06h` so it runs under J4
   `00h–3Fh`: drop `t_stopwatch` and `FEh FIND`, switch to native `04h`/`05h`
-  and `13h`, and keep a small local `20h–26h` helper for `z8ctest block <unit>`.
+  and `13h`, and keep a small local `20h–27h` helper for `z8ctest block <unit>`.
 - Keep local `FDh`/`FEh`/`20h–2Eh` helpers inside `guest/dskbench.asm`.
 - Update `guest/ticks.asm`, `guest/clock.asm`, `guest/zsdos.asm`,
   `guest/RomWBW` (`hbios.asm`, `z8ctmr.asm`, `z8crtc.asm`, `z8cdsk.asm`,
@@ -265,6 +265,45 @@ Compared with the Dec 22 `27db328` baseline (91,016 / 4,654), default Rev 2 is
   - **ZMODEM round-trip:** Matching SHA-256 hashes and clean Intel HEX decode.
 - **Skipped:** Doxygen audit, `dskbench.prg` hardware run, and remaining
   release and equipment checks.
+
+### 12-slot disk model follow-up
+
+After `13febdc`, disk slots moved to a 12-slot layout with an optional
+sector-size override so `A:` is no longer reserved for floppy boot and native
+RomWBW gets 8 drives:
+
+- **`A:`–`H:` (slots 0–7):** 137-byte Altair/AltairZ80 floppies or 512-byte
+  RomWBW/native block disks (`20h–27h` / `28h–2Fh`, `DISK_INFO` 0–7,
+  `Z8CDSK0:`–`Z8CDSK7:`, auto-discovering `/ROMWBW/HD0.IMG`–`HD7.IMG`).
+- **`I:`–`L:` (slots 8–11, `FEAT_SIMH_HDSK=1`):** SIMH `FDh` hard disks (units
+  0–3). Exact 8 MiB images default to 128-byte AltairZ80 (`HDSK SIMH`) and
+  other valid 512-byte multiples default to 512-byte `FDh`.
+- **Override:** `mount [drive filename [128|512]]` forces 128-byte (I–L,
+  exact 8 MiB only) or 512-byte raw mode (for example, `mount I: HD.IMG 512`
+  for an 8 MiB RomWBW image on `SBC_simh_z80ctrl`). Incompatible mounts appear
+  as empty drives without warnings.
+
+| Rev 6 build | `13febdc` (B) | 12-slot `[128\|512]` (B) | Delta |
+| --- | ---: | ---: | --- |
+| Default all-on (`rev6`) | 89,456 / 4,522 | **89,426 / 4,770** | −30 / +248 |
+| `FEAT_SIMH_HDSK=0` | 88,212 / 4,511 | **88,076 / 4,511** | −136 / 0 |
+
+- **`iorq_dispatch()` disassembly:** zero stack spills, no pushes/pops, and no
+  frame pointer.
+- **Host checks:** `pio run -d firmware -e host -t check` (all C mock variants
+  and 75/75 host tool tests), `both`, `romwbw --seed 0` (22/22), and
+  `test_board.py` (60/60) all passed.
+- **Physical Rev 6 smoke test (2026-12-26):** Updated `E94E-A264` over ZMODEM
+  (`ROMWBW.ROM`, `Z8CTEST.PRG`, `MARK.TXT`, backup `/BACKUPS/20261226.002`,
+  marker `REV6 E94E-A264 59f68770a83d`), uploaded `89,426 B` flash, and passed
+  all 13 checks (`UART0 passed in 283.091 s`).
+  - **RomWBW `Z8CDSK0:` CP/NET (16,640 B):** slice 0 `K→A` 2.7058 s
+    (6,150 B/s), `A→K` 4.0095 s (4,150 B/s), repeat 2.7064 s (6,148 B/s) /
+    2.2567 s (7,374 B/s); slice 3 `K→A` 1.9878 s (8,371 B/s), `A→K` 1.1753 s
+    (14,158 B/s), repeat 1.9775 s (8,415 B/s) / 1.1643 s (14,292 B/s).
+  - **`MD0:` RAM disk (B→B):** slice 0 2.8084 s, slice 3 2.1882 s.
+  - **SIMH `FEh`:** `R` 5.1257 s (3,246 B/s), `W` 4.3702 s (3,808 B/s).
+- **Skipped:** Doxygen audit (`doxygen` not installed).
 
 ## Original plan
 

@@ -316,10 +316,10 @@ def run(workdir, execute, card):
     for clock in ("debug", "run"):
         for timing in ("before", "after"):
             image, output = launch(
-                f"pause-hdsk-{clock}-{timing}", "mount 1 BLKTEST.IMG",
+                f"pause-hdsk-{clock}-{timing}", "mount I: BLKTEST.IMG",
                 f"poke 0 {hdsk} db fd 32 00 90 76", "poke 1200 5a",
                 clock + " 0", "poke 1200 a5", "run", "dump 9000 9000",
-                "unmount 1", mode=f"pause-{timing}-8", report=False)
+                "unmount I:", mode=f"pause-{timing}-8", report=False)
             expected = block[:512] + b"\x5a" + bytes(511) + block[1024:]
             require("09000  00" in output and mtools("mtype", image, BLOCK_PATH) == expected,
                     image, "FDh status commits the staged sector once", output)
@@ -487,7 +487,7 @@ def run(workdir, execute, card):
     for name, expected in (("AUX1", b"n"), ("PUNCH", b"atnC"), ("LIST", b"L")):
         require(mtools("mtype", image, f"::/TESTS/{name}.TXT") == expected, image, name, output)
 
-    image, output = launch("z8ctest", "mount 4 BLKTEST.IMG", "z8ctest block 4")
+    image, output = launch("z8ctest", "mount 0 BLKTEST.IMG", "z8ctest block 0")
     check_suite(image, output, Z8CTEST, "Summary: 8 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, BLOCK_PATH) == block, image, "unchanged block fixture", output)
     root_entries = mtools("mdir", image, "-b", "::/").upper().splitlines()
@@ -574,7 +574,7 @@ def run(workdir, execute, card):
     check_tail(image, output, "Summary: 0 passed, 1 failed, 0 skipped")
     require(not mtools("mtype", image, "::/TESTS/OUTPUT.TXT"), image, "no loopback data", output)
 
-    image, output = launch("dsktest-block", "mount 1 BLKTEST.IMG", "dsktest 1")
+    image, output = launch("dsktest-block", "mount 0 BLKTEST.IMG", "dsktest 0")
     require("usage: dsktest" in output and "dsk_rw_trk0" not in output,
             image, "refuse writes to a hard disk", output)
     require(mtools("mtype", image, BLOCK_PATH) == block, image, "unchanged hard disk", output)
@@ -609,8 +609,8 @@ def run(workdir, execute, card):
         "3e 01 d3 05 db 06 db 06 db 06 db 06 32 00 90"
         " 3e 17 d3 05 21 00 91 01 06 06 ed b3 db 06 32 01 90"
         " 3e 13 d3 05 21 02 90 06 07 ed b2"
-        " 3e 23 d3 05 21 06 91 06 06 ed b3 db 06 32 09 90"
-        " 3e 23 d3 05 06 06 ed b3 db 06 32 0a 90"
+        " 3e 24 d3 05 21 06 91 06 06 ed b3 db 06 32 09 90"
+        " 3e 24 d3 05 06 06 ed b3 db 06 32 0a 90"
         " db fd 32 0b 90 db fe 32 0c 90 76"
     )
     image, output = launch(

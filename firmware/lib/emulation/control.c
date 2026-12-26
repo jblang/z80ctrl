@@ -120,11 +120,11 @@ static bool bdos_command(void)
 
 /** @brief Check whether an opcode is a native block disk transfer.
  * @param op CTRL opcode to inspect.
- * @return True for opcodes 20h–26h (read) and 28h–2Eh (write).
+ * @return True for opcodes 20h–27h (read) and 28h–2Fh (write).
  */
 static bool block_command(uint8_t op)
 {
-    return (op & 0xf0) == CTRL_CMD_BLK_READ && (op & 7) < 7;
+    return (op & 0xf0) == CTRL_CMD_BLK_READ;
 }
 
 /** @brief Dispatch completed operands and publish the resulting reply.

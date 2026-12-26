@@ -20,10 +20,9 @@ The ROM and AVR firmware must agree on how the board switches memory banks.
 | [RCZ80_z80ctrl_ram] (packaged Rev 6 ROM) | `MM_Z80CTRL`, ROMless 512 KiB RAM. HBIOS writes port `78h` to switch the lower 32 KiB and keeps bank 15 in the upper 32 KiB as common memory. The AVR autodetects this card when `FEAT_BANKING=1`. |
 | [RCZ80_z80ctrl] (alternate ROM) | `MM_Z2`, 512 KiB ROM and 512 KiB RAM. The module has four 16 KiB windows and a bank-enable register decoded at `78h–7Ch`. The AVR autodetects this card when `FEAT_BANKING=1`. |
 
-The [monitor loader] reports incompatible images mounted in slots B–H.
-RomWBW discovers compatible 512-byte hard disks through `DISK_INFO` (`02h`).
-HBIOS expects a full 512-byte buffer after every successful read. A 128-byte
-AltairZ80 transfer would leave most of that buffer unchanged.
+RomWBW discovers compatible 512-byte hard disks in slots A–H through
+`DISK_INFO` (`02h`). Floppies in A–H and hard disks in I–L appear empty.
+HBIOS expects a full 512-byte buffer after every successful read.
 
 With `FEAT_BLOCK_DISK` or `FEAT_SIMH_HDSK` enabled, the `romwbw` command checks the revision
 marker and image size, streams `/ROMWBW/ROMWBW.ROM` into banked memory
@@ -45,7 +44,7 @@ these protocols.
 | Service | RomWBW code | AVR code |
 | --- | --- | --- |
 | Console | Stock [Simple serial driver] polls ACIA0 status and data at 10h/11h. Configure routing and baud at the monitor. | [ACIA emulation] |
-| Hard disks | Standalone [Z8CDSK driver] queries unit geometry via `02h` and sends 512-byte LBA block requests on `05h/06h` (`20h–2Eh`) with HBIOS status codes directly. HD0.IMG maps to monitor slot B and unit 0. | [Disk-image table], [HDSK handler] |
+| Hard disks | Standalone [Z8CDSK driver] queries unit geometry via `02h` and sends 512-byte LBA block requests on `05h/06h` (`20h–2Fh`) with HBIOS status codes directly. HD0.IMG maps to monitor slot A and unit 0. | [Disk-image table], [HDSK handler] |
 | System timer | Standalone [z80ctrl timer driver] calls HBIOS-native `10h–11h` / `14h–15h` tick and second commands on `05h/06h`. | [Timer commands] |
 | Time of day | Standalone [Z8CRTC driver] uses native `05h/06h` RTC commands (`13h` / `17h`) returning HBIOS status codes directly. Setting the time writes the board RTC and affects subsequent FAT timestamps. | [RTC commands], [Calendar] |
 
@@ -82,7 +81,7 @@ which driver is moving file data.
 
 | Drive and Z80 driver | Port and command | Request |
 | --- | --- | --- |
-| Local A: via the [Z8CDSK driver] | `05h/06h`, `20h–26h` read / `28h–2Eh` write | 32-bit LBA (bit 31 ignored) and 512-byte buffer address. |
+| Local A: via the [Z8CDSK driver] | `05h/06h`, `20h–27h` read / `28h–2Fh` write | 32-bit LBA (bit 31 ignored) and 512-byte buffer address. |
 | Mapped K: via the [CP/NET requester][z80ctrl SNIOS requester] | `05h/06h`, command 54h or 55h | Sequential record read or write using selected FCB and 128-byte buffer addresses. |
 
 For a copy from A: to K:, one [disk-image read][Disk-image table] can
