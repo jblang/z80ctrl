@@ -216,6 +216,14 @@ static void replay(const char* scenario, unsigned delay, uint8_t initial_banks)
         command("share C /SHARE");
         boot(commands, delay, false);
         return;
+    } else if (!strcmp(scenario, "iowait-00-3f")) {
+        const char* commands[] = {
+            "1.0\r", "CPNETLDR\r", "NETWORK K:=C:[0]\r",
+            "TYPE K:HELLO.TXT\r", "TIMER\r", NULL,
+        };
+        command("share C /SHARE");
+        boot(commands, delay, false);
+        return;
     } else
         assert(!strcmp(scenario, "bare") || aux);
     boot(NULL, delay, aux);
@@ -243,6 +251,10 @@ int main(int argc, char** argv)
 #endif
     setvbuf(stdout, NULL, interactive ? _IONBF : _IOLBF, 0);
     board_init();
+    if (!interactive &&
+        ((!strcmp(argv[2], "iowait-00-3f")) ||
+         (!strcmp(argv[2], "romwbw") && !strcmp(argv[3], "iowait-00-3f"))))
+        board_set_iowait(IOWAIT_00_3F);
     image = open_image(argv[1]);
     if (!image)
         return EXIT_FAILURE;

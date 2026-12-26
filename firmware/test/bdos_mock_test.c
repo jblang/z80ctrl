@@ -940,27 +940,11 @@ static void check_file_dates(void)
     assert(opens == 2 && closes == 2 && reads == 0 && writes == 0);
 }
 
-static void check_missing_clock(void)
-{
-    reset();
-    const uint8_t clock[sizeof(zsdos_clock_t)] = { 0x26, 0x12, 0x10, 0x14, 0x50, 0x12 };
-    fcb_address = 0x300;
-    mem_write(fcb_address, clock, sizeof clock);
-    assert(command(BDOS_CLOCK_READ) == BDOS_ERROR);
-    assert(memcmp(guest + fcb_address, clock, sizeof clock) == 0);
-    assert(command(BDOS_CLOCK_WRITE) == BDOS_ERROR);
-    assert(memcmp(guest + fcb_address, clock, sizeof clock) == 0);
-}
-
 static void check_control_transport(void)
 {
-    uint8_t data[3] = {BDOS_PROBE, 0, 0};
+    uint8_t data[3] = {F_OPEN, 0, 0};
     bdos_control_reset();
-    bdos_control_execute(0x50, data);
-    assert(data[0] == BDOS_REVISION && data[1] == 0 && data[2] == 0);
-    assert(bdos_control_operands(F_OPEN) == 1);
-    assert(bdos_control_operands(F_SFIRST) == 1);
-    assert(bdos_control_operands(20) == 0xff);
+    bdos_control_flags(0x05, 0x02);
     data[0] = data[1] = 0;
     bdos_control_start(0x51);
     bdos_control_set(0x51, data[0] | (uint16_t)data[1] << 8);
@@ -992,6 +976,7 @@ static void check_failed_reset(void)
     bdos_control_set(0x51, FCB_ADDRESS);
     data[0] = F_OPEN;
     data[1] = 0;
+    data[2] = 0;
     bdos_control_execute(0x50, data);
     assert(data[0] == 0 && data[1] == 0);
     bdos_control_pending_reset();
@@ -1012,6 +997,7 @@ static void check_failed_reset(void)
     bdos_control_set(0x51, FCB_ADDRESS);
     data[0] = F_OPEN;
     data[1] = 0;
+    data[2] = 0;
     bdos_control_execute(0x50, data);
     assert(data[0] == 0 && data[1] == 0);
     bdos_control_reset();
@@ -1021,7 +1007,6 @@ int main(void)
 {
     const char tail[BDOS_COMMAND_TAIL_SIZE] = { 0 };
     assert(command(DRV_LOGINVEC) == (FEAT_CPNET_FAT ? 0 : BDOS_ERROR));
-    assert(command(BDOS_PROBE) == (FEAT_CPNET_FAT ? BDOS_REVISION : BDOS_ERROR));
     char* args[] = { "DIR", "*.*", "B:report.*" };
     bdos_init(3, args, tail);
     check_control_transport();
@@ -1050,7 +1035,6 @@ int main(void)
     check_selective_reset();
     check_fixed_launch_root();
     check_file_dates();
-    check_missing_clock();
     check_failed_reset();
     if (!FEAT_CPNET_FAT) {
         reset();
@@ -1064,6 +1048,5 @@ int main(void)
         assert(guest[TEST_REQUEST_ADDR + offsetof(bdos_mailbox_t, count)] == 0);
     }
     assert(command(DRV_LOGINVEC) == (FEAT_CPNET_FAT ? 0 : BDOS_ERROR));
-    assert(command(BDOS_PROBE) == (FEAT_CPNET_FAT ? BDOS_REVISION : BDOS_ERROR));
     return 0;
 }

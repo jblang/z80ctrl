@@ -160,6 +160,9 @@ static const char cli_features[] PROGMEM =
 #if FEAT_BENCHMARK
     "benchmark\n"
 #endif
+#if FEAT_BLOCK_DISK
+    "block_disk\n"
+#endif
 #if FEAT_CPNET_FAT
     "cpnet_fat\n"
 #endif

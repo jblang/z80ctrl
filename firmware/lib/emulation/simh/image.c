@@ -44,7 +44,7 @@
 /** @brief Image slots and their FatFs objects, one per emulated unit. */
 static simh_image_t slots[SIMH_IMAGE_COUNT];
 
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 /** @brief Whether the active guest session prevents mount changes. */
 static bool mounts_locked;
 
@@ -74,7 +74,7 @@ bool simh_image_has_file(const FIL* file)
 
 FRESULT simh_image_unmount(uint8_t unit)
 {
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
     if (mounts_locked) {
         puts_P(PSTR("reset before changing RomWBW mounts"));
         return FR_LOCKED;
@@ -163,23 +163,25 @@ bool image_is_floppy(const simh_image_t* slot)
 }
 #endif
 
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 bool image_is_hdsk(const simh_image_t* slot)
 {
     return slot && slot->mounted && slot->format == SIMH_IMAGE_HDSK;
 }
 
 /** @brief Exclude common 512-byte floppy sizes that would otherwise match HDSK.
- * @param size Image length in bytes.
+ * @param blocks Image length in 512-byte blocks.
  * @return True for a recognized floppy length.
  */
-static bool floppy_size(FSIZE_t size)
+static bool floppy_blocks(uint32_t blocks)
 {
-    static const uint32_t sizes[] PROGMEM = {
-        368640UL, 737280UL, 1182720UL, 1228800UL, 1474560UL
+    static const uint16_t sizes[] PROGMEM = {
+        720u, 1440u, 2310u, 2400u, 2880u
     };
+    if (blocks > 2880u)
+        return false;
     for (uint8_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++)
-        if (size == pgm_read_dword(&sizes[i]))
+        if ((uint16_t)blocks == pgm_read_word(&sizes[i]))
             return true;
     return false;
 }
@@ -210,8 +212,8 @@ static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, bool aut
 #else
     (void)automatic;
 #endif
-#if FEAT_SIMH_HDSK
-    if (unit && size && size % SIMH_BLOCK_SIZE == 0 && !floppy_size(size))
+#if FEAT_HARD_DISK
+    if (unit && size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE))
         slot->format = SIMH_IMAGE_HDSK;
 #else
     (void)unit;
@@ -221,7 +223,7 @@ static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, bool aut
 
 bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
 {
-    bool automatic = FEAT_SIMH_HDSK && mode == SIMH_MOUNT_AUTO;
+    bool automatic = FEAT_HARD_DISK && mode == SIMH_MOUNT_AUTO;
     if (unit >= SIMH_IMAGE_COUNT) {
         if (!automatic)
             printf_P(PSTR("error: valid drive numbers are 0-%d\n"), SIMH_IMAGE_COUNT - 1);
@@ -273,7 +275,7 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
         if (!automatic)
             printf_P(PSTR("error reading file: %S\n"), ffw_error(fr));
     } else if (supported) {
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
         slot->automatic = automatic;
 #endif
         slot->mounted = true;
@@ -285,7 +287,7 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
     return false;
 }
 
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 NOINLINE void simh_image_discover(void)
 {
     char path[sizeof "/ROMWBW/HD0.IMG"];

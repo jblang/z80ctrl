@@ -43,7 +43,7 @@ With `FEAT_SIMH_FLOPPY` enabled, [`cli_boot`][boot handler] mounts the
 requested image in slot 0 or uses the image already there. The [disk image
 layer] identifies the format. The [floppy controller] accepts original
 Altair and SIMH AltairZ80 images. The [RomWBW loader] discovers numbered
-hard disks when `FEAT_SIMH_HDSK` is enabled. HDSK transfers 512-byte blocks
+hard disks when `FEAT_BLOCK_DISK` or `FEAT_SIMH_HDSK` is enabled. HDSK transfers 512-byte blocks
 for RomWBW.
 
 Both floppy formats store 32 sectors of 137 bytes per track.

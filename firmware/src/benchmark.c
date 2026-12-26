@@ -34,11 +34,13 @@
 #include <string.h>
 
 #include "benchmark.h"
+#include "control.h"
 #include "dma.h"
 #include "bdos/calls.h"
 #include "bus.h"
 #include "memory.h"
 #include "io.h"
+#include "simh/hdsk.h"
 #if FEAT_SN76489
 #include "sn76489.h"
 #endif
@@ -245,7 +247,8 @@ void bench_dispatch(uint8_t port, bool read, uint8_t data, uint32_t elapsed)
          * status read. Account for the complete request. */
         static uint8_t hdsk_cmd, remaining;
         static uint32_t hdsk_elapsed;
-        if (port == 0xfd) {
+#if FEAT_SIMH_HDSK
+        if (port == SIMH_HDSK_PORT) {
             if (!read && !remaining && !hdsk_cmd) {
                 if (data == 2 || data == 3) {
                     hdsk_cmd = data;
@@ -267,6 +270,35 @@ void bench_dispatch(uint8_t port, bool read, uint8_t data, uint32_t elapsed)
                 hdsk_cmd = remaining = 0;
             }
         }
+#endif
+#if FEAT_BLOCK_DISK
+        static uint8_t blk_cmd, blk_left;
+        static uint32_t blk_elapsed;
+        if (port == CTRL_BASE && !read) {
+            if ((data & 0xf0) == CTRL_CMD_BLK_READ && (data & 7) < 7) {
+                blk_cmd = data >= CTRL_CMD_BLK_WRITE ? 3 : 2;
+                blk_left = 6;
+                blk_elapsed = elapsed;
+            } else {
+                blk_cmd = blk_left = 0;
+            }
+        } else if (port == CTRL_BASE + 1 && blk_cmd) {
+            if (!read && blk_left) {
+                blk_left--;
+                blk_elapsed += elapsed;
+            } else if (read && !blk_left) {
+                int8_t idx = copy_index();
+                if (idx >= 0) {
+                    block_times_t* block = &files.copy[idx];
+                    file_sample(blk_cmd == 2 ? &block->read : &block->write,
+                                blk_elapsed + elapsed);
+                }
+                blk_cmd = 0;
+            } else {
+                blk_cmd = blk_left = 0;
+            }
+        }
+#endif
     }
     if (pending) {
         file_sample(pending, elapsed);

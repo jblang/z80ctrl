@@ -51,7 +51,6 @@
 #include "simh/acia.h"
 #include "simh/simh.h"
 #include "simh/hdsk.h"
-#include "simh/irq.h"
 #include "control.h"
 #if FEAT_BENCHMARK
 #include "../../include/benchmark.h"
@@ -165,9 +164,6 @@ void (*dma_function)(void) = NULL;
 #ifndef __AVR__
 uint8_t dma_pending;
 uint8_t iowait_narrow;
-#endif
-#if FEAT_SIMH_PSEUDO
-void (*irq_sync_function)(void) = NULL;
 #endif
 uint8_t iorq_last_data;
 
@@ -453,17 +449,6 @@ void iorq_init(void)
     acia_init();
 }
 
-/** @brief Synchronize the guest timer interrupt line when timer IRQs are enabled. */
-static inline void sync_timer_irq(void)
-{
-#if FEAT_SIMH_PSEUDO
-    if (!simh_irq_busy)
-        return;
-    if (irq_sync_function)
-        irq_sync_function();
-#endif
-}
-
 /** @brief Acquire the bus and execute the scheduled DMA callback. */
 static NOINLINE void iorq_run_dma(void)
 {
@@ -473,7 +458,6 @@ static NOINLINE void iorq_run_dma(void)
         printf_P(PSTR("bus request timed out"));
     dma_function = NULL;
     DMA_PENDING_CLEAR();
-    sync_timer_irq();
     bus_release();
 }
 
@@ -621,19 +605,6 @@ static inline void observe_tms_write(uint8_t addr, uint8_t data)
 #define BENCH_DISPATCH_END(addr, read, data) ((void)0)
 #endif
 
-#if FEAT_SIMH_PSEUDO
-/** @brief Drive the SIMH vector during an interrupt acknowledge cycle. */
-static NOINLINE void iorq_simh_ack(void)
-{
-    uint8_t vector;
-    if (simh_irq_ack(&vector)) {
-        DATA_WRITE(vector);
-        DATA_OUTPUT;
-        iorq_last_data = vector;
-    }
-}
-#endif
-
 void iorq_dispatch(void)
 {
     BENCH_DISPATCH_BEGIN();
@@ -735,18 +706,10 @@ void iorq_dispatch(void)
                 observe_tms_write(addr, data);
             }
         }
-#if FEAT_SIMH_PSEUDO
-        else if (simh_irq_pending() && !(CTRLX_READ & (M1 | IORQ))) {
-            /* Interrupt acknowledge has /M1 and /IORQ low, with neither
-             * data strobe asserted. Drive the vector through the WAIT cycle. */
-            iorq_simh_ack();
-        }
-#endif
     }
 
 finish_bus:
     if (!DMA_PENDING_GET()) {
-        sync_timer_irq();
         BUSRQ_LO;
         while (GET_BUSACK)
             CLK_TOGGLE;

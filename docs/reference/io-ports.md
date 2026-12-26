@@ -9,11 +9,13 @@ reference].
 ## Default ports
 
 The dispatcher uses the low eight address bits. Use J4 pins 11–12 on
-Rev 6 for all I/O addresses. Selecting only `00h–3Fh` keeps the console,
-floppy and control ports active and lets the external bank switch and video
-hardware complete their I/O cycles directly. It disables SIMH hard disks
-and the pseudo-device. If you move an emulated port, the jumper must
-still cover its address.
+Rev 6 for all I/O addresses, or pins 3–4 (`00h–3Fh`) to cover the console,
+control block (including native RTC and block disk services) and floppy ports
+while letting external bank switch and video hardware complete their cycles
+directly. Only addresses covered by active wait states respond. Selecting
+`00h–3Fh` disables the compatibility ports at `FDh` and `FEh`, and periodic
+SIMH interrupts still require `00h–FFh`. If you move an emulated port, the
+jumper must still cover its address.
 
 - [J4 jumper settings]
 
@@ -35,42 +37,41 @@ All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
 | 40–41, 80–81 | Legacy ACIA addresses. Set `ACIA_BASE` to 40h or 80h and select a matching `/WAIT` range. All four pairs move together. |
 | 78–7C | External bank-switch hardware (`MEM_BANK_BASE`, default `78h`, autodetected when `FEAT_BANKING=1`). The ROMless `MM_Z80CTRL` and regenerated AltairZ80 CP/M 3 configurations use `78h`. |
 | A9–AA | MSX keyboard column and row (`MSX_KEY_BASE`, default `A9h`, when `FEAT_MSX_KEY=1`). Disabled when outside the active J4 `/WAIT` range. |
-| FD | SIMH raw hard disk controller (`FEAT_SIMH_HDSK=1`). |
-| FE | SIMH003 pseudo-device (`FEAT_SIMH_PSEUDO=1`). |
+| FD | SIMH raw hard disk controller compatibility port (`FEAT_SIMH_HDSK=1`). |
+| FE | SIMH003 pseudo-device compatibility port (`FEAT_SIMH_PSEUDO=1`). |
 | BE–BF, FF | Autodetected TMS9918A video ports (`FEAT_TMS9918=1`) and configured SN76489 sound port (`SN76489_PORT`, default `FFh`, when `FEAT_SN76489=1`). |
 
 ## SIMH pseudo-device (FEh)
 
-The stock firmware includes the SIMH003 pseudo-device. Each
-command begins with an OUT to FEh. All following parameters and reply
-bytes also use FEh. Multi-byte numbers are little-endian.
+The stock firmware includes the SIMH003 pseudo-device at `FEh` for AltairZ80
+compatibility. Each command begins with an OUT to the port. All following
+parameters and reply bytes also use that port. Multi-byte numbers are
+little-endian.
 
 | Command (hex) | Following I/O |
 | --- | --- |
-| 00 | Print monotonic milliseconds on the console. |
-| 01 / 02 / 0F | Push a start time / print elapsed milliseconds and pop / print elapsed without popping. Stack depth is ten. |
+| 00–02, 0F | Unsupported nested debug timers (ignored). AltairZ80 `TIMER.COM` returns cleanly as a no-op. |
 | 03 / 04 / 05 | Rewind ACIA1 reader / attach input and read status / detach input. |
 | 06 | Read the NUL-terminated version `SIMH003`. |
 | 07 / 09 | Read six BCD ZSDOS bytes (YY MM DD HH MM SS) / five CP/M 3 bytes (day number since 1978-01-01, starting at 1, followed by BCD HH MM SS). |
 | 08 / 0A | Set the board RTC. Write the 16-bit guest address of the corresponding clock record, low byte first. |
 | 0B / 0D / 12 | Unsupported banking queries. Reply with zero. |
 | 0C | Consume and ignore the legacy bank selector byte. |
-| 0E | Reset the parser, filename enumeration, timer stack and command-tail address. |
+| 0E | Reset the parser, filename enumeration and command-tail address. |
 | 10 / 11 | Attach ACIA1 output and read status / detach output. |
 | 13 / 14 | Ignore legacy CPU type requests. |
-| 15 / 16 | Start / stop periodic interrupts. |
-| 17 / 18 | Write the 16-bit period in milliseconds / write a 16-bit handler address that the firmware ignores. |
+| 15 / 16 | Unsupported periodic interrupt controls (ignored). |
+| 17 / 18 / 21 | Consume and ignore two legacy interrupt parameter bytes. |
 | 19 / 1A | Reset stopwatch / read latched 16-bit elapsed milliseconds. |
 | 1B | Legacy idle command. Returns immediately. |
 | 1C / 1D | Read path separator / read successive NUL-terminated wildcard matches, ending with an empty name. |
-| 1E | Consume a NUL-terminated URL and return a zero availability byte. |
+| 1E | Unsupported URL fetch (ignored; `SIMH003` causes `URL.COM` to exit). |
 | 1F / 20 | Read / write 16-bit CPU frequency in kHz. Zero selects maximum speed. |
-| 21 | Write interrupt source number (0–31), then the Z80 acknowledge byte. |
 | 22 | Write the four-byte command-tail address (upper two bytes must be zero). |
 
 Finish writing the parameters before issuing another command. If a
 parameter is due, even `0Eh` counts as data. The FEh reset preserves
-the stopwatch, CPU speed, tape attachments and interrupts.
+the stopwatch, CPU speed and tape attachments.
 
 Both formats use the same board RTC as the monitor's `date` command,
 standalone ZSDOS and FAT timestamps. **Commands 08h and 0Ah change the
@@ -99,17 +100,6 @@ RAM mapper on port 78h. It keeps physical page 1 mapped at 8000h–FFFFh,
 selecting page 0 or pages 2–15 below 8000h for logical banks 0–14. The
 bank-switch routine executes in common RAM.
 
-On a physical Z80, the periodic request asserts /INT and supplies FFh on
-interrupt acknowledge. The guest must install its interrupt vector or
-trampoline to reach its handler. Command 18h consumes the address for
-SIMH compatibility. The interval defaults to 100 ms, including when set to
-zero. Changing the interval schedules the next periodic interrupt from
-the time of the change. Any pending request remains pending.
-Software requests follow the periodic request, lowest source number first.
-Multiple requests for one source coalesce. IM 0, IM 1 and IM 2
-follow the Z80's interrupt rules. These requests require hardware-clock
-execution and all-I/O wait coverage.
-
 ### SIMH files and paper tape
 
 Commands `04h`, `10h` and `1Dh` use a CP/M command tail at `0080h`.
@@ -126,7 +116,7 @@ End with a filename or pattern.
 
 For a wildcard search, send `1Dh` and read NUL-terminated matches until
 you get an empty name. Each match includes the supplied directory prefix.
-You can also send `1Dh` before each name, as `z8c_simh_find` does.
+You can also send `1Dh` before each name.
 Use `0Eh` to abandon the search before starting another one.
 
 For the ACIA1 reader, `04h` opens an existing input file. For the punch, `10h`
@@ -137,12 +127,13 @@ direction, but fails if the direction uses a UART. Transfer data through the
 
 ## SIMH hard disk controller (FDh)
 
-The stock firmware includes HDSK independently of the FEh pseudo-device.
-HDSK units 0–6 map to monitor image slots 1–7. For RomWBW,
-mount a raw hard disk with `mount B: HD0.IMG`. The default geometry uses
-512-byte blocks, 256 sectors per track and up to 8192 tracks. Requests are
-bounded by the mounted file length. The z80ctrl RomWBW port supports all
-seven units.
+The stock firmware includes HDSK at `FDh` for AltairZ80 compatibility
+independently of the SIMH pseudo-device. HDSK units 0–6 map to monitor image
+slots 1–7. For RomWBW, mount a raw hard disk with `mount B: HD0.IMG`. The
+default geometry uses 512-byte blocks, 256 sectors per track and up to 8192
+tracks. Requests are bounded by the mounted file length. Native programs and
+the z80ctrl RomWBW port can also access these 512-byte blocks directly through
+CTRL/DATA (`20h–2Eh`).
 
 The BIOS determines how many HDSK units CP/M can use. The supplied
 CP/M 2.2 disk maps units 0–1 to `I:` and `J:`. The supplied CP/M 3 disk

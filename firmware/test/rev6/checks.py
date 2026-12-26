@@ -580,7 +580,7 @@ class Smoke:
         c = self.c
         start = time.monotonic()
         menu, menu_elapsed = c.guest("romwbw", b"RomWBW HBIOS", MENU)
-        units = re.findall(rb"Disk\s+(\d+)\s+HDSK0:", menu)
+        units = re.findall(rb"Disk\s+(\d+)\s+(?:Z8CDSK0|HDSK0):", menu)
         require(len(units) == 1, f"Missing combo disk: {menu[-400:]!r}")
         time.sleep(0.2)
         c.guest(f"{units[0].decode()}.{n}", b"CP/M v3.0 [BANKED]" if n else b"CP/M-80 v2.2")

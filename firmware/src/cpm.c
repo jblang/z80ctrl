@@ -48,6 +48,7 @@
 #include "ff.h"
 
 #include "bdos/bdos.h"
+#include "control.h"
 #include "dma.h"
 #include "simh/image.h"
 #include "simh/floppy.h"
@@ -77,7 +78,7 @@ void cli_boot(int argc, char* argv[])
 }
 #endif
 
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 /** @brief Stream the validated ROM, releasing the sector buffer before guest execution.
  * @param file Open ROM file positioned at offset zero.
  * @param size Validated image size in bytes.
@@ -112,8 +113,8 @@ void cli_romwbw(int argc, char* argv[])
     if (fr == FR_OK)
         fr = f_read(&file, marker, sizeof marker, &count);
     bool identified = count == sizeof marker && !memcmp_P(marker, PSTR("Z8CI"), 4);
-    if (fr != FR_OK || !identified || marker[4] != 1) {
-        printf_P(PSTR("%s requires control interface revision 1"), rom);
+    if (fr != FR_OK || !identified || marker[4] != CONTROL_REVISION) {
+        printf_P(PSTR("%s requires control interface revision %u"), rom, CONTROL_REVISION);
         if (identified)
             printf_P(PSTR(" (ROM revision %u)"), marker[4]);
         putchar('\n');
@@ -135,7 +136,11 @@ void cli_romwbw(int argc, char* argv[])
     simh_image_discover();
     for (uint8_t unit = 1; unit < SIMH_IMAGE_COUNT; ++unit) {
         const simh_image_t* slot = simh_image_get(unit);
-        if (slot->mounted && (slot->format != SIMH_IMAGE_HDSK || slot->hdsk_simh))
+        bool altair = false;
+#if FEAT_SIMH_HDSK
+        altair = slot->hdsk_simh;
+#endif
+        if (slot->mounted && (slot->format != SIMH_IMAGE_HDSK || altair))
             printf_P(PSTR("romwbw skips incompatible geometry at %c:\n"), 'A' + unit);
     }
     fr = stream_rom(&file, size);

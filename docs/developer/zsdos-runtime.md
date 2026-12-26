@@ -18,7 +18,7 @@ With `FEAT_BDOS_FAT` enabled, [cli_runcom] looks for `zsdos.bin` in
 the monitor's current directory, then in the card root. This also applies
 when the monitor finds the application on its utility search path.
 The seven-byte runtime file header contains `Z8ZS`, layout revision
-`07h`, and the little-endian load address. The loader checks the
+`08h`, and the little-endian load address. The loader checks the
 [header signature], verifies the load range, and
 rejects an application that would overlap the runtime. Only the payload
 is copied to guest memory.
@@ -105,11 +105,12 @@ ZSDOS starts at user 0. It sends user numbers for open, create and
 Search First. It keeps its application DMA pointer and sends the
 packed FAT timestamp address separately for function 103.
 
-Commands 51h and 52h select addresses. Commands 54h–57h handle the
-four common record operations. Other operations use 50h and a
-function byte followed by the function's operands. The reply is a
-result word and a directory byte count. The [wire reference] lists
-the full sequences.
+Commands 51h and 52h select addresses. Command 53h sets the temporary
+write-protection mask and error mode synchronously. Commands 54h–57h handle
+the four common record operations. Other operations use 50h with a fixed
+three-byte payload (function byte plus two-byte argument word). The reply is a
+result word and a directory byte count. The [wire reference] lists the full
+sequences.
 
 ## Where to change a handler
 
@@ -123,8 +124,9 @@ the full sequences.
   record is located or transferred in a FAT file belong in
   [record_transfer].
 - **Clock and file dates.** Functions 98 and 99 call the installed
-  `gstime` vector. The default `clock_service` translates them to control
-  functions `80h` and `81h`. For directory searches, `search_dates` calls
+  `gstime` vector. The default `clock_service` calls the native synchronous
+  RTC commands `13h` (`GET_RTC`) and `17h` (`SET_RTC`) directly. For directory
+  searches, `search_dates` calls
   `file_call`, then converts the returned FAT timestamps in the guest
   buffer. In the other direction, the default `putstv` hook, `put_mtime`,
   validates and packs a modification stamp before submitting function 103.

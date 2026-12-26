@@ -108,7 +108,7 @@ FRESULT directory_request(fat_mailbox_t* mb, uint8_t cmd)
     dir_slot_t* slot = &slots[mb->handle];
     if (cmd == FAT_CMD_CLOSEDIR)
         return close_cursor(slot);
-    if (!mb->buf1 || mb->buf1 > UINT16_MAX - (sizeof(fat_stat_t) - 1))
+    if (!mb->buf1)
         return FR_INVALID_PARAMETER;
     /* At end of directory FatFs sets only fname[0]. */
     FILINFO info = { 0 };

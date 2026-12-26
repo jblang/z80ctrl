@@ -151,7 +151,7 @@ FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
     assert(image_open && len <= f_size(file) - f_tell(file));
     if (rom_open && f_tell(file) == 0xfb) {
         assert(len == 5);
-        memcpy(data, "Z8CI\x01", len);
+        memcpy(data, "Z8CI\x02", len);
         *read = len;
     } else if (runtime_open && f_tell(file) == 0) {
         assert(len == BDOS_HEADER_SIZE);
@@ -540,6 +540,7 @@ static void check_dispatch(void)
     assert((strstr(last_message, "simh_floppy\n") != NULL) == FEAT_SIMH_FLOPPY);
     assert((strstr(last_message, "simh_hdsk\n") != NULL) == FEAT_SIMH_HDSK);
     assert((strstr(last_message, "bdos_fat\n") != NULL) == FEAT_BDOS_FAT);
+    assert((strstr(last_message, "block_disk\n") != NULL) == FEAT_BLOCK_DISK);
     assert((strstr(last_message, "cpnet_fat\n") != NULL) == FEAT_CPNET_FAT);
     assert((strstr(last_message, "disasm\n") != NULL) == FEAT_DISASM);
     assert((strstr(last_message, "xymodem\n") != NULL) == FEAT_XYMODEM);
@@ -771,8 +772,8 @@ static void check_programs(void)
     reset();
     memset(image_slots, 0, sizeof image_slots);
     dispatch("romwbw");
-    assert(discoveries == FEAT_SIMH_HDSK);
-    if (FEAT_SIMH_HDSK) {
+    assert(discoveries == FEAT_HARD_DISK);
+    if (FEAT_HARD_DISK) {
         assert(launches == 1 && session_ends == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
         assert(image_bytes == rom_size);
         image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };

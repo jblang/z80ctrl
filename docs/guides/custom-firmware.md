@@ -67,8 +67,9 @@ as usual. A value of `1` enables a feature and `0` disables it.
 | `FEAT_BDOS_FAT=0` | Removes standalone ZSDOS-on-FAT, including COM launch. CP/NET stays enabled. |
 | `FEAT_CPNET_FAT=0` | Removes the CP/NET server for CP/M 2.2 and CP/M 3. Standalone programs can still use directories assigned with `share`. |
 | `FEAT_NATIVE_FAT=0` | Disables native guest file and directory calls. The monitor can still launch PRG files and access the SD card. |
-| `FEAT_SIMH_PSEUDO=0` | Frees FEh and removes SIMH tape commands, file searches, clocks, timers, CPU speed control and interrupts. The `clock.prg` example requires FEh. |
-| `FEAT_SIMH_HDSK=0` | Frees port FDh and removes RomWBW and AltairZ80 hard disk access, the `romwbw` command and numbered image discovery. The packaged RomWBW ROM requires FDh. |
+| `FEAT_SIMH_PSEUDO=0` | Frees FEh and removes SIMH tape commands, file searches, clocks, timers, CPU speed control and interrupts. Native RTC access on `05h/06h` (`14h–15h`) and `clock.prg` stay available when `FEAT_RTC=1`. |
+| `FEAT_BLOCK_DISK=0` | Removes native block disk commands (`20h–2Eh`, `27h`). Native RomWBW ROMs (`RCZ80_z80ctrl*`) require `FEAT_BLOCK_DISK=1`. |
+| `FEAT_SIMH_HDSK=0` | Frees port FDh and removes AltairZ80 128-byte HDSK geometry (`mount ... simh`). Native block disk commands (`20h–2Eh`, `27h`), numbered image discovery and `romwbw` stay available when `FEAT_BLOCK_DISK=1`. |
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
 | `FEAT_FASTSEEK=0` | Saves RAM and flash by omitting FatFs cluster maps. Seeking in floppy and hard disk images can take longer. |
 | `FEAT_SEARCH_PATH=0` | Removes the monitor `path` command and search directories for programs, scripts and standalone CP/M support files. Local and explicit paths still work. |
@@ -117,11 +118,11 @@ submit-file checks and timestamp updates. Setting the clock with ZSDOS
 function 99 also requires `FEAT_RTC`. CP/NET includes CP/M 3 operations
 such as exact file lengths and full directory searches. [Flag definitions]
 
-The FEh pseudo-device, FDh hard disk controller and 88-DISK floppy
-controller have separate switches. Disable both `FEAT_SIMH_HDSK` and
-`FEAT_SIMH_FLOPPY` to remove `mount` and `unmount`. The four serial
-pairs remain available. `FEAT_FASTSEEK` defaults to on when either disk
-controller is enabled.
+The FEh pseudo-device, native block disk commands, FDh hard disk controller
+and 88-DISK floppy controller have separate switches. Disable
+`FEAT_BLOCK_DISK`, `FEAT_SIMH_HDSK` and `FEAT_SIMH_FLOPPY` to remove `mount`
+and `unmount`. The four serial pairs remain available. `FEAT_FASTSEEK` defaults
+to on when any disk controller is enabled.
 
 ### Try a build with different features
 

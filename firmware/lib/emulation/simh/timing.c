@@ -1,21 +1,42 @@
 /**
  * @file
  * @ingroup guest
- * @brief SIMH CPU speed, nested elapsed timers and stopwatch.
+ * @brief Guest CPU speed control, execution clock mode, and SIMH stopwatch.
  */
 
+#include "simh.h"
 #include "internal.h"
-
-#if FEAT_SIMH_PSEUDO
-#include <stdio.h>
 #include "avr_timer.h"
-#include "harvard.h"
 #include "io.h"
 
+/** @brief Execution mode, including completion of I/O after stopping PWM. */
+static uint8_t clock_mode;
+enum {
+    SOFTWARE_CLOCK, /**< Debugger or monitor. */
+    HARDWARE_CLOCK, /**< Running PWM. */
+    DRAIN_CLOCK     /**< Finishing hardware-clock I/O with PWM stopped. */
+};
+
 static uint8_t saved_divider; /**< Original CPU clock divider, or zero until changed. */
-static uint32_t timer_stack[10]; /**< Nested timer start times in milliseconds. */
-static uint8_t timer_depth; /**< Number of active timers. */
+#if FEAT_SIMH_PSEUDO
 static uint32_t stopwatch_start; /**< Millisecond counter at the last stopwatch reset. */
+#endif
+
+void timing_run_start(void)
+{
+    clock_mode = HARDWARE_CLOCK;
+}
+
+void timing_run_drain(void)
+{
+    if (clock_mode == HARDWARE_CLOCK)
+        clock_mode = DRAIN_CLOCK;
+}
+
+void timing_run_stop(void)
+{
+    clock_mode = SOFTWARE_CLOCK;
+}
 
 uint16_t timing_speed(void)
 {
@@ -38,26 +59,12 @@ void timing_set_speed(uint16_t requested, bool hardware_clock)
         clk_run();
 }
 
-void timing_start(void)
+void timing_set_speed_current(uint16_t requested)
 {
-    if (timer_depth < sizeof timer_stack / sizeof timer_stack[0])
-        timer_stack[timer_depth++] = timer_millis();
-    else
-        puts_P(PSTR("SIMH: Timer stack overflow."));
+    timing_set_speed(requested, clock_mode == HARDWARE_CLOCK);
 }
 
-void timing_elapsed(bool pop)
-{
-    if (!timer_depth) {
-        puts_P(PSTR("SIMH: No timer active."));
-        return;
-    }
-    uint32_t elapsed = timer_millis() - timer_stack[timer_depth - 1];
-    if (pop)
-        timer_depth--;
-    printf_P(PSTR("SIMH: Elapsed time in milliseconds = %lu.\n"), (unsigned long)elapsed);
-}
-
+#if FEAT_SIMH_PSEUDO
 void timing_restart(void)
 {
     stopwatch_start = timer_millis();
@@ -67,18 +74,15 @@ uint16_t timing_stopwatch(void)
 {
     return (uint16_t)(timer_millis() - stopwatch_start);
 }
-
-void timing_reset(void)
-{
-    timer_depth = 0;
-}
+#endif
 
 void timing_end(void)
 {
+#if FEAT_SIMH_PSEUDO
     stopwatch_start = 0;
+#endif
     if (saved_divider) {
         set_clkdiv(saved_divider);
         saved_divider = 0;
     }
 }
-#endif

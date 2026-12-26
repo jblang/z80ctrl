@@ -30,7 +30,7 @@ wait_second:
 sample_ms:
         push    bc
         push    hl
-        ld      a, 13h
+        ld      a, Z8C_CMD_UPTIME_MS
         out     (Z8C_CTRL_SEL), a
         ld      hl, sample
         ld      bc, 0406h

@@ -506,7 +506,7 @@ None of these needed a firmware change.
 
 [2018 FDh handler]: https://github.com/jblang/z80ctrl/blob/3ae06b93c8daf5d972f7973047983883bcfda46e/diskemu.c#L452-L650
 [artifact hashes]: simh-pseudo-device/artifacts.csv
-[benchmark guest]: ../../../../../guest/rawdiskbench.asm
+[benchmark guest]: ../../../../../guest/dskbench.asm
 [builds.csv]: simh-pseudo-device/builds.csv
 [card staging]: ../../../../../firmware/scripts/guest_build.py
 [clock and interrupt signals]: ../../loose-ends/simh-signals.md

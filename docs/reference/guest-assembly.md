@@ -33,14 +33,12 @@ the control pair.
 | `10h/11h` | ACIA0 status/control and data, UART0 console |
 | `12h/13h` | ACIA1 reader/punch, detached at startup |
 | `14h/15h`, `16h/17h` | ACIA2 and ACIA3, unattached until opened with `attach` |
-| `FDh` | SIMH hard disk controller |
-| `FEh` | SIMH pseudo-device |
 
 Run `survey` to list detected memory and I/O peripherals and `attach` to list
 serial attachments. Use the default addresses with the bundled guests. To build
 a native program for a relocated `z80ctrl` block (set at firmware build time
-with `CTRL_BASE`), set `Z8C_CTRL_SEL` to the new base. The library derives the
-DATA port from it. Check the monitor survey for the 88-DISK ports.
+with `CTRL_BASE`), set `Z8C_CTRL_SEL` to the new base. Check the monitor survey
+for the 88-DISK ports.
 
 Console helpers use ACIA0. On any pair, test `Z8C_ACIA_RDRF` before reading and
 `Z8C_ACIA_TDRE` before writing. For example, read status at `Z8C_ACIA1_CTL` and
@@ -74,50 +72,28 @@ header.
 | --- | --- | --- | --- |
 | `z8c_arg_next` | Advance past one string in the argument buffer. | `DE` = current string | `DE` = address just after the terminator. Preserves `BC, HL`. Use the argument count to stop. |
 
-## SIMH pseudo-device
+## Native RTC and CPU speed calls
 
-Call `z8c_simh_probe` before using FEh services. It sets Z when the
-device reports SIMH003. It clobbers AF, BC and HL. Each routine
-completes the command and its parameters or reply. Keep the port
-sequence intact if an interrupt handler also accesses FEh.
+Use the CTRL/DATA pair (`05h/06h`) for the board RTC and CPU speed even when
+`FDh` and `FEh` are outside the active J4 `/WAIT` range. <a id="simh-pseudo-device"></a>Raw block disks and
+SIMH compatibility wrappers are not included in `z80ctrl.asm`; native programs
+should use the FAT wrappers below.
 
-| Call (prefix `z8c_simh_`) | Parameters | Returns / behavior |
+| Call | Parameters | Returns |
 | --- | --- | --- |
-| `version` | HL = eight-byte buffer | NUL-terminated SIMH003, advances HL, clobbers BC. |
-| `print_time` | None | Print monotonic milliseconds on console. |
-| `start_timer`, `stop_timer`, `show_timer` | None | Push, print and pop, or print without popping an elapsed timer. |
-| `rewind`, `detach_read`, `detach_write` | None | Rewind or detach ACIA1 file routes. |
-| `attach_read`, `attach_write` | Current CP/M-format command tail | A = status, Z on success. |
-| `get_zsdos_clock`, `get_cpm3_clock` | HL = six- or five-byte buffer | Clock record, advances HL, clobbers BC. The entire record is zero if unavailable. |
-| `set_zsdos_clock`, `set_cpm3_clock` | HL = clock record | Set the board RTC. Preserves HL and BC. Read back to verify. |
-| `reset` | None | Reset parser, search, timer stack and tail address. |
-| `start_int`, `stop_int` | None | Start or stop periodic interrupt requests. |
-| `int_interval` | HL = interval in ms | Set the periodic interrupt interval and reschedule an active timer. Zero selects 100 ms. |
-| `request_int` | L = source (0–31), H = acknowledge byte | Queue software interrupt. |
-| `reset_stopwatch`, `read_stopwatch` | None | Reset or read elapsed milliseconds in HL (modulo 65536). |
-| `idle` | None | Send the legacy idle command, which returns immediately on z80ctrl. |
-| `separator` | None | A = path separator. |
-| `find` | HL = 140-byte buffer, current command tail | Next NUL-terminated match, Z if empty, HL advanced past terminator. |
-| `get_speed` | None | HL = current CPU kHz. |
-| `set_speed` | HL = requested CPU kHz (zero = maximum) | Set the rounded clock divider. Read back the actual frequency with `get_speed`. |
-| `set_tail` | HL = command-tail address | Relocate tail, initially 0080h. |
+| `z8c_rtc_get` | `HL` = 6-byte buffer | `A = 0` (Z) on success, `F7h` or `FFh` (NZ) if unavailable. Clobbers `BC, HL`. |
+| `z8c_rtc_set` | `HL` = 6-byte BCD record | `A = 0` (Z) on success, `F7h` or `FFh` (NZ) if invalid or unavailable. Clobbers `BC, HL`. |
+| `z8c_get_speed` | None | `HL` = current CPU kHz. |
+| `z8c_set_speed` | `HL` = requested CPU kHz (zero = maximum) | Sets the rounded clock divider. Read back the actual frequency with `z8c_get_speed`. |
 
-The command tail contains a length byte followed by a leading space and a path
-or pattern relative to the SD root. Native launch arguments are delivered in
-guest RAM at launch. See [SIMH files and paper tape] for path rules and the
-[FEh wire reference] for clock formats and interrupt requirements.
+For [timer polling], write `Z8C_CMD_UPTIME_MS` (`12h`) to CTRL and read the
+four-byte millisecond count from DATA. The [timer example] measures elapsed
+time with this command.
 
-For [timer polling], write `Z8C_CMD_UPTIME_MS` to CTRL
-and read the four-byte millisecond count from DATA. The [timer example]
-measures elapsed time with this command. Use `Z8C_CMD_GET_MS` and
-`Z8C_CMD_SET_MS` for a separate writable millisecond timer.
-
-To read the calendar, point HL at a six-byte buffer and call
-`z8c_simh_get_zsdos_clock`. The fields are year, month, day, hour,
-minute and second in packed BCD. A zero month indicates an unavailable
-clock. Both SIMH setters change the board RTC, including the time used
-for FAT timestamps. The change survives guest exit. Use years 2000–2077
-for ZSDOS and 2000–2099 for CP/M 3.
+To read the calendar, point `HL` at a six-byte buffer and call `z8c_rtc_get`.
+The fields are year, month, day, hour, minute and second in packed BCD (years
+2000–2077). `z8c_rtc_set` changes the board RTC, including FAT timestamps, and
+survives guest exit.
 
 <a id="iox-spi"></a>
 
@@ -285,7 +261,7 @@ clock interface]
 [native PRG ABI]: control-interface.md#native-prg-abi
 [control bits and reset behavior]: io-ports.md#acia-serial-ports
 [selector table]: control-interface.md#external-expanders
-[timer polling]: control-interface.md#timer-commands-11h13h
+[timer polling]: control-interface.md#timer-and-rtc-commands-10h17h
 [timer example]: ../../guest/ticks.asm
 [22-byte result buffer]: ../../firmware/lib/emulation/fat/fat.h
 [File-reading example]: ../../guest/cat.asm

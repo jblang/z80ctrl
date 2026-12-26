@@ -44,9 +44,9 @@ int main(void)
     memcpy(ram + 0xfffb, "\x64\x1f\x01\x02\x03", 5);
     clock_set(true, 0xfffb);
     assert(writes == 2 && clock.weekday == 7);
-    zsdos_clock_t bdos;
-    assert(calendar_get_zsdos(&bdos) && !memcmp(&bdos, "\x00\x01\x01\x01\x02\x03", 6));
-    assert(clock_get(false, out) && !memcmp(out, &bdos, 6));
+    uint8_t bdos[6];
+    assert(calendar_get_zsdos(bdos) && !memcmp(bdos, "\x00\x01\x01\x01\x02\x03", 6));
+    assert(clock_get(false, out) && !memcmp(out, bdos, 6));
     assert(clock_get(true, out) && !memcmp(out, ram + 0xfffb, 5));
 
     clock_set(false, 0xfffb);
@@ -59,10 +59,10 @@ int main(void)
     clock_set(false, 0);
     memset(ram, 0, 5);
     clock_set(true, 0);
-    assert(diagnostics == 2 && writes == 2 && clock_get(false, out) && !memcmp(out, &bdos, 6));
+    assert(diagnostics == 2 && writes == 2 && clock_get(false, out) && !memcmp(out, bdos, 6));
 
-    bdos.year = 0x77;
-    assert(calendar_set_zsdos(&bdos));
-    assert(clock_get(false, out) && !memcmp(out, &bdos, 6));
+    bdos[0] = 0x77;
+    assert(calendar_set_zsdos(bdos));
+    assert(clock_get(false, out) && !memcmp(out, bdos, 6));
     return 0;
 }

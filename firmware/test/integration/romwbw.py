@@ -13,7 +13,7 @@ def run(workdir, execute, card, seed):
     disk = directory / "hd0.img"
     if not rom.is_file() or not disk.is_file():
         raise RuntimeError(f"Missing {rom} or {disk}. Build the romwbw target or supply --card.")
-    require(rom.read_bytes()[0xFB:0x100] == b"Z8CI\x01", rom,
+    require(rom.read_bytes()[0xFB:0x100] == b"Z8CI\x02", rom,
             "RomWBW control interface marker", str(rom))
     template = workdir / "romwbw.img"
     mtools("mformat", template, "-C", "-T", "131072", "::")
@@ -35,7 +35,7 @@ def run(workdir, execute, card, seed):
     mtools("mcopy", image, altair, "::/")
     output = execute(image, "monitor", "mount B: ALTAIR.DSK simh",
                      "romwbw OLD.ROM", "mount")
-    require("OLD.ROM requires control interface revision 1" in output and
+    require("OLD.ROM requires control interface revision 2" in output and
             "B: ALTAIR.DSK (R/W) HDSK SIMH" in output and
             "RomWBW HBIOS" not in output and "HD0.IMG" not in output.upper(),
             image, "reject an old ROM before replacing manual or automatic mounts", output)
@@ -50,7 +50,8 @@ def run(workdir, execute, card, seed):
     banks = rng.randrange(256)
     print(f"RomWBW seed {seed}, response delay {delay} cycles, alternate mapper {banks:02x}")
     for scenario in ("bare", "acia", "sparse", "aux", "ls", "pending", "banks",
-                     "cpm22", "cpm3", "mounts", "debug-halt", "clock", "zsdos-clock", "share22", "share3"):
+                     "cpm22", "cpm3", "mounts", "debug-halt", "clock", "zsdos-clock",
+                     "share22", "share3", "iowait-00-3f"):
         # AUX is a reserved device name on Windows, even with an extension.
         image = workdir / ("uart-aux.img" if scenario == "aux" else f"{scenario}.img")
         shutil.copyfile(template, image)
@@ -60,7 +61,7 @@ def run(workdir, execute, card, seed):
             mtools("mattrib", image, "+r", "::/ROMWBW/HD6.IMG")
         if scenario == "mounts":
             mtools("mcopy", image, altair, "::/")
-        if scenario.startswith("share"):
+        if scenario.startswith("share") or scenario == "iowait-00-3f":
             mtools("mmd", image, "::/SHARE")
             mtools("mcopy", image, shared, "::/SHARE/")
         output = execute(image, "romwbw", scenario, str(delay), str(banks))
@@ -81,27 +82,27 @@ def run(workdir, execute, card, seed):
             require(output.count("RomWBW HBIOS v") == 1 and
                     output.count("Boot [H=Help]:") == 2 and
                     "romwbw skips incompatible geometry at B:" in output and
-                    "HDSK0: IO=" not in output and
-                    "HDSK6: IO=0xFD BLOCKS=0x00000020" in output and
-                    "Disk 1      HDSK6:" in output and
+                    "Z8CDSK0: IO=" not in output and
+                    "Z8CDSK6: IO=0x05 BLOCKS=0x00000020" in output and
+                    "Disk 1      Z8CDSK6:" in output and
                     output.count("reset before changing RomWBW mounts") == 3 and
                     output.count("B: ALTAIR.DSK (R/W) HDSK SIMH") == 2 and
                     "B: HD0.IMG (R/W)" in output,
                     image, "preserved manual geometry, mount lock, resume and reset", output)
             continue
         for marker in ("RomWBW HBIOS v", "[RCZ80_z80ctrl_ram] Z80 @ 10.000MHz",
-                       "MD0: TYPE=RAM", "Disk 1      HDSK0:", "Boot [H=Help]:"):
+                       "MD0: TYPE=RAM", "Disk 1      Z8CDSK0:", "Boot [H=Help]:"):
             require(output.count(marker) == boots, image, f"{boots} x {marker}", output)
         blocks = disk.stat().st_size // 512
-        require(output.count(f"HDSK0: IO=0xFD BLOCKS=0x{blocks:08X}") == boots and
-                not re.search(r"^HDSK[1-5]: IO=", output, re.M),
+        require(output.count(f"Z8CDSK0: IO=0x05 BLOCKS=0x{blocks:08X}") == boots and
+                not re.search(r"^Z8CDSK[1-5]: IO=", output, re.M),
                 image, "actual disk capacity and no phantom hard disks", output)
         if scenario == "sparse":
-            require("HDSK6: IO=0xFD READ ONLY BLOCKS=0x00000020" in output and
-                    re.search(r"^Disk 2\s+HDSK6:.*LBA,R/O", output, re.M),
+            require("Z8CDSK6: IO=0x05 READ ONLY BLOCKS=0x00000020" in output and
+                    re.search(r"^Disk 2\s+Z8CDSK6:.*LBA,R/O", output, re.M),
                     image, "read-only physical unit 6 registered and listed across empty slots", output)
         else:
-            require("HDSK6: IO=" not in output, image, "no phantom HDSK6", output)
+            require("Z8CDSK6: IO=" not in output, image, "no phantom Z8CDSK6", output)
         if scenario == "debug-halt":
             require(output.count("breaking due to halt signal") == 1, image,
                     "debugger HALT ends the RomWBW mount lock", output)
@@ -135,12 +136,18 @@ def run(workdir, execute, card, seed):
             require(loader in output, image, loader, output)
             require("Hello from the SD card." in output.splitlines(), image,
                     "CP/NET read from K:HELLO.TXT", output)
+        if scenario == "iowait-00-3f":
+            require("Z8CDSK0: IO=0x05" in output and
+                    "CP/NET 1.2 loading complete." in output and
+                    "Hello from the SD card." in output.splitlines() and
+                    "Z8CRTC: Thu 2026-12-10 20:30:" in output and "Ticks" in output,
+                    image, "RomWBW Z8CDSK, Z8CRTC, timer and CP/NET under J4 00-3F", output)
 
     # Run each installed requester with a malformed discovery count or
-    # BDOS revision or protection reply. The adapter verifies that it
-    # reaches the failure and does not send subsequent BDOS commands.
+    # control revision reply. The adapter verifies that it reaches the
+    # failure and does not send subsequent BDOS commands.
     for version in (22, 3):
-        for field in ("count", "revision", "setting"):
+        for field in ("count", "revision"):
             scenario = f"bad-{field}-{version}"
             image = workdir / f"{scenario}.img"
             shutil.copyfile(template, image)

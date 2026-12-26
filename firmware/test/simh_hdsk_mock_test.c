@@ -49,8 +49,10 @@ FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)
         size = 1024;
     else if (!strcmp(name, "COMBO.IMG"))
         size = 49UL * 1024 * 1024;
-    else if (!strcmp(name, "LARGE.IMG"))
+    else if ( !strcmp(name, "LARGE.IMG"))
         size = 1024UL * 1024 * 1024;
+    else if (!strcmp(name, "HUGE.IMG"))
+        size = 1025UL * 1024 * 1024;
     *fp = (FIL){.obj.fs = &fs, .obj.objsize = size};
     return FR_OK;
 }
@@ -114,6 +116,7 @@ DRESULT disk_sync(BYTE drive)
 const char* ffw_error(FRESULT result) { (void)result; return ""; }
 int printf_P(const char* format, ...) { (void)format; return 0; }
 
+#if FEAT_SIMH_HDSK
 static void transfer(uint8_t sector, uint16_t track, uint16_t address, bool acquire)
 {
     simh_hdsk_write(sector);
@@ -347,12 +350,95 @@ static void check_romwbw(void)
     simh_hdsk_write(0);
     assert(simh_hdsk_read() == 1);
 }
+#endif /* FEAT_SIMH_HDSK */
+
+#if FEAT_BLOCK_DISK
+static void test_block_control(void)
+{
+    const uint8_t lba0_addr[6] = { 0, 0, 0, 0, 0x00, 0x02 };
+    const uint8_t lba0_flag[6] = { 0, 0, 0, 0x80, 0x00, 0x02 };
+    const uint8_t lba1_addr[6] = { 1, 0, 0, 0, 0x00, 0x02 };
+    const uint8_t lba2_addr[6] = { 2, 0, 0, 0, 0x00, 0x02 };
+    const uint8_t lba_hi_addr[6] = { 0, 0, 0, 0x01, 0x00, 0x02 };
+    const uint8_t fe00_addr[6] = { 0, 0, 0, 0, 0x00, 0xfe };
+    const uint8_t fe01_addr[6] = { 0, 0, 0, 0, 0x01, 0xfe };
+    uint8_t info[5];
+
+    assert(simh_image_unmount(1) == FR_OK);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba0_addr) == CTRL_ERR_IO);
+    block_control_info(0, info);
+    assert(!info[0] && !info[1] && !info[2] && !info[3] && !info[4]);
+    block_control_info(7, info);
+    assert(!info[0] && !info[1] && !info[2] && !info[3] && !info[4]);
+
+#if FEAT_SIMH_HDSK
+    assert(simh_image_mount(1, "I.DSK", SIMH_MOUNT_ALTAIR));
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba0_addr) == CTRL_ERR_IO);
+    block_control_info(0, info);
+    assert(!info[0] && !info[1] && !info[2] && !info[3] && info[4] == 4);
+#endif
+
+    memset(media, 0x3c, sizeof media);
+    memset(persisted, 0, sizeof persisted);
+    assert(simh_image_mount(1, "SMALL.IMG", 0));
+    block_control_info(0, info);
+    assert(control_get_u32(info) == 2 && info[4] == 1);
+    memset(ram + 0x200, 0, 512);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba0_addr) == CTRL_ERR_NONE &&
+           ram[0x200] == 0x3c && ram[0x3ff] == 0x3c);
+    memset(ram + 0x200, 0, 512);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba0_flag) == CTRL_ERR_NONE &&
+           ram[0x200] == 0x3c && ram[0x3ff] == 0x3c);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba1_addr) == CTRL_ERR_NONE &&
+           last_offset == 512 && ram[0x200] == 0x5a);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba2_addr) == CTRL_ERR_RANGE);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba_hi_addr) == CTRL_ERR_RANGE);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, fe00_addr) == CTRL_ERR_NONE && ram[0xffff] == 0x3c);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, fe01_addr) == CTRL_ERR_IO);
+
+    unsigned before_writes = writes;
+    memset(ram + 0x200, 0xc3, 512);
+    assert(block_control_execute(CTRL_CMD_BLK_WRITE, lba0_addr) == CTRL_ERR_NONE &&
+           writes == before_writes + 1);
+    assert(media[0] == 0xc3 && persisted[511] == 0xc3);
+    assert(block_control_execute(CTRL_CMD_BLK_WRITE, lba2_addr) == CTRL_ERR_RANGE &&
+           writes == before_writes + 1);
+
+#if FEAT_SIMH_HDSK
+    /* A native block request must discard a staged FDh write. */
+    request(3, 0, 0, 0, 0x200, true);
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba0_addr) == CTRL_ERR_NONE);
+    assert(simh_hdsk_read() == 1 && writes == before_writes + 1);
+#endif
+
+    readonly = true;
+    assert(simh_image_mount(1, "SMALL.IMG", 0));
+    block_control_info(0, info);
+    assert(control_get_u32(info) == 2 && info[4] == 3);
+    before_writes = writes;
+    assert(block_control_execute(CTRL_CMD_BLK_READ, lba0_addr) == CTRL_ERR_NONE);
+    assert(block_control_execute(CTRL_CMD_BLK_WRITE, lba0_addr) == CTRL_ERR_READONLY &&
+           writes == before_writes);
+    assert(block_control_execute(CTRL_CMD_BLK_WRITE, lba2_addr) == CTRL_ERR_READONLY &&
+           writes == before_writes);
+    readonly = false;
+
+    assert(simh_image_mount(1, "HUGE.IMG", 0));
+    block_control_info(0, info);
+    assert(control_get_u32(info) == SIMH_HDSK_MAX_BLOCKS && info[4] == 9);
+}
+#endif /* FEAT_BLOCK_DISK */
 
 int main(void)
 {
+#if FEAT_SIMH_HDSK
     check_altair();
     check_romwbw();
     check_media_change(0);
     check_media_change(SIMH_MOUNT_ALTAIR);
+#endif
+#if FEAT_BLOCK_DISK
+    test_block_control();
+#endif
     return 0;
 }

@@ -19,7 +19,7 @@
 ; FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 ; DEALINGS IN THE SOFTWARE.
 
-; @file rawdiskbench.asm: SIMH HDSK checks and timings.
+; @file dskbench.asm: SIMH HDSK checks and timings.
 ; Requires a disposable writable 8 MiB image in slot 1, read-only copy in
 ; slot 7, a 254-track floppy in slot 3, 1 KiB raw image in slot 4,
 ; and absent slot 6.
@@ -37,6 +37,9 @@
 
 HDSK:   equ     0fdh
 SIMH:   equ     0feh
+HDSK_CMD_RESET: equ 01h
+HDSK_CMD_READ:  equ 02h
+HDSK_CMD_WRITE: equ 03h
 BUF:    equ     8000h
 READBUF: equ    8200h
 
@@ -45,12 +48,12 @@ main:
         call    begin_test
         call    z8c_dma_probe
         jp      nz, fail
-        call    z8c_simh_probe
+        call    simh_probe
         jp      nz, fail
         call    load_mode
-        ld      a, Z8C_HDSK_CMD_READ   ; Reset must recover even mid-request
+        ld      a, HDSK_CMD_READ       ; Reset must recover even mid-request
         out     (HDSK), a
-        call    z8c_hdsk_reset
+        call    hdsk_reset
         call    pass
 
         ld      hl, name_small
@@ -391,12 +394,61 @@ hdsk_request:
         cp      2
         ld      a, b
         jr      nz, hdsk_submit_write
-        call    z8c_hdsk_read
+        call    hdsk_read
         jr      hdsk_submit_done
 hdsk_submit_write:
-        call    z8c_hdsk_write
+        call    hdsk_write
 hdsk_submit_done:
         ex      de, hl
+        ret
+
+simh_probe:
+        ld      a, 06h
+        out     (SIMH), a
+        ld      hl, simh_id
+        ld      b, 8
+simh_probe_byte:
+        in      a, (SIMH)
+        cp      (hl)
+        ret     nz
+        inc     hl
+        djnz    simh_probe_byte
+        ret
+simh_id: db     "SIMH003", 0
+
+hdsk_reset:
+        push    bc
+        ld      b, 32
+        ld      a, HDSK_CMD_RESET
+hdsk_reset_byte:
+        out     (HDSK), a
+        djnz    hdsk_reset_byte
+        pop     bc
+        ret
+
+hdsk_read:
+        push    af
+        ld      a, HDSK_CMD_READ
+        jr      hdsk_transfer
+hdsk_write:
+        push    af
+        ld      a, HDSK_CMD_WRITE
+hdsk_transfer:
+        out     (HDSK), a
+        pop     af
+        out     (HDSK), a
+        ld      a, c
+        out     (HDSK), a
+        ld      a, e
+        out     (HDSK), a
+        ld      a, d
+        out     (HDSK), a
+        ld      a, l
+        out     (HDSK), a
+        ld      a, h
+        out     (HDSK), a
+        in      a, (HDSK)
+        or      a
         ret
 
 hdsk_bad:
@@ -516,7 +568,7 @@ next_row:
         inc     hl
         ld      a, d
         or      e
-        jr      z, bench_done
+        jp      z, bench_done
         ld      (test_name), de
         ld      a, (hl)
         inc     hl
@@ -534,13 +586,85 @@ next_row:
         call    z8c_con_crlf
         call    clear_readbuf
 
-        ld      a, 1
-        out     (SIMH), a
+        ld      hl, bench_start
+        call    read_uptime_ms
         call    run_extent
-        ld      a, 2
-        out     (SIMH), a
+        ld      hl, bench_end
+        call    read_uptime_ms
+        call    print_elapsed
         call    verify_extent
         jr      next_row
+
+read_uptime_ms:
+        ld      a, Z8C_CMD_UPTIME_MS
+        out     (Z8C_CTRL_SEL), a
+        ld      bc, 0400h + Z8C_CTRL_DAT
+        inir
+        ret
+
+print_elapsed:
+        ld      de, (bench_start)
+        ld      hl, (bench_end)
+        or      a
+        sbc     hl, de
+        push    hl
+        ld      de, (bench_start + 2)
+        ld      hl, (bench_end + 2)
+        sbc     hl, de
+        ex      de, hl                  ; DE:HL = elapsed milliseconds
+        pop     hl
+        push    hl
+        push    de
+        ld      hl, elapsed_msg
+        call    z8c_con_puts
+        pop     de
+        pop     hl
+        call    print_u32
+        ld      a, '.'
+        call    z8c_con_putc
+        jp      z8c_con_crlf
+
+; Print unsigned 32-bit value in DE:HL in decimal.
+print_u32:
+        ld      ix, u32_buf
+        ld      b, 0
+u32_div_loop:
+        call    div_u32_10
+        add     a, '0'
+        ld      (ix+0), a
+        inc     ix
+        inc     b
+        ld      a, h
+        or      l
+        or      d
+        or      e
+        jr      nz, u32_div_loop
+u32_emit:
+        dec     ix
+        ld      a, (ix+0)
+        call    z8c_con_putc
+        djnz    u32_emit
+        ret
+
+; Divide DE:HL by 10. Returns quotient in DE:HL, remainder in A.
+div_u32_10:
+        push    bc
+        ld      c, 32
+        xor     a
+div10_bit:
+        add     hl, hl
+        rl      e
+        rl      d
+        rla
+        cp      10
+        jr      c, div10_skip
+        sub     10
+        inc     l
+div10_skip:
+        dec     c
+        jr      nz, div10_bit
+        pop     bc
+        ret
 
 bench_done:
         ld      hl, bench_complete
@@ -668,6 +792,11 @@ row_hdsk_sw:    db "BENCH hdsk-seq-write 65536", 0
 row_hdsk_sr:    db "BENCH hdsk-seq-read 65536", 0
 row_hdsk_rw:    db "BENCH hdsk-random-write 65536", 0
 row_hdsk_rr:    db "BENCH hdsk-random-read 65536", 0
+
+elapsed_msg:    db "Elapsed time in milliseconds = ", 0
+bench_start:    ds 4
+bench_end:      ds 4
+u32_buf:        ds 10
 
 ; Scratch RAM immediately after the loaded program.
 arg_count:      equ $

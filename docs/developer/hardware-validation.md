@@ -305,13 +305,13 @@ the selected drive. Start in `/TESTS`.
 
 ### SIMH pseudo-device
 
-The stock Rev 6 survey lists `simh` at FEh and `hdsk` at FDh. Select the
+The stock Rev 6 survey lists `simh` at `FEh` and `hdsk` at `FDh`. Select the
 all-I/O J4 setting and use a CP/M system disk containing READ, WRITE,
 HDIR, RSETSIMH and CPU. Builds with `FEAT_SIMH_PSEUDO=0` skip this check.
 The runner copies `/TESTS/CPMTEST.DSK` to `/SIMHTST/CPMTEST.DSK` and
 creates disposable transfer inputs including `/SHELLO.TXT`. Leave both
 scratch names free. Existing prepared cards need no new guest files.
-Allow additional time for the clock, bank-switch and interrupt probes,
+Allow additional time for the clock and bank-switch probes,
 and an 8 MiB hard disk image when FDh is enabled.
 
 The check verifies file transfers from the detached startup state,
@@ -321,12 +321,11 @@ command tails, rewind and EOF. It repeats a transfer
 after a warm boot and checks the exported file after remounting the
 image. CPU queries select 2, 4 and 10 MHz and a fixed CPU loop checks
 the relative execution times on hardware. A COM probe verifies the
-stopwatch, nested timer stack and reset behavior. It reads both RTC
+stopwatch latch and reset behavior. It reads both RTC
 formats before and after reset. The host integration suite exercises
 both SIMH setters with test dates on the emulated RTC.
-Native probes switch all fifteen private banks through port 78h from
-common RAM and exercise software and
-periodic interrupts in IM 1 and IM 2. When the survey lists `hdsk` at
+A native probe switches all fifteen private banks through port 78h from
+common RAM. When the survey lists `hdsk` at
 FDh and `about features` lists `native_fat`, the runner creates
 a disposable 8 MiB image, mounts it with the `simh` option and copies
 a CP/M file to I: and back with byte-for-byte readback. Builds without
@@ -343,8 +342,9 @@ finished.
 ### RomWBW disk slices and CP/NET
 
 Run `share C /TESTS/WORK`. Check that `share` lists it as writable.
-Start `romwbw` for each row below. Find the disk unit for `HDSK0:`
-in the boot menu. Use that unit and the slice number to [boot the OS].
+Start `romwbw` for each row below. Find the disk unit for `Z8CDSK0:`
+(or `HDSK0:` on the SIMH build) in the boot menu. Use that unit and the
+slice number to [boot the OS].
 
 | Slice | Expected OS | CP/NET loader | File to return |
 | --- | --- | --- | --- |

@@ -4,6 +4,8 @@
 #include <stdint.h>
 
 void board_init(void);
+/* Select the simulated Rev 6 J4 I/O wait jumper mask before iorq_init(). */
+void board_set_iowait(uint8_t mask);
 /* Pull an external /NMI or /RESET input low during the next run. */
 void board_pulse(uint8_t signal);
 /* Inject the halt key at a counted I/O strobe or after its dispatch. */

@@ -73,6 +73,7 @@ enum {
     F_WRITEZF    = 40, /**< Write a random record with zero-filled gaps. */
     F_LOCK       = 42, /**< Acknowledge the CP/NET record lock request. */
     F_UNLOCK     = 43, /**< Acknowledge the CP/NET record unlock request. */
+    F_ERRMODE    = 45, /**< Set the BDOS error reporting mode. */
     DRV_SPACE    = 46, /**< Report free space in 128-byte records. */
     F_FLUSH      = 48, /**< Flush the cached file. */
     F_FREEBLK    = 98, /**< Release cached file state. */
@@ -81,11 +82,4 @@ enum {
     F_TIMEDATE   = 102, /**< CP/M 3 file timestamp request (unsupported on FAT exports). */
     F_SETSTAMP   = 103, /**< Set the FAT modification time from a ZSDOS file stamp. */
     S_GETTIME    = 105, /**< Return CP/M 3 server time. */
-};
-
-/** @brief z80ctrl mailbox extensions. */
-enum {
-    BDOS_CLOCK_READ = 0x80, /**< Read the six-byte ZSDOS calendar. */
-    BDOS_CLOCK_WRITE,       /**< Set the six-byte ZSDOS calendar. */
-    BDOS_PROBE = 0xff,      /**< Query the shared mailbox revision. */
 };

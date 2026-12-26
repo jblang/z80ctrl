@@ -75,7 +75,7 @@ def rehearsal(args):
 def assemble(assembler, binary):
     require(assembler.is_file(), "Build z80asm with 'pio run -e host -t z80asm' or supply --assembler")
     subprocess.run([str(assembler.resolve()), "-I", ".", "-o", str(binary.resolve()),
-                    "rawdiskbench.asm"], cwd=ROOT / "guest", check=True)
+                    "dskbench.asm"], cwd=ROOT / "guest", check=True)
 
 
 def chmod_image(smoke, path, readonly):
@@ -144,7 +144,7 @@ def parse_results(output, report):
     report["operations"] = [name.decode().strip() for name in checks]
     rows = {}
     for name, count, elapsed in re.findall(
-            rb"(?m)^BENCH\s+([\w-]+)\s+(\d+)\s*\nSIMH: Elapsed time in milliseconds = (\d+)\.", output):
+            rb"(?m)^BENCH\s+([\w-]+)\s+(\d+)\s*\n(?:SIMH: )?Elapsed time in milliseconds = (\d+)\.", output):
         key = name.decode().lower()
         size, ms = int(count), int(elapsed)
         require(key not in rows and size == BENCH_BYTES and ms > 0,

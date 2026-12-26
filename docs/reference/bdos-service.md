@@ -19,35 +19,36 @@ firmware chooses the context from the active launch.
 | --- | --- | --- |
 | 51 | FCB address (2 bytes) | None |
 | 52 | DMA address (2 bytes) | None |
+| 53 | Temporary write-protection mask (1), error mode (1) | None |
 | 54, 55 | None | Sequential read or write result |
 | 56, 57 | None | Random read or write result |
-| 50 | Function byte, then function operands | Result |
+| 50 | Function byte (1), argument word (2) | Result |
 
 Select an FCB address before using file functions and a DMA address
 before transferring a record. DMA starts at 0080h. Starting either
-setter invalidates that field until the high byte arrives. The
-firmware reads the live FCB on each request. Each record contains 128
-bytes. Neither selected address advances automatically.
+setter invalidates that field until the high byte arrives. Command 53h
+updates both the temporary write-protection mask and the standalone error
+mode synchronously without DMA. The firmware reads the live FCB on each
+request. Each record contains 128 bytes. Neither selected address advances
+automatically.
 
-For command 50h, write the function number (decimal unless marked)
-and the following operands.
+For command 50h, always write three bytes: the function number (decimal
+unless marked) followed by a little-endian 16-bit argument word (pad unused
+bytes with zero).
 
-| Function | Further DATA operands |
+| Function | Argument word (`lo`, `hi`) |
 | --- | --- |
-| FFh | None (revision probe, returns 1 when available) |
-| 13 | None (reset drive and address settings) |
-| 14, 101 | Drive, zero-based |
-| 15, 22 | User for ZSDOS, none for CP/NET |
-| 16, 19, 23, 30, 35, 36, 99 | None |
-| 17 | User, then current drive for CP/NET only |
-| 18 | User for CP/NET, none for ZSDOS |
-| 24, 27, 29 | None |
-| 28 | Complete temporary write-protection mask |
+| 13 | Unused (reset drive and address settings) |
+| 14, 101 | Drive (zero-based), `0` |
+| 15, 22 | User (for ZSDOS), `0` |
+| 16, 19, 23, 30, 35, 36, 99 | Unused |
+| 17 | User, current drive (for CP/NET) |
+| 18 | User (for CP/NET), `0` |
+| 24, 27, 29 | Unused |
 | 37, 39 | Two-byte drive mask |
-| 40 | None (random write with zero fill) |
-| 45 | Error mode |
-| 48, 98 | None |
-| 80h, 81h, 105 | Clock address (2 bytes) |
+| 40 | Unused (random write with zero fill) |
+| 48, 98 | Unused |
+| 105 | CP/M 3 clock address (2 bytes) |
 | 103 | FAT timestamp address (2 bytes) |
 
 Each call returns three DATA bytes. The first two contain the
@@ -61,7 +62,7 @@ FF 01 00. Never retry an uncertain write.
 ## Standalone ZSDOS
 
 Applications enter at 0005h with the function in C and its operand in DE. Use
-the matching seven-byte runtime header `Z8ZS`, revision 07h and a little-endian
+the matching seven-byte runtime header `Z8ZS`, revision 08h and a little-endian
 load address. The bootstrap loads at F0FDh, the ZSDOS header at F100h, the CALL
 5 target at F106h and the BIOS jump table at FF00h.
 
@@ -76,11 +77,12 @@ detached direction waits indefinitely.
 
 Console I/O, DMA and user selection, BDOS identification, function 36 record
 arithmetic and the fixed-disk vector run on the Z80. ZSDOS functions 98 and 99
-translate to 80h and 81h. They read and set the board RTC directly, within the
-shared date range of 2000–2077. Their buffer holds six packed-BCD bytes in
-year, month, day, hour, minute, second order. They return 01h on success or FFh
-on failure. Function 102 returns FFh. For 103 the runtime sends the address of
-a four-byte little-endian FAT date and time pair after selecting the FCB.
+call the native synchronous RTC commands `13h` (`GET_RTC`) and `17h` (`SET_RTC`)
+directly, within the shared date range of 2000–2077. Their buffer holds six
+packed-BCD bytes in year, month, day, hour, minute, second order. They return
+01h on success or FFh on failure. Function 102 returns FFh. For 103 the runtime
+sends the address of a four-byte little-endian FAT date and time pair after
+selecting the FCB.
 [Direct launch settings]
 
 Function 32 selects user numbers 0–31 and queries the current user with `FFh`.
