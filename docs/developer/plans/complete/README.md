@@ -53,6 +53,7 @@ Commands, file names and sizes are from the time of the work. See the
 | [Task plan workflow](builds-tests-and-documentation/task-plan-workflow.md) | Set the first rules for starting, updating and archiving a plan. |
 | [Blog publishing workflow](builds-tests-and-documentation/blog-publishing.md) | Documented how a draft becomes a published article. |
 | [Firmware Doxygen reference](builds-tests-and-documentation/doxygen.md) | Generated the firmware reference with no documentation warnings. |
+| [Mermaid diagrams and prose review](builds-tests-and-documentation/mermaid-diagrams.md) | Audited 14 docs, replaced legacy flowcharts with 13 matched Mermaid diagrams, and updated prose and tables to match current firmware and schematics. |
 
 [developer guide]: ../../README.md
 [open plans]: ../README.md

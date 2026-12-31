@@ -144,6 +144,7 @@ nav:
           - Task plan workflow: docs/developer/plans/complete/builds-tests-and-documentation/task-plan-workflow.md
           - Blog publishing workflow: docs/developer/plans/complete/builds-tests-and-documentation/blog-publishing.md
           - Firmware Doxygen reference: docs/developer/plans/complete/builds-tests-and-documentation/doxygen.md
+          - Mermaid diagrams: docs/developer/plans/complete/builds-tests-and-documentation/mermaid-diagrams.md
     - License: LICENSE.md
   - Blog: docs/blog/README.md
   - GitHub: https://github.com/jblang/z80ctrl
