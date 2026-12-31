@@ -36,28 +36,34 @@ For command 50h, always write three bytes: the function number (decimal
 unless marked) followed by a little-endian 16-bit argument word (pad unused
 bytes with zero).
 
-| Function | Argument word (`lo`, `hi`) |
-| --- | --- |
-| 13 | Unused (reset drive and address settings) |
-| 14, 101 | Drive (zero-based), `0` |
-| 15, 22 | User (for ZSDOS), `0` |
-| 16, 19, 23, 30, 35, 36, 99 | Unused |
-| 17 | User, current drive (for CP/NET) |
-| 18 | User (for CP/NET), `0` |
-| 24, 27, 29 | Unused |
-| 37, 39 | Two-byte drive mask |
-| 40 | Unused (random write with zero fill) |
-| 48, 98 | Unused |
-| 105 | CP/M 3 clock address (2 bytes) |
-| 103 | FAT timestamp address (2 bytes) |
+| Function | Client | Argument word (`lo`, `hi`) |
+| --- | --- | --- |
+| 13 | Both | Unused (reset drive and address settings) |
+| 14 | Both | Drive (`0–7`), `0` |
+| 15, 22 | Both | User (`0–31` for standalone; unused for CP/NET), `0` |
+| 16, 19, 23, 30, 35, 40 | Both | Unused |
+| 17 | Both | User, current drive (CP/NET only; `0` for standalone) |
+| 18 | Both | User (CP/NET only; `0` for standalone), `0` |
+| 24, 29 | Both | Unused (login vector / effective read-only vector) |
+| 27 | Standalone | Unused (validates current drive on AVR; ALV stays on Z80) |
+| 36 | CP/NET | Unused (set random record; standalone runs on Z80) |
+| 37 | Both | Drive mask in `lo` (`A:`–`H:`), `0` (reset selected drives) |
+| 39 | CP/NET | Drive mask in `lo` (`A:`–`H:`), `0` (close selected drives' files and searches) |
+| 48, 98 | CP/NET | Unused (flush or close cached files) |
+| 99 | CP/NET | Unused (truncate at FCB random record) |
+| 101 | CP/NET | Drive (`0–7`), `0` (directory label check; returns `01h` or `04FFh`) |
+| 103 | Standalone | Packed FAT timestamp address (2 bytes, little-endian) |
+| 105 | CP/NET | CP/M 3 clock address (2 bytes, little-endian) |
 
 Each call returns three DATA bytes. The first two contain the
 little-endian BDOS result word. The third gives directory bytes
 (0, 32 or 128), zero for other calls. A record caller normally reads
 just the first byte. Read the second after FFh to check for an
 extended error. Unavailable services and unknown functions return
-FF 00 00. Invalid required addresses and missed grants return
-FF 01 00. Never retry an uncertain write.
+FF 00 00. Unset or invalid required addresses, FCB or DMA buffers wrapping past
+FFFFh, file or search calls issued while a disk reset is pending (until
+Function 13 or 37 succeeds), and missed grants return FF 01 00. Never retry an
+uncertain write.
 
 ## Standalone ZSDOS
 
@@ -66,14 +72,30 @@ the matching seven-byte runtime header `Z8ZS`, revision 08h and a little-endian
 load address. The bootstrap loads at F0FDh, the ZSDOS header at F100h, the CALL
 5 target at F106h and the BIOS jump table at FF00h.
 
-The I/O byte at `0003h` selects an ACIA number (0–3) for each device. Bits 0–1
-select the console, 2–3 the reader, 4–5 the punch and 6–7 the list device. The
-default `54h` uses ACIA0 for the console and ACIA1 for the other three. BDOS
-functions 7 and 8 read and write the byte. ZSDOS keeps one buffered input byte
-per console, including across changes to `0003h`. For example, `E4h` routes
-console, reader, punch and list to ACIA0, ACIA1, ACIA2 and ACIA3 respectively.
-Attach the required directions before starting a program. A request for a
-detached direction waits indefinitely.
+The I/O byte at `0003h` selects an ACIA number (0–3) for each device. The
+default `54h` routes the console to ACIA0 and the other three devices to ACIA1;
+`E4h` maps console, reader, punch and list to ACIA0–3 respectively.
+
+```mermaid
+---
+config:
+  packet:
+    bitsPerRow: 8
+    bitOrder: descending
+    bitWidth: 76
+---
+packet-beta
+    accTitle: Standalone ZSDOS IOBYTE at 0003h
+    0-1: "CON (ACIA 0–3)"
+    2-3: "RDR (ACIA 0–3)"
+    4-5: "PUN (ACIA 0–3)"
+    6-7: "LST (ACIA 0–3)"
+```
+
+BDOS functions 7 and 8 read and write `0003h`. ZSDOS keeps one buffered input
+byte per console, including across changes to `0003h`. Attach the required
+directions before starting a program; a request for a detached direction waits
+indefinitely.
 
 Console I/O, DMA and user selection, BDOS identification, function 36 record
 arithmetic and the fixed-disk vector run on the Z80. ZSDOS functions 98 and 99
@@ -82,8 +104,8 @@ directly, within the shared date range of 2000–2077. Their buffer holds six
 packed-BCD bytes in year, month, day, hour, minute, second order. They return
 01h on success or FFh on failure. Function 102 returns FFh. For 103 the runtime
 sends the address of a four-byte little-endian FAT date and time pair after
-selecting the FCB.
-[Direct launch settings]
+selecting the FCB. See [Direct launch settings] for user-facing file-date
+behavior.
 
 Function 32 selects user numbers 0–31 and queries the current user with `FFh`.
 All users share the selected drive's FAT root. Ordinary directory searches
@@ -97,7 +119,7 @@ enumerate the root once and return user 0 in the file entries.
 | 2 | Sequential write limit. |
 | 4 | Unwritten random extent. |
 | 6 | Random record outside the supported range. |
-| `0xFF` | No matching entry, filesystem error, or invalid secondary buffer. |
+| `FFh` | No matching entry, filesystem error, or invalid secondary buffer. |
 
 Search First (17) and Search Next (18) copy a 128-byte directory sector to DMA
 and return the matching slot in A. Slots 0–2 hold file extents or unused
@@ -112,7 +134,7 @@ The 15-byte CP/M 2.2 disk parameter block describes virtual geometry.
 | +2, +3, +4 | BSH 6, BLM 63, EXM 3. |
 | +5–6 | DSM 1023, for 1,024 blocks of 8 KiB. |
 | +7–8 | DRM 1023, for 1,024 directory slots. |
-| +9, +10 | AL0 `0xF0`, AL1 0, reserving four directory blocks. |
+| +9, +10 | AL0 `F0h`, AL1 0, reserving four directory blocks. |
 | +11–12, +13–14 | CKS 0, OFF 0. |
 
 The standalone and CP/NET allocation vectors are 128 bytes with one bit per
@@ -140,9 +162,9 @@ FAT short writes report disk-full errors.
 ## RomWBW SNIOS replies
 
 NDOS routes mapped drives to SNIOS and local drives to the local BDOS. SNIOS
-handles the CP/NET packet on the Z80. The AVR accepts the [shared BDOS request]
-instead of the former packet send and receive opcodes C0h and C1h. Update both
-requesters on an older [combo disk].
+translates CP/NET packets on the Z80 into [shared BDOS request] calls on the
+AVR. Keep both requesters in sync with firmware when updating an older
+[combo disk].
 
 NDOS passes a request address in BC to SNDMSG. SNIOS submits at most one shared
 BDOS call, saves the reply in 170 bytes of resident Z80 memory and copies it to
@@ -153,11 +175,11 @@ and a 128-byte record.
 
 | Packet offset | Field | Use |
 | --- | --- | --- |
-| +0 | `fmt` | Request `0x00`, response `0x01`. |
-| +1 | `did` | Destination node. Send to `0x00`. Replies target requester `0xFE`. |
-| +2 | `sid` | Source node. Server replies use `0x00`. |
+| +0 | `fmt` | Request `00h`, response `01h`. |
+| +1 | `did` | Destination node. Send to `00h`. Replies target requester `FEh`. |
+| +2 | `sid` | Source node. Server replies use `00h`. |
 | +3 | `fnc` | Function number, echoed in the reply. |
-| +4 | `siz` | Payload length minus one, `0x00–0xFF` for 1–256 bytes. |
+| +4 | `siz` | Payload length minus one, `00h–FFh` for 1–256 bytes. |
 | +5 onward | `msg` | Function-specific payload. |
 
 Use one request and one receive at a time. The server drops packets with an
@@ -166,8 +188,8 @@ reply. Send one zero payload byte for calls without an argument. Payload
 offsets in the tables are relative to `msg` (packet +5).
 
 An ordinary status uses zero for success and an opcode-specific logical result
-such as `0xFF` for a missing file or directory entry. An extended error has
-exactly two payload bytes, `0xFF` and a reason code. Common reasons are `01h`
+such as `FFh` for a missing file or directory entry. An extended error has
+exactly two payload bytes, `FFh` and a reason code. Common reasons are `01h`
 for disk I/O, `02h` for a read-only drive, `03h` for a read-only file, `04h`
 for a drive-select error, `08h` for an existing destination file and `09h` for
 invalid FCBs or malformed requests. Other functions receive a local success
@@ -192,7 +214,7 @@ searches enumerate the root once with user 0 in the file entries.
 | 20, 33 | User and FCB | Status, FCB, and 128-byte record at +37–164. A logical error or EOF returns only status and FCB. |
 | 21, 34, 40 | User, FCB, and 128-byte record at +37–164 | Status and FCB (37 bytes). Write sequential, random, or random with zero fill. |
 | 17 | Current drive at +0, user at +1, FCB at +2–37 | Directory slot and 32-byte entry for regular search. FCB drive `3Fh` selects the current drive and scans all network users. FCB drive `BFh` starts a CP/M 3 full directory scan. |
-| 18 | Placeholder at +0 and user at +1 | Continue the saved search. Regular results use the same format as 17. Exhaustion returns one `0xFF` byte. |
+| 18 | Placeholder at +0 and user at +1 | Continue the saved search. Regular results use the same format as 17. Exhaustion returns one `FFh` byte. |
 | 42, 43 | User, FCB, and two-byte little-endian file ID at +37–38 | Status and FCB (37 bytes). SNIOS acknowledges the call and echoes the FCB. |
 
 Both requesters retain the client drive byte when copying an FCB reply. They
@@ -230,12 +252,13 @@ Drive operands at payload +0 use zero-based server drives 0–7.
 | 24, 29 | Placeholder | Two-byte login or effective read-only vector. |
 | 27, 31 | Drive | 128-byte allocation vector or 16-byte DPB. |
 | 37 | Two-byte little-endian drive mask | Status. Close selected drives' files and searches and clear their temporary protection. |
-| 38, 39 | Two-byte little-endian drive mask | Status. Drive access acknowledges the mask. Drive free releases the selected files and searches. |
+| 38 | Two-byte little-endian drive mask | Local success (`DRV_ACCESS` acknowledged in SNIOS). |
+| 39 | Two-byte little-endian drive mask | Status. Forwards the drive mask low byte to the AVR (`DRV_FREE`) to release selected files and searches. |
 | 46 | Drive | Fixed three-byte little-endian count of 65,280 usable 128-byte records (`00 FF 00`). |
 | 48, 98 | Placeholder or flag byte | Status. Sync or close the cached files on exported drives. |
 | 64 | Eight password bytes | Local success. |
 | 65 | Placeholder | Local success. |
-| 70 | Compatibility byte | Status. The server acknowledges the compatibility byte. All closes release the FAT handle, and later I/O reopens the file from the FCB. |
+| 70 | Compatibility byte | Local success (acknowledged in SNIOS). All closes release the FAT handle, and later I/O reopens the file from the FCB. |
 | 71 | Placeholder | 23-byte record. +0 temporary drive, +1 server status, +2 server ID, +3 maximum requesters (1). The temporary drive is FFh. Other bytes are zero. |
 | 101 | Drive | One label byte, `01h` for a directory label with file dates and passwords disabled. |
 | 105 | Placeholder | Five-byte clock value. Two-byte day count (1 = January 1, 1978) followed by BCD hour, minute, and second. Unavailable time returns five zero bytes. |
@@ -260,7 +283,7 @@ file service.
 [BDOS file operations]: ../../firmware/lib/emulation/bdos
 [shared BDOS request]: #shared-bdos-service-50h57h
 [combo disk]: ../developer/romwbw-port.md#cpnet-client-archives
-[Resident driver]: https://github.com/jblang/RomWBW/blob/fe343d991f0674f0e5569e3bb3cbc900e7eb2726/Source/CPNET/z80ctrl/snios.asm
+[Resident driver]: https://github.com/jblang/RomWBW/blob/860bd9e2969a3dbe47c06a99e360d0d5e6f3855e/Source/CPNET/z80ctrl/snios.asm
 [BDOS command declarations]: ../../firmware/lib/emulation/bdos/bdos.h
 [Guest export test]: ../../guest/cpntest.asm
 [CP/NET reference manual]: https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf
