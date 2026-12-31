@@ -91,7 +91,13 @@ static NOINLINE FRESULT stream_rom(FIL* file, uint32_t size)
                                 scratch, sizeof scratch, true, true, NULL);
 }
 
-enum { ROM_UNKNOWN, ROM_BAD_REV, ROM_NATIVE, ROM_SIMH };
+/** @brief Classification returned by identify_rom(). */
+enum {
+    ROM_UNKNOWN, /**< No recognized RomWBW z80ctrl header or marker. */
+    ROM_BAD_REV, /**< Native Z8CI marker with an unsupported revision. */
+    ROM_NATIVE,  /**< Native RomWBW ROM matching CONTROL_REVISION. */
+    ROM_SIMH     /**< SBC_simh_z80ctrl ROM using SIMH FDh hard disks. */
+};
 
 /** @brief Identify a RomWBW image from its page-zero signature and Z8CI marker.
  * @param file Open ROM file handle.

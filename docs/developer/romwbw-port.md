@@ -210,8 +210,8 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [HBIOS]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/hbios.asm
 [wire reference]: ../reference/control-interface.md
 [Simple serial driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/sser.asm
-[Z8CDSK driver]: ../../guest/RomWBW/Source/HBIOS/z8cdsk.asm
-[Z8CRTC driver]: ../../guest/RomWBW/Source/HBIOS/z8crtc.asm
+[Z8CDSK driver]: https://github.com/jblang/RomWBW/blob/7204d6873f55de57e0d53a1ff454ddcb89ab3bd2/Source/HBIOS/z8cdsk.asm
+[Z8CRTC driver]: https://github.com/jblang/RomWBW/blob/7204d6873f55de57e0d53a1ff454ddcb89ab3bd2/Source/HBIOS/z8crtc.asm
 [RTC commands]: ../reference/control-interface.md#timer-and-rtc-commands-10h17h
 [Calendar]: ../../firmware/lib/emulation/calendar.c
 [z80ctrl timer driver]: https://github.com/jblang/RomWBW/blob/1e61ca4f216d44c2ec36cd2872efb72a7da55b48/Source/HBIOS/z8ctmr.asm

@@ -180,6 +180,7 @@ def check(profile, options, out, doxygen):
         ("firmware/lib/emulation/control.c", ("control_sel_write", "execute", "submit")),
         ("firmware/lib/emulation/dma.c", ("dma_load_prg",)),
         ("firmware/lib/emulation/fat/fat.c", ("fat_control_execute",)),
+        ("firmware/lib/emulation/simh/timing.c", ("timing_set_speed",)),
     ):
         for name in functions:
             implementation(source, name)
@@ -215,7 +216,7 @@ def check(profile, options, out, doxygen):
         ("simh/clock.c", "clock_get"),
         ("simh/files.c", "files_find"),
         ("simh/tape.c", "tape_attach"),
-        ("simh/timing.c", "timing_set_speed"),
+        ("simh/timing.c", "timing_stopwatch"),
         ("simh/image.c", "simh_image_mount"),
         ("simh/sector.c", "sector_read_block"),
         ("simh/floppy.c", "simh_floppy_select"),
