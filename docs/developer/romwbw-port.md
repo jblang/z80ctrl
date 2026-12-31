@@ -21,23 +21,16 @@ When `FEAT_BANKING=1`, the AVR autodetects both supported memory boards.
 title: Z80 64 KiB window mapping on MM_Z80CTRL and MM_Z2
 ---
 block-beta
-    columns 2
-
-    block:z8c:1
-        columns 1
-        z8c_title["MM_Z80CTRL (512 KiB RAM, port 78h)"]
-        z8c_hi["8000h–FFFFh (32 KiB)<br/>Bank 15 (common)"]
-        z8c_lo["0000h–7FFFh (32 KiB)<br/>Bank 0–14 via port 78h"]
-    end
-
-    block:z2:1
-        columns 1
-        z2_title["MM_Z2 (512 KiB ROM + 512 KiB RAM, enable 7Ch)"]
-        z2_3["C000h–FFFFh (16 KiB) — port 7Bh"]
-        z2_2["8000h–BFFFh (16 KiB) — port 7Ah"]
-        z2_1["4000h–7FFFh (16 KiB) — port 79h"]
-        z2_0["0000h–3FFFh (16 KiB) — port 78h"]
-    end
+    columns 5
+    space a0["0000h–3FFFh"] a1["4000h–7FFFh"] a2["8000h–BFFFh"] a3["C000h–FFFFh"]
+    l1["MM_Z80CTRL<br/>512 KiB RAM"] z8c_lo["32 KiB switchable<br/>Banks 0–14 via 78h"]:2 z8c_hi["32 KiB common<br/>Bank 15 (fixed)"]:2
+    l2["MM_Z2<br/>512K ROM + 512K RAM<br/>enable 7Ch"] z2_0["16 KiB<br/>port 78h"] z2_1["16 KiB<br/>port 79h"] z2_2["16 KiB<br/>port 7Ah"] z2_3["16 KiB<br/>port 7Bh"]
+    style a0 fill:none,stroke:none
+    style a1 fill:none,stroke:none
+    style a2 fill:none,stroke:none
+    style a3 fill:none,stroke:none
+    style l1 fill:none,stroke:none
+    style l2 fill:none,stroke:none
 ```
 
 | RomWBW configuration | Target board |
