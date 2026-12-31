@@ -8,38 +8,31 @@ reference].
 
 ## Default ports
 
-The dispatcher uses the low eight address bits. Use J4 pins 11–12 on
-Rev 6 for all I/O addresses, or pins 3–4 (`00h–3Fh`) to cover the console,
-control block (including native RTC and block disk services) and floppy ports
-while letting external bank switch and video hardware complete their cycles
-directly. Only addresses covered by active wait states respond. Selecting
-`00h–3Fh` disables the compatibility ports at `FDh` and `FEh`, and periodic
-SIMH interrupts still require `00h–FFh`. If you move an emulated port, the
-jumper must still cover its address.
+The dispatcher uses the low eight address bits and only answers ports inside
+the active J4 `/WAIT` quadrant. Use J4 pins 11–12 (`00h–FFh`) for all ports, or
+pins 3–4 (`00h–3Fh`) to cover Quadrant 0 while letting external hardware in the
+other quadrants run unwaited (disabling `A9h–AAh`, `FDh` and `FEh`). Rev 5/6
+firmware built with `IOWAIT_ALL` probes J4 at startup and disables software
+peripherals outside the detected quadrant (marked `(disabled)` in `survey`).
+If you move an emulated port, J4 must still cover it.
 
-- [J4 jumper settings]
+| Quadrant (J4) | Ports (hex) | Type | Use |
+| --- | --- | --- | --- |
+| `00h–3Fh` (3–4) | `05–06` | SW | `z80ctrl` CTRL and DATA |
+| `00h–3Fh` (3–4) | `08–0A` | SW | Optional Altair 88-DISK floppy (`FEAT_SIMH_FLOPPY=1`); write `08` selects drive |
+| `00h–3Fh` (3–4) | `10–17` | SW | ACIA0 (`10–11`, UART0 console), ACIA1 (`12–13`, aux/tape), ACIA2–3 (`14–17`, detached until `attach`) |
+| `00h–3Fh` (3–4) | `00–04`, `07`, `0B–0F`, `18–3F` | — | Unassigned in Quadrant 0 |
+| `40h–7Fh` (5–6) | `78–7C` | HW | External bank-switch hardware (`MEM_BANK_BASE`, `FEAT_BANKING=1`); `MM_Z80CTRL` and AltairZ80 CP/M 3 use `78` |
+| `80h–BFh` (7–8) | `A9–AA` | SW | MSX keyboard column and row (`MSX_KEY_BASE`, `FEAT_MSX_KEY=1`) |
+| `80h–BFh` (7–8) | `BE–BF` | HW | Autodetected TMS9918A video (`FEAT_TMS9918=1`) |
+| `C0h–FFh` (9–10) | `FD` | SW | SIMH hard disk controller (`FEAT_SIMH_HDSK=1`) |
+| `C0h–FFh` (9–10) | `FE` | SW | SIMH003 pseudo-device (`FEAT_SIMH_PSEUDO=1`) |
+| `C0h–FFh` (9–10) | `FF` | HW | SN76489 sound (`SN76489_PORT`, `FEAT_SN76489=1`) |
 
-| Ports (hex) | Use |
-| --- | --- |
-| 05 / 06 | `z80ctrl` CTRL and DATA. |
-| 08 / 09 / 0A | `floppy` block. Optional Altair 88-DISK status / control / data. A write to 08 selects the drive. |
-| 10 / 11 | ACIA0, UART0 console. |
-| 12 / 13 | ACIA1, auxiliary serial or reader/punch, detached at startup. |
-| 14 / 15 | ACIA2, unattached until opened with `attach`. |
-| 16 / 17 | ACIA3, unattached until opened with `attach`. |
-| 00–04, 07, 0B–0F, 18–3F | No default firmware assignment in Quadrant 0. |
-
-All four serial pairs remain available with `FEAT_SIMH_FLOPPY=0`.
-
-| Ports (hex) | Compatibility |
-| --- | --- |
-| 0B–0F | Former assignments were file DMA (0B), BDOS and CP/NET DMA (0C), serial CP/NET (0D–0E), and the SC737-compatible timer (0F). Standalone BDOS, native files, and CP/NET now share CTRL and DATA. |
-| 40–41, 80–81 | Legacy ACIA addresses. Set `ACIA_BASE` to 40h or 80h and select a matching `/WAIT` range. All four pairs move together. |
-| 78–7C | External bank-switch hardware (`MEM_BANK_BASE`, default `78h`, autodetected when `FEAT_BANKING=1`). The ROMless `MM_Z80CTRL` and regenerated AltairZ80 CP/M 3 configurations use `78h`. |
-| A9–AA | MSX keyboard column and row (`MSX_KEY_BASE`, default `A9h`, when `FEAT_MSX_KEY=1`). Disabled when outside the active J4 `/WAIT` range. |
-| FD | SIMH raw hard disk controller compatibility port (`FEAT_SIMH_HDSK=1`). |
-| FE | SIMH003 pseudo-device compatibility port (`FEAT_SIMH_PSEUDO=1`). |
-| BE–BF, FF | Autodetected TMS9918A video ports (`FEAT_TMS9918=1`) and configured SN76489 sound port (`SN76489_PORT`, default `FFh`, when `FEAT_SN76489=1`). |
+`SW` ports are emulated by the AVR and require J4 `/WAIT` coverage; `HW` ports
+belong to external hardware and run unwaited outside J4. All four ACIA pairs
+remain available with `FEAT_SIMH_FLOPPY=0`. See [J4 jumper settings] for pin
+mappings.
 
 ## SIMH pseudo-device (FEh)
 
@@ -75,9 +68,7 @@ the stopwatch, CPU speed and tape attachments.
 
 Both formats use the same board RTC as the monitor's `date` command,
 standalone ZSDOS and FAT timestamps. **Commands 08h and 0Ah change the
-board clock.** The change survives guest exit and Z80 reset. Older firmware
-kept a separate temporary offset for each format. Remove any test writes
-that relied on those offsets before running a guest on this firmware.
+board clock.** The change survives guest exit and Z80 reset.
 
 The ZSDOS format supports 2000–2077. CP/M 3 supports 2000–2099 (day numbers
 8036–44560). Reads latch one snapshot and return all zeros for an unavailable
@@ -95,10 +86,11 @@ requested frequency, rounds the divider to an integer and limits it to
 2–255. A request of zero selects divider 2. Read back the resulting
 frequency with `1Fh`. Guest exit or Z80 reset restores the original divider.
 
-The regenerated AltairZ80 CP/M 3 BIOS uses the native two-window 512 KiB
-RAM mapper on port 78h. It keeps physical page 1 mapped at 8000h–FFFFh,
-selecting page 0 or pages 2–15 below 8000h for logical banks 0–14. The
-bank-switch routine executes in common RAM.
+SIMH banking commands `0Bh–0Dh` and `12h` are unused because the regenerated
+AltairZ80 CP/M 3 BIOS uses the native two-window 512 KiB RAM mapper on port
+78h. It keeps physical page 1 mapped at 8000h–FFFFh, selecting page 0 or
+pages 2–15 below 8000h for logical banks 0–14. The bank-switch routine
+executes in common RAM.
 
 ### SIMH files and paper tape
 
@@ -167,10 +159,23 @@ To recover from a partial command, write `01h` to FDh 32 times, as
 RomWBW does. The controller treats the first bytes as any missing
 parameters. The next reset byte clears the parser.
 
+```mermaid
+stateDiagram-v2
+    accTitle: SIMH FDh hard disk staged write lifecycle
+    [*] --> Idle
+    Idle --> Params: OUT 03h (write)
+    Params --> Params: OUT unit, sector, track(2), addr(1)
+    Params --> Staged: 6th OUT (addr hi) -> DMA read from RAM
+    Staged --> Idle: IN status (writes & syncs block -> 0/1)
+    Params --> Idle: 32x OUT 01h recovery
+    Staged --> Idle: OUT (any) / unmount / native 20h–2Fh
+```
+
 The final address OUT stages the guest-memory transfer while the AVR
-owns the bus. The status IN accepts a write. A reset before that IN
-cancels the staged write. Unmounting the target image also cancels the
-request, even if another image replaces it in the same slot.
+owns the bus. The status IN accepts a write. A reset before that IN,
+unmounting the target image (even if another image replaces it in the
+same slot), or issuing a native block command (`20h–2Fh`) cancels the
+staged write.
 A read fills the guest buffer before the status IN.
 Unknown media, out-of-range addresses, short transfers and write failures
 return error status. A read or write must fit entirely in mapped 64 KiB
@@ -210,13 +215,11 @@ without a second control write. A new control write also replaces reset. The
 control byte does not set the physical baud rate.
 
 Use [`attach`][attach] to select UARTs or files and [`survey`][survey] to
-inspect configured and detected peripherals. The four controls reset on normal
-guest exit. Monitor attachments and file positions persist unless a guest
-detaches or replaces them.
+inspect configured and detected peripherals. Normal guest exit resets the four
+control bytes and syncs any attached ACIA output files. Monitor attachments and
+file positions persist unless a guest detaches or replaces them.
 
-Older firmware used `00h–03h` for serial ports and DMA opcodes `18h` and `19h`
-to open files as serial channels. Programs that need to open files themselves
-can use the [native FAT calls].
+Programs that need to open files themselves can use the [native FAT calls].
 
 [J4 jumper settings]: classic-jumpers.md#j4-io-wait-address
 [attach]: monitor-commands.md#io-and-terminal
