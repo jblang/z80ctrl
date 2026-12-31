@@ -1,158 +1,204 @@
 # The standalone ZSDOS runtime
 
-When the monitor launches a CP/M `.COM` program directly, it loads
-`zsdos.bin` alongside it. The application calls ZSDOS on the Z80, and
-ZSDOS asks the AVR to perform file operations on the SD card. Drive A:
-is the monitor's working directory at launch. This path works without
-booting RomWBW or mounting a CP/M disk image. The [RomWBW port] covers
-the separate case of booting an operating system from the combo disk.
+This guide is for developers modifying z80ctrl's standalone CP/M `.COM`
+launcher (`zsdos.bin`, assembled from [guest/zsdos.asm]). The monitor loads
+`zsdos.bin` alongside a `.COM` program so it can run directly against FatFs
+on the SD card without booting RomWBW or mounting a disk image. For the full
+OS boot path, see the [RomWBW port].
 
-The standalone source is [guest/zsdos.asm]. It identifies the RomWBW
-revision from which its ZSDOS 1.1 console and random-record routines
-came. Keep the upstream attribution and the paired `BEGIN z80ctrl` and
-`END z80ctrl` comments around the local adaptations.
+This page covers only what z80ctrl changes or adds around ZSDOS 1.1. For
+standard CP/M 2.2 and ZSDOS behavior—calling conventions, FCB/DPB/ALV layouts,
+public header offsets, and unmodified function specifications—read the
+original manuals:
+
+- [ZSDOS 1.1 Programmer's Manual] (API, data structures, configuration area,
+  and function reference)
+- [ZSDOS Manual] (features, access modes, and differences from CP/M 2.2)
+- [upstream ZSDOS 1.1 source] (`Source/ZSDOS/zsdos.z80` in RomWBW)
+
+For wire-level opcode, argument, and reply layouts between Z80 and AVR, see
+the [BDOS and CP/NET service reference].
+
+[guest/zsdos.asm] derives from RomWBW revision
+`be6c515459f5074bfda0ee293c3d31397cb5db44`. Paired `BEGIN z80ctrl` and
+`END z80ctrl` comments enclose the local adaptations. Keep the upstream
+attribution and those fence comments when editing the file.
+
+| Area | Status in [guest/zsdos.asm] |
+| --- | --- |
+| `CALL 5` entry/exit (`entry`, `save_a`, `dos_exit`), `IX`/`DE` preservation (non-`PICKEY` build), and `commands` table | Kept from ZSDOS 1.1 |
+| Function 36 (`random_record` / `calrrc`) | Kept from ZSDOS 1.1 |
+| Console editing, echo, and typeahead (`cmnd01`, `cmnd06`–`cmnd11`, Ctrl-R retype enabled, `BGPTCH0` omitted) | Kept from ZSDOS 1.1 with one local helper (`console_slot`) |
+| 7-byte `Z8ZS` file header, `cboot` handshake, and `wboot` `HALT` exit | Added for z80ctrl |
+| Header vector defaults, `flags` masking, and relocated workspace | Modified for z80ctrl |
+| Disk, file, and directory handlers (`file_call`, `submit`, `disk_error`) | Replaced by AVR CTRL/DATA (`50h–57h`) bridge |
+| System clock (98/99) and FAT timestamp conversion (`search_dates`, `put_mtime`) | Added for z80ctrl |
+| Static `dpb`/`alvec`, four-ACIA BIOS at `FF00h`, and raw-disk stubs | Added for z80ctrl |
 
 ## From the monitor to 0100h
 
-With `FEAT_BDOS_FAT` enabled, [cli_runcom] looks for `zsdos.bin` in
-the monitor's current directory, then in the card root. This also applies
-when the monitor finds the application on its utility search path.
-The seven-byte runtime file header contains `Z8ZS`, layout revision
-`08h`, and the little-endian load address. The loader snapshots the monitor's current directory as drive `A:` via
-`bdos_capture_launch_root()`, checks the [header signature], verifies the load
-range, and rejects an application that would overlap the runtime. Only the
-payload is copied to guest memory.
+With `FEAT_BDOS_FAT` enabled, [cli_runcom] searches for `zsdos.bin` in the
+monitor's current directory, then `/zsdos.bin`. This also applies when the
+`.COM` program is found on the monitor's utility search path. Before loading
+guest RAM, the monitor:
 
-```mermaid
----
-title: Standalone ZSDOS 64 KiB memory layout
----
-block-beta
-    columns 1
-    bios["FF00h–FFFFh — BIOS jump table (warm boot, console, raw disk)"]
-    zsdos["F0FDh–FEFFh — Bootstrap (F0FDh) & ZSDOS kernel (F100h, CALL 5 target F106h)"]
-    tpa["0100h–F0FCh — TPA (.COM program)"]
-    dma["0080h–00FFh — Command tail & initial 128-byte DMA buffer"]
-    fcb["005Ch–007Fh — Default FCBs (005Ch, 006Ch)"]
-    vec["0000h–005Bh — Vectors (0000h warm boot, 0003h IOBYTE, 0005h BDOS)"]
-```
+1. Ends any active Z80 session and snapshots the current directory as drive
+   `A:` via `bdos_capture_launch_root()`.
+2. Validates the seven-byte runtime file header against [header signature]:
+   magic `Z8ZS`, layout revision `08h`, little-endian load address `F0FDh`,
+   and payload reaching at least `FF33h`.
+3. Rejects any `.COM` program whose end address (`0100h + size`) would overlap
+   the runtime at `F0FDh`.
+4. Copies only the `zsdos.bin` payload (stripping the file header) and the
+   `.COM` payload into guest memory, resets the Z80 to `F0FDh`, and calls
+   `bdos_init()` to populate default FCBs and the command tail.
 
-| Z80 region | Who initializes it |
-| --- | --- |
-| `0000h`, `0003h`, `0005h` | Runtime `cboot` sets `iobyte` (`0003h`) to `54h`, installs jumps to BIOS warm boot and `F106h`, and probes `SYSINFO` (`01h`) for `Z8`, revision `2`, and `CTRL_FEAT_BDOS_FAT` (halting via `wboot` on mismatch) before resetting disks and calling `0100h`. |
-| `005Ch`, `006Ch`, `0080h` | AVR `bdos_init` fills default FCB names and command tail. |
-| `0100h` | Monitor loads the `.COM` payload; `cboot` calls it after disk reset. |
-| `F0FDh`, `F100h`, `FF00h` | Monitor copies `zsdos.bin` payload and resets Z80 to `F0FDh`. |
+At `F0FDh`, `cboot` sets `SP` to `FFFFh`, sets `user` to `0` and `iobyte`
+(`0003h`) to `54h`, and installs jumps to `wbootf` at `0000h` and `start`
+(`F106h`) at `0005h`. Before launching the application, it probes `SYSINFO`
+(`01h`) for a 16-byte reply containing `Z8`, revision `2`, and
+`CTRL_FEAT_BDOS_FAT` (halting via `wboot` on mismatch). It then issues
+Function 13 (disk reset) and calls `0100h`.
 
-A return from the COM falls through to warm boot. The BIOS executes
-`HALT`. With the normal halt break enabled, [z80_run] closes the guest's
-open files and returns to the launcher. `bdos_finish` then clears the
-standalone launch flag.
+Returning from the `.COM` program or jumping to `0000h` enters `wboot`, which
+executes `HALT`. With the normal halt break enabled, [z80_run] closes open FAT
+handles and returns to the monitor; `bdos_finish()` clears the standalone
+launch flag.
 
-When adding code or workspace, check the padding at the end of the
-assembly. The final padding directive places `bios` at `FF00h`. The jump
-table order and the vectors following the six-byte `ZSDOS ` identifier
-are visible to guest programs.
+| Address | Contents | Initialized by |
+| --- | --- | --- |
+| `0000h–005Bh` | Warm-boot jump (`0000h`), `IOBYTE` (`0003h`), BDOS jump (`0005h`) | `cboot` sets `iobyte` to `54h`, installs jumps to `wbootf` and `F106h`, and probes `SYSINFO` (`01h`). |
+| `005Ch–007Fh` | Default FCBs (`005Ch`, `006Ch`) | AVR `bdos_init()` populates name fields from the first two arguments. |
+| `0080h–00FFh` | Command tail and initial 128-byte DMA buffer | AVR `bdos_init()` writes the command tail. |
+| `0100h–F0FCh` | Transient Program Area (`.COM` payload) | Monitor loads the `.COM` file; `cboot` calls `0100h` after disk reset. |
+| `F0FDh–FEFFh` | Bootstrap (`F0FDh`), ZSDOS header (`F100h`), `CALL 5` target (`F106h`), kernel code and workspace | Monitor strips the 7-byte header, copies the payload, and resets Z80 to `F0FDh`. |
+| `FF00h–FFFFh` | Built-in BIOS jump table (warm boot, four ACIAs, raw-disk stubs) | Monitor copies the payload; `ds kernel+0e00h-$` aligns `bios` to `FF00h`. |
 
-## How CALL 5 dispatches and returns
+When adding code or workspace in [guest/zsdos.asm], check the
+`ds kernel+0e00h-$` padding before `bios` so the jump table stays at `FF00h`.
+Guest programs rely on the public vector offsets after the six-byte
+`'ZSDOS '` identifier at `F100h` and on the BIOS jump-table order.
 
-A COM program calls `0005h` with the BDOS function number in C and its
-operand in DE. In [guest/zsdos.asm], start at `entry`. It saves DE in
-`arword`, keeps a separate copy to restore to the caller, and sets IX to
-the operand so a file handler can address fields in the FCB. It saves the
-original function number in `funct` before reusing C for dispatch.
+## ZSDOS header and omitted Z-System features
 
-The `commands` table contains handler addresses. Functions 0–48 index it
-directly. Functions 98–103 occupy entries 49–54. A change to the supported
-range needs to match both the bounds checks in `entry` and the table order.
-An out-of-range call returns the initial value of `pexit`, zero.
+The public header at `F100h` preserves standard ZSDOS 1.1 offsets (`'ZSDOS '`,
+`start`, `errors`, `path`, `wheel`, `flags`, `gstime`, stamp hooks, and
+`unload`). Function 12 returns `0022h` (CP/M 2.2) and Function 48 returns
+`5311h` (ZSDOS 1.1). Several Z-System features are intentionally disabled or
+narrowed:
 
-`entry` saves the application's SP and switches to a 96-byte kernel stack.
-It pushes the return addresses itself, then jumps to the handler with
-`JP (HL)`. The stack at that jump determines where each handler returns.
+- **`path` and `wheel` are zero.** Shared FAT directories are configured at
+  the monitor with `share` rather than a ZCPR search path, and standalone
+  execution has no wheel byte.
+- **Function 39 is a no-op.** The fixed-disk login vector returns `0`.
+- **`flags` (Functions 100/101) masks writes with `04h`.** Only bit 2
+  (preserve temporary drive write protection across disk resets) is kept.
+  Upstream relog, path, and public-file flag bits are ignored.
+- **Stamp and unload hooks.** `gstime` points to `clock_service` and `putstv`
+  to `put_mtime`. `getstv` (Function 102) and the last-access, create, update,
+  and disable-stamping hooks all point to `unavailable` (returns `FFh`), and
+  `unload` is `0`.
+- **Relocated private workspace.** Upstream ZSDOS places variables and the
+  kernel stack in a BGii/ZRDOS-compatible low-RAM block. Here `dpb`, `alvec`,
+  the 96-byte kernel stack, and `selected_*` state sit after the console
+  routines, with no BGii low-RAM layout guarantees.
 
-```mermaid
----
-title: ZSDOS kernel stack at JP (HL) for Function 11 vs Function 20
----
-block-beta
-    columns 3
-    h0["Offset"] h1["Function 11 (console status)"] h2["Function 20 (sequential read)"]
-    o1["stack_top − 2"] f11a["caller's IX"] f20a["caller's IX"]
-    o2["stack_top − 4"] f11b["dos_exit"] f20b["dos_exit ← SP"]
-    o3["stack_top − 6"] f11c["save_a ← SP"] f20c["(unused)"]
-```
+<a id="follow-a-call-5-read"></a>
 
-For functions 0–11, a handler that returns with `RET` goes through `save_a`,
-which zero-extends A and falls through to `save_hl` to set `pexit`.
-For function 20, `submit` sets `pexit` from the AVR reply. On success
-`file_call` returns straight to `dos_exit`. In both examples `dos_exit`
-restores IX, SP and DE, then returns the result in HL, with L also in A
-and H in B. The saved SP and `pexit` are shared workspace, so calling
-BDOS again from inside a handler would overwrite the outer call's state.
+## FAT disk bridge
 
-## Follow a CALL 5 read
+Upstream ZSDOS's sector blocking, directory scanner, and allocation engine are
+replaced by `file_call`, `submit`, and `disk_error` communicating with the
+[AVR handler] over CTRL (`05h`) and DATA (`06h`). Standalone ZSDOS shares
+[drive selection], [record_transfer], and the `50h–57h` command set with the
+RomWBW CP/NET requester.
 
-1. **Select the buffer.** Function 26 dispatches to `set_dma`. It saves
-   DE in the Z80 variable `dma` for subsequent calls. Its initial value
-   is `0080h`.
-2. **Request a record.** On function 20, DE points to the open FCB.
-   `file_call` loads the original function number from `funct`.
-   `submit` checks the `selected_valid` mask (bits 0–2 for FCB, DMA and flags)
-   to skip `51h`/`52h`/`53h` setters when those values are unchanged, then
-   writes command 54h to CTRL for a sequential read.
-3. **Complete the read.** The [AVR handler] uses [drive selection] to map A: to the
-   launch directory and configured drives B: through H: to monitor
-   exports. After [record_transfer] succeeds, the handler writes
-   128 bytes to the selected Z80 buffer and updates the FCB. When the Z80 resumes,
-   `submit` reads the DATA reply and saves the result in `pexit`.
-
-`file_call` inspects both reply bytes. A low byte of 1 means EOF on a
-record read. A result of `00FFh` can mean a filename miss. A low byte of
-`FFh` with a nonzero error class in H selects an installed handler from
-`errors`. The default `disk_error` uses `ermode` to decide whether to
-print a diagnostic and whether to return to the caller.
-
-<a id="bdos-mailbox-layout"></a>
+Drive `A:` maps to the launch directory captured by `cli_runcom()`, and drives
+`B:`–`H:` map to monitor `share` exports. Users `0–31` all share the selected
+drive's FAT root. The 15-byte `dpb` and 128-byte `alvec` live statically in
+Z80 RAM; `get_dpb` (Function 31) returns `dpb` locally, while `get_alv`
+(Function 27) validates the drive on the AVR before returning `alvec`.
 
 ### BDOS control requests
 
-The AVR keeps the selected FCB and DMA addresses, default drive,
-temporary protection mask and error mode for the standalone session.
-ZSDOS starts at user 0. It sends user numbers for open, create and
-Search First. It keeps its application DMA pointer and sends the
-packed FAT timestamp address separately for function 103.
+`submit` avoids repeating address and flag setters when nothing changed:
 
-Commands 51h and 52h select addresses. Command 53h sets the temporary
-write-protection mask and error mode synchronously. Commands 54h–57h handle
-the four common record operations. Other operations use 50h with a fixed
-three-byte payload (function byte plus two-byte argument word). The reply is a
-result word and a directory byte count. The [wire reference] lists the full
-sequences.
+- **Lazy state sync (`selected_valid`).** Bits 0–2 record whether the AVR
+  already holds the current FCB address (`51h`), DMA address (`52h`), and
+  `rodsk`/`ermode` pair (`53h`). `submit` checks the FCB address only for
+  functions that use it (15–23 except 18, 30, 33–36, 40, and 103). Changing
+  DMA (`set_dma`) clears bit 1; changing `ermode` (`error_mode`), setting
+  temporary write protection (`set_ro`), or clearing protection on reset
+  (`reset_protection`) clears bit 2; `reset_drives` (Function 13) clears all
+  three bits and resets `dma` to `0080h`.
+- **Fast record commands vs. generic `50h`.** Sequential and random read/write
+  (Functions 20, 21, 33, and 34) send a single command byte (`54h–57h`) to
+  CTRL and read one DATA byte; the second (high error-class) byte is read
+  only when the low byte is `FFh`. All other forwarded functions send `50h`,
+  the function byte, and a little-endian argument word (`user` in the low byte
+  for 15, 17, and 22; `packed_stamp` address for 103; otherwise `arword`),
+  then read a two-byte result word. See the [wire reference] for full command
+  sequences.
+- **Error-class mapping.** When `file_call` receives `L = FFh` with a nonzero
+  `H`, it clamps values outside `1–4` to `1` and remaps AVR error classes into
+  ZSDOS's public `errors` table: class `1` → `errors[0]` (bad sector),
+  class `4` → `errors[1]` (select error), class `2` → `errors[2]` (drive R/O),
+  and class `3` → `errors[3]` (file R/O). It passes the matching string in
+  `DE` and the class in `B` to the installed handler. The default `disk_error`
+  honors Function 45 `ermode` (bit 0 suppresses the message, bit 1 returns the
+  error directly); on a bad sector it drains typeahead and waits for a
+  keypress (Ctrl-C warm boots). Other unhandled errors clear `ermode` and
+  execute `RST 0`.
 
-## Where to change a handler
+Note that `select_drive`, `reset_drives`, and `reset_mask` update the Z80's
+local `drive`, `dma`, `selected_valid`, and `rodsk` state only after the AVR
+returns with a zero high byte.
 
-- **Console and character devices.** The console routines handle line
-  editing, echo and typeahead on the Z80. `console_slot` picks one of
-  four `lastch` slots so changing the console preserves each device's
-  buffered byte. The BIOS entries use the I/O byte at `0003h` to route
-  the console, reader, punch and list devices to their ACIAs.
-- **Record positioning.** `random_record` (function 36) calculates the
-  random record number in the caller's FCB on the Z80. Changes to how a
-  record is located or transferred in a FAT file belong in
-  [record_transfer].
-- **Clock and file dates.** Functions 98 and 99 call the installed
-  `gstime` vector. The default `clock_service` calls the native synchronous
-  RTC commands `13h` (`GET_RTC`) and `17h` (`SET_RTC`) directly. For directory
-  searches, `search_dates` calls
-  `file_call`, then converts the returned FAT timestamps in the guest
-  buffer. In the other direction, the default `putstv` hook, `put_mtime`,
-  validates and packs a modification stamp before submitting function 103.
+## Clock and FAT file timestamps
 
-The raw disk BIOS entries at `FF00h` have fixed jump-table positions.
-`seldskf` jumps to `nodisk` and returns a null disk parameter header.
-`readf` and `writef` jump to `nosector` and return error 1. See the
-[runtime reference] for directory searches, drive exports and disk geometry.
+Three small hooks adapt ZSDOS's clock and stamping APIs to z80ctrl's RTC and
+FAT directory entries:
+
+- **System clock (Functions 98/99).** The default `gstime` handler
+  (`clock_service`) rejects a six-byte buffer that wraps `FFFFh`, then calls
+  the native synchronous RTC commands `13h` (`GET_RTC`) and `17h` (`SET_RTC`)
+  directly on ports `05h`/`06h`, bypassing `50h`. Programs can still replace
+  the `gstime` vector.
+- **Directory search stamps (Functions 17/18).** `search_dates` calls
+  `file_call`; when `pexit` returns matching slot `0–2`, `decode_fat` converts
+  the AVR's three packed FAT write dates in slot 3 (starting at `dma + 3*32 +
+  5`, stride 10) in place into little-endian CP/M day counts (day 1 =
+  1978-01-01, treating 2100 as a common year) and packed BCD hour/minute.
+  Missing or invalid dates are cleared to four zero bytes.
+- **Modify stamp write (Function 103).** The default `putstv` handler
+  (`put_mtime`) checks that the 15-byte buffer at `dma` does not wrap
+  `FFFFh`, validates the third five-byte BCD stamp (modify time, years
+  1980–2077; `78`/`79` are rejected), packs it into `packed_stamp` (four-byte
+  FAT date/time with zero seconds), and submits Function 103 with that
+  address. Function 102 (`getstv`) and creation/access stamps return `FFh`.
+
+## Embedded four-ACIA BIOS and console adaptation
+
+Inside the kept ZSDOS 1.1 console code, `console_slot` is the only local
+modification. Upstream ZSDOS holds a single `LASTCH` byte; z80ctrl expands it
+into a four-byte `lastch` array indexed by `iobyte` (`0003h`) bits `0–1`, so
+changing the console device preserves each ACIA's buffered byte. `console_slot`
+reads `0003h` on every call so programs that modify `IOBYTE` directly (without
+Function 8) stay consistent. `gcons2` sets bit 7 so buffered NUL bytes are
+distinguished from an empty slot.
+
+Because standalone `.COM` execution has no separate CP/M BIOS, `bios` at
+`FF00h` embeds minimal character and stubbed disk routines:
+
+- **Four-ACIA `IOBYTE` routing.** `acia_port` maps each two-bit `IOBYTE` field
+  (`CON`, `RDR`, `PUN`, `LST`; default `54h`) to ports `10h + 2*unit` (status)
+  and `+1` (data). Only `conin` strips bit 7.
+- **Raw-disk jump-table stubs.** `seldskf` jumps to `nodisk` (returns null DPH
+  in `HL`). `readf` and `writef` jump to `nosector` (returns error `1` in `A`).
+  `homef`, `settrkf`, `setsecf`, `setdmaf`, and `sectran` jump to `noop`.
+
+See the [runtime reference] for virtual disk geometry, directory search
+limits, and FAT timestamp behavior from a CP/M application's point of view.
 
 ## Build and verify
 
@@ -179,6 +225,10 @@ disposable media.
 
 [RomWBW port]: romwbw-port.md
 [guest/zsdos.asm]: ../../guest/zsdos.asm
+[ZSDOS 1.1 Programmer's Manual]: https://github.com/jblang/RomWBW/blob/860bd9e2969a3dbe47c06a99e360d0d5e6f3855e/Doc/CPM/ZSDOS%20Programmers%20Manual.pdf
+[ZSDOS Manual]: https://github.com/jblang/RomWBW/blob/860bd9e2969a3dbe47c06a99e360d0d5e6f3855e/Doc/CPM/ZSDOS%20Manual.pdf
+[upstream ZSDOS 1.1 source]: https://github.com/jblang/RomWBW/blob/860bd9e2969a3dbe47c06a99e360d0d5e6f3855e/Source/ZSDOS/zsdos.z80
+[BDOS and CP/NET service reference]: ../reference/bdos-service.md
 [cli_runcom]: ../../firmware/src/cpm.c
 [header signature]: ../../firmware/lib/emulation/bdos/bdos.h
 [z80_run]: ../../firmware/lib/bus/z80.c
