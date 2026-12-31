@@ -69,15 +69,24 @@ Z80CTRL_SUITE=monitor Z80CTRL_KEEP=1 pio run -e host -t integration
 | `both` | `monitor`, `disasm` and `guests` | Same as `guests` |
 | `all` | `both` and `romwbw` | Guest binaries, ROM and combo disk |
 
-With `Z80CTRL_CARD` set, `both` and `all` skip `disasm` so you can test
-the supplied binaries without building z80asm.
+| Environment variable | Purpose |
+| --- | --- |
+| `Z80CTRL_SUITE` | Select one suite group (default `both` for `integration`, `all` for `integration-all`). |
+| `Z80CTRL_CARD` | Path to an extracted or locally staged `sd_card` directory; skips `disasm` in `both` and `all`. |
+| `Z80CTRL_SEED` | Seed controlling RomWBW prompt delay and alternate bank selection (default `0`). |
+| `Z80CTRL_KEEP` | Set to `1` to retain temporary images, logs and traces after the run. |
+| `Z80CTRL_BOOT_IDLE` | Seconds to wait at the first boot menu in PTY terminal tests (default `0.2`). |
+
+Interactive sessions also accept `Z80CTRL_IMAGE` to reopen a saved disk image
+(see [Run the monitor on your computer]).
 
 On macOS and Linux the [terminal tests] also drive the interactive
 launcher through a pseudoterminal. The `monitor` group checks editing,
 guest control keys, saved images and terminal recovery. The `both` group
 adds GREET's debugger stops and ACIA trace. The `all` group boots both
-CP/M versions in that session. Set `Z80CTRL_BOOT_IDLE` to the number of
-seconds to wait at the first boot menu. The default is 0.2 seconds.
+CP/M versions in that session.
+
+## What each suite checks
 
 ### Check monitor and file operations
 
@@ -115,7 +124,7 @@ halted Z80. The following cases isolate device and filesystem failures.
 | `dsktest-block` | `dsktest` refuses a 512-byte block image and leaves it unchanged. |
 | `dsktest-short-floppy` and `dsktest-empty-floppy` | `mount` rejects short and empty disk images and leaves their bytes unchanged. |
 
-## Check the packaged AltairZ80 disks
+### Check the packaged AltairZ80 disks
 
 The five images from Peter Schorn’s [CP/M 2.2 archive] are stored
 unchanged in `guest/assets/` with uppercase names. The staging target
@@ -130,11 +139,12 @@ runs `FAC.COM` from `APP.DSK`. Under CP/M 3 it checks that drive I: is
 empty, then copies a file to `HD.DSK` and back through the SIMH reader
 and writer and compares the bytes.
 
-## Replay a boot
+### Replay a boot
 
 Use the `romwbw` group with `integration` to boot the ROM and disk
 already in `guest/build/sd-card/romwbw/`. Set `Z80CTRL_CARD` to use
-another card. Allow space for twelve 64 MiB images.
+another card. Allow space for **22** 64 MiB images (about 1.4 GiB: one
+template, `old-rom`, 16 main scenarios and four `bad-*` requester cases).
 
 ```sh
 Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 Z80CTRL_KEEP=1 pio run -e host -t integration
@@ -155,14 +165,19 @@ still be visible at the first fetch before the run loop clears it.
 
 | Cases | What to compare |
 | --- | --- |
+| `old-rom` | Rejects a ROM lacking the `Z8CI\x02` revision-2 marker before altering manual or automatic mounts. |
 | `bare` and `ls` | Both return quietly on the halt key. The second lists the directory before booting and enables `watch halt on`. |
 | `pending` and `banks` | Boot with a halt request already queued or with a different initial bank selection. |
-| `incompatible` | The monitor refuses to start RomWBW with a 128-byte hard disk in B: and preserves the manual mount. |
-| `acia` and `sparse` | With all four ACIAs attached or just ACIA0 and ACIA3, HBIOS starts one SSER console on ACIA0. |
+| `mounts` | Preserves manual `A:` floppy and `I:` Altair HDSK mounts, enforces the RomWBW mount lock across pause/resume without reset, then releases on explicit `reset` and boots `Z8CDSK7:`. |
+| `debug-halt` | Confirms a debugger `HALT` stops execution and releases the RomWBW mount lock. |
+| `acia` and `sparse` | With all four ACIAs attached or just ACIA0 and ACIA3, HBIOS starts one SSER console on ACIA0. `sparse` also mounts a read-only `HD7.IMG` and verifies `Z8CDSK7: ... LBA,R/O` registers across empty slots `1–6`. |
 | `uart-aux` | In `uart-aux.trace` the runner queues 19h on UART1. Boot continues until the halt key arrives on UART0. |
 | `clock` | On CP/M 2.2, `TIMER` checks ticks and seconds before and after `TIMER /Z`. `CPUSPD H` leaves the speed at 10 MHz. |
+| `zsdos-clock` | Verifies ZSDOS detects the ticking RTC via `Z8CRTC` and installs the RomWBW HBIOS clock driver. |
 | `cpm22` and `cpm3` | The runner boots slice `1.0` or `1.3` and relaunches RomWBW. |
 | `share22` and `share3` | The CP/NET client on each disk reads the same file from the server. |
+| `iowait-00-3f` | Exercises `Z8CDSK0:`, `Z8CRTC`, timer and CP/NET under the narrow `J4 = 00h–3Fh` wait range. |
+| `bad-count-{22,3}` and `bad-revision-{22,3}` | Verifies both installed CP/NET requesters reject malformed SYSINFO count or revision replies without sending BDOS commands. |
 
 For each CP/NET case the runner creates `/SHARE/HELLO.TXT` on the
 disposable image and exports `/SHARE` as drive C. The guest runs
@@ -189,36 +204,68 @@ received control command and console byte if the guest used those services.
 ## How the host runs a guest
 
 The [host build] compiles the monitor, port dispatcher and file services
-into one executable. The [disk adapter] sends FatFs sector reads and
-writes to the host's FAT image.
+into one executable. The [host adapter] pairs them with Renaldas Zioma's
+[RZ80 model] (emulating the Z80 and 512 KiB of banked RAM) while the
+[disk adapter] maps FatFs sector reads and writes to a host FAT image.
+
+```mermaid
+---
+title: Host test runner layers from firmware to FAT image
+---
+block-beta
+    columns 3
+
+    block:fw:3
+        columns 3
+        fw_title["Real firmware (compiled for host)"]:3
+        mon["Monitor"]
+        io["Port dispatcher & device handlers"]
+        fs["FatFs"]
+    end
+
+    block:shim:3
+        columns 3
+        shim_title["Host shims"]:3
+        board["board.c + RZ80 (Z80 & 512 KiB RAM)"]
+        periph["Mock UART, timer & RTC"]
+        disk["fat_image.h (sector adapter)"]
+    end
+
+    block:host:3
+        columns 3
+        host_title["Host storage & tools"]:3
+        card["Staged or supplied sd_card/"]
+        space
+        img["Host FAT disk image"]
+    end
+
+    card -- "mtools" --> img
+    disk <--> img
+```
 
 Use mtools to inspect files the monitor, native guests and standalone
 CP/M programs write directly to that volume. When RomWBW boots a slice
 of `/ROMWBW/HD0.IMG`, the files on the CP/M boot drive are inside that
 disk image. A [CP/NET drive] maps to an exported FAT directory.
 
-```mermaid
-flowchart TD
-    accTitle: How the host runs a guest and stores its writes
-    subgraph runner["Host executable"]
-        monitor["Monitor"] -->|Loads and runs| cpu["Guest on emulated Z80"]
-        cpu -->|Port I/O via board.c| io["Firmware device handlers"]
-        monitor -->|Loads files| fs["FatFs"]
-        io -->|File and disk image access| fs
-    end
-    fs <-->|Sector I/O| image["FAT disk image"]
-    card["Staged or supplied files"] -->|Copied with mtools| image
-```
-
-The [host adapter] clocks Renaldas Zioma's [RZ80 model] one edge at a
-time. The [emulator build] uses the five C files and header under the
-[MIT license]. The PWM clock used by `run` and the software clock used by
-`debug` and `step` drive the same Z80 pins.
+The [host adapter] clocks the [RZ80 model] one edge at a time. The
+[emulator build] uses the five C files and header under the [MIT license].
+The PWM clock used by `run` and the software clock used by `debug` and
+`step` drive the same Z80 pins.
 
 The [firmware bus driver] pulses /RESET and waits for /BUSACK before
 taking control of RAM. During port I/O the adapter asserts /WAIT until
 the firmware requests the bus. It checks that the Z80 holds the address
-and strobes through the wait.
+and strobes through the wait. On startup the runner takes an exclusive
+file lock (`flock` on POSIX, `_SH_DENYWR` on Windows) on the FAT image
+and closes open files, mounts and any RomWBW session on `quit` or EOF.
+
+| File | Responsibility |
+| --- | --- |
+| [run_integration.py](../../firmware/test/run_integration.py) | Suite CLI, disposable temp workdir, 90-second subprocess timeout, and `--keep` retention. |
+| [build.py](../../firmware/test/integration/build.py) | Host executable source list and preprocessor defines (`Z80CTRL_HOST`). |
+| [main.c](../../firmware/test/integration/main.c), [board.c](../../firmware/test/integration/board.c), [console.c](../../firmware/test/integration/console.c), [uart.c](../../firmware/test/integration/uart.c), [ihex.c](../../firmware/test/integration/ihex.c), [rz80.c](../../firmware/test/integration/rz80.c), [fat_image.h](../../firmware/test/fat_image.h) | C host harness, RZ80 glue, simulated UART/timer/RTC, and FAT image sector adapter. |
+| [fixtures.py](../../firmware/test/integration/fixtures.py), [monitor.py](../../firmware/test/integration/monitor.py), [disasm.py](../../firmware/test/integration/disasm.py), [guests.py](../../firmware/test/integration/guests.py), [simh.py](../../firmware/test/integration/simh.py), [romwbw.py](../../firmware/test/integration/romwbw.py), [interactive.py](../../firmware/test/integration/interactive.py), [test_interactive.py](../../firmware/test/integration/test_interactive.py), [test_terminal.py](../../firmware/test/integration/test_terminal.py) | mtools helpers and Python test suites. |
 
 ### Simulated peripherals
 
@@ -231,8 +278,11 @@ the halt key leaves port reads and writes intact.
 | Timer and RTC | The system timer advances with PWM cycles. Each session starts with the same RTC value, even when you reopen a saved image. The RTC changes only when set. |
 
 See [Hardware Validation] for clock progression, interrupt timing,
-UART wiring, SPI signals and physical SD media. The host build omits
-TMS9918 video and XMODEM, YMODEM and ZMODEM transfers.
+UART wiring, SPI signals and physical SD media. The [host build] enables
+`FEAT_RTC=1` (with `FEAT_RTC_DS1302=0`), reserves SPI1 on IOX1
+(`IOX_SPI_MASKS=0x10,0,0,0,0,0,0`), and omits TMS9918 video
+(`FEAT_TMS9918=0`), SN76489 sound (`FEAT_SN76489=0`), MSX keyboard
+(`FEAT_MSX_KEY=0`), and X/Y/ZMODEM (`FEAT_XYMODEM=0`, `FEAT_ZMODEM=0`).
 
 ## Build the host tools
 
