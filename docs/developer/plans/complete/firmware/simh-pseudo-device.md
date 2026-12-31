@@ -544,5 +544,5 @@ None of these needed a firmware change.
 [smoke-runs.csv]: simh-pseudo-device/smoke-runs.csv
 [UART1]: ../../../../../firmware/lib/avr/avr_uart.h
 [Windows checks]: ../../loose-ends/windows-host-checks.md#cpm-3-disk-builder
-[upgrade notes]: ../../../../reference/control-interface.md#update-programs-from-older-firmware
+[upgrade notes]: ../../../../reference/control-interface.md
 [user guide]: ../../../../guides/altairz80-disk-images.md

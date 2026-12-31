@@ -5,8 +5,8 @@ header selects through power-up and reset with peripherals disconnected. Then
 check GPIO loopback, reserved pins, an MCP3008 ADC and both RTC drivers. Record
 the firmware revision, expander addresses, jumper settings and results.
 
-Follow [Hardware Validation] and use disposable media. See the [GPIO commands],
-[timer commands] and [notes for older programs][upgrade notes]. The onboard
+Follow [Hardware Validation] and use disposable media. See the [GPIO commands] and
+[timer commands]. The onboard
 MCP23S17 at address 0 is private to the firmware.
 
 1. **Selects.** With peripherals disconnected, follow the [select checks] for
@@ -39,4 +39,3 @@ erratum] about addresses with A2 high.
 [select checks]: ../../../hardware/io-expander.md#reserve-populated-spi-headers
 [SIMH clock reads]: ../../../guides/native-programming.md#reading-the-real-time-clock
 [timer commands]: ../../../reference/control-interface.md#timer-commands-11h13h
-[upgrade notes]: ../../../reference/control-interface.md#io-expander-programs

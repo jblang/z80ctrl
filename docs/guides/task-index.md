@@ -141,7 +141,6 @@
 
 - [Try GPIO loopback].
 - [Reserve SPI chip selects].
-- [Update an older IOX program].
 
 ### Native control commands
 
@@ -262,8 +261,6 @@
 [Read the RTC from Turbo Pascal]: basic-and-pascal.md#read-the-clock-in-turbo-pascal
 [Try GPIO loopback]: native-programming.md#accessing-the-io-expander
 [Reserve SPI chip selects]: custom-firmware.md#reserve-spi-chip-selects
-[Update an older IOX program]:
-  ../reference/control-interface.md#io-expander-programs
 [Probe the control interface]:
   ../reference/control-interface.md#control-transactions
 [Look up an I/O port]: ../reference/io-ports.md

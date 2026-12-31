@@ -409,23 +409,6 @@ indicates invalid selection or span, and `04h` indicates an unreserved header.
 Check the corresponding reserved pin mask in SYSINFO before using a header.
 See the [SPI headers] for wiring.
 
-## Update programs from older firmware
-
-This section is for programs that use the ports directly. Rebuild programs
-that use the assembly library with the matching version.
-
-Port 07h and the old 12-byte request area at FEF0h have been retired.
-Rebuild programs that used mailbox selection, arguments, native FAT
-or BDOS. Earlier calendar commands use FEh for RTC access. Serial
-bytes continue to use the four ACIA port pairs.
-
-### I/O expander programs
-
-Rebuild direct-port programs for the new chip, bank and register
-encoding. The monitor's IOX commands retain their existing syntax.
-Replace old timer selectors with the millisecond commands. Use
-SYSINFO to check serial routes and reserved pins.
-
 [SPI headers]: ../hardware/io-expander.md#spi-connectors
 [FatFs handler]: ../../firmware/lib/emulation/fat/fat.c
 [Request engine and record declarations]:
