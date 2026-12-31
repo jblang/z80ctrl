@@ -15,23 +15,59 @@ package or build, including both CP/NET requesters.
 - For the file service behind ZSDOS and CP/NET, see the [BDOS service
   reference].
 
+| Opcodes | Service |
+| --- | --- |
+| `00h` | Cancel pending request or unread reply |
+| `01h` | [SYSINFO (`01h`)](#sysinfo-01h) — 16-byte capability and route snapshot |
+| `02h–05h` | [System commands (`02h–05h`)](#system-commands-02h05h) — `DISK_INFO`, `SPI_XFER`, `GET_SPEED`, `SET_SPEED` |
+| `10h–17h` | [Timer and RTC commands (`10h–17h`)](#timer-and-rtc-commands-10h17h) (`16h` reserved) |
+| `20h–2Fh` | [Raw block disk commands (`20h–2Fh`)](#raw-block-disk-commands-20h2fh) — 512-byte reads and writes |
+| `30h–4Fh` | [Native FAT files and directories (`30h–4Fh`)](#native-fat-files-and-directories-30h4fh) |
+| `50h–57h` | Shared BDOS / CP/NET file service — see the [BDOS service reference] |
+| `88h–BFh` | [External expanders](#external-expanders) — MCP23S17 chips 1–7 GPIO |
+
 ## Control transactions
 
-1. Write 01h to CTRL and check that reading CTRL returns 10h (16 decimal),
-   the length of the reply. Read the first three DATA bytes and require
-   5Ah, 38h and 02h (`Z8`, control interface revision 2).
-2. Write a command to CTRL. Send its operands to DATA in the listed
-   order, low byte first for words and long words.
-3. Read its result from DATA. CTRL reads the number of remaining
-   operand and reply bytes. An early DATA read returns FFh.
-4. Check status before starting the next operation. A new CTRL write
-   discards any incomplete request or unread reply. Command 00h
-   cancels the stream.
+Before using the interface, probe it once: write `01h` to `CTRL`, check that
+reading `CTRL` returns `10h` (16 bytes), and require the first three `DATA`
+bytes to be `5Ah`, `38h`, `02h` (`Z8`, control interface revision 2).
 
-The last operand triggers execution. For commands without operands,
-the CTRL write triggers execution. A request that needs the AVR bus
-grant returns FFh on failure. The next command replaces this result.
-Never retry an uncertain write automatically.
+Each subsequent command follows the cycle below.
+
+1. Write the command opcode to `CTRL`.
+2. Send operands to `DATA` in the listed order, low byte first for words and
+   long words. The final operand (or the `CTRL` write for zero-operand
+   commands) triggers execution.
+3. Read the reply from `DATA`. Reading `CTRL` reports the remaining operand
+   and reply bytes; an early `DATA` read returns `FFh`.
+
+```mermaid
+stateDiagram-v2
+    accTitle: Control interface per-command transaction states
+    [*] --> Idle
+    Idle --> Operands: OUT CTRL (cmd with operands)
+    Idle --> Execute: OUT CTRL (0-operand cmd)
+    Operands --> Operands: OUT DATA (next operand)
+    Operands --> Execute: OUT DATA (final operand)
+    Execute --> Reply: sync / DMA done (or FFh on missed grant)
+    Execute --> Idle: 0-reply cmd
+    Reply --> Reply: IN DATA (next reply byte)
+    Reply --> Idle: IN DATA (last reply byte)
+    Operands --> Idle: OUT CTRL 00h (cancel)
+    Reply --> Idle: OUT CTRL 00h (cancel)
+```
+
+A new non-zero `CTRL` write from any state discards the incomplete request or
+unread reply and begins that command. Unknown or reserved opcodes (`16h`,
+`80h–87h`, and so on) behave like `00h` cancel: subsequent `DATA` reads return
+`FFh` and `DATA` writes are ignored. External expander opcodes (`88h–BFh`) are
+bidirectional: writing `CTRL` prepares one byte and the first `DATA` access
+selects read (`IN DATA`) or write (`OUT DATA`).
+
+On a missed bus grant for multi-byte replies, byte 0 is `FFh` and trailing
+bytes are `00h` (except BDOS `50h–57h`, which return `FF 01 00`). Check status
+before starting the next operation; the next command replaces any missed-grant
+`FFh`. Never retry an uncertain write automatically.
 
 Keep every DMA address span in the current 64 KiB mapping. An end
 address of 10000h is valid. Protect sequences from interrupt handlers
@@ -43,25 +79,31 @@ control state. End a RomWBW session before changing disk mounts.
 
 ## SYSINFO (01h)
 
-Read 16 DATA bytes, beginning with the three-byte identification.
-All offsets are decimal.
+Read 16 `DATA` bytes (offsets are decimal).
 
 | Offset | Size | Field |
 | --- | ---: | --- |
-| 0 | 3 | 5Ah, 38h, revision 02h |
-| 3 | 2 | Feature word, little-endian |
-| 5 | 4 | ACIA0–3 routes |
-| 9 | 7 | Reserved GPB pins for IOX1–7 |
+| `0–2` | 3 | Identification: `5Ah`, `38h`, `02h` (`Z8`, control interface revision 2) |
+| `3–4` | 2 | Feature word, little-endian (bits `8–15` are zero) |
+| `5–8` | 4 | ACIA0–3 routes (`FFh` when ports `10h–17h` are outside J4 coverage) |
+| `9–15` | 7 | Reserved `GPB4–7` SPI select masks for external IOX chips `1–7` |
 
-Feature bits 0–7 indicate native FAT, standalone BDOS, CP/NET, raw block
-disks (`20h–2Fh`), floppy, SIMH pseudo-device (`FEh`), guest SPI
-and board RTC (`FEAT_RTC`) respectively. All other bits are zero. Availability
-depends on firmware features, active session and J4 address coverage.
+The low byte of the feature word (offset `3`) reports active capabilities:
 
-Each route byte uses the low nibble for input and the high nibble
-for output. Values 0–3 mean detached, UART0, UART1 and file.
-For example, 11h means both directions use UART0. Disabled ACIA ports
-report FFh.
+| Bit | Mask | Constant | When set |
+| ---: | --- | --- | --- |
+| 0 | `01h` | `CTRL_FEAT_NATIVE_FAT` | Native FAT commands (`30h–4Fh`) compiled in (`FEAT_NATIVE_FAT=1`) |
+| 1 | `02h` | `CTRL_FEAT_BDOS_FAT` | Standalone ZSDOS session active and `FEAT_BDOS_FAT=1` |
+| 2 | `04h` | `CTRL_FEAT_CPNET_FAT` | Non-standalone session active and `FEAT_CPNET_FAT=1` |
+| 3 | `08h` | `CTRL_FEAT_BLOCK_DISK` | Raw 512-byte block disk commands (`20h–2Fh`) compiled in (`FEAT_BLOCK_DISK=1`) |
+| 4 | `10h` | `CTRL_FEAT_FLOPPY` | Altair floppy enabled (`FEAT_SIMH_FLOPPY=1`) and ports `08h–0Ah` within J4 coverage |
+| 5 | `20h` | `CTRL_FEAT_SIMH_PSEUDO` | SIMH pseudo-device enabled (`FEAT_SIMH_PSEUDO=1`) and port `FEh` within J4 coverage |
+| 6 | `40h` | `CTRL_FEAT_SPI` | At least one odd external IOX chip (`1, 3, 5, 7`) has reserved `GPB4–7` SPI pins |
+| 7 | `80h` | `CTRL_FEAT_RTC` | Board RTC driver compiled in (`FEAT_RTC=1`) |
+
+Each route byte uses the low nibble for input and the high nibble for output.
+Values `0–3` mean detached, UART0, UART1, and file (for example, `11h` routes
+both directions to UART0). Disabled ACIA ports report `FFh`.
 
 ## System commands (02h–05h)
 
@@ -138,53 +180,21 @@ cancels any pending staged `FDh` write.
 | FAh | `ERR_RANGE` | LBA out of range for the mounted image |
 | FFh | `ERR_UNDEF` | Missed bus grant |
 
-## External expanders
-
-Use command `80h + 8 × chip + 4 × bank + register` for chip 1–7,
-bank A = 0 or B = 1. Read or write one DATA byte.
-
-| Register offset | Read | Write |
-| --- | --- | --- |
-| 0 | Direction, 1 = output | Direction |
-| 1 | Pin levels | Output latch |
-| 2 | Pull-up mask | Pull-up mask |
-| 3 | Input inversion mask | Input inversion mask |
-
-For example, command 89h accesses chip 1 bank A pins. Preload
-the output latch before enabling outputs. Chip 0 is private to the
-firmware. Its commands 80h–87h are invalid. Reserved SPI select bits
-are protected against GPIO writes.
-
-### SPI transfer (03h)
-
-Send a selection byte, encoded length (zero means 256 bytes), then the two-byte
-buffer address. Read status (zero on success). The firmware exchanges the
-buffer in place. Status 02h indicates invalid selection or span, and 04h
-indicates an unreserved header. Selection bits 0–2 specify the expander address
-(1, 3, 5 or 7), bits 3–4 select header SPI1–4, and bit 5 selects 10 MHz instead
-of 156.25 kHz on stock Rev 6. Bits 6–7 must be zero. Check the corresponding
-reserved pin mask in SYSINFO before using a header. See the [SPI headers] for
-wiring.
-
 ## Native PRG ABI
 
-The six-byte header precedes the executable payload. Both addresses
-are 16-bit little-endian Z80 addresses in the initial bank mapping.
+A six-byte header precedes the executable payload. Both addresses are 16-bit
+little-endian Z80 addresses in the initial bank mapping.
 
-| File offset | Size | Contents |
+| Offset | Size | Field |
 | --- | ---: | --- |
-| 0 | 1 | Magic byte A5h (`Z8C_PRG_MAGIC`) |
-| 1 | 1 | Initial bank settings (`Z8C_PRG_BANKS` defaults to 10h) |
-| 2 | 2 | Load and entry address |
-| 4 | 2 | Argument area address, or zero to omit argument delivery |
-| 6 | Rest | Program image |
+| `0` | 1 | `Z8C_PRG_MAGIC` (`A5h`) |
+| `1` | 1 | `Z8C_PRG_BANKS` (default `10h`): low nibble selects `0000h–7FFFh`, high nibble selects `8000h–FFFFh` |
+| `2–3` | 2 | Load and entry address, little-endian |
+| `4–5` | 2 | Argument buffer address, little-endian (`0000h` omits argument delivery) |
 
-The low nibble of the bank byte selects the 32 KiB RAM page at
-0000h–7FFFh. The high nibble selects the page at 8000h–FFFFh. On the
-512 KiB CPU/RAM board the byte is written to the bank register at 78h.
-On the 512 KiB ROM/RAM board each page `n` selects two 16 KiB RAM
-pages, `20h + 2*n` and `21h + 2*n`, in the corresponding pair of
-windows. Unbanked 64 KiB RAM accepts 10h, the default mapping.
+See [boot and bank switching] for how `MM_Z80CTRL` and `MM_Z2` map the two
+32 KiB page nibbles. Flat 64 KiB (`MEM_64K`) systems accept only
+`banks = 10h`.
 
 The loader selects the mapping from the header independently of the
 monitor's `base` setting, then copies the payload into it. The payload
@@ -194,15 +204,15 @@ loader writes `JP entry` at 0000h–0002h. Entries 0001h and 0002h are
 invalid. Programs selecting the same RAM page in both windows must
 account for the aliases, including the reset vector and stack.
 
-When the argument address is nonzero, reserve `Z8C_ARG_SIZE` (257)
-contiguous guest bytes, comprising one count byte and space for 256
+When the argument address is nonzero, it must be `FEFFh` or lower so the
+`Z8C_ARG_SIZE` (257) contiguous guest bytes fit through `FFFFh`, with at least
+one argument token. The area comprises one count byte and space for 256
 bytes of strings, including their NUL terminators. The count includes
 the requested program name as the first token. The loader fills the
 argument area after loading the image, so it can be within the payload
 or in scratch RAM. The program is responsible for reserving that space.
-The area must fit through FFFFh and avoid the reset jump if one is
-required. The guest owns the area after launch and may reuse it.
-A debugger pause leaves the RAM intact. CTRL command 1Bh is reserved.
+The area must avoid the reset jump if one is required. The guest owns the
+area after launch and may reuse it. A debugger pause leaves the RAM intact.
 
 Monitor memory commands use `base` and can change the active mapping.
 Restore the guest's mapping before resuming a paused program when a
@@ -238,8 +248,10 @@ and counts are two bytes and positions and file sizes four bytes.
 | 48–4B CLOSE | None | Status |
 
 Add the validated file handle to the base opcode for READ, WRITE
-and CLOSE. OPEN returns a handle on success, or 80h OR the FatFs
-error. Check FFh separately for a missed grant.
+and CLOSE. `OPEN` (`30h`) and `OPENDIR` (`38h`) return a handle (`0–3` or
+`0–1`) on success, or `80h | FRESULT` on error. On failure, `OPEN`, `SEEK`,
+`GETFREE`, and `GETCWD` zero their trailing result fields. Check FFh
+separately for a missed grant.
 
 Set the shared buffer and length before transferring. They remain
 valid across calls, files and changes to file position. Starting a
@@ -258,8 +270,9 @@ bytes. CLOSE_ALL tries every close and reports the first failure.
 
 A full transfer requires one CTRL write and one DATA read. Use the
 requested count on success, or consume the optional actual count.
-Short writes report an error. Count only bytes accepted on writes
-and bytes delivered to RAM on reads. Check SYNC or CLOSE after writing.
+Short writes return `FR_DENIED` (`07h`) with the actual accepted byte count
+in bytes 1–2. Count only bytes accepted on writes and bytes delivered to RAM
+on reads. Check SYNC or CLOSE after writing.
 
 ### Path and directory operations
 
@@ -277,10 +290,11 @@ and bytes delivered to RAM on reads. Check SYNC or CLOSE after writing.
 | 4C–4D READDIR | None | Outcome |
 | 4E–4F CLOSEDIR | None | Status |
 
-OPENDIR binds the nonzero metadata address to the allocated handle.
-Add the validated directory handle to the opcode for READDIR or
-CLOSEDIR. READDIR returns 00h for an entry, FDh at end (with an
-empty record), or a FatFs error. Ignore the record on failure.
+OPENDIR binds the nonzero metadata address to the allocated handle and returns
+`80h | FRESULT` on error. `CHDIR` (`3Eh`) changes the current working
+directory shared with the monitor. Add the validated directory handle to the
+opcode for READDIR or CLOSEDIR. READDIR returns 00h for an entry, FDh at end
+(with an empty record), or a FatFs error. Ignore the record on failure.
 
 Both STAT and READDIR write this 22-byte metadata record:
 
@@ -297,20 +311,20 @@ metadata. OPENDIR requires space for the whole record.
 
 ### FAT modes, attributes, and protection
 
-Combine read (`FA_READ = 0x01`) and/or write (`FA_WRITE = 0x02`) with one open
+Combine read (`FA_READ = 01h`) and/or write (`FA_WRITE = 02h`) with one open
 method in the OPEN flags.
 
 | `FA_*` open method | Hex | Behavior |
 | --- | --- | --- |
-| `OPEN_EXISTING` | 00 | Open an existing file. |
-| `CREATE_NEW` | 04 | Create a file and fail if it already exists. |
-| `CREATE_ALWAYS` | 08 | Create or truncate a file. |
-| `OPEN_ALWAYS` | 10 | Open or create a file. |
-| `OPEN_APPEND` | 30 | Open or create a file and position it at the end. |
+| `OPEN_EXISTING` | 00h | Open an existing file. |
+| `CREATE_NEW` | 04h | Create a file and fail if it already exists. |
+| `CREATE_ALWAYS` | 08h | Create or truncate a file. |
+| `OPEN_ALWAYS` | 10h | Open or create a file. |
+| `OPEN_APPEND` | 30h | Open or create a file and position it at the end. |
 
 Attribute bits `AM_RDO`, `AM_HID`, `AM_SYS`, `AM_DIR`, and `AM_ARC` have hex
-values 01, 02, 04, 10, and 20. CHMOD accepts read-only, hidden, system, and
-archive bits in the change mask.
+values `01h`, `02h`, `04h`, `10h`, and `20h`. CHMOD accepts read-only, hidden,
+system, and archive bits in the change mask.
 
 The native file API rejects opens and mutations of mounted disk images,
 including alternate spellings of the mounted path. A writable
@@ -353,6 +367,48 @@ errors as well as service-level validation results.
 - [Request engine and record declarations]
 - [FatFs definitions]
 
+## External expanders
+
+External MCP23S17 chips 1–7 use command bytes `88h–BFh`. Write the command to
+`CTRL` to select the register; the first `DATA` access performs either a
+one-byte read or a one-byte write.
+
+| Bits | Field | Values |
+| --- | --- | --- |
+| `7–6` | Prefix | `10b` (command range `88h–BFh`) |
+| `5–3` | `chip` | `1–7` (chip `0`, `80h–87h`, is private to firmware) |
+| `2` | `bank` | `0` = Bank A, `1` = Bank B |
+| `1–0` | `reg` | `0–3` (register offset below) |
+
+| Register offset | Read | Write |
+| --- | --- | --- |
+| 0 | Direction, 1 = output | Direction |
+| 1 | Pin levels | Output latch |
+| 2 | Pull-up mask | Pull-up mask |
+| 3 | Input inversion mask | Input inversion mask |
+
+For example, command `89h` accesses chip 1 bank A pins. Preload the output
+latch before enabling outputs. Reserved GPB4–7 SPI chip-select pins remain
+driven high as outputs on GPIO writes (`OLATB` bits forced high; `IODIRB`,
+`GPPUB`, and `IPOLB` bits forced low).
+
+### SPI transfer (03h)
+
+Send a selection byte, encoded length (`0` means 256 bytes), then the two-byte
+buffer address. Read status (`00h` on success). The firmware exchanges the
+buffer in place and accepts only odd chips (`1, 3, 5, 7`). Status `02h`
+indicates invalid selection or span, and `04h` indicates an unreserved header.
+
+| Bits | Field | Values |
+| --- | --- | --- |
+| `7–6` | Reserved | Must be `00b` |
+| `5` | Clock speed | `0` = `156.25 kHz`, `1` = `10 MHz` on stock Rev 6 (restores `SPI_FAST` afterward) |
+| `4–3` | Header select | `0–3` selecting `SPI1–4` (`GPB4–7`) |
+| `2–0` | `chip` | Odd external IOX chip (`1, 3, 5, 7`) |
+
+Check the corresponding reserved pin mask in SYSINFO before using a header.
+See the [SPI headers] for wiring.
+
 ## Update programs from older firmware
 
 This section is for programs that use the ports directly. Rebuild programs
@@ -378,3 +434,4 @@ SYSINFO to check serial routes and reserved pins.
 [assembly library]: guest-assembly.md
 [I/O port reference]: io-ports.md
 [BDOS service reference]: bdos-service.md
+[boot and bank switching]: ../developer/romwbw-port.md#boot-and-bank-switching
