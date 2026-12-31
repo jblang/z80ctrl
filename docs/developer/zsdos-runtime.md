@@ -18,19 +18,31 @@ With `FEAT_BDOS_FAT` enabled, [cli_runcom] looks for `zsdos.bin` in
 the monitor's current directory, then in the card root. This also applies
 when the monitor finds the application on its utility search path.
 The seven-byte runtime file header contains `Z8ZS`, layout revision
-`08h`, and the little-endian load address. The loader checks the
-[header signature], verifies the load range, and
-rejects an application that would overlap the runtime. Only the payload
-is copied to guest memory.
+`08h`, and the little-endian load address. The loader snapshots the monitor's current directory as drive `A:` via
+`bdos_capture_launch_root()`, checks the [header signature], verifies the load
+range, and rejects an application that would overlap the runtime. Only the
+payload is copied to guest memory.
 
-| Z80 address | Who sets it up and what uses it |
+```mermaid
+---
+title: Standalone ZSDOS 64 KiB memory layout
+---
+block-beta
+    columns 1
+    bios["FF00h–FFFFh — BIOS jump table (warm boot, console, raw disk)"]
+    zsdos["F0FDh–FEFFh — Bootstrap (F0FDh) & ZSDOS kernel (F100h, CALL 5 target F106h)"]
+    tpa["0100h–F0FCh — TPA (.COM program)"]
+    dma["0080h–00FFh — Command tail & initial 128-byte DMA buffer"]
+    fcb["005Ch–007Fh — Default FCBs (005Ch, 006Ch)"]
+    vec["0000h–005Bh — Vectors (0000h warm boot, 0003h IOBYTE, 0005h BDOS)"]
+```
+
+| Z80 region | Who initializes it |
 | --- | --- |
-| `0000h`, `0005h` | The runtime's `cboot` installs jumps to BIOS warm boot and the BDOS entry at `F106h`. |
-| `005Ch`, `006Ch` | The AVR's `bdos_init` fills the default file control block (FCB) name fields from the first two arguments. |
-| `0080h` | The AVR writes the command tail here. This is also the application's initial 128-byte record buffer. |
-| `0100h` | The monitor loads the COM here. After resetting the disk system, `cboot` calls this address. |
-| `F0FDh`, `F100h` | The monitor resets the Z80 to the bootstrap at `F0FDh`. The ZSDOS kernel header follows at `F100h`. |
-| `FF00h` | BIOS jump table for warm boot, character devices, and the raw disk entry points. |
+| `0000h`, `0003h`, `0005h` | Runtime `cboot` sets `iobyte` (`0003h`) to `54h`, installs jumps to BIOS warm boot and `F106h`, and probes `SYSINFO` (`01h`) for `Z8`, revision `2`, and `CTRL_FEAT_BDOS_FAT` (halting via `wboot` on mismatch) before resetting disks and calling `0100h`. |
+| `005Ch`, `006Ch`, `0080h` | AVR `bdos_init` fills default FCB names and command tail. |
+| `0100h` | Monitor loads the `.COM` payload; `cboot` calls it after disk reset. |
+| `F0FDh`, `F100h`, `FF00h` | Monitor copies `zsdos.bin` payload and resets Z80 to `F0FDh`. |
 
 A return from the COM falls through to warm boot. The BIOS executes
 `HALT`. With the normal halt break enabled, [z80_run] closes the guest's
@@ -59,11 +71,16 @@ An out-of-range call returns the initial value of `pexit`, zero.
 It pushes the return addresses itself, then jumps to the handler with
 `JP (HL)`. The stack at that jump determines where each handler returns.
 
-```text
-Kernel stack        Function 11 (console status)    Function 20 (sequential read)
-stack_top - 2       caller's IX                     caller's IX
-stack_top - 4       dos_exit                        dos_exit  <- SP
-stack_top - 6       save_a  <- SP
+```mermaid
+---
+title: ZSDOS kernel stack at JP (HL) for Function 11 vs Function 20
+---
+block-beta
+    columns 3
+    h0["Offset"] h1["Function 11 (console status)"] h2["Function 20 (sequential read)"]
+    o1["stack_top − 2"] f11a["caller's IX"] f20a["caller's IX"]
+    o2["stack_top − 4"] f11b["dos_exit"] f20b["dos_exit ← SP"]
+    o3["stack_top − 6"] f11c["save_a ← SP"] f20c["(unused)"]
 ```
 
 For functions 0–11, a handler that returns with `RET` goes through `save_a`,
@@ -81,8 +98,9 @@ BDOS again from inside a handler would overwrite the outer call's state.
    is `0080h`.
 2. **Request a record.** On function 20, DE points to the open FCB.
    `file_call` loads the original function number from `funct`.
-   `submit` selects the live FCB and buffer addresses when they change,
-   then writes command 54h to CTRL for a sequential read.
+   `submit` checks the `selected_valid` mask (bits 0–2 for FCB, DMA and flags)
+   to skip `51h`/`52h`/`53h` setters when those values are unchanged, then
+   writes command 54h to CTRL for a sequential read.
 3. **Complete the read.** The [AVR handler] uses [drive selection] to map A: to the
    launch directory and configured drives B: through H: to monitor
    exports. After [record_transfer] succeeds, the handler writes
@@ -140,20 +158,24 @@ The raw disk BIOS entries at `FF00h` have fixed jump-table positions.
 
 The [guest build] assembles `zsdos.bin` and stages it in the card root
 with the corresponding source and license under `ZSDOS/SOURCE/`.
-From the repository root on Linux or macOS, build the card files, compare
-the binaries with SjASMPlus on the path, and run the staged guests.
+From the repository root on Linux or macOS (use `host-win` on Windows), run
+the BDOS unit tests, build the card files, compare the binaries with SjASMPlus
+on the path, and run the staged guests.
 
 ```sh
+pio run -e host -t check
 pio run -e host -t sd-card -t guest-compare
 Z80CTRL_CARD=guest/build/sd-card Z80CTRL_SUITE=guests pio run -e host -t integration
 ```
 
-The [guest integration cases] launch `cpmtest.com` through the monitor,
-check its CALL 5 greeting and exercise character routing on four ACIAs.
-They also run `bdostest.com` against a writable export to check record I/O,
-searches, write protection, and file dates. For a loader change, the
-[dispatch mock] also exercises stale headers and overlapping images.
-For a board run, use the [guest test setup] with disposable media.
+The [BDOS mocks] and [BDOS file mocks] test dispatch, drive selection, caching,
+and record I/O without guest execution. The [guest integration cases] launch
+`cpmtest.com` through the monitor, check its CALL 5 greeting and exercise
+character routing on four ACIAs. They also run `bdostest.com` against a
+writable export to check record I/O, searches, write protection, and file
+dates. For a loader change, the [dispatch mock] also exercises stale headers
+and overlapping images. For a board run, use the [guest test setup] with
+disposable media.
 
 [RomWBW port]: romwbw-port.md
 [guest/zsdos.asm]: ../../guest/zsdos.asm
@@ -167,5 +189,7 @@ For a board run, use the [guest test setup] with disposable media.
 [runtime reference]: ../reference/bdos-service.md#standalone-zsdos
 [guest build]: ../../firmware/scripts/guest_build.py
 [guest integration cases]: ../../firmware/test/integration/guests.py
+[BDOS mocks]: ../../firmware/test/bdos_mock_test.c
+[BDOS file mocks]: ../../firmware/test/bdos_files_mock_test.c
 [dispatch mock]: ../../firmware/test/cli_mock_test.c
 [guest test setup]: guest-tests.md#set-up-the-board
