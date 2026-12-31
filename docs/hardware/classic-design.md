@@ -11,31 +11,42 @@ to bring together the features I wanted in one board.
 
 ## Z80 Bus Interface
 
-The ATmega1284P doesn't have enough I/O to interface with all of the Z80's bus
-lines, so I used an SPI I/O expander to provide two additional 8-bit I/O ports.
-Reading or writing the expander takes an SPI transaction, so I connected the
-data bus, the low byte of the address bus, RD, and WR directly to the AVR.
-During a sequential DMA transfer, the high byte of the address changes only
-when the transfer crosses a 256-byte boundary, so putting it on the expander
-has little effect on transfer speed. INT and NMI are also on the expander,
-which adds some latency to interrupt requests.
+The ATmega1284P lacks enough pins for every Z80 line, so it pairs direct AVR
+ports with an MCP23S17 SPI I/O expander and a 74HCT139 decoder. On Rev 6,
+latency-sensitive lines connect directly to the AVR while A8–A15 and slower
+control signals sit on the expander. During sequential DMA transfers, the high
+address byte changes only at 256-byte boundaries, so SPI overhead is small;
+`/INT` and `/NMI` share the expander and carry some extra latency.
 
-In Rev 1 and Rev 2, MREQ, BUSREQ, and BUSACK were on the I/O expander, and M1
-and HALT were connected directly to the AVR. I found that having BUSREQ on the
-expander caused very slow I/O performance once I started using it to hand back
-bus control to the Z80. In Rev 3 I moved BUSREQ, BUSACK, and MREQ to the AVR,
-and put M1 and HALT on the expander. Rev 4 kept those connections. The
-bootloader uses PB0 on the AVR as an output to flash an LED, so I used that pin
-for BUSREQ. Both the Z80 and the wait circuit receive BUSREQ as an input, which
-makes it safe for the bootloader to drive the line.
+| IC / Port | Signals | Role |
+| --- | --- | --- |
+| ATmega1284P `PA0–PA7` (`U2`) | `A0–A7` | Low address byte (direct) |
+| ATmega1284P `PC0–PC7` (`U2`) | `D0–D7` | Data bus (direct) |
+| ATmega1284P `PB0–PB2` (`U2`) | `/BUSREQ`, `/WAIT`, `IOXINT` | Bus handoff, wait sense, and expander IRQ |
+| ATmega1284P `PD4–PD7` (`U2`) | `/RD`, `/WR`, `CLK`, `/BUSACK` | Read/write strobes, Z80 clock, and bus acknowledge |
+| MCP23S17 `GPB0–GPB7` (`U4`) | `A8–A15` | High address byte (addr 0 via `/IOXCS`) |
+| MCP23S17 `GPA0–GPA7` (`U4`) | `/M1`, `/RESET`, `/INT`, `/IORQ`, `/NMI`, `/HALT`, `/MREQ`, `MWAIT` | Slower control lines, memory-wait enable, and `INTA` → `IOXINT` |
+| 74HCT139 `U1B` | `A6–A7` + `/IORQ` → `J4` (`00h–3Fh` … `C0h–FFh`, plus none/all) | Decodes active I/O wait quadrant |
+| 74HCT00 (`U3`) + `D3` (`1N4148`) | `J4`, `/MREQ` + `MWAIT`, `/BUSREQ` → `/WAIT` | Combines I/O and memory waits; `/BUSREQ` releases both; `D3` isolates shared `/WAIT` |
 
-In Rev 5 I moved IORQ and MREQ to the I/O expander. On the AVR, WAIT took
-IORQ's place on PB1, and IOXINT, the expander's INTA output, took MREQ's place
-on PB2. The AVR only needs to change IORQ or MREQ once at the start of a read
-or write cycle, so moving them had little effect on transfer speed. This also
-meant giving up the expander pins for RFSH and the SD card enable signal. The
-monitor can recognize a refresh cycle by checking for MREQ while RD and WR are
-both inactive. I dealt with the SD card reset problem separately in Rev 6.
+The remaining AVR pins carry the [SPI bus] (`PB3–PB7`) and [serial ports]
+(`PD0–PD3`).
+
+Earlier revisions reached this layout over three steps:
+
+- **Rev 1 and Rev 2.** `/MREQ`, `/BUSREQ` and `/BUSACK` sat on the expander,
+  with `/M1` and `/HALT` on the AVR. Expander overhead on `/BUSREQ` slowed
+  I/O handoffs significantly.
+- **Rev 3 and Rev 4.** `/BUSREQ`, `/BUSACK` and `/MREQ` moved to the AVR,
+  and `/M1` and `/HALT` moved to the expander. `/BUSREQ` shares `PB0`, which
+  the bootloader drives to blink an LED; both the Z80 and the wait circuit
+  treat it as an input.
+- **Rev 5 and Rev 6.** `/IORQ` and `/MREQ` moved to the expander, freeing
+  `PB1` for `/WAIT` and `PB2` for `IOXINT` (the expander's `INTA` output).
+  This swapped `GPA` and `GPB` (`GPB` for `A8–A15`, `GPA` for control) and
+  displaced `/RFSH`, `SDEN`, and `/SDCD` (card detect). The monitor detects
+  refresh cycles when `/MREQ` is low with `/RD` and `/WR` inactive, and Rev 6
+  handles SD backfeed separately.
 
 ## Clock Generation
 
@@ -46,9 +57,10 @@ generates the clock pulses itself so it can check the bus between pulses.
 Reading the bus and printing a trace take time, so the Z80 runs more slowly
 during tracing.
 
-In Rev 4 I added a jumper that let the AVR pin used for the clock drive the
-memory wait circuit when the Z80 had an external clock. When z80ctrl supplies
-the clock, that jumper connects the AVR pin to the Z80 clock as before.
+In Rev 4 I added jumper `J9` to let the AVR clock pin drive the memory wait
+circuit when the Z80 had an external clock. When z80ctrl supplies the clock,
+`J9` connects the AVR pin to the Z80 clock as before. Rev 5 and Rev 6
+removed `J9` once `MWAIT` moved to expander pin `GPA7`.
 
 ## IORQ Handling
 
@@ -69,45 +81,25 @@ That let me keep the clock running during an I/O read.
 3. The AVR switches its data port back to an input and releases BUSREQ. The Z80
    takes control of the bus again.
 
-In Rev 3 I used BUSREQ to reset the flip-flop. The AVR already asserted it when
-it was ready to release WAIT, so this freed the pin I'd used for reset.
+| Revision | Wait circuit | Wait release | `MWAIT` | AVR senses | Usable `J4` range |
+| --- | --- | --- | --- | --- | --- |
+| Rev 1–2 | `74HCT74` flip-flop | Separate AVR reset pin | None | `J4`-decoded `/IORQ` | Any quadrant |
+| Rev 3 | `74HCT74` flip-flop | `/BUSREQ` resets flip-flop | None | Raw bus `/IORQ` (enables AVR master I/O) | All (`00h–FFh`) only |
+| Rev 4 | `74HCT02` (4 NOR gates) + `D3` diode | `/BUSREQ` releases I/O wait only | Active-low on `PD6` via `J9` (unimplemented) | Raw bus `/IORQ` | All (`00h–FFh`) only |
+| Rev 5–6 | `74HCT00` (4 NAND gates) + `D3` diode | `/BUSREQ` on final gate releases both | Active-high on `GPA7` (unimplemented) | Direct `/WAIT` on `PB1` | Any quadrant |
 
-I originally designed the AVR's I/O interface to respond to requests from the
-Z80. Once I started designing sound and video cards, I wanted the AVR to be
-able to take control of the bus and issue I/O requests to those cards directly.
-In Rev 1 and Rev 2, J4 fed the same decoded I/O request to the AVR and the
-flip-flop. In Rev 3 I connected the AVR's IORQ pin directly to the bus so it
-could drive IORQ as bus master.
+Connecting `/IORQ` directly to the bus in Rev 3 let the AVR act as bus master
+for sound and video cards, while using `/BUSREQ` to reset the flip-flop freed
+the old reset pin. However, because `J4` still chose which cycles paused the
+Z80, the AVR on Rev 3 and Rev 4 could observe unwaited I/O requests and
+contend with the Z80—forcing `J4` to `00h–FFh`.
 
-J4 still selected which requests would make the Z80 wait. That meant the AVR
-could see an I/O request even when J4 let the Z80 run through it. By the time
-the AVR read the address, the Z80 might have moved on to the next bus cycle.
-The same wiring carried over to Rev 4, which is why J4 needs to select all I/O
-addresses on both revisions.
-
-In Rev 4 I replaced the flip-flop with four NOR gates and added a diode so
-z80ctrl and other boards could share the WAIT line. I also added MWAIT to let
-the hardware hold the Z80 in a wait state on a memory request. I intended to
-use it to debug systems with an external clock, where the AVR couldn't step the
-clock itself. J9 could connect the AVR's clock output pin to MWAIT for this
-purpose. As I recall, I expected toggling MWAIT for each memory cycle to be too
-slow, so I left the mode unimplemented. A pull-up keeps MWAIT inactive when J9
-is in the CLK position.
-
-In Rev 5 I used four NAND gates and moved MWAIT to the I/O expander. Driving
-MWAIT high now enables memory waits. The Rev 4 circuit uses BUSREQ to release
-an I/O wait. In Rev 5, BUSREQ goes straight to the final gate so it can release
-a memory wait as well. I planned to leave MWAIT enabled during debugging and
-let BUSREQ release each wait. I never got around to implementing that in the
-firmware.
-
-Through Rev 4, the AVR had no way to read WAIT. In Rev 5 I connected the bus
-WAIT line to an AVR pin so the firmware could see when it was asserted or
-released. A direct pin read is fast enough to repeat in the run loop. The AVR
-could now watch for the circuit to hold the Z80 for a port selected by J4,
-which let me choose a narrower range and leave the other ports to other
-devices. The same AVR pin also sees wait states asserted by other boards, since
-WAIT is shared. Rev 6 kept that circuit.
+Rev 4 added the `D3` diode so other boards could share `/WAIT`, and introduced
+`MWAIT` (with `J9` and a pull-up) for external-clock debugging. Rev 5 moved
+`MWAIT` to `GPA7`, routed `/BUSREQ` to the final NAND gate so it could release
+both wait types, and wired `/WAIT` directly to `PB1` so the run loop could
+sense wait states (including those from other boards) and restore narrower
+`J4` ranges. Both `MWAIT` modes remain unimplemented in firmware.
 
 - [Rev 3 project log and IORQ wiring changes]
 - [Rev 4 project log and external-clock debugging plans]
@@ -130,30 +122,34 @@ over SPI when IOXINT is asserted to find out which input triggered it.
 
 ## SPI Bus
 
-I brought the SPI signals out to the user pins on the RCBus so the AVR could
-act as a bridge between additional peripherals and the Z80. USER1 through USER6
-carry SCK, MISO, MOSI, IOXCS, AUXCS1, and AUXCS2, in that order. One half of
-the 74HCT139 decodes the I/O address range for J4. The other half lets the AVR
-select the SD card, the I/O expanders, or either auxiliary device with two
-output pins. The MCP23S17 on z80ctrl is wired for address 0. When hardware
-addressing is enabled, up to seven more expanders can share IOXCS as long as
-each has a different address.
+SPI signals route to RCBus `USER1–USER6` so the AVR can bridge external
+peripherals, while `74HCT139` half `U1A` decodes four chip selects from
+`PB3–PB4` (`SPIA0–1`):
 
-I originally left AUXCS1 and AUXCS2 available for expansion. The I/O expander
-board uses AUXCS1 for its RTC and AUXCS2 for the SPI device headers. Since
-AUXCS2 is active at idle, the firmware [reserves populated selects] before SD
-initialization. The later CPU/RAM/RTC companion board also uses AUXCS1 for its
-RTC, so only one clock chip can be fitted when both boards are in the same
-system.
+| Signal | Source / `U1A` (`SPIA1:0`) | RCBus pin | Used by |
+| --- | --- | --- | --- |
+| `SCK`, `MISO`, `MOSI` | AVR `PB7`, `PB6`, `PB5` | `USER1–3` | Shared SPI bus |
+| `/IOXCS` | `00` | `USER4` | Onboard MCP23S17 (addr 0) plus up to 7 external expanders (addr 1–7) |
+| `/SDCS` | `01` | *(onboard)* | SD card breakout (`J7`) |
+| `/AUXCS1` | `10` | `USER5` | RTC on I/O expander (`DS1306+`) **or** CPU/RAM/RTC board (`DS1302+`); fit only one |
+| `/AUXCS2` | `11` | `USER6` | Active at idle; gates `SPI1–4` on I/O expander ([reserve populated selects][reserves populated selects] before SD init) |
 
 On the early boards, a powered serial adapter could supply enough current
 through the AVR's protection diodes to keep the SD card partly powered after
 the backplane was turned off. In Rev 3 I wired the Pololu breakout's regulator
 enable pin to the I/O expander so the firmware could cycle power to the card. I
 also added a footprint for the Adafruit breakout, which has no regulator enable
-pin. I dropped the SD enable signal in Rev 5. In Rev 6 I added series resistors
-to all four serial lines to limit the backfeed current so the card could reset
-when the backplane was turned off.
+pin. I dropped the SD enable signal in Rev 5. In Rev 6 I added `1 kΩ` series
+resistors (`R3–R6`) to all four serial lines to limit the backfeed current so
+the card could reset when the backplane was turned off.
+
+## Serial Ports
+
+AVR `PD0–PD3` carry `RX`/`TX` (UART0) and `RX2`/`TX2` (UART1). On Rev 6 they
+reach the onboard serial header (`J5`) through `1 kΩ` series resistors
+(`R3–R6`) to limit backfeed current, and [J6] can optionally bridge them to the
+RCBus backplane serial lines on Rev 5 and Rev 6 (`J6` also carries the
+bench-power `VCC` link and the `AVRRST` → `D15` reset link).
 
 ## Schematics and board notes
 
@@ -175,6 +171,9 @@ https://hackaday.io/project/19000-a-4-4ics-z80-homemade-computer-on-breadboard
 [Rev 4 project log and external-clock debugging plans]:
   ../blog/2018-12-05-rev4-complete.md
 [J4 jumper settings]: ../reference/classic-jumpers.md#j4-io-wait-address
+[J6]: ../reference/classic-jumpers.md#j6-power-serial-and-reset-links-on-rev-5-and-rev-6
+[SPI bus]: #spi-bus
+[serial ports]: #serial-ports
 [reserves populated selects]: io-expander.md#reserve-populated-spi-headers
 [Rev 3 KiCad schematic]:
 https://github.com/jblang/z80ctrl/blob/e8d1801c84eab857f697c6b7877866e3a1432b85/hardware/z80ctrl.sch
