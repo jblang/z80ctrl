@@ -1,240 +1,382 @@
-# Z80 disassembler
+# Code Golf with a Z80 disassembler
 
 **Article draft in progress.** See the [article outline](disassembler-outline.md).
 
-Look at `ld a, (ix-1)` and `jp (ix)` in a monitor listing. Both
-instructions refer to IX, but only the load has a displacement byte.
-If the decoder reads one more byte for the jump, it has just consumed
-the first byte of the next instruction. This matters in two places in
-the [monitor](../reference/monitor-commands.md#execution-and-debugging).
-`disasm` has to find the next instruction in a listing, and an
-`opfetch` watch has to decode the instruction the Z80 is fetching.
+Playing code golf with the Z80 disassembler has been a long-standing obsession
+of mine. From the earliest days of z80ctrl, there's been something deeply
+satisfying about cramming all four Z80 opcode maps (`BASE`, `CB`, `ED`, and
+`DD`/`FD`) and their quirky encodings into an ATmega1284P using as little flash
+and SRAM as possible—without turning the code into unreadable line noise. Every
+time I thought I was done, I eventually came back for another pass.
 
-The Z80 uses a few bits of the opcode to distinguish members of an
-instruction family. That lets [disasm_opcodes.h](../../firmware/lib/util/disasm_opcodes.h)
-describe a whole family in one entry, using names like `LD`, `HL` and
-`MEM_WORD`. At compile time [disasm.c](../../firmware/lib/util/disasm.c)
-turns those entries into compact tables in AVR flash. In choosing how
-to represent them, the first consideration is the size of the compiled
-code and tables. Next comes how easy it is to read and edit the opcode
-definitions, then how simple the macros can be. The [Rev 6 measurements](../developer/plans/complete/firmware/disassembler-size.md)
-show what those choices cost.
+In December 2026, that obsession paid off with a **1,722-byte** drop in Rev 6
+flash. Still, that headline only tells the last chapter of the story. The
+disassembler didn't show up fully formed and shrink once. Over eight years, it
+went through **four shipped designs (plus one unmerged 2025 experiment on a
+side branch)**: from a brute-force SRAM string table, to a bit-slicing `if`
+tree, to a table-driven `PROGMEM` decoder with length-grouped tokens, to the
+December 2026 overhaul that fixed six-year-old edge cases, compressed the
+opcode tables, reined in GCC's inlining, and trimmed the debugger's read window
+down to four bytes.
 
-- [Follow one instruction](#follow-one-instruction)
-- [Call the decoder](#call-the-decoder) and [step across prefixes](#step-across-prefixes)
-- [Edit the opcode map](#edit-the-opcode-map) and [add a spelling](#add-a-spelling)
-- [Handle prefixes](#handle-prefixes) and [format operands](#format-operands)
-- [Build the flash tables](#build-the-flash-tables) and [test a change](#test-a-change)
+| Round | Commit(s) | Approach | Flash (B) | Static SRAM (B) |
+| --- | --- | --- | ---: | ---: |
+| 1. Jan–May 2018 | [`82fa5c4`]–[`f127f4c`] | 256-entry `char *opcodes[]` table in SRAM (unprefixed only) | 2,548 → 2,884 | 2,508 → 2,620 |
+| 2. May 2018 | [`a4ac416`]–[`3f7a718`] | Octal bit-slicing `if` tree + pull-model callback (all four maps) | 4,096 | 520 |
+| 3. Jul 2020 | [`99e537b`]–[`9ea917b`] | Table-driven `PROGMEM` decoder + length-grouped 1-byte tokens | 2,810 | 24 |
+| *Nov 2025 (unmerged)* | [`0a76a58`]–[`1b8c2e3`] | [`disasm` branch]: 3-stage `x → z → y` tables (376 B) + host tests (never tested on AVR) | 2,830 | 16 |
+| 4a. Dec 2026 (fixes) | [`9ace449`] | Reentrant state + signed-offset, indexed-`CB`, and `ED` fixes | 3,442 | 0 |
+| 4b. Dec 2026 (overhaul) | [`81563a2`] | 36 column-major templates, 11 `#include` passes, shared hex writer, inlining control | 1,792 | 0 |
+| 4c. Dec 2026 (watch polish) | [`7da7427`]–[`ed6ad48`] | 4-byte read window, `fputs` formatting, `Ctrl+C` listing cancel | 1,954 | 0 |
 
-## Follow one instruction
+Each size above is the linked flash (code plus initialized data) and static
+SRAM delta compiled with AVR GCC 7.3.0 optimizing for size (`-Os` with
+link-time optimization on ATmega1284P) against a minimal harness that already
+links `printf`/`printf_P` and `fputs`, matching the rest of z80ctrl. That
+keeps every round comparable—including the 2018 builds that predate the
+optional disassembler build flag (`FEAT_DISASM`). In full Rev 6 firmware,
+which also counts the monitor's `disasm` command and debugger watch hooks, the
+December 2026 overhaul ([`9ace449`] → [`81563a2`]) cuts `FEAT_DISASM` from
+`3,816` to `2,090` bytes (`−1,722` bytes).
 
-Here's how the four bytes `DD 2A 34 12` turn into `ld ix, (1234h)`.
-Ordinarily 2Ah loads HL from a memory address. DD tells the decoder
-to use IX, so it can look up the ordinary load instruction first and
-change just the register. The last two bytes give the address, low
-byte first.
+## 2018: From a 256-string table in SRAM to a bit-slicing `if` tree
 
-| Function | Bytes read here | Result |
+The very first disassembler in January 2018 ([`82fa5c4`]) was as direct—and
+wasteful—as it gets. On the AVR's Harvard architecture, ordinary C strings
+and pointer arrays get copied from flash into SRAM at startup unless you pin
+them to flash with `PROGMEM` (and read them back through helpers like `PSTR`
+and `printf_P`). `opcodes.h` didn't do any of that: it held a flat 256-entry
+`char *opcodes[]` array straight in SRAM. Each string started with a control
+character (`1`, `2`, `+`, or `*`) and embedded `printf` specifiers like
+`"2ld bc,&%04x"`, `"1ld b,&%02x"`, and `"+djnz &%04x"`. While the Z80 was in
+an `M1` instruction-fetch cycle, the debugger's bus-trace logger looked up the
+first character and clocked the extra operand bytes straight off the bus.
+
+Those 256 pointers (512 bytes) plus 2,131 bytes of NUL-terminated format
+strings came to **2,643 raw bytes** in `opcodes.h`. In [`82fa5c4`], the table
+alone linked to **2,548 bytes of flash** and **2,508 bytes of SRAM** (with
+AVR GCC merging a handful of duplicate string literals), climbing to **2,884
+bytes of flash** and **2,620 bytes of SRAM** once operand decoding landed in
+[`f127f4c`]—a painful bite on an ATmega1284P. Worse, prefixed instructions
+weren't decoded at all. Whenever the Z80 fetched `CB`, `DD`, `ED`, or `FD`, it
+literally printed `"**** cb"`, `"**** dd"`, `"**** ed"`, or `"**** fd"`.
+
+Four months later, in May 2018 ([`a4ac416`]), I deleted `opcodes.h` and
+switched to the octal bit-slicing scheme from [Decoding Z80 Opcodes]. Reading
+an 8-bit opcode in octal splits it cleanly into three fields: `x` (the top two
+bits), `y` (the middle three), and `z` (the bottom three)—and splitting `y`
+gives a 2-bit register-pair index (`p`) and a 1-bit flag (`q`). Two days after
+that ([`d257b44`]), I switched `disasm()` to a pull-model callback
+(`uint8_t (*input)()`) so the exact same decoder could drive both the
+monitor's memory-listing routine (`disasm_mem`) and live bus traces. Subsequent
+commits layered on `IX`/`IY` mode, moved `printf`/`sprintf` format strings
+into flash with `PSTR(...)`, pushed the 256-byte read buffer onto
+`disasm_mem`'s stack to reclaim static SRAM, switched the output to lowercase,
+and tightened the listing to fit in 40 columns.
+
+By [`3f7a718`], generation 2 handled all four opcode maps and slashed static
+SRAM down to **520 bytes** (504 bytes of local `const char *` tables and
+strings plus 16 bytes of static cursor state)—a massive leap forward—but flash
+climbed to **4,096 bytes**. It had grown into nearly 400 lines of what my own
+comment honestly called a *"Big ugly nested if tree,"* packed with `sprintf_P`
+calls and local `const char *` arrays (`registers`, `register_pairs`,
+`conditions`, `alu_ops`, `block_ops`) that still dragged string pointers into
+RAM.
+
+## July 2020: Table-driven decoding and length-grouped spellings
+
+In July 2020 ([`99e537b`]), I threw out the nested `if` tree and rewrote
+`disasm.c` from scratch to be table-driven and keep everything in `PROGMEM`.
+This is where the piece of the design I'm proudest of first appeared.
+
+Instead of storing 123 separate NUL-terminated strings plus a pointer table
+wasting bytes on zeros and addresses, I grouped every spelling by length into
+four contiguous `PROGMEM` strings (`lit1` through `lit4`). Because every
+entry inside a table has the same width, a single byte token encodes both
+where to find the word and how long it is:
+
+| Token bits | Field | Range |
 | --- | --- | --- |
-| `read_opcode` | `DD 2A` | Base map, opcode 2Ah, index register IX |
-| `decode_template` | — | `LD, HL, MEM_WORD` |
-| `apply_index_prefix` | — | `LD, IX, MEM_WORD` |
-| `append_literal` and `append_operand` | `34 12` | `ld ix, (1234h)` |
+| `7–6` | `length − 1` | `0–3` (1 to 4 characters) |
+| `5–0` | `slot` | `0–63` within that length's table |
 
-A template has three one-byte fields for the mnemonic and two operands.
-Each field holds a fixed token or a lookup reference. After reading
-the field, `resolve_field` passes a fixed token through or makes one
-more read to fetch the selected token. The examples below show the
-references in decimal. The middle three bits of the opcode give `y`
-and the low three give `z`.
+Six years later, that exact encoding is still running inside
+[disasm_opcodes.h]. The current map holds 20 one-character, 26 two-character,
+52 three-character, and 25 four-character entries—using `L1(B, "b")`,
+`L2(JP, "jp")`, `L3(IXH, "ixh")`, and `L4(MEM_BC, "(bc)")`. That packs **123
+spellings into 328 bytes**, plus a 4-byte offset table (**332 bytes total**),
+with no NUL terminators and no pointer array.
 
-| Opcode | Stored template | Tokens in `instruction_t` |
-| --- | --- | --- |
-| 04h | `INC, 16, _` | `INC, B, _` |
-| A8h | `38, 40, REG_Z` | `XOR, _, B` |
-| 2Ah | `LD, 10, 12` | `LD, HL, MEM_WORD` |
+Take `LD`. It's the eighth two-letter spelling (`slot = 8`, `length = 2`), so
+its token is `48h`—72 in decimal. To print it, the literal printer reads the
+start of the two-character table (`20`) from flash and copies two bytes
+starting at `20 + 8 × 2 = 36`. Because `table_start + slot_offset` can exceed
+255 (the largest `slot_offset` is `63 × 4 = 252`), it adds the two byte
+offsets to the pointer separately.
 
-In the first row, 16 selects the register table by `y`. In the second,
-`REG_Z` selects the same table by `z`. Both yield `B`. In the last row,
-`MEM_WORD` tells the formatter to read a little-endian word and put
-parentheses around it. The decoder can select the operands before it
-knows the address.
+Two tokens can also share the exact same spelling while behaving differently.
+`IX` and `MEM_IX` both print `ix`, but `MEM_IX` wraps itself in parentheses
+with a displacement; `JP_IX` already bakes in `"(ix)"` because `jp (ix)` has
+no displacement; and `FIXED_HL` lets `ex de, hl` ignore `DD`/`FD` prefixes.
 
-```mermaid
-flowchart TD
-    read["read_opcode"] --> select["select_template"]
-    select --> field["resolve_field for each of three bytes"]
-    field -->|REG_Z| z["Index REG8 by z"]
-    field -->|Table reference| lut["Index by y or its low two bits"]
-    field -->|Fixed token| fixed["Use token directly"]
-    z --> tokens["Collect mnemonic and operands"]
-    lut --> tokens
-    fixed --> tokens
-    tokens --> prefix["Check the index prefix"]
-    prefix -->|IX or IY| apply["apply_index_prefix"]
-    prefix -->|HL| format
-    apply --> format["Format text and read immediates"]
+For the opcode map itself, the 2020 rewrite used small helper tables for the
+regular families (registers, ALU ops, rotates, bit ops, and block ops), while
+storing `00h–3Fh`, `C0h–FFh`, and `ED 40h–7Fh` as three flat 64×3-byte
+`PROGMEM` arrays (`x0ops`, `x3ops`, and `edx1ops`, 192 bytes each). Together
+with the helpers, the opcode tables took **620 bytes** of flash. I even left
+a note above `x0ops` saying some columns looked regular enough to compress if
+special-cased, but doing so would probably add more bytes of code than it
+saved in tables.
+
+That paid off immediately. By [`9ea917b`], generation 3 dropped to **2,810
+bytes of flash** (`−1,286` bytes vs generation 2—actually smaller in flash
+than generation 1's unprefixed-only table) and just **24 bytes of static
+SRAM** (8 bytes for the four `lit1`–`lit4` pointers plus 16 bytes of static
+cursor state). `disasm_mem` still kept the 256-byte stack buffer and `printf_P`
+loop from May 2018, and `operand()` still called `sprintf_P`. With the rewrite working and much smaller, the version on `master` sat mostly
+untouched for the next six years—though I did take one unmerged detour along
+the way.
+
+## November 2025: The unmerged `disasm` branch
+
+In the intervening years, I toyed with several ideas on the [`disasm` branch]
+([`0a76a58`]–[`1b8c2e3`]). I split the decoder into separate modules for
+tokens, literals, lookups, and immediates and built a standalone unit test
+suite to run on my PC—though I never incorporated the branch into the firmware
+or tested it on the AVR.
+
+That branch explored three ideas worth remembering:
+
+- **A 3-stage `x → z → y` table cascade.** It replaced the flat 64×3 tables
+  (`x0ops`, `x3ops`, `edx1ops`) with 4-entry `x` maps (36 bytes), a 24-entry
+  `z` table (72 bytes), a 64-entry `y` table (192 bytes), a packed token table
+  (60 bytes, ending with a sneaky 4-byte 16-bit-register tail), and 16 bytes
+  of block operations. That cut the opcode and token tables from **620 bytes
+  down to 376 bytes** (`−244` bytes).
+- **Freeing the low token quadrant (`0000–0077`).** Because both the
+  1-character and 4-character literal tables had fewer than 32 entries, it
+  packed them together into the `01xx` quadrant (`0100–0137` and `0140–0177`),
+  opening up 64 low slots for lookup-table and immediate tokens—an early
+  precursor to December 2026's low-token table references.
+- **Fixing signed displacements on the host.** Using `int16_t offset = -256`
+  to mean "not read yet" along with separate tokens for bare `(ix)`/`(iy)` vs
+  displaced `(ix+d)`/`(iy+d)` let negative displacements coexist with
+  `jp (ix)` and `ex (sp), ix`, verified against the new test suite.
+
+When I finally compiled [`1b8c2e3`] on the same AVR GCC 7.3.0 harness for this
+article, though, there was a surprise: it linked to **2,830 bytes of
+flash**—**20 bytes *larger*** than July 2020's `2,810` bytes—while dropping
+static SRAM from `24` to `16` bytes by eliminating the pointer array for the
+four literal strings. Even though the tables shrank by 244 bytes, the extra
+token-resolution helper (`146` bytes) and a larger operand formatter (`424`
+bytes vs `290`) ate back every byte saved. That made my 2020 warning about
+table-vs-code trade-offs look prophetic—at least until December 2026 tackled
+the tables, formatter, and inlining together.
+
+## December 2026, part 1: Fixing the edge cases and debugger boundaries
+
+When I finally returned to z80ctrl in December 2026 after a long hiatus, I
+brought AI coding agents along to help modernize and clean up the codebase.
+First, moving those last static cursor variables onto the stack so the decoder
+didn't rely on global state ([`b2945fe`]) cleared the remaining 24 bytes of
+static SRAM—at the surprise cost of prompting GCC to inline `literal()` into
+`disasm_mem` and pushing standalone flash back up to **3,312 bytes**.
+
+Then, during a documentation and code review, the coding agents uncovered
+several subtle bugs I hadn't realized were sitting in the 2020 rewrite:
+
+- Initializing `offset = -1` as a sentinel so `jp (ix)` wouldn't print `+0`
+  also suppressed every negative displacement—so `DD 7E FF` printed
+  `ld a, (ix)` instead of `ld a, (ix-1)`.
+- Indexed `CB` instructions decoded against the register in `z` instead of
+  memory `(ix+d)` or `(iy+d)`, alternate interrupt-mode encodings `ED 4E` and
+  `ED 6E` printed `im 0/1` instead of `im 0`, and undefined eight-cycle `ED`
+  NOPs (`ED 77` and `ED 7F`) printed `nop` instead of `nop8`.
+- `disasm_mem` still had 32-bit wrap edge cases, and the debugger didn't track
+  prefix bytes across stops.
+
+These two monitor excerpts from the [assembled instruction fixture] sum up the
+displacement trap:
+
+```text
+0021d dd 7e 05    .~.  ld a, (ix+5)
 ```
 
-For a wrong mnemonic, check the template and its lookup tables first.
-If the **next** instruction starts at the wrong byte, check which
-function read the displacement or immediate value.
+```text
+0019a dd e9       ..   jp (ix)
+0019c fd e9       ..   jp (iy)
+```
 
-## Call the decoder
+Both instructions put parentheses around `ix`, yet they don't work the same
+way. The load reads a signed displacement byte right after the opcode to find
+out how far from `ix` to look. The jump already has its target sitting inside
+`ix`, so there is no displacement byte at all. If a disassembler tries to read
+one anyway, it swallows the `FD` prefix from the very next instruction and
+turns `jp (iy)` into `jp (hl)`, throwing every following listing line—and
+every opcode-fetch watch in the debugger—out of sync.
 
-The [C interface](../../firmware/lib/util/disasm.h) takes the output
-buffer first. Use `disasm(output, input)` for a
-context-free callback or `disasm_ctx(output, input, ctx)` to pass a
-caller-owned context.
+The coding agents fixed all of those decoding bugs and debugger boundaries in
+[`9ace449`] while keeping the 2020 tables, formatter, and 256-byte read window
+intact. That cost **+132 bytes** of Rev 6 flash (`88,420` → `88,552` bytes;
+`3,816` bytes total for `FEAT_DISASM`; static SRAM stayed at `3,865` bytes).
 
-- Supply at least `DISASM_TEXT_SIZE` bytes (currently 24) including
-  the NUL. The return value counts characters before the NUL.
-- Return the next byte on every callback and advance the source. All
-  byte values are valid, so there is no EOF indication. Count callback
-  invocations to get the instruction length in bytes.
-- Allow up to seven reads. Three index prefixes can precede a four-byte
-  ED instruction. A fourth consecutive DD or FD ends the decode as
-  `nop` after four reads and leaves the following byte untouched.
+Getting the happy path right is easy; the Z80's prefix rules are where the
+bugs hide. The last `DD` or `FD` wins for `BASE` and `CB` instructions, while
+`ED` resets the index selection back to `HL`. Worse, the displacement byte
+doesn't always live in the same place, so three different functions end up
+reading it depending on the instruction:
 
-### Print a memory listing
+| Bytes | Who reads the displacement | Output |
+| --- | --- | --- |
+| `DD CB FF 06` | `read_opcode`, **before** opcode `06h` | `rlc (ix-1)` |
+| `DD 36 80 FF` | `apply_index_prefix`, **after** opcode `36h` (`append_operand` reads `FFh`) | `ld (ix-128), 0ffh` |
+| `18 00` | `append_operand` (relative branch) | `jr 0` |
+| `DD E9` | Nobody—`JP_IX` already includes parentheses | `jp (ix)` |
 
-Hold the bus while calling `disasm_mem(start, end)`. The
-[monitor handler](../../firmware/src/z80.c) accepts 16-bit hex addresses
-and defaults to `start + 0x0f` for the end. The inclusive end limits the
-**start** of the last instruction. A reversed range prints nothing.
+Indexed `CB` instructions are another classic trap. They always act on memory,
+and rotates, shifts, `RES`, and `SET` also copy the result into the register
+chosen by `z`—except when `z = 6` (the `(hl)` slot, which I reuse to mean
+"write memory only, no extra register copy"). `BIT` only tests a bit, so it
+always ignores the register field. Following [Decoding Z80 Opcodes] and the
+hardware notes in [The Undocumented Z80 Documented], here are a few of the
+nastier edge cases the decoder now handles:
 
-`disasm_next_byte` refills a 16-byte window with
-[`mem_read16`](../../firmware/lib/bus/memory.h), even in the middle of
-an instruction. Both the last instruction and a refill can extend past
-the requested end. As the decoder consumes each byte, the callback
-prints it in hex and appends a printable character or `.` to the ASCII
-column. After decoding, `disasm_mem` prints the padding, ASCII column
-and instruction text. The [Rev 6 measurements](../developer/plans/complete/firmware/disassembler-size.md#memory-reads-and-stack-use)
-cover the extra stack used when the callback prints an immediate byte.
+| Bytes (hex) | Disassembly | Why it's tricky |
+| --- | --- | --- |
+| `DD 7E FF` | `ld a, (ix-1)` | Real `−1` displacement (every byte `−128..+127` is valid) |
+| `DD E9` | `jp (ix)` | No displacement byte at all |
+| `FD CB 80 46` / `44` | `bit 0, (iy-128)` | `BIT` ignores the register field |
+| `FD CB 80 BC` | `ld h, res 7, (iy-128)` | Writes memory and copies the result to `H` |
+| `FD CB 80 BE` | `res 7, (iy-128)` | `z = 6` writes only memory |
+| `ED 4E` / `ED 6E` | `im 0` | Interrupt mode aliases |
+| `ED 77` / `ED 7F` | `nop8` | Undefined `ED` opcodes inside `40h–7Fh` |
 
-The bus address wraps at FFFFh within the current mapping. The listing
-uses 32-bit addresses and stops after the instruction that crosses
-FFFFFFFFh. Comparing each instruction address with the previous one
-catches this wrap even when the listing starts at zero.
-
-The [listing test](../../firmware/test/disasm_mock_test.c) places a seven-byte
-instruction at FFFFh and continues through 10006h. The final `nop`
-comes from guest address 0006h.
+At the monitor, the decoder caps any single instruction at **seven bytes**—
+enough for three index prefixes in front of a four-byte `ED` instruction—so a
+runaway stream of `DD`/`FD` bytes in random memory can't spin it forever. If a
+fourth consecutive `DD` or `FD` turns up, it stops and emits `nop`, leaving
+the next byte untouched. Meanwhile, `disasm_mem` keeps 32-bit display
+addresses even though Z80 bus reads wrap at `FFFFh`, so a seven-byte
+instruction straddling the top of memory cleanly advances from `0ffff` to
+`10006` instead of jumping back to `00000`:
 
 ```text
 0ffff dd fd dd ed 43 ff af ....C.. ld (0afffh), bc
 10006 00          .    nop
 ```
 
-## Step across prefixes
+The debugger has its own wrinkle. An opcode-fetch watch (`opfetch`) calls
+`disasm_mem(addr, addr)` on the first `M1` cycle of each instruction, so the
+prefix state machine in [z80.c] tracks prefixes across debugger stops. Take
+`DD CB 05 46 00`: the Z80 fetches `DD` and `CB` on `M1` cycles, then reads
+`05` and `46` as ordinary data. Waiting for an `M1` fetch on `46` would skip
+right over the `nop` at `0004h`.
 
-The [debugger](../../firmware/lib/bus/z80.c) uses `instruction_start`
-to recognize the first opcode fetch (M1 cycle) of each instruction.
-It saves the prefix state across stops. An `opfetch` watch calls
-`disasm_mem(addr, addr)` at that first fetch. With `FEAT_DISASM=0`,
-the watch prints just the address and byte. Breakpoints and stepping
-still work.
+```mermaid
+stateDiagram-v2
+    accTitle: Debugger instruction_start M1 prefix state machine
+    [*] --> Start
+    Start --> Index: DD / FD
+    Index --> Index: DD / FD
+    Start --> NextM1: CB / ED
+    Index --> NextM1: ED
+    Index --> Start: CB (disp & op are data reads)
+    Index --> Start: other opcode
+    NextM1 --> Start: final opcode M1
+    Start --> Start: unprefixed opcode
+```
 
-| Fetch sequence | When the next instruction starts |
+After a plain `CB` or any `ED`, the next `M1` is always consumed as the final
+opcode—even if it looks like another prefix. And unlike the monitor listing's
+seven-byte cap, the debugger follows the full prefix chain so it never loses
+sync with the real CPU.
+
+## December 2026, part 2: Compressed octal templates and eleven `#include` passes
+
+Paying 132 bytes for correctness was all the excuse I needed to wake up the
+old code-golf itch and revisit that 2020 comment above `x0ops`. In
+[`81563a2`] (later tidied up in [`40d150a`] and [`cee9f25`]), I replaced the
+three flat 64×3 tables with a template scheme that compresses the regular
+columns across `BASE`, `CB`, and `ED` into **36 three-byte templates (108
+bytes)** plus **288 bytes of lookup tables** (32 eight-entry `LUT8` arrays and
+8 four-entry `LUT4` arrays, with `LUT2` repeating its pair)—**396 bytes**
+total, or 224 bytes smaller than the 620-byte tables from 2020—*without*
+per-column special cases in code.
+
+To see how the tables stay compact and readable, start with the two `enum`
+definitions at the top of [disasm_opcodes.h]:
+
+```c
+enum {
+    FIRST_SPECIAL = 0xf8,
+    _ = FIRST_SPECIAL, REL, BYTE, PORT_BYTE, WORD, MEM_WORD, REG_Z
+};
+
+enum {
+    GROUP_BRANCH_MISC      = 0000, /* 00h */
+    GROUP_LD_ADD_16        = 0001, /* 01h */
+    GROUP_LD_INDIRECT      = 0002, /* 02h */
+    /* ... */
+    GROUP_LD_REG           = 0100, /* 40h */
+    GROUP_HALT             = 0166, /* 76h */
+    GROUP_ALU_REG          = 0200, /* 80h */
+    /* ... */
+    GROUP_JP_CONDITIONAL   = 0302, /* C2h */
+    /* ... */
+};
+```
+
+In C, the leading zero marks octal, so each `GROUP_` constant's three digits
+read directly as `x`, `y`, and `z`, naming the first opcode of an instruction
+family that varies only in `y` (or in `y` and `z` for `LD r,r'` and `ALU r`).
+
+Two layout choices keep every template field down to a single byte and save
+both flash and code:
+
+- **Column-major templates.** Instead of 36 adjacent triples,
+  `opcodes.templates` stores three 36-byte columns (mnemonic, operand 1,
+  operand 2). Stepping across the three fields simply adds `TEMPLATE_COUNT`
+  (36) instead of multiplying the row number by three.
+- **Four-byte table references (`LUT_REF`).** Because `lookup_t` is 288 bytes
+  long, a raw byte offset wouldn't fit in a single template byte. `LUT_REF`
+  divides C's compile-time field offset (`offsetof`) by four, so every
+  lookup-table reference fits in `0–71` with no pointer table needed.
+
+When `resolve_field` reads a template byte in the current map, it interprets
+it like this:
+
+| Template byte | Meaning |
 | --- | --- |
-| DD or FD | Keep following index prefixes until the operation is known. |
-| Plain CB or any ED | Consume one more M1, even if the opcode looks like a prefix. The M1 after that starts a new instruction. |
-| DD CB or FD CB | The displacement and final opcode are ordinary memory reads. The very next M1 starts a new instruction. |
+| `0–63` | Wide `LUT8` reference (indexed by `y`) |
+| `64–71` | Narrow `LUT4`/`LUT2` reference (indexed by `y & 3`) |
+| `72–247` | Fixed literal token (no extra lookup) |
+| `248–255` | Special tokens (`_`, `REL`, `BYTE`, `PORT_BYTE`, `WORD`, `MEM_WORD`, `REG_Z`) |
 
-For `DD CB 05 46 00` at 0000h, the CPU fetches DD and CB on M1
-cycles and reads 05 and 46 as data. The next M1 is the NOP at 0004h.
-Waiting for an opcode fetch for 46 would skip that NOP.
+A lookup stops after one read. Even if an array entry holds a token below
+`LUT_LIMIT` (72, the boundary where table references end and fixed literals
+begin)—like `A` (14) inside `REG8`—only template fields can trigger a lookup,
+and `REG_Z` is restricted to operand 2 by convention.
 
-The debugger follows the full prefix chain. Its instruction boundaries
-can therefore differ from the bounded listing after four consecutive
-index prefixes.
+### Two examples in action
 
-## Edit the opcode map
-
-Skip up to three leading DD or FD bytes when choosing the map. A
-[fourth ends the decode](#call-the-decoder). If the next byte
-is CB or ED, look under `CB_OP` or `ED_OP`. Otherwise use `BASE_OP`.
-For example, `DD 2A` shares a base template with `2A`, while `DD CB`
-selects the CB map. The decoder handles IX and IY separately.
-
-The [opcode map](../../firmware/lib/util/disasm_opcodes.h) names each group after
-the instructions it covers. The constant gives the first opcode in
-octal so you can read off the three fields `x`, `y` and `z`. For example,
-`GROUP_JP_CONDITIONAL = 0302` means C2h. The leading zero marks an octal
-constant in C. All eight conditional jumps share one template.
+With those enums and layout rules in place, [disasm_opcodes.h] can describe an
+entire instruction family in a single line. Take conditional jumps: all eight
+share one template, differing only in `y`.
 
 ```c
 LUT8(CONDITION, NZ, Z, NC, C, PO, PE, P, M)
 BASE_OP(GROUP_JP_CONDITIONAL, JP, Y_LOOKUP(CONDITION), WORD)
 ```
 
-In `CA 34 12`, CAh is 312 in octal. The first and last digits match
-302, so `BASE_TEMPLATE(0xCA)` finds the same template that
-`BASE_TEMPLATE(GROUP_JP_CONDITIONAL)` placed in flash. With `y = 1`,
-`Y_LOOKUP(CONDITION)` selects `Z`. The remaining bytes give the address
-1234h, so the result is `jp z, 1234h`. Conditional calls and returns
-reuse the same table.
+`Y_LOOKUP(CONDITION)` tells the decoder to index `CONDITION` by `y`. Feed it
+`CA 34 12`. In octal, `CAh` is `0312`: the outer digits (`x = 3`, `z = 2`)
+match `GROUP_JP_CONDITIONAL` (`0302`), so the decoder lands on the same
+template, looks up entry `y = 1` (`Z`) in `CONDITION`, reads the little-endian
+word `1234h`, and prints `jp z, 1234h`. Conditional calls and returns reuse
+that exact same `CONDITION` table.
 
-Define a lookup table (LUT) with `LUT8` for eight entries, `LUT4` for a
-pattern that repeats after four or `LUT2` for alternating choices.
-ED block operations use `LUT4` because the decoder has already
-excluded `y < 4`.
-
-For `ld r, r'`, both operands use `REG8`. The destination uses `y`
-and the source uses `z`.
-
-```c
-LUT8(REG8, B, C, D, E, H, L, MEM_HL, A)
-BASE_OP(GROUP_LD_REG, LD, Y_LOOKUP(REG8), REG_Z)
-```
-
-| Name | Meaning |
-| --- | --- |
-| `GROUP_LD_REG` | First opcode in the group (40h) |
-| `ROW_LD_REG` | Index of the shared row in `templates` (24) |
-| `LUT_REG8` | Reference stored by `Y_LOOKUP(REG8)` (16) |
-| `LD` | Fixed mnemonic token (72) |
-
-Use `Y_LOOKUP` and `REG_Z` only in direct template fields. A LUT or
-`OP_LIST` tuple holds final tokens, so a nested lookup would never run.
-All three fields use the same resolver. By convention, only operand 2
-can use `REG_Z`. Opcode map pass 3 checks this when building the template.
-
-Use `OP_LIST` to write one instruction per line in order of `y`. The
-macro builds separate LUTs for the mnemonic and each operand. If
-every instruction takes at most one operand, use `OP_LIST_1ARG` to
-save the eight bytes for the second operand's LUT.
-
-Use `_` for an absent operand. The formatter always prints the
-mnemonic as a literal, so leave it blank only for prefix positions
-that `read_opcode` consumes. For example, the empty tuple at `y = 1` in
-`GROUP_CONTROL_MISC` reserves CBh's place in the eight-entry list.
-
-### Choose a template
-
-The decoder splits the final opcode byte into `xx yyy zzz`. Use
-the first opcode in each group when defining a template. The same
-`BASE_TEMPLATE`, `CB_TEMPLATE` and `ED_TEMPLATE` expressions place the
-templates in flash and find them at run time.
-
-| Map and final opcode | Template selection | Remaining choice |
-| --- | --- | --- |
-| Base 00h–3Fh and C0h–FFh | Eight rows per range, selected by `z` | `y` selects the operation or operands |
-| Base 40h–7Fh | `ROW_LD_REG` except `ROW_HALT` at 76h | Destination `y`, source `z` |
-| Base 80h–BFh | `ROW_ALU_REG` | Operation `y`, source `z` |
-| CB | Rotate/shift, BIT, RES or SET by `x` | Operation or bit number `y`, target `z` |
-| ED 40h–7Fh | Eight rows selected by `z` | `y` selects the operation or operands |
-| ED block | Four rows selected by `z` | Low two bits of `y` select direction and repetition |
-| Remaining ED opcodes | `ED_DEFAULT_OP(NOP8)` | None |
-
-The ED block test `(code & 0344) == 0240` requires `x = 2`, `y >= 4`
-and `z < 4`. Dropping the check on `y` would misidentify the 16 opcodes
-with `z < 4` in ED 80h–9Fh as block operations. ED 77h and 7Fh fall
-inside the ordinary ED range, so `GROUP_ED_MISC` lists both as `NOP8`.
-
-### Reverse a load and a store
-
-Use `LD_SYMMETRIC` to list each memory operand followed by its register.
+Loads and stores play a similar trick. `LD_SYMMETRIC` lets me list each memory
+operand followed by its register:
 
 ```c
 LD_SYMMETRIC(BASE_OP, GROUP_LD_INDIRECT,
@@ -244,296 +386,202 @@ LD_SYMMETRIC(BASE_OP, GROUP_LD_INDIRECT,
     MEM_WORD, A)
 ```
 
-This is the group for the [opening example](#follow-one-instruction).
-The macro appends `_DST` and `_SRC` to the group name. The destination
-array keeps the pairs in the order given. The source array reverses
-each pair. Both operands use the same index at run time.
+Behind the scenes, the macro emits two eight-entry arrays: `DST` keeps the
+pairs in order, and `SRC` swaps each pair. Watch what happens to
+`DD 2A 34 12`:
 
-Opcode 2Ah is octal 052, so `z = 2` selects template 2 and `y = 5`
-selects entry 5 in both arrays. The template is `{ LD, 10, 12 }`.
-The arrays start at byte offsets 40 and 48 in `opcodes.luts`.
-
-| Opcode | `y` | Destination | Source | Result with DD and address bytes 34 12 |
-| --- | --- | --- | --- | --- |
-| 2Ah | 5 | 40 + 5 → HL | 48 + 5 → MEM_WORD | `ld ix, (1234h)` |
-| 22h | 4 | 40 + 4 → MEM_WORD | 48 + 4 → HL | `ld (1234h), ix` |
-
-Storing both directions costs eight bytes each for the base and ED
-maps. [Sharing the two directions](../developer/plans/complete/firmware/disassembler-size.md#named-lookup-tables)
-saves six bytes overall on Rev 6 once the extra decoding code is counted.
-
-### Add a spelling
-
-Add the token beside related entries in the `DISASM_LITERALS` section of
-[disasm_opcodes.h](../../firmware/lib/util/disasm_opcodes.h).
-Choose `L1` through `L4` by the number of characters to print, as in
-`L1(B, "b")`, `L2(JP, "jp")`, `L3(IXH, "ixh")` and `L4(MEM_BC, "(bc)")`.
-Each entry stands on its own. You can start a new line without a
-continuation backslash.
-
-The first four literal passes declare one table per length in
-`spellings_t`. For example, the second pass keeps only `L2` entries
-in source order. The fifth pass uses `offsetof` to calculate each
-spelling's slot within its table. It checks the length, verifies that
-the slot fits in six bits and reserves F8h–FFh for special tokens.
-The sixth pass initializes all four tables by name in one `PROGMEM`
-structure.
-
-The high two bits of a token give the length minus one and the low
-six bits give the slot. For example, `LD` is 48h, so its length is 2
-and its slot is 8.
-`append_literal` reads the two-character table's starting offset (20)
-from flash and copies two bytes at offset `20 + 8 * 2 = 36`. The
-spellings have no terminating NUL.
-
-The table start and the offset within that table each fit in one byte.
-The compiler checks that the last table starts within the first 256
-bytes. The six-bit slot and four-byte maximum length bound `slot_offset`
-at `63 * 4 = 252`. Their sum can exceed 255, so `append_literal` adds
-the two offsets to the pointer separately. See the
-[Rev 6 comparison](../developer/plans/complete/firmware/disassembler-size.md#literal-tables).
-
-Keep the IX/IY pairs and the H/L halves in the order checked by the
-static assertions. Two tokens can have the same spelling but different
-behavior. For instance, `FIXED_HL` keeps `ex de, hl` unchanged under
-DD or FD. The trailing underscores in `SP_`, `ADC_` and `HALT_` avoid
-macro names used by AVR and bus headers. A lone `_` marks an empty slot.
-
-Adding a lookup table raises `LUT_LIMIT`, the smallest token value that can
-appear directly in a template. Opcode map pass 3 substitutes `LUT_LIMIT`
-for lookups while checking fixed tokens. Pass 4 emits the real table numbers.
-
-Reserve the lowest two-letter slots for spellings used only in LUTs.
-The first fixed two-letter token, `LD`, currently equals `LUT_LIMIT` (72).
-Adding a `LUT4` would raise the limit to 73. The compiler would report
-`fixed token below LUT_LIMIT` for templates that use `LD` directly.
-One way to make room is to move `L2(OR, "or")` just before `L2(LD, "ld")`.
-Only a lookup table uses `OR`, so it can take 72.
-
-## Handle prefixes
-
-The last DD or FD selects IX or IY for base and CB instructions.
-ED resets the selection to HL. Once `read_opcode` has seen CB or ED,
-the final opcode byte can have any value, even another prefix byte.
-
-The position of the displacement determines who reads it.
-
-| Bytes | Where the displacement comes from | Output |
+| Step in [disasm.c] | Bytes read | Result |
 | --- | --- | --- |
-| `DD CB FF 06` | `read_opcode` reads FFh **before** opcode 06h. | `rlc (ix-1)` |
-| `DD 36 80 FF` | `apply_index_prefix` reads 80h **after** opcode 36h. The formatter reads FFh. | `ld (ix-128), 0ffh` |
-| `18 00` | `append_operand` reads the relative displacement. | `jr 0` |
-| `DD E9` | `JP_IX` already includes parentheses. The next byte belongs to the following instruction. | `jp (ix)` |
+| `read_opcode` | `DD 2A` | Base map, opcode `2Ah`, index register `IX` |
+| `decode_template` | — | `LD, HL, MEM_WORD` |
+| `apply_index_prefix` | — | `LD, IX, MEM_WORD` |
+| `append_literal` / `append_operand` | `34 12` | `ld ix, (1234h)` |
 
-Every signed byte from −128 through +127 is a valid displacement. An
-absent displacement therefore needs its own representation. Keep
-`JP_IX` and `JP_IY` distinct from `MEM_IX` and `MEM_IY`.
+Opcode `2Ah` is `052` in octal (`z = 2`, `y = 5`). Row 2 of the template table
+holds `{ LD, 10, 12 }`, where `10` and `12` are four-byte `LUT_REF` indices
+(byte offsets `40` and `48` in `opcodes.luts`). Entry 5 of the destination
+array yields `HL`, entry 5 of the source array yields `MEM_WORD`, and only
+after `apply_index_prefix` swaps `HL` for `IX` does the formatter read `34 12`
+for the address. Change just `2Ah` to `22h` (`y = 4`) and the exact same
+template reverses direction to print `ld (1234h), ix`.
 
-For a base instruction with a `MEM_HL` operand, substitute only that
-operand. For example, `DD 66 05` loads H from `(ix+5)`. Without a
-memory operand, H and L can both change, as in `DD 65` → `ld ixh, ixl`.
+### Eleven `#include` passes instead of a code generator
 
-Indexed CB instructions always operate on memory. Rotates, shifts,
-RES and SET also copy the result to the register selected by `z`
-unless `z = 6`. Save that register before replacing operand 2.
-For `z = 6`, `REG8` supplies `MEM_HL`. In the copy field this token
-means “no register copy.” BIT always uses that value because it only
-tests a bit. A leading `ld` shows the extra destination when **one**
-instruction writes both memory and a register.
-
-| Bytes (hex) | Disassembly | What the example checks |
-| --- | --- | --- |
-| `DD 7E FF` | `ld a, (ix-1)` | A real −1 displacement |
-| `DD E9` | `jp (ix)` | No displacement byte |
-| `FD CB 80 46` and `FD CB 80 44` | `bit 0, (iy-128)` | BIT ignores the register field |
-| `FD CB 80 BC` | `ld h, res 7, (iy-128)` | RES writes memory and copies the result to H |
-| `FD CB 80 BE` | `res 7, (iy-128)` | RES writes only memory when `z = 6` |
-| `ED 4E` and `ED 6E` | `im 0` | Interrupt mode aliases |
-| `ED 77` and `ED 7F` | `nop8` | Undefined ED opcodes |
-
-The notation follows [Decoding Z80 Opcodes](https://www.z80.info/decoding.htm).
-The interrupt mode aliases follow the hardware observations in
-[The Undocumented Z80 Documented, chapter 3](https://www.z80.info/zip/z80-documented.pdf#page=13).
-
-## Format operands
-
-A single operand can occupy either slot. `inc b` uses the first slot
-and `xor b` uses the second for `REG_Z`. `disasm_ctx` skips empty slots
-and inserts a comma only when both slots are occupied. Each call to
-`append_operand` writes a leading space. The formatters use `append_char`
-to write a character and return the next output position.
-
-- `REL` prints the signed byte itself in decimal. JR and DJNZ give the
-  displacement from the end of the instruction. Indexed memory always
-  shows a sign, including `(ix+0)`.
-- `append_operand` copies a literal and returns immediately unless the
-  literal is `MEM_IX` or `MEM_IY`. That's why only indexed memory and
-  relative branches reach `append_displacement`. It uses an unsigned
-  magnitude so −128 fits.
-- `BYTE` and `WORD` print hexadecimal values. `PORT_BYTE` and `MEM_WORD`
-  add parentheses. `append_immediate` reads the low byte first and
-  prints the high byte first. A leading a–f needs a zero so the
-  assembler reads a number, as in `ld bc, 0af34h`.
-
-The [shared hex writer](../../firmware/lib/util/strutil.h) writes two
-digits and returns the next output position. The disassembler passes
-`HEX_LOWER` and appends `h`. Intel HEX records use `HEX_UPPER`.
-Keep the immediate tokens in the order `BYTE`, `PORT_BYTE`, `WORD`,
-`MEM_WORD`, starting with an even value. The low bit selects parentheses.
-After printing the first byte, `append_immediate` subtracts two from
-the token. Only a word still has a token at or above `BYTE`, so only
-a word needs a second pass. A static assertion checks this layout.
-
-Both operand slots share `append_operand`. On optimized AVR builds,
-`DISASM_INLINE` keeps the immediate and displacement formatters inside
-that function. `NOINLINE` keeps `append_operand`, `append_literal` and
-`disasm_next_byte` separate so each has one copy. Recheck the
-[linked sizes](../developer/plans/complete/firmware/disassembler-size.md#disassembler-inlining)
-when changing these helpers or the AVR toolchain.
-
-## Build the flash tables
-
-The opcode definitions serve as the source for field names, byte
-offsets, layout checks and initializers. This keeps numeric offsets
-out of the opcode map and avoids a separate table generator.
-[disasm.c](../../firmware/lib/util/disasm.c) includes
-[disasm_opcodes.h](../../firmware/lib/util/disasm_opcodes.h) eleven
-times. Each inclusion selects one section of the header.
-
-| Selector in `disasm.c` | Passes | What the compiler builds |
-| --- | ---: | --- |
-| Neither selector defined | 1 | Special tokens and opcode group constants |
-| `DISASM_LITERALS` | 6 | Four spelling tables, their token numbers and their initializers |
-| `DISASM_OPCODE_MAP` | 4 | Lookup tables and instruction templates |
-
-Each opcode map pass defines `TEMPLATE`, `LUT8` and `LUT4` for its
-part of the build. For example, `OP_LIST` turns eight instructions into
-three columns. Pass 1 declares an array for each column in `lookup_t.wide`.
-Pass 3 computes their offsets. Pass 4 uses designated initializers to
-fill the arrays and store their references in the template.
+Usually this is the point where someone reaches for a Python script to
+generate C arrays from a text file. I wanted to avoid a separate generator
+step and keep every numeric offset out of [disasm_opcodes.h], so [disasm.c]
+simply includes [disasm_opcodes.h] **eleven times**, redefining the macros on
+each pass.
 
 ```mermaid
-flowchart TD
-    header["disasm_opcodes.h"] -->|First include| defs["Special tokens and group constants"]
-    header -->|DISASM_LITERALS| spellings["Literal entries"]
-    header -->|DISASM_OPCODE_MAP| map["Opcode rows and lookup tables"]
-    subgraph literals["Six literal passes in disasm.c"]
-        layout["1–4 · Declare one table per length"] --> numbers["5 · Number and check tokens"]
-        numbers --> init["6 · Initialize spellings"]
-    end
-    subgraph compile["Four opcode map passes in disasm.c"]
-        p1["1 · Declare wide arrays for LUT8"] --> p2["2 · Declare narrow arrays for LUT4 and LUT2"]
-        p2 -->|lookup_t| p3["3 · Compute offsets and check templates"]
-        p3 -->|Invalid| error["Compile error"]
-        p3 -->|Valid| p4["4 · Initialize lookup tables and templates"]
-    end
-    spellings --> layout
-    defs --> numbers
-    numbers --> p3
-    map --> p1
-    subgraph flash["AVR flash"]
-        text["literals<br/>328 bytes"]
-        l["opcodes.luts<br/>288 bytes"]
-        t["opcodes.templates<br/>3 columns of 36 bytes"]
-    end
-    init --> text
-    text --> format["append_literal"]
-    p4 --> t
-    p4 --> l
-    t --> decode["resolve_field"]
-    l --> decode
+flowchart LR
+    accTitle: Three include phases of disasm_opcodes.h
+    hdr["disasm_opcodes.h"] -->|"Unselected (1 pass)"| defs["Special tokens & group constants"]
+    hdr -->|"DISASM_LITERALS (6 passes)"| lit["literals (PROGMEM)"]
+    hdr -->|"DISASM_OPCODE_MAP (4 passes)"| chk["Compile-time checks"]
+    chk -->|"Valid"| opc["opcodes (PROGMEM)"]
+    chk -.->|"Invalid"| err["Compile error"]
 ```
 
-The `opcodes` structure holds both tables in one `PROGMEM` object.
-Its `templates` array stores 36 mnemonic fields, then 36 first
-operands and 36 second operands. To read row 2, `decode_template`
-starts at offset 2 and adds `TEMPLATE_COUNT` to reach offsets 38 and
-74. This avoids multiplying the row number by three. A static assertion
-checks that the last increment still fits in a byte.
+- **Unselected (1 pass):** Declares the special tokens (`_` through `REG_Z`)
+  and the octal `GROUP_` constants.
+- **`DISASM_LITERALS` (6 passes):** Passes 1–4 declare the four fixed-width
+  structs inside `spellings_t`. Pass 5 derives each literal `enum` value via
+  `offsetof(spellings_t, ...)` and asserts it fits in six bits below `F8h`.
+  Pass 6 initializes all four tables in one `PROGMEM` object. (Commit
+  [`cee9f25`] later grouped the literals by category so each entry sits on its
+  own readable line.)
+- **`DISASM_OPCODE_MAP` (4 passes):** Passes 1–2 declare the wide and narrow
+  arrays in `lookup_t`. Pass 3 computes each table's `LUT_REF` index and checks
+  group starts, `REG_Z` placement, and fixed tokens staying at or above
+  `LUT_LIMIT` (if adding a new `LUT4` ever bumps `LUT_LIMIT` past `LD`, the
+  build catches it immediately). Pass 4 fills `opcodes` using C designated
+  initializers—putting each entry directly at its own slot regardless of file
+  order—after [`40d150a`] collapsed what used to be separate LUT and template
+  passes into one.
 
-In `lookup_t`, the compiler lays out the 32 eight-entry arrays first,
-followed by eight four-entry arrays. A `LUT2` stores its pair twice in a four-entry
-array. The decoder reads the tokens with `pgm_read_byte`.
+That also gives me readable helper macros like `OP_LIST` (one instruction per
+line in `y` order) and `LD_SYMMETRIC`. If you move a lookup table, all of its
+references renumber themselves automatically.
 
-A byte offset into this structure can exceed 255. To fit the reference
-in one template byte, `LUT_REF` divides the array's offset by four at
-compile time. For instance, `offsetof(lookup_t, wide.REG8)` is 64,
-so `Y_LOOKUP(REG8)` stores 16. Moving a table changes its references
-automatically. There is no pointer table.
+## The plot twist: where the 1,722 bytes actually went
 
-Pass 3 checks group starts, fixed tokens and the position of `REG_Z`.
-At run time, `resolve_field` tests each template byte in this order.
+Before looking at the numbers, take a guess: after years of obsessing over
+packing spellings and opcode tables, which part of the disassembler actually
+dropped the most flash between the 2020 design and the 2026 overhaul?
 
-| Field with the current map | What `resolve_field` does |
-| --- | --- |
-| `REG_Z` | Select `REG8` and use `z` as the index. |
-| Any other value at or above `LUT_LIMIT` (72) | Return the fixed token. |
-| From `FIRST_LUT4` (64) through 71 | Index a narrow array by `y & 3`. |
-| Below `FIRST_LUT4` | Index a wide array by `y`. |
+All three builds below are stock Rev 6 firmware compiled with AVR GCC 7.3.0,
+`-Os`, and LTO (full details in the [Rev 6 measurements]):
 
-**A lookup ends after one read.** For instance, `opcodes.luts.wide.REG8[7]`
-holds the token `A` (14). Its value is below `LUT_LIMIT`, but only
-template fields can refer to another table.
+| Rev 6 firmware | Flash (bytes) | Δ flash | Static SRAM (bytes) |
+| --- | ---: | ---: | ---: |
+| 2020 decoder ([`b2945fe`]) | 88,420 | — | 3,865 |
+| With decoding fixes ([`9ace449`]) | 88,552 | +132 | 3,865 |
+| Optimized decoder ([`81563a2`]) | 86,830 | −1,722 | 3,865 |
 
-## Test a change
+With `FEAT_DISASM` turned off, the corrected build is 84,736 bytes and the
+optimized one is 84,740 (the extra 4 bytes are the cost of making the hex
+writer shared). That means the entire Z80 disassembler fell from **3,816 bytes
+to 2,090 bytes**—and static SRAM didn't budge by a single byte.
 
-Run the [Rev 6 build](../developer/firmware-build.md#build-rev-6) and
-[host checks](../developer/firmware-build.md#run-the-host-tests) from the repository root.
-Use `host-win` for host targets on Windows.
+Here's the breakdown of the 1,722 bytes saved:
 
-```sh
-pio run -e rev6
-pio run -e host -t check
-```
+| Code or data | Corrected (bytes) | Optimized (bytes) | Δ flash |
+| --- | ---: | ---: | ---: |
+| `disasm_mem` (with inlined decoding and listing) | 1,790 | 674 | −1,116 |
+| Opcode tables | 620 | 396 | −224 |
+| Separate triple lookup and register substitution | 132 | 0 | −132 |
+| Operand formatting | 324 | 228 | −96 |
+| `sprintf_P` wrapper | 96 | 0 | −96 |
+| `disasm_next_byte` | 154 | 118 | −36 |
+| Format strings, literal copy, and `cli_disasm` | 278 | 254 | −24 |
+| Intel HEX output and shared hex writer | 176 | 186 | +10 |
+| Spellings and their index | 340 | 332 | −8 |
 
-Add a `CHECK` case to the [decoder tests](../../firmware/test/disasm_mock_test.c)
-with the expected text and exactly the bytes the instruction consumes.
-The callback catches overreads. The test also checks for unused bytes,
-the returned length, the NUL and the byte after it. The loops cover
-all signed displacements, byte and word immediates, prefix bounds and
-address wrap. The [I/O mock](../../firmware/test/io_mock_test.c) checks
-M1 boundaries across stops.
+The spellings only moved by **8 bytes**—not because strings don't matter, but
+because my July 2020 length-grouped layout had already done almost all the
+string compression six years earlier. Compressing the opcode tables saved a
+solid 224 bytes. Yet nearly two thirds of the entire win—**1,116 bytes**—came
+out of `disasm_mem`. On an 8-bit AVR, inlining a helper isn't free: copying
+its body into the caller bloats code size and inflates the caller's register
+saves and stack frame.
 
-### Check the assembler listing
+A few small tricks did the heavy lifting there (plus a couple of follow-up
+cleanups):
 
-Run just the disassembler scenario without building the guest programs.
+- **Replacing `sprintf_P` with a shared hex writer.** Both Intel HEX output
+  and the disassembler now share one 38-byte routine in [strutil.h]—handling
+  uppercase and lowercase alike—saving 26 bytes net when both features are
+  built. Ordering the immediate tokens as `BYTE`, `PORT_BYTE`, `WORD`,
+  `MEM_WORD` lets bit 0 select parentheses and subtracting 2 drive the
+  byte/word loop with a leading `0` whenever the high nibble is `a–f`.
+- **Sharing decimal formatting.** `REL` branches (`jr`, `djnz`) and indexed
+  displacements (`(ix+5)`, `(iy-128)`) share `append_displacement`, using an
+  unsigned magnitude so `−128` fits cleanly and subtracting tens instead of
+  pulling in division.
+- **Taming AVR GCC's inlining.** GCC's heuristics shift dramatically after
+  unrelated edits—in one prototype, forcing `append_literal` inline cost 122
+  bytes, and letting GCC pick for `append_operand` cost 38. The current code
+  pins `NOINLINE` on `append_operand`, `append_literal`, and
+  `disasm_next_byte`, uses a shared `ALWAYS_INLINE` macro ([`ed6ad48`]) on the
+  small helpers, and leaves `apply_index_prefix` as a plain `inline` hint
+  (forcing both it and `read_opcode` inline actually added 2 bytes).
+- **Shrinking the read window.** That 256-byte buffer had survived unchanged
+  since May 2018. Cutting it to **16 bytes** in [`81563a2`] dropped
+  `disasm_mem`'s local stack frame from 341 bytes down to 56 and cut `opfetch`
+  watch traffic by 16×. Later, in [`7da7427`]–[`ed6ad48`] (after [`81e273f`]
+  let `Ctrl+C` cancel long listings), I shrank it further to a **4-byte
+  window** and swapped `printf_P` for `fputs`, deliberately trading **+162
+  bytes** of flash to make single-stepping and opcode-fetch watches noticeably
+  snappier.
 
-```sh
-Z80CTRL_SUITE=disasm pio run -e host -t integration
-```
+## Knowing when to stop (and proving nothing broke)
 
-The [integration test](../../firmware/test/integration/disasm.py)
-assembles [z80ops.asm](../../firmware/test/fixtures/z80ops.asm) with
-the pinned z80asm, copies the binary onto a disposable FAT image and
-runs `loadbin` and `disasm`. It checks the address, bytes, ASCII and
-instruction text on each line. Expect 694 matching instructions with
-the current fixture. The two bytes at `NN` are data.
+Once the tables are small and clean, it's tempting to keep chasing every last
+byte. My favorite example of where I drew the line is `LD_SYMMETRIC`. Storing
+both directions of those load/store pairs takes 16 extra bytes of lookup data;
+sharing them and flipping the low bit of `y` adds 10 bytes of decoding code.
+You only net **6 bytes**, and you have to keep a special-case flag in the wide
+lookup path (and keep every wide reference even). I gladly spent those six
+bytes so every wide lookup follows one simple rule.
 
-When extending the fixture, keep the symbols `N`, `NN`, `IND` and `DIS`.
-The test reads their values from the assembler's symbol file. For
-`$+DIS` it subtracts two to measure from the end of JR or DJNZ.
-It also normalizes case, spacing and the spelling of RST 0 and 8.
-Use [the runner options](../developer/host-integration.md#choose-what-to-run) to
-retain a failing image and listing. Package runs with `Z80CTRL_CARD`
-skip this fixture in the `both` and `all` groups.
+I also tested overlapping-word compression in prototypes—things like storing
+`"nopopush"` so `nop`, `pop`, and `push` overlap. That shaved off 96 to 176
+bytes of flash in isolation, which is tempting, but it turns a simple
+spelling list into a puzzle where changing one word can shift unrelated
+tokens. Keeping ordinary, independent strings was worth it—and the smallest
+complete packed-text prototype actually ended up 36 bytes *larger* once
+32-bit listing addresses and the rest of the decoder optimizations were
+counted.
 
-### Check indexed CB stepping on Rev 6
+To make sure none of this cleverness broke an edge case, I compiled both
+decoders on my PC with runtime memory-safety checks enabled and ran them
+head-to-head:
 
-Follow [Hardware Validation] with disposable media and scratch guest RAM.
-This check overwrites the reset vector. Start at zero so the
-[debugger](../../firmware/lib/bus/z80.c)
-doesn't need a jump to the test address.
+- **2,949,120 instruction inputs** (all 15 chains of zero to three `DD`/`FD`
+  prefixes × three maps × 256 opcodes × 256 data patterns)—text, length, and
+  bytes consumed all matched.
+- **177,586 listing lines** covering long ranges, single instructions,
+  reversed bounds, 16-bit bus wrap, and 32-bit listing wrap.
+- **131,072 simulated indexed-`CB` stepping cases** through the debugger's
+  prefix state machine (plus a real Rev 6 run verifying `DD CB 05 46 00` stops
+  on `bit 0, (ix+5)` at `0000h` and steps cleanly to `nop` at `0004h`).
+- **694 assembled Z80 instructions** in [z80ops.asm] checked line-by-line
+  against `z80asm`, a standard Z80 assembler ([`b7f2179`]).
 
-1. Place `DD CB 05 46 00` at 0000h. This tests bit 0 at `(ix+5)`
-   and puts a NOP at 0004h.
-2. Follow the [debugger procedure](../guides/monitor.md#debugging) to set
-   `break opfetch` and `watch opfetch 0 4`.
-3. Enter `debug 0`. The first stop should show `bit 0, (ix+5)` at 0000h.
-4. Enter `step` once. Expect `nop` and a stop at 0004h. Clear the test
-   breakpoint and watch when done.
+If you want to dig through every rejected prototype—function-pointer dispatch,
+5-bit packed mnemonics, overlapping string pools, and dozens of inlining
+experiments—check out the [Rev 6 measurements] plan. And if you catch any
+other clean tricks in [disasm.c], I'm always game to shave off another byte—as
+long as I can still read the opcode map next week.
 
-The [simulated stepping comparison](../developer/plans/complete/firmware/disassembler-size.md#verification)
-covers the same boundary. Board timing and peak stack use remain
-unmeasured.
-
-[Hardware Validation]: ../developer/hardware-validation.md
+[assembled instruction fixture]: ../../firmware/test/fixtures/z80ops.asm
+[Decoding Z80 Opcodes]: https://www.z80.info/decoding.htm
+[The Undocumented Z80 Documented]:
+  https://www.z80.info/zip/z80-documented.pdf#page=13
+[disasm_opcodes.h]: ../../firmware/lib/util/disasm_opcodes.h
+[disasm.c]: ../../firmware/lib/util/disasm.c
+[strutil.h]: ../../firmware/lib/util/strutil.h
+[z80.c]: ../../firmware/lib/bus/z80.c
+[z80ops.asm]: ../../firmware/test/fixtures/z80ops.asm
+[Rev 6 measurements]:
+  ../developer/plans/complete/firmware/disassembler-size.md
+[`82fa5c4`]: https://github.com/jblang/z80ctrl/commit/82fa5c482fd1c0a83e04881718edb14adba8d4df
+[`f127f4c`]: https://github.com/jblang/z80ctrl/commit/f127f4ca93d2a10e53a20b6c948f6721b25b5658
+[`a4ac416`]: https://github.com/jblang/z80ctrl/commit/a4ac416e5f12b1caf4b40eb0d3292d4843fed01d
+[`d257b44`]: https://github.com/jblang/z80ctrl/commit/d257b44962a8016624e5a2c2689364f2deb54171
+[`3f7a718`]: https://github.com/jblang/z80ctrl/commit/3f7a718a028c5c55a517025ef723bdb93d24e5e4
+[`99e537b`]: https://github.com/jblang/z80ctrl/commit/99e537b15f97654121939e53f8f24069b6bfed64
+[`9ea917b`]: https://github.com/jblang/z80ctrl/commit/9ea917b44a264493332308291d678b5f34a657b7
+[`disasm` branch]: https://github.com/jblang/z80ctrl/tree/disasm
+[`0a76a58`]: https://github.com/jblang/z80ctrl/commit/0a76a58bd37b124ff8077aeb2cc77861b96c1f71
+[`1b8c2e3`]: https://github.com/jblang/z80ctrl/commit/1b8c2e31fd5466171f9f605bc391389ab53ee2b6
+[`b2945fe`]: https://github.com/jblang/z80ctrl/commit/b2945feb9c53950fa4523423a586236ad020de5f
+[`9ace449`]: https://github.com/jblang/z80ctrl/commit/9ace4496c32c5033858f760ff8954f3c6431910f
+[`81563a2`]: https://github.com/jblang/z80ctrl/commit/81563a25bb782473d3cd2e8e4736bb2512abb5bd
+[`b7f2179`]: https://github.com/jblang/z80ctrl/commit/b7f21799f29fae462b0f2ed54bc1d6df59708137
+[`81e273f`]: https://github.com/jblang/z80ctrl/commit/81e273f8f6884c455d0bd861973bcd02698b0739
+[`40d150a`]: https://github.com/jblang/z80ctrl/commit/40d150a973551ec4207e560e4b34ed94385fea57
+[`cee9f25`]: https://github.com/jblang/z80ctrl/commit/cee9f25fc608bf692a404b526789a6a9ffd53541
+[`7da7427`]: https://github.com/jblang/z80ctrl/commit/7da74278b790ece0042ead4d1be4b43100506a31
+[`ed6ad48`]: https://github.com/jblang/z80ctrl/commit/ed6ad48d0416c0dbcf5cb01ffe0d54681bb07034
