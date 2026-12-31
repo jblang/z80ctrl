@@ -141,8 +141,13 @@ void simh_image_sync_all(bool flush_floppy);
  */
 bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode);
 #if FEAT_HARD_DISK
-/** @brief Refresh /ROMWBW/HD0.IMG through HD7.IMG in slots A–H, preserving manual mounts. */
-void simh_image_discover(void);
+/** @brief Refresh numbered RomWBW hard disk images, preserving manual mounts.
+ * Native mode refreshes /ROMWBW/HD0.IMG through HD7.IMG in slots A–H.
+ * SIMH mode refreshes /ROMWBW/HD0.IMG through HD1.IMG in slots I–J as
+ * 512-byte hard disks. Automatic mounts from the other mode are unmounted.
+ * @param simh True for a SIMH z80ctrl RomWBW ROM; false for a native ROM.
+ */
+void simh_image_discover(bool simh);
 /** @brief Control mount changes during a RomWBW session.
  * @param locked True to freeze mounts while the guest runs or is paused.
  */

@@ -91,6 +91,36 @@ static NOINLINE FRESULT stream_rom(FIL* file, uint32_t size)
                                 scratch, sizeof scratch, true, true, NULL);
 }
 
+enum { ROM_UNKNOWN, ROM_BAD_REV, ROM_NATIVE, ROM_SIMH };
+
+/** @brief Identify a RomWBW image from its page-zero signature and Z8CI marker.
+ * @param file Open ROM file handle.
+ * @param[out] revision Reported Z8CI revision when returning ROM_BAD_REV.
+ * @return ROM_NATIVE, ROM_SIMH, ROM_BAD_REV, or ROM_UNKNOWN.
+ */
+static NOINLINE uint8_t identify_rom(FIL* file, uint8_t* revision)
+{
+    uint8_t header[0x90]; /* Bytes 0x70..0xFF: ROM_SIG, NAME string, and Z8CI marker. */
+    UINT count = 0;
+    FRESULT fr = f_lseek(file, 0x70);
+    if (fr == FR_OK)
+        fr = f_read(file, header, sizeof header, &count);
+    if (fr != FR_OK || count != sizeof header)
+        return ROM_UNKNOWN;
+#if FEAT_SIMH_HDSK
+    if (header[0] == 0x76 && header[1] == 0xb5 && memchr(header + 0x10, '\0', 0x7b)) {
+        const char* name = (const char*)(header + 0x10);
+        if (!strncmp_P(name, PSTR("ROMWBW "), 7) && strstr_P(name, PSTR("simh_z80ctrl")))
+            return ROM_SIMH;
+    }
+#endif
+    if (!memcmp_P(header + 0x8b, PSTR("Z8CI"), 4)) {
+        *revision = header[0x8f];
+        return header[0x8f] == CONTROL_REVISION ? ROM_NATIVE : ROM_BAD_REV;
+    }
+    return ROM_UNKNOWN;
+}
+
 void cli_romwbw(int argc, char* argv[])
 {
     char default_rom[20]; /* RAM copy of the default path stored in AVR flash. */
@@ -102,21 +132,17 @@ void cli_romwbw(int argc, char* argv[])
         rom = default_rom;
     }
     FIL file;
-    uint8_t marker[5];
-    UINT count = 0;
     if (f_open(&file, rom, FA_READ) != FR_OK) {
         printf_P(PSTR("cannot open ROM: %s\n"), rom);
         return;
     }
     uint32_t size = f_size(&file);
-    FRESULT fr = f_lseek(&file, 0xfb);
-    if (fr == FR_OK)
-        fr = f_read(&file, marker, sizeof marker, &count);
-    bool identified = count == sizeof marker && !memcmp_P(marker, PSTR("Z8CI"), 4);
-    if (fr != FR_OK || !identified || marker[4] != CONTROL_REVISION) {
+    uint8_t revision = 0;
+    uint8_t kind = identify_rom(&file, &revision);
+    if (kind != ROM_NATIVE && kind != ROM_SIMH) {
         printf_P(PSTR("%s requires control interface revision %u"), rom, CONTROL_REVISION);
-        if (identified)
-            printf_P(PSTR(" (ROM revision %u)"), marker[4]);
+        if (kind == ROM_BAD_REV)
+            printf_P(PSTR(" (ROM revision %u)"), revision);
         putchar('\n');
         ffw_close(&file);
         return;
@@ -133,8 +159,8 @@ void cli_romwbw(int argc, char* argv[])
         return;
     }
     z80_end_session();
-    simh_image_discover();
-    fr = stream_rom(&file, size);
+    simh_image_discover(kind == ROM_SIMH);
+    FRESULT fr = stream_rom(&file, size);
     FRESULT closed = ffw_close(&file);
     if (fr == FR_OK && closed == FR_OK) {
         z80_reset_loaded(0);

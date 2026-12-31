@@ -222,7 +222,7 @@ static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, uint8_t 
 #endif
     } else {
 #if FEAT_SIMH_HDSK
-        if (mode != SIMH_MOUNT_AUTO && size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE)) {
+        if (size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE)) {
             if (mode == SIMH_MOUNT_128 && size != SIMH_HDSK_BYTES)
                 return FR_OK;
             slot->format = SIMH_IMAGE_HDSK;
@@ -285,15 +285,28 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
 }
 
 #if FEAT_HARD_DISK
-NOINLINE void simh_image_discover(void)
+NOINLINE void simh_image_discover(bool simh)
 {
+    uint8_t first = 0, count = SIMH_DRIVE_COUNT;
+#if FEAT_SIMH_HDSK
+    if (simh) {
+        first = SIMH_HDSK_FIRST;
+        count = 2; /* RomWBW hdsk.asm defines HDSK0 and HDSK1 (I: and J:). */
+    }
+    /* Release automatic mounts from the other mode so numbered files can move. */
+    for (uint8_t unit = 0; unit < SIMH_IMAGE_COUNT; ++unit)
+        if ((unit < first || unit >= first + count) && slots[unit].mounted && slots[unit].automatic)
+            simh_image_unmount(unit);
+#else
+    (void)simh;
+#endif
     char path[sizeof "/ROMWBW/HD0.IMG"];
     strcpy_P(path, PSTR("/ROMWBW/HD0.IMG"));
-    for (uint8_t unit = 0; unit < SIMH_DRIVE_COUNT; ++unit) {
-        const simh_image_t* slot = &slots[unit];
+    for (uint8_t i = 0; i < count; ++i) {
+        const simh_image_t* slot = &slots[first + i];
         if (!slot->mounted || slot->automatic) {
-            path[sizeof "/ROMWBW/HD" - 1] = '0' + unit;
-            simh_image_mount(unit, path, SIMH_MOUNT_AUTO);
+            path[sizeof "/ROMWBW/HD" - 1] = '0' + i;
+            simh_image_mount(first + i, path, SIMH_MOUNT_AUTO);
         }
     }
 }

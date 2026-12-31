@@ -382,10 +382,10 @@ static void check_image_discovery(void)
     for (unsigned i = 0; i < sizeof block / RECSIZ; i++)
         assert(record_transfer("/ROMWBW", 0, &file, BDOS_SEQ_WRITE, block, NULL) == BDOS_OK);
     fail_sync = true;
-    simh_image_discover();
+    simh_image_discover(false);
     assert(!simh_image_get(0)->mounted);
     fail_sync = false;
-    simh_image_discover();
+    simh_image_discover(false);
     assert(simh_image_get(0)->mounted);
     FRESULT fr;
     assert(record_transfer("/ROMWBW", 0, &file, BDOS_SEQ_WRITE, block, &fr) == BDOS_ERROR);
@@ -399,7 +399,7 @@ static void check_image_discovery(void)
 
     writer = native_file(FAT_CMD_OPEN, path, FA_READ | FA_WRITE);
     assert(writer.status == FR_OK);
-    simh_image_discover();
+    simh_image_discover(false);
     assert(!simh_image_get(0)->mounted);
     assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
     assert(f_chmod(path, AM_RDO, AM_RDO) == FR_OK);

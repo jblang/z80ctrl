@@ -51,7 +51,10 @@ static bool runtime_open, image_open, prg_open, fail_runtime_load, fail_program_
 static uint8_t memory[65536];
 static char paths[32][MAXBUF];
 static bool stale_runtime, shadow_dirs, rom_open;
+enum { ROM_MOCK_NATIVE, ROM_MOCK_BAD, ROM_MOCK_SIMH };
 static bool fail_rom_close;
+static uint8_t rom_mock;
+static bool last_discover_simh;
 static const char* library_com;
 static const char* library_prg;
 static const char* script;
@@ -77,6 +80,8 @@ static void reset(void)
     program_size = 32;
     rom_size = 384UL * 1024;
     fail_rom_close = false;
+    rom_mock = ROM_MOCK_NATIVE;
+    last_discover_simh = false;
     stale_runtime = false;
     library_com = library_prg = script = NULL;
     shadow_dirs = false;
@@ -149,9 +154,17 @@ FRESULT f_lseek(FIL* file, FSIZE_t pos) { file->fptr = pos; return FR_OK; }
 FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
 {
     assert(image_open && len <= f_size(file) - f_tell(file));
-    if (rom_open && f_tell(file) == 0xfb) {
-        assert(len == 5);
-        memcpy(data, "Z8CI\x02", len);
+    if (rom_open && f_tell(file) == 0x70) {
+        assert(len == 0x90);
+        uint8_t* header = data;
+        memset(header, 0xff, len);
+        if (rom_mock == ROM_MOCK_NATIVE) {
+            memcpy(header + 0x8b, "Z8CI\x02", 5);
+        } else if (rom_mock == ROM_MOCK_SIMH) {
+            header[0] = 0x76;
+            header[1] = 0xb5;
+            strcpy((char*)header + 0x10, "ROMWBW v3.7.0, SBC_simh_z80ctrl, 2026-12-30");
+        }
         *read = len;
     } else if (runtime_open && f_tell(file) == 0) {
         assert(len == BDOS_HEADER_SIZE);
@@ -300,7 +313,7 @@ void z80_run(void)
         }
     }
 }
-void simh_image_discover(void) { discoveries++; }
+void simh_image_discover(bool simh) { discoveries++; last_discover_simh = simh; }
 const simh_image_t* simh_image_get(uint8_t drive) { return &image_slots[drive]; }
 
 FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
@@ -793,6 +806,7 @@ static void check_programs(void)
     assert(discoveries == FEAT_HARD_DISK);
     if (FEAT_HARD_DISK) {
         assert(launches == 1 && session_ends == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
+        assert(!last_discover_simh);
         assert(image_bytes == rom_size);
         image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };
         dispatch("romwbw custom.rom");
@@ -810,6 +824,8 @@ static void check_programs(void)
         dispatch("romwbw");
         assert(launches == prev_launches);
         fail_rom_close = false;
+    rom_mock = ROM_MOCK_NATIVE;
+    last_discover_simh = false;
         fail_program_load = true;
         dispatch("romwbw");
         assert(launches == prev_launches);
@@ -822,6 +838,31 @@ static void check_programs(void)
         dispatch("romwbw");
         assert(launches == prev_launches + 1);
         mem_type = MEM_512K_RAM;
+        rom_mock = ROM_MOCK_BAD;
+        prev_launches = launches;
+        prev_discoveries = discoveries;
+        prev_ends = session_ends;
+        dispatch("romwbw");
+        assert(launches == prev_launches && discoveries == prev_discoveries && session_ends == prev_ends);
+        rom_mock = ROM_MOCK_SIMH;
+        dispatch("romwbw simh.rom");
+#if FEAT_SIMH_HDSK
+        assert(launches == prev_launches + 1 && discoveries == prev_discoveries + 1 &&
+               session_ends == prev_ends + 1 && !strcmp(loaded, "simh.rom") && last_discover_simh);
+        rom_size = 256;
+        prev_launches = launches;
+        prev_discoveries = discoveries;
+        prev_ends = session_ends;
+        dispatch("romwbw simh.rom");
+        assert(launches == prev_launches && discoveries == prev_discoveries && session_ends == prev_ends);
+#else
+        assert(launches == prev_launches && discoveries == prev_discoveries && session_ends == prev_ends);
+#endif
+        rom_size = 384UL * 1024;
+        rom_mock = ROM_MOCK_NATIVE;
+        last_usage[0] = '\0';
+        dispatch("romwbw custom.rom extra");
+        assert(launches == prev_launches && !strncmp(last_usage, "romwbw ", 7));
     } else {
         assert(!launches && !loads && !strncmp(last_message, "unknown command", 15));
     }
