@@ -80,19 +80,19 @@ even if the old clients no longer start.
 ```text
 Boot [H=Help]: 2.3
 ...
-  A:=HDSK1:3
+  A:=Z8CDSK1:3
   B:=MD0:0
-  C:=HDSK0:0
-  D:=HDSK0:1
-  E:=HDSK0:2
-  F:=HDSK0:3
-  G:=HDSK1:0
+  C:=Z8CDSK0:0
+  D:=Z8CDSK0:1
+  E:=Z8CDSK0:2
+  F:=Z8CDSK0:3
+  G:=Z8CDSK1:0
 ...
 A>
 ```
 
-Here your CP/M 2.2 slice (`HDSK0:0`) is `C:` and your CP/M 3 slice
-(`HDSK0:3`) is `F:`. The new ones are `G:` and `A:`. If your list is
+Here your CP/M 2.2 slice (`Z8CDSK0:0`) is `C:` and your CP/M 3 slice
+(`Z8CDSK0:3`) is `F:`. The new ones are `G:` and `A:`. If your list is
 different, change the letters in the commands below to match. **The drive
 before the equals sign receives the file.**
 

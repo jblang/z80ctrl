@@ -34,7 +34,7 @@ Unit        Device      Type              Capacity/Mode
 ----------  ----------  ----------------  --------------------
 Char 0      SSER0:      RS-232            115200,8,N,1
 Disk 0      MD0:        RAM Disk          256KB,LBA
-Disk 1      HDSK0:      Hard Disk         49MB,LBA
+Disk 1      Z8CDSK0:    Hard Disk         49MB,LBA
 
 z80ctrl [RCZ80_z80ctrl_ram] Boot Loader
 ```
@@ -60,15 +60,15 @@ CBIOS v3.7.0-dev.28 [WBW]
 
 Configuring Drives...
 
-  A:=HDSK0:0
+  A:=Z8CDSK0:0
   B:=MD0:0
-  C:=HDSK0:1
-  D:=HDSK0:2
-  E:=HDSK0:3
-  F:=HDSK0:4
-  G:=HDSK0:5
-  H:=HDSK0:6
-  I:=HDSK0:7
+  C:=Z8CDSK0:1
+  D:=Z8CDSK0:2
+  E:=Z8CDSK0:3
+  F:=Z8CDSK0:4
+  G:=Z8CDSK0:5
+  H:=Z8CDSK0:6
+  I:=Z8CDSK0:7
 
   2079 Disk Buffer Bytes Free
 
