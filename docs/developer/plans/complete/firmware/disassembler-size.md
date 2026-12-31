@@ -4,7 +4,7 @@
 1,722 bytes of flash. That recovers the 132 bytes spent on the correctness
 fixes and frees 1,590 more. Static SRAM stayed at 3,865 bytes.
 
-The [monitor guide] links to the decoder interface, opcode map and tests. The
+The [firmware architecture] guide links to the decoder, opcode map and tests. The
 [full plan] has the complete account of each experiment.
 
 ## Outcome
@@ -314,7 +314,7 @@ bytes for the whole listing, including those callers.
 
 ## Verification
 
-The [regular tests][monitor guide] check the decoder's text, length, input
+The [regular tests][listing contract] check the decoder's text, length, input
 consumption, output bounds and listing addresses. The [bus mock] checks
 instruction boundaries across debugger stops. The [assembler comparison]
 matched 694 instructions, including addresses, bytes, ASCII and text.
@@ -342,7 +342,7 @@ The [Rev 6 serial tests] confirmed that the opcode watch displayed the complete
 instruction and one step reached the following NOP.
 
 [decoder]: disassembler-review.md
-[monitor guide]: ../../../monitor-implementation.md#z80-disassembler
+[firmware architecture]: ../../../firmware-architecture.md#handlers-and-matching-tests
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/firmware/disassembler-size.md
 [disasm_opcodes.h]: ../../../../../firmware/lib/util/disasm_opcodes.h
 [disasm.c]: ../../../../../firmware/lib/util/disasm.c

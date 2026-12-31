@@ -231,7 +231,7 @@ Find the subsystem you're changing, then run its mocks with the [host tests].
 
 | Topic | Documentation |
 | --- | --- |
-| Monitor commands, floppy boot, disassembler, ZMODEM | [Monitor implementation] |
+| Monitor commands, guest loaders, floppy boot, ZMODEM | [Monitor implementation] |
 | Guest OS runtimes | [Standalone ZSDOS runtime], [RomWBW port] |
 | Wire protocols and port maps | [Control interface], [BDOS and CP/NET service], [I/O ports], [z80ctrl.asm reference] |
 | Board wiring and MCU drivers | [Classic board design], [Rev 6 schematic], [AVR driver interfaces] |

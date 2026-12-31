@@ -75,8 +75,8 @@ To try the monitor and run a guest without any hardware, follow the
 - [Firmware architecture] explains how the AVR and Z80 share the bus.
   Start with the [source map] to find a subsystem or look up the
   [AVR driver interfaces].
-- [Monitor implementation] covers command dispatch, memory access,
-  [floppy boot], the [disassembler] and ZMODEM.
+- [Monitor implementation] covers command dispatch, guest loaders,
+  [floppy boot], memory/file transfers and ZMODEM.
 - [Standalone ZSDOS runtime] follows a COM program from launch through
   CALL 5 to a [BDOS control request].
 - [RomWBW port] covers bank switching, HBIOS drivers and
@@ -90,7 +90,7 @@ Before submitting a change, use [Verifying changes] to choose the checks and
 | Change | Build | Verify |
 | --- | --- | --- |
 | AVR firmware | [Build Rev 6] | [Find the handler and its tests] and [run the host checks]. |
-| Z80 disassembler | [Opcode map and decoder] | [Compare with an assembler listing] and [step through GREET]. |
+| Z80 disassembler | [Opcode map] and [decoder] | [Compare with an assembler listing] and [step through GREET]. |
 | Guest programs | [Assemble the guests] and [stage a card] | [Compare all 13 binaries with SjASMPlus] and [run the guest suites]. |
 | RomWBW and CP/NET | [Build the ROM, disk and clients] | [Replay a boot] and [test the packaged clients]. |
 | Hardware designs | [Edit and export KiCad designs] | Check the design and [test on hardware][Hardware Validation]. |
@@ -146,7 +146,6 @@ The [repository instructions] cover the rules for every task. The
 [AVR driver interfaces]: ../../firmware/lib/avr/README.md
 [Monitor implementation]: monitor-implementation.md
 [floppy boot]: monitor-implementation.md#altairz80-floppy-boot
-[disassembler]: monitor-implementation.md#z80-disassembler
 [Standalone ZSDOS runtime]: zsdos-runtime.md
 [BDOS control request]: zsdos-runtime.md#bdos-control-requests
 [RomWBW port]: romwbw-port.md
@@ -154,7 +153,8 @@ The [repository instructions] cover the rules for every task. The
 [Build Rev 6]: firmware-build.md#build-rev-6
 [Find the handler and its tests]: firmware-architecture.md#handlers-and-matching-tests
 [run the host checks]: firmware-build.md#run-the-host-tests
-[Opcode map and decoder]: monitor-implementation.md#z80-disassembler
+[Opcode map]: ../../firmware/lib/util/disasm_opcodes.h
+[decoder]: ../../firmware/lib/util/disasm.c
 [Compare with an assembler listing]: host-integration.md#check-the-assembler-listing
 [step through GREET]: hardware-validation.md#breakpoints-and-watches
 [Assemble the guests]: guest-build.md#assemble-the-programs
