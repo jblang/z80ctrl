@@ -75,7 +75,7 @@ CMD("md", 1, CLI_ANY, CLI_U_PATH, "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, CLI_U_PATH, "create a subdirectory (alias md)", cli_mkdir)
 #if FEAT_DISK_IMAGES
 #if FEAT_SIMH_HDSK
-CMD("mount", 0, 3, "[drive filename [simh]]", "list or mount disk images", cli_mount)
+CMD("mount", 0, 3, "[drive filename [128|512]]", "list or mount disk images", cli_mount)
 #else
 CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
 #endif
@@ -94,7 +94,7 @@ CMD("rd", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
 CMD("ren", 2, CLI_ANY, CLI_U_FROM_TO, "rename/move a file or directory (alias mv)", cli_ren)
 CMD("rm", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
 CMD("rmdir", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 CMD("romwbw", 0, 1, CLI_U_FILENAME_OPT, "load and run RomWBW ROM image", cli_romwbw)
 #endif
 CMD("run", 0, 1, CLI_U_ADDR_OPT, "execute code at address", cli_run)

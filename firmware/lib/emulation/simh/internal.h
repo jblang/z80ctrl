@@ -54,7 +54,7 @@ bool sector_can_write_floppy(const simh_image_t* slot, uint8_t track, uint8_t se
 FRESULT sector_write_floppy(uint8_t unit, uint8_t track, uint8_t sector, const uint8_t* buf, UINT* bw);
 #endif
 
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 /** @brief Check whether the HDSK controller can use an image slot.
  * @param slot Slot returned by simh_image_get(), possibly NULL.
  * @return True for a mounted hard disk with 512-byte blocks.
@@ -79,6 +79,7 @@ bool sector_write_block(uint8_t unit, uint32_t lba, const uint8_t* buf);
 #endif
 
 #if FEAT_SIMH_PSEUDO
+#include "harvard.h"
 /* Board RTC. */
 /** @brief Read one RTC snapshot in the requested guest format.
  * @param cpm3 True for CP/M 3, false for ZSDOS.
@@ -182,50 +183,11 @@ bool files_read(uint8_t* data);
  */
 bool files_attach(uint8_t dir);
 
-/* Elapsed time, stopwatch and clock divider. */
-/** @brief Convert the active clock divider to a SIMH speed reply.
- * @return Z80 clock frequency in whole kilohertz.
- */
-uint16_t timing_speed(void);
-/** @brief Apply the requested kilohertz and save the original divider for cleanup.
- * @param requested Desired frequency in kHz. Zero selects the default divider of two.
- * @param hardware_clock True if PWM must restart after the change.
- */
-void timing_set_speed(uint16_t requested, bool hardware_clock);
-/** @brief Push the current time if there is room on the timer stack. */
-void timing_start(void);
-/** @brief Print milliseconds since the most recent unmatched timer start.
- * @param pop True to stop that timer, false to leave it running.
- */
-void timing_elapsed(bool pop);
+/* Stopwatch (SIMH FEh 19h/1Ah). */
 /** @brief Set the stopwatch origin to the current millisecond tick. */
 void timing_restart(void);
 /** @brief Read the guest stopwatch without stopping it.
  * @return Elapsed milliseconds modulo 65536.
  */
 uint16_t timing_stopwatch(void);
-/** @brief Discard nested timers without disturbing the stopwatch or CPU speed. */
-void timing_reset(void);
-/** @brief Restore the monitor clock divider and clear the session stopwatch. */
-void timing_end(void);
-
-/* Interrupt requests. */
-/** @brief Clear all requests and restore the default interval. */
-void irq_reset(void);
-/** @brief Start the periodic timer and cancel its outstanding request.
- * @param now_ms Current monotonic millisecond tick.
- */
-void irq_start(uint32_t now_ms);
-/** @brief Stop the timer and clear its request, preserving software requests. */
-void irq_stop(void);
-/** @brief Change the interval and reschedule an active timer.
- * @param interval_ms Period in milliseconds, or zero for the 100 ms default.
- * @param now_ms Current monotonic millisecond tick.
- */
-void irq_set_interval(uint16_t interval_ms, uint32_t now_ms);
-/** @brief Queue or replace a software interrupt for one source.
- * @param source Source index, ignored if outside the request table.
- * @param vector Data byte supplied on interrupt acknowledge.
- */
-void irq_request(uint8_t source, uint8_t vector);
 #endif

@@ -52,14 +52,14 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("cli-no-altair", cli_sources, (*no_rtc, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("cli-no-pseudo", cli_sources, (*no_rtc, "-DFEAT_SIMH_PSEUDO=0"))
     no_simh = ("-DFEAT_SIMH_PSEUDO=0", "-DFEAT_SIMH_HDSK=0")
-    native_flags = (*no_simh, "-DFEAT_SIMH_FLOPPY=0", *no_cpm)
+    no_hard_disk = ("-DFEAT_SIMH_HDSK=0", "-DFEAT_BLOCK_DISK=0")
+    native_flags = ("-DFEAT_SIMH_PSEUDO=0", *no_hard_disk, "-DFEAT_SIMH_FLOPPY=0", *no_cpm)
     run_rev6_mock("cli-no-fastseek", cli_sources, (*no_rtc, "-DFEAT_FASTSEEK=0"))
-    run_rev6_mock("cli-no-disks", cli_sources, (*no_rtc, "-DFEAT_SIMH_HDSK=0", "-DFEAT_SIMH_FLOPPY=0"))
+    run_rev6_mock("cli-no-disks", cli_sources, (*no_rtc, *no_hard_disk, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("cli-native", cli_sources, (*no_rtc, *native_flags))
     run_rev6_mock("cli-trace", cli_sources,
                   (*no_rtc, "-DFEAT_DEBUG_BDOS=1"))
-    io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c",
-                  "lib/emulation/simh/irq.c")
+    io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c")
     io_flags = ("-Werror=incompatible-function-pointer-types", "-Werror=return-type")
     run_rev6_mock("io", io_sources, io_flags)
     run_rev6_mock("io-no-simh", io_sources, (*io_flags, *no_simh))
@@ -67,39 +67,46 @@ def register_cases(run_rev6_mock, firmware):
     run_rev6_mock("io-no-altair", io_sources, (*io_flags, "-DFEAT_SIMH_FLOPPY=0"))
     run_rev6_mock("io-no-video", io_sources, (*io_flags, "-DFEAT_TMS9918=0"))
     run_rev6_mock("io-no-rtc", io_sources, (*io_flags, *no_rtc))
+    run_rev6_mock("io-00-3f", io_sources, (*io_flags, "-DIOWAIT_RANGE=IOWAIT_00_3F"))
+    run_rev6_mock("io-c0-ff", io_sources, (*io_flags, "-DIOWAIT_RANGE=IOWAIT_C0_FF"))
     run_rev6_mock("msxkey", ("test/msxkey_mock_test.c", "lib/emulation/msxkey.c"))
     acia_sources = ("test/acia_mock_test.c", *acia_core, "lib/util/strutil.c")
     run_rev6_mock("acia", acia_sources, ("-Werror=return-type",))
     run_rev6_mock("acia-no-simh", acia_sources, ("-Werror=return-type", "-DFEAT_SIMH_PSEUDO=0"))
     run_rev6_mock("simh", ("test/simh_mock_test.c", "lib/emulation/simh/simh.c",
-                          "lib/emulation/simh/files.c", "lib/emulation/simh/timing.c",
-                          "lib/emulation/simh/irq.c"),
+                          "lib/emulation/simh/files.c", "lib/emulation/simh/timing.c"),
                   ("-Werror=return-type", "-DF_CPU=20000000UL"))
-    run_rev6_mock("simh-irq", ("test/simh_irq_mock_test.c", "lib/emulation/simh/irq.c"))
     hdsk_sources = ("test/simh_hdsk_mock_test.c", *image_sources)
     run_rev6_mock("simh-hdsk", hdsk_sources)
     run_rev6_mock("simh-hdsk-no-fastseek", hdsk_sources, ("-DFEAT_FASTSEEK=0",))
+    run_rev6_mock("simh-hdsk-block-only", hdsk_sources, ("-DFEAT_SIMH_HDSK=0",))
     run_rev6_mock("simh-clock", ("test/simh_clock_mock_test.c", "lib/emulation/simh/clock.c",
                                 "lib/emulation/calendar.c", "lib/peripherals/rtc.c"),
                   mock_rtc)
     control_sources = (
         "test/iox_mock.c", "lib/iox/mcp23s17.c",
         "test/control_mock_test.c", "lib/emulation/control.c", "lib/emulation/iox.c",
+        "lib/emulation/calendar.c", "lib/peripherals/rtc.c",
+        "lib/emulation/simh/timing.c",
         *acia_core, "lib/bus/io.c", "lib/util/strutil.c",
     )
-    control_flags = ("-Werror=return-type", *no_simh)
+    control_flags = ("-Werror=return-type", "-DF_CPU=20000000UL", "-DFEAT_SIMH_PSEUDO=0", *no_hard_disk)
     run_rev6_mock("control", control_sources, (*control_flags, *no_rtc))
+    run_rev6_mock("control-rtc", control_sources, (*control_flags, *mock_rtc))
+    run_rev6_mock("control-block-only", control_sources, ("-Werror=return-type", "-DF_CPU=20000000UL", *no_simh, *mock_rtc))
     spi_masks = "-DIOX_SPI_MASKS=0xf0,0,0x20,0,0x40,0,0x80"
-    run_rev6_mock("control-spi-masks", control_sources, (*control_flags, spi_masks))
+    run_rev6_mock("control-spi-masks", control_sources, (*control_flags, *no_rtc, spi_masks))
     run_rev6_mock("control-spi", control_sources,
                   (*control_flags, *no_rtc, "-DIOX_SPI_MASKS=0,0,0,0,0,0,0xf0"))
+    run_rev6_mock("control-simh-00-3f", control_sources,
+                  ("-Werror=return-type", "-DF_CPU=20000000UL", *mock_rtc, "-DIOWAIT_RANGE=IOWAIT_00_3F"))
     floppy_sources = (
         "test/floppy_mock_test.c", "lib/emulation/simh/floppy.c", *image_sources,
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",
     )
     boot_asset = (firmware.parent / "guest/assets/SIMHBOOT.BIN",)
     run_rev6_mock("floppy", floppy_sources, test_args=boot_asset)
-    run_rev6_mock("floppy-only", floppy_sources, ("-DFEAT_SIMH_HDSK=0",), test_args=boot_asset)
+    run_rev6_mock("floppy-only", floppy_sources, no_hard_disk, test_args=boot_asset)
     run_rev6_mock("floppy-no-fastseek", floppy_sources, ("-DFEAT_FASTSEEK=0",), test_args=boot_asset)
     image_tests = (
         "test/simh_image_mock_test.c", "lib/emulation/simh/floppy.c", *image_sources,

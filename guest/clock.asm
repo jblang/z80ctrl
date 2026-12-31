@@ -1,16 +1,14 @@
-; Print a packed BCD date and time from the board RTC via SIMH.
+; Print a packed BCD date and time from the board RTC.
         org     0fah
         db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
         dw      0100h, 0
 
         ld      sp, Z8C_STACK
-        call    z8c_simh_probe
+        call    z8c_probe
         jr      nz, clock_error
         ld      hl, calendar
-        call    z8c_simh_get_zsdos_clock
-        ld      a, (calendar + 1)       ; month zero means the clock is unavailable
-        or      a
-        jr      z, clock_error
+        call    z8c_rtc_get
+        jr      nz, clock_error
 
         ld      hl, calendar            ; year, month, day
         ld      b, 3

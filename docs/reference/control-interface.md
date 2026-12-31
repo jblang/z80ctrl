@@ -2,11 +2,11 @@
 
 Native Z80 programs ask the AVR for services through two I/O ports. CTRL
 (05h) selects a command and DATA (06h) carries its operands and results.
-This page gives the byte sequences for discovery, timers, GPIO, SPI and FAT
-files, along with the PRG file format. The [assembly library] wraps most of
-them in routines you can call.
+This page gives the byte sequences for discovery, timers, RTC, block disks,
+GPIO, SPI and FAT files, along with the PRG file format. The [assembly
+library] wraps most of them in routines you can call.
 
-It describes control interface revision 1. That number is separate from the
+It describes control interface revision 2. That number is separate from the
 board revision. Use firmware, native programs, ZSDOS and RomWBW from the same
 package or build, including both CP/NET requesters.
 
@@ -17,9 +17,9 @@ package or build, including both CP/NET requesters.
 
 ## Control transactions
 
-1. Write 01h to CTRL and check that reading CTRL returns 35h (53 decimal),
+1. Write 01h to CTRL and check that reading CTRL returns 10h (16 decimal),
    the length of the reply. Read the first three DATA bytes and require
-   5Ah, 38h and 01h (`Z8`, control interface revision 1).
+   5Ah, 38h and 02h (`Z8`, control interface revision 2).
 2. Write a command to CTRL. Send its operands to DATA in the listed
    order, low byte first for words and long words.
 3. Read its result from DATA. CTRL reads the number of remaining
@@ -43,47 +43,100 @@ control state. End a RomWBW session before changing disk mounts.
 
 ## SYSINFO (01h)
 
-Read 53 DATA bytes, beginning with the three-byte identification.
+Read 16 DATA bytes, beginning with the three-byte identification.
 All offsets are decimal.
 
 | Offset | Size | Field |
 | --- | ---: | --- |
-| 0 | 3 | 5Ah, 38h, revision 01h |
+| 0 | 3 | 5Ah, 38h, revision 02h |
 | 3 | 2 | Feature word, little-endian |
 | 5 | 4 | ACIA0–3 routes |
-| 9 | 2 | UART0 and UART1 baud codes |
-| 11 | 7 | Reserved GPB pins for IOX1–7 |
-| 18 | 35 | Seven five-byte disk records |
+| 9 | 7 | Reserved GPB pins for IOX1–7 |
 
-Feature bits 0–6 indicate native FAT, standalone BDOS, CP/NET, HDSK,
-floppy, SIMH pseudo-device and guest SPI respectively. All other bits
-are zero. Availability depends on firmware features, active session
-and J4 address coverage.
+Feature bits 0–7 indicate native FAT, standalone BDOS, CP/NET, raw block
+disks (`20h–2Fh`), floppy, SIMH pseudo-device (`FEh`), guest SPI
+and board RTC (`FEAT_RTC`) respectively. All other bits are zero. Availability
+depends on firmware features, active session and J4 address coverage.
 
 Each route byte uses the low nibble for input and the high nibble
 for output. Values 0–3 mean detached, UART0, UART1 and file.
 For example, 11h means both directions use UART0. Disabled ACIA ports
-report FFh. Baud codes use the RomWBW five-bit encoding (19h for
-115200). Unknown rates report FFh.
+report FFh.
 
-Each disk record begins with a four-byte little-endian count of usable
-512-byte blocks. The fifth byte contains flags: bit 0 usable by
-RomWBW, bit 1 read-only, bit 2 AltairZ80 geometry, bit 3 clipped
-capacity. The physical FDh unit is the record index (0–6). An empty
-record has five zero bytes. AltairZ80 media report only bit 2.
-Raw capacity is limited to 2,097,152 blocks.
-
-## Timer commands (11h–13h)
+## System commands (02h–05h)
 
 | Command | DATA operands | DATA results |
 | --- | --- | --- |
-| 11h GET_MS | None | Four-byte writable millisecond timer |
-| 12h SET_MS | Four-byte starting value | None |
-| 13h UPTIME_MS | None | Four-byte monotonic milliseconds |
+| 02h DISK_INFO | Unit number (0–7) | Four-byte block count, flags byte |
+| 03h SPI_XFER | Selection byte, length (0 = 256), buffer address (2) | Status (1) |
+| 04h GET_SPEED | None | CPU frequency in kHz (2) |
+| 05h SET_SPEED | Requested CPU frequency in kHz (2) | None |
 
-All counters wrap at 2³² milliseconds. UPTIME_MS is independent of
-SET_MS. A program can read only the low two bytes when measuring
-short intervals and start a new command to discard the upper bytes.
+`DISK_INFO` returns a five-byte disk record synchronously without DMA
+(zeroed when the unit is unmounted, holds a floppy, is out of range or
+`FEAT_BLOCK_DISK=0`). Each record begins with a four-byte little-endian count
+of usable 512-byte blocks followed by a flags byte: bit 0 usable by RomWBW,
+bit 1 read-only, bit 3 clipped capacity. Raw capacity is limited to 2,097,152
+blocks.
+
+`GET_SPEED` and `SET_SPEED` read and write the Z80 clock divider using the
+same shared timing engine as SIMH `FEh` commands `1Fh/20h` (available even
+when `FEAT_SIMH_PSEUDO=0`). A request of zero selects divider 2 (maximum
+speed). `SET_SPEED` runs via DMA so PWM restarts cleanly while running.
+
+<a id="timer-commands-11h13h"></a>
+
+## Timer and RTC commands (10h–17h)
+
+| Command | DATA operands | DATA results |
+| --- | --- | --- |
+| 10h GET_TICKS | None | Four-byte 50 Hz ticks, frequency byte (`32h`, 50 Hz) |
+| 11h GET_SECS | None | Four-byte seconds, sub-tick byte (`00h–31h`) |
+| 12h UPTIME_MS | None | Four-byte monotonic milliseconds |
+| 13h GET_RTC | None | HBIOS status (1), six packed BCD bytes (`YY MM DD HH MM SS`) |
+| 14h SET_TICKS | Four-byte 50 Hz ticks | None |
+| 15h SET_SECS | Four-byte seconds | None |
+| 17h SET_RTC | Six packed BCD bytes (`YY MM DD HH MM SS`) | HBIOS status (1) |
+
+Command `16h` is reserved. Bit 2 distinguishes setters from getters and bit 0
+selects ticks (`0`) or seconds (`1`). All timer counters wrap at 2³² units.
+`GET_TICKS`/`SET_TICKS` and `GET_SECS`/`SET_SECS` match RomWBW HBIOS
+primitives directly: the AVR maintains independent 32-bit offsets for ticks
+and seconds derived from `timer_millis() / 20`, returning `DE:HL` and `C`
+(`TICKFREQ` = 50 or ticks within the current second) without requiring 32-bit
+arithmetic on the Z80. A program can read only the low two bytes when
+measuring short intervals and start a new command to discard the upper bytes.
+
+GET_RTC and SET_RTC run synchronously without DMA and share the board RTC
+(2000–2077 window, same format as ZSDOS). Status `00h` (`ERR_NONE`)
+indicates success. Status `F7h` (`ERR_IO`) indicates an unavailable RTC,
+invalid BCD, impossible calendar date or year outside 2000–2077. On GET_RTC
+failure, all six following bytes are zero. SET_RTC computes the weekday
+automatically and updates the board clock immediately on the sixth operand
+byte.
+
+## Raw block disk commands (20h–2Fh)
+
+Add the physical unit number (0–7, corresponding to monitor slots 0–7 /
+`A:`–`H:`) to `20h` for a 512-byte read or `28h` for a 512-byte write.
+
+| Command | DATA operands | DATA results |
+| --- | --- | --- |
+| 20h–27h BLOCK_READ | Four-byte LBA, two-byte buffer address | HBIOS status (1) |
+| 28h–2Fh BLOCK_WRITE | Four-byte LBA, two-byte buffer address | HBIOS status (1) |
+
+Block reads and writes commit when the sixth operand byte arrives, mask bit
+31 of the LBA (HBIOS's LBA flag) and require the entire 512-byte span to fit
+within the mapped 64 KiB RAM (`0000h–FE00h`). Issuing a native block command
+cancels any pending staged `FDh` write.
+
+| Status | HBIOS code | Meaning |
+| --- | --- | --- |
+| 00h | `ERR_NONE` | Success (writes are synced before returning) |
+| F6h | `ERR_READONLY` | Write attempted on a read-only image |
+| F7h | `ERR_IO` | Unmounted, floppy mounted, wrapping buffer or I/O error |
+| FAh | `ERR_RANGE` | LBA out of range for the mounted image |
+| FFh | `ERR_UNDEF` | Missed bus grant |
 
 ## External expanders
 
@@ -102,7 +155,7 @@ the output latch before enabling outputs. Chip 0 is private to the
 firmware. Its commands 80h–87h are invalid. Reserved SPI select bits
 are protected against GPIO writes.
 
-### SPI transfer (60h)
+### SPI transfer (03h)
 
 Send a selection byte, encoded length (zero means 256 bytes), then the two-byte
 buffer address. Read status (zero on success). The firmware exchanges the

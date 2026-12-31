@@ -44,46 +44,17 @@ Z8C_ACIA3_DAT:  equ     17h
 ; Native control commands
 ; ============================================================================
 Z8C_CMD_SYSINFO: equ    01h
-Z8C_CMD_GET_MS: equ     11h
-Z8C_CMD_SET_MS: equ     12h
-Z8C_CMD_UPTIME_MS: equ  13h
-Z8C_CMD_SPI_XFER: equ   60h
-
-; SIMH pseudo-device and hard disk controller
-Z8C_SIMH_PORT:  equ     0feh
-Z8C_HDSK_PORT:  equ     0fdh
-
-Z8C_SIMH_CMD_PRINT_TIME:        equ     00h
-Z8C_SIMH_CMD_START_TIMER:       equ     01h
-Z8C_SIMH_CMD_STOP_TIMER:        equ     02h
-Z8C_SIMH_CMD_REWIND:            equ     03h
-Z8C_SIMH_CMD_ATTACH_READ:       equ     04h
-Z8C_SIMH_CMD_DETACH_READ:       equ     05h
-Z8C_SIMH_CMD_VERSION:           equ     06h
-Z8C_SIMH_CMD_GET_ZSDOS:         equ     07h
-Z8C_SIMH_CMD_SET_ZSDOS:         equ     08h
-Z8C_SIMH_CMD_GET_CPM3:          equ     09h
-Z8C_SIMH_CMD_SET_CPM3:          equ     0ah
-Z8C_SIMH_CMD_RESET:             equ     0eh
-Z8C_SIMH_CMD_SHOW_TIMER:        equ     0fh
-Z8C_SIMH_CMD_ATTACH_WRITE:      equ     10h
-Z8C_SIMH_CMD_DETACH_WRITE:      equ     11h
-Z8C_SIMH_CMD_START_INT:         equ     15h
-Z8C_SIMH_CMD_STOP_INT:          equ     16h
-Z8C_SIMH_CMD_INT_INTERVAL:      equ     17h
-Z8C_SIMH_CMD_RESET_STOPWATCH:   equ     19h
-Z8C_SIMH_CMD_READ_STOPWATCH:    equ     1ah
-Z8C_SIMH_CMD_IDLE:              equ     1bh
-Z8C_SIMH_CMD_SEPARATOR:         equ     1ch
-Z8C_SIMH_CMD_FIND:              equ     1dh
-Z8C_SIMH_CMD_GET_SPEED:         equ     1fh
-Z8C_SIMH_CMD_SET_SPEED:         equ     20h
-Z8C_SIMH_CMD_REQUEST_INT:       equ     21h
-Z8C_SIMH_CMD_SET_TAIL:          equ     22h
-Z8C_HDSK_CMD_RESET:             equ     01h
-Z8C_HDSK_CMD_READ:              equ     02h
-Z8C_HDSK_CMD_WRITE:             equ     03h
-Z8C_HDSK_CMD_PARAM:             equ     04h
+Z8C_CMD_DISK_INFO: equ  02h
+Z8C_CMD_SPI_XFER: equ   03h
+Z8C_CMD_GET_SPEED: equ  04h
+Z8C_CMD_SET_SPEED: equ  05h
+Z8C_CMD_GET_TICKS: equ  10h
+Z8C_CMD_GET_SECS: equ   11h
+Z8C_CMD_UPTIME_MS: equ  12h
+Z8C_CMD_GET_RTC: equ    13h
+Z8C_CMD_SET_TICKS: equ  14h
+Z8C_CMD_SET_SECS: equ   15h
+Z8C_CMD_SET_RTC: equ    17h
 
 Z8C_CMD_FOPEN:  equ     30h
 Z8C_CMD_FCLOSE: equ     48h
@@ -108,6 +79,7 @@ Z8C_CMD_FCHMOD: equ     39h
 Z8C_CMD_FGETFREE: equ    3ah
 
 Z8C_CMD_BDOS:   equ     50h             ; shared standalone and exported-drive service
+Z8C_CMD_BDOS_FLAGS: equ 53h
 
 ; ============================================================================
 ; Status, feature, timer, ACIA, CP/NET, IOX, and FatFs constants
@@ -159,13 +131,13 @@ FR_MAX:         equ     13h
 ; Control pair identification and DATA helpers
 ; ============================================================================
 
-; Check the revision-1 identification. Preserves BC, DE and HL.
+; Check the revision-2 identification. Preserves BC, DE and HL.
 z8c_probe:
 z8c_dma_probe:
         ld      a, Z8C_CMD_SYSINFO
         out     (Z8C_CTRL_SEL), a
         in      a, (Z8C_CTRL_SEL)
-        cp      53
+        cp      16
         ret     nz
         in      a, (Z8C_CTRL_DAT)
         cp      5ah
@@ -174,7 +146,7 @@ z8c_dma_probe:
         cp      38h
         ret     nz
         in      a, (Z8C_CTRL_DAT)
-        cp      1
+        cp      2
         ret
 
 z8c_dma_require:
@@ -185,7 +157,7 @@ z8c_dma_require:
         call    z8c_con_crlf
         halt
 z8c_dma_missing_msg:
-        db      "z80ctrl control revision 1 required", 0
+        db      "z80ctrl control revision 2 required", 0
 
 ; Send a little-endian word in HL.
 z8c_word_out:
@@ -207,6 +179,43 @@ z8c_status:
         in      a, (Z8C_CTRL_DAT)
         or      a
         ret
+
+; ============================================================================
+; Native RTC and CPU speed wrappers
+; ============================================================================
+
+; Read six packed BCD clock bytes (YY MM DD HH MM SS) into HL.
+; Returns A = 0 (Z) on success, or F7h/FFh (NZ) if unavailable. Clobbers BC, HL.
+z8c_rtc_get:
+        ld      a, Z8C_CMD_GET_RTC
+        out     (Z8C_CTRL_SEL), a
+        in      a, (Z8C_CTRL_DAT)
+        or      a
+        ret     nz
+        ld      bc, 0600h + Z8C_CTRL_DAT
+        inir
+        xor     a
+        ret
+
+; Write six packed BCD clock bytes (YY MM DD HH MM SS) from HL to the board RTC.
+; Returns A = 0 (Z) on success, or F7h/FFh (NZ) if invalid or unavailable. Clobbers BC, HL.
+z8c_rtc_set:
+        ld      a, Z8C_CMD_SET_RTC
+        out     (Z8C_CTRL_SEL), a
+        ld      bc, 0600h + Z8C_CTRL_DAT
+        otir
+        jp      z8c_status
+
+; Read or set CPU frequency in kHz in HL. Zero requests maximum speed.
+z8c_get_speed:
+        ld      a, Z8C_CMD_GET_SPEED
+        out     (Z8C_CTRL_SEL), a
+        jp      z8c_word_in
+
+z8c_set_speed:
+        ld      a, Z8C_CMD_SET_SPEED
+        out     (Z8C_CTRL_SEL), a
+        jp      z8c_word_out
 
 ; ============================================================================
 ; ACIA and z80ctrl primitives
@@ -282,248 +291,6 @@ z8c_arg_scan:
         inc     hl                      ; Step past the NUL on the last iteration
         jr      nz, z8c_arg_scan
         ex      de, hl
-        ret
-
-; ============================================================================
-; SIMH pseudo-device
-; ============================================================================
-; Each wrapper completes its command, including all parameter and reply bytes.
-; Commands without a status reply do not set success flags. Calls that use
-; a guest address require the record or buffer in currently mapped RAM.
-
-; Read the eight-byte SIMH003 version into HL (including NUL). Clobbers AF,
-; BC and advances HL.
-z8c_simh_version:
-        ld      a, Z8C_SIMH_CMD_VERSION
-        out     (Z8C_SIMH_PORT), a
-        ld      bc, 0800h + Z8C_SIMH_PORT
-        inir
-        ret
-
-; Return Z if the device identifies itself as SIMH003. Clobbers AF, BC, HL.
-z8c_simh_probe:
-        ld      a, Z8C_SIMH_CMD_VERSION
-        out     (Z8C_SIMH_PORT), a
-        ld      hl, z8c_simh_id
-        ld      b, 8
-z8c_simh_probe_byte:
-        in      a, (Z8C_SIMH_PORT)
-        cp      (hl)
-        ret     nz
-        inc     hl
-        djnz    z8c_simh_probe_byte
-        ret
-z8c_simh_id:    db      "SIMH003", 0
-
-; Print the current elapsed milliseconds on the monitor console.
-z8c_simh_print_time:
-        ld      a, Z8C_SIMH_CMD_PRINT_TIME
-        jp      z8c_simh_command
-
-; Push, pop and show elapsed timer stack entries.
-z8c_simh_start_timer:
-        ld      a, Z8C_SIMH_CMD_START_TIMER
-        jp      z8c_simh_command
-z8c_simh_stop_timer:
-        ld      a, Z8C_SIMH_CMD_STOP_TIMER
-        jp      z8c_simh_command
-z8c_simh_show_timer:
-        ld      a, Z8C_SIMH_CMD_SHOW_TIMER
-        jp      z8c_simh_command
-
-; Rewind/detach ACIA1 file routes. Attach uses the current command tail
-; and returns A = status, Z on success.
-z8c_simh_rewind:
-        ld      a, Z8C_SIMH_CMD_REWIND
-        jp      z8c_simh_command
-z8c_simh_attach_read:
-        ld      a, Z8C_SIMH_CMD_ATTACH_READ
-        jp      z8c_simh_status
-z8c_simh_detach_read:
-        ld      a, Z8C_SIMH_CMD_DETACH_READ
-        jp      z8c_simh_command
-z8c_simh_attach_write:
-        ld      a, Z8C_SIMH_CMD_ATTACH_WRITE
-        jp      z8c_simh_status
-z8c_simh_detach_write:
-        ld      a, Z8C_SIMH_CMD_DETACH_WRITE
-        jp      z8c_simh_command
-
-; Read six BCD ZSDOS or five CP/M 3 clock bytes into HL.
-; Clobbers AF, BC and advances HL. An unavailable clock returns zeros.
-z8c_simh_get_zsdos_clock:
-        ld      a, Z8C_SIMH_CMD_GET_ZSDOS
-        ld      b, 6
-        jr      z8c_simh_read_clock
-z8c_simh_get_cpm3_clock:
-        ld      a, Z8C_SIMH_CMD_GET_CPM3
-        ld      b, 5
-z8c_simh_read_clock:
-        out     (Z8C_SIMH_PORT), a
-        ld      c, Z8C_SIMH_PORT
-        inir
-        ret
-
-; Set the board RTC from the clock record at HL. Preserves HL and BC.
-; Both formats change the same clock. Read it back to verify the write.
-z8c_simh_set_zsdos_clock:
-        ld      a, Z8C_SIMH_CMD_SET_ZSDOS
-        jp      z8c_simh_word_out
-z8c_simh_set_cpm3_clock:
-        ld      a, Z8C_SIMH_CMD_SET_CPM3
-        jp      z8c_simh_word_out
-
-; Reset parser, command tail, file search and timer stack.
-z8c_simh_reset:
-        ld      a, Z8C_SIMH_CMD_RESET
-        jp      z8c_simh_command
-
-; Start and stop periodic interrupt requests.
-z8c_simh_start_int:
-        ld      a, Z8C_SIMH_CMD_START_INT
-        jp      z8c_simh_command
-z8c_simh_stop_int:
-        ld      a, Z8C_SIMH_CMD_STOP_INT
-        jp      z8c_simh_command
-
-; Set interrupt period in milliseconds in HL.
-z8c_simh_int_interval:
-        ld      a, Z8C_SIMH_CMD_INT_INTERVAL
-        jp      z8c_simh_word_out
-
-; Reset stopwatch or return elapsed milliseconds modulo 65536 in HL.
-z8c_simh_reset_stopwatch:
-        ld      a, Z8C_SIMH_CMD_RESET_STOPWATCH
-        jp      z8c_simh_command
-z8c_simh_read_stopwatch:
-        ld      a, Z8C_SIMH_CMD_READ_STOPWATCH
-        jp      z8c_simh_word_in
-
-; Send the legacy idle command (no action on z80ctrl).
-z8c_simh_idle:
-        ld      a, Z8C_SIMH_CMD_IDLE
-        jp      z8c_simh_command
-
-; Return path separator in A.
-z8c_simh_separator:
-        ld      a, Z8C_SIMH_CMD_SEPARATOR
-        out     (Z8C_SIMH_PORT), a
-        in      a, (Z8C_SIMH_PORT)
-        ret
-
-; Read one NUL-terminated wildcard match into a 140-byte buffer at HL.
-; Z on an empty reply (end of search), HL points past the terminator.
-z8c_simh_find:
-        ld      a, Z8C_SIMH_CMD_FIND
-        out     (Z8C_SIMH_PORT), a
-        in      a, (Z8C_SIMH_PORT)
-        or      a
-        push    af
-z8c_simh_find_byte:
-        ld      (hl), a
-        inc     hl
-        or      a
-        jr      z, z8c_simh_find_end
-        in      a, (Z8C_SIMH_PORT)
-        jr      z8c_simh_find_byte
-z8c_simh_find_end:
-        pop     af
-        ret
-
-; Read or set CPU speed in kHz in HL. Zero requests maximum speed.
-z8c_simh_get_speed:
-        ld      a, Z8C_SIMH_CMD_GET_SPEED
-        jp      z8c_simh_word_in
-z8c_simh_set_speed:
-        ld      a, Z8C_SIMH_CMD_SET_SPEED
-        jp      z8c_simh_word_out
-
-; Request interrupt, L = source number, H = acknowledge byte.
-z8c_simh_request_int:
-        ld      a, Z8C_SIMH_CMD_REQUEST_INT
-        jp      z8c_simh_word_out
-
-; Set command-tail address to HL (upper two address bytes are zero).
-z8c_simh_set_tail:
-        ld      a, Z8C_SIMH_CMD_SET_TAIL
-        call    z8c_simh_word_out
-        xor     a
-        out     (Z8C_SIMH_PORT), a
-        jp      z8c_simh_command
-
-z8c_simh_status:
-        out     (Z8C_SIMH_PORT), a
-        in      a, (Z8C_SIMH_PORT)
-        or      a
-        ret
-z8c_simh_word_in:
-        out     (Z8C_SIMH_PORT), a
-        in      a, (Z8C_SIMH_PORT)
-        ld      l, a
-        in      a, (Z8C_SIMH_PORT)
-        ld      h, a
-        ret
-z8c_simh_word_out:
-        out     (Z8C_SIMH_PORT), a
-        ld      a, l
-        out     (Z8C_SIMH_PORT), a
-        ld      a, h
-z8c_simh_command:
-        out     (Z8C_SIMH_PORT), a
-        ret
-
-; ============================================================================
-; SIMH hard disk controller
-; ============================================================================
-; Drain any incomplete parameter sequence, then reset the parser.
-; Match the 32 reset bytes used by RomWBW. Preserves BC, DE and HL.
-z8c_hdsk_reset:
-        push    bc
-        ld      b, 32
-        ld      a, Z8C_HDSK_CMD_RESET
-z8c_hdsk_reset_byte:
-        out     (Z8C_HDSK_PORT), a
-        djnz    z8c_hdsk_reset_byte
-        pop     bc
-        ret
-
-; Read/write sector. A = HDSK unit (0-6), C = sector, DE = track,
-; HL = mapped buffer. A = status, Z on success. Preserves BC, DE, HL.
-z8c_hdsk_read:
-        push    af
-        ld      a, Z8C_HDSK_CMD_READ
-        jr      z8c_hdsk_transfer
-z8c_hdsk_write:
-        push    af
-        ld      a, Z8C_HDSK_CMD_WRITE
-z8c_hdsk_transfer:
-        out     (Z8C_HDSK_PORT), a
-        pop     af
-        out     (Z8C_HDSK_PORT), a
-        ld      a, c
-        out     (Z8C_HDSK_PORT), a
-        ld      a, e
-        out     (Z8C_HDSK_PORT), a
-        ld      a, d
-        out     (Z8C_HDSK_PORT), a
-        ld      a, l
-        out     (Z8C_HDSK_PORT), a
-        ld      a, h
-        out     (Z8C_HDSK_PORT), a
-        in      a, (Z8C_HDSK_PORT)
-        or      a
-        ret
-
-; Read the 19-byte AltairZ80 parameter record. A = unit, HL = buffer.
-; Clobbers AF, BC and advances HL. Only supported on AltairZ80 media.
-z8c_hdsk_params:
-        push    af
-        ld      a, Z8C_HDSK_CMD_PARAM
-        out     (Z8C_HDSK_PORT), a
-        pop     af
-        out     (Z8C_HDSK_PORT), a
-        ld      bc, 1300h + Z8C_HDSK_PORT
-        inir
         ret
 
 ; ============================================================================

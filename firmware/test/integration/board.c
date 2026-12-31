@@ -26,7 +26,6 @@
 #include "io.h"
 #include "memory.h"
 #include "rtc.h"
-#include "simh/irq.h"
 #include "uart.h"
 
 static z80_t cpu;
@@ -45,7 +44,7 @@ static unsigned pause_event, io_events;
 static bool pause_after, early_wait_sample, pause_dispatch;
 static int expected_banks = -1;
 static bool bad_probe, bad_revision, reject_probe, probe_after_boot;
-static uint8_t active_ctrl, bdos_function, bad_setting;
+static uint8_t active_ctrl, bdos_function, bad_setting, sysinfo_reads;
 static unsigned setting_attempts;
 static bool setting_abort, setting_exercised;
 static bool bdos_first_operand, halt_next_fetch;
@@ -53,6 +52,11 @@ static bool bdos_first_operand, halt_next_fetch;
 void board_halt_next_fetch(void)
 {
     halt_next_fetch = true;
+}
+
+void board_set_iowait(uint8_t mask)
+{
+    iowait_jumper = mask;
 }
 
 void board_bad_probe(bool revision, bool requester)
@@ -330,10 +334,6 @@ static void clock_edge(void)
     } else if (!p->iorq_n) {
         if (!p->m1_n) {
             p->data_in = driving ? latch : 0xff;
-#if FEAT_SIMH_PSEUDO
-            if (iorq && simh_irq_pending())
-                p->wait_n = !p->busreq_n;
-#endif
         } else if ((rd && !p->rd_n) || (wr && !p->wr_n)) {
             last_port = p->addr;
             last_write = !p->wr_n;
@@ -356,6 +356,8 @@ static void clock_edge(void)
                 select_banks(last_data);
             if (last_write && last_port == CTRL_BASE) {
                 active_ctrl = last_data;
+                if (active_ctrl == 1)
+                    sysinfo_reads = 0;
                 bdos_first_operand = active_ctrl == 0x50;
                 if (reject_probe && active_ctrl >= 0x50 && active_ctrl <= 0x57)
                     board_failure("BDOS request after failed discovery");
@@ -373,11 +375,10 @@ static void clock_edge(void)
                 bdos_first_operand = false;
                 if (bdos_function == bad_setting && bad_setting)
                     setting_attempts++;
-                if (bad_probe && bad_revision && bdos_function != 0xff)
-                    board_failure("BDOS side effect before revision probe");
             }
             p->data_in = 0xff;
-            p->wait_n = !p->busreq_n;
+            if (iowait_jumper & (1u << ((p->addr & 0xff) >> 6)))
+                p->wait_n = !p->busreq_n;
         }
     }
     if (clock_high || !(iox[0][IODIRA] & RESET))
@@ -451,16 +452,8 @@ static void run_clock(void)
 {
     const z80_pins_t* p = &cpu.pins;
     while (p->busreq_n && p->wait_n && !watch_flag &&
-           !expander_interrupt()
-#if FEAT_SIMH_PSEUDO
-           && !(p->int_n && simh_irq_pending())
-#endif
-           ) {
+           !expander_interrupt()) {
         clock_edge();
-#if FEAT_SIMH_PSEUDO
-        if (simh_irq_timer_active())
-            simh_irq_poll(timer_millis());
-#endif
         if (!p->wait_n) {
             /* Let PWM continue beyond the normal end of the I/O cycle.
              * The CPU must hold the transaction until /BUSRQ frees /WAIT. */
@@ -538,8 +531,8 @@ void mock_gpio_direction(uint8_t port, uint8_t mask, bool output)
             }
             if (bad_probe && !bad_setting &&
                 ((!bad_revision && active_ctrl == 1 && last_port == CTRL_BASE) ||
-                 (bad_revision && active_ctrl == 0x50 && bdos_function == 0xff &&
-                  last_port == CTRL_BASE + 1))) {
+                 (bad_revision && active_ctrl == 1 && last_port == CTRL_BASE + 1 &&
+                  ++sysinfo_reads == 3))) {
                 bad_probe = false;
                 reject_probe = true;
                 cpu.pins.data_in ^= 1;

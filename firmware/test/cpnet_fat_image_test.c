@@ -370,7 +370,7 @@ static void check_image_discovery(void)
     assert(f_mkdir("/ROMWBW") == FR_OK);
     fat_mailbox_t writer = native_file(FAT_CMD_OPEN, path, FA_CREATE_NEW | FA_WRITE);
     assert(writer.status == FR_OK);
-    assert(!simh_image_mount(1, "/romwbw/./hd0.img", 0));
+    assert(!simh_image_mount(0, "/romwbw/./hd0.img", 0));
     assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
 
     /* Discovery must see the first cluster and size committed by the cached writer. */
@@ -382,30 +382,30 @@ static void check_image_discovery(void)
     for (unsigned i = 0; i < sizeof block / RECSIZ; i++)
         assert(record_transfer("/ROMWBW", 0, &file, BDOS_SEQ_WRITE, block, NULL) == BDOS_OK);
     fail_sync = true;
-    simh_image_discover();
-    assert(!simh_image_get(1)->mounted);
+    simh_image_discover(false);
+    assert(!simh_image_get(0)->mounted);
     fail_sync = false;
-    simh_image_discover();
-    assert(simh_image_get(1)->mounted);
+    simh_image_discover(false);
+    assert(simh_image_get(0)->mounted);
     FRESULT fr;
     assert(record_transfer("/ROMWBW", 0, &file, BDOS_SEQ_WRITE, block, &fr) == BDOS_ERROR);
     assert(fr == FR_DENIED);
     memset(block, 0, sizeof block);
     fail_next_read = true;
-    assert(!sector_read_block(1, 0, block));
-    assert(f_error(&simh_image_get(1)->fp) == FR_DISK_ERR);
-    assert(sector_read_block(1, 0, block) && block[sizeof block - 1] == 0x5a);
-    assert(simh_image_unmount(1) == FR_OK);
+    assert(!sector_read_block(0, 0, block));
+    assert(f_error(&simh_image_get(0)->fp) == FR_DISK_ERR);
+    assert(sector_read_block(0, 0, block) && block[sizeof block - 1] == 0x5a);
+    assert(simh_image_unmount(0) == FR_OK);
 
     writer = native_file(FAT_CMD_OPEN, path, FA_READ | FA_WRITE);
     assert(writer.status == FR_OK);
-    simh_image_discover();
-    assert(!simh_image_get(1)->mounted);
+    simh_image_discover(false);
+    assert(!simh_image_get(0)->mounted);
     assert(native_file(FAT_CMD_CLOSE, NULL, writer.handle).status == FR_OK);
     assert(f_chmod(path, AM_RDO, AM_RDO) == FR_OK);
-    assert(simh_image_mount(1, path, 0) && simh_image_get(1)->readonly);
-    assert(!sector_write_block(1, 0, block));
-    assert(simh_image_unmount(1) == FR_OK);
+    assert(simh_image_mount(0, path, 0) && simh_image_get(0)->readonly);
+    assert(!sector_write_block(0, 0, block));
+    assert(simh_image_unmount(0) == FR_OK);
     assert(f_chmod(path, 0, AM_RDO) == FR_OK && f_unlink(path) == FR_OK);
     assert(f_unlink("/ROMWBW") == FR_OK);
 }

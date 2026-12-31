@@ -7,8 +7,8 @@ from .fixtures import mtools, require
 
 
 Z8CTEST = (
-    "dma_probe", "simh_speed", "prg_args", "stopwatch", "fat_file_io",
-    "simh_clock", "iox_selectors", "hdsk_read", "mailbox_move",
+    "dma_probe", "cpu_speed", "prg_args", "fat_file_io",
+    "rtc_clock", "iox_selectors", "block_read", "mailbox_move",
 )
 BDOSTEST = (
     "bdos_vectors", "bdos_allocvec", "bdos_make_write", "bdos_open_read",
@@ -238,10 +238,10 @@ def run(workdir, execute, card):
             "opfetch break at 1003\n" in output, image, "step from 1000h to 1003h", output)
     check_tail(image, output, "Hello from my program!")
 
-    # Stop in SET_MS after its first operand, complete the setter and
+    # Stop in SET_TICKS after its first operand, complete the setter and
     # verify idle CTRL and DATA with no write into the neighboring bank.
     image, output = launch("debug-control", "base 20000", "poke 9000 ff ff ff ff ff ff",
-                           "poke 19000 99", "poke 0 3e 12 d3 05 af d3 06 3e 90 d3 06"
+                           "poke 19000 99", "poke 0 3e 14 d3 05 af d3 06 3e 90 d3 06"
                            " 3e 02 d3 06 af d3 06 21 00 90 db 05 77 23 db 06 77 76",
                            "watch iowr 06", "break iowr 06", "debug 0", "dump 9000 9005",
                            "break iowr off", "run", "dump 9000 9005", "dump 19000 19001")
@@ -256,7 +256,7 @@ def run(workdir, execute, card):
                            "watch iowr 05", "break iowr 05", "debug 0",
                            "attach 1 rw uart1", "break iowr off", "run", "dump 9000 9011")
     require("iowr break at 0105" in output and
-            re.search(r"09000  5a 38 01 ..  00 11 00 00  00 5a 38 01  .. 00 11 22", output, re.I),
+            re.search(r"09000  5a 38 02 ..  00 11 00 00  00 5a 38 02  .. 00 11 22", output, re.I),
             image, "SYSINFO snapshot preserved across debugger stop; refreshed on new command", output)
 
     # Commit a native write, stop before reading its result and resume
@@ -316,10 +316,10 @@ def run(workdir, execute, card):
     for clock in ("debug", "run"):
         for timing in ("before", "after"):
             image, output = launch(
-                f"pause-hdsk-{clock}-{timing}", "mount 1 BLKTEST.IMG",
+                f"pause-hdsk-{clock}-{timing}", "mount I: BLKTEST.IMG",
                 f"poke 0 {hdsk} db fd 32 00 90 76", "poke 1200 5a",
                 clock + " 0", "poke 1200 a5", "run", "dump 9000 9000",
-                "unmount 1", mode=f"pause-{timing}-8", report=False)
+                "unmount I:", mode=f"pause-{timing}-8", report=False)
             expected = block[:512] + b"\x5a" + bytes(511) + block[1024:]
             require("09000  00" in output and mtools("mtype", image, BLOCK_PATH) == expected,
                     image, "FDh status commits the staged sector once", output)
@@ -332,23 +332,6 @@ def run(workdir, execute, card):
             clock + " 0", "del LOCK.BIN", report=False)
         require("LOCK.BIN" not in mtools("mdir", image, "-b", "::/TESTS/").decode(),
                 image, "native file released on HALT", output)
-
-    # SIMH supplies FFh on acknowledge. IM 0 executes RST 38h, IM 1
-    # enters 0038h directly, and IM 2 reads the vector across 20FFh.
-    for mode, opcode, handler in ((0, "46", "38"), (1, "56", "38"), (2, "5e", "3000")):
-        image, output = launch(f"irq-im{mode}", "poke 20ff 00 30",
-                               f"poke 0 31 00 f0 3e 15 d3 fe 3e 20 ed 47 ed {opcode} fb 18 fe",
-                               f"poke {handler} 3e 49 d3 11 3e 16 d3 fe 76",
-                               "run 0", report=False)
-        require(output.rstrip().endswith("I"),
-                image, "one SIMH interrupt followed by HALT", output)
-
-    # With HALT ignored, the external NMI wakes the Z80. The handler
-    # prints N and RETN resumes at the R. Stop on the next SIMH /INT.
-    image, output = launch("nmi-wake", "poke 0 31 00 f0 76 3e 52 d3 11 3e 15 d3 fe 76",
-                           "poke 66 3e 4e d3 11 ed 45", "break halt off",
-                           "break int on", "watch int on", "run 0", mode="nmi", report=False)
-    require(output.endswith("\nNRbreaking due to int signal\n"), image, "NMI return and timer stop", output)
 
     for signal in ("reset", "nmi"):
         image = workdir / f"stop-{signal}.img"
@@ -393,9 +376,9 @@ def run(workdir, execute, card):
                            "poke 10000 76", "run 0", mode="banks-54", report=False)
     check_tail(image, output, "K")
 
-    # End a guest with a partially written SET_MS command. The next
+    # End a guest with a partially written SET_TICKS command. The next
     # launch must start with idle CTRL, cleared timer offset and new arguments.
-    image, output = launch("reset-control", "poke 0 3e 12 d3 05 3e aa d3 06 d3 06 76",
+    image, output = launch("reset-control", "poke 0 3e 14 d3 05 3e aa d3 06 d3 06 76",
                            "run 0", "/EXAMPLES/args.prg fresh", report=False)
     check_tail(image, output, "Args: 1", "0: fresh")
 
@@ -479,6 +462,19 @@ def run(workdir, execute, card):
         require(f"The time is {monitor}" in output, image, "RTC after guest exit", output)
         check_tail(image, output, guest)
 
+    # Native CTRL/DATA RTC setter (17h): accept a valid leap date and reject
+    # an out-of-range year without disturbing the board clock.
+    image, output = launch(
+        "clock-write-native",
+        "poke 2000 24 02 29 12 34 56 78 01 01 00 00 00",
+        "poke 100 3e 17 d3 05 21 00 20 01 06 06 ed b3 db 06 32 00 90"
+        " 3e 17 d3 05 06 06 ed b3 db 06 32 01 90 76",
+        "run 100", "dump 9000 9001", "date", "/EXAMPLES/clock.prg", report=False)
+    require("09000  00 F7" in output.upper() and
+            "The time is 12:34:56 on 2/29/24" in output,
+            image, "native SET_RTC accepts valid leap date and rejects year 78h", output)
+    check_tail(image, output, "24-02-29 12:34:56")
+
     # The ZSDOS year range ends in 2077. An unavailable snapshot is all zeros.
     image, output = launch("clock-unavailable", "date 78 01 01 7 00 00 00", "/EXAMPLES/clock.prg")
     check_tail(image, output, "Cannot read the clock.")
@@ -491,8 +487,8 @@ def run(workdir, execute, card):
     for name, expected in (("AUX1", b"n"), ("PUNCH", b"atnC"), ("LIST", b"L")):
         require(mtools("mtype", image, f"::/TESTS/{name}.TXT") == expected, image, name, output)
 
-    image, output = launch("z8ctest", "mount 4 BLKTEST.IMG", "z8ctest block 4")
-    check_suite(image, output, Z8CTEST, "Summary: 9 passed, 0 failed, 0 skipped")
+    image, output = launch("z8ctest", "mount 0 BLKTEST.IMG", "z8ctest block 0")
+    check_suite(image, output, Z8CTEST, "Summary: 8 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, BLOCK_PATH) == block, image, "unchanged block fixture", output)
     root_entries = mtools("mdir", image, "-b", "::/").upper().splitlines()
     require(all(entry.rstrip(b"/") != b"::/_Z8CTST" for entry in root_entries),
@@ -501,7 +497,7 @@ def run(workdir, execute, card):
     image, output = launch("zsdos-debug-exit", "cpmtest.com", "debug", mode="zsdos-debug")
     check_tail(image, output, "CP/M BDOS is ready.")
 
-    # A malformed discovery response must stop before any BDOS setup
+    # For a malformed discovery response, stop before any BDOS setup
     # and before entering the COM program.
     for mode in ("bad-count", "bad-revision"):
         image, output = launch(f"zsdos-{mode}", "cpmtest.com", mode=mode)
@@ -516,19 +512,6 @@ def run(workdir, execute, card):
         if result is not None:
             code += bytes((0x22, result & 255, result >> 8))
         return code
-
-    # A failed protection or mode reply must leave its setting dirty.
-    # Query protection again and require a successful resend.
-    for setting in (28, 45):
-        image = workdir / f"zsdos-bad-setting-{setting}.img"
-        shutil.copyfile(template, image)
-        com = workdir / "SETTING.COM"
-        com.write_bytes(bdos_call(45, 3) + bdos_call(28) +
-                        bdos_call(29, result=0x9000) + bdos_call(29, result=0x9002) + b"\x76")
-        mtools("mcopy", image, com, "::/TESTS/")
-        output = execute(image, f"bad-setting-{setting}", "setting.com", "dump 9000 9003")
-        require("09000  FF 01 01 00" in output, image,
-                "failed setting rejects the call and is resent", output)
 
     for fn in (13, 37):
         for preserve in (0, 4):
@@ -591,7 +574,7 @@ def run(workdir, execute, card):
     check_tail(image, output, "Summary: 0 passed, 1 failed, 0 skipped")
     require(not mtools("mtype", image, "::/TESTS/OUTPUT.TXT"), image, "no loopback data", output)
 
-    image, output = launch("dsktest-block", "mount 1 BLKTEST.IMG", "dsktest 1")
+    image, output = launch("dsktest-block", "mount 0 BLKTEST.IMG", "dsktest 0")
     require("usage: dsktest" in output and "dsk_rw_trk0" not in output,
             image, "refuse writes to a hard disk", output)
     require(mtools("mtype", image, BLOCK_PATH) == block, image, "unchanged hard disk", output)
@@ -600,7 +583,7 @@ def run(workdir, execute, card):
     check_suite(image, output, DSKTEST, "Summary: 8 passed, 0 failed, 0 skipped")
     require(mtools("mtype", image, FLOPPY_PATH) == floppy, image, "byte-for-byte floppy restoration", output)
 
-    # Probe the fixed control pair and confirm that CTRL reports 53 bytes.
+    # Probe the fixed control pair and confirm that CTRL reports 16 bytes.
     # Read identification, feature word and all routes without transmitting
     # anything on the connected console or auxiliary UART.
     image, output = launch("z80ctrl-ports", "survey", "about features", "attach 2 w Z80CTRL.TXT",
@@ -610,13 +593,44 @@ def run(workdir, execute, card):
     require("Board: z80ctrl REV6 (20 MHz)" in output and
             "IOX SPI masks: 0x10,0,0,0,0,0,0" in output and
             "I/O wait: 00-FF\n" in output and "rtc\n" in output and
-            "  05-06 z80ctrl" in output and "Memory: 512K RAM (banked)" in output and
+            "  05-06 z80ctrl" in output and "  FD    hdsk\n" in output and
+            "  FE    simh\n" in output and "  06    hdsk" not in output and
+            "  07    simh" not in output and "Memory: 512K RAM (banked)" in output and
             "  12-13 acia1 (unattached)" in output,
             image, "survey output for fixed ports", output)
     reply = mtools("mtype", image, "::/TESTS/Z80CTRL.TXT")
-    require(len(reply) == 11 and reply[:4] == bytes((53, 0x5a, 0x38, 1)) and
+    require(len(reply) == 11 and reply[:4] == bytes((16, 0x5a, 0x38, 2)) and
+            (reply[4] & 0x80) == 0x80 and
             reply[5:] == bytes((0, 0x11, 0, 0x30, 0, 0)),
-            image, "SYSINFO identity, route snapshot and cancellation", output)
+            image, "SYSINFO identity, RTC bit, route snapshot and cancellation", output)
+
+    # Under J4 00-3F CTRL/DATA serves RTC and block disks while FDh and FEh stay disabled.
+    probe_003f = (
+        "3e 01 d3 05 db 06 db 06 db 06 db 06 32 00 90"
+        " 3e 17 d3 05 21 00 91 01 06 06 ed b3 db 06 32 01 90"
+        " 3e 13 d3 05 21 02 90 06 07 ed b2"
+        " 3e 24 d3 05 21 06 91 06 06 ed b3 db 06 32 09 90"
+        " 3e 24 d3 05 06 06 ed b3 db 06 32 0a 90"
+        " db fd 32 0b 90 db fe 32 0c 90 76"
+    )
+    image, output = launch(
+        "iowait-00-3f", "survey", "mount 4 BLKTEST.IMG",
+        "/EXAMPLES/clock.prg", "/EXAMPLES/ticks.prg",
+        "poke 9100 24 02 29 12 34 56 01 00 00 00 00 92 03 00 00 00 00 92",
+        f"poke 0 {probe_003f}", "run 0", "dump 9000 900c", "dump 9200 9202",
+        mode="iowait-00-3f", report=False)
+    for line in ("I/O wait: 00-3F\n", "  05-06 z80ctrl\n",
+                 "  FD    hdsk (disabled)\n", "  FE    simh (disabled)\n"):
+        require(line in output, image, line.strip(), output)
+    require("  06    hdsk" not in output and "  07    simh" not in output,
+            image, "no low-quadrant HDSK/SIMH mirrors", output)
+    require("26-12-10 20:30:00" in output and "waiting approx 1 second" in output and
+            re.search(r"09000  [0-9A-F]{2} 00 00 24  02 29 12 34  56 00 FA FF  FF", output, re.I) and
+            "09200  00 01 02" in output.upper(),
+            image, "00-3F serves native RTC and block disks while disabling FDh/FEh", output)
+    feat_match = re.search(r"09000  ([0-9A-F]{2})", output, re.I)
+    require(feat_match and (int(feat_match[1], 16) & 0xA8) == 0x88,
+            image, "SYSINFO reports block disk=1, SIMH=0, RTC=1 under 00-3F", output)
 
     # Verify ACIA2/3 fixed ports (14-15, 16-17), survey output, and independent attachments.
     image, output = launch("acia-files", "attach 2 r CAT.TXT", "attach 3 w OUTPUT.TXT",

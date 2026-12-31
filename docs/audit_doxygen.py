@@ -23,7 +23,7 @@ profiles = {
                 {"FEAT_RTC": "0", "FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "0",
                  "FEAT_SN76489": "0", "FEAT_MSX_KEY": "0",
                  "FEAT_SEARCH_PATH": "0", "FEAT_FASTSEEK": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0",
-                 "FEAT_SIMH_PSEUDO": "0", "FEAT_SIMH_HDSK": "0",
+                 "FEAT_BLOCK_DISK": "0", "FEAT_SIMH_PSEUDO": "0", "FEAT_SIMH_HDSK": "0",
                  "FEAT_CPNET_FAT": "0", "FEAT_NATIVE_FAT": "0",
                  "FEAT_TMS9918": "0", "FEAT_BANKING": "0"}, True),
     "avr128db64": ({"__AVR_ATmega1284P__"}, {"__AVR_AVR128DB64__": "1"}, None),
@@ -180,6 +180,7 @@ def check(profile, options, out, doxygen):
         ("firmware/lib/emulation/control.c", ("control_sel_write", "execute", "submit")),
         ("firmware/lib/emulation/dma.c", ("dma_load_prg",)),
         ("firmware/lib/emulation/fat/fat.c", ("fat_control_execute",)),
+        ("firmware/lib/emulation/simh/timing.c", ("timing_set_speed",)),
     ):
         for name in functions:
             implementation(source, name)
@@ -215,8 +216,7 @@ def check(profile, options, out, doxygen):
         ("simh/clock.c", "clock_get"),
         ("simh/files.c", "files_find"),
         ("simh/tape.c", "tape_attach"),
-        ("simh/irq.c", "simh_irq_poll"),
-        ("simh/timing.c", "timing_set_speed"),
+        ("simh/timing.c", "timing_stopwatch"),
         ("simh/image.c", "simh_image_mount"),
         ("simh/sector.c", "sector_read_block"),
         ("simh/floppy.c", "simh_floppy_select"),

@@ -953,26 +953,28 @@ class ConsoleTests(unittest.TestCase):
         self.assertFalse(os.get_blocking(self.stream.fileno()))
 
     def test_md0_clears_copies_verifies_and_unmounts(self):
-        c = Mock(cwd="/TESTS")
-        c.guest.return_value = (b"Disk 0 HDSK0:", 0.5)
-        c.expect.side_effect = [b"", b"Directory cleared\n", b"", b"", b"Directory cleared\n", b""]
-        report = {}
-        smoke = Smoke(c, {"marker": "TEST"}, report, None, None)
-        with patch("rev6.checks.time.sleep"), redirect_stdout(StringIO()):
-            smoke.md0()
-        self.assertEqual(report["md0"], [
-            {"slice": 0, "direction": "B to B", "seconds": 0.5},
-            {"slice": 3, "direction": "B to B", "seconds": 0.5},
-        ])
-        self.assertEqual(set(report["command_seconds"]), {
-            "md0 slice-0 PIP COPY.BIN=SRC.BIN[O]",
-            "md0 slice-3 PIP COPY.BIN=SRC.BIN[O]",
-        })
-        c.send.assert_any_call("B:CLRDIR B:", guest=True)
-        c.send.assert_any_call(b"Y")
-        c.guest.assert_any_call("PIP B:PIP.COM=A:PIP.COM[O]")
-        c.guest.assert_any_call("PIP COPY.BIN=SRC.BIN[O]", prompt=rb"(?:^|[\r\n])B[0-9]*>")
-        c.quiet.assert_called_with("reset", "unmount 1")
+        for label in (b"Disk 1      Z8CDSK0:", b"Disk 0 HDSK0:"):
+            with self.subTest(label=label):
+                c = Mock(cwd="/TESTS")
+                c.guest.return_value = (label, 0.5)
+                c.expect.side_effect = [b"", b"Directory cleared\n", b"", b"", b"Directory cleared\n", b""]
+                report = {}
+                smoke = Smoke(c, {"marker": "TEST"}, report, None, None)
+                with patch("rev6.checks.time.sleep"), redirect_stdout(StringIO()):
+                    smoke.md0()
+                self.assertEqual(report["md0"], [
+                    {"slice": 0, "direction": "B to B", "seconds": 0.5},
+                    {"slice": 3, "direction": "B to B", "seconds": 0.5},
+                ])
+                self.assertEqual(set(report["command_seconds"]), {
+                    "md0 slice-0 PIP COPY.BIN=SRC.BIN[O]",
+                    "md0 slice-3 PIP COPY.BIN=SRC.BIN[O]",
+                })
+                c.send.assert_any_call("B:CLRDIR B:", guest=True)
+                c.send.assert_any_call(b"Y")
+                c.guest.assert_any_call("PIP B:PIP.COM=A:PIP.COM[O]")
+                c.guest.assert_any_call("PIP COPY.BIN=SRC.BIN[O]", prompt=rb"(?:^|[\r\n])B[0-9]*>")
+                c.quiet.assert_called_with("reset", "unmount 0")
 
         bad = Mock(cwd="/TESTS")
         bad.guest.return_value = (b"Disk 0 HDSK0:", 0.5)

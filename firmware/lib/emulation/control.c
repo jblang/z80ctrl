@@ -29,14 +29,14 @@
 #include <string.h>
 #include "compiler.h"
 #include "harvard.h"
+#include "bdos/calls.h"
+#include "calendar.h"
 #include "control.h"
 #include "dma.h"
 #include "io.h"
 #include "iox.h"
 #include "avr_timer.h"
-#include "avr_uart.h"
 #include "simh/acia.h"
-#include "simh/image.h"
 #include "simh/hdsk.h"
 #include "simh/simh.h"
 
@@ -48,110 +48,65 @@ static uint8_t writes;
 static uint8_t reads;
 /** @brief Offset in the active operand or reply stream. */
 static uint8_t cursor;
-/** @brief Operands accumulated before dispatch. */
-static uint8_t operands[5];
-/** @brief Published reply, including a complete SYSINFO snapshot. */
-static uint8_t reply[CONTROL_SYSINFO_SIZE];
-/** @brief Guest stopwatch offset from monotonic uptime, in milliseconds. */
-static uint32_t timer_offset;
+/** @brief True while a DMA request has been scheduled and has not yet executed. */
+static bool pending;
+/** @brief Shared operand and reply buffer, including a complete SYSINFO snapshot. */
+static uint8_t buf[CONTROL_SYSINFO_SIZE];
+_Static_assert(CONTROL_SYSINFO_SIZE >= 7, "control buffer size");
+/** @brief Guest offsets for 50 Hz HBIOS ticks and HBIOS seconds. */
+static uint32_t offsets[2];
 
-/** @brief Decode a little-endian word.
- * @param p Four input bytes.
- * @return Decoded 32-bit value.
+/** @brief Convert monotonic milliseconds to 50 Hz HBIOS ticks or seconds.
+ * @param secs True to return whole seconds and sub-ticks (0–49); false for ticks and 50 Hz.
+ * @param[out] sub Optional remainder byte (50 for ticks, 0–49 for seconds).
+ * @return Raw tick or second count derived from timer_millis().
  */
-static uint32_t read_long(const uint8_t *p)
+static NOINLINE uint32_t hbios_time(bool secs, uint8_t *sub)
 {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
-        ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
-/** @brief Encode a little-endian word.
- * @param[out] p Four output bytes.
- * @param value Value to encode.
- */
-static void put_long(uint8_t *p, uint32_t value)
-{
-    for (uint8_t i = 0; i < 4; i++, value >>= 8)
-        p[i] = value;
-}
-
-/** @brief Encode the configured UART baud rate for SYSINFO.
- * @param uart Physical UART number.
- * @return RomWBW baud code, or FFh when unrepresentable.
- */
-static uint8_t baud_code(uint8_t uart)
-{
-    uint32_t baud = uart_get_baud(uart);
-    uint8_t shift = 0;
-    if (!baud)
-        return 0xff;
-    while (!(baud & 1) && shift < 16) {
-        baud >>= 1;
-        shift++;
+    uint32_t ticks = timer_millis() / 20u;
+    if (!secs) {
+        if (sub)
+            *sub = 50;
+        return ticks;
     }
-    if (shift == 16)
-        return 0xff;
-    if (baud == 75)
-        return shift;
-    if (baud == 225)
-        return shift | 16;
-    return 0xff;
+    if (sub)
+        *sub = (uint8_t)(ticks % 50u);
+    return ticks / 50u;
 }
 
 /** @brief Capture the active hardware and service inventory in the reply.
  */
 static void sysinfo(void)
 {
-    memset(reply, 0, sizeof reply);
-    reply[0] = 'Z';
-    reply[1] = '8';
-    reply[2] = CONTROL_REVISION;
+    memset(buf, 0, sizeof buf);
+    buf[0] = 'Z';
+    buf[1] = '8';
+    buf[2] = CONTROL_REVISION;
     if (FEAT_NATIVE_FAT)
-        reply[3] |= 1;
+        buf[3] |= CTRL_FEAT_NATIVE_FAT;
     if (bdos_control_standalone()) {
         if (FEAT_BDOS_FAT)
-            reply[3] |= 2;
+            buf[3] |= CTRL_FEAT_BDOS_FAT;
     } else if (FEAT_CPNET_FAT)
-        reply[3] |= 4;
-#if FEAT_SIMH_HDSK
-    if (iorq_port_enabled(SIMH_HDSK_PORT)) {
-        reply[3] |= 8;
-        for (uint8_t i = 0; i < 7; i++) {
-            const simh_image_t *slot = simh_image_get(i + 1);
-            uint8_t *record = reply + 18 + 5 * i;
-            if (!slot->mounted || slot->format != SIMH_IMAGE_HDSK)
-                continue;
-            if (slot->hdsk_simh) {
-                record[4] = 4;
-                continue;
-            }
-            uint32_t blocks = f_size(&slot->fp) / SIMH_BLOCK_SIZE;
-            if (!blocks)
-                continue;
-            record[4] = 1 | (slot->readonly ? 2 : 0);
-            if (blocks > SIMH_HDSK_MAX_BLOCKS) {
-                blocks = SIMH_HDSK_MAX_BLOCKS;
-                record[4] |= 8;
-            }
-            put_long(record, blocks);
-        }
-    }
+        buf[3] |= CTRL_FEAT_CPNET_FAT;
+#if FEAT_BLOCK_DISK
+    buf[3] |= CTRL_FEAT_BLOCK_DISK;
 #endif
     if (FEAT_SIMH_FLOPPY && iorq_port_enabled(DISK_BASE))
-        reply[3] |= 16;
+        buf[3] |= CTRL_FEAT_FLOPPY;
 #if FEAT_SIMH_PSEUDO
     if (iorq_port_enabled(SIMH_PORT))
-        reply[3] |= 32;
+        buf[3] |= CTRL_FEAT_SIMH_PSEUDO;
 #endif
+    if (FEAT_RTC)
+        buf[3] |= CTRL_FEAT_RTC;
     for (uint8_t i = 0; i < ACIA_COUNT; i++)
-        reply[5 + i] = iorq_port_enabled(ACIA_BASE) ? acia_route(i) : 0xff;
-    reply[9] = baud_code(0);
-    reply[10] = baud_code(1);
+        buf[5 + i] = iorq_port_enabled(ACIA_BASE) ? acia_route(i) : 0xff;
     for (uint8_t i = 1; i <= 7; i++) {
         uint8_t pins = iox_reserved_pins(i);
-        reply[10 + i] = pins;
+        buf[8 + i] = pins;
         if (pins)
-            reply[3] |= 64;
+            buf[3] |= CTRL_FEAT_SPI;
     }
 }
 
@@ -160,20 +115,33 @@ static void sysinfo(void)
  */
 static bool bdos_command(void)
 {
-    return command >= 0x50 && command <= 0x57;
+    return command >= CTRL_CMD_BDOS_CALL && command <= CTRL_CMD_BDOS_RWRITE;
+}
+
+/** @brief Check whether an opcode is a native block disk transfer.
+ * @param op CTRL opcode to inspect.
+ * @return True for opcodes 20h–27h (read) and 28h–2Fh (write).
+ */
+static bool block_command(uint8_t op)
+{
+    return (op & 0xf0) == CTRL_CMD_BLK_READ;
 }
 
 /** @brief Dispatch completed operands and publish the resulting reply.
  */
 static void execute(void)
 {
-    memcpy(reply, operands, sizeof operands);
-    if (command == 0x60)
-        reply[0] = iox_spi_transfer(reply);
+    pending = false;
+    if (command == CTRL_CMD_SPI_XFER)
+        buf[0] = iox_spi_transfer(buf);
+    else if (command == CTRL_CMD_SET_SPEED)
+        timing_set_speed_current(control_get_u16(buf));
+    else if (block_command(command))
+        buf[0] = block_control_execute(command, buf);
     else if (bdos_command())
-        bdos_control_execute(command, reply);
+        bdos_control_execute(command, buf);
     else
-        fat_control_execute(command, reply);
+        fat_control_execute(command, buf);
 }
 
 /** @brief Execute a complete request or schedule its deferred bus work.
@@ -181,28 +149,50 @@ static void execute(void)
 static void submit(void)
 {
     cursor = 0;
-    if (command == 0x12) {
-        timer_offset = read_long(operands) - timer_millis();
+    if (command < CTRL_CMD_BLK_READ) {
+        if (command == CTRL_CMD_DISK_INFO) {
+            block_control_info(buf[0], buf);
+            return;
+        }
+        if (command == CTRL_CMD_GET_SPEED) {
+            control_put_u16(buf, timing_speed());
+            return;
+        }
+        if (command == CTRL_CMD_GET_RTC) {
+            memset(buf, 0, 7);
+            if (!calendar_get_zsdos(buf + 1))
+                buf[0] = CTRL_ERR_IO;
+            return;
+        }
+        if (command == CTRL_CMD_SET_RTC) {
+            buf[0] = calendar_set_zsdos(buf) ? CTRL_ERR_NONE : CTRL_ERR_IO;
+            return;
+        }
+        if (command == CTRL_CMD_UPTIME_MS) {
+            control_put_u32(buf, timer_millis());
+            return;
+        }
+        if (command >= CTRL_CMD_GET_TICKS && command <= CTRL_CMD_SET_SECS) {
+            bool secs = command & 1;
+            if (command >= CTRL_CMD_SET_TICKS)
+                offsets[secs] = control_get_u32(buf) - hbios_time(secs, NULL);
+            else
+                control_put_u32(buf, hbios_time(secs, buf + 4) + offsets[secs]);
+            return;
+        }
+    } else if (command == CTRL_CMD_FAT_BUFFER || command == CTRL_CMD_FAT_LENGTH) {
+        fat_control_set(command, control_get_u16(buf));
         return;
-    }
-    if (command == 0x32 || command == 0x33) {
-        fat_control_set(command, operands[0] | (uint16_t)operands[1] << 8);
+    } else if (command == CTRL_CMD_BDOS_FCB || command == CTRL_CMD_BDOS_DMA) {
+        bdos_control_set(command, control_get_u16(buf));
         return;
-    }
-    if (command == 0x51 || command == 0x52) {
-        bdos_control_set(command, operands[0] | (uint16_t)operands[1] << 8);
+    } else if (command == CTRL_CMD_BDOS_FLAGS) {
+        bdos_control_flags(buf[0], buf[1]);
         return;
-    }
-    if (command == 0x50 && (operands[0] == 255 || operands[0] == 28 || operands[0] == 45)) {
-        execute();
-        return;
-    }
-    if (command == 0x50 && (operands[0] == 13 || operands[0] == 37))
+    } else if (command == CTRL_CMD_BDOS_CALL && (buf[0] == DRV_ALLRESET || buf[0] == DRV_RESET)) {
         bdos_control_pending_reset();
-    memset(reply, 0, reads);
-    reply[0] = 0xff;
-    if (bdos_command())
-        reply[1] = 1;
+    }
+    pending = true;
     iorq_schedule_dma(execute);
 }
 
@@ -211,45 +201,60 @@ uint8_t control_sel_read(void)
     return writes + reads;
 }
 
-void control_sel_write(uint8_t data)
+NOINLINE void control_sel_write(uint8_t data)
 {
     command = data;
     writes = reads = cursor = 0;
+    pending = false;
 
+    /* System commands 02h–05h. High nibble is writes, low is reads. */
+    static const uint8_t sys_counts[] PROGMEM = {
+        0x15, 0x41, 0x02, 0x20
+    };
+    /* Timer/RTC commands 10h–17h (16h reserved). High nibble is writes, low is reads. */
+    static const uint8_t timer_counts[] PROGMEM = {
+        0x05, 0x05, 0x04, 0x07, 0x40, 0x40, 0x00, 0x61
+    };
     /* Fixed native FAT commands 30h–3Fh. High nibble is writes, low is reads. */
     static const uint8_t fat_counts[] PROGMEM = {
         0x35, 0x01, 0x20, 0x20, 0x55, 0x11, 0x11, 0x41,
         0x41, 0x41, 0x07, 0x21, 0x21, 0x41, 0x21, 0x32
     };
-    if (data >= 0x30 && data <= 0x3f) {
-        uint8_t count = pgm_read_byte(fat_counts + (data - 0x30));
+    if (data >= CTRL_CMD_BDOS_READ && data <= CTRL_CMD_BDOS_RWRITE) {
+        reads = 3;
+    } else if (block_command(data)) {
+        writes = 6;
+        reads = 1;
+    } else if (data >= CTRL_CMD_FAT_READ && data <= CTRL_CMD_FAT_LAST) {
+        reads = data < CTRL_CMD_FAT_CLOSE ? 3 : 1;
+    } else if (data >= CTRL_CMD_FAT_OPEN && data <= CTRL_CMD_FAT_GETCWD) {
+        uint8_t count = pgm_read_byte(fat_counts + (data - CTRL_CMD_FAT_OPEN));
         writes = count >> 4;
         reads = count & 15;
         fat_control_start(data);
-    } else if (data >= 0x40 && data <= 0x4f) {
-        reads = data < 0x48 ? 3 : 1;
-    } else if (data >= 0x54 && data <= 0x57) {
+    } else if (data == CTRL_CMD_BDOS_CALL) {
+        writes = 3;
         reads = 3;
-    } else if (data == 0x51 || data == 0x52) {
+        return;
+    } else if (data >= CTRL_CMD_BDOS_FCB && data <= CTRL_CMD_BDOS_FLAGS) {
         writes = 2;
         bdos_control_start(data);
-    } else if (data == 0x50) {
-        writes = 1;
-        return; /* Function byte determines the remainder. */
-    } else if (data == 0x01) {
+        return;
+    } else if (data == CTRL_CMD_SYSINFO) {
         reads = CONTROL_SYSINFO_SIZE;
         sysinfo();
         return;
-    } else if (data == 0x11 || data == 0x13) {
-        reads = 4;
-        put_long(reply, timer_millis() + (data == 0x11 ? timer_offset : 0));
-        return;
-    } else if (data == 0x12) {
-        writes = 4;
-    } else if (data == 0x60) {
-        writes = 4;
-        reads = 1;
-    } else if (data >= 0x88 && data <= 0xbf) {
+    } else if (data >= CTRL_CMD_DISK_INFO && data <= CTRL_CMD_SET_SPEED) {
+        uint8_t count = pgm_read_byte(sys_counts + (data - CTRL_CMD_DISK_INFO));
+        writes = count >> 4;
+        reads = count & 15;
+    } else if (data >= CTRL_CMD_GET_TICKS && data <= CTRL_CMD_SET_RTC) {
+        uint8_t count = pgm_read_byte(timer_counts + (data - CTRL_CMD_GET_TICKS));
+        if (!count)
+            return;
+        writes = count >> 4;
+        reads = count & 15;
+    } else if (data >= CTRL_CMD_GPIO_FIRST && data <= CTRL_CMD_GPIO_LAST) {
         reads = 1; /* The first access chooses the direction. */
         return;
     } else {
@@ -264,40 +269,32 @@ NOINLINE uint8_t control_dat_read(void)
     if (writes || !reads)
         return 0xff;
     reads--;
-    if (command >= 0x88 && command <= 0xbf)
+    if (command >= CTRL_CMD_GPIO_FIRST && command <= CTRL_CMD_GPIO_LAST)
         return iox_guest_read(command);
-    return reply[cursor++];
+    uint8_t pos = cursor++;
+    if (pending)
+        return pos == 0 ? CTRL_ERR_UNDEF : (pos == 1 && bdos_command() ? 1 : 0);
+    return buf[pos];
 }
 
 NOINLINE void control_dat_write(uint8_t data)
 {
     if (!writes) {
-        if (reads && command >= 0x88 && command <= 0xbf) {
+        if (reads && command >= CTRL_CMD_GPIO_FIRST && command <= CTRL_CMD_GPIO_LAST) {
             reads = 0;
             iox_guest_write(command, data);
         }
         return;
     }
-    operands[cursor++] = data;
-    writes--;
-    if (command == 0x50 && cursor == 1) {
-        reads = 3;
-        writes = bdos_control_operands(data);
-        if (writes == 0xff) {
-            writes = cursor = 0;
-            reply[0] = 0xff;
-            reply[1] = reply[2] = 0;
-            return;
-        }
-    }
-    if (!writes)
+    buf[cursor++] = data;
+    if (!--writes)
         submit();
 }
 
 void control_reset(void)
 {
-    control_sel_write(0);
-    timer_offset = 0;
+    control_sel_write(CTRL_CMD_CANCEL);
+    memset(offsets, 0, sizeof offsets);
     fat_control_reset();
     bdos_control_reset();
 }
@@ -305,6 +302,7 @@ void control_reset(void)
 #ifdef Z80CTRL_HOST
 void control_mock_fail_reply(void)
 {
-    reply[0] = 2;
+    pending = false;
+    buf[0] = 2;
 }
 #endif

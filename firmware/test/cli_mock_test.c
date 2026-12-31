@@ -51,7 +51,10 @@ static bool runtime_open, image_open, prg_open, fail_runtime_load, fail_program_
 static uint8_t memory[65536];
 static char paths[32][MAXBUF];
 static bool stale_runtime, shadow_dirs, rom_open;
+enum { ROM_MOCK_NATIVE, ROM_MOCK_BAD, ROM_MOCK_SIMH };
 static bool fail_rom_close;
+static uint8_t rom_mock;
+static bool last_discover_simh;
 static const char* library_com;
 static const char* library_prg;
 static const char* script;
@@ -77,6 +80,8 @@ static void reset(void)
     program_size = 32;
     rom_size = 384UL * 1024;
     fail_rom_close = false;
+    rom_mock = ROM_MOCK_NATIVE;
+    last_discover_simh = false;
     stale_runtime = false;
     library_com = library_prg = script = NULL;
     shadow_dirs = false;
@@ -149,9 +154,17 @@ FRESULT f_lseek(FIL* file, FSIZE_t pos) { file->fptr = pos; return FR_OK; }
 FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
 {
     assert(image_open && len <= f_size(file) - f_tell(file));
-    if (rom_open && f_tell(file) == 0xfb) {
-        assert(len == 5);
-        memcpy(data, "Z8CI\x01", len);
+    if (rom_open && f_tell(file) == 0x70) {
+        assert(len == 0x90);
+        uint8_t* header = data;
+        memset(header, 0xff, len);
+        if (rom_mock == ROM_MOCK_NATIVE) {
+            memcpy(header + 0x8b, "Z8CI\x02", 5);
+        } else if (rom_mock == ROM_MOCK_SIMH) {
+            header[0] = 0x76;
+            header[1] = 0xb5;
+            strcpy((char*)header + 0x10, "ROMWBW v3.7.0, SBC_simh_z80ctrl, 2026-12-30");
+        }
         *read = len;
     } else if (runtime_open && f_tell(file) == 0) {
         assert(len == BDOS_HEADER_SIZE);
@@ -300,7 +313,7 @@ void z80_run(void)
         }
     }
 }
-void simh_image_discover(void) { discoveries++; }
+void simh_image_discover(bool simh) { discoveries++; last_discover_simh = simh; }
 const simh_image_t* simh_image_get(uint8_t drive) { return &image_slots[drive]; }
 
 FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
@@ -316,7 +329,7 @@ FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
 bool simh_image_mount(uint8_t drive, const char* name, uint8_t flags)
 {
 #if FEAT_SIMH_HDSK
-    assert((flags & ~SIMH_MOUNT_ALTAIR) == 0);
+    assert(flags == 0 || flags == SIMH_MOUNT_128 || flags == SIMH_MOUNT_512);
 #else
     assert(flags == 0);
 #endif
@@ -324,7 +337,7 @@ bool simh_image_mount(uint8_t drive, const char* name, uint8_t flags)
     if (mount_ok) {
         image_slots[drive].mounted = 1;
 #if FEAT_SIMH_HDSK
-        image_slots[drive].hdsk_simh = flags == SIMH_MOUNT_ALTAIR;
+        image_slots[drive].hdsk_simh = flags == SIMH_MOUNT_128 || (!flags && drive >= SIMH_HDSK_FIRST);
 #endif
         snprintf(image_names[drive], sizeof image_names[drive], "%s", name);
     }
@@ -540,6 +553,7 @@ static void check_dispatch(void)
     assert((strstr(last_message, "simh_floppy\n") != NULL) == FEAT_SIMH_FLOPPY);
     assert((strstr(last_message, "simh_hdsk\n") != NULL) == FEAT_SIMH_HDSK);
     assert((strstr(last_message, "bdos_fat\n") != NULL) == FEAT_BDOS_FAT);
+    assert((strstr(last_message, "block_disk\n") != NULL) == FEAT_BLOCK_DISK);
     assert((strstr(last_message, "cpnet_fat\n") != NULL) == FEAT_CPNET_FAT);
     assert((strstr(last_message, "disasm\n") != NULL) == FEAT_DISASM);
     assert((strstr(last_message, "xymodem\n") != NULL) == FEAT_XYMODEM);
@@ -628,28 +642,46 @@ static void check_image_mounts(void)
     dispatch("mount");
     assert(!strcmp(last_message, "%c: %s (%S)\n"));
 #if FEAT_SIMH_HDSK
-    dispatch("mount h END.IMG SIMH");
-    assert(image_slots[7].hdsk_simh);
+    dispatch("mount I: I.DSK");
+    assert(image_slots[8].hdsk_simh);
     dispatch("mount");
     assert(!strcmp(last_message, "%c: %s (%S) HDSK SIMH\n"));
-    dispatch("mount h WRONG.IMG 512");
-    assert(image_slots[7].hdsk_simh && !strcmp(image_names[7], "END.IMG"));
-    dispatch("mount h WRONG.IMG 256");
-    assert(image_slots[7].hdsk_simh && !strcmp(image_names[7], "END.IMG"));
-    dispatch("mount h END.IMG simh");
-    assert(image_slots[7].hdsk_simh);
-    dispatch("mount h END.IMG");
-    assert(!image_slots[7].hdsk_simh);
+    dispatch("mount I: I.DSK 512");
+    assert(!image_slots[8].hdsk_simh);
+    dispatch("mount");
+    assert(!strcmp(last_message, "%c: %s (%S)\n"));
+    dispatch("mount I: I.DSK 128");
+    assert(image_slots[8].hdsk_simh);
+    dispatch("mount I: WRONG.IMG 256");
+    assert(!strcmp(last_message, "HDSK sector size must be 128 or 512\n"));
+    assert(image_slots[8].hdsk_simh && !strcmp(image_names[8], "I.DSK"));
+    dispatch("mount I: WRONG.IMG simh");
+    assert(!strcmp(last_message, "HDSK sector size must be 128 or 512\n"));
+    assert(image_slots[8].hdsk_simh && !strcmp(image_names[8], "I.DSK"));
+    dispatch("mount A: WRONG.IMG 128");
+    assert(!strcmp(last_message, "128-byte HDSK requires drive I-L\n"));
+    assert(!strcmp(image_names[0], "BOOT.DSK"));
+    dispatch("mount A: BLOCK.IMG 512");
+    assert(!image_slots[0].hdsk_simh && !strcmp(image_names[0], "BLOCK.IMG"));
+    dispatch("mount l L.DSK");
+    dispatch("mount 11 END.IMG");
+    assert(!strcmp(image_names[8], "I.DSK") && !strcmp(image_names[11], "END.IMG"));
+    dispatch("mount M: NO.DSK");
+    assert(!strcmp(last_message, "drive must be A-L or 0-11\n"));
+    dispatch("unmount 12");
+    assert(!strcmp(last_message, "drive must be A-L or 0-11\n"));
+    dispatch("unmount I:");
+    dispatch("unmount 11");
 #else
-    dispatch("mount h WRONG.IMG simh");
-    assert(!strcmp(image_names[7], "END.IMG"));
-#endif
-    dispatch("mount B:");
+    dispatch("mount B: DATA.DSK 512");
     assert(!strncmp(last_message, "usage:", 6));
     dispatch("mount I: NO.DSK");
     assert(!strcmp(last_message, "drive must be A-H or 0-7\n"));
     dispatch("unmount 8");
     assert(!strcmp(last_message, "drive must be A-H or 0-7\n"));
+#endif
+    dispatch("mount B:");
+    assert(!strncmp(last_message, "usage:", 6));
     dispatch("unmount b");
     dispatch("unmount 7");
     dispatch("unmount A:");
@@ -771,22 +803,18 @@ static void check_programs(void)
     reset();
     memset(image_slots, 0, sizeof image_slots);
     dispatch("romwbw");
-    assert(discoveries == FEAT_SIMH_HDSK);
-    if (FEAT_SIMH_HDSK) {
+    assert(discoveries == FEAT_HARD_DISK);
+    if (FEAT_HARD_DISK) {
         assert(launches == 1 && session_ends == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
+        assert(!last_discover_simh);
         assert(image_bytes == rom_size);
         image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };
         dispatch("romwbw custom.rom");
         assert(launches == 2 && session_ends == 2 && !strcmp(loaded, "custom.rom"));
-#if FEAT_SIMH_HDSK
-        image_slots[1].hdsk_simh = true;
-        dispatch("romwbw");
-        assert(strstr(last_message, "incompatible geometry"));
-        image_slots[1].hdsk_simh = false;
-#endif
+        /* Floppies in A-H are silently ignored by RomWBW. */
         image_slots[2] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_ALTAIRZ80 };
         dispatch("romwbw");
-        assert(strstr(last_message, "incompatible geometry"));
+        assert(launches == 3 && (!last_message || !strstr(last_message, "incompatible geometry")));
         unsigned prev_launches = launches, prev_discoveries = discoveries, prev_ends = session_ends;
         rom_size = 256;
         dispatch("romwbw");
@@ -796,6 +824,8 @@ static void check_programs(void)
         dispatch("romwbw");
         assert(launches == prev_launches);
         fail_rom_close = false;
+    rom_mock = ROM_MOCK_NATIVE;
+    last_discover_simh = false;
         fail_program_load = true;
         dispatch("romwbw");
         assert(launches == prev_launches);
@@ -808,6 +838,31 @@ static void check_programs(void)
         dispatch("romwbw");
         assert(launches == prev_launches + 1);
         mem_type = MEM_512K_RAM;
+        rom_mock = ROM_MOCK_BAD;
+        prev_launches = launches;
+        prev_discoveries = discoveries;
+        prev_ends = session_ends;
+        dispatch("romwbw");
+        assert(launches == prev_launches && discoveries == prev_discoveries && session_ends == prev_ends);
+        rom_mock = ROM_MOCK_SIMH;
+        dispatch("romwbw simh.rom");
+#if FEAT_SIMH_HDSK
+        assert(launches == prev_launches + 1 && discoveries == prev_discoveries + 1 &&
+               session_ends == prev_ends + 1 && !strcmp(loaded, "simh.rom") && last_discover_simh);
+        rom_size = 256;
+        prev_launches = launches;
+        prev_discoveries = discoveries;
+        prev_ends = session_ends;
+        dispatch("romwbw simh.rom");
+        assert(launches == prev_launches && discoveries == prev_discoveries && session_ends == prev_ends);
+#else
+        assert(launches == prev_launches && discoveries == prev_discoveries && session_ends == prev_ends);
+#endif
+        rom_size = 384UL * 1024;
+        rom_mock = ROM_MOCK_NATIVE;
+        last_usage[0] = '\0';
+        dispatch("romwbw custom.rom extra");
+        assert(launches == prev_launches && !strncmp(last_usage, "romwbw ", 7));
     } else {
         assert(!launches && !loads && !strncmp(last_message, "unknown command", 15));
     }

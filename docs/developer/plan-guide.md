@@ -125,8 +125,8 @@ verify that a remote commit is reachable.
    `git status --short` and a separate submodule review.
 
 [temporary index preview]: build-docs.md#preview-new-pages-before-staging
-[build register]: plans/firmware-features/control-interface/images.csv
-[smoke record]: plans/firmware-features/control-interface/smoke-final.csv
+[build register]: plans/complete/firmware/control-interface/images.csv
+[smoke record]: plans/complete/firmware/control-interface/smoke-final.csv
 [open plans]: plans/README.md
 [completed plans]: plans/complete/README.md
 [SIMH plan]: plans/complete/firmware/simh-pseudo-device.md#original-plan

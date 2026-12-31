@@ -193,17 +193,17 @@ void clk_stop(void) {}
 uint8_t bus_request(void) { assert(pending_samples); return 1; }
 uint8_t bus_release(void) { assert(pending_samples); return 1; }
 void acia_reset(void) {}
+static bool simh_running;
+void timing_run_start(void) { assert(!simh_running); simh_running = true; }
+void timing_run_drain(void) {}
+void timing_run_stop(void) { simh_running = false; }
+void timing_end(void) {}
 #if FEAT_SIMH_PSEUDO
 static uint8_t simh_command;
 static unsigned simh_ends;
-static bool simh_running;
 uint8_t simh_read(void) { return simh_command; }
 void simh_write(uint8_t data) { simh_command = data; }
 void simh_end(void) { simh_command = 0; simh_ends++; }
-void simh_run_start(void) { assert(!simh_running); simh_running = true; }
-void simh_run_drain(void) {}
-void simh_run_stop(void) { simh_running = false; }
-uint32_t timer_millis(void) { return 0; }
 #endif
 #if FEAT_SIMH_HDSK
 static uint8_t hdsk_command;
@@ -314,6 +314,12 @@ static void check_serial_ports(void)
     for (uint8_t i = 0; i < ACIA_COUNT; i++) {
         assert(request(i, WR, 0xff) == 0xff && !bus_outputs);
         uint8_t port = ACIA_CTL_PORT(i);
+        if (!iorq_port_enabled(ACIA_BASE)) {
+            assert(request(port, WR, 0x33) == 0x33 && !bus_outputs && !ctl_reads[i]);
+            request(port + 1, RD, 0x44);
+            assert(!bus_outputs && !dat_writes[i]);
+            continue;
+        }
         if (!acia_attached(i)) {
             /* Detached ACIA ports fall through to the external/pull-up path. */
             assert(request(port, WR, 0x33) == 0x33 && !bus_outputs && !ctl_reads[i]);
@@ -331,13 +337,18 @@ static void check_serial_ports(void)
     memset(acia_attached_units, 0, sizeof acia_attached_units);
     acia_attached_units[0] = 1;
     assert(request(4, WR, 0xff) == 0xff && !bus_outputs);
-    assert(request(5, WR, 0xff) == 0x90);
-    request(5, RD, 0x55);
-    assert(last_data == 0x55);
-    assert(request(6, WR, 0xff) == 0x91);
-    request(6, RD, 0x66);
-    assert(last_data == 0x66);
-    if (!FEAT_SIMH_FLOPPY)
+    if (iorq_port_enabled(CTRL_BASE)) {
+        assert(request(5, WR, 0xff) == 0x90);
+        request(5, RD, 0x55);
+        assert(last_data == 0x55);
+        assert(request(6, WR, 0xff) == 0x91);
+        request(6, RD, 0x66);
+        assert(last_data == 0x66);
+    } else {
+        assert(request(5, WR, 0xff) == 0xff && !bus_outputs);
+        assert(request(6, WR, 0xff) == 0xff && !bus_outputs);
+    }
+    if (!FEAT_SIMH_FLOPPY || !iorq_port_enabled(DISK_BASE))
         for (uint8_t i = 8; i <= 10; i++)
             assert(request(i, WR, 0xff) == 0xff && !bus_outputs);
 }
@@ -345,14 +356,28 @@ static void check_serial_ports(void)
 static void check_other_ports(void)
 {
 #if FEAT_SIMH_HDSK
-    request(SIMH_HDSK_PORT, RD, 0x04);
-    assert(request(SIMH_HDSK_PORT, WR, 0xff) == 0x04 && bus_outputs == 1);
+    hdsk_command = 0;
+    if (iorq_port_enabled(SIMH_HDSK_PORT)) {
+        request(SIMH_HDSK_PORT, RD, 0x04);
+        assert(request(SIMH_HDSK_PORT, WR, 0xff) == 0x04 && bus_outputs == 1);
+    } else {
+        request(SIMH_HDSK_PORT, RD, 0x04);
+        assert(hdsk_command == 0);
+        assert(request(SIMH_HDSK_PORT, WR, 0xff) == 0xff && !bus_outputs);
+    }
 #else
     assert(request(0xfd, WR, 0xff) == 0xff && !bus_outputs);
 #endif
 #if FEAT_SIMH_PSEUDO
-    request(SIMH_PORT, RD, 0x06);
-    assert(request(SIMH_PORT, WR, 0xff) == 0x06 && bus_outputs == 1);
+    simh_command = 0;
+    if (iorq_port_enabled(SIMH_PORT)) {
+        request(SIMH_PORT, RD, 0x06);
+        assert(request(SIMH_PORT, WR, 0xff) == 0x06 && bus_outputs == 1);
+    } else {
+        request(SIMH_PORT, RD, 0x06);
+        assert(simh_command == 0);
+        assert(request(SIMH_PORT, WR, 0xff) == 0xff && !bus_outputs);
+    }
 #else
     assert(request(0xfe, WR, 0xff) == 0xff && !bus_outputs);
     occupied = 0xfe;
@@ -371,9 +396,16 @@ static void check_other_ports(void)
     assert(status_reads == FEAT_TMS9918);
 
 #if FEAT_MSX_KEY
-    assert(request(MSX_KEY_BASE, WR, 0xff) == 0xc7 && bus_outputs == 1);
-    request(MSX_KEY_BASE + 1, RD, 0x04);
-    assert(msx_row == 0x04 && bus_outputs == 0);
+    if (iorq_port_enabled(MSX_KEY_BASE)) {
+        assert(request(MSX_KEY_BASE, WR, 0xff) == 0xc7 && bus_outputs == 1);
+        request(MSX_KEY_BASE + 1, RD, 0x04);
+        assert(msx_row == 0x04 && bus_outputs == 0);
+    } else {
+        msx_row = 0x12;
+        assert(request(MSX_KEY_BASE, WR, 0xff) == 0xff && !bus_outputs);
+        request(MSX_KEY_BASE + 1, RD, 0x04);
+        assert(msx_row == 0x12 && !bus_outputs);
+    }
 #endif
 
     assert(request(0x07, WR, 0xff) == 0xff && bus_outputs == 0);
@@ -396,24 +428,40 @@ static void check_device_lookup_and_listing(void)
     iorq_survey();
     assert(strstr(list_buf, "Board: z80ctrl REV6\n"));
     const char* mem_pos = strstr(list_buf, "Memory: 512K RAM (banked)\n");
-    const char* wait_pos = strstr(list_buf, "I/O wait: 00-FF\n");
+    const char* wait_pos = strstr(list_buf,
+        (IOWAIT_RANGE) == IOWAIT_00_3F ? "I/O wait: 00-3F\n" :
+        (IOWAIT_RANGE) == IOWAIT_C0_FF ? "I/O wait: C0-FF\n" :
+                                         "I/O wait: 00-FF\n");
     assert(mem_pos && wait_pos && mem_pos < wait_pos);
     assert(!strstr(list_buf, "Features:"));
-    assert(strstr(list_buf, "  05-06 z80ctrl\n"));
+    assert(strstr(list_buf, iorq_port_enabled(CTRL_BASE)
+        ? "  05-06 z80ctrl\n" : "  05-06 z80ctrl (disabled)\n"));
 #if FEAT_SIMH_FLOPPY
-    assert(strstr(list_buf, "  08-0A floppy\n"));
+    assert(strstr(list_buf, iorq_port_enabled(DISK_BASE)
+        ? "  08-0A floppy\n" : "  08-0A floppy (disabled)\n"));
 #endif
-    assert(strstr(list_buf, "  10-11 acia0\n"));
-    assert(strstr(list_buf, "  12-13 acia1 (unattached)\n"));
-    assert((strstr(list_buf, "  FD    hdsk\n") != NULL) == FEAT_SIMH_HDSK);
+    assert(strstr(list_buf, iorq_port_enabled(ACIA_BASE)
+        ? "  10-11 acia0\n" : "  10-11 acia0 (disabled)\n"));
+    assert(strstr(list_buf, iorq_port_enabled(ACIA_BASE)
+        ? "  12-13 acia1 (unattached)\n" : "  12-13 acia1 (disabled)\n"));
+#if FEAT_SIMH_HDSK
+    assert(strstr(list_buf, iorq_port_enabled(SIMH_HDSK_PORT)
+        ? "  FD    hdsk\n" : "  FD    hdsk (disabled)\n"));
+#else
+    assert(!strstr(list_buf, "hdsk"));
+#endif
 #if FEAT_SIMH_PSEUDO
-    assert(strstr(list_buf, "  FE    simh\n"));
+    assert(strstr(list_buf, iorq_port_enabled(SIMH_PORT)
+        ? "  FE    simh\n" : "  FE    simh (disabled)\n"));
 #else
     assert(!strstr(list_buf, "simh"));
 #endif
-    assert(strstr(list_buf, "  14-15 acia2 (unattached)\n"));
-    assert(strstr(list_buf, "  16-17 acia3 (unattached)\n"));
-    assert(strstr(list_buf, "  A9-AA msxkey\n"));
+    assert(strstr(list_buf, iorq_port_enabled(ACIA_BASE)
+        ? "  14-15 acia2 (unattached)\n" : "  14-15 acia2 (disabled)\n"));
+    assert(strstr(list_buf, iorq_port_enabled(ACIA_BASE)
+        ? "  16-17 acia3 (unattached)\n" : "  16-17 acia3 (disabled)\n"));
+    assert(strstr(list_buf, iorq_port_enabled(MSX_KEY_BASE)
+        ? "  A9-AA msxkey\n" : "  A9-AA msxkey (disabled)\n"));
     assert(strstr(list_buf, "  76    extern\n"));
     assert(strstr(list_buf, "  78    512k ram\n"));
 #if FEAT_TMS9918

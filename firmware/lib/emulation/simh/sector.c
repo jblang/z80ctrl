@@ -114,7 +114,7 @@ FRESULT sector_write_floppy(uint8_t unit, uint8_t track, uint8_t sector, const u
 }
 #endif
 
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 /** @brief Validate the HDSK block and position its file for a transfer.
  * @param unit Monitor slot selected by the controller.
  * @param lba Zero-based block number.

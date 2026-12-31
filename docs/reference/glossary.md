@@ -17,7 +17,7 @@ These are the short names you'll meet most often in the z80ctrl guides.
 ## Talking to the AVR
 
 - **Control interface.** The two I/O ports, CTRL and DATA, that Z80 programs
-  use to [ask the AVR for services]. **Control interface revision 1** is the
+  use to [ask the AVR for services]. **Control interface revision 2** is the
   version of that protocol. The firmware and guest programs must agree on it,
   whichever board you have.
 - **DMA.** Direct memory access. The AVR takes over the bus and reads or

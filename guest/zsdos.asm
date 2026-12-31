@@ -74,7 +74,7 @@
 ; The file header is consumed by the monitor before loading the payload.
 kernel:         equ     0f100h                  ; Kernel header address used by ZSDOS utilities
                 org     kernel-3-7              ; Allow for bootstrap jump and seven-byte file header
-                db      'Z8ZS',7                ; Runtime signature and layout revision
+                db      'Z8ZS',8                ; Runtime signature and layout revision
                 dw      bootstrap               ; First payload byte and execution address
 bootstrap:
                 jp      cboot
@@ -263,7 +263,7 @@ error_mode:     ld      hl,ermode
                 ret     z
                 ld      (hl),a
                 ld      hl,selected_valid
-                res     3,(hl)
+                res     2,(hl)
                 ret
 
 ; ZSDOS configuration byte
@@ -284,10 +284,35 @@ clock_jump:
                 call    jump_hl
                 jr      save_a
 clock_service:
+                ld      hl,(arword)
+                ld      de,5
+                add     hl,de
+                jr      c,clock_fail            ; Reject a six-byte buffer wrapping FFFFh
+                ld      hl,(arword)
                 ld      a,c
-                add     a,80h                   ; Shared mailbox calendar read/write
-                call    submit
-                ld      a,l                     ; Return the service status in A
+                or      a
+                jr      nz,clock_write
+                ld      a,13h                   ; GET_RTC
+                out     (05h),a
+                in      a,(06h)
+                or      a
+                jr      nz,clock_fail
+                ld      bc,0606h
+                inir
+                ld      a,1
+                ret
+clock_write:
+                ld      a,17h                   ; SET_RTC
+                out     (05h),a
+                ld      bc,0606h
+                otir
+                in      a,(06h)
+                or      a
+                jr      nz,clock_fail
+                ld      a,1
+                ret
+clock_fail:
+                ld      a,0ffh
                 ret
 stamp_get:      ld      hl,(getstv)             ; Honor the installed get-stamps vector
                 jr      stamp_jump
@@ -385,7 +410,7 @@ select_fcb:     ld      hl,(arword)
                 set     0,(hl)
 select_dma_check:
                 ld      a,(selected_valid)
-                cp      0fh
+                cp      07h
                 jr      z,select_state_done     ; All settings are already current
                 bit     1,a
                 jr      nz,select_complete
@@ -401,28 +426,14 @@ select_dma_check:
 select_complete:
                 ld      hl,selected_valid
                 bit     2,(hl)
-                jr      nz,select_mode_check
-                ld      a,50h
-                out     (05h),a
-                ld      a,28
-                out     (06h),a
-                ld      a,(rodsk)
-                out     (06h),a
-                call    check_setting
-                jp      nz,submit_setup_failed
-                set     2,(hl)
-select_mode_check:
-                bit     3,(hl)
                 jr      nz,select_state_done
-                ld      a,50h
+                ld      a,53h                   ; BDOS_FLAGS: [rodsk, error_mode]
                 out     (05h),a
-                ld      a,45
+                ld      a,(rodsk)
                 out     (06h),a
                 ld      a,(ermode)
                 out     (06h),a
-                call    check_setting
-                jp      nz,submit_setup_failed
-                set     3,(hl)
+                set     2,(hl)
 select_state_done:
                 pop     af
                 ld      b,a
@@ -432,7 +443,6 @@ select_state_done:
                 sub     13
                 cp      2
                 jr      c,submit_random
-                ld      a,b
                 ld      a,50h
                 out     (05h),a
                 ld      a,b
@@ -443,18 +453,8 @@ select_state_done:
                 jr      z,submit_user
                 cp      17
                 jr      z,submit_user
-                cp      14
-                jr      z,submit_byte
-                cp      37
-                jr      z,submit_word
-                cp      39
-                jr      z,submit_word
-                cp      80h
-                jr      z,submit_word
-                cp      81h
-                jr      z,submit_word
                 cp      103
-                jr      nz,submit_reply
+                jr      nz,submit_word
                 ld      hl,packed_stamp
                 jr      submit_send_word
 submit_word:    ld      hl,(arword)
@@ -464,10 +464,9 @@ submit_send_word:
                 ld      a,h
                 out     (06h),a
                 jr      submit_reply
-submit_byte:    ld      a,(arword)
-                out     (06h),a
-                jr      submit_reply
 submit_user:    ld      a,(user)
+                out     (06h),a
+                xor     a
                 out     (06h),a
                 jr      submit_reply
 submit_random:  add     a,2
@@ -492,19 +491,6 @@ submit_reply:   in      a,(06h)
                 ld      (pexit),hl
                 pop     bc
                 ret
-
-; Verify both status bytes before marking a setting current.
-; Preserves HL, returns NZ on failure.
-check_setting:  in      a,(06h)
-                ld      c,a
-                in      a,(06h)
-                or      c
-                ret
-
-submit_setup_failed:
-                pop     af
-                ld      hl,01ffh
-                jr      submit_record_done
 
 ; Default disk-error handler
 ;   B = error class, DE = message. Function 45 controls printing and return.
@@ -1102,7 +1088,7 @@ cboot:          ld      sp,0ffffh               ; Start the program stack at the
                 ld      a,1
                 out     (05h),a
                 in      a,(05h)
-                cp      53
+                cp      16
                 jr      nz,wboot
                 in      a,(06h)
                 cp      5ah
@@ -1111,21 +1097,11 @@ cboot:          ld      sp,0ffffh               ; Start the program stack at the
                 cp      38h
                 jr      nz,wboot
                 in      a,(06h)
-                cp      1
+                cp      2
                 jr      nz,wboot
                 in      a,(06h)
                 and     2
                 jr      z,wboot
-                ld      a,50h
-                out     (05h),a
-                ld      a,0ffh
-                out     (06h),a
-                in      a,(06h)
-                cp      1
-                jr      nz,wboot
-                in      a,(06h)
-                or      a
-                jr      nz,wboot
                 ld      c,13                    ; Reset the disk system before entering the COM
                 call    start
                 call    100h                    ; A return from the COM falls through to warm boot
@@ -1438,7 +1414,7 @@ month_lengths:  db      31,28,31,30,31,30,31,31,30,31,30,31
 
 ; Private runtime state for CTRL/DATA submission.
 selected_fcb:   dw      0
-selected_valid: db      0                       ; Bits 0..3 mark FCB, DMA, R/O mask and mode current
+selected_valid: db      0                       ; Bits 0..2 mark FCB, DMA, and flags current
 rodsk:          db      0                       ; Temporary read-only drive mask (bit 0 = A)
 arword:         dw      0                       ; Caller's DE, usually an FCB or clock buffer
 dma:            dw      80h                     ; Application DMA address, initially 0080h

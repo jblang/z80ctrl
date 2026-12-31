@@ -38,7 +38,7 @@
 #include "emulation_config.h"
 
 /** @brief Runtime file signature, including the transport revision. */
-#define BDOS_SIGNATURE "Z8ZS\x07"
+#define BDOS_SIGNATURE "Z8ZS\x08"
 /** @brief Size of the signature, revision and little-endian load address. */
 #define BDOS_HEADER_SIZE 7
 
@@ -60,9 +60,6 @@ typedef struct __attribute__((packed)) {
 
 _Static_assert(sizeof(bdos_mailbox_t) == 12, "bdos_mailbox_t size");
 
-/** @brief Revision returned by BDOS_PROBE. */
-#define BDOS_REVISION 1
-
 /** @brief Service one synchronous standalone or exported-drive request.
  * @param addr Active mailbox address.
  */
@@ -76,15 +73,15 @@ void bdos_control_start(uint8_t cmd);
  * @param value Little-endian operand decoded by the control parser.
  */
 void bdos_control_set(uint8_t cmd, uint16_t value);
+/** @brief Commit temporary read-only drive mask and standalone error mode.
+ * @param rodsk Temporary write-protection bitmap.
+ * @param error_mode Standalone ZSDOS error reporting mode.
+ */
+void bdos_control_flags(uint8_t rodsk, uint8_t error_mode);
 /** @brief Block file calls until the scheduled disk reset succeeds. */
 void bdos_control_pending_reset(void);
 /** @brief Restore session defaults and clear FCB selection. */
 void bdos_control_reset(void);
-/** @brief Count operands in the active launch context.
- * @param func BDOS function byte.
- * @return Additional operand count, or FFh for unknown functions.
- */
-uint8_t bdos_control_operands(uint8_t func);
 /** @brief Execute a complete direct request.
  * @param cmd BDOS CTRL opcode.
  * @param[in,out] data Function and operands, replaced by the three-byte reply.

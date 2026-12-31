@@ -20,7 +20,7 @@ SOURCES = (
     "lib/emulation/simh/acia.c", "lib/emulation/simh/tape.c",
     "lib/emulation/simh/files.c", "lib/emulation/simh/timing.c",
     "lib/emulation/simh/clock.c", "lib/emulation/simh/floppy.c",
-    "lib/emulation/simh/hdsk.c", "lib/emulation/simh/irq.c", "lib/emulation/simh/simh.c",
+    "lib/emulation/simh/hdsk.c", "lib/emulation/simh/simh.c",
     "lib/fatfs/ff.c",
     "lib/iox/mcp23s17.c", "lib/peripherals/rtc.c",
     "lib/util/searchpath.c", "lib/util/disasm.c", "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/term.c",

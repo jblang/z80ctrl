@@ -39,6 +39,7 @@
 
 #include "internal.h"
 #include "calendar.h"
+#include "control.h"
 #include "compiler.h"
 #include "harvard.h"
 #include "memory.h"
@@ -101,42 +102,12 @@ static bool read_fcb(const bdos_mailbox_t* mb, uint8_t flags, fcb_t* fcb)
     return true;
 }
 
-/** @brief Transfer a clock value using the selected guest format.
- * @param mb Clock function and guest buffer addresses.
- * @return Guest status for the selected clock service.
- */
-static uint16_t clock_request(const bdos_mailbox_t* mb)
-{
-#if FEAT_CPNET_FAT
-    if (mb->func == S_GETTIME) {
-        uint8_t time[5] = {0};
-        if (mb->dma > UINT16_MAX - (sizeof time - 1))
-            return BDOS_ERROR;
-        calendar_get_cpm3(time);
-        mem_write16(mb->dma, time, sizeof time);
-        return BDOS_OK;
-    }
-#endif
-    zsdos_clock_t clock;
-    if (mb->de > UINT16_MAX - (sizeof clock - 1))
-        return BDOS_ERROR;
-    if (mb->func == BDOS_CLOCK_WRITE) {
-        if (!FEAT_BDOS_FAT || !FEAT_RTC)
-            return BDOS_ERROR;
-        mem_read16(mb->de, &clock, sizeof clock);
-        return calendar_set_zsdos(&clock) ? 1 : BDOS_ERROR;
-    }
-    if (!calendar_get_zsdos(&clock))
-        return BDOS_ERROR;
-    mem_write16(mb->de, &clock, sizeof clock);
-    return 1;
-}
-
 /** @brief Execute a decoded BDOS request using live guest data.
  * @param[in,out] mb Inputs and resulting status and directory count.
  * @param flags Memory and access requirements for this function.
+ * @param control True when called through the CTRL/DATA control path.
  */
-static void dispatch(bdos_mailbox_t* mb, uint8_t flags)
+static void dispatch(bdos_mailbox_t* mb, uint8_t flags, bool control)
 {
     fcb_t curfcb;
     fcb_t* fcb = NULL;
@@ -148,8 +119,11 @@ static void dispatch(bdos_mailbox_t* mb, uint8_t flags)
         mb->error_mode = 1;
 
     if (flags & BDOS_F_FCB) {
-        if (!read_fcb(mb, flags, &curfcb))
+        if (!read_fcb(mb, flags, &curfcb)) {
+            if (control)
+                mb->ret = 0x01ff;
             goto reply;
+        }
         fcb = &curfcb;
     }
 #if FEAT_DEBUG_BDOS
@@ -169,19 +143,20 @@ static void dispatch(bdos_mailbox_t* mb, uint8_t flags)
             mb->ret = metadata_request(drive.root, drive.readonly, mb, fcb, flags);
     } else {
         switch (mb->func) {
-        case BDOS_PROBE:
-            mb->ret = BDOS_REVISION;
-            break;
         case F_SNEXT:
             mb->ret = search_request(NULL, mb, NULL);
             break;
 #if FEAT_CPNET_FAT
-        case S_GETTIME:
-#endif
-        case BDOS_CLOCK_READ:
-        case BDOS_CLOCK_WRITE:
-            mb->ret = clock_request(mb);
+        case S_GETTIME: {
+            uint8_t time[5] = {0};
+            if (mb->dma <= UINT16_MAX - (sizeof time - 1)) {
+                calendar_get_cpm3(time);
+                mem_write16(mb->dma, time, sizeof time);
+                mb->ret = BDOS_OK;
+            }
             break;
+        }
+#endif
         case F_SETSTAMP:
             break;  /* Disabled stamp writes have no FCB. */
         default:
@@ -206,7 +181,7 @@ void bdos_execute(uint16_t addr)
 {
     bdos_mailbox_t mb;
     mem_read16(addr, &mb, sizeof mb);
-    dispatch(&mb, request_flags(mb.func));
+    dispatch(&mb, request_flags(mb.func), false);
     mem_write16(addr + offsetof(bdos_mailbox_t, ret), &mb.ret, 3);
 }
 
@@ -234,16 +209,16 @@ void bdos_control_pending_reset(void)
 
 void bdos_control_start(uint8_t cmd)
 {
-    if (cmd == 0x51)
+    if (cmd == CTRL_CMD_BDOS_FCB)
         fcb_valid = false;
-    if (cmd == 0x52)
+    if (cmd == CTRL_CMD_BDOS_DMA)
         dma_valid = false;
 }
 
 
 void bdos_control_set(uint8_t cmd, uint16_t value)
 {
-    if (cmd == 0x51) {
+    if (cmd == CTRL_CMD_BDOS_FCB) {
         control_state.de = value;
         fcb_valid = true;
     } else {
@@ -252,42 +227,36 @@ void bdos_control_set(uint8_t cmd, uint16_t value)
     }
 }
 
+void bdos_control_flags(uint8_t rodsk, uint8_t error_mode)
+{
+    control_state.rodsk = rodsk;
+    control_state.error_mode = error_mode;
+}
+
 void bdos_control_execute(uint8_t cmd, uint8_t* data)
 {
     uint16_t word;
     bdos_mailbox_t mb = control_state;
     static const uint8_t records[] = {F_READ, F_WRITE, F_READRAND, F_WRITERAND};
-    mb.func = cmd == 0x50 ? data[0] : records[cmd - 0x54];
+    mb.func = cmd == CTRL_CMD_BDOS_CALL ? data[0] : records[cmd - CTRL_CMD_BDOS_READ];
     mb.ret = 0xff;
     mb.count = 0;
-    if (!FEAT_CPNET_FAT && !launch_standalone())
-        goto result;
-    if (!launch_standalone())
-        mb.error_mode = 1;
-    word = data[1] | (uint16_t)data[2] << 8;
+    word = control_get_u16(data + 1);
     switch (mb.func) {
-    case 14: case 101: case 37: case 39: case 0x80: case 0x81:
+    case DRV_SET: case F_DIRLBL: case DRV_RESET: case DRV_FREE:
         mb.de = word;
         break;
-    case 105: case 103: mb.dma = word; break;
-    case 15: case 22:
+    case S_GETTIME: case F_SETSTAMP: mb.dma = word; break;
+    case F_OPEN: case F_MAKE:
         if (launch_standalone()) mb.usernum = data[1];
         break;
-    case 17:
+    case F_SFIRST:
         mb.usernum = data[1];
         if (!launch_standalone()) mb.curdrv = data[2];
         break;
-    case 18:
+    case F_SNEXT:
         if (!launch_standalone()) mb.usernum = data[1];
         break;
-    case 28:
-        control_state.rodsk = data[1];
-        mb.ret = 0;
-        goto result;
-    case 45:
-        control_state.error_mode = data[1];
-        mb.ret = 0;
-        goto result;
     }
     uint8_t flags = request_flags(mb.func);
     if ((reset_pending && ((flags & BDOS_F_FCB) || mb.func == F_SNEXT)) ||
@@ -302,23 +271,14 @@ void bdos_control_execute(uint8_t cmd, uint8_t* data)
         mb.ret = 0x01ff;
         goto result;
     }
-    if ((flags & BDOS_F_FCB) && mb.de > UINT16_MAX -
-        ((flags & BDOS_F_RAND || mb.func == F_SIZE ||
-          (!launch_standalone() && (mb.func == F_OPEN || mb.func == F_MAKE))) ?
-         sizeof(fcb_t) - 1 : FCB_SEQ_SIZE - 1)) {
-        mb.ret = 0x01ff;
-        goto result;
-    }
     if (((mb.func == F_SFIRST || mb.func == F_SNEXT) &&
          mb.dma > UINT16_MAX - 127) ||
-        ((mb.func == BDOS_CLOCK_READ || mb.func == BDOS_CLOCK_WRITE) &&
-         mb.de > UINT16_MAX - 5) ||
         (mb.func == S_GETTIME && mb.dma > UINT16_MAX - 4) ||
         (mb.func == F_SETSTAMP && mb.dma > UINT16_MAX - 3)) {
         mb.ret = 0x01ff;
         goto result;
     }
-    dispatch(&mb, flags);
+    dispatch(&mb, flags, true);
     if (mb.func == DRV_SET && mb.ret == 0 && launch_standalone())
         control_state.curdrv = mb.de;
     if ((mb.func == DRV_ALLRESET || mb.func == DRV_RESET) &&
@@ -347,29 +307,12 @@ bool bdos_control_standalone(void)
 #endif
 }
 
-uint8_t bdos_control_operands(uint8_t func)
-{
-    switch (func) {
-    case 14: case 101: case 28: case 45:
-        return 1;
-    case 15: case 22: return bdos_control_standalone() ? 1 : 0;
-    case 17: return bdos_control_standalone() ? 1 : 2;
-    case 18: return bdos_control_standalone() ? 0 : 1;
-    case 37: case 39: case 0x80: case 0x81: case 105: case 103:
-        return 2;
-    case 255: case 13: case 16: case 19: case 23: case 30:
-    case 35: case 36: case 99: case 24: case 27: case 29:
-    case 40: case 48: case 98:
-        return 0;
-    default: return 0xff;
-    }
-}
-
 #if !FEAT_CPM_FAT
 void bdos_control_reset(void) {}
 void bdos_control_pending_reset(void) {}
 void bdos_control_start(uint8_t cmd) { (void)cmd; }
 void bdos_control_set(uint8_t cmd, uint16_t value) { (void)cmd; (void)value; }
+void bdos_control_flags(uint8_t rodsk, uint8_t error_mode) { (void)rodsk; (void)error_mode; }
 void bdos_control_execute(uint8_t cmd, uint8_t* data)
 {
     (void)cmd;

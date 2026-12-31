@@ -48,26 +48,26 @@
 /** @brief Path capacity in bytes, including the NUL terminator. */
 #define FAT_PATH_MAX  64
 
-/** @brief Internal native FAT request operations. */
+/** @brief Internal native FAT request operations aligned with CTRL_CMD_FAT_*. */
 enum {
     FAT_CMD_OPEN     = 0x30, /**< Open a path and allocate a file handle. */
-    FAT_CMD_CLOSE    = 0x31, /**< Close one file handle, or all files and directories with FFh. */
-    FAT_CMD_READ     = 0x32, /**< Read from a file handle into guest RAM. */
-    FAT_CMD_WRITE    = 0x33, /**< Write guest bytes to a file handle. */
     FAT_CMD_SEEK     = 0x34, /**< Set the file position and report the resulting position. */
     FAT_CMD_TRUNC    = 0x35, /**< Truncate at the current file position and return the new size. */
     FAT_CMD_SYNC     = 0x36, /**< Flush file data and metadata and return its size. */
     FAT_CMD_STAT     = 0x37, /**< Query metadata for a FAT path. */
     FAT_CMD_OPENDIR  = 0x38, /**< Open a FAT directory and allocate a directory handle. */
-    FAT_CMD_READDIR  = 0x39, /**< Advance an open directory and return one entry. */
-    FAT_CMD_CLOSEDIR = 0x3A, /**< Close a directory handle. */
+    FAT_CMD_CHMOD    = 0x39, /**< Update the masked attributes of a FAT path. */
+    FAT_CMD_GETFREE  = 0x3A, /**< Report free KiB and sectors per cluster. */
     FAT_CMD_MKDIR    = 0x3B, /**< Create a FAT directory. */
     FAT_CMD_UNLINK   = 0x3C, /**< Remove a file or empty directory. */
     FAT_CMD_RENAME   = 0x3D, /**< Move or rename a FAT path. */
     FAT_CMD_CHDIR    = 0x3E, /**< Change the current directory shared with the monitor. */
     FAT_CMD_GETCWD   = 0x3F, /**< Copy the current FAT path into guest RAM. */
-    FAT_CMD_CHMOD    = 0x40, /**< Update the masked attributes of a FAT path. */
-    FAT_CMD_GETFREE  = 0x41, /**< Report free KiB and sectors per cluster. */
+    FAT_CMD_READ     = 0x40, /**< Read from a file handle into guest RAM. */
+    FAT_CMD_WRITE    = 0x44, /**< Write guest bytes to a file handle. */
+    FAT_CMD_CLOSE    = 0x48, /**< Close one file handle, or all files and directories with FFh. */
+    FAT_CMD_READDIR  = 0x4C, /**< Advance an open directory and return one entry. */
+    FAT_CMD_CLOSEDIR = 0x4E, /**< Close a directory handle. */
 };
 
 /** @brief Internal request and result fields for native FAT operations.

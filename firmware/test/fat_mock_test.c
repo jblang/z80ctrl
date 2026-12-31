@@ -441,7 +441,8 @@ static uint8_t exec_fat(uint8_t cmd, fat_mailbox_t* mb)
     } else if (cmd == FAT_CMD_CLOSE && mb->handle == 0xff) {
         fat_close_all();
         mb->status = FR_OK;
-    } else if (cmd >= FAT_CMD_CLOSE && cmd <= FAT_CMD_SYNC) {
+    } else if (cmd == FAT_CMD_CLOSE || cmd == FAT_CMD_READ || cmd == FAT_CMD_WRITE ||
+               cmd == FAT_CMD_SEEK || cmd == FAT_CMD_TRUNC || cmd == FAT_CMD_SYNC) {
         mb->status = file_request(mb, cmd);
     } else if (cmd == FAT_CMD_READDIR || cmd == FAT_CMD_CLOSEDIR) {
         mb->status = directory_request(mb, cmd);
@@ -647,7 +648,15 @@ static void test_guards_limits_and_wraps(void)
 static void test_disabled(void)
 {
     reset_fs();
-    for (uint8_t cmd = FAT_CMD_OPEN; cmd <= FAT_CMD_GETFREE; cmd++) {
+    static const uint8_t cmds[] = {
+        FAT_CMD_OPEN, FAT_CMD_SEEK, FAT_CMD_TRUNC, FAT_CMD_SYNC, FAT_CMD_STAT,
+        FAT_CMD_OPENDIR, FAT_CMD_CHMOD, FAT_CMD_GETFREE, FAT_CMD_MKDIR,
+        FAT_CMD_UNLINK, FAT_CMD_RENAME, FAT_CMD_CHDIR, FAT_CMD_GETCWD,
+        FAT_CMD_READ, FAT_CMD_WRITE, FAT_CMD_CLOSE, FAT_CMD_READDIR,
+        FAT_CMD_CLOSEDIR,
+    };
+    for (size_t i = 0; i < sizeof cmds; i++) {
+        uint8_t cmd = cmds[i];
         fat_mailbox_t mb;
         memset(&mb, 0xa5, sizeof mb);
         fat_mailbox_t expected = mb;

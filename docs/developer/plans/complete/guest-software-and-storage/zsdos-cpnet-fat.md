@@ -114,7 +114,7 @@ These checks ran before the board tests, with RomWBW `db674da`.
 [board run]: ../builds-tests-and-documentation/guest-service-board-tests.md#hardware-run-on-2026-12-11
 [build switches]: ../firmware/firmware-feature-flags.md
 [control interface]: ../../../../reference/control-interface.md
-[control interface plan]: ../../firmware-features/control-interface.md#release-checks
+[control interface plan]: ../firmware/control-interface.md#release-checks
 [CP/M programs from the SD card]: ../../../../guides/cpm-on-fat.md
 [disk I/O work]: ../firmware/disk-io-optimization.md
 [editor check]: guest-files-and-disk-discovery.md#outcome

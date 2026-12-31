@@ -41,7 +41,6 @@
 #include "simh/acia.h"
 #include "simh/simh.h"
 #include "simh/hdsk.h"
-#include "simh/irq.h"
 #include "sn76489.h"
 #include "avr_timer.h"
 #if FEAT_TMS9918
@@ -162,12 +161,14 @@ void z80_end_session(void)
         printf_P(PSTR("native file close failed (%u)\n"), fat_closed);
     acia_reset();
     simh_image_sync_all(true);
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
     simh_image_lock(false);
 #endif
 #if FEAT_SIMH_PSEUDO
     simh_end();
 #endif
+    timing_end();
+    timing_run_stop();
 #if FEAT_SIMH_HDSK
     simh_hdsk_reset();
 #endif
@@ -229,96 +230,6 @@ void z80_reset_prg(uint16_t addr, uint8_t banks)
 
 /* Hardware-clock execution ------------------------------------------------ */
 
-#if FEAT_SIMH_PSEUDO
-/** @brief Cached state of the physical /INT driver. */
-static uint8_t irq_asserted = 0;
-
-/** @brief Update the open-drain /INT pin after a timer IRQ state change.
- * Kept NOINLINE so cold SPI /INT updates do not spill registers in z80_run().
- * @param pending Nonzero to assert /INT, zero to release it.
- */
-static NOINLINE void z80_apply_irq(uint8_t pending)
-{
-    if (pending) {
-        CTRLX_CLEAR(INTERRUPT);
-        INT_OUTPUT;
-    } else {
-        INT_INPUT;
-    }
-    irq_asserted = pending;
-}
-
-/** @brief Fast check for timer IRQ changes; calls z80_apply_irq() only on edges. */
-static ALWAYS_INLINE void timer_irq_poll(void)
-{
-    if (!simh_irq_busy)
-        return;
-    bool periodic = simh_irq_timer_active();
-    if (periodic)
-        simh_irq_poll(timer_millis());
-    uint8_t pending = simh_irq_pending();
-    /* Keep servicing until the last acknowledge or stop releases /INT. */
-    simh_irq_busy = periodic || pending;
-    if (pending != irq_asserted)
-        z80_apply_irq(pending);
-}
-
-/** @brief Callback entry point assigned to irq_sync_function during z80_run(). */
-static void z80_sync_irq(void)
-{
-    timer_irq_poll();
-}
-
-/** @brief Enable timer IRQ synchronization for the duration of z80_run(). */
-static inline void timer_irq_start(void)
-{
-    irq_sync_function = z80_sync_irq;
-}
-
-/** @brief Report whether the AVR-driven timer /INT line triggers a halt.
- * @param mask Active halt mask.
- * @return True if INTERRUPT is enabled in mask and currently asserted.
- */
-static ALWAYS_INLINE bool timer_irq_breaking(uint8_t mask)
-{
-    /* The AVR drives timer /INT as an output, outside the expander's input capture. */
-    return (mask & INTERRUPT) && irq_asserted;
-}
-
-/** @brief Disable timer IRQ synchronization and release /INT when z80_run() exits. */
-static inline void timer_irq_stop(void)
-{
-    irq_sync_function = NULL;
-    if (irq_asserted)
-        z80_apply_irq(0);
-}
-#else
-/** @brief No-op when timer IRQ support is disabled. */
-static inline void timer_irq_start(void)
-{
-}
-
-/** @brief No-op when timer IRQ support is disabled. */
-static ALWAYS_INLINE void timer_irq_poll(void)
-{
-}
-
-/** @brief Always report no timer IRQ break when timer IRQ support is disabled.
- * @param mask Active halt mask (unused).
- * @return Always false.
- */
-static ALWAYS_INLINE bool timer_irq_breaking(uint8_t mask)
-{
-    (void)mask;
-    return false;
-}
-
-/** @brief No-op when timer IRQ support is disabled. */
-static inline void timer_irq_stop(void)
-{
-}
-#endif
-
 /** @brief Report only the watched signals that stopped execution.
  * @param asserted Active signals selected by the break mask.
  */
@@ -341,16 +252,11 @@ static void report_signals(uint8_t asserted)
  */
 static void stop_guest(uint8_t asserted)
 {
-#if FEAT_SIMH_PSEUDO
     /* Draining a pending speed request must not restart the stopped PWM. */
-    simh_run_drain();
-#endif
+    timing_run_drain();
     if (GET_BUSACK && !GET_WAIT && !(asserted & RESET))
         iorq_dispatch();
-#if FEAT_SIMH_PSEUDO
-    simh_run_stop();
-#endif
-    timer_irq_stop();
+    timing_run_stop();
     if (asserted)
         report_signals(asserted);
     while (!bus_request())
@@ -372,10 +278,7 @@ void z80_run(void)
     iox0_write(IOX_GPINTEN(CTRLX_PORT), mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); /* Clear pending expander interrupts. */
     WATCH_FLAG_CLEAR();
-#if FEAT_SIMH_PSEUDO
-    simh_run_start();
-#endif
-    timer_irq_start();
+    timing_run_start();
     bus_release();
     clk_run();
     if (!mask) {
@@ -383,7 +286,6 @@ void z80_run(void)
         for (;;) {
             if (!GET_WAIT)
                 iorq_dispatch();
-            timer_irq_poll();
             if (WATCH_FLAG_GET())
                 break;
         }
@@ -391,13 +293,8 @@ void z80_run(void)
         for (;;) {
             if (!GET_WAIT)
                 iorq_dispatch();
-            timer_irq_poll();
             if (WATCH_FLAG_GET())
                 break;
-            if (timer_irq_breaking(mask)) {
-                asserted = INTERRUPT;
-                break;
-            }
             /* Skip the slow SPI status read when no expander interrupt is pending. */
 #if (BOARD_REV == 3 || BOARD_REV == 4)
 	    /* Rev 3/4: poll live control signals. */

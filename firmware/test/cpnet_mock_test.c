@@ -451,7 +451,6 @@ static void test_session_and_meta(void)
     assert(!strstr(last_message_format, "Specify a directory."));
     assert(!bdos_share(BDOS_MAX_DRIVES, "/D1", false));
 
-    assert(export_call(BDOS_PROBE, 0, 0, 0).ret == BDOS_REVISION);
     assert(export_call(DRV_SET, 0, 1, 0).ret == 0);
     assert(export_call(DRV_SET, 0, 2, 0).ret == 0x04ff);
     assert(export_call(DRV_LOGINVEC, 0, 0, 0).ret == 3);
@@ -472,11 +471,6 @@ static void test_session_and_meta(void)
     uint8_t clock[5] = { 0 };
 #endif
     assert(!memcmp(dma_guest + EXPORT_DMA, clock, sizeof clock));
-#if FEAT_RTC
-    assert(export_call(BDOS_CLOCK_READ, 0, EXPORT_DMA, 0).ret == 1);
-    assert(export_call(BDOS_CLOCK_WRITE, 0, EXPORT_DMA, 0).ret == (FEAT_BDOS_FAT ? 1 : BDOS_ERROR));
-    assert(clock_sets == FEAT_BDOS_FAT);
-#endif
 }
 
 static void test_export_paths(void)

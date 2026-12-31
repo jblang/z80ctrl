@@ -75,7 +75,7 @@ def rehearsal(args):
 def assemble(assembler, binary):
     require(assembler.is_file(), "Build z80asm with 'pio run -e host -t z80asm' or supply --assembler")
     subprocess.run([str(assembler.resolve()), "-I", ".", "-o", str(binary.resolve()),
-                    "rawdiskbench.asm"], cwd=ROOT / "guest", check=True)
+                    "dskbench.asm"], cwd=ROOT / "guest", check=True)
 
 
 def chmod_image(smoke, path, readonly):
@@ -105,13 +105,12 @@ def stage(smoke, binary, romwbw):
     c.quiet("fill 2000 23ff 0", f"savebin 2000 23ff {SMALL}")
     original = raw_read(smoke, READONLY, 0, 512)
     chmod_image(smoke, READONLY, True)
-    option = "" if romwbw else " simh"
-    c.quiet(f"mount 1 {HDSK}{option}", f"mount 3 {FLOPPY}", f"mount 4 {SMALL}",
-            f"mount 7 {READONLY}{option}")
+    suffix = " 512" if romwbw else ""
+    c.quiet(f"mount I: {HDSK}{suffix}", f"mount J: {SMALL}", f"mount L: {READONLY}{suffix}", f"mount A: {FLOPPY}")
     mounts = c.monitor("mount")
     geometry = b"" if romwbw else b" HDSK SIMH"
-    require(b"B: HDSK.IMG (R/W)" + geometry in mounts.splitlines() and
-            b"H: RO.IMG (R/O)" + geometry in mounts.splitlines(),
+    require(b"I: HDSK.IMG (R/W)" + geometry in mounts.splitlines() and
+            b"L: RO.IMG (R/O)" + geometry in mounts.splitlines(),
             f"Unexpected scratch mounts: {mounts!r}")
     return original
 
@@ -122,10 +121,10 @@ def cleanup(smoke):
         c.send(HALT)
         c.expect(MONITOR)
     mounts = c.monitor("mount")
-    for slot, filename in ((1, b"HDSK.IMG"),
-                           (3, b"FLOPPY.DSK"), (4, b"SMALL.IMG"), (7, b"RO.IMG")):
-        if f"{chr(ord('A') + slot)}: ".encode() + filename + b" " in mounts:
-            c.quiet(f"unmount {slot}")
+    for drive, filename in (("I", b"HDSK.IMG"),
+                            ("A", b"FLOPPY.DSK"), ("J", b"SMALL.IMG"), ("L", b"RO.IMG")):
+        if f"{drive}: ".encode() + filename + b" " in mounts:
+            c.quiet(f"unmount {drive}:")
     c.monitor("mount", b"no disk images mounted")
     files = c.listing(DIRECTORY)
     require(files <= FILES, f"Unexpected scratch files: {files - FILES}")
@@ -144,7 +143,7 @@ def parse_results(output, report):
     report["operations"] = [name.decode().strip() for name in checks]
     rows = {}
     for name, count, elapsed in re.findall(
-            rb"(?m)^BENCH\s+([\w-]+)\s+(\d+)\s*\nSIMH: Elapsed time in milliseconds = (\d+)\.", output):
+            rb"(?m)^BENCH\s+([\w-]+)\s+(\d+)\s*\n(?:SIMH: )?Elapsed time in milliseconds = (\d+)\.", output):
         key = name.decode().lower()
         size, ms = int(count), int(elapsed)
         require(key not in rows and size == BENCH_BYTES and ms > 0,
@@ -171,13 +170,14 @@ def exercise(console, profile, folder, image, binary, report, romwbw):
         (folder / "diskbench.txt").write_bytes(output)
         print(output.decode(errors="replace"), end="", flush=True)
         parse_results(output, report)
-        console.quiet("unmount 7", "unmount 1")
+        console.quiet("unmount L:", "unmount I:")
         require(raw_read(smoke, READONLY, 0, 512) == before, "Read-only media changed")
         report["readonly_unchanged"] = True
+        image_bytes = RAW_BYTES
         for offset, seed in ((0, 0x44), (BENCH_BYTES - BLOCK_BYTES, 0x44),
-                             (RAW_BYTES - BLOCK_BYTES, 0x91)):
+                             (image_bytes - BLOCK_BYTES, 0x91)):
             expected = bytearray((i & 0xff) ^ seed ^ (0x80 + (i >> 8)) for i in range(BLOCK_BYTES))
-            if offset == RAW_BYTES - BLOCK_BYTES:
+            if offset == image_bytes - BLOCK_BYTES:
                 # The guest also replaces the first byte of the last HDSK record.
                 expected[384] ^= 0xff
             else:
@@ -185,7 +185,7 @@ def exercise(console, profile, folder, image, binary, report, romwbw):
             require(raw_read(smoke, HDSK, offset, BLOCK_BYTES) == expected,
                     f"Persistent image data mismatch at {offset:x}h")
         report["persistent_blocks"] = [0, BENCH_BYTES // BLOCK_BYTES - 1,
-                                         RAW_BYTES // BLOCK_BYTES - 1]
+                                         image_bytes // BLOCK_BYTES - 1]
     finally:
         cleanup(smoke)
         report["cleanup"] = "passed"

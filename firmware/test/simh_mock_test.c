@@ -7,7 +7,6 @@
 #include "io.h"
 #include "memory.h"
 #include "simh/simh.h"
-#include "simh/irq.h"
 #include "simh/internal.h"
 
 static uint8_t ram[65536];
@@ -215,7 +214,7 @@ int main(void)
     assert(!simh_read() && !strcmp(attached, "/ROOT.TXT"));
     out(0x20); out(0xd0); out(0x07); // 2 MHz
     assert(divider == 10 && clock_restarts == 0);
-    simh_run_start();
+    timing_run_start();
     out(0x20); out(0xa0); out(0x0f); // 4 MHz
     assert(divider == 5 && clock_restarts == 1);
     out(0x1f);
@@ -223,13 +222,13 @@ int main(void)
     out(0x20); out(0); out(0); // maximum speed
     assert(divider == 2 && clock_restarts == 2);
     out(0x20); out(0xd0); // Pause before the final speed parameter
-    simh_run_drain();
+    timing_run_drain();
     out(0x07);
     assert(divider == 10 && clock_restarts == 2);
-    simh_run_stop();
+    timing_run_stop();
     out(0x20); out(0xa0); out(0x0f); // Change speed in the debugger
     assert(divider == 5 && clock_restarts == 2);
-    simh_run_start();
+    timing_run_start();
     out(0x20); out(0); out(0);
     assert(divider == 2 && clock_restarts == 3);
     out(0x13); out(0x14);
@@ -241,6 +240,7 @@ int main(void)
     out(0x20); out(0xff); out(0xff); // largest request, clamped to maximum speed
     assert(divider == 2);
     simh_end();
+    timing_end();
     assert(ends == 1 && !simh_read() && divider == 4);
     out(0x22);
     out(0xfd); out(0xff); out(0); out(0);
@@ -295,31 +295,13 @@ int main(void)
     assert(prepares == before && !simh_read() && !watch_flag);
     out(0x06);
     assert(simh_read() == 'S');
-    simh_run_start();
-    out(0x21); out(2);
-    simh_run_drain();
-    out(0x40); // Complete an interrupt request issued under PWM.
-    simh_run_stop();
-    uint8_t vector;
-    assert(simh_irq_ack(&vector) && vector == 0x40);
-    out(0x21); out(2); out(0x40); // Software clock cannot start interrupts.
-    assert(!simh_irq_pending());
-    simh_run_start();
-    out(0x18); out(0x15); out(0x04); // Consume handler address bytes as parameters.
-    assert(!simh_irq_timer_active() && prepares == before);
-    out(0x17); out(0x60); out(0xea); // 60-second period.
-    out(0x15);
-    millis += 1;
-    out(0x17); out(10); out(0);
-    millis += 9;
-    simh_irq_poll(millis);
-    assert(!simh_irq_pending());
-    out(0x1b);
-    millis += 1;
-    simh_irq_poll(millis);
-    assert(simh_irq_ack(&vector) && vector == 0xff);
-    out(0x16);
-    assert(!simh_irq_timer_active());
+    /* Legacy 2-byte interrupt commands discard their parameters without desync. */
+    out(0x17); out(0x60); out(0xea);
+    out(0x18); out(0x15); out(0x04);
+    out(0x21); out(2); out(0x40);
+    out(0x06);
+    assert(simh_read() == 'S');
     simh_end();
+    timing_end();
     return 0;
 }

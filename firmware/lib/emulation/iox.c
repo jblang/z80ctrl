@@ -27,6 +27,7 @@
  */
 
 #include "iox.h"
+#include "control.h"
 #include "harvard.h"
 #include "mcp23s17.h"
 #include "avr_spi.h"
@@ -134,14 +135,14 @@ static uint8_t guest_reg(uint8_t command)
 
 uint8_t iox_guest_read(uint8_t command)
 {
-    if (command < 0x88 || command > 0xbf)
+    if (command < CTRL_CMD_GPIO_FIRST || command > CTRL_CMD_GPIO_LAST)
         return 0xff;
     return read_reg((command >> 3) & 7, guest_reg(command));
 }
 
 void iox_guest_write(uint8_t command, uint8_t data)
 {
-    if (command >= 0x88 && command <= 0xbf)
+    if (command >= CTRL_CMD_GPIO_FIRST && command <= CTRL_CMD_GPIO_LAST)
         write_reg((command >> 3) & 7, guest_reg(command), data);
 }
 

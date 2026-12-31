@@ -36,10 +36,11 @@ any narrower `IOWAIT_RANGE` constant at build time disables detection and fixes
 the range at compile time.
 
 On Rev 6, a narrower range lets other boards handle their ports without waiting
-for z80ctrl. With the default port layout, `00h–3Fh` covers the console, DMA,
-and Altair disk ports while disabling `msxkey` at `A9h–AAh`. If you override a
-software port base at build time, check that it stays inside the waited
-quadrant.
+for z80ctrl. With the default port layout, `00h–3Fh` covers the console,
+control block (`05h–06h`, including native RTC, timer, CP/NET and raw block
+disk services), and Altair disk ports while disabling `FDh`, `FEh`, and
+`msxkey` at `A9h–AAh`. If you override a software port base at build time,
+check that it stays inside the waited quadrant.
 
 - [Default I/O port assignments]
 - [Boot RomWBW on Rev 6]

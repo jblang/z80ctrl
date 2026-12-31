@@ -1,18 +1,50 @@
 /** @file
  * @ingroup guest
- * @brief SIMH FDh hard disk protocol for RomWBW and AltairZ80 images.
+ * @brief SIMH FDh hard disk protocol and native 512-byte block disk service.
  */
 #include "hdsk.h"
 
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 #include <stddef.h>
 #include <string.h>
 #include "compiler.h"
+#include "control.h"
 #include "internal.h"
 #include "harvard.h"
 #include "io.h"
 #include "memory.h"
 
+/** @brief Read buffer or staged write data shared by FDh and CTRL/DATA block transfers. */
+static uint8_t payload[SIMH_BLOCK_SIZE];
+
+/** @brief Compute the usable 512-byte block count clamped to SIMH_HDSK_MAX_BLOCKS.
+ * @param slot Mounted 512-byte hard disk slot.
+ * @return Clamped block count.
+ */
+static uint32_t hdsk_blocks(const simh_image_t *slot)
+{
+    uint32_t blocks = f_size(&slot->fp) / SIMH_BLOCK_SIZE;
+    return blocks > SIMH_HDSK_MAX_BLOCKS ? SIMH_HDSK_MAX_BLOCKS : blocks;
+}
+
+/** @brief Read one 512-byte block and copy the requested slice into guest memory.
+ * @param slot_num Monitor image slot.
+ * @param lba Zero-based 512-byte block number.
+ * @param addr Destination address in the current guest mapping.
+ * @param offset Byte offset within the 512-byte block.
+ * @param size Number of bytes to copy into guest memory.
+ * @return True on success.
+ */
+static bool read_to_guest(uint8_t slot_num, uint32_t lba, uint16_t addr,
+                          uint16_t offset, uint16_t size)
+{
+    if (!sector_read_block(slot_num, lba, payload))
+        return false;
+    mem_write16(addr, payload + offset, size);
+    return true;
+}
+
+#if FEAT_SIMH_HDSK
 /** @brief Maximum track count for the RomWBW HDSK geometry. */
 #define HDSK_ROMWBW_TRACKS (SIMH_HDSK_MAX_BLOCKS / 256)
 /** @brief Bytes per record for AltairZ80 HDSK requests. */
@@ -37,12 +69,9 @@ static const uint8_t dpb[] PROGMEM = {
 static uint8_t command; /**< Active FDh command. */
 static uint8_t position; /**< Parameter count or one-based reply index. */
 static uint8_t status; /**< Transfer result, zero on success. */
-static uint8_t unit; /**< Monitor image slot, one above the guest unit. */
-static uint8_t sector; /**< Zero-based sector on the track. */
+static uint8_t unit; /**< Monitor image slot (I–L, 8–11). */
+static uint8_t params[6]; /**< Raw FDh operands: unit, sector, track LE, address LE. */
 static bool altair; /**< Transfer a 128-byte record within a 512-byte block. */
-static uint16_t track; /**< Zero-based disk track. */
-static uint16_t address; /**< Guest buffer address in the current mapping. */
-static uint8_t payload[SIMH_BLOCK_SIZE]; /**< Read buffer or staged data awaiting status IN. */
 
 void simh_hdsk_reset(void)
 {
@@ -66,6 +95,8 @@ void simh_hdsk_closed(uint8_t slot)
  */
 static uint32_t block_number(void)
 {
+    uint16_t track = control_get_u16(params + 2);
+    uint8_t sector = params[1];
     if (altair)
         return track * 8u + (sector >> 2);
     return ((uint32_t)track << 8) | sector;
@@ -76,7 +107,7 @@ static uint32_t block_number(void)
  */
 static uint16_t record_offset(void)
 {
-    return (sector & 3u) * HDSK_RECORD_SIZE;
+    return (params[1] & 3u) * HDSK_RECORD_SIZE;
 }
 
 /** @brief Commit the staged AltairZ80 record when the guest reads status.
@@ -105,9 +136,11 @@ static void prepare_transfer(void)
         return;
     uint16_t size = SIMH_BLOCK_SIZE;
     uint16_t offset = 0;
+    uint16_t track = control_get_u16(params + 2);
+    uint16_t address = control_get_u16(params + 4);
     altair = slot->hdsk_simh;
     if (altair) {
-        if (track >= 2048 || sector >= 32u)
+        if (track >= 2048 || params[1] >= 32u)
             return;
         size = HDSK_RECORD_SIZE;
         offset = record_offset();
@@ -121,10 +154,8 @@ static void prepare_transfer(void)
             return;
         /* Closing this slot invalidates the staged data before status IN. */
         mem_read16(address, payload, size);
-    } else {
-        if (!sector_read_block(unit, block_number(), payload))
-            return;
-        mem_write16(address, payload + offset, size);
+    } else if (!read_to_guest(unit, block_number(), address, offset, size)) {
+        return;
     }
     status = 0;
 }
@@ -161,26 +192,20 @@ NOINLINE uint8_t simh_hdsk_read(void)
 NOINLINE void simh_hdsk_write(uint8_t data)
 {
     if ((command == HDSK_READ || command == HDSK_WRITE) && position < 6) {
-        switch (position++) {
-        case 0:
-            /* Slot zero is reserved for the Altair boot floppy. */
-            unit = data < SIMH_IMAGE_COUNT - 1 ? data + 1 : UINT8_MAX;
-            break;
-        case 1: sector = data; break;
-        case 2: track = data; break;
-        case 3: track |= (uint16_t)data << 8; break;
-        case 4: address = data; break;
-        case 5:
-            address |= (uint16_t)data << 8;
+        params[position] = data;
+        if (position == 0)
+            /* SIMH HDSK units 0–3 map to monitor slots I–L (8–11). */
+            unit = data < SIMH_HDSK_COUNT ? SIMH_HDSK_FIRST + data : UINT8_MAX;
+        else if (position == 5) {
             status = 1;
             iorq_schedule_dma(prepare_transfer);
-            break;
         }
+        position++;
         return;
     }
     if (command == HDSK_PARAM && !position) {
         /* The default DPB is also returned for an unattached drive. */
-        const simh_image_t* slot = data < SIMH_IMAGE_COUNT - 1 ? simh_image_get(data + 1) : NULL;
+        const simh_image_t* slot = data < SIMH_HDSK_COUNT ? simh_image_get(SIMH_HDSK_FIRST + data) : NULL;
         if (image_is_hdsk(slot) && !slot->hdsk_simh) {
             simh_hdsk_reset();
             return;
@@ -192,4 +217,47 @@ NOINLINE void simh_hdsk_write(uint8_t data)
     if (data >= HDSK_READ && data <= HDSK_PARAM)
         command = data;
 }
+#endif /* FEAT_SIMH_HDSK */
+
+#if FEAT_BLOCK_DISK
+void block_control_info(uint8_t unit, uint8_t record[5])
+{
+    memset(record, 0, 5);
+    if (unit >= SIMH_DRIVE_COUNT)
+        return;
+    const simh_image_t *slot = simh_image_get(unit);
+    if (!image_is_hdsk(slot))
+        return;
+    uint32_t raw_blocks = f_size(&slot->fp) / SIMH_BLOCK_SIZE;
+    if (!raw_blocks)
+        return;
+    record[4] = 1 | (slot->readonly ? 2 : 0) | (raw_blocks > SIMH_HDSK_MAX_BLOCKS ? 8 : 0);
+    control_put_u32(record, raw_blocks > SIMH_HDSK_MAX_BLOCKS ? SIMH_HDSK_MAX_BLOCKS : raw_blocks);
+}
+
+uint8_t block_control_execute(uint8_t cmd, const uint8_t *operands)
+{
+#if FEAT_SIMH_HDSK
+    simh_hdsk_reset();
 #endif
+    uint8_t slot_num = cmd & 7u;
+    bool write = cmd >= CTRL_CMD_BLK_WRITE;
+    const simh_image_t *slot = simh_image_get(slot_num);
+    if (mem_type == MEM_NONE || !image_is_hdsk(slot))
+        return CTRL_ERR_IO;
+    if (write && slot->readonly)
+        return CTRL_ERR_READONLY;
+    uint32_t lba = control_get_u32(operands) & 0x7fffffffUL;
+    uint16_t addr = control_get_u16(operands + 4);
+    if (lba >= hdsk_blocks(slot))
+        return CTRL_ERR_RANGE;
+    if (addr > UINT16_MAX - (SIMH_BLOCK_SIZE - 1u))
+        return CTRL_ERR_IO;
+    if (write) {
+        mem_read16(addr, payload, SIMH_BLOCK_SIZE);
+        return sector_write_block(slot_num, lba, payload) ? CTRL_ERR_NONE : CTRL_ERR_IO;
+    }
+    return read_to_guest(slot_num, lba, addr, 0, SIMH_BLOCK_SIZE) ? CTRL_ERR_NONE : CTRL_ERR_IO;
+}
+#endif /* FEAT_BLOCK_DISK */
+#endif /* FEAT_HARD_DISK */

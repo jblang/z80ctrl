@@ -580,7 +580,7 @@ class Smoke:
         c = self.c
         start = time.monotonic()
         menu, menu_elapsed = c.guest("romwbw", b"RomWBW HBIOS", MENU)
-        units = re.findall(rb"Disk\s+(\d+)\s+HDSK0:", menu)
+        units = re.findall(rb"Disk\s+(\d+)\s+(?:Z8CDSK0|HDSK0):", menu)
         require(len(units) == 1, f"Missing combo disk: {menu[-400:]!r}")
         time.sleep(0.2)
         c.guest(f"{units[0].decode()}.{n}", b"CP/M v3.0 [BANKED]" if n else b"CP/M-80 v2.2")
@@ -596,7 +596,7 @@ class Smoke:
                     self.romwbw_slice(n, loader, message)
             else:
                 self.romwbw_slice(n, loader, message)
-        c.quiet("reset", "unmount 1")
+        c.quiet("reset", "unmount 0")
         c.monitor("unshare C", b"unmounted C:")
         self.report["romwbw"] = self.romwbw_timings
         self.report["repeat_copies"] = self.repeat_timings
@@ -713,7 +713,7 @@ class Smoke:
         """Time SD-free 464-record PIP copies inside RomWBW RAM disk MD0: (B: -> B:)."""
         for n in (0, 3):
             self.md0_slice(n)
-        self.c.quiet("reset", "unmount 1")
+        self.c.quiet("reset", "unmount 0")
         self.report["md0"] = self.md0_timings
         for item in self.md0_timings:
             print("MD0 slice {slice} {direction}: {seconds} s".format(**item))
@@ -789,7 +789,7 @@ class Smoke:
             self.simh_workload.cleanup()
         c.quiet("reset", "attach 1 rw none", "break off", "watch off", "break reset on", "base 0", "cd /")
         mounts = c.monitor("mount")
-        for name, filename in (("B", "HD0.IMG"), ("A", "CPMTEST.DSK"), ("B", "SECOND.DSK"),
+        for name, filename in (("A", "HD0.IMG"), ("A", "CPMTEST.DSK"), ("B", "SECOND.DSK"),
                                ("E", "BLKTEST.IMG")):
             if f"{name}: {filename} ".encode() in mounts:
                 c.quiet("unmount " + name)

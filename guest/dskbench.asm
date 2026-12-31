@@ -19,12 +19,12 @@
 ; FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 ; DEALINGS IN THE SOFTWARE.
 
-; @file rawdiskbench.asm: SIMH HDSK checks and timings.
-; Requires a disposable writable 8 MiB image in slot 1, read-only copy in
-; slot 7, a 254-track floppy in slot 3, 1 KiB raw image in slot 4,
-; and absent slot 6.
+; @file dskbench.asm: SIMH HDSK checks and timings.
+; Requires a disposable writable 8 MiB image in slot I:, 1 KiB raw image in
+; slot J:, absent slot K:, read-only copy in slot L:, and a 254-track floppy
+; in slot A:.
 ; An optional argument 0 selects AltairZ80, or 3 for RomWBW.
-; The benchmark overwrites blocks 0..127 and the final block of slot 1.
+; The benchmark overwrites blocks 0..127 and the final block of unit 0 (I:).
 
         org     0fah
         db      Z8C_PRG_MAGIC, Z8C_PRG_BANKS
@@ -37,6 +37,9 @@
 
 HDSK:   equ     0fdh
 SIMH:   equ     0feh
+HDSK_CMD_RESET: equ 01h
+HDSK_CMD_READ:  equ 02h
+HDSK_CMD_WRITE: equ 03h
 BUF:    equ     8000h
 READBUF: equ    8200h
 
@@ -45,22 +48,22 @@ main:
         call    begin_test
         call    z8c_dma_probe
         jp      nz, fail
-        call    z8c_simh_probe
+        call    simh_probe
         jp      nz, fail
         call    load_mode
-        ld      a, Z8C_HDSK_CMD_READ   ; Reset must recover even mid-request
+        ld      a, HDSK_CMD_READ       ; Reset must recover even mid-request
         out     (HDSK), a
-        call    z8c_hdsk_reset
+        call    hdsk_reset
         call    pass
 
         ld      hl, name_small
         call    begin_test
         ld      a, 2
         ld      (command), a
-        ld      b, 3
+        ld      b, 1
         ld      hl, 0
         ld      de, READBUF
-        ; The 1 KiB image always uses the default RomWBW geometry.
+        ; The 1 KiB image on J: always uses the default 512-byte geometry.
         ld      c, 1
         call    hdsk_request
         jp      nz, fail
@@ -72,12 +75,12 @@ main:
         call    begin_test
         xor     a
         call    check_dpb
-        ld      a, 6
+        ld      a, 3
         call    check_dpb
         ld      a, (hdsk_mode)
         cp      3
         jr      z, dpb_done
-        ld      a, 5
+        ld      a, 2
         call    check_dpb
 dpb_done:
         call    pass
@@ -128,12 +131,12 @@ dpb_done:
         call    begin_test
         ld      a, 91h
         call    fill_block
-        ld      hl, 3fffh
+        ld      hl, (hdsk_last_lba)
         ld      de, BUF
         call    hdsk_write_group
         ld      a, 2
         ld      (command), a
-        ld      hl, 3fffh
+        ld      hl, (hdsk_last_lba)
         ld      de, READBUF
         call    hdsk_group
         call    compare_block
@@ -156,7 +159,7 @@ dpb_done:
         ld      b, 0
         call    hdsk_request
         jp      nz, fail
-        ld      hl, 3fffh
+        ld      hl, (hdsk_last_lba)
         ld      de, READBUF
         call    hdsk_read_group
         call    compare_block
@@ -169,9 +172,7 @@ dpb_done:
         ld      hl, 0
         ld      c, 0
         ld      de, READBUF
-        ld      b, 7
-        call    hdsk_bad
-        ld      b, 5
+        ld      b, 4
         call    hdsk_bad
         ld      b, 2
         call    hdsk_bad
@@ -189,7 +190,7 @@ hdsk_read_bad_track:
         ld      de, (hdsk_bad_addr)
         call    hdsk_bad
         ld      de, READBUF
-        ld      b, 6
+        ld      b, 3
         call    hdsk_request
         jp      nz, fail
         ld      a, (READBUF)
@@ -197,11 +198,9 @@ hdsk_read_bad_track:
         ld      (READBUF), a
         ld      a, 3
         ld      (command), a
-        ld      b, 6
+        ld      b, 3
         call    hdsk_bad
-        ld      b, 7
-        call    hdsk_bad
-        ld      b, 5
+        ld      b, 4
         call    hdsk_bad
         ld      b, 2
         call    hdsk_bad
@@ -323,7 +322,7 @@ mode_valid:
         ret     z
         ld      hl, romwbw_geometry
         ld      de, hdsk_group_count
-        ld      bc, 9
+        ld      bc, 11
         ldir
         ret
 
@@ -391,12 +390,61 @@ hdsk_request:
         cp      2
         ld      a, b
         jr      nz, hdsk_submit_write
-        call    z8c_hdsk_read
+        call    hdsk_read
         jr      hdsk_submit_done
 hdsk_submit_write:
-        call    z8c_hdsk_write
+        call    hdsk_write
 hdsk_submit_done:
         ex      de, hl
+        ret
+
+simh_probe:
+        ld      a, 06h
+        out     (SIMH), a
+        ld      hl, simh_id
+        ld      b, 8
+simh_probe_byte:
+        in      a, (SIMH)
+        cp      (hl)
+        ret     nz
+        inc     hl
+        djnz    simh_probe_byte
+        ret
+simh_id: db     "SIMH003", 0
+
+hdsk_reset:
+        push    bc
+        ld      b, 32
+        ld      a, HDSK_CMD_RESET
+hdsk_reset_byte:
+        out     (HDSK), a
+        djnz    hdsk_reset_byte
+        pop     bc
+        ret
+
+hdsk_read:
+        push    af
+        ld      a, HDSK_CMD_READ
+        jr      hdsk_transfer
+hdsk_write:
+        push    af
+        ld      a, HDSK_CMD_WRITE
+hdsk_transfer:
+        out     (HDSK), a
+        pop     af
+        out     (HDSK), a
+        ld      a, c
+        out     (HDSK), a
+        ld      a, e
+        out     (HDSK), a
+        ld      a, d
+        out     (HDSK), a
+        ld      a, l
+        out     (HDSK), a
+        ld      a, h
+        out     (HDSK), a
+        in      a, (HDSK)
+        or      a
         ret
 
 hdsk_bad:
@@ -516,7 +564,7 @@ next_row:
         inc     hl
         ld      a, d
         or      e
-        jr      z, bench_done
+        jp      z, bench_done
         ld      (test_name), de
         ld      a, (hl)
         inc     hl
@@ -534,13 +582,85 @@ next_row:
         call    z8c_con_crlf
         call    clear_readbuf
 
-        ld      a, 1
-        out     (SIMH), a
+        ld      hl, bench_start
+        call    read_uptime_ms
         call    run_extent
-        ld      a, 2
-        out     (SIMH), a
+        ld      hl, bench_end
+        call    read_uptime_ms
+        call    print_elapsed
         call    verify_extent
         jr      next_row
+
+read_uptime_ms:
+        ld      a, Z8C_CMD_UPTIME_MS
+        out     (Z8C_CTRL_SEL), a
+        ld      bc, 0400h + Z8C_CTRL_DAT
+        inir
+        ret
+
+print_elapsed:
+        ld      de, (bench_start)
+        ld      hl, (bench_end)
+        or      a
+        sbc     hl, de
+        push    hl
+        ld      de, (bench_start + 2)
+        ld      hl, (bench_end + 2)
+        sbc     hl, de
+        ex      de, hl                  ; DE:HL = elapsed milliseconds
+        pop     hl
+        push    hl
+        push    de
+        ld      hl, elapsed_msg
+        call    z8c_con_puts
+        pop     de
+        pop     hl
+        call    print_u32
+        ld      a, '.'
+        call    z8c_con_putc
+        jp      z8c_con_crlf
+
+; Print unsigned 32-bit value in DE:HL in decimal.
+print_u32:
+        ld      ix, u32_buf
+        ld      b, 0
+u32_div_loop:
+        call    div_u32_10
+        add     a, '0'
+        ld      (ix+0), a
+        inc     ix
+        inc     b
+        ld      a, h
+        or      l
+        or      d
+        or      e
+        jr      nz, u32_div_loop
+u32_emit:
+        dec     ix
+        ld      a, (ix+0)
+        call    z8c_con_putc
+        djnz    u32_emit
+        ret
+
+; Divide DE:HL by 10. Returns quotient in DE:HL, remainder in A.
+div_u32_10:
+        push    bc
+        ld      c, 32
+        xor     a
+div10_bit:
+        add     hl, hl
+        rl      e
+        rl      d
+        rla
+        cp      10
+        jr      c, div10_skip
+        sub     10
+        inc     l
+div10_skip:
+        dec     c
+        jr      nz, div10_bit
+        pop     bc
+        ret
 
 bench_done:
         ld      hl, bench_complete
@@ -634,16 +754,17 @@ bench_rows:
 
 dpb:    db      32, 0, 5, 31, 1, 0f9h, 7, 0ffh, 3, 0ffh
         db      0, 0, 0, 6, 0, 0, 0, 128, 0
-; Group count, sectors/track, mode, sector size, invalid DMA address, tracks.
+; Group count, sectors/track, mode, sector size, invalid DMA address, tracks, last LBA.
 romwbw_geometry:
         db      1, 0, 3             ; 256 sectors per track, encoded as zero
-        dw      512, 0fe01h, 64
+        dw      512, 0fe01h, 64, 3fffh
 hdsk_group_count: db 4
 hdsk_spt:       db 32
 hdsk_mode:      db 0
 hdsk_size:      dw 128
 hdsk_bad_addr:  dw 0ff81h
 hdsk_tracks:    dw 2048
+hdsk_last_lba:  dw 3fffh
 test_name:      dw 0
 row_ptr:        dw 0
 command:        db 0
@@ -668,6 +789,11 @@ row_hdsk_sw:    db "BENCH hdsk-seq-write 65536", 0
 row_hdsk_sr:    db "BENCH hdsk-seq-read 65536", 0
 row_hdsk_rw:    db "BENCH hdsk-random-write 65536", 0
 row_hdsk_rr:    db "BENCH hdsk-random-read 65536", 0
+
+elapsed_msg:    db "Elapsed time in milliseconds = ", 0
+bench_start:    ds 4
+bench_end:      ds 4
+u32_buf:        ds 10
 
 ; Scratch RAM immediately after the loaded program.
 arg_count:      equ $

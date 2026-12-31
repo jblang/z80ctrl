@@ -11,13 +11,13 @@ disk] when you install new firmware.
 ## Start the ROM and choose a disk slice
 
 At the z80ctrl prompt, enter `romwbw`. The monitor automatically mounts
-HD0.IMG in slot B for HDSK unit 0. When the device list appears,
-look for `HDSK0:`, the disk image on your SD card. In this example
+HD0.IMG in slot A for block disk unit 0 (`Z8CDSK0:`). When the device list
+appears, look for `Z8CDSK0:` (the disk image on your SD card). In this example
 it is disk 1.
 
-If the monitor reports an incompatible geometry, check the named slot
-with `mount`. If needed, press Ctrl+] at the boot prompt, enter `reset`
-to end the session, unmount that slot and try `romwbw` again.
+Floppies mounted in A–H and hard disks mounted in I–L appear empty to RomWBW
+without warnings. To replace a manual mount, press Ctrl+] at the boot prompt,
+enter `reset` to end the session, unmount that slot and try `romwbw` again.
 
 ```text
 z80ctrl:/>romwbw

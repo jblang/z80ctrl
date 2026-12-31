@@ -48,6 +48,7 @@
 #include "ff.h"
 
 #include "bdos/bdos.h"
+#include "control.h"
 #include "dma.h"
 #include "simh/image.h"
 #include "simh/floppy.h"
@@ -77,7 +78,7 @@ void cli_boot(int argc, char* argv[])
 }
 #endif
 
-#if FEAT_SIMH_HDSK
+#if FEAT_HARD_DISK
 /** @brief Stream the validated ROM, releasing the sector buffer before guest execution.
  * @param file Open ROM file positioned at offset zero.
  * @param size Validated image size in bytes.
@@ -88,6 +89,42 @@ static NOINLINE FRESULT stream_rom(FIL* file, uint32_t size)
     uint8_t scratch[512];
     return mem_stream_from_file(file, mem_write_banked, 0, size,
                                 scratch, sizeof scratch, true, true, NULL);
+}
+
+/** @brief Classification returned by identify_rom(). */
+enum {
+    ROM_UNKNOWN, /**< No recognized RomWBW z80ctrl header or marker. */
+    ROM_BAD_REV, /**< Native Z8CI marker with an unsupported revision. */
+    ROM_NATIVE,  /**< Native RomWBW ROM matching CONTROL_REVISION. */
+    ROM_SIMH     /**< SBC_simh_z80ctrl ROM using SIMH FDh hard disks. */
+};
+
+/** @brief Identify a RomWBW image from its page-zero signature and Z8CI marker.
+ * @param file Open ROM file handle.
+ * @param[out] revision Reported Z8CI revision when returning ROM_BAD_REV.
+ * @return ROM_NATIVE, ROM_SIMH, ROM_BAD_REV, or ROM_UNKNOWN.
+ */
+static NOINLINE uint8_t identify_rom(FIL* file, uint8_t* revision)
+{
+    uint8_t header[0x90]; /* Bytes 0x70..0xFF: ROM_SIG, NAME string, and Z8CI marker. */
+    UINT count = 0;
+    FRESULT fr = f_lseek(file, 0x70);
+    if (fr == FR_OK)
+        fr = f_read(file, header, sizeof header, &count);
+    if (fr != FR_OK || count != sizeof header)
+        return ROM_UNKNOWN;
+#if FEAT_SIMH_HDSK
+    if (header[0] == 0x76 && header[1] == 0xb5 && memchr(header + 0x10, '\0', 0x7b)) {
+        const char* name = (const char*)(header + 0x10);
+        if (!strncmp_P(name, PSTR("ROMWBW "), 7) && strstr_P(name, PSTR("simh_z80ctrl")))
+            return ROM_SIMH;
+    }
+#endif
+    if (!memcmp_P(header + 0x8b, PSTR("Z8CI"), 4)) {
+        *revision = header[0x8f];
+        return header[0x8f] == CONTROL_REVISION ? ROM_NATIVE : ROM_BAD_REV;
+    }
+    return ROM_UNKNOWN;
 }
 
 void cli_romwbw(int argc, char* argv[])
@@ -101,21 +138,17 @@ void cli_romwbw(int argc, char* argv[])
         rom = default_rom;
     }
     FIL file;
-    uint8_t marker[5];
-    UINT count = 0;
     if (f_open(&file, rom, FA_READ) != FR_OK) {
         printf_P(PSTR("cannot open ROM: %s\n"), rom);
         return;
     }
     uint32_t size = f_size(&file);
-    FRESULT fr = f_lseek(&file, 0xfb);
-    if (fr == FR_OK)
-        fr = f_read(&file, marker, sizeof marker, &count);
-    bool identified = count == sizeof marker && !memcmp_P(marker, PSTR("Z8CI"), 4);
-    if (fr != FR_OK || !identified || marker[4] != 1) {
-        printf_P(PSTR("%s requires control interface revision 1"), rom);
-        if (identified)
-            printf_P(PSTR(" (ROM revision %u)"), marker[4]);
+    uint8_t revision = 0;
+    uint8_t kind = identify_rom(&file, &revision);
+    if (kind != ROM_NATIVE && kind != ROM_SIMH) {
+        printf_P(PSTR("%s requires control interface revision %u"), rom, CONTROL_REVISION);
+        if (kind == ROM_BAD_REV)
+            printf_P(PSTR(" (ROM revision %u)"), revision);
         putchar('\n');
         ffw_close(&file);
         return;
@@ -132,13 +165,8 @@ void cli_romwbw(int argc, char* argv[])
         return;
     }
     z80_end_session();
-    simh_image_discover();
-    for (uint8_t unit = 1; unit < SIMH_IMAGE_COUNT; ++unit) {
-        const simh_image_t* slot = simh_image_get(unit);
-        if (slot->mounted && (slot->format != SIMH_IMAGE_HDSK || slot->hdsk_simh))
-            printf_P(PSTR("romwbw skips incompatible geometry at %c:\n"), 'A' + unit);
-    }
-    fr = stream_rom(&file, size);
+    simh_image_discover(kind == ROM_SIMH);
+    FRESULT fr = stream_rom(&file, size);
     FRESULT closed = ffw_close(&file);
     if (fr == FR_OK && closed == FR_OK) {
         z80_reset_loaded(0);
@@ -199,15 +227,19 @@ static int8_t parse_drive(const char* arg)
  */
 static int8_t image_drive(const char* arg)
 {
-    int8_t drive = parse_drive(arg);
-    if (drive < 0) {
-        /* Existing image scripts may use decimal spellings such as 01. */
-        uint32_t number;
-        if (parse_dec(arg, SIMH_IMAGE_COUNT - 1, &number))
-            return number;
-        puts_P(PSTR("drive must be A-H or 0-7"));
-    }
-    return drive;
+    char c = toupper((unsigned char)arg[0]);
+    if (c >= 'A' && c < 'A' + SIMH_IMAGE_COUNT && (!arg[1] || (arg[1] == ':' && !arg[2])))
+        return c - 'A';
+    /* Existing image scripts may use decimal spellings such as 01. */
+    uint32_t number;
+    if (parse_dec(arg, SIMH_IMAGE_COUNT - 1, &number))
+        return number;
+#if FEAT_SIMH_HDSK
+    puts_P(PSTR("drive must be A-L or 0-11"));
+#else
+    puts_P(PSTR("drive must be A-H or 0-7"));
+#endif
+    return -1;
 }
 
 void cli_mount(int argc, char* argv[])
@@ -237,7 +269,7 @@ void cli_mount(int argc, char* argv[])
     }
     if (argc != 3 && !(FEAT_SIMH_HDSK && argc == 4)) {
 #if FEAT_SIMH_HDSK
-        puts_P(PSTR("usage: mount [drive filename [simh]]"));
+        puts_P(PSTR("usage: mount [drive filename [128|512]]"));
 #else
         puts_P(PSTR("usage: mount [drive filename]"));
 #endif
@@ -248,18 +280,30 @@ void cli_mount(int argc, char* argv[])
         return;
 #if FEAT_SIMH_HDSK
     if (argc == 4) {
-        if (!strcasecmp_P(argv[3], PSTR("simh")))
-            simh_image_mount(drive, argv[2], SIMH_MOUNT_ALTAIR);
-        else
-            puts_P(PSTR("HDSK geometry must be simh"));
+        uint8_t mode;
+        if (!strcmp_P(argv[3], PSTR("128")))
+            mode = SIMH_MOUNT_128;
+        else if (!strcmp_P(argv[3], PSTR("512")))
+            mode = SIMH_MOUNT_512;
+        else {
+            puts_P(PSTR("HDSK sector size must be 128 or 512"));
+            return;
+        }
+        if (mode == SIMH_MOUNT_128 && drive < SIMH_HDSK_FIRST) {
+            puts_P(PSTR("128-byte HDSK requires drive I-L"));
+            return;
+        }
+        simh_image_mount(drive, argv[2], mode);
         return;
     }
 #endif
 #if FEAT_SIMH_FLOPPY
-    simh_floppy_mount(drive, argv[2]);
-#else
-    simh_image_mount(drive, argv[2], 0);
+    if (drive < SIMH_DRIVE_COUNT) {
+        simh_floppy_mount(drive, argv[2]);
+        return;
+    }
 #endif
+    simh_image_mount(drive, argv[2], 0);
 }
 
 void cli_unmount(int argc, char* argv[])
@@ -268,11 +312,7 @@ void cli_unmount(int argc, char* argv[])
     int8_t drive = image_drive(argv[1]);
     if (drive < 0)
         return;
-#if FEAT_SIMH_FLOPPY
-    simh_floppy_unmount(drive);
-#else
     simh_image_unmount(drive);
-#endif
 }
 #endif
 

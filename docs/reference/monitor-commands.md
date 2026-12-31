@@ -181,7 +181,7 @@ available as individual files. Image slots and exports use independent
 drive letters.
 
 - **Disk images.** `boot` requires `FEAT_SIMH_FLOPPY=1` and `romwbw` requires
-  `FEAT_SIMH_HDSK=1`. Either controller enables `mount` and `unmount`.
+  `FEAT_BLOCK_DISK=1` or `FEAT_SIMH_HDSK=1`. Any controller enables `mount` and `unmount`.
 - **Directory exports.** Either standalone BDOS or CP/NET enables `share` and
   `unshare`. Standalone programs use the launch directory as `A:` and exports
   on `B:` through `H:`. CP/NET uses exports on `A:` through `H:`. Standalone
@@ -193,22 +193,25 @@ volumes open read-only. `mount` requires an existing file. When you replace a
 disk, the monitor closes the old image before opening and checking the new one.
 If the old image fails to flush or close, the monitor stops the replacement.
 Use a 77-track (`337,568`-byte) or 254-track (`1,113,536`-byte) 137-byte-sector
-image for Altair or AltairZ80 floppies. Hard disks use slots B–H and must have
-a nonzero length divisible by 512. The monitor rejects standard 512-byte floppy
-sizes (`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560` bytes) to
-avoid treating floppy images as hard disks. The SIMH FDh controller supports
-the RomWBW HDSK driver in slots B–H with `mount B: HD0.IMG`, using 512-byte
-sectors by default. Use `mount B: I.DSK simh` to select 128-byte sectors for an
-8 MiB AltairZ80 hard disk. The supplied CP/M 2.2 disk maps monitor slots `B:`
-and `C:` to `I:` and `J:`. CP/M 3 maps `B:` through `E:` to `I:` through `L:`.
+image for Altair or AltairZ80 floppies in slots A–H. Hard disks in A–H
+(RomWBW / native block disks) and I–L (SIMH `FDh`) must have a nonzero length
+divisible by 512. The monitor rejects standard 512-byte floppy sizes
+(`368,640`, `737,280`, `1,182,720`, `1,228,800` or `1,474,560` bytes) to avoid
+treating floppy images as hard disks. On I–L, an exact 8 MiB image defaults to AltairZ80 128-byte geometry and
+other valid sizes default to 512-byte `FDh` sectors. Pass `128` or `512` to
+override the default (for example, `mount I: HD.IMG 512` for an 8 MiB RomWBW
+image on the SIMH build). Mode `128` requires an exact 8 MiB image on I–L.
+Slots I–L map directly to CP/M `I:` through `L:` (HDSK units 0–3).
+Each OS sees only the drives valid for its controller; other mounts appear
+empty.
 [Feature switches]
 
 | Syntax | Behavior |
 | --- | --- |
-| `mount [drive filename [simh]]` | List mounted disk images by letter, FAT short filename and access mode, or mount an existing image. Use `simh` for 8 MiB AltairZ80 hard disk images in B–H. Raw hard disks default to RomWBW geometry. Each file can occupy only one slot. Drives are A–H (optional colon, either case) or decimal 0–7. |
+| `mount [drive filename [128\|512]]` | List mounted disk images by letter, FAT short filename and access mode, or mount an existing image. Slots A–H (0–7) accept floppies or RomWBW 512-byte block images; slots I–L (8–11, when `FEAT_SIMH_HDSK=1`) accept SIMH `FDh` hard disks (default: 8 MiB = 128-byte AltairZ80, other sizes = 512-byte). Append `128` (I–L, exact 8 MiB only) or `512` to override sector size. Each file can occupy only one slot. Drive letters accept an optional colon in either case. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
 | `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
-| `romwbw [file]` | Load and start a RomWBW ROM with a matching control interface revision. Defaults to `/ROMWBW/ROMWBW.ROM`. End the session before changing disk mounts. |
+| `romwbw [file]` | Load and start a native RomWBW ROM with a matching control interface revision, or an `SBC_simh_z80ctrl` SIMH ROM (when `FEAT_SIMH_HDSK=1`). Defaults to `/ROMWBW/ROMWBW.ROM`. End the session before changing disk mounts. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `unshare <drive\|all>` | Remove a directory export or all exports. |
 | `bdosdbg [on\|off]`† | Display or change BDOS call and FCB tracing for standalone and exported drives (`FEAT_DEBUG_BDOS=1`). |
@@ -222,9 +225,13 @@ and `C:` to `I:` and `J:`. CP/M 3 maps `B:` through `E:` to `I:` through `L:`.
 ### RomWBW disk images
 
 Each time you run `romwbw`, the monitor checks `/ROMWBW/HD0.IMG` through
-`HD6.IMG` for slots B–H (HDSK units 0–6). The ROM queries the mounted
-images and registers usable hard disks with 512-byte sectors. It skips
-incompatible images and empty slots.
+`HD7.IMG` for slots A–H (block disk units 0–7) when loading a native ROM.
+For an `SBC_simh_z80ctrl` SIMH ROM, it checks `/ROMWBW/HD0.IMG` and `HD1.IMG`
+for slots I–J (512-byte HDSK units 0–1). Switching between native and SIMH
+ROMs unmounts automatic images from the other range while keeping manual
+mounts. The ROM queries the mounted images and registers usable hard disks
+with 512-byte sectors. Floppies in A–H and hard disks in I–L appear as empty
+drives to native RomWBW without warnings.
 
 To use a different filename, mount it in the monitor before running
 `romwbw`. A manual mount takes precedence over the numbered file in

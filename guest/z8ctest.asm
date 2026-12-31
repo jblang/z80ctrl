@@ -64,24 +64,20 @@ suite_start:
         or      a
         jp      nz, test_summary
 
-        ld      hl, t_simh_speed
-        ld      de, nm_simh_speed
+        ld      hl, t_cpu_speed
+        ld      de, nm_cpu_speed
         call    run_test
 
         ld      hl, t_prg_args
         ld      de, nm_prg_args
         call    run_test
 
-        ld      hl, t_stopwatch
-        ld      de, nm_stopwatch
-        call    run_test
-
         ld      hl, t_fat_io
         ld      de, nm_fat_io
         call    run_test
 
-        ld      hl, t_simh_clock
-        ld      de, nm_simh_clock
+        ld      hl, t_rtc_clock
+        ld      de, nm_rtc_clock
         call    run_test
 
         ld      hl, t_iox
@@ -152,7 +148,7 @@ bench_selector:
         ld      a, 01h
         out     (Z8C_CTRL_SEL), a
         in      a, (Z8C_CTRL_SEL)
-        cp      53
+        cp      16
         jr      nz, benchio_failed
         djnz    bench_selector
         dec     d
@@ -239,20 +235,18 @@ t_fat_getfree_bench:
         jp      nz, ret_fail
         jp      ret_pass
 
-t_simh_speed:
-        call    z8c_simh_probe
-        jp      nz, ret_fail
-        call    z8c_simh_get_speed
+t_cpu_speed:
+        call    z8c_get_speed
         push    hl
         ld      hl, 5000
-        call    z8c_simh_set_speed
-        call    z8c_simh_get_speed
+        call    z8c_set_speed
+        call    z8c_get_speed
         ld      de, 5000
         or      a
         sbc     hl, de
         pop     hl
         push    af
-        call    z8c_simh_set_speed
+        call    z8c_set_speed
         pop     af
         jp      nz, ret_fail
         jp      ret_pass
@@ -283,20 +277,6 @@ check_arg_end:
         dec     b                       ; Exactly full requires the final terminator
         jp      nz, ret_fail
         jp      ret_pass
-
-t_stopwatch:
-        call    z8c_simh_reset_stopwatch
-        ld      de, 65535
-poll_timer:
-        call    z8c_simh_read_stopwatch
-        ld      a, h
-        or      l
-        jp      nz, ret_pass
-        dec     de
-        ld      a, d
-        or      e
-        jr      nz, poll_timer
-        jp      ret_fail
 
 ; ============================================================================
 ; Test 6: Native FatFs directory, file, seek, stat, rename, getcwd, getfree
@@ -329,30 +309,6 @@ t_fat_io:
 
         call    fat_close_file
         jp      nz, fat_fail_clean
-
-        ; Enumerate the directory through FEh using a relocated CP/M tail.
-        ld      hl, simh_tail
-        call    z8c_simh_set_tail
-        call    z8c_simh_separator
-        cp      '/'
-        jr      nz, simh_find_failed
-        ld      hl, tbuf
-        call    z8c_simh_find
-        jr      z, simh_find_failed
-        ld      hl, tbuf
-        ld      de, p_file1
-        call    cstr_cmp
-        jr      nz, simh_find_failed
-        ld      hl, tbuf
-        call    z8c_simh_find
-        jr      nz, simh_find_failed
-        call    z8c_simh_reset
-        jr      simh_find_done
-simh_find_failed:
-        call    z8c_simh_reset
-        ld      a, 0ebh
-        jp      fat_fail_clean
-simh_find_done:
 
         ; Stat file and check fsize == 18
         ld      hl, p_file1
@@ -541,13 +497,12 @@ fat_clean_msg:
         pop     af
         ret
 
-; Read a SIMH clock snapshot and validate the month if present.
-t_simh_clock:
+; Read a native RTC snapshot and validate the month if present.
+t_rtc_clock:
         ld      hl, tbuf
-        call    z8c_simh_get_zsdos_clock
+        call    z8c_rtc_get
+        jp      nz, ret_skip
         ld      a, (tbuf + 1)
-        or      a
-        jp      z, ret_skip
         cp      13h
         jp      nc, ret_fail
         jp      ret_pass
@@ -586,8 +541,8 @@ t_block_read:
         jp      nz, ret_skip
         inc     de
         ld      a, (de)
-        sub     '1'                    ; monitor slots 1-7 map to HDSK units 0-6
-        cp      7
+        sub     '0'                    ; monitor slots 0-7 (A:-H:) map to units 0-7
+        cp      8
         jr      nc, block_usage
         ld      (test_unit), a
         ld      hl, tbuf
@@ -596,10 +551,9 @@ t_block_read:
         ld      bc, 511
         ldir
         ld      hl, tbuf
-        ld      de, 0
-        ld      c, 1
+        ld      e, 1
         ld      a, (test_unit)
-        call    z8c_hdsk_read
+        call    local_blk_read
         jp      nz, ret_fail
         ld      hl, tbuf
         xor     a
@@ -617,12 +571,23 @@ block_descending:
         or      a
         jr      nz, block_descending
         ld      hl, tbuf
-        ld      de, 0
-        ld      c, 3
+        ld      e, 3
         ld      a, (test_unit)
-        call    z8c_hdsk_read
+        call    local_blk_read
         jp      z, ret_fail
         jp      ret_pass
+; Read 512-byte block E (high 24 LBA bits zero) from unit A into HL.
+local_blk_read:
+        add     a, 20h
+        out     (Z8C_CTRL_SEL), a
+        ld      a, e
+        out     (Z8C_CTRL_DAT), a
+        xor     a
+        out     (Z8C_CTRL_DAT), a
+        out     (Z8C_CTRL_DAT), a
+        out     (Z8C_CTRL_DAT), a
+        call    z8c_word_out
+        jp      z8c_status
 block_mismatch:
         ld      a, 0e2h
         jp      ret_fail
@@ -747,21 +712,18 @@ s_benchio_pass: db "PASS: SELECTOR 4096", 0
 s_benchio_fail: db "FAIL: SELECTOR", 0
 
 nm_dma_probe:   db "dma_probe", 0
-nm_simh_speed:    db "simh_speed", 0
+nm_cpu_speed:   db "cpu_speed", 0
 nm_prg_args:    db "prg_args", 0
-nm_stopwatch:  db "stopwatch", 0
 nm_fat_io:      db "fat_file_io", 0
-nm_simh_clock:   db "simh_clock", 0
+nm_rtc_clock:   db "rtc_clock", 0
 nm_iox:         db "iox_selectors", 0
-nm_block_read:  db "hdsk_read", 0
+nm_block_read:  db "block_read", 0
 nm_mailbox:     db "mailbox_move", 0
 p_block:        db "block", 0
 p_bench:        db "bench", 0
 p_benchio:      db "benchio", 0
-s_block_usage:  db "Usage: z8ctest block <unit 1-7>", 0dh, 0ah, 0
+s_block_usage:  db "Usage: z8ctest block <unit 0-7>", 0dh, 0ah, 0
 
-simh_tail:      db 18
-                db " /_Z8CTST/TEST.???"
 p_dir:          db "/_Z8CTST", 0
 p_file1:        db "/_Z8CTST/TEST.DAT", 0
 p_file2:        db "/_Z8CTST/REN.DAT", 0

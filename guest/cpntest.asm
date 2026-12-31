@@ -56,6 +56,9 @@ submit:
         out     (05h),a
         ld      a,b
         out     (06h),a
+        xor     a
+        out     (06h),a
+        out     (06h),a
         jr      submit_result
 submit_read:
         ld      a,54h
@@ -82,10 +85,14 @@ check_marker_status:
         ret
 
 main:
-        ld      a,0ffh
-        call    submit
-        cp      1
-        jp      nz,failed
+        ld      a,01h                   ; SYSINFO
+        out     (05h),a
+        in      a,(06h)
+        in      a,(06h)
+        in      a,(06h)
+        in      a,(06h)
+        and     04h                     ; FEAT_CPNET_FAT
+        jp      z,failed
         call    check_fixture
         jp      nz,failed
         ld      a,22                    ; Create only after verifying the export.

@@ -85,8 +85,8 @@
 /** @brief Step toward the highest track. */
 #define C_STEPIN_BM (1 << 0)
 
-/** @brief Number of controller drives backed by the shared image table. */
-#define NUMDRIVES SIMH_IMAGE_COUNT
+/** @brief Number of controller drives backed by shared image slots A–H. */
+#define NUMDRIVES SIMH_DRIVE_COUNT
 
 /** @brief Only the track position survives a drive change. */
 static uint8_t tracks[NUMDRIVES];

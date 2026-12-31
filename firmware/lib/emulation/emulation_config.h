@@ -11,10 +11,18 @@
 #define FEAT_SIMH_PSEUDO 1
 #endif
 
+#ifndef FEAT_BLOCK_DISK
+/** @brief Include native 512-byte block disks (20h–2Fh, 02h), numbered image discovery and romwbw. */
+#define FEAT_BLOCK_DISK 1
+#endif
+
 #ifndef FEAT_SIMH_HDSK
-/** @brief Include the SIMH FDh hard disk controller, numbered images and RomWBW launcher. */
+/** @brief Include the SIMH FDh hard disk controller and AltairZ80 128-byte HDSK geometry. */
 #define FEAT_SIMH_HDSK 1
 #endif
+
+/** @brief Whether any 512-byte hard disk service is enabled. */
+#define FEAT_HARD_DISK (FEAT_BLOCK_DISK || FEAT_SIMH_HDSK)
 
 #ifndef FEAT_SIMH_FLOPPY
 /** @brief Include Altair 88-DISK and its bootstrap. */
@@ -22,7 +30,7 @@
 #endif
 
 /** @brief Whether a guest image controller owns monitor mounts. */
-#define FEAT_DISK_IMAGES (FEAT_SIMH_FLOPPY || FEAT_SIMH_HDSK)
+#define FEAT_DISK_IMAGES (FEAT_SIMH_FLOPPY || FEAT_HARD_DISK)
 
 #ifndef FEAT_FASTSEEK
 /** @brief Build FatFs cluster maps for faster seeks in mounted disk images. */

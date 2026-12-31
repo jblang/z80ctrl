@@ -11,7 +11,7 @@
 #include "harvard.h"
 
 /* ZSDOS uses the same six calendar bytes as the RTC. It omits weekday. */
-_Static_assert(offsetof(rtc_time_t, weekday) == sizeof(zsdos_clock_t), "clock prefix");
+_Static_assert(offsetof(rtc_time_t, weekday) == 6, "clock prefix");
 
 #if FEAT_RTC
 /** @brief CP/M day numbers that fit the board RTC. */
@@ -57,14 +57,14 @@ static void set_rtc(rtc_time_t* time, uint16_t days)
 }
 #endif
 
-bool calendar_get_zsdos(zsdos_clock_t* out)
+bool calendar_get_zsdos(uint8_t out[6])
 {
 #if FEAT_RTC
     rtc_time_t time;
     rtc_get(&time);
     if (time.year > 0x77 || !rtc_valid_time(&time))
         return false;
-    memcpy(out, &time, sizeof *out);
+    memcpy(out, &time, 6);
     return true;
 #else
     (void)out;
@@ -72,11 +72,11 @@ bool calendar_get_zsdos(zsdos_clock_t* out)
 #endif
 }
 
-bool calendar_set_zsdos(const zsdos_clock_t* in)
+bool calendar_set_zsdos(const uint8_t in[6])
 {
 #if FEAT_RTC
     rtc_time_t time;
-    memcpy(&time, in, sizeof *in);
+    memcpy(&time, in, 6);
     if (time.year > 0x77 || !rtc_valid_time(&time))
         return false;
     set_rtc(&time, rtc_days(&time));

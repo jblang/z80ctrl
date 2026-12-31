@@ -136,7 +136,7 @@ The [ticks example] prints monotonic milliseconds in hexadecimal,
 waits at least 1000 milliseconds and prints the counter again. The
 numbers depend on how long the board has been running.
 
-The program writes command 13h to CTRL before each sample and reads
+The program writes command 12h to CTRL before each sample and reads
 four DATA bytes. Sixteen-bit subtraction handles a low-word rollover
 during the wait. See [timer port access].
 
@@ -160,20 +160,20 @@ z80ctrl:/EXAMPLES>clock.prg
 z80ctrl:/EXAMPLES>
 ```
 
-The example checks for the SIMH pseudo-device on port FEh, then calls
-`z8c_simh_get_zsdos_clock` with HL pointing at a six-byte buffer. One
+The example checks the control interface on ports `05h/06h`, then calls
+`z8c_rtc_get` with HL pointing at a six-byte buffer. One
 snapshot supplies the date and time, even if the clock passes midnight
 during the read. Each byte contains two decimal digits. The program
 prints the upper four bits first, then the lower four.
 
 A zero month means the clock is unavailable or the year falls outside
 2000–2077. To set the board clock, use `date` at the monitor or call
-`z8c_simh_set_zsdos_clock` with HL pointing at a record in the same format.
+`z8c_rtc_set` with HL pointing at a record in the same format.
 The new time also applies to other programs and FAT timestamps. Read the
 clock back to check the change.
 
 - [clock.asm]
-- [SIMH clock calls]
+- [RTC calls]
 
 ### Accessing the I/O expander
 
@@ -237,7 +237,7 @@ skip_header:
         ld      (hl), 80h
         inc     hl
         ld      (hl), 00h
-        ld      a, 60h
+        ld      a, 03h
         out     (Z8C_CTRL_SEL), a
         ld      a, 1            ; Chip 1, SPI1, slow SPI clock
         out     (Z8C_CTRL_DAT), a
@@ -287,7 +287,7 @@ voltage.
 [ticks example]: ../../guest/ticks.asm
 [timer port access]: ../reference/control-interface.md#timer-commands-11h13h
 [clock.asm]: ../../guest/clock.asm
-[SIMH clock calls]: ../reference/guest-assembly.md#simh-pseudo-device
+[RTC calls]: ../reference/guest-assembly.md#native-rtc-and-cpu-speed-calls
 [I/O expander board assembly and hardware details]: ../hardware/io-expander.md
 [iox.asm]: ../../guest/iox.asm
 [GPIO port routines]: ../reference/guest-assembly.md#console-and-byte-io
