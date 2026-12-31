@@ -295,11 +295,11 @@ void z80_run(void)
                 iorq_dispatch();
             if (WATCH_FLAG_GET())
                 break;
-            /* Skip the slow SPI status read when no expander interrupt is pending. */
 #if (BOARD_REV == 3 || BOARD_REV == 4)
-	    /* Rev 3/4: poll live control signals. */
-	    asserted = ~CTRLX_READ & mask;
+            /* Rev 3/4: poll live control signals. */
+            asserted = ~CTRLX_READ & mask;
 #else
+            /* Skip the slow SPI status read when no expander interrupt is pending. */
             if (GET_IOXINT)
                 continue;
             /* Invert active-low levels before masking out disabled signals. */
