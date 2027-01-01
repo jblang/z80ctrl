@@ -65,13 +65,13 @@
 #define FEAT_DIR_SORT 1
 #endif
 
-#ifndef FEAT_DELTREE
-/** @brief Enable deltree, rm -r, and the iterative recursive deleter. */
-#define FEAT_DELTREE 1
+#ifndef FEAT_RECURSIVE
+/** @brief Enable recursive copy (copy /s, cp -r) and delete (deltree, rm -r). */
+#define FEAT_RECURSIVE 1
 #endif
 
 #ifndef FEAT_FORCE_DELETE
-/** @brief Enable /y on deltree and -f on rm to bypass confirmation prompts (requires FEAT_DELTREE). */
+/** @brief Enable /y on deltree and -f on rm to bypass confirmation prompts (requires FEAT_RECURSIVE). */
 #define FEAT_FORCE_DELETE 0
 #endif
 
@@ -178,8 +178,8 @@
 #error "FEAT_SST_FLASH requires FEAT_BANKING"
 #endif
 
-#if FEAT_FORCE_DELETE && !FEAT_DELTREE
-#error "FEAT_FORCE_DELETE requires FEAT_DELTREE"
+#if FEAT_FORCE_DELETE && !FEAT_RECURSIVE
+#error "FEAT_FORCE_DELETE requires FEAT_RECURSIVE"
 #endif
 
 #if FEAT_RTC_DS1302 && FEAT_RTC_DS1306

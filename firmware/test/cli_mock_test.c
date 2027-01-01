@@ -541,7 +541,7 @@ UNUSED_COMMAND(del)
 UNUSED_COMMAND(defecho)
 UNUSED_COMMAND(echo)
 UNUSED_COMMAND(rem)
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
 UNUSED_COMMAND(deltree)
 #endif
 #if FEAT_VOL_LABEL
@@ -626,7 +626,7 @@ static void check_dispatch(void)
     assert((strstr(last_message, "bdos_fat\n") != NULL) == FEAT_BDOS_FAT);
     assert((strstr(last_message, "block_disk\n") != NULL) == FEAT_BLOCK_DISK);
     assert((strstr(last_message, "cpnet_fat\n") != NULL) == FEAT_CPNET_FAT);
-    assert((strstr(last_message, "deltree\n") != NULL) == FEAT_DELTREE);
+    assert((strstr(last_message, "recursive\n") != NULL) == FEAT_RECURSIVE);
     assert((strstr(last_message, "dir_sort\n") != NULL) == FEAT_DIR_SORT);
     assert((strstr(last_message, "disasm\n") != NULL) == FEAT_DISASM);
     assert((strstr(last_message, "fastseek\n") != NULL) == FEAT_FASTSEEK);
@@ -1305,11 +1305,11 @@ int main(void)
     assert(help_has_about && help_has_quit && !help_has_reset);
     assert(help_has_type && !help_has_cat);
     assert(help_has_attrib && !help_has_chmod && help_has_df && help_has_sync && help_has_touch);
-    assert(help_has_deltree == FEAT_DELTREE);
+    assert(help_has_deltree == FEAT_RECURSIVE);
     assert(help_has_vol == FEAT_VOL_LABEL && help_has_label == FEAT_VOL_LABEL);
     assert(help_has_echo && help_has_pause && help_has_defecho && help_has_rem);
     assert(help_has_do == FEAT_SCRIPT_FLOW);
-    assert(!strcmp(help_copy_usage, "[/y] <from> <to>"));
+    assert(!strcmp(help_copy_usage, FEAT_RECURSIVE ? "[/s] [/y] <from> <to>" : "[/y] <from> <to>"));
     assert(!strcmp(help_del_usage, "<filename>"));
     assert(!strcmp(help_dump_usage, "[addr] [end]"));
     assert(!strcmp(help_type_usage, "[/p] <file> [file ...]"));
@@ -1323,9 +1323,9 @@ int main(void)
         { "del", "del <filename>", true },
         { "era", "era <filename>", true },
         { "rm",
-#if FEAT_DELTREE && FEAT_FORCE_DELETE
+#if FEAT_RECURSIVE && FEAT_FORCE_DELETE
           "rm [-rf] <path>",
-#elif FEAT_DELTREE
+#elif FEAT_RECURSIVE
           "rm [-r] <path>",
 #else
           "rm <path>",
@@ -1337,11 +1337,11 @@ int main(void)
 #else
           "deltree <path>",
 #endif
-          FEAT_DELTREE },
+          FEAT_RECURSIVE },
         { "vol x", "vol ", FEAT_VOL_LABEL },
         { "label a b", "label [name|-]", FEAT_VOL_LABEL },
-        { "copy a", "copy [/y] <from> <to>", true },
-        { "cp a", "cp [-f] <from> <to>", true },
+        { "copy a", FEAT_RECURSIVE ? "copy [/s] [/y] <from> <to>" : "copy [/y] <from> <to>", true },
+        { "cp a", FEAT_RECURSIVE ? "cp [-r] [-f] <from> <to>" : "cp [-f] <from> <to>", true },
         { "dump 1 2 3", "dump [addr] [end]", true },
         { "d 1 2 3", "d [addr] [end]", true },
         { "loadbin 0", "loadbin <from> <filename> [offset] [length]", true },

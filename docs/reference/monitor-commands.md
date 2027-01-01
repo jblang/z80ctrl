@@ -46,11 +46,11 @@ examples and [firmware installation] for upload instructions.
 | `pwd`, `cd [path]`, `chdir [path]`† | Print the current SD directory (`pwd`, or `cd`/`chdir` with no path) using `\`, or change to `path`. |
 | `mkdir <path> [path ...]`, `md`† | Create each specified directory. |
 | `type [/p] <file> [file ...]`, `cat [-m]`†, `more` | Display files in order without adding separators or a final newline. CR, LF and CRLF each produce one CRLF on the console. Other bytes, including terminal escape sequences, pass through unchanged. `type /p`, `cat -m`, and `more` pause every screen (`Enter` advances one line, `q` or **Ctrl+C** quits, any other key advances a page). |
-| `copy [/y] <source> [source ...] <dest>`, `cp [-f]`† | Copy files and preserve source modification timestamps. Existing destinations fail unless `/y` or `-f` is given. Overwrite guards mounted/open files and refuses self-copy. |
+| `copy [/s] [/y] <source> [source ...] <dest>`, `cp [-r] [-f]`† | Copy files and preserve source modification timestamps. With `FEAT_RECURSIVE=1`, `/s` and `-r` recursively copy directory trees (existing destination directories receive the source basename; refuses self/descendant copies). Existing destinations fail unless `/y` or `-f` is given. Overwrite guards mounted/open files and refuses self-copy. |
 | `ren <source> [source ...] <dest>`, `move`†, `mv`† | Rename or move files or directories. |
-| `del <path> [path ...]`, `era`†, `rm [-r[f]]`† | Delete regular files (rejects directories). With `FEAT_DELTREE=1`, `rm -r` deletes files or directory trees after confirmation (`-f` requires `FEAT_FORCE_DELETE=1`). |
+| `del <path> [path ...]`, `era`†, `rm [-r[f]]`† | Delete regular files (rejects directories). With `FEAT_RECURSIVE=1`, `rm -r` deletes files or directory trees after confirmation (`-f` requires `FEAT_FORCE_DELETE=1`). |
 | `rmdir <path> [path ...]`, `rd`† | Delete empty directories only (rejects regular files). |
-| `deltree [/y] <path> [path ...]` (`FEAT_DELTREE`) | Recursively delete directory trees using constant stack space (rejects regular files). Prompts `(y/N)` unless `/y` is given (`FEAT_FORCE_DELETE=1`). Refuses root, cwd, and ancestors of cwd; stops on read-only or active files. |
+| `deltree [/y] <path> [path ...]` (`FEAT_RECURSIVE`) | Recursively delete directory trees using constant stack space (rejects regular files). Prompts `(y/N)` unless `/y` is given (`FEAT_FORCE_DELETE=1`). Refuses root, cwd, and ancestors of cwd; stops on read-only or active files. |
 | `attrib [+|-r\|h\|s\|a ...] [path ...]`, `chmod`† | View or modify FAT read-only, hidden, system, and archive attributes. Modify mode guards mounted/open files. Hidden `chmod` directs users to `attrib`. |
 | `touch <file> [file ...]` | Create an empty file if missing, or stamp its modification time from the RTC (or fallback time). |
 | `df` | Display FAT volume total, used, and free space in KiB. |

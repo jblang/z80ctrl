@@ -81,8 +81,9 @@ command, **Ctrl+C** cancels the line.
 Use `dir` for detailed listings (with `/w`, `/a`, `/p`, and `/o...` sorting),
 `ls` for wide sorted listings (with `-l`, `-a`, `-m`, `-S`, `-t`, `-r`, and
 `-U`), `more` for paged viewing, `attrib` for FAT attributes, `touch` for
-timestamps, `df` for free space, `deltree` or `rm -r` for nested directories
-(with confirmation), and `sync` before removing an SD card. On reinsertion,
+timestamps, `df` for free space, `copy /s` or `cp -r` to copy nested
+directories, `deltree` or `rm -r` to delete them (with confirmation), and
+`sync` before removing an SD card. On reinsertion,
 the monitor automatically detects the change and remounts.
 
 - [File and directory command reference]

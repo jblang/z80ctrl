@@ -300,7 +300,8 @@ DWORD get_fattime(void)
     return mock_fattime;
 }
 
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
+FRESULT f_mkdir(const TCHAR* path) { (void)path; return FR_OK; }
 FRESULT f_getcwd(TCHAR* path, UINT len)
 {
     if (len < 2)
@@ -762,7 +763,7 @@ static void check_optional_monitor(void)
     cli_defecho(2, def_off);
     char* rem_args[] = { "rem", "ignored", NULL };
     cli_rem(2, rem_args);
-#if FEAT_DELTREE && FEAT_FORCE_DELETE
+#if FEAT_RECURSIVE && FEAT_FORCE_DELETE
     reset();
     stat_info.fattrib = AM_ARC;
     char* dt_file_args[] = { "deltree", "/y", "single.txt", NULL };

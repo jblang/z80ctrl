@@ -338,7 +338,7 @@ FRESULT ffw_delete_dir(const TCHAR* path, const TCHAR* dummy)
     return ffw_delete(path, dummy);
 }
 
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
 static NOINLINE bool is_cwd_or_ancestor(const char* abs_path)
 {
     char cwd[128];
@@ -426,6 +426,146 @@ NOINLINE FRESULT ffw_deltree(const TCHAR* path, const volatile bool* cancelled)
     if (cur[1] == '\0' || is_cwd_or_ancestor(cur))
         return ffw_check(FR_DENIED, PSTR("error deleting '%s': %S\n"), cur, NULL);
     return deltree_run(cur, cancelled);
+}
+
+static bool is_same_or_descendant(const char* parent, const char* child)
+{
+    size_t plen = strlen(parent);
+    if (strcasecmp(parent, child) == 0)
+        return true;
+    if (plen == 1 && parent[0] == '/' && child[0] == '/')
+        return true;
+    return strncasecmp(child, parent, plen) == 0 && child[plen] == '/';
+}
+
+static void strip_last_component(char* path)
+{
+    char* slash = strrchr(path, '/');
+    if (slash)
+        slash[slash == path ? 1 : 0] = '\0';
+}
+
+/* Constant-stack iterative depth-first directory copier. Path buffers live in caller. */
+static NOINLINE FRESULT copy_tree_run(char src[128], char dst[128], bool overwrite,
+                                      const volatile bool* cancelled)
+{
+    uint16_t skip[16];
+    uint8_t depth = 0;
+    uint16_t idx = 0;
+    FILINFO fno;
+    DIR dir;
+
+    while (!(cancelled && *cancelled)) {
+        FRESULT fr;
+        if (idx == 0) {
+            fr = f_mkdir(dst);
+            if (fr == FR_EXIST) {
+                fr = f_stat(dst, &fno);
+                if (fr == FR_OK && !(fno.fattrib & AM_DIR))
+                    fr = FR_NO_PATH;
+            }
+            if (fr != FR_OK)
+                return ffw_check(fr, PSTR("error copying '%s' to '%s': %S\n"), src, dst);
+        }
+
+        fr = f_opendir(&dir, src);
+        if (fr != FR_OK)
+            return ffw_check(fr, PSTR("error copying '%s' to '%s': %S\n"), src, dst);
+
+        uint16_t seen = 0;
+        bool descended = false;
+        size_t src_len = strlen(src);
+        size_t dst_len = strlen(dst);
+
+        while (!(cancelled && *cancelled)) {
+            fr = f_readdir(&dir, &fno);
+            if (fr != FR_OK || fno.fname[0] == '\0')
+                break;
+            if (fno.fname[0] == '.' &&
+                (fno.fname[1] == '\0' || (fno.fname[1] == '.' && fno.fname[2] == '\0')))
+                continue;
+            if (seen++ < idx)
+                continue;
+            idx = seen;
+            if (!ffw_join_path(src, 128, src, src_len, src_len > 1, fno.fname) ||
+                !ffw_join_path(dst, 128, dst, dst_len, dst_len > 1, fno.fname)) {
+                src[src_len] = '\0';
+                dst[dst_len] = '\0';
+                fr = ffw_check(FR_INVALID_NAME, PSTR("error copying '%s' to '%s': %S\n"), src, dst);
+                break;
+            }
+            if (fno.fattrib & AM_DIR) {
+                if (depth >= sizeof skip / sizeof skip[0]) {
+                    src[src_len] = '\0';
+                    dst[dst_len] = '\0';
+                    fr = ffw_check(FR_INVALID_NAME,
+                                   PSTR("error copying '%s' to '%s': %S\n"), src, dst);
+                    break;
+                }
+                skip[depth++] = idx;
+                idx = 0;
+                descended = true;
+                f_closedir(&dir);
+                break;
+            }
+            fr = ffw_copy_ex(src, dst, overwrite);
+            src[src_len] = '\0';
+            dst[dst_len] = '\0';
+            if (fr != FR_OK)
+                break;
+        }
+        if (descended)
+            continue;
+        FRESULT closed = f_closedir(&dir);
+        if (fr == FR_OK)
+            fr = closed;
+        if (fr != FR_OK)
+            return fr;
+        if (cancelled && *cancelled)
+            return FR_OK;
+        if (depth == 0)
+            return FR_OK;
+        idx = skip[--depth];
+        strip_last_component(src);
+        strip_last_component(dst);
+    }
+    return FR_OK;
+}
+
+NOINLINE FRESULT ffw_copy_tree(const TCHAR* src, const TCHAR* dst, bool overwrite,
+                               const volatile bool* cancelled)
+{
+    char src_abs[128], dst_abs[128];
+    FRESULT fr = resolve_absolute(src, src_abs, sizeof src_abs);
+    if (fr == FR_OK)
+        fr = resolve_absolute(dst, dst_abs, sizeof dst_abs);
+    if (fr != FR_OK)
+        return ffw_check(fr, PSTR("error copying '%s' to '%s': %S\n"), src, dst);
+
+    FILINFO src_info, dst_info;
+    fr = f_stat(src_abs, &src_info);
+    if (fr != FR_OK)
+        return ffw_check(fr, PSTR("error copying '%s' to '%s': %S\n"), src_abs, dst_abs);
+    bool src_is_dir = (src_info.fattrib & AM_DIR) != 0;
+
+    if (f_stat(dst_abs, &dst_info) == FR_OK) {
+        if (dst_info.fattrib & AM_DIR) {
+            if (src_abs[1] != '\0') {
+                const char* base = strrchr(src_abs, '/') + 1;
+                size_t dlen = strlen(dst_abs);
+                if (!ffw_join_path(dst_abs, sizeof dst_abs, dst_abs, dlen, dlen > 1, base))
+                    return ffw_check(FR_INVALID_NAME,
+                                     PSTR("error copying '%s' to '%s': %S\n"), src_abs, dst_abs);
+            }
+        } else if (src_is_dir) {
+            return ffw_check(FR_NO_PATH, PSTR("error copying '%s' to '%s': %S\n"), src_abs, dst_abs);
+        }
+    }
+    if (!src_is_dir)
+        return ffw_copy_ex(src_abs, dst_abs, overwrite);
+    if (is_same_or_descendant(src_abs, dst_abs))
+        return ffw_check(FR_DENIED, PSTR("error copying '%s' to '%s': %S\n"), src_abs, dst_abs);
+    return copy_tree_run(src_abs, dst_abs, overwrite, cancelled);
 }
 #endif
 

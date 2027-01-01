@@ -42,15 +42,20 @@ CMD("cls", 0, 0, "", "clear screen", cli_cls)
 CMD("coleco", 1, 2, "<rom> [bios]", "run a colecovision game", cli_coleco)
 #if FEAT_BDOS_FAT
 #endif
+#if FEAT_RECURSIVE
+CMD("copy", 2, CLI_ANY, "[/s] [/y] <from> <to>", "copy files or directories (alias cp)", cli_copy)
+CMD("cp", 2, CLI_ANY, "[-r] [-f] <from> <to>", "", cli_copy)
+#else
 CMD("copy", 2, CLI_ANY, "[/y] <from> <to>", "copy a file (alias cp)", cli_copy)
 CMD("cp", 2, CLI_ANY, "[-f] <from> <to>", "", cli_copy)
+#endif
 #if FEAT_RTC
 CMD("date", 0, 7, "[yy mm dd wd hh mm ss]", "display or set the date on the rtc", cli_date)
 #endif
 CMD("debug", 0, 1, CLI_U_ADDR_OPT, "debug code at address (alias c)", cli_debug)
 CMD("defecho", 0, 1, "[on|off]", "set default script command echo", cli_defecho)
 CMD("del", 1, CLI_ANY, CLI_U_FILENAME, "erase a file (alias era, rm)", cli_del)
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
 #if FEAT_FORCE_DELETE
 CMD("deltree", 1, CLI_ANY, "[/y] <path> [path ...]", "delete directory tree", cli_deltree)
 #else
@@ -114,9 +119,9 @@ CMD("quit", 0, 0, "", "close the disk image and exit the host monitor", cli_quit
 CMD("rd", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
 CMD("rem", 0, CLI_ANY, "[comment]", "ignore a comment line", cli_rem)
 CMD("ren", 2, CLI_ANY, CLI_U_FROM_TO, "rename/move a file or directory (alias mv)", cli_ren)
-#if FEAT_DELTREE && FEAT_FORCE_DELETE
+#if FEAT_RECURSIVE && FEAT_FORCE_DELETE
 CMD("rm", 1, CLI_ANY, "[-rf] <path>", "", cli_del)
-#elif FEAT_DELTREE
+#elif FEAT_RECURSIVE
 CMD("rm", 1, CLI_ANY, "[-r] <path>", "", cli_del)
 #else
 CMD("rm", 1, CLI_ANY, CLI_U_PATH, "", cli_del)

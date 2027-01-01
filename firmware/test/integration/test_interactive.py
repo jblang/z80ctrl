@@ -132,6 +132,11 @@ def check_deltree(workdir, card, execute):
     mtools("mattrib", image, "+r", "::/TREERDO/LOCK.TXT")
 
     keys = (b"deltree SOURCE.TXT\r"
+            b"copy /s TREE1 COPYDST\r"
+            b"cp -r TREE1 CPDST\r"
+            b"cp -r TREE1 TREE1/SUB\r"
+            b"deltree COPYDST\ry"
+            b"deltree CPDST\ry"
             b"deltree TREE1\rn"
             b"deltree TREE1\r\r"
             b"deltree TREE1\ry"
@@ -142,8 +147,10 @@ def check_deltree(workdir, card, execute):
             b"quit\r")
     output = execute(image, "interactive", keys=keys).replace("\r", "")
     require("not a directory" in output, image, "deltree rejects regular files", output)
+    require("access denied" in output, image, "cp -r refuses descendant and deltree stops on AM_RDO", output)
     require("invalid option: -f" in output, image, "rm -f rejected when FEAT_FORCE_DELETE=0", output)
-    require("access denied" in output, image, "deltree stops on AM_RDO", output)
+    mtools("mdir", image, "::/COPYDST/", missing=True)
+    mtools("mdir", image, "::/CPDST/", missing=True)
     mtools("mdir", image, "::/SOURCE.TXT")
     mtools("mdir", image, "::/RMFILE.TXT", missing=True)
     mtools("mdir", image, "::/TREE1/", missing=True)

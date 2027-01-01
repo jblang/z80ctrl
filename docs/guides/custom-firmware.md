@@ -77,7 +77,7 @@ as usual. A value of `1` enables a feature and `0` disables it.
 | `FEAT_FASTSEEK=0` | Saves RAM and flash by omitting FatFs cluster maps. Seeking in floppy and hard disk images can take longer. |
 | `FEAT_SEARCH_PATH=0` | Removes the monitor `path` command and search directories for programs, scripts and standalone CP/M support files. Local and explicit paths still work. |
 | `FEAT_DIR_SORT=0` | Removes directory sorting (`/o`, `-S`, `-t`, `-r`, `-U`, and default name sort). Wide, detailed, `/a`/`-a`, and `/p`/`-m` paging stay available in FAT order. |
-| `FEAT_DELTREE=0` | Removes `deltree` and `rm -r`. Single-file deletes and empty-directory `rmdir`/`rd` stay available. |
+| `FEAT_RECURSIVE=0` | Removes recursive copy (`copy /s`, `cp -r`) and delete (`deltree`, `rm -r`). Single-file copies/deletes and empty-directory `rmdir`/`rd` stay available. |
 | `FEAT_SCRIPT_FLOW=0` | Removes `do`, `:label`, `goto`, single-line `if`, and `exit`/`return` from scripts. Positional args, `echo`, `pause`, `defecho`, `echo_on`/`echo_off`, and `rem`/`;` stay available. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
 | `FEAT_ZMODEM=0` | Removes `sz`, `rz`, and automatic ZMODEM reception. |
@@ -94,7 +94,7 @@ as usual. A value of `1` enables a feature and `0` disables it.
 | Override | Effect on the build |
 | --- | --- |
 | `FEAT_XYMODEM=1` | Adds `rx` for XMODEM or YMODEM reception and `sx` for XMODEM transmission. |
-| `FEAT_FORCE_DELETE=1` | Adds `/y` on `deltree` and `-f` on `rm` to bypass confirmation prompts. Requires `FEAT_DELTREE=1`. (`copy /y` and `cp -f` are always enabled.) |
+| `FEAT_FORCE_DELETE=1` | Adds `/y` on `deltree` and `-f` on `rm` to bypass confirmation prompts. Requires `FEAT_RECURSIVE=1`. (`copy /y` and `cp -f` are always enabled.) |
 | `FEAT_VOL_LABEL=1` | Enables FatFs volume labels (`FF_USE_LABEL`) and adds `vol` and `label`. |
 | `FEAT_RTC_DS1306=1` | Selects the DS1306+ RTC driver on the I/O expander instead of DS1302+. |
 | `FEAT_SST_FLASH=1` | Adds `erase` and `flash` for SST39SF0x0 flash. Requires `FEAT_BANKING=1` at build time and an autodetected 512K ROM/RAM card at runtime. |

@@ -23,7 +23,7 @@ profiles = {
     "minimal": (set(),
                 {"FEAT_RTC": "0", "FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "0",
                  "FEAT_SN76489": "0", "FEAT_MSX_KEY": "0",
-                 "FEAT_SEARCH_PATH": "0", "FEAT_DIR_SORT": "0", "FEAT_DELTREE": "0", "FEAT_SCRIPT_FLOW": "0",
+                 "FEAT_SEARCH_PATH": "0", "FEAT_DIR_SORT": "0", "FEAT_RECURSIVE": "0", "FEAT_SCRIPT_FLOW": "0",
                  "FEAT_FASTSEEK": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0",
                  "FEAT_BLOCK_DISK": "0", "FEAT_SIMH_PSEUDO": "0", "FEAT_SIMH_HDSK": "0",
                  "FEAT_CPNET_FAT": "0", "FEAT_NATIVE_FAT": "0",

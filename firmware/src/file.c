@@ -606,37 +606,70 @@ void cli_type(int argc, char* argv[])
     term_watch_ctrl_c(false);
 }
 
+typedef struct {
+    bool overwrite;
+#if FEAT_RECURSIVE
+    bool recursive;
+#endif
+} copy_opts_t;
+
 static bool parse_copy_dos_opt(const char* spec, void* ctx)
 {
-    if (tolower((unsigned char)spec[0]) == 'y' && spec[1] == '\0') {
-        *(bool*)ctx = true;
+    copy_opts_t* opts = ctx;
+    char c = tolower((unsigned char)spec[0]);
+    if (spec[1] != '\0')
+        return false;
+    if (c == 'y') {
+        opts->overwrite = true;
         return true;
     }
+#if FEAT_RECURSIVE
+    if (c == 's') {
+        opts->recursive = true;
+        return true;
+    }
+#endif
     return false;
 }
 
 static bool parse_cp_unix_opt(char flag, void* ctx)
 {
+    copy_opts_t* opts = ctx;
     if (flag == 'f') {
-        *(bool*)ctx = true;
+        opts->overwrite = true;
         return true;
     }
+#if FEAT_RECURSIVE
+    if (flag == 'r' || flag == 'R') {
+        opts->recursive = true;
+        return true;
+    }
+#endif
     return false;
 }
 
 void cli_copy(int argc, char* argv[])
 {
-    bool overwrite = false;
+    copy_opts_t opts = { 0 };
     argc = argv[0][1] == 'p'
-        ? parse_unix_opts(argc, argv, parse_cp_unix_opt, &overwrite)
-        : parse_dos_opts(argc, argv, parse_copy_dos_opt, &overwrite);
+        ? parse_unix_opts(argc, argv, parse_cp_unix_opt, &opts)
+        : parse_dos_opts(argc, argv, parse_copy_dos_opt, &opts);
     if (argc < 0)
         return;
     if (argc < 3) {
         printf_P(PSTR("usage: %s <from> <to>\n"), argv[0]);
         return;
     }
-    ffw_iterate(overwrite ? ffw_copy_overwrite : ffw_copy, argc - 2, &argv[1], argv[argc - 1]);
+#if FEAT_RECURSIVE
+    if (opts.recursive) {
+        term_watch_ctrl_c(true);
+        for (int i = 1; i < argc - 1 && !term_cancelled; i++)
+            ffw_copy_tree(argv[i], argv[argc - 1], opts.overwrite, &term_cancelled);
+        term_watch_ctrl_c(false);
+        return;
+    }
+#endif
+    ffw_iterate(opts.overwrite ? ffw_copy_overwrite : ffw_copy, argc - 2, &argv[1], argv[argc - 1]);
 }
 
 void cli_ren(int argc, char* argv[])
@@ -644,7 +677,7 @@ void cli_ren(int argc, char* argv[])
     ffw_iterate(ffw_rename, argc - 2, &argv[1], argv[argc - 1]);
 }
 
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
 static bool confirm_delete(const char* path)
 {
     fputs_P(PSTR("delete "), stdout);
@@ -714,7 +747,7 @@ typedef struct {
 static bool parse_rm_unix_opt(char flag, void* ctx)
 {
     rm_opts_t* opts = ctx;
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
     if (flag == 'r' || flag == 'R') {
         opts->recursive = true;
         return true;
@@ -742,7 +775,7 @@ void cli_del(int argc, char* argv[])
             puts_P(PSTR("usage: rm <path>"));
             return;
         }
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
         if (opts.recursive) {
             run_deltree(argc - 1, &argv[1], opts.force, false);
             return;

@@ -172,9 +172,6 @@ static const char cli_features[] PROGMEM =
 #if FEAT_DEBUG_SLOW_CPU
     "debug_slow_cpu\n"
 #endif
-#if FEAT_DELTREE
-    "deltree\n"
-#endif
 #if FEAT_DIR_SORT
     "dir_sort\n"
 #endif
@@ -205,6 +202,9 @@ static const char cli_features[] PROGMEM =
     "rtc_ds1306\n"
 #elif FEAT_RTC
     "rtc\n"
+#endif
+#if FEAT_RECURSIVE
+    "recursive\n"
 #endif
 #if FEAT_SCRIPT_FLOW
     "script_flow\n"

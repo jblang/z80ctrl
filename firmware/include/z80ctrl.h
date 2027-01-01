@@ -251,7 +251,7 @@ void cli_ren(int argc, char* argv[]);
  * @param argv Command name followed by one or more paths or patterns.
  */
 void cli_del(int argc, char* argv[]);
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
 /** @brief Recursively delete directory trees after optional confirmation.
  * @param argc Argument count including the command name.
  * @param argv Command name, optional `/y` (with `FEAT_FORCE_DELETE`), and target paths.

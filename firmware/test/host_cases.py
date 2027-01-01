@@ -16,7 +16,7 @@ def register_cases(run_mock, firmware):
     )
     run_mock("memory-transfer", memory_transfer_sources)
     run_mock("memory-transfer-minimal", memory_transfer_sources,
-             ("-DFEAT_DIR_SORT=0", "-DFEAT_DELTREE=0", "-DFEAT_SCRIPT_FLOW=0"))
+             ("-DFEAT_DIR_SORT=0", "-DFEAT_RECURSIVE=0", "-DFEAT_SCRIPT_FLOW=0"))
     run_mock("memory-transfer-extras", memory_transfer_sources,
              ("-DFEAT_FORCE_DELETE=1", "-DFEAT_VOL_LABEL=1"))
     acia_core = (
@@ -50,7 +50,7 @@ def register_cases(run_mock, firmware):
     run_mock("cli-cpnet-only", cli_sources, (*no_rtc, *cpnet_only))
     run_mock("cli-bdos-only", cli_sources, (*no_rtc, "-DFEAT_CPNET_FAT=0"))
     run_mock("cli-reduced", cli_sources,
-                  (*no_rtc, "-DFEAT_DISASM=0", "-DFEAT_DIR_SORT=0", "-DFEAT_DELTREE=0",
+                  (*no_rtc, "-DFEAT_DISASM=0", "-DFEAT_DIR_SORT=0", "-DFEAT_RECURSIVE=0",
                    "-DFEAT_SCRIPT_FLOW=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",
                    "-DFEAT_HELP_DESCRIPTIONS=0", "-DFEAT_TMS9918=0",
                    "-DFEAT_SEARCH_PATH=0", "-DFEAT_NATIVE_FAT=0"))

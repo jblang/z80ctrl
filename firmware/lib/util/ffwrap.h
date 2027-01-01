@@ -171,7 +171,7 @@ FRESULT ffw_delete_file(const TCHAR* path, const TCHAR* dummy);
  * @return FatFs result, with a diagnostic on failure.
  */
 FRESULT ffw_delete_dir(const TCHAR* path, const TCHAR* dummy);
-#if FEAT_DELTREE
+#if FEAT_RECURSIVE
 /** @brief Recursively delete a directory tree using constant stack space.
  * Refuses the root directory, the current directory, and ancestors of the
  * current directory. Stops immediately on read-only entries or active guards.
@@ -180,6 +180,16 @@ FRESULT ffw_delete_dir(const TCHAR* path, const TCHAR* dummy);
  * @return FR_OK on completion or cancellation, or the first FatFs error.
  */
 FRESULT ffw_deltree(const TCHAR* path, const volatile bool* cancelled);
+/** @brief Recursively copy a file or directory tree using constant stack space.
+ * Refuses copying a directory into itself or any of its descendants.
+ * @param src Source FAT file or directory path.
+ * @param dst Destination FAT path (existing directories receive the basename of src).
+ * @param overwrite Overwrite existing destination files when true.
+ * @param cancelled Optional pointer checked between entries to stop on Ctrl+C.
+ * @return FR_OK on completion or cancellation, or the first FatFs error.
+ */
+FRESULT ffw_copy_tree(const TCHAR* src, const TCHAR* dst, bool overwrite,
+                      const volatile bool* cancelled);
 #endif
 #if FEAT_VOL_LABEL
 /** @brief Read the current volume's label and serial number.

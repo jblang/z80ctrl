@@ -854,9 +854,9 @@ int main(int argc, char** argv)
     assert(f_unlink("/SYNCDIR/STALE.TXT") == FR_OK);
     assert(f_unlink("/SYNCDIR") == FR_OK);
 
-#if FEAT_DELTREE
-    /* Real FatFs deltree: refuses root, cwd, cwd ancestor, AM_RDO, and mounted images;
-     * deletes full nested tree once guards are cleared. */
+#if FEAT_RECURSIVE
+    /* Real FatFs deltree and copy_tree: refuse self/descendant copies, root, cwd,
+     * cwd ancestor, AM_RDO, and mounted images; copy and delete nested trees. */
     assert(f_mkdir("/TREE") == FR_OK);
     assert(f_mkdir("/TREE/A") == FR_OK);
     assert(f_mkdir("/TREE/A/B") == FR_OK);
@@ -874,6 +874,23 @@ int main(int argc, char** argv)
     for (unsigned i = 0; i < 4; i++)
         assert(f_write(&tfp, blk, sizeof blk, &tio) == FR_OK && tio == sizeof blk);
     assert(f_close(&tfp) == FR_OK);
+
+    assert(ffw_copy_tree("/TREE", "/TREE", false, NULL) == FR_DENIED);
+    assert(ffw_copy_tree("/TREE", "/TREE/A/COPY", false, NULL) == FR_DENIED);
+    assert(ffw_copy_tree("/TREE", "/TREE2", false, NULL) == FR_OK);
+    assert(f_stat("/TREE2/EMPTY", &file) == FR_OK && (file.fattrib & AM_DIR));
+    assert(ffw_copy_tree("/TREE/A/SIB.TXT", "/TREE2/EMPTY", false, NULL) == FR_OK);
+    assert(f_stat("/TREE2/EMPTY/SIB.TXT", &file) == FR_OK);
+    assert(ffw_copy_tree("/TREE/A/SIB.TXT", "/TREE2/EMPTY", false, NULL) == FR_EXIST);
+    assert(ffw_copy_tree("/TREE/A/SIB.TXT", "/TREE2/EMPTY", true, NULL) == FR_OK);
+    assert(f_open(&tfp, "/TREE2/A/B/C/DEEP.TXT", FA_READ) == FR_OK);
+    assert(f_read(&tfp, data, 4, &tio) == FR_OK && tio == 4 && !memcmp(data, "deep", 4));
+    assert(f_close(&tfp) == FR_OK);
+    assert(f_open(&tfp, "/TREE2/A/SIB.TXT", FA_READ) == FR_OK);
+    assert(f_read(&tfp, data, 3, &tio) == FR_OK && tio == 3 && !memcmp(data, "sib", 3));
+    assert(f_close(&tfp) == FR_OK);
+    assert(ffw_deltree("/TREE2", NULL) == FR_OK);
+    assert(f_stat("/TREE2", &file) == FR_NO_FILE);
 
     assert(ffw_deltree("/", NULL) == FR_DENIED);
     assert(f_chdir("/TREE/A/B") == FR_OK);
