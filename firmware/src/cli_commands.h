@@ -49,6 +49,13 @@ CMD("date", 0, 7, "[yy mm dd wd hh mm ss]", "display or set the date on the rtc"
 #endif
 CMD("debug", 0, 1, CLI_U_ADDR_OPT, "debug code at address (alias c)", cli_debug)
 CMD("del", 1, CLI_ANY, CLI_U_FILENAME, "erase a file (alias era, rm)", cli_del)
+#if FEAT_DELTREE
+#if FEAT_FORCE_DELETE
+CMD("deltree", 1, CLI_ANY, "[/y] <path> [path ...]", "delete directory tree", cli_deltree)
+#else
+CMD("deltree", 1, CLI_ANY, CLI_U_PATH, "delete directory tree", cli_deltree)
+#endif
+#endif
 CMD("df", 0, 0, "", "display volume capacity and free space", cli_df)
 CMD("dir", 0, CLI_ANY, "[opts] [path]", "shows directory listing in long format", cli_dir)
 #if FEAT_DISASM
@@ -69,6 +76,9 @@ CMD("help", 0, 0, "", "list available commands", cli_help)
 CMD("in", 1, 1, CLI_U_ADDR, "read a value from a port", cli_in)
 CMD("ioxrd", 1, 1, "<selector>", "", cli_ioxread)
 CMD("ioxwr", 2, 2, "<selector> <value>", "", cli_ioxwrite)
+#if FEAT_VOL_LABEL
+CMD("label", 0, 1, "[name|-]", "display, set, or clear volume label", cli_label)
+#endif
 CMD("loadbin", 2, 4, CLI_U_LOAD, "load binary file to memory", cli_loadbin)
 #if FEAT_INTEL_HEX
 CMD("loadhex", 0, 1, CLI_U_FILENAME_OPT, "load intel hex file to memory", cli_loadhex)
@@ -97,7 +107,13 @@ CMD("quit", 0, 0, "", "close the disk image and exit the host monitor", cli_quit
 #endif
 CMD("rd", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
 CMD("ren", 2, CLI_ANY, CLI_U_FROM_TO, "rename/move a file or directory (alias mv)", cli_ren)
+#if FEAT_DELTREE && FEAT_FORCE_DELETE
+CMD("rm", 1, CLI_ANY, "[-rf] <path>", "", cli_del)
+#elif FEAT_DELTREE
+CMD("rm", 1, CLI_ANY, "[-r] <path>", "", cli_del)
+#else
 CMD("rm", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
+#endif
 CMD("rmdir", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
 #if FEAT_HARD_DISK
 CMD("romwbw", 0, 1, CLI_U_FILENAME_OPT, "load and run RomWBW ROM image", cli_romwbw)
@@ -135,6 +151,9 @@ CMD("tmslbin", 2, 4, CLI_U_LOAD, "load binary file to tms memory", cli_tmslbin)
 #endif
 CMD("touch", 1, CLI_ANY, CLI_U_FILES, "create file or update timestamp", cli_touch)
 CMD("type", 1, CLI_ANY, "[/p] <file> [file ...]", "display file contents (alias cat, more)", cli_type)
+#if FEAT_VOL_LABEL
+CMD("vol", 0, 0, "", "display volume label and serial number", cli_vol)
+#endif
 #if FEAT_DISK_IMAGES
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
 #endif

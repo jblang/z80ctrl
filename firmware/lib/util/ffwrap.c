@@ -338,6 +338,112 @@ FRESULT ffw_delete_dir(const TCHAR* path, const TCHAR* dummy)
     return ffw_delete(path, dummy);
 }
 
+#if FEAT_DELTREE
+static NOINLINE bool is_cwd_or_ancestor(const char* abs_path)
+{
+    char cwd[128];
+    if (f_getcwd(cwd, sizeof cwd) != FR_OK)
+        return false;
+    size_t len = strlen(abs_path);
+    if (strcasecmp(abs_path, cwd) == 0)
+        return true;
+    return strncasecmp(cwd, abs_path, len) == 0 && cwd[len] == '/';
+}
+
+/* Constant-stack iterative post-order deleter. Keeps the 128 B path buffer in the caller. */
+static NOINLINE FRESULT deltree_run(char cur[128], const volatile bool* cancelled)
+{
+    FILINFO fno;
+    DIR dir;
+    FRESULT fr = f_stat(cur, &fno);
+    if (fr != FR_OK)
+        return ffw_check(fr, PSTR("error deleting '%s': %S\n"), cur, NULL);
+    if (!(fno.fattrib & AM_DIR))
+        return ffw_delete(cur, NULL);
+
+    size_t root_len = strlen(cur);
+    while (!(cancelled && *cancelled)) {
+        fr = f_opendir(&dir, cur);
+        if (fr != FR_OK)
+            return ffw_check(fr, PSTR("error deleting '%s': %S\n"), cur, NULL);
+
+        bool descended = false;
+        size_t dir_len = strlen(cur);
+        while (!(cancelled && *cancelled)) {
+            fr = f_readdir(&dir, &fno);
+            if (fr != FR_OK || fno.fname[0] == '\0')
+                break;
+            if (fno.fname[0] == '.' &&
+                (fno.fname[1] == '\0' || (fno.fname[1] == '.' && fno.fname[2] == '\0')))
+                continue;
+            if (!ffw_join_path(cur, 128, cur, dir_len, true, fno.fname)) {
+                fr = ffw_check(FR_INVALID_NAME, PSTR("error deleting '%s': %S\n"), cur, NULL);
+                break;
+            }
+            if (fno.fattrib & AM_DIR) {
+                descended = true;
+                f_closedir(&dir);
+                break;
+            }
+            if (fno.fattrib & AM_RDO) {
+                fr = ffw_check(FR_DENIED, PSTR("error deleting '%s': %S\n"), cur, NULL);
+                cur[dir_len] = '\0';
+                break;
+            }
+            fr = ffw_delete(cur, NULL);
+            cur[dir_len] = '\0';
+            if (fr != FR_OK)
+                break;
+        }
+        if (descended)
+            continue;
+        FRESULT closed = f_closedir(&dir);
+        if (fr == FR_OK)
+            fr = closed;
+        if (fr != FR_OK)
+            return fr;
+        if (cancelled && *cancelled)
+            return FR_OK;
+        fr = ffw_delete(cur, NULL);
+        if (fr != FR_OK)
+            return fr;
+        if (strlen(cur) == root_len)
+            return FR_OK;
+        char* slash = strrchr(cur, '/');
+        if (!slash)
+            return FR_OK;
+        *slash = '\0';
+    }
+    return FR_OK;
+}
+
+NOINLINE FRESULT ffw_deltree(const TCHAR* path, const volatile bool* cancelled)
+{
+    char cur[128];
+    FRESULT fr = resolve_absolute(path, cur, sizeof cur);
+    if (fr != FR_OK)
+        return ffw_check(fr, PSTR("error deleting '%s': %S\n"), path, NULL);
+    if (cur[1] == '\0' || is_cwd_or_ancestor(cur))
+        return ffw_check(FR_DENIED, PSTR("error deleting '%s': %S\n"), cur, NULL);
+    return deltree_run(cur, cancelled);
+}
+#endif
+
+#if FEAT_VOL_LABEL
+FRESULT ffw_getlabel(char label[12], DWORD* vsn)
+{
+    label[0] = '\0';
+    FRESULT fr = f_getlabel("", label, vsn);
+    return ffw_check(fr, PSTR("error reading volume label: %S\n"), NULL, NULL);
+}
+
+FRESULT ffw_setlabel(const char* label)
+{
+    FRESULT fr = f_setlabel(label);
+    return ffw_check(fr, PSTR("error setting volume label: %S\n"), NULL, NULL);
+}
+#endif
+
 FRESULT ffw_chmod(const TCHAR* path, BYTE attr, BYTE mask)
 {
     FRESULT fr = fat_guard_mutation(path, true);

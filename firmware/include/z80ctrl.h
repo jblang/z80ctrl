@@ -251,6 +251,25 @@ void cli_ren(int argc, char* argv[]);
  * @param argv Command name followed by one or more paths or patterns.
  */
 void cli_del(int argc, char* argv[]);
+#if FEAT_DELTREE
+/** @brief Recursively delete directory trees after optional confirmation.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, optional `/y` (with `FEAT_FORCE_DELETE`), and target paths.
+ */
+void cli_deltree(int argc, char* argv[]);
+#endif
+#if FEAT_VOL_LABEL
+/** @brief Display the current FAT volume label and serial number.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
+void cli_vol(int argc, char* argv[]);
+/** @brief Display, set, or clear (`-`) the current FAT volume label.
+ * @param argc Argument count including the command name.
+ * @param argv Command name optionally followed by a label or `-`.
+ */
+void cli_label(int argc, char* argv[]);
+#endif
 /** @brief View or modify FAT file attributes (`+|-r|h|s|a`).
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional attribute changes and paths or patterns.

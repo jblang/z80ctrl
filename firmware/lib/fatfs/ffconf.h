@@ -56,8 +56,8 @@
 /* This option switches attribute control API functions, f_chmod() and f_utime().
 /  (0:Disable or 1:Enable) Also FF_FS_READONLY needs to be 0 to enable this option. */
 
-/** @brief Enable volume label access. Disabled here. */
-#define FF_USE_LABEL 0
+/** @brief Enable volume label access when FEAT_VOL_LABEL is enabled. */
+#define FF_USE_LABEL FEAT_VOL_LABEL
 /* This option switches volume label API functions, f_getlabel() and f_setlabel().
 /  (0:Disable or 1:Enable) */
 

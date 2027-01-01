@@ -65,6 +65,26 @@
 #define FEAT_DIR_SORT 1
 #endif
 
+#ifndef FEAT_DELTREE
+/** @brief Enable deltree, rm -r, and the iterative recursive deleter. */
+#define FEAT_DELTREE 1
+#endif
+
+#ifndef FEAT_FORCE_DELETE
+/** @brief Enable /y on deltree and -f on rm to bypass confirmation prompts (requires FEAT_DELTREE). */
+#define FEAT_FORCE_DELETE 0
+#endif
+
+#ifndef FEAT_VOL_LABEL
+/** @brief Enable FatFs volume label support (FF_USE_LABEL) and the vol and label commands. */
+#define FEAT_VOL_LABEL 0
+#endif
+
+#ifndef FEAT_SCRIPT_FLOW
+/** @brief Enable do, :label, goto, single-line if, and exit/return in scripts. */
+#define FEAT_SCRIPT_FLOW 1
+#endif
+
 #ifndef FEAT_DISASM
 /** @brief Disassemble Z80 instructions at the monitor and on opcode watches. */
 #define FEAT_DISASM 1
@@ -156,6 +176,10 @@
 
 #if FEAT_SST_FLASH && !FEAT_BANKING
 #error "FEAT_SST_FLASH requires FEAT_BANKING"
+#endif
+
+#if FEAT_FORCE_DELETE && !FEAT_DELTREE
+#error "FEAT_FORCE_DELETE requires FEAT_DELTREE"
 #endif
 
 #if FEAT_RTC_DS1302 && FEAT_RTC_DS1306

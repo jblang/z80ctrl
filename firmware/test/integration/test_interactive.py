@@ -117,12 +117,40 @@ def check_paging(workdir, card, execute):
     (card / "LONG.TXT").unlink()
 
 
+def check_deltree(workdir, card, execute):
+    image = workdir / "deltree.img"
+    seed(card, image)
+    mtools("mmd", image, "::/TREE1")
+    mtools("mmd", image, "::/TREE1/SUB")
+    mtools("mmd", image, "::/TREE2")
+    mtools("mmd", image, "::/TREERDO")
+    mtools("mcopy", image, card / "SOURCE.TXT", "::/TREE1/SUB/FILE.TXT")
+    mtools("mcopy", image, card / "SOURCE.TXT", "::/TREE2/A.TXT")
+    mtools("mcopy", image, card / "SOURCE.TXT", "::/TREERDO/LOCK.TXT")
+    mtools("mattrib", image, "+r", "::/TREERDO/LOCK.TXT")
+
+    keys = (b"deltree TREE1\rn"
+            b"deltree TREE1\r\r"
+            b"deltree TREE1\ry"
+            b"rm -r TREE2\ry"
+            b"rm -f SOURCE.TXT\r"
+            b"deltree TREERDO\ry"
+            b"quit\r")
+    output = execute(image, "interactive", keys=keys).replace("\r", "")
+    require("invalid option: -f" in output, image, "rm -f rejected when FEAT_FORCE_DELETE=0", output)
+    require("access denied" in output, image, "deltree stops on AM_RDO", output)
+    mtools("mdir", image, "::/TREE1/", missing=True)
+    mtools("mdir", image, "::/TREE2/", missing=True)
+    mtools("mdir", image, "::/TREERDO/LOCK.TXT")
+
+
 def run(workdir, execute):
     check_hex(workdir, execute)
     card = workdir / "card"
     card.mkdir()
     (card / "SOURCE.TXT").write_bytes(b"session contents\r\n")
     check_paging(workdir, card, execute)
+    check_deltree(workdir, card, execute)
     check_poke(workdir, card, execute)
     check_debug_files(workdir, card, execute)
     check_halt_io(workdir, card, execute)

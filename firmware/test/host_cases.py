@@ -15,7 +15,10 @@ def register_cases(run_mock, firmware):
         "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
     )
     run_mock("memory-transfer", memory_transfer_sources)
-    run_mock("memory-transfer-no-sort", memory_transfer_sources, ("-DFEAT_DIR_SORT=0",))
+    run_mock("memory-transfer-minimal", memory_transfer_sources,
+             ("-DFEAT_DIR_SORT=0", "-DFEAT_DELTREE=0", "-DFEAT_SCRIPT_FLOW=0"))
+    run_mock("memory-transfer-extras", memory_transfer_sources,
+             ("-DFEAT_FORCE_DELETE=1", "-DFEAT_VOL_LABEL=1"))
     acia_core = (
         "lib/emulation/simh/acia.c", "lib/emulation/simh/tape.c",
     )
@@ -47,9 +50,12 @@ def register_cases(run_mock, firmware):
     run_mock("cli-cpnet-only", cli_sources, (*no_rtc, *cpnet_only))
     run_mock("cli-bdos-only", cli_sources, (*no_rtc, "-DFEAT_CPNET_FAT=0"))
     run_mock("cli-reduced", cli_sources,
-                  (*no_rtc, "-DFEAT_DISASM=0", "-DFEAT_DIR_SORT=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",
+                  (*no_rtc, "-DFEAT_DISASM=0", "-DFEAT_DIR_SORT=0", "-DFEAT_DELTREE=0",
+                   "-DFEAT_SCRIPT_FLOW=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",
                    "-DFEAT_HELP_DESCRIPTIONS=0", "-DFEAT_TMS9918=0",
                    "-DFEAT_SEARCH_PATH=0", "-DFEAT_NATIVE_FAT=0"))
+    run_mock("cli-monitor-extras", cli_sources,
+                  (*no_rtc, "-DFEAT_FORCE_DELETE=1", "-DFEAT_VOL_LABEL=1"))
     run_mock("cli-no-cpm", cli_sources, (*no_rtc, *no_cpm))
     run_mock("cli-no-altair", cli_sources, (*no_rtc, "-DFEAT_SIMH_FLOPPY=0"))
     run_mock("cli-no-pseudo", cli_sources, (*no_rtc, "-DFEAT_SIMH_PSEUDO=0"))
@@ -167,6 +173,10 @@ def register_cases(run_mock, firmware):
         "test/cpnet_fat_image_test.c", "lib/fatfs/ff.c", "lib/bus/memstream.c",
         "lib/emulation/simh/floppy.c", *image_sources, *cpnet_common,
     ), (*no_rtc, "-Werror=return-type"))
+    run_mock("cpnet-fat-image-extras", (
+        "test/cpnet_fat_image_test.c", "lib/fatfs/ff.c", "lib/bus/memstream.c",
+        "lib/emulation/simh/floppy.c", *image_sources, *cpnet_common,
+    ), (*no_rtc, "-DFEAT_FORCE_DELETE=1", "-DFEAT_VOL_LABEL=1", "-Werror=return-type"))
     fat_sources = (
         "test/fat_mock_test.c", "test/memory16_mock.c", *fat_core, "test/acia_stub.c",
         "lib/bus/memstream.c", "lib/util/ffwrap.c", "lib/util/strutil.c",

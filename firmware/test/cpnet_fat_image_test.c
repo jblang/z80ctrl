@@ -854,6 +854,56 @@ int main(int argc, char** argv)
     assert(f_unlink("/SYNCDIR/STALE.TXT") == FR_OK);
     assert(f_unlink("/SYNCDIR") == FR_OK);
 
+#if FEAT_DELTREE
+    /* Real FatFs deltree: refuses root, cwd, cwd ancestor, AM_RDO, and mounted images;
+     * deletes full nested tree once guards are cleared. */
+    assert(f_mkdir("/TREE") == FR_OK);
+    assert(f_mkdir("/TREE/A") == FR_OK);
+    assert(f_mkdir("/TREE/A/B") == FR_OK);
+    assert(f_mkdir("/TREE/A/B/C") == FR_OK);
+    assert(f_mkdir("/TREE/EMPTY") == FR_OK);
+    FIL tfp;
+    UINT tio = 0;
+    assert(f_open(&tfp, "/TREE/A/B/C/DEEP.TXT", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_write(&tfp, "deep", 4, &tio) == FR_OK && tio == 4 && f_close(&tfp) == FR_OK);
+    assert(f_open(&tfp, "/TREE/A/SIB.TXT", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_write(&tfp, "sib", 3, &tio) == FR_OK && tio == 3 && f_close(&tfp) == FR_OK);
+    assert(f_open(&tfp, "/TREE/BLK.IMG", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    uint8_t blk[SIMH_BLOCK_SIZE];
+    memset(blk, 0, sizeof blk);
+    for (unsigned i = 0; i < 4; i++)
+        assert(f_write(&tfp, blk, sizeof blk, &tio) == FR_OK && tio == sizeof blk);
+    assert(f_close(&tfp) == FR_OK);
+
+    assert(ffw_deltree("/", NULL) == FR_DENIED);
+    assert(f_chdir("/TREE/A/B") == FR_OK);
+    assert(ffw_deltree("/TREE/A/B", NULL) == FR_DENIED);
+    assert(ffw_deltree("/TREE/A", NULL) == FR_DENIED);
+    assert(f_chdir("/") == FR_OK);
+
+    assert(f_chmod("/TREE/A/B/C/DEEP.TXT", AM_RDO, AM_RDO) == FR_OK);
+    assert(ffw_deltree("/TREE", NULL) == FR_DENIED);
+    assert(f_stat("/TREE/A/B/C/DEEP.TXT", &file) == FR_OK);
+    assert(f_chmod("/TREE/A/B/C/DEEP.TXT", 0, AM_RDO) == FR_OK);
+
+    assert(simh_image_mount(1, "/TREE/BLK.IMG", 0));
+    assert(ffw_deltree("/TREE", NULL) == FR_DENIED);
+    assert(simh_image_unmount(1) == FR_OK);
+
+    assert(ffw_deltree("/TREE", NULL) == FR_OK);
+    assert(f_stat("/TREE", &file) == FR_NO_FILE);
+#endif
+
+#if FEAT_VOL_LABEL
+    char vlabel[12];
+    DWORD vsn = 0;
+    assert(ffw_getlabel(vlabel, &vsn) == FR_OK && vlabel[0] == '\0');
+    assert(ffw_setlabel("Z80CTRL") == FR_OK);
+    assert(ffw_getlabel(vlabel, &vsn) == FR_OK && strcmp(vlabel, "Z80CTRL") == 0);
+    assert(ffw_setlabel("") == FR_OK);
+    assert(ffw_getlabel(vlabel, &vsn) == FR_OK && vlabel[0] == '\0');
+#endif
+
     assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
     puts("FAT timestamps, shared file data, and native handle conflicts verified");
 }

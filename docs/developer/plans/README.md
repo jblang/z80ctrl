@@ -30,7 +30,7 @@ versus effort (1 = highest).
 | Plan | Next step |
 | --- | --- |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture bus handoffs with memory waits on Rev 6 before adding the `mwait` command. |
-| [Monitor enhancements](firmware-features/monitor-enhancements.md) | Implement Milestone 5: `FEAT_DELTREE`, `FEAT_FORCE_DELETE`, `FEAT_VOL_LABEL`, and macro config updates (Milestones 1–4 done on `monitor-enhancements`). |
+| [Monitor enhancements](firmware-features/monitor-enhancements.md) | Implement Milestone 6: `.Z8C`/`.SUB`/`.BAT` scripts, args, `echo`/`pause`/`defecho`, and `FEAT_SCRIPT_FLOW` (Milestones 1–5 done on `monitor-enhancements`). |
 
 ## Guest software and storage
 

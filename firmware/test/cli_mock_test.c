@@ -45,6 +45,7 @@ static DSTATUS mock_disk_status;
 static DRESULT mock_probe_result;
 static bool help_has_about, help_has_quit, help_has_reset, help_has_type, help_has_cat;
 static bool help_has_attrib, help_has_chmod, help_has_df, help_has_sync, help_has_touch;
+static bool help_has_deltree, help_has_vol, help_has_label;
 static unsigned remount_notices;
 static uint8_t net_drive;
 static bool net_readonly;
@@ -88,6 +89,7 @@ static void reset(void)
     mock_probe_result = RES_OK;
     help_has_about = help_has_quit = help_has_reset = help_has_type = help_has_cat = false;
     help_has_attrib = help_has_chmod = help_has_df = help_has_sync = help_has_touch = false;
+    help_has_deltree = help_has_vol = help_has_label = false;
     base_addr = reset_address = 0;
     program_size = 32;
     rom_size = 384UL * 1024;
@@ -290,6 +292,9 @@ int printf_P(const char* format, ...)
         help_has_df |= !strcmp(name, "df");
         help_has_sync |= !strcmp(name, "sync");
         help_has_touch |= !strcmp(name, "touch");
+        help_has_deltree |= !strcmp(name, "deltree");
+        help_has_vol |= !strcmp(name, "vol");
+        help_has_label |= !strcmp(name, "label");
         if (!strcmp(name, "copy"))
             snprintf(help_copy_usage, sizeof help_copy_usage, "%s", usage);
         else if (!strcmp(name, "del"))
@@ -519,6 +524,13 @@ UNUSED_COMMAND(coleco)
 UNUSED_COMMAND(copy)
 UNUSED_COMMAND(debug)
 UNUSED_COMMAND(del)
+#if FEAT_DELTREE
+UNUSED_COMMAND(deltree)
+#endif
+#if FEAT_VOL_LABEL
+UNUSED_COMMAND(vol)
+UNUSED_COMMAND(label)
+#endif
 UNUSED_COMMAND(dir)
 UNUSED_COMMAND(attrib)
 UNUSED_COMMAND(chmod)
@@ -597,8 +609,11 @@ static void check_dispatch(void)
     assert((strstr(last_message, "bdos_fat\n") != NULL) == FEAT_BDOS_FAT);
     assert((strstr(last_message, "block_disk\n") != NULL) == FEAT_BLOCK_DISK);
     assert((strstr(last_message, "cpnet_fat\n") != NULL) == FEAT_CPNET_FAT);
+    assert((strstr(last_message, "deltree\n") != NULL) == FEAT_DELTREE);
     assert((strstr(last_message, "dir_sort\n") != NULL) == FEAT_DIR_SORT);
     assert((strstr(last_message, "disasm\n") != NULL) == FEAT_DISASM);
+    assert((strstr(last_message, "fastseek\n") != NULL) == FEAT_FASTSEEK);
+    assert((strstr(last_message, "force_delete\n") != NULL) == FEAT_FORCE_DELETE);
     assert((strstr(last_message, "xymodem\n") != NULL) == FEAT_XYMODEM);
     assert((strstr(last_message, "zmodem\n") != NULL) == FEAT_ZMODEM);
     assert((strstr(last_message, "intel_hex\n") != NULL) == FEAT_INTEL_HEX);
@@ -606,8 +621,11 @@ static void check_dispatch(void)
     assert((strstr(last_message, "banking\n") != NULL) == FEAT_BANKING);
     assert((strstr(last_message, "debug_bdos\n") != NULL) == (FEAT_CPM_FAT && FEAT_DEBUG_BDOS));
     assert((strstr(last_message, "native_fat\n") != NULL) == FEAT_NATIVE_FAT);
+    assert((strstr(last_message, "script_flow\n") != NULL) == FEAT_SCRIPT_FLOW);
     assert((strstr(last_message, "search_path\n") != NULL) == FEAT_SEARCH_PATH);
     assert((strstr(last_message, "simh_pseudo\n") != NULL) == FEAT_SIMH_PSEUDO);
+    assert((strstr(last_message, "vol_label\n") != NULL) == FEAT_VOL_LABEL);
+    assert(FF_USE_LABEL == FEAT_VOL_LABEL);
     dispatch("x");
     assert(probes == (FEAT_BDOS_FAT ? 3 : 2) && loads == 0 && writes == 0);
     if (FEAT_BDOS_FAT)
@@ -1245,6 +1263,8 @@ int main(void)
     assert(help_has_about && help_has_quit && !help_has_reset);
     assert(help_has_type && !help_has_cat);
     assert(help_has_attrib && !help_has_chmod && help_has_df && help_has_sync && help_has_touch);
+    assert(help_has_deltree == FEAT_DELTREE);
+    assert(help_has_vol == FEAT_VOL_LABEL && help_has_label == FEAT_VOL_LABEL);
     assert(!strcmp(help_copy_usage, "[/y] <from> <to>"));
     assert(!strcmp(help_del_usage, "<filename>"));
     assert(!strcmp(help_dump_usage, "[addr] [end]"));
@@ -1258,7 +1278,24 @@ int main(void)
     } usage_checks[] = {
         { "del", "del <filename>", true },
         { "era", "era <filename>", true },
-        { "rm", "rm <path>", true },
+        { "rm",
+#if FEAT_DELTREE && FEAT_FORCE_DELETE
+          "rm [-rf] <path>",
+#elif FEAT_DELTREE
+          "rm [-r] <path>",
+#else
+          "rm <path>",
+#endif
+          true },
+        { "deltree",
+#if FEAT_FORCE_DELETE
+          "deltree [/y] <path> [path ...]",
+#else
+          "deltree <path>",
+#endif
+          FEAT_DELTREE },
+        { "vol x", "vol ", FEAT_VOL_LABEL },
+        { "label a b", "label [name|-]", FEAT_VOL_LABEL },
         { "copy a", "copy [/y] <from> <to>", true },
         { "cp a", "cp [-f] <from> <to>", true },
         { "dump 1 2 3", "dump [addr] [end]", true },

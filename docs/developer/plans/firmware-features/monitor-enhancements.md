@@ -1,12 +1,12 @@
 # Monitor enhancements
 
-**Open · 2027-01-01.** Milestones 1–4 complete on branch
-`monitor-enhancements`; baseline and Checkpoints 1–3 verified on host and
+**Open · 2027-01-01.** Milestones 1–5 complete on branch
+`monitor-enhancements`; baseline and Checkpoints 1–4 verified on host and
 AVR.
 
-**Next.** Implement Milestone 5 (`FEAT_DELTREE`, `FEAT_FORCE_DELETE`,
-`FEAT_VOL_LABEL`, and `Doxyfile`/`audit_doxygen.py`/`host_cases.py` updates
-for all five new `FEAT_*` macros).
+**Next.** Implement Milestone 6 (`.Z8C`/`.SUB`/`.BAT` script lookup, always-on
+args, `echo`, `pause`, `defecho`, `echo_on`/`echo_off`, `rem`/`;`, nesting cap,
+and `FEAT_SCRIPT_FLOW`).
 
 ## Original plan
 
@@ -240,11 +240,23 @@ Milestone 3), HEX SHA-256
    `0baa57ae7cdf80df7e1e94ea9ed528977c2b93f07ceb900f650c368be7e1eb80`),
    `rev4`, `host -t check` (including `cpnet-fat-image` and 86/86 Python
    tests), and `host -t integration` (including `file-vol`).
-5. **Flagged recursive delete and volume labels:** Implement `FEAT_DELTREE` /
-   `FEAT_FORCE_DELETE` and `FEAT_VOL_LABEL`, and update `firmware/Doxyfile`,
-   `docs/audit_doxygen.py`, and `firmware/test/host_cases.py` for all five new
-   `FEAT_*` macros. Verify with host unit/integration tests and conditional
-   builds (`=0` and `=1` combinations).
+5. **Flagged recursive delete and volume labels (done):** Added
+   `FEAT_DELTREE=1`, `FEAT_FORCE_DELETE=0`, `FEAT_VOL_LABEL=0` (`FF_USE_LABEL`),
+   and `FEAT_SCRIPT_FLOW=1` in [emulation_config.h], [ffconf.h], [avr.ini],
+   [cli.c], `firmware/Doxyfile`, `docs/audit_doxygen.py`, and
+   `firmware/test/host_cases.py`. Implemented constant-stack `ffw_deltree()`,
+   `cli_deltree()`, `rm -r` (with `(y/N)` confirmation and `AM_RDO`/cwd/root
+   guards), `FEAT_FORCE_DELETE` (`/y`, `-f`), and `FEAT_VOL_LABEL` (`vol`,
+   `label`). Verified stock `rev6` (`98,406 B` flash, `+8,646 B` vs. baseline /
+   `+1,352 B` vs. Checkpoint 3; `4,771 B` static SRAM, `+0 B` vs. Checkpoint 3;
+   HEX SHA-256
+   `b776996ebe8327c067b9320071870b319a7afe94c73a5017ba5a384b71f92af9`),
+   minimal monitor flags (`95,548 B` flash, `4,771 B` SRAM), all monitor flags
+   on (`99,584 B` flash, `4,789 B` SRAM, `+18 B` FatFs `badchr`), `rev4`
+   (`97,602 B` flash, `4,768 B` SRAM), `host -t check` (including
+   `memory-transfer-minimal`/`extras`, `cli-monitor-extras`, and
+   `cpnet-fat-image-extras`), `host -t integration` (including `deltree`), and
+   `audit_doxygen.py` syntax/macro check (`doxygen` not installed locally).
 6. **`.Z8C` script enhancements (`FEAT_SCRIPT_FLOW`):** Treat `.SUB` and `.BAT`
    the same as `.Z8C` in lookup/dispatch (`.COM` → `.PRG` → `.Z8C` → `.SUB` →
    `.BAT`), and implement always-on args, `echo`, `pause` (sharing `echo`'s

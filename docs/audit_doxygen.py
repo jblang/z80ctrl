@@ -18,11 +18,13 @@ profiles = {
     "rev4": (set(), {"BOARD_REV": "4"}, True),
     "ds1306": (set(), {"FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "1"}, True),
     "optional": (set(), {"FEAT_BENCHMARK": "1", "FEAT_SST_FLASH": "1",
-                         "FEAT_DEBUG_BDOS": "1", "FEAT_XYMODEM": "1", "XMODEM_TX_SIZE": "128"}, True),
+                         "FEAT_DEBUG_BDOS": "1", "FEAT_XYMODEM": "1", "XMODEM_TX_SIZE": "128",
+                         "FEAT_FORCE_DELETE": "1", "FEAT_VOL_LABEL": "1"}, True),
     "minimal": (set(),
                 {"FEAT_RTC": "0", "FEAT_RTC_DS1302": "0", "FEAT_RTC_DS1306": "0",
                  "FEAT_SN76489": "0", "FEAT_MSX_KEY": "0",
-                 "FEAT_SEARCH_PATH": "0", "FEAT_FASTSEEK": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0",
+                 "FEAT_SEARCH_PATH": "0", "FEAT_DIR_SORT": "0", "FEAT_DELTREE": "0", "FEAT_SCRIPT_FLOW": "0",
+                 "FEAT_FASTSEEK": "0", "FEAT_SIMH_FLOPPY": "0", "FEAT_BDOS_FAT": "0",
                  "FEAT_BLOCK_DISK": "0", "FEAT_SIMH_PSEUDO": "0", "FEAT_SIMH_HDSK": "0",
                  "FEAT_CPNET_FAT": "0", "FEAT_NATIVE_FAT": "0",
                  "FEAT_TMS9918": "0", "FEAT_BANKING": "0"}, True),
@@ -203,9 +205,9 @@ def check(profile, options, out, doxygen):
     handler_list = cli.split("static cli_handler_t const cli_functions[]", 1)[1].split("};", 1)[0]
     for handler in ("cli_about", "cli_dump", "cli_rz", "cli_sz"):
         assert f"{handler}," in handler_list, (profile, handler)
-    for handler in ("cli_bench", "cli_erase", "cli_flash", "cli_bdosdbg", "cli_rx", "cli_sx"):
+    for handler in ("cli_bench", "cli_erase", "cli_flash", "cli_bdosdbg", "cli_rx", "cli_sx", "cli_vol", "cli_label"):
         assert (f"{handler}," in handler_list) == (profile == "optional"), (profile, handler)
-    for handler in ("cli_boot", "cli_romwbw", "cli_mount", "cli_unmount", "cli_date", "cli_base", "cli_tmsreg", "cli_share", "cli_unshare", "cli_path"):
+    for handler in ("cli_boot", "cli_romwbw", "cli_mount", "cli_unmount", "cli_date", "cli_base", "cli_tmsreg", "cli_share", "cli_unshare", "cli_path", "cli_deltree"):
         assert (f"{handler}," in handler_list) == (profile != "minimal"), (profile, handler)
 
     setter = member("firmware/lib/emulation/bdos/internal.h", "record_set_byte_count")

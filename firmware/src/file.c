@@ -563,11 +563,139 @@ void cli_ren(int argc, char* argv[])
     ffw_iterate(ffw_rename, argc - 2, &argv[1], argv[argc - 1]);
 }
 
+#if FEAT_DELTREE
+static bool confirm_delete(const char* path)
+{
+    fputs_P(PSTR("delete "), stdout);
+    ffw_print_path(path);
+    fputs_P(PSTR(" and all contents? (y/N) "), stdout);
+    int c = term_wait_key();
+    if (c >= ' ' && c <= 0x7e)
+        putchar(c);
+    putchar('\n');
+    return c == 'y' || c == 'Y';
+}
+
+static void run_deltree(int count, char* paths[], bool force)
+{
+    for (int i = 0; i < count && !term_cancelled; i++) {
+        FILINFO fno;
+        FRESULT fr = f_stat(paths[i], &fno);
+        if (fr != FR_OK) {
+            printf_P(PSTR("error deleting '%s': %S\n"), paths[i], ffw_error(fr));
+            continue;
+        }
+        if (!force && !confirm_delete(paths[i]))
+            continue;
+        term_watch_ctrl_c(true);
+        ffw_deltree(paths[i], &term_cancelled);
+        term_watch_ctrl_c(false);
+    }
+}
+
+static bool parse_deltree_dos_opt(const char* spec, void* ctx)
+{
+#if FEAT_FORCE_DELETE
+    if (tolower((unsigned char)spec[0]) == 'y' && spec[1] == '\0') {
+        *(bool*)ctx = true;
+        return true;
+    }
+#else
+    (void)spec;
+    (void)ctx;
+#endif
+    return false;
+}
+
+void cli_deltree(int argc, char* argv[])
+{
+    bool force = false;
+    argc = parse_dos_opts(argc, argv, parse_deltree_dos_opt, &force);
+    if (argc < 0)
+        return;
+    if (argc < 2) {
+        puts_P(PSTR("usage: deltree <path>"));
+        return;
+    }
+    run_deltree(argc - 1, &argv[1], force);
+}
+#endif
+
+typedef struct {
+    bool recursive;
+    bool force;
+} rm_opts_t;
+
+static bool parse_rm_unix_opt(char flag, void* ctx)
+{
+    rm_opts_t* opts = ctx;
+#if FEAT_DELTREE
+    if (flag == 'r' || flag == 'R') {
+        opts->recursive = true;
+        return true;
+    }
+#endif
+#if FEAT_FORCE_DELETE
+    if (flag == 'f') {
+        opts->force = true;
+        return true;
+    }
+#endif
+    (void)flag;
+    (void)opts;
+    return false;
+}
+
 void cli_del(int argc, char* argv[])
 {
+    if (argv[0][0] == 'r' && argv[0][1] == 'm' && argv[0][2] == '\0') {
+        rm_opts_t opts = { false, false };
+        argc = parse_unix_opts(argc, argv, parse_rm_unix_opt, &opts);
+        if (argc < 0)
+            return;
+        if (argc < 2) {
+            puts_P(PSTR("usage: rm <path>"));
+            return;
+        }
+#if FEAT_DELTREE
+        if (opts.recursive) {
+            run_deltree(argc - 1, &argv[1], opts.force);
+            return;
+        }
+#endif
+        ffw_iterate(ffw_delete_file, argc - 1, &argv[1], NULL);
+        return;
+    }
     bool is_rmdir = argv[0][0] == 'r' && (argv[0][1] == 'd' || argv[0][2] == 'd');
     ffw_iterate(is_rmdir ? ffw_delete_dir : ffw_delete_file, argc - 1, &argv[1], NULL);
 }
+
+#if FEAT_VOL_LABEL
+void cli_vol(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+    char label[12];
+    DWORD vsn = 0;
+    if (ffw_getlabel(label, &vsn) != FR_OK)
+        return;
+    if (label[0])
+        printf_P(PSTR("volume label: %s\n"), label);
+    else
+        puts_P(PSTR("volume has no label"));
+    printf_P(PSTR("serial number: %04X-%04X\n"),
+             (unsigned)(vsn >> 16), (unsigned)(vsn & 0xffff));
+}
+
+void cli_label(int argc, char* argv[])
+{
+    if (argc == 1) {
+        cli_vol(argc, argv);
+        return;
+    }
+    ffw_setlabel(strcmp_P(argv[1], PSTR("-")) == 0 ? "" : argv[1]);
+}
+#endif
 
 typedef struct {
     BYTE attr;

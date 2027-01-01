@@ -171,6 +171,29 @@ FRESULT ffw_delete_file(const TCHAR* path, const TCHAR* dummy);
  * @return FatFs result, with a diagnostic on failure.
  */
 FRESULT ffw_delete_dir(const TCHAR* path, const TCHAR* dummy);
+#if FEAT_DELTREE
+/** @brief Recursively delete a directory tree using constant stack space.
+ * Refuses the root directory, the current directory, and ancestors of the
+ * current directory. Stops immediately on read-only entries or active guards.
+ * @param path FAT file or directory path to remove.
+ * @param cancelled Optional pointer checked between entries to stop on Ctrl+C.
+ * @return FR_OK on completion or cancellation, or the first FatFs error.
+ */
+FRESULT ffw_deltree(const TCHAR* path, const volatile bool* cancelled);
+#endif
+#if FEAT_VOL_LABEL
+/** @brief Read the current volume's label and serial number.
+ * @param[out] label Destination receiving up to 11 characters plus NUL.
+ * @param[out] vsn Optional destination for the 32-bit volume serial number.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_getlabel(char label[12], DWORD* vsn);
+/** @brief Set or clear the current volume's label.
+ * @param label New label (empty string clears it).
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_setlabel(const char* label);
+#endif
 /** @brief Update masked FAT attributes on a path after guarding active users.
  * @param path FAT path to update.
  * @param attr Attribute bits to apply.

@@ -300,6 +300,48 @@ DWORD get_fattime(void)
     return mock_fattime;
 }
 
+#if FEAT_DELTREE
+FRESULT f_getcwd(TCHAR* path, UINT len)
+{
+    if (len < 2)
+        return FR_NOT_ENOUGH_CORE;
+    strcpy(path, "/");
+    return FR_OK;
+}
+FRESULT f_opendir(DIR* dp, const TCHAR* path) { (void)dp; (void)path; return FR_OK; }
+FRESULT f_readdir(DIR* dp, FILINFO* fno) { (void)dp; fno->fname[0] = '\0'; return FR_OK; }
+FRESULT f_closedir(DIR* dp) { (void)dp; return FR_OK; }
+FRESULT f_findfirst(DIR* dp, FILINFO* fno, const TCHAR* path, const TCHAR* pattern)
+{
+    (void)dp;
+    (void)path;
+    (void)pattern;
+    fno->fname[0] = '\0';
+    return FR_OK;
+}
+FRESULT f_findnext(DIR* dp, FILINFO* fno) { (void)dp; fno->fname[0] = '\0'; return FR_OK; }
+#endif
+
+#if FEAT_VOL_LABEL
+static char mock_label[12];
+static unsigned label_gets, label_sets;
+FRESULT f_getlabel(const TCHAR* path, TCHAR* label, DWORD* vsn)
+{
+    (void)path;
+    label_gets++;
+    strcpy(label, mock_label);
+    if (vsn)
+        *vsn = 0x1234abcdUL;
+    return FR_OK;
+}
+FRESULT f_setlabel(const TCHAR* label)
+{
+    label_sets++;
+    snprintf(mock_label, sizeof mock_label, "%s", label);
+    return FR_OK;
+}
+#endif
+
 DRESULT disk_sync(BYTE pdrv)
 {
     (void)pdrv;
@@ -688,6 +730,41 @@ static void check_file_ops(void)
     assert(last_utime_info.ftime == (WORD)mock_fattime);
 }
 
+static void check_optional_monitor(void)
+{
+#if FEAT_VOL_LABEL
+    label_gets = label_sets = 0;
+    mock_label[0] = '\0';
+    assert(ffw_setlabel("Z80CTRL") == FR_OK && label_sets == 1);
+    char label[12];
+    DWORD vsn = 0;
+    assert(ffw_getlabel(label, &vsn) == FR_OK && label_gets == 1);
+    assert(strcmp(label, "Z80CTRL") == 0 && vsn == 0x1234abcdUL);
+    char* set_args[] = { "label", "MYCARD", NULL };
+    cli_label(2, set_args);
+    assert(strcmp(mock_label, "MYCARD") == 0);
+    char* clr_args[] = { "label", "-", NULL };
+    cli_label(2, clr_args);
+    assert(mock_label[0] == '\0');
+    char* vol_args[] = { "vol", NULL };
+    cli_vol(1, vol_args);
+    assert(label_gets == 2);
+#endif
+#if FEAT_DELTREE && FEAT_FORCE_DELETE
+    reset();
+    stat_info.fattrib = AM_ARC;
+    char* dt_args[] = { "deltree", "/y", "single.txt", NULL };
+    cli_deltree(3, dt_args);
+    assert(calls.unlinks == 1);
+
+    reset();
+    stat_info.fattrib = AM_ARC;
+    char* rm_args[] = { "rm", "-rf", "single.txt", NULL };
+    cli_del(3, rm_args);
+    assert(calls.unlinks == 1);
+#endif
+}
+
 static void check_binary_load(void)
 {
     /* A maximum length greater than the remaining file size permits EOF. */
@@ -812,6 +889,7 @@ int main(void)
     check_type();
     check_copies();
     check_file_ops();
+    check_optional_monitor();
     check_binary_load();
     check_short_binary_save();
     check_short_dma_write();
