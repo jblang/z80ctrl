@@ -24,6 +24,12 @@ versus effort (1 = highest).
 | --- | --- |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture bus handoffs with memory waits on Rev 6 before adding the `mwait` command. |
 
+## Guest software and storage
+
+| Plan | Next step |
+| --- | --- |
+| [SD card software distribution](guest-software-and-storage/sd-card-distribution.md) | Finalize the package manifest (RomWBW paths and SHA-256-pinned external archives) and test core `/TOOLS` binaries under standalone `zsdos.bin`. |
+
 ## Hardware designs
 
 | Plan | Next step |

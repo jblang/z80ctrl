@@ -92,6 +92,8 @@ nav:
         - Index and priorities: docs/developer/plans/README.md
         - Firmware features:
           - Memory-wait debugging: docs/developer/plans/firmware-features/mwait-debugging.md
+        - Guest software and storage:
+          - SD card software distribution: docs/developer/plans/guest-software-and-storage/sd-card-distribution.md
         - Hardware designs:
           - Front panel: docs/developer/plans/hardware-designs/front-panel-proposal.md
           - KiCad updates and illustrations: docs/developer/plans/hardware-designs/kicad-updates.md
