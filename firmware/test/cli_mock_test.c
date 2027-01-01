@@ -46,6 +46,9 @@ static DRESULT mock_probe_result;
 static bool help_has_about, help_has_quit, help_has_reset, help_has_type, help_has_cat;
 static bool help_has_attrib, help_has_chmod, help_has_df, help_has_sync, help_has_touch;
 static bool help_has_deltree, help_has_vol, help_has_label;
+static bool help_has_echo, help_has_pause, help_has_defecho, help_has_rem, help_has_do;
+static int captured_script_argc;
+static char captured_script_args[4][MAXBUF];
 static unsigned remount_notices;
 static uint8_t net_drive;
 static bool net_readonly;
@@ -90,6 +93,9 @@ static void reset(void)
     help_has_about = help_has_quit = help_has_reset = help_has_type = help_has_cat = false;
     help_has_attrib = help_has_chmod = help_has_df = help_has_sync = help_has_touch = false;
     help_has_deltree = help_has_vol = help_has_label = false;
+    help_has_echo = help_has_pause = help_has_defecho = help_has_rem = help_has_do = false;
+    captured_script_argc = 0;
+    memset(captured_script_args, 0, sizeof captured_script_args);
     base_addr = reset_address = 0;
     program_size = 32;
     rom_size = 384UL * 1024;
@@ -295,6 +301,11 @@ int printf_P(const char* format, ...)
         help_has_deltree |= !strcmp(name, "deltree");
         help_has_vol |= !strcmp(name, "vol");
         help_has_label |= !strcmp(name, "label");
+        help_has_echo |= !strcmp(name, "echo");
+        help_has_pause |= !strcmp(name, "pause");
+        help_has_defecho |= !strcmp(name, "defecho");
+        help_has_rem |= !strcmp(name, "rem");
+        help_has_do |= !strcmp(name, "do");
         if (!strcmp(name, "copy"))
             snprintf(help_copy_usage, sizeof help_copy_usage, "%s", usage);
         else if (!strcmp(name, "del"))
@@ -310,9 +321,12 @@ int printf_P(const char* format, ...)
     return 0;
 }
 
-void cli_exec(char* filename)
+void cli_exec(const char* filename, int argc, char* argv[])
 {
     assert(script && !strcasecmp(filename, script));
+    captured_script_argc = argc;
+    for (int i = 0; i < argc && i < 4; i++)
+        strcpy(captured_script_args[i], argv[i]);
     record_load(filename);
 }
 
@@ -524,6 +538,9 @@ UNUSED_COMMAND(coleco)
 UNUSED_COMMAND(copy)
 UNUSED_COMMAND(debug)
 UNUSED_COMMAND(del)
+UNUSED_COMMAND(defecho)
+UNUSED_COMMAND(echo)
+UNUSED_COMMAND(rem)
 #if FEAT_DELTREE
 UNUSED_COMMAND(deltree)
 #endif
@@ -627,10 +644,11 @@ static void check_dispatch(void)
     assert((strstr(last_message, "vol_label\n") != NULL) == FEAT_VOL_LABEL);
     assert(FF_USE_LABEL == FEAT_VOL_LABEL);
     dispatch("x");
-    assert(probes == (FEAT_BDOS_FAT ? 3 : 2) && loads == 0 && writes == 0);
+    assert(probes == (FEAT_BDOS_FAT ? 5 : 4) && loads == 0 && writes == 0);
     if (FEAT_BDOS_FAT)
         assert(strcmp(paths[0], "x.com") == 0);
-    assert(!strcmp(paths[probes - 2], "x.prg") && !strcmp(paths[probes - 1], "x.z8c"));
+    assert(!strcmp(paths[probes - 4], "x.prg") && !strcmp(paths[probes - 3], "x.z8c") &&
+           !strcmp(paths[probes - 2], "x.sub") && !strcmp(paths[probes - 1], "x.bat"));
     assert(strncmp(last_message, "unknown command", 15) == 0);
 
     reset();
@@ -788,18 +806,42 @@ static void check_net_exports(void)
 static void check_search_path(void)
 {
     reset();
+    dispatch(";comment");
+    dispatch("  ; indented comment");
+    assert(!probes && !builtins && !loads);
+
+    reset();
     script = "Demo.Z8C";
-    dispatch("do demo.z8c");
-    assert(!loads && !strncmp(last_message, "unknown command", 15));
+    dispatch("do demo.z8c arg1");
+    if (FEAT_SCRIPT_FLOW) {
+        assert(loads == 1 && !strcasecmp(loaded, "demo.z8c"));
+        assert(captured_script_argc == 2 && !strcmp(captured_script_args[0], "demo.z8c") &&
+               !strcmp(captured_script_args[1], "arg1"));
+    } else {
+        assert(!loads && !strncmp(last_message, "unknown command", 15));
+    }
+    reset();
+    script = "Demo.Z8C";
     dispatch("DeMo");
-    assert(loads == 1 && !strcmp(loaded, "DeMo.z8c"));
+    assert(loads == 1 && !strcmp(loaded, "DeMo.z8c") && captured_script_argc == 1);
     dispatch("demo.z8c extra");
-    assert(loads == 1 && !strcmp(last_message, "scripts take no arguments\n"));
+    assert(loads == 2 && captured_script_argc == 2 &&
+           !strcmp(captured_script_args[0], "demo.z8c") &&
+           !strcmp(captured_script_args[1], "extra"));
     prg_present = true;
     dispatch("demo");
     assert(launches == 1 && session_ends == 1 && !strcmp(loaded, "demo.prg"));
     dispatch("DeMo.Z8C");
-    assert(loads == 3 && !strcmp(loaded, "DeMo.Z8C"));
+    assert(loads == 4 && !strcmp(loaded, "DeMo.Z8C"));
+
+    reset();
+    script = "Demo.SUB";
+    dispatch("demo");
+    assert(loads == 1 && !strcasecmp(loaded, "demo.sub"));
+    reset();
+    script = "Demo.BAT";
+    dispatch("demo");
+    assert(loads == 1 && !strcasecmp(loaded, "demo.bat"));
 
     reset();
     prg_present = fail_program_load = true;
@@ -835,7 +877,7 @@ static void check_search_path(void)
     reset();
     script = "/ONE/DEMO.Z8C";
     dispatch("./demo");
-    assert(!loads && probes == (FEAT_BDOS_FAT ? 3 : 2));
+    assert(!loads && probes == (FEAT_BDOS_FAT ? 5 : 4));
     dispatch("/One/demo");
     assert(loads == 1 && !strcasecmp(loaded, script));
 
@@ -1265,6 +1307,8 @@ int main(void)
     assert(help_has_attrib && !help_has_chmod && help_has_df && help_has_sync && help_has_touch);
     assert(help_has_deltree == FEAT_DELTREE);
     assert(help_has_vol == FEAT_VOL_LABEL && help_has_label == FEAT_VOL_LABEL);
+    assert(help_has_echo && help_has_pause && help_has_defecho && help_has_rem);
+    assert(help_has_do == FEAT_SCRIPT_FLOW);
     assert(!strcmp(help_copy_usage, "[/y] <from> <to>"));
     assert(!strcmp(help_del_usage, "<filename>"));
     assert(!strcmp(help_dump_usage, "[addr] [end]"));

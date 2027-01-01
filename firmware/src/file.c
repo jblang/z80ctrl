@@ -998,34 +998,316 @@ static int host_script_line(FIL* fil, char buf[MAXBUF])
 }
 #endif
 
-void cli_exec(char* filename)
+enum {
+    SCRIPT_ECHO_BIT = 0x01,
+    SCRIPT_DEPTH_SHIFT = 1,
+    SCRIPT_MAX_DEPTH = 4,
+};
+
+static uint8_t script_state;
+
+void cli_echo(int argc, char* argv[])
+{
+    for (int i = 1; i < argc; i++) {
+        if (i > 1)
+            putchar(' ');
+        fputs(argv[i], stdout);
+    }
+    if (argv[0][0] == 'p') {
+        fflush(stdout);
+        term_wait_key();
+    }
+    putchar('\n');
+}
+
+void cli_defecho(int argc, char* argv[])
+{
+    if (argc == 1) {
+        printf_P(PSTR("default script echo is %S\n"),
+                 (script_state & SCRIPT_ECHO_BIT) ? PSTR("on") : PSTR("off"));
+        return;
+    }
+    if (strcasecmp_P(argv[1], PSTR("on")) == 0)
+        script_state |= SCRIPT_ECHO_BIT;
+    else if (strcasecmp_P(argv[1], PSTR("off")) == 0)
+        script_state &= (uint8_t)~SCRIPT_ECHO_BIT;
+    else
+        puts_P(PSTR("usage: defecho [on|off]"));
+}
+
+void cli_rem(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+}
+
+static char* skip_ws(char* p)
+{
+    while (*p == ' ' || *p == '\t')
+        p++;
+    return p;
+}
+
+static void strip_eol(char* buf)
+{
+    size_t len = strlen(buf);
+    while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
+        buf[--len] = '\0';
+}
+
+static bool match_directive(char* line, PGM_P keyword, char** rest)
+{
+    size_t len = strlen_P(keyword);
+    if (strncasecmp_P(line, keyword, len) != 0)
+        return false;
+    char next = line[len];
+    if (next != '\0' && next != ' ' && next != '\t')
+        return false;
+    if (rest)
+        *rest = skip_ws(line + len);
+    return true;
+}
+
+static NOINLINE bool expand_script_line(char buf[MAXBUF], const char* script, int argc, char* argv[])
+{
+    char tmp[MAXBUF];
+    size_t out = 0;
+    for (const char* p = buf; *p; p++) {
+        char c = *p;
+        if ((c == '$' || c == '%') && p[1]) {
+            char next = p[1];
+            if (next == c) {
+                p++;
+            } else if (next >= '0' && next <= '9') {
+                p++;
+                int idx = next - '0';
+                const char* val = (idx < argc && argv) ? argv[idx] : (idx == 0 ? script : "");
+                size_t vlen = strlen(val);
+                if (out + vlen >= MAXBUF) {
+                    puts_P(PSTR("command line is too long"));
+                    return false;
+                }
+                memcpy(tmp + out, val, vlen);
+                out += vlen;
+                continue;
+            }
+        }
+        if (out + 1 >= MAXBUF) {
+            puts_P(PSTR("command line is too long"));
+            return false;
+        }
+        tmp[out++] = c;
+    }
+    tmp[out] = '\0';
+    memcpy(buf, tmp, out + 1);
+    return true;
+}
+
+#if FEAT_SCRIPT_FLOW
+static bool is_label_line(const char* line)
+{
+    return line[0] == ':' && (isalpha((unsigned char)line[1]) || line[1] == '_');
+}
+
+typedef struct {
+    char* ptr;
+    size_t len;
+} script_tok_t;
+
+static script_tok_t next_script_tok(char** p)
+{
+    char* start = skip_ws(*p);
+    char* end = start;
+    while (*end && *end != ' ' && *end != '\t')
+        end++;
+    *p = end;
+    return (script_tok_t){ start, (size_t)(end - start) };
+}
+
+static bool seek_script_label(FIL* fil, FILE* stream, const char* target, char buf[MAXBUF])
+{
+    if (*target == ':')
+        target++;
+    char want[32];
+    size_t wlen = 0;
+    while (target[wlen] && target[wlen] != ' ' && target[wlen] != '\t' && wlen + 1 < sizeof want) {
+        want[wlen] = target[wlen];
+        wlen++;
+    }
+    want[wlen] = '\0';
+    if (!wlen) {
+        puts_P(PSTR("usage: goto <label>"));
+        return false;
+    }
+    if (f_lseek(fil, 0) != FR_OK)
+        return false;
+#ifdef __AVR__
+    clearerr(stream);
+#else
+    (void)stream;
+#endif
+    bool found = false;
+    term_watch_ctrl_c(true);
+    while (!term_cancelled) {
+        int result;
+#ifdef __AVR__
+        result = cli_readline(stream, buf, MAXBUF);
+#else
+        result = host_script_line(fil, buf);
+#endif
+        if (result == 0)
+            break;
+        if (result < 0)
+            continue;
+        strip_eol(buf);
+        char* p = skip_ws(buf);
+        if (!is_label_line(p))
+            continue;
+        p++;
+        size_t llen = 0;
+        while (p[llen] && p[llen] != ' ' && p[llen] != '\t')
+            llen++;
+        if (llen == wlen && strncasecmp(p, want, wlen) == 0) {
+            found = true;
+            break;
+        }
+    }
+    term_watch_ctrl_c(false);
+    if (!found && !term_cancelled)
+        printf_P(PSTR("label not found: %s\n"), want);
+    return found;
+}
+
+static bool eval_script_if(char* args, char** tail)
+{
+    bool negate = false;
+    script_tok_t tok = next_script_tok(&args);
+    if (tok.len == 3 && strncasecmp_P(tok.ptr, PSTR("not"), 3) == 0) {
+        negate = true;
+        tok = next_script_tok(&args);
+    }
+    bool cond = false;
+    if (tok.len == 5 && strncasecmp_P(tok.ptr, PSTR("exist"), 5) == 0) {
+        script_tok_t path = next_script_tok(&args);
+        if (!path.len) {
+            puts_P(PSTR("usage: if [not] exist <path> <cmd>"));
+            return false;
+        }
+        char saved = path.ptr[path.len];
+        path.ptr[path.len] = '\0';
+        cond = f_stat(path.ptr, NULL) == FR_OK;
+        path.ptr[path.len] = saved;
+    } else {
+        script_tok_t op = next_script_tok(&args);
+        script_tok_t rhs = next_script_tok(&args);
+        bool eq = op.len == 2 && op.ptr[0] == '=' && op.ptr[1] == '=';
+        bool ne = op.len == 2 && op.ptr[0] == '!' && op.ptr[1] == '=';
+        if (!tok.len || (!eq && !ne) || !rhs.len) {
+            puts_P(PSTR("usage: if [not] <a> ==|!= <b> <cmd>"));
+            return false;
+        }
+        bool match = tok.len == rhs.len && strncasecmp(tok.ptr, rhs.ptr, tok.len) == 0;
+        cond = eq ? match : !match;
+    }
+    if (negate)
+        cond = !cond;
+    if (!cond)
+        return false;
+    *tail = skip_ws(args);
+    return **tail != '\0';
+}
+#endif
+
+void cli_exec(const char* filename, int argc, char* argv[])
 {
     FIL fil;          /* FAT handle for this script's lifetime. */
     char buf[MAXBUF]; /* Current command text, overwritten by dispatch. */
     if (strcasecmp_P(filename, PSTR(AUTOEXEC)) == 0 && f_stat(filename, NULL) == FR_NO_FILE)
         return;
+    if ((script_state >> SCRIPT_DEPTH_SHIFT) >= SCRIPT_MAX_DEPTH) {
+        puts_P(PSTR("script nesting too deep"));
+        return;
+    }
 #ifdef __AVR__
     FILE file;        /* Line-input stream over the FAT handle. */
     FILE* stream = &file;
 #else
     FILE* stream = NULL;
 #endif
-    if (ffw_open(&fil, stream, filename, FA_READ) == FR_OK) {
-        int result; /* Distinguish a valid line, overlong line and end of input. */
+    if (ffw_open(&fil, stream, filename, FA_READ) != FR_OK)
+        return;
+
+    script_state += 1 << SCRIPT_DEPTH_SHIFT;
+    bool echo = (script_state & SCRIPT_ECHO_BIT) != 0;
+    bool done = false;
+    int result; /* Distinguish a valid line, overlong line and end of input. */
 #ifdef __AVR__
-        while (!term_cancelled && (result = cli_readline(stream, buf, sizeof buf)) != 0) {
+    while (!done && !term_cancelled && (result = cli_readline(stream, buf, sizeof buf)) != 0) {
 #else
-        while (!term_cancelled && (result = host_script_line(&fil, buf)) != 0) {
+    while (!done && !term_cancelled && (result = host_script_line(&fil, buf)) != 0) {
 #endif
-            if (result < 0)
-                continue;
-            if (buf[0] == '\0')
-                break;
+        if (result < 0)
+            continue;
+        strip_eol(buf);
+        char* raw = skip_ws(buf);
+        if (*raw == '\0' || *raw == ';')
+            continue;
+        if (!expand_script_line(buf, filename, argc, argv))
+            continue;
+        char* line = skip_ws(buf);
+        if (*line == '\0' || *line == ';')
+            continue;
+#if FEAT_SCRIPT_FLOW
+        if (is_label_line(line))
+            continue;
+#endif
+        char* rest;
+        if (match_directive(line, PSTR("echo_on"), &rest) && *rest == '\0') {
+            echo = true;
+            continue;
+        }
+        if (match_directive(line, PSTR("echo_off"), &rest) && *rest == '\0') {
+            echo = false;
+            continue;
+        }
+        if (echo) {
             ffw_print_path(filename);
             putchar('>');
-            fputs(buf, stdout);
-            cli_dispatch(buf);
+            puts(line);
         }
-        ffw_close(&fil);
+        bool consumed = false;
+#if FEAT_SCRIPT_FLOW
+        for (;;) {
+            if (match_directive(line, PSTR("if"), &rest)) {
+                char* next_line;
+                if (!eval_script_if(rest, &next_line)) {
+                    consumed = true;
+                    break;
+                }
+                line = next_line;
+                continue;
+            }
+            if (match_directive(line, PSTR("echo_on"), &rest) && *rest == '\0') {
+                echo = true;
+                consumed = true;
+            } else if (match_directive(line, PSTR("echo_off"), &rest) && *rest == '\0') {
+                echo = false;
+                consumed = true;
+            } else if (match_directive(line, PSTR("goto"), &rest)) {
+                if (!seek_script_label(&fil, stream, rest, buf))
+                    done = true;
+                consumed = true;
+            } else if ((match_directive(line, PSTR("exit"), &rest) ||
+                        match_directive(line, PSTR("return"), &rest)) && *rest == '\0') {
+                done = true;
+                consumed = true;
+            }
+            break;
+        }
+#endif
+        if (!consumed)
+            cli_dispatch(line);
     }
+    ffw_close(&fil);
+    script_state -= 1 << SCRIPT_DEPTH_SHIFT;
 }

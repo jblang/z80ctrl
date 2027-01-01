@@ -1,12 +1,12 @@
 # Monitor enhancements
 
-**Open · 2027-01-01.** Milestones 1–5 complete on branch
-`monitor-enhancements`; baseline and Checkpoints 1–4 verified on host and
+**Open · 2027-01-01.** Milestones 1–6 complete on branch
+`monitor-enhancements`; baseline and Checkpoints 1–5 verified on host and
 AVR.
 
-**Next.** Implement Milestone 6 (`.Z8C`/`.SUB`/`.BAT` script lookup, always-on
-args, `echo`, `pause`, `defecho`, `echo_on`/`echo_off`, `rem`/`;`, nesting cap,
-and `FEAT_SCRIPT_FLOW`).
+**Next.** Complete Milestone 7 (final Rev 6 size table, user/reference doc
+updates, remove `DF.PRG` from Phase 3 of [SD card software distribution],
+final automated checks, and note pending Rev 6 disposable-card spot-checks).
 
 ## Original plan
 
@@ -257,16 +257,26 @@ Milestone 3), HEX SHA-256
    `memory-transfer-minimal`/`extras`, `cli-monitor-extras`, and
    `cpnet-fat-image-extras`), `host -t integration` (including `deltree`), and
    `audit_doxygen.py` syntax/macro check (`doxygen` not installed locally).
-6. **`.Z8C` script enhancements (`FEAT_SCRIPT_FLOW`):** Treat `.SUB` and `.BAT`
-   the same as `.Z8C` in lookup/dispatch (`.COM` → `.PRG` → `.Z8C` → `.SUB` →
-   `.BAT`), and implement always-on args, `echo`, `pause` (sharing `echo`'s
-   implementation and printing the final newline after the keypress),
-   `defecho [on|off]` (default `off`), script-only `echo_on`/`echo_off`,
-   `rem`/`;` comments, and nesting cap, plus flagged control flow. Update
-   `test_interactive.py` for the quiet `AUTOEXEC.Z8C` default, and verify with
-   host tests covering `.SUB`/`.BAT` lookup, `defecho`, `echo_on`/`echo_off`,
-   `pause`, missing args, nesting cap, `Ctrl+C`, inline Intel HEX records, and
-   `FEAT_SCRIPT_FLOW=0`.
+6. **`.Z8C` script enhancements (`FEAT_SCRIPT_FLOW`, done):** Extended
+   `find_in_path()` to `.COM` → `.PRG` → `.Z8C` → `.SUB` → `.BAT`, added
+   `echo`/`pause` (shared `cli_echo()` printing the final newline after the
+   keypress), `defecho [on|off]` (default `off`), `rem`, `;` comments, and
+   `FEAT_SCRIPT_FLOW` `do`. Replaced `"scripts take no arguments"` with
+   always-on `$0`–`$9`/`%0`–`%9`/`$$`/`%%` expansion, script-only
+   `echo_on`/`echo_off`, depth cap `4` (1 B `script_state` SRAM), and
+   `FEAT_SCRIPT_FLOW` `:label` (`[A-Za-z_]`), `goto` (`f_lseek`), single-line
+   `if [not] exist` and `==`/`!=`, and `exit`/`return`. Updated
+   `test_interactive.py` and `test_terminal.py` for quiet `AUTOEXEC.Z8C`, and
+   verified stock `rev6` (`101,128 B` flash, `+11,368 B` vs. baseline /
+   `+2,722 B` vs. Checkpoint 4; `4,772 B` static SRAM, `+2 B` vs. baseline /
+   `+1 B` vs. Checkpoint 4; HEX SHA-256
+   `00b629006d069a214f933482774f5c395ff23241b2b6f3aad2361147c87510cb`),
+   minimal monitor flags (`96,954 B` flash, `4,772 B` SRAM),
+   `FEAT_SCRIPT_FLOW=0` only (`99,796 B` flash; `FEAT_SCRIPT_FLOW` =
+   `+1,332 B`), all monitor flags on (`102,306 B` flash, `4,790 B` SRAM),
+   `rev4` (`100,434 B` flash, `4,769 B` SRAM), `host -t check`, and
+   `host -t integration` (including `scripts`, `startup`, `hex`, and
+   `terminal`).
 7. **Size, build, docs, and Rev 6 verification:** Record Rev 6 flash and
    static SRAM deltas per flag configuration, run
    `python3 -B docs/review.py check` and `python3 -B docs/check_links.py`,

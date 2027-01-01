@@ -207,7 +207,7 @@ def check(profile, options, out, doxygen):
         assert f"{handler}," in handler_list, (profile, handler)
     for handler in ("cli_bench", "cli_erase", "cli_flash", "cli_bdosdbg", "cli_rx", "cli_sx", "cli_vol", "cli_label"):
         assert (f"{handler}," in handler_list) == (profile == "optional"), (profile, handler)
-    for handler in ("cli_boot", "cli_romwbw", "cli_mount", "cli_unmount", "cli_date", "cli_base", "cli_tmsreg", "cli_share", "cli_unshare", "cli_path", "cli_deltree"):
+    for handler in ("cli_boot", "cli_romwbw", "cli_mount", "cli_unmount", "cli_date", "cli_base", "cli_tmsreg", "cli_share", "cli_unshare", "cli_path", "cli_deltree", "cli_do"):
         assert (f"{handler}," in handler_list) == (profile != "minimal"), (profile, handler)
 
     setter = member("firmware/lib/emulation/bdos/internal.h", "record_set_byte_count")

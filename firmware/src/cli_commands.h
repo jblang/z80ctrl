@@ -48,6 +48,7 @@ CMD("cp", 2, CLI_ANY, "[-f] <from> <to>", "", cli_copy)
 CMD("date", 0, 7, "[yy mm dd wd hh mm ss]", "display or set the date on the rtc", cli_date)
 #endif
 CMD("debug", 0, 1, CLI_U_ADDR_OPT, "debug code at address (alias c)", cli_debug)
+CMD("defecho", 0, 1, "[on|off]", "set default script command echo", cli_defecho)
 CMD("del", 1, CLI_ANY, CLI_U_FILENAME, "erase a file (alias era, rm)", cli_del)
 #if FEAT_DELTREE
 #if FEAT_FORCE_DELETE
@@ -61,8 +62,12 @@ CMD("dir", 0, CLI_ANY, "[opts] [path]", "shows directory listing in long format"
 #if FEAT_DISASM
 CMD("disasm", 1, 2, "<start> [end]", "disassembles memory location", cli_disasm)
 #endif
+#if FEAT_SCRIPT_FLOW
+CMD("do", 1, CLI_ANY, "<script> [args...]", "run a script file", cli_do)
+#endif
 CMD("dump", 0, 2, CLI_U_ADDR_END, "dump memory in hex and ascii (alias d)", cli_dump)
 CMD("d", 0, 2, CLI_U_ADDR_END, "", cli_dump)
+CMD("echo", 0, CLI_ANY, "[text ...]", "print text to the console", cli_echo)
 CMD("era", 1, CLI_ANY, CLI_U_FILENAME, "", cli_del)
 #if FEAT_SST_FLASH
 CMD("erase", 1, 1, "<addr|all>", "erase flash ROM", cli_erase)
@@ -100,12 +105,14 @@ CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
 #if FEAT_SEARCH_PATH
 CMD("path", 0, 1, "[\\dir1;\\dir2;...]", "set or display the program and script search path", cli_path)
 #endif
+CMD("pause", 0, CLI_ANY, "[text ...]", "print text and wait for a keypress", cli_echo)
 CMD("poke", 1, CLI_ANY, "<addr> [values]+", "poke values into memory", cli_poke)
 CMD("pwd", 0, 0, "", "print current directory", cli_pwd)
 #ifndef __AVR__
 CMD("quit", 0, 0, "", "close the disk image and exit the host monitor", cli_quit)
 #endif
 CMD("rd", 1, CLI_ANY, CLI_U_PATH, "", cli_del)
+CMD("rem", 0, CLI_ANY, "[comment]", "ignore a comment line", cli_rem)
 CMD("ren", 2, CLI_ANY, CLI_U_FROM_TO, "rename/move a file or directory (alias mv)", cli_ren)
 #if FEAT_DELTREE && FEAT_FORCE_DELETE
 CMD("rm", 1, CLI_ANY, "[-rf] <path>", "", cli_del)

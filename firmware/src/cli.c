@@ -353,19 +353,22 @@ typedef enum {
     PROGRAM_COM,    /**< Standalone CP/M program. */
     PROGRAM_PRG,    /**< Native program. */
     PROGRAM_Z8C,    /**< Monitor script. */
+    PROGRAM_SUB,    /**< CP/M-style submit script alias. */
+    PROGRAM_BAT,    /**< DOS-style batch script alias. */
     PROGRAM_NONE    /**< No matching file. */
 } program_t;
 
 /** @brief File extensions indexed by program_t. */
-static const char suffixes[][5] PROGMEM = { ".com", ".prg", ".z8c" };
+static const char suffixes[][5] PROGMEM = { ".com", ".prg", ".z8c", ".sub", ".bat" };
 
-/** @brief Resolve a command without changing the working directory.
+/** @brief Resolve a command or script without changing the working directory.
  * @param name Command token, possibly with a directory or extension.
  * @param[out] filename Buffer of MAXBUF bytes for the first matching path.
  * @param[out] info Metadata for the matching file.
+ * @param first_type Lowest @ref program_t candidate to test.
  * @return The file type, or PROGRAM_NONE when lookup fails.
  */
-static program_t find_program(const char* name, char* filename, FILINFO* info)
+static program_t find_in_path(const char* name, char* filename, FILINFO* info, uint8_t first_type)
 {
     const char* base = name;
     const char* separator;
@@ -375,7 +378,7 @@ static program_t find_program(const char* name, char* filename, FILINFO* info)
     char* dest = filename;
     for (uint8_t i = 0; ; ++i) {
         size_t available = MAXBUF - (dest - filename);
-        for (uint8_t type = FEAT_BDOS_FAT ? PROGRAM_COM : PROGRAM_PRG; type < PROGRAM_NONE; ++type) {
+        for (uint8_t type = first_type; type < PROGRAM_NONE; ++type) {
             PGM_P suffix = suffixes[type];
             if (ext && strcasecmp_P(ext, suffix))
                 continue;
@@ -395,17 +398,26 @@ static program_t find_program(const char* name, char* filename, FILINFO* info)
     }
 }
 
-/** @brief A script needs its resolved name only after token processing ends. */
+static program_t find_program(const char* name, char* filename, FILINFO* info)
+{
+    return find_in_path(name, filename, info, FEAT_BDOS_FAT ? PROGRAM_COM : PROGRAM_PRG);
+}
+
+/** @brief A script needs its resolved name and positional arguments after dispatch ends. */
 typedef union {
     char* argv[MAXARGS];   /**< Borrowed command tokens and a NULL sentinel. */
-    char script[MAXBUF];   /**< Resolved script name for nested dispatch. */
+    struct {
+        char script[MAXBUF]; /**< Resolved script name for nested dispatch. */
+        char* args[10];      /**< Up to ten positional arguments (`$0`-`$9`). */
+        uint8_t argc;        /**< Number of valid entries in args. */
+    } exec;
 } command_t;
 
 /** @brief Launch a program or hand a resolved script back to the dispatcher.
  * Return before entering a nested script to release the lookup and loader buffers.
  * @param argc Argument count including the requested name.
- * @param[in,out] cmd Original tokens, replaced by the script path on a script match.
- * @return True when the dispatcher should execute cmd->script.
+ * @param[in,out] cmd Original tokens, replaced by the script path and args on a script match.
+ * @return True when the dispatcher should execute cmd->exec.
  */
 static NOINLINE bool launch(int argc, command_t* cmd)
 {
@@ -421,18 +433,41 @@ static NOINLINE bool launch(int argc, command_t* cmd)
         run_prg(filename, argc, argv);
         break;
     case PROGRAM_Z8C:
-        if (argc != 1) {
-            puts_P(PSTR("scripts take no arguments"));
-            break;
-        }
-        strcpy(cmd->script, filename);
+    case PROGRAM_SUB:
+    case PROGRAM_BAT: {
+        uint8_t n = argc < 10 ? (uint8_t)argc : 10;
+        char* saved[10];
+        for (uint8_t i = 0; i < n; i++)
+            saved[i] = argv[i];
+        strcpy(cmd->exec.script, filename);
+        for (uint8_t i = 0; i < n; i++)
+            cmd->exec.args[i] = saved[i];
+        cmd->exec.argc = n;
         return true;
+    }
     case PROGRAM_NONE:
         printf_P(PSTR("unknown command: %s. type help for list.\n"), argv[0]);
         break;
     }
     return false;
 }
+
+#if FEAT_SCRIPT_FLOW
+void cli_do(int argc, char* argv[])
+{
+    char filename[MAXBUF];
+    FILINFO info;
+    if (find_in_path(argv[1], filename, &info, PROGRAM_Z8C) == PROGRAM_NONE) {
+        if (strlen(argv[1]) >= MAXBUF ||
+            f_stat(argv[1], &info) != FR_OK || (info.fattrib & AM_DIR)) {
+            printf_P(PSTR("script not found: %s\n"), argv[1]);
+            return;
+        }
+        strcpy(filename, argv[1]);
+    }
+    cli_exec(filename, argc - 1, &argv[1]);
+}
+#endif
 
 /** @brief Resolve a RAM command name against the packed strings in AVR flash.
  * @param commands Start of the packed built-in command strings in AVR flash.
@@ -472,6 +507,11 @@ static NOINLINE void dispatch_line(char* buf, command_t* scratch)
         return;
     }
 #endif
+    const char* p = buf;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    if (*p == ';' || *p == '\0' || *p == '\r' || *p == '\n')
+        return;
     char** argv = scratch->argv;
     /* Each token points into buf. Reserve one slot for the NULL sentinel. */
     int argc = 0;
@@ -506,7 +546,7 @@ static NOINLINE void dispatch_line(char* buf, command_t* scratch)
         return;
     }
     if (launch(argc, scratch))
-        cli_exec(scratch->script);
+        cli_exec(scratch->exec.script, scratch->exec.argc, scratch->exec.args);
     cli_check_media_after();
 }
 
@@ -590,6 +630,6 @@ void cli_loop(void)
 void cli_start(void)
 {
     puts_P(PSTR("\n\ntype help to list available commands; about for credits"));
-    cli_exec(AUTOEXEC);
+    cli_exec(AUTOEXEC, 0, NULL);
     cli_loop();
 }

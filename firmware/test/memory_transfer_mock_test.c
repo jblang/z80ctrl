@@ -750,6 +750,18 @@ static void check_optional_monitor(void)
     cli_vol(1, vol_args);
     assert(label_gets == 2);
 #endif
+    char* echo_args[] = { "echo", "hello", "world", NULL };
+    cli_echo(3, echo_args);
+    char* echo_empty[] = { "echo", NULL };
+    cli_echo(1, echo_empty);
+    char* def_on[] = { "defecho", "on", NULL };
+    char* def_q[] = { "defecho", NULL };
+    char* def_off[] = { "defecho", "off", NULL };
+    cli_defecho(2, def_on);
+    cli_defecho(1, def_q);
+    cli_defecho(2, def_off);
+    char* rem_args[] = { "rem", "ignored", NULL };
+    cli_rem(2, rem_args);
 #if FEAT_DELTREE && FEAT_FORCE_DELETE
     reset();
     stat_info.fattrib = AM_ARC;

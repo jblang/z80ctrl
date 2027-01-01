@@ -244,7 +244,7 @@ def run(workdir, runner, card, packaged):
         require(other.returncode == 1 and b"Cannot lock FAT image" in other.stderr and not other.stdout,
                 image, "exclusive image access", other)
         if card:
-            require(b"autoexec.z8c>/examples/greet.prg\nHello from my program!" in startup,
+            require(b"Hello from my program!" in startup and b"autoexec.z8c>" not in startup,
                     image, "startup greeting", startup)
         listing = console.expect(PROMPT, b"lx\x7fs\r")
         require(listing.startswith(b"lx\b \bs\n") and b"SOURCE.TXT" in listing, image, "Backspace", listing)

@@ -359,13 +359,39 @@ void cli_rx(int argc, char* argv[]);
  * @param argv Command name followed by the input path.
  */
 void cli_sx(int argc, char* argv[]);
-/** @brief Read, echo and dispatch lines from a FAT batch file.
+/** @brief Read and dispatch lines from a FAT batch script (`.Z8C`, `.SUB`, or `.BAT`).
  *
  * Overlong lines are discarded and processing resumes on the following line.
- * The file remains open until the script ends and nested dispatch has returned.
+ * Positional arguments `$0`-`$9` and `%0`-`%9` expand from `argv` (with `$0`/`%0`
+ * falling back to `filename`). The file remains open until the script ends and
+ * nested dispatch has returned.
  * @param filename Script path. An absent @ref AUTOEXEC is silently skipped.
+ * @param argc Number of positional entries in `argv` (0 for @ref AUTOEXEC).
+ * @param argv Borrowed argument vector (`argv[0]` is the invoked script name), or NULL.
  */
-void cli_exec(char* filename);
+void cli_exec(const char* filename, int argc, char* argv[]);
+/** @brief Print arguments verbatim; `pause` waits for a keypress before the final newline.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional text tokens.
+ */
+void cli_echo(int argc, char* argv[]);
+/** @brief Query or set the default script command echo state (`off` initially).
+ * @param argc Argument count including the command name.
+ * @param argv Command name optionally followed by `on` or `off`.
+ */
+void cli_defecho(int argc, char* argv[]);
+/** @brief Ignore a comment line.
+ * @param argc Argument count including the command name.
+ * @param argv Ignored comment tokens.
+ */
+void cli_rem(int argc, char* argv[]);
+#if FEAT_SCRIPT_FLOW
+/** @brief Resolve and run a monitor script with optional positional arguments.
+ * @param argc Argument count including the command name.
+ * @param argv Command name, script path or name, and optional script arguments.
+ */
+void cli_do(int argc, char* argv[]);
+#endif
 
 /* io.c */
 /** @brief Report detected memory, configured software peripherals, and probed hardware ports.

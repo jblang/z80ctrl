@@ -27,7 +27,8 @@ def check_hex(workdir, execute):
             b":020000022001DB\r:010000007689\rreset\rbase\r:00000001FF\rdump 10 10\rquit\r")
     output = execute(image, "interactive", keys=keys).replace("\r", "")
     require(output.count("loaded 255 bytes total from 2ff01-2ffff\n") == 2
-            and "autoexec.z8c>base\ncurrent base address is 10000\n" in output,
+            and "autoexec.z8c>base" not in output
+            and "current base address is 10000\n" in output,
             image, "startup and prompt loads with restored base", output)
     require("checksum mismatch on line 1\nloaded 0 bytes total with 1 errors" in output
             and "error opening 'MISSING.HEX'" in output,
@@ -144,6 +145,74 @@ def check_deltree(workdir, card, execute):
     mtools("mdir", image, "::/TREERDO/LOCK.TXT")
 
 
+def check_scripts(workdir, card, execute):
+    # Exercise .Z8C/.SUB/.BAT lookup, do, args ($0-$9, %0-%9, $$, %%), echo/pause/rem/;,
+    # defecho/echo_on/echo_off nesting restoration, nesting cap, goto/:label/if/exit/return,
+    # inline Intel HEX records, and Ctrl+C loop cancel.
+    (card / "ARGS.Z8C").write_bytes(
+        b"rem comment line\r\n"
+        b";semicolon comment\r\n"
+        b" ; indented semicolon\r\n"
+        b"echo $0 %1 $2 $$ %%\r\n"
+        b"echo_on\r\n"
+        b"echo nested_on\r\n"
+        b"SUBTEST.SUB alpha\r\n"
+        b"echo after_sub\r\n"
+        b"echo_off\r\n"
+        b"if \"$2\" == \"\" echo empty_two\r\n"
+        b"if not foo == bar echo neq_ok\r\n"
+        b"if foo != bar echo bang_ok\r\n"
+        b"if exist SOURCE.TXT echo exist_ok\r\n"
+        b"if not exist NOPE.TXT echo notexist_ok\r\n"
+        b"goto :skip\r\n"
+        b"echo skipped\r\n"
+        b":skip\r\n"
+        b"echo jumped\r\n"
+        b"goto MISSING\r\n"
+        b"echo unreachable\r\n"
+    )
+    (card / "SUBTEST.SUB").write_bytes(b"echo sub:$1\r\necho_off\r\nreturn\r\necho bad\r\n")
+    (card / "BATTEST.BAT").write_bytes(b"echo bat:%1\r\nexit\r\necho bad\r\n")
+    (card / "HEXSCR.Z8C").write_bytes(b":0312340012ABCD2D\r\n:00000001FF\r\nsavehex 1234 1236\r\n")
+    (card / "DEPTH.Z8C").write_bytes(b"DEPTH\r\n")
+    (card / "PAUSETST.Z8C").write_bytes(b"pause Press key\r\necho done\r\n")
+    image = workdir / "scripts.img"
+    seed(card, image)
+    keys = (b"defecho\r"
+            b"ARGS one\r"
+            b"do BATTEST two\r"
+            b"HEXSCR\r"
+            b"DEPTH\r"
+            b"PAUSETST\r "
+            b";top comment\r"
+            b"rem top rem\r"
+            b"quit\r")
+    output = execute(image, "interactive", keys=keys).replace("\r", "")
+    require("default script echo is off\n" in output, image, "defecho default off", output)
+    for expected in (
+        "ARGS one $ %\n",
+        "ARGS.z8c>echo nested_on\nnested_on\n",
+        "sub:alpha\n",
+        "ARGS.z8c>echo after_sub\nafter_sub\n",
+        "empty_two\n",
+        "neq_ok\n",
+        "bang_ok\n",
+        "exist_ok\n",
+        "notexist_ok\n",
+        "jumped\n",
+        "label not found: MISSING\n",
+        "bat:two\n",
+        ":0312340012ABCD2D\n:00000001FF\n",
+        "script nesting too deep\n",
+        "Press key\ndone\n",
+    ):
+        require(expected in output, image, repr(expected), output)
+    for forbidden in ("skipped\n", "unreachable\n", "bad\n"):
+        require(forbidden not in output, image, f"did not expect {forbidden!r}", output)
+    for name in ("ARGS.Z8C", "SUBTEST.SUB", "BATTEST.BAT", "HEXSCR.Z8C", "DEPTH.Z8C", "PAUSETST.Z8C"):
+        (card / name).unlink()
+
+
 def run(workdir, execute):
     check_hex(workdir, execute)
     card = workdir / "card"
@@ -151,6 +220,7 @@ def run(workdir, execute):
     (card / "SOURCE.TXT").write_bytes(b"session contents\r\n")
     check_paging(workdir, card, execute)
     check_deltree(workdir, card, execute)
+    check_scripts(workdir, card, execute)
     check_poke(workdir, card, execute)
     check_debug_files(workdir, card, execute)
     check_halt_io(workdir, card, execute)
@@ -225,13 +295,15 @@ def run(workdir, execute):
     (card / "TOOLS" / "OUTER.Z8C").write_bytes(b"path ;\nINIT\n")
     startup = workdir / "startup.img"
     seed(card, startup)
-    output = execute(startup, "interactive", keys=b"about\rpath /TOOLS\router\rquit\r").replace("\r", "")
-    require(output.startswith(banner + hint + "autoexec.z8c>cd WORK\nautoexec.z8c>INIT.Z8C\n")
-            and "INIT.Z8C>base 10000" in output and "base 20000" not in output
+    output = execute(startup, "interactive", keys=b"about\rdefecho on\rpath /TOOLS\router\rquit\r").replace("\r", "")
+    require(output.startswith(banner + hint)
+            and "autoexec.z8c>" not in output
+            and "INIT.Z8C>" not in output
+            and "base 20000" not in output
             and output.count("command line is too long") == 2
             and "\\TOOLS\\outer.z8c>path ;" in output and "\\TOOLS\\outer.z8c>INIT" in output
             and "INIT.z8c>base 10000" in output
-            and "autoexec.z8c>base\ncurrent base address is 30000\nz80ctrl:\\WORK>about\n" in output,
+            and "current base address is 30000\nz80ctrl:\\WORK>about\n" in output,
             startup, "run startup and nested scripts before the first prompt", output)
     require(output.count("by J.B. Langston") == 2 and "MIT License" in output
             and "FatFS License" in output and output.endswith("z80ctrl:\\WORK>quit\n"),
