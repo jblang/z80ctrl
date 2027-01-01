@@ -76,7 +76,7 @@ as usual. A value of `1` enables a feature and `0` disables it.
 | `FEAT_SIMH_FLOPPY=0` | Removes the Altair 88-DISK controller and `boot`. The four ACIA pairs remain available. |
 | `FEAT_FASTSEEK=0` | Saves RAM and flash by omitting FatFs cluster maps. Seeking in floppy and hard disk images can take longer. |
 | `FEAT_SEARCH_PATH=0` | Removes the monitor `path` command and search directories for programs, scripts and standalone CP/M support files. Local and explicit paths still work. |
-| `FEAT_DIR_SORT=0` | Removes directory sorting (`/o`, `-S`, `-t`, `-r`, `-U`, and `ls` default name sort). Wide, detailed, `/a`/`-a`, and `/p`/`-m` paging stay available in FAT order. |
+| `FEAT_DIR_SORT=0` | Removes directory sorting (`/o`, `-S`, `-t`, `-r`, `-U`, and default name sort). Wide, detailed, `/a`/`-a`, and `/p`/`-m` paging stay available in FAT order. |
 | `FEAT_DELTREE=0` | Removes `deltree` and `rm -r`. Single-file deletes and empty-directory `rmdir`/`rd` stay available. |
 | `FEAT_SCRIPT_FLOW=0` | Removes `do`, `:label`, `goto`, single-line `if`, and `exit`/`return` from scripts. Positional args, `echo`, `pause`, `defecho`, `echo_on`/`echo_off`, and `rem`/`;` stay available. |
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |

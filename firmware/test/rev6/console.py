@@ -80,7 +80,9 @@ class Console:
         echo, _, reply = out.partition(b"\n")
         wanted = line[3:] if line.startswith("cd ") else before
         require(echo == line.encode() and self.cwd == wanted, f"{line}: {out!r} at {self.cwd}")
-        if (line in ("dir", "ls") or line.startswith(("dir ", "ls "))) and reply.strip() == b"file not found":
+        if ((line in ("dir", "ls") or line.startswith(("dir ", "ls ")))
+                and (reply.strip() == b"file not found"
+                     or reply.rstrip().endswith(b"\nfile not found"))):
             return b""
         require(not re.search(rb"(?im)^(?:error|invalid|unknown|failed|fail:|file not found)(?:[ :]|$)", reply),
                 f"{line}: {reply!r}")
@@ -97,13 +99,9 @@ class Console:
         listing = self.monitor(("ls " + path).strip())
         if not listing:
             return set()
-        names, count = listing.rstrip().rsplit(b"\n", 1)
-        # Wide ls prints 13-byte columns. A full 8.3 directory name and
-        # its backslash leave no space before the next entry.
-        files = {row[i:i+13].rstrip().decode("cp437").upper().replace("\\", "/")
-                 for row in names.splitlines() for i in range(0, len(row), 13)}
-        require(count == f"{len(files)} item(s)".encode(), f"Invalid listing {listing!r}")
-        return files
+        # Wide ls prints 16-byte columns with trailing '/' on directories.
+        return {token.decode("cp437").upper().replace("\\", "/")
+                for row in listing.splitlines() for token in row.split()}
 
     def guest(self, line, expected=None, prompt=CPM):
         self.send(line, guest=True)

@@ -18,9 +18,11 @@ Then type `greet` to run it. The program prints a greeting and executes a Z80
 
 ```text
 Z:\>dir /GREET.PRG
-2026-01-01 12:00 ----a      128 GREET.PRG
-1 item(s), 128 byte(s)
-... KiB free
+ Directory of Z:\
+
+GREET    PRG      128 01-01-26 12:00p ---a
+      1 file(s)      128 bytes
+      0 dir(s)  ... KiB free
 Z:\>greet
 Hello from my program!
 Z:\>
@@ -53,7 +55,6 @@ Z:\>copy /GREET.PRG /TEMP/GREET.PRG
 Z:\>cd /TEMP
 Z:\TEMP>ls
 GREET.PRG
-1 item(s)
 Z:\TEMP>
 ```
 
@@ -64,7 +65,6 @@ Rename the copy, then delete it. Once the directory is empty, `dir` prints
 Z:\TEMP>ren GREET.PRG DEMO.PRG
 Z:\TEMP>ls
 DEMO.PRG
-1 item(s)
 Z:\TEMP>del DEMO.PRG
 Z:\TEMP>dir
 file not found
@@ -373,8 +373,11 @@ drives are in use. If `B:` is free, check the filename and mount it there.
 
 ```text
 Z:\>dir /WORK.DSK
-WORK.DSK
-1 item(s)
+ Directory of Z:\
+
+WORK     DSK      ... 01-01-26 12:00p ---a
+      1 file(s)      ... bytes
+      0 dir(s)  ... KiB free
 Z:\>mount B: /WORK.DSK
 Z:\>mount
 B: WORK.DSK (R/W)

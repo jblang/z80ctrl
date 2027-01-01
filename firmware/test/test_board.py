@@ -504,7 +504,7 @@ class ConsoleTests(unittest.TestCase):
         self.c.cwd = "/"
 
     def test_full_width_directory_names_touch(self):
-        listing = b"20261216.001\\20261216.002\\\n20261216.003\\\n3 item(s)\n"
+        listing = b"20261216.001/   20261216.002/\n20261216.003/\n"
         with patch.object(self.c, "monitor", return_value=listing):
             self.assertEqual(self.c.listing("/BACKUPS"),
                              {"20261216.001/", "20261216.002/", "20261216.003/"})

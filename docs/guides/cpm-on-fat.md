@@ -83,8 +83,11 @@ Ok
 SYSTEM
 
 Z:\CCGAMES\DISK1>dir BASNOTE.TXT
-BASNOTE.TXT
-1 item(s)
+ Directory of Z:\CCGAMES\DISK1
+
+BASNOTE  TXT      ... 01-01-26 12:00p ---a
+      1 file(s)      ... bytes
+      0 dir(s)  ... KiB free
 ```
 
 On your computer you’ll find the note alongside `BAGELS.BAS`. For more

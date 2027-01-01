@@ -118,6 +118,16 @@ typedef struct {
 #endif
 } dir_opts_t;
 
+/** @brief Mutable listing counters and pagination state shared across entries. */
+typedef struct {
+    uint8_t maxcnt;       /**< Wide-mode columns per row. */
+    UINT files;           /**< Non-directory entries printed. */
+    UINT dirs;            /**< Directory entries printed. */
+    uint32_t total_bytes; /**< Sum of visible non-directory file sizes. */
+    uint8_t lines;        /**< Lines printed since the last pager pause. */
+    bool stopped;         /**< Set when the user quits the pager. */
+} dir_state_t;
+
 static void copy_dir_entry(dir_entry_t* dst, const FILINFO* src)
 {
     memcpy(dst->fname, src->fname, sizeof dst->fname);
@@ -219,43 +229,101 @@ static bool parse_dir_unix_opt(char flag, void* ctx)
 
 static void print_attrs(BYTE fattrib)
 {
-    putchar((fattrib & AM_DIR) ? 'd' : '-');
     putchar((fattrib & AM_RDO) ? 'r' : '-');
     putchar((fattrib & AM_HID) ? 'h' : '-');
     putchar((fattrib & AM_SYS) ? 's' : '-');
     putchar((fattrib & AM_ARC) ? 'a' : '-');
 }
 
-static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, uint8_t maxcnt,
-                            UINT* cnt, uint32_t* total_bytes, uint8_t* lines)
+/* Keep MAXBUF off cli_dir()'s frame before dir_run_sorted() allocates its buffer. */
+static NOINLINE uint8_t print_dos_dir_header(const char* dir_path)
+{
+    uint8_t lines = 0;
+#if FEAT_VOL_LABEL
+    char label[12];
+    DWORD vsn = 0;
+    if (ffw_getlabel(label, &vsn) == FR_OK) {
+        if (label[0])
+            printf_P(PSTR(" Volume in drive Z is %s\n"), label);
+        else
+            puts_P(PSTR(" Volume in drive Z has no label"));
+        printf_P(PSTR(" Volume Serial Number is %04X-%04X\n"),
+                 (unsigned)(vsn >> 16), (unsigned)(vsn & 0xffff));
+        lines += 2;
+    }
+#endif
+    fputs_P(PSTR(" Directory of Z:"), stdout);
+    char resolved[MAXBUF];
+    ffw_print_path(resolve_absolute(dir_path, resolved, sizeof resolved) == FR_OK
+                       ? resolved
+                       : dir_path);
+    fputs_P(PSTR("\n\n"), stdout);
+    lines += 2;
+    return lines;
+}
+
+static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_state_t* st)
 {
     bool is_dir = (e->fattrib & AM_DIR) != 0;
-    if (!is_dir)
-        *total_bytes += e->fsize;
+    UINT cnt = st->files + st->dirs;
+    if (is_dir)
+        st->dirs++;
+    else {
+        st->files++;
+        st->total_bytes += e->fsize;
+    }
 
     if (opts->long_fmt) {
         unsigned mon = (e->fdate >> 5) & 0x0f;
         unsigned day = e->fdate & 0x1f;
-        if (e->fdate == 0 || mon == 0 || day == 0)
-            fputs_P(PSTR("---- -- -- --:-- "), stdout);
-        else
-            printf_P(PSTR("%04u-%02u-%02u %02u:%02u "),
-                     (unsigned)((e->fdate >> 9) + 1980), mon, day,
-                     (unsigned)(e->ftime >> 11), (unsigned)((e->ftime >> 5) & 0x3f));
+        bool valid_date = e->fdate != 0 && mon != 0 && day != 0;
 
-        print_attrs(e->fattrib);
-
-        if (is_dir)
-            printf_P(PSTR("    <DIR> %s\n"), e->fname);
-        else
-            printf_P(PSTR(" %8lu %s\n"), (unsigned long)e->fsize, e->fname);
-        (*cnt)++;
-        return !opts->paged || term_page(lines, screenheight);
+        if (opts->unix_mode) {
+            putchar(is_dir ? 'd' : '-');
+            print_attrs(e->fattrib);
+            printf_P(PSTR(" %8lu "), (unsigned long)e->fsize);
+            if (!valid_date)
+                fputs_P(PSTR("---- -- -- --:-- "), stdout);
+            else
+                printf_P(PSTR("%04u-%02u-%02u %02u:%02u "),
+                         (unsigned)((e->fdate >> 9) + 1980), mon, day,
+                         (unsigned)(e->ftime >> 11), (unsigned)((e->ftime >> 5) & 0x3f));
+            printf_P(PSTR("%s\n"), e->fname);
+        } else {
+            char base[9];
+            const char* dot = e->fname[0] == '.' ? NULL : strchr(e->fname, '.');
+            const char* ext = dot ? dot + 1 : "";
+            size_t blen = dot ? (size_t)(dot - e->fname) : strlen(e->fname);
+            if (blen > 8)
+                blen = 8;
+            memcpy(base, e->fname, blen);
+            base[blen] = '\0';
+            printf_P(PSTR("%-8s %-3s "), base, ext);
+            if (is_dir)
+                fputs_P(PSTR("<DIR>    "), stdout);
+            else
+                printf_P(PSTR("%8lu "), (unsigned long)e->fsize);
+            if (!valid_date) {
+                fputs_P(PSTR("-- -- -- --:--  "), stdout);
+            } else {
+                unsigned year = ((e->fdate >> 9) + 1980) % 100;
+                unsigned hour = e->ftime >> 11;
+                char ampm = hour >= 12 ? 'p' : 'a';
+                hour %= 12;
+                if (hour == 0)
+                    hour = 12;
+                printf_P(PSTR("%02u-%02u-%02u %2u:%02u%c "),
+                         mon, day, year, hour, (unsigned)((e->ftime >> 5) & 0x3f), ampm);
+            }
+            print_attrs(e->fattrib);
+            putchar('\n');
+        }
+        return !opts->paged || term_page(&st->lines, screenheight);
     }
 
-    if (*cnt % maxcnt == 0 && *cnt != 0) {
+    if (cnt % st->maxcnt == 0 && cnt != 0) {
         putchar('\n');
-        if (opts->paged && !term_page(lines, screenheight))
+        if (opts->paged && !term_page(&st->lines, screenheight))
             return false;
     }
     char buf[15];
@@ -274,9 +342,8 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, uint8_
     } else {
         memcpy(buf, e->fname, len + 1);
     }
-    uint8_t col = *cnt % maxcnt;
-    printf_P(col + 1 == maxcnt ? PSTR("%s") : PSTR("%-16s"), buf);
-    (*cnt)++;
+    uint8_t col = cnt % st->maxcnt;
+    printf_P(col + 1 == st->maxcnt ? PSTR("%s") : PSTR("%-16s"), buf);
     return true;
 }
 
@@ -322,8 +389,7 @@ static int dir_cmp(const dir_entry_t* a, const dir_entry_t* b, const dir_opts_t*
 
 /* Keep the 4.2 KB sort buffer out of cli_dir() so unsorted streaming stays small on stack. */
 static NOINLINE FRESULT dir_run_sorted(DIR* dir, FILINFO* finfo, const dir_opts_t* opts,
-                                       uint8_t maxcnt, UINT* cnt, uint32_t* total_bytes,
-                                       uint8_t* lines, bool* stopped, bool* overflow)
+                                       dir_state_t* st, bool* overflow)
 {
     dir_entry_t entries[DIR_SORT_MAX];
     UINT n = 0;
@@ -337,8 +403,8 @@ static NOINLINE FRESULT dir_run_sorted(DIR* dir, FILINFO* finfo, const dir_opts_
                 *overflow = true;
                 puts_P(PSTR("directory too large to sort; showing unsorted"));
                 for (UINT i = 0; i < n && !term_cancelled; i++) {
-                    if (!print_dir_entry(&entries[i], opts, maxcnt, cnt, total_bytes, lines)) {
-                        *stopped = true;
+                    if (!print_dir_entry(&entries[i], opts, st)) {
+                        st->stopped = true;
                         break;
                     }
                 }
@@ -362,8 +428,8 @@ static NOINLINE FRESULT dir_run_sorted(DIR* dir, FILINFO* finfo, const dir_opts_
         }
     }
     for (UINT i = 0; i < n && !term_cancelled; i++) {
-        if (!print_dir_entry(&entries[i], opts, maxcnt, cnt, total_bytes, lines)) {
-            *stopped = true;
+        if (!print_dir_entry(&entries[i], opts, st)) {
+            st->stopped = true;
             break;
         }
     }
@@ -380,7 +446,7 @@ void cli_dir(int argc, char* argv[])
         .show_all = false,
         .paged = false,
 #if FEAT_DIR_SORT
-        .sort_key = unix_mode ? SORT_NAME : SORT_NONE,
+        .sort_key = SORT_NAME,
         .sort_rev = false,
         .dirs_first = false,
 #endif
@@ -398,12 +464,14 @@ void cli_dir(int argc, char* argv[])
     FILINFO finfo;                             /* Current matching directory entry. */
     DIR dir;                                   /* FatFs search cursor. */
     char* dirname = argc == 1 ? "." : argv[1]; /* Path or pattern to resolve. */
+    const char* dir_path = dirname;            /* Directory path shown in DOS header. */
 
     FRESULT fr = f_findfirst(&dir, &finfo, dirname, "*"); /* Search result or error. */
     if (argc > 1 && (fr == FR_NO_PATH || fr == FR_INVALID_NAME)) {
         const char* parent; /* Parent directory, or NULL for a bare pattern. */
         const char* pattern = ffw_splitpath(dirname, &parent); /* Final path component. */
-        fr = f_findfirst(&dir, &finfo, parent ? parent : ".", pattern);
+        dir_path = parent ? parent : ".";
+        fr = f_findfirst(&dir, &finfo, dir_path, pattern);
     }
     if (fr != FR_OK) {
         printf_P(PSTR("error opening directory: %S\n"), ffw_error(fr));
@@ -413,27 +481,24 @@ void cli_dir(int argc, char* argv[])
     uint8_t maxcnt = screenwidth / 16; /* Number of entry columns per row. */
     if (!maxcnt)
         maxcnt = 1;
-    UINT cnt = 0;                      /* Entries printed, across all rows. */
-    uint32_t total_bytes = 0;          /* Sum of visible non-directory file sizes. */
-    uint8_t lines = 0;                 /* Lines printed since the last pager pause. */
-    bool stopped = false;              /* Set when the user quits the pager. */
+    dir_state_t st = { .maxcnt = maxcnt };
+    if (!unix_mode)
+        st.lines = print_dos_dir_header(dir_path);
 
     term_watch_ctrl_c(true);
 #if FEAT_DIR_SORT
     bool overflow = false;
-    if (opts.sort_key != SORT_NONE) {
-        fr = dir_run_sorted(&dir, &finfo, &opts, maxcnt, &cnt, &total_bytes, &lines, &stopped,
-                            &overflow);
-    }
-    if (!stopped && !term_cancelled && fr == FR_OK && (opts.sort_key == SORT_NONE || overflow))
+    if (opts.sort_key != SORT_NONE)
+        fr = dir_run_sorted(&dir, &finfo, &opts, &st, &overflow);
+    if (!st.stopped && !term_cancelled && fr == FR_OK && (opts.sort_key == SORT_NONE || overflow))
 #endif
     {
         dir_entry_t entry;
         while (fr == FR_OK && finfo.fname[0] && !term_cancelled) {
             if (opts.show_all || !(finfo.fattrib & (AM_HID | AM_SYS))) {
                 copy_dir_entry(&entry, &finfo);
-                if (!print_dir_entry(&entry, &opts, maxcnt, &cnt, &total_bytes, &lines)) {
-                    stopped = true;
+                if (!print_dir_entry(&entry, &opts, &st)) {
+                    st.stopped = true;
                     break;
                 }
             }
@@ -442,26 +507,30 @@ void cli_dir(int argc, char* argv[])
     }
     term_watch_ctrl_c(false);
     f_closedir(&dir);
-    if (term_cancelled || stopped)
+    if (term_cancelled || st.stopped)
         return;
     if (fr != FR_OK) {
         printf_P(PSTR("\nerror reading directory: %S\n"), ffw_error(fr));
         return;
     }
+    UINT cnt = st.files + st.dirs;
     if (!cnt) {
         puts_P(PSTR("file not found"));
         return;
     }
-    if (!opts.long_fmt) {
-        printf_P(PSTR("\n%u item(s)\n"), cnt);
+    if (unix_mode) {
+        if (!opts.long_fmt)
+            putchar('\n');
         return;
     }
-    printf_P(PSTR("%u item(s), %lu byte(s)\n"), cnt, (unsigned long)total_bytes);
-    if (!unix_mode) {
-        uint32_t free_kib;
-        if (ffw_getfree(NULL, &free_kib) == FR_OK)
-            printf_P(PSTR("%lu KiB free\n"), (unsigned long)free_kib);
-    }
+    if (!opts.long_fmt)
+        putchar('\n');
+    printf_P(PSTR("%7u file(s) %8lu bytes\n"), st.files, (unsigned long)st.total_bytes);
+    uint32_t free_kib;
+    if (ffw_getfree(NULL, &free_kib) == FR_OK)
+        printf_P(PSTR("%7u dir(s)  %8lu KiB free\n"), st.dirs, (unsigned long)free_kib);
+    else
+        printf_P(PSTR("%7u dir(s)\n"), st.dirs);
 }
 
 static bool parse_type_dos_opt(const char* spec, void* ctx)
@@ -726,6 +795,7 @@ static FRESULT attrib_show(const TCHAR* path, const TCHAR* dummy, void* ctx)
         printf_P(PSTR("error reading '%s': %S\n"), path, ffw_error(fr));
         return fr;
     }
+    putchar((fno.fattrib & AM_DIR) ? 'd' : '-');
     print_attrs(fno.fattrib);
     putchar(' ');
     ffw_print_path(path);

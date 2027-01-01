@@ -172,8 +172,15 @@ EXPECTED_OUTPUT = (
 )
 
 
-def _listing_names(output):
-    return [line.split()[-1] for line in output.splitlines() if line.startswith(("20", "----"))]
+def _dos_listing_names(output):
+    names = []
+    for line in output.splitlines():
+        if not line or line.startswith((" ", "Directory of ", "Volume ")):
+            continue
+        base = line[:8].rstrip()
+        ext = line[9:12].rstrip()
+        names.append(f"{base}.{ext}" if ext else base)
+    return names
 
 
 def _check_detailed_and_sort(workdir, execute):
@@ -212,45 +219,77 @@ def _check_detailed_and_sort(workdir, execute):
     blocks[0] = blocks[0][2:]
     outputs = {block.partition("\n")[0]: block.partition("\n")[2].strip() for block in blocks}
 
-    # Detailed dir hides HIDE.TXT, shows <DIR>, sizes, byte count, and KiB free.
+    # Detailed dir uses MS-DOS layout: header, 8+3 split names, <DIR>, 12h time, trailing rhsa attrs, footer.
     dir_out = outputs["dir"]
-    if ("HIDE.TXT" in dir_out or "<DIR> SUB\n" not in dir_out
-            or "4 item(s), 12 byte(s)" not in dir_out or "KiB free" not in dir_out):
+    if (not dir_out.startswith("Directory of Z:\\\n")
+            or "HIDE" in dir_out
+            or "SUB          <DIR>    " not in dir_out
+            or "ALPHA    BIN        6 " not in dir_out
+            or "3 file(s)       12 bytes" not in dir_out
+            or "1 dir(s)  " not in dir_out
+            or "KiB free" not in dir_out):
         raise AssertionError(f"Unexpected detailed dir output:\n{dir_out}")
-    if "HIDE.TXT" not in outputs["dir /a"] or "5 item(s), 18 byte(s)" not in outputs["dir /a"]:
+    dos_rows = [line for line in dir_out.splitlines()
+                if line and not line.startswith((" ", "Directory of ", "Volume "))]
+    for row in dos_rows:
+        stamp = row[22:37]
+        attrs = row[38:]
+        if (len(attrs) != 4 or "d" in attrs or stamp[-1] not in ("a", "p")
+                or stamp[2] != "-" or stamp[5] != "-" or stamp[11] != ":"):
+            raise AssertionError(f"Unexpected MS-DOS dir row: {row!r}")
+    sub_row = next(row for row in dos_rows if row.startswith("SUB      "))
+    if sub_row[38:] != "----":
+        raise AssertionError(f"Expected trailing '----' attrs on SUB row: {sub_row!r}")
+    if _dos_listing_names(dir_out) != ["ALPHA.BIN", "MID.LOG", "SUB", "ZEBRA.TXT"]:
+        raise AssertionError(f"Expected default dir sorted by name:\n{dir_out}")
+
+    if ("HIDE     TXT" not in outputs["dir /a"]
+            or "4 file(s)       18 bytes" not in outputs["dir /a"]
+            or "1 dir(s)  " not in outputs["dir /a"]):
         raise AssertionError(f"Unexpected dir /a output:\n{outputs['dir /a']}")
 
-    # Wide dir /w surrounds directories with brackets.
-    dir_w_names = outputs["dir /w"].rpartition("\n")[0].split()
-    if sorted(dir_w_names) != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "[SUB]"]:
-        raise AssertionError(f"Unexpected dir /w entries: {dir_w_names!r}")
+    # Wide dir /w prints DOS header, sorted entries with bracketed dirs, and DOS footer.
+    dir_w_lines = outputs["dir /w"].splitlines()
+    if (dir_w_lines[0] != "Directory of Z:\\"
+            or dir_w_lines[1] != ""
+            or dir_w_lines[2].split() != ["ALPHA.BIN", "MID.LOG", "[SUB]", "ZEBRA.TXT"]
+            or "3 file(s)       12 bytes" not in dir_w_lines[3]
+            or "1 dir(s)  " not in dir_w_lines[4]
+            or "KiB free" not in dir_w_lines[4]):
+        raise AssertionError(f"Unexpected dir /w output:\n{outputs['dir /w']}")
 
-    # Wide ls hides HIDE.TXT by default, sorts by name, and -a includes hidden.
-    ls_names = outputs["ls"].rpartition("\n")[0].split()
-    if ls_names != ["ALPHA.BIN", "MID.LOG", "SUB/", "ZEBRA.TXT"]:
-        raise AssertionError(f"Unexpected ls sort order: {ls_names!r}")
+    # Wide ls hides HIDE.TXT by default, sorts by name, omits item count, and -a includes hidden.
+    ls_names = outputs["ls"].split()
+    if ls_names != ["ALPHA.BIN", "MID.LOG", "SUB/", "ZEBRA.TXT"] or "item(s)" in outputs["ls"]:
+        raise AssertionError(f"Unexpected ls output: {outputs['ls']!r}")
     if "HIDE.TXT" not in outputs["ls -a"]:
         raise AssertionError(f"Expected HIDE.TXT in ls -a:\n{outputs['ls -a']}")
 
-    # ls -l is detailed without KiB free or trailing directory slash.
-    if ("KiB free" in outputs["ls -l"] or "<DIR> SUB\n" not in outputs["ls -l"]
-            or "4 item(s), 12 byte(s)" not in outputs["ls -l"]):
-        raise AssertionError(f"Unexpected ls -l output:\n{outputs['ls -l']}")
+    # ls -l uses Unix layout: drhsa attrs, size, ISO date/time, name; no footer, KiB free, or <DIR>.
+    ls_l_out = outputs["ls -l"]
+    if "KiB free" in ls_l_out or "<DIR>" in ls_l_out or "item(s)" in ls_l_out:
+        raise AssertionError(f"Unexpected ls -l output:\n{ls_l_out}")
+    ls_l_rows = ls_l_out.splitlines()
+    if (len(ls_l_rows) != 4
+            or not any(r.startswith("d----        0 20") and r.endswith(" SUB") for r in ls_l_rows)
+            or not any(r.startswith("----a        6 20") and r.endswith(" ALPHA.BIN")
+                       for r in ls_l_rows)):
+        raise AssertionError(f"Unexpected ls -l rows:\n{ls_l_out}")
 
     # Sorting checks.
-    if _listing_names(outputs["dir /on"]) != ["ALPHA.BIN", "MID.LOG", "SUB", "ZEBRA.TXT"]:
+    if _dos_listing_names(outputs["dir /on"]) != ["ALPHA.BIN", "MID.LOG", "SUB", "ZEBRA.TXT"]:
         raise AssertionError(f"Unexpected dir /on: {outputs['dir /on']!r}")
-    if _listing_names(outputs["dir /og"]) != ["SUB", "ALPHA.BIN", "MID.LOG", "ZEBRA.TXT"]:
+    if _dos_listing_names(outputs["dir /og"]) != ["SUB", "ALPHA.BIN", "MID.LOG", "ZEBRA.TXT"]:
         raise AssertionError(f"Unexpected dir /og: {outputs['dir /og']!r}")
-    if _listing_names(outputs["dir /o-s"]) != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB"]:
+    if _dos_listing_names(outputs["dir /o-s"]) != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB"]:
         raise AssertionError(f"Unexpected dir /o-s: {outputs['dir /o-s']!r}")
-    ls_size = outputs["ls -S"].rpartition("\n")[0].split()
+    ls_size = outputs["ls -S"].split()
     if ls_size != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB/"]:
         raise AssertionError(f"Unexpected ls -S: {ls_size!r}")
-    ls_rev = outputs["ls -r"].rpartition("\n")[0].split()
+    ls_rev = outputs["ls -r"].split()
     if ls_rev != ["ZEBRA.TXT", "SUB/", "MID.LOG", "ALPHA.BIN"]:
         raise AssertionError(f"Unexpected ls -r: {ls_rev!r}")
-    ls_unsorted = outputs["ls -U"].rpartition("\n")[0].split()
+    ls_unsorted = outputs["ls -U"].split()
     if sorted(ls_unsorted) != ["ALPHA.BIN", "MID.LOG", "SUB/", "ZEBRA.TXT"]:
         raise AssertionError(f"Unexpected ls -U: {ls_unsorted!r}")
 
@@ -345,13 +384,13 @@ def _check_file_and_volume_cmds(workdir, execute):
     mtools("mdir", image, "::/SUB/")
     # Verify touch updated SRC.TXT and copy preserved SRC.TXT's timestamp on COPY1.TXT/DST.TXT.
     dir_out = execute(image, "monitor", "dir")
-    src_line = next(line for line in dir_out.splitlines() if line.endswith(" SRC.TXT"))
-    dst_line = next(line for line in dir_out.splitlines() if line.endswith(" DST.TXT"))
-    copy1_line = next(line for line in dir_out.splitlines() if line.endswith(" COPY1.TXT"))
-    src_stamp = src_line[:16]
-    if src_stamp.startswith("2020-05-06"):
+    src_line = next(line for line in dir_out.splitlines() if line.startswith("SRC      TXT "))
+    dst_line = next(line for line in dir_out.splitlines() if line.startswith("DST      TXT "))
+    copy1_line = next(line for line in dir_out.splitlines() if line.startswith("COPY1    TXT "))
+    src_stamp = src_line[22:37]
+    if src_stamp.startswith("05-06-20"):
         raise AssertionError(f"Expected touch to update SRC.TXT timestamp: {src_line!r}")
-    if dst_line[:16] != src_stamp or copy1_line[:16] != src_stamp:
+    if dst_line[22:37] != src_stamp or copy1_line[22:37] != src_stamp:
         raise AssertionError(f"Timestamp mismatch: src={src_line!r} dst={dst_line!r} copy1={copy1_line!r}")
 
 
@@ -364,9 +403,20 @@ def _check_output(transcript):
         command, _, output = block.partition("\n")
         actual = output.encode("latin1") if isinstance(expected, bytes) else output.strip()
         if isinstance(expected, tuple):
-            names, _, count = actual.rpartition("\n")
-            if command in ("ls", "dir /w", "ls /"):
-                rows = names.splitlines()
+            if command == "dir /w":
+                lines = output.splitlines()
+                if (len(lines) < 5
+                        or lines[0] != " Directory of Z:\\TESTS"
+                        or lines[1] != ""
+                        or "5 file(s)" not in lines[-2]
+                        or "bytes" not in lines[-2]
+                        or "1 dir(s)" not in lines[-1]
+                        or "KiB free" not in lines[-1]):
+                    raise AssertionError(
+                        f"{expected_command!r} unexpected DOS dir /w output:\n{output}\n"
+                        f"Monitor transcript\n{transcript}"
+                    )
+                rows = lines[2:-2]
                 expected_rows = [5, len(expected) - 5]
                 if [len(row.split()) for row in rows] != expected_rows:
                     raise AssertionError(
@@ -378,8 +428,29 @@ def _check_output(transcript):
                         f"{expected_command!r} exceeded 80 columns: {rows!r}\n"
                         f"Monitor transcript\n{transcript}"
                     )
-            actual = (sorted(names.split()), count)
-            expected = (sorted(expected), f"{len(expected)} item(s)")
+                actual = sorted(token for row in rows for token in row.split())
+                expected = sorted(expected)
+            else:
+                if "item(s)" in actual:
+                    raise AssertionError(
+                        f"{expected_command!r} unexpectedly printed item count: {actual!r}\n"
+                        f"Monitor transcript\n{transcript}"
+                    )
+                if command in ("ls", "ls /"):
+                    rows = actual.splitlines()
+                    expected_rows = [5, len(expected) - 5]
+                    if [len(row.split()) for row in rows] != expected_rows:
+                        raise AssertionError(
+                            f"{expected_command!r} expected 5-column rows {expected_rows}, "
+                            f"got {rows!r}\nMonitor transcript\n{transcript}"
+                        )
+                    if any(len(row) > 80 for row in rows):
+                        raise AssertionError(
+                            f"{expected_command!r} exceeded 80 columns: {rows!r}\n"
+                            f"Monitor transcript\n{transcript}"
+                        )
+                actual = sorted(actual.split())
+                expected = sorted(expected)
         if command != expected_command or actual != expected:
             raise AssertionError(
                 f"{expected_command!r} expected {expected!r}, got {command!r} with {actual!r}\n"
