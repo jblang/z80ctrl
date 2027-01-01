@@ -14,7 +14,7 @@ FIRMWARE_ENVS = ("rev6", "rev4")
 COMPONENTS = ("firmware", "guest", "romwbw")
 REQUIRED = {*(f"firmware/{env}.hex" for env in FIRMWARE_ENVS),
             "sd_card/romwbw/source.txt", "sd_card/romwbw/romwbw.rom",
-            "sd_card/romwbw/hd0.img"}
+            "sd_card/romwbw/simh.rom", "sd_card/romwbw/hd0.img"}
 
 
 def git(*args):

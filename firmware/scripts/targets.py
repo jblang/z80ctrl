@@ -41,7 +41,7 @@ env.AppendUnique(LINKFLAGS=projenv["LINKFLAGS"])
 
 
 def test_host_tools(target, source, env):
-    tests = ["test_module_sizes", "test_avr_flags"]
+    tests = ["test_module_sizes", "test_avr_flags", "test_sd_catalog"]
     if sys.platform == "linux" and sys.version_info >= (3, 11):
         tests.append("test_board")
     return subprocess.run([sys.executable, "-B", "-m", "unittest", *tests],

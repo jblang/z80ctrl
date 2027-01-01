@@ -46,7 +46,8 @@ class ClassifyPathsTests(unittest.TestCase):
                 self.assertEqual(enabled([path]), {"checks"})
 
     def test_board_runner_runs_checks_without_hardware(self):
-        for path in ("run_board.py", "test_board.py", "rev6/media.py", "rev6/update.py"):
+        for path in ("run_board.py", "test_board.py", "test_sd_catalog.py",
+                     "rev6/media.py", "rev6/update.py"):
             with self.subTest(path=path):
                 self.assertEqual(enabled(["firmware/test/" + path]), {"checks"})
 
@@ -60,6 +61,14 @@ class ClassifyPathsTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(enabled(["firmware/test/integration/" + name]), {
                     "integration", "test_package", "native_romwbw",
+                })
+
+    def test_catalog_and_sd_card_inputs_trigger_guest_and_package(self):
+        for path in ("firmware/scripts/sd_catalog.py", "firmware/scripts/sd_catalog.json",
+                     "guest/sd_card/autoexec.z8c"):
+            with self.subTest(path=path):
+                self.assertEqual(enabled([path]), {
+                    "guest", "integration", "package", "test_package",
                 })
 
     def test_guest_assembly_reaches_compare_staging_and_consumers(self):

@@ -30,13 +30,14 @@ the card] to match.
 
 ## BASIC games from the SD card
 
-Try Bagels, a number-guessing game from Creative Computing. Download
-[MBASIC] and the [BASIC games collection] to your computer.
+Try Bagels, a number-guessing game from Creative Computing. The prepared card
+already includes `MBASIC.COM` (Rev. 5.21) in `/TOOLS`. Download the
+[BASIC games collection] to your computer.
 
 Unpack the games into `/CCGAMES` on the card. Keep the
 `DISK1` and `DISK2` directories separate because each has its own
-`MENU.BAS`. Copy `MBASIC.COM` from the interpreter archive into
-`/CCGAMES/DISK1`, alongside `BAGELS.BAS`.
+`MENU.BAS`. With `/AUTOEXEC.Z8C` setting `path /TOOLS`, you can launch
+`mbasic` from either directory.
 
 At the monitor, start MBASIC. When the prompt changes to `Ok`, enter the
 `RUN` command. Answer `YES` for the rules or `NO` to start guessing.
@@ -129,8 +130,9 @@ The monitor finds MBASIC in `/TOOLS`, but drive `A:` is still
 Support files found through the search path open read-only. An explicit
 drive letter, such as `B:BASNOTE.TXT`, selects that drive directly.
 
-Enter `path` to see the list or `path ;` to clear it. To use the same
-utilities after power-on, put `path /TOOLS` in `/AUTOEXEC.Z8C`.
+To keep the default utilities available after power-on, the prepared card
+ships `/AUTOEXEC.Z8C` with `path /TOOLS`. Enter `path` to see the list or
+`path ;` to clear it.
 
 ## Program compatibility
 
@@ -161,8 +163,6 @@ disk image with DateStamper installed.
 To write your own programs that use the z80ctrl clock or timer, see [Use the
 clock and timer from BASIC and Pascal].
 
-[MBASIC]:
-  http://www.retroarchive.org/cpm/lang/mbasic.zip
 [BASIC games collection]:
   http://www.retroarchive.org/cpm/games/ccgames.zip
 [BASIC Computer Games, Microcomputer Edition (1978)]:

@@ -3,14 +3,17 @@
 RomWBW gives you a choice of CP/M systems on one disk image, along with
 BASIC, Forth and a game in ROM. You'll need a z80ctrl with the [512 KiB
 CPU/RAM/RTC companion board], the current [monitor firmware] and a [prepared
-SD card]. Check that `/ROMWBW/ROMWBW.ROM` and `/ROMWBW/HD0.IMG` are on it.
+SD card]. Check that `/ROMWBW/ROMWBW.ROM`, `/ROMWBW/SIMH.ROM` and
+`/ROMWBW/HD0.IMG` are on it.
 
 If you already have a RomWBW disk with your own files on it, [upgrade the
 disk] when you install new firmware.
 
 ## Start the ROM and choose a disk slice
 
-At the z80ctrl prompt, enter `romwbw`. The monitor automatically mounts
+At the z80ctrl prompt, enter `romwbw` (or `romwbw /romwbw/simh.rom` to boot
+the bundled `SBC_simh_z80ctrl` SIMH-driver ROM instead of the native
+`RCZ80_z80ctrl_ram` build). The monitor automatically mounts
 HD0.IMG in slot A for block disk unit 0 (`Z8CDSK0:`). When the device list
 appears, look for `Z8CDSK0:` (the disk image on your SD card). In this example
 it is disk 1.

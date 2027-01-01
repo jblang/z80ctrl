@@ -1,0 +1,18 @@
+        ; Print a greeting via CP/M BDOS function 9 and exit.
+        ; Assemble and link with:
+        ;   Z80ASM HELLO/R
+        ;   SLRNK /P:100,HELLO,HELLO/N/E
+        ;   HELLO.COM
+
+BDOS    EQU     0005h
+BOOT    EQU     0000h
+
+        CSEG
+START:  LD      C,9             ; BDOS print string
+        LD      DE,MSG
+        CALL    BDOS
+        JP      BOOT
+
+MSG:    DEFB    13,10,'Hello from Z80ASM!',13,10,'$'
+
+        END     START

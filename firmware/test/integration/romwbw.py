@@ -1,20 +1,93 @@
 """Replay the Rev 6 boot sequences with a packaged ROM and combo disk."""
 
+import os
 import random
 import re
+import select
 import shutil
+import subprocess
+import time
 
 from .fixtures import mtools, require
 
 
-def run(workdir, execute, card, seed):
+def _check_simh_rom(workdir, runner, simh_rom, disk):
+    import pty
+    import tty
+
+    image = workdir / "simh-rom.img"
+    print("Running simh-rom", flush=True)
+    mtools("mformat", image, "-C", "-T", "131072", "::")
+    mtools("mmd", image, "::/ROMWBW")
+    mtools("mcopy", image, simh_rom, "::/ROMWBW/SIMH.ROM")
+    mtools("mcopy", image, disk, "::/ROMWBW/HD0.IMG")
+
+    master, slave = pty.openpty()
+    tty.setraw(slave)
+    proc = subprocess.Popen([str(runner), str(image), "interactive"],
+                            stdin=slave, stdout=slave, stderr=subprocess.PIPE)
+    os.close(slave)
+    buf = b""
+
+    def wait_for(marker, timeout=10.0):
+        nonlocal buf
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if marker in buf:
+                return True
+            ready, _, _ = select.select([master], [], [], 0.05)
+            if ready:
+                try:
+                    chunk = os.read(master, 4096)
+                    if not chunk:
+                        break
+                    buf += chunk
+                except OSError:
+                    break
+        return marker in buf
+
+    try:
+        require(wait_for(b"z80ctrl:/>", 8.0), image, "initial monitor prompt",
+                buf.decode("latin1", errors="replace"))
+        buf = b""
+        os.write(master, b"romwbw /romwbw/simh.rom\r")
+        found = wait_for(b"Boot [H=Help]: ", 10.0)
+        boot_out = buf.decode("latin1", errors="replace")
+        require(found and "[SBC_simh_z80ctrl]" in boot_out and "HDSK0: IO=0xFD" in boot_out,
+                image, "SBC_simh_z80ctrl boot loader and HDSK0", boot_out)
+        # HBIOS polled serial drops the first character if sent before the prompt loop reads.
+        time.sleep(0.1)
+        buf = b""
+        os.write(master, b"1.0\r")
+        found = wait_for(b"A>", 10.0)
+        cpm_out = buf.decode("latin1", errors="replace")
+        require(found and "A:=HDSK0:0" in cpm_out and "CP/M-80 v2.2" in cpm_out,
+                image, "SBC_simh_z80ctrl CP/M 2.2 boot from HDSK0", cpm_out)
+    finally:
+        try:
+            os.write(master, b"\x1dquit\r")
+            proc.wait(timeout=3)
+        except Exception:
+            proc.kill()
+            proc.wait()
+        os.close(master)
+
+
+def run(workdir, execute, card, seed, runner=None):
     directory = card / "romwbw"
     rom = directory / "romwbw.rom"
+    simh_rom = directory / "simh.rom"
     disk = directory / "hd0.img"
-    if not rom.is_file() or not disk.is_file():
-        raise RuntimeError(f"Missing {rom} or {disk}. Build the romwbw target or supply --card.")
+    if not rom.is_file() or not simh_rom.is_file() or not disk.is_file():
+        raise RuntimeError(f"Missing {rom}, {simh_rom}, or {disk}. Build the romwbw target or supply --card.")
     require(rom.read_bytes()[0xFB:0x100] == b"Z8CI\x02", rom,
             "RomWBW control interface marker", str(rom))
+    simh_data = simh_rom.read_bytes()
+    require(len(simh_data) == 384 * 1024 and simh_data[0x70:0x72] == b"\x76\xb5",
+            simh_rom, "SBC_simh_z80ctrl size and signature", f"len={len(simh_data)}")
+    simh_name = simh_data[0x80:0xFB].split(b"\x00", 1)[0]
+    require(simh_name.startswith(b"ROMWBW ") and b"simh_z80ctrl" in simh_name,
+            simh_rom, "SBC_simh_z80ctrl header name", repr(simh_name))
     template = workdir / "romwbw.img"
     mtools("mformat", template, "-C", "-T", "131072", "::")
     mtools("mmd", template, "::/ROMWBW")
@@ -157,3 +230,6 @@ def run(workdir, execute, card, seed):
             mtools("mmd", image, "::/SHARE")
             output = execute(image, "romwbw", scenario, str(delay), str(banks))
             require("RomWBW HBIOS v" in output, image, "booted the packaged requester", output)
+
+    if runner is not None and os.name == "posix":
+        _check_simh_rom(workdir, runner, simh_rom, disk)

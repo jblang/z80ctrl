@@ -37,7 +37,7 @@ block-beta
 | --- | --- |
 | [RCZ80_z80ctrl_ram] (packaged ROM) | `MM_Z80CTRL`, ROMless 512 KiB CPU/RAM/RTC companion board using native `05h/06h` services. |
 | [RCZ80_z80ctrl] (alternate ROM) | `MM_Z2`, 512 KiB ROM and 512 KiB RAM four-window module using native `05h/06h` services. |
-| [SBC_simh_z80ctrl] (SIMH-driver ROM) | `MM_Z80CTRL`, ROMless 512 KiB RAM using SIMH `FDh`/`FEh` drivers and ACIA0 (`10h/11h`); auto-detected by `cli_romwbw()` when `FEAT_SIMH_HDSK=1` with `HD0`–`HD1` mounted on `I:`–`J:`. |
+| [SBC_simh_z80ctrl] (packaged SIMH ROM) | `MM_Z80CTRL`, ROMless 512 KiB RAM using SIMH `FDh`/`FEh` drivers and ACIA0 (`10h/11h`); staged as `simh.rom` and auto-detected by `cli_romwbw()` when `FEAT_SIMH_HDSK=1` with `HD0`–`HD1` mounted on `I:`–`J:`. |
 
 RomWBW discovers compatible 512-byte hard disks in slots A–H through
 `DISK_INFO` (`02h`). Floppies in A–H and hard disks in I–L appear empty.
@@ -169,21 +169,22 @@ because `BuildDsk.ps1` exits zero even if its final `COPY` fails.
 
 ### Staged ROM and disk contents
 
-Each build atomically replaces five files in `guest/build/sd-card/romwbw/` and
+Each build atomically replaces six files in `guest/build/sd-card/romwbw/` and
 leaves extra user disk images in that folder untouched. Set
 `Z80CTRL_SD_CARD_DIR` to change the card staging directory.
 
 | Build output | Staged name | Contents |
 | --- | --- | --- |
-| `RCZ80_z80ctrl_ram.rom` | `romwbw.rom` | HBIOS and its z80ctrl drivers for the 512 KiB companion board. |
+| `RCZ80_z80ctrl_ram.rom` | `romwbw.rom` | HBIOS and its native z80ctrl drivers for the 512 KiB companion board. |
+| `SBC_simh_z80ctrl.rom` | `simh.rom` | HBIOS using SIMH `FDh`/`FEh` drivers for the 512 KiB companion board. |
 | `hd1k_combo.img` | `hd0.img` | A loader prefix followed by 8 MiB slices, including the CP/M 2.2 and CP/M 3 slices with their CP/NET clients. |
 | *(generated)* | `source.txt` | Fork revision URL (`https://github.com/jblang/RomWBW/tree/<sha>`). |
 | `LICENSE`, `Binary/GPL-3.0.txt` | `license.txt`, `gpl3.txt` | Upstream RomWBW license texts. |
 
 The staging step validates that `hd0.img` matches `hd1k_prefix.dat` plus
-8 MiB per slice in `Source/Images/combo.def` and that `romwbw.rom` is
-non-empty. Single-system images such as `hd1k_cpm22.img` and `hd1k_cpm3.img`
-are in `guest/RomWBW/Binary/`.
+8 MiB per slice in `Source/Images/combo.def` and that both `romwbw.rom` and
+`simh.rom` are non-empty. Single-system images such as `hd1k_cpm22.img` and
+`hd1k_cpm3.img` are in `guest/RomWBW/Binary/`.
 
 ### CP/NET client archives
 

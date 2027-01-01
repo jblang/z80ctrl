@@ -63,7 +63,7 @@ Z80CTRL_SUITE=monitor Z80CTRL_KEEP=1 pio run -e host -t integration
 | --- | --- | --- |
 | `monitor` | [Monitor and file commands], image mounts, directory shares, debugger and console input | The runner creates the files |
 | `disasm` | [Comparison with the assembler listing] | The runner assembles the instruction fixture |
-| `guests` | [Guest programs], the [guest suites] and the [packaged AltairZ80 disks] | Guest binaries and the `SIMH/` directory |
+| `guests` | [Guest programs], the [guest suites], the [packaged AltairZ80 disks] and the [standalone SD card distribution][sd-dist] | Guest binaries, catalog files and `SIMH/` |
 | `benchmark` | [Time FGETFREE requests], SYSINFO dispatch, port I/O and memory transfers | Z8CTEST with `bench` and `benchio` |
 | `romwbw` | [Boots and relaunches], CP/M 2.2, banked CP/M 3 and CP/NET reads | RomWBW ROM and combo disk |
 | `both` | `monitor`, `disasm` and `guests` | Same as `guests` |
@@ -126,25 +126,38 @@ halted Z80. The following cases isolate device and filesystem failures.
 
 ### Check the packaged AltairZ80 disks
 
-The five images from Peter Schorn’s [CP/M 2.2 archive] are stored
+`CPM2.DSK` and `APP.DSK` from Peter Schorn’s [CP/M 2.2 archive] are stored
 unchanged in `guest/assets/` with uppercase names. The staging target
-copies them to `SIMH/` alongside `CPM3.DSK`. The Apple II and ImageDisk
-examples require disk formats that z80ctrl cannot mount. Staging also
-creates `SIMH/HD.DSK` as an empty 8 MiB hard disk. It preserves an
-existing hard disk, so use a fresh staging directory for a release.
+copies them to `SIMH/` alongside `CPM3.DSK`. The unwanted `128SSSD.IMD`
+and `APPLEIICPM.DSK` images and the committed `I.DSK` have been removed.
+Staging atomically creates `SIMH/I.DSK`, `SIMH/J.DSK`, `SIMH/K.DSK` and
+`SIMH/L.DSK` as empty 8 MiB `E5h`-filled hard disks and preserves existing
+files on re-staging, so use a fresh staging directory for a release.
 
-The [packaged AltairZ80 disks] integration case boots disposable copies
-of both system disks. Under CP/M 2.2 it lists `I.DSK` as drive J: and
-runs `FAC.COM` from `APP.DSK`. Under CP/M 3 it checks that drive I: is
-empty, then copies a file to `HD.DSK` and back through the SIMH reader
-and writer and compares the bytes.
+The [packaged AltairZ80 disks] integration case verifies that
+`128SSSD.IMD`, `APPLEIICPM.DSK` and `HD.DSK` are absent, checks that
+`I.DSK`–`L.DSK` are empty 8 MiB `E5h`-filled images, and boots disposable
+copies of both system disks. Under CP/M 2.2 it lists `J.DSK` as drive J:
+and runs `FAC.COM` from `APP.DSK`. Under CP/M 3 it checks that drive I: is
+empty, then copies a file to `I.DSK` and back through the SIMH reader and
+writer and compares the bytes.
+
+### Check the standalone SD card distribution
+
+The [standalone SD card distribution][sd-dist] suite copies `zsdos.bin`,
+`AUTOEXEC.Z8C`, `TOOLS/`, `DEV/` and `DOCS/` onto a disposable
+16 MiB FAT image and drives the interactive runner over a raw PTY. It
+verifies the `ZDE`/`ASM`/`LOAD` edit-assemble-run milestone (checking saved
+source, generated artifacts and unchanged tool digests), core `/TOOLS/`
+utilities and `/DEV/` compilers.
 
 ### Replay a boot
 
-Use the `romwbw` group with `integration` to boot the ROM and disk
+Use the `romwbw` group with `integration` to boot the ROMs and disk
 already in `guest/build/sd-card/romwbw/`. Set `Z80CTRL_CARD` to use
-another card. Allow space for **22** 64 MiB images (about 1.4 GiB: one
-template, `old-rom`, 16 main scenarios and four `bad-*` requester cases).
+another card. Allow space for **23** 64 MiB images (about 1.5 GiB: one
+template, `old-rom`, 16 main scenarios, four `bad-*` requester cases and
+`simh-rom`).
 
 ```sh
 Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 Z80CTRL_KEEP=1 pio run -e host -t integration
@@ -178,6 +191,7 @@ still be visible at the first fetch before the run loop clears it.
 | `share22` and `share3` | The CP/NET client on each disk reads the same file from the server. |
 | `iowait-00-3f` | Exercises `Z8CDSK0:`, `Z8CRTC`, timer and CP/NET under the narrow `J4 = 00h–3Fh` wait range. |
 | `bad-count-{22,3}` and `bad-revision-{22,3}` | Verifies both installed CP/NET requesters reject malformed SYSINFO count or revision replies without sending BDOS commands. |
+| `simh-rom` | Verifies `simh.rom` (`SBC_simh_z80ctrl`) boots `HDSK0:0` into CP/M 2.2 over a raw PTY. |
 
 For each CP/NET case the runner creates `/SHARE/HELLO.TXT` on the
 disposable image and exports `/SHARE` as drive C. The guest runs
@@ -265,7 +279,7 @@ and closes open files, mounts and any RomWBW session on `quit` or EOF.
 | [run_integration.py](../../firmware/test/run_integration.py) | Suite CLI, disposable temp workdir, 90-second subprocess timeout, and `--keep` retention. |
 | [build.py](../../firmware/test/integration/build.py) | Host executable source list and preprocessor defines (`Z80CTRL_HOST`). |
 | [main.c](../../firmware/test/integration/main.c), [board.c](../../firmware/test/integration/board.c), [console.c](../../firmware/test/integration/console.c), [uart.c](../../firmware/test/integration/uart.c), [ihex.c](../../firmware/test/integration/ihex.c), [rz80.c](../../firmware/test/integration/rz80.c), [fat_image.h](../../firmware/test/fat_image.h) | C host harness, RZ80 glue, simulated UART/timer/RTC, and FAT image sector adapter. |
-| [fixtures.py](../../firmware/test/integration/fixtures.py), [monitor.py](../../firmware/test/integration/monitor.py), [disasm.py](../../firmware/test/integration/disasm.py), [guests.py](../../firmware/test/integration/guests.py), [simh.py](../../firmware/test/integration/simh.py), [romwbw.py](../../firmware/test/integration/romwbw.py), [interactive.py](../../firmware/test/integration/interactive.py), [test_interactive.py](../../firmware/test/integration/test_interactive.py), [test_terminal.py](../../firmware/test/integration/test_terminal.py) | mtools helpers and Python test suites. |
+| [fixtures.py](../../firmware/test/integration/fixtures.py), [monitor.py](../../firmware/test/integration/monitor.py), [disasm.py](../../firmware/test/integration/disasm.py), [guests.py](../../firmware/test/integration/guests.py), [simh.py](../../firmware/test/integration/simh.py), [sd_dist.py](../../firmware/test/integration/sd_dist.py), [romwbw.py](../../firmware/test/integration/romwbw.py), [interactive.py](../../firmware/test/integration/interactive.py), [test_interactive.py](../../firmware/test/integration/test_interactive.py), [test_terminal.py](../../firmware/test/integration/test_terminal.py) | mtools helpers and Python test suites. |
 
 ### Simulated peripherals
 
@@ -328,6 +342,7 @@ archive and retry with network access.
 [guest tests]: ../../firmware/test/integration/guests.py
 [CP/M 2.2 archive]: https://schorn.ch/cpm/zip/cpm2.zip
 [packaged AltairZ80 disks]: ../../firmware/test/integration/simh.py
+[sd-dist]: ../../firmware/test/integration/sd_dist.py
 [selected bank]: hardware-validation.md#bank-isolation-and-guest-launch
 [boot tests]: ../../firmware/test/integration/romwbw.py
 [host build]: ../../firmware/test/integration/build.py

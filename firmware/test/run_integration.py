@@ -11,7 +11,7 @@ import tempfile
 # Keep the source checkout clean when importing the local runner modules.
 sys.dont_write_bytecode = True
 
-from integration import disasm, guests, interactive, monitor, romwbw, simh, test_interactive
+from integration import disasm, guests, interactive, monitor, romwbw, sd_dist, simh, test_interactive
 from integration.fixtures import missing_mtools
 
 
@@ -44,10 +44,11 @@ def run(args, workdir):
     if args.suite in ("all", "both", "guests"):
         guests.run(workdir, execute, args.card)
         simh.run(workdir, args.runner, args.card)
+        sd_dist.run(workdir, args.runner, args.card)
     if args.suite == "benchmark":
         guests.benchmark(workdir, execute, args.card)
     if args.suite in ("all", "romwbw"):
-        romwbw.run(workdir, execute, args.card, args.seed)
+        romwbw.run(workdir, execute, args.card, args.seed, runner=args.runner)
     if os.name == "posix" and args.suite in ("all", "both", "monitor"):
         from integration import test_terminal
         card = None if args.suite == "monitor" else args.card

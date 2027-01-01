@@ -38,13 +38,24 @@ SjASMPlus.
 
 ## Stage an SD card
 
-Staging also needs RomWBW for the ZSDOS license. Use `host-win` in place of
-`host` on Windows.
+Staging also needs RomWBW for the ZSDOS license and the Priority 1 catalog
+files listed in `firmware/scripts/sd_catalog.json`. Use `host-win` in place
+of `host` on Windows.
 
 ```sh
 git submodule update --init guest/RomWBW
 pio run -e host -t sd-card
 ```
+
+The staging script (`firmware/scripts/sd_catalog.py`) copies `AUTOEXEC.Z8C`,
+`TOOLS/`, `DEV/`, `DOCS/`, and per-directory `README.TXT` files (staged in
+lowercase on disk), generates `DOCS/LICENSES.TXT`, stages `DOCS/ZSDOS/` and
+`SIMH/SIMHBOOT.TXT`, prunes stale deferred, retired, or legacy uppercase
+files via `prune_inactive()`, and atomically creates empty 8 MiB `E5h`-filled
+`SIMH/I.DSK`–`L.DSK` without overwriting existing disk images. To refresh the
+generated compatibility table in the SD card guide after recording new test
+results, run
+`python3 -B firmware/scripts/sd_catalog.py --update-doc docs/guides/sd-card.md`.
 
 Copy the contents of `guest/build/sd-card/` to the root of your card. If the
 card already has files on it, [upgrade it] instead. Set

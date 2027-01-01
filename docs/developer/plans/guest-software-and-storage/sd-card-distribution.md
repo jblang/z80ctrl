@@ -1,441 +1,353 @@
 # SD card software distribution
 
-**Open · 2026-12-31.** Plan agreed; implementation not yet started.
+**Open · 2027-01-01.** Phase 1 baseline (27 packages, 109 catalog files,
+lowercase 8.3 on disk) is implemented and verified on Linux (`pio` staging,
+`host -t check`, and `docs/review.py package`). Rev 6 disposable-card
+spot-checks and `native.yml` CI remain to close Phase 1; Phase 2 and Phase 3
+follow.
 
-**Next.** Finalize the declarative catalog manifest (RomWBW paths and
-SHA-256-pinned external archive URLs) and run a standalone `zsdos.bin`
-compatibility check on the core `/TOOLS` binaries in the host emulator before
-wiring up [guest_build.py].
+**Next.** Run the Rev 6 hardware spot-checks on a disposable SD card
+(`ZDE`/`ASM`/`LOAD` milestone in `/DEV/DRASM/`, `ZDE`, `Turbo Pascal`,
+`ZSID`/`DDT`, `romwbw`, and `romwbw /romwbw/simh.rom` including `S` slice
+enumeration), then confirm `native.yml` (Windows/macOS) passes after pushing.
 
-## Original plan
+| Phase | Scope | Status |
+| --- | --- | --- |
+| Phase 1 | RomWBW and in-repo baseline: `/TOOLS/`, `/DEV/`, `/SIMH/`, `/DOCS/`, `romwbw/simh.rom`, 14 `README.TXT` files, staging, tests, docs | Linux verified; Rev 6 and `native.yml` pending |
+| Phase 2 | Curated examples and user documentation for included Phase 1 tools/toolchains, deferred RomWBW compilers (`BBC BASIC`, `FORTRAN-80`), SHA-256-pinned external packages, `.Z8C` launchers, native language bindings | Not started |
+| Phase 3 | Optional `/GAMES/`, benchmarks, native `.PRG` utilities, modern Z-machine fiction, hardware demos, fenced upstream source patches | Optional / experimental |
 
-Starting from `ad8be7d` (RomWBW pin `860bd9e`), complete the packaged
-`sd_card/` distribution in `z80ctrl.zip`.
+## Phase 1 — Implemented baseline
 
-The prepared card currently contains only monitor examples, automated test
-binaries, `zsdos.bin`, minimal SIMH boot/demo disks (including unwanted
-`128SSSD.IMD` and `APPLEIICPM.DSK` assets), and the RomWBW combo image. Users
-must manually fetch editors, compilers, utilities, and games from external
-archives before z80ctrl feels like a usable CP/M workstation.
+### What is implemented
 
-**Observable result.** A newly prepared SD card boots into a focused,
-opinionated CP/M and Z80 environment out of the box—both standalone on FAT
-(via `zsdos.bin` and a default `/TOOLS` search path) and under SIMH or
-RomWBW—with:
+| Area | Summary | Key files |
+| --- | --- | --- |
+| Catalog & licenses | 27 Phase 1 packages (109 catalog files, lowercase 8.3), provenance, licenses, SHA-256 compatibility records, generated `/DOCS/LICENSES.TXT`, generated compatibility table in [sd-card.md] | `firmware/scripts/sd_catalog.json`, `firmware/scripts/sd_catalog.py` |
+| Staging & pruning | Wired into [guest_build.py] using `env.fs.File` (avoids SCons `$EXEC.COM` expansion); `prune_inactive()` removes deferred, retired, and legacy uppercase files without touching `romwbw/` or `simh/i.dsk`–`l.dsk`; generates empty 8 MiB `E5h`-filled `i.dsk`–`l.dsk` marked `Precious`; deletes legacy `128SSSD.IMD`, `APPLEIICPM.DSK`, and committed `guest/assets/I.DSK` | [guest_build.py], `firmware/scripts/sd_catalog.py` |
+| RomWBW & packaging | Bundles `romwbw/simh.rom` (`SBC_simh_z80ctrl`) alongside `romwbw.rom` and `hd0.img`; moves `ZSDOS/SOURCE/` to `docs/zsdos/` and `SIMHBOOT.TXT` to `simh/simhboot.txt` | `firmware/scripts/romwbw.py`, [package.py] |
+| Card READMEs & docs | 14 plain-ASCII `readme.txt` files (LF in git, CRLF staged, ≤ 78 cols): `Quick start` → `Files` → `More information` on the 12 runnable dirs, doc-only on `/DOCS/` and `/DOCS/ZSDOS/`; user and developer guides updated | `guest/sd_card/**/readme.txt`, [sd-card.md], [altairz80-disk-images.md], [guest-build.md], [host-integration.md], [zsdos-runtime.md], [ci-and-releases.md] |
+| Tests & CI | `test_sd_catalog.py` (10/10), updated [simh.py] (64 MiB image), `sd_dist.py`, `simh-rom` in [romwbw.py test image], updated [changes.py] / `test_changes.py` and `test_package.py` | `firmware/test/test_sd_catalog.py`, `firmware/test/integration/sd_dist.py`, [simh.py], [romwbw.py test image], [changes.py] |
 
-- One best-in-class tool per job, plus exceptions strictly justified by
-  compatibility with notable CP/M software or toolchains (`Z80ASM`, `M80`/`L80`,
-  DR `MAC`/`RMAC`/`LINK`, `ZSID` + `DDT`, `HI-TECH Z80 C`, `Turbo Pascal`,
-  `MBASIC`/`BASCOM`, `BBC BASIC`, `FORTRAN-80`, `PL/I-80`, `DX-Forth`, `SPL`).
-- VT100/ANSI-configured `ZDE 1.9` and classic `ED`, monitor-useful CP/M and
-  ZSDOS utilities (`PIP`, `ED`, `ASM`, `LOAD`, `DDT`, `ZXD`, `FILEATTR`,
-  `ZCAL`, `ZCNFG`, `LBREXT`, plus `COPY.COM` if needed for
-  wildcards/timestamps), and one best-in-class tool per job (`LSWEEP`, `QL`,
-  `COMPARE`, `FIND`, and one archive tool per format) — dropping utilities
-  shadowed by or redundant with monitor built-ins (`STAT`, `DUMP`, `HELP`,
-  `TD`, `TESTCLOK`).
-- A tight, curated game set (Creative Computing BASIC games, *Colossal Cave
-  Adventure*, *Zork I–III* built from MIT source + `VEZZA`,
-  *Nemesis*/*Dungeon Master*, *Sargon*, and *Ladder*).
-- Well-crafted, fun, historically interesting, or new-retro compilable examples
-  (including games) for each language package directory—especially compilers
-  that ship few samples—plus `/DEV/ASM/` for the included assemblers.
-- Basic SIMH disks (`CPM2.DSK`, `CPM3.DSK`, `APP.DSK`) plus empty 8 MiB
-  `I.DSK`–`L.DSK` hard disk images ready to mount, with `128SSSD.IMD` and
-  `APPLEIICPM.DSK` removed.
+### Card layout
 
-**Scope.**
+| Path | Contents |
+| --- | --- |
+| `/` | `zsdos.bin`, `FONT.BIN`, `SIMHBOOT.BIN`, `README.TXT`, and `AUTOEXEC.Z8C` (`path /TOOLS`). |
+| `/TOOLS/` | 15 tools on default `path` + `README.TXT`: `ZDE`/`ZDENST`, `M80`/`L80`/`LIB80`/`CREF80`, `ASM`/`LOAD`, `ZSID`, `DDT`, `MBASIC`, and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). |
+| `/DEV/<pkg>/` | Self-contained toolchains, samples, and `README.TXT`: `Z80ASM/`, `DRASM/`, `HITECHC/`, `TPASCAL/`, and `BASCOM/`. |
+| `/DOCS/` | `README.TXT`, generated `LICENSES.TXT`, and `DOCS/ZSDOS/` (`ZSDOS.ASM`, `LICENSE.TXT`, `README.TXT`). |
+| `/SIMH/` | `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, generated empty 8 MiB `I.DSK`–`L.DSK`, `SIMHBOOT.TXT`, and `README.TXT`. |
+| `/examples/`, `/tests/`, `/romwbw/` | Existing layout preserved with per-directory `README.TXT`; `/romwbw/` bundles `romwbw.rom`, `simh.rom`, and `hd0.img`. |
 
-- **In scope:** Standalone FAT layout (`/AUTOEXEC.Z8C`, `/TOOLS/`, `/DEV/<pkg>/`,
-  `/GAMES/`, `/DOCS/`), `/SIMH/` cleanup and disk updates (remove
-  `128SSSD.IMD`, `APPLEIICPM.DSK`, committed `guest/assets/I.DSK`, and
-  redundant `HD.DSK`; generate empty `I.DSK`–`L.DSK`), deterministic staging in
-  `firmware/scripts/`, CI and packaging integration, host emulator smoke tests,
-  user/developer documentation updates, and z80ctrl native language bindings and
-  optional native-feature enhancements for source-available tools.
-- **Out of scope:**
-  - Proprietary Infocom titles beyond MIT-licensed *Zork I–III* (e.g.
-    *Hitchhiker's Guide*, *Planetfall*, *Trinity*) as well as Infocom's
-    original CP/M interpreters, box art, and manuals.
-  - Bulky multi-megabyte PDF manuals in `z80ctrl.zip` (link to online manuals
-    in the web documentation instead).
-  - Firmware changes to [searchpath.c] (keep the startup path empty in
-    firmware and set `/TOOLS` via `/AUTOEXEC.Z8C` so firmware flash/SRAM and
-    bare-card tests stay unchanged).
-  - Expanding `romwbw/hd0.img` beyond the existing 6-slice `hd1k_combo.img`
-    (RomWBW users access the standalone FAT tree via CP/NET `share`,
-    preserving upgrade compatibility and the 64 MiB [romwbw.py test image];
-    WordStar 4 stays on RomWBW slice 5).
+### Shipped software
 
-## Agreed design decisions
+#### `/TOOLS/` (15 files on default `path`)
+
+| Category | Program(s) | RomWBW source | Why included |
+| --- | --- | --- | --- |
+| Full-screen editor | `ZDE.COM` (1.9) + `ZDENST.COM` | `Source/Images/Common/All/u15/` | Best-in-class WordStar-key editor pre-configured for ANSI/VT100; `ZDENST.COM` reconfigures another terminal. |
+| MS asm/link | `M80.COM`, `L80.COM`, `LIB80.COM`, `CREF80.COM` (3.44) | `Source/Images/d_bascomp/u0/` | Complete Microsoft 3.44 set; paired with `BASCOM` and accepts both 8080 and Z80 mnemonics. |
+| DR CP/M 2.2 asm/load | `ASM.COM` (2.0), `LOAD.COM` | `Source/Images/d_cpm22/u0/` | Standard CP/M 2.2 8080 assembler and Intel HEX loader. |
+| Z80 debugger | `ZSID.COM` (1.4) | `Source/Images/d_cpm22/u0/` | Best-in-class Z80 symbolic debugger (RST 6 patched). |
+| 8080 debugger | `DDT.COM` (2.2) | `Source/Images/d_cpm22/u0/` | Classic CP/M 2.2 8080 debugger (RST 6 patched). |
+| Interactive BASIC | `MBASIC.COM` (5.21) | `Source/Images/d_bascomp/u0/` | Standard CP/M BASIC interpreter; used by [cpm-on-fat guide]. |
+| Archive extractors | `LBREXT.COM` (3.6), `UNCR.COM`, `UNARC.COM` (1.1), `UNZIP.COM` (0.4-1) | `Source/Images/Common/Z/u15/` & `All/u15/` | One extractor per format (`.LBR`, `.?Z?`, `.ARC`/`.ARK`, `.ZIP`); `LBREXT 3.6` handles squeezed/crunched/LZH members and restores ZSDOS dates. |
+
+#### `/DEV/` toolchains and `/SIMH/`
+
+| Directory | Package / contents | Source | Notes |
+| --- | --- | --- | --- |
+| `/DEV/Z80ASM/` | SLR Systems `Z80ASM` 1.32, `SLRNK` 1.31, `SLRIB` 1.30 | RomWBW `d_z80asm/u0/`, `u1/` & `guest/sd_card/dev/z80asm/hello.z80` | Z80-syntax `HELLO.Z80` and `TEST.Z80` (`HELLO.ASM` removed because `Z80ASM` rejects 8080 mnemonics; `M80 =HELLO.Z80/Z` also works). |
+| `/DEV/DRASM/` | Digital Research `MAC` 2.0, `RMAC` 1.1, `LINK` 1.31, `LIB`, `XREF` | RomWBW `d_cpm22/u0/` & `Common/CPM22/HELLO.ASM` | Unified CP/M 3 Programmer's Utilities set with 8080-syntax `HELLO.ASM` (also used for `ZDE`/`ASM`/`LOAD` and `M80`/`L80`). |
+| `/DEV/HITECHC/` | HI-TECH Z80 C 3.09-21 | RomWBW `d_hitechc/u0/` | Standalone unbanked build (`C.COM` + `$EXEC.COM` from `u0/`, not `u1/`). Invoke as `C.COM` or `C309` because bare `c` runs monitor `debug`. |
+| `/DEV/TPASCAL/` | Borland Turbo Pascal 3.01A | RomWBW `d_tpascal/u0/` & `guest/sd_card/dev/tpascal/clock.pas` | Pre-configured VT100/ANSI in RomWBW; includes `CLOCK.PAS` and RomWBW samples. |
+| `/DEV/BASCOM/` | Microsoft BASIC-80 Compiler 5.30a | RomWBW `d_bascomp/u0/` & `guest/sd_card/dev/bascom/clock.bas` | Pairs with `M80`/`L80` in `/TOOLS/`; includes `CLOCK.BAS` and RomWBW samples. |
+| `/SIMH/` | `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, empty 8 MiB `I.DSK`–`L.DSK`, `SIMHBOOT.TXT` | `guest/assets/` + generated at staging | Legacy `128SSSD.IMD`, `APPLEIICPM.DSK`, committed `guest/assets/I.DSK`, and redundant `HD.DSK` removed. |
+
+### Design decisions
 
 | Decision | Choice and rationale |
 | --- | --- |
-| Selection principle | **One best-in-class tool per job.** Avoid overlapping tools in the same category. A second tool earns an exception only if it builds notable CP/M software or pairs with another included toolchain (for example, `M80`/`L80` with Microsoft compilers, DR `MAC`/`RMAC`/`LINK` for CP/M system source, `DDT` alongside `ZSID` for 8080 mnemonics, and `LBREXT` alongside `NULU` to restore ZSDOS timestamps). Include only CP/M and ZSDOS utilities that add real value from the z80ctrl monitor, avoiding tools shadowed by built-ins in `firmware/src/cli_commands.h` (such as `dump`, `help`, `date`) or tools like `STAT` whose output is misleading under `zsdos.bin`'s virtual 8 MiB DPB. |
-| Delivery model | Primarily standalone FAT directories runnable directly from the monitor via `zsdos.bin` (and accessible from RomWBW via CP/NET `share`), plus SIMH `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, and four empty 8 MiB `E5h`-filled hard disk images (`I.DSK`–`L.DSK`), alongside the existing `/romwbw/` ROM and combo image. |
-| Default search path | Ship `/AUTOEXEC.Z8C` containing `path /TOOLS`, leaving 3 of the 4 `SEARCHPATH_COUNT` slots in [searchpath.c] free for users. Keep `/TOOLS/` lean and collision-free: everyday editors, core assemblers/linkers/debuggers, `MBASIC`, and core utilities only. Put larger compilers and language suites in `/DEV/<pkg>/` with example code. |
-| Licensing policy | Match RomWBW's retro-distribution policy minus high-risk commercial games: include vintage Digital Research, Microsoft, Borland, and public-domain/freeware CP/M software and classic games; omit proprietary Infocom titles (include *Zork I–III* only by building `.Z3` story files from Microsoft/Activision's MIT-licensed `historicalsource/zork{1,2,3}` ZIL repos paired with GPLv2 `VEZZA`). Document provenance and third-party notices (including MIT and GPLv2 notices/source links) in `/DOCS/LICENSES.TXT`. |
-| Sourcing & reproducibility | Stage everything already present in the pinned `guest/RomWBW` submodule directly from `guest/RomWBW/Source/Images/` and `guest/RomWBW/Binary/Apps/` (zero Git repo bloat). SPL (`SPL.COM`, `SPLERROR.DAT`, `SPLRTLB.REL`, `SPL.TXT`, and `.SPL` examples) is already present in `guest/assets/APP.DSK`; Peter Schorn's `spl.zip` adds the self-hosting compiler and runtime sources if we want full source on the card or for native runtime work. Build `ZORK1.Z3`–`ZORK3.Z3` reproducibly from pinned commits of `historicalsource/zork{1,2,3}` using `ZILF`/`ZAPF` (rather than copying Infocom's historical binaries from `d_games`/`d_infocom`), paired with a standalone CP/M VT100 `VEZZA` build (not `VEZZA-RW.COM`) from `guest/RomWBW/Source/Images/d_infocom/u15/`. Source external packages not in RomWBW (`QL`, DR `PL/I-80`, `DX-Forth`, `ccgames.zip`, `Ladder`, and optionally `spl.zip`) via SHA-256-pinned downloads cached by the build system following [host_tools.py], with a local cache override for offline builds. |
-| Terminal defaults | Pre-configure screen-oriented editors (`ZDE 1.9`), `Turbo Pascal 3.01A` (`TINST`), and terminal games for VT100/ANSI (80×24) so they work cleanly in Minicom, PuTTY, and modern terminals. |
-| SIMH disk cleanup | Remove unwanted `128SSSD.IMD` and `APPLEIICPM.DSK`. Generate empty 8 MiB `E5h`-filled `I.DSK`, `J.DSK`, `K.DSK`, and `L.DSK` at staging time (matching `create_hard_disk()` in [guest_build.py], marked `Precious` so local re-staging never clobbers user data). Retire committed 8 MiB `guest/assets/I.DSK` and redundant `HD.DSK`, updating docs and [simh.py] to use `I.DSK`–`L.DSK`. |
+| Selection principle | **Lean, one best-in-class tool per job.** Exclude utilities whose features belong in planned [monitor enhancements], and prefer tiny native `.PRG` utilities (`FIND.PRG`, `COMPARE.PRG`) so the monitor stays tight. Ship one archive extractor per format with no on-board creation (`LBREXT 3.6`, `UNCR`, `UNARC`, `UNZIP`). Exceptions require building notable CP/M software or pairing with an included toolchain (`M80`/`L80`/`LIB80`/`CREF80`, DRI `MAC`/`RMAC`/`LINK`/`LIB`/`XREF`, and `DDT` alongside `ZSID`). |
+| Editor choice | Keep `ZDE 1.9` (ANSI/VT100) plus `ZDENST.COM` for other terminals. Drop `ED.COM` and run the edit-assemble-run milestone with `ZDE`. |
+| Assembler layout | Keep `ASM`/`LOAD` and Microsoft 3.44 (`M80`/`L80`/`LIB80`/`CREF80`) in `/TOOLS/`. Isolate `Z80ASM`/`SLRNK`/`SLRIB` in `/DEV/Z80ASM/` (`HELLO.Z80`, `TEST.Z80`) and DRI `MAC`/`RMAC`/`LINK`/`LIB`/`XREF` in `/DEV/DRASM/` (`HELLO.ASM`). Remove `/DEV/ASM/` so every assembler directory holds only sources its assembler accepts. |
+| Delivery model | Standalone FAT directories runnable via `zsdos.bin` (and accessible from RomWBW via CP/NET `share`), plus SIMH disks and `/romwbw/` (`romwbw.rom`, `simh.rom`, `hd0.img`). |
+| Default search path | `/AUTOEXEC.Z8C` runs `path /TOOLS`, leaving 3 of 4 `SEARCHPATH_COUNT` slots in [searchpath.c] free. Larger compilers and assembler suites live in `/DEV/<pkg>/`. |
+| Stale-file pruning | `sd_catalog.prune_inactive()` runs exact-case matching during staging and license generation to remove deferred, retired, and legacy uppercase files (and empty dirs) without affecting lowercase files on case-insensitive volumes or touching `romwbw/` and `simh/i.dsk`–`l.dsk`. |
+| Filename casing | Lowercase 8.3 names for all staged SD card files/dirs and under `guest/sd_card/`; `guest/assets/` and `guest/RomWBW/` keep their original names; docs and READMEs may show uppercase names. |
+| Licensing policy | Match RomWBW's retro-distribution policy minus high-risk commercial games; omit proprietary Infocom titles (include *Zork I–III* in Phase 3 only via MIT ZIL builds + GPLv2 `VEZZA`). Record provenance and notices in `/DOCS/LICENSES.TXT`. |
+| Sourcing & reproducibility | Stage Phase 1 solely from pinned `guest/RomWBW` (`d4f43ac`) and in-repo `guest/sd_card/` (no repo bloat). External archives move to Phase 2 with SHA-256-pinned downloads following [host_tools.py] and an offline cache override. |
+| Terminal defaults | Pre-configure screen-oriented tools (`ZDE 1.9`, `Turbo Pascal 3.01A`, and Phase 3 terminal games) for VT100/ANSI (80×24). |
+| SIMH disk cleanup | Remove `128SSSD.IMD`, `APPLEIICPM.DSK`, committed `guest/assets/I.DSK`, and redundant `HD.DSK`. Generate empty 8 MiB `E5h`-filled `I.DSK`–`L.DSK` at staging time (marked `Precious` so local re-staging never clobbers user data). |
 
-## Priority tiers
+### Verification and measurements (2027-01-01)
 
-Ship what users clearly need first, add valuable extras incrementally, and
-treat experiments as optional—some may not end up in the distribution.
+Measured from `a8ca0ac` (RomWBW `d4f43ac`), staging the 27 Phase 1 packages
+(109 catalog files including all 14 `README.TXT` files), `DOCS/LICENSES.TXT`,
+`DOCS/ZSDOS/`, and four empty 8 MiB `E5h`-filled `SIMH/I.DSK`–`L.DSK` images.
 
-### Priority 1 — Essential baseline (ships first; required to finish this plan)
+#### Guest payload delta (excluding `romwbw/` binaries)
 
-- `/SIMH/` cleanup: keep `CPM2.DSK`, `CPM3.DSK`, and `APP.DSK`; generate empty
-  8 MiB `I.DSK`–`L.DSK`; remove `128SSSD.IMD`, `APPLEIICPM.DSK`, committed
-  `guest/assets/I.DSK`, and redundant `HD.DSK`.
-- `/AUTOEXEC.Z8C` (`path /TOOLS`) and core monitor-useful `/TOOLS/`: `ZDE 1.9`
-  (VT100/ANSI), `ED`, `Z80ASM`/`SLRNK`/`SLRIB`, `M80`/`L80`/`LIB80`/`CREF80`,
-  `MAC`/`RMAC`/`LINK`/`LIB`/`LOAD`/`ASM`/`XREF`, `ZSID`, `DDT`, `MBASIC`,
-  `ZXD`, `FILEATTR`, `PIP`, `LSWEEP`, `QL`, `COMPARE`, `FIND`, `NULU`,
-  `LBREXT`, `CRUNCH`/`UNCR`, `UNARC`, `UNZIP`, plus `ZCAL`/`ZCNFG` and optional
-  `COPY.COM` if justified.
-- Core in-repo `/DEV/` toolchains already present in `guest/RomWBW` or
-  `APP.DSK` (`HI-TECH Z80 C 3.09`, `Turbo Pascal 3.01A` VT100, `BASCOM`,
-  `BBC BASIC`, `FORTRAN-80`, `SPL`, and `/DEV/ASM/`), each with working
-  compilable example(s).
-- Core `/GAMES/` (`CCGAMES`, *Colossal Cave Adventure*, *Zork I–III* from MIT
-  ZIL build + `VEZZA`, *Nemesis*/*Dungeon Master*, *Sargon*, and *Ladder*).
-- Deterministic staging pipeline, `/DOCS/README.TXT` and `/DOCS/LICENSES.TXT`,
-  automated host smoke tests, documentation updates, and Rev 6 VT100
-  spot-checks.
+| Metric | Old guest payload | New guest payload | Delta |
+| --- | ---: | ---: | ---: |
+| Files | 25 | 135 | +110 |
+| Uncompressed bytes | 20,630,919 | 38,042,987 | +17,412,068 |
+| Deflated ZIP bytes | 1,145,773 | 1,668,295 | +522,522 |
 
-### Priority 2 — High-value incremental additions (after baseline ships)
+Full `scratch/sd-dist-pkg/z80ctrl.zip` is **7,693,618 B** (SHA-256
+`f60dd02fa526e0b84ac2184ac9a122714e6a88e83625efd6bc121a4723b55f92`), with 144
+entries total (141 under `sd_card/`: 90,280,096 raw / 7,471,178 compressed B;
+6 `romwbw/` build files are 52,237,109 raw / 5,818,051 compressed B, of which
+`simh.rom` adds 393,216 raw / 176,186 compressed B). Includes the reorganized
+per-directory `readme.txt` files.
 
-Each item earns its slot independently and does not block Priority 1:
+#### `sd_card/` directory breakdown (in `z80ctrl.zip`)
 
-- External-sourced languages: DR `PL/I-80` (`/DEV/PLI/`) and `DX-Forth`
-  (`/DEV/FORTH/`).
-- Richer curated games, benchmarks, and historical/new-retro examples for
-  sparse compiler directories.
-- One-word `.Z8C` launcher and tour scripts (`CPM2.Z8C`, `CPM3.Z8C`,
-  `TOUR.Z8C` / `README.Z8C`).
-- Native z80ctrl language bindings (`Z80CTRL.H`/`LIBZ8C.LIB`, `Z80CTRL.INC`,
-  `Z80CTRL.FTH`, `Z80CTRL.SPL`, and `/DEV/ASM/` include files).
+| Path | Files | Raw bytes | Compressed bytes |
+| --- | ---: | ---: | ---: |
+| `autoexec.z8c` | 1 | 12 | 14 |
+| `readme.txt` | 1 | 2,078 | 965 |
+| `font.bin` | 1 | 2,048 | 937 |
+| `simhboot.bin` | 1 | 256 | 193 |
+| `zsdos.bin` | 1 | 3,645 | 1,809 |
+| `tools/` | 16 | 154,911 | 107,205 |
+| `dev/` (`z80asm/` 6, 39,936 B; `drasm/` 7, 65,695 B) | 85 | 866,704 | 458,527 |
+| `docs/` (`zsdos/` 3, 85,134 B) | 5 | 93,926 | 24,518 |
+| `simh/` | 9 | 36,897,950 | 1,044,596 |
+| `examples/` | 7 | 6,911 | 4,909 |
+| `tests/` | 7 | 13,007 | 8,672 |
+| `romwbw/` (incl. `readme.txt` 1,539 / 782 B) | 7 | 52,238,648 | 5,818,833 |
+| **Total** | **141** | **90,280,096** | **7,471,178** |
 
-### Priority 3 — Optional and experimental ideas (non-mandatory)
+#### Verification results
 
-Evaluate selectively; defer or drop anything whose value does not justify its
-size or maintenance cost:
+| Check | Result | Notes |
+| --- | --- | --- |
+| `test_sd_catalog.py` | Passed (10/10) | Manifest sources, lowercase 8.3, 13-binary uniqueness, licenses, compat rows, staleness reset, disk preservation, `prune_inactive`, [sd-card.md] sync, SCons `$exec.com`, 14 ASCII/CRLF `readme.txt` files. |
+| `.github/ci` unittest | Passed (69/69) | Includes `test_package.py` covering `sd_card/romwbw/simh.rom`. |
+| `pio run -e host -t sd-card -t romwbw` | Passed (49.6 s) | Full staging, zero uppercase paths, `dev/hitechc/$exec.com` present, 14 CRLF `readme.txt` files. |
+| `pio run -e host -t sd-card` | Passed (0.60 s) | Re-staged all 13 updated `readme.txt` files after the README layout cleanup. |
+| `pio run -e host -t check` | Passed (4.4 s) | All C tests, AVR header checks, and 86/86 Python host tool tests. |
+| `docs/review.py package scratch/sd-dist-pkg` | Passed | Rebuilt with updated READMEs: `rev6` 0.67 s, `rev4` 0.66 s, `verify_clients` (slices 0 and 3), `integration-all` `all` seed 0 (47.9 s: `simh`, `sd-dist`, `simh-rom`), `romwbw` seed 42 (15.7 s). |
+| `docs/check_links.py`, `docs/review.py plan`, `.github/ci/edits.py`, `git diff --check` | Passed | Verified clean after README and plan edits. |
+| Rev 6 disposable-SD spot-checks | Pending | Interactive VT100 tools, `/DEV/DRASM/` milestone, `romwbw`, and `romwbw /romwbw/simh.rom`. |
+| `native.yml` (Windows/macOS) | Pending | Verify after pushing. |
 
-- Cross-language benchmark mini-suite (shared *Byte* Sieve and/or ASCII
-  Mandelbrot timed via `UPTIME_MS` `12h`).
-- Tiny native `.PRG` monitor utilities filling real gaps (`DF.PRG` via
-  `GETFREE` `3Ah`, `TREE.PRG` via `OPENDIR`/`READDIR`, byte-exact paginated
-  `HEXDUMP.PRG` via native FAT).
-- Additional legally free modern Z-machine interactive fiction stories (such as
-  *Curses*, *Anchorhead*, or *Bronze*). `VEZZA` itself is already bundled with
-  *Zork I–III* in Priority 1.
-- Optional hardware showcase demos (`/EXAMPLES/HW/`) for TMS9918A video
-  (`FONT.BIN`), SN76489 sound (VGM/chiptune), MSX keyboard, and MCP23S17 IOX
-  GPIO/SPI.
-- Upstream source-available native enhancements (`BBCBASIC`
-  `TIME`/`TIME$`/FAT/SN76489 hooks, `ZDE 1.9` native FAT paths or banked-RAM
-  buffers, `UPTIME_MS`/`SET_SPEED`-paced games).
-- Selective survey of broader Z80, CP/M, and RCBus community / modern-retro
-  development efforts—adopt only standout, well-maintained pieces that
-  genuinely improve the z80ctrl experience without bloating the card.
+#### Empirical findings (host emulator)
 
-## Card directory layout
+| Area | Finding | Action |
+| --- | --- | --- |
+| Terminal defaults | `ZDE.COM`, `TURBO.COM`, and `TERM.DEF` are already ANSI/VT100-configured in RomWBW. | Ship as-is. |
+| `BBCBASIC.COM` | RomWBW's `Binary/Apps/bbcbasic.com` checks for HBIOS at `0040h` and prints `CP/M w/ HBIOS required` under standalone `zsdos.bin`. | Deferred to Phase 2 (needs generic CP/M build). |
+| `MBASIC`, `LSWEEP`, `COPY` | `MBASIC.COM` is Rev. 5.21 (not 5.29); `LSWEEP.COM` is a `.LBR` sweeper; `COPY.COM` (1.73) preserves timestamps and verifies. | Documented; `LSWEEP` and `COPY` trimmed (see rejected utilities). |
+| Monitor aliases | Bare `c` invokes monitor `debug`; bare `copy` invokes monitor `copy`. | Invoke HI-TECH C as `C.COM` or `C309` (and ZSDOS COPY as `COPY.COM` if used). |
+| `simh.py` image size | 32 MiB disposable FAT image ran out of space with `I.DSK`–`L.DSK` plus boot/app disks. | Enlarged to 64 MiB in [simh.py]. |
+| `NEMESIS.COM` | Skips its usage line after `COL-CAVE.COM` in the same session (normal in a fresh session or after `VEZZA`). | Revisit when `/GAMES/` is enabled in Phase 3. |
+| `romwbw /romwbw/simh.rom` | Boots CP/M 2.2 (`1.0`) and CP/M 3 (`1.3`) directly; slice enumeration (`S`) reported disk errors on the host emulator. | `romwbw/readme.txt` uses `1.0`/`1.3`; confirm on Rev 6 hardware. |
 
-| Path | Role |
+### Remaining to finish Phase 1
+
+| Check | Acceptance criteria | Status |
+| --- | --- | --- |
+| Edit-assemble-run milestone | Fresh extracted card in `/DEV/DRASM/`: `ASM HELLO`, `LOAD HELLO`, `HELLO.COM` prints `Hello World from CP/M!`; edit via `ZDE HELLO.ASM` (`Ctrl+Q A`, Find `World`, Change to `z80ctrl`, `Chg? Y`, `Ctrl+K X`), rebuild and run prints `Hello z80ctrl from CP/M!`; tools intact; documented in `guest/sd_card/tools/readme.txt` and [sd-card.md]. | Automated on host (`sd_dist.py`); Rev 6 pending |
+| Interactive VT100 & RomWBW board checks | `ZDE`, `Turbo Pascal`, `ZSID`/`DDT`, `romwbw`, and `romwbw /romwbw/simh.rom` (including `S` slice enumeration) on stock Rev 6 with a disposable SD card. | Pending |
+| Cross-platform CI | `native.yml` (Windows/macOS) staging and package verification pass after pushing. | Pending |
+
+**Accepted when:** Clean `pio` staging and package checks pass on Linux and
+`native.yml` (Windows/macOS), final `z80ctrl.zip` size deltas are recorded,
+and Rev 6 spot-checks pass.
+
+## Phase 2 — Next: incremental additions
+
+After Phase 1 closes, add high-value items independently. External packages
+not in RomWBW will use SHA-256-pinned downloads cached by the build system
+following [host_tools.py], with a local cache override for offline builds.
+
+### Examples and documentation for included software
+
+| Directory | Current samples & docs | Phase 2 additions |
+| --- | --- | --- |
+| `/TOOLS/` | `/TOOLS/README.TXT`, [cpm-on-fat guide] | Expanded walkthroughs in docs/READMEs covering `ZDE` editing and `ZDENST`, `ZSID`/`DDT` debugging sessions, `M80`/`L80`/`LIB80`/`CREF80`, and archive extraction workflows (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). |
+| `/DEV/HITECHC/` | `HELLO.C`, `README.TXT` | Curated C examples (CLI args, file I/O, ANSI output, plus RTC/timer/native FAT once `Z80CTRL.H`/`LIBZ8C.LIB` land) and a HI-TECH C walkthrough in the user guides. |
+| `/DEV/TPASCAL/` | `HELLO.PAS`, `CLOCK.PAS`, `SA.PAS` (`ART.TXT`), `README.TXT`, [basic-and-pascal.md] | Additional Pascal examples (file I/O, ANSI interactive/game demo), `CLOCK.PAS` upgraded to `Z80CTRL.INC` native `GET_RTC` with fallback, and expanded guide coverage. |
+| `/DEV/BASCOM/` | `HELLO.BAS`, `CLOCK.BAS`, `SAMPLE.BAS`, `README.TXT`, [basic-and-pascal.md] | Richer BASIC-80 examples (usable with `BASCOM` and `/TOOLS/MBASIC`), plus expanded compiling/linking (`BASLIB` vs `BRUN`) documentation. |
+| `/DEV/Z80ASM/` | `HELLO.Z80`, `TEST.Z80`, `README.TXT` | Multi-module Z80 example exercising `Z80ASM`, `SLRIB`, and `SLRNK` (plus `Z80CTRL.INC`), with an on-board Z80 assembly walkthrough. |
+| `/DEV/DRASM/` | `HELLO.ASM`, `README.TXT` | Macro and multi-module 8080 examples exercising `MAC`, `RMAC`, `LIB`, `LINK`, and `XREF` (plus `Z80CTRL.MAC`/`Z80CTRL.LIB`), with documented build workflows. |
+
+### Additional packages and scripts
+
+| Area | Package / item | Source | Notes |
+| --- | --- | --- | --- |
+| `/TOOLS/` | `QL.COM` (viewer) | External (SHA-256-pinned) | Deferred due to external source. |
+| `/DEV/BBCBASIC/` | BBC BASIC (Z80) | Generic CP/M build (non-HBIOS) | RomWBW's build requires HBIOS at `0040h`. |
+| `/DEV/FORTRAN/` | Microsoft FORTRAN-80 | RomWBW `d_fortran` | Pairs with `M80`/`L80`; deferred to keep baseline lean. |
+| `/DEV/PLI/` | Digital Research PL/I-80 | External (SHA-256-pinned) | Notable exception: used by DR to build CP/M 3 utilities. |
+| `/DEV/FORTH/` | DX-Forth | External (SHA-256-pinned) | Best-in-class CP/M Forth (CamelForth stays in RomWBW ROM). |
+| `/DEV/SPL/` | SPL (Simple Programming Language) | `guest/assets/APP.DSK` or external `spl.zip` | Self-hosting language for SIMH utilities and `PROLOGZ`. |
+| Scripts | `CPM2.Z8C`, `CPM3.Z8C`, `TOUR.Z8C` | In-repo | One-word launcher and card tour scripts. |
+
+### Native z80ctrl language bindings
+
+Every enhanced CP/M `.COM` must probe `SYSINFO` (`01h` — `Z8`, control
+interface revision 2, and capability bits) via the
+[control interface][control-interface.md] (`CTRL`/`DATA` on `05h/06h`) and
+fall back cleanly to standard CP/M behavior when a native feature is absent.
+
+| Package | Binding / library | Native features exposed |
+| --- | --- | --- |
+| HI-TECH Z80 C (`/DEV/HITECHC/`) | `Z80CTRL.H` + `LIBZ8C.LIB` | `SYSINFO` (`01h`), timers (`10h–12h`), RTC (`13h`/`17h`), CPU speed (`04h`/`05h`), native FAT (`30h–4Fh`), IOX GPIO/SPI (`88h–BFh`, `03h`). |
+| DX-Forth (`/DEV/FORTH/`) | `Z80CTRL.FTH` wordset | `SYSINFO`, `MS`/`UPTIME-MS` (`12h`), `RTC@`/`RTC!`, `SPEED@`/`SPEED!`, native FAT, IOX GPIO/SPI. |
+| SPL (`/DEV/SPL/`) | `Z80CTRL.SPL` / runtime module | `05h/06h` wrappers for `SYSINFO`, RTC, timers, speed, native FAT, IOX GPIO/SPI (works even with `FEh` disabled under J4 `00h–3Fh`). |
+| Turbo Pascal 3.01A (`/DEV/TPASCAL/`) | `Z80CTRL.INC` | `Port[$05]`/`Port[$06]` wrappers (upgrades `CLOCK.PAS` from `FEh` pokes to native `13h` `GET_RTC`, plus timer, speed, GPIO). |
+| Assemblers (`/DEV/Z80ASM/`, `/DEV/DRASM/`) | `Z80CTRL.INC` / `Z80CTRL.MAC` / `Z80CTRL.LIB` | Port and command constants matching [guest/z80ctrl.asm] for `Z80ASM`, `M80`, and `MAC`/`RMAC`. |
+
+**Accepted when:** Each adopted Phase 2 item builds reproducibly, passes host
+integration smoke tests on the staged card, and preserves `SYSINFO` fallback
+where native features are used.
+
+## Phase 3 — Optional and experimental
+
+Non-mandatory ideas that may be prototyped, split into follow-up plans, or
+dropped without blocking completion.
+
+### Games
+
+| Directory | Game(s) | Source | Notes |
+| --- | --- | --- | --- |
+| `/GAMES/CCGAMES/` | Creative Computing BASIC games (`DISK1/`, `DISK2/`) | External (`ccgames.zip`) | Matches walkthrough in [cpm-on-fat guide]. |
+| `/GAMES/ADV/` | *Colossal Cave*, MIT *Zork I–III* (`.Z3`), standalone VT100 `VEZZA.COM` | RomWBW `d_games` + `d_infocom/u15` + MIT ZIL (`historicalsource/zork{1,2,3}`) | Use generic CP/M VT100 `VEZZA` (not `VEZZA-RW.COM`); GPLv2. |
+| `/GAMES/ARCADE/` | *Nemesis*/*DM*, *Sargon*, *Ladder* | RomWBW `d_games` + external (`Ladder`) | Configure VT100/ANSI 80×24; resolve `COL-CAVE` session quirk. |
+
+### Candidate additions
+
+| Category | Idea(s) | Notes |
+| --- | --- | --- |
+| Benchmarks | Shared *Byte* Sieve and/or ASCII Mandelbrot | Timed via `UPTIME_MS` (`12h`) across languages. |
+| Native `.PRG` utilities | `DF.PRG` (`GETFREE` `3Ah`), `TREE.PRG` (`OPENDIR`/`READDIR`), paginated `HEXDUMP.PRG`, `FIND.PRG`, `COMPARE.PRG` | Keeps the monitor command set tight in AVR flash. |
+| Modern Z-machine IF | *Curses*, *Anchorhead*, *Bronze* | Free stories paired with `VEZZA`. |
+| Hardware demos | `/EXAMPLES/HW/` for TMS9918A (`FONT.BIN`), SN76489, MSX keyboard, MCP23S17 IOX | Optional showcase programs. |
+| Community survey | Standout Z80, CP/M, and RCBus modern-retro projects | Adopt only well-maintained, high-value pieces. |
+
+### Upstream source-available patches
+
+Enclose local patches to upstream sources in paired `BEGIN z80ctrl` /
+`END z80ctrl` adaptation fences (matching `guest/zsdos.asm`) so upstream
+updates stay mergeable. See [I/O ports][io-ports.md].
+
+| Application | Upstream source | Candidate native enhancements |
+| --- | --- | --- |
+| BBC BASIC (Z80) | `guest/RomWBW/Source/Apps/BBCBASIC/` (`cmos.z80`, `hook.z80`) | `TIME` (`10h`/`12h`), `TIME$` (`13h`/`17h`), `*` OSCLI native FAT (`30h–4Fh`), optional SN76489 (`FFh`) and TMS9918A (`BEh–BFh`). |
+| ZDE 1.9 | `guest/RomWBW/Source/Apps/ZDE/zde19.z80` | Native FAT subdirectory browsing (`30h–4Fh`); optional 512 KiB banked-RAM edit buffers (`78h` / `MM_Z80CTRL`). |
+| File/viewer utilities | Source-available CP/M utilities | Native FAT (`30h–4Fh`) subdirectory traversal and exact byte-length operations without 128-byte padding. |
+| Games | Source-available games | `UPTIME_MS` (`12h`) pacing or `GET_SPEED`/`SET_SPEED` (`04h`/`05h`) with automatic restore on exit. |
+
+## Technical constraints and pitfalls
+
+| Constraint | Impact and handling |
 | --- | --- |
-| `/` | `zsdos.bin`, `FONT.BIN`, `SIMHBOOT.BIN`, `SIMHBOOT.TXT`, and default `AUTOEXEC.Z8C` (`path /TOOLS`). |
-| `/TOOLS/` | On default `path`: everyday editors, core assemblers/linkers/debuggers, `MBASIC`, and one best-in-class utility per job (zero filename conflicts). |
-| `/DEV/<pkg>/` | Self-contained compiler and language directories, each with compilable or runnable example source, plus `/DEV/ASM/` for the included assemblers. |
-| `/GAMES/` | Tight, curated set (`CCGAMES/DISK1/`, `CCGAMES/DISK2/`, `ADV/`, `ARCADE/`). |
-| `/DOCS/` | `README.TXT`, `LICENSES.TXT`, and concise plain-text quick references. |
-| `/EXAMPLES/`, `/TESTS/`, `/SIMH/`, `/ROMWBW/`, `/ZSDOS/SOURCE/` | Existing layout preserved (with `/SIMH/` pruned to `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, and generated `I.DSK`–`L.DSK`). |
+| No CCP in standalone `zsdos.bin` | Multi-pass tools using `$$$.SUB` or warm-boot CCP chaining need explicit testing (see [zsdos-runtime.md]); use `.Z8C` scripts or note RomWBW/SIMH-only tools. |
+| Read-only search-path files | Files opened via `path` open read-only under `zsdos.bin`; overlays/libs work read-only, while self-modifying tools must run from their own directory. |
+| Lowercase 8.3 & command shadowing | Keep staged names lowercase 8.3 on disk; check `firmware/src/cli_commands.h` and `.COM`/`.Z8C` order in `cli.c` so monitor built-ins do not silently shadow `/TOOLS/` items. |
+| External archive reliability | Pin SHA-256 digests, support a local cache override matching [host_tools.py], and decide on a mirror policy before CI depends on external downloads. |
+| Package size & CI limits | Measure compressed and uncompressed `z80ctrl.zip` deltas as packages are added; link online PDF manuals instead of bundling them. |
+| Upgrade safety | [sd-card.md] warns upgraders not to overwrite `/AUTOEXEC.Z8C`, `/SIMH/I.DSK`–`L.DSK`, or `/ROMWBW/HD0.IMG`. |
 
-## Software catalog
+## Rejected utilities and excluded alternatives
 
-Inspiration comes from the RomWBW image catalog, Peter Schorn's AltairZ80
-collection, and TechTinkering's CP/M articles, pruned to one best-in-class
-tool per job.
+### Rejected utilities (for possible revisit)
 
-### `/TOOLS/` (everyday tools on default `path`)
+Trimmed during Phase 1 curation to keep `/TOOLS/` focused. Entries remain in
+`firmware/scripts/sd_catalog.json` (inactive) or `RETIRED_FILES` in
+`sd_catalog.py` so they can be re-enabled or inspected later.
 
-| Category | Program(s) | Source | Why included |
+| Utility | RomWBW source | Role | Why rejected / revisit path |
 | --- | --- | --- | --- |
-| Full-screen editor | `ZDE.COM` (1.9) + `ZDENST16.COM` | RomWBW `Binary/Apps/ZDE/zde19.com` | Best-in-class editor: WordStar keys, ANSI arrows/PgUp/PgDn/Home/End, ZSDOS timestamps; pre-configured VT100/ANSI. |
-| Line editor | `ED.COM` | RomWBW `Source/Images/d_cpm22/` | Classic 6.5 KB DR line editor (covered on TechTinkering). |
-| Z80 assembler/linker | `Z80ASM.COM`, `SLRNK.COM`, `SLRIB.COM` | RomWBW `Source/Images/d_z80asm/` | Best-in-class Z80 macro assembler and linker (SLR Systems). |
-| MS asm/link | `M80.COM`, `L80.COM`, `LIB80.COM`, `CREF80.COM` | RomWBW `Source/Images/d_bascomp/` | Exception: required by Microsoft compilers (`BASCOM`, `F80`) and widespread Z80/CP/M source. |
-| DR asm/link | `ASM.COM`, `LOAD.COM`, `MAC.COM`, `RMAC.COM`, `LINK.COM`, `LIB.COM`, `XREF.COM` | RomWBW `Source/Images/d_cpm22/` & `d_cpm3/` | Standard CP/M 2.2 and Digital Research toolchain for CP/M and 8080 source. |
-| ZSDOS utilities | `FILEATTR.COM` (+ `FA16.CFG`), `ZCAL.COM`, `ZCNFG.COM` (+ `ZCNFG24.CFG`) | RomWBW `Source/Images/d_zsdos/` & `Common/Z/` | Monitor-useful ZSDOS tools: `FILEATTR` sets/clears FAT `R/O`/`SYS`/`ARC` attributes (no monitor equivalent), `ZCAL` renders a month calendar via ZSDOS clock, and `ZCNFG` edits `.CFG`-enabled ZSDOS utilities. Pair with `ZXD` and `LBREXT` below. |
-| Z80 debugger | `ZSID.COM` | RomWBW `Source/Images/d_cpm22/` | Best-in-class Z80 symbolic debugger. |
-| 8080 debugger | `DDT.COM` | RomWBW `Source/Images/d_cpm22/` | Companion 8080 mnemonic debugger (classic CP/M 2.2 standard). |
-| Interactive BASIC | `MBASIC.COM` (5.29) | RomWBW `Source/Images/d_bascomp/` | Standard CP/M BASIC; also used directly by [BASIC games guide][cpm-on-fat guide]. |
-| Directory lister | `ZXD.COM` | RomWBW `Source/Images/Common/Z/u15/` | Best-in-class directory listing; displays FAT modification dates via ZSDOS. |
-| File & stream copy | `PIP.COM`, optional `COPY.COM` (1.73) | RomWBW `d_cpm22/` & `Common/Z/u15/` | `PIP` provides concatenation, text filters (`[T8]`/`[U]`/`[Z]`), and ACIA device I/O (`RDR:`/`PUN:`/`LST:`) that monitor `copy` lacks. Keep `COPY.COM` only if Phase 1 confirms wildcard CP/M copies/timestamp preservation justify invoking `copy.com` past the monitor built-in. |
-| File manager | `LSWEEP.COM` | RomWBW `Source/Images/Common/All/u15/` | Interactive CP/M file sweeper for viewing, tagging, copying, and deleting. |
-| Viewer | `QL.COM` | External (SHA-256-pinned) | TechTinkering pick: paging, hex view, and `.LBR`/crunched/squeezed inspection in one tool. |
-| File compare | `COMPARE.COM` | RomWBW `Source/Images/Common/All/u15/` | Byte-level file comparison (TechTinkering highlight). |
-| Text search | `FIND.COM` | RomWBW `Source/Images/Common/All/u15/` | Fast string search across text files. |
-| Archive tools | `NULU.COM` + `LBREXT.COM`, `CRUNCH.COM` + `UNCR.COM`, `UNARC.COM`, `UNZIP.COM` | RomWBW `Source/Images/Common/` | One tool per format (`.LBR`, `.?Z?`, `.ARC`/`.ARK`, `.ZIP`); `LBREXT` exception restores ZSDOS FAT timestamps on extract. |
+| `ED.COM` | `Source/Images/d_cpm22/u0/ED.COM` | CP/M 2.2 line editor | Superseded by `ZDE 1.9` + `ZDENST` (ANSI/VT100). Revisit only if a minimal line editor is wanted for non-ANSI terminals. |
+| `ZXD.COM` + `ZXD.CFG` | `Source/Images/Common/Z/u15/ZXD.COM`, `u14/ZXD.CFG` | Directory lister with FAT timestamps | Excluded due to planned [monitor enhancements]. |
+| `FILEATTR.COM` + `FA16.CFG` | `Source/Images/d_zsdos/u0/FILEATTR.COM`, `FA16.CFG` | CP/M and FAT file attribute tool | Excluded due to planned [monitor enhancements]. |
+| `ZCAL.COM` | `Source/Images/d_zsdos/u0/ZCAL.COM` | Month calendar using ZSDOS clock | Unlikely to be used from the monitor; omitted rather than included for completeness. |
+| `ZCNFG.COM` + `ZCNFG24.CFG` | `Source/Images/Common/Z/u15/ZCNFG.COM`, `u14/ZCNFG24.CFG` | Editor for Z-System `.CFG` files | Unneeded once `.CFG`-driven ZSDOS utilities were trimmed from `/TOOLS/`. |
+| `PIP.COM` | `Source/Images/d_cpm22/u0/PIP.COM` | Peripheral Interchange Program | Monitor handles routine file copy; revisit only if CP/M text filters (`[T8]`/`[U]`/`[Z]`) or `RDR:`/`PUN:`/`LST:` pipelines are needed. |
+| `COPY.COM` + `COPY.CFG` | `Source/Images/Common/Z/u15/COPY.COM`, `u14/COPY.CFG` | ZSDOS file copy (1.73) with verify/timestamps | Shadowed by monitor `copy`; excluded due to planned [monitor enhancements]. |
+| `LSWEEP.COM` | `Source/Images/Common/All/u15/LSWEEP.COM` | Interactive `.LBR` library sweeper | Redundant with `LBREXT 3.6` for extracting `.LBR` members. |
+| `COMPARE.COM` | `Source/Images/Common/All/u15/COMPARE.COM` | Binary file comparison | Better implemented as a native `.PRG` utility (`COMPARE.PRG`) so the monitor command set stays tight. |
+| `FIND.COM` | `Source/Images/Common/All/u15/FIND.COM` | Text/file search | Better implemented as a native `.PRG` utility (`FIND.PRG`) so the monitor command set stays tight. |
+| `NULU.COM` | `Source/Images/Common/All/u15/NULU.COM` | `.LBR` library manager (1.52) | Does not extract crunched (`.?Z?`) or LZH (`.?Y?`) members or restore ZSDOS dates; `LBREXT 3.6` covers all three. |
+| `CRUNCH.COM` + `CRUNCH28.CFG` | `Source/Images/Common/All/u15/CRUNCH.COM`, `u14/CRUNCH28.CFG` | `.?Z?` file compressor (2.8) | Extraction-only baseline keeps `UNCR.COM`; revisit if on-board crunching is needed. |
+| `LBREXT36.CFG`, `UNARCU11.CFG` | `Source/Images/Common/Z/u14/` | Z-System `.CFG` files for `LBREXT`/`UNARC` | Dropped alongside `ZCNFG`; both extractors run cleanly with defaults. |
 
-### `/DEV/<pkg>/` (self-contained language packages with examples)
-
-| Directory | Package | Source | Examples & notes |
-| --- | --- | --- | --- |
-| `/DEV/HITECHC/` | HI-TECH Z80 C 3.09 | RomWBW `d_hitechc` | Best-in-class C compiler; `HELLO.C` + verified standalone `.Z8C` build script if `C.COM`/`$EXEC.COM` needs CCP chaining. Add compilable classic/new-retro examples: *Byte* Sieve (`SIEVE.C`), VT100 Conway's Game of Life (`LIFE.C`), and a small VT100 game (*Wumpus*, *Snake*, or *2048*). |
-| `/DEV/TPASCAL/` | Borland Turbo Pascal 3.01A | RomWBW `d_tpascal` | Pre-configured VT100/ANSI via `TINST`; `HELLO.PAS`, `SA.PAS`, `CLOCK.PAS`, plus classic/fun examples (Borland's `CALC.PAS` MicroCalc if cleanly available, `HANOI.PAS`, and a VT100 game such as *Snake*, *Maze*, or *Life*). |
-| `/DEV/BASCOM/` | Microsoft BASIC-80 Compiler 5.30a | RomWBW `d_bascomp` | Pairs with `M80`/`L80`; `HELLO.BAS`, `SAMPLE.BAS`, `CLOCK.BAS`, plus a compute-heavy game/benchmark (e.g. ASCII Mandelbrot or *Star Trek*) to show compiled vs interpreted speed against `MBASIC`. |
-| `/DEV/BBCBASIC/` | BBC BASIC (Z80) | RomWBW `Binary/Apps/` | `bbcbasic.com`, `bbcbasic.txt`, plus fun `.BBC`/`.BAS` demos (ASCII Mandelbrot, *Lunar Lander*/*Life*, and an inline Z80 assembler `[ ... ]` example calling z80ctrl's `05h/06h` RTC/timer). |
-| `/DEV/FORTRAN/` | Microsoft FORTRAN-80 | RomWBW `d_fortran` | Pairs with `M80`/`L80`; builds classic scientific/mainframe CP/M code; `HELLO.FOR`, plus iconic classics such as *Lunar Lander* (`LANDER.FOR`) or *Hunt the Wumpus* and a numerical demo (ASCII Mandelbrot or `SIEVE.FOR`). |
-| `/DEV/PLI/` | Digital Research PL/I-80 *(Priority 2)* | External (SHA-256-pinned) | Notable exception: used by DR to build CP/M 3 utilities; sample `.PLI`, plus a small game (*Mastermind*, *Nim*, or *Blackjack*) and a clean CP/M file utility illustrating DR's toolchain. |
-| `/DEV/FORTH/` | DX-Forth *(Priority 2)* | External (SHA-256-pinned) | Best-in-class CP/M Forth; sample `.FTH`/`.SCR` (CamelForth remains in RomWBW ROM), plus VT100 Conway's Game of Life, Sieve, and a timer-paced VT100 game using `Z80CTRL.FTH`. |
-| `/DEV/SPL/` | SPL (Simple Programming Language) | `guest/assets/APP.DSK` (or external `spl.zip` for full compiler/runtime source) | Notable exception: self-hosting structured language used to build Peter Schorn's SIMH utilities (`R`, `W`, `HDIR`, `SPEED`, `BOOTGEN`) and `PROLOGZ`. Emits Microsoft-compatible `.REL` files (verify linking with `L80` from `/TOOLS/` vs `LINKMT`); includes `SPL.TXT`, `FAC.SPL`, `SIEVE.SPL`, `WC.SPL`. |
-| `/DEV/ASM/` | Assembly examples | Repo-authored / RomWBW samples | Ready-to-build interesting sources for `Z80ASM`, `M80`/`L80`, and `MAC`/`RMAC` invoking tools from `/TOOLS/` (VT100 Life or banner, Z80 Sieve benchmark, and a native `CTRL`/`DATA` RTC/timer demo). |
-
-### `/GAMES/` and `/SIMH/`
-
-| Area | Contents | Source | Notes |
-| --- | --- | --- | --- |
-| `/GAMES/CCGAMES/DISK1/`, `DISK2/` | Creative Computing BASIC games (*Bagels*, *Super Star Trek*, *Hamurabi*, *Wumpus*, *Oregon*, etc.) | External (`ccgames.zip`) | Matches existing walkthrough in [cpm-on-fat guide]. |
-| `/GAMES/ADV/` | *Colossal Cave Adventure* (`COL-CAVE.COM` + `ADV*.DAT`), *Zork I–III* (`ZORK1.Z3`–`ZORK3.Z3` built from MIT `historicalsource/zork{1,2,3}` ZIL repos), and standalone CP/M VT100 `VEZZA.COM` | RomWBW `d_games` + `d_infocom/u15` + MIT ZIL builds | Use a generic CP/M VT100 `VEZZA` build (do **not** use RomWBW-specific `VEZZA-RW.COM`); GPLv2. Users can also drop any other `.Z3`/`.Z5` story file alongside `VEZZA.COM`. |
-| `/GAMES/ARCADE/` | *Nemesis*/*Dungeon Master* (roguelike), *Sargon* (chess), *Ladder* (VT100 terminal arcade) | RomWBW `d_games` + external (`Ladder`) | One standout title per genre; configure screen games for VT100/ANSI 80×24. |
-| `/SIMH/` | `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, plus empty 8 MiB `I.DSK`, `J.DSK`, `K.DSK`, `L.DSK` | `guest/assets/` + generated at staging | Optional convenience `.Z8C` scripts (`CPM2.Z8C`, `CPM3.Z8C`). |
-
-### Excluded / dropped alternatives
+### Excluded alternatives
 
 | Item(s) | Why excluded |
 | --- | --- |
 | `BDS C`, `Aztec C` | `HI-TECH Z80 C 3.09` is the single C compiler. |
 | `DDTZ`, `SID` | `ZSID` covers Z80 debugging and `DDT` covers 8080 mnemonics. |
-| `TE64`, standalone `WordStar 4` | `ZDE 1.9` + `ED` cover standalone editing; WordStar 4 remains on RomWBW slice 5. |
+| `TE64`, standalone `WordStar 4` | `ZDE 1.9` covers standalone editing; WordStar 4 remains on RomWBW slice 5. |
 | `COBOL-80`, `Cowgol`, `Mouse`, `CBASIC` | Outside the opinionated core language set. |
-| `PEEP`, `LS`, `LDIR`, `PMARC`/`PMEXT` | Superseded by `QL`, `ZXD`, `NULU`, `CRUNCH`/`UNCR`, `UNARC`, and `UNZIP`. |
-| Monitor-redundant / shadowed CP/M & ZSDOS utilities (`STAT.COM`, `DUMP.COM`, `HELP.COM`/`HELP.HLP`, `TD.COM`, `TESTCLOK.COM`) | `STAT` reports fake fixed 8 MiB free space under `zsdos.bin` and transient `IOBYTE` (`ZXD` + `FILEATTR` cover the accurate parts); `DUMP` is shadowed by monitor `dump` (`QL.COM` covers file hex view); `HELP` is shadowed by monitor `help`; `TD`/`TESTCLOK` are redundant with monitor `date`. |
-| `SUBMIT`, `XSUB`, `SYSGEN`, `MOVCPM`, and CP/M 3 utilities (`DATE`, `DEVICE`, `DIR`, `ERASE`, `GENCOM`, `GET`, `INITDIR`, `PATCH`, `PUT`, `RENAME`, `SAVE`, `SET`, `SETDEF`, `SHOW`, `TYPE`) | Incompatible with standalone `zsdos.bin` (no CCP for `$$$.SUB`, no disk-image boot tracks, and `zsdos.bin` reports BDOS 2.2 `0022h`). CP/M 3 utilities remain on `CPM3.DSK` and RomWBW slice 3. |
-| Incompatible ZSDOS utilities (`FILEDATE`, `DATSWEEP`, `INITDIR`, `LDDS`, `PUTDS`, `LDP2D`, `LDNZT`, `DSCONFIG`, `ZSVSTAMP`, `ZSCONFIG`, `SETUPZST`, `PUTBG`, `ZPATH`, `RELOG`, `SETTERM`) | Require DateStamper `!!!TIME&.DAT` databases (`getstv` returns `FFh`), resident on-disk ZSDOS patching, or ZSDOS internal path/relog/TCAP features disabled in standalone [zsdos-runtime.md]. |
-| Proprietary Infocom titles & original interpreters | Only *Zork I–III* ZIL sources were MIT-licensed; other Infocom stories (*Hitchhiker's Guide*, *Planetfall*, *Trinity*, etc.) and Infocom's 1980s CP/M `ZORK*.COM` interpreters remain excluded. |
-| `128SSSD.IMD`, `APPLEIICPM.DSK` | Unwanted legacy assets; remove from `guest/assets/`, [guest_build.py], [simh.py], and [ci-and-releases.md]. |
+| `PEEP`, `LS`, `LDIR`, `PMARC`/`PMEXT` | Superseded by monitor commands, `LBREXT`, `UNCR`, `UNARC`, and `UNZIP` (and `QL` in Phase 2). |
+| `STAT.COM`, `DUMP.COM`, `HELP.COM`/`HELP.HLP`, `TD.COM`, `TESTCLOK.COM` | `STAT` reports fake 8 MiB free space under `zsdos.bin` and transient `IOBYTE`; `DUMP`/`HELP`/`TD`/`TESTCLOK` are shadowed by monitor built-ins. |
+| `SUBMIT`, `XSUB`, `SYSGEN`, `MOVCPM`, and CP/M 3 utilities (`DATE`, `DEVICE`, `DIR`, `ERASE`, `GENCOM`, `GET`, `INITDIR`, `PATCH`, `PUT`, `RENAME`, `SAVE`, `SET`, `SETDEF`, `SHOW`, `TYPE`) | Incompatible with standalone `zsdos.bin` (no CCP for `$$$.SUB`, no boot tracks, BDOS `0022h`). CP/M 3 utilities remain on `CPM3.DSK` and RomWBW slice 3. |
+| Incompatible ZSDOS utilities (`FILEDATE`, `DATSWEEP`, `INITDIR`, `LDDS`, `PUTDS`, `LDP2D`, `LDNZT`, `DSCONFIG`, `ZSVSTAMP`, `ZSCONFIG`, `SETUPZST`, `PUTBG`, `ZPATH`, `RELOG`, `SETTERM`) | Require DateStamper `!!!TIME&.DAT`, resident on-disk patching, or ZSDOS features disabled in standalone [zsdos-runtime.md]. |
+| Proprietary Infocom titles & original interpreters | Only *Zork I–III* ZIL sources are MIT-licensed; other titles and 1980s CP/M `ZORK*.COM` interpreters remain excluded. |
+| `128SSSD.IMD`, `APPLEIICPM.DSK` | Unwanted legacy assets; removed from `guest/assets/`, [guest_build.py], [simh.py], and [ci-and-releases.md]. |
 | `Write Hand Man`, `XCCP`, `EPEX` | Require a full CP/M 3 / disk OS rather than standalone `zsdos.bin`; defer for optional SIMH/RomWBW disk evaluation. |
 
-### Files to update when removing legacy SIMH disks
+## Original plan
 
-- Delete `guest/assets/128SSSD.IMD`, `guest/assets/APPLEIICPM.DSK`, and
-  (once generated identically at staging) `guest/assets/I.DSK`.
-- Update [guest_build.py], [simh.py], [ci-and-releases.md],
-  [host-integration.md], [altairz80-disk-images.md], and [sd-card.md] to drop
-  `128SSSD.IMD`, `APPLEIICPM.DSK`, and redundant `HD.DSK`, and to stage empty
-  8 MiB `I.DSK`–`L.DSK`.
+Starting from `ad8be7d` (RomWBW pin `860bd9e`), complete the packaged
+`sd_card/` distribution in `z80ctrl.zip`. Previously the prepared card held
+only monitor examples, test binaries, `zsdos.bin`, minimal SIMH disks
+(including unwanted `128SSSD.IMD` and `APPLEIICPM.DSK`), and RomWBW.
 
-## Native z80ctrl enhancements (Priority 2 bindings / Priority 3 patches)
+**Observable result.** A newly prepared SD card boots into a focused CP/M and
+Z80 workstation—standalone via `zsdos.bin` and `/TOOLS` on `path`, and under
+SIMH or RomWBW—with one best-in-class tool per job, ANSI/VT100 defaults,
+curated examples and games, clean SIMH disks (`CPM2.DSK`, `CPM3.DSK`,
+`APP.DSK`, empty 8 MiB `I.DSK`–`L.DSK`), and a generated compatibility table in
+[sd-card.md] (resetting to `untested` whenever a binary's SHA-256 changes).
+This proceeds independently of the [first board-tested release].
 
-Tools and languages shipped with source can optionally use z80ctrl's native
-[control interface][control-interface.md] (`CTRL`/`DATA` on `05h/06h`) and
-hardware [I/O ports][io-ports.md]. Neither tier blocks the Priority 1 baseline.
-
-**Compatibility rule.** Every enhanced CP/M `.COM` must probe `SYSINFO`
-(`01h` — `Z8`, control interface revision 2, and capability bits) at startup
-and fall back cleanly to standard CP/M behavior whenever a native feature is
-absent.
-
-### Language bindings and runtime libraries *(Priority 2)*
-
-| Package | Binding / library | Native features exposed |
-| --- | --- | --- |
-| HI-TECH Z80 C (`/DEV/HITECHC/`) | `Z80CTRL.H` + `LIBZ8C.LIB` | `SYSINFO` (`01h`), timers (`10h–12h`), RTC (`13h`/`17h`), CPU speed (`04h`/`05h`), native FAT (`30h–4Fh` for subdirectories and byte-exact I/O without 128-byte padding), and IOX GPIO/SPI (`88h–BFh`, `03h`). |
-| DX-Forth (`/DEV/FORTH/`) | `Z80CTRL.FTH` wordset | `SYSINFO`, millisecond `MS`/`UPTIME-MS` (`12h`), `RTC@`/`RTC!`, `SPEED@`/`SPEED!`, native FAT file/directory words, and IOX GPIO/SPI words. |
-| SPL (`/DEV/SPL/`) | `Z80CTRL.SPL` / runtime module (with compiler/runtime source from `spl.zip`) | `CTRL`/`DATA` (`05h/06h`) wrappers for `SYSINFO`, RTC, timers, CPU speed (`04h`/`05h`), native FAT (`30h–4Fh`), and IOX GPIO/SPI — also enabling native `05h/06h` ports of SIMH utilities such as `SPEED` or `HDIR` that work even when `FEh` is disabled under J4 `00h–3Fh`. |
-| Turbo Pascal 3.01A (`/DEV/TPASCAL/`) | `Z80CTRL.INC` | `CTRL`/`DATA` (`05h/06h`) wrappers via `Port[$05]`/`Port[$06]` (upgrading `CLOCK.PAS` from raw SIMH `FEh` pokes to native `13h` `GET_RTC`, plus timer, speed, and GPIO helpers). |
-| Assemblers (`/DEV/ASM/`) | `Z80CTRL.INC` / `Z80CTRL.MAC` / `Z80CTRL.LIB` | Port and command constants matching [guest/z80ctrl.asm] for on-board `Z80ASM`, `M80`, and `MAC`/`RMAC` development. |
-
-### Upstream source-available application enhancements *(Priority 3 — experimental)*
-
-Enclose local patches to upstream sources in paired `BEGIN z80ctrl` /
-`END z80ctrl` adaptation fences (matching `guest/zsdos.asm`) so future
-upstream updates stay mergeable.
-
-| Application | Upstream source | Candidate native enhancements |
-| --- | --- | --- |
-| BBC BASIC (Z80) | `guest/RomWBW/Source/Apps/BBCBASIC/` (`cmos.z80`, `hook.z80`) | Back `TIME` with `10h`/`12h`, `TIME$` with `13h`/`17h` RTC, `*` OSCLI directory/file commands with native FAT (`30h–4Fh`) for subdirectories and exact byte sizes, and optionally `SOUND` with SN76489 (`FFh`) / video hooks with TMS9918A (`BEh–BFh`) when present. |
-| ZDE 1.9 | `guest/RomWBW/Source/Apps/ZDE/zde19.z80` | Evaluate native FAT path browsing and file open (`30h–4Fh`) across subdirectories, plus optional 512 KiB banked-RAM edit buffers (`78h` / `MM_Z80CTRL`) for files larger than the 64 KiB TPA. |
-| File/viewer utilities | Source-available CP/M utilities | Evaluate native FAT (`30h–4Fh`) modes for subdirectory traversal and exact byte-length copy, view, and compare without CP/M 128-byte record padding. |
-| Games | Source-available games | Use `UPTIME_MS` (`12h`) for clock-independent pacing or `GET_SPEED`/`SET_SPEED` (`04h`/`05h`) so games tuned for 2–4 MHz play at the right speed on a 10 MHz Rev 6 board (and automatically restore speed on exit). |
-
-## Technical pitfalls to verify early
-
-- **No CCP in standalone `zsdos.bin`.** Multi-pass tools that chain via
-  `$$$.SUB` or warm-boot CCP commands (for example `SUBMIT` or HI-TECH
-  `C.COM`/`$EXEC.COM`) need explicit testing. Provide `.Z8C` build scripts
-  where chaining fails, or document RomWBW/SIMH-only tools clearly. See
-  [zsdos-runtime.md].
-- **Read-only search-path support files.** Files opened through `path` open
-  read-only under `zsdos.bin`. Overlays and libraries (`TURBO.MSG`/`.OVR`,
-  headers, `.REL`/`.LIB`) work read-only, while programs that rewrite config or
-  overlay files in place must run from their own directory or a writable copy.
-- **8.3 FAT filenames and command resolution.** Keep all staged names valid
-  8.3 uppercase. Check `firmware/src/cli_commands.h` and `.COM` vs `.Z8C`
-  resolution order in `cli.c` so `/TOOLS/` utilities and launcher scripts do
-  not silently get shadowed by monitor built-ins (`copy`, `date`, `dir`,
-  `dump`, `help`, `ls`, `type`, `ren`, `del`, `era`, `mkdir`, `cd`, etc.).
-- **External archive reliability and CI caching.** Pin SHA-256 digests, support
-  a local cache override matching [host_tools.py], and avoid brittle
-  unversioned URLs. Decide on a mirror/fallback policy before CI relies on
-  external downloads.
-- **Package size and CI limits.** Measure compressed and uncompressed
-  `z80ctrl.zip` deltas as packages are added. Keep PDF manuals out of the ZIP.
-- **Upgrade safety.** Update [sd-card.md] to warn upgraders not to overwrite
-  their own `/AUTOEXEC.Z8C`, `/SIMH/I.DSK`–`L.DSK`, or `/ROMWBW/HD0.IMG`.
-
-## Milestones and acceptance checks
-
-### Phase 1 (Priority 1 — baseline): Manifest, sourcing, and standalone compatibility spike
-
-- Define a declarative package manifest mapping each entry to its source
-  (RomWBW submodule path or SHA-256-pinned external archive), target SD path,
-  license/provenance metadata, and terminal patch step.
-- Fetch and stage candidate packages into a directory under `scratch/`.
-- Run every candidate binary under standalone `zsdos.bin` in
-  `pio run -e host -t interactive` (explicitly checking `FILEATTR`, `ZCAL`,
-  `ZCNFG`, `PIP`, `ZXD`, `LBREXT`, whether `COPY.COM` adds enough over
-  monitor `copy` to earn its slot, and standalone CP/M VT100 `VEZZA` with
-  MIT-built `ZORK1.Z3`–`ZORK3.Z3`), checking clean exit to the monitor, file
-  I/O, and VT100 output. Drop, wrap with `.Z8C`, or document as
-  RomWBW/SIMH-only any tool that needs CCP or HBIOS.
-
-**Accepted when:** Every entry in the manifest has a verified source, license
-note, and recorded standalone/VT100 status.
-
-### Phase 2 (Priority 1 — baseline): Staging pipeline, `/AUTOEXEC.Z8C`, and SIMH disk cleanup
-
-- Extend [guest_build.py] (or a companion module imported by `targets.py`) to
-  stage curated RomWBW files and verified cached external archives into
-  `guest/build/sd-card/`.
-- Add SHA-256-verified archive download and caching helpers following
-  [host_tools.py], with an offline cache directory override.
-- Stage `/AUTOEXEC.Z8C` (`path /TOOLS`), remove `128SSSD.IMD` and
-  `APPLEIICPM.DSK`, retire committed `guest/assets/I.DSK` and redundant
-  `HD.DSK`, and generate empty 8 MiB `E5h`-filled `I.DSK`–`L.DSK` marked
-  `Precious`.
-- Update [changes.py], [package.py], `.github/workflows/ci.yml`, and
-  `.github/workflows/native.yml` so Linux, Windows, and macOS staging and CI
-  artifact caching track the new inputs.
-
-**Accepted when:** A clean `pio run -e host -t sd-card` produces the complete
-card tree deterministically on Linux (and `host-win`/macOS via `native.yml`),
-corrupted archives fail SHA-256 checks, `128SSSD.IMD` and `APPLEIICPM.DSK` are
-absent, and re-staging preserves existing `I.DSK`–`L.DSK` images.
-
-### Phase 3 (Priority 1 — baseline): Pre-configured VT100 binaries, example programs, and `/DOCS/`
-
-- Apply reproducible VT100/ANSI (80×24) configurations for `ZDE 1.9`,
-  `Turbo Pascal 3.01A`, and screen-based games (`Nemesis`/`DM`, `Ladder`).
-- Populate `/DEV/ASM/` and every Priority 1 `/DEV/<pkg>/` directory with at
-  least one verified runnable example (including `CLOCK.BAS`/`CLOCK.PAS` from
-  [basic-and-pascal.md] and `FAC.SPL`/`SIEVE.SPL`), verifying end-to-end builds
-  for `Z80ASM`+`SLRNK`, `M80`+`L80`, `MAC`/`RMAC`+`LINK`, `HI-TECH C`,
-  `Turbo Pascal`, `BASCOM`, `BBC BASIC`, `FORTRAN-80`, and `SPL`. (Richer
-  curated games, benchmarks, `PL/I-80`, and `DX-Forth` follow in Phase 6.)
-- Write `/DOCS/README.TXT` (directory map, quick-start commands, keystroke
-  summaries) and `/DOCS/LICENSES.TXT` (attributions and license notices for
-  every bundled package).
-
-**Accepted when:** Every `/DEV/<pkg>/` and `/DEV/ASM/` example builds and runs
-from its own directory, VT100 configs are scripted/reproducible, and `/DOCS/`
-accounts for every staged package.
-
-### Phase 4 (Priority 1 — baseline): Automated host integration tests and package verification
-
-- Update [simh.py] to drop `128SSSD.IMD`, `APPLEIICPM.DSK`, and `HD.DSK`, and
-  verify empty `/SIMH/I.DSK`–`L.DSK` mounts.
-- Add lightweight host integration smoke tests covering `/AUTOEXEC.Z8C`
-  (`path /TOOLS`), core `/TOOLS` utilities (`MBASIC`, `Z80ASM`/`SLRNK`,
-  `M80`/`L80`, `MAC`/`LOAD`, `FILEATTR`, `PIP`, `ZXD`, `QL`, and `COPY.COM`
-  if kept), and representative `/DEV/` compilers.
-- Run `python3 -B docs/review.py check` and
-  `python3 -B docs/review.py package scratch/<run>`.
-- Record compressed and uncompressed `z80ctrl.zip` size and staging/CI build
-  time deltas.
-
-**Accepted when:** All unit, integration, and package checks pass against the
-extracted ZIP and the final package size/build-time measurements are recorded
-in this plan.
-
-### Phase 5 (Priority 1 — baseline): Documentation updates and Rev 6 hardware spot-check
-
-- Update [sd-card.md] (new directory layout, `/SIMH/` disk list, and safe
-  upgrade rules for `/AUTOEXEC.Z8C` and `I.DSK`–`L.DSK`), [cpm-on-fat guide]
-  (use bundled `MBASIC` and `CCGAMES` directly instead of external downloads),
-  [basic-and-pascal.md], [altairz80-disk-images.md], [romwbw.md],
-  [host-integration.md], [guest-build.md], and [ci-and-releases.md].
-- Spot-check interactive VT100 sessions (`ZDE`, `Turbo Pascal`, `ZSID`/`DDT`,
-  `QL`, `MBASIC` with `BAGELS.BAS`, `VEZZA` with `ZORK1.Z3`, and `Ladder`) on
-  stock Rev 6 hardware with a real serial terminal and disposable SD card.
-
-**Accepted when:** `docs/check_links.py` and the Pages build pass, and the Rev
-6 hardware spot-check results are recorded in this plan.
-
-### Phase 6 (Priority 2 — incremental additions): External languages, richer examples, launchers, and native bindings
-
-Phases 1–5 ship the lean Priority 1 baseline first. Phase 6 adds high-value
-items incrementally, each independently adoptable:
-
-- Stage and verify external-sourced languages: DR `PL/I-80` (`/DEV/PLI/`) and
-  `DX-Forth` (`/DEV/FORTH/`) with runnable examples.
-- Expand sparse compiler directories with richer curated games, benchmarks, and
-  historical/new-retro examples.
-- Add one-word `.Z8C` launcher and tour scripts (`CPM2.Z8C`, `CPM3.Z8C`,
-  `TOUR.Z8C` / `README.Z8C`).
-- Ship and test `Z80CTRL.H`/`LIBZ8C.LIB`, `Z80CTRL.FTH`, `Z80CTRL.SPL`,
-  `Z80CTRL.INC` (Turbo Pascal), and `/DEV/ASM/` include files with runnable
-  example programs exercising `SYSINFO`, RTC, millisecond timer, and native
-  FAT, verifying graceful fallback when native features are disabled.
-
-**Accepted when:** Each adopted Priority 2 item builds reproducibly, passes host
-integration smoke tests on the staged card, and preserves `SYSINFO` fallback
-where native features are used.
-
-### Optional exploration (Priority 3 — non-mandatory)
-
-The experimental ideas listed under [Priority tiers](#priority-tiers) (the
-cross-language benchmark mini-suite, tiny native `.PRG` utilities, free
-`VEZZA` Z-machine fiction, `/EXAMPLES/HW/` peripheral demos, fenced upstream
-source enhancements, and selective community/modern-retro additions) are
-intentionally non-mandatory. Any of them may be prototyped, moved to follow-up
-plans, or dropped without blocking completion of this distribution plan.
+- **In scope:** Standalone FAT layout, `/SIMH/` cleanup, deterministic staging
+  in `firmware/scripts/`, CI/packaging integration, host smoke tests, user and
+  developer docs, native language bindings, and optional fenced upstream
+  enhancements.
+- **Out of scope:** Proprietary Infocom titles beyond MIT *Zork I–III*,
+  bulky PDF manuals in `z80ctrl.zip`, firmware changes to [searchpath.c], and
+  expanding `romwbw/hd0.img` beyond the 6-slice `hd1k_combo.img`.
 
 ## Finished when
 
-This plan reaches **Complete** once Priority 1 (Phases 1–5) and any chosen
-Priority 2 items pass verification, with any unpursued Priority 2 or Priority 3
-items explicitly recorded as deferred or dropped in the outcome.
+This plan reaches **Complete** once Phase 1 (including Rev 6 and `native.yml`
+verification) and any chosen Phase 2 items pass verification, with any
+unpursued Phase 2, rejected, or Phase 3 items recorded as deferred or dropped.
 
-- Declarative manifest covers every staged package with verified provenance,
-  SHA-256 checksums for external archives, and third-party license entries in
-  `/DOCS/LICENSES.TXT`.
-- `128SSSD.IMD` and `APPLEIICPM.DSK` are removed from the repo, staging,
-  tests, and documentation; empty 8 MiB `I.DSK`–`L.DSK` are generated at
-  staging time.
+- Declarative manifest covers every staged package with verified provenance
+  and notices in `/DOCS/LICENSES.TXT`.
+- Legacy `128SSSD.IMD` and `APPLEIICPM.DSK` are removed; empty 8 MiB
+  `I.DSK`–`L.DSK` are generated at staging time.
 - Clean `sd-card` staging and CI packaging succeed across Linux and
   `native.yml` (Windows/macOS), with `z80ctrl.zip` size deltas recorded.
-- Every Priority 1 `/TOOLS/` utility, `/DEV/ASM/` example, and `/DEV/<pkg>/`
-  example builds and runs under standalone `zsdos.bin` (or is explicitly
-  wrapped/documented if CCP/HBIOS is required).
-- Interactive VT100 spot-checks pass on stock Rev 6 hardware with a disposable
-  SD card.
-- User and developer guides reflect the new layout and safe upgrade path (no
-  clobbering `/AUTOEXEC.Z8C`, `I.DSK`–`L.DSK`, or `HD0.IMG`).
+- Every Phase 1 `/TOOLS/` utility and `/DEV/<pkg>/` example runs under
+  standalone `zsdos.bin` (alias notes documented where needed).
+- Interactive VT100 spot-checks pass on stock Rev 6 with a disposable SD card.
+- Guides reflect the layout and safe upgrade path (preserve `/AUTOEXEC.Z8C`,
+  `I.DSK`–`L.DSK`, and `HD0.IMG`).
 - All automated checks (`docs/review.py check`, `docs/review.py package`,
   `docs/check_links.py`) pass.
 
 ## Related work
 
+- [monitor enhancements] — tracks monitor equivalents for utilities excluded
+  from `/TOOLS/`.
 - [CP/M FAT directory enhancements] — established standalone `zsdos.bin`, the
-  monitor search path, and FAT modification timestamps used by `ZXD`, `COPY`,
-  and `LBREXT`.
+  monitor search path, and FAT modification timestamps.
 - [RomWBW port] — defines the combo disk, CP/NET `share`, and HBIOS drivers.
 - [CI and release packaging][ci-and-releases.md] — describes `z80ctrl.zip`,
   `manifest.json`, and component caching.
 
+[monitor enhancements]: ../firmware-features/monitor-enhancements.md
+[first board-tested release]: ../builds-tests-and-documentation/repository-review.md#publishing-a-board-tested-release
 [guest_build.py]: ../../../../firmware/scripts/guest_build.py
 [host_tools.py]: ../../../../firmware/scripts/host_tools.py
 [romwbw.py test image]: ../../../../firmware/test/integration/romwbw.py
@@ -447,7 +359,6 @@ items explicitly recorded as deferred or dropped in the outcome.
 [cpm-on-fat guide]: ../../../guides/cpm-on-fat.md
 [basic-and-pascal.md]: ../../../guides/basic-and-pascal.md
 [altairz80-disk-images.md]: ../../../guides/altairz80-disk-images.md
-[romwbw.md]: ../../../guides/romwbw.md
 [guest-build.md]: ../../guest-build.md
 [host-integration.md]: ../../host-integration.md
 [zsdos-runtime.md]: ../../zsdos-runtime.md

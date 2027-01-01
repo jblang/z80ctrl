@@ -201,7 +201,7 @@ limits, and FAT timestamp behavior from a CP/M application's point of view.
 ## Build and verify
 
 The [guest build] assembles `zsdos.bin` and stages it in the card root
-with the corresponding source and license under `ZSDOS/SOURCE/`.
+with the corresponding source and license under `DOCS/ZSDOS/`.
 From the repository root on Linux or macOS (use `host-win` on Windows), run
 the BDOS unit tests, build the card files, compare the binaries with SjASMPlus
 on the path, and run the staged guests.

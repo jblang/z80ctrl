@@ -24,6 +24,7 @@ class PackageTests(unittest.TestCase):
         self.card = self.root / "sd_card"
         self.write("sd_card/romwbw/source.txt", f"https://example.org/tree/{self.fork}\n".encode())
         self.write("sd_card/romwbw/romwbw.rom", b"rom bytes")
+        self.write("sd_card/romwbw/simh.rom", b"simh rom bytes")
         self.write("sd_card/romwbw/hd0.img", b"disk bytes")
         self.write("sd_card/examples/greet.prg", b"program bytes")
         self.build = {"checkout_revision": self.revision, "changes": self.dirty,

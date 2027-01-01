@@ -16,8 +16,8 @@ place of the package's `sd_card/` directory.
    formatting tool, and choose FAT32. The firmware can't read exFAT. Some
    formatting tools only offer FAT32 on cards of 32 GB or less.
 2. Extract the ZIP and copy **the contents of `sd_card/`** to the root of the
-   card. You should see `examples/`, `tests/`, `SIMH/`, `romwbw/` and
-   `zsdos.bin` there.
+   card. You should see `AUTOEXEC.Z8C`, `TOOLS/`, `DEV/`, `DOCS/`,
+   `examples/`, `tests/`, `SIMH/`, `romwbw/` and `zsdos.bin` there.
 3. Put the card in the board and switch it on. If you haven't installed the
    monitor yet, [upload the firmware] first.
 
@@ -31,30 +31,100 @@ CP/M BDOS is ready.
 z80ctrl:/TESTS>
 ```
 
+## Edit, assemble and run a program
+
+The prepared card puts `path /TOOLS` in `/AUTOEXEC.Z8C`, so `ZDE`, `ASM` and
+`LOAD` are ready from any directory. Run the starter program in `/DEV/DRASM`,
+edit the message with `ZDE` (**Ctrl+Q** then `A` opens Find/Replace; **Ctrl+K**
+then `X` saves and exits), then rebuild and run it again.
+
+```text
+z80ctrl:/>cd /DEV/DRASM
+z80ctrl:/DEV/DRASM>ASM HELLO
+...
+z80ctrl:/DEV/DRASM>LOAD HELLO
+...
+z80ctrl:/DEV/DRASM>HELLO.COM
+Hello World from CP/M!
+
+z80ctrl:/DEV/DRASM>ZDE HELLO.ASM
+(press Ctrl+Q then A, Find: World, Change to: z80ctrl, Chg? Y, Ctrl+K then X)
+z80ctrl:/DEV/DRASM>ASM HELLO
+...
+z80ctrl:/DEV/DRASM>LOAD HELLO
+...
+z80ctrl:/DEV/DRASM>HELLO.COM
+Hello z80ctrl from CP/M!
+
+z80ctrl:/DEV/DRASM>
+```
+
 ## What's on the card
 
 | Path | What it's for |
 | --- | --- |
+| `AUTOEXEC.Z8C` | Sets the default `path /TOOLS` search path at startup. |
+| `TOOLS/` | `ZDE`/`ZDENST`, `M80`/`L80`/`LIB80`/`CREF80`, `ASM`/`LOAD`, `ZSID`, `DDT`, `MBASIC` and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). |
+| `DEV/` | Compilers, toolchains and sample programs: `Z80ASM/`, `DRASM/`, `HITECHC/`, `TPASCAL/` and `BASCOM/`. |
+| `DOCS/` | Third-party notices (`LICENSES.TXT`), `README.TXT`, and `DOCS/ZSDOS/` (source and license for `zsdos.bin`). |
 | `examples/` | Sample programs from the [native programming guide]. |
 | `tests/` | Programs that check the board and firmware. |
-| `romwbw/` | The [RomWBW] ROM (`romwbw.rom`) and its disk (`hd0.img`). They go together. |
-| `SIMH/` | [AltairZ80 disk images], including CP/M 2.2, CP/M 3 and an empty hard disk (`HD.DSK`). |
+| `romwbw/` | The [RomWBW] ROMs (`romwbw.rom`, `simh.rom`) and combo disk (`hd0.img`). They go together. |
+| `SIMH/` | [AltairZ80 disk images], including CP/M 2.2, CP/M 3, `APP.DSK` and empty 8 MiB hard disks (`I.DSK`–`L.DSK`). |
 | `zsdos.bin` | Lets you run [CP/M programs from the SD card]. |
 | `SIMHBOOT.BIN` | The 256-byte bootstrap for AltairZ80 images. |
 | `FONT.BIN` | The 2,048-byte font for TMS9918A text and tile modes. |
-| `ZSDOS/SOURCE/` | The source and license for `zsdos.bin`. |
 
 Leave `zsdos.bin`, `SIMHBOOT.BIN` and `FONT.BIN` in the root, where the
-monitor looks for them.
+monitor looks for them. Invoke HI-TECH C as `C.COM` (or `C309`) because bare
+`c` is the monitor debugger alias.
+
+## Software compatibility
+
+The table below is generated from `firmware/scripts/sd_catalog.json`. Results
+match each program's SHA-256 digest and reset to `untested` whenever a binary
+changes.
+
+<!-- BEGIN GENERATED COMPATIBILITY TABLE -->
+
+| Program | Version / Digest | Standalone ZSDOS | RomWBW CP/M 2.2 | RomWBW CP/M 3 | AltairZ80 | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `TOOLS/ZDE.COM` | 1.9 (`be971846`) | passed (host) | untested | untested | untested | ANSI/VT100 80x24 terminal |
+| `DEV/Z80ASM/Z80ASM.COM` | 1.32 (`40c84951`) | passed (host) | untested | untested | untested | Zilog/Mostek Z80 relocating macro assembler with sample sources. |
+| `DEV/Z80ASM/SLRNK.COM` | 1.31 (`344d061c`) | passed (host) | untested | untested | untested | Linker for Z80ASM and Microsoft .REL files. |
+| `DEV/Z80ASM/SLRIB.COM` | 1.30 (`cf82a2d1`) | untested | untested | untested | untested | SLR librarian utility. |
+| `TOOLS/M80.COM` | 3.44 (`8729b411`) | passed (host) | untested | untested | untested | Paired with BASCOM and FORTRAN-80. |
+| `TOOLS/L80.COM` | 3.44 (`7407f61e`) | passed (host) | untested | untested | untested | Link-80 linker for M80, BASCOM, and FORTRAN-80. |
+| `TOOLS/LIB80.COM` | 3.44 (`28f5af4a`) | untested | untested | untested | untested | Microsoft .REL librarian. |
+| `TOOLS/CREF80.COM` | 3.44 (`2e616ed6`) | untested | untested | untested | untested | Microsoft cross-reference generator. |
+| `TOOLS/ASM.COM` | 2.0 (`ef403388`) | passed (host) | untested | untested | untested | Standard CP/M 2.2 8080 assembler. |
+| `TOOLS/LOAD.COM` | CP/M 2.2 (`c885d061`) | passed (host) | untested | untested | untested | Converts Intel HEX output from ASM/MAC to .COM. |
+| `DEV/DRASM/MAC.COM` | 2.0 (`aad715f6`) | passed (host) | untested | untested | untested | 8080 macro assembler with sample HELLO.ASM. |
+| `DEV/DRASM/RMAC.COM` | 1.1 (`5c012921`) | passed (host) | untested | untested | untested | Relocating 8080 macro assembler. |
+| `DEV/DRASM/LINK.COM` | 1.31 (`71411591`) | passed (host) | untested | untested | untested | Digital Research linker for RMAC .REL files. |
+| `DEV/DRASM/LIB.COM` | CP/M 2.2 (`2a7d7214`) | untested | untested | untested | untested | Digital Research library manager. |
+| `DEV/DRASM/XREF.COM` | CP/M 2.2 (`75bb1b8c`) | untested | untested | untested | untested | Cross-reference utility for MAC/RMAC. |
+| `TOOLS/ZSID.COM` | 1.4 (`7a3a3ff3`) | passed (host) | untested | untested | untested | Z80 symbolic debugger patched for RST 6. |
+| `TOOLS/DDT.COM` | 2.2 (`bc4b0f08`) | passed (host) | untested | untested | untested | 8080 debugger patched for RST 6. |
+| `TOOLS/MBASIC.COM` | 5.21 (`29d957fc`) | passed (host) | untested | untested | untested | Interactive BASIC-80 interpreter (Rev. 5.21). |
+| `TOOLS/LBREXT.COM` | 3.6 (`8aa54bb9`) | passed (host) | untested | untested | untested | Extracts .LBR members and restores ZSDOS timestamps. |
+| `TOOLS/UNCR.COM` | CP/M (`5ccea696`) | passed (host) | untested | untested | untested | Decompresses .?Z? files. |
+| `TOOLS/UNARC.COM` | 1.1 (`4d06d66f`) | passed (host) | untested | untested | untested | Extracts .ARC and .ARK archives. |
+| `TOOLS/UNZIP.COM` | 0.4-1 (`9875a7c8`) | passed (host) | untested | untested | untested | Extracts .ZIP archives on CP/M. |
+| `DEV/HITECHC/C.COM` | 3.09-21 (`ccdf409a`) | limited (host) | untested | untested | untested | Invoke as C.COM or C309; monitor alias c shadows bare C |
+| `DEV/TPASCAL/TURBO.COM` | 3.01A (`f869b77f`) | passed (host) | untested | untested | untested | ANSI/VT100 terminal |
+| `DEV/BASCOM/BASCOM.COM` | 5.30a (`9080222f`) | passed (host) | untested | untested | untested | Pairs with M80/L80 in /TOOLS/. |
+
+<!-- END GENERATED COMPATIBILITY TABLE -->
 
 ## Upgrade an existing card
 
 1. Back up the whole card. Keep the firmware that goes with it in case you
    want to go back.
 2. Extract the new package on your computer. Copy the contents of `sd_card/`
-   to the card, **except `romwbw/hd0.img` and any disk images in `SIMH/` you
-   want to keep**. The package's `HD.DSK` is empty, so copying it erases the
-   files on yours.
+   to the card, **except `AUTOEXEC.Z8C`, `romwbw/hd0.img` and any disk images
+   in `SIMH/` you want to keep (`I.DSK`–`L.DSK`)**. The package's
+   `I.DSK`–`L.DSK` are empty, so copying them erases the files on yours.
 3. [Upload the firmware] from the same package.
 4. Put the card back in the board and run `cpmtest.com` as shown above. If it
    won't start, check its directory for an older `zsdos.bin`. The monitor

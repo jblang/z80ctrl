@@ -1,0 +1,1989 @@
+{
+  "schema_version": 1,
+  "romwbw_pin": "d4f43ac9c4b1c532adc5ab31f9d1be6b18297b01",
+  "packages": [
+    {
+      "id": "autoexec",
+      "name": "Default AUTOEXEC.Z8C",
+      "category": "config",
+      "priority": 1,
+      "dest_dir": "/",
+      "primary": null,
+      "version": "1",
+      "license": "MIT (z80ctrl project)",
+      "provenance": "guest/sd_card/autoexec.z8c",
+      "notes": "Sets default search path to /TOOLS.",
+      "files": [
+        {
+          "dest": "autoexec.z8c",
+          "repo": "guest/sd_card/autoexec.z8c"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "zde",
+      "name": "ZDE (Z-System Display Editor)",
+      "category": "editor",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/zde.com",
+      "version": "1.9",
+      "license": "Freeware / reconstituted retro source (see RomWBW Source/Apps/ZDE/ReadMe.md)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/ZDE.COM",
+      "notes": "Pre-configured for ANSI standard 80x24.",
+      "files": [
+        {
+          "dest": "tools/zde.com",
+          "romwbw": "Source/Images/Common/All/u15/ZDE.COM"
+        },
+        {
+          "dest": "tools/zdenst.com",
+          "romwbw": "Source/Images/Common/All/u15/ZDENST.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "be971846af8d5a49d95920cb36e3f87d73508401d43c07fd390606bffab6e3d6",
+          "status": "passed",
+          "target": "host",
+          "workload": "Edit HELLO.ASM (^QA, World, z80ctrl, Y, ^KX)",
+          "setup": "ANSI/VT100 80x24 terminal"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "ed",
+      "name": "Digital Research ED",
+      "category": "editor",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/ed.com",
+      "version": "CP/M 2.2",
+      "license": "Digital Research CP/M 2.2 binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/ED.COM",
+      "notes": "Classic CP/M line editor.",
+      "files": [
+        {
+          "dest": "tools/ed.com",
+          "romwbw": "Source/Images/d_cpm22/u0/ED.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "0397b96b6d48ba92a0b41cdf974bf8ad31e4d49783f1ff7eed9e701b6a8870db",
+          "status": "passed",
+          "target": "host",
+          "workload": "Edit HELLO.ASM (#a, sWorld^Zz80ctrl, e)"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "z80asm",
+      "name": "SLR Systems Z80ASM",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/dev/z80asm/",
+      "primary": "dev/z80asm/z80asm.com",
+      "version": "1.32",
+      "license": "SLR Systems vintage CP/M binary (RomWBW redistribution; see Source/Images/d_z80asm/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_z80asm/u0/Z80ASM.COM, TEST.Z80, and guest/sd_card/dev/z80asm/hello.z80",
+      "notes": "Zilog/Mostek Z80 relocating macro assembler with sample sources.",
+      "files": [
+        {
+          "dest": "dev/z80asm/z80asm.com",
+          "romwbw": "Source/Images/d_z80asm/u0/Z80ASM.COM"
+        },
+        {
+          "dest": "dev/z80asm/test.z80",
+          "romwbw": "Source/Images/d_z80asm/u0/TEST.Z80"
+        },
+        {
+          "dest": "dev/z80asm/hello.z80",
+          "repo": "guest/sd_card/dev/z80asm/hello.z80",
+          "crlf": true
+        },
+        {
+          "dest": "dev/z80asm/readme.txt",
+          "repo": "guest/sd_card/dev/z80asm/readme.txt",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "40c849519cd236e23a8b0a292a5a5f04912db6a8a49a619fada715ea75879fb3",
+          "status": "passed",
+          "target": "host",
+          "workload": "Assemble TEST.Z80 with /R"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "slrnk",
+      "name": "SLR Systems SLRNK",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/dev/z80asm/",
+      "primary": "dev/z80asm/slrnk.com",
+      "version": "1.31",
+      "license": "SLR Systems vintage CP/M binary (RomWBW redistribution; see Source/Images/d_z80asm/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_z80asm/u1/SLRNK.COM",
+      "notes": "Linker for Z80ASM and Microsoft .REL files.",
+      "files": [
+        {
+          "dest": "dev/z80asm/slrnk.com",
+          "romwbw": "Source/Images/d_z80asm/u1/SLRNK.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "344d061cca2de93ba2d97d10a6e25a36b94b6aca3f67a711c868c796cf770761",
+          "status": "passed",
+          "target": "host",
+          "workload": "Link TEST.REL to TEST.COM"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "slrib",
+      "name": "SLR Systems SLRIB",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/dev/z80asm/",
+      "primary": "dev/z80asm/slrib.com",
+      "version": "1.30",
+      "license": "SLR Systems vintage CP/M binary (RomWBW redistribution; see Source/Images/d_z80asm/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_z80asm/u1/SLRIB.COM",
+      "notes": "SLR librarian utility.",
+      "files": [
+        {
+          "dest": "dev/z80asm/slrib.com",
+          "romwbw": "Source/Images/d_z80asm/u1/SLRIB.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "m80",
+      "name": "Microsoft M80",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/m80.com",
+      "version": "3.44",
+      "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_bascomp/u0/M80.COM",
+      "notes": "Paired with BASCOM and FORTRAN-80.",
+      "files": [
+        {
+          "dest": "tools/m80.com",
+          "romwbw": "Source/Images/d_bascomp/u0/M80.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "8729b411cb76a0d3bddf84926a2d4245838d39de0bf85e7ca48c4a2d8ba8c663",
+          "status": "passed",
+          "target": "host",
+          "workload": "Assemble HELLO.ASM to HELLO.REL"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "l80",
+      "name": "Microsoft L80",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/l80.com",
+      "version": "3.44",
+      "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_bascomp/u0/L80.COM",
+      "notes": "Link-80 linker for M80, BASCOM, and FORTRAN-80.",
+      "files": [
+        {
+          "dest": "tools/l80.com",
+          "romwbw": "Source/Images/d_bascomp/u0/L80.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "7407f61e7788660550ea0a12ba44794f9786235c0a58aafb6d6c4bc3329d2831",
+          "status": "passed",
+          "target": "host",
+          "workload": "Link HELLO.REL to HELLO.COM"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "lib80",
+      "name": "Microsoft LIB80",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/lib80.com",
+      "version": "3.44",
+      "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_bascomp/u0/LIB80.COM",
+      "notes": "Microsoft .REL librarian.",
+      "files": [
+        {
+          "dest": "tools/lib80.com",
+          "romwbw": "Source/Images/d_bascomp/u0/LIB80.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "cref80",
+      "name": "Microsoft CREF80",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/cref80.com",
+      "version": "3.44",
+      "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_bascomp/u0/CREF80.COM",
+      "notes": "Microsoft cross-reference generator.",
+      "files": [
+        {
+          "dest": "tools/cref80.com",
+          "romwbw": "Source/Images/d_bascomp/u0/CREF80.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "asm",
+      "name": "Digital Research ASM",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/asm.com",
+      "version": "2.0",
+      "license": "Digital Research CP/M 2.2 binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/ASM.COM",
+      "notes": "Standard CP/M 2.2 8080 assembler.",
+      "files": [
+        {
+          "dest": "tools/asm.com",
+          "romwbw": "Source/Images/d_cpm22/u0/ASM.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "ef403388a04f18d735984fe497f9fa5dbb48f114b52dab323e33e82073133c2c",
+          "status": "passed",
+          "target": "host",
+          "workload": "Assemble HELLO.ASM to HELLO.HEX"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "load",
+      "name": "Digital Research LOAD",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/load.com",
+      "version": "CP/M 2.2",
+      "license": "Digital Research CP/M 2.2 binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/LOAD.COM",
+      "notes": "Converts Intel HEX output from ASM/MAC to .COM.",
+      "files": [
+        {
+          "dest": "tools/load.com",
+          "romwbw": "Source/Images/d_cpm22/u0/LOAD.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "c885d061a5dcb3830ab1c29a13e34d3c0560cc3faf569bc55b195c0330a9cbd6",
+          "status": "passed",
+          "target": "host",
+          "workload": "Convert HELLO.HEX to HELLO.COM"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "mac",
+      "name": "Digital Research MAC",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/dev/drasm/",
+      "primary": "dev/drasm/mac.com",
+      "version": "2.0",
+      "license": "Digital Research vintage CP/M binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/MAC.COM and Common/CPM22/HELLO.ASM",
+      "notes": "8080 macro assembler with sample HELLO.ASM.",
+      "files": [
+        {
+          "dest": "dev/drasm/mac.com",
+          "romwbw": "Source/Images/d_cpm22/u0/MAC.COM"
+        },
+        {
+          "dest": "dev/drasm/hello.asm",
+          "romwbw": "Source/Images/Common/CPM22/HELLO.ASM"
+        },
+        {
+          "dest": "dev/drasm/readme.txt",
+          "repo": "guest/sd_card/dev/drasm/readme.txt",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "aad715f607cfa02f922c24b4e57c36312fd876f76e03c584fac689dce690d08c",
+          "status": "passed",
+          "target": "host",
+          "workload": "Assemble HELLO.ASM"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "rmac",
+      "name": "Digital Research RMAC",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/dev/drasm/",
+      "primary": "dev/drasm/rmac.com",
+      "version": "1.1",
+      "license": "Digital Research vintage CP/M binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/RMAC.COM",
+      "notes": "Relocating 8080 macro assembler.",
+      "files": [
+        {
+          "dest": "dev/drasm/rmac.com",
+          "romwbw": "Source/Images/d_cpm22/u0/RMAC.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "5c01292193715ab951c4863788b22b8b5dcc4a364324a2b8fe9b83b032be80c4",
+          "status": "passed",
+          "target": "host",
+          "workload": "Assemble HELLO.ASM to HELLO.REL"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "link",
+      "name": "Digital Research LINK",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/dev/drasm/",
+      "primary": "dev/drasm/link.com",
+      "version": "1.31",
+      "license": "Digital Research vintage CP/M binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/LINK.COM",
+      "notes": "Digital Research linker for RMAC .REL files.",
+      "files": [
+        {
+          "dest": "dev/drasm/link.com",
+          "romwbw": "Source/Images/d_cpm22/u0/LINK.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "714115910168df0900a41698551d518c921fe8329dae78378756f2445a4dc175",
+          "status": "passed",
+          "target": "host",
+          "workload": "Link HELLO.REL"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "lib",
+      "name": "Digital Research LIB",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/dev/drasm/",
+      "primary": "dev/drasm/lib.com",
+      "version": "CP/M 2.2",
+      "license": "Digital Research vintage CP/M binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/LIB.COM",
+      "notes": "Digital Research library manager.",
+      "files": [
+        {
+          "dest": "dev/drasm/lib.com",
+          "romwbw": "Source/Images/d_cpm22/u0/LIB.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "xref",
+      "name": "Digital Research XREF",
+      "category": "assembler",
+      "priority": 1,
+      "dest_dir": "/dev/drasm/",
+      "primary": "dev/drasm/xref.com",
+      "version": "CP/M 2.2",
+      "license": "Digital Research vintage CP/M binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/XREF.COM",
+      "notes": "Cross-reference utility for MAC/RMAC.",
+      "files": [
+        {
+          "dest": "dev/drasm/xref.com",
+          "romwbw": "Source/Images/d_cpm22/u0/XREF.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "zsid",
+      "name": "Digital Research ZSID",
+      "category": "debugger",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/zsid.com",
+      "version": "1.4",
+      "license": "Digital Research vintage CP/M binary (RST 6 patched; RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/ZSID.COM",
+      "notes": "Z80 symbolic debugger patched for RST 6.",
+      "files": [
+        {
+          "dest": "tools/zsid.com",
+          "romwbw": "Source/Images/d_cpm22/u0/ZSID.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "7a3a3ff32f253d3e9b62b2abab900358765a92a208cdcfd202cedc68c19aa26b",
+          "status": "passed",
+          "target": "host",
+          "workload": "Start prompt and exit with G0"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "ddt",
+      "name": "Digital Research DDT",
+      "category": "debugger",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/ddt.com",
+      "version": "2.2",
+      "license": "Digital Research CP/M 2.2 binary (RST 6 patched; RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/DDT.COM",
+      "notes": "8080 debugger patched for RST 6.",
+      "files": [
+        {
+          "dest": "tools/ddt.com",
+          "romwbw": "Source/Images/d_cpm22/u0/DDT.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "bc4b0f085f8d1e37caf2a13850c70afa07acb626b22b1a7cb63368b3334dd448",
+          "status": "passed",
+          "target": "host",
+          "workload": "Start prompt and exit with G0"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "mbasic",
+      "name": "Microsoft MBASIC",
+      "category": "language",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/mbasic.com",
+      "version": "5.21",
+      "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_bascomp/u0/MBASIC.COM",
+      "notes": "Interactive BASIC-80 interpreter (Rev. 5.21).",
+      "files": [
+        {
+          "dest": "tools/mbasic.com",
+          "romwbw": "Source/Images/d_bascomp/u0/MBASIC.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "29d957fc6899c24f6296a1662a27eca545d85ee3f7d70d2794c9d045d92ff157",
+          "status": "passed",
+          "target": "host",
+          "workload": "Evaluate PRINT 6*7 -> 42 and exit with SYSTEM"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "zxd",
+      "name": "ZXD Directory Lister",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/zxd.com",
+      "version": "2.2",
+      "license": "Z-System freeware (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/Z/u15/ZXD.COM",
+      "notes": "Displays FAT modification timestamps via ZSDOS.",
+      "files": [
+        {
+          "dest": "tools/zxd.com",
+          "romwbw": "Source/Images/Common/Z/u15/ZXD.COM"
+        },
+        {
+          "dest": "tools/zxd.cfg",
+          "romwbw": "Source/Images/Common/Z/u14/ZXD.CFG"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "43199cc54d0c7ec0011cbf6ce8806e7d1a3dbcdea3ddc04deadd0de2ec24a4d0",
+          "status": "passed",
+          "target": "host",
+          "workload": "List directory with FAT modification dates"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "fileattr",
+      "name": "FILEATTR",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/fileattr.com",
+      "version": "1.6",
+      "license": "ZSDOS utility (GPLv2 / freeware; see Source/Images/d_zsdos/u0/LICENSE.TXT)",
+      "provenance": "RomWBW Source/Images/d_zsdos/u0/FILEATTR.COM",
+      "notes": "Inspects/sets CP/M and FAT file attributes.",
+      "files": [
+        {
+          "dest": "tools/fileattr.com",
+          "romwbw": "Source/Images/d_zsdos/u0/FILEATTR.COM"
+        },
+        {
+          "dest": "tools/fa16.cfg",
+          "romwbw": "Source/Images/d_zsdos/u0/FA16.CFG"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "e868531d3ae403d7475ec2f94cc61b894b78938b4fc866b7bf63d04efe7e869d",
+          "status": "passed",
+          "target": "host",
+          "workload": "Inspect attributes of A.TXT"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "zcal",
+      "name": "ZCAL Calendar",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/zcal.com",
+      "version": "ZSDOS",
+      "license": "ZSDOS utility (see Source/Images/d_zsdos/u0/LICENSE.TXT)",
+      "provenance": "RomWBW Source/Images/d_zsdos/u0/ZCAL.COM",
+      "notes": "Prints month calendar using the ZSDOS clock.",
+      "files": [
+        {
+          "dest": "tools/zcal.com",
+          "romwbw": "Source/Images/d_zsdos/u0/ZCAL.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "f44bacb8f83e87e92b7253f48b67197df6efba3e8b5924fd5ff09b8037bd9464",
+          "status": "passed",
+          "target": "host",
+          "workload": "Render current RTC month calendar"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "zcnfg",
+      "name": "ZCNFG Configuration Utility",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/zcnfg.com",
+      "version": "2.4",
+      "license": "Z-System freeware (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/Z/u15/ZCNFG.COM",
+      "notes": "Run from /TOOLS/ to edit .CFG files in place.",
+      "files": [
+        {
+          "dest": "tools/zcnfg.com",
+          "romwbw": "Source/Images/Common/Z/u15/ZCNFG.COM"
+        },
+        {
+          "dest": "tools/zcnfg24.cfg",
+          "romwbw": "Source/Images/Common/Z/u14/ZCNFG24.CFG"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "efa310da61de1b2a051c1d7d83aa3a33f19483472131722ec401b3697f83e7bc",
+          "status": "limited",
+          "target": "host",
+          "workload": "Open FILEATTR menu and exit with ^C",
+          "setup": "Run from /TOOLS/ when saving .CFG changes"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "pip",
+      "name": "Digital Research PIP",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/pip.com",
+      "version": "CP/M 2.2",
+      "license": "Digital Research CP/M 2.2 binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_cpm22/u0/PIP.COM",
+      "notes": "Concatenation, text filters, and ACIA device I/O.",
+      "files": [
+        {
+          "dest": "tools/pip.com",
+          "romwbw": "Source/Images/d_cpm22/u0/PIP.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "7f9e12a92e2bcfd814b5b680a2f7d5c2a2c50c9a5ef94a6891dcaa3527f08ec2",
+          "status": "passed",
+          "target": "host",
+          "workload": "Copy A.TXT to C.TXT"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "copy",
+      "name": "ZSDOS COPY",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/copy.com",
+      "version": "1.73",
+      "license": "ZSDOS utility (see Source/Images/d_zsdos/u0/LICENSE.TXT)",
+      "provenance": "RomWBW Source/Images/Common/Z/u15/COPY.COM",
+      "notes": "Timestamp-preserving copy with verify.",
+      "files": [
+        {
+          "dest": "tools/copy.com",
+          "romwbw": "Source/Images/Common/Z/u15/COPY.COM"
+        },
+        {
+          "dest": "tools/copy.cfg",
+          "romwbw": "Source/Images/Common/Z/u14/COPY.CFG"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "0bb5217a4178ac4eba1689b0c2549b2fa44de2be1dbe147f0dbaf35232f1a122",
+          "status": "limited",
+          "target": "host",
+          "workload": "Copy A.TXT to D.TXT with timestamp verify",
+          "setup": "Invoke as COPY.COM; monitor built-in copy shadows bare copy"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "lsweep",
+      "name": "LSWEEP Library Sweeper",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/lsweep.com",
+      "version": "1.03",
+      "license": "Public domain CP/M utility (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/LSWEEP.COM",
+      "notes": ".LBR library sweeper (prints usage without .LBR argument).",
+      "files": [
+        {
+          "dest": "tools/lsweep.com",
+          "romwbw": "Source/Images/Common/All/u15/LSWEEP.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "11156aeb3430c3f09514452a7a95c5b91569fbeeeced596ed82157f350b52551",
+          "status": "passed",
+          "target": "host",
+          "workload": "Print banner and usage, exit cleanly"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "compare",
+      "name": "COMPARE",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/compare.com",
+      "version": "3",
+      "license": "Public domain CP/M utility (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/COMPARE.COM",
+      "notes": "Byte-level file comparison.",
+      "files": [
+        {
+          "dest": "tools/compare.com",
+          "romwbw": "Source/Images/Common/All/u15/COMPARE.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "429b1276be2d52c0817729e26176e68d8fcfd2d97ba5689e82de63c5b5cdf5c1",
+          "status": "passed",
+          "target": "host",
+          "workload": "Compare identical files A.TXT and B.TXT"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "find",
+      "name": "FIND",
+      "category": "utility",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/find.com",
+      "version": "CP/M",
+      "license": "Public domain CP/M utility (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/FIND.COM",
+      "notes": "Text search across CP/M files.",
+      "files": [
+        {
+          "dest": "tools/find.com",
+          "romwbw": "Source/Images/Common/All/u15/FIND.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "40b3ee63350c75ae1896eca09317689fe5a6c06a861e5a8482174be76189ebd7",
+          "status": "passed",
+          "target": "host",
+          "workload": "Search A.TXT for 'second'"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "nulu",
+      "name": "NULU Library Utility",
+      "category": "archive",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/nulu.com",
+      "version": "1.52",
+      "license": "Freeware / CP/M public domain (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/NULU.COM",
+      "notes": "Creates and manages .LBR archives.",
+      "files": [
+        {
+          "dest": "tools/nulu.com",
+          "romwbw": "Source/Images/Common/All/u15/NULU.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "bf1daadd39285cdd17557068933be292f9dca10b5c17ad26e29f3240fe3114ff",
+          "status": "passed",
+          "target": "host",
+          "workload": "Create TEST.LBR, add A.TXT, exit with -X"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "lbrext",
+      "name": "LBREXT Library Extractor",
+      "category": "archive",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/lbrext.com",
+      "version": "3.6",
+      "license": "Z-System freeware (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/Z/u15/LBREXT.COM",
+      "notes": "Extracts .LBR members and restores ZSDOS timestamps.",
+      "files": [
+        {
+          "dest": "tools/lbrext.com",
+          "romwbw": "Source/Images/Common/Z/u15/LBREXT.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "8aa54bb932900d7a39aedbac6cb5f667b6010da2826cc29625c5dc00fd708c08",
+          "status": "passed",
+          "target": "host",
+          "workload": "Extract TEST.LBR / usage banner"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "crunch",
+      "name": "CRUNCH",
+      "category": "archive",
+      "priority": 2,
+      "dest_dir": "/tools/",
+      "primary": "tools/crunch.com",
+      "version": "2.8",
+      "license": "Freeware / CP/M public domain (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/CRUNCH.COM",
+      "notes": "Compresses files to .?Z? format.",
+      "files": [
+        {
+          "dest": "tools/crunch.com",
+          "romwbw": "Source/Images/Common/All/u15/CRUNCH.COM"
+        },
+        {
+          "dest": "tools/crunch28.cfg",
+          "romwbw": "Source/Images/Common/All/u14/CRUNCH28.CFG"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "3d7eda990c867d39dcf60df74b9485f90aee5603f827d37356acc87b9b97d94f",
+          "status": "passed",
+          "target": "host",
+          "workload": "Crunch BIG.TXT to BIG.TZT"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "uncr",
+      "name": "UNCR",
+      "category": "archive",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/uncr.com",
+      "version": "CP/M",
+      "license": "Freeware / CP/M public domain (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/UNCR.COM",
+      "notes": "Decompresses .?Z? files.",
+      "files": [
+        {
+          "dest": "tools/uncr.com",
+          "romwbw": "Source/Images/Common/All/u15/UNCR.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "5ccea696fe3d4fc1970f766680387298882048d51385b48baff90176a410d771",
+          "status": "passed",
+          "target": "host",
+          "workload": "Uncrunch BIG.TZT with /O"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "unarc",
+      "name": "UNARC",
+      "category": "archive",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/unarc.com",
+      "version": "1.1",
+      "license": "Freeware / CP/M public domain (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/UNARC.COM",
+      "notes": "Extracts .ARC and .ARK archives.",
+      "files": [
+        {
+          "dest": "tools/unarc.com",
+          "romwbw": "Source/Images/Common/All/u15/UNARC.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "4d06d66f3cb99b77db4affb9dee07a3208b1a437cf079512fc9ce6147e2d0703",
+          "status": "passed",
+          "target": "host",
+          "workload": "Print banner and usage, exit cleanly"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "unzip",
+      "name": "UNZIP",
+      "category": "archive",
+      "priority": 1,
+      "dest_dir": "/tools/",
+      "primary": "tools/unzip.com",
+      "version": "0.4-1",
+      "license": "Freeware / CP/M public domain (RomWBW redistribution)",
+      "provenance": "RomWBW Source/Images/Common/All/u15/UNZIP.COM",
+      "notes": "Extracts .ZIP archives on CP/M.",
+      "files": [
+        {
+          "dest": "tools/unzip.com",
+          "romwbw": "Source/Images/Common/All/u15/UNZIP.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "9875a7c89db167fb614128b4f9cd29e4ce55f813584425dd48b7f32d91a4a61d",
+          "status": "passed",
+          "target": "host",
+          "workload": "Print banner and usage, exit cleanly"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "hitechc",
+      "name": "HI-TECH Z80 C Compiler",
+      "category": "compiler",
+      "priority": 1,
+      "dest_dir": "/dev/hitechc/",
+      "primary": "dev/hitechc/c.com",
+      "version": "3.09-21",
+      "license": "Free for any use with HI-TECH Software copyright notice (see Source/Images/d_hitechc/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_hitechc/u0/ (standard unbanked CP/M 2.2 build)",
+      "notes": "Do not use u1/ (requires RomWBW HBIOS).",
+      "files": [
+        {
+          "dest": "dev/hitechc/$exec.com",
+          "romwbw": "Source/Images/d_hitechc/u0/$EXEC.COM"
+        },
+        {
+          "dest": "dev/hitechc/am9511.h",
+          "romwbw": "Source/Images/d_hitechc/u0/AM9511.H"
+        },
+        {
+          "dest": "dev/hitechc/assert.h",
+          "romwbw": "Source/Images/d_hitechc/u0/ASSERT.H"
+        },
+        {
+          "dest": "dev/hitechc/c.com",
+          "romwbw": "Source/Images/d_hitechc/u0/C.COM"
+        },
+        {
+          "dest": "dev/hitechc/c309.com",
+          "romwbw": "Source/Images/d_hitechc/u0/C309.COM"
+        },
+        {
+          "dest": "dev/hitechc/cgen.com",
+          "romwbw": "Source/Images/d_hitechc/u0/CGEN.COM"
+        },
+        {
+          "dest": "dev/hitechc/conio.h",
+          "romwbw": "Source/Images/d_hitechc/u0/CONIO.H"
+        },
+        {
+          "dest": "dev/hitechc/cpm.h",
+          "romwbw": "Source/Images/d_hitechc/u0/CPM.H"
+        },
+        {
+          "dest": "dev/hitechc/cpp.com",
+          "romwbw": "Source/Images/d_hitechc/u0/CPP.COM"
+        },
+        {
+          "dest": "dev/hitechc/cref.com",
+          "romwbw": "Source/Images/d_hitechc/u0/CREF.COM"
+        },
+        {
+          "dest": "dev/hitechc/crtcpm.obj",
+          "romwbw": "Source/Images/d_hitechc/u0/CRTCPM.OBJ"
+        },
+        {
+          "dest": "dev/hitechc/ctype.h",
+          "romwbw": "Source/Images/d_hitechc/u0/CTYPE.H"
+        },
+        {
+          "dest": "dev/hitechc/debug.com",
+          "romwbw": "Source/Images/d_hitechc/u0/DEBUG.COM"
+        },
+        {
+          "dest": "dev/hitechc/drtcpm.obj",
+          "romwbw": "Source/Images/d_hitechc/u0/DRTCPM.OBJ"
+        },
+        {
+          "dest": "dev/hitechc/exec.h",
+          "romwbw": "Source/Images/d_hitechc/u0/EXEC.H"
+        },
+        {
+          "dest": "dev/hitechc/float.h",
+          "romwbw": "Source/Images/d_hitechc/u0/FLOAT.H"
+        },
+        {
+          "dest": "dev/hitechc/hello.c",
+          "romwbw": "Source/Images/d_hitechc/u0/HELLO.C"
+        },
+        {
+          "dest": "dev/hitechc/hitech.h",
+          "romwbw": "Source/Images/d_hitechc/u0/HITECH.H"
+        },
+        {
+          "dest": "dev/hitechc/lib9511.lib",
+          "romwbw": "Source/Images/d_hitechc/u0/LIB9511.LIB"
+        },
+        {
+          "dest": "dev/hitechc/libc.lib",
+          "romwbw": "Source/Images/d_hitechc/u0/LIBC.LIB"
+        },
+        {
+          "dest": "dev/hitechc/libf.lib",
+          "romwbw": "Source/Images/d_hitechc/u0/LIBF.LIB"
+        },
+        {
+          "dest": "dev/hitechc/libovr.lib",
+          "romwbw": "Source/Images/d_hitechc/u0/LIBOVR.LIB"
+        },
+        {
+          "dest": "dev/hitechc/libr.com",
+          "romwbw": "Source/Images/d_hitechc/u0/LIBR.COM"
+        },
+        {
+          "dest": "dev/hitechc/limits.h",
+          "romwbw": "Source/Images/d_hitechc/u0/LIMITS.H"
+        },
+        {
+          "dest": "dev/hitechc/linq.com",
+          "romwbw": "Source/Images/d_hitechc/u0/LINQ.COM"
+        },
+        {
+          "dest": "dev/hitechc/math.h",
+          "romwbw": "Source/Images/d_hitechc/u0/MATH.H"
+        },
+        {
+          "dest": "dev/hitechc/nrtcpm.obj",
+          "romwbw": "Source/Images/d_hitechc/u0/NRTCPM.OBJ"
+        },
+        {
+          "dest": "dev/hitechc/objtohex.com",
+          "romwbw": "Source/Images/d_hitechc/u0/OBJTOHEX.COM"
+        },
+        {
+          "dest": "dev/hitechc/optim.com",
+          "romwbw": "Source/Images/d_hitechc/u0/OPTIM.COM"
+        },
+        {
+          "dest": "dev/hitechc/options",
+          "romwbw": "Source/Images/d_hitechc/u0/OPTIONS"
+        },
+        {
+          "dest": "dev/hitechc/overlay.h",
+          "romwbw": "Source/Images/d_hitechc/u0/OVERLAY.H"
+        },
+        {
+          "dest": "dev/hitechc/p1.com",
+          "romwbw": "Source/Images/d_hitechc/u0/P1.COM"
+        },
+        {
+          "dest": "dev/hitechc/rrtcpm.obj",
+          "romwbw": "Source/Images/d_hitechc/u0/RRTCPM.OBJ"
+        },
+        {
+          "dest": "dev/hitechc/setjmp.h",
+          "romwbw": "Source/Images/d_hitechc/u0/SETJMP.H"
+        },
+        {
+          "dest": "dev/hitechc/signal.h",
+          "romwbw": "Source/Images/d_hitechc/u0/SIGNAL.H"
+        },
+        {
+          "dest": "dev/hitechc/stat.h",
+          "romwbw": "Source/Images/d_hitechc/u0/STAT.H"
+        },
+        {
+          "dest": "dev/hitechc/stdarg.h",
+          "romwbw": "Source/Images/d_hitechc/u0/STDARG.H"
+        },
+        {
+          "dest": "dev/hitechc/stddef.h",
+          "romwbw": "Source/Images/d_hitechc/u0/STDDEF.H"
+        },
+        {
+          "dest": "dev/hitechc/stdint.h",
+          "romwbw": "Source/Images/d_hitechc/u0/STDINT.H"
+        },
+        {
+          "dest": "dev/hitechc/stdio.h",
+          "romwbw": "Source/Images/d_hitechc/u0/STDIO.H"
+        },
+        {
+          "dest": "dev/hitechc/stdlib.h",
+          "romwbw": "Source/Images/d_hitechc/u0/STDLIB.H"
+        },
+        {
+          "dest": "dev/hitechc/string.h",
+          "romwbw": "Source/Images/d_hitechc/u0/STRING.H"
+        },
+        {
+          "dest": "dev/hitechc/symtoas.com",
+          "romwbw": "Source/Images/d_hitechc/u0/SYMTOAS.COM"
+        },
+        {
+          "dest": "dev/hitechc/sys.h",
+          "romwbw": "Source/Images/d_hitechc/u0/SYS.H"
+        },
+        {
+          "dest": "dev/hitechc/time.h",
+          "romwbw": "Source/Images/d_hitechc/u0/TIME.H"
+        },
+        {
+          "dest": "dev/hitechc/unixio.h",
+          "romwbw": "Source/Images/d_hitechc/u0/UNIXIO.H"
+        },
+        {
+          "dest": "dev/hitechc/zas.com",
+          "romwbw": "Source/Images/d_hitechc/u0/ZAS.COM"
+        },
+        {
+          "dest": "dev/hitechc/readme.txt",
+          "repo": "guest/sd_card/dev/hitechc/readme.txt",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "ccdf409accdd7fe39066da11bbffb2535e323c27eb1c61a6d0ac8e39e304f9bd",
+          "status": "limited",
+          "target": "host",
+          "workload": "Compile and run HELLO.C via C.COM -V HELLO.C",
+          "setup": "Invoke as C.COM or C309; monitor alias c shadows bare C"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "tpascal",
+      "name": "Borland Turbo Pascal",
+      "category": "compiler",
+      "priority": 1,
+      "dest_dir": "/dev/tpascal/",
+      "primary": "dev/tpascal/turbo.com",
+      "version": "3.01A",
+      "license": "Borland vintage CP/M binary (RomWBW redistribution; see Source/Images/d_tpascal/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_tpascal/u0/ and guest/sd_card/dev/tpascal/clock.pas",
+      "notes": "TURBO.COM pre-configured for ANSI terminal.",
+      "files": [
+        {
+          "dest": "dev/tpascal/art.txt",
+          "romwbw": "Source/Images/d_tpascal/u0/ART.TXT"
+        },
+        {
+          "dest": "dev/tpascal/clock.pas",
+          "repo": "guest/sd_card/dev/tpascal/clock.pas",
+          "crlf": true
+        },
+        {
+          "dest": "dev/tpascal/hello.pas",
+          "romwbw": "Source/Images/d_tpascal/u0/HELLO.PAS"
+        },
+        {
+          "dest": "dev/tpascal/sa.pas",
+          "romwbw": "Source/Images/d_tpascal/u0/SA.PAS"
+        },
+        {
+          "dest": "dev/tpascal/tinst.com",
+          "romwbw": "Source/Images/d_tpascal/u0/TINST.COM"
+        },
+        {
+          "dest": "dev/tpascal/tinst.dta",
+          "romwbw": "Source/Images/d_tpascal/u0/TINST.DTA"
+        },
+        {
+          "dest": "dev/tpascal/tinst.msg",
+          "romwbw": "Source/Images/d_tpascal/u0/TINST.MSG"
+        },
+        {
+          "dest": "dev/tpascal/turbo.com",
+          "romwbw": "Source/Images/d_tpascal/u0/TURBO.COM"
+        },
+        {
+          "dest": "dev/tpascal/turbo.msg",
+          "romwbw": "Source/Images/d_tpascal/u0/TURBO.MSG"
+        },
+        {
+          "dest": "dev/tpascal/turbo.ovr",
+          "romwbw": "Source/Images/d_tpascal/u0/TURBO.OVR"
+        },
+        {
+          "dest": "dev/tpascal/turbomsg.ovr",
+          "romwbw": "Source/Images/d_tpascal/u0/TURBOMSG.OVR"
+        },
+        {
+          "dest": "dev/tpascal/readme.txt",
+          "repo": "guest/sd_card/dev/tpascal/readme.txt",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "f869b77f51e66a0d5e65e38f49fdfac391ebd1b168cd222bc9641ce18a23c997",
+          "status": "passed",
+          "target": "host",
+          "workload": "Compile and run HELLO.PAS from IDE",
+          "setup": "ANSI/VT100 terminal"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "bascom",
+      "name": "Microsoft BASIC-80 Compiler",
+      "category": "compiler",
+      "priority": 1,
+      "dest_dir": "/dev/bascom/",
+      "primary": "dev/bascom/bascom.com",
+      "version": "5.30a",
+      "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_bascomp/u0/ and guest/sd_card/dev/bascom/clock.bas",
+      "notes": "Pairs with M80/L80 in /TOOLS/.",
+      "files": [
+        {
+          "dest": "dev/bascom/bascom.com",
+          "romwbw": "Source/Images/d_bascomp/u0/BASCOM.COM"
+        },
+        {
+          "dest": "dev/bascom/bascom.hlp",
+          "romwbw": "Source/Images/d_bascomp/u0/BASCOM.HLP"
+        },
+        {
+          "dest": "dev/bascom/bascom2.hlp",
+          "romwbw": "Source/Images/d_bascomp/u0/BASCOM2.HLP"
+        },
+        {
+          "dest": "dev/bascom/baslib.rel",
+          "romwbw": "Source/Images/d_bascomp/u0/BASLIB.REL"
+        },
+        {
+          "dest": "dev/bascom/bcload",
+          "romwbw": "Source/Images/d_bascomp/u0/BCLOAD"
+        },
+        {
+          "dest": "dev/bascom/brun.com",
+          "romwbw": "Source/Images/d_bascomp/u0/BRUN.COM"
+        },
+        {
+          "dest": "dev/bascom/obslib.rel",
+          "romwbw": "Source/Images/d_bascomp/u0/OBSLIB.REL"
+        },
+        {
+          "dest": "dev/bascom/hello.bas",
+          "romwbw": "Source/Images/d_bascomp/u0/HELLO.BAS"
+        },
+        {
+          "dest": "dev/bascom/sample.bas",
+          "romwbw": "Source/Images/d_bascomp/u0/SAMPLE.BAS"
+        },
+        {
+          "dest": "dev/bascom/clock.bas",
+          "repo": "guest/sd_card/dev/bascom/clock.bas",
+          "crlf": true
+        },
+        {
+          "dest": "dev/bascom/readme.txt",
+          "repo": "guest/sd_card/dev/bascom/readme.txt",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "9080222fce5eecdb05d03aafef23361e31f6a449b87badb43a550247fa043a22",
+          "status": "passed",
+          "target": "host",
+          "workload": "Compile HELLO.BAS, link with L80+BASLIB, run HELLO.COM"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "bbcbasic",
+      "name": "BBC BASIC (Z80)",
+      "category": "compiler",
+      "priority": 2,
+      "dest_dir": "/dev/bbcbasic/",
+      "primary": "dev/bbcbasic/bbcbasic.com",
+      "version": "RomWBW",
+      "license": "zlib-style permissive license (R. T. Russell; see RomWBW Source/Apps/BBCBASIC/licence.txt)",
+      "provenance": "RomWBW Binary/Apps/bbcbasic.com",
+      "notes": "Requires RomWBW HBIOS at 0040h.",
+      "files": [
+        {
+          "dest": "dev/bbcbasic/bbcbasic.com",
+          "romwbw": "Binary/Apps/bbcbasic.com"
+        },
+        {
+          "dest": "dev/bbcbasic/bbcbasic.txt",
+          "romwbw": "Binary/Apps/bbcbasic.txt"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "45cd637ca6c4592e9f8a42ce574d7fcbec2983b34085cbb818dafe8a17f6e2f6",
+          "status": "failed",
+          "target": "host",
+          "workload": "Launch BBCBASIC.COM",
+          "setup": "Requires RomWBW HBIOS (CP/M w/ HBIOS required); run from RomWBW via CP/NET share"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "fortran",
+      "name": "Microsoft FORTRAN-80",
+      "category": "compiler",
+      "priority": 2,
+      "dest_dir": "/dev/fortran/",
+      "primary": "dev/fortran/f80.com",
+      "version": "3.44",
+      "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_fortran/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_fortran/u0/",
+      "notes": "Pairs with M80/L80 in /TOOLS/.",
+      "files": [
+        {
+          "dest": "dev/fortran/f80.com",
+          "romwbw": "Source/Images/d_fortran/u0/F80.COM"
+        },
+        {
+          "dest": "dev/fortran/forlib.rel",
+          "romwbw": "Source/Images/d_fortran/u0/FORLIB.REL"
+        },
+        {
+          "dest": "dev/fortran/forlib.lib",
+          "romwbw": "Source/Images/d_fortran/u0/FORLIB.LIB"
+        },
+        {
+          "dest": "dev/fortran/hello.for",
+          "romwbw": "Source/Images/d_fortran/u0/HELLO.FOR"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "c65bdf0850025f3e997147d4b59d6d1731ad157f33bf67958e5284328729b441",
+          "status": "passed",
+          "target": "host",
+          "workload": "Compile HELLO.FOR, link with L80+FORLIB, run HELLO.COM"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "colcave",
+      "name": "Colossal Cave Adventure",
+      "category": "game",
+      "priority": 2,
+      "dest_dir": "/games/adv/",
+      "primary": "games/adv/col-cave.com",
+      "version": "CP/M",
+      "license": "Public domain / classic retro port (RomWBW redistribution; see Source/Images/d_games/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_games/u0/",
+      "notes": "Includes ADVI/ADVT data and pointer files.",
+      "files": [
+        {
+          "dest": "games/adv/col-cave.com",
+          "romwbw": "Source/Images/d_games/u0/COL-CAVE.COM"
+        },
+        {
+          "dest": "games/adv/advi.dat",
+          "romwbw": "Source/Images/d_games/u0/ADVI.DAT"
+        },
+        {
+          "dest": "games/adv/advi.ptr",
+          "romwbw": "Source/Images/d_games/u0/ADVI.PTR"
+        },
+        {
+          "dest": "games/adv/advt.dat",
+          "romwbw": "Source/Images/d_games/u0/ADVT.DAT"
+        },
+        {
+          "dest": "games/adv/advt.ptr",
+          "romwbw": "Source/Images/d_games/u0/ADVT.PTR"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "73e31a3729c1350da2196fbe748cdac4655dd8c449ad612ce8d3710aa02a3aa8",
+          "status": "passed",
+          "target": "host",
+          "workload": "Start game, decline instructions, QUIT/YES"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "vezza",
+      "name": "VEZZA Z-Machine Interpreter",
+      "category": "game",
+      "priority": 2,
+      "dest_dir": "/games/adv/",
+      "primary": "games/adv/vezza.com",
+      "version": "250209",
+      "license": "GPLv2 (Shawn Sijnstra, https://gitlab.com/sijnstra1/vezza)",
+      "provenance": "RomWBW Source/Images/d_infocom/u15/VEZZA-AV.COM",
+      "notes": "Generic CP/M 2.2 80x24 VT100 build. No proprietary story files included.",
+      "files": [
+        {
+          "dest": "games/adv/vezza.com",
+          "romwbw": "Source/Images/d_infocom/u15/VEZZA-AV.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "b8e50af20d9023b4cef2a72e842a193a7ec45cb90f7b68540ba3011d5cf316f0",
+          "status": "passed",
+          "target": "host",
+          "workload": "Display usage banner and exit cleanly",
+          "setup": "ANSI/VT100 80x24; supply .Z3/.Z5 story files"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "nemesis",
+      "name": "Nemesis / Dungeon Master",
+      "category": "game",
+      "priority": 2,
+      "dest_dir": "/games/arcade/",
+      "primary": "games/arcade/nemesis.com",
+      "version": "1981",
+      "license": "Classic retro binary (RomWBW redistribution; see Source/Images/d_games/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_games/u0/",
+      "notes": "TERM.DEF pre-configured for ANSI/VT100.",
+      "files": [
+        {
+          "dest": "games/arcade/nemesis.com",
+          "romwbw": "Source/Images/d_games/u0/NEMESIS.COM"
+        },
+        {
+          "dest": "games/arcade/nemesis.txt",
+          "romwbw": "Source/Images/d_games/u0/NEMESIS.TXT"
+        },
+        {
+          "dest": "games/arcade/dm.com",
+          "romwbw": "Source/Images/d_games/u0/DM.COM"
+        },
+        {
+          "dest": "games/arcade/dungeon.com",
+          "romwbw": "Source/Images/d_games/u0/DUNGEON.COM"
+        },
+        {
+          "dest": "games/arcade/person.com",
+          "romwbw": "Source/Images/d_games/u0/PERSON.COM"
+        },
+        {
+          "dest": "games/arcade/term.def",
+          "romwbw": "Source/Images/d_games/u0/TERM.DEF"
+        },
+        {
+          "dest": "games/arcade/termdef.com",
+          "romwbw": "Source/Images/d_games/u0/TERMDEF.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "1128937c3fa28bf136217750126ae2a81ad45795a6e9e25e5e7a4b6fd2e6a732",
+          "status": "passed",
+          "target": "host",
+          "workload": "Print usage banner and exit cleanly",
+          "setup": "ANSI/VT100 80x24 via TERM.DEF"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "sargon",
+      "name": "Sargon Chess",
+      "category": "game",
+      "priority": 2,
+      "dest_dir": "/games/arcade/",
+      "primary": "games/arcade/sargon.com",
+      "version": "CP/M",
+      "license": "Classic retro binary (RomWBW redistribution; see Source/Images/d_games/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_games/u0/SARGON.COM",
+      "notes": "Classic Z80 chess program.",
+      "files": [
+        {
+          "dest": "games/arcade/sargon.com",
+          "romwbw": "Source/Images/d_games/u0/SARGON.COM"
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "702f922bbe73c20bc7048fed2bd314eab6dba381c2ec073388ab3eea5c628178",
+          "status": "passed",
+          "target": "host",
+          "workload": "Start Sargon banner"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "docs_readme",
+      "name": "SD card quick start and directory READMEs",
+      "category": "docs",
+      "priority": 1,
+      "dest_dir": "/, /tools/, /dev/, /docs/, /docs/zsdos/, /simh/, /examples/, /tests/, /romwbw/",
+      "primary": null,
+      "version": "1",
+      "license": "MIT (z80ctrl project)",
+      "provenance": "guest/sd_card/ README.TXT files",
+      "notes": "Quick start, file explanations, and documentation links for each directory.",
+      "files": [
+        {
+          "dest": "readme.txt",
+          "repo": "guest/sd_card/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "tools/readme.txt",
+          "repo": "guest/sd_card/tools/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "dev/readme.txt",
+          "repo": "guest/sd_card/dev/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "docs/readme.txt",
+          "repo": "guest/sd_card/docs/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "simh/readme.txt",
+          "repo": "guest/sd_card/simh/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "docs/zsdos/readme.txt",
+          "repo": "guest/sd_card/docs/zsdos/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "examples/readme.txt",
+          "repo": "guest/sd_card/examples/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "tests/readme.txt",
+          "repo": "guest/sd_card/tests/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "romwbw/readme.txt",
+          "repo": "guest/sd_card/romwbw/readme.txt",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,288 @@
+"""Unit tests for the declarative SD card catalog and compatibility table."""
+
+import copy
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPTS = ROOT / "firmware/scripts"
+sys.path.insert(0, str(SCRIPTS))
+
+import guest_build
+import sd_catalog
+
+
+class SdCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.manifest = sd_catalog.load_manifest()
+        self.romwbw = ROOT / "guest/RomWBW"
+
+    def test_manifest_sources_exist_and_are_valid_8_3(self):
+        entries = list(sd_catalog.iter_staged_entries(self.manifest, ROOT, self.romwbw))
+        self.assertGreater(len(entries), 90)
+        assembled = {name.upper() for name in guest_build.PROGRAMS}
+        for dest, src, _ in entries:
+            self.assertTrue(src.is_file(), f"Missing source for {dest}: {src}")
+            sd_catalog.validate_fat_path(dest)
+            # native.yml asserts each of the 13 assembled guest names is unique on the card.
+            self.assertNotIn(Path(dest).name.upper(), assembled,
+                             f"Catalog file {dest} collides with assembled guest binary")
+
+    def test_validate_fat_path_rejects_bad_names(self):
+        for bad in ("/abs/file.com", "../escape.com", "TOOLS/ED.COM", "longfilename.com", "file.toolong"):
+            with self.subTest(path=bad), self.assertRaises(ValueError):
+                sd_catalog.validate_fat_path(bad)
+
+    def test_licenses_cover_every_priority_1_package(self):
+        text = sd_catalog.render_licenses(self.manifest)
+        for pkg in self.manifest["packages"]:
+            if pkg["priority"] == 1:
+                self.assertIn(pkg["id"], text)
+                self.assertIn(pkg["name"], text)
+                self.assertIn(pkg["license"], text)
+
+    def test_compat_table_matches_recorded_milestone_tools_and_shows_untested(self):
+        rows = {row["dest"]: row for row in sd_catalog.evaluate_compat(self.manifest, ROOT, self.romwbw)}
+        for tool in ("tools/zde.com", "tools/asm.com", "tools/load.com"):
+            self.assertIn(tool, rows)
+            self.assertEqual(rows[tool]["compat"]["standalone_zsdos"]["status"], "passed")
+            for env in ("romwbw_cpm22", "romwbw_cpm3", "altairz80"):
+                self.assertEqual(rows[tool]["compat"][env]["status"], "untested")
+        staged_dests = {dest for dest, _, _ in sd_catalog.iter_staged_entries(self.manifest, ROOT, self.romwbw)}
+        for moved in (
+            "dev/z80asm/z80asm.com",
+            "dev/z80asm/slrnk.com",
+            "dev/z80asm/slrib.com",
+            "dev/z80asm/hello.z80",
+            "dev/z80asm/test.z80",
+            "dev/drasm/mac.com",
+            "dev/drasm/rmac.com",
+            "dev/drasm/link.com",
+            "dev/drasm/lib.com",
+            "dev/drasm/xref.com",
+            "dev/drasm/hello.asm",
+        ):
+            self.assertIn(moved, staged_dests)
+        for old_loc in ("tools/z80asm.com", "tools/slrnk.com", "tools/slrib.com",
+                        "tools/mac.com", "tools/rmac.com", "tools/link.com",
+                        "tools/lib.com", "tools/xref.com",
+                        "dev/asm/hello.asm", "dev/asm/hello.z80", "dev/asm/test.z80",
+                        "dev/z80asm/hello.asm"):
+            self.assertNotIn(old_loc, staged_dests)
+        for deferred in (
+            "tools/ed.com",
+            "tools/zxd.com",
+            "tools/fileattr.com",
+            "tools/zcal.com",
+            "tools/zcnfg.com",
+            "tools/pip.com",
+            "tools/copy.com",
+            "tools/lsweep.com",
+            "tools/compare.com",
+            "tools/find.com",
+            "tools/nulu.com",
+            "tools/crunch.com",
+            "tools/lbrext36.cfg",
+            "tools/unarcu11.cfg",
+            "dev/bbcbasic/bbcbasic.com",
+            "dev/fortran/f80.com",
+            "games/adv/col-cave.com",
+            "games/adv/vezza.com",
+            "games/arcade/nemesis.com",
+            "games/arcade/sargon.com",
+        ):
+            self.assertNotIn(deferred, staged_dests)
+            self.assertNotIn(deferred, rows)
+        table = sd_catalog.render_compat_table(self.manifest, ROOT, self.romwbw)
+        self.assertIn("`TOOLS/ZDE.COM`", table)
+        self.assertIn("`TOOLS/ASM.COM`", table)
+        self.assertIn("`TOOLS/LOAD.COM`", table)
+        self.assertIn("untested", table)
+
+    def test_replaced_binary_resets_compat_to_untested(self):
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            fake_bin = repo / "ZDE.COM"
+            fake_bin.write_bytes(b"replacement-zde-binary")
+            fake_manifest = copy.deepcopy(self.manifest)
+            zde_pkg = next(p for p in fake_manifest["packages"] if p["id"] == "zde")
+            zde_pkg["files"] = [{"dest": "tools/zde.com", "repo": "ZDE.COM"}]
+            fake_manifest["packages"] = [zde_pkg]
+            rows = sd_catalog.evaluate_compat(fake_manifest, repo, repo)
+            self.assertEqual(len(rows), 1)
+            for env in sd_catalog.ENVIRONMENTS:
+                self.assertEqual(rows[0]["compat"][env]["status"], "untested")
+            table = sd_catalog.render_compat_table(fake_manifest, repo, repo)
+            self.assertIn("| untested | untested | untested | untested |", table)
+
+    def test_create_empty_hard_disk_preserves_existing(self):
+        with tempfile.TemporaryDirectory() as td:
+            disk = Path(td) / "i.dsk"
+            self.assertTrue(sd_catalog.create_empty_hard_disk(disk))
+            self.assertEqual(disk.stat().st_size, sd_catalog.HARD_DISK_SIZE)
+            self.assertEqual(disk.read_bytes()[:16], b"\xe5" * 16)
+            disk.write_bytes(b"user-data")
+            self.assertFalse(sd_catalog.create_empty_hard_disk(disk))
+            self.assertEqual(disk.read_bytes(), b"user-data")
+
+    def test_prune_inactive_removes_deferred_and_retired_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            card = Path(td)
+            for rel in (
+                "games/adv/col-cave.com",
+                "games/adv/vezza.com",
+                "games/arcade/nemesis.com",
+                "dev/bbcbasic/bbcbasic.com",
+                "dev/fortran/f80.com",
+                "tools/z80asm.com",
+                "tools/mac.com",
+                "tools/ed.com",
+                "tools/zxd.com",
+                "tools/lbrext36.cfg",
+                "dev/asm/hello.asm",
+                "dev/z80asm/hello.asm",
+                "zsdos/readme.txt",
+                "zsdos/source/zsdos.asm",
+                "simhboot.txt",
+                "simh/128sssd.imd",
+                "simh/appleiicpm.dsk",
+                "simh/hd.dsk",
+                "TOOLS/ZDE.COM",
+                "AUTOEXEC.Z8C",
+                "simh/i.dsk",
+                "romwbw/hd0.img",
+                "tools/zde.com",
+            ):
+                p = card / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b"data")
+
+            removed = sd_catalog.prune_inactive(card, self.manifest)
+            self.assertEqual(len(removed), 20)
+            self.assertFalse((card / "games").exists())
+            self.assertFalse((card / "dev/asm").exists())
+            self.assertFalse((card / "zsdos").exists())
+            self.assertFalse((card / "dev/bbcbasic").exists())
+            self.assertFalse((card / "dev/fortran").exists())
+            self.assertFalse((card / "tools/z80asm.com").exists())
+            self.assertFalse((card / "tools/mac.com").exists())
+            self.assertFalse((card / "tools/ed.com").exists())
+            self.assertFalse((card / "tools/zxd.com").exists())
+            self.assertFalse((card / "tools/lbrext36.cfg").exists())
+            self.assertFalse((card / "TOOLS/ZDE.COM").exists())
+            self.assertFalse((card / "AUTOEXEC.Z8C").exists())
+            for retired in sd_catalog.RETIRED_FILES:
+                self.assertFalse((card / retired).exists())
+            self.assertTrue((card / "simh/i.dsk").is_file())
+            self.assertTrue((card / "romwbw/hd0.img").is_file())
+            self.assertTrue((card / "tools/zde.com").is_file())
+
+    def test_sd_card_guide_compat_table_is_up_to_date(self):
+        doc = ROOT / "docs/guides/sd-card.md"
+        table = sd_catalog.render_compat_table(self.manifest, ROOT, self.romwbw)
+        self.assertTrue(sd_catalog.check_doc_table(doc, table),
+                        "Run: python3 -B firmware/scripts/sd_catalog.py --update-doc docs/guides/sd-card.md")
+
+    def test_guest_build_preserves_dollar_filenames_in_scons(self):
+        import types
+        from unittest.mock import patch
+
+        commands = []
+
+        class FakeFS:
+            def File(self, path):
+                return ("FS_FILE", path)
+
+        class FakeEnv:
+            fs = FakeFS()
+
+            def Scanner(self, **kwargs):
+                return kwargs
+
+            def Command(self, target, source, action, **kwargs):
+                commands.append((target, source))
+                return [target]
+
+            def Precious(self, nodes):
+                pass
+
+        fake_scons = types.ModuleType("SCons")
+        fake_action_mod = types.ModuleType("SCons.Action")
+        fake_action_mod.Action = lambda fn, desc=None: (fn, desc)
+        with tempfile.TemporaryDirectory() as td, patch.dict(
+            sys.modules, {"SCons": fake_scons, "SCons.Action": fake_action_mod}
+        ):
+            card = Path(td) / "sd-card"
+            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", card)
+
+        exec_matches = [
+            (target, source) for target, source in commands
+            if isinstance(target, tuple) and target[1].endswith("$exec.com")
+        ]
+        self.assertEqual(len(exec_matches), 1)
+        target, source = exec_matches[0]
+        self.assertEqual(target, ("FS_FILE", str(card / "dev/hitechc/$exec.com")))
+        self.assertEqual(source, ("FS_FILE", str(ROOT / "guest/RomWBW/Source/Images/d_hitechc/u0/$EXEC.COM")))
+
+    def test_every_staged_directory_has_ascii_crlf_readme(self):
+        import types
+        from unittest.mock import patch
+
+        staged = {}
+
+        class FakeFS:
+            def File(self, path):
+                return ("FS_FILE", path)
+
+        class FakeEnv:
+            fs = FakeFS()
+
+            def Scanner(self, **kwargs):
+                return kwargs
+
+            def Command(self, target, source, action, **kwargs):
+                t_path = target[1] if isinstance(target, tuple) else target
+                s_path = source[1] if isinstance(source, tuple) else source
+                staged[Path(t_path)] = (s_path, action)
+                return [target]
+
+            def Precious(self, nodes):
+                pass
+
+        fake_scons = types.ModuleType("SCons")
+        fake_action_mod = types.ModuleType("SCons.Action")
+        fake_action_mod.Action = lambda fn, desc=None: (fn, desc)
+        with tempfile.TemporaryDirectory() as td, patch.dict(
+            sys.modules, {"SCons": fake_scons, "SCons.Action": fake_action_mod}
+        ):
+            card = Path(td) / "sd-card"
+            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", card)
+
+        card_files = [p.relative_to(card) for p in staged if card in p.parents]
+        dirs = {Path(".")}
+        for rel in card_files:
+            self.assertEqual(rel.as_posix(), rel.as_posix().lower(),
+                             f"Expected lowercase staged path: {rel}")
+            dirs.update(rel.parents)
+        self.assertGreaterEqual(len(dirs), 14)
+        for rel_dir in sorted(dirs):
+            readme = card / rel_dir / "readme.txt"
+            self.assertIn(readme, staged, f"Missing readme.txt for {rel_dir}")
+            src_path, action = staged[readme]
+            self.assertIs(action[0], guest_build.copy_text_crlf,
+                          f"{rel_dir}/readme.txt must be staged with CRLF")
+            text = Path(src_path).read_text(encoding="ascii")
+            self.assertTrue(text.strip(), f"Empty readme.txt: {src_path}")
+            self.assertNotIn("\r", text, f"Expected LF in repo source: {src_path}")
+            with tempfile.TemporaryDirectory() as out_dir:
+                out = Path(out_dir) / "readme.txt"
+                sd_catalog.copy_with_eol(src_path, out, crlf=True)
+                raw = out.read_bytes()
+                self.assertIn(b"\r\n", raw, f"Expected CRLF output: {rel_dir}")
+                self.assertNotIn(b"\n", raw.replace(b"\r\n", b""), f"Lone LF in output: {rel_dir}")
+
+
+if __name__ == "__main__":
+    unittest.main()

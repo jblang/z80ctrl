@@ -5,14 +5,15 @@ systems, programming languages, applications and games for the [SIMH]
 simulator. With z80ctrl, you can run them on a real Z80.
 The [latest package] includes all the disks you need for these examples
 in `/SIMH` on the SD card. You can boot CP/M 2.2 and run a program from
-the application disk or boot CP/M 3 with an empty 8 MiB hard disk.
+the application disk or boot CP/M 3 with four empty 8 MiB hard disks
+(`I.DSK`–`L.DSK`).
 
 ## Boot an AltairZ80 image
 
 Choose a system disk below. The monitor mounts the disk you boot as
 drive `A:`. Changes you make in CP/M stay in the disk image. Back up
-your images before you update the card. Replacing `HD.DSK` with the
-empty copy from the package erases the files you saved there.
+your images before you update the card. Replacing `I.DSK`–`L.DSK` with the
+empty copies from the package erases the files you saved there.
 
 Before you switch images or remove the card, [close the disks].
 
@@ -50,8 +51,8 @@ If CP/M reports `Bad Sector` on `B:`, press **Ctrl+]** to return to the
 monitor. Enter `mount` to check which file is on `B:`. If you mounted the
 wrong file, enter `unmount B:` and repeat the boot steps with `APP.DSK`.
 
-To use the hard disk with CP/M 2.2, enter `mount I: /SIMH/HD.DSK` before
-booting. CP/M sees the hard disk as `I:`.
+To use a hard disk with CP/M 2.2, enter `mount J: /SIMH/J.DSK` before
+booting. CP/M sees that hard disk as `J:`.
 
 ### Boot banked CP/M 3
 
@@ -63,7 +64,7 @@ Look for `z80ctrl banking` in the startup message. At the `A>` prompt,
 enter `DIR` to list the files on the system disk.
 
 ```text
-z80ctrl:/>mount I: /SIMH/HD.DSK
+z80ctrl:/>mount I: /SIMH/I.DSK
 z80ctrl:/>boot /SIMH/CPM3.DSK
 ...
 A>DIR

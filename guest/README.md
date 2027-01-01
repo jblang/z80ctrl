@@ -10,7 +10,7 @@ same package or source revision.
 
 The standalone ZSDOS runtime adapts the ZSDOS 1.1 console and record routines
 from [RomWBW revision `be6c5154`]. The staged card includes its source and GPL
-license in `/ZSDOS/SOURCE`.
+license in `/DOCS/ZSDOS`.
 
 [copy the packaged programs to an SD card]: ../docs/guides/sd-card.md
 [Building the guest software]: ../docs/developer/guest-build.md

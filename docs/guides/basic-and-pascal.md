@@ -8,8 +8,8 @@ write in assembly, see [native programming].
 
 ## Read the clock in MBASIC
 
-Save this program as `CLOCK.BAS` alongside `MBASIC.COM`. From that directory at
-the monitor, run `mbasic clock.bas`.
+The prepared card includes `CLOCK.BAS` in `/DEV/BASCOM` (and `MBASIC.COM` in
+`/TOOLS`). From `/DEV/BASCOM` at the monitor, run `mbasic clock.bas`.
 
 ```basic
 10 DEF FNT$(X)=RIGHT$("0"+HEX$(X),2)
@@ -28,9 +28,9 @@ leading zeros.
 
 ## Read the clock in Turbo Pascal
 
-Save this program as `CLOCK.PAS` in your Turbo Pascal directory. Start `turbo`
-from that directory, choose Run and enter `CLOCK` when prompted for the work
-file.
+The prepared card includes `CLOCK.PAS` in `/DEV/TPASCAL`. Start `turbo`
+from that directory, answer `N` to including error messages, press `W` and
+enter `CLOCK.PAS`, then press `R` to run it.
 
 ```pascal
 program Clock;

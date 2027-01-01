@@ -47,7 +47,8 @@ def classify_paths(paths):
                 tasks["integration"] = True
             if name.name not in {"guests.py", "monitor.py"}:
                 tasks["native_romwbw"] = True
-        elif (path in {"firmware/test/host_cases.py", "firmware/test/run_board.py", "firmware/test/test_board.py"}
+        elif (path in {"firmware/test/host_cases.py", "firmware/test/run_board.py",
+                       "firmware/test/test_board.py", "firmware/test/test_sd_catalog.py"}
               or (path.startswith("firmware/test/rev6/") and suffix == ".py")
               or (path.startswith("firmware/test/") and suffix in {".c", ".h"})):
             tasks["checks"] = True
@@ -61,7 +62,8 @@ def classify_paths(paths):
             "firmware/scripts/guest_build.py", "firmware/scripts/host_tools.py",
         }:
             tasks.update(compare=True, guest=True, integration=True)
-        if path.startswith("guest/assets/"):
+        if (path.startswith("guest/assets/") or path.startswith("guest/sd_card/")
+                or path in {"firmware/scripts/sd_catalog.py", "firmware/scripts/sd_catalog.json"}):
             tasks.update(guest=True, integration=True)
         if path == "guest/assets/SIMHBOOT.BIN":
             tasks["checks"] = True  # Also used by the floppy mock.

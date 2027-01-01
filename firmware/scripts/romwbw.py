@@ -9,13 +9,16 @@ from tempfile import TemporaryDirectory
 
 
 ROM = "RCZ80_z80ctrl_ram"
+SIMH_ROM = "SBC_simh_z80ctrl"
 DISK = "hd1k_combo.img"
 
 
 def build_unix(root):
     make = "gmake" if sys.platform == "darwin" and shutil.which("gmake") else "make"
     for directory, *args in (("Tools",), ("Source", "shared"),
-                             ("Source/HBIOS", f"ROM={ROM}"), ("Source/Images",)):
+                             ("Source/HBIOS", f"ROM={ROM}"),
+                             ("Source/HBIOS", f"ROM={SIMH_ROM}"),
+                             ("Source/Images",)):
         subprocess.run([make, "-C", directory, *args], cwd=root, check=True)
 
 
@@ -25,9 +28,11 @@ def build_windows(root, launcher):
     process = dict(os.environ, COPYCMD="/Y", Z80CTRL_PYTHON=sys.executable)
     process["PATH"] = str(launcher.parent) + os.pathsep + process["PATH"]
     shell = process.get("COMSPEC", "cmd.exe")
-    outputs = [root / "Binary" / name for name in (f"{ROM}.rom", DISK)]
+    outputs = [root / "Binary" / name for name in (f"{ROM}.rom", f"{SIMH_ROM}.rom", DISK)]
     previous = {path: path.stat().st_mtime_ns for path in outputs if path.exists()}
-    for command in (["BuildShared.cmd"], ["BuildROM.cmd", "RCZ80", "z80ctrl_ram", ROM],
+    for command in (["BuildShared.cmd"],
+                    ["BuildROM.cmd", "RCZ80", "z80ctrl_ram", ROM],
+                    ["BuildROM.cmd", "SBC", "simh_z80ctrl", SIMH_ROM],
                     ["BuildImages.cmd"]):
         subprocess.run([shell, "/d", "/c", "call", *command], cwd=root / "Source",
                        stdin=subprocess.DEVNULL, env=process, check=True)
@@ -42,6 +47,7 @@ def stage(root, destination):
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     files = {
         "romwbw.rom": binary / f"{ROM}.rom",
+        "simh.rom": binary / f"{SIMH_ROM}.rom",
         "hd0.img": binary / DISK,
         "license.txt": root / "LICENSE",
         "gpl3.txt": binary / "GPL-3.0.txt",
@@ -49,10 +55,12 @@ def stage(root, destination):
     slices = (root / "Source/Images/combo.def").read_text().splitlines()
     count = sum(bool(line.strip()) and not line.lstrip().startswith("#") for line in slices)
     expected = (binary / "hd1k_prefix.dat").stat().st_size + count * 8 * 1024 * 1024
-    if files["hd0.img"].stat().st_size != expected or not files["romwbw.rom"].stat().st_size:
+    if (files["hd0.img"].stat().st_size != expected
+            or not files["romwbw.rom"].stat().st_size
+            or not files["simh.rom"].stat().st_size):
         raise RuntimeError("Incomplete RomWBW ROM or combo disk")
 
-    # Prepare all five files before replacing any staged copy. Leave other
+    # Prepare all six files before replacing any staged copy. Leave other
     # files in the destination alone, including extra user disk images.
     destination.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=destination) as tmp:
@@ -74,8 +82,9 @@ def register(env, host, firmware, build, card):
 
     def run(target, source, env):
         try:
-            if not (root / f"Source/HBIOS/Config/{ROM}.asm").is_file():
-                raise RuntimeError("Initialize RomWBW with 'git submodule update --init guest/RomWBW'")
+            for config in (ROM, SIMH_ROM):
+                if not (root / f"Source/HBIOS/Config/{config}.asm").is_file():
+                    raise RuntimeError("Initialize RomWBW with 'git submodule update --init guest/RomWBW'")
             if sys.platform == "win32":
                 build_windows(root, Path(source[0].get_abspath()))
             else:

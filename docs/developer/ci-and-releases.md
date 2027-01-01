@@ -80,8 +80,8 @@ workflow requires explicit permission to change a post.
 | Firmware source or [AVR build flags](../../firmware/avr.ini) | Build Rev 6 and Rev 4, run host tests and sanitizers, audit and build the docs, and test the ZIP (`integration-all` at seeds `0` and `42`) with reused guest and RomWBW artifacts. |
 | Unit test (such as `control_mock_test.c`, [test variants](../../firmware/test/host_cases.py), or board test scripts) | Run Linux host checks and sanitizers. |
 | Guest assembly, `guest_build.py`, or `host_tools.py` | Compare all 13 binaries with SjASMPlus, stage the guests, and test the updated ZIP. |
-| `guest/assets/` | Stage the guests and test the updated ZIP (`SIMHBOOT.BIN` also triggers `checks` for the floppy mock). |
-| `guest/RomWBW` submodule pin or `.gitmodules` | Rebuild **both** staged guests (for `ZSDOS/license.txt`) and RomWBW, then assemble and test the updated ZIP. |
+| `sd_catalog.py`, `sd_catalog.json`, `guest/sd_card/`, or `guest/assets/` | Stage the guests and test the updated ZIP (`SIMHBOOT.BIN` also triggers `checks` for the floppy mock). |
+| `guest/RomWBW` submodule pin or `.gitmodules` | Rebuild **both** staged guests (for `ZSDOS/license.txt` and catalog tools) and RomWBW, then assemble and test the updated ZIP. |
 | Integration harness or its [sources and flags](../../firmware/test/integration/build.py) | Retest the existing ZIP (`package.py verify` and `integration-all`). |
 | [Package manifest and ZIP script](../../.github/ci/package.py) | Rebuild the firmware component with its build record, assemble the ZIP, and test it. |
 
@@ -163,9 +163,10 @@ ZIP. Use these fields to identify the build and check the files.
   record can have an earlier parent revision because its build inputs
   stayed the same. A guide-only deployment can reuse the entire ZIP.
 - `sha256`, the SHA-256 digests of every firmware and card payload file.
-  Five non-empty files are always required: `firmware/rev6.hex`,
+  Six non-empty files are always required: `firmware/rev6.hex`,
   `firmware/rev4.hex`, `sd_card/romwbw/source.txt`,
-  `sd_card/romwbw/romwbw.rom`, and `sd_card/romwbw/hd0.img`.
+  `sd_card/romwbw/romwbw.rom`, `sd_card/romwbw/simh.rom`, and
+  `sd_card/romwbw/hd0.img`.
 
 [package.py](../../.github/ci/package.py) provides three subcommands:
 `firmware` (writes `build.json`), `create` (assembles the ZIP and manifest),
@@ -201,11 +202,13 @@ files with the build outputs before booting a writable copy.
 | In the ZIP under `sd_card/` | Compare with |
 | --- | --- |
 | `zsdos.bin` | `guest/build/platformio/zsdos.bin` |
-| `SIMH/CPM2.DSK`, `APP.DSK`, `I.DSK`, `APPLEIICPM.DSK` and `128SSSD.IMD` | Matching files in `guest/assets/` from Peter Schorn’s [CP/M 2.2 archive] |
-| `SIMH/CPM3.DSK` | `guest/assets/CPM3.DSK` ([regenerate the disk](guest-build.md#regenerate-the-packaged-cpm-3-disk)) |
-| `SIMH/HD.DSK` | An empty 8 MiB disk filled with `E5h` by the staging target |
-| `ZSDOS/SOURCE/ZSDOS.ASM` and `LICENSE.TXT` | `guest/zsdos.asm` and `guest/RomWBW/Source/ZSDOS/license.txt` |
-| `romwbw/romwbw.rom` and `hd0.img` | `RCZ80_z80ctrl_ram.rom` and `hd1k_combo.img` in `guest/RomWBW/Binary/` |
+| `autoexec.z8c`, `tools/`, `dev/`, `docs/readme.txt` | Staged from `guest/sd_card/` and `guest/RomWBW` via `firmware/scripts/sd_catalog.json` |
+| `docs/licenses.txt` | Generated from `firmware/scripts/sd_catalog.json` |
+| `simh/cpm2.dsk` and `app.dsk` | Matching files in `guest/assets/` from Peter Schorn’s [CP/M 2.2 archive] |
+| `simh/cpm3.dsk` | `guest/assets/CPM3.DSK` ([regenerate the disk](guest-build.md#regenerate-the-packaged-cpm-3-disk)) |
+| `simh/i.dsk`–`l.dsk` | Four empty 8 MiB disks filled with `E5h` by the staging target |
+| `docs/zsdos/zsdos.asm` and `license.txt` | `guest/zsdos.asm` and `guest/RomWBW/Source/ZSDOS/license.txt` |
+| `romwbw/romwbw.rom`, `simh.rom`, and `hd0.img` | `RCZ80_z80ctrl_ram.rom`, `SBC_simh_z80ctrl.rom`, and `hd1k_combo.img` in `guest/RomWBW/Binary/` |
 
 For a [requester change], rebuild incrementally after changing SNIOS. Compare
 user 0's `SNIOS.SPR` on slice 0 and `NDOS3.COM` on slice 3 with the rebuilt

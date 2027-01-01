@@ -8,10 +8,14 @@ import subprocess
 import tempfile
 
 
+import sd_catalog
+
+
 EXAMPLES = ("greet.prg", "args.prg", "cat.prg", "ticks.prg", "clock.prg", "iox.prg")
 TESTS = ("z8ctest.prg", "bdostest.com", "cpntest.prg", "dsktest.prg", "aciatest.prg", "cpmtest.com")
 RUNTIME = "zsdos.bin"
-SIMH_DISKS = ("CPM2.DSK", "APP.DSK", "I.DSK", "128SSSD.IMD", "APPLEIICPM.DSK", "CPM3.DSK")
+SIMH_DISKS = ("cpm2.dsk", "app.dsk", "cpm3.dsk")
+EMPTY_HARD_DISKS = sd_catalog.EMPTY_HARD_DISKS
 PROGRAMS = (*EXAMPLES, *TESTS, RUNTIME)
 INCLUDE = re.compile(r'^\s*include\s+"([^"]+)"', re.I | re.M)
 
@@ -33,18 +37,24 @@ def assemble(target, source, env):
 
 
 def copy_file(target, source, env):
+    sd_catalog.copy_with_eol(source[0].get_abspath(), target[0].get_abspath(), crlf=False)
+
+
+def copy_text_crlf(target, source, env):
+    sd_catalog.copy_with_eol(source[0].get_abspath(), target[0].get_abspath(), crlf=True)
+
+
+def write_licenses(target, source, env):
     output = Path(target[0].get_abspath())
     output.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source[0].get_abspath(), output)
+    manifest = sd_catalog.load_manifest(source[0].get_abspath())
+    sd_catalog.prune_inactive(output.parents[1], manifest)
+    output.write_text(sd_catalog.render_licenses(manifest), encoding="utf-8")
 
 
 def create_hard_disk(target, source, env):
     """Stage an empty AltairZ80 disk without replacing a user's files."""
-    output = Path(target[0].get_abspath())
-    output.parent.mkdir(parents=True, exist_ok=True)
-    if not output.exists():
-        # CP/M marks unused directory entries with E5h.
-        output.write_bytes(b"\xe5" * (8 * 1024 * 1024))
+    sd_catalog.create_empty_hard_disk(target[0].get_abspath())
 
 
 def compare(target, source, env):
@@ -95,16 +105,32 @@ def register(env, firmware, assembler, card):
     staging.extend((f"tests/{name}", binaries[name]) for name in TESTS)
     staging.extend((
         (RUNTIME, binaries[RUNTIME]),
-        ("FONT.BIN", str(guest / "assets/FONT.BIN")),
-        ("SIMHBOOT.BIN", str(guest / "assets/SIMHBOOT.BIN")),
-        ("SIMHBOOT.TXT", str(guest / "assets/SIMHBOOT.TXT")),
-        ("ZSDOS/SOURCE/ZSDOS.ASM", str(guest / "zsdos.asm")),
-        ("ZSDOS/SOURCE/LICENSE.TXT", str(romwbw / "Source/ZSDOS/license.txt")),
+        ("font.bin", str(guest / "assets/FONT.BIN")),
+        ("simhboot.bin", str(guest / "assets/SIMHBOOT.BIN")),
+        ("simh/simhboot.txt", str(guest / "assets/SIMHBOOT.TXT")),
+        ("docs/zsdos/zsdos.asm", str(guest / "zsdos.asm")),
+        ("docs/zsdos/license.txt", str(romwbw / "Source/ZSDOS/license.txt")),
     ))
-    staging.extend((f"SIMH/{name}", str(guest / "assets" / name)) for name in SIMH_DISKS)
-    card_nodes = env.Command(str(card / "SIMH/HD.DSK"), [],
-                             Action(create_hard_disk, "Create $TARGET"))
-    env.Precious(card_nodes)
+    staging.extend((f"simh/{name}", str(guest / "assets" / name.upper())) for name in SIMH_DISKS)
+    disk_action = Action(create_hard_disk, "Create $TARGET")
+    card_nodes = []
+    for disk in EMPTY_HARD_DISKS:
+        node = env.Command(str(card / "simh" / disk), [], disk_action)
+        env.Precious(node)
+        card_nodes.extend(node)
     for relative, source in staging:
         card_nodes.extend(env.Command(str(card / relative), source, copy))
+
+    manifest = sd_catalog.load_manifest()
+    copy_crlf = Action(copy_text_crlf, "Stage $TARGET")
+    for relative, source, crlf in sd_catalog.iter_staged_entries(manifest, firmware.parent, romwbw):
+        # Use fs.File so SCons does not expand '$' in filenames like $exec.com.
+        card_nodes.extend(env.Command(env.fs.File(str(card / relative)),
+                                      env.fs.File(str(source)),
+                                      copy_crlf if crlf else copy))
+    card_nodes.extend(env.Command(
+        str(card / "docs/licenses.txt"),
+        [str(sd_catalog.DEFAULT_MANIFEST), str(Path(sd_catalog.__file__).resolve())],
+        Action(write_licenses, "Generate $TARGET"),
+    ))
     return list(binaries.values()), card_nodes

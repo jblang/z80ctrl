@@ -13,16 +13,20 @@ from cpm3_image import CPM_A, GuestConsole
 def run(workdir, runner, card):
     image = workdir / "simh.img"
     print("Running", image.stem, flush=True)
-    mtools("mformat", image, "-C", "-T", "65536", "::")
-    mtools("mmd", image, "::/SIMH")
-    for name in ("CPM2.DSK", "APP.DSK", "I.DSK", "128SSSD.IMD", "APPLEIICPM.DSK",
-                 "CPM3.DSK", "HD.DSK"):
-        disk = card / "SIMH" / name
-        require(disk.is_file() and disk.stat().st_size, image, f"packaged SIMH/{name}", str(card))
-        if name in ("HD.DSK", "I.DSK"):
+    mtools("mformat", image, "-C", "-T", "131072", "::")
+    mtools("mmd", image, "::/simh")
+    for removed in ("128sssd.imd", "appleiicpm.dsk", "hd.dsk"):
+        require(not (card / "simh" / removed).exists(), image,
+                f"removed legacy simh/{removed}", str(card))
+    for name in ("cpm2.dsk", "app.dsk", "cpm3.dsk", "i.dsk", "j.dsk", "k.dsk", "l.dsk"):
+        disk = card / "simh" / name
+        require(disk.is_file() and disk.stat().st_size, image, f"packaged simh/{name}", str(card))
+        if name in ("i.dsk", "j.dsk", "k.dsk", "l.dsk"):
             require(disk.stat().st_size == 8 * 1024 * 1024, image, f"8 MiB {name}", str(card))
-        mtools("mcopy", image, disk, "::/SIMH/")
-    mtools("mcopy", image, card / "SIMHBOOT.BIN", "::/")
+            require(disk.read_bytes() == b"\xe5" * (8 * 1024 * 1024), image,
+                    f"empty E5h-filled {name}", str(card))
+        mtools("mcopy", image, disk, "::/simh/")
+    mtools("mcopy", image, card / "simhboot.bin", "::/")
 
     payload = bytes(range(256))
     data = workdir / "PKGTEST.BIN"
@@ -31,9 +35,9 @@ def run(workdir, runner, card):
 
     with image.with_suffix(".log").open("w", encoding="utf-8") as log:
         with GuestConsole(runner, image) as guest:
-            log.write(guest.command("mount B: /SIMH/APP.DSK"))
-            log.write(guest.command("mount J: /SIMH/I.DSK"))
-            boot = guest.command("boot /SIMH/CPM2.DSK", CPM_A)
+            log.write(guest.command("mount B: /simh/app.dsk"))
+            log.write(guest.command("mount J: /simh/j.dsk"))
+            boot = guest.command("boot /simh/cpm2.dsk", CPM_A)
             log.write(boot)
             require("CP/M Version 2.2" in boot, image, "CP/M 2.2 boot", boot)
             listing = guest.command("DIR J:", CPM_A)
@@ -48,8 +52,8 @@ def run(workdir, runner, card):
             guest.finish()
 
         with GuestConsole(runner, image) as guest:
-            log.write(guest.command("mount I: /SIMH/HD.DSK"))
-            guest.send(b"boot /SIMH/CPM3.DSK\r")
+            log.write(guest.command("mount I: /simh/i.dsk"))
+            guest.send(b"boot /simh/cpm3.dsk\r")
             boot = guest.expect(rb"Date format used").decode("latin1")
             log.write(boot)
             guest.expect(CPM_A)
