@@ -128,18 +128,24 @@ def check_deltree(workdir, card, execute):
     mtools("mcopy", image, card / "SOURCE.TXT", "::/TREE1/SUB/FILE.TXT")
     mtools("mcopy", image, card / "SOURCE.TXT", "::/TREE2/A.TXT")
     mtools("mcopy", image, card / "SOURCE.TXT", "::/TREERDO/LOCK.TXT")
+    mtools("mcopy", image, card / "SOURCE.TXT", "::/RMFILE.TXT")
     mtools("mattrib", image, "+r", "::/TREERDO/LOCK.TXT")
 
-    keys = (b"deltree TREE1\rn"
+    keys = (b"deltree SOURCE.TXT\r"
+            b"deltree TREE1\rn"
             b"deltree TREE1\r\r"
             b"deltree TREE1\ry"
             b"rm -r TREE2\ry"
+            b"rm -r RMFILE.TXT\ry"
             b"rm -f SOURCE.TXT\r"
             b"deltree TREERDO\ry"
             b"quit\r")
     output = execute(image, "interactive", keys=keys).replace("\r", "")
+    require("not a directory" in output, image, "deltree rejects regular files", output)
     require("invalid option: -f" in output, image, "rm -f rejected when FEAT_FORCE_DELETE=0", output)
     require("access denied" in output, image, "deltree stops on AM_RDO", output)
+    mtools("mdir", image, "::/SOURCE.TXT")
+    mtools("mdir", image, "::/RMFILE.TXT", missing=True)
     mtools("mdir", image, "::/TREE1/", missing=True)
     mtools("mdir", image, "::/TREE2/", missing=True)
     mtools("mdir", image, "::/TREERDO/LOCK.TXT")

@@ -765,8 +765,14 @@ static void check_optional_monitor(void)
 #if FEAT_DELTREE && FEAT_FORCE_DELETE
     reset();
     stat_info.fattrib = AM_ARC;
-    char* dt_args[] = { "deltree", "/y", "single.txt", NULL };
-    cli_deltree(3, dt_args);
+    char* dt_file_args[] = { "deltree", "/y", "single.txt", NULL };
+    cli_deltree(3, dt_file_args);
+    assert(calls.unlinks == 0);
+
+    reset();
+    stat_info.fattrib = AM_DIR;
+    char* dt_dir_args[] = { "deltree", "/y", "subdir", NULL };
+    cli_deltree(3, dt_dir_args);
     assert(calls.unlinks == 1);
 
     reset();

@@ -659,13 +659,17 @@ static bool confirm_delete(const char* path)
     return c == 'y' || c == 'Y';
 }
 
-static void run_deltree(int count, char* paths[], bool force)
+static void run_deltree(int count, char* paths[], bool force, bool dir_only)
 {
     for (int i = 0; i < count && !term_cancelled; i++) {
         FILINFO fno;
         FRESULT fr = f_stat(paths[i], &fno);
         if (fr != FR_OK) {
             printf_P(PSTR("error deleting '%s': %S\n"), paths[i], ffw_error(fr));
+            continue;
+        }
+        if (dir_only && !(fno.fattrib & AM_DIR)) {
+            printf_P(PSTR("error deleting '%s': not a directory\n"), paths[i]);
             continue;
         }
         if (!force && !confirm_delete(paths[i]))
@@ -700,7 +704,7 @@ void cli_deltree(int argc, char* argv[])
         puts_P(PSTR("usage: deltree <path>"));
         return;
     }
-    run_deltree(argc - 1, &argv[1], force);
+    run_deltree(argc - 1, &argv[1], force, true);
 }
 #endif
 
@@ -742,7 +746,7 @@ void cli_del(int argc, char* argv[])
         }
 #if FEAT_DELTREE
         if (opts.recursive) {
-            run_deltree(argc - 1, &argv[1], opts.force);
+            run_deltree(argc - 1, &argv[1], opts.force, false);
             return;
         }
 #endif
