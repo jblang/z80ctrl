@@ -46,10 +46,12 @@
 #include <string.h>
 
 #include "ff.h"
+#include "diskio.h"
 
 #include "bdos/bdos.h"
 #include "control.h"
 #include "dma.h"
+#include "fat/fat.h"
 #include "simh/image.h"
 #include "simh/floppy.h"
 #include "simh/acia.h"
@@ -368,6 +370,80 @@ void cli_unshare(int argc, char* argv[])
     bdos_unshare(drv);
 }
 #endif
+
+enum {
+    MEDIA_MOUNTED = 1,
+    MEDIA_CHANGED = 2,
+};
+
+static uint8_t media_state;
+
+static void drop_stale_media(void)
+{
+    simh_image_drop_all();
+#if FEAT_CPM_FAT
+    bdos_drop_cache();
+    bdos_drop_shares();
+#endif
+    fat_drop_all();
+    acia_drop_files();
+}
+
+void cli_check_media_before(void)
+{
+    DSTATUS st = disk_status(DRV_MMC);
+    if (!(st & STA_NOINIT)) {
+        if (disk_ioctl(DRV_MMC, CTRL_PROBE, NULL) == RES_OK) {
+            if (media_state & MEDIA_CHANGED) {
+                puts_P(PSTR("SD card remounted"));
+                media_state = MEDIA_MOUNTED;
+            } else {
+                media_state |= MEDIA_MOUNTED;
+            }
+            return;
+        }
+        media_state |= MEDIA_MOUNTED;
+    }
+    if (media_state & MEDIA_MOUNTED) {
+        drop_stale_media();
+        media_state = MEDIA_CHANGED;
+    }
+}
+
+void cli_check_media_after(void)
+{
+    DSTATUS st = disk_status(DRV_MMC);
+    if (st & STA_NOINIT) {
+        if (media_state & MEDIA_MOUNTED) {
+            drop_stale_media();
+            media_state = MEDIA_CHANGED;
+        }
+    } else if (media_state & MEDIA_CHANGED) {
+        puts_P(PSTR("SD card remounted"));
+        media_state = MEDIA_MOUNTED;
+    } else {
+        media_state |= MEDIA_MOUNTED;
+    }
+}
+
+void cli_sync(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+    simh_image_sync_all(true);
+#if FEAT_CPM_FAT
+    FRESULT fr = bdos_close_cache();
+    if (fr != FR_OK)
+        printf_P(PSTR("error syncing CP/M files: %S\n"), ffw_error(fr));
+#endif
+    FRESULT fat_fr = fat_sync_all();
+    if (fat_fr != FR_OK)
+        printf_P(PSTR("error syncing native files: %S\n"), ffw_error(fat_fr));
+    acia_sync();
+    FRESULT disk_fr = ffw_sync();
+    if (disk_fr != FR_OK)
+        printf_P(PSTR("error syncing disk: %S\n"), ffw_error(disk_fr));
+}
 
 #if FEAT_BDOS_FAT
 /** @brief Load a CP/M image using a caller-supplied transfer buffer.

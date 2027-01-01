@@ -127,6 +127,24 @@ void simh_image_sync_all(bool flush_floppy)
     }
 }
 
+void simh_image_drop_all(void)
+{
+#if FEAT_HARD_DISK
+    mounts_locked = false;
+#endif
+    for (uint8_t unit = 0; unit < SIMH_IMAGE_COUNT; ++unit) {
+        if (!slots[unit].open)
+            continue;
+#if FEAT_SIMH_FLOPPY
+        simh_floppy_closed(unit);
+#endif
+#if FEAT_SIMH_HDSK
+        simh_hdsk_closed(unit);
+#endif
+        memset(&slots[unit], 0, sizeof slots[unit]);
+    }
+}
+
 /** @brief Obtain exclusive access and open an existing image, falling back to read-only.
  * @param slot Empty slot that will own the file.
  * @param filename FAT image path.
@@ -315,6 +333,10 @@ NOINLINE void simh_image_discover(bool simh)
 void simh_image_sync_all(bool flush_floppy)
 {
     (void)flush_floppy;
+}
+
+void simh_image_drop_all(void)
+{
 }
 
 bool simh_image_has_file(const FIL* file)

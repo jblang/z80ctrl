@@ -95,6 +95,27 @@ FRESULT file_close_all(void)
     return result;
 }
 
+FRESULT file_sync_all(void)
+{
+    FRESULT result = FR_OK;
+    for (uint8_t i = 0; i < FAT_MAX_FILES; i++) {
+        if (slots[i].open && (slots[i].fp.flag & FA_WRITE)) {
+            FRESULT fr = f_sync(&slots[i].fp);
+            if (fr == FR_OK)
+                invalidate_after_write(&slots[i].fp);
+            else if (result == FR_OK)
+                result = fr;
+        }
+    }
+    return result;
+}
+
+void file_drop_all(void)
+{
+    for (uint8_t i = 0; i < FAT_MAX_FILES; i++)
+        slots[i].open = false;
+}
+
 FRESULT file_open(fat_mailbox_t* mb, const char* path)
 {
     if (path[0] == '\0')

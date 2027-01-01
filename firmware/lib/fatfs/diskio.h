@@ -109,6 +109,7 @@ void disk_timerproc(void);
 #define CTRL_LOCK 8 /**< Lock media removal */
 #define CTRL_UNLOCK 9 /**< Unlock media removal */
 #define CTRL_EJECT 10 /**< Eject media */
+#define CTRL_PROBE 11 /**< Verify media is still initialized and responsive */
 
 /* MMC/SDC specific command (Not used by FatFs) */
 #define MMC_GET_TYPE 50 /**< Get card type */

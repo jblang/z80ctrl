@@ -95,6 +95,13 @@ FRESULT bdos_close_cache(void)
     return sync_or_close(NULL, true);
 }
 
+void bdos_drop_cache(void)
+{
+    for (uint8_t i = 0; i < FILE_SLOTS; i++)
+        files[i].valid = false;
+    search_drop();
+}
+
 /** @brief Close cached files and an active directory search in a drive directory.
  * @param root Drive root to match, or NULL to close all cached files.
  * @return First FatFs close error, or FR_OK.

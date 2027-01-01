@@ -30,7 +30,7 @@ versus effort (1 = highest).
 | Plan | Next step |
 | --- | --- |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture bus handoffs with memory waits on Rev 6 before adding the `mwait` command. |
-| [Monitor enhancements](firmware-features/monitor-enhancements.md) | Implement Milestone 4: `attrib`, `chmod` stub, `touch`, `copy`/`cp`, typed `del`/`rm` vs. `rmdir`/`rd`, `df`, `sync`, and automatic SD recovery (Milestones 1–3 done on `monitor-enhancements`). |
+| [Monitor enhancements](firmware-features/monitor-enhancements.md) | Implement Milestone 5: `FEAT_DELTREE`, `FEAT_FORCE_DELETE`, `FEAT_VOL_LABEL`, and macro config updates (Milestones 1–4 done on `monitor-enhancements`). |
 
 ## Guest software and storage
 

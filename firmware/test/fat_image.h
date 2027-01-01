@@ -15,15 +15,25 @@ static DWORD fat_time = (46UL << 25) | (12UL << 21) | (9UL << 16);
 static bool fail_sync;
 static bool fail_next_read;
 static unsigned sync_requests;
+static DSTATUS disk_stat;
+static bool disk_no_media;
+static bool probe_fail;
 
 DSTATUS disk_status(BYTE drive)
 {
-    return drive == 0 ? 0 : STA_NOINIT;
+    return drive == 0 ? disk_stat : STA_NOINIT;
 }
 
 DSTATUS disk_initialize(BYTE drive)
 {
-    return disk_status(drive);
+    if (drive != 0)
+        return STA_NOINIT;
+    if (disk_no_media) {
+        disk_stat |= STA_NOINIT | STA_NODISK;
+        return disk_stat;
+    }
+    disk_stat &= (DSTATUS)~(STA_NOINIT | STA_NODISK);
+    return disk_stat;
 }
 
 DRESULT disk_read(BYTE drive, BYTE* data, LBA_t lba, UINT count)
@@ -47,7 +57,19 @@ DRESULT disk_write(BYTE drive, const BYTE* data, LBA_t lba, UINT count)
 DRESULT disk_ioctl(BYTE drive, BYTE command, void* out)
 {
     (void)out;
-    if (drive != 0 || command != CTRL_SYNC)
+    if (drive != 0)
+        return RES_PARERR;
+    if (command == CTRL_PROBE) {
+        if (disk_stat & STA_NOINIT)
+            return RES_NOTRDY;
+        if (probe_fail) {
+            probe_fail = false;
+            disk_stat |= STA_NOINIT;
+            return RES_NOTRDY;
+        }
+        return RES_OK;
+    }
+    if (command != CTRL_SYNC)
         return RES_PARERR;
     sync_requests++;
     return fail_sync || fflush(image) != 0 ? RES_ERROR : RES_OK;

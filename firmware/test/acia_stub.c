@@ -7,3 +7,12 @@ bool acia_conflict(const FIL* file, bool writing)
     (void)writing;
     return false;
 }
+
+FRESULT acia_sync(void)
+{
+    return FR_OK;
+}
+
+void acia_drop_files(void)
+{
+}

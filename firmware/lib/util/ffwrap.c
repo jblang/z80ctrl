@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "ff.h"
+#include "diskio.h"
 
 #include "memory.h"
 #include "tms9918.h"
@@ -43,15 +44,16 @@
 #include "fat/fat.h"
 #include "strutil.h"
 
-/** @brief Copy a file in sector-sized chunks and close any opened handles.
+/** @brief Copy a file in sector-sized chunks, optionally overwriting, and preserve its timestamp.
  * @param src Source file path.
- * @param dst New destination path.
- * @return First open, read, write, or close failure, or FR_OK. A newly created incomplete
- * destination can remain.
+ * @param dst Destination path.
+ * @param overwrite True to replace an existing destination after guarding active users.
+ * @return First open, guard, read, write, close, or utime failure, or FR_OK.
  */
 FRESULT f_copy(
     const TCHAR* src, /* Pointer to the source file */
-    const TCHAR* dst /* Pointer to the dest file */
+    const TCHAR* dst, /* Pointer to the dest file */
+    bool overwrite
 )
 {
     FIL fsrc, fdst;         /* Open source and destination handles. */
@@ -63,26 +65,47 @@ FRESULT f_copy(
     if (fr)
         return fr;
 
-    fr = f_open(&fdst, dst, FA_WRITE | FA_CREATE_NEW);
-    if (fr == FR_OK) {
-        for (;;) {
-            fr = f_read(&fsrc, buffer, sizeof buffer, &br);
-            if (fr != FR_OK || br == 0)
-                break;
-            fr = ffw_write_exact(&fdst, buffer, br, &bw);
-            if (fr != FR_OK)
-                break;
+    if (overwrite) {
+        fr = fat_guard_mutation(dst, true);
+        if (fr == FR_OK) {
+            FIL probe;
+            FRESULT pr = f_open(&probe, dst, FA_READ);
+            if (pr == FR_OK) {
+                if (ffw_same_file(&fsrc, &probe))
+                    fr = FR_DENIED;
+                f_close(&probe);
+            }
         }
+    }
+    if (fr == FR_OK) {
+        fr = f_open(&fdst, dst, FA_WRITE | (overwrite ? FA_CREATE_ALWAYS : FA_CREATE_NEW));
+        if (fr == FR_OK) {
+            for (;;) {
+                fr = f_read(&fsrc, buffer, sizeof buffer, &br);
+                if (fr != FR_OK || br == 0)
+                    break;
+                fr = ffw_write_exact(&fdst, buffer, br, &bw);
+                if (fr != FR_OK)
+                    break;
+            }
 
-        /* Destination close status, used when the copy succeeded. */
-        FRESULT close_result = f_close(&fdst);
-        if (fr == FR_OK)
-            fr = close_result;
+            /* Destination close status, used when the copy succeeded. */
+            FRESULT close_result = f_close(&fdst);
+            if (fr == FR_OK)
+                fr = close_result;
+        }
     }
 
     /* Close status, used when no earlier operation failed. */
     FRESULT close_result = f_close(&fsrc);
-    return fr == FR_OK ? close_result : fr;
+    if (fr == FR_OK)
+        fr = close_result;
+    if (fr == FR_OK) {
+        FILINFO info;
+        if (f_stat(src, &info) == FR_OK && info.fdate != 0)
+            fr = f_utime(dst, &info);
+    }
+    return fr;
 }
 
 static inline bool is_sep(char c)
@@ -289,6 +312,68 @@ FRESULT ffw_delete(const TCHAR* path, const TCHAR* dummy)
     return ffw_check(fr == FR_OK ? f_unlink(path) : fr, PSTR("error deleting '%s': %S\n"), path, NULL);
 }
 
+FRESULT ffw_delete_file(const TCHAR* path, const TCHAR* dummy)
+{
+    FILINFO fno;
+    FRESULT fr = f_stat(path, &fno);
+    if (fr != FR_OK)
+        return ffw_check(fr, PSTR("error deleting '%s': %S\n"), path, NULL);
+    if (fno.fattrib & AM_DIR) {
+        printf_P(PSTR("error deleting '%s': is a directory\n"), path);
+        return FR_DENIED;
+    }
+    return ffw_delete(path, dummy);
+}
+
+FRESULT ffw_delete_dir(const TCHAR* path, const TCHAR* dummy)
+{
+    FILINFO fno;
+    FRESULT fr = f_stat(path, &fno);
+    if (fr != FR_OK)
+        return ffw_check(fr, PSTR("error deleting '%s': %S\n"), path, NULL);
+    if (!(fno.fattrib & AM_DIR)) {
+        printf_P(PSTR("error deleting '%s': not a directory\n"), path);
+        return FR_NO_PATH;
+    }
+    return ffw_delete(path, dummy);
+}
+
+FRESULT ffw_chmod(const TCHAR* path, BYTE attr, BYTE mask)
+{
+    FRESULT fr = fat_guard_mutation(path, true);
+    if (fr == FR_OK)
+        fr = f_chmod(path, attr, mask);
+    return ffw_check(fr, PSTR("error setting attributes on '%s': %S\n"), path, NULL);
+}
+
+FRESULT ffw_touch(const TCHAR* path)
+{
+    FILINFO fno;
+    FRESULT fr = f_stat(path, &fno);
+    if (fr == FR_NO_FILE) {
+        FIL fil;
+        fr = f_open(&fil, path, FA_WRITE | FA_CREATE_NEW);
+        if (fr == FR_OK)
+            fr = f_close(&fil);
+    } else if (fr == FR_OK) {
+        fr = fat_guard_mutation(path, true);
+        if (fr == FR_OK) {
+            DWORD now = get_fattime();
+            FILINFO stamp = { .fdate = (WORD)(now >> 16), .ftime = (WORD)now };
+            fr = f_utime(path, &stamp);
+        }
+    }
+    return ffw_check(fr, PSTR("error touching '%s': %S\n"), path, NULL);
+}
+
+FRESULT ffw_sync(void)
+{
+    DRESULT res = disk_sync(DRV_MMC);
+    if (res == RES_OK)
+        return FR_OK;
+    return res == RES_NOTRDY ? FR_NOT_READY : FR_DISK_ERR;
+}
+
 FRESULT ffw_rename(const TCHAR* path_old, const TCHAR* path_new)
 {
     FRESULT fr = fat_guard_mutation(path_old, true);
@@ -297,9 +382,20 @@ FRESULT ffw_rename(const TCHAR* path_old, const TCHAR* path_new)
     return ffw_check(fr, PSTR("error renaming '%s' to '%s': %S\n"), path_old, path_new);
 }
 
+FRESULT ffw_copy_ex(const TCHAR* path_old, const TCHAR* path_new, bool overwrite)
+{
+    return ffw_check(f_copy(path_old, path_new, overwrite),
+                     PSTR("error copying '%s' to '%s': %S\n"), path_old, path_new);
+}
+
 FRESULT ffw_copy(const TCHAR* path_old, const TCHAR* path_new)
 {
-    return ffw_check(f_copy(path_old, path_new), PSTR("error copying '%s' to '%s': %S\n"), path_old, path_new);
+    return ffw_copy_ex(path_old, path_new, false);
+}
+
+FRESULT ffw_copy_overwrite(const TCHAR* path_old, const TCHAR* path_new)
+{
+    return ffw_copy_ex(path_old, path_new, true);
 }
 
 bool ffw_join_path(char* dst, size_t cap, const char* dir, size_t dir_len,
@@ -339,11 +435,9 @@ static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
  * @param srcpath Caller-supplied 128-byte source path buffer.
  * @param destpath Caller-supplied 128-byte destination path buffer.
  */
-static NOINLINE void iterate_paths(operation_t operation, int count, char* file[], char* dest,
-                                   char srcpath[128], char destpath[128])
+static NOINLINE void iterate_paths(ffw_ctx_op_t operation, void* ctx, int count, char* file[],
+                                   char* dest, char srcpath[128], char destpath[128])
 {
-    /* Most recent enumeration or directory-close status. */
-    FRESULT fr = FR_OK;
     /* FatFs directory iterator. */
     DIR dir;
     /* Matched directory entry or metadata from f_stat. */
@@ -376,32 +470,46 @@ static NOINLINE void iterate_paths(operation_t operation, int count, char* file[
         const char* parent;
         /* Final path component used as the wildcard filter. */
         const char* pattern = ffw_splitpath(path, &parent);
-        fr = f_findfirst(&dir, &fno, parent ? parent : ".", pattern);
+        FRESULT fr = f_findfirst(&dir, &fno, parent ? parent : ".", pattern);
+        bool matched = false;
 
         while (fr == FR_OK && fno.fname[0] != 0) {
+            matched = true;
             if (!join_path(srcpath, 128, parent, fno.fname) ||
                 (dest != NULL && !join_path(destpath, 128, dest_is_dir ? dest : NULL,
                                             dest_is_dir ? fno.fname : dest))) {
                 fr = FR_INVALID_NAME;
                 break;
             }
-            operation(srcpath, destpath);
+            operation(srcpath, destpath, ctx);
             fr = f_findnext(&dir, &fno);
         }
         /* Result of closing this pattern's iterator. */
         FRESULT closed = f_closedir(&dir);
         if (fr == FR_OK)
             fr = closed;
+        if (fr != FR_OK)
+            printf_P(PSTR("error enumerating files: %S\n"), ffw_error(fr));
+        else if (!matched)
+            puts_P(PSTR("file not found"));
     }
-    if (fr != FR_OK)
-        printf_P(PSTR("error enumerating files: %S\n"), ffw_error(fr));
+}
+
+static FRESULT invoke_op(const TCHAR* path_old, const TCHAR* path_new, void* ctx)
+{
+    return ((operation_t)ctx)(path_old, path_new);
+}
+
+NOINLINE void ffw_iterate_ctx(ffw_ctx_op_t operation, void* ctx, int count, char* file[], char* dest)
+{
+    /* Source and destination path work buffers, each with room for a NUL. */
+    char srcpath[128], destpath[128];
+    iterate_paths(operation, ctx, count, file, dest, srcpath, destpath);
 }
 
 NOINLINE void ffw_iterate(operation_t operation, int count, char* file[], char* dest)
 {
-    /* Source and destination path work buffers, each with room for a NUL. */
-    char srcpath[128], destpath[128];
-    iterate_paths(operation, count, file, dest, srcpath, destpath);
+    ffw_iterate_ctx(invoke_op, (void*)operation, count, file, dest);
 }
 
 /** @brief Packed error messages ordered by FatFs result code. */

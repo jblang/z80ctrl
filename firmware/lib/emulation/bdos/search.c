@@ -100,6 +100,13 @@ void search_forget_drive(void)
     search_drive = UINT8_MAX;
 }
 
+void search_drop(void)
+{
+    bdos_invalidate_search();
+    directory_search.open = false;
+    search_forget_drive();
+}
+
 /** @brief Close the active cursor if it belongs to a drive being reset.
  * @param drive Zero-based guest drive.
  * @return FatFs close status, or FR_OK if the cursor is unaffected.

@@ -64,6 +64,12 @@ FRESULT directory_close_all(void)
     return result;
 }
 
+void directory_drop_all(void)
+{
+    for (uint8_t i = 0; i < FAT_MAX_DIRS; i++)
+        slots[i].open = false;
+}
+
 FRESULT directory_open(fat_mailbox_t* mb, const char* path)
 {
     uint8_t slot = 0;

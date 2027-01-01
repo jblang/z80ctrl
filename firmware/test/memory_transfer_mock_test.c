@@ -37,6 +37,13 @@ static FRESULT read_result, write_result, open_write_result;
 static FRESULT seek_result;
 static bool short_read;
 static FRESULT close_read_result, close_write_result;
+static FRESULT stat_result, utime_result, chmod_result, unlink_result, guard_result;
+static FILINFO stat_info, last_utime_info;
+static BYTE last_chmod_attr, last_chmod_mask;
+static DWORD mock_fattime;
+static bool same_file_open;
+static uint8_t open_modes[4];
+static FATFS mock_fs;
 static FILE* device_stream;
 static void* stream_data;
 static int (*stream_put)(char, FILE*);
@@ -57,6 +64,7 @@ static struct {
     unsigned bus, mem_reads, mem_writes, video_writes;
     unsigned opens, closes, file_reads, file_writes, hex_saves;
     unsigned closed_modes, write_errors;
+    unsigned guards, stats, utimes, chmods, unlinks;
 } calls;
 
 static void reset(void)
@@ -74,6 +82,13 @@ static void reset(void)
     seek_result = FR_OK;
     short_read = false;
     close_read_result = close_write_result = FR_OK;
+    stat_result = utime_result = chmod_result = unlink_result = guard_result = FR_OK;
+    memset(&stat_info, 0, sizeof stat_info);
+    memset(&last_utime_info, 0, sizeof last_utime_info);
+    last_chmod_attr = last_chmod_mask = 0;
+    mock_fattime = (46UL << 25) | (12UL << 21) | (15UL << 16) | (12UL << 11) | (30UL << 5);
+    same_file_open = false;
+    memset(open_modes, 0, sizeof open_modes);
     memory_requested = false;
     data_output = false;
     ignore_bank = false;
@@ -219,19 +234,70 @@ FRESULT f_write(FIL* fp, const void* buf, UINT len, UINT* written)
 
 FRESULT fat_guard_mutation(const char* path, bool close_bdos)
 {
+    (void)path;
     assert(close_bdos);
-    return FR_OK;
+    calls.guards++;
+    return guard_result;
 }
 
 FRESULT f_open(FIL* fp, const TCHAR* name, BYTE mode)
 {
+    (void)name;
+    if (calls.opens < sizeof open_modes)
+        open_modes[calls.opens] = mode;
     calls.opens++;
     if ((mode & FA_WRITE) && open_write_result != FR_OK)
         return open_write_result;
     fp->flag = mode;
     fp->fptr = 0;
     fp->obj.objsize = file_size;
+    fp->obj.fs = &mock_fs;
+    fp->obj.id = 1;
+    fp->obj.sclust = same_file_open ? 42 : (42 + calls.opens);
+    fp->dir_ptr = NULL;
+    fp->dir_sect = 0;
     return FR_OK;
+}
+
+FRESULT f_stat(const TCHAR* path, FILINFO* fno)
+{
+    (void)path;
+    calls.stats++;
+    if (stat_result != FR_OK)
+        return stat_result;
+    if (fno)
+        *fno = stat_info;
+    return FR_OK;
+}
+
+FRESULT f_utime(const TCHAR* path, const FILINFO* fno)
+{
+    (void)path;
+    calls.utimes++;
+    if (fno)
+        last_utime_info = *fno;
+    return utime_result;
+}
+
+FRESULT f_chmod(const TCHAR* path, BYTE attr, BYTE mask)
+{
+    (void)path;
+    calls.chmods++;
+    last_chmod_attr = attr;
+    last_chmod_mask = mask;
+    return chmod_result;
+}
+
+FRESULT f_unlink(const TCHAR* path)
+{
+    (void)path;
+    calls.unlinks++;
+    return unlink_result;
+}
+
+DWORD get_fattime(void)
+{
+    return mock_fattime;
 }
 
 DRESULT disk_sync(BYTE pdrv)
@@ -555,6 +621,73 @@ static void check_copies(void)
     check_copy(FR_INVALID_OBJECT, FA_READ | FA_WRITE, 2);
 }
 
+static void check_file_ops(void)
+{
+    /* ffw_copy preserves source timestamp after closing destination. */
+    reset();
+    stat_info.fdate = 0x5c8b;
+    stat_info.ftime = 0x4aa1;
+    assert(ffw_copy("src.bin", "dst.bin") == FR_OK);
+    assert(calls.stats == 1 && calls.utimes == 1);
+    assert(last_utime_info.fdate == 0x5c8b && last_utime_info.ftime == 0x4aa1);
+
+    /* ffw_copy skips f_utime when source fdate is zero. */
+    reset();
+    assert(ffw_copy("src.bin", "dst.bin") == FR_OK);
+    assert(calls.stats == 1 && calls.utimes == 0);
+
+    /* ffw_copy_overwrite guards dst, rejects self-copy, uses FA_CREATE_ALWAYS, preserves time. */
+    reset();
+    guard_result = FR_DENIED;
+    assert(ffw_copy_overwrite("src.bin", "dst.bin") == FR_DENIED);
+    assert(calls.guards == 1 && calls.opens == 1 && calls.closes == 1);
+
+    reset();
+    same_file_open = true;
+    assert(ffw_copy_overwrite("src.bin", "src.bin") == FR_DENIED);
+    assert(calls.guards == 1 && calls.opens == 2 && calls.closes == 2 && calls.utimes == 0);
+
+    reset();
+    stat_info.fdate = 0x5c8c;
+    stat_info.ftime = 0x5020;
+    assert(ffw_copy_overwrite("src.bin", "dst.bin") == FR_OK);
+    assert(calls.guards == 1 && calls.opens == 3 && (open_modes[2] & FA_CREATE_ALWAYS));
+    assert(calls.utimes == 1 && last_utime_info.fdate == 0x5c8c && last_utime_info.ftime == 0x5020);
+
+    /* Typed deletes reject wrong entry kinds. */
+    reset();
+    stat_info.fattrib = AM_DIR;
+    assert(ffw_delete_file("dir", NULL) == FR_DENIED && calls.unlinks == 0);
+    assert(ffw_delete_dir("dir", NULL) == FR_OK && calls.unlinks == 1);
+
+    reset();
+    stat_info.fattrib = AM_ARC;
+    assert(ffw_delete_dir("file.txt", NULL) == FR_NO_PATH && calls.unlinks == 0);
+    assert(ffw_delete_file("file.txt", NULL) == FR_OK && calls.unlinks == 1);
+
+    /* ffw_chmod guards active users and forwards attr/mask. */
+    reset();
+    guard_result = FR_LOCKED;
+    assert(ffw_chmod("a.txt", AM_RDO, AM_RDO) == FR_LOCKED && calls.chmods == 0);
+    reset();
+    assert(ffw_chmod("a.txt", AM_RDO | AM_HID, AM_RDO | AM_HID | AM_ARC) == FR_OK);
+    assert(calls.guards == 1 && calls.chmods == 1);
+    assert(last_chmod_attr == (AM_RDO | AM_HID) && last_chmod_mask == (AM_RDO | AM_HID | AM_ARC));
+
+    /* ffw_touch creates missing file or stamps existing file. */
+    reset();
+    stat_result = FR_NO_FILE;
+    assert(ffw_touch("new.txt") == FR_OK);
+    assert(calls.opens == 1 && (open_modes[0] & FA_CREATE_NEW) && calls.closes == 1);
+    assert(calls.utimes == 0);
+
+    reset();
+    assert(ffw_touch("old.txt") == FR_OK);
+    assert(calls.guards == 1 && calls.utimes == 1);
+    assert(last_utime_info.fdate == (WORD)(mock_fattime >> 16));
+    assert(last_utime_info.ftime == (WORD)mock_fattime);
+}
+
 static void check_binary_load(void)
 {
     /* A maximum length greater than the remaining file size permits EOF. */
@@ -678,6 +811,7 @@ int main(void)
     check_stdio();
     check_type();
     check_copies();
+    check_file_ops();
     check_binary_load();
     check_short_binary_save();
     check_short_dma_write();

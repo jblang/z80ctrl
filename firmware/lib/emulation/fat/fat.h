@@ -117,6 +117,14 @@ _Static_assert(sizeof(fat_stat_t) == 22, "fat_stat_t must be 22 bytes");
  * @ingroup guest
  */
 FRESULT fat_close_all(void);
+/** @brief Sync all open writable native FAT file handles without closing them.
+ * @return First sync error, or FR_OK.
+ */
+FRESULT fat_sync_all(void);
+/** @brief Discard native FAT file and directory handles without flushing.
+ * Use after media removal or an unrecoverable disk error.
+ */
+void fat_drop_all(void);
 /** @brief Check a file against open native handles and ACIA attachments.
  * @param file Open file to compare.
  * @param writing Whether the new operation requires write access.

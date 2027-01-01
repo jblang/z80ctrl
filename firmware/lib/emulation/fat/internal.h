@@ -34,6 +34,12 @@ FRESULT file_request(fat_mailbox_t* mb, uint8_t cmd);
  * @return First close error, or FR_OK.
  */
 FRESULT file_close_all(void);
+/** @brief Sync all open writable native file handles.
+ * @return First sync error, or FR_OK.
+ */
+FRESULT file_sync_all(void);
+/** @brief Discard all native file handles without flushing or closing. */
+void file_drop_all(void);
 
 /** @brief Start a directory scan in the first free slot.
  * @param[out] mb Receives the handle on success.
@@ -58,6 +64,8 @@ FRESULT directory_write_stat(uint16_t dst, const FILINFO* fno, fat_mailbox_t* mb
  * @return First close error, or FR_OK.
  */
 FRESULT directory_close_all(void);
+/** @brief Discard all native directory handles without closing. */
+void directory_drop_all(void);
 
 /** @brief Allocate scratch buffers for dispatch() so its frame stays compact.
  * @param[in,out] mb Guest path address and command fields, with result fields updated.

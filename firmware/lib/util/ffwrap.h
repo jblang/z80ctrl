@@ -42,6 +42,13 @@
  * @return FatFs result. The operation reports its own errors.
  */
 typedef FRESULT (*operation_t)(const TCHAR* path_old, const TCHAR* path_new);
+/** @brief Filesystem operation with caller-supplied context pointer.
+ * @param path_old Matched source path.
+ * @param path_new Resolved destination when one is supplied, otherwise NULL.
+ * @param ctx Caller-owned state passed through ffw_iterate_ctx().
+ * @return FatFs result. The operation reports its own errors.
+ */
+typedef FRESULT (*ffw_ctx_op_t)(const TCHAR* path_old, const TCHAR* path_new, void* ctx);
 
 /** @brief Make a slash- or backslash-separated path absolute on the current FAT volume.
  * Relative paths start at the current directory. Repeated separators, dot and parent
@@ -152,13 +159,48 @@ FRESULT ffw_seek(FIL* fil, FSIZE_t ofs);
  * @return FatFs result, with a diagnostic on failure.
  */
 FRESULT ffw_delete(const TCHAR* path, const TCHAR* dummy);
+/** @brief Delete a regular file, rejecting directories.
+ * @param path FAT path to remove.
+ * @param dummy Unused second argument for operation_t callers.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_delete_file(const TCHAR* path, const TCHAR* dummy);
+/** @brief Delete an empty directory, rejecting regular files.
+ * @param path FAT path to remove.
+ * @param dummy Unused second argument for operation_t callers.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_delete_dir(const TCHAR* path, const TCHAR* dummy);
+/** @brief Update masked FAT attributes on a path after guarding active users.
+ * @param path FAT path to update.
+ * @param attr Attribute bits to apply.
+ * @param mask Attribute mask to modify.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_chmod(const TCHAR* path, BYTE attr, BYTE mask);
+/** @brief Create an empty file if missing, or stamp its modification time with get_fattime().
+ * @param path FAT path to create or update.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_touch(const TCHAR* path);
+/** @brief Flush pending SD card writes via disk_sync(DRV_MMC).
+ * @return Mapped FatFs status (FR_OK, FR_NOT_READY, or FR_DISK_ERR).
+ */
+FRESULT ffw_sync(void);
 /** @brief Move or rename a FAT directory entry.
  * @param path_old Source FAT path.
  * @param path_new Destination FAT path.
  * @return FatFs result, with a diagnostic on failure.
  */
 FRESULT ffw_rename(const TCHAR* path_old, const TCHAR* path_new);
-/** @brief Copy a file into a newly created destination.
+/** @brief Copy a file, optionally overwriting an existing destination, and preserve its timestamp.
+ * @param path_old Source FAT path.
+ * @param path_new Destination FAT path.
+ * @param overwrite True to replace an existing destination after guarding active users.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_copy_ex(const TCHAR* path_old, const TCHAR* path_new, bool overwrite);
+/** @brief Copy a file into a newly created destination, preserving its timestamp.
  * An existing destination is rejected. On failure a newly created partial destination may
  * remain.
  * @param path_old Source FAT path.
@@ -166,6 +208,21 @@ FRESULT ffw_rename(const TCHAR* path_old, const TCHAR* path_new);
  * @return FatFs result, with a diagnostic on failure.
  */
 FRESULT ffw_copy(const TCHAR* path_old, const TCHAR* path_new);
+/** @brief Copy a file, overwriting an existing destination and preserving its timestamp.
+ * @param path_old Source FAT path.
+ * @param path_new Destination FAT path.
+ * @return FatFs result, with a diagnostic on failure.
+ */
+FRESULT ffw_copy_overwrite(const TCHAR* path_old, const TCHAR* path_new);
+/** @brief Run a context-aware filesystem operation on each FAT wildcard match.
+ * Reports `file not found` when a pattern matches zero entries.
+ * @param operation Callback that reports its own errors.
+ * @param ctx Caller-owned context pointer forwarded to operation.
+ * @param count Number of source patterns, up to 255.
+ * @param file Writable NUL-terminated source patterns. Splitting may modify them in place.
+ * @param dest Optional output path. An existing directory receives each matched basename.
+ */
+void ffw_iterate_ctx(ffw_ctx_op_t operation, void* ctx, int count, char* file[], char* dest);
 /** @brief Run a filesystem operation on each FAT wildcard match.
  * Joined paths must fit 127 characters plus NUL. Callback errors allow enumeration to
  * continue.

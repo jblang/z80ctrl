@@ -122,6 +122,10 @@ FRESULT simh_image_unmount(uint8_t unit);
  * before syncing. False preserves a partial sector while syncing completed writes.
  */
 void simh_image_sync_all(bool flush_floppy);
+/** @brief Discard mounted image handles and controller state without flushing.
+ * Use after media removal or an unrecoverable disk error.
+ */
+void simh_image_drop_all(void);
 /** @brief Replace a slot's image and detect its layout from drive letter, size, and mode.
  * First unmounts the old image. A failed flush or close aborts replacement.
  * Slots A–H (0–7) accept 77- or 254-track 137-byte floppies or raw 512-byte

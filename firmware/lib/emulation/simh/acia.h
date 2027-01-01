@@ -62,6 +62,14 @@ static ALWAYS_INLINE bool acia_attached(uint8_t unit)
 {
     return acia_attached_units[unit] != 0;
 }
+/** @brief Sync file-backed ACIA outputs without resetting controls or attachments.
+ * @return First FatFs sync error, or FR_OK.
+ */
+FRESULT acia_sync(void);
+/** @brief Detach file-backed ACIA endpoints without flushing or closing handles.
+ * Use after media removal or an unrecoverable disk error.
+ */
+void acia_drop_files(void);
 /** @brief Reset the controls and sync file outputs, preserving attachments. */
 void acia_reset(void);
 /** @brief Print receive and transmit attachments for each ACIA. */

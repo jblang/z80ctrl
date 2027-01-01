@@ -94,6 +94,7 @@ FRESULT record_set_byte_count(const char* root, uint8_t user, const uint8_t* nam
 /* Directory searches. */
 uint16_t search_request(const drive_t* drive, bdos_mailbox_t* mb, const fcb_t* fcb);
 void search_forget_drive(void);
+void search_drop(void);
 FRESULT search_close_drive(uint8_t drive);
 FRESULT search_close_root(const char* root);
 FRESULT search_close_path(const char* path);

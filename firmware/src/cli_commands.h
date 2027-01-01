@@ -14,6 +14,7 @@
 
 CMD("about", 0, 1, "[features]", "z80ctrl copyrights, licenses, or enabled features", cli_about)
 CMD("ascii", 1, CLI_ANY, "<char>", "", cli_ascii)
+CMD("attrib", 0, CLI_ANY, "[+|-r|h|s|a ...] [path ...]", "view or change file attributes", cli_attrib)
 CMD("survey", 0, 0, "", "show board, memory, and I/O peripherals", cli_survey)
 CMD("attach", 0, 3, "[unit r|w|rw uart0|uart1|none|file]", "route ACIA input and output", cli_attach)
 #if FEAT_BANKING
@@ -35,18 +36,20 @@ CMD("c", 0, 1, CLI_U_ADDR_OPT, "", cli_debug)
 CMD("cat", 1, CLI_ANY, "[-m] <file> [file ...]", "", cli_type)
 CMD("cd", 0, 1, CLI_U_PATH_OPT, "change or display directory", cli_chdir)
 CMD("chdir", 0, 1, CLI_U_PATH_OPT, "", cli_chdir)
+CMD("chmod", 0, CLI_ANY, "", "", cli_chmod)
 CMD("clkdiv", 0, 1, "[divisor]", "set Z80 clock divider", cli_clkdiv)
 CMD("cls", 0, 0, "", "clear screen", cli_cls)
 CMD("coleco", 1, 2, "<rom> [bios]", "run a colecovision game", cli_coleco)
 #if FEAT_BDOS_FAT
 #endif
-CMD("copy", 2, CLI_ANY, CLI_U_FROM_TO, "copy a file (alias cp)", cli_copy)
-CMD("cp", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_copy)
+CMD("copy", 2, CLI_ANY, "[/y] <from> <to>", "copy a file (alias cp)", cli_copy)
+CMD("cp", 2, CLI_ANY, "[-f] <from> <to>", "", cli_copy)
 #if FEAT_RTC
 CMD("date", 0, 7, "[yy mm dd wd hh mm ss]", "display or set the date on the rtc", cli_date)
 #endif
 CMD("debug", 0, 1, CLI_U_ADDR_OPT, "debug code at address (alias c)", cli_debug)
 CMD("del", 1, CLI_ANY, CLI_U_FILENAME, "erase a file (alias era, rm)", cli_del)
+CMD("df", 0, 0, "", "display volume capacity and free space", cli_df)
 CMD("dir", 0, CLI_ANY, "[opts] [path]", "shows directory listing in long format", cli_dir)
 #if FEAT_DISASM
 CMD("disasm", 1, 2, "<start> [end]", "disassembles memory location", cli_disasm)
@@ -117,6 +120,7 @@ CMD("s", 0, 1, CLI_U_COUNT, "", cli_step)
 CMD("share", 0, 3, "[drive] [directory] [ro]", "list or share FAT directories", cli_share)
 #endif
 CMD("step", 0, 1, CLI_U_COUNT, "run to the Nth breakpoint match (alias s)", cli_step)
+CMD("sync", 0, 0, "", "flush cached writes to SD card", cli_sync)
 #if FEAT_XYMODEM
 CMD("sx", 1, 1, "<file>", "send file via xmodem", cli_sx)
 #endif
@@ -129,6 +133,7 @@ CMD("tmsdump", 0, 2, "[from] [to]", "dump tms memory in hex and ascii", cli_tmsd
 CMD("tmsfill", 3, 3, CLI_U_FILL, "fill tms memory with byte", cli_tmsfill)
 CMD("tmslbin", 2, 4, CLI_U_LOAD, "load binary file to tms memory", cli_tmslbin)
 #endif
+CMD("touch", 1, CLI_ANY, CLI_U_FILES, "create file or update timestamp", cli_touch)
 CMD("type", 1, CLI_ANY, "[/p] <file> [file ...]", "display file contents (alias cat, more)", cli_type)
 #if FEAT_DISK_IMAGES
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)

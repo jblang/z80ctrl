@@ -142,6 +142,12 @@ void bdos_unshare_all(void);
 /** @brief Print each exported drive's root path and write-protection state.
  */
 void bdos_list_shares(void);
+/** @brief Clear all directory exports without flushing or closing handles.
+ */
+void bdos_drop_shares(void);
+/** @brief Invalidate cached FatFs handles and directory search without flushing.
+ */
+void bdos_drop_cache(void);
 #endif
 
 /** @brief Close the cached FatFs files.

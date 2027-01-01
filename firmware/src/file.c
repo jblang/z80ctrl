@@ -216,6 +216,15 @@ static bool parse_dir_unix_opt(char flag, void* ctx)
     }
 }
 
+static void print_attrs(BYTE fattrib)
+{
+    putchar((fattrib & AM_DIR) ? 'd' : '-');
+    putchar((fattrib & AM_RDO) ? 'r' : '-');
+    putchar((fattrib & AM_HID) ? 'h' : '-');
+    putchar((fattrib & AM_SYS) ? 's' : '-');
+    putchar((fattrib & AM_ARC) ? 'a' : '-');
+}
+
 static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, uint8_t maxcnt,
                             UINT* cnt, uint32_t* total_bytes, uint8_t* lines)
 {
@@ -233,11 +242,7 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, uint8_
                      (unsigned)((e->fdate >> 9) + 1980), mon, day,
                      (unsigned)(e->ftime >> 11), (unsigned)((e->ftime >> 5) & 0x3f));
 
-        putchar(is_dir ? 'd' : '-');
-        putchar((e->fattrib & AM_RDO) ? 'r' : '-');
-        putchar((e->fattrib & AM_HID) ? 'h' : '-');
-        putchar((e->fattrib & AM_SYS) ? 's' : '-');
-        putchar((e->fattrib & AM_ARC) ? 'a' : '-');
+        print_attrs(e->fattrib);
 
         if (is_dir)
             printf_P(PSTR("    <DIR> %s\\\n"), e->fname);
@@ -520,9 +525,37 @@ void cli_type(int argc, char* argv[])
     term_watch_ctrl_c(false);
 }
 
+static bool parse_copy_dos_opt(const char* spec, void* ctx)
+{
+    if (tolower((unsigned char)spec[0]) == 'y' && spec[1] == '\0') {
+        *(bool*)ctx = true;
+        return true;
+    }
+    return false;
+}
+
+static bool parse_cp_unix_opt(char flag, void* ctx)
+{
+    if (flag == 'f') {
+        *(bool*)ctx = true;
+        return true;
+    }
+    return false;
+}
+
 void cli_copy(int argc, char* argv[])
 {
-    ffw_iterate(ffw_copy, argc - 2, &argv[1], argv[argc - 1]);
+    bool overwrite = false;
+    argc = argv[0][1] == 'p'
+        ? parse_unix_opts(argc, argv, parse_cp_unix_opt, &overwrite)
+        : parse_dos_opts(argc, argv, parse_copy_dos_opt, &overwrite);
+    if (argc < 0)
+        return;
+    if (argc < 3) {
+        printf_P(PSTR("usage: %s <from> <to>\n"), argv[0]);
+        return;
+    }
+    ffw_iterate(overwrite ? ffw_copy_overwrite : ffw_copy, argc - 2, &argv[1], argv[argc - 1]);
 }
 
 void cli_ren(int argc, char* argv[])
@@ -532,7 +565,110 @@ void cli_ren(int argc, char* argv[])
 
 void cli_del(int argc, char* argv[])
 {
-    ffw_iterate(ffw_delete, argc - 1, &argv[1], NULL);
+    bool is_rmdir = argv[0][0] == 'r' && (argv[0][1] == 'd' || argv[0][2] == 'd');
+    ffw_iterate(is_rmdir ? ffw_delete_dir : ffw_delete_file, argc - 1, &argv[1], NULL);
+}
+
+typedef struct {
+    BYTE attr;
+    BYTE mask;
+} attrib_ctx_t;
+
+static FRESULT attrib_show(const TCHAR* path, const TCHAR* dummy, void* ctx)
+{
+    (void)dummy;
+    (void)ctx;
+    FILINFO fno;
+    FRESULT fr = f_stat(path, &fno);
+    if (fr != FR_OK) {
+        printf_P(PSTR("error reading '%s': %S\n"), path, ffw_error(fr));
+        return fr;
+    }
+    print_attrs(fno.fattrib);
+    putchar(' ');
+    ffw_print_path(path);
+    if (fno.fattrib & AM_DIR)
+        putchar('\\');
+    putchar('\n');
+    return FR_OK;
+}
+
+static FRESULT attrib_apply(const TCHAR* path, const TCHAR* dummy, void* ctx)
+{
+    (void)dummy;
+    const attrib_ctx_t* mod = ctx;
+    return ffw_chmod(path, mod->attr, mod->mask);
+}
+
+void cli_attrib(int argc, char* argv[])
+{
+    attrib_ctx_t mod = { 0, 0 };
+    int i = 1;
+    while (i < argc && (argv[i][0] == '+' || argv[i][0] == '-') && argv[i][1] != '\0') {
+        const char* tok = argv[i];
+        bool set = tok[0] == '+';
+        for (const char* p = tok + 1; *p; p++) {
+            BYTE bit;
+            switch (tolower((unsigned char)*p)) {
+            case 'r': bit = AM_RDO; break;
+            case 'h': bit = AM_HID; break;
+            case 's': bit = AM_SYS; break;
+            case 'a': bit = AM_ARC; break;
+            default:
+                printf_P(PSTR("invalid attribute: %s\n"), tok);
+                return;
+            }
+            mod.mask |= bit;
+            if (set)
+                mod.attr |= bit;
+            else
+                mod.attr &= (BYTE)~bit;
+        }
+        i++;
+    }
+    if (mod.mask == 0) {
+        if (i == argc) {
+            char star[] = "*";
+            char* def[] = { star };
+            ffw_iterate_ctx(attrib_show, NULL, 1, def, NULL);
+        } else {
+            ffw_iterate_ctx(attrib_show, NULL, argc - i, &argv[i], NULL);
+        }
+        return;
+    }
+    if (i == argc) {
+        puts_P(PSTR("usage: attrib [+|-r|h|s|a ...] [path ...]"));
+        return;
+    }
+    ffw_iterate_ctx(attrib_apply, &mod, argc - i, &argv[i], NULL);
+}
+
+void cli_chmod(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+    puts_P(PSTR("use attrib"));
+}
+
+void cli_touch(int argc, char* argv[])
+{
+    for (int i = 1; i < argc; i++)
+        ffw_touch(argv[i]);
+}
+
+void cli_df(int argc, char* argv[])
+{
+    (void)argc;
+    (void)argv;
+    uint32_t total_kib, free_kib;
+    FRESULT fr = ffw_getfree(&total_kib, &free_kib);
+    if (fr != FR_OK) {
+        printf_P(PSTR("error reading free space: %S\n"), ffw_error(fr));
+        return;
+    }
+    printf_P(PSTR("%lu KiB total, %lu KiB used, %lu KiB free\n"),
+             (unsigned long)total_kib, (unsigned long)(total_kib - free_kib),
+             (unsigned long)free_kib);
 }
 
 #if FEAT_INTEL_HEX

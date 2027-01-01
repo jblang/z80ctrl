@@ -475,6 +475,7 @@ static NOINLINE void dispatch_line(char* buf, command_t* scratch)
     argv[argc] = NULL;
 
     cli_command_t cmd = cli_find_command(cli_commands, argv[0]); /* Built-in match. */
+    cli_check_media_before();
     if (cmd.name != NULL) {
         /* arity holds the packed min and max. nargs counts operands only. */
         uint8_t arity = pgm_read_byte(&cli_arity[cmd.ord]);
@@ -483,15 +484,18 @@ static NOINLINE void dispatch_line(char* buf, command_t* scratch)
         int nargs = argc - 1;
         if (nargs < min || (max != CLI_ANY && nargs > max)) {
             printf_P(PSTR("usage: %S %S\n"), cmd.name, cmd.args);
+            cli_check_media_after();
             return;
         }
         strcpy_P(argv[0], cmd.name);
         cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]); /* Resolved built-in. */
         cmd_func(argc, argv);
+        cli_check_media_after();
         return;
     }
     if (launch(argc, scratch))
         cli_exec(scratch->script);
+    cli_check_media_after();
 }
 
 void cli_dispatch(char* buf)
@@ -554,6 +558,7 @@ void cli_loop(void)
             puts_P(PSTR("^C"));
         }
         fr = f_getcwd(buf, MAXBUF);
+        cli_check_media_after();
         if (fr)
             buf[0] = '\0';
         printf_P(PSTR("z80ctrl:"));

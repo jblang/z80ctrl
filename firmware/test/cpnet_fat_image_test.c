@@ -8,6 +8,7 @@
 #include "simh/internal.h"
 #include "simh/floppy.h"
 #include "bdos/internal.h"
+#include "simh/acia.h"
 #include "dma.h"
 #include "export_bdos.h"
 
@@ -813,6 +814,46 @@ int main(int argc, char** argv)
     verify_block_ctrl_sync_and_sync_all();
     verify_bdos_attrs_real_fatfs();
     verify_raw_timestamps();
+
+    /* Sync flushes dirty data while preserving mounts, shares, and open handles. */
+    assert(f_mkdir("/SYNCDIR") == FR_OK);
+    assert(bdos_share(0, "/SYNCDIR", false));
+    FIL stale_fp;
+    UINT sync_io = 0;
+    assert(f_open(&stale_fp, "/SYNCDIR/STALE.TXT", FA_CREATE_NEW | FA_WRITE) == FR_OK);
+    assert(f_write(&stale_fp, "hello", 5, &sync_io) == FR_OK && sync_io == 5);
+    assert(f_sync(&stale_fp) == FR_OK);
+    unsigned syncs_before = sync_requests;
+    simh_image_sync_all(true);
+    assert(bdos_close_cache() == FR_OK);
+    assert(fat_sync_all() == FR_OK);
+    assert(disk_sync(0) == RES_OK && sync_requests > syncs_before);
+    assert(share_drive_root(0) != NULL);
+
+    /* Simulated card pull: probe fails, STA_NOINIT is set, drop makes zero writes,
+     * and subsequent access returns FR_NOT_READY. */
+    probe_fail = true;
+    disk_no_media = true;
+    assert(disk_ioctl(0, CTRL_PROBE, NULL) == RES_NOTRDY);
+    assert(disk_status(0) & STA_NOINIT);
+    unsigned drops_sync_before = sync_requests;
+    simh_image_drop_all();
+    bdos_drop_cache();
+    bdos_drop_shares();
+    fat_drop_all();
+    acia_drop_files();
+    assert(sync_requests == drops_sync_before && share_drive_root(0) == NULL);
+    assert(f_stat("/SYNCDIR/STALE.TXT", &file) == FR_NOT_READY);
+
+    /* Reinsertion remounts cleanly, increments fs.id, and rejects the stale FIL. */
+    WORD old_id = fs.id;
+    disk_no_media = false;
+    assert(f_stat("/SYNCDIR/STALE.TXT", &file) == FR_OK && file.fsize == 5);
+    assert(fs.id != old_id);
+    assert(f_read(&stale_fp, data, 1, &sync_io) == FR_INVALID_OBJECT);
+    assert(f_unlink("/SYNCDIR/STALE.TXT") == FR_OK);
+    assert(f_unlink("/SYNCDIR") == FR_OK);
+
     assert(f_mount(NULL, "", 0) == FR_OK && fclose(image) == 0);
     puts("FAT timestamps, shared file data, and native handle conflicts verified");
 }

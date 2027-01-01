@@ -1,12 +1,12 @@
 # Monitor enhancements
 
-**Open · 2027-01-01.** Milestones 1–3 complete on branch
-`monitor-enhancements`; baseline, Checkpoint 1, and Checkpoint 2 verified on
-host and AVR.
+**Open · 2027-01-01.** Milestones 1–4 complete on branch
+`monitor-enhancements`; baseline and Checkpoints 1–3 verified on host and
+AVR.
 
-**Next.** Implement Milestone 4 (`attrib`, hidden `chmod` stub, `touch`,
-`copy`/`cp` timestamp preservation and overwrite, typed `del`/`rm` vs.
-`rmdir`/`rd`, `df`, `sync`, and automatic SD recovery).
+**Next.** Implement Milestone 5 (`FEAT_DELTREE`, `FEAT_FORCE_DELETE`,
+`FEAT_VOL_LABEL`, and `Doxyfile`/`audit_doxygen.py`/`host_cases.py` updates
+for all five new `FEAT_*` macros).
 
 ## Original plan
 
@@ -227,12 +227,19 @@ Milestone 3), HEX SHA-256
    `9bee761ad630fe104c4a84e2952a8ff56d0e9269b0be73f6a927aee748f975d7`),
    `rev4` (`93,242 B` flash, `4,767 B` static SRAM), `host -t check`, and
    `host -t integration` (including `dir-sort` and `paging`).
-4. **Core file and volume commands:** Implement `attrib`, hidden `chmod` stub,
-   `touch`, `copy`/`cp`, typed `del`/`rm` vs. `rmdir`/`rd`, `df`, `sync`, and
-   automatic SD recovery ([mmc.c] `CMD13`/`STA_NOINIT`/`CMD0`-retry fixes plus
-   non-writing stale-handle drop on `fs->id` change). Verify
-   `fat_guard_mutation()`, `AM_RDO`, flush behavior, and simulated
-   `STA_NOINIT`/empty-socket recovery with host tests.
+4. **Core file and volume commands (done):** Implemented `attrib`
+   (`+|-r|h|s|a`, view mode, `fat_guard_mutation()`), hidden `chmod` stub
+   (`use attrib`), `touch`, `copy`/`cp` timestamp preservation and `/y`/`-f`
+   overwrite (with self-copy refusal), typed `del`/`era`/`rm` vs. `rmdir`/`rd`,
+   `df`, `sync`, zero-match `file not found` in `ffw_iterate_ctx()`, and
+   automatic SD recovery (`mmc.c` `CMD13`/`CTRL_PROBE`, `STA_NOINIT`, and
+   `CMD0`-retry fixes plus non-writing stale-handle drop helpers across disk
+   images, BDOS cache/shares, native FAT, and ACIA files). Verified `rev6`
+   (`97,054 B` flash, `+7,294 B` vs. baseline / `+3,124 B` vs. Checkpoint 2;
+   `4,771 B` static SRAM, `+1 B` vs. baseline and Checkpoint 2; HEX SHA-256
+   `0baa57ae7cdf80df7e1e94ea9ed528977c2b93f07ceb900f650c368be7e1eb80`),
+   `rev4`, `host -t check` (including `cpnet-fat-image` and 86/86 Python
+   tests), and `host -t integration` (including `file-vol`).
 5. **Flagged recursive delete and volume labels:** Implement `FEAT_DELTREE` /
    `FEAT_FORCE_DELETE` and `FEAT_VOL_LABEL`, and update `firmware/Doxyfile`,
    `docs/audit_doxygen.py`, and `firmware/test/host_cases.py` for all five new

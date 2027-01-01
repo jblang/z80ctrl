@@ -179,6 +179,15 @@ void cli_share(int argc, char* argv[]);
  */
 void cli_unshare(int argc, char* argv[]);
 #endif
+/** @brief Flush dirty disk images, CP/M caches, native FAT handles, ACIA outputs, and SD media.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
+void cli_sync(int argc, char* argv[]);
+/** @brief Probe the SD card before a command and drop stale state if removed or uninitialized. */
+void cli_check_media_before(void);
+/** @brief Reconcile stale-media state after a command and report recovery once remounted. */
+void cli_check_media_after(void);
 /** @brief Load a resolved COM program and the standalone ZSDOS runtime.
  * @param argc Argument count including the requested program name.
  * @param argv Program name and arguments borrowed for the duration of the call.
@@ -242,6 +251,26 @@ void cli_ren(int argc, char* argv[]);
  * @param argv Command name followed by one or more paths or patterns.
  */
 void cli_del(int argc, char* argv[]);
+/** @brief View or modify FAT file attributes (`+|-r|h|s|a`).
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by optional attribute changes and paths or patterns.
+ */
+void cli_attrib(int argc, char* argv[]);
+/** @brief Hidden stub directing users to `attrib`.
+ * @param argc Argument count including the command name.
+ * @param argv Command arguments (ignored).
+ */
+void cli_chmod(int argc, char* argv[]);
+/** @brief Create empty files or update timestamps to get_fattime().
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by one or more file paths.
+ */
+void cli_touch(int argc, char* argv[]);
+/** @brief Display FAT volume capacity, used space, and free space in KiB.
+ * @param argc Argument count including the command name.
+ * @param argv Command name only.
+ */
+void cli_df(int argc, char* argv[]);
 /** @brief Load Intel HEX records into Z80 memory and print the byte count and address range.
  *
  * Read from the console when the path is omitted. A blank console line cancels

@@ -147,6 +147,12 @@ void bdos_unshare_all(void)
     puts_P(PSTR("removed all shares"));
 }
 
+void bdos_drop_shares(void)
+{
+    memset(roots, 0, sizeof roots);
+    readonly_drives = 0;
+}
+
 void bdos_list_shares(void)
 {
     /* Whether any mounted exports were printed. */

@@ -80,14 +80,46 @@ void acia_init(void)
     acia_attached_units[0] = ACIA_UART0;
 }
 
+FRESULT acia_sync(void)
+{
+    FRESULT result = FR_OK;
+    for (uint8_t i = 0; i < ACIA_COUNT; i++) {
+        endpoint_t* out = endpoint(i, ACIA_OUTPUT);
+        if (out->mode == ACIA_FILE) {
+            FRESULT fr = f_sync(&out->file);
+            if (fr != FR_OK) {
+                printf_P(PSTR("error syncing ACIA%u output\n"), i);
+                if (result == FR_OK)
+                    result = fr;
+            }
+        }
+    }
+    return result;
+}
+
+void acia_drop_files(void)
+{
+    for (uint8_t port = 0; port < ACIA_COUNT; port++) {
+        for (uint8_t dir = ACIA_OUTPUT; dir <= ACIA_INPUT; dir++) {
+            endpoint_t* ep = endpoint(port, dir);
+            if (ep->mode != ACIA_FILE)
+                continue;
+            ep->mode = ACIA_UNATTACHED;
+            ep->name[0] = '\0';
+#if FEAT_SIMH_PSEUDO
+            if (port == 1)
+                tape_clear(dir);
+            else
+#endif
+                refresh_routes(port, 0);
+        }
+    }
+}
+
 void acia_reset(void)
 {
     memset(control_bits, 0, sizeof control_bits);
-    for (uint8_t i = 0; i < ACIA_COUNT; i++) {
-        endpoint_t* out = endpoint(i, ACIA_OUTPUT);
-        if (out->mode == ACIA_FILE && f_sync(&out->file) != FR_OK)
-            printf_P(PSTR("error syncing ACIA%u output\n"), i);
-    }
+    acia_sync();
 }
 
 uint8_t acia_uart_pairs(void)

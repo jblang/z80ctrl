@@ -9,6 +9,7 @@
 #include "simh/floppy.h"
 #include "simh/image.h"
 #include "ff.h"
+#include "diskio.h"
 #include "memory.h"
 #include "simh/acia.h"
 #include "strutil.h"
@@ -39,6 +40,12 @@ static bool com_present, prg_present, mount_ok;
 static unsigned probes, launches, loads, reads, writes, bootloads, discoveries, session_ends;
 static unsigned builtins, builtin_argc;
 static unsigned net_mounts, net_unmounts, net_unmount_alls, net_lists;
+static unsigned image_syncs, image_drops, share_drops, disk_syncs, disk_probes;
+static DSTATUS mock_disk_status;
+static DRESULT mock_probe_result;
+static bool help_has_about, help_has_quit, help_has_reset, help_has_type, help_has_cat;
+static bool help_has_attrib, help_has_chmod, help_has_df, help_has_sync, help_has_touch;
+static unsigned remount_notices;
 static uint8_t net_drive;
 static bool net_readonly;
 static simh_image_t image_slots[SIMH_IMAGE_COUNT];
@@ -64,7 +71,6 @@ static const char* last_message;
 static char last_usage[MAXBUF];
 static char last_puts[MAXBUF];
 static char help_copy_usage[32], help_del_usage[32], help_dump_usage[32], help_type_usage[32], help_loadbin_usage[48];
-static bool help_has_about, help_has_quit, help_has_reset, help_has_type, help_has_cat;
 static uint8_t captured_prg_argc;
 static char captured_prg_args[4][MAXBUF];
 
@@ -76,6 +82,12 @@ static void reset(void)
     probes = launches = loads = reads = writes = bootloads = discoveries = session_ends = 0;
     builtins = builtin_argc = 0;
     net_mounts = net_unmounts = net_unmount_alls = net_lists = 0;
+    image_syncs = image_drops = share_drops = disk_syncs = disk_probes = 0;
+    remount_notices = 0;
+    mock_disk_status = 0;
+    mock_probe_result = RES_OK;
+    help_has_about = help_has_quit = help_has_reset = help_has_type = help_has_cat = false;
+    help_has_attrib = help_has_chmod = help_has_df = help_has_sync = help_has_touch = false;
     base_addr = reset_address = 0;
     program_size = 32;
     rom_size = 384UL * 1024;
@@ -150,6 +162,7 @@ FRESULT f_open(FIL* file, const TCHAR* path, BYTE mode)
 }
 
 FRESULT f_lseek(FIL* file, FSIZE_t pos) { file->fptr = pos; return FR_OK; }
+FRESULT f_sync(FIL* file) { (void)file; return FR_OK; }
 
 FRESULT f_read(FIL* file, void* data, UINT len, UINT* read)
 {
@@ -252,6 +265,8 @@ int printf_P(const char* format, ...)
         snprintf(last_puts, sizeof last_puts, "%s\n", va_arg(args, const char*));
         va_end(args);
         last_message = last_puts;
+        if (!strcmp(last_puts, "SD card remounted\n"))
+            remount_notices++;
     } else if (!strcmp(format, "usage: %S %S\n")) {
         va_list args;
         va_start(args, format);
@@ -270,6 +285,11 @@ int printf_P(const char* format, ...)
         help_has_reset |= !strcmp(name, "reset");
         help_has_type |= !strcmp(name, "type");
         help_has_cat |= !strcmp(name, "cat");
+        help_has_attrib |= !strcmp(name, "attrib");
+        help_has_chmod |= !strcmp(name, "chmod");
+        help_has_df |= !strcmp(name, "df");
+        help_has_sync |= !strcmp(name, "sync");
+        help_has_touch |= !strcmp(name, "touch");
         if (!strcmp(name, "copy"))
             snprintf(help_copy_usage, sizeof help_copy_usage, "%s", usage);
         else if (!strcmp(name, "del"))
@@ -378,6 +398,23 @@ bool bdos_share(uint8_t drive, const char* path, bool readonly)
 void bdos_unshare(uint8_t drive) { net_unmounts++; net_drive = drive; }
 void bdos_unshare_all(void) { net_unmount_alls++; }
 void bdos_list_shares(void) { net_lists++; }
+void bdos_drop_shares(void) { share_drops++; }
+void simh_image_sync_all(bool flush_floppy) { assert(flush_floppy); image_syncs++; }
+void simh_image_drop_all(void) { image_drops++; }
+DSTATUS disk_status(BYTE pdrv) { (void)pdrv; return mock_disk_status; }
+DRESULT disk_sync(BYTE pdrv) { (void)pdrv; disk_syncs++; return RES_OK; }
+DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void* buff)
+{
+    (void)pdrv;
+    (void)buff;
+    if (cmd == CTRL_PROBE) {
+        disk_probes++;
+        if (mock_probe_result != RES_OK)
+            mock_disk_status |= STA_NOINIT;
+        return mock_probe_result;
+    }
+    return RES_PARERR;
+}
 bool simh_image_has_file(const FIL* file) { (void)file; return false; }
 void tms_read(uint32_t addr, void* buf, uint32_t len) { assert(0); }
 void tms_write(uint32_t addr, const void* buf, uint32_t len) { assert(0); }
@@ -483,6 +520,10 @@ UNUSED_COMMAND(copy)
 UNUSED_COMMAND(debug)
 UNUSED_COMMAND(del)
 UNUSED_COMMAND(dir)
+UNUSED_COMMAND(attrib)
+UNUSED_COMMAND(chmod)
+UNUSED_COMMAND(df)
+UNUSED_COMMAND(touch)
 UNUSED_COMMAND(disasm)
 UNUSED_COMMAND(esc)
 UNUSED_COMMAND(in)
@@ -1203,7 +1244,8 @@ int main(void)
     dispatch("help");
     assert(help_has_about && help_has_quit && !help_has_reset);
     assert(help_has_type && !help_has_cat);
-    assert(!strcmp(help_copy_usage, "<from> <to>"));
+    assert(help_has_attrib && !help_has_chmod && help_has_df && help_has_sync && help_has_touch);
+    assert(!strcmp(help_copy_usage, "[/y] <from> <to>"));
     assert(!strcmp(help_del_usage, "<filename>"));
     assert(!strcmp(help_dump_usage, "[addr] [end]"));
     assert(!strcmp(help_type_usage, "[/p] <file> [file ...]"));
@@ -1217,8 +1259,8 @@ int main(void)
         { "del", "del <filename>", true },
         { "era", "era <filename>", true },
         { "rm", "rm <path>", true },
-        { "copy a", "copy <from> <to>", true },
-        { "cp a", "cp <from> <to>", true },
+        { "copy a", "copy [/y] <from> <to>", true },
+        { "cp a", "cp [-f] <from> <to>", true },
         { "dump 1 2 3", "dump [addr] [end]", true },
         { "d 1 2 3", "d [addr] [end]", true },
         { "loadbin 0", "loadbin <from> <filename> [offset] [length]", true },
@@ -1277,5 +1319,26 @@ int main(void)
     check_memory_arguments();
     check_hex_input();
     check_line_input();
+
+    reset();
+    dispatch("sync");
+    assert(image_syncs == 1 && disk_syncs == 1 && image_drops == 0 && share_drops == 0);
+
+    /* Probe failure drops stale state without writing, empty socket stays quiet,
+     * and recovery announces remount once. */
+    reset();
+    cli_check_media_before();
+    assert(disk_probes == 1 && image_drops == 0 && remount_notices == 0);
+    mock_probe_result = RES_NOTRDY;
+    cli_check_media_before();
+    assert(image_drops == 1 && share_drops == FEAT_CPM_FAT && remount_notices == 0);
+    cli_check_media_after();
+    assert(image_drops == 1 && remount_notices == 0);
+    mock_disk_status = 0;
+    mock_probe_result = RES_OK;
+    cli_check_media_after();
+    assert(remount_notices == 1);
+    cli_check_media_after();
+    assert(remount_notices == 1);
     return 0;
 }

@@ -1,5 +1,8 @@
 """Verify monitor output and the resulting FAT image independently."""
 
+from datetime import datetime
+import os
+
 from .fixtures import mtools
 
 
@@ -245,6 +248,106 @@ def _check_detailed_and_sort(workdir, execute):
         raise AssertionError(f"Unexpected ls -U: {ls_unsorted!r}")
 
 
+def _check_file_and_volume_cmds(workdir, execute):
+    """Exercise attrib, chmod stub, touch, copy/cp overwrite & timestamps, typed delete, df, and sync."""
+    image = workdir / "file-vol.img"
+    mtools("mformat", image, "-C", "-f", "1440", "::")
+    mtools("mmd", image, "::/SUB")
+    src = workdir / "src.txt"
+    src.write_bytes(b"hello world\n")
+    # Set an older timestamp on SRC.TXT so copy preservation is observable.
+    old_ts = datetime(2020, 5, 6, 8, 10).timestamp()
+    os.utime(src, (old_ts, old_ts))
+    mtools("mcopy", image, "-m", src, "::/SRC.TXT")
+    other = workdir / "other.txt"
+    other.write_bytes(b"old\n")
+    mtools("mcopy", image, other, "::/DST.TXT")
+    img = workdir / "disk.img"
+    img.write_bytes(b"\0" * (77 * 32 * 137))
+    mtools("mcopy", image, img, "::/DISK.IMG")
+
+    commands = (
+        "attrib",
+        "attrib +r +h +s -a SRC.TXT",
+        "attrib SRC.TXT",
+        "del SRC.TXT",
+        "attrib -r -h -s +a SRC.TXT",
+        "attrib +x SRC.TXT",
+        "chmod +r SRC.TXT",
+        "touch NEW.TXT",
+        "touch SRC.TXT",
+        "copy SRC.TXT COPY1.TXT",
+        "copy SRC.TXT DST.TXT",
+        "copy /y SRC.TXT DST.TXT",
+        "cp -f SRC.TXT COPY1.TXT",
+        "copy /y SRC.TXT SRC.TXT",
+        "del SUB",
+        "rm SUB",
+        "rmdir COPY1.TXT",
+        "rd COPY1.TXT",
+        "del MISSING*.TXT",
+        "mount 0 /DISK.IMG",
+        "attrib +r /DISK.IMG",
+        "copy /y SRC.TXT /DISK.IMG",
+        "sync",
+        "mount",
+        "unmount 0",
+        "df",
+    )
+    transcript = execute(image, "monitor", *commands)
+    blocks = transcript.split("\n> ")
+    blocks[0] = blocks[0][2:]
+    outputs = {block.partition("\n")[0]: block.partition("\n")[2].strip() for block in blocks}
+
+    if "----a SRC.TXT" not in outputs["attrib"]:
+        raise AssertionError(f"Unexpected attrib output:\n{outputs['attrib']}")
+    if "-rhs- SRC.TXT" not in outputs["attrib SRC.TXT"]:
+        raise AssertionError(f"Unexpected attrib SRC.TXT:\n{outputs['attrib SRC.TXT']}")
+    if "access denied" not in outputs["del SRC.TXT"]:
+        raise AssertionError(f"Expected AM_RDO del failure:\n{outputs['del SRC.TXT']}")
+    if "invalid attribute" not in outputs["attrib +x SRC.TXT"]:
+        raise AssertionError(f"Expected invalid attribute:\n{outputs['attrib +x SRC.TXT']}")
+    if outputs["chmod +r SRC.TXT"] != "use attrib":
+        raise AssertionError(f"Unexpected chmod stub output: {outputs['chmod +r SRC.TXT']!r}")
+    if "already exists" not in outputs["copy SRC.TXT DST.TXT"]:
+        raise AssertionError(f"Expected overwrite refusal:\n{outputs['copy SRC.TXT DST.TXT']}")
+    if outputs["copy /y SRC.TXT DST.TXT"] != "" or outputs["cp -f SRC.TXT COPY1.TXT"] != "":
+        raise AssertionError(f"Expected overwrite success:\n{transcript}")
+    if "access denied" not in outputs["copy /y SRC.TXT SRC.TXT"]:
+        raise AssertionError(f"Expected self-copy refusal:\n{outputs['copy /y SRC.TXT SRC.TXT']}")
+    if "is a directory" not in outputs["del SUB"] or "is a directory" not in outputs["rm SUB"]:
+        raise AssertionError(f"Expected typed del failure:\n{transcript}")
+    if "not a directory" not in outputs["rmdir COPY1.TXT"] or "not a directory" not in outputs["rd COPY1.TXT"]:
+        raise AssertionError(f"Expected typed rmdir failure:\n{transcript}")
+    if outputs["del MISSING*.TXT"] != "file not found":
+        raise AssertionError(f"Expected zero-match file not found: {outputs['del MISSING*.TXT']!r}")
+    if "access denied" not in outputs["attrib +r /DISK.IMG"]:
+        raise AssertionError(f"Expected mounted image attrib guard:\n{outputs['attrib +r /DISK.IMG']}")
+    if "access denied" not in outputs["copy /y SRC.TXT /DISK.IMG"]:
+        raise AssertionError(f"Expected mounted image overwrite guard:\n{outputs['copy /y SRC.TXT /DISK.IMG']}")
+    if outputs["sync"] != "" or "A: DISK.IMG (R/W)" not in outputs["mount"]:
+        raise AssertionError(f"Expected sync to preserve mount:\n{transcript}")
+    df_line = outputs["df"]
+    if " KiB total, " not in df_line or " KiB used, " not in df_line or not df_line.endswith(" KiB free"):
+        raise AssertionError(f"Unexpected df output: {df_line!r}")
+
+    # Confirm NEW.TXT exists and is empty, SUB and COPY1.TXT survived, and timestamps match.
+    assert mtools("mtype", image, "::/NEW.TXT") == b""
+    assert mtools("mtype", image, "::/DST.TXT") == b"hello world\n"
+    assert mtools("mtype", image, "::/COPY1.TXT") == b"hello world\n"
+    mtools("mdir", image, "::/SUB/")
+    # Verify touch updated SRC.TXT and copy preserved SRC.TXT's timestamp on COPY1.TXT/DST.TXT.
+    dir_out = execute(image, "monitor", "dir")
+    src_line = next(line for line in dir_out.splitlines() if line.endswith(" SRC.TXT"))
+    dst_line = next(line for line in dir_out.splitlines() if line.endswith(" DST.TXT"))
+    copy1_line = next(line for line in dir_out.splitlines() if line.endswith(" COPY1.TXT"))
+    src_stamp = src_line[:16]
+    if src_stamp.startswith("2020-05-06"):
+        raise AssertionError(f"Expected touch to update SRC.TXT timestamp: {src_line!r}")
+    if dst_line[:16] != src_stamp or copy1_line[:16] != src_stamp:
+        raise AssertionError(f"Timestamp mismatch: src={src_line!r} dst={dst_line!r} copy1={copy1_line!r}")
+
+
 def _check_output(transcript):
     blocks = transcript.split("\n> ") if transcript.startswith("> ") else []
     if len(blocks) != len(EXPECTED_OUTPUT):
@@ -278,6 +381,7 @@ def run(workdir, execute):
     transcript = execute(image, "monitor", *(line for line, _ in EXPECTED_OUTPUT))
     _check_output(transcript)
     _check_detailed_and_sort(workdir, execute)
+    _check_file_and_volume_cmds(workdir, execute)
 
     removed = ("/SAME.TXT", "/WIPE1.BAK", "/WIPE2.BAK")
     moved = ("/TESTS/MOVE1.TXT", "/TESTS/MOVE2.TXT")

@@ -77,6 +77,8 @@
 #define CMD10 (10)
 /** @brief Stop a multiple-block read. */
 #define CMD12 (12)
+/** @brief Query the card status register (R2 response). */
+#define CMD13 (13)
 /** @brief Read SD status. */
 #define ACMD13 (0x80 + 13)
 /** @brief Set the sector length for byte-addressed media. */
@@ -272,8 +274,11 @@ static int rcvr_datablock(
     do { /* Wait for data packet in timeout of 200ms */
         token = spi_exchange(0xFF);
     } while ((token == 0xFF) && Timer1);
-    if (token != 0xFE)
+    if (token != 0xFE) {
+        if (token == 0xFF)
+            Stat |= STA_NOINIT;
         return 0; /* If not valid data token, retutn with error */
+    }
 
     spi_receive_buf(buff, btr); /* Receive the data block into buffer */
     spi_exchange(0xFF); /* Discard CRC */
@@ -300,8 +305,10 @@ static int xmit_datablock(
     /* Data response token whose low bits indicate whether the card accepted the block. */
     BYTE resp;
 
-    if (!wait_ready(500))
+    if (!wait_ready(500)) {
+        Stat |= STA_NOINIT;
         return 0; /* Leading busy check: Wait for card ready to accept data block */
+    }
 
     spi_exchange(token); /* Xmit data token */
     if (token == 0xFD)
@@ -312,6 +319,8 @@ static int xmit_datablock(
     spi_exchange(0xFF); /* Dummy CRC */
 
     resp = spi_exchange(0xFF); /* Receive data resp */
+    if (resp == 0xFF)
+        Stat |= STA_NOINIT;
 
     return (resp & 0x1F) == 0x05 ? 1 : 0; /* Data was accepted or not */
 
@@ -348,8 +357,10 @@ static BYTE send_cmd(/* Returns R1 resp (bit7==1:Send failed) */
     /* Select the card and wait for ready except to stop multiple block read */
     if (cmd != CMD12) {
         deselect();
-        if (!select())
+        if (!select()) {
+            Stat |= STA_NOINIT;
             return 0xFF;
+        }
     }
 
     /* Send command packet */
@@ -372,6 +383,8 @@ static BYTE send_cmd(/* Returns R1 resp (bit7==1:Send failed) */
     do
         res = spi_exchange(0xFF);
     while ((res & 0x80) && --n);
+    if (res == 0xFF)
+        Stat |= STA_NOINIT;
 
     return res; /* Return with the response value */
 }
@@ -393,20 +406,31 @@ DSTATUS mmc_disk_initialize(void)
 
     init_cden();
     start_timer();
+    Stat |= STA_NOINIT;
+    CardType = 0;
 
+#if (BOARD_REV == 3 || BOARD_REV == 4)
     power_off(); /* Turn off the socket power to reset the card */
     for (Timer1 = 10; Timer1;)
         ; /* Wait for 100ms */
+#endif
     if (Stat & STA_NODISK)
         return Stat; /* No card in the socket? */
 
     power_on(); /* Turn on the socket power */
     FCLK_SLOW();
-    for (n = 10; n; n--)
-        spi_exchange(0xFF); /* 80 dummy clocks */
 
     ty = 0;
-    if (send_cmd(CMD0, 0) == 1) { /* Put the card SPI mode */
+    BYTE r1 = 0xFF;
+    for (BYTE attempt = 0; attempt < 5; attempt++) {
+        deselect();
+        for (n = 10; n; n--)
+            spi_exchange(0xFF); /* 80 dummy clocks */
+        r1 = send_cmd(CMD0, 0);
+        if (r1 == 1)
+            break;
+    }
+    if (r1 == 1) { /* Put the card SPI mode */
         Timer1 = 100; /* Initialization timeout of 1000 msec */
         if (send_cmd(CMD8, 0x1AA) == 1) { /* Is the card SDv2? */
             for (n = 0; n < 4; n++)
@@ -545,6 +569,8 @@ DRESULT mmc_disk_sync(void)
     if (Stat & STA_NOINIT)
         return RES_NOTRDY;
     DRESULT res = select() ? RES_OK : RES_ERROR;
+    if (res != RES_OK)
+        Stat |= STA_NOINIT;
     deselect();
     return res;
 }
@@ -570,6 +596,20 @@ DRESULT mmc_disk_ioctl(
 
     if (cmd == CTRL_SYNC) /* Make sure that no pending write process. Do not remove this or written sector might not left updated. */
         return mmc_disk_sync();
+
+    if (cmd == CTRL_PROBE) {
+        if (Stat & STA_NOINIT)
+            return RES_NOTRDY;
+        BYTE r1 = send_cmd(CMD13, 0);
+        if (!(r1 & 0x80))
+            spi_exchange(0xFF); /* Discard second byte of R2 response. */
+        deselect();
+        if (r1 != 0) {
+            Stat |= STA_NOINIT;
+            return RES_NOTRDY;
+        }
+        return RES_OK;
+    }
 
     if (Stat & STA_NOINIT)
         return RES_NOTRDY;

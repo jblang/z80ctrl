@@ -81,9 +81,26 @@ FRESULT fat_close_all(void)
     return fr == FR_OK ? closed : fr;
 }
 
+FRESULT fat_sync_all(void)
+{
+    if (!FEAT_NATIVE_FAT)
+        return FR_OK;
+    return file_sync_all();
+}
+
 static uint16_t transfer_buffer; /**< Selected file transfer buffer address. */
 static uint16_t transfer_length; /**< Selected requested transfer length. */
 static uint16_t directory_buffer[FAT_MAX_DIRS]; /**< Bound metadata destinations. */
+
+void fat_drop_all(void)
+{
+    if (!FEAT_NATIVE_FAT)
+        return;
+    file_drop_all();
+    directory_drop_all();
+    for (uint8_t i = 0; i < FAT_MAX_DIRS; ++i)
+        directory_buffer[i] = 0;
+}
 static bool buffer_valid; /**< Whether the buffer setter has completed. */
 static bool length_valid; /**< Whether the length setter has completed. */
 
