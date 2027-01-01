@@ -93,7 +93,7 @@ Other requirements were to
 mtools image path for a Windows drive. Commit `d43c079` separated the two
 path types.
 
-[Build Rev 6]: ../../../firmware-build.md#build-rev-6
+[Build Rev 6]: ../../../firmware-build.md#build-the-firmware
 [CI and releases]: ../../../ci-and-releases.md
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/builds-tests-and-documentation/platformio-build.md
 [Windows host checks]: ../../loose-ends/windows-host-checks.md

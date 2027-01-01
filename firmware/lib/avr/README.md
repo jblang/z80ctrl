@@ -16,4 +16,4 @@ build and inspect the firmware with the intended board's AVR toolchain, then
 verify the UART pin route and timer waveform on hardware.
 
 - [AVR header tests](../../../firmware/test/avr)
-- [Firmware builds and testing](../../../docs/developer/firmware-build.md#build-rev-6)
+- [Firmware builds and testing](../../../docs/developer/firmware-build.md#build-the-firmware)

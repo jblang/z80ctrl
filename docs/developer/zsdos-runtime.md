@@ -103,8 +103,6 @@ narrowed:
   the 96-byte kernel stack, and `selected_*` state sit after the console
   routines, with no BGii low-RAM layout guarantees.
 
-<a id="follow-a-call-5-read"></a>
-
 ## FAT disk bridge
 
 Upstream ZSDOS's sector blocking, directory scanner, and allocation engine are

@@ -286,7 +286,7 @@ Start with the [GPIO loopback](../guides/native-programming.md#accessing-the-io-
 to show what's changed since the [MBASIC examples](../blog/2018-12-15-io-expander-from-mbasic.md).
 [Reserve SPI1](../hardware/io-expander.md#reserve-populated-spi-headers)
 in the firmware build before connecting the ADC. Show how the
-[three-byte exchange](../reference/guest-assembly.md#iox-spi) under
+[three-byte exchange](../reference/control-interface.md#spi-transfer-03h) under
 one chip select leaves GPIO selection alone. Check status before using
 the reply and reload the command bytes for each sample.
 [Close the file](../reference/guest-assembly.md#native-sd-files) and
@@ -319,7 +319,7 @@ the score survives a power cycle. The game works without an RTC.
 Put the [old firmware Makefile](https://github.com/jblang/z80ctrl/blob/d1d8e71f24e81b93069692574dc5920f924b91c3/firmware/Makefile)
 beside [the Rev 6 settings](../../firmware/avr.ini). Pick a familiar
 option, such as which RTC to use, and show where it moved. Build the
-[firmware HEX](../developer/firmware-build.md#build-rev-6) from the repository root.
+[firmware HEX](../developer/firmware-build.md#build-the-firmware) from the repository root.
 
 Then personalize the greeting in [greet.asm](../../guest/greet.asm)
 in a scratch checkout. Follow the change through the [`guest` and

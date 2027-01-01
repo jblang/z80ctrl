@@ -439,7 +439,7 @@ releases `/WAIT` before the AVR takes the bus.
 [disk diagnostics]: disk-io-optimization/diagnostics.csv
 [Disk I/O]: disk-io-optimization.md
 [disk workload]: disk-io-optimization.md#current-baseline
-[DMA transfer]: ../../../firmware-architecture.md#from-a-port-write-to-a-dma-reply
+[DMA transfer]: ../../../firmware-architecture.md#guest-io-dispatch-and-dma-handoff
 [Early samples]: iorq-optimization/primitives.csv
 [Firmware builds]: ../../../firmware-build.md
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/firmware/iorq-optimization.md

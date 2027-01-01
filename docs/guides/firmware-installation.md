@@ -95,8 +95,6 @@ with a few changes to the PlatformIO configuration.
 - [z80ctrl PlatformIO configuration]
 - [PlatformIO bootloader programming]
 
-<a id="build-and-upload-on-rev-6"></a>
-
 ## Upload the monitor
 
 The [latest package] includes prebuilt HEX files configured for the CPU, RAM,
@@ -141,8 +139,6 @@ directory and replace `PORT` with its serial device name. For Rev 6:
 ```sh
 avrdude -p atmega1284p -c arduino -P PORT -b 115200 -D -U flash:w:firmware/rev6.hex:i
 ```
-
-<a id="build-and-upload-on-rev-3-and-rev-4"></a>
 
 For Rev 4:
 

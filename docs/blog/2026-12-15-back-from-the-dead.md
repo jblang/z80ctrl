@@ -227,7 +227,7 @@ think. Find me over on [retro-comp].
 [ZMODEM]: ../guides/monitor.md#transfer-a-file-over-serial
 [download the Rev 6 development build]:
   https://jblang.github.io/z80ctrl/downloads/z80ctrl.zip
-[update the AVR]: ../guides/firmware-installation.md#build-and-upload-on-rev-6
+[update the AVR]: ../guides/firmware-installation.md#upload-the-monitor
 [AltairZ80 bootstrap]:
   ../guides/altairz80-disk-images.md#boot-an-altairz80-image
 [new site]: https://jblang.github.io/z80ctrl/

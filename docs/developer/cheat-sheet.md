@@ -134,7 +134,7 @@ Lost? Start with the [source map], [task index], [monitor commands],
 [what changed]: #what-changed
 [install the tools]: README.md#set-up-a-fresh-checkout
 [the usual checks]: #the-usual-checks
-[PlatformIO]: firmware-build.md#build-rev-6
+[PlatformIO]: firmware-build.md#build-the-firmware
 [change checklist]: verifying-changes.md#required-checks
 [Run unit tests]: firmware-build.md#run-the-host-tests
 [Run the monitor on my computer]: host-monitor.md#start-the-monitor

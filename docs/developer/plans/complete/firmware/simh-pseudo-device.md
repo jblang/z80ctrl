@@ -524,7 +524,7 @@ None of these needed a firmware change.
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/firmware/simh-pseudo-device.md
 [full card]: ../../loose-ends/simh-full-card.md
 [guest assembly source]: ../../../../../guest/z80ctrl.asm
-[guest library]: ../../../../reference/guest-assembly.md#simh-pseudo-device
+[guest library]: ../../../../reference/guest-assembly.md#native-rtc-and-cpu-speed-calls
 [Host scenarios]: ../../../../../firmware/test/integration/simh.py
 [io.c]: ../../../../../firmware/lib/bus/io.c
 [J4]: ../../../../reference/classic-jumpers.md#j4-io-wait-address

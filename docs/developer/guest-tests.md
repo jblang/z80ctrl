@@ -77,8 +77,6 @@ z80ctrl:/TESTS>unmount 4
 z80ctrl:/TESTS>
 ```
 
-<a id="benchmark-sys_info"></a>
-
 #### Benchmark FGETFREE
 
 Run `/TESTS/Z8CTEST.PRG bench` from the monitor prompt to issue 4,096

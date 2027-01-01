@@ -61,4 +61,4 @@ the difference reaches 1000.
 [native programming]: native-programming.md
 [SIMH pseudo-device]: ../reference/io-ports.md#simh-pseudo-device-feh
 [control interface]: ../reference/control-interface.md
-[timer]: ../reference/control-interface.md#timer-commands-11h13h
+[timer]: ../reference/control-interface.md#timer-and-rtc-commands-10h17h

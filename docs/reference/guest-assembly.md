@@ -59,8 +59,6 @@ SYSINFO to check the ACIA routes. For GPIO, encode the chip, bank
 and register directly in the command. See the [selector table]
 for the command encoding.
 
-<a id="system-and-timer"></a>
-
 ## Native arguments
 
 The [native PRG ABI] places the count at the header's argument address
@@ -75,7 +73,7 @@ header.
 ## Native RTC and CPU speed calls
 
 Use the CTRL/DATA pair (`05h/06h`) for the board RTC and CPU speed even when
-`FDh` and `FEh` are outside the active J4 `/WAIT` range. <a id="simh-pseudo-device"></a>Raw block disks and
+`FDh` and `FEh` are outside the active J4 `/WAIT` range. Raw block disks and
 SIMH compatibility wrappers are not included in `z80ctrl.asm`; native programs
 should use the FAT wrappers below.
 
@@ -94,8 +92,6 @@ To read the calendar, point `HL` at a six-byte buffer and call `z8c_rtc_get`.
 The fields are year, month, day, hour, minute and second in packed BCD (years
 2000–2077). `z8c_rtc_set` changes the board RTC, including FAT timestamps, and
 survives guest exit.
-
-<a id="iox-spi"></a>
 
 Guest SPI exchanges a buffer through command `Z8C_CMD_SPI_XFER`.
 Use the [control transactions] for the selection byte and DATA sequence.
@@ -213,8 +209,6 @@ images use the 88-DISK ports 08h–0Ah in slots 0–7 (`A:`–`H:`).
 | `z8c_hdsk_reset` | None | Send 32 reset bytes to recover from a partial command. Preserves `BC, DE, HL`. |
 | `z8c_hdsk_read`, `z8c_hdsk_write` | A = unit, C = sector, DE = track, HL = buffer | A = status (0 success, 1 failure), Z on success. Preserves BC, DE, HL. |
 | `z8c_hdsk_params` | A = unit, HL = 19-byte buffer | AltairZ80 parameter reply, advances HL, clobbers BC. |
-
-<a id="raw-dma-calls"></a>
 
 ## Raw control calls
 

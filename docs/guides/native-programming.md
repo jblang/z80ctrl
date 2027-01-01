@@ -285,7 +285,7 @@ voltage.
 [args example]: ../../guest/args.asm
 [cat.asm]: ../../guest/cat.asm
 [ticks example]: ../../guest/ticks.asm
-[timer port access]: ../reference/control-interface.md#timer-commands-11h13h
+[timer port access]: ../reference/control-interface.md#timer-and-rtc-commands-10h17h
 [clock.asm]: ../../guest/clock.asm
 [RTC calls]: ../reference/guest-assembly.md#native-rtc-and-cpu-speed-calls
 [I/O expander board assembly and hardware details]: ../hardware/io-expander.md

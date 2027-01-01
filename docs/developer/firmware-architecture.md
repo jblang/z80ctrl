@@ -57,8 +57,6 @@ Execution begins in `main()` in [z80ctrl.c](../../firmware/src/z80ctrl.c):
 6. `cli_start()` — execute `/AUTOEXEC.Z8C` if present, then enter the monitor
    prompt for the lifetime of the firmware.
 
-<a id="bus-ownership-during-loadbin-and-run"></a>
-
 ## Bus ownership and execution states
 
 At the monitor prompt, the AVR owns the Z80 bus, so commands such as
@@ -111,8 +109,6 @@ Both execution engines live in [z80.c](../../firmware/lib/bus/z80.c):
   `instruction_start` tracks M1 prefix boundaries across stops, and the loop
   evaluates address and port breakpoints and watches (`opfetch`, `memrd`,
   `memwr`, `iord`, `iowr`).
-
-<a id="from-a-port-write-to-a-dma-reply"></a>
 
 ## Guest I/O dispatch and DMA handoff
 

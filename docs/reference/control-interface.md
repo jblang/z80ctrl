@@ -126,8 +126,6 @@ same shared timing engine as SIMH `FEh` commands `1Fh/20h` (available even
 when `FEAT_SIMH_PSEUDO=0`). A request of zero selects divider 2 (maximum
 speed). `SET_SPEED` runs via DMA so PWM restarts cleanly while running.
 
-<a id="timer-commands-11h13h"></a>
-
 ## Timer and RTC commands (10h–17h)
 
 | Command | DATA operands | DATA results |

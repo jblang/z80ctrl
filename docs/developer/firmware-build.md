@@ -5,8 +5,6 @@ firmware images and running the unit tests on your computer. To choose features
 and upload the result, see [Build custom firmware]. To find the test for a
 source file, see [handlers and matching tests].
 
-<a id="build-rev-6"></a>
-
 ## Build the firmware
 
 Install [PlatformIO Core] and build the firmware.

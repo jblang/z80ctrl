@@ -38,4 +38,4 @@ erratum] about addresses with A2 high.
 [Rev A erratum]: https://ww1.microchip.com/downloads/en/DeviceDoc/80311a.pdf
 [select checks]: ../../../hardware/io-expander.md#reserve-populated-spi-headers
 [SIMH clock reads]: ../../../guides/native-programming.md#reading-the-real-time-clock
-[timer commands]: ../../../reference/control-interface.md#timer-commands-11h13h
+[timer commands]: ../../../reference/control-interface.md#timer-and-rtc-commands-10h17h

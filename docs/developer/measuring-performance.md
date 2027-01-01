@@ -364,7 +364,7 @@ hardware results for throughput comparisons.
 [regular board runner]: hardware-validation.md#run-the-checks
 [diagnostic build and rehearsal]: #time-bus-operations
 [record timing]: #time-debugger-operations-and-sequential-records
-[the same guest on hardware]: guest-tests.md#benchmark-sys_info
+[the same guest on hardware]: guest-tests.md#benchmark-fgetfree
 [smoke test]: hardware-validation.md#smoke-test
 [Verifying changes]: verifying-changes.md
 [prepared test card]: hardware-validation.md#prepare-the-card
@@ -373,7 +373,7 @@ hardware results for throughput comparisons.
 [port and memory checks]: #time-bus-operations
 [rehearse bus, file and debugger timings]:
   #time-debugger-operations-and-sequential-records
-[Z8CTEST benchmarks]: guest-tests.md#benchmark-sys_info
+[Z8CTEST benchmarks]: guest-tests.md#benchmark-fgetfree
 [host suite]: #time-fgetfree-requests
 [Build the diagnostic images]: #compare-avr-compiler-and-linker-options
 [bus tests]: #time-bus-operations

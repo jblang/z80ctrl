@@ -267,7 +267,7 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [z80ctrl SNIOS requester]: https://github.com/jblang/RomWBW/blob/860bd9e2969a3dbe47c06a99e360d0d5e6f3855e/Source/CPNET/z80ctrl/snios.asm
 [AVR BDOS handler]: ../../firmware/lib/emulation/bdos/bdos.c
 [SNIOS replies]: ../reference/bdos-service.md#romwbw-snios-replies
-[Standalone ZSDOS]: zsdos-runtime.md#follow-a-call-5-read
+[Standalone ZSDOS]: zsdos-runtime.md#fat-disk-bridge
 [BDOS cache]: ../../firmware/lib/emulation/bdos/cache.c
 [record I/O regression]: firmware-build.md#cpm-record-io-regression
 [time a CP/M file copy]: hardware-validation.md#time-a-cpm-file-copy
