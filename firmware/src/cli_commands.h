@@ -32,7 +32,7 @@ CMD("boot", 0, 1, CLI_U_FILENAME_OPT, "boot from specified disk image", cli_boot
 CMD("bus", 0, 0, "", "display low-level bus status", cli_bus)
 CMD("break", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | key [value] | off]", "configure breakpoints, stop signals and the halt key", cli_break)
 CMD("c", 0, 1, CLI_U_ADDR_OPT, "", cli_debug)
-CMD("cat", 1, CLI_ANY, CLI_U_FILES, "", cli_type)
+CMD("cat", 1, CLI_ANY, "[-m] <file> [file ...]", "", cli_type)
 CMD("cd", 0, 1, CLI_U_PATH_OPT, "change or display directory", cli_chdir)
 CMD("chdir", 0, 1, CLI_U_PATH_OPT, "", cli_chdir)
 CMD("clkdiv", 0, 1, "[divisor]", "set Z80 clock divider", cli_clkdiv)
@@ -47,7 +47,7 @@ CMD("date", 0, 7, "[yy mm dd wd hh mm ss]", "display or set the date on the rtc"
 #endif
 CMD("debug", 0, 1, CLI_U_ADDR_OPT, "debug code at address (alias c)", cli_debug)
 CMD("del", 1, CLI_ANY, CLI_U_FILENAME, "erase a file (alias era, rm)", cli_del)
-CMD("dir", 0, 1, CLI_U_PATH_OPT, "shows directory listing in long format", cli_dir)
+CMD("dir", 0, CLI_ANY, "[opts] [path]", "shows directory listing in long format", cli_dir)
 #if FEAT_DISASM
 CMD("disasm", 1, 2, "<start> [end]", "disassembles memory location", cli_disasm)
 #endif
@@ -70,7 +70,7 @@ CMD("loadbin", 2, 4, CLI_U_LOAD, "load binary file to memory", cli_loadbin)
 #if FEAT_INTEL_HEX
 CMD("loadhex", 0, 1, CLI_U_FILENAME_OPT, "load intel hex file to memory", cli_loadhex)
 #endif
-CMD("ls", 0, 1, CLI_U_PATH_OPT, "shows directory listing in wide format", cli_dir)
+CMD("ls", 0, CLI_ANY, "[opts] [path]", "shows directory listing in wide format", cli_dir)
 CMD("md", 1, CLI_ANY, CLI_U_PATH, "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, CLI_U_PATH, "create a subdirectory (alias md)", cli_mkdir)
 #if FEAT_DISK_IMAGES
@@ -80,6 +80,7 @@ CMD("mount", 0, 3, "[drive filename [128|512]]", "list or mount disk images", cl
 CMD("mount", 0, 2, "[drive filename]", "list or mount disk images", cli_mount)
 #endif
 #endif
+CMD("more", 1, CLI_ANY, CLI_U_FILES, "display file one page at a time", cli_type)
 CMD("move", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("mv", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
@@ -128,7 +129,7 @@ CMD("tmsdump", 0, 2, "[from] [to]", "dump tms memory in hex and ascii", cli_tmsd
 CMD("tmsfill", 3, 3, CLI_U_FILL, "fill tms memory with byte", cli_tmsfill)
 CMD("tmslbin", 2, 4, CLI_U_LOAD, "load binary file to tms memory", cli_tmslbin)
 #endif
-CMD("type", 1, CLI_ANY, CLI_U_FILES, "display file contents (alias cat)", cli_type)
+CMD("type", 1, CLI_ANY, "[/p] <file> [file ...]", "display file contents (alias cat, more)", cli_type)
 #if FEAT_DISK_IMAGES
 CMD("unmount", 1, 1, "<drive>", "unmount a disk image", cli_unmount)
 #endif

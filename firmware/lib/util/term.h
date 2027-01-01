@@ -62,6 +62,18 @@ extern volatile bool term_cancelled;
  * Only use while the monitor owns the console and no transfer hook is active.
  */
 void term_watch_ctrl_c(bool enable);
+/** @brief Flush stdout and wait for a single console keypress.
+ * @return Unsigned byte value, or -1 on Ctrl+C or host EOF.
+ */
+int term_wait_key(void);
+/** @brief Advance a line counter and pause for a keypress at the screen limit.
+ * Displays `-- more --` and clears it after the keypress. Enter advances one
+ * line, `q`/`Q` or Ctrl+C stops paging, and any other key advances a page.
+ * @param[in,out] lines Printed lines since the last pause.
+ * @param height Configured terminal height in rows.
+ * @return True to continue output, or false to stop.
+ */
+bool term_page(uint8_t* lines, uint8_t height);
 
 /** @brief Write one byte to the UART 0 console, expanding LF to CRLF.
  * @param c Byte to write.

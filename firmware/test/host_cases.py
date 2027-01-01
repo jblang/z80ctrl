@@ -9,11 +9,13 @@ def register_cases(run_mock, firmware):
         "lib/emulation/simh/image.c",
         "lib/emulation/simh/sector.c", "lib/emulation/simh/hdsk.c",
     )
-    run_mock("memory-transfer", (
+    memory_transfer_sources = (
         "test/memory_transfer_mock_test.c", "lib/util/term.c", "lib/bus/memory.c", "lib/bus/memstream.c",
         "lib/emulation/simh/floppy.c", *image_sources,
         "lib/util/ffwrap.c", "lib/util/strutil.c", "lib/util/xmodem.c", "src/memory.c", "src/file.c",
-    ))
+    )
+    run_mock("memory-transfer", memory_transfer_sources)
+    run_mock("memory-transfer-no-sort", memory_transfer_sources, ("-DFEAT_DIR_SORT=0",))
     acia_core = (
         "lib/emulation/simh/acia.c", "lib/emulation/simh/tape.c",
     )
@@ -45,7 +47,7 @@ def register_cases(run_mock, firmware):
     run_mock("cli-cpnet-only", cli_sources, (*no_rtc, *cpnet_only))
     run_mock("cli-bdos-only", cli_sources, (*no_rtc, "-DFEAT_CPNET_FAT=0"))
     run_mock("cli-reduced", cli_sources,
-                  (*no_rtc, "-DFEAT_DISASM=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",
+                  (*no_rtc, "-DFEAT_DISASM=0", "-DFEAT_DIR_SORT=0", "-DFEAT_INTEL_HEX=0", "-DFEAT_XYMODEM=0", "-DFEAT_ZMODEM=0",
                    "-DFEAT_HELP_DESCRIPTIONS=0", "-DFEAT_TMS9918=0",
                    "-DFEAT_SEARCH_PATH=0", "-DFEAT_NATIVE_FAT=0"))
     run_mock("cli-no-cpm", cli_sources, (*no_rtc, *no_cpm))

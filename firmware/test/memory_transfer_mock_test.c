@@ -20,6 +20,8 @@
 
 static bool cancel_on_read;
 static uart_rx_hook_t rx_hook;
+uint8_t screenwidth = 80;
+uint8_t screenheight = 24;
 
 void uart_set_rx_hook(uart_rx_hook_t hook, void* context)
 {
@@ -491,10 +493,11 @@ static void check_stdio(void)
 
 static void check_type(void)
 {
-    char* args[] = { "type", "data.bin", "next.txt" };
+    char* single[] = { "type", "data.bin", NULL };
+    char* two[] = { "type", "data.bin", "next.txt", NULL };
     reset();
     read_result = FR_DISK_ERR;
-    cli_type(2, args);
+    cli_type(2, single);
     assert(calls.file_reads == 1 && calls.closes == 1 && calls.closed_modes == FA_READ);
 
     reset();
@@ -502,7 +505,7 @@ static void check_type(void)
     memset(file_data, ' ', file_size);
     file_data[63] = '\n';
     cancel_on_read = true;
-    cli_type(3, args);
+    cli_type(3, two);
     assert(calls.opens == 1 && calls.file_reads == 1 && calls.closes == 1);
     assert(term_cancelled && !rx_hook);
 }

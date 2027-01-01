@@ -58,6 +58,13 @@ FRESULT resolve_absolute(const char* path, char* out, UINT capacity);
  * @param path NUL-terminated path to display.
  */
 void ffw_print_path(const char* path);
+/** @brief Query total and free volume capacity in KiB without 64-bit math.
+ * Assumes 512-byte sectors.
+ * @param[out] total_kib Optional destination for total volume KiB.
+ * @param[out] free_kib Optional destination for free volume KiB.
+ * @return FatFs result from f_getfree().
+ */
+FRESULT ffw_getfree(uint32_t* total_kib, uint32_t* free_kib);
 /** @brief Split a FAT path in place at its last slash or backslash.
  * @param path Writable NUL-terminated path. The separator is replaced with NUL.
  * @param parent Receives the parent, with / and 0:/ preserved as roots. Receives NULL for

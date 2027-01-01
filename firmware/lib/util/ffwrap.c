@@ -143,6 +143,21 @@ void ffw_print_path(const char* path)
         putchar(*path == '/' ? '\\' : *path);
 }
 
+FRESULT ffw_getfree(uint32_t* total_kib, uint32_t* free_kib)
+{
+    FATFS* fs;
+    DWORD free_clust;
+    FRESULT fr = f_getfree("", &free_clust, &fs);
+    if (fr != FR_OK)
+        return fr;
+    DWORD total_clust = fs->n_fatent - 2;
+    if (total_kib)
+        *total_kib = fs->csize >= 2 ? total_clust * (fs->csize / 2) : total_clust / 2;
+    if (free_kib)
+        *free_kib = fs->csize >= 2 ? free_clust * (fs->csize / 2) : free_clust / 2;
+    return FR_OK;
+}
+
 /* Split in place, keeping the root of an absolute path as the parent. */
 const char* ffw_splitpath(char* path, const char** parent)
 {

@@ -91,11 +91,38 @@ def check_halt_io(workdir, card, execute):
                 image, "all 150 ACIA status reads across a halt", output)
 
 
+def check_paging(workdir, card, execute):
+    # Create a 30-line file and verify /p, -m, and more pause at screenheight - 1.
+    long_text = "".join(f"line {i:02d}\r\n" for i in range(1, 31)).encode("ascii")
+    (card / "LONG.TXT").write_bytes(long_text)
+    image = workdir / "paging.img"
+    seed(card, image)
+    keys = (b"more LONG.TXT\rq"
+            b"type /p LONG.TXT\r "
+            b"cat -m LONG.TXT\rq"
+            b"dir /p\r"
+            b"ls -m\r"
+            b"quit\r")
+    output = execute(image, "interactive", keys=keys).replace("\r", "")
+    require(output.count("-- more --") == 3, image, "pager prompt shown 3 times", output)
+    more_part = output.partition("type /p")[0]
+    require("line 23\n" in more_part and "line 24\n" not in more_part,
+            image, "more pauses at line 23 and quits on q", more_part)
+    type_part = output.partition("type /p")[2].partition("cat -m")[0]
+    require("line 30\n" in type_part, image, "type /p continues to line 30 on space", type_part)
+    cat_part = output.partition("cat -m")[2].partition("dir /p")[0]
+    require("line 23\n" in cat_part and "line 24\n" not in cat_part,
+            image, "cat -m pauses at line 23 and quits on q", cat_part)
+    require(output.endswith("z80ctrl:\\>quit\n"), image, "clean exit after paging", output)
+    (card / "LONG.TXT").unlink()
+
+
 def run(workdir, execute):
     check_hex(workdir, execute)
     card = workdir / "card"
     card.mkdir()
     (card / "SOURCE.TXT").write_bytes(b"session contents\r\n")
+    check_paging(workdir, card, execute)
     check_poke(workdir, card, execute)
     check_debug_files(workdir, card, execute)
     check_halt_io(workdir, card, execute)

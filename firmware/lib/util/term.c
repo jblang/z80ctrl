@@ -14,10 +14,15 @@
  * @brief Cooked terminal mode functions.
  */
 
+#include <stdint.h>
 #include <stdio.h>
 
 #include "avr_uart.h"
+#include "harvard.h"
 #include "term.h"
+#ifdef Z80CTRL_HOST
+#include "console.h"
+#endif
 
 volatile bool term_cancelled;
 
@@ -38,6 +43,55 @@ static uint8_t cancel_output(void* context, uint8_t byte)
 void term_watch_ctrl_c(bool enable)
 {
     uart_set_rx_hook(enable ? cancel_output : NULL, NULL);
+}
+
+int term_wait_key(void)
+{
+    fflush(stdout);
+#ifdef Z80CTRL_HOST
+    if (!console_active) {
+        int c = fgetc(stdin);
+        if (c == EOF)
+            return -1;
+        if (c == ('c' & 0x1f)) {
+            term_cancelled = true;
+            return -1;
+        }
+        return c;
+    }
+#endif
+    while (!term_cancelled && uart_testrx(0) == 0)
+        ;
+    if (term_cancelled)
+        return -1;
+    uint8_t c = uart_getc(0);
+    if (c == ('c' & 0x1f)) {
+        term_cancelled = true;
+        return -1;
+    }
+    return c;
+}
+
+bool term_page(uint8_t* lines, uint8_t height)
+{
+    uint8_t limit = height > 1 ? height - 1 : 1;
+    if (++(*lines) < limit)
+        return true;
+#ifdef __AVR__
+    fputs_P(PSTR("-- more --"), stdout);
+#else
+    fputs("-- more --", stdout);
+#endif
+    int c = term_wait_key();
+#ifdef __AVR__
+    fputs_P(PSTR("\r          \r"), stdout);
+#else
+    fputs("\r          \r", stdout);
+#endif
+    if (c < 0 || c == 'q' || c == 'Q')
+        return false;
+    *lines = (c == '\r' || c == '\n') ? limit - 1 : 0;
+    return true;
 }
 
 int term_putchar(char c, FILE* stream)

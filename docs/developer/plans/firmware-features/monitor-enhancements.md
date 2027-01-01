@@ -1,11 +1,12 @@
 # Monitor enhancements
 
-**Open · 2027-01-01.** Milestones 1 and 2 complete on branch
-`monitor-enhancements`; baseline and Checkpoint 1 verified on host and AVR.
+**Open · 2027-01-01.** Milestones 1–3 complete on branch
+`monitor-enhancements`; baseline, Checkpoint 1, and Checkpoint 2 verified on
+host and AVR.
 
-**Next.** Implement Milestone 3 (`dir`/`ls` wide and detailed listings,
-always-on `/p`, `-m`, and `more` paging with shared keypress-wait helper, and
-`FEAT_DIR_SORT`).
+**Next.** Implement Milestone 4 (`attrib`, hidden `chmod` stub, `touch`,
+`copy`/`cp` timestamp preservation and overwrite, typed `del`/`rm` vs.
+`rmdir`/`rd`, `df`, `sync`, and automatic SD recovery).
 
 ## Original plan
 
@@ -214,13 +215,18 @@ Milestone 3), HEX SHA-256
    `cpnet_fat_image_test.c`, `strutil_mock_test.c`), and verified `rev6`,
    `rev4`, `host -t check` (86/86 Python tests + C mocks), and
    `host -t integration` with a fresh staged card.
-3. **`dir` and `ls` enhancements (`FEAT_DIR_SORT`):** Implement the wide and
-   detailed listing design, always-on `/p` (`dir`, `type`), `-m` (`ls`, `cat`),
-   and `more` paging via the shared keypress-wait helper, sorting, and cap
-   fallback. Verify with host tests covering `Ctrl+C`, wildcards,
-   empty/missing paths, paging (`dir /p`, `type /p`, `ls -m`, `cat -m`,
-   `more`), cap fallback, and `FEAT_DIR_SORT=0` (keeping wide, long, `/a`/`-a`,
-   and `/p`/`-m` streaming).
+3. **`dir` and `ls` enhancements (`FEAT_DIR_SORT`, done):** Implemented wide
+   and detailed listing modes, hidden/system filtering (`/a`/`-a`),
+   always-on `/p` (`dir`, `type`), `-m` (`ls`, `cat`), and `more` paging via
+   shared `term_wait_key()`/`term_page()`, `ffw_getfree()` for the `dir` footer,
+   `FEAT_DIR_SORT=1` Shell sort (`dir /o...`, `ls` default name sort, `-S`,
+   `-t`, `-r`, `-U`) with overflow streaming fallback, and `cli-reduced` /
+   `memory-transfer-no-sort` host coverage. Verified `rev6` (`93,930 B` flash,
+   `+4,170 B` vs. baseline / `+3,812 B` vs. Checkpoint 1; `4,770 B` static
+   SRAM, `+0 B` vs. baseline / `-2 B` vs. Checkpoint 1; HEX SHA-256
+   `9bee761ad630fe104c4a84e2952a8ff56d0e9269b0be73f6a927aee748f975d7`),
+   `rev4` (`93,242 B` flash, `4,767 B` static SRAM), `host -t check`, and
+   `host -t integration` (including `dir-sort` and `paging`).
 4. **Core file and volume commands:** Implement `attrib`, hidden `chmod` stub,
    `touch`, `copy`/`cp`, typed `del`/`rm` vs. `rmdir`/`rd`, `df`, `sync`, and
    automatic SD recovery ([mmc.c] `CMD13`/`STA_NOINIT`/`CMD0`-retry fixes plus

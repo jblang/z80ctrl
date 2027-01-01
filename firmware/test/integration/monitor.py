@@ -140,12 +140,13 @@ EXPECTED_OUTPUT = (
     ("type SAME.TXT", "keep the nested copy"),
     ("cat MISSING.TXT /KEEPONE/EMPTY.TXT /SAME.TXT",
      "error opening 'MISSING.TXT': file not found\nremove the root copy"),
-    ("dir", ("NEST\\", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
-    ("dir /", ("TESTS\\", "EMPTY\\", "KEEPONE\\", "SAME.TXT", "WIPE1.BAK", "WIPE2.BAK", "ROOT.IMG")),
-    ("dir /TESTS/NEST/", ("INNER.TXT", "HIDE.BIN")),
-    ("dir \\TESTS\\NEST\\", ("INNER.TXT", "HIDE.BIN")),
-    ("dir /*.TXT", ("SAME.TXT",)),
-    ("dir /TESTS/NEST/*.TXT", ("INNER.TXT",)),
+    ("ls", ("NEST\\", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
+    ("dir /w", ("NEST\\", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
+    ("ls /", ("TESTS\\", "EMPTY\\", "KEEPONE\\", "SAME.TXT", "WIPE1.BAK", "WIPE2.BAK", "ROOT.IMG")),
+    ("ls /TESTS/NEST/", ("INNER.TXT", "HIDE.BIN")),
+    ("ls \\TESTS\\NEST\\", ("INNER.TXT", "HIDE.BIN")),
+    ("ls /*.TXT", ("SAME.TXT",)),
+    ("ls /TESTS/NEST/*.TXT", ("INNER.TXT",)),
     ("copy COPY.BIN /", ""),
     ("move /TESTS/MOVE?.TXT /", ""),
     ("del /SAME.TXT", ""),
@@ -166,6 +167,82 @@ EXPECTED_OUTPUT = (
     ("cat /KEEPONE/MIXED.TXT COPY.BIN",
      b"x" * 63 + b"\nLF\n\nCR\n\nend\n" + FIXTURES["/TESTS/COPY.BIN"].replace(b"\r", b"\n")),
 )
+
+
+def _listing_names(output):
+    return [line.split()[-1] for line in output.splitlines() if line.startswith(("20", "----"))]
+
+
+def _check_detailed_and_sort(workdir, execute):
+    """Exercise detailed dir/ls output, hidden filtering, and sorting options."""
+    image = workdir / "dir-sort.img"
+    mtools("mformat", image, "-C", "-f", "1440", "::")
+    mtools("mmd", image, "::/SUB")
+    entries = {
+        "/ZEBRA.TXT": b"12",
+        "/ALPHA.BIN": b"123456",
+        "/MID.LOG": b"1234",
+        "/HIDE.TXT": b"secret",
+    }
+    tmp = workdir / "entry.bin"
+    for path, data in entries.items():
+        tmp.write_bytes(data)
+        mtools("mcopy", image, tmp, f"::{path}")
+    mtools("mattrib", image, "+h", "::/HIDE.TXT")
+
+    commands = (
+        "dir",
+        "dir /a",
+        "ls",
+        "ls -a",
+        "ls -l",
+        "dir /on",
+        "dir /og",
+        "dir /o-s",
+        "ls -S",
+        "ls -r",
+        "ls -U",
+    )
+    transcript = execute(image, "monitor", *commands)
+    blocks = transcript.split("\n> ")
+    blocks[0] = blocks[0][2:]
+    outputs = {block.partition("\n")[0]: block.partition("\n")[2].strip() for block in blocks}
+
+    # Detailed dir hides HIDE.TXT, shows <DIR>, sizes, byte count, and KiB free.
+    dir_out = outputs["dir"]
+    if ("HIDE.TXT" in dir_out or "<DIR> SUB\\" not in dir_out
+            or "4 item(s), 12 byte(s)" not in dir_out or "KiB free" not in dir_out):
+        raise AssertionError(f"Unexpected detailed dir output:\n{dir_out}")
+    if "HIDE.TXT" not in outputs["dir /a"] or "5 item(s), 18 byte(s)" not in outputs["dir /a"]:
+        raise AssertionError(f"Unexpected dir /a output:\n{outputs['dir /a']}")
+
+    # Wide ls hides HIDE.TXT by default, sorts by name, and -a includes hidden.
+    ls_names = outputs["ls"].rpartition("\n")[0].split()
+    if ls_names != ["ALPHA.BIN", "MID.LOG", "SUB\\", "ZEBRA.TXT"]:
+        raise AssertionError(f"Unexpected ls sort order: {ls_names!r}")
+    if "HIDE.TXT" not in outputs["ls -a"]:
+        raise AssertionError(f"Expected HIDE.TXT in ls -a:\n{outputs['ls -a']}")
+
+    # ls -l is detailed without KiB free.
+    if "KiB free" in outputs["ls -l"] or "4 item(s), 12 byte(s)" not in outputs["ls -l"]:
+        raise AssertionError(f"Unexpected ls -l output:\n{outputs['ls -l']}")
+
+    # Sorting checks.
+    if _listing_names(outputs["dir /on"]) != ["ALPHA.BIN", "MID.LOG", "SUB\\", "ZEBRA.TXT"]:
+        raise AssertionError(f"Unexpected dir /on: {outputs['dir /on']!r}")
+    if _listing_names(outputs["dir /og"]) != ["SUB\\", "ALPHA.BIN", "MID.LOG", "ZEBRA.TXT"]:
+        raise AssertionError(f"Unexpected dir /og: {outputs['dir /og']!r}")
+    if _listing_names(outputs["dir /o-s"]) != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB\\"]:
+        raise AssertionError(f"Unexpected dir /o-s: {outputs['dir /o-s']!r}")
+    ls_size = outputs["ls -S"].rpartition("\n")[0].split()
+    if ls_size != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB\\"]:
+        raise AssertionError(f"Unexpected ls -S: {ls_size!r}")
+    ls_rev = outputs["ls -r"].rpartition("\n")[0].split()
+    if ls_rev != ["ZEBRA.TXT", "SUB\\", "MID.LOG", "ALPHA.BIN"]:
+        raise AssertionError(f"Unexpected ls -r: {ls_rev!r}")
+    ls_unsorted = outputs["ls -U"].rpartition("\n")[0].split()
+    if sorted(ls_unsorted) != ["ALPHA.BIN", "MID.LOG", "SUB\\", "ZEBRA.TXT"]:
+        raise AssertionError(f"Unexpected ls -U: {ls_unsorted!r}")
 
 
 def _check_output(transcript):
@@ -200,6 +277,7 @@ def run(workdir, execute):
 
     transcript = execute(image, "monitor", *(line for line, _ in EXPECTED_OUTPUT))
     _check_output(transcript)
+    _check_detailed_and_sort(workdir, execute)
 
     removed = ("/SAME.TXT", "/WIPE1.BAK", "/WIPE2.BAK")
     moved = ("/TESTS/MOVE1.TXT", "/TESTS/MOVE2.TXT")

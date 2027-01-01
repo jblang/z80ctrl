@@ -60,6 +60,11 @@
 #define FEAT_SEARCH_PATH 1
 #endif
 
+#ifndef FEAT_DIR_SORT
+/** @brief Enable sorting options (/o, -S/-t/-r/-U) and default name sort on ls. */
+#define FEAT_DIR_SORT 1
+#endif
+
 #ifndef FEAT_DISASM
 /** @brief Disassemble Z80 instructions at the monitor and on opcode watches. */
 #define FEAT_DISASM 1

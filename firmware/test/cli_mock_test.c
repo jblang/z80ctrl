@@ -415,7 +415,7 @@ void cli_sz(int argc, char* argv[])
 
 void cli_type(int argc, char* argv[])
 {
-    assert(!strcmp(argv[0], "type") || !strcmp(argv[0], "cat"));
+    assert(!strcmp(argv[0], "type") || !strcmp(argv[0], "cat") || !strcmp(argv[0], "more"));
     assert(argc == 3 && !argv[3]);
     assert(!strcmp(argv[1], "A.txt") && !strcmp(argv[2], "/DIR/B.BIN"));
     builtins++;
@@ -556,6 +556,7 @@ static void check_dispatch(void)
     assert((strstr(last_message, "bdos_fat\n") != NULL) == FEAT_BDOS_FAT);
     assert((strstr(last_message, "block_disk\n") != NULL) == FEAT_BLOCK_DISK);
     assert((strstr(last_message, "cpnet_fat\n") != NULL) == FEAT_CPNET_FAT);
+    assert((strstr(last_message, "dir_sort\n") != NULL) == FEAT_DIR_SORT);
     assert((strstr(last_message, "disasm\n") != NULL) == FEAT_DISASM);
     assert((strstr(last_message, "xymodem\n") != NULL) == FEAT_XYMODEM);
     assert((strstr(last_message, "zmodem\n") != NULL) == FEAT_ZMODEM);
@@ -581,7 +582,8 @@ static void check_dispatch(void)
     reset();
     dispatch("TyPe A.txt /DIR/B.BIN");
     dispatch("CAT A.txt /DIR/B.BIN");
-    assert(builtins == 2 && probes == 0);
+    dispatch("MORE A.txt /DIR/B.BIN");
+    assert(builtins == 3 && probes == 0);
 
     reset();
     char line[2 * MAXARGS + 8] = "ascii";
@@ -1204,7 +1206,7 @@ int main(void)
     assert(!strcmp(help_copy_usage, "<from> <to>"));
     assert(!strcmp(help_del_usage, "<filename>"));
     assert(!strcmp(help_dump_usage, "[addr] [end]"));
-    assert(!strcmp(help_type_usage, "<file> [file ...]"));
+    assert(!strcmp(help_type_usage, "[/p] <file> [file ...]"));
     assert(!strcmp(help_loadbin_usage, "<from> <filename> [offset] [length]"));
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
     const struct {
@@ -1223,8 +1225,8 @@ int main(void)
         { "tmslbin 0", "tmslbin <from> <filename> [offset] [length]", FEAT_TMS9918 },
         { "step 1 2", "step [count]", true },
         { "s 1 2", "s [count]", true },
-        { "cat", "cat <file> [file ...]", true },
-        { "type", "type <file> [file ...]", true },
+        { "cat", "cat [-m] <file> [file ...]", true },
+        { "type", "type [/p] <file> [file ...]", true },
     };
     for (unsigned i = 0; i < sizeof usage_checks / sizeof usage_checks[0]; i++) {
         reset();

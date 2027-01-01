@@ -172,6 +172,9 @@ static const char cli_features[] PROGMEM =
 #if FEAT_DEBUG_SLOW_CPU
     "debug_slow_cpu\n"
 #endif
+#if FEAT_DIR_SORT
+    "dir_sort\n"
+#endif
 #if FEAT_DISASM
     "disasm\n"
 #endif
