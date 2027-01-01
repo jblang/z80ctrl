@@ -104,6 +104,8 @@ bool searchpath_set(char* path)
     while ((dir = strsep_P(&next, PSTR(";"))) != NULL) {
         if (!*dir)
             continue;
+        if ((dir[0] == 'Z' || dir[0] == 'z' || dir[0] == '0') && dir[1] == ':')
+            dir += 2;
         if (count == SEARCHPATH_COUNT || !normalize_directory(dir))
             return false;
         dirs[count++] = dir;

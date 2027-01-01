@@ -191,14 +191,13 @@
 / Drive/Volume Configurations
 /---------------------------------------------------------------------------*/
 
-/** @brief Number of logical volumes. One volume is exposed by the firmware. */
+/** @brief Number of logical volumes. One volume (Z: on SD card) is exposed by default. */
 #define FF_VOLUMES 1
-/* Number of volumes (logical drives) to be used. (1-10) */
 
-/** @brief Enable named volume IDs. Disabled here. */
-#define FF_STR_VOLUME_ID 0
-/** @brief Available volume-name strings when named volume IDs are enabled. */
-#define FF_VOLUME_STRS "RAM", "NAND", "CF", "SD", "SD2", "USB", "USB2", "USB3"
+/** @brief Enable named volume IDs (`Z:` for the SD card; numeric `0:` remains valid). */
+#define FF_STR_VOLUME_ID 1
+/** @brief Volume ID strings by logical drive (0 = DRV_MMC / Z:; future 1 = DRV_CFC / C:). */
+#define FF_VOLUME_STRS "Z"
 /* FF_STR_VOLUME_ID switches support for volume ID in arbitrary strings.
 /  When FF_STR_VOLUME_ID is set to 1 or 2, arbitrary strings can be used as drive
 /  number in the path name. FF_VOLUME_STRS defines the volume ID strings for each

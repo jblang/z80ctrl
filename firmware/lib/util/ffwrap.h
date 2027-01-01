@@ -55,11 +55,12 @@ typedef FRESULT (*ffw_ctx_op_t)(const TCHAR* path_old, const TCHAR* path_new, vo
  * Relative paths start at the current directory. Repeated separators, dot and parent
  * components are normalized lexically using forward slashes internally. The current
  * directory is preserved.
- * @param path Absolute or relative input without a drive prefix, or NULL for the current directory.
+ * @param path Absolute or relative input with optional `Z:` (case-insensitive) or `0:` drive
+ * prefix, or NULL for the current directory.
  * @param[out] out Caller-owned buffer disjoint from path. Use its contents on success.
  * @param capacity Buffer capacity in bytes, including the final NUL.
- * @return FR_OK, FR_INVALID_NAME for insufficient path space or a nonabsolute working
- * directory, or an error from f_getcwd.
+ * @return FR_OK, FR_INVALID_DRIVE for an unknown drive prefix, FR_INVALID_NAME for
+ * insufficient path space or a nonabsolute working directory, or an error from f_getcwd.
  */
 FRESULT resolve_absolute(const char* path, char* out, UINT capacity);
 /** @brief Write a FAT path to stdout using backslashes as directory separators.
@@ -75,8 +76,8 @@ void ffw_print_path(const char* path);
 FRESULT ffw_getfree(uint32_t* total_kib, uint32_t* free_kib);
 /** @brief Split a FAT path in place at its last slash or backslash.
  * @param path Writable NUL-terminated path. The separator is replaced with NUL.
- * @param parent Receives the parent, with / and 0:/ preserved as roots. Receives NULL for
- * a bare name.
+ * @param parent Receives the parent, with `/`, `Z:/`, `Z:`, `0:/`, and `0:` preserved.
+ * Receives NULL for a bare name.
  * @return Pointer to the final component within path. Its lifetime is tied to path.
  */
 const char* ffw_splitpath(char* path, const char** parent);

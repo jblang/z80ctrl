@@ -491,14 +491,24 @@ static void check_absolute_paths(void)
     assert(!strcmp(path, "/FILE.BIN"));
     assert(resolve_absolute("\\SHARE\\..\\FILE.BIN", path, sizeof path) == FR_OK);
     assert(!strcmp(path, "/FILE.BIN"));
+    assert(resolve_absolute("Z:\\SHARE\\..\\FILE.BIN", path, sizeof path) == FR_OK);
+    assert(!strcmp(path, "/FILE.BIN"));
     char nested[sizeof "/SHARE/A.TXT"];
     assert(resolve_absolute(".\\SUB\\..\\A.TXT", nested, sizeof nested) == FR_OK);
     assert(!strcmp(nested, "/SHARE/A.TXT"));
+    assert(resolve_absolute("z:SUB\\..\\A.TXT", nested, sizeof nested) == FR_OK);
+    assert(!strcmp(nested, "/SHARE/A.TXT"));
+    assert(resolve_absolute("Z:", cwd, sizeof cwd) == FR_OK && !strcmp(cwd, "/SHARE"));
+    assert(resolve_absolute("C:\\FILE.BIN", path, sizeof path) == FR_INVALID_DRIVE);
     assert(f_getcwd(cwd, sizeof cwd) == FR_OK && !strcmp(cwd, "/SHARE"));
 
     char root[2];
     assert(resolve_absolute("/", root, sizeof root) == FR_OK && !strcmp(root, "/"));
     assert(resolve_absolute("\\", root, sizeof root) == FR_OK && !strcmp(root, "/"));
+    assert(resolve_absolute("z:/", root, sizeof root) == FR_OK && !strcmp(root, "/"));
+    assert(resolve_absolute("0:/", root, sizeof root) == FR_OK && !strcmp(root, "/"));
+    assert(f_stat("Z:/SHARE", NULL) == FR_OK);
+    assert(f_stat("C:/SHARE", NULL) == FR_INVALID_DRIVE);
     assert(resolve_absolute("/", root, 1) == FR_INVALID_NAME);
     assert(resolve_absolute("/", root, 0) == FR_INVALID_NAME);
     assert(f_chdir("/") == FR_OK);

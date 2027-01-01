@@ -165,40 +165,43 @@ snapshot `scratch/monitor-enhancements/before` (`5ddaf70`) has HEX SHA-256
 stock snapshot `scratch/monitor-enhancements/final-ddaddf2` (`ddaddf2`) was
 `103,316 B` flash / `4,772 B` SRAM (HEX SHA-256
 `1837904b0b0f369f9dbbaf2d5282d594431ded0d5c49cff0dd9d2dd664b8bcd2`). The
-tables below reflect the subsequent code-sharing, optimization, and
-whole-firmware flash-reclamation pass over `ddaddf2` (`101,838 B` flash,
-`-1,478 B` net, `4,770 B` SRAM; HEX SHA-256
-`2cac286cdcea5f53a1365b878fb8bcbb642f0767b645bd9dd504e17ca4120749`).
+tables below reflect the code-sharing and flash-reclamation pass (`7ea5b33`,
+`101,838 B` flash / `4,770 B` SRAM) plus FatFs named volume `Z:` mapping for
+the SD card (`FF_STR_VOLUME_ID=1`, `FF_VOLUME_STRS="Z"`, leaving `C:` /
+`DRV_CFC=1` for future CF support): `102,058 B` flash (`-1,258 B` vs.
+`ddaddf2`, `+220 B` vs. `7ea5b33`), `4,782 B` SRAM (HEX SHA-256
+`56eeb5f4146983d6ee32b59c15c3ea7284dd68091c15fc7055fdd504ef8321eb`).
 
 ### Build configurations (optimized working tree vs. baseline `5ddaf70`)
 
 | Configuration | Flash | vs. Baseline | vs. Stock | Static SRAM | vs. Baseline |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Baseline (`5ddaf70`, `before`) | `89,760 B` | — | — | `4,770 B` | — |
-| All flags off (`DIR_SORT=0`, `RECURSIVE=0`, `SCRIPT_FLOW=0`) | `96,648 B` | `+6,888 B` | `-5,190 B` | `4,770 B` | `0 B` |
-| Stock (`DIR_SORT=1`, `RECURSIVE=1`, `SCRIPT_FLOW=1`) | `101,838 B` | `+12,078 B` | `0 B` | `4,770 B` | `0 B` |
-| All flags on (`FORCE_DELETE=1`, `VOL_LABEL=1`) | `103,284 B` | `+13,524 B` | `+1,446 B` | `4,788 B` | `+18 B` |
+| All flags off (`DIR_SORT=0`, `RECURSIVE=0`, `SCRIPT_FLOW=0`) | `96,870 B` | `+7,110 B` | `-5,188 B` | `4,782 B` | `+12 B` |
+| Stock (`DIR_SORT=1`, `RECURSIVE=1`, `SCRIPT_FLOW=1`) | `102,058 B` | `+12,298 B` | `0 B` | `4,782 B` | `+12 B` |
+| All flags on (`FORCE_DELETE=1`, `VOL_LABEL=1`) | `103,506 B` | `+13,746 B` | `+1,448 B` | `4,800 B` | `+30 B` |
 
-Stock `rev6` leaves **29,234 B** flash free (`77.7%` of `131,072 B`). All
-flags on leaves **27,788 B** flash free (`78.8%`). Removing `strtoul()` also
-dropped avr-libc's 2-byte `errno`, bringing stock static SRAM back to the
-baseline (`4,770 B`, offsetting `media_state` + `script_state`);
-`FEAT_VOL_LABEL=1` adds `+18 B` from FatFs `badchr`.
+Stock `rev6` leaves **29,014 B** flash free (`77.9%` of `131,072 B`). All
+flags on leaves **27,566 B** flash free (`79.0%`). Removing `strtoul()` dropped
+avr-libc's 2-byte `errno` (offsetting `media_state` + `script_state`);
+enabling `FF_STR_VOLUME_ID=1` with `Z:` path prefixes adds `+12 B` in `.data`
+(`VolumeStr`, `"Z"`, `"Z:"`, `"Z:/"`), and `FEAT_VOL_LABEL=1` adds `+18 B` from
+FatFs `badchr`.
 
 ### Feature flags and isolated `rev6` deltas
 
 | Flag | Default | Measured Flash | Static SRAM | Transient stack | Gates |
 | --- | :---: | ---: | ---: | ---: | --- |
 | `FEAT_DIR_SORT` | `1` | `+1,360 B` | `0 B` | ~4.2 KB | `dir`/`ls` Shell sort, `/o...`, `-S`/`-t`/`-r`/`-U`, default name sort, and streaming fallback |
-| `FEAT_RECURSIVE` | `1` | `+2,454 B` | `0 B` | ~250–300 B | `ffw_deltree`, `ffw_copy_tree`, `deltree`, `rm -r`/`-R`, `copy /s`, `cp -r`/`-R`, `(y/N)` prompt |
+| `FEAT_RECURSIVE` | `1` | `+2,452 B` | `0 B` | ~250–300 B | `ffw_deltree`, `ffw_copy_tree`, `deltree`, `rm -r`/`-R`, `copy /s`, `cp -r`/`-R`, `(y/N)` prompt |
 | `FEAT_SCRIPT_FLOW` | `1` | `+1,368 B` | `0 B` | ~40 B | `do`, single-line `if` (`exist`, `==`/`!=`, `not`), `goto`, `:label`, `exit`/`return` |
 | `FEAT_FORCE_DELETE` | `0` | `+40 B` | `0 B` | 0 B | `deltree /y` and `rm -f` confirmation bypass (requires `FEAT_RECURSIVE`; `copy /y` and `cp -f` stay always-on) |
-| `FEAT_VOL_LABEL` | `0` | `+1,408 B` | `+18 B` | ~50 B | `FF_USE_LABEL` in [ffconf.h], `vol`, `label`, and `dir` header label/serial lines |
+| `FEAT_VOL_LABEL` | `0` | `+1,410 B` | `+18 B` | ~50 B | `FF_USE_LABEL` in [ffconf.h], `vol`, `label`, and `dir` header label/serial lines |
 
 ### Flash breakdown by command and subsystem (`rev6` vs. baseline `5ddaf70`)
 
 Computed from ELF symbol deltas between `before/firmware.elf` (`89,760 B`) and
-stock `firmware.elf` (`101,838 B`). Because GCC LTO inlines helpers (for
+stock `firmware.elf` (`102,058 B`). Because GCC LTO inlines helpers (for
 example, much of `FEAT_SCRIPT_FLOW` lands inside `cli_exec()`, and
 `FEAT_DIR_SORT` option parsing lands inside `parse_dir_dos_opt()` / `cli_dir()`),
 use the **isolated flag** table above for exact build-time flag savings.
@@ -213,8 +216,8 @@ use the **isolated flag** table above for exact build-time flag savings.
 | PROGMEM `__c*` string literals | `+779 B` | Shared/anonymous `PSTR()` text across commands and diagnostics |
 | `sync` & auto-remount (`CMD13`/`CMD0`) | `+776 B` | `check_media`, `cli_sync`, `acia_sync`, `xmit_datablock` |
 | `df` & `dir` free space | `+720 B` | `f_getfree` (`+434 B`), `cli_df` (`+286 B`) |
+| `pwd` / `cd` / path, `Z:` volume & `Z:<path>>` prompt | `+684 B` | `resolve_absolute`, `cli_pwd`, `ffw_print_path`, `ffw_splitpath`, `get_ldnumber`, `searchpath_set`, `cli_loop` |
 | `attrib` & `chmod` stub | `+498 B` | `cli_attrib`, `attrib_show`, `attrib_apply`, `ffw_chmod` |
-| `pwd` / `cd` / path helpers & `Z:<path>>` prompt | `+476 B` | `resolve_absolute`, `cli_pwd`, `ffw_print_path`, `ffw_splitpath`, `cli_loop` |
 | `copy` / `cp` core | `+402 B` | `cli_copy`, `f_copy` (`f_utime` counted under `touch`) |
 | `type` / `cat` / `more` & paging | `+396 B` | `cli_type`, `term_page`, `term_wait_key` |
 | `del` / `era` / `rm` / `rmdir` core | `+328 B` | `cli_del`, `delete_typed`, `ffw_delete*`, `iterate_paths` |
@@ -222,11 +225,11 @@ use the **isolated flag** table above for exact build-time flag savings.
 | Script flow (`FEAT_SCRIPT_FLOW`) | `+226 B` | Non-inlined `cli_do`, `next_script_tok` (isolated flag total is `+1,368 B`) |
 | Other / LTO code motion | `-495 B` | `bdos_share`, `write_timestamp`, `z80_end_session`, `breakwatch`, trampolines |
 | Whole-firmware reclamation | `-718 B` | Dropped `strtoul` (`-512 B`), `parse_hex_err` duplicates (`-200 B`), `skip_strings`, `isxdigit`, `strcat`, error strings |
-| **Named symbol sum** | **`+11,708 B`** | |
-| Unattributed / `.data` & alignment remainder | `+370 B` | Reconciles to exact flash delta |
-| **Actual stock `rev6` delta** | **`+12,078 B`** | `89,760 B` → `101,838 B` (`+0 B` static SRAM) |
+| **Named symbol sum** | **`+11,916 B`** | |
+| Unattributed / `.data` & alignment remainder | `+382 B` | Includes `+12 B` `.data` for `Z:` volume strings; reconciles to exact flash delta |
+| **Actual stock `rev6` delta** | **`+12,298 B`** | `89,760 B` → `102,058 B` (`+12 B` static SRAM) |
 
-Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,408 B` /
+Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,410 B` /
 `+18 B` SRAM (`FEAT_VOL_LABEL`, `cli_label`, `ffw_getlabel`, `cli_vol`,
 `dir_alloc`) when enabled individually.
 
@@ -290,11 +293,11 @@ Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,408 B` /
      (`103,316 B` flash, `4,772 B` SRAM).
 9. **Final verification and Rev 6 hardware spot-checks (software/host done;
    hardware pending):** Applied a code-sharing, size, and speed pass over
-   `ddaddf2`: code sharing (`parse_opts_core`/`parse_flag_opts`, shared tree
-   helpers, `clust_to_kib`, `dir_state_t.col`, direct Shell sort with
-   deduplicated emit loop, `cli_type` 128 B buffer and merged paging branch,
-   packed script directive table, fast-path `expand_script_line`, shared
-   `read_script_line`, single `cli_check_media_after()` exit) plus
+   `ddaddf2` (`7ea5b33`): code sharing (`parse_opts_core`/`parse_flag_opts`,
+   shared tree helpers, `clust_to_kib`, `dir_state_t.col`, direct Shell sort
+   with deduplicated emit loop, `cli_type` 128 B buffer and merged paging
+   branch, packed script directive table, fast-path `expand_script_line`,
+   shared `read_script_line`, single `cli_check_media_after()` exit) plus
    whole-firmware flash reclamation (replaced `strtoul()`/`errno` in
    `strutil.c` and `xmodem.c`, moved `parse_hex`/`parse_dec`/`*_err`
    out-of-line, unified `ffw_check()`, `ffw_del_err()`, `ffw_del_type_err()`,
@@ -302,11 +305,15 @@ Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,408 B` /
    `strncasecmp_P()`, compacted `print_attrs()`/`print_dir_entry()` date math
    and `parse_dir_dos_opt()`, narrowed `skip_strings()` to `uint8_t`, and
    deduplicated `line_too_long()`, `path_too_long_error()`,
-   `simh_invalid_drive_error()`, and `FR_NO_FILE`). Re-measured `rev6`
-   (`101,838 B` flash / `4,770 B` SRAM; `-1,478 B` vs. `ddaddf2`) across all
-   flag combinations with a per-command ELF breakdown (above), and verified
-   `rev4` (`101,144 B` flash, `4,767 B` SRAM), `host -t check`,
-   `host -t integration`, `docs/check_links.py`, and `git diff --check`.
+   `simh_invalid_drive_error()`, and `FR_NO_FILE`). Enabled FatFs named volume
+   `Z:` (`FF_STR_VOLUME_ID=1`, `FF_VOLUME_STRS="Z"`) pointing to `DRV_MMC=0`
+   (leaving `C:` / `DRV_CFC=1` for future CF support) with `Z:`/`0:` support in
+   `resolve_absolute()`, `ffw_splitpath()`, `join_path()`, and
+   `searchpath_set()`. Re-measured `rev6` (`102,058 B` flash / `4,782 B`
+   SRAM; `-1,258 B` vs. `ddaddf2`) across all flag combinations with a
+   per-command ELF breakdown (above), and verified `rev4` (`101,364 B` flash,
+   `4,779 B` SRAM), `host -t check`, `host -t integration`,
+   `docs/check_links.py`, `edits.py --task`, and `git diff --check`.
    Still pending:
    - Physical Rev 6 disposable-card spot-checks: `sync` → card swap →
      automatic remount, hot pull without `sync`, empty-socket boot → insert

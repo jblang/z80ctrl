@@ -120,6 +120,14 @@ FRESULT resolve_absolute(const char* path, char* out, UINT capacity)
     if (!path)
         path = "";
 
+    const char* colon = strchr(path, ':');
+    if (colon) {
+        if (colon != path + 1 ||
+            (path[0] != '0' && path[0] != 'Z' && path[0] != 'z'))
+            return FR_INVALID_DRIVE;
+        path = colon + 1;
+    }
+
     char* end = out + 1;
     if (is_sep(*path)) {
         out[0] = '/';
@@ -195,14 +203,27 @@ const char* ffw_splitpath(char* path, const char** parent)
     if (backslash && (!sep || backslash > sep))
         sep = backslash;
     *parent = NULL;
-    if (!sep)
+    if (!sep) {
+        if (path[0] != '\0' && path[1] == ':') {
+            if (path[0] == '0') {
+                *parent = "0:";
+                return path + 2;
+            }
+            if (path[0] == 'Z' || path[0] == 'z') {
+                *parent = "Z:";
+                return path + 2;
+            }
+        }
         return path;
+    }
 
     *sep = '\0';
     if (sep == path)
         *parent = "/";
     else if (strcmp(path, "0:") == 0)
         *parent = "0:/";
+    else if (strcasecmp(path, "z:") == 0)
+        *parent = "Z:/";
     else
         *parent = path;
     return sep + 1;
@@ -682,7 +703,7 @@ bool ffw_join_path(char* dst, size_t cap, const char* dir, size_t dir_len,
 static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
 {
     size_t len = dir ? strlen(dir) : 0;
-    bool separator = len && dir[len - 1] != '/' && dir[len - 1] != '\\';
+    bool separator = len && dir[len - 1] != '/' && dir[len - 1] != '\\' && dir[len - 1] != ':';
     return ffw_join_path(dst, cap, dir, len, separator, name);
 }
 

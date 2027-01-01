@@ -25,7 +25,8 @@ examples and [firmware installation] for upload instructions.
   `FEAT_BDOS_FAT=0`, the monitor skips `.COM` files. With `FEAT_SEARCH_PATH=0`,
   it only checks the current or specified directory.
 - Use 8.3 names on the SD card. Input accepts either `/` or `\` as a directory
-  separator; display output uses `\`. Leading `/` or `\` means the SD root.
+  separator; display output uses `\`. An optional `Z:` (or `0:`) drive prefix
+  addresses the SD card volume. Leading `/` or `\` means the SD root.
   Relative paths begin at the monitor's current directory. Use `.` for the
   current directory and `..` for its parent.
 - On Windows-style commands (`dir`, `type`, `copy`, `deltree`), bare `/`,

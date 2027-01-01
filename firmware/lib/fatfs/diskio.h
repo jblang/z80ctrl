@@ -15,7 +15,8 @@
 extern "C" {
 #endif
 
-#define DRV_MMC 0 /**< SD card is drive 0 */
+#define DRV_MMC 0 /**< SD card is physical drive 0 (FatFs volume Z:). */
+/* Future optional CompactFlash support uses DRV_CFC 1 (FatFs volume C:). */
 
 #define _USE_WRITE 1 /**< 1: Enable disk_write function */
 #define _USE_IOCTL 1 /**< 1: Enable disk_ioctl function */
