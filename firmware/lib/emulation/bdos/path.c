@@ -162,6 +162,14 @@ static bool decode_short_name(const FILINFO* info, uint8_t name[11])
     return fcb_short_name(info->fname, name, short_name);
 }
 
+/** @brief Print the oversized CP/M file diagnostic.
+ * @param name Path or filename to include in the message.
+ */
+void path_too_long_error(const char* name)
+{
+    printf_P(PSTR("CP/M file exceeds the maximum length: %s\n"), name);
+}
+
 /** @brief Report and reject files beyond the supported extent range.
  * @param info FAT file metadata.
  * @return True if the size can be represented in CP/M.
@@ -170,7 +178,7 @@ bool path_representable(const FILINFO* info)
 {
     if (info->fsize <= FILE_LIMIT)
         return true;
-    printf_P(PSTR("CP/M file exceeds the maximum length: %s\n"), info->fname);
+    path_too_long_error(info->fname);
     return false;
 }
 

@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <inttypes.h>
+#include <stdarg.h>
 #include <string.h>
 
 #include "ffwrap.h"
@@ -429,8 +430,16 @@ int save_ihex(uint32_t start, uint16_t end, FILE* stream)
 
 int printf_P(const char* format, ...)
 {
-    if (strcmp(format, "error writing file: %S\n") == 0 || strcmp(format, "error writing file") == 0)
+    if (strcmp(format, "error writing file") == 0) {
         calls.write_errors++;
+    } else if (strcmp(format, "error %S: %S\n") == 0) {
+        va_list args;
+        va_start(args, format);
+        const char* op = va_arg(args, const char*);
+        va_end(args);
+        if (strcmp(op, "writing file") == 0)
+            calls.write_errors++;
+    }
     return 0;
 }
 

@@ -34,11 +34,9 @@
  * @brief X and Y modem transmit and receive functions.
  */
 
-#include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 #include <util/crc16.h>
 #include <util/delay.h>
@@ -251,11 +249,16 @@ bool modem_file_info(const uint8_t* payload, size_t length,
     if (*field < '0' || *field > '9')
         return false;
 
-    /* strtoul stops within the NUL-terminated field checked above. */
-    char* tail;
-    errno = 0;
-    unsigned long value = strtoul((const char*)field, &tail, 10);
-    if (errno == ERANGE || value > (FSIZE_t)-1 || (*tail != 0 && *tail != ' '))
+    /* Parse decimal size up to FSIZE_t max, terminated by NUL or space. */
+    FSIZE_t value = 0;
+    const uint8_t* p = field;
+    while (*p >= '0' && *p <= '9') {
+        uint8_t d = (uint8_t)(*p++ - '0');
+        if (value > ((FSIZE_t)-1 - d) / 10)
+            return false;
+        value = value * 10 + d;
+    }
+    if (*p != 0 && *p != ' ')
         return false;
     *size = value;
     *size_known = true;

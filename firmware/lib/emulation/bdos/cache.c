@@ -265,7 +265,7 @@ FRESULT cache_open(const char* path, uint8_t mode, bool fallback_ro, file_slot_t
     }
     if (mode == access && f_size(&candidate) > FILE_LIMIT) {
         f_close(&candidate);
-        printf_P(PSTR("CP/M file exceeds the maximum length: %s\n"), path);
+        path_too_long_error(path);
         return FR_INVALID_PARAMETER;
     }
 

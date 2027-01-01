@@ -553,17 +553,14 @@ static NOINLINE void dispatch_line(char* buf, command_t* scratch)
         int nargs = argc - 1;
         if (nargs < min || (max != CLI_ANY && nargs > max)) {
             printf_P(PSTR("usage: %S %S\n"), cmd.name, cmd.args);
-            cli_check_media_after();
-            return;
+        } else {
+            strcpy_P(argv[0], cmd.name);
+            cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]); /* Resolved built-in. */
+            cmd_func(argc, argv);
         }
-        strcpy_P(argv[0], cmd.name);
-        cli_handler_t cmd_func = pgm_read_ptr(&cli_functions[cmd.ord]); /* Resolved built-in. */
-        cmd_func(argc, argv);
-        cli_check_media_after();
-        return;
-    }
-    if (launch(argc, scratch))
+    } else if (launch(argc, scratch)) {
         cli_exec(scratch->exec.script, scratch->exec.argc, scratch->exec.args);
+    }
     cli_check_media_after();
 }
 
@@ -572,6 +569,11 @@ void cli_dispatch(char* buf)
     /* Keep the large buffer out of dispatch_line for short AVR frame offsets. */
     command_t scratch;
     dispatch_line(buf, &scratch);
+}
+
+static NOINLINE void line_too_long(void)
+{
+    puts_P(PSTR("command line is too long"));
 }
 
 int cli_readline(FILE* stream, char* buf, size_t capacity)
@@ -587,7 +589,7 @@ int cli_readline(FILE* stream, char* buf, size_t capacity)
         if (len == -1)
             return 0;
         if (len == TERM_OVERFLOW || (size_t)len >= capacity) {
-            puts_P(PSTR("command line is too long"));
+            line_too_long();
             return -1;
         }
         memcpy(buf, line, len + 1);
@@ -611,7 +613,7 @@ int cli_readline(FILE* stream, char* buf, size_t capacity)
         return 0;
     while (c != '\n' && c != EOF)
         c = fgetc(stream);
-    puts_P(PSTR("command line is too long"));
+    line_too_long();
     return -1;
 }
 
@@ -638,7 +640,7 @@ void cli_loop(void)
 #if FEAT_INTEL_HEX
             ihex_discard_line(buf);
 #endif
-            puts_P(PSTR("command line is too long"));
+            line_too_long();
         } else if (len > 0)
             cli_dispatch(buf);
     }

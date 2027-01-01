@@ -389,31 +389,15 @@ static void drop_stale_media(void)
     acia_drop_files();
 }
 
-void cli_check_media_before(void)
+static void check_media(bool probe)
 {
     DSTATUS st = disk_status(DRV_MMC);
-    if (!(st & STA_NOINIT)) {
-        if (disk_ioctl(DRV_MMC, CTRL_PROBE, NULL) == RES_OK) {
-            if (media_state & MEDIA_CHANGED) {
-                puts_P(PSTR("SD card remounted"));
-                media_state = MEDIA_MOUNTED;
-            } else {
-                media_state |= MEDIA_MOUNTED;
-            }
-            return;
-        }
+    bool unready = (st & STA_NOINIT) != 0;
+    if (!unready && probe && disk_ioctl(DRV_MMC, CTRL_PROBE, NULL) != RES_OK) {
         media_state |= MEDIA_MOUNTED;
+        unready = true;
     }
-    if (media_state & MEDIA_MOUNTED) {
-        drop_stale_media();
-        media_state = MEDIA_CHANGED;
-    }
-}
-
-void cli_check_media_after(void)
-{
-    DSTATUS st = disk_status(DRV_MMC);
-    if (st & STA_NOINIT) {
+    if (unready) {
         if (media_state & MEDIA_MOUNTED) {
             drop_stale_media();
             media_state = MEDIA_CHANGED;
@@ -426,23 +410,27 @@ void cli_check_media_after(void)
     }
 }
 
+void cli_check_media_before(void)
+{
+    check_media(true);
+}
+
+void cli_check_media_after(void)
+{
+    check_media(false);
+}
+
 void cli_sync(int argc, char* argv[])
 {
     (void)argc;
     (void)argv;
     simh_image_sync_all(true);
 #if FEAT_CPM_FAT
-    FRESULT fr = bdos_close_cache();
-    if (fr != FR_OK)
-        printf_P(PSTR("error syncing CP/M files: %S\n"), ffw_error(fr));
+    ffw_check(bdos_close_cache(), PSTR("syncing CP/M files"), NULL, NULL);
 #endif
-    FRESULT fat_fr = fat_sync_all();
-    if (fat_fr != FR_OK)
-        printf_P(PSTR("error syncing native files: %S\n"), ffw_error(fat_fr));
+    ffw_check(fat_sync_all(), PSTR("syncing native files"), NULL, NULL);
     acia_sync();
-    FRESULT disk_fr = ffw_sync();
-    if (disk_fr != FR_OK)
-        printf_P(PSTR("error syncing disk: %S\n"), ffw_error(disk_fr));
+    ffw_check(ffw_sync(), PSTR("syncing disk"), NULL, NULL);
 }
 
 #if FEAT_BDOS_FAT

@@ -64,7 +64,7 @@ uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_
  * exists.
  * @return Pointer to the requested entry in program memory.
  */
-const char* skip_strings(const char* str, uint32_t count);
+const char* skip_strings(const char* str, uint8_t count);
 /** @brief Parse a complete unsigned decimal or hexadecimal argument.
  * @param text NUL-terminated text. Leading and trailing whitespace and an optional leading
  * plus are allowed.
@@ -133,6 +133,17 @@ int parse_unix_opts(int argc, char* argv[], opt_unix_fn match, void* ctx);
  * @return New argc after consuming matched switches.
  */
 int parse_dos_opts(int argc, char* argv[], opt_dos_fn match, void* ctx);
+/** @brief Parse single-letter boolean Unix `-` flags or DOS `/` switches into a bitmask.
+ * Sets bit `i` of `*mask` when the `i`-th character in `flags` matches. Unix matching is
+ * case-sensitive; DOS matching is case-insensitive and expects lowercase `flags`.
+ * @param argc Original argument count including command name.
+ * @param[in,out] argv Argument vector, compacted to `argv[1..result-1]` and NULL-terminated.
+ * @param dos True for DOS `/` switches, false for Unix `-` flags.
+ * @param flags NUL-terminated PROGMEM string of recognized single-letter flag characters.
+ * @param[out] mask Receives the bitmask of matched flags.
+ * @return New argc on success, or -1 after printing a diagnostic for an invalid Unix flag.
+ */
+int parse_flag_opts(int argc, char* argv[], bool dos, PGM_P flags, uint8_t* mask);
 
 /** @brief Parse an unsigned hexadecimal argument.
  * @param text NUL-terminated number text.
@@ -140,10 +151,7 @@ int parse_dos_opts(int argc, char* argv[], opt_dos_fn match, void* ctx);
  * @param out Destination assigned on success.
  * @return True on success.
  */
-static inline bool parse_hex(const char* text, uint32_t max, uint32_t* out)
-{
-    return parse_uint(text, 16, max, out);
-}
+bool parse_hex(const char* text, uint32_t max, uint32_t* out);
 
 /** @brief Parse an unsigned decimal argument.
  * @param text NUL-terminated number text.
@@ -151,10 +159,7 @@ static inline bool parse_hex(const char* text, uint32_t max, uint32_t* out)
  * @param out Destination assigned on success.
  * @return True on success.
  */
-static inline bool parse_dec(const char* text, uint32_t max, uint32_t* out)
-{
-    return parse_uint(text, 10, max, out);
-}
+bool parse_dec(const char* text, uint32_t max, uint32_t* out);
 
 /** @brief Parse an unsigned hexadecimal argument with a monitor diagnostic on failure.
  * @param text NUL-terminated number text.
@@ -162,10 +167,7 @@ static inline bool parse_dec(const char* text, uint32_t max, uint32_t* out)
  * @param out Destination assigned on success.
  * @return True on success.
  */
-static inline bool parse_hex_err(const char* text, uint32_t max, uint32_t* out)
-{
-    return parse_uint_err(text, 16, max, out);
-}
+bool parse_hex_err(const char* text, uint32_t max, uint32_t* out);
 
 /** @brief Parse an unsigned decimal argument with a monitor diagnostic on failure.
  * @param text NUL-terminated number text.
@@ -173,10 +175,7 @@ static inline bool parse_hex_err(const char* text, uint32_t max, uint32_t* out)
  * @param out Destination assigned on success.
  * @return True on success.
  */
-static inline bool parse_dec_err(const char* text, uint32_t max, uint32_t* out)
-{
-    return parse_uint_err(text, 10, max, out);
-}
+bool parse_dec_err(const char* text, uint32_t max, uint32_t* out);
 
 /** @brief Convert a byte into a printable ASCII display character.
  * @param c Byte to display.

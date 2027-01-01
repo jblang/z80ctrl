@@ -174,7 +174,7 @@ void simh_floppy_closed(uint8_t unit)
 void simh_floppy_unmount(uint8_t drv)
 {
     if (drv >= NUMDRIVES) {
-        printf_P(PSTR("error: valid drive numbers are 0-%d\n"), NUMDRIVES - 1);
+        simh_invalid_drive_error(NUMDRIVES - 1);
         return;
     }
     simh_image_unmount(drv);

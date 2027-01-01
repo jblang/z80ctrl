@@ -53,11 +53,8 @@ void cli_pwd(int argc, char* argv[])
     (void)argc;
     (void)argv;
     char buf[MAXBUF];
-    FRESULT fr = f_getcwd(buf, sizeof buf);
-    if (fr != FR_OK) {
-        printf_P(PSTR("error getting directory: %S\n"), ffw_error(fr));
+    if (ffw_check(f_getcwd(buf, sizeof buf), PSTR("getting directory"), NULL, NULL) != FR_OK)
         return;
-    }
     ffw_print_path(buf);
     putchar('\n');
 }
@@ -68,9 +65,7 @@ void cli_chdir(int argc, char* argv[])
         cli_pwd(argc, argv);
         return;
     }
-    FRESULT fr = f_chdir(argv[1]); /* Result of changing FAT's current directory. */
-    if (fr)
-        printf_P(PSTR("error changing directory: %S\n"), ffw_error(fr));
+    ffw_check(f_chdir(argv[1]), PSTR("changing directory"), NULL, NULL);
 }
 
 void cli_mkdir(int argc, char* argv[])
@@ -121,6 +116,7 @@ typedef struct {
 /** @brief Mutable listing counters and pagination state shared across entries. */
 typedef struct {
     uint8_t maxcnt;       /**< Wide-mode columns per row. */
+    uint8_t col;          /**< Columns printed in the current wide row. */
     UINT files;           /**< Non-directory entries printed. */
     UINT dirs;            /**< Directory entries printed. */
     uint32_t total_bytes; /**< Sum of visible non-directory file sizes. */
@@ -154,27 +150,20 @@ static bool parse_dir_dos_opt(const char* spec, void* ctx)
             opts->paged = true;
             return true;
         }
-#if FEAT_DIR_SORT
-        if (c == 'o') {
-            opts->sort_key = SORT_NAME;
-            opts->sort_rev = false;
-            opts->dirs_first = false;
-            return true;
-        }
-#endif
-        return false;
+        if (!FEAT_DIR_SORT || c != 'o')
+            return false;
     }
 #if FEAT_DIR_SORT
     if (c == 'o') {
         const char* p = spec + 1;
         if (*p == ':')
             p++;
-        if (*p == '\0')
-            return false;
         uint8_t key = SORT_NONE;
         bool rev = false;
         bool dirs_first = false;
         bool next_rev = false;
+        if (spec[1] != '\0' && *p == '\0')
+            return false;
         for (; *p; p++) {
             char k = tolower((unsigned char)*p);
             if (k == '-') {
@@ -227,13 +216,21 @@ static bool parse_dir_unix_opt(char flag, void* ctx)
     }
 }
 
+static void put_line(const char* s)
+{
+    fputs(s, stdout);
+    putchar('\n');
+}
+
 static void print_attrs(BYTE fattrib)
 {
-    putchar((fattrib & AM_DIR) ? 'd' : '-');
-    putchar((fattrib & AM_RDO) ? 'r' : '-');
-    putchar((fattrib & AM_HID) ? 'h' : '-');
-    putchar((fattrib & AM_SYS) ? 's' : '-');
-    putchar((fattrib & AM_ARC) ? 'a' : '-');
+    static const uint8_t attr_bits[5] PROGMEM = { AM_DIR, AM_RDO, AM_HID, AM_SYS, AM_ARC };
+    static const char attr_chars[5] PROGMEM = "drhsa";
+    for (uint8_t i = 0; i < sizeof attr_bits; i++) {
+        uint8_t bit = pgm_read_byte(&attr_bits[i]);
+        char ch = pgm_read_byte(&attr_chars[i]);
+        putchar((fattrib & bit) ? ch : '-');
+    }
 }
 
 /* Keep MAXBUF off cli_dir()'s frame before dir_run_sorted() allocates its buffer. */
@@ -266,7 +263,6 @@ static NOINLINE uint8_t print_dos_dir_header(const char* dir_path)
 static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_state_t* st)
 {
     bool is_dir = (e->fattrib & AM_DIR) != 0;
-    UINT cnt = st->files + st->dirs;
     if (is_dir)
         st->dirs++;
     else {
@@ -288,7 +284,7 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_st
                 printf_P(PSTR("%04u-%02u-%02u %02u:%02u "),
                          (unsigned)((e->fdate >> 9) + 1980), mon, day,
                          (unsigned)(e->ftime >> 11), (unsigned)((e->ftime >> 5) & 0x3f));
-            printf_P(PSTR("%s\n"), e->fname);
+            put_line(e->fname);
         } else {
             char base[9];
             const char* dot = e->fname[0] == '.' ? NULL : strchr(e->fname, '.');
@@ -306,42 +302,41 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_st
             if (!valid_date) {
                 fputs_P(PSTR("-- -- -- --:--\n"), stdout);
             } else {
-                unsigned year = ((e->fdate >> 9) + 1980) % 100;
-                unsigned hour = e->ftime >> 11;
+                uint8_t year = (uint8_t)((e->fdate >> 9) + 80);
+                while (year >= 100)
+                    year -= 100;
+                uint8_t hour = (uint8_t)(e->ftime >> 11);
                 char ampm = hour >= 12 ? 'p' : 'a';
-                hour %= 12;
+                if (hour >= 12)
+                    hour -= 12;
                 if (hour == 0)
                     hour = 12;
                 printf_P(PSTR("%02u-%02u-%02u %2u:%02u%c\n"),
-                         mon, day, year, hour, (unsigned)((e->ftime >> 5) & 0x3f), ampm);
+                         mon, day, (unsigned)year, (unsigned)hour,
+                         (unsigned)((e->ftime >> 5) & 0x3f), ampm);
             }
         }
         return !opts->paged || term_page(&st->lines, screenheight);
     }
 
-    if (cnt % st->maxcnt == 0 && cnt != 0) {
+    if (st->col >= st->maxcnt) {
+        st->col = 0;
         putchar('\n');
         if (opts->paged && !term_page(&st->lines, screenheight))
             return false;
     }
     char buf[15];
+    char* p = buf;
+    if (is_dir && !opts->unix_mode)
+        *p++ = '[';
     size_t len = strlen(e->fname);
-    if (is_dir) {
-        if (opts->unix_mode) {
-            memcpy(buf, e->fname, len);
-            buf[len++] = '/';
-            buf[len] = '\0';
-        } else {
-            buf[0] = '[';
-            memcpy(buf + 1, e->fname, len);
-            buf[len + 1] = ']';
-            buf[len + 2] = '\0';
-        }
-    } else {
-        memcpy(buf, e->fname, len + 1);
-    }
-    uint8_t col = cnt % st->maxcnt;
-    printf_P(col + 1 == st->maxcnt ? PSTR("%s") : PSTR("%-16s"), buf);
+    memcpy(p, e->fname, len);
+    p += len;
+    if (is_dir)
+        *p++ = opts->unix_mode ? '/' : ']';
+    *p = '\0';
+    st->col++;
+    printf_P(st->col == st->maxcnt ? PSTR("%s") : PSTR("%-16s"), buf);
     return true;
 }
 
@@ -400,13 +395,7 @@ static NOINLINE FRESULT dir_run_sorted(DIR* dir, FILINFO* finfo, const dir_opts_
             } else {
                 *overflow = true;
                 puts_P(PSTR("directory too large to sort; showing unsorted"));
-                for (UINT i = 0; i < n && !term_cancelled; i++) {
-                    if (!print_dir_entry(&entries[i], opts, st)) {
-                        st->stopped = true;
-                        break;
-                    }
-                }
-                return FR_OK;
+                break;
             }
         }
         fr = f_findnext(dir, finfo);
@@ -414,15 +403,17 @@ static NOINLINE FRESULT dir_run_sorted(DIR* dir, FILINFO* finfo, const dir_opts_
     if (term_cancelled || fr != FR_OK)
         return fr;
 
-    for (UINT gap = n / 2; gap > 0; gap /= 2) {
-        for (UINT i = gap; i < n; i++) {
-            dir_entry_t tmp = entries[i];
-            UINT j = i;
-            while (j >= gap && dir_cmp(&entries[j - gap], &tmp, opts) > 0) {
-                entries[j] = entries[j - gap];
-                j -= gap;
+    if (!*overflow) {
+        for (UINT gap = n / 2; gap > 0; gap /= 2) {
+            for (UINT i = gap; i < n; i++) {
+                dir_entry_t tmp = entries[i];
+                UINT j = i;
+                while (j >= gap && dir_cmp(&entries[j - gap], &tmp, opts) > 0) {
+                    entries[j] = entries[j - gap];
+                    j -= gap;
+                }
+                entries[j] = tmp;
             }
-            entries[j] = tmp;
         }
     }
     for (UINT i = 0; i < n && !term_cancelled; i++) {
@@ -471,10 +462,8 @@ void cli_dir(int argc, char* argv[])
         dir_path = parent ? parent : ".";
         fr = f_findfirst(&dir, &finfo, dir_path, pattern);
     }
-    if (fr != FR_OK) {
-        printf_P(PSTR("error opening directory: %S\n"), ffw_error(fr));
+    if (ffw_check(fr, PSTR("opening directory"), NULL, NULL) != FR_OK)
         return;
-    }
 
     uint8_t maxcnt = screenwidth / 16; /* Number of entry columns per row. */
     if (!maxcnt)
@@ -508,12 +497,13 @@ void cli_dir(int argc, char* argv[])
     if (term_cancelled || st.stopped)
         return;
     if (fr != FR_OK) {
-        printf_P(PSTR("\nerror reading directory: %S\n"), ffw_error(fr));
+        putchar('\n');
+        ffw_check(fr, PSTR("reading directory"), NULL, NULL);
         return;
     }
     UINT cnt = st.files + st.dirs;
     if (!cnt) {
-        puts_P(PSTR("file not found"));
+        puts_P(ffw_error(FR_NO_FILE));
         return;
     }
     if (unix_mode) {
@@ -524,47 +514,31 @@ void cli_dir(int argc, char* argv[])
     if (!opts.long_fmt)
         putchar('\n');
     printf_P(PSTR("%7u file(s) %8lu bytes\n"), st.files, (unsigned long)st.total_bytes);
+    printf_P(PSTR("%7u dir(s)"), st.dirs);
     uint32_t free_kib;
     if (ffw_getfree(NULL, &free_kib) == FR_OK)
-        printf_P(PSTR("%7u dir(s)  %8lu KiB free\n"), st.dirs, (unsigned long)free_kib);
-    else
-        printf_P(PSTR("%7u dir(s)\n"), st.dirs);
-}
-
-static bool parse_type_dos_opt(const char* spec, void* ctx)
-{
-    if (tolower((unsigned char)spec[0]) == 'p' && spec[1] == '\0') {
-        *(bool*)ctx = true;
-        return true;
-    }
-    return false;
-}
-
-static bool parse_cat_unix_opt(char flag, void* ctx)
-{
-    if (flag == 'm') {
-        *(bool*)ctx = true;
-        return true;
-    }
-    return false;
+        printf_P(PSTR("  %8lu KiB free"), (unsigned long)free_kib);
+    putchar('\n');
 }
 
 void cli_type(int argc, char* argv[])
 {
     bool paged = argv[0][0] == 'm';
-    if (argv[0][0] == 't')
-        argc = parse_dos_opts(argc, argv, parse_type_dos_opt, &paged);
-    else if (argv[0][0] == 'c')
-        argc = parse_unix_opts(argc, argv, parse_cat_unix_opt, &paged);
-    if (argc < 0)
-        return;
+    if (argv[0][0] == 't' || argv[0][0] == 'c') {
+        uint8_t mask;
+        bool dos = argv[0][0] == 't';
+        argc = parse_flag_opts(argc, argv, dos, dos ? PSTR("p") : PSTR("m"), &mask);
+        if (argc < 0)
+            return;
+        paged = mask != 0;
+    }
     if (argc < 2) {
         printf_P(PSTR("usage: %s <file> [file ...]\n"), argv[0]);
         return;
     }
 
     FIL fil;
-    uint8_t buf[64];
+    uint8_t buf[128];
     UINT count;
     uint8_t lines = 0, cols = 0;
     bool stopped = false;
@@ -582,19 +556,12 @@ void cli_type(int argc, char* argv[])
                 if (c != '\n' || !after_cr) {
                     uint8_t out = c == '\r' ? '\n' : c;
                     putchar(out);
-                    if (paged) {
-                        if (out == '\n') {
-                            cols = 0;
-                            if (!term_page(&lines, screenheight)) {
-                                stopped = true;
-                                break;
-                            }
-                        } else if (out >= ' ' && out <= 0x7e && ++cols >= screenwidth) {
-                            cols = 0;
-                            if (!term_page(&lines, screenheight)) {
-                                stopped = true;
-                                break;
-                            }
+                    if (paged && (out == '\n' ||
+                                  (out >= ' ' && out <= 0x7e && ++cols >= screenwidth))) {
+                        cols = 0;
+                        if (!term_page(&lines, screenheight)) {
+                            stopped = true;
+                            break;
                         }
                     }
                 }
@@ -606,70 +573,31 @@ void cli_type(int argc, char* argv[])
     term_watch_ctrl_c(false);
 }
 
-typedef struct {
-    bool overwrite;
-#if FEAT_RECURSIVE
-    bool recursive;
-#endif
-} copy_opts_t;
-
-static bool parse_copy_dos_opt(const char* spec, void* ctx)
-{
-    copy_opts_t* opts = ctx;
-    char c = tolower((unsigned char)spec[0]);
-    if (spec[1] != '\0')
-        return false;
-    if (c == 'y') {
-        opts->overwrite = true;
-        return true;
-    }
-#if FEAT_RECURSIVE
-    if (c == 's') {
-        opts->recursive = true;
-        return true;
-    }
-#endif
-    return false;
-}
-
-static bool parse_cp_unix_opt(char flag, void* ctx)
-{
-    copy_opts_t* opts = ctx;
-    if (flag == 'f') {
-        opts->overwrite = true;
-        return true;
-    }
-#if FEAT_RECURSIVE
-    if (flag == 'r' || flag == 'R') {
-        opts->recursive = true;
-        return true;
-    }
-#endif
-    return false;
-}
-
 void cli_copy(int argc, char* argv[])
 {
-    copy_opts_t opts = { 0 };
-    argc = argv[0][1] == 'p'
-        ? parse_unix_opts(argc, argv, parse_cp_unix_opt, &opts)
-        : parse_dos_opts(argc, argv, parse_copy_dos_opt, &opts);
+    uint8_t mask;
+    bool dos = argv[0][1] != 'p';
+    PGM_P flags = dos
+        ? (FEAT_RECURSIVE ? PSTR("ys") : PSTR("y"))
+        : (FEAT_RECURSIVE ? PSTR("frR") : PSTR("f"));
+    argc = parse_flag_opts(argc, argv, dos, flags, &mask);
     if (argc < 0)
         return;
     if (argc < 3) {
         printf_P(PSTR("usage: %s <from> <to>\n"), argv[0]);
         return;
     }
+    bool overwrite = (mask & 1) != 0;
 #if FEAT_RECURSIVE
-    if (opts.recursive) {
+    if (mask & 6) {
         term_watch_ctrl_c(true);
         for (int i = 1; i < argc - 1 && !term_cancelled; i++)
-            ffw_copy_tree(argv[i], argv[argc - 1], opts.overwrite, &term_cancelled);
+            ffw_copy_tree(argv[i], argv[argc - 1], overwrite, &term_cancelled);
         term_watch_ctrl_c(false);
         return;
     }
 #endif
-    ffw_iterate(opts.overwrite ? ffw_copy_overwrite : ffw_copy, argc - 2, &argv[1], argv[argc - 1]);
+    ffw_iterate(overwrite ? ffw_copy_overwrite : ffw_copy, argc - 2, &argv[1], argv[argc - 1]);
 }
 
 void cli_ren(int argc, char* argv[])
@@ -696,11 +624,11 @@ static void run_deltree(int count, char* paths[], bool force, bool dir_only)
         FILINFO fno;
         FRESULT fr = f_stat(paths[i], &fno);
         if (fr != FR_OK) {
-            printf_P(PSTR("error deleting '%s': %S\n"), paths[i], ffw_error(fr));
+            ffw_del_err(fr, paths[i]);
             continue;
         }
         if (dir_only && !(fno.fattrib & AM_DIR)) {
-            printf_P(PSTR("error deleting '%s': not a directory\n"), paths[i]);
+            ffw_del_type_err(paths[i], true);
             continue;
         }
         if (!force && !confirm_delete(paths[i]))
@@ -711,64 +639,33 @@ static void run_deltree(int count, char* paths[], bool force, bool dir_only)
     }
 }
 
-static bool parse_deltree_dos_opt(const char* spec, void* ctx)
-{
-#if FEAT_FORCE_DELETE
-    if (tolower((unsigned char)spec[0]) == 'y' && spec[1] == '\0') {
-        *(bool*)ctx = true;
-        return true;
-    }
-#else
-    (void)spec;
-    (void)ctx;
-#endif
-    return false;
-}
-
 void cli_deltree(int argc, char* argv[])
 {
-    bool force = false;
-    argc = parse_dos_opts(argc, argv, parse_deltree_dos_opt, &force);
+    uint8_t mask;
+    argc = parse_flag_opts(argc, argv, true, FEAT_FORCE_DELETE ? PSTR("y") : PSTR(""), &mask);
     if (argc < 0)
         return;
     if (argc < 2) {
         puts_P(PSTR("usage: deltree <path>"));
         return;
     }
-    run_deltree(argc - 1, &argv[1], force, true);
+    run_deltree(argc - 1, &argv[1], mask != 0, true);
 }
 #endif
-
-typedef struct {
-    bool recursive;
-    bool force;
-} rm_opts_t;
-
-static bool parse_rm_unix_opt(char flag, void* ctx)
-{
-    rm_opts_t* opts = ctx;
-#if FEAT_RECURSIVE
-    if (flag == 'r' || flag == 'R') {
-        opts->recursive = true;
-        return true;
-    }
-#endif
-#if FEAT_FORCE_DELETE
-    if (flag == 'f') {
-        opts->force = true;
-        return true;
-    }
-#endif
-    (void)flag;
-    (void)opts;
-    return false;
-}
 
 void cli_del(int argc, char* argv[])
 {
     if (argv[0][0] == 'r' && argv[0][1] == 'm' && argv[0][2] == '\0') {
-        rm_opts_t opts = { false, false };
-        argc = parse_unix_opts(argc, argv, parse_rm_unix_opt, &opts);
+        uint8_t mask;
+        PGM_P flags =
+#if FEAT_RECURSIVE && FEAT_FORCE_DELETE
+            PSTR("rRf");
+#elif FEAT_RECURSIVE
+            PSTR("rR");
+#else
+            PSTR("");
+#endif
+        argc = parse_flag_opts(argc, argv, false, flags, &mask);
         if (argc < 0)
             return;
         if (argc < 2) {
@@ -776,8 +673,8 @@ void cli_del(int argc, char* argv[])
             return;
         }
 #if FEAT_RECURSIVE
-        if (opts.recursive) {
-            run_deltree(argc - 1, &argv[1], opts.force, false);
+        if (mask & 3) {
+            run_deltree(argc - 1, &argv[1], (mask & 4) != 0, false);
             return;
         }
 #endif
@@ -826,10 +723,8 @@ static FRESULT attrib_show(const TCHAR* path, const TCHAR* dummy, void* ctx)
     (void)ctx;
     FILINFO fno;
     FRESULT fr = f_stat(path, &fno);
-    if (fr != FR_OK) {
-        printf_P(PSTR("error reading '%s': %S\n"), path, ffw_error(fr));
+    if (ffw_check(fr, PSTR("reading"), path, NULL) != FR_OK)
         return fr;
-    }
     print_attrs(fno.fattrib);
     putchar(' ');
     ffw_print_path(path);
@@ -905,11 +800,8 @@ void cli_df(int argc, char* argv[])
     (void)argc;
     (void)argv;
     uint32_t total_kib, free_kib;
-    FRESULT fr = ffw_getfree(&total_kib, &free_kib);
-    if (fr != FR_OK) {
-        printf_P(PSTR("error reading free space: %S\n"), ffw_error(fr));
+    if (ffw_check(ffw_getfree(&total_kib, &free_kib), PSTR("reading free space"), NULL, NULL) != FR_OK)
         return;
-    }
     printf_P(PSTR("%lu KiB total, %lu KiB used, %lu KiB free\n"),
              (unsigned long)total_kib, (unsigned long)(total_kib - free_kib),
              (unsigned long)free_kib);
@@ -1171,17 +1063,52 @@ static void strip_eol(char* buf)
         buf[--len] = '\0';
 }
 
-static bool match_directive(char* line, PGM_P keyword, char** rest)
+static int read_script_line(FIL* fil, FILE* stream, char buf[MAXBUF])
 {
-    size_t len = strlen_P(keyword);
-    if (strncasecmp_P(line, keyword, len) != 0)
-        return false;
-    char next = line[len];
-    if (next != '\0' && next != ' ' && next != '\t')
-        return false;
-    if (rest)
-        *rest = skip_ws(line + len);
-    return true;
+#ifdef __AVR__
+    (void)fil;
+    return cli_readline(stream, buf, MAXBUF);
+#else
+    (void)stream;
+    return host_script_line(fil, buf);
+#endif
+}
+
+enum {
+    SDIR_ECHO_ON,
+    SDIR_ECHO_OFF,
+#if FEAT_SCRIPT_FLOW
+    SDIR_IF,
+    SDIR_GOTO,
+    SDIR_EXIT,
+    SDIR_RETURN,
+#endif
+    SDIR_COUNT
+};
+
+static const char script_dirs[] PROGMEM =
+    "echo_on\0"
+    "echo_off\0"
+#if FEAT_SCRIPT_FLOW
+    "if\0"
+    "goto\0"
+    "exit\0"
+    "return\0"
+#endif
+    ;
+
+static int8_t match_script_dir(char* line, char** rest)
+{
+    char* p = line;
+    while (*p && *p != ' ' && *p != '\t')
+        p++;
+    char saved = *p;
+    *p = '\0';
+    int8_t idx = find_pgm_string(line, script_dirs, SDIR_COUNT);
+    *p = saved;
+    if (idx >= 0 && rest)
+        *rest = skip_ws(p);
+    return idx;
 }
 
 static NOINLINE bool expand_script_line(char buf[MAXBUF], const char* script, int argc, char* argv[])
@@ -1199,24 +1126,23 @@ static NOINLINE bool expand_script_line(char buf[MAXBUF], const char* script, in
                 int idx = next - '0';
                 const char* val = (idx < argc && argv) ? argv[idx] : (idx == 0 ? script : "");
                 size_t vlen = strlen(val);
-                if (out + vlen >= MAXBUF) {
-                    puts_P(PSTR("command line is too long"));
-                    return false;
-                }
+                if (out + vlen >= MAXBUF)
+                    goto too_long;
                 memcpy(tmp + out, val, vlen);
                 out += vlen;
                 continue;
             }
         }
-        if (out + 1 >= MAXBUF) {
-            puts_P(PSTR("command line is too long"));
-            return false;
-        }
+        if (out + 1 >= MAXBUF)
+            goto too_long;
         tmp[out++] = c;
     }
     tmp[out] = '\0';
     memcpy(buf, tmp, out + 1);
     return true;
+too_long:
+    puts_P(PSTR("command line is too long"));
+    return false;
 }
 
 #if FEAT_SCRIPT_FLOW
@@ -1244,33 +1170,26 @@ static bool seek_script_label(FIL* fil, FILE* stream, const char* target, char b
 {
     if (*target == ':')
         target++;
-    char want[32];
-    size_t wlen = 0;
-    while (target[wlen] && target[wlen] != ' ' && target[wlen] != '\t' && wlen + 1 < sizeof want) {
-        want[wlen] = target[wlen];
-        wlen++;
-    }
-    want[wlen] = '\0';
-    if (!wlen) {
+    char* cursor = (char*)target;
+    script_tok_t want = next_script_tok(&cursor);
+    if (!want.len) {
         puts_P(PSTR("usage: goto <label>"));
         return false;
     }
+    if (want.len >= 32)
+        want.len = 31;
+    char want_buf[32];
+    memcpy(want_buf, want.ptr, want.len);
+    want_buf[want.len] = '\0';
     if (f_lseek(fil, 0) != FR_OK)
         return false;
 #ifdef __AVR__
     clearerr(stream);
-#else
-    (void)stream;
 #endif
     bool found = false;
     term_watch_ctrl_c(true);
     while (!term_cancelled) {
-        int result;
-#ifdef __AVR__
-        result = cli_readline(stream, buf, MAXBUF);
-#else
-        result = host_script_line(fil, buf);
-#endif
+        int result = read_script_line(fil, stream, buf);
         if (result == 0)
             break;
         if (result < 0)
@@ -1280,30 +1199,37 @@ static bool seek_script_label(FIL* fil, FILE* stream, const char* target, char b
         if (!is_label_line(p))
             continue;
         p++;
-        size_t llen = 0;
-        while (p[llen] && p[llen] != ' ' && p[llen] != '\t')
-            llen++;
-        if (llen == wlen && strncasecmp(p, want, wlen) == 0) {
+        script_tok_t lbl = next_script_tok(&p);
+        if (lbl.len == want.len && strncasecmp(lbl.ptr, want_buf, want.len) == 0) {
             found = true;
             break;
         }
     }
     term_watch_ctrl_c(false);
     if (!found && !term_cancelled)
-        printf_P(PSTR("label not found: %s\n"), want);
+        printf_P(PSTR("label not found: %s\n"), want_buf);
     return found;
+}
+
+static bool tok_is_P(script_tok_t tok, PGM_P lit)
+{
+    char saved = tok.ptr[tok.len];
+    tok.ptr[tok.len] = '\0';
+    bool eq = strcasecmp_P(tok.ptr, lit) == 0;
+    tok.ptr[tok.len] = saved;
+    return eq;
 }
 
 static bool eval_script_if(char* args, char** tail)
 {
     bool negate = false;
     script_tok_t tok = next_script_tok(&args);
-    if (tok.len == 3 && strncasecmp_P(tok.ptr, PSTR("not"), 3) == 0) {
+    if (tok_is_P(tok, PSTR("not"))) {
         negate = true;
         tok = next_script_tok(&args);
     }
     bool cond = false;
-    if (tok.len == 5 && strncasecmp_P(tok.ptr, PSTR("exist"), 5) == 0) {
+    if (tok_is_P(tok, PSTR("exist"))) {
         script_tok_t path = next_script_tok(&args);
         if (!path.len) {
             puts_P(PSTR("usage: if [not] exist <path> <cmd>"));
@@ -1357,18 +1283,14 @@ void cli_exec(const char* filename, int argc, char* argv[])
     bool echo = (script_state & SCRIPT_ECHO_BIT) != 0;
     bool done = false;
     int result; /* Distinguish a valid line, overlong line and end of input. */
-#ifdef __AVR__
-    while (!done && !term_cancelled && (result = cli_readline(stream, buf, sizeof buf)) != 0) {
-#else
-    while (!done && !term_cancelled && (result = host_script_line(&fil, buf)) != 0) {
-#endif
+    while (!done && !term_cancelled && (result = read_script_line(&fil, stream, buf)) != 0) {
         if (result < 0)
             continue;
         strip_eol(buf);
         char* raw = skip_ws(buf);
         if (*raw == '\0' || *raw == ';')
             continue;
-        if (!expand_script_line(buf, filename, argc, argv))
+        if (strpbrk_P(buf, PSTR("$%")) && !expand_script_line(buf, filename, argc, argv))
             continue;
         char* line = skip_ws(buf);
         if (*line == '\0' || *line == ';')
@@ -1378,43 +1300,37 @@ void cli_exec(const char* filename, int argc, char* argv[])
             continue;
 #endif
         char* rest;
-        if (match_directive(line, PSTR("echo_on"), &rest) && *rest == '\0') {
-            echo = true;
-            continue;
-        }
-        if (match_directive(line, PSTR("echo_off"), &rest) && *rest == '\0') {
-            echo = false;
+        int8_t dir = match_script_dir(line, &rest);
+        if ((dir == SDIR_ECHO_ON || dir == SDIR_ECHO_OFF) && *rest == '\0') {
+            echo = dir == SDIR_ECHO_ON;
             continue;
         }
         if (echo) {
             ffw_print_path(filename);
             putchar('>');
-            puts(line);
+            put_line(line);
         }
         bool consumed = false;
 #if FEAT_SCRIPT_FLOW
         for (;;) {
-            if (match_directive(line, PSTR("if"), &rest)) {
+            if (dir == SDIR_IF) {
                 char* next_line;
                 if (!eval_script_if(rest, &next_line)) {
                     consumed = true;
                     break;
                 }
                 line = next_line;
+                dir = match_script_dir(line, &rest);
                 continue;
             }
-            if (match_directive(line, PSTR("echo_on"), &rest) && *rest == '\0') {
-                echo = true;
+            if ((dir == SDIR_ECHO_ON || dir == SDIR_ECHO_OFF) && *rest == '\0') {
+                echo = dir == SDIR_ECHO_ON;
                 consumed = true;
-            } else if (match_directive(line, PSTR("echo_off"), &rest) && *rest == '\0') {
-                echo = false;
-                consumed = true;
-            } else if (match_directive(line, PSTR("goto"), &rest)) {
+            } else if (dir == SDIR_GOTO) {
                 if (!seek_script_label(&fil, stream, rest, buf))
                     done = true;
                 consumed = true;
-            } else if ((match_directive(line, PSTR("exit"), &rest) ||
-                        match_directive(line, PSTR("return"), &rest)) && *rest == '\0') {
+            } else if ((dir == SDIR_EXIT || dir == SDIR_RETURN) && *rest == '\0') {
                 done = true;
                 consumed = true;
             }

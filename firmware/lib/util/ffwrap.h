@@ -35,6 +35,7 @@
 #include <stdio.h>
 
 #include "ff.h"
+#include "harvard.h"
 
 /** @brief Filesystem operation used for each matched source path.
  * @param path_old Matched source path.
@@ -153,6 +154,27 @@ FRESULT ffw_write(FIL* fil, const void* buff, UINT btw, UINT* bw);
  * @return FatFs result, with a diagnostic on failure.
  */
 FRESULT ffw_seek(FIL* fil, FSIZE_t ofs);
+/** @brief Print a formatted FatFs diagnostic when fr is not FR_OK.
+ * Formats `error <op>[ '<arg1>'[ to '<arg2>']]: <ffw_error(fr)>\n`.
+ * @param fr FatFs result to check.
+ * @param op Operation phrase in program memory (for example `PSTR("opening")`).
+ * @param arg1 Optional primary path argument, or NULL.
+ * @param arg2 Optional destination path argument, or NULL.
+ * @return Original FatFs result.
+ */
+FRESULT ffw_check(FRESULT fr, PGM_P op, const char* arg1, const char* arg2);
+/** @brief Print a deletion diagnostic for a failed FatFs operation.
+ * @param fr FatFs result to check.
+ * @param path Target path printed in single quotes.
+ * @return Original FatFs result.
+ */
+FRESULT ffw_del_err(FRESULT fr, const char* path);
+/** @brief Print a directory/file type mismatch diagnostic for deletion.
+ * @param path Target path printed in single quotes.
+ * @param want_dir True when a directory was required (`not a directory`),
+ * false when a regular file was required (`is a directory`).
+ */
+void ffw_del_type_err(const char* path, bool want_dir);
 /** @brief Delete a file or an empty directory.
  * @param path FAT path to remove.
  * @param dummy Unused second argument for operation_t callers.

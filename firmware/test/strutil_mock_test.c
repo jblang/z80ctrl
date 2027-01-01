@@ -48,6 +48,12 @@ static void check_parse_uint(void)
     assert(!parse_dec("0x10", 100, &value));
     assert(!parse_dec("101", 100, &value));
     assert(!parse_dec("12a", 100, &value));
+    assert(parse_hex("0X0", 0, &value) && value == 0);
+    assert(!parse_hex("0x ", 0xff, &value));
+    assert(parse_hex("ffffffff", UINT32_MAX, &value) && value == UINT32_MAX);
+    assert(!parse_hex("100000000", UINT32_MAX, &value));
+    assert(parse_dec("4294967295", UINT32_MAX, &value) && value == UINT32_MAX);
+    assert(!parse_dec("4294967296", UINT32_MAX, &value));
     assert(parse_hex_err("7f", 0xff, &value) && value == 0x7f && errors == 0);
     assert(!parse_dec_err("bad", 100, &value) && errors == 1);
     assert(value == 0x7f);
@@ -135,6 +141,22 @@ static void check_opt_parsers(void)
            !strcmp(dos_argv[3], "/TESTS/NEST") && !strcmp(dos_argv[4], "/*.TXT") &&
            !strcmp(dos_argv[5], "/A.TXT") && !strcmp(dos_argv[6], "/w") &&
            dos_argv[7] == NULL);
+
+    uint8_t flags = 0xff;
+    char* fu_argv[] = {"rm", "-rR", "--", "-f", "A.TXT", NULL};
+    argc = parse_flag_opts(5, fu_argv, false, PSTR("rRf"), &flags);
+    assert(argc == 3 && flags == 3);
+    assert(!strcmp(fu_argv[1], "-f") && !strcmp(fu_argv[2], "A.TXT") && fu_argv[3] == NULL);
+
+    before = errors;
+    char* fbad_argv[] = {"rm", "-rz", NULL};
+    assert(parse_flag_opts(2, fbad_argv, false, PSTR("rRf"), &flags) == -1);
+    assert(errors == before + 1);
+
+    char* fd_argv[] = {"copy", "/S", "/y", "/SUB", "--", "/y", NULL};
+    argc = parse_flag_opts(6, fd_argv, true, PSTR("ys"), &flags);
+    assert(argc == 3 && flags == 3);
+    assert(!strcmp(fd_argv[1], "/SUB") && !strcmp(fd_argv[2], "/y") && fd_argv[3] == NULL);
 }
 
 int main(void)

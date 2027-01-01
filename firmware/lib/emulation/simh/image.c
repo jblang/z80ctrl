@@ -253,12 +253,17 @@ static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, uint8_t 
     return FR_OK;
 }
 
+void simh_invalid_drive_error(uint8_t max_drive)
+{
+    printf_P(PSTR("error: valid drive numbers are 0-%d\n"), max_drive);
+}
+
 bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
 {
     bool automatic = FEAT_HARD_DISK && mode == SIMH_MOUNT_AUTO;
     if (unit >= SIMH_IMAGE_COUNT) {
         if (!automatic)
-            printf_P(PSTR("error: valid drive numbers are 0-%d\n"), SIMH_IMAGE_COUNT - 1);
+            simh_invalid_drive_error(SIMH_IMAGE_COUNT - 1);
         return false;
     }
     if (simh_image_unmount(unit) != FR_OK)

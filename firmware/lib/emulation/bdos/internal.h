@@ -134,6 +134,7 @@ FRESULT path_exact(const char* root, const uint8_t* name,
 FRESULT path_resolve(const char* root, uint8_t user, const uint8_t* name,
                      char out[BDOS_PATH_MAX]);
 bool path_wildcard(const uint8_t* name);
+void path_too_long_error(const char* name);
 bool path_representable(const FILINFO* info);
 FRESULT path_next_exposed(DIR* dir, FILINFO* info, uint8_t name[11]);
 FRESULT path_next_match(DIR* dir, const uint8_t* mask, FILINFO* info,

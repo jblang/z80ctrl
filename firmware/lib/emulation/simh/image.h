@@ -126,6 +126,10 @@ void simh_image_sync_all(bool flush_floppy);
  * Use after media removal or an unrecoverable disk error.
  */
 void simh_image_drop_all(void);
+/** @brief Report an out-of-range monitor drive number.
+ * @param max_drive Largest valid zero-based drive number.
+ */
+void simh_invalid_drive_error(uint8_t max_drive);
 /** @brief Replace a slot's image and detect its layout from drive letter, size, and mode.
  * First unmounts the old image. A failed flush or close aborts replacement.
  * Slots A–H (0–7) accept 77- or 254-track 137-byte floppies or raw 512-byte

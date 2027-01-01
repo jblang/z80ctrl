@@ -27,9 +27,7 @@
  */
 
 #include <ctype.h>
-#include <errno.h>
 #include <stdio.h>
-#include <stdlib.h>
 
 #include "strutil.h"
 #include "compiler.h"
@@ -72,12 +70,12 @@ uint8_t filename_with_suffix(char* dest, size_t capacity, const char* name, PGM_
     return 1;
 }
 
-const char* skip_strings(const char* str, uint32_t count)
+const char* skip_strings(const char* str, uint8_t count)
 {
     /* Program-memory cursor through the packed entries. */
     const char* p;
     /* Number of entries skipped. */
-    uint32_t i;
+    uint8_t i;
     for (p = str, i = 0; i < count; i++)
         while (pgm_read_byte(p++))
             ;
@@ -90,17 +88,30 @@ bool parse_uint(const char* text, uint8_t base, uint32_t max, uint32_t* out)
         text++;
     if (*text == '+')
         text++;
-    if (base == 16 ? !isxdigit((unsigned char)*text) : !isdigit((unsigned char)*text))
-        return false;
+    if (base == 16 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
+        text += 2;
 
-    /* First character left by strtoul, then the first non-space trailing character. */
-    char* end;
-    errno = 0;
-    /* Candidate prior to the maximum and overflow checks. */
-    unsigned long value = strtoul(text, &end, base);
-    while (isspace((unsigned char)*end))
-        end++;
-    if (*end != '\0' || errno == ERANGE || value > max)
+    uint32_t value = 0;
+    bool have_digit = false;
+    for (; *text; text++) {
+        uint8_t c = (uint8_t)*text;
+        uint8_t d;
+        if (c >= '0' && c <= '9')
+            d = c - '0';
+        else if (base == 16 && (c | 0x20) >= 'a' && (c | 0x20) <= 'f')
+            d = (uint8_t)((c | 0x20) - 'a' + 10);
+        else
+            break;
+        if (d > max || value > (max - d) / base)
+            return false;
+        value = value * base + d;
+        have_digit = true;
+    }
+    if (!have_digit)
+        return false;
+    while (isspace((unsigned char)*text))
+        text++;
+    if (*text != '\0')
         return false;
     *out = value;
     return true;
@@ -113,6 +124,26 @@ bool parse_uint_err(const char* text, uint8_t base, uint32_t max, uint32_t* out)
         return false;
     }
     return true;
+}
+
+bool parse_hex(const char* text, uint32_t max, uint32_t* out)
+{
+    return parse_uint(text, 16, max, out);
+}
+
+bool parse_dec(const char* text, uint32_t max, uint32_t* out)
+{
+    return parse_uint(text, 10, max, out);
+}
+
+bool parse_hex_err(const char* text, uint32_t max, uint32_t* out)
+{
+    return parse_uint_err(text, 16, max, out);
+}
+
+bool parse_dec_err(const char* text, uint32_t max, uint32_t* out)
+{
+    return parse_uint_err(text, 10, max, out);
 }
 
 bool parse_addr_range(const char* s1, const char* s2, uint32_t max, uint32_t* start, uint32_t* end)
@@ -141,24 +172,31 @@ int8_t find_pgm_string(const char* text, PGM_P packed_list, uint8_t count)
     return -1;
 }
 
-int parse_unix_opts(int argc, char* argv[], opt_unix_fn match, void* ctx)
+static int parse_opts_core(int argc, char* argv[], bool dos,
+                           opt_unix_fn ufn, opt_dos_fn dfn, void* ctx)
 {
     int out = 1;
     bool end_opts = false;
+    char prefix = dos ? '/' : '-';
     for (int i = 1; i < argc; i++) {
         char* arg = argv[i];
         if (!end_opts && strcmp_P(arg, PSTR("--")) == 0) {
             end_opts = true;
             continue;
         }
-        if (!end_opts && arg[0] == '-' && arg[1] != '\0') {
-            for (const char* p = arg + 1; *p; p++) {
-                if (!match(*p, ctx)) {
-                    printf_P(PSTR("invalid option: -%c\n"), *p);
-                    return -1;
+        if (!end_opts && arg[0] == prefix && arg[1] != '\0') {
+            if (dos) {
+                if (!strpbrk_P(arg + 1, PSTR("/\\.*?")) && dfn(arg + 1, ctx))
+                    continue;
+            } else {
+                for (const char* p = arg + 1; *p; p++) {
+                    if (!ufn(*p, ctx)) {
+                        printf_P(PSTR("invalid option: -%c\n"), *p);
+                        return -1;
+                    }
                 }
+                continue;
             }
-            continue;
         }
         argv[out++] = arg;
     }
@@ -166,22 +204,45 @@ int parse_unix_opts(int argc, char* argv[], opt_unix_fn match, void* ctx)
     return out;
 }
 
+int parse_unix_opts(int argc, char* argv[], opt_unix_fn match, void* ctx)
+{
+    return parse_opts_core(argc, argv, false, match, NULL, ctx);
+}
+
 int parse_dos_opts(int argc, char* argv[], opt_dos_fn match, void* ctx)
 {
-    int out = 1;
-    bool end_opts = false;
-    for (int i = 1; i < argc; i++) {
-        char* arg = argv[i];
-        if (!end_opts && strcmp_P(arg, PSTR("--")) == 0) {
-            end_opts = true;
-            continue;
+    return parse_opts_core(argc, argv, true, NULL, match, ctx);
+}
+
+typedef struct {
+    PGM_P flags;
+    uint8_t* mask;
+} flag_opt_ctx_t;
+
+static bool match_flag_unix(char flag, void* ctx)
+{
+    flag_opt_ctx_t* fc = ctx;
+    for (uint8_t i = 0;; i++) {
+        char c = (char)pgm_read_byte(fc->flags + i);
+        if (!c)
+            return false;
+        if (c == flag) {
+            *fc->mask |= (uint8_t)(1u << i);
+            return true;
         }
-        if (!end_opts && arg[0] == '/' && arg[1] != '\0' &&
-            !strpbrk_P(arg + 1, PSTR("/\\.*?")) && match(arg + 1, ctx)) {
-            continue;
-        }
-        argv[out++] = arg;
     }
-    argv[out] = NULL;
-    return out;
+}
+
+static bool match_flag_dos(const char* spec, void* ctx)
+{
+    if (spec[1] != '\0')
+        return false;
+    return match_flag_unix((char)tolower((unsigned char)spec[0]), ctx);
+}
+
+int parse_flag_opts(int argc, char* argv[], bool dos, PGM_P flags, uint8_t* mask)
+{
+    *mask = 0;
+    flag_opt_ctx_t fc = { flags, mask };
+    return parse_opts_core(argc, argv, dos, match_flag_unix, match_flag_dos, &fc);
 }
