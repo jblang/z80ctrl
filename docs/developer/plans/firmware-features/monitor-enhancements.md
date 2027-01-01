@@ -1,115 +1,256 @@
 # Monitor enhancements
 
-**Open · 2027-01-01.** No implementation started; created to track monitor
-command enhancements that replace CP/M utilities excluded from the
-[SD card software distribution].
+**Open · 2027-01-01.** Design settled; no implementation started.
 
-**Next.** Record the Rev 6 flash and static SRAM baseline, then settle command
-syntax, option flags, and feature-flag gating for long `dir`, FAT attribute
-editing, and `copy` timestamp/verify options before implementing.
+**Next.** Record the Rev 6 flash and static SRAM baseline with
+`docs/review.py size` (Milestone 1), then implement the shared path/switch
+helpers and `\` display convention (Milestone 2).
 
 ## Original plan
 
-Starting from `a8ca0ac`, add monitor equivalents for three RomWBW `/TOOLS/`
-utilities (`ZXD.COM`, `FILEATTR.COM`, and `COPY.COM` plus their `.CFG` files)
-excluded during Phase 1 curation of the [SD card software distribution].
-Keeping these capabilities in the monitor leaves `/TOOLS/` lean and avoids
-redundant `.COM` wrappers.
+Starting from `a8ca0ac` (design finalized at `cca379e`), bring FatFs file,
+volume, and script management into
+the monitor rather than shipping redundant CP/M wrappers (`ZXD.COM`,
+`FILEATTR.COM`, `COPY.COM`, and their `.CFG` files) under `/TOOLS/` in the
+[SD card software distribution]. Reusable primitives live in [ffwrap.c] behind
+thin `cli_*` wrappers in [file.c], with familiar Windows (`/`) and Unix (`-`)
+command variants kept minimal, low-flash, and practical for z80ctrl rather than
+attempting full DOS or Unix parity.
 
-**Observable result.** Users can inspect FAT file sizes, modification
-timestamps, and attributes directly from the monitor, view and change FAT
-attributes without a CP/M utility, and preserve timestamps or verify copies
-with monitor `copy`/`cp`, all within Rev 6 flash and SRAM budgets.
+**Observable result.** From the monitor prompt, users can inspect wide or
+detailed directory listings (with paging and optional sorting), view and edit
+FAT attributes, update timestamps, copy files with preserved timestamps and
+optional overwrite, delete files, empty directories, or trees safely, check
+free space, sync and swap the SD card with automatic remount, optionally
+manage volume labels, and run parameterized `.Z8C`/`.SUB`/`.BAT` scripts
+with basic CP/M `DO`-style control flow—all within Rev 6 flash and SRAM
+budgets.
 
-**Scope.**
+## Scope
 
-- **In scope:** Long-format `dir` (`cli_dir`), a FAT file attribute command
-  using FatFs `f_chmod`, timestamp preservation and optional read-back verify
-  in `copy`/`cp` (`cli_copy` / `f_copy`), host unit and integration tests,
-  Rev 6 flash and SRAM measurements, and monitor documentation updates
-  ([monitor-commands.md] and [monitor.md]).
-- **Out of scope:** Heavier search, diff, and reporting utilities (`FIND`,
-  `COMPARE`, `DF`, `TREE`, `HEXDUMP`), which remain candidates for native Z80
-  `.PRG` utilities under Phase 3 of the [SD card software distribution] so
-  the monitor stays tight in AVR flash; CP/M `PIP` text-filter pipelines
-  (`[T8]`/`[U]`/`[Z]`, `RDR:`/`PUN:`/`LST:`).
-
-## Planned enhancements
-
-| Enhancement | Replaces | Current code |
+| Area | Disposition | Summary |
 | --- | --- | --- |
-| Long-format `dir` | `ZXD.COM` + `ZXD.CFG` | `cli_dir()` in [file.c] prints wide `%-13s` names for both `dir` and `ls`. |
-| FAT attribute command | `FILEATTR.COM` + `FA16.CFG` | `FF_USE_CHMOD` is `1` in [ffconf.h]; `fat_guard_mutation()` in [ffwrap.c] protects active mounts and shares. |
-| `copy`/`cp` timestamps & verify | `COPY.COM` + `COPY.CFG` | `f_copy()` in [ffwrap.c] copies in `FF_MAX_SS` chunks without copying `fdate`/`ftime` or verifying written bytes. |
+| FatFs wrappers & CLI | In scope | Reusable `ffw_*` primitives in [ffwrap.c] / [ffwrap.h] with thin `cli_*` wrappers in [file.c] for syntax, formatting, and prompts. |
+| Path & switch conventions | In scope | Accept `/` and `\` on input, display `\` across the monitor UI, disambiguate `/switch` from `/path` on Windows-variant commands, and update affected tests and docs. |
+| File & volume commands | In scope | Wide and detailed `dir`/`ls`, paged `type`/`cat`/`more`, `attrib` plus hidden `chmod` stub, `touch`, `copy`/`cp`, typed `del`/`era`/`rm` and `rmdir`/`rd`, `pwd`, `cd`/`chdir`, `df`, recursive delete, SD `sync` and automatic card-swap recovery, and optional volume labels. |
+| `.Z8C` scripting | In scope | Treat `.SUB` and `.BAT` the same as `.Z8C` in lookup (`.COM` → `.PRG` → `.Z8C` → `.SUB` → `.BAT` per directory; `AUTOEXEC.Z8C` stays the boot script). Positional parameter expansion (`$0`–`$9`, `%0`–`%9`), `echo`, `pause`, `defecho [on\|off]` (default `off`), script-only `echo_on`/`echo_off`, `rem`/`;` comments, and optional `do`, `:label`, `goto`, single-line `if`, and `exit`/`return`. |
+| Feature flags | In scope | Five targeted flags in [emulation_config.h], exposed via `cli_features` in [cli.c], updated in `firmware/Doxyfile`, `docs/audit_doxygen.py`, and `firmware/test/host_cases.py`, and documented in [avr.ini] and [custom-firmware.md]. |
+| Verification & docs | In scope | Host unit/integration tests, conditional builds, Rev 6 size deltas, disposable-card spot-checks (including physical card swap), and user/reference doc updates. |
+| Destructive / heavy FatFs | Out of scope | `f_mkfs` / `f_fdisk` (destructive and heavy in flash), `f_expand`, and `f_truncate`. |
+| `copy` verify (`/v`) | Out of scope | Omitted to keep `copy`/`cp` lean (timestamp preservation and overwrite only). |
+| Full POSIX `chmod` | Out of scope | POSIX `+r` conflicts with FAT `AM_RDO`; provide only a hidden `chmod` stub directing users to `attrib`. |
+| Extra `.Z8C` syntax | Out of scope | `shift`, multi-line `if`/`else`/`endif` blocks, and `if error` status tracking. |
+| Native `.PRG` candidates | Out of scope | Search, diff, and reporting utilities (`FIND`, `COMPARE`, `TREE`, `HEXDUMP`) remain candidates for Phase 3 of the [SD card software distribution]. |
+| CP/M `PIP` pipelines | Out of scope | Text-filter pipelines (`[T8]`/`[U]`/`[Z]`, `RDR:`/`PUN:`/`LST:`). |
 
-### Long-format `dir`
+## Design
 
-- **Current state:** [cli_commands.h] already describes `dir` as
-  `"shows directory listing in long format"` and `ls` as
-  `"shows directory listing in wide format"`, but both dispatch to `cli_dir()`
-  in [file.c], which currently prints only wide `%-13s` names.
-- **Target:** Keep `ls` wide and implement long format in `dir` showing file
-  size, FAT modification date and time (`FILINFO.fdate` / `FILINFO.ftime`), and
-  attributes (`R`/`H`/`S`/`A` or `<DIR>`).
-- **Decisions to settle:** Exact column layout for 80-column terminals, byte
-  and item summary line, handling of zero or unset timestamps when no RTC is
-  present, and whether `dir` keeps wildcard and path handling identical to
-  `ls`.
+### Architecture and CLI conventions
 
-### FAT file attribute command
+- **Layering:** Keep generally usable filesystem operations in [ffwrap.c] /
+  [ffwrap.h] (`ffw_copy`, `ffw_chmod`, `ffw_touch`, `ffw_deltree`, file-only
+  and directory-only delete helpers, `ffw_getfree`,
+  `ffw_getlabel`/`ffw_setlabel`, `ffw_sync`). Keep option parsing, formatting,
+  and prompts in [file.c], with automatic stale-handle recovery wired into
+  volume-change checks.
+- **Baseline hooks already present:** [cli_commands.h] already describes `dir`
+  as long format and `ls` as wide format; `FF_USE_CHMOD` is already `1` in
+  [ffconf.h] (enabling `f_chmod` and `f_utime`); `fat_guard_mutation()`
+  already guards active mounts and shares.
+- **Path separators (no upstream FatFs patch):** Keep FatFs and `f_getcwd()`
+  using `/` internally. Accept both `/` and `\` everywhere on input
+  (including `resolve_absolute()` in [ffwrap.c]). Convert to `\` only at
+  monitor display boundaries (`z80ctrl:\>`, `dir`, `ls`, `pwd`, `path`,
+  `share`, etc.).
+- **`/switch` vs. `/path` disambiguation:** On Windows-variant commands, bare
+  `/`, tokens containing a second separator (`/` or `\`), `.`, or wildcards
+  (`*`, `?`), and non-matching `/NAME` tokens stay paths. Only tokens matching
+  that command's known switches parse as switches. Optional `--` ends switch
+  parsing, and `\` paths are always unambiguous.
+- **Zero-match wildcards:** `ffw_iterate()` reports `file not found` when a
+  pattern matches zero entries (confirming no existing test expects silent
+  zero-match).
 
-- **Current state:** `FF_USE_CHMOD` is already `1` in [ffconf.h] (so `f_chmod`
-  and `f_utime` are already enabled in FatFs), and `fat_guard_mutation()` in
-  [ffwrap.c] guards active mounts and shares.
-- **Target:** Add a compact monitor command (candidate names: `attrib` or
-  `chmod`) to display and modify FAT attributes (`R/O`, `SYS`, `HID`, `ARC` —
-  `AM_RDO`, `AM_SYS`, `AM_HID`, `AM_ARC`).
-- **Decisions to settle:** Command name and flag syntax (for example
-  `+r -r +s +h +a`), wildcard support via `ffw_iterate()`, interaction with
-  `fat_guard_mutation()`, and whether the command stays always-on or sits
-  behind a feature flag.
+### File and volume commands
 
-### `copy` / `cp` timestamp preservation and verify
+| Area | Windows (`/`) | Unix (`-`) | FatFs API | Feature flag | Behavior |
+| --- | --- | --- | --- | --- | --- |
+| Listing | `dir` (`/w`, `/a`, `/p`, `/o[:][-]n\|e\|s\|d\|g`) | `ls` (`-l`, `-a`, `-m`, `-S`, `-t`, `-r`, `-U`) | `f_findfirst`/`next`, `f_getfree` | Core & `/p`/`-m` always-on; sorting behind `FEAT_DIR_SORT` | `dir` defaults to detailed, unsorted FAT order; `ls` defaults to wide, sorted by name (when `FEAT_DIR_SORT=1`). Both hide `AM_HID`/`AM_SYS` unless `/a`/`-a`. `/p` and `-m` pause every `screenheight` lines via a shared keypress-wait helper (reused by `type /p`, `cat -m`, and `pause`). Detailed rows fit 40 columns: ISO `YYYY-MM-DD HH:MM`, attributes (`r-sa` / `d---`), `<DIR>`, `--` placeholders for `fdate == 0`, and total bytes + free space on `dir`. |
+| View | `type` (`/p`), `more` | `cat` (`-m`), `more` | `f_open`/`read` | Always-on | Display files; `/p` and `-m` pause every `screenheight` lines via the shared paging/keypress-wait helper. `more` aliases `type /p` (always paged, sharing the `cli_type` handler). |
+| Navigation | `cd`, `chdir` (0 args prints cwd) | `pwd` | `f_chdir`, `f_getcwd` | Always-on | Print cwd with `\` separator; change directory accepting `/` and `\`. |
+| Copy | `copy` (`/y` overwrite) | `cp` (`-f` overwrite) | `f_open`/`read`/`write`, `f_stat`, `f_utime` | Always-on | Always preserves source `fdate`/`ftime` via `f_stat` + `f_utime` after `f_close(&fdst)`. Overwrite is guarded by `fat_guard_mutation()`. |
+| Delete | `del`, `era` (files); `rd` (empty dirs) | `rm` (files; `-r` recursive); `rmdir` (empty dirs) | `f_unlink` | Always-on (`rm -r` behind `FEAT_DELTREE`) | `del`/`rm` reject directories (unless `rm -r`); `rmdir`/`rd` reject non-directories (fixes existing quirk where `rmdir FILE.TXT` deletes a file). |
+| Recursive delete | `deltree` (`[/y]`) | `rm -r` (`[-f]`) | `f_opendir`/`readdir`/`unlink` | `FEAT_DELTREE` (`/y`, `-f` behind `FEAT_FORCE_DELETE`) | Iterative constant-stack post-order deleter (~250 B stack at any depth), `fat_guard_mutation()` per entry, stops on `AM_RDO`, prompts `(y/N)`. |
+| Attributes | `attrib` (`+r/-r/+h/-h/+s/-s/+a/-a`, view mode) | `chmod` (hidden stub) | `f_chmod` | Always-on | `attrib [path]` displays attributes; modify mode is guarded by `fat_guard_mutation()`. Hidden `chmod` prints `use attrib`. |
+| Timestamps | — | `touch` | `f_open`, `f_utime` | Always-on | Create an empty file if missing, or stamp `get_fattime()` via `f_utime`. |
+| Free space | (`dir` footer) | `df` | `f_getfree` | Always-on | Display volume capacity and free space. |
+| Sync | `sync` | `sync` | `f_sync`, `CTRL_SYNC` | Always-on | Flush dirty floppy/block images (`simh_image_sync_all(true)`), cached BDOS writers (`bdos_close_cache()`), open native FAT handles, file-backed ACIA outputs, and issue `CTRL_SYNC` without ending a suspended session, unmounting images, or dropping shares. |
+| Volume label | `vol`, `label` | — | `f_getlabel`, `f_setlabel` | `FEAT_VOL_LABEL` (`FF_USE_LABEL`) | Display or set FAT volume label. |
 
-- **Current state:** `cli_copy()` in [file.c] calls
-  `ffw_iterate(ffw_copy, ...)` which invokes `f_copy()` in [ffwrap.c]. It
-  copies in `FF_MAX_SS` chunks using `FA_CREATE_NEW` without copying
-  `fdate`/`ftime` or verifying written data.
-- **Target:** Preserve source FAT modification timestamps on copy (`f_stat`
-  plus `f_utime`, respecting `FF_FS_NORTC` and missing timestamps) and
-  evaluate an optional read-back verify flag.
-- **Decisions to settle:** Whether timestamp preservation is unconditional or
-  opt-in, option syntax (`-v` / `/v` or similar consistent with monitor CLI
-  conventions), error reporting and partial-file cleanup on verify failure,
-  and stack/SRAM impact (avoiding extra 512-byte stack buffers on AVR).
+- **`dir` / `ls` sorting (`FEAT_DIR_SORT`) and paging:** Use a transient
+  stack-local bounded entry buffer (~22 B/entry, 128–256 entries, 0 B static
+  SRAM) and an iterative Shell sort (avoids linking avr-libc `malloc`/`free`
+  and `qsort`). Fall back to unsorted streaming when a directory exceeds the
+  cap. `/p` (DOS `dir`, `type`), `-m` (Unix `ls`, `cat`), and `more` paging
+  are always-on, pause every `screenheight` lines, and share a paging and
+  keypress-wait helper with `pause`. When `FEAT_DIR_SORT=0`, `dir` and `ls`
+  keep wide, long, `/a`/`-a`, and `/p`/`-m` streaming in FAT order.
+- **`sync` and automatic SD recovery on Rev 6:** Rev 5/6 boards and the
+  Adafruit breakout omit `SDEN` (socket power control) and `/SDCD` (card
+  detect) — see [classic-design.md] and [mmc.c]. `sync` flushes all dirty
+  buffers before power-off or live card removal without breaking an active
+  session; recovery after a card swap or unresponsive I/O failure requires no
+  explicit `remount` or `eject` command:
+  - In [mmc.c], set `Stat |= STA_NOINIT` on any unresponsive card I/O failure
+    (`select()` timeout or `send_cmd()` returning `0xFF`) and on entry to
+    `mmc_disk_initialize()` (so a failed init after a prior mount leaves the
+    drive uninitialized instead of appearing ready when `ty == 0`).
+  - Retry `send_cmd(CMD0, 0)` (up to 5 attempts with dummy clocks at
+    `FCLK_SLOW()`) so both newly inserted cards (native SD mode) and unremoved
+    cards (already in SPI mode with no `SDEN` power cycle) reset reliably to
+    Idle (`0x01`).
+  - Before dispatching a monitor command when `!(Stat & STA_NOINIT)`, issue a
+    fast `CMD13` (`SEND_STATUS`, `< 50 µs`, mandatory in SD/MMC SPI mode); a
+    pulled or freshly inserted card (in native SD mode) returns `0xFF`.
+  - On `CMD13` failure (or `STA_NOINIT` already set), drop stale in-RAM
+    disk-image, share, BDOS-cache, native-FAT, and file-backed ACIA state
+    without flushing writes to the card (FatFs `validate()` also rejects
+    stale `FIL` objects once `fs->id` increments), set `Stat |= STA_NOINIT`,
+    and let FatFs `mount_volume()` / `mmc_disk_initialize()` mount the new
+    card (printing `SD card remounted` when a card is present). Leaving
+    `Stat |= STA_NOINIT` when the socket is empty ensures non-SD commands
+    incur zero delay until a card is inserted, including after an
+    empty-socket boot.
+  Rev 6 hardware checks must confirm live card insertion does not brown out
+  the AVR and test `sync` → swap card → `dir` (first-try auto-remount),
+  empty-socket boot → insert card → `dir`, and `sync` → pull card → `help`
+  (no lag) → insert card → `dir`.
+
+### `.Z8C` scripts
+
+| Feature | Syntax | Flag | Behavior |
+| --- | --- | --- | --- |
+| Invocation & args | `<script>[.Z8C\|.SUB\|.BAT] [args...]` | Always-on | `find_program()` in [cli.c] tries `.Z8C`, `.SUB`, and `.BAT` (after `.COM` and `.PRG`) per directory and dispatches all three to `cli_exec()`; `AUTOEXEC.Z8C` remains the boot script. Expands `$0`–`$9` and `%0`–`%9` (`$$`/`%%` literal, empty if unset); replaces `"scripts take no arguments"`. |
+| Echo, pause & comments | `echo [text...]`, `pause [text...]`, `rem [text...]`, `;...` | Always-on | Normal commands usable interactively and in scripts: `echo` and `pause` share one implementation printing arguments verbatim (or blank); `pause` waits for a keypress (via the helper shared with `dir /p`, `type /p`, `ls -m`, and `cat -m`) before printing the final newline. `rem` and `;` (with or without following space) are comments. |
+| Script echo | `defecho [on\|off]`, `echo_on`, `echo_off` | Always-on | `defecho` queries or sets the default script echo state (initially `off`, 1 B static SRAM). `echo_on` and `echo_off` are script-only overrides inside `cli_exec()`, initialized from `defecho` on entry and restored when a nested script returns. |
+| Control flow | `do <script> [args...]`, `:label`, `goto <label>`, `if`, `exit`/`return` | `FEAT_SCRIPT_FLOW` | Single-line `if [not] exist <path> <cmd>` and `if [not] <a> == <b> <cmd>` (plus `!=`). |
+
+- **Label vs. Intel HEX:** Handle `:label` inside `cli_exec()` before
+  `cli_dispatch()`, requiring labels to start with `[A-Za-z_]` so Intel HEX
+  records (`:10...`, `:00000001FF`) in [cli.c] still dispatch normally.
+- **Script-only vs. general commands:** Handle `echo_on`, `echo_off`, `:label`,
+  `goto`, and `exit`/`return` solely inside `cli_exec()` (not in
+  [cli_commands.h]), keeping `help` clean and saving ~150 B flash; `echo`,
+  `defecho`, `rem`, `;`, `do`, and `pause` work anywhere.
+- **`if` string comparisons:** Compare raw tokens case-insensitively
+  (`==`/`!=`), so DOS-style quoted empty-argument checks
+  (`if "$1" == "" goto usage`) work without a separate quote parser.
+- **Zero-RAM `goto`:** Rewind with `f_lseek(&fil, 0)` and scan lines reusing
+  `buf` (0 B label-table RAM).
+- **Stack bounds:** Pass positional arguments as a `char* args[10]` slice
+  (20 B) alongside `script[MAXBUF]`, expand lines in a `NOINLINE` helper, and
+  cap script nesting depth at 3–4 levels.
+
+## Feature flags and size estimates
+
+Existing `rev6` ELF reference (before formal baseline run): ~89.8 KB / 130 KB
+flash, ~4.8 KB / 16 KB static SRAM. Record the formal baseline with
+`docs/review.py size` in Milestone 1 before editing firmware.
+
+### Always-on subtotal (estimated `rev6` delta)
+
+| Component | Est. Flash | Static SRAM | Notes |
+| --- | ---: | ---: | --- |
+| `dir`/`ls` detailed + wide, `/a`/`-a`, shared paging (`dir /p`, `type /p`, `ls -m`, `cat -m`, `more`), option helper | ~650–900 B | 0 B | Core long `dir` vs. wide `ls`, hidden/system filter, shared keypress-wait helper |
+| `attrib` + hidden `chmod` stub | ~500–700 B | 0 B | `f_chmod` (112 B) is already linked |
+| `touch` | ~250–400 B | 0 B | `f_utime` is enabled in [ffconf.h] |
+| `copy`/`cp` timestamps + `/y`/`-f` overwrite | ~200–300 B | 0 B | `f_stat` + `f_utime` + `fat_guard_mutation()` |
+| `del`/`rm` vs. `rmdir`/`rd` type checks | ~100–150 B | 0 B | Reject dirs in `del`/`rm`, files in `rmdir`/`rd` |
+| `pwd` + `cd` 0-arg + `\` display helper + `resolve_absolute()` `\` | ~150–250 B | 0 B | `f_getcwd` is already linked |
+| `df` + `dir` free-space footer | ~500–700 B | 0 B | ~350–500 B is `f_getfree` newly linked from `ff.c` |
+| `sync` | ~150–250 B | 0 B | Reuses `simh_image_sync_all`, `bdos_close_cache`, ACIA `f_sync`, `CTRL_SYNC` |
+| Automatic SD recovery (`CMD13`, `STA_NOINIT`/`CMD0` fixes, handle drop) | ~250–350 B | 0 B | Auto-remounts on swap/error in [mmc.c], [ffwrap.c], [cli.c] |
+| `.Z8C` args (`$0`–`$9`, `%0`–`%9`, `$$`/`%%`), `echo`/`pause`/`defecho`/`echo_on`/`echo_off`, `rem`/`;` | ~400–550 B | 1 B | Replaces `"scripts take no arguments"` in [cli.c] |
+| `cli_commands.h` table & help strings (always-on) | ~250–350 B | 0 B | With `FEAT_HELP_DESCRIPTIONS=1` |
+| **Always-on subtotal** | **~3.4–4.9 KB** | **1 B** | |
+
+### Feature flags (in [emulation_config.h])
+
+| Flag | Default | Est. Flash | Static SRAM | Transient stack | Gates |
+| --- | :---: | ---: | ---: | ---: | --- |
+| `FEAT_DIR_SORT` | `1` | ~550–800 B | 0 B | 2.8–5.6 KB | `dir`/`ls` Shell sort, `/o...`, `-S`/`-t`/`-r`/`-U`, and streaming fallback |
+| `FEAT_DELTREE` | `1` | ~700–1,000 B | 0 B | ~250 B | `ffw_deltree`, `deltree`, `rm -r`, `(y/N)` prompt |
+| `FEAT_FORCE_DELETE` | `0` | ~50–80 B | 0 B | 0 B | `deltree /y` and `rm -f` confirmation bypass (requires `FEAT_DELTREE`; `copy /y` and `cp -f` stay always-on) |
+| `FEAT_VOL_LABEL` | `0` | ~1,000–1,350 B | 0 B | ~50 B | `FF_USE_LABEL` in [ffconf.h], plus `vol` and `label` |
+| `FEAT_SCRIPT_FLOW` | `1` | ~650–950 B | 0 B | ~40 B | `do`, single-line `if` (`exist`, `==`/`!=`, `not`), `goto`, `:label`, `exit`/`return` (when `0`, `.Z8C` keeps args, `echo`/`pause`/`defecho`/`echo_on`/`echo_off`, and `rem`/`;`) |
+
+### Estimated `rev6` totals
+
+- **All flags off** (always-on only): **+3.4–4.9 KB** flash
+- **Stock defaults** (`DIR_SORT=1`, `DELTREE=1`, `SCRIPT_FLOW=1`;
+  `FORCE_DELETE=0`, `VOL_LABEL=0`): **+5.3–7.7 KB** flash (~32+ KB free)
+- **All flags on**: **+6.4–9.1 KB** flash (~31+ KB free)
+- **Static SRAM delta:** **1 B** across all configurations (`defecho` state).
 
 ## Milestones and acceptance checks
 
-1. **Baseline and CLI design:** Record the Rev 6 flash and static SRAM
-   baseline following [measuring-performance.md], and agree on command names,
-   flags, and output formats.
-2. **Implement long-format `dir`:** `dir` prints size, timestamp, and
-   attributes while `ls` stays wide. Host integration tests verify output,
-   wildcards, `Ctrl+C` cancellation, and empty or missing paths.
-3. **Implement FAT attribute command:** Display and toggle `R/O`, `SYS`,
-   `HID`, and `ARC` attributes. Host tests verify read-only protection and
-   `fat_guard_mutation()` behavior.
-4. **Enhance `copy`/`cp`:** Preserve FAT timestamps and (if adopted) support
-   verify mode without regressing sequential disk I/O speed or adding unsafe
-   AVR stack usage. Verify with host tests.
-5. **Size, build, and board verification:** Record Rev 6 flash and SRAM
-   deltas, run `python3 -B docs/review.py check` and
-   `python3 -B docs/check_links.py`, and spot-check on Rev 6 with a
-   disposable SD card.
+1. **Baseline measurement:** Record stock Rev 6 flash and static SRAM baseline
+   with `python3 -B docs/review.py size` following [measuring-performance.md].
+2. **Path conventions and shared helpers:** Update `resolve_absolute()`, add
+   the `\` display helper and shared `-`/`/` option parser (with `/path`
+   disambiguation and `--`), and update affected tests (`monitor.py`,
+   `romwbw.py`, `sd_dist.py`, `test_interactive.py`, `test_terminal.py`,
+   `rev6/console.py`, `test_board.py`, `cpm3_image.py`) and docs/READMEs.
+   Verify host tests pass with `/` and `\` inputs and `z80ctrl:\>` prompts.
+3. **`dir` and `ls` enhancements (`FEAT_DIR_SORT`):** Implement the wide and
+   detailed listing design, always-on `/p` (`dir`, `type`), `-m` (`ls`, `cat`),
+   and `more` paging via the shared keypress-wait helper, sorting, and cap
+   fallback. Verify with host tests covering `Ctrl+C`, wildcards,
+   empty/missing paths, paging (`dir /p`, `type /p`, `ls -m`, `cat -m`,
+   `more`), cap fallback, and `FEAT_DIR_SORT=0` (keeping wide, long, `/a`/`-a`,
+   and `/p`/`-m` streaming).
+4. **Core file and volume commands:** Implement `attrib`, hidden `chmod` stub,
+   `touch`, `copy`/`cp`, typed `del`/`rm` vs. `rmdir`/`rd`, `df`, `sync`, and
+   automatic SD recovery ([mmc.c] `CMD13`/`STA_NOINIT`/`CMD0`-retry fixes plus
+   non-writing stale-handle drop on `fs->id` change). Verify
+   `fat_guard_mutation()`, `AM_RDO`, flush behavior, and simulated
+   `STA_NOINIT`/empty-socket recovery with host tests.
+5. **Flagged recursive delete and volume labels:** Implement `FEAT_DELTREE` /
+   `FEAT_FORCE_DELETE` and `FEAT_VOL_LABEL`, and update `firmware/Doxyfile`,
+   `docs/audit_doxygen.py`, and `firmware/test/host_cases.py` for all five new
+   `FEAT_*` macros. Verify with host unit/integration tests and conditional
+   builds (`=0` and `=1` combinations).
+6. **`.Z8C` script enhancements (`FEAT_SCRIPT_FLOW`):** Treat `.SUB` and `.BAT`
+   the same as `.Z8C` in lookup/dispatch (`.COM` → `.PRG` → `.Z8C` → `.SUB` →
+   `.BAT`), and implement always-on args, `echo`, `pause` (sharing `echo`'s
+   implementation and printing the final newline after the keypress),
+   `defecho [on|off]` (default `off`), script-only `echo_on`/`echo_off`,
+   `rem`/`;` comments, and nesting cap, plus flagged control flow. Update
+   `test_interactive.py` for the quiet `AUTOEXEC.Z8C` default, and verify with
+   host tests covering `.SUB`/`.BAT` lookup, `defecho`, `echo_on`/`echo_off`,
+   `pause`, missing args, nesting cap, `Ctrl+C`, inline Intel HEX records, and
+   `FEAT_SCRIPT_FLOW=0`.
+7. **Size, build, docs, and Rev 6 verification:** Record Rev 6 flash and
+   static SRAM deltas per flag configuration, run
+   `python3 -B docs/review.py check` and `python3 -B docs/check_links.py`,
+   update [monitor-commands.md], [monitor.md], [custom-firmware.md], and
+   [sd-card.md] (plus removing `DF.PRG` from Phase 3 candidates in
+   [SD card software distribution] once `df` lands), and spot-check on Rev 6
+   with a disposable SD card (including
+   physical card swap via `sync` → swap → automatic remount, empty-socket
+   boot/pull recovery, and checking for live-insertion brownout).
 
 ## Finished when
 
-- All agreed enhancements are implemented, documented in [monitor-commands.md]
-  and [monitor.md], and covered by host integration tests.
-- Rev 6 flash and static SRAM deltas are recorded and sequential record I/O
-  speed is preserved.
+- All commands, path and switch rules, automatic SD recovery, `.Z8C`
+  enhancements, and five feature flags in **Design** are implemented, covered
+  by host tests and conditional builds, and documented in
+  [monitor-commands.md], [monitor.md], [custom-firmware.md], and [sd-card.md].
+- Rev 6 flash and static SRAM deltas are recorded against the Milestone 1
+  baseline and sequential record I/O speed is preserved.
 - Automated checks (`docs/review.py check`, `docs/check_links.py`) and Rev 6
-  disposable-card spot-checks pass.
+  disposable-card spot-checks (including `sync` → card swap → automatic
+  remount and empty-socket recovery) pass.
 
 ## Related work
 
@@ -118,12 +259,20 @@ with monitor `copy`/`cp`, all within Rev 6 flash and SRAM budgets.
 - [CP/M FAT directory enhancements] — covers FAT modification timestamps and
   standalone `zsdos.bin` behavior.
 
+[avr.ini]: ../../../../firmware/avr.ini
+[classic-design.md]: ../../../hardware/classic-design.md
+[cli.c]: ../../../../firmware/src/cli.c
 [cli_commands.h]: ../../../../firmware/src/cli_commands.h
-[file.c]: ../../../../firmware/src/file.c
-[ffwrap.c]: ../../../../firmware/lib/util/ffwrap.c
+[custom-firmware.md]: ../../../guides/custom-firmware.md
+[emulation_config.h]: ../../../../firmware/lib/emulation/emulation_config.h
 [ffconf.h]: ../../../../firmware/lib/fatfs/ffconf.h
+[ffwrap.c]: ../../../../firmware/lib/util/ffwrap.c
+[ffwrap.h]: ../../../../firmware/lib/util/ffwrap.h
+[file.c]: ../../../../firmware/src/file.c
 [measuring-performance.md]: ../../measuring-performance.md
+[mmc.c]: ../../../../firmware/lib/peripherals/mmc.c
 [monitor-commands.md]: ../../../reference/monitor-commands.md
 [monitor.md]: ../../../guides/monitor.md
+[sd-card.md]: ../../../guides/sd-card.md
 [SD card software distribution]: ../guest-software-and-storage/sd-card-distribution.md
 [CP/M FAT directory enhancements]: ../complete/guest-software-and-storage/zsdos-cpnet-fat.md

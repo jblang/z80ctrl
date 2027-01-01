@@ -30,7 +30,7 @@ versus effort (1 = highest).
 | Plan | Next step |
 | --- | --- |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture bus handoffs with memory waits on Rev 6 before adding the `mwait` command. |
-| [Monitor enhancements](firmware-features/monitor-enhancements.md) | Record Rev 6 flash/SRAM baseline and settle syntax for long `dir`, FAT attributes, and `copy` timestamp/verify options. |
+| [Monitor enhancements](firmware-features/monitor-enhancements.md) | Record Rev 6 flash/SRAM baseline with `docs/review.py size`, then implement shared path/switch helpers and backslash display. |
 
 ## Guest software and storage
 
