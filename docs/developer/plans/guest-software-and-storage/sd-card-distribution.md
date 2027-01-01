@@ -346,7 +346,7 @@ unpursued Phase 2, rejected, or Phase 3 items recorded as deferred or dropped.
 - [CI and release packaging][ci-and-releases.md] — describes `z80ctrl.zip`,
   `manifest.json`, and component caching.
 
-[monitor enhancements]: ../firmware-features/monitor-enhancements.md
+[monitor enhancements]: ../complete/firmware/monitor-enhancements.md
 [first board-tested release]: ../builds-tests-and-documentation/repository-review.md#publishing-a-board-tested-release
 [guest_build.py]: ../../../../firmware/scripts/guest_build.py
 [host_tools.py]: ../../../../firmware/scripts/host_tools.py

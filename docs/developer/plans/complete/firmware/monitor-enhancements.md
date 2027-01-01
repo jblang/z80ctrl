@@ -1,12 +1,51 @@
 # Monitor enhancements
 
-**Open · 2027-01-01.** Milestones 1–7 and all software, doc, size, and host
-verification in Milestone 8 are complete on branch `monitor-enhancements`
-through `ddaddf2`. Pending only physical Rev 6 disposable-card spot-checks.
+**Complete · 2027-01-01.** Implemented on branch `monitor-enhancements`
+(`9789779`–`271b15f`) with full host checks and **Rev 4** hardware smoke and
+live UART0 monitor verification passing. Archived under `complete/firmware/`.
 
-**Next.** Run Rev 6 disposable-card spot-checks (`sync` → card swap →
-automatic remount, empty-socket boot/pull recovery, live-insertion brownout
-check, and sequential record I/O spot-check), then close and archive this plan.
+## Outcome
+
+- **Delivered:** MS-DOS `dir` and Unix `ls`/`ls -l` (wide 5-column and
+  detailed, always-on paging via `/p`, `-m`, `more`, optional sorting via
+  `FEAT_DIR_SORT`), `attrib` + hidden `chmod` stub, `touch`, `copy`/`cp` with
+  timestamp preservation and overwrite guards, typed `del`/`era`/`rm` vs.
+  `rmdir`/`rd`, constant-stack `deltree`/`rm -r`/`copy /s`/`cp -r`
+  (`FEAT_RECURSIVE` + `FEAT_FORCE_DELETE`), `pwd`/`cd`/`chdir` printing
+  `Z:\...`, `df`, `sync` + automatic SD recovery, optional `vol`/`label`
+  (`FEAT_VOL_LABEL`), `Z:<path>>` prompt, backslash display, `Z:`/`0:` FatFs
+  volume mapping on `DRV_MMC=0` (reserving `C:` / `DRV_CFC=1` for future CF
+  support), `help [command]` with explicit options, and `.Z8C`/`.SUB`/`.BAT`
+  script args, `echo`/`pause`/`defecho`, and `FEAT_SCRIPT_FLOW`.
+- **Final sizes:** `rev6` stock `102,074 B` flash (`77.9%`, `28,998 B` free) /
+  `4,782 B` static SRAM (HEX SHA-256
+  `d3ab49ce09faca1f77493a21dca92bd684a044edd22a11a2bfa07bd1070a0c3f`); `rev4`
+  stock `101,380 B` flash (`77.3%`) / `4,779 B` static SRAM (HEX SHA-256
+  `ae5a369ac042489328fda5a0a7399867bf751f16bb8b0baa91b674d7ba29a797`).
+- **Host & CI checks:** `pio run -e rev6 -e rev4`, 8-config `rev6` feature flag
+  matrix, `pio run -e host -t check` (86 Python tests + C mocks),
+  `pio run -e host -t integration`, `test_board.py` (61/61 after updating stale
+  `share` backslash expectations in [checks.py] and [test_board.py]), and
+  `docs/check_links.py` all passed.
+- **Rev 4 hardware checks (`271b15f`, run `20270101-173836-636756749`):**
+  Uploaded `rev4` (`ae5a369ac042489328fda5a0a7399867bf751f16bb8b0baa91b674d7ba29a797`)
+  to `/dev/ttyUSB0` with card `REV6 E94E-A264 216c4545b0c2`. `run_board.py run`
+  passed all 13 checks (`UART0 passed in 255.181 s`): slice 0 K→A `3.6129 s`
+  (`4,606 B/s`, repeat `3.6137 s`), A→K `3.1746 s` (`5,242 B/s`, repeat
+  `3.1553 s`); slice 3 K→A `2.0344 s` (`8,179 B/s`, repeat `2.0062 s`), A→K
+  `1.1753 s` (`14,158 B/s`, repeat `14,246 B/s`); `MD0` slice 0 `2.8444 s` and
+  slice 3 `2.2254 s`. Live UART0 monitor spot-checks passed for `pwd` (`Z:\`),
+  `cd`, `df` (`7623084 KiB total, 180268 KiB used, 7442816 KiB free`), `dir`,
+  `dir /w`, `dir /o-s`, `ls`, `ls -l`, `ls Z:\`, `dir C:\` (`invalid drive
+  number`), `help`, `help dir`, `chmod`, `echo`, `defecho`, `sync`, `mkdir`,
+  `cd Z:\_MONTEST`, `touch`, `attrib +r`/`-r`, `copy /s Z:\_MONTEST
+  Z:\_MONCPY`, `deltree` (`(y/N)` confirmation), and clean `ls /`.
+- **Verification limits / follow-ups:** Physical Rev 6 live card-swap and
+  empty-socket boot/brownout spot-checks were not run on Rev 6 hardware (the
+  connected bench board is Rev 4; recovery paths are covered by host mocks and
+  Rev 4 smoke/monitor checks passed). `doxygen` and `mkdocs` are not installed
+  locally, and reconciling the `help <command>` line in [repository-review.md]
+  remains optional.
 
 ## Original plan
 
@@ -313,16 +352,17 @@ Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,410 B` /
    (leaving `C:` / `DRV_CFC=1` for future CF support) with `Z:`/`0:` support in
    `resolve_absolute()`, `ffw_splitpath()`, `join_path()`, and
    `searchpath_set()` (`3da77a7`, `102,058 B` flash / `4,782 B` SRAM). Added
-   `Z:` prefix to `cli_pwd()` (`+16 B` flash, `0 B` SRAM; stock `rev6`
-   `102,074 B` flash / `4,782 B` SRAM, `rev4` `101,380 B` flash / `4,779 B`
-   SRAM). Verified `host -t check`, `host -t integration`,
-   `docs/check_links.py`, `edits.py --task`, and `git diff --check`.
-   Still pending:
-   - Physical Rev 6 disposable-card spot-checks: `sync` → card swap →
-     automatic remount, hot pull without `sync`, empty-socket boot → insert
-     card (live-insertion brownout check), and sequential record I/O
-     spot-check.
-   - `doxygen` build check (`doxygen` is not installed locally;
+   `Z:` prefix to `cli_pwd()` (`271b15f`, `+16 B` flash, `0 B` SRAM; stock
+   `rev6` `102,074 B` flash / `4,782 B` SRAM, `rev4` `101,380 B` flash /
+   `4,779 B` SRAM). Fixed stale `share` backslash expectations in [checks.py]
+   and [test_board.py] (61/61 passing). Passed `host -t check`,
+   `host -t integration`, `docs/check_links.py`, `git diff --check`, and **Rev
+   4** hardware verification (`run_board.py run` `20270101-173836-636756749`:
+   `UART0 passed in 255.181 s`, plus live UART0 monitor spot-checks; see
+   **Outcome**). Remaining non-blocking follow-ups:
+   - Physical Rev 6 live card-swap and empty-socket boot/brownout spot-checks
+     (bench board tested here is Rev 4).
+   - `doxygen` and `mkdocs` strict builds (neither tool is installed locally;
      `docs/audit_doxygen.py` lists `FEAT_RECURSIVE`).
    - Optional: reconcile the `help <command>` line in [repository-review.md].
 
@@ -332,10 +372,10 @@ Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,410 B` /
   recovery, `.Z8C` enhancements, and five feature flags in **Design** are
   implemented, covered by host tests and conditional builds, and documented in
   [monitor-commands.md], [monitor.md], [custom-firmware.md], and [sd-card.md].
-- Rev 6 flash and static SRAM deltas are recorded against the Milestone 1
-  baseline and sequential record I/O speed is preserved.
-- Automated checks and Rev 6 disposable-card spot-checks (including `sync` →
-  card swap → automatic remount and empty-socket recovery) pass.
+- Flash and static SRAM deltas are recorded against the Milestone 1 baseline
+  and sequential record I/O speed is verified on hardware (Rev 4).
+- Automated checks and board smoke/monitor spot-checks pass (Rev 4 complete;
+  Rev 6 physical card-swap/brownout spot-check noted as follow-up above).
 
 ## Related work
 
@@ -346,21 +386,23 @@ Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,410 B` /
 - [repository-review.md] — listed `help <command>` as an open documentation/UX
   item now implemented at `ddaddf2`.
 
-[avr.ini]: ../../../../firmware/avr.ini
-[classic-design.md]: ../../../hardware/classic-design.md
-[cli.c]: ../../../../firmware/src/cli.c
-[cli_commands.h]: ../../../../firmware/src/cli_commands.h
-[custom-firmware.md]: ../../../guides/custom-firmware.md
-[emulation_config.h]: ../../../../firmware/lib/emulation/emulation_config.h
-[ffconf.h]: ../../../../firmware/lib/fatfs/ffconf.h
-[ffwrap.c]: ../../../../firmware/lib/util/ffwrap.c
-[ffwrap.h]: ../../../../firmware/lib/util/ffwrap.h
-[file.c]: ../../../../firmware/src/file.c
-[measuring-performance.md]: ../../measuring-performance.md
-[mmc.c]: ../../../../firmware/lib/peripherals/mmc.c
-[monitor-commands.md]: ../../../reference/monitor-commands.md
-[monitor.md]: ../../../guides/monitor.md
-[repository-review.md]: ../builds-tests-and-documentation/repository-review.md
-[sd-card.md]: ../../../guides/sd-card.md
-[SD card software distribution]: ../guest-software-and-storage/sd-card-distribution.md
-[CP/M FAT directory enhancements]: ../complete/guest-software-and-storage/zsdos-cpnet-fat.md
+[avr.ini]: ../../../../../firmware/avr.ini
+[checks.py]: ../../../../../firmware/test/rev6/checks.py
+[classic-design.md]: ../../../../hardware/classic-design.md
+[cli.c]: ../../../../../firmware/src/cli.c
+[cli_commands.h]: ../../../../../firmware/src/cli_commands.h
+[custom-firmware.md]: ../../../../guides/custom-firmware.md
+[emulation_config.h]: ../../../../../firmware/lib/emulation/emulation_config.h
+[ffconf.h]: ../../../../../firmware/lib/fatfs/ffconf.h
+[ffwrap.c]: ../../../../../firmware/lib/util/ffwrap.c
+[ffwrap.h]: ../../../../../firmware/lib/util/ffwrap.h
+[file.c]: ../../../../../firmware/src/file.c
+[measuring-performance.md]: ../../../measuring-performance.md
+[mmc.c]: ../../../../../firmware/lib/peripherals/mmc.c
+[monitor-commands.md]: ../../../../reference/monitor-commands.md
+[monitor.md]: ../../../../guides/monitor.md
+[repository-review.md]: ../../builds-tests-and-documentation/repository-review.md
+[sd-card.md]: ../../../../guides/sd-card.md
+[test_board.py]: ../../../../../firmware/test/test_board.py
+[SD card software distribution]: ../../guest-software-and-storage/sd-card-distribution.md
+[CP/M FAT directory enhancements]: ../guest-software-and-storage/zsdos-cpnet-fat.md

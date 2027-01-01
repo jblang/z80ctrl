@@ -592,7 +592,7 @@ class Smoke:
     def romwbw(self):
         c = self.c
         c.monitor("share C " + self.work, b"mounted C:")
-        c.monitor("share", b"C: /TESTS/WORK (R/W)")
+        c.monitor("share", b"C: \\TESTS\\WORK (R/W)")
         for n, loader, message in [(0, "CPNETLDR", b"loading complete"), (3, "NDOS3", b"NDOS3 Started")]:
             if self.timed:
                 with self.measure("records", record_rows, prefix=f"slice-{n}-"):
@@ -797,7 +797,7 @@ class Smoke:
             if f"{name}: {filename} ".encode() in mounts:
                 c.quiet("unmount " + name)
         shares = c.monitor("share")
-        for name, path in (("B", "/_BDOSTST"), ("C", self.work)):
+        for name, path in (("B", "\\_BDOSTST"), ("C", self.work.replace("/", "\\"))):
             if f"{name}: {path} ".encode() in shares:
                 c.monitor("unshare " + name)
         if "_BDOSTST/" in c.listing():

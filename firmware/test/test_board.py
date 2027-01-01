@@ -921,7 +921,7 @@ class ConsoleTests(unittest.TestCase):
     def test_cleanup_after_file_copy(self):
         c = Mock()
         smoke = Smoke(c, {"marker": "TEST"}, {}, None, None)
-        c.monitor.side_effect = [b"TEST", b"E: BLKTEST.IMG (R/W)\n", b"B: /_BDOSTST (R/W)\n",
+        c.monitor.side_effect = [b"TEST", b"E: BLKTEST.IMG (R/W)\n", b"B: \\_BDOSTST (R/W)\n",
                                  b"unmounted B:", b"TEST", b"no disk images mounted", b"no directories shared"]
         c.listing = Mock(side_effect=[{"_BDOSTST/"}, smoke.baseline | {"TMP/", "COPY.BIN", "RAM.BIN"},
                                       {"COPY.TXT"}, smoke.baseline, {"TESTS/"}])

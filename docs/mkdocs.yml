@@ -92,7 +92,6 @@ nav:
         - Index and priorities: docs/developer/plans/README.md
         - Firmware features:
           - Memory-wait debugging: docs/developer/plans/firmware-features/mwait-debugging.md
-          - Monitor enhancements: docs/developer/plans/firmware-features/monitor-enhancements.md
         - Guest software and storage:
           - SD card software distribution: docs/developer/plans/guest-software-and-storage/sd-card-distribution.md
         - Hardware designs:
@@ -122,6 +121,7 @@ nav:
           - Firmware optimization: docs/developer/plans/complete/firmware/firmware-optimization.md
           - SIMH pseudo-device: docs/developer/plans/complete/firmware/simh-pseudo-device.md
           - Control interface: docs/developer/plans/complete/firmware/control-interface.md
+          - Monitor enhancements: docs/developer/plans/complete/firmware/monitor-enhancements.md
         - Guest software and storage:
           - FatFs upgrade: docs/developer/plans/complete/guest-software-and-storage/fatfs-upgrade.md
           - RomWBW drivers, DMA and CP/NET: docs/developer/plans/complete/guest-software-and-storage/romwbw-cpnet.md
