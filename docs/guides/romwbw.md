@@ -23,7 +23,7 @@ without warnings. To replace a manual mount, press Ctrl+] at the boot prompt,
 enter `reset` to end the session, unmount that slot and try `romwbw` again.
 
 ```text
-z80ctrl:/>romwbw
+Z:\>romwbw
 
 RomWBW HBIOS v3.7.0-dev.28, 2026-12-22
 

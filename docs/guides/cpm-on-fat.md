@@ -17,11 +17,11 @@ Run the supplied test program from the monitor. The greeting and the
 return of the monitor prompt tell you the card is ready.
 
 ```text
-z80ctrl:/>cd /TESTS
-z80ctrl:/TESTS>cpmtest.com
+Z:\>cd /TESTS
+Z:\TESTS>cpmtest.com
 CP/M BDOS is ready.
 
-z80ctrl:/TESTS>
+Z:\TESTS>
 ```
 
 If the program won’t start, check its directory for an older `zsdos.bin`.
@@ -43,8 +43,8 @@ At the monitor, start MBASIC. When the prompt changes to `Ok`, enter the
 `RUN` command. Answer `YES` for the rules or `NO` to start guessing.
 
 ```text
-z80ctrl:/>cd /CCGAMES/DISK1
-z80ctrl:/CCGAMES/DISK1>mbasic.com
+Z:\>cd /CCGAMES/DISK1
+Z:\CCGAMES\DISK1>mbasic.com
 BASIC-85 Rev. 5.29
 ...
 Ok
@@ -71,7 +71,7 @@ line, and close the file before returning to the monitor. Pick a new
 filename if you already have a note you want to keep.
 
 ```text
-z80ctrl:/CCGAMES/DISK1>mbasic.com
+Z:\CCGAMES\DISK1>mbasic.com
 ...
 Ok
 OPEN "O",1,"BASNOTE.TXT"
@@ -82,7 +82,7 @@ CLOSE 1
 Ok
 SYSTEM
 
-z80ctrl:/CCGAMES/DISK1>dir BASNOTE.TXT
+Z:\CCGAMES\DISK1>dir BASNOTE.TXT
 BASNOTE.TXT
 1 item(s)
 ```
@@ -97,10 +97,10 @@ drive letter from `B:` through `H:`. For example, create `/WORK` if needed,
 then share it as `B:` before starting MBASIC.
 
 ```text
-z80ctrl:/CCGAMES/DISK1>mkdir /WORK
-z80ctrl:/CCGAMES/DISK1>share B /WORK
+Z:\CCGAMES\DISK1>mkdir /WORK
+Z:\CCGAMES\DISK1>share B /WORK
 mounted B: -> /WORK
-z80ctrl:/CCGAMES/DISK1>share
+Z:\CCGAMES\DISK1>share
 B: /WORK (R/W)
 ```
 
@@ -120,9 +120,9 @@ from `/CCGAMES/DISK1` to `/TOOLS`. Set the [monitor search path] and
 start the second disk’s menu.
 
 ```text
-z80ctrl:/>path /TOOLS
-z80ctrl:/>cd /CCGAMES/DISK2
-z80ctrl:/CCGAMES/DISK2>mbasic menu.bas
+Z:\>path /TOOLS
+Z:\>cd /CCGAMES/DISK2
+Z:\CCGAMES\DISK2>mbasic menu.bas
 ```
 
 The monitor finds MBASIC in `/TOOLS`, but drive `A:` is still

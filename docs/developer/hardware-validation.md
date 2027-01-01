@@ -17,7 +17,7 @@ bus, debugger and disk benchmarks, see [Measuring size and speed].
 Use Linux and Python 3.11 or newer. Run the commands below in PlatformIO's
 Python environment from the repository root. For the board, install
 `lrzsz` and pySerial and close other programs using UART0. Start at
-`z80ctrl:/>` with the default debugger settings, base zero, disks
+`Z:\>` with the default debugger settings, base zero, disks
 unmounted and no directories shared.
 
 ```sh
@@ -210,7 +210,7 @@ returns control to the monitor. Always wait for the prompt after a
 write before leaving the guest.
 
 Check for the banner, the card ID and guest version from the startup
-script and the `z80ctrl:/>` prompt. At an existing prompt, run
+script and the `Z:\>` prompt. At an existing prompt, run
 `type /TESTS/WORK/MARK.TXT`. Stop if the card or programs don't match
 the expected setup.
 

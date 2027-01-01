@@ -24,11 +24,11 @@ place of the package's `sd_card/` directory.
 Run the supplied CP/M test program to check the card.
 
 ```text
-z80ctrl:\>cd /TESTS
-z80ctrl:\TESTS>cpmtest.com
+Z:\>cd /TESTS
+Z:\TESTS>cpmtest.com
 CP/M BDOS is ready.
 
-z80ctrl:\TESTS>
+Z:\TESTS>
 ```
 
 ## Edit, assemble and run a program
@@ -39,24 +39,24 @@ edit the message with `ZDE` (**Ctrl+Q** then `A` opens Find/Replace; **Ctrl+K**
 then `X` saves and exits), then rebuild and run it again.
 
 ```text
-z80ctrl:\>cd /DEV/DRASM
-z80ctrl:\DEV\DRASM>ASM HELLO
+Z:\>cd /DEV/DRASM
+Z:\DEV\DRASM>ASM HELLO
 ...
-z80ctrl:\DEV\DRASM>LOAD HELLO
+Z:\DEV\DRASM>LOAD HELLO
 ...
-z80ctrl:\DEV\DRASM>HELLO.COM
+Z:\DEV\DRASM>HELLO.COM
 Hello World from CP/M!
 
-z80ctrl:\DEV\DRASM>ZDE HELLO.ASM
+Z:\DEV\DRASM>ZDE HELLO.ASM
 (press Ctrl+Q then A, Find: World, Change to: z80ctrl, Chg? Y, Ctrl+K then X)
-z80ctrl:\DEV\DRASM>ASM HELLO
+Z:\DEV\DRASM>ASM HELLO
 ...
-z80ctrl:\DEV\DRASM>LOAD HELLO
+Z:\DEV\DRASM>LOAD HELLO
 ...
-z80ctrl:\DEV\DRASM>HELLO.COM
+Z:\DEV\DRASM>HELLO.COM
 Hello z80ctrl from CP/M!
 
-z80ctrl:\DEV\DRASM>
+Z:\DEV\DRASM>
 ```
 
 ## What's on the card
@@ -190,10 +190,10 @@ Press **Ctrl+]** to return to the monitor, then close both disks. Move the
 new disk out of `/ROMWBW` so it isn't mounted next time.
 
 ```text
-z80ctrl:\>reset
-z80ctrl:\>unmount C:
-z80ctrl:\>unmount B:
-z80ctrl:\>ren /ROMWBW/HD1.IMG /NEWDISK.IMG
+Z:\>reset
+Z:\>unmount C:
+Z:\>unmount B:
+Z:\>ren /ROMWBW/HD1.IMG /NEWDISK.IMG
 ```
 
 [Start CP/NET] on `1.0` and `1.3` to check both clients. If one prints

@@ -57,10 +57,10 @@ Copy the examples you want to try to `/EXAMPLES` on the card. At the monitor,
 change to that directory and type `greet`.
 
 ```text
-z80ctrl:/>cd /EXAMPLES
-z80ctrl:/EXAMPLES>greet
+Z:\>cd /EXAMPLES
+Z:\EXAMPLES>greet
 Hello from my program!
-z80ctrl:/EXAMPLES>
+Z:\EXAMPLES>
 ```
 
 To assemble your own program, save the example above as `hello.asm` in the
@@ -87,12 +87,12 @@ The [args example] prints up to ten arguments, numbered 0 through 9. The count
 excludes the program name and is capped at ten.
 
 ```text
-z80ctrl:/EXAMPLES>args one two three
+Z:\EXAMPLES>args one two three
 Args: 3
 0: one
 1: two
 2: three
-z80ctrl:/EXAMPLES>
+Z:\EXAMPLES>
 ```
 
 The program declares the argument address in its header and reserves
@@ -114,9 +114,9 @@ the card back in the board, change to `/EXAMPLES` and read the file from
 the Z80.
 
 ```text
-z80ctrl:/EXAMPLES>cat.prg NOTE.TXT
+Z:\EXAMPLES>cat.prg NOTE.TXT
 Hello from the SD card.
-z80ctrl:/EXAMPLES>
+Z:\EXAMPLES>
 ```
 
 Include `.prg` to run the Z80 example. With just `cat`, the monitor displays
@@ -141,11 +141,11 @@ four DATA bytes. Sixteen-bit subtraction handles a low-word rollover
 during the wait. See [timer port access].
 
 ```text
-z80ctrl:/EXAMPLES>ticks
+Z:\EXAMPLES>ticks
 Milliseconds: 00000000
 waiting approx 1 second
 Milliseconds: 000003E8
-z80ctrl:/EXAMPLES>
+Z:\EXAMPLES>
 ```
 
 ### Reading the real-time clock
@@ -155,9 +155,9 @@ time you see when you type `date` at the monitor. Try `clock.prg` on your
 board.
 
 ```text
-z80ctrl:/EXAMPLES>clock.prg
+Z:\EXAMPLES>clock.prg
 26-12-06 20:30:00
-z80ctrl:/EXAMPLES>
+Z:\EXAMPLES>
 ```
 
 The example checks the control interface on ports `05h/06h`, then calls
@@ -191,11 +191,11 @@ GND 1 3 5 7 GND
 Power up the board, change to `/EXAMPLES`, and run `iox.prg`.
 
 ```text
-z80ctrl:/>cd /EXAMPLES
-z80ctrl:/EXAMPLES>iox.prg
+Z:\>cd /EXAMPLES
+Z:\EXAMPLES>iox.prg
 A0: 0, A1: 0
 A0: 1, A1: 1
-z80ctrl:/EXAMPLES>
+Z:\EXAMPLES>
 ```
 
 The jumper lets you see the output on A0 by reading it back on A1.

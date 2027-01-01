@@ -25,14 +25,14 @@ The [launcher] runs the monitor in the current terminal. The monitor
 executes `/AUTOEXEC.Z8C` at startup if present. Live sessions have no
 cycle or time limit.
 
-At the `z80ctrl:/>` prompt, change to the directory containing the sample
+At the `Z:\>` prompt, change to the directory containing the sample
 programs and run the greeting example. Enter `quit` to leave the monitor.
 
 ```text
-z80ctrl:/>cd /examples
-z80ctrl:/EXAMPLES>greet
+Z:\>cd /examples
+Z:\EXAMPLES>greet
 Hello from my program!
-z80ctrl:/EXAMPLES>quit
+Z:\EXAMPLES>quit
 ```
 
 - At the prompt, **Ctrl+C** cancels the current line. During a listing

@@ -17,13 +17,13 @@ Then type `greet` to run it. The program prints a greeting and executes a Z80
 `HALT` instruction to return to the monitor.
 
 ```text
-z80ctrl:\>dir /GREET.PRG
+Z:\>dir /GREET.PRG
 2026-01-01 12:00 ----a      128 GREET.PRG
 1 item(s), 128 byte(s)
 ... KiB free
-z80ctrl:\>greet
+Z:\>greet
 Hello from my program!
-z80ctrl:\>
+Z:\>
 ```
 
 Keep `GREET.PRG` on the card for the next examples. If you need to stop a
@@ -48,29 +48,29 @@ already exist. After `cd`, the prompt shows where you are, and `dir` lists the
 files there.
 
 ```text
-z80ctrl:\>mkdir /TEMP
-z80ctrl:\>copy /GREET.PRG /TEMP/GREET.PRG
-z80ctrl:\>cd /TEMP
-z80ctrl:\TEMP>ls
+Z:\>mkdir /TEMP
+Z:\>copy /GREET.PRG /TEMP/GREET.PRG
+Z:\>cd /TEMP
+Z:\TEMP>ls
 GREET.PRG
 1 item(s)
-z80ctrl:\TEMP>
+Z:\TEMP>
 ```
 
 Rename the copy, then delete it. Once the directory is empty, `dir` prints
 `file not found`. Go back to the root to remove the directory.
 
 ```text
-z80ctrl:\TEMP>ren GREET.PRG DEMO.PRG
-z80ctrl:\TEMP>ls
+Z:\TEMP>ren GREET.PRG DEMO.PRG
+Z:\TEMP>ls
 DEMO.PRG
 1 item(s)
-z80ctrl:\TEMP>del DEMO.PRG
-z80ctrl:\TEMP>dir
+Z:\TEMP>del DEMO.PRG
+Z:\TEMP>dir
 file not found
-z80ctrl:\TEMP>cd /
-z80ctrl:\>rd /TEMP
-z80ctrl:\>
+Z:\TEMP>cd /
+Z:\>rd /TEMP
+Z:\>
 ```
 
 Press **Ctrl+C** to stop a long listing, `more`/`type /p`/`cat -m` pager,
@@ -125,7 +125,7 @@ At the monitor prompt, enter `sz TEST.COM` to send a file from the SD card. To
 send several files in one transfer, list their paths on the same line.
 
 ```text
-z80ctrl:\>sz TEST.COM EMPTY BLOCK.BIN
+Z:\>sz TEST.COM EMPTY BLOCK.BIN
 ```
 
 Minicom starts `rz` automatically and saves the files in its download
@@ -142,12 +142,12 @@ changing where they look for data files. For example, with `GREET.PRG`
 at the SD root, try these commands from the root.
 
 ```text
-z80ctrl:\>path /
-z80ctrl:\>cd /SIMH
-z80ctrl:\SIMH>greet
+Z:\>path /
+Z:\>cd /SIMH
+Z:\SIMH>greet
 Hello from my program!
-z80ctrl:\SIMH>cd /
-z80ctrl:\>path ;
+Z:\SIMH>cd /
+Z:\>path ;
 ```
 
 The monitor checks built-ins and local files first. Use `path /TOOLS;/SCRIPTS`
@@ -195,12 +195,12 @@ at the end of `loadbin` skips the six-byte header. The monitor
 takes addresses, offsets, and byte values in hexadecimal.
 
 ```text
-z80ctrl:\>base 0
-z80ctrl:\>loadbin 1000 /GREET.PRG 6
-z80ctrl:\>dump 1000 1005
+Z:\>base 0
+Z:\>loadbin 1000 /GREET.PRG 6
+Z:\>dump 1000 1005
 ADDR   +0 +1 +2 +3  +4 +5 +6 +7  +8 +9 +A +B  +C +D +E +F   0123456789ABCDEF
 01000  31 FF FF 21  16 14 CD 7E  10 76 3E 01  D3 05 DB 05   1..!...~.v>.....
-z80ctrl:\>
+Z:\>
 ```
 
 `base 0` selects the initial RAM mapping on firmware with banking support. The
@@ -209,12 +209,12 @@ the first two instructions, then run the loaded program. The address in
 the second instruction points to the greeting and may vary between builds.
 
 ```text
-z80ctrl:\>disasm 1000 1003
+Z:\>disasm 1000 1003
 01000 31 ff ff    1..  ld sp, 0ffffh
 01003 21 16 14    !..  ld hl, 1416h
-z80ctrl:\>run 1000
+Z:\>run 1000
 Hello from my program!
-z80ctrl:\>
+Z:\>
 ```
 
 You can paste an Intel HEX record right at the prompt. Press **Enter** to write
@@ -222,11 +222,11 @@ the bytes at the address in the record. This example writes `12 AB CD` at
 `1234h` relative to the current `base`, then reads them back with `savehex`.
 
 ```text
-z80ctrl:\>:0312340012ABCD2D
-z80ctrl:\>savehex 1234 1236
+Z:\>:0312340012ABCD2D
+Z:\>savehex 1234 1236
 :0312340012ABCD2D
 :00000001FF
-z80ctrl:\>
+Z:\>
 ```
 
 You can paste an extended address record to change banks. On a board with 512
@@ -235,15 +235,15 @@ KiB of RAM, the following example sets the usual base to `10000h`, switches to
 the last base you set with `base`.
 
 ```text
-z80ctrl:\>base 10000
-z80ctrl:\>:020000040002F8
-z80ctrl:\>base
+Z:\>base 10000
+Z:\>:020000040002F8
+Z:\>base
 current base address is 20000
-z80ctrl:\>:03123400ABCDEF50
-z80ctrl:\>:00000001FF
-z80ctrl:\>base
+Z:\>:03123400ABCDEF50
+Z:\>:00000001FF
+Z:\>base
 current base address is 10000
-z80ctrl:\>
+Z:\>
 ```
 
 For several lines, type `loadhex` before pasting. The console accepts 79
@@ -264,13 +264,13 @@ old address breakpoints and watches, then set a breakpoint on the first
 instruction fetch at `1000h`.
 
 ```text
-z80ctrl:\>base 0
-z80ctrl:\>loadbin 1000 /GREET.PRG 6
-z80ctrl:\>break off
-z80ctrl:\>watch off
-z80ctrl:\>break opfetch 1000
-z80ctrl:\>debug 1000
-z80ctrl:\>
+Z:\>base 0
+Z:\>loadbin 1000 /GREET.PRG 6
+Z:\>break off
+Z:\>watch off
+Z:\>break opfetch 1000
+Z:\>debug 1000
+Z:\>
 ```
 
 A breakpoint stops the Z80 and gives you the prompt back. The first stop is
@@ -281,12 +281,12 @@ stops at any instruction fetch. Here we'll watch just the first few bytes of
 the program.
 
 ```text
-z80ctrl:\>break opfetch
-z80ctrl:\>watch opfetch 1000 1005
-z80ctrl:\>step
+Z:\>break opfetch
+Z:\>watch opfetch 1000 1005
+Z:\>step
 01003 21 16 14    !..  ld hl, 1416h
 opfetch break at 1003
-z80ctrl:\>
+Z:\>
 ```
 
 The watch prints the instruction at `1003h`, after the three-byte stack setup,
@@ -294,11 +294,11 @@ and the breakpoint stops execution there. Clear the settings, then enter `run`
 without an address to finish from the current position.
 
 ```text
-z80ctrl:\>break off
-z80ctrl:\>watch off
-z80ctrl:\>run
+Z:\>break off
+Z:\>watch off
+Z:\>run
 Hello from my program!
-z80ctrl:\>
+Z:\>
 ```
 
 ### Stop signals and the halt key
@@ -322,15 +322,15 @@ the Z80 runs. On a stock z80ctrl, the AVR clock is 20 MHz. Try running
 `greet` at half the usual speed, then restore the original divisor.
 
 ```text
-z80ctrl:\>clkdiv
+Z:\>clkdiv
 current speed is 10.000 MHz (clkdiv=2)
-z80ctrl:\>clkdiv 4
+Z:\>clkdiv 4
 current speed is 5.000 MHz (clkdiv=4)
-z80ctrl:\>greet
+Z:\>greet
 Hello from my program!
-z80ctrl:\>clkdiv 2
+Z:\>clkdiv 2
 current speed is 10.000 MHz (clkdiv=2)
-z80ctrl:\>
+Z:\>
 ```
 
 If an RTC is fitted and the firmware uses its driver, enter `date` to read the
@@ -339,7 +339,7 @@ J4 I/O wait range, configured software peripherals, and probed hardware ports.
 Enter `about features` to list enabled build-time features, one per line.
 
 ```text
-z80ctrl:\>survey
+Z:\>survey
 Board: z80ctrl REV6 (20 MHz)
 Memory: 512K RAM (banked)
 I/O wait: 00-FF
@@ -356,7 +356,7 @@ Software peripherals:
 Hardware peripherals:
   78    512k ram
   FF    sn76489
-z80ctrl:\>
+Z:\>
 ```
 
 The `in` and `out` commands access devices directly on the bus. Check the
@@ -372,13 +372,13 @@ floppy image in the root of the card as `WORK.DSK`. Type `mount` to see which
 drives are in use. If `B:` is free, check the filename and mount it there.
 
 ```text
-z80ctrl:\>dir /WORK.DSK
+Z:\>dir /WORK.DSK
 WORK.DSK
 1 item(s)
-z80ctrl:\>mount B: /WORK.DSK
-z80ctrl:\>mount
+Z:\>mount B: /WORK.DSK
+Z:\>mount
 B: WORK.DSK (R/W)
-z80ctrl:\>
+Z:\>
 ```
 
 Boot the system disk on `A:` as in [AltairZ80 disk images]. Back at the
@@ -391,21 +391,21 @@ Choose a new directory name and a free drive letter. Here we’ll share
 `/SHARE` as `C:`.
 
 ```text
-z80ctrl:\>mkdir /SHARE
-z80ctrl:\>share C /SHARE
+Z:\>mkdir /SHARE
+Z:\>share C /SHARE
 mounted C: -> /SHARE
-z80ctrl:\>share
+Z:\>share
 C: /SHARE (R/W)
-z80ctrl:\>
+Z:\>
 ```
 
 When you're finished using the directory from CP/M, remove the export at the
 monitor.
 
 ```text
-z80ctrl:\>unshare C
+Z:\>unshare C
 unmounted C:
-z80ctrl:\>
+Z:\>
 ```
 
 [working serial console]: firmware-installation.md#open-the-serial-console

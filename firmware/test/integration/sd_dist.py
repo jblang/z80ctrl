@@ -11,7 +11,7 @@ import time
 from .fixtures import mtools, require
 
 
-PROMPT = b"z80ctrl:"
+PROMPT = b"Z:\\"
 
 
 def _run_raw_pty(runner, image, steps, default_timeout=12.0):
@@ -44,7 +44,7 @@ def _run_raw_pty(runner, image, steps, default_timeout=12.0):
 
     results = []
     try:
-        ready = wait_for(b"z80ctrl:\\>", 8.0)
+        ready = wait_for(b"Z:\\>", 8.0)
         require(ready, image, "initial monitor prompt from AUTOEXEC.Z8C",
                 buf.decode("latin1", errors="replace"))
         buf = b""

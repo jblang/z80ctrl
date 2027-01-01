@@ -62,7 +62,7 @@ budgets.
 - **Path separators (no upstream FatFs patch):** Keep FatFs and `f_getcwd()`
   using `/` internally. Accept both `/` and `\` everywhere on input
   (including `resolve_absolute()` in [ffwrap.c]). Convert to `\` only at
-  monitor display boundaries (`z80ctrl:\>`, `dir`, `ls`, `pwd`, `path`,
+  monitor display boundaries (`Z:\>`, `dir`, `ls`, `pwd`, `path`,
   `share`, etc.).
 - **`/switch` vs. `/path` disambiguation:** On Windows-variant commands, bare
   `/`, tokens containing a second separator (`/` or `\`), `.`, or wildcards
@@ -205,6 +205,10 @@ Stock `rev6` leaves **29,944 B** flash free (77.2% of 131,072 B), HEX SHA-256
 `00b629006d069a214f933482774f5c395ff23241b2b6f3aad2361147c87510cb`. All flags
 on leaves **28,766 B** flash free (78.1%). Stock static SRAM rose `+2 B`
 (`media_state` + `script_state`).
+
+After shortening the prompt from `z80ctrl:` to `Z:`, stock `rev6` is
+`101,122 B` flash (`-6 B`, **29,950 B** free), `4,772 B` static SRAM, HEX
+SHA-256 `19fa0327c9968b70ab3431f0c4c59dfffb72617d4c8e4e9c373c33adbdbbef91`.
 
 ### Isolated per-flag `rev6` deltas
 

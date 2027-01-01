@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "firmware/test"))
 from integration.fixtures import missing_mtools, mtools
 
-MONITOR = rb"z80ctrl:\\>"
+MONITOR = rb"(?:^|(?<=[\r\n]))Z:\\>"
 CPM_A = rb"(?:^|[\r\n])A>"
 CPM_B = rb"(?:^|[\r\n])B>"
 DISK_SIZE = 254 * 32 * 137

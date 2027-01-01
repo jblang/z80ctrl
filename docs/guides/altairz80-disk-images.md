@@ -23,8 +23,8 @@ Mount the supplied application disk as `B:`, then boot CP/M 2.2.
 Use `DIR` to look for `FAC.COM` on the application disk.
 
 ```text
-z80ctrl:/>mount B: /SIMH/APP.DSK
-z80ctrl:/>boot /SIMH/CPM2.DSK
+Z:\>mount B: /SIMH/APP.DSK
+Z:\>boot /SIMH/CPM2.DSK
 ...
 A>DIR B:FAC.COM
 B: FAC      COM
@@ -64,8 +64,8 @@ Look for `z80ctrl banking` in the startup message. At the `A>` prompt,
 enter `DIR` to list the files on the system disk.
 
 ```text
-z80ctrl:/>mount I: /SIMH/I.DSK
-z80ctrl:/>boot /SIMH/CPM3.DSK
+Z:\>mount I: /SIMH/I.DSK
+Z:\>boot /SIMH/CPM3.DSK
 ...
 A>DIR
 ...
@@ -120,9 +120,9 @@ removing the card. If you booted with just the system disk, skip
 `unmount B:`.
 
 ```text
-z80ctrl:/>unmount I:
-z80ctrl:/>unmount A:
-z80ctrl:/>
+Z:\>unmount I:
+Z:\>unmount A:
+Z:\>
 ```
 
 If `unmount` reports a flush error, leave the card in the board until

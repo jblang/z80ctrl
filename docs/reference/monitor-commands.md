@@ -1,6 +1,6 @@
 # Monitor commands
 
-Enter commands at the `z80ctrl:\>` prompt. See the [monitor guide] for worked
+Enter commands at the `Z:\>` prompt. See the [monitor guide] for worked
 examples and [firmware installation] for upload instructions.
 
 ## Command lines and paths

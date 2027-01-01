@@ -22,24 +22,24 @@ with its default options. The sections that follow cover optional checks
 that require a disk image or additional hardware.
 
 ```text
-z80ctrl:/>mkdir /_BDOSTST
-z80ctrl:/>mkdir /_CPNTST
-z80ctrl:/>share B /_BDOSTST
-z80ctrl:/>share A /_CPNTST
-z80ctrl:/>cd /TESTS
-z80ctrl:/TESTS>z8ctest
+Z:\>mkdir /_BDOSTST
+Z:\>mkdir /_CPNTST
+Z:\>share B /_BDOSTST
+Z:\>share A /_CPNTST
+Z:\>cd /TESTS
+Z:\TESTS>z8ctest
 ...
-z80ctrl:/TESTS>bdostest
+Z:\TESTS>bdostest
 ...
-z80ctrl:/TESTS>cpntest
+Z:\TESTS>cpntest
 ...
-z80ctrl:/TESTS>attach 1 rw uart1
-z80ctrl:/TESTS>aciatest
+Z:\TESTS>attach 1 rw uart1
+Z:\TESTS>aciatest
 ...
-z80ctrl:/TESTS>attach 1 rw none
-z80ctrl:/TESTS>dsktest
+Z:\TESTS>attach 1 rw none
+Z:\TESTS>dsktest
 ...
-z80ctrl:/TESTS>
+Z:\TESTS>
 ```
 
 ## What the suites check
@@ -69,12 +69,12 @@ all 512 bytes of block 1, then checks that reading block 3 fails. It only
 reads the image. Running `z8ctest` without `block <unit>` skips this check.
 
 ```text
-z80ctrl:/TESTS>mount 4 BLKTEST.IMG
-z80ctrl:/TESTS>z8ctest block 4
+Z:\TESTS>mount 4 BLKTEST.IMG
+Z:\TESTS>z8ctest block 4
 ...
 Summary: 9 passed, 0 failed, 0 skipped
-z80ctrl:/TESTS>unmount 4
-z80ctrl:/TESTS>
+Z:\TESTS>unmount 4
+Z:\TESTS>
 ```
 
 #### Benchmark FGETFREE
@@ -159,14 +159,14 @@ the disk. Choose a free drive from 0–7. After mounting the image, run
 `dsktest` the same drive number.
 
 ```text
-z80ctrl:/TESTS>mount 0 DSKTST.DSK
-z80ctrl:/TESTS>mount
+Z:\TESTS>mount 0 DSKTST.DSK
+Z:\TESTS>mount
 A: DSKTST.DSK (R/W)
-z80ctrl:/TESTS>dsktest 0
+Z:\TESTS>dsktest 0
 ...
 Summary: 8 passed, 0 failed, 0 skipped
-z80ctrl:/TESTS>unmount 0
-z80ctrl:/TESTS>
+Z:\TESTS>unmount 0
+Z:\TESTS>
 ```
 
 The 88-DISK controller reports an empty drive for block images. If the
@@ -181,11 +181,11 @@ run `cpmtest.com` from `/TESTS`. Leave the matching `zsdos.bin` in the card
 root.
 
 ```text
-z80ctrl:/>cd /TESTS
-z80ctrl:/TESTS>cpmtest
+Z:\>cd /TESTS
+Z:\TESTS>cpmtest
 CP/M BDOS is ready.
 
-z80ctrl:/TESTS>
+Z:\TESTS>
 ```
 
 The [test program] loads at `0100h`, checks the drive login vector, and prints

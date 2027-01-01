@@ -613,7 +613,7 @@ void cli_loop(void)
         cli_check_media_after();
         if (fr)
             buf[0] = '\0';
-        printf_P(PSTR("z80ctrl:"));
+        printf_P(PSTR("Z:"));
         ffw_print_path(buf);
         putchar('>');
         int len = term_readline(stdin, buf);

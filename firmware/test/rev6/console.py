@@ -13,7 +13,7 @@ import time
 from .media import MARK, require
 
 
-MONITOR = rb"z80ctrl:(\\[^\r\n>]*)>"
+MONITOR = rb"(?:^|(?<=[\r\n]))Z:(\\[^\r\n>]*)>"
 MENU = rb"Boot \[H=Help\]:"
 CPM = rb"(?:^|[\r\n])A[0-9]*>"
 HALT = b"\x1d"

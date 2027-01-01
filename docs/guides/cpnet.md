@@ -18,9 +18,9 @@ as server drive `C:`. Enter `share` to check the assignment. `(R/W)` means
 CP/M can read and write files there.
 
 ```text
-z80ctrl:/>share C /SHARE
+Z:\>share C /SHARE
 mounted C: -> /SHARE
-z80ctrl:/>share
+Z:\>share
 C: /SHARE (R/W)
 ```
 
@@ -82,12 +82,12 @@ write. At the z80ctrl monitor, create `/WORK` if needed, then give it a
 free server drive letter from `A:` through `H:`.
 
 ```text
-z80ctrl:/>mkdir /WORK
-z80ctrl:/>share C /SHARE ro
+Z:\>mkdir /WORK
+Z:\>share C /SHARE ro
 mounted C: -> /SHARE
-z80ctrl:/>share D /WORK
+Z:\>share D /WORK
 mounted D: -> /WORK
-z80ctrl:/>share
+Z:\>share
 C: /SHARE (R/O)
 D: /WORK (R/W)
 ```
