@@ -55,6 +55,7 @@ void cli_pwd(int argc, char* argv[])
     char buf[MAXBUF];
     if (ffw_check(f_getcwd(buf, sizeof buf), PSTR("getting directory"), NULL, NULL) != FR_OK)
         return;
+    fputs_P(PSTR("Z:"), stdout);
     ffw_print_path(buf);
     putchar('\n');
 }

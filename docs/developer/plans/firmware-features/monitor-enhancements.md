@@ -80,7 +80,7 @@ within Rev 6 flash and SRAM budgets.
 | --- | --- | --- | --- | --- | --- |
 | Listing | `dir` (`/w`, `/a`, `/p`, `/o[:][-]n\|e\|s\|d\|g`) | `ls` (`-l`, `-a`, `-m`, `-S`, `-t`, `-r`, `-U`) | `f_findfirst`/`next`, `f_getfree` | Core & `/p`/`-m` always-on; sorting behind `FEAT_DIR_SORT` | `dir` defaults to MS-DOS format (`Directory of Z:\...` header, volume label/serial when `FEAT_VOL_LABEL=1`, 8+3 split names, `<DIR>` or size, `MM-DD-YY` 12-hour `a`/`p` time, no attributes, `file(s)`/`dir(s)`/`KiB free` footer), sorted by name when `FEAT_DIR_SORT=1`. `ls` defaults to wide, sorted by name when `FEAT_DIR_SORT=1`, with no footer. `ls -l` uses Unix-style rows (`drhsa`, size, ISO `YYYY-MM-DD HH:MM`, filename, no footer). Both hide `AM_HID`/`AM_SYS` unless `/a`/`-a`. Wide modes show 5 columns per 80-column row, appending `/` on `ls` and wrapping `[NAME]` on `dir /w`. |
 | View | `type` (`/p`), `more` | `cat` (`-m`), `more` | `f_open`/`read` | Always-on | Display files; `/p` and `-m` pause every `screenheight` lines via the shared paging/keypress-wait helper. `more` aliases `type /p` (always paged, sharing `cli_type`). |
-| Navigation | `cd`, `chdir` (0 args prints cwd) | `pwd` | `f_chdir`, `f_getcwd` | Always-on | Print cwd with `\` separator; change directory accepting `/` and `\`. |
+| Navigation | `cd`, `chdir` (0 args prints cwd) | `pwd` | `f_chdir`, `f_getcwd` | Always-on | Print cwd as `Z:\...`; change directory accepting `/` and `\`. |
 | Copy | `copy` (`/s`, `/y`) | `cp` (`-r`/`-R`, `-f`) | `f_open`/`read`/`write`, `f_stat`, `f_utime`, `f_mkdir` | Always-on (`/s`, `-r`/`-R` behind `FEAT_RECURSIVE`) | Preserves source `fdate`/`ftime` via `f_stat` + `f_utime` after `f_close(&fdst)`. Overwrite is guarded by `fat_guard_mutation()`. With `FEAT_RECURSIVE=1`, `/s` and `-r`/`-R` copy directory trees using constant stack space (`ffw_copy_tree()`), copying files into existing destination directories and refusing self/descendant copies. |
 | Delete | `del`, `era` (files); `rd` (empty dirs) | `rm` (files; `-r`/`-R` recursive); `rmdir` (empty dirs) | `f_unlink` | Always-on (`rm -r` behind `FEAT_RECURSIVE`) | `del`/`rm` reject directories (unless `rm -r`); `rmdir`/`rd` reject non-directories. |
 | Recursive delete | `deltree` (`[/y]`) | `rm -r`/`-R` (`[-f]`) | `f_opendir`/`readdir`/`unlink` | `FEAT_RECURSIVE` (`/y`, `-f` behind `FEAT_FORCE_DELETE`) | Iterative constant-stack post-order deleter (~250 B stack at any depth), `fat_guard_mutation()` per entry, stops on `AM_RDO`, prompts `(y/N)`. `deltree` accepts directories only; `rm -r` accepts files or directories. |
@@ -165,12 +165,15 @@ snapshot `scratch/monitor-enhancements/before` (`5ddaf70`) has HEX SHA-256
 stock snapshot `scratch/monitor-enhancements/final-ddaddf2` (`ddaddf2`) was
 `103,316 B` flash / `4,772 B` SRAM (HEX SHA-256
 `1837904b0b0f369f9dbbaf2d5282d594431ded0d5c49cff0dd9d2dd664b8bcd2`). The
-tables below reflect the code-sharing and flash-reclamation pass (`7ea5b33`,
-`101,838 B` flash / `4,770 B` SRAM) plus FatFs named volume `Z:` mapping for
-the SD card (`FF_STR_VOLUME_ID=1`, `FF_VOLUME_STRS="Z"`, leaving `C:` /
-`DRV_CFC=1` for future CF support): `102,058 B` flash (`-1,258 B` vs.
-`ddaddf2`, `+220 B` vs. `7ea5b33`), `4,782 B` SRAM (HEX SHA-256
-`56eeb5f4146983d6ee32b59c15c3ea7284dd68091c15fc7055fdd504ef8321eb`).
+tables below reflect `3da77a7` (`102,058 B` flash / `4,782 B` SRAM, HEX
+SHA-256 `56eeb5f4146983d6ee32b59c15c3ea7284dd68091c15fc7055fdd504ef8321eb`),
+combining the code-sharing and flash-reclamation pass (`7ea5b33`, `101,838 B`
+flash / `4,770 B` SRAM) with FatFs named volume `Z:` mapping for the SD card
+(`FF_STR_VOLUME_ID=1`, `FF_VOLUME_STRS="Z"`, leaving `C:` / `DRV_CFC=1` for
+future CF support). Printing `Z:` in `cli_pwd()` adds `+16 B` flash (`0 B`
+SRAM), bringing stock `rev6` to **`102,074 B`** flash (`77.9%`, **`28,998 B`**
+free; HEX SHA-256
+`d3ab49ce09faca1f77493a21dca92bd684a044edd22a11a2bfa07bd1070a0c3f`).
 
 ### Build configurations (optimized working tree vs. baseline `5ddaf70`)
 
@@ -309,10 +312,10 @@ Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,410 B` /
    `Z:` (`FF_STR_VOLUME_ID=1`, `FF_VOLUME_STRS="Z"`) pointing to `DRV_MMC=0`
    (leaving `C:` / `DRV_CFC=1` for future CF support) with `Z:`/`0:` support in
    `resolve_absolute()`, `ffw_splitpath()`, `join_path()`, and
-   `searchpath_set()`. Re-measured `rev6` (`102,058 B` flash / `4,782 B`
-   SRAM; `-1,258 B` vs. `ddaddf2`) across all flag combinations with a
-   per-command ELF breakdown (above), and verified `rev4` (`101,364 B` flash,
-   `4,779 B` SRAM), `host -t check`, `host -t integration`,
+   `searchpath_set()` (`3da77a7`, `102,058 B` flash / `4,782 B` SRAM). Added
+   `Z:` prefix to `cli_pwd()` (`+16 B` flash, `0 B` SRAM; stock `rev6`
+   `102,074 B` flash / `4,782 B` SRAM, `rev4` `101,380 B` flash / `4,779 B`
+   SRAM). Verified `host -t check`, `host -t integration`,
    `docs/check_links.py`, `edits.py --task`, and `git diff --check`.
    Still pending:
    - Physical Rev 6 disposable-card spot-checks: `sync` → card swap →
