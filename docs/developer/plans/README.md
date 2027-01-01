@@ -11,10 +11,11 @@ settings. The [automated Rev 6 checks] have the original copy times.
 ## Builds, tests and documentation
 
 [Repository review and action plan](builds-tests-and-documentation/repository-review.md)
-— Fix the [11 firmware and RomWBW bugs](builds-tests-and-documentation/repository-review.md#firmware-and-romwbw-bugs)
-(starting with directory-move and banked-RAM data loss and absent-VDP bus
-writes), repair the CI and test-harness gaps, and correct broken user-guide
-examples before packaging a release candidate.
+— Tag and publish the RomWBW revisions that `master` has pinned, once
+authorized. Then fix the [18 firmware and RomWBW bugs](builds-tests-and-documentation/repository-review.md#firmware-and-romwbw-bugs)
+in the plan's [work order](builds-tests-and-documentation/repository-review.md#work-order),
+starting with directory moves, memory commands and scripts. Repair the test
+and CI gaps and correct the user guides before packaging a release candidate.
 
 Independent checks consolidated by hardware setup and ranked by importance
 versus effort (1 = highest).
