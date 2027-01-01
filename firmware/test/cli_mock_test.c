@@ -75,6 +75,8 @@ static const char* last_message;
 static char last_usage[MAXBUF];
 static char last_puts[MAXBUF];
 static char help_copy_usage[32], help_del_usage[32], help_dump_usage[32], help_type_usage[32], help_loadbin_usage[48];
+static char help_detail_usage[96], help_detail_desc[96];
+static unsigned help_detail_lines;
 static uint8_t captured_prg_argc;
 static char captured_prg_args[4][MAXBUF];
 
@@ -94,6 +96,8 @@ static void reset(void)
     help_has_attrib = help_has_chmod = help_has_df = help_has_sync = help_has_touch = false;
     help_has_deltree = help_has_vol = help_has_label = false;
     help_has_echo = help_has_pause = help_has_defecho = help_has_rem = help_has_do = false;
+    help_detail_usage[0] = help_detail_desc[0] = '\0';
+    help_detail_lines = 0;
     captured_script_argc = 0;
     memset(captured_script_args, 0, sizeof captured_script_args);
     base_addr = reset_address = 0;
@@ -282,12 +286,29 @@ int printf_P(const char* format, ...)
         const char* usage = va_arg(args, const char*);
         snprintf(last_usage, sizeof last_usage, "%s %s", name, usage);
         va_end(args);
-    } else if (!strcmp(format, "%S %S\n") || !strcmp(format, "%S %S\n\t%S\n")) {
+    } else if (!strcmp(format, "%S\n")) {
+        va_list args;
+        va_start(args, format);
+        const char* line = va_arg(args, const char*);
+        va_end(args);
+        if (!rx_hook) {
+            if (help_detail_lines == 0)
+                snprintf(help_detail_usage, sizeof help_detail_usage, "%s", line);
+            else
+                snprintf(help_detail_desc, sizeof help_detail_desc, "%s", line);
+            help_detail_lines++;
+        }
+    } else if (!strcmp(format, "%S %S\n") || !strcmp(format, "%S\t%S\n")) {
         va_list args;
         va_start(args, format);
         const char* name = va_arg(args, const char*);
-        const char* usage = va_arg(args, const char*);
-        assert(rx_hook);
+        const char* second = va_arg(args, const char*);
+        va_end(args);
+        if (!rx_hook) {
+            snprintf(help_detail_usage, sizeof help_detail_usage, "%s %s", name, second);
+            help_detail_lines++;
+            return 0;
+        }
         help_has_about |= !strcmp(name, "about");
         help_has_quit |= !strcmp(name, "quit");
         help_has_reset |= !strcmp(name, "reset");
@@ -306,17 +327,18 @@ int printf_P(const char* format, ...)
         help_has_defecho |= !strcmp(name, "defecho");
         help_has_rem |= !strcmp(name, "rem");
         help_has_do |= !strcmp(name, "do");
-        if (!strcmp(name, "copy"))
-            snprintf(help_copy_usage, sizeof help_copy_usage, "%s", usage);
-        else if (!strcmp(name, "del"))
-            snprintf(help_del_usage, sizeof help_del_usage, "%s", usage);
-        else if (!strcmp(name, "dump"))
-            snprintf(help_dump_usage, sizeof help_dump_usage, "%s", usage);
-        else if (!strcmp(name, "type"))
-            snprintf(help_type_usage, sizeof help_type_usage, "%s", usage);
-        else if (!strcmp(name, "loadbin"))
-            snprintf(help_loadbin_usage, sizeof help_loadbin_usage, "%s", usage);
-        va_end(args);
+        if (!strcmp(format, "%S %S\n")) {
+            if (!strcmp(name, "copy"))
+                snprintf(help_copy_usage, sizeof help_copy_usage, "%s", second);
+            else if (!strcmp(name, "del"))
+                snprintf(help_del_usage, sizeof help_del_usage, "%s", second);
+            else if (!strcmp(name, "dump"))
+                snprintf(help_dump_usage, sizeof help_dump_usage, "%s", second);
+            else if (!strcmp(name, "type"))
+                snprintf(help_type_usage, sizeof help_type_usage, "%s", second);
+            else if (!strcmp(name, "loadbin"))
+                snprintf(help_loadbin_usage, sizeof help_loadbin_usage, "%s", second);
+        }
     }
     return 0;
 }
@@ -1309,12 +1331,57 @@ int main(void)
     assert(help_has_vol == FEAT_VOL_LABEL && help_has_label == FEAT_VOL_LABEL);
     assert(help_has_echo && help_has_pause && help_has_defecho && help_has_rem);
     assert(help_has_do == FEAT_SCRIPT_FLOW);
+#if !FEAT_HELP_DESCRIPTIONS
     assert(!strcmp(help_copy_usage, FEAT_RECURSIVE ? "[/s] [/y] <from> <to>" : "[/y] <from> <to>"));
     assert(!strcmp(help_del_usage, "<filename>"));
     assert(!strcmp(help_dump_usage, "[addr] [end]"));
     assert(!strcmp(help_type_usage, "[/p] <file> [file ...]"));
     assert(!strcmp(help_loadbin_usage, "<from> <filename> [offset] [length]"));
-    assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S %S\n\t%S\n" : "%S %S\n"));
+#endif
+    assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S\t%S\n" : "%S %S\n"));
+    const struct {
+        const char* cmd;
+        const char* usage;
+    } help_checks[] = {
+        { "help copy", FEAT_RECURSIVE ? "copy [/s] [/y] <from> <to>" : "copy [/y] <from> <to>" },
+        { "help dir",
+          FEAT_DIR_SORT ? "dir [/w] [/a] [/p] [/o[:][-]n|e|s|d|g] [path]"
+                        : "dir [/w] [/a] [/p] [path]" },
+        { "help ls",
+          FEAT_DIR_SORT ? "ls [-l] [-a] [-m] [-S|-t|-U] [-r] [path]" : "ls [-l] [-a] [-m] [path]" },
+        { "help del", "del <filename>" },
+        { "help dump", "dump [addr] [end]" },
+        { "help type", "type [/p] <file> [file ...]" },
+        { "help loadbin", "loadbin <from> <filename> [offset] [length]" },
+    };
+    for (unsigned i = 0; i < sizeof help_checks / sizeof help_checks[0]; i++) {
+        reset();
+        dispatch(help_checks[i].cmd);
+        assert(!strcmp(help_detail_usage, help_checks[i].usage));
+        assert(help_detail_lines == (FEAT_HELP_DESCRIPTIONS ? 2 : 1));
+#if FEAT_HELP_DESCRIPTIONS
+        assert(help_detail_desc[0] != '\0');
+#endif
+    }
+    reset();
+    dispatch("help pwd");
+    assert(!strcmp(help_detail_usage, "pwd"));
+    assert(help_detail_lines == (FEAT_HELP_DESCRIPTIONS ? 2 : 1));
+#if FEAT_HELP_DESCRIPTIONS
+    assert(!strcmp(help_detail_desc, "print current directory"));
+#endif
+    reset();
+    dispatch("help cat");
+    assert(!strcmp(help_detail_usage, "cat [-m] <file> [file ...]"));
+    assert(help_detail_lines == 1);
+    reset();
+    dispatch("help bogus");
+    assert(!strncmp(last_message, "unknown command", 15));
+    reset();
+    last_usage[0] = '\0';
+    dispatch("help a b");
+    assert(!strcmp(last_message, "usage: %S %S\n"));
+    assert(!strcmp(last_usage, "help [command]"));
     const struct {
         const char* cmd;
         const char* expected;

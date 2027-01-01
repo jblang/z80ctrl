@@ -293,6 +293,32 @@ cli_command_t cli_parse_command(const char* start)
     return cmd;
 }
 
+/** @brief Resolve a RAM command name against the packed strings in AVR flash.
+ * @param commands Start of the packed built-in command strings in AVR flash.
+ * @param name NUL-terminated name in the mutable command line.
+ * @return The first case-insensitive match with its table ordinal, or a view
+ * with a negative ordinal and NULL pointers on a miss.
+ */
+cli_command_t cli_find_command(const char* commands, const char* name)
+{
+    cli_command_t cmd; /* Current parsed entry or definitive lookup result. */
+    cmd.next = commands;
+    /* i is the shared index into the text, handler and arity tables. */
+    for (int i = 0; cmd.next != NULL; i++) {
+        cmd = cli_parse_command(cmd.next);
+        if (strcasecmp_P(name, cmd.name) == 0) {
+            cmd.ord = i;
+            return cmd;
+        }
+    }
+    cmd.ord = -1;
+    cmd.name = NULL;
+    cmd.args = NULL;
+    cmd.desc = NULL;
+    cmd.next = NULL;
+    return cmd;
+}
+
 #if FEAT_SEARCH_PATH
 void cli_path(int argc, char* argv[])
 {
@@ -315,6 +341,23 @@ void cli_path(int argc, char* argv[])
 
 void cli_help(int argc, char* argv[])
 {
+    if (argc == 2) {
+        cli_command_t cmd = cli_find_command(cli_commands, argv[1]);
+        if (cmd.name == NULL) {
+            printf_P(PSTR("unknown command: %s\n"), argv[1]);
+            return;
+        }
+        if (strlen_P(cmd.args) != 0)
+            printf_P(PSTR("%S %S\n"), cmd.name, cmd.args);
+        else
+            printf_P(PSTR("%S\n"), cmd.name);
+#if FEAT_HELP_DESCRIPTIONS
+        if (strlen_P(cmd.desc) != 0)
+            printf_P(PSTR("%S\n"), cmd.desc);
+#endif
+        return;
+    }
+
     cli_command_t cmd; /* Current flash table entry, with next as the cursor. */
     term_watch_ctrl_c(true);
     cmd.next = cli_commands;
@@ -322,7 +365,7 @@ void cli_help(int argc, char* argv[])
         cmd = cli_parse_command(cmd.next);
 #if FEAT_HELP_DESCRIPTIONS
         if (strlen_P(cmd.desc) != 0) // hide commands with no description
-            printf_P(PSTR("%S %S\n\t%S\n"), cmd.name, cmd.args, cmd.desc);
+            printf_P(PSTR("%S\t%S\n"), cmd.name, cmd.desc);
 #else
         if (!(pgm_read_byte(&cli_arity[i]) & 0x80))
             printf_P(PSTR("%S %S\n"), cmd.name, cmd.args);
@@ -468,32 +511,6 @@ void cli_do(int argc, char* argv[])
     cli_exec(filename, argc - 1, &argv[1]);
 }
 #endif
-
-/** @brief Resolve a RAM command name against the packed strings in AVR flash.
- * @param commands Start of the packed built-in command strings in AVR flash.
- * @param name NUL-terminated name in the mutable command line.
- * @return The first case-insensitive match with its table ordinal, or a view
- * with a negative ordinal and NULL pointers on a miss.
- */
-cli_command_t cli_find_command(const char* commands, const char* name)
-{
-    cli_command_t cmd; /* Current parsed entry or definitive lookup result. */
-    cmd.next = commands;
-    /* i is the shared index into the text, handler and arity tables. */
-    for (int i = 0; cmd.next != NULL; i++) {
-        cmd = cli_parse_command(cmd.next);
-        if (strcasecmp_P(name, cmd.name) == 0) {
-            cmd.ord = i;
-            return cmd;
-        }
-    }
-    cmd.ord = -1;
-    cmd.name = NULL;
-    cmd.args = NULL;
-    cmd.desc = NULL;
-    cmd.next = NULL;
-    return cmd;
-}
 
 /** @brief Apply a HEX record or split and run a monitor command.
  * @param[in,out] buf Mutable input line.

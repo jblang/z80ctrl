@@ -279,7 +279,7 @@ To upgrade a disk you already use, see [Update an existing disk].
 | `ascii <byte> [byte ...]`† | Send hexadecimal character bytes to the console. |
 | `esc <suffix> [suffix ...]`† | Send each suffix preceded by ESC. |
 | `about [features]` | Show banner, credits, and licenses (with instructions to run `about features`), or list enabled compile-time `FEAT_*` options one per line. |
-| `help` | List visible commands. |
+| `help [command]` | List visible commands and descriptions, or show usage and description for one command (including hidden aliases). |
 | `quit` (host only) | Close the disk image and exit the [host monitor]. From a guest, press **Ctrl+]** or the configured halt key first. |
 
 ### IOX chip selection

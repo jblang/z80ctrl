@@ -63,7 +63,11 @@ CMD("deltree", 1, CLI_ANY, CLI_U_PATH, "delete directory tree", cli_deltree)
 #endif
 #endif
 CMD("df", 0, 0, "", "display volume capacity and free space", cli_df)
-CMD("dir", 0, CLI_ANY, "[opts] [path]", "shows directory listing in long format", cli_dir)
+#if FEAT_DIR_SORT
+CMD("dir", 0, CLI_ANY, "[/w] [/a] [/p] [/o[:][-]n|e|s|d|g] [path]", "shows directory listing in DOS format", cli_dir)
+#else
+CMD("dir", 0, CLI_ANY, "[/w] [/a] [/p] [path]", "shows directory listing in DOS format", cli_dir)
+#endif
 #if FEAT_DISASM
 CMD("disasm", 1, 2, "<start> [end]", "disassembles memory location", cli_disasm)
 #endif
@@ -82,7 +86,7 @@ CMD("fill", 3, 3, CLI_U_FILL, "fill memory with byte", cli_fill)
 #if FEAT_SST_FLASH
 CMD("flash", 2, 4, CLI_U_LOAD, "flash file to ROM", cli_flash)
 #endif
-CMD("help", 0, 0, "", "list available commands", cli_help)
+CMD("help", 0, 1, "[command]", "list commands or show command usage", cli_help)
 CMD("in", 1, 1, CLI_U_ADDR, "read a value from a port", cli_in)
 CMD("ioxrd", 1, 1, "<selector>", "", cli_ioxread)
 CMD("ioxwr", 2, 2, "<selector> <value>", "", cli_ioxwrite)
@@ -93,7 +97,11 @@ CMD("loadbin", 2, 4, CLI_U_LOAD, "load binary file to memory", cli_loadbin)
 #if FEAT_INTEL_HEX
 CMD("loadhex", 0, 1, CLI_U_FILENAME_OPT, "load intel hex file to memory", cli_loadhex)
 #endif
-CMD("ls", 0, CLI_ANY, "[opts] [path]", "shows directory listing in wide format", cli_dir)
+#if FEAT_DIR_SORT
+CMD("ls", 0, CLI_ANY, "[-l] [-a] [-m] [-S|-t|-U] [-r] [path]", "shows directory listing in Unix format", cli_dir)
+#else
+CMD("ls", 0, CLI_ANY, "[-l] [-a] [-m] [path]", "shows directory listing in Unix format", cli_dir)
+#endif
 CMD("md", 1, CLI_ANY, CLI_U_PATH, "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, CLI_U_PATH, "create a subdirectory (alias md)", cli_mkdir)
 #if FEAT_DISK_IMAGES

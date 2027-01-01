@@ -249,7 +249,15 @@ def run(workdir, runner, card, packaged):
         listing = console.expect(PROMPT, b"lx\x7fs\r")
         require(listing.startswith(b"lx\b \bs\n") and b"SOURCE.TXT" in listing, image, "Backspace", listing)
         help_text = console.command(b"help")
-        require(b"quit \n\tclose the disk image" in help_text, image, "host quit help", help_text)
+        require(b"quit\tclose the disk image" in help_text, image, "host quit help", help_text)
+        reply = console.command(b"help copy")
+        require(reply == b"copy [/s] [/y] <from> <to>\ncopy files or directories (alias cp)\n",
+                image, "help copy", reply)
+        reply = console.command(b"help quit")
+        require(reply == b"quit\nclose the disk image and exit the host monitor\n",
+                image, "help quit", reply)
+        reply = console.command(b"help bogus")
+        require(reply == b"unknown command: bogus\n", image, "help bogus", reply)
         reply = console.command(b"quit now")
         require(b"usage: quit" in reply, image, "reject extra quit arguments", reply)
         console.command(b"copy SOURCE.TXT SAVED.TXT")

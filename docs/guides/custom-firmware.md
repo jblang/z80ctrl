@@ -82,7 +82,7 @@ as usual. A value of `1` enables a feature and `0` disables it.
 | `FEAT_DISASM=0` | Removes `disasm`. Opcode watches print the fetched address and byte. Breakpoints and stepping still work. |
 | `FEAT_ZMODEM=0` | Removes `sz`, `rz`, and automatic ZMODEM reception. |
 | `FEAT_INTEL_HEX=0` | Removes Intel HEX input at the prompt, `loadhex` and `savehex`. Binary load and save remain available. |
-| `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help`. Hidden aliases stay hidden. |
+| `FEAT_HELP_DESCRIPTIONS=0` | Shows command names and arguments in `help` and omits descriptions from `help <command>`. Hidden aliases stay hidden from bare `help`. |
 | `FEAT_BANKING=0` | Removes memory bank autodetection, banked transfers and `base`. The build assumes unbanked 64 KiB RAM. |
 | `FEAT_TMS9918=0` | Removes AVR video detection, initialization, port observers and TMS monitor commands. |
 | `FEAT_SN76489=0` | Removes startup muting and `survey` reporting for the SN76489 sound chip (`SN76489_PORT`, default `0xFF`). |
