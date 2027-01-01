@@ -504,20 +504,20 @@ class ConsoleTests(unittest.TestCase):
         self.c.cwd = "/"
 
     def test_full_width_directory_names_touch(self):
-        listing = b"20261216.001/20261216.002/\n20261216.003/\n3 item(s)\n"
+        listing = b"20261216.001\\20261216.002\\\n20261216.003\\\n3 item(s)\n"
         with patch.object(self.c, "monitor", return_value=listing):
             self.assertEqual(self.c.listing("/BACKUPS"),
                              {"20261216.001/", "20261216.002/", "20261216.003/"})
 
     def test_wrong_card_does_not_write(self):
-        os.write(self.peer, b"type /TESTS/WORK/MARK.TXT\r\nWRONG\r\nz80ctrl:/>")
+        os.write(self.peer, b"type /TESTS/WORK/MARK.TXT\r\nWRONG\r\nz80ctrl:\\>")
         with self.assertRaisesRegex(RuntimeError, "Wrong card"):
             identify(self.c, "OTHER")
         self.assertEqual(self.writer.getvalue(), b"type /TESTS/WORK/MARK.TXT\r")
 
     def test_setup_requires_startup_banner_and_marker(self):
         for banner, error in ((b"by J.B. Langston", "marker"), (b"TEST", "banner")):
-            os.write(self.peer, banner + b"\r\nz80ctrl:/>")
+            os.write(self.peer, banner + b"\r\nz80ctrl:\\>")
             serial = MagicMock()
             device = serial.Serial.return_value
             device.fileno.return_value = self.stream.fileno()
@@ -547,7 +547,7 @@ class ConsoleTests(unittest.TestCase):
 
     def test_split_prompt_and_timeout(self):
         self.c.pending = b"reply\r\nz80ct"
-        os.write(self.peer, b"rl:/TESTS>")
+        os.write(self.peer, b"rl:\\TESTS>")
         self.assertEqual(self.c.expect(MONITOR), b"reply\n")
         self.assertEqual(self.c.cwd, "/TESTS")
         self.c.send("boot")
@@ -985,7 +985,7 @@ class ConsoleTests(unittest.TestCase):
             self.assertTrue(os.get_blocking(stdin.fileno()))
             return Mock(returncode=1)
 
-        os.write(self.peer, b"ZMODEM transfer failed\r\nz80ctrl:/TESTS/WORK>")
+        os.write(self.peer, b"ZMODEM transfer failed\r\nz80ctrl:\\TESTS\\WORK>")
         with patch("rev6.console.subprocess.run", side_effect=transfer):
             with self.assertRaisesRegex(RuntimeError, "sz returned"):
                 self.c.transfer(".", ["TEST.BIN"], True)

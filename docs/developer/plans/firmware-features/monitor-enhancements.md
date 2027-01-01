@@ -1,10 +1,11 @@
 # Monitor enhancements
 
-**Open · 2027-01-01.** Design settled; no implementation started.
+**Open · 2027-01-01.** Milestones 1 and 2 complete on branch
+`monitor-enhancements`; baseline and Checkpoint 1 verified on host and AVR.
 
-**Next.** Record the Rev 6 flash and static SRAM baseline with
-`docs/review.py size` (Milestone 1), then implement the shared path/switch
-helpers and `\` display convention (Milestone 2).
+**Next.** Implement Milestone 3 (`dir`/`ls` wide and detailed listings,
+always-on `/p`, `-m`, and `more` paging with shared keypress-wait helper, and
+`FEAT_DIR_SORT`).
 
 ## Original plan
 
@@ -153,9 +154,15 @@ budgets.
 
 ## Feature flags and size estimates
 
-Existing `rev6` ELF reference (before formal baseline run): ~89.8 KB / 130 KB
-flash, ~4.8 KB / 16 KB static SRAM. Record the formal baseline with
-`docs/review.py size` in Milestone 1 before editing firmware.
+Stock `rev6` baseline (`5ddaf70`, `scratch/monitor-enhancements/before`):
+**89,760 B** flash (68.5% of 131,072 B), **4,770 B** static SRAM (29.1% of
+16,384 B), HEX SHA-256
+`63d4aca4dfbf1cc76c7c837ce7dbf6fa52dde04f70b43d6be3b4dcf026ad101b`.
+
+Checkpoint 1 (Milestone 2, `rev6`): **90,118 B** flash (`+358 B`), **4,772 B**
+static SRAM (`+2 B` from `strcat(buf, "\\")` literal; convert to `PSTR` in
+Milestone 3), HEX SHA-256
+`0c1dee224d82cd0b1788172a1a5a87ecf065ac0ad2e4ff229f1ae9d831fb9f28`.
 
 ### Always-on subtotal (estimated `rev6` delta)
 
@@ -194,14 +201,19 @@ flash, ~4.8 KB / 16 KB static SRAM. Record the formal baseline with
 
 ## Milestones and acceptance checks
 
-1. **Baseline measurement:** Record stock Rev 6 flash and static SRAM baseline
-   with `python3 -B docs/review.py size` following [measuring-performance.md].
-2. **Path conventions and shared helpers:** Update `resolve_absolute()`, add
-   the `\` display helper and shared `-`/`/` option parser (with `/path`
-   disambiguation and `--`), and update affected tests (`monitor.py`,
-   `romwbw.py`, `sd_dist.py`, `test_interactive.py`, `test_terminal.py`,
-   `rev6/console.py`, `test_board.py`, `cpm3_image.py`) and docs/READMEs.
-   Verify host tests pass with `/` and `\` inputs and `z80ctrl:\>` prompts.
+1. **Baseline measurement (done):** Recorded stock Rev 6 baseline from
+   `5ddaf70` with `docs/review.py size` (`89,760 B` flash, `4,770 B` static
+   SRAM, HEX SHA-256
+   `63d4aca4dfbf1cc76c7c837ce7dbf6fa52dde04f70b43d6be3b4dcf026ad101b`).
+2. **Path conventions and shared helpers (done):** Updated
+   `resolve_absolute()`, added `ffw_print_path()`, `pwd`, 0-arg `cd`/`chdir`,
+   and `parse_unix_opts()`/`parse_dos_opts()` (with `/path` disambiguation and
+   `--`), updated affected tests (`monitor.py`, `guests.py`, `romwbw.py`,
+   `sd_dist.py`, `test_interactive.py`, `test_terminal.py`, `rev6/console.py`,
+   `test_board.py`, `cpm3_image.py`, `cli_mock_test.c`,
+   `cpnet_fat_image_test.c`, `strutil_mock_test.c`), and verified `rev6`,
+   `rev4`, `host -t check` (86/86 Python tests + C mocks), and
+   `host -t integration` with a fresh staged card.
 3. **`dir` and `ls` enhancements (`FEAT_DIR_SORT`):** Implement the wide and
    detailed listing design, always-on `/p` (`dir`, `type`), `-m` (`ls`, `cat`),
    and `more` paging via the shared keypress-wait helper, sorting, and cap

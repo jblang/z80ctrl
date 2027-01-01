@@ -188,9 +188,14 @@ void cli_unshare(int argc, char* argv[]);
 void cli_runcom(int argc, char* argv[], const char* filename, uint32_t size);
 
 /* file.c */
-/** @brief Change the current FAT directory used to resolve relative paths.
+/** @brief Print the current FAT directory using backslashes as separators.
  * @param argc Argument count including the command name.
- * @param argv Command name followed by the directory path.
+ * @param argv Command name only.
+ */
+void cli_pwd(int argc, char* argv[]);
+/** @brief Change the current FAT directory, or display it when given no path.
+ * @param argc Argument count including the command name.
+ * @param argv Command name followed by an optional directory path.
  */
 void cli_chdir(int argc, char* argv[]);
 /** @brief Create each requested FAT directory and print individual failures.

@@ -33,8 +33,8 @@ CMD("bus", 0, 0, "", "display low-level bus status", cli_bus)
 CMD("break", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | key [value] | off]", "configure breakpoints, stop signals and the halt key", cli_break)
 CMD("c", 0, 1, CLI_U_ADDR_OPT, "", cli_debug)
 CMD("cat", 1, CLI_ANY, CLI_U_FILES, "", cli_type)
-CMD("cd", 1, 1, CLI_U_PATH, "change directory", cli_chdir)
-CMD("chdir", 1, 1, CLI_U_PATH, "", cli_chdir)
+CMD("cd", 0, 1, CLI_U_PATH_OPT, "change or display directory", cli_chdir)
+CMD("chdir", 0, 1, CLI_U_PATH_OPT, "", cli_chdir)
 CMD("clkdiv", 0, 1, "[divisor]", "set Z80 clock divider", cli_clkdiv)
 CMD("cls", 0, 0, "", "clear screen", cli_cls)
 CMD("coleco", 1, 2, "<rom> [bios]", "run a colecovision game", cli_coleco)
@@ -84,9 +84,10 @@ CMD("move", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("mv", 2, CLI_ANY, CLI_U_FROM_TO, "", cli_ren)
 CMD("out", 2, CLI_ANY, "<addr> <value>+", "write a value to a port", cli_out)
 #if FEAT_SEARCH_PATH
-CMD("path", 0, 1, "[/dir1;/dir2;...]", "set or display the program and script search path", cli_path)
+CMD("path", 0, 1, "[\\dir1;\\dir2;...]", "set or display the program and script search path", cli_path)
 #endif
 CMD("poke", 1, CLI_ANY, "<addr> [values]+", "poke values into memory", cli_poke)
+CMD("pwd", 0, 0, "", "print current directory", cli_pwd)
 #ifndef __AVR__
 CMD("quit", 0, 0, "", "close the disk image and exit the host monitor", cli_quit)
 #endif

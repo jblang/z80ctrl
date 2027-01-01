@@ -84,11 +84,65 @@ static void check_misc(void)
     assert(!filename_with_suffix(buf, 8, "demo", ".com"));
 }
 
+static bool match_unix(char flag, void* ctx)
+{
+    unsigned* mask = ctx;
+    if (flag == 'l') {
+        *mask |= 1;
+        return true;
+    }
+    if (flag == 'a') {
+        *mask |= 2;
+        return true;
+    }
+    return false;
+}
+
+static bool match_dos(const char* spec, void* ctx)
+{
+    unsigned* mask = ctx;
+    if (strcasecmp(spec, "w") == 0) {
+        *mask |= 1;
+        return true;
+    }
+    if (strcasecmp(spec, "o-s") == 0) {
+        *mask |= 2;
+        return true;
+    }
+    return false;
+}
+
+static void check_opt_parsers(void)
+{
+    unsigned mask = 0;
+    char* unix_argv[] = {"ls", "-la", "--", "-x", "-", "FILE.TXT", NULL};
+    int argc = parse_unix_opts(6, unix_argv, match_unix, &mask);
+    assert(argc == 4 && mask == 3);
+    assert(!strcmp(unix_argv[1], "-x") && !strcmp(unix_argv[2], "-") &&
+           !strcmp(unix_argv[3], "FILE.TXT") && unix_argv[4] == NULL);
+
+    unsigned before = errors;
+    char* bad_argv[] = {"ls", "-lz", NULL};
+    assert(parse_unix_opts(2, bad_argv, match_unix, &mask) == -1);
+    assert(errors == before + 1);
+
+    mask = 0;
+    char* dos_argv[] = {"dir", "/W", "/o-s", "/", "/TESTS", "/TESTS/NEST", "/*.TXT",
+                        "/A.TXT", "--", "/w", NULL};
+    argc = parse_dos_opts(10, dos_argv, match_dos, &mask);
+    assert(argc == 7 && mask == 3);
+    assert(!strcmp(dos_argv[1], "/") && !strcmp(dos_argv[2], "/TESTS") &&
+           !strcmp(dos_argv[3], "/TESTS/NEST") && !strcmp(dos_argv[4], "/*.TXT") &&
+           !strcmp(dos_argv[5], "/A.TXT") && !strcmp(dos_argv[6], "/w") &&
+           dos_argv[7] == NULL);
+}
+
 int main(void)
 {
     check_hex_output();
     check_parse_uint();
     check_pgm_strings();
     check_misc();
+    check_opt_parsers();
     return 0;
 }

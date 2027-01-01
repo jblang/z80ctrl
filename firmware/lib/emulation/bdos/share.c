@@ -90,7 +90,9 @@ bool bdos_share(uint8_t drive, const char* path, bool readonly)
         FILINFO info;
         fr = f_stat(resolved, &info);
         if (fr == FR_OK && !(info.fattrib & AM_DIR)) {
-            printf_P(PSTR("error mounting %c: '%s' is a file. Specify a directory.\n"), 'A' + drive, resolved);
+            printf_P(PSTR("error mounting %c: '"), 'A' + drive);
+            ffw_print_path(resolved);
+            puts_P(PSTR("' is a file. Specify a directory."));
             return false;
         }
     }
@@ -109,7 +111,9 @@ bool bdos_share(uint8_t drive, const char* path, bool readonly)
         readonly_drives |= bit;
     else
         readonly_drives &= ~bit;
-    printf_P(PSTR("mounted %c: -> %s\n"), 'A' + drive, resolved);
+    printf_P(PSTR("mounted %c: -> "), 'A' + drive);
+    ffw_print_path(resolved);
+    putchar('\n');
     return true;
 }
 
@@ -150,8 +154,9 @@ void bdos_list_shares(void)
     uint8_t protection = readonly_drives;
     for (uint8_t i = 0; i < BDOS_MAX_DRIVES; i++, protection >>= 1) {
         if (roots[i][0]) {
-            printf_P(PSTR("%c: %s (%S)\n"), 'A' + i, roots[i],
-                     (protection & 1) ? PSTR("R/O") : PSTR("R/W"));
+            printf_P(PSTR("%c: "), 'A' + i);
+            ffw_print_path(roots[i]);
+            printf_P(PSTR(" (%S)\n"), (protection & 1) ? PSTR("R/O") : PSTR("R/W"));
             any = true;
         }
     }

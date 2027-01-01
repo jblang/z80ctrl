@@ -488,10 +488,16 @@ static void check_absolute_paths(void)
     char path[sizeof "/FILE.BIN"];
     assert(resolve_absolute(".././FILE.BIN", path, sizeof path) == FR_OK);
     assert(!strcmp(path, "/FILE.BIN"));
+    assert(resolve_absolute("\\SHARE\\..\\FILE.BIN", path, sizeof path) == FR_OK);
+    assert(!strcmp(path, "/FILE.BIN"));
+    char nested[sizeof "/SHARE/A.TXT"];
+    assert(resolve_absolute(".\\SUB\\..\\A.TXT", nested, sizeof nested) == FR_OK);
+    assert(!strcmp(nested, "/SHARE/A.TXT"));
     assert(f_getcwd(cwd, sizeof cwd) == FR_OK && !strcmp(cwd, "/SHARE"));
 
     char root[2];
     assert(resolve_absolute("/", root, sizeof root) == FR_OK && !strcmp(root, "/"));
+    assert(resolve_absolute("\\", root, sizeof root) == FR_OK && !strcmp(root, "/"));
     assert(resolve_absolute("/", root, 1) == FR_INVALID_NAME);
     assert(resolve_absolute("/", root, 0) == FR_INVALID_NAME);
     assert(f_chdir("/") == FR_OK);

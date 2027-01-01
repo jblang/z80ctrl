@@ -49,9 +49,9 @@ def check_poke(workdir, card, execute):
             b"poke 100\r00\x03poke 100\r0000000000000001\rdump 100 102\rquit\r")
     output = execute(image, "interactive", keys=keys).replace("\r", "")
     require("00100=00 : 42\b \b1\n00101=55 : \n00102=00 : 43\n" in output
-            and "00100=41 : 00^C\nz80ctrl:/>poke 100\n" in output
-            and "command line is too long\nz80ctrl:/>dump 100 102\n" in output
-            and "00100  41 55 43" in output and output.endswith("z80ctrl:/>quit\n"),
+            and "00100=41 : 00^C\nz80ctrl:\\>poke 100\n" in output
+            and "command line is too long\nz80ctrl:\\>dump 100 102\n" in output
+            and "00100  41 55 43" in output and output.endswith("z80ctrl:\\>quit\n"),
             image, "edit, skip, cancel and reject overlong poke replies", output)
 
     # The command-line runner has no live UART and reads replies from stdin.
@@ -84,9 +84,9 @@ def check_halt_io(workdir, card, execute):
                 f"poke {offset - 1:x} 21 00 20 06 96 db 10 77 23 10 fa 76\r{mode} 0\r\x1drun\r"
                 "savebin 2000 2095 STATUS.BIN\rquit\r")
         output = execute(image, "interactive", keys=keys.encode()).replace("\r", "")
-        require("~\nz80ctrl:/>run\n~" in output and output.count("~") == 240,
+        require("~\nz80ctrl:\\>run\n~" in output and output.count("~") == 240,
                 image, "all 240 ACIA writes across a halt", output)
-        require(output.count("\nz80ctrl:/>run\n") == 2
+        require(output.count("\nz80ctrl:\\>run\n") == 2
                 and mtools("mtype", image, "::/STATUS.BIN") == b"\x02" * 150,
                 image, "all 150 ACIA status reads across a halt", output)
 
@@ -110,18 +110,18 @@ def run(workdir, execute):
     output = execute(image, "interactive", keys=keys).replace("\r", "")
     hint = "type help to list available commands; about for credits\n"
     banner, _, prompt = output.partition(hint)
-    require("___   ___" in banner and "by J.B. Langston" in banner and prompt.startswith("z80ctrl:/>"),
+    require("___   ___" in banner and "by J.B. Langston" in banner and prompt.startswith("z80ctrl:\\>"),
             image, "firmware banner and help hint before the prompt with no startup file", output)
-    for marker in ("z80ctrl:/>lx\b \bs\nSOURCE.TXT", "run 0\nA\x03\x1c\nz80ctrl:/>ls\n",
-                   "run 0\n\x1dB\nz80ctrl:/>copy SOURCE.TXT SAVED.TXT\n"):
+    for marker in ("z80ctrl:\\>lx\b \bs\nSOURCE.TXT", "run 0\nA\x03\x1c\nz80ctrl:\\>ls\n",
+                   "run 0\n\x1dB\nz80ctrl:\\>copy SOURCE.TXT SAVED.TXT\n"):
         require(output.count(marker) == 1, image, repr(marker), output)
-    require(output.endswith("z80ctrl:/>quit\n") and not (card / "SAVED.TXT").exists(),
+    require(output.endswith("z80ctrl:\\>quit\n") and not (card / "SAVED.TXT").exists(),
             image, "quit before del and unchanged source directory", output)
 
     reopened = workdir / "reopened.img"
     image.rename(reopened)
     output = execute(reopened, "interactive", keys=b"type SAVED.TXT\rpartial").replace("\r", "")
-    require(output.endswith("type SAVED.TXT\nsession contents\nz80ctrl:/>partial\n"),
+    require(output.endswith("type SAVED.TXT\nsession contents\nz80ctrl:\\>partial\n"),
             reopened, "saved contents and EOF without dispatching a partial command", output)
 
     # Distinguish the high address byte from the expander control bits.
@@ -145,7 +145,7 @@ def run(workdir, execute):
     keys = (b"poke 0 18 fe\rbreak halt off\rbreak reset off\r"
             b"debug 0\r\x1dbus\rrun 0\r\x1dls\rquit\r")
     output = execute(stop, "interactive", keys=keys).replace("\r", "")
-    for marker in ("debug 0\n\nz80ctrl:/>bus\n", "run 0\n\nz80ctrl:/>ls\n"):
+    for marker in ("debug 0\n\nz80ctrl:\\>bus\n", "run 0\n\nz80ctrl:\\>ls\n"):
         require(output.count(marker) == 1, stop, repr(marker), output)
 
     # Disassembly temporarily takes the bus on every fetch. A halt key
@@ -153,7 +153,7 @@ def run(workdir, execute):
     watched = stop.rename(workdir / "watch-stop.img")
     keys = b"poke 0 c3 00 00\rwatch opfetch\rdebug 0\r\x1dls\rquit\r"
     output = execute(watched, "interactive", keys=keys).replace("\r", "")
-    require("jp 0000h" in output and "\nz80ctrl:/>ls\n" in output and output.endswith("z80ctrl:/>quit\n"),
+    require("jp 0000h" in output and "\nz80ctrl:\\>ls\n" in output and output.endswith("z80ctrl:\\>quit\n"),
             watched, "halt a watched loop and keep the next command", output[-500:])
 
     eof = watched.rename(workdir / "guest-eof.img")
@@ -174,10 +174,10 @@ def run(workdir, execute):
     require(output.startswith(banner + hint + "autoexec.z8c>cd WORK\nautoexec.z8c>INIT.Z8C\n")
             and "INIT.Z8C>base 10000" in output and "base 20000" not in output
             and output.count("command line is too long") == 2
-            and "/TOOLS/outer.z8c>path ;" in output and "/TOOLS/outer.z8c>INIT" in output
+            and "\\TOOLS\\outer.z8c>path ;" in output and "\\TOOLS\\outer.z8c>INIT" in output
             and "INIT.z8c>base 10000" in output
-            and "autoexec.z8c>base\ncurrent base address is 30000\nz80ctrl:/WORK>about\n" in output,
+            and "autoexec.z8c>base\ncurrent base address is 30000\nz80ctrl:\\WORK>about\n" in output,
             startup, "run startup and nested scripts before the first prompt", output)
     require(output.count("by J.B. Langston") == 2 and "MIT License" in output
-            and "FatFS License" in output and output.endswith("z80ctrl:/WORK>quit\n"),
+            and "FatFS License" in output and output.endswith("z80ctrl:\\WORK>quit\n"),
             startup, "about prints the firmware banner and credits", output)

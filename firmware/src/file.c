@@ -47,9 +47,26 @@
 
 #include "z80ctrl.h"
 
-void cli_chdir(int argc, char* argv[])
+void cli_pwd(int argc, char* argv[])
 {
     (void)argc;
+    (void)argv;
+    char buf[MAXBUF];
+    FRESULT fr = f_getcwd(buf, sizeof buf);
+    if (fr != FR_OK) {
+        printf_P(PSTR("error getting directory: %S\n"), ffw_error(fr));
+        return;
+    }
+    ffw_print_path(buf);
+    putchar('\n');
+}
+
+void cli_chdir(int argc, char* argv[])
+{
+    if (argc == 1) {
+        cli_pwd(argc, argv);
+        return;
+    }
     FRESULT fr = f_chdir(argv[1]); /* Result of changing FAT's current directory. */
     if (fr)
         printf_P(PSTR("error changing directory: %S\n"), ffw_error(fr));
@@ -91,7 +108,7 @@ void cli_dir(int argc, char* argv[])
             putchar('\n');
         strcpy(buf, finfo.fname);
         if (finfo.fattrib & AM_DIR)
-            strcat(buf, "/");
+            strcat(buf, "\\");
         printf_P(PSTR("%-13s"), buf);
         cnt++;
         fr = f_findnext(&dir, &finfo);
@@ -370,7 +387,9 @@ void cli_exec(char* filename)
                 continue;
             if (buf[0] == '\0')
                 break;
-            printf_P(PSTR("%s>%s"), filename, buf);
+            ffw_print_path(filename);
+            putchar('>');
+            fputs(buf, stdout);
             cli_dispatch(buf);
         }
         ffw_close(&fil);

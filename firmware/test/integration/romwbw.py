@@ -47,7 +47,7 @@ def _check_simh_rom(workdir, runner, simh_rom, disk):
         return marker in buf
 
     try:
-        require(wait_for(b"z80ctrl:/>", 8.0), image, "initial monitor prompt",
+        require(wait_for(b"z80ctrl:\\>", 8.0), image, "initial monitor prompt",
                 buf.decode("latin1", errors="replace"))
         buf = b""
         os.write(master, b"romwbw /romwbw/simh.rom\r")

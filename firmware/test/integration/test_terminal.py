@@ -19,7 +19,7 @@ import time
 from .fixtures import require
 
 
-PROMPT = b"z80ctrl:/>"
+PROMPT = b"z80ctrl:\\>"
 LAUNCHER = Path(__file__).resolve().parents[1] / "run_integration.py"
 
 

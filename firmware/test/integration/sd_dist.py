@@ -44,7 +44,7 @@ def _run_raw_pty(runner, image, steps, default_timeout=12.0):
 
     results = []
     try:
-        ready = wait_for(b"z80ctrl:/>", 8.0)
+        ready = wait_for(b"z80ctrl:\\>", 8.0)
         require(ready, image, "initial monitor prompt from AUTOEXEC.Z8C",
                 buf.decode("latin1", errors="replace"))
         buf = b""
@@ -153,7 +153,7 @@ def run(workdir, runner, card):
         (b"load hello\r", PROMPT),
         (b"hello.com\r", PROMPT),
     ])
-    require("/tools" in res[0][1].lower(), milestone_img, "autoexec path /tools", res[0][1])
+    require("\\tools" in res[0][1].lower(), milestone_img, "autoexec path \\tools", res[0][1])
     require("Hello World from CP/M!" in res[4][1], milestone_img, "first hello.com output", res[4][1])
     require("Hello z80ctrl from CP/M!" in res[13][1], milestone_img, "edited hello.com output", res[13][1])
     require(b"Hello z80ctrl from CP/M!" in mtools("mtype", milestone_img, "::/dev/drasm/hello.asm"),

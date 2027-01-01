@@ -13,7 +13,7 @@ import time
 from .media import MARK, require
 
 
-MONITOR = rb"z80ctrl:(/[^\r\n>]*)>"
+MONITOR = rb"z80ctrl:(\\[^\r\n>]*)>"
 MENU = rb"Boot \[H=Help\]:"
 CPM = rb"(?:^|[\r\n])A[0-9]*>"
 HALT = b"\x1d"
@@ -60,7 +60,7 @@ class Console:
                 reply = self.pending[:match.start()]
                 self.pending = self.pending[match.end():]
                 if pattern == MONITOR:
-                    self.cwd = match[1].decode("ascii")
+                    self.cwd = match[1].decode("ascii").replace("\\", "/")
                 self.note(f"< {match[0]!r}")
                 return reply.replace(b"\r", b"")
             left = deadline - time.monotonic()
@@ -80,7 +80,7 @@ class Console:
         echo, _, reply = out.partition(b"\n")
         wanted = line[3:] if line.startswith("cd ") else before
         require(echo == line.encode() and self.cwd == wanted, f"{line}: {out!r} at {self.cwd}")
-        if (line == "dir" or line.startswith("dir ")) and reply.strip() == b"file not found":
+        if (line in ("dir", "ls") or line.startswith(("dir ", "ls "))) and reply.strip() == b"file not found":
             return b""
         require(not re.search(rb"(?im)^(?:error|invalid|unknown|failed|fail:|file not found)(?:[ :]|$)", reply),
                 f"{line}: {reply!r}")
@@ -94,13 +94,13 @@ class Console:
             require(not reply.strip(), f"{line}: {reply!r}")
 
     def listing(self, path=""):
-        listing = self.monitor(("dir " + path).strip())
+        listing = self.monitor(("ls " + path).strip())
         if not listing:
             return set()
         names, count = listing.rstrip().rsplit(b"\n", 1)
-        # cli_dir prints 13-byte columns. A full 8.3 directory name and
-        # its slash leave no space before the next entry.
-        files = {row[i:i+13].rstrip().decode("cp437").upper()
+        # Wide ls prints 13-byte columns. A full 8.3 directory name and
+        # its backslash leave no space before the next entry.
+        files = {row[i:i+13].rstrip().decode("cp437").upper().replace("\\", "/")
                  for row in names.splitlines() for i in range(0, len(row), 13)}
         require(count == f"{len(files)} item(s)".encode(), f"Invalid listing {listing!r}")
         return files

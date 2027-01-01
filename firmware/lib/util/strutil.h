@@ -101,6 +101,39 @@ bool parse_addr_range(const char* s1, const char* s2, uint32_t max, uint32_t* st
  */
 int8_t find_pgm_string(const char* text, PGM_P packed_list, uint8_t count);
 
+/** @brief Callback matching one short Unix option character.
+ * @param flag Option character following `-`.
+ * @param ctx Caller-owned option state.
+ * @return True if the option was recognized and handled.
+ */
+typedef bool (*opt_unix_fn)(char flag, void* ctx);
+/** @brief Callback matching one DOS switch body following `/`.
+ * @param spec Switch text after `/` (contains no separator, dot, or wildcard).
+ * @param ctx Caller-owned option state.
+ * @return True if the token matched a known switch and was handled.
+ */
+typedef bool (*opt_dos_fn)(const char* spec, void* ctx);
+/** @brief Parse Unix short options and compact positional arguments in place.
+ * Supports combined flags (such as `-la`) and `--` to end option parsing.
+ * Bare `-` is preserved as a positional argument.
+ * @param argc Original argument count including command name.
+ * @param[in,out] argv Argument vector, compacted to `argv[1..result-1]` and NULL-terminated.
+ * @param match Callback invoked for each flag character.
+ * @param ctx Caller-owned option state passed to match.
+ * @return New argc on success, or -1 after printing a diagnostic for an invalid option.
+ */
+int parse_unix_opts(int argc, char* argv[], opt_unix_fn match, void* ctx);
+/** @brief Parse DOS `/` switches and compact positional arguments in place.
+ * Bare `/`, tokens containing `/`, `\`, `.`, `*`, or `?`, and tokens not accepted
+ * by match remain positional paths. `--` ends switch parsing.
+ * @param argc Original argument count including command name.
+ * @param[in,out] argv Argument vector, compacted to `argv[1..result-1]` and NULL-terminated.
+ * @param match Callback invoked with the switch body after `/`.
+ * @param ctx Caller-owned option state passed to match.
+ * @return New argc after consuming matched switches.
+ */
+int parse_dos_opts(int argc, char* argv[], opt_dos_fn match, void* ctx);
+
 /** @brief Parse an unsigned hexadecimal argument.
  * @param text NUL-terminated number text.
  * @param max Largest accepted value, inclusive.

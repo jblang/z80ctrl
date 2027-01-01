@@ -85,6 +85,11 @@ FRESULT f_copy(
     return fr == FR_OK ? close_result : fr;
 }
 
+static inline bool is_sep(char c)
+{
+    return c == '/' || c == '\\';
+}
+
 FRESULT resolve_absolute(const char* path, char* out, UINT capacity)
 {
     if (capacity < 2)
@@ -93,7 +98,7 @@ FRESULT resolve_absolute(const char* path, char* out, UINT capacity)
         path = "";
 
     char* end = out + 1;
-    if (*path == '/') {
+    if (is_sep(*path)) {
         out[0] = '/';
     } else {
         FRESULT fr = f_getcwd(out, capacity);
@@ -108,11 +113,11 @@ FRESULT resolve_absolute(const char* path, char* out, UINT capacity)
 
     char* limit = out + capacity - 1; /* Reserve room for NUL. */
     while (*path) {
-        if (*path == '/') {
+        if (is_sep(*path)) {
             path++;
-        } else if (path[0] == '.' && (path[1] == '/' || !path[1])) {
+        } else if (path[0] == '.' && (is_sep(path[1]) || !path[1])) {
             path++;
-        } else if (path[0] == '.' && path[1] == '.' && (path[2] == '/' || !path[2])) {
+        } else if (path[0] == '.' && path[1] == '.' && (is_sep(path[2]) || !path[2])) {
             while (end > out + 1 && end[-1] != '/')
                 end--;
             if (end > out + 1)
@@ -125,11 +130,17 @@ FRESULT resolve_absolute(const char* path, char* out, UINT capacity)
                 if (end >= limit)
                     return FR_INVALID_NAME;
                 *end++ = *path++;
-            } while (*path && *path != '/');
+            } while (*path && !is_sep(*path));
         }
     }
     *end = '\0';
     return FR_OK;
+}
+
+void ffw_print_path(const char* path)
+{
+    for (; *path; path++)
+        putchar(*path == '/' ? '\\' : *path);
 }
 
 /* Split in place, keeping the root of an absolute path as the parent. */

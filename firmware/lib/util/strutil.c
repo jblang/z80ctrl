@@ -140,3 +140,48 @@ int8_t find_pgm_string(const char* text, PGM_P packed_list, uint8_t count)
     }
     return -1;
 }
+
+int parse_unix_opts(int argc, char* argv[], opt_unix_fn match, void* ctx)
+{
+    int out = 1;
+    bool end_opts = false;
+    for (int i = 1; i < argc; i++) {
+        char* arg = argv[i];
+        if (!end_opts && strcmp_P(arg, PSTR("--")) == 0) {
+            end_opts = true;
+            continue;
+        }
+        if (!end_opts && arg[0] == '-' && arg[1] != '\0') {
+            for (const char* p = arg + 1; *p; p++) {
+                if (!match(*p, ctx)) {
+                    printf_P(PSTR("invalid option: -%c\n"), *p);
+                    return -1;
+                }
+            }
+            continue;
+        }
+        argv[out++] = arg;
+    }
+    argv[out] = NULL;
+    return out;
+}
+
+int parse_dos_opts(int argc, char* argv[], opt_dos_fn match, void* ctx)
+{
+    int out = 1;
+    bool end_opts = false;
+    for (int i = 1; i < argc; i++) {
+        char* arg = argv[i];
+        if (!end_opts && strcmp_P(arg, PSTR("--")) == 0) {
+            end_opts = true;
+            continue;
+        }
+        if (!end_opts && arg[0] == '/' && arg[1] != '\0' &&
+            !strpbrk_P(arg + 1, PSTR("/\\.*?")) && match(arg + 1, ctx)) {
+            continue;
+        }
+        argv[out++] = arg;
+    }
+    argv[out] = NULL;
+    return out;
+}

@@ -287,7 +287,7 @@ void cli_path(int argc, char* argv[])
         for (i = 0; (dir = searchpath_get(i)) != NULL; ++i) {
             if (i)
                 putchar(';');
-            fputs(dir, stdout);
+            ffw_print_path(dir);
         }
         if (!i)
             putchar(';');
@@ -553,7 +553,9 @@ void cli_loop(void)
         fr = f_getcwd(buf, MAXBUF);
         if (fr)
             buf[0] = '\0';
-        printf_P(PSTR("z80ctrl:%s>"), buf);
+        printf_P(PSTR("z80ctrl:"));
+        ffw_print_path(buf);
+        putchar('>');
         int len = term_readline(stdin, buf);
         if (len == TERM_OVERFLOW) {
 #if FEAT_INTEL_HEX

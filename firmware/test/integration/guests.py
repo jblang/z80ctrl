@@ -501,7 +501,7 @@ def run(workdir, execute, card):
     # and before entering the COM program.
     for mode in ("bad-count", "bad-revision"):
         image, output = launch(f"zsdos-{mode}", "cpmtest.com", mode=mode)
-        require(guest_lines(output) == ["mounted A: -> /_CPNTST", "mounted B: -> /_BDOSTST"],
+        require(guest_lines(output) == ["mounted A: -> \\_CPNTST", "mounted B: -> \\_BDOSTST"],
                 image, "COM not entered after a failed probe", output)
 
     # Force a real reset error by moving the captured standalone root
