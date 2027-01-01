@@ -107,6 +107,7 @@ typedef struct {
 
 /** @brief Parsed listing options shared by `dir` and `ls`. */
 typedef struct {
+    bool unix_mode;  /**< Unix `ls` syntax (vs. DOS `dir`). */
     bool long_fmt;   /**< Detailed one-entry-per-line layout. */
     bool show_all;   /**< Include hidden and system entries. */
     bool paged;      /**< Pause every screenheight lines. */
@@ -245,7 +246,7 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, uint8_
         print_attrs(e->fattrib);
 
         if (is_dir)
-            printf_P(PSTR("    <DIR> %s\\\n"), e->fname);
+            printf_P(PSTR("    <DIR> %s\n"), e->fname);
         else
             printf_P(PSTR(" %8lu %s\n"), (unsigned long)e->fsize, e->fname);
         (*cnt)++;
@@ -257,14 +258,24 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, uint8_
         if (opts->paged && !term_page(lines, screenheight))
             return false;
     }
-    char buf[14];
+    char buf[15];
     size_t len = strlen(e->fname);
-    memcpy(buf, e->fname, len + 1);
     if (is_dir) {
-        buf[len++] = '\\';
-        buf[len] = '\0';
+        if (opts->unix_mode) {
+            memcpy(buf, e->fname, len);
+            buf[len++] = '/';
+            buf[len] = '\0';
+        } else {
+            buf[0] = '[';
+            memcpy(buf + 1, e->fname, len);
+            buf[len + 1] = ']';
+            buf[len + 2] = '\0';
+        }
+    } else {
+        memcpy(buf, e->fname, len + 1);
     }
-    printf_P(PSTR("%-13s"), buf);
+    uint8_t col = *cnt % maxcnt;
+    printf_P(col + 1 == maxcnt ? PSTR("%s") : PSTR("%-16s"), buf);
     (*cnt)++;
     return true;
 }
@@ -364,6 +375,7 @@ void cli_dir(int argc, char* argv[])
 {
     bool unix_mode = argv[0][0] == 'l';
     dir_opts_t opts = {
+        .unix_mode = unix_mode,
         .long_fmt = !unix_mode,
         .show_all = false,
         .paged = false,
@@ -398,7 +410,9 @@ void cli_dir(int argc, char* argv[])
         return;
     }
 
-    uint8_t maxcnt = screenwidth / 13; /* Number of entry columns per row. */
+    uint8_t maxcnt = screenwidth / 16; /* Number of entry columns per row. */
+    if (!maxcnt)
+        maxcnt = 1;
     UINT cnt = 0;                      /* Entries printed, across all rows. */
     uint32_t total_bytes = 0;          /* Sum of visible non-directory file sizes. */
     uint8_t lines = 0;                 /* Lines printed since the last pager pause. */

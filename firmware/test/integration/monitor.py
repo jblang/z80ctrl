@@ -143,9 +143,9 @@ EXPECTED_OUTPUT = (
     ("type SAME.TXT", "keep the nested copy"),
     ("cat MISSING.TXT /KEEPONE/EMPTY.TXT /SAME.TXT",
      "error opening 'MISSING.TXT': file not found\nremove the root copy"),
-    ("ls", ("NEST\\", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
-    ("dir /w", ("NEST\\", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
-    ("ls /", ("TESTS\\", "EMPTY\\", "KEEPONE\\", "SAME.TXT", "WIPE1.BAK", "WIPE2.BAK", "ROOT.IMG")),
+    ("ls", ("NEST/", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
+    ("dir /w", ("[NEST]", "SAME.TXT", "WIPE1.BAK", "COPY.BIN", "MOVE1.TXT", "MOVE2.TXT")),
+    ("ls /", ("TESTS/", "EMPTY/", "KEEPONE/", "SAME.TXT", "WIPE1.BAK", "WIPE2.BAK", "ROOT.IMG")),
     ("ls /TESTS/NEST/", ("INNER.TXT", "HIDE.BIN")),
     ("ls \\TESTS\\NEST\\", ("INNER.TXT", "HIDE.BIN")),
     ("ls /*.TXT", ("SAME.TXT",)),
@@ -196,6 +196,7 @@ def _check_detailed_and_sort(workdir, execute):
     commands = (
         "dir",
         "dir /a",
+        "dir /w",
         "ls",
         "ls -a",
         "ls -l",
@@ -213,38 +214,44 @@ def _check_detailed_and_sort(workdir, execute):
 
     # Detailed dir hides HIDE.TXT, shows <DIR>, sizes, byte count, and KiB free.
     dir_out = outputs["dir"]
-    if ("HIDE.TXT" in dir_out or "<DIR> SUB\\" not in dir_out
+    if ("HIDE.TXT" in dir_out or "<DIR> SUB\n" not in dir_out
             or "4 item(s), 12 byte(s)" not in dir_out or "KiB free" not in dir_out):
         raise AssertionError(f"Unexpected detailed dir output:\n{dir_out}")
     if "HIDE.TXT" not in outputs["dir /a"] or "5 item(s), 18 byte(s)" not in outputs["dir /a"]:
         raise AssertionError(f"Unexpected dir /a output:\n{outputs['dir /a']}")
 
+    # Wide dir /w surrounds directories with brackets.
+    dir_w_names = outputs["dir /w"].rpartition("\n")[0].split()
+    if sorted(dir_w_names) != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "[SUB]"]:
+        raise AssertionError(f"Unexpected dir /w entries: {dir_w_names!r}")
+
     # Wide ls hides HIDE.TXT by default, sorts by name, and -a includes hidden.
     ls_names = outputs["ls"].rpartition("\n")[0].split()
-    if ls_names != ["ALPHA.BIN", "MID.LOG", "SUB\\", "ZEBRA.TXT"]:
+    if ls_names != ["ALPHA.BIN", "MID.LOG", "SUB/", "ZEBRA.TXT"]:
         raise AssertionError(f"Unexpected ls sort order: {ls_names!r}")
     if "HIDE.TXT" not in outputs["ls -a"]:
         raise AssertionError(f"Expected HIDE.TXT in ls -a:\n{outputs['ls -a']}")
 
-    # ls -l is detailed without KiB free.
-    if "KiB free" in outputs["ls -l"] or "4 item(s), 12 byte(s)" not in outputs["ls -l"]:
+    # ls -l is detailed without KiB free or trailing directory slash.
+    if ("KiB free" in outputs["ls -l"] or "<DIR> SUB\n" not in outputs["ls -l"]
+            or "4 item(s), 12 byte(s)" not in outputs["ls -l"]):
         raise AssertionError(f"Unexpected ls -l output:\n{outputs['ls -l']}")
 
     # Sorting checks.
-    if _listing_names(outputs["dir /on"]) != ["ALPHA.BIN", "MID.LOG", "SUB\\", "ZEBRA.TXT"]:
+    if _listing_names(outputs["dir /on"]) != ["ALPHA.BIN", "MID.LOG", "SUB", "ZEBRA.TXT"]:
         raise AssertionError(f"Unexpected dir /on: {outputs['dir /on']!r}")
-    if _listing_names(outputs["dir /og"]) != ["SUB\\", "ALPHA.BIN", "MID.LOG", "ZEBRA.TXT"]:
+    if _listing_names(outputs["dir /og"]) != ["SUB", "ALPHA.BIN", "MID.LOG", "ZEBRA.TXT"]:
         raise AssertionError(f"Unexpected dir /og: {outputs['dir /og']!r}")
-    if _listing_names(outputs["dir /o-s"]) != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB\\"]:
+    if _listing_names(outputs["dir /o-s"]) != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB"]:
         raise AssertionError(f"Unexpected dir /o-s: {outputs['dir /o-s']!r}")
     ls_size = outputs["ls -S"].rpartition("\n")[0].split()
-    if ls_size != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB\\"]:
+    if ls_size != ["ALPHA.BIN", "MID.LOG", "ZEBRA.TXT", "SUB/"]:
         raise AssertionError(f"Unexpected ls -S: {ls_size!r}")
     ls_rev = outputs["ls -r"].rpartition("\n")[0].split()
-    if ls_rev != ["ZEBRA.TXT", "SUB\\", "MID.LOG", "ALPHA.BIN"]:
+    if ls_rev != ["ZEBRA.TXT", "SUB/", "MID.LOG", "ALPHA.BIN"]:
         raise AssertionError(f"Unexpected ls -r: {ls_rev!r}")
     ls_unsorted = outputs["ls -U"].rpartition("\n")[0].split()
-    if sorted(ls_unsorted) != ["ALPHA.BIN", "MID.LOG", "SUB\\", "ZEBRA.TXT"]:
+    if sorted(ls_unsorted) != ["ALPHA.BIN", "MID.LOG", "SUB/", "ZEBRA.TXT"]:
         raise AssertionError(f"Unexpected ls -U: {ls_unsorted!r}")
 
 
@@ -358,6 +365,19 @@ def _check_output(transcript):
         actual = output.encode("latin1") if isinstance(expected, bytes) else output.strip()
         if isinstance(expected, tuple):
             names, _, count = actual.rpartition("\n")
+            if command in ("ls", "dir /w", "ls /"):
+                rows = names.splitlines()
+                expected_rows = [5, len(expected) - 5]
+                if [len(row.split()) for row in rows] != expected_rows:
+                    raise AssertionError(
+                        f"{expected_command!r} expected 5-column rows {expected_rows}, "
+                        f"got {rows!r}\nMonitor transcript\n{transcript}"
+                    )
+                if any(len(row) > 80 for row in rows):
+                    raise AssertionError(
+                        f"{expected_command!r} exceeded 80 columns: {rows!r}\n"
+                        f"Monitor transcript\n{transcript}"
+                    )
             actual = (sorted(names.split()), count)
             expected = (sorted(expected), f"{len(expected)} item(s)")
         if command != expected_command or actual != expected:
