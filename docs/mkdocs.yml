@@ -99,6 +99,7 @@ nav:
           - KiCad updates and illustrations: docs/developer/plans/hardware-designs/kicad-updates.md
           - Next-generation board design: docs/developer/plans/hardware-designs/nextgen-design.md
         - Builds, tests and documentation:
+          - Repository review and action plan: docs/developer/plans/builds-tests-and-documentation/repository-review.md
           - Alternate hardware checks: docs/developer/plans/builds-tests-and-documentation/alternate-hardware-checks.md
           - Windows host checks: docs/developer/plans/builds-tests-and-documentation/windows-host-checks.md
       - Completed plans:

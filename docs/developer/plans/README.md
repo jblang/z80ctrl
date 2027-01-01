@@ -10,6 +10,12 @@ settings. The [automated Rev 6 checks] have the original copy times.
 
 ## Builds, tests and documentation
 
+[Repository review and action plan](builds-tests-and-documentation/repository-review.md)
+— Fix the [11 firmware and RomWBW bugs](builds-tests-and-documentation/repository-review.md#firmware-and-romwbw-bugs)
+(starting with directory-move and banked-RAM data loss and absent-VDP bus
+writes), repair the CI and test-harness gaps, and correct broken user-guide
+examples before packaging a release candidate.
+
 Independent checks consolidated by hardware setup and ranked by importance
 versus effort (1 = highest).
 
