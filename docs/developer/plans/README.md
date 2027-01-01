@@ -8,25 +8,15 @@ Use the same board, clock and disposable card to compare builds, and repeat the
 stock measurements before changing FatFs, feature switches or compiler
 settings. The [automated Rev 6 checks] have the original copy times.
 
-## Loose ends
+## Builds, tests and documentation
 
-These are independent checks and follow-ups from completed work, one per file.
-Most need hardware or an operating system that wasn't available at the time.
+Independent checks consolidated by hardware setup and ranked by importance
+versus effort (1 = highest).
 
-| Follow-up | Next step |
-| --- | --- |
-| [Slow RomWBW slice 0 copies](loose-ends/romwbw-slice-0-copies.md) | Run the smoke test five times on current firmware with the same card and compare the copy times. |
-| [Disable RomWBW RTCIO writes](loose-ends/romwbw-rtcio-disable.md) | Track RomWBW #745 for the preferred config flag, then guard the listed `RTCIO` accesses upstream and drop local workarounds. |
-| [SIMH writes to a full card](loose-ends/simh-full-card.md) | Fill a disposable card and check that a failed export doesn't hang the guest or damage other files. |
-| [SIMH peak stack use](loose-ends/simh-stack.md) | Measure free SRAM while attaching a file and during 128-byte hard disk writes. |
-| [HDSK without FEh](loose-ends/hdsk-without-feh.md) | Build with `FEAT_SIMH_PSEUDO=0` and check a hard disk copy, floppy access and 512-byte transfers. |
-| [SIMH clock signals](loose-ends/simh-signals.md) | Measure the Z80 clock pin at 2, 4 and 10 MHz with a logic analyzer. |
-| [IOX hardware validation](loose-ends/iox-hardware-validation.md) | With an expander and a logic analyzer, check the header selects through reset before connecting peripherals. |
-| [Four-window mapper](loose-ends/four-window-mapper.md) | With a four-window module, check the first `debug 0` stop and boot the alternate RomWBW ROM. |
-| [NMOS Z80 debugger timing](loose-ends/nmos-debugger-timing.md) | With an NMOS Z80, check that `FEAT_DEBUG_SLOW_CPU=1` misses no read or write. |
-| [USBasp bootloader](loose-ends/usbasp-bootloader.md) | Program the bootloader on a blank ATmega1284P and upload the monitor. |
-| [Windows host checks](loose-ends/windows-host-checks.md) | On Windows, run the `host-win` suites, the interactive console and the CP/M 3 disk builder. |
-| [Assembly illustrations](loose-ends/assembly-illustrations.md) | Export one picture of the Rev 6 SD breakout step from KiCad and review it before making the rest. |
+| Priority / Plan | Hardware / effort | Next step |
+| --- | --- | --- |
+| 1. [Alternate hardware checks](builds-tests-and-documentation/alternate-hardware-checks.md) | J4 `00-3F`, IOX, VDP/PSG, 4-window/64K RAM, NMOS Z80, USBasp (High / Med) | Batch by swap: J4 narrow range, IOX/ADC/RTCs, VDP/PSG, `MM_Z2`/64K RAM, `FEAT_DEBUG_SLOW_CPU=1`, `classic-bootloader`. |
+| 2. [Windows host checks](builds-tests-and-documentation/windows-host-checks.md) | Windows PC, no boards (Med / Low) | Re-run `native.yml` on `windows-latest`; verify local `host-win` builds, `review.py`, interactive console and CP/M 3 builder. |
 
 ## Firmware features
 
@@ -39,6 +29,7 @@ Most need hardware or an operating system that wasn't available at the time.
 | Plan | Next step |
 | --- | --- |
 | [Front panel](hardware-designs/front-panel-proposal.md) | Settle the R/D control and serial LEDs, then count the expander pins. |
+| [KiCad updates and illustrations](hardware-designs/kicad-updates.md) | Upgrade all seven `hardware/` boards to latest KiCad, vendor local libraries/3D models, and export assembly illustrations. |
 | [Next-generation board](hardware-designs/nextgen-design.md) | When an AVR128DB64 board is available, check the PCB and WAIT logic. |
 
 [automated Rev 6 checks]: complete/builds-tests-and-documentation/automated-rev6-validation.md#rev-6-results

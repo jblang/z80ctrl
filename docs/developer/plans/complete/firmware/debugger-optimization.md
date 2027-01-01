@@ -297,6 +297,6 @@ recorded.
 [IORQ work]: iorq-optimization.md#phase-2-fixed-port-dispatch-survey-autodetection-and-gpior0-flags
 [Measuring size and speed]: ../../../measuring-performance.md#time-debugger-operations-and-sequential-records
 [Memory-wait debugging]: ../../firmware-features/mwait-debugging.md
-[NMOS Z80 debugger timing]: ../../loose-ends/nmos-debugger-timing.md
+[NMOS Z80 debugger timing]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#nmos-z80-debugger-timing
 [Smoke timings]: debugger-optimization/smoke-timings.csv
 [Stepping samples]: debugger-optimization/stepping.csv

@@ -277,4 +277,4 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 [boot replay]: host-integration.md#replay-a-boot
 [Verify a change]: #verify-a-change
 [autodetects the module]: #boot-and-bank-switching
-[hardware check]: plans/loose-ends/four-window-mapper.md
+[hardware check]: plans/builds-tests-and-documentation/alternate-hardware-checks.md#four-window-mapper

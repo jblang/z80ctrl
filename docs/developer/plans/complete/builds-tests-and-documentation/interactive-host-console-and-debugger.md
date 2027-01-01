@@ -207,8 +207,8 @@ signals on Rev 6.
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/builds-tests-and-documentation/interactive-host-console-and-debugger.md
 [rehearse the board checks]: automated-rev6-validation.md#host-verification
 [macOS checks]: macos-host-checks.md
-[Windows checks]: ../../loose-ends/windows-host-checks.md
-[four-window mapper]: ../../loose-ends/four-window-mapper.md
+[Windows checks]: ../../builds-tests-and-documentation/windows-host-checks.md
+[four-window mapper]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#four-window-mapper
 [integration harness]: test-harness.md#outcome
 [keyboard adapter]: ../../../../../firmware/test/integration/console.c
 [host executable]: ../../../../../firmware/test/integration/main.c

@@ -291,7 +291,7 @@ one chip select leaves GPIO selection alone. Check status before using
 the reply and reload the command bytes for each sample.
 [Close the file](../reference/guest-assembly.md#native-sd-files) and
 show it with `type`. The host mock can illustrate the exchange while
-the expander awaits [hardware checks](../developer/plans/loose-ends/iox-hardware-validation.md).
+the expander awaits [hardware checks](../developer/plans/builds-tests-and-documentation/alternate-hardware-checks.md#io-expander-and-peripherals).
 Capture a real trace before publishing the project.
 
 - **2018-12-15 and 2018-12-30** — First Z80 access to the expander and the LCD clock example. [`543053a`](https://github.com/jblang/z80ctrl/commit/543053adc2433f524ec2b8f5b852e17668c18d8b) [`ecdf761`](https://github.com/jblang/z80ctrl/commit/ecdf7611c8bff4d624d0c1850f6d1ca5b47a6b15)

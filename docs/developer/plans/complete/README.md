@@ -38,6 +38,7 @@ Commands, file names and sizes are from the time of the work. See the
 | [RomWBW FAT drives](guest-software-and-storage/romwbw-fat-drives.md) | Used one BDOS service for ZSDOS and CP/NET, with stock drive mapping. |
 | [FatFs upgrade](guest-software-and-storage/fatfs-upgrade.md) | Moved to R0.16 patch 2. Regular copy times stayed within 0.4%. |
 | [Guest files and disk discovery](guest-software-and-storage/guest-files-and-disk-discovery.md) | Checked an editor's save, CP/NET status and a renamed read-only disk on Rev 6. |
+| [Disable RomWBW RTCIO writes](guest-software-and-storage/romwbw-rtcio-disable.md) | Upstream RomWBW `f42b20f` added `RTCIOENABLE`; both z80ctrl configs dropped the `RTCIO .SET $FC` workaround (`860bd9e`, `53c66fc`). |
 
 ## Builds, tests and documentation
 

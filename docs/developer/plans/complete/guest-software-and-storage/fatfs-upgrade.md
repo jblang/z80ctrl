@@ -107,8 +107,8 @@ longer. Its three K to A copies took 4.925, 3.288 and 3.253 s, each with 37
 block writes and 37 syncs. Sync alone took 1.914, 0.309 and 0.274 s, against a
 previous mean of 0.288. All 71 operation counts matched the baseline. The delay
 is in the flush path, but these measurements don't show its cause. The
-[compiler flag trials] saw long waits before this upgrade, and the [slice 0
-copies] question is still open.
+[compiler flag trials] saw long waits before this upgrade, and the slice 0
+copy-variance follow-up was later dropped.
 
 ## Host checks
 
@@ -145,5 +145,4 @@ original firmware was restored and all 131,072 bytes of flash verified.
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/guest-software-and-storage/fatfs-upgrade.md
 [import instructions]: ../../../../../firmware/lib/fatfs/README.md
 [November 2023 upgrade]: https://github.com/jblang/z80ctrl/commit/d693761b1e7465e04c8ac29b955cbd2c149323e3
-[slice 0 copies]: ../../loose-ends/romwbw-slice-0-copies.md
 [standalone.csv]: fatfs-upgrade/standalone.csv

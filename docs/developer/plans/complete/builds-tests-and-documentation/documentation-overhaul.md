@@ -65,11 +65,11 @@ the I/O expander.
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/builds-tests-and-documentation/documentation-overhaul.md
 [migration record]: https://github.com/jblang/z80ctrl/blob/a421fb237063ad042d025cca123dd41346ba414a/DOCS_PLAN.md#migration-record
 [Doxygen plan]: doxygen.md
-[USBasp bootloader]: ../../loose-ends/usbasp-bootloader.md
+[USBasp bootloader]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#usbasp-bootloader
 [CP/M on FAT]: ../../../../guides/cpm-on-fat.md
 [AltairZ80 guide]: ../../../../guides/altairz80-disk-images.md
 [native programming]: ../../../../guides/native-programming.md
-[IOX hardware validation]: ../../loose-ends/iox-hardware-validation.md
-[Assembly illustrations]: ../../loose-ends/assembly-illustrations.md
+[IOX hardware validation]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#io-expander-and-peripherals
+[Assembly illustrations]: ../../hardware-designs/kicad-updates.md#assembly-illustrations
 [Optional board tests]: ../../../hardware-validation.md#optional-tests
 [Rev 6 smoke test]: automated-rev6-validation.md#rev-6-results

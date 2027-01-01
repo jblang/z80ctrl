@@ -213,7 +213,7 @@ final runs all passed, three of each kind:
 [size]: code-size-optimization.md#outcome
 [flags]: avr-compiler-flags.md#outcome
 [timing change]: disk-io-optimization.md#timing-change
-[NMOS debugger timing]: ../../loose-ends/nmos-debugger-timing.md
+[NMOS debugger timing]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#nmos-z80-debugger-timing
 [Memory-wait debugging]: ../../firmware-features/mwait-debugging.md
 [guest wait]: iorq-optimization.md#measuring-guest-wait-times
 [disk scope]: disk-io-optimization.md#original-plan

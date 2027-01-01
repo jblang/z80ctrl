@@ -334,7 +334,7 @@ posts under [docs/blog/], and gimmicky diagram types (`mindmap`, `pie`,
   `12.2.0` (`mkdocs-sumi==0.6.1`).
 - User reviewed and approved archiving the plan on 2026-12-31.
 
-[assembly illustrations]: ../../loose-ends/assembly-illustrations.md
+[assembly illustrations]: ../../hardware-designs/kicad-updates.md#assembly-illustrations
 [docs/blog/]: ../../../../blog/README.md
 [documentation style guide]: ../../../style-guide.md
 [io.c]: ../../../../../firmware/lib/bus/io.c

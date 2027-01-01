@@ -96,7 +96,7 @@ path types.
 [Build Rev 6]: ../../../firmware-build.md#build-the-firmware
 [CI and releases]: ../../../ci-and-releases.md
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/builds-tests-and-documentation/platformio-build.md
-[Windows host checks]: ../../loose-ends/windows-host-checks.md
+[Windows host checks]: ../../builds-tests-and-documentation/windows-host-checks.md
 [RomWBW script]: ../../../../../firmware/scripts/romwbw.py
 [guest Makefile]: https://github.com/jblang/z80ctrl/blob/d43c07934a41e591421ed1bbbf256988bebb2771/guest/Makefile
 [host]: https://github.com/jblang/z80ctrl/blob/d43c07934a41e591421ed1bbbf256988bebb2771/firmware/test/run_host_tests.py

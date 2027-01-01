@@ -171,7 +171,7 @@ on the original machine.
 [FatFs checks]: ../guest-software-and-storage/fatfs-upgrade.md#board-verification
 [Guest files and disk discovery]: ../guest-software-and-storage/guest-files-and-disk-discovery.md
 [Optional tests]: ../../../hardware-validation.md#optional-tests
-[I/O expander checks]: ../../loose-ends/iox-hardware-validation.md
+[I/O expander checks]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#io-expander-and-peripherals
 [Disk I/O optimization]: ../firmware/disk-io-optimization.md#pip-automation-still-needed
 [reduced builds]: ../../../hardware-validation.md#reduced-feature-builds
 [fixture generator]: ../../../../../firmware/test/rev6/media.py

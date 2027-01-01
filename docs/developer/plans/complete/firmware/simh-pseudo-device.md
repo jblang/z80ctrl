@@ -47,12 +47,12 @@ disks, and `5d40b1b` removed the DMA services.
 
 ### Limits and remaining checks
 
-- Three board checks remain open: [FDh without FEh], [clock and interrupt
-  signals] and [peak stack use].
+- Three board checks were left open at closeout and later dropped: FDh without
+  FEh, clock and interrupt signals, and peak stack use.
 - UART1 was disconnected, so the wired loopback test was skipped. The guard
   against redirected output was tested with a file.
-- Full-card writes and failed closes were injected on the host. [Filling a
-  physical card][full card] is an open check.
+- Full-card writes and failed closes were injected on the host; filling a
+  physical card was later dropped.
 - The CP/M 3 disk builder was never run on Windows. It is now one of the
   [Windows checks].
 - Stock MP/M II XIOS compatibility is unverified. CPU type switching is
@@ -61,8 +61,8 @@ disks, and `5d40b1b` removed the DMA services.
   workload were deferred by request. The raw disk benchmark measures drive
   operations only.
 - RomWBW slice 0 copies were slow in many runs during this work. The
-  [cause wasn't investigated](#unexplained-timings) and is now an
-  [open question][slice 0 copies].
+  [cause wasn't investigated](#unexplained-timings) and the follow-up was later
+  dropped.
 
 ### Changes since completion
 
@@ -102,9 +102,9 @@ banking worked. Work started from a clean `484ef70`.
 | Interrupt delivery, priority and vectors | IM 1 and IM 2 probes passed. They don't cover every combination of HALT, DI/EI and bank changes, and bus signals weren't captured. |
 | Banked CP/M 3 boots, lists and copies in both memory layouts | Passed on host and board |
 | Out-of-range, failed or cancelled disk requests never report success or touch other data | Passed on host and board, with media faults injected on the host |
-| Copy to HDSK with FEh disabled | The build linked. The [board test][FDh without FEh] is open. |
+| Copy to HDSK with FEh disabled | The build linked; standalone board test later dropped. |
 | Signed size deltas, throughput comparison, published setup and protocol | Below, and in the [user guide] and [FEh reference] |
-| Peak stack use | [Not measured][peak stack use] |
+| Peak stack use | Not measured (later dropped; >8.5 KiB SRAM headroom). |
 
 The simulator trace of FDh called for in the plan was not made. The evidence
 came from CP/M clients and direct drive tests.
@@ -416,7 +416,7 @@ No cause was established for any of these.
   this. It turned up in the board reports when this plan was condensed on
   2026-12-23. The firmware may not be to blame. Slow first copies had already
   occurred before this work, on December 18 and in one of three runs of the
-  same stock build on December 20. See [slice 0 copies].
+  same stock build on December 20 (follow-up later dropped).
 - **Copies after the ROM migration.** With the new ROM, slice 0 took 3.9331 and
   3.7050 s and slice 3 took 3.0369 and 2.4944 s. The preceding run took 3.5047,
   3.3618, 1.9974 and 1.1886 s. The ROM and firmware changed together and there
@@ -509,7 +509,6 @@ None of these needed a firmware change.
 [benchmark guest]: ../../../../../guest/dskbench.asm
 [builds.csv]: simh-pseudo-device/builds.csv
 [card staging]: ../../../../../firmware/scripts/guest_build.py
-[clock and interrupt signals]: ../../loose-ends/simh-signals.md
 [control interface]: control-interface.md
 [copy files between CP/M and the SD card]: ../../../../guides/altairz80-disk-images.md#copy-files-between-cpm-and-the-sd-card
 [CP/M 3 disk builder]: ../../../guest-build.md#regenerate-the-packaged-cpm-3-disk
@@ -518,11 +517,9 @@ None of these needed a firmware change.
 [disk images]: ../../../../../guest/assets
 [disk runner]: ../../../../../firmware/test/run_disk_bench.py
 [FDh reference]: ../../../../reference/io-ports.md#simh-hard-disk-controller-fdh
-[FDh without FEh]: ../../loose-ends/hdsk-without-feh.md
 [FEh reference]: ../../../../reference/io-ports.md#simh-pseudo-device-feh
 [fixed-port dispatch]: iorq-optimization.md#phase-2-fixed-port-dispatch-survey-autodetection-and-gpior0-flags
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/firmware/simh-pseudo-device.md
-[full card]: ../../loose-ends/simh-full-card.md
 [guest assembly source]: ../../../../../guest/z80ctrl.asm
 [guest library]: ../../../../reference/guest-assembly.md#native-rtc-and-cpu-speed-calls
 [Host scenarios]: ../../../../../firmware/test/integration/simh.py
@@ -531,7 +528,6 @@ None of these needed a firmware change.
 [Native arguments]: ../../../../reference/guest-assembly.md#native-arguments
 [Open SIMH 4d383732]: https://github.com/open-simh/simh/blob/4d38373206cd7c0ce8b94f5e16bd4429cb96430f/AltairZ80/altairz80_sio.c
 [passive socket reads]: https://docs.espressif.com/projects/esp-at/en/release-v2.2.0.0_esp8266/AT_Command_Set/TCP-IP_AT_Commands.html
-[peak stack use]: ../../loose-ends/simh-stack.md
 [raw HDSK benchmark]: ../../../measuring-performance.md#check-raw-hdsk-transfers
 [raw-disk.csv]: simh-pseudo-device/raw-disk.csv
 [Rev 6 probes]: ../../../../../firmware/test/rev6/simh.py
@@ -540,9 +536,8 @@ None of these needed a firmware change.
 [serial routing]: ../../../../reference/classic-jumpers.md#j6-power-serial-and-reset-links-on-rev-5-and-rev-6
 [SIMH directory]: ../../../../../firmware/lib/emulation/simh
 [SIMH hardware checks]: ../../../hardware-validation.md#simh-pseudo-device
-[slice 0 copies]: ../../loose-ends/romwbw-slice-0-copies.md
 [smoke-runs.csv]: simh-pseudo-device/smoke-runs.csv
 [UART1]: ../../../../../firmware/lib/avr/avr_uart.h
-[Windows checks]: ../../loose-ends/windows-host-checks.md#cpm-3-disk-builder
+[Windows checks]: ../../builds-tests-and-documentation/windows-host-checks.md#cpm-3-disk-builder
 [upgrade notes]: ../../../../reference/control-interface.md
 [user guide]: ../../../../guides/altairz80-disk-images.md

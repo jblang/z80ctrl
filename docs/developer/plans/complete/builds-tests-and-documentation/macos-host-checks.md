@@ -56,4 +56,4 @@ We left these steps to the automated PTY sessions, which passed at `932db28`.
 [interactive console]: ../../../host-monitor.md#start-the-monitor
 [debugger]: ../../../../guides/monitor.md#debugging
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/builds-tests-and-documentation/macos-host-checks.md
-[Windows checks]: ../../loose-ends/windows-host-checks.md
+[Windows checks]: ../../builds-tests-and-documentation/windows-host-checks.md

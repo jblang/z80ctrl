@@ -15,8 +15,8 @@ test (`UART0 passed in 283.091 s`, 13/13 checks), `dskbench` in 128-byte
 (`47 s`) and 512-byte `--romwbw` (`36 s`) modes, short/wrong-revision marked
 ROM rejection, `FEh 20h` `SET_SPEED` stop and software stepping,
 `mount [128|512]` validation, and `SBC_simh_z80ctrl` booting from `I:`.
-Deferred hardware and stack checks live in [four-window-mapper.md],
-[iox-hardware-validation.md], [simh-stack.md] and [simh-signals.md].
+Deferred hardware checks live in [four-window-mapper.md] and
+[iox-hardware-validation.md] (stack and signal checks were later dropped).
 Release-time checks (`guest-compare`, clean package, upgrade/rollback,
 seven-profile Doxygen audit and strict Pages build; `doxygen` and `mkdocs`
 were unavailable here) are deferred to the next release per
@@ -67,9 +67,9 @@ can still reverse the order of two builds. See [Performance](#performance).
 
 ### Follow-ups
 
-1. Equipment and stack checks are tracked in `loose-ends/`:
-   [four-window-mapper.md], [iox-hardware-validation.md], [simh-stack.md]
-   and [simh-signals.md].
+1. Equipment checks are tracked in `loose-ends/`:
+   [four-window-mapper.md] and [iox-hardware-validation.md] (stack and signal
+   checks were later dropped).
 2. Release-time checks (`guest-compare`, clean package, upgrade/rollback,
    Doxygen audit and strict Pages build) run at the next release per
    [verifying-changes.md] and [ci-and-releases.md].
@@ -785,7 +785,7 @@ client. Counting memory calls misses this.
 [expander]: ../../../../../firmware/lib/iox/mcp23s17.c
 [file tests]: ../../../../../firmware/test/fat_mock_test.c
 [flash.csv]: control-interface/flash.csv
-[four-window-mapper.md]: ../../loose-ends/four-window-mapper.md
+[four-window-mapper.md]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#four-window-mapper
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/firmware-features/control-interface.md
 [guest build]: ../../../guest-build.md#assemble-the-programs
 [guest calling conventions]: ../../../../reference/guest-assembly.md
@@ -797,8 +797,8 @@ client. Counting memory calls misses this.
 [hybrid-sizes.csv]: control-interface/hybrid-sizes.csv
 [hybrid-trials.csv]: control-interface/hybrid-trials.csv
 [installation guide]: ../../../../guides/firmware-installation.md
-[IOX validation]: ../../loose-ends/iox-hardware-validation.md
-[iox-hardware-validation.md]: ../../loose-ends/iox-hardware-validation.md
+[IOX validation]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#io-expander-and-peripherals
+[iox-hardware-validation.md]: ../../builds-tests-and-documentation/alternate-hardware-checks.md#io-expander-and-peripherals
 [native-copies.csv]: control-interface/native-copies.csv
 [package]: ../../../host-integration.md#test-a-package-before-copying-it-to-a-card
 [parser tests]: ../../../../../firmware/test/control_mock_test.c
@@ -812,8 +812,6 @@ client. Counting memory calls misses this.
 [sd-waits.csv]: control-interface/sd-waits.csv
 [setters.csv]: control-interface/setters.csv
 [SIMH clock state]: ../../../../../firmware/lib/emulation/simh/simh.c
-[simh-signals.md]: ../../loose-ends/simh-signals.md
-[simh-stack.md]: ../../loose-ends/simh-stack.md
 [smoke-final.csv]: control-interface/smoke-final.csv
 [stop]: ../../../../../firmware/lib/bus/z80.c
 [SYSINFO]: ../../../../reference/control-interface.md#sysinfo-01h
