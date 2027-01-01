@@ -219,7 +219,7 @@ def _check_detailed_and_sort(workdir, execute):
     blocks[0] = blocks[0][2:]
     outputs = {block.partition("\n")[0]: block.partition("\n")[2].strip() for block in blocks}
 
-    # Detailed dir uses MS-DOS layout: header, 8+3 split names, <DIR>, 12h time, trailing rhsa attrs, footer.
+    # Detailed dir uses MS-DOS layout: header, 8+3 split names, <DIR>, 12h time, footer.
     dir_out = outputs["dir"]
     if (not dir_out.startswith("Directory of Z:\\\n")
             or "HIDE" in dir_out
@@ -232,14 +232,10 @@ def _check_detailed_and_sort(workdir, execute):
     dos_rows = [line for line in dir_out.splitlines()
                 if line and not line.startswith((" ", "Directory of ", "Volume "))]
     for row in dos_rows:
-        stamp = row[22:37]
-        attrs = row[38:]
-        if (len(attrs) != 4 or "d" in attrs or stamp[-1] not in ("a", "p")
+        stamp = row[22:]
+        if (len(row) != 37 or len(stamp) != 15 or stamp[-1] not in ("a", "p")
                 or stamp[2] != "-" or stamp[5] != "-" or stamp[11] != ":"):
             raise AssertionError(f"Unexpected MS-DOS dir row: {row!r}")
-    sub_row = next(row for row in dos_rows if row.startswith("SUB      "))
-    if sub_row[38:] != "----":
-        raise AssertionError(f"Expected trailing '----' attrs on SUB row: {sub_row!r}")
     if _dos_listing_names(dir_out) != ["ALPHA.BIN", "MID.LOG", "SUB", "ZEBRA.TXT"]:
         raise AssertionError(f"Expected default dir sorted by name:\n{dir_out}")
 
@@ -347,6 +343,8 @@ def _check_file_and_volume_cmds(workdir, execute):
 
     if "----a SRC.TXT" not in outputs["attrib"]:
         raise AssertionError(f"Unexpected attrib output:\n{outputs['attrib']}")
+    if "d---- SUB" not in outputs["attrib"].splitlines():
+        raise AssertionError(f"Expected 'd---- SUB' without trailing slash:\n{outputs['attrib']}")
     if "-rhs- SRC.TXT" not in outputs["attrib SRC.TXT"]:
         raise AssertionError(f"Unexpected attrib SRC.TXT:\n{outputs['attrib SRC.TXT']}")
     if "access denied" not in outputs["del SRC.TXT"]:

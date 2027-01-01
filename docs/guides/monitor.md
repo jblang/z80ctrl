@@ -20,7 +20,7 @@ Then type `greet` to run it. The program prints a greeting and executes a Z80
 Z:\>dir /GREET.PRG
  Directory of Z:\
 
-GREET    PRG      128 01-01-26 12:00p ---a
+GREET    PRG      128 01-01-26 12:00p
       1 file(s)      128 bytes
       0 dir(s)  ... KiB free
 Z:\>greet
@@ -375,7 +375,7 @@ drives are in use. If `B:` is free, check the filename and mount it there.
 Z:\>dir /WORK.DSK
  Directory of Z:\
 
-WORK     DSK      ... 01-01-26 12:00p ---a
+WORK     DSK      ... 01-01-26 12:00p
       1 file(s)      ... bytes
       0 dir(s)  ... KiB free
 Z:\>mount B: /WORK.DSK

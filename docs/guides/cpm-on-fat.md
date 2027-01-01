@@ -85,7 +85,7 @@ SYSTEM
 Z:\CCGAMES\DISK1>dir BASNOTE.TXT
  Directory of Z:\CCGAMES\DISK1
 
-BASNOTE  TXT      ... 01-01-26 12:00p ---a
+BASNOTE  TXT      ... 01-01-26 12:00p
       1 file(s)      ... bytes
       0 dir(s)  ... KiB free
 ```

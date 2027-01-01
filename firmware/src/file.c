@@ -229,6 +229,7 @@ static bool parse_dir_unix_opt(char flag, void* ctx)
 
 static void print_attrs(BYTE fattrib)
 {
+    putchar((fattrib & AM_DIR) ? 'd' : '-');
     putchar((fattrib & AM_RDO) ? 'r' : '-');
     putchar((fattrib & AM_HID) ? 'h' : '-');
     putchar((fattrib & AM_SYS) ? 's' : '-');
@@ -279,7 +280,6 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_st
         bool valid_date = e->fdate != 0 && mon != 0 && day != 0;
 
         if (opts->unix_mode) {
-            putchar(is_dir ? 'd' : '-');
             print_attrs(e->fattrib);
             printf_P(PSTR(" %8lu "), (unsigned long)e->fsize);
             if (!valid_date)
@@ -304,7 +304,7 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_st
             else
                 printf_P(PSTR("%8lu "), (unsigned long)e->fsize);
             if (!valid_date) {
-                fputs_P(PSTR("-- -- -- --:--  "), stdout);
+                fputs_P(PSTR("-- -- -- --:--\n"), stdout);
             } else {
                 unsigned year = ((e->fdate >> 9) + 1980) % 100;
                 unsigned hour = e->ftime >> 11;
@@ -312,11 +312,9 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_st
                 hour %= 12;
                 if (hour == 0)
                     hour = 12;
-                printf_P(PSTR("%02u-%02u-%02u %2u:%02u%c "),
+                printf_P(PSTR("%02u-%02u-%02u %2u:%02u%c\n"),
                          mon, day, year, hour, (unsigned)((e->ftime >> 5) & 0x3f), ampm);
             }
-            print_attrs(e->fattrib);
-            putchar('\n');
         }
         return !opts->paged || term_page(&st->lines, screenheight);
     }
@@ -799,12 +797,9 @@ static FRESULT attrib_show(const TCHAR* path, const TCHAR* dummy, void* ctx)
         printf_P(PSTR("error reading '%s': %S\n"), path, ffw_error(fr));
         return fr;
     }
-    putchar((fno.fattrib & AM_DIR) ? 'd' : '-');
     print_attrs(fno.fattrib);
     putchar(' ');
     ffw_print_path(path);
-    if (fno.fattrib & AM_DIR)
-        putchar('\\');
     putchar('\n');
     return FR_OK;
 }
