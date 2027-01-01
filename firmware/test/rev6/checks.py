@@ -301,8 +301,11 @@ class Smoke:
         require("acia1 read none write none" in settings["attach"] and
                 "banking\n" in settings["about features"] and
                 "simh_hdsk\n" in settings["about features"] and
-                all(p in settings["survey"] for p in (
+                any(b in settings["survey"] for b in (
                     "Board: z80ctrl REV6 (20 MHz)",
+                    "Board: z80ctrl REV4 (20 MHz)",
+                )) and
+                all(p in settings["survey"] for p in (
                     "I/O wait: ",
                     "Memory: 512K RAM (banked)",
                     "  08-0A floppy", "  10-11 acia0", "  12-13 acia1 (unattached)",

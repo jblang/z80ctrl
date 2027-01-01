@@ -145,8 +145,13 @@ def register(env, firmware, build, sanitize):
         # GCC 4.9 lacks the specific incompatible-pointer-types switch.
         warnings["-Werror=incompatible-function-pointer-types"] = "-Werror"
 
-    def run_rev6_mock(name, sources, flags=(), test_args=()):
+    def run_rev6_mock(name, sources, flags=(), test_args=(), board_rev=6):
         variant = rev6.Clone()
+        if board_rev != 6:
+            variant["CPPDEFINES"] = [
+                ("BOARD_REV", board_rev) if item == ("BOARD_REV", 6) else item
+                for item in variant["CPPDEFINES"]
+            ]
         if not is_clang:
             flags = tuple(warnings.get(flag, flag) for flag in flags)
         variant.MergeFlags(" ".join(flags))

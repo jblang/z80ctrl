@@ -19,7 +19,7 @@ pio run -e host -t interactive
 The `interactive` target assembles the guests and stages them in
 `guest/build/sd-card/`. Staging requires the RomWBW submodule for the
 ZSDOS license. To boot RomWBW, [build the ROM and disk image] separately
-or supply the `sd_card` directory from the [Rev 6 package].
+or supply the `sd_card` directory from the [release package].
 
 The [launcher] runs the monitor in the current terminal. The monitor
 executes `/AUTOEXEC.Z8C` at startup if present. Live sessions have no
@@ -70,7 +70,7 @@ After rebuilding guests or switching cards, omit `Z80CTRL_IMAGE` or
 choose a new filename to pick up the changed files.
 
 [launcher]: ../../firmware/test/integration/interactive.py
-[Rev 6 package]: ../../README.md#latest-development-build
+[release package]: ../../README.md#latest-development-build
 [build the ROM and disk image]: romwbw-port.md#build-the-rom-and-disk-image
 [source checkout and the development tools]: README.md#set-up-a-fresh-checkout
 [Host integration tests]: host-integration.md

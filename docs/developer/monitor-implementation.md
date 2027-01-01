@@ -134,7 +134,7 @@ Only verified data goes to the file. If a write fails after an acknowledgment,
 the receiver cancels the batch and tries to remove the incomplete file.
 
 The [serial transfer checks] exercise receive windows, file contents and
-return to the monitor on a Rev 6 board.
+return to the monitor on hardware.
 
 [firmware architecture guide]: firmware-architecture.md#bus-ownership-and-execution-states
 [dispatch mock]: ../../firmware/test/cli_mock_test.c

@@ -1,4 +1,4 @@
-# Build custom firmware for Rev 6
+# Build custom firmware
 
 Build the firmware yourself when you want to add or leave out features, use
 the clock on the I/O expander, or connect SPI peripherals. For the stock
@@ -14,14 +14,16 @@ firmware.
     steps. If you want to change which commands and drivers the monitor
     includes, [select the firmware features] before you build.
 
-2. Open a terminal in the repository root and build the monitor.
+2. Open a terminal in the repository root and build the monitor. Use `rev6`
+    for Rev 6 or `rev4` for Rev 4.
 
     ```sh
     pio run -e rev6
     ```
 
     The first build downloads the AVR toolchain. When it finishes, you'll
-    find the compiled monitor in `firmware/.pio/build/rev6/firmware.hex`.
+    find the compiled monitor in `firmware/.pio/build/<env>/firmware.hex`
+    (for example, `firmware/.pio/build/rev6/firmware.hex`).
 
 3. Build the matching guests into a fresh staging directory. Choose a new
     path in place of `scratch/card` if that directory already exists. On
@@ -44,7 +46,8 @@ firmware.
     `scratch/card/` to the card as described in [Prepare the SD card].
 
 4. [Connect your serial adapter], then upload from the repository root.
-    Replace `PORT` with the device name for your adapter.
+    Replace `PORT` with the device name for your adapter (and `rev6` with
+    `rev4` for Rev 4).
 
     ```sh
     pio run -e rev6 -t upload --upload-port PORT
@@ -55,7 +58,7 @@ firmware.
 
 ## Select firmware features
 
-The tables below show the stock Rev 6 settings. To change the selection, find
+The tables below show the stock settings. To change the selection, find
 `build_flags` under `[common]` in [firmware/avr.ini]. Remove the leading
 semicolon from the `-D` line for each override you want, then build and upload
 as usual. A value of `1` enables a feature and `0` disables it.
@@ -176,7 +179,7 @@ If you use the DS1306+ on the I/O expander, follow these steps.
 ## Reserve SPI chip selects
 
 Leave SPI peripherals disconnected while you configure the I/O expander.
-In [firmware/avr.ini], find `build_flags` under `[env:rev6]`. For SPI1 on U2
+In [firmware/avr.ini], find `build_flags` under `[common]`. For SPI1 on U2
 at address 1, remove the leading semicolon from this line.
 
 ```ini

@@ -1,4 +1,4 @@
-"""Record Rev 6 build provenance and verify the contents of a distribution ZIP."""
+"""Record firmware build provenance and verify the contents of a distribution ZIP."""
 
 import argparse
 import hashlib
@@ -11,7 +11,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 MANIFEST = "manifest.json"
 COMPONENTS = ("firmware", "guest", "romwbw")
-REQUIRED = {"firmware/firmware.hex", "sd_card/romwbw/source.txt",
+REQUIRED = {"firmware/rev6.hex", "firmware/rev4.hex", "sd_card/romwbw/source.txt",
             "sd_card/romwbw/romwbw.rom", "sd_card/romwbw/hd0.img"}
 
 
@@ -24,14 +24,15 @@ def sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def firmware_record(hex_file):
+def firmware_record(hex_file, rev4_hex=None):
     """Capture settings on the machine that actually built the firmware."""
     core = Path(os.getenv("PLATFORMIO_CORE_DIR", Path.home() / ".platformio"))
     packages = Path(os.getenv("PLATFORMIO_PACKAGES_DIR", core / "packages"))
     compiler = packages / "toolchain-atmelavr/bin/avr-gcc"
     config = json.loads(subprocess.check_output(["pio", "project", "config", "--json-output"], text=True))
-    rev6 = dict(dict(config)["env:rev6"])
-    return {
+    settings = dict(config)
+    rev6 = dict(settings["env:rev6"])
+    record = {
         "checkout_revision": git("rev-parse", "HEAD"),
         "changes": git("status", "--short", "--untracked-files=all"),
         "compiler": subprocess.check_output([compiler, "--version"], text=True).splitlines()[0],
@@ -45,11 +46,17 @@ def firmware_record(hex_file):
         "ci_run_id": os.getenv("GITHUB_RUN_ID"),
         "ci_run_attempt": os.getenv("GITHUB_RUN_ATTEMPT"),
     }
+    if rev4_hex is not None:
+        rev4 = dict(settings["env:rev4"])
+        record["rev4_settings"] = {key: value for key, value in rev4.items()
+                                   if key.startswith(("build_", "board", "platform", "lib_"))}
+        record["rev4_hex_sha256"] = sha256(rev4_hex)
+    return record
 
 
-def write_package(archive, firmware_hex, card, firmware_build, component_runs=None):
+def write_package(archive, firmware_hex, rev4_hex, card, firmware_build, component_runs=None):
     """Keep the producing firmware revision even when CI reuses the artifact."""
-    files = {"firmware/firmware.hex": firmware_hex}
+    files = {"firmware/rev6.hex": firmware_hex, "firmware/rev4.hex": rev4_hex}
     for path in sorted(card.rglob("*")):
         if path.is_file():
             files["sd_card/" + path.relative_to(card).as_posix()] = path
@@ -94,8 +101,10 @@ def check_manifest(manifest, expected_fork, expected_revision):
     if any(manifest["sha256"][name] == hashlib.sha256(b"").hexdigest() for name in REQUIRED):
         raise ValueError("Empty required package file")
     build = manifest["firmware_build"]
-    if build["hex_sha256"] != manifest["sha256"]["firmware/firmware.hex"]:
+    if build["hex_sha256"] != manifest["sha256"]["firmware/rev6.hex"]:
         raise ValueError("Firmware build record digest differs from the packaged HEX")
+    if build["rev4_hex_sha256"] != manifest["sha256"]["firmware/rev4.hex"]:
+        raise ValueError("Rev 4 firmware build record digest differs from the packaged HEX")
     runs = manifest["component_runs"]
     if runs is None:
         if build["checkout_revision"] != manifest["checkout_revision"]:
@@ -141,13 +150,14 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "firmware":
-            record = firmware_record(args.directory / "firmware.hex")
+            record = firmware_record(args.directory / "rev6.hex", args.directory / "rev4.hex")
             (args.directory / "build.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         elif args.command == "create":
             firmware_dir = args.directory / "firmware"
             record = json.loads((firmware_dir / "build.json").read_text(encoding="utf-8"))
             runs = {component: getattr(args, component + "_run") for component in COMPONENTS}
-            write_package(args.archive, firmware_dir / "firmware.hex", args.directory / "sd_card", record, runs)
+            write_package(args.archive, firmware_dir / "rev6.hex", firmware_dir / "rev4.hex",
+                          args.directory / "sd_card", record, runs)
         else:
             verify(args.directory, git("rev-parse", ":guest/RomWBW"),
                    git("rev-parse", "HEAD") if args.current_revision else None)

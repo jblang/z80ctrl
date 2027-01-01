@@ -28,7 +28,7 @@ sheet]. To find out what a change costs, see [Measuring size and speed].
 ## Required checks
 
 Select the rows that apply. For a typical firmware change,
-`python3 -B docs/review.py check` groups the Rev 6 build, host checks,
+`python3 -B docs/review.py check` groups the Rev 6 and Rev 4 builds, host checks,
 local integration, links, style and whitespace. It clears inherited suite,
 seed and card selections. Use individual commands to reproduce a specific
 configuration. On Windows substitute `host-win` for `host`.
@@ -39,7 +39,7 @@ The style check covers every local change. Coding agents can use the
 
 | Change | Verify |
 | --- | --- |
-| AVR firmware | `pio run -e rev6` and `pio run -e host -t check`. |
+| AVR firmware | `pio run -e rev6 -e rev4` and `pio run -e host -t check`. |
 | Guest assembly | `pio run -e host -t guest` and `pio run -e host -t guest-compare` with [SjASMPlus] on PATH. |
 | Monitor command | Check the [handler], [table], [reference] and [dispatch mock] together. |
 | Control interface | Check [service headers and handlers], [guest library], [wire format], [calling conventions], [mocks] and [guest suites]. |

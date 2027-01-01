@@ -30,7 +30,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory firmware/.pio/build/host
 On Windows, use `host-win` in both the build command and the server path. Open
 [the local preview] to use search. Press Ctrl+C to stop the server. Rerun the
 Pages target after an edit, then refresh the browser. The [deployment workflow]
-adds the Rev 6 ZIP when it publishes the site.
+adds the release ZIP when it publishes the site.
 
 ## Add pages to the site
 

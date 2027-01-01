@@ -3,7 +3,7 @@
 Peter Schorn’s [AltairZ80 collection] includes disk images of operating
 systems, programming languages, applications and games for the [SIMH]
 simulator. With z80ctrl, you can run them on a real Z80.
-The [Rev 6 package] includes all the disks you need for these examples
+The [latest package] includes all the disks you need for these examples
 in `/SIMH` on the SD card. You can boot CP/M 2.2 and run a program from
 the application disk or boot CP/M 3 with an empty 8 MiB hard disk.
 
@@ -136,7 +136,7 @@ you’ve resolved the error and unmounted the disk successfully.
 
 [AltairZ80 collection]: https://schorn.ch/altair.html
 [SIMH]: https://opensimh.org/
-[Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+[latest package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
 [512 KiB CPU/RAM/RTC board]: ../hardware/cpu-ram-rtc.md
 [close the disks]: #finish-and-close-the-disks
 [AltairZ80 simulator and software collection]: https://schorn.ch/altair_4.php

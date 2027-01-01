@@ -75,9 +75,9 @@ jobs:
           python-version: '3.13'
       - name: Install PlatformIO
         run: python -m pip install platformio==6.2.0
-      - name: Build Rev 6 firmware
+      - name: Build AVR firmware
         if: matrix.task == 'firmware'
-        run: pio run -e rev6
+        run: pio run -e rev6 -e rev4
       - name: Run host unit tests
         if: matrix.task == 'checks'
         run: pio run -e ${{ matrix.env }} -t check

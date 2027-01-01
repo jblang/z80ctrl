@@ -9,7 +9,7 @@ prompt.
 ## Run your first program
 
 Once you have a [working serial console], copy `sd_card/examples/greet.prg`
-from the [Rev 6 package] to the root of a FAT32 SD card. Start the board with
+from the [latest package] to the root of a FAT32 SD card. Start the board with
 the card in place. At the monitor, enter `dir /GREET.PRG` to check that the
 file is there.
 
@@ -304,8 +304,8 @@ Your terminal must send the single byte `7F` for this to work. Enter
 ## Hardware management
 
 If your classic board gets its clock from z80ctrl, use `clkdiv` to see how fast
-the Z80 runs. On a stock Rev 6, the AVR clock is 20 MHz. Try running `greet` at
-half the usual speed, then restore the original divisor.
+the Z80 runs. On a stock z80ctrl, the AVR clock is 20 MHz. Try running
+`greet` at half the usual speed, then restore the original divisor.
 
 ```text
 z80ctrl:/>clkdiv
@@ -396,7 +396,7 @@ z80ctrl:/>
 
 [working serial console]: firmware-installation.md#open-the-serial-console
 [Monitor command reference]: ../reference/monitor-commands.md
-[Rev 6 package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+[latest package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
 [Classic jumper settings]: ../reference/classic-jumpers.md#j4-io-wait-address
 [Console and SD card troubleshooting]:
   firmware-installation.md#installation-troubleshooting

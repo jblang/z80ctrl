@@ -169,7 +169,7 @@ factory-new AVR, it needs a bootloader programmed before the first serial
 upload.
 
 - [Classic z80ctrl jumper reference]
-- [Rev 6 firmware installation]
+- [Firmware installation]
 
 [Rev 6 schematic]: ../../hardware/rev6/z80ctrl_schematic_REV6.pdf
 [Assembled classic Rev 6 board]: ../../board.jpg
@@ -180,4 +180,4 @@ upload.
 [KiCad design files]: ../../hardware/rev6
 [z80ctrl_bom_rev6]: ../../hardware/rev6/z80ctrl_bom_REV6.csv
 [Classic z80ctrl jumper reference]: ../reference/classic-jumpers.md
-[Rev 6 firmware installation]: ../guides/firmware-installation.md
+[Firmware installation]: ../guides/firmware-installation.md

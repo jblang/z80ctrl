@@ -61,12 +61,13 @@ jobs:
           python-version: '3.13'
       - &pio
         run: python -m pip install platformio==6.2.0
-      - name: Build Rev 6
+      - name: Build Rev 6 and Rev 4
         if: matrix.component == 'firmware'
         run: |
-          pio run -e rev6
+          pio run -e rev6 -e rev4
           mkdir "$RUNNER_TEMP/component"
-          cp firmware/.pio/build/rev6/firmware.hex "$RUNNER_TEMP/component/"
+          cp firmware/.pio/build/rev6/firmware.hex "$RUNNER_TEMP/component/rev6.hex"
+          cp firmware/.pio/build/rev4/firmware.hex "$RUNNER_TEMP/component/rev4.hex"
           python -B .github/ci/package.py firmware "$RUNNER_TEMP/component"
       - name: Assemble guests and stage card files
         if: matrix.component == 'guest'
@@ -125,7 +126,7 @@ jobs:
           PATH="$RUNNER_TEMP/sjasmplus-1.21.1:$PATH" pio run -e host -t guest-compare
 
   package:
-    name: Boot and test the Rev 6 package
+    name: Boot and test the release package
     needs: [plan, components]
     if: >-
       !cancelled() && !failure() &&
@@ -136,7 +137,7 @@ jobs:
       - *checkout
       - *python
       - *pio
-      - name: Get Rev 6 firmware
+      - name: Get firmware
         if: fromJSON(needs.plan.outputs.tasks).package
         uses: actions/download-artifact@v8
         with:
@@ -185,7 +186,7 @@ jobs:
           export Z80CTRL_CARD="$RUNNER_TEMP/extracted/sd_card"
           pio run -e host -t integration-all
           Z80CTRL_SUITE=romwbw Z80CTRL_SEED=42 pio run -e host -t integration-all
-      - name: Upload tested Rev 6 package
+      - name: Upload tested package
         if: fromJSON(needs.plan.outputs.tasks).package
         uses: actions/upload-artifact@v7
         with:

@@ -402,7 +402,7 @@ indicates invalid selection or span, and `04h` indicates an unreserved header.
 | Bits | Field | Values |
 | --- | --- | --- |
 | `7–6` | Reserved | Must be `00b` |
-| `5` | Clock speed | `0` = `156.25 kHz`, `1` = `10 MHz` on stock Rev 6 (restores `SPI_FAST` afterward) |
+| `5` | Clock speed | `0` = `156.25 kHz`, `1` = `10 MHz` at 20 MHz AVR clock (restores `SPI_FAST` afterward) |
 | `4–3` | Header select | `0–3` selecting `SPI1–4` (`GPB4–7`) |
 | `2–0` | `chip` | Odd external IOX chip (`1, 3, 5, 7`) |
 

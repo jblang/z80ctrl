@@ -32,7 +32,7 @@ the DS1306+ out of its socket at U4. The battery holder and the other
 components can stay in place. If you choose to use the clock on the expander,
 remove the coin cell and U6 from this board.
 
-The standard Rev 6 firmware uses this board's DS1302+. If you keep the
+The standard firmware uses this board's DS1302+. If you keep the
 expander's clock, [select its RTC driver] before building the firmware.
 
 ## Rev 2 bill of materials

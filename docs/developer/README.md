@@ -22,7 +22,8 @@ cd z80ctrl
 git submodule update --init guest/RomWBW
 ```
 
-The Rev 6 build and host unit tests work with just the parent repository.
+The AVR firmware builds and host unit tests work with just the parent
+repository.
 The interactive monitor and integration tests stage guest files by default.
 That step needs the ZSDOS license in the submodule. After switching branches
 or pulling changes, check `git submodule status`. A leading `+` means that
@@ -53,17 +54,17 @@ Activate your chosen environment again in new terminals.
 If PowerShell blocks the activation script, you can use Command Prompt and
 activate it with `scratch\venv\Scripts\activate.bat`.
 
-Build the Rev 6 firmware and run the host unit tests from the repository root.
-The first build downloads the tools. On Windows, use `host-win` in place of
-`host` in PlatformIO commands.
+Build the AVR firmware (`-e rev6` or `-e rev4`) and run the host unit tests
+from the repository root. The first build downloads the tools. On Windows, use
+`host-win` in place of `host` in PlatformIO commands.
 
 ```sh
-pio run -e rev6
+pio run -e rev6 -e rev4
 pio run -e host -t check
 ```
 
 The build prints the flash and RAM usage and writes
-`firmware/.pio/build/rev6/firmware.hex`. The checks should exit successfully.
+`firmware/.pio/build/<env>/firmware.hex`. The checks should exit successfully.
 See [host test prerequisites] for optional AVR header and sanitizer checks.
 To try the monitor and run a guest without any hardware, follow the
 [host console walkthrough]. To build RomWBW from source, install the
@@ -89,7 +90,7 @@ Before submitting a change, use [Verifying changes] to choose the checks and
 
 | Change | Build | Verify |
 | --- | --- | --- |
-| AVR firmware | [Build Rev 6] | [Find the handler and its tests] and [run the host checks]. |
+| AVR firmware | [Build the firmware] | [Find the handler and its tests] and [run the host checks]. |
 | Z80 disassembler | [Opcode map] and [decoder] | [Compare with an assembler listing] and [step through GREET]. |
 | Guest programs | [Assemble the guests] and [stage a card] | [Compare all 13 binaries with SjASMPlus] and [run the guest suites]. |
 | RomWBW and CP/NET | [Build the ROM, disk and clients] | [Replay a boot] and [test the packaged clients]. |
@@ -112,7 +113,7 @@ Use the [documentation style guide] to choose where a topic belongs.
 ## Project maintenance
 
 - [CI and release packaging] describes how the workflows select jobs and
-  publish the Rev 6 package. Before release, [test the ZIP] and
+  publish the release package. Before release, [test the ZIP] and
   [verify the guest files].
 - [Open plans] list work in progress and the next checks to run on the
   host or board.
@@ -150,7 +151,7 @@ The [repository instructions] cover the rules for every task. The
 [BDOS control request]: zsdos-runtime.md#bdos-control-requests
 [RomWBW port]: romwbw-port.md
 [file copies between local and CP/NET drives]: romwbw-port.md#copy-between-local-and-mapped-drives
-[Build Rev 6]: firmware-build.md#build-rev-6
+[Build the firmware]: firmware-build.md#build-the-firmware
 [Find the handler and its tests]: firmware-architecture.md#handlers-and-matching-tests
 [run the host checks]: firmware-build.md#run-the-host-tests
 [Opcode map]: ../../firmware/lib/util/disasm_opcodes.h

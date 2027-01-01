@@ -31,15 +31,15 @@ retrocomputer.
 
 ## Latest development build
 
-Get the Rev 6 firmware, guest programs, and RomWBW in a single ZIP. Extract it
-on your computer and [prepare a new SD card] or [upgrade the one you have].
-Then [upload the packaged firmware].
+Get the firmware for Rev 6 and Rev 4, guest programs, and RomWBW in a single
+ZIP. Extract it on your computer and [prepare a new SD card] or [upgrade the
+one you have]. Then [upload the packaged firmware].
 
 New packages include `manifest.json`, which identifies the source revisions
 and records the build details and file hashes. Keep it with your download
 for reference when reporting problems.
 
-- [Download the latest Rev 6 package]
+- [Download the latest package]
 - [Boot RomWBW on the 512 KiB CPU/RAM/RTC companion board]
 
 ## Off-site resources
@@ -83,7 +83,7 @@ See the [license and third-party attribution].
 [Set up a developer checkout]: docs/developer/README.md
 [Command cheat sheet for builds and tests]: docs/developer/cheat-sheet.md
 [Project blog]: docs/blog/README.md
-[Download the latest Rev 6 package]:
+[Download the latest package]:
   https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
 [prepare a new SD card]: docs/guides/sd-card.md
 [upgrade the one you have]:

@@ -1,8 +1,9 @@
 # Prepare or upgrade the SD card
 
-z80ctrl keeps its programs and disk images on a FAT32 SD card. The [Rev 6
-package] has a set of files ready to copy. You can start with an empty card
-or upgrade one you've been using and keep the files on it.
+z80ctrl keeps its programs and disk images on a FAT32 SD card. The [latest
+package] has a set of files ready to copy that work identically on Rev 6 and
+Rev 4. You can start with an empty card or upgrade one you've been using and
+keep the files on it.
 
 The firmware and the programs on the card must come from the same package or
 build. If you [build your own firmware], stage a matching card and use it in
@@ -150,9 +151,9 @@ The `romwbw` command no longer uses `DISKS.CFG`. Copy each image it lists to a
 [numbered filename] in `/ROMWBW`. For entries marked `ro`, set the image file's
 FAT read-only attribute.
 
-[Rev 6 package]: ../../README.md#latest-development-build
+[latest package]: ../../README.md#latest-development-build
 [build your own firmware]: custom-firmware.md
-[upload the firmware]: firmware-installation.md#upload-the-monitor-on-rev-6
+[upload the firmware]: firmware-installation.md#upload-the-monitor
 [native programming guide]: native-programming.md
 [RomWBW]: romwbw.md
 [AltairZ80 disk images]: altairz80-disk-images.md

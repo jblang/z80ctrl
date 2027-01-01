@@ -9,7 +9,7 @@ in the manual [cross-platform workflow].
 
 | Path | Responsibility |
 | --- | --- |
-| [ci.yml](../../.github/workflows/ci.yml) | Automatic Linux push/PR checks, Rev 6 ZIP assembly and testing, and `master` GitHub Pages deployment. |
+| [ci.yml](../../.github/workflows/ci.yml) | Automatic Linux push/PR checks, release ZIP assembly and testing, and `master` GitHub Pages deployment. |
 | [native.yml](../../.github/workflows/native.yml) | Manual (`workflow_dispatch`) and reusable (`workflow_call`) Windows and macOS checks. |
 | [changes.py](../../.github/ci/changes.py) and [test_changes.py](../../.github/ci/test_changes.py) | Maps changed Git paths to build, test, and publish outputs. |
 | [plan.py](../../.github/ci/plan.py) and [test_plan.py](../../.github/ci/test_plan.py) | Selects tasks against the last successful `master` push, locates reusable artifacts, and builds the `--native` matrix. |
@@ -40,8 +40,8 @@ as needed.
 
 Selected Linux jobs then fan out in parallel:
 
-- **`components` matrix.** Builds `firmware` (`firmware.hex` and `build.json`),
-  staged `guest` files, and `romwbw` independently.
+- **`components` matrix.** Builds `firmware` (`rev6.hex`, `rev4.hex`, and
+  `build.json`), staged `guest` files, and `romwbw` independently.
 - **`checks`.** Installs Clang `22` and the Rev 6 AVR headers, then runs
   `pio run -e host -t check -t sanitize` with `Z80CTRL_REQUIRE_AVR_HEADERS=1`.
 - **`compare`.** Builds SjASMPlus `1.21.1` and runs `guest-compare` across all
@@ -77,7 +77,7 @@ workflow requires explicit permission to change a post.
 | Workflow or planner (`ci.yml`, `changes.py`, `plan.py`) | Full suite (all components, checks, docs, and package). |
 | Markdown guide, asset, or docs scripts (`build_pages.py`, `mkdocs.yml`, `requirements.txt`, `check_links.py`) | Check links and build the site, including the firmware reference. |
 | Doxygen configuration or `.dox` files (`docs/audit_doxygen.py` runs `audit` only) | Audit the firmware profiles and build the site. |
-| Firmware source or [AVR build flags](../../firmware/avr.ini) | Build Rev 6, run host tests and sanitizers, audit and build the docs, and test the ZIP (`integration-all` at seeds `0` and `42`) with reused guest and RomWBW artifacts. |
+| Firmware source or [AVR build flags](../../firmware/avr.ini) | Build Rev 6 and Rev 4, run host tests and sanitizers, audit and build the docs, and test the ZIP (`integration-all` at seeds `0` and `42`) with reused guest and RomWBW artifacts. |
 | Unit test (such as `control_mock_test.c`, [test variants](../../firmware/test/host_cases.py), or board test scripts) | Run Linux host checks and sanitizers. |
 | Guest assembly, `guest_build.py`, or `host_tools.py` | Compare all 13 binaries with SjASMPlus, stage the guests, and test the updated ZIP. |
 | `guest/assets/` | Stage the guests and test the updated ZIP (`SIMHBOOT.BIN` also triggers `checks` for the floppy mock). |
@@ -118,7 +118,7 @@ automatically on every push or pull request.
 
 ## Publish to GitHub Pages
 
-When the site or [Rev 6 package] changes, Pages assembly combines the built
+When the site or [release package] changes, Pages assembly combines the built
 documentation with a tested ZIP, reusing any component or package artifact
 from `master` whose inputs have not changed.
 
@@ -126,7 +126,7 @@ from `master` whose inputs have not changed.
 flowchart LR
     accTitle: Artifacts and checks for a master push to GitHub Pages
     subgraph inputs["Components (built or reused from master)"]
-        fw(["Rev 6 firmware.hex"])
+        fw(["Rev 6 + Rev 4 HEX"])
         guest(["Staged guest files"])
         rom(["RomWBW ROM + combo disk"])
     end
@@ -155,16 +155,17 @@ ZIP. Use these fields to identify the build and check the files.
 - `checkout_revision` and `romwbw_revision`, the parent assembly revision
   and the RomWBW pin.
 - `firmware_build`, the firmware-producing revision, AVR compiler,
-  PlatformIO version and installed packages, Rev 6 build configuration,
-  and firmware HEX digest.
+  PlatformIO version and installed packages, Rev 6 and Rev 4 build
+  configurations (`rev6_settings`, `rev4_settings`), and both firmware HEX
+  digests (`hex_sha256`, `rev4_hex_sha256`).
 - `ci_run_id` and `ci_run_attempt`, plus `component_runs` identifying the
   Actions runs that supplied firmware, guests and RomWBW. A reused firmware
   record can have an earlier parent revision because its build inputs
   stayed the same. A guide-only deployment can reuse the entire ZIP.
 - `sha256`, the SHA-256 digests of every firmware and card payload file.
-  Four non-empty files are always required: `firmware/firmware.hex`,
-  `sd_card/romwbw/source.txt`, `sd_card/romwbw/romwbw.rom`, and
-  `sd_card/romwbw/hd0.img`.
+  Five non-empty files are always required: `firmware/rev6.hex`,
+  `firmware/rev4.hex`, `sd_card/romwbw/source.txt`,
+  `sd_card/romwbw/romwbw.rom`, and `sd_card/romwbw/hd0.img`.
 
 [package.py](../../.github/ci/package.py) provides three subcommands:
 `firmware` (writes `build.json`), `create` (assembles the ZIP and manifest),
@@ -224,7 +225,7 @@ a file through the clients installed on the disk.
 [documentation style guide]: style-guide.md
 [C and assembly conventions]: coding-style.md
 [revise a published post]: build-docs.md#publish-a-blog-post
-[Rev 6 package]: ../../README.md#latest-development-build
+[release package]: ../../README.md#latest-development-build
 [package check]: verifying-changes.md#test-the-package-and-board
 [requester change]: romwbw-port.md#verify-a-change
 [user 4 libraries]: romwbw-port.md#cpnet-client-archives

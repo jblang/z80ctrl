@@ -1,8 +1,8 @@
 # Hardware Validation
 
-Run the [smoke test] on a stock Rev 6 z80ctrl with the [CPU/RAM/RTC board].
-Before the first run, [prepare a dedicated SD card] from the
-[Rev 6 distribution]. Leave the card in the board between runs.
+Run the [smoke test] on a stock Rev 6 or Rev 4 z80ctrl with the
+[CPU/RAM/RTC board]. Before the first run, [prepare a dedicated SD card] from
+the [release package]. Leave the card in the board between runs.
 
 The [runner] drives UART0 at 115200 baud. It overwrites guest RAM,
 writes to the test disks and corrects a stopped or inaccurate RTC
@@ -150,7 +150,8 @@ match, it skips the transfer and backup.
 
 The smoke test runs automatically. Use `--prepare-only` to stop after
 the update. Use `--upload` to update the guest files with the current
-firmware, then flash Rev 6 and test the new firmware.
+firmware, then flash Rev 6 (`--upload` targets `[env:rev6]`) and test the new
+firmware.
 
 ### Update with a card reader
 
@@ -305,7 +306,7 @@ the selected drive. Start in `/TESTS`.
 
 ### SIMH pseudo-device
 
-The stock Rev 6 survey lists `simh` at `FEh` and `hdsk` at `FDh`. Select the
+The stock survey lists `simh` at `FEh` and `hdsk` at `FDh`. Select the
 all-I/O J4 setting and use a CP/M system disk containing READ, WRITE,
 HDIR, RSETSIMH and CPU. Builds with `FEAT_SIMH_PSEUDO=0` skip this check.
 The runner copies `/TESTS/CPMTEST.DSK` to `/SIMHTST/CPMTEST.DSK` and
@@ -521,7 +522,7 @@ the original font afterwards.
 [backup directory]: #backups-and-recovery
 [test files]: #test-files
 [RTC]: #real-time-clock
-[Rev 6 distribution]: ../../README.md#latest-development-build
+[release package]: ../../README.md#latest-development-build
 [block read image]: guest-tests.md#z8ctest--dma-and-board-services
 [stock port assignments]: ../reference/guest-assembly.md#console-and-byte-io
 [serial comparison]: #serial-file-transfers

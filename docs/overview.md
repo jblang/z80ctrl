@@ -49,11 +49,10 @@ BIOS or reads disk sectors directly, boot a full CP/M system.
 
 ### RomWBW
 
-With the Rev 6 z80ctrl and the 512 KiB CPU/RAM/RTC companion board, you
-can start RomWBW from the prepared SD card. Its boot menu lets you choose
-among several operating systems on one disk image, including CP/M 2.2,
-banked CP/M 3 and ZSDOS. The same image has a word-processing disk with
-WordStar and ZDE.
+With z80ctrl and the 512 KiB CPU/RAM/RTC companion board, you can start
+RomWBW from the prepared SD card. Its boot menu lets you choose among several
+operating systems on one disk image, including CP/M 2.2, banked CP/M 3 and
+ZSDOS. The same image has a word-processing disk with WordStar and ZDE.
 
 If you’d like to edit a file on your computer and use it in CP/M, [CP/NET]
 lets you give a directory on the card a CP/M drive letter. Your CP/M tools

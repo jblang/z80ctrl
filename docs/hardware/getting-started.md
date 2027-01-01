@@ -14,7 +14,7 @@ you already have an RC2014, you may be able to [use the CPU and RAM you have].
   breakout. If you buy a blank AVR, you'll need an ISP programmer to [install
   the bootloader] before the first serial upload.
 - **[CPU/RAM/RTC companion board].** This card holds the Z80 CPU, 512 KiB of
-  RAM, and a battery-backed real-time clock. It works with the standard Rev 6
+  RAM, and a battery-backed real-time clock. It works with the standard
   firmware configuration.
 - **Extended RCBus backplane.** Both cards need extended slots. If you don't
   already have a suitable backplane, you'll need to buy one separately from a
@@ -62,7 +62,7 @@ use that CPU card without buying the companion board.
   that fits in that memory.
 - **Z80 CPU v2.1 and a compatible 512 KiB ROM/512 KiB RAM module.** The
   separate CPU and memory cards take the place of the companion board.
-  The stock Rev 6 firmware is designed to detect this module automatically,
+  The stock firmware is designed to detect this module automatically,
   but I haven't tested that on the hardware yet. RomWBW needs an [alternate
   ROM] for it.
 
@@ -77,9 +77,9 @@ clock and console itself and loads software from the SD card into RAM.
 
 ## Assembly guides by revision
 
-The current firmware build is configured for Rev 6, which is the board I
-recommend for a new system. If you already have a PCB, the revision printed on
-it will tell you which parts list and jumper positions to use.
+Current firmware supports Rev 4 and Rev 6; Rev 6 is recommended for a new
+build. If you already have a PCB, the revision printed on it will tell you
+which parts list and jumper positions to use.
 
 - [Classic Rev 6 assembly]
 - [Classic Rev 3 and Rev 4 assembly]

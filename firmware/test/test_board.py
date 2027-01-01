@@ -598,6 +598,46 @@ class ConsoleTests(unittest.TestCase):
             self.assertEqual(report["mode"], "rehearsal")
             self.assertEqual(report["status"], "passed")
             self.assertEqual(report["benchmark"]["timer"], {"unit": "ns", "count": 1, "total": 15})
+
+    def test_smoke_monitor_accepts_rev6_and_rev4_survey(self):
+        def make_smoke(board_line):
+            survey = (
+                f"{board_line}\n"
+                "I/O wait: 00-FF\n"
+                "Memory: 512K RAM (banked)\n"
+                "  05-06 z80ctrl\n"
+                "  08-0A floppy\n"
+                "  10-11 acia0\n"
+                "  12-13 acia1 (unattached)\n"
+                "  14-15 acia2 (unattached)\n"
+                "  16-17 acia3 (unattached)\n"
+                "  78    512k ram\n"
+            ).encode()
+            replies = {
+                "about": b"by J.B. Langston\n",
+                "clkdiv": b"current speed is 10.000 MHz (clkdiv=2)\n",
+                "survey": survey,
+                "about features": b"banking\nsimh_hdsk\n",
+                "attach": b"acia0 read uart0 write uart0\nacia1 read none write none\n",
+                "base": b"current base address is 00000\n",
+                "mount": b"no disk images mounted\n",
+                "share": b"no directories shared\n",
+                "break": b"^] (1D)\nhalt enabled\nreset enabled\n" + b"disabled\n" * 8,
+                "watch": b"watch status\n" + b"disabled\n" * 10,
+            }
+            console = Mock(cwd="/")
+            console.monitor.side_effect = lambda cmd, *args: replies[cmd]
+            console.listing.side_effect = lambda path="": {"MARK.TXT", "DATA.BIN"} if path == "/TESTS/WORK" else set()
+            smoke = Smoke(console, {"marker": "TEST"}, {}, None, None)
+            smoke.monitor()
+            return smoke
+
+        for line in ("Board: z80ctrl REV6 (20 MHz)", "Board: z80ctrl REV4 (20 MHz)"):
+            with self.subTest(line=line):
+                smoke = make_smoke(line)
+                self.assertTrue(smoke.ready)
+        with self.assertRaisesRegex(RuntimeError, "Expected stock survey output"):
+            make_smoke("Board: z80ctrl REV3 (20 MHz)")
             for name in ("write-block-4064", "write-block-406c"):
                 self.assertEqual(report["benchmark"][name]["count"], 256)
             self.assertEqual(report["benchmark_summary"]["rows"]["fgetfree"],

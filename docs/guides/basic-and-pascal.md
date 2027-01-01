@@ -2,7 +2,7 @@
 
 A CP/M program can read z80ctrl's real-time clock and millisecond timer with
 the `IN` and `OUT` features of its own language, so you don't need any
-assembly. The clock examples run on stock Rev 6 firmware with an RTC fitted.
+assembly. The clock examples run on stock firmware with an RTC fitted.
 Start with [MBASIC or another CP/M program] on the SD card. If you'd rather
 write in assembly, see [native programming].
 

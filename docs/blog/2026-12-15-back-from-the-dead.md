@@ -186,7 +186,7 @@ other to the SD card. Laziness has its virtues.
 ## Where to get it
 
 You can [download the Rev 6 development build] in one ZIP file. Use
-`firmware/firmware.hex` to [update the AVR] and copy the contents of `sd_card/`
+`firmware/rev6.hex` to [update the AVR] and copy the contents of `sd_card/`
 to the root of a fresh FAT32 card. Use the firmware, Z80 programs and RomWBW
 files from the same ZIP so they all agree on how to talk to one another. The
 [AltairZ80 bootstrap] and the TMS9918A font now live on the SD card too, in

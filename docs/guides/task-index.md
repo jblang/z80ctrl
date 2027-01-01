@@ -29,7 +29,7 @@
 
 ### SD card setup and upgrades
 
-- [Download the Rev 6 package].
+- [Download the latest package].
 - [Prepare a new SD card].
 - [See what's on the card].
 - [Upgrade a card and keep your files].
@@ -43,8 +43,7 @@
 - [Build custom firmware].
 - [Program the bootloader on a blank AVR].
 - [Wire a 10-pin USBasp to J3].
-- [Upload the monitor for Rev 6].
-- [Upload the monitor for Rev 3 or 4].
+- [Upload the monitor].
 
 ### Serial console and installation troubleshooting
 
@@ -175,7 +174,7 @@
 [Assemble the SPI I/O expander]: ../hardware/io-expander.md
 [Set the jumpers for your board]: ../reference/classic-jumpers.md
 [Check for known hardware issues]: ../hardware/known-issues.md
-[Download the Rev 6 package]: ../../README.md#latest-development-build
+[Download the latest package]: ../../README.md#latest-development-build
 [Prepare a new SD card]: sd-card.md#prepare-a-new-card
 [See what's on the card]: sd-card.md#whats-on-the-card
 [Upgrade a card and keep your files]: sd-card.md#upgrade-an-existing-card
@@ -191,10 +190,7 @@
   firmware-installation.md#wire-a-10-pin-usbasp-to-j3
 [Program the bootloader on a blank AVR]:
   firmware-installation.md#first-time-bootloader-programming
-[Upload the monitor for Rev 6]:
-  firmware-installation.md#upload-the-monitor-on-rev-6
-[Upload the monitor for Rev 3 or 4]:
-  firmware-installation.md#build-and-upload-on-rev-3-and-rev-4
+[Upload the monitor]: firmware-installation.md#upload-the-monitor
 [Open the serial console]: firmware-installation.md#open-the-serial-console
 [Troubleshoot uploads, the serial console or SD card access]:
   firmware-installation.md#installation-troubleshooting

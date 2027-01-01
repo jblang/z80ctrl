@@ -46,7 +46,7 @@
 #elif (BOARD_REV == 5 || BOARD_REV == 6)
 #include "bus_rev56.h"
 #else
-#error "Unsupported board revision. Set BOARD_REV in your Makefile to match your board revision."
+#error "Unsupported board revision. Set BOARD_REV in firmware/avr.ini or your PlatformIO build flags."
 #endif
 
 /* Address Bus */

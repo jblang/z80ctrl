@@ -45,7 +45,7 @@ pointer. See the [raw control calls] for the port sequence.
 ## Build native z80ctrl programs
 
 To try the examples as supplied, copy the contents of `sd_card/` from the
-[Rev 6 package] to the root of your card. To build them from source with
+[latest package] to the root of your card. To build them from source with
 PlatformIO, run this from the repository root. Use `host-win` on Windows.
 
 ```sh
@@ -280,7 +280,7 @@ voltage.
 [PRG header]: ../reference/control-interface.md#native-prg-abi
 [greet.asm]: ../../guest/greet.asm
 [raw control calls]: ../reference/guest-assembly.md#raw-control-calls
-[Rev 6 package]: ../../README.md#latest-development-build
+[latest package]: ../../README.md#latest-development-build
 [Building the guest software]: ../developer/guest-build.md#stage-an-sd-card
 [args example]: ../../guest/args.asm
 [cat.asm]: ../../guest/cat.asm

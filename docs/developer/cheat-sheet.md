@@ -28,14 +28,14 @@ changing it. For a fresh clone, run `git submodule update --init guest/RomWBW`.
 python3 -B docs/review.py check
 ```
 
-This builds Rev 6, runs host checks and local integration, then checks
+This builds Rev 6 and Rev 4, runs host checks and local integration, then checks
 links, style and Git whitespace. It stops at the first failure. Rerun
 that step below. A successful run ends with Git status. Read the
 [change checklist] for extra checks that apply to your work.
 
 | I want to… | Run |
 | --- | --- |
-| [Build the AVR firmware][PlatformIO] | `pio run -e rev6` |
+| [Build the AVR firmware][PlatformIO] | `pio run -e rev6 -e rev4` |
 | [Run unit tests] | `pio run -e host -t check` |
 | Run host checks with sanitizers installed | `pio run -e host -t sanitize` |
 | [Run the monitor on my computer] | `pio run -e host -t interactive` |

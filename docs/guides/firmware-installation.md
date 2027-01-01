@@ -11,8 +11,7 @@ Where you begin depends on the AVR in your board.
 - If it's factory-new, [install the bootloader] with an AVR in-system
   programmer (ISP) and a copy of this repository. You only need to do this
   once.
-- If it already has the UART0 bootloader, upload the monitor for [Rev 6] or
-  [Rev 3 and Rev 4].
+- If it already has the UART0 bootloader, upload the [monitor firmware].
 
 ## First-time bootloader programming
 
@@ -98,12 +97,14 @@ with a few changes to the PlatformIO configuration.
 
 <a id="build-and-upload-on-rev-6"></a>
 
-## Upload the monitor on Rev 6
+## Upload the monitor
 
-The [Rev 6 package] has firmware set up for the CPU, RAM, and RTC companion
-board. Extract the ZIP and [prepare the matching SD card][prepared SD card]
-before you start. If the card already has files you want to keep, [upgrade
-the card] instead.
+The [latest package] includes prebuilt HEX files configured for the CPU, RAM,
+and RTC companion board: `firmware/rev6.hex` for Rev 6 and
+`firmware/rev4.hex` for Rev 4. The shared `sd_card/` files work on both
+revisions. Extract the ZIP and [prepare the matching SD card][prepared SD
+card] before you start. If the card already has files you want to keep,
+[upgrade the card] instead.
 
 To use different features or the I/O expander's clock or SPI headers, [build
 custom firmware].
@@ -111,13 +112,16 @@ custom firmware].
 ### Connect the serial adapter
 
 1. With the board off, connect your USB-to-TTL adapter to the primary serial
-    header (UART0). Connect ground to ground, the adapter's TX to the board's
-    RX and its RX to the board's TX. If the adapter has a DTR pin, connect
-    that as well. The uploader uses it to reset the AVR just before sending
-    the firmware. Leave J6 open if the backplane powers the board.
+    header (UART0). On Rev 3 and Rev 4, this header is labeled **SERIAL1**.
+    Connect ground to ground, the adapter's TX to the board's RX and its RX
+    to the board's TX. If the adapter has a DTR pin, connect that as well.
+    The uploader uses it to reset the AVR just before sending the firmware.
+    If the backplane powers the board, leave J6 open on Rev 6 or JP1 open on
+    Rev 3 and Rev 4.
 
     - [Rev 6 schematic with the serial pinout]
     - [Classic Rev 6 assembly]
+    - [Classic Rev 3 and Rev 4 assembly]
 
 2. Power up the board and plug the adapter into your computer. Find its
     serial port name (for example, `/dev/ttyUSB0` on Linux,
@@ -132,45 +136,27 @@ package manager or the project's releases, and put its executable on your
 PATH.
 
 [Connect your serial adapter], open a terminal in the extracted ZIP
-directory and replace `PORT` with its serial device name.
+directory and replace `PORT` with its serial device name. For Rev 6:
 
 ```sh
-avrdude -p atmega1284p -c arduino -P PORT -b 115200 -D -U flash:w:firmware/firmware.hex:i
+avrdude -p atmega1284p -c arduino -P PORT -b 115200 -D -U flash:w:firmware/rev6.hex:i
 ```
+
+<a id="build-and-upload-on-rev-3-and-rev-4"></a>
+
+For Rev 4:
+
+```sh
+avrdude -p atmega1284p -c arduino -P PORT -b 115200 -D -U flash:w:firmware/rev4.hex:i
+```
+
+Rev 3 should also work with the Rev 4 firmware, but it is untested since I
+no longer have a Rev 3 board to test with.  If anyone with a Rev 3 board
+has tested it with the modern firmware, please get in contact.
 
 AVRDUDE writes the HEX file through the bootloader and verifies the result.
 When it reports success, [open the serial console]
 with the matching prepared card inserted.
-
-## Build and upload on Rev 3 and Rev 4
-
-The bus wiring changed between these boards and Rev 6. The Makefile in the
-archived source lets you select the wiring for your board.
-
-1. Download and unpack the archive, then open a terminal in its `firmware/`
-   directory. The Makefile uses GNU Make, AVR GCC, AVR Binutils (including
-   `avr-objcopy`), and AVRDUDE.
-
-   - [Archived source download]
-   - [Archived firmware source]
-
-2. On these boards the header for the AVR's UART0 is labeled **SERIAL1**. With
-   the board off, connect the adapter's ground to ground, its TX to the board's
-   RX, and its RX to the board's TX. If your adapter has DTR, connect it so the
-   uploader can reset the AVR. Leave JP1 open if you're powering the board from
-   the backplane.
-
-   - [Classic Rev 3 and Rev 4 assembly]
-
-3. Turn on the board and connect the adapter to your computer. The command
-   below builds the Rev 3 monitor and sends it to the board. For Rev 4, change
-   `BOARD_REV=3` to `BOARD_REV=4`. Replace the second `PORT` in `PORT=PORT`
-   with your adapter's serial device. If you fitted an Adafruit SD breakout,
-   add `SD_CARD_ADAFRUIT=1` to the command.
-
-   ```sh
-   make BOARD_REV=3 PORT=PORT install
-   ```
 
 ## Open the serial console
 
@@ -224,8 +210,7 @@ that the breakout is soldered into the correct row and look over its solder
 joints.
 
 [install the bootloader]: #first-time-bootloader-programming
-[Rev 6]: #upload-the-monitor-on-rev-6
-[Rev 3 and Rev 4]: #build-and-upload-on-rev-3-and-rev-4
+[monitor firmware]: #upload-the-monitor
 [source checkout setup]: ../developer/README.md#set-up-a-fresh-checkout
 [AVRDUDE]: https://github.com/avrdudes/avrdude/releases
 [build custom firmware]: custom-firmware.md
@@ -239,14 +224,10 @@ https://ww1.microchip.com/downloads/en/Appnotes/AN2519-AVR-Microcontroller-Hardw
 [z80ctrl PlatformIO configuration]: ../../firmware/avr.ini
 [PlatformIO bootloader programming]:
 https://docs.platformio.org/en/latest/platforms/atmelavr.html#bootloader-programming
-[Rev 6 package]: ../../README.md#latest-development-build
+[latest package]: ../../README.md#latest-development-build
 [Rev 6 schematic with the serial pinout]:
   ../../hardware/rev6/z80ctrl_schematic_REV6.pdf
 [Classic Rev 6 assembly]: ../hardware/classic-assembly-rev6.md
 [open the serial console]: #open-the-serial-console
-[Archived source download]:
-https://github.com/jblang/z80ctrl/archive/98723dd7ecfed2f261fc6942183d959b0afec3b5.zip
-[Archived firmware source]:
-https://github.com/jblang/z80ctrl/tree/98723dd7ecfed2f261fc6942183d959b0afec3b5/firmware
 [Classic Rev 3 and Rev 4 assembly]: ../hardware/classic-assembly-rev34.md
 [First program from the monitor]: monitor.md#run-your-first-program

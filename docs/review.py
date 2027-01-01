@@ -45,6 +45,7 @@ def pio(environment, *targets, **settings):
 
 def check():
     pio("rev6")
+    pio("rev4")
     pio(HOST, "check")
     pio(HOST, "integration")
     subprocess.run([sys.executable, "-B", "docs/check_links.py"], check=True)
@@ -54,18 +55,24 @@ def check():
     print(git("status", "--short", "--untracked-files=all") or "Clean worktree")
 
 
-def snapshot(folder):
+def snapshot(folder, *, include_rev4=False):
     """Keep each linked image and the source state that produced it."""
     folder.mkdir(parents=True)
     pio("rev6")
-    build = Path(os.getenv("PLATFORMIO_BUILD_DIR", "firmware/.pio/build")) / "rev6"
+    build_root = Path(os.getenv("PLATFORMIO_BUILD_DIR", "firmware/.pio/build"))
+    build = build_root / "rev6"
     for name in ("firmware.hex", "firmware.elf"):
         shutil.copyfile(build / name, folder / name)
+    rev4_hex = None
+    if include_rev4:
+        pio("rev4")
+        rev4_hex = folder / "rev4.hex"
+        shutil.copyfile(build_root / "rev4/firmware.hex", rev4_hex)
     core = Path(os.getenv("PLATFORMIO_CORE_DIR", Path.home() / ".platformio"))
     packages = Path(os.getenv("PLATFORMIO_PACKAGES_DIR", core / "packages"))
     tools = packages / "toolchain-atmelavr/bin"
     flash, ram, digest = measurement(folder, tools)
-    record = release_package.firmware_record(folder / "firmware.hex")
+    record = release_package.firmware_record(folder / "firmware.hex", rev4_hex)
     record.update(flash=flash, static_sram=ram)
     (folder / "build.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     print(f"{folder}: {flash} flash, {ram} static SRAM, HEX SHA-256 {digest}")
@@ -125,11 +132,11 @@ def package(folder):
     revision = git("rev-parse", "HEAD", repo=FORK)
     if git("status", "--porcelain", repo=FORK) or revision != git("rev-parse", ":guest/RomWBW"):
         raise ValueError("Check RomWBW changes and the staged submodule pin before packaging")
-    build = snapshot(folder)
+    build = snapshot(folder, include_rev4=True)
     card = folder / "sd_card"
     pio(HOST, "sd-card", "romwbw", Z80CTRL_SD_CARD_DIR=str(card.resolve()))
     archive = folder / "z80ctrl-rev6.zip"
-    release_package.write_package(archive, folder / "firmware.hex", card, build)
+    release_package.write_package(archive, folder / "firmware.hex", folder / "rev4.hex", card, build)
     with ZipFile(archive) as source:
         source.extractall(folder / "extracted")
     extracted = folder / "extracted/sd_card"
@@ -292,7 +299,7 @@ def reports(paths, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check", help="Rev 6 build, host checks, integration, links and Git checks")
+    commands.add_parser("check", help="Firmware builds, host checks, integration, links and Git checks")
     audit = commands.add_parser("plan", help="check a plan and list incoming links")
     audit.add_argument("page", type=Path)
     clients = commands.add_parser("clients", help="compare staged CP/NET clients and archives with the fork build")

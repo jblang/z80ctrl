@@ -28,7 +28,7 @@ of the expander, and lift the DS1306+ out of its socket at U4. The battery
 holder and the other components can stay in place. If you choose to use the
 clock on the expander, remove the coin cell and U6 from the CPU board.
 
-The standard Rev 6 firmware uses the CPU board's DS1302+. If you keep the
+The standard firmware uses the CPU board's DS1302+. If you keep the
 expander's DS1306+, [select its RTC driver] before building the firmware.
 
 ## Rev 2 bill of materials
@@ -222,7 +222,7 @@ GPIO line it had pulled low.
 ### Reserve populated SPI headers
 
 The classic decoder selects AUXCS2 when idle, including during SD
-initialization. The standard Rev 6 firmware leaves all pins available for
+initialization. The standard firmware leaves all pins available for
 GPIO. **Before connecting an SPI peripheral**, strap U2 to an odd address
 (1, 3, 5 or 7) and [reserve its chip select in the firmware]. Build and
 upload the monitor with the peripheral disconnected. The reserved pins

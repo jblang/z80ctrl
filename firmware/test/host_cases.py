@@ -62,6 +62,8 @@ def register_cases(run_rev6_mock, firmware):
     io_sources = ("test/io_mock_test.c", "lib/bus/io.c", "lib/bus/z80.c", "lib/util/strutil.c")
     io_flags = ("-Werror=incompatible-function-pointer-types", "-Werror=return-type")
     run_rev6_mock("io", io_sources, io_flags)
+    run_rev6_mock("z80-rev34", ("test/z80_rev34_mock_test.c", "lib/bus/z80.c", "lib/util/strutil.c"),
+                  ("-Werror=return-type",), board_rev=4)
     run_rev6_mock("io-no-simh", io_sources, (*io_flags, *no_simh))
     run_rev6_mock("io-no-cpm", io_sources, (*io_flags, *no_cpm))
     run_rev6_mock("io-no-altair", io_sources, (*io_flags, "-DFEAT_SIMH_FLOPPY=0"))

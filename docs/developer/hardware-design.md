@@ -97,7 +97,7 @@ peripherals or installing guest software.
   emulates the Z80, memory and device handling, but does not verify PCB
   wiring, electrical levels or signal timing.
 - For classic boards with the CPU/RAM/RTC companion, run the
-  [Rev 6 smoke test] using a disposable card. Select the checks for the
+  [board smoke test] using a disposable card. Select the checks for the
   affected devices and use an oscilloscope or logic analyzer where signal
   timing or bus ownership is part of the change.
 - For the I/O expander, follow the [chip select setup] before connecting
@@ -121,5 +121,5 @@ remain outstanding.
 [front panel plan]: plans/hardware-designs/front-panel-proposal.md
 [firmware architecture]: firmware-architecture.md#source-map
 [firmware and host checks]: verifying-changes.md#required-checks
-[Rev 6 smoke test]: hardware-validation.md#smoke-test
+[board smoke test]: hardware-validation.md#smoke-test
 [chip select setup]: ../hardware/io-expander.md#reserve-populated-spi-headers

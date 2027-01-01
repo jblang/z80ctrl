@@ -273,10 +273,12 @@ void z80_run(void)
     /* Cache halt_mask in a register instead of reloading SRAM each iteration. */
     const uint8_t mask = halt_mask;
     fetch_state = FETCH_START;
+#if (BOARD_REV == 5 || BOARD_REV == 6)
     /* bus_init() configures IOX_INTCON and IOX_DEFVAL to 0xff once on Rev 5/6;
      * only the enabled interrupt mask changes between runs. */
     iox0_write(IOX_GPINTEN(CTRLX_PORT), mask);
     iox0_read(IOX_INTCAP(CTRLX_PORT)); /* Clear pending expander interrupts. */
+#endif
     WATCH_FLAG_CLEAR();
     timing_run_start();
     bus_release();

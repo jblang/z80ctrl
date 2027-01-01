@@ -120,3 +120,29 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("(+1 bytes)", log.getvalue())
         with self.assertRaisesRegex(ValueError, "flags"):
             review.compare(build, dict(build, flags="-O2"))
+
+    def test_snapshot_includes_rev4_only_when_requested(self):
+        build_dir = self.root / "pio-build"
+        for env, data in (("rev6", b"rev6 hex"), ("rev4", b"rev4 hex")):
+            out = build_dir / env
+            out.mkdir(parents=True)
+            (out / "firmware.hex").write_bytes(data)
+            (out / "firmware.elf").write_bytes(b"elf")
+        with patch.dict("os.environ", {"PLATFORMIO_BUILD_DIR": str(build_dir)}), \
+                patch.object(review, "pio") as pio, \
+                patch.object(review, "measurement", return_value=(100, 20, "digest")), \
+                patch.object(review.release_package, "firmware_record",
+                             side_effect=lambda *args: {"changes": ""}) as record, \
+                redirect_stdout(StringIO()):
+            size_dir = self.root / "size"
+            review.snapshot(size_dir)
+            self.assertEqual(pio.call_args_list, [((("rev6"),),)])
+            self.assertEqual(record.call_args.args, (size_dir / "firmware.hex", None))
+            self.assertFalse((size_dir / "rev4.hex").exists())
+
+            pio.reset_mock()
+            pkg_dir = self.root / "pkg"
+            review.snapshot(pkg_dir, include_rev4=True)
+            self.assertEqual(pio.call_args_list, [((("rev6"),),), ((("rev4"),),)])
+            self.assertEqual(record.call_args.args, (pkg_dir / "firmware.hex", pkg_dir / "rev4.hex"))
+            self.assertEqual((pkg_dir / "rev4.hex").read_bytes(), b"rev4 hex")

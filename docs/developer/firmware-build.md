@@ -1,24 +1,26 @@
 # Firmware builds and unit tests
 
 This page is for anyone changing the AVR firmware. It covers building the
-Rev 6 image and running the unit tests on your computer. To choose features
+firmware images and running the unit tests on your computer. To choose features
 and upload the result, see [Build custom firmware]. To find the test for a
 source file, see [handlers and matching tests].
 
-## Build Rev 6
+<a id="build-rev-6"></a>
+
+## Build the firmware
 
 Install [PlatformIO Core] and build the firmware.
 
 ```sh
-pio run -e rev6
+pio run -e rev6 -e rev4
 ```
 
 You can build from the [repository root] or the [`firmware/` directory]. Both
-projects load the same [AVR settings] and [host settings]. The Rev 6
-environment selects the ATmega1284P at 20 MHz, autodetected banking
-(`FEAT_BANKING=1`) and video (`FEAT_TMS9918=1`), and the optional peripherals.
-The build writes `firmware/.pio/build/rev6/firmware.hex` and prints the flash
-and static RAM footprint.
+projects load the same [AVR settings] and [host settings]. Both environments
+select the ATmega1284P at 20 MHz, autodetected banking (`FEAT_BANKING=1`) and
+video (`FEAT_TMS9918=1`), and the optional peripherals. The build writes
+`firmware/.pio/build/<env>/firmware.hex` and prints the flash and static RAM
+footprint.
 
 See [Select firmware features] for build options. The [earlier size
 measurements] cover the switches at `f37047b`. When changing a switch, [test
@@ -27,8 +29,10 @@ the affected configuration].
 ## Run the host tests
 
 PlatformIO builds the C tests with the native compiler on Linux or macOS.
-On Windows use `host-win` to get PlatformIO's MinGW toolchain. The host
-tests and Rev 6 build work without RomWBW or the host tool downloads.
+On Windows use `host-win` to get PlatformIO's MinGW toolchain. Most host mocks
+target Rev 6, with `z80-rev34` covering the Rev 3/4 `z80_run()` polling loop.
+The host tests and firmware builds work without RomWBW or the host tool
+downloads.
 
 ```sh
 pio run -e host -t check

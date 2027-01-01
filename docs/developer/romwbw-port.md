@@ -35,7 +35,7 @@ block-beta
 
 | RomWBW configuration | Target board |
 | --- | --- |
-| [RCZ80_z80ctrl_ram] (packaged Rev 6 ROM) | `MM_Z80CTRL`, ROMless 512 KiB CPU/RAM/RTC companion board using native `05h/06h` services. |
+| [RCZ80_z80ctrl_ram] (packaged ROM) | `MM_Z80CTRL`, ROMless 512 KiB CPU/RAM/RTC companion board using native `05h/06h` services. |
 | [RCZ80_z80ctrl] (alternate ROM) | `MM_Z2`, 512 KiB ROM and 512 KiB RAM four-window module using native `05h/06h` services. |
 | [SBC_simh_z80ctrl] (SIMH-driver ROM) | `MM_Z80CTRL`, ROMless 512 KiB RAM using SIMH `FDh`/`FEh` drivers and ACIA0 (`10h/11h`); auto-detected by `cli_romwbw()` when `FEAT_SIMH_HDSK=1` with `HD0`–`HD1` mounted on `I:`–`J:`. |
 
@@ -50,8 +50,8 @@ With `FEAT_BLOCK_DISK` or `FEAT_SIMH_HDSK` enabled, the [monitor loader]
 streams `/ROMWBW/ROMWBW.ROM` into banked memory starting at offset zero, calls
 `z80_reset_loaded(0)`, locks disk mounts until `reset`, and enters `z80_run()`.
 See [guest loaders] for the full launch and session-cleanup sequence. A large
-ROM load leaves the last window selected; on the Rev 6 companion board, the Z80
-can fetch its first opcode while the AVR is clocking it toward bus
+ROM load leaves the last window selected; on the 512 KiB companion board, the
+Z80 can fetch its first opcode while the AVR is clocking it toward bus
 acknowledgement after reset, so the [reset code] selects the starting bank
 **before** it releases the bus.
 
@@ -134,7 +134,7 @@ procedure.
 
 ## Build the ROM and disk image
 
-The [PlatformIO target][PlatformIO build] builds the packaged Rev 6 ROM
+The [PlatformIO target][PlatformIO build] builds the packaged ROM
 and combo disk together. Run it from the z80ctrl repository root.
 
 On Linux or macOS, use a case-sensitive filesystem with GNU Make, a C
@@ -175,7 +175,7 @@ leaves extra user disk images in that folder untouched. Set
 
 | Build output | Staged name | Contents |
 | --- | --- | --- |
-| `RCZ80_z80ctrl_ram.rom` | `romwbw.rom` | HBIOS and its z80ctrl drivers for the Rev 6 companion board. |
+| `RCZ80_z80ctrl_ram.rom` | `romwbw.rom` | HBIOS and its z80ctrl drivers for the 512 KiB companion board. |
 | `hd1k_combo.img` | `hd0.img` | A loader prefix followed by 8 MiB slices, including the CP/M 2.2 and CP/M 3 slices with their CP/NET clients. |
 | *(generated)* | `source.txt` | Fork revision URL (`https://github.com/jblang/RomWBW/tree/<sha>`). |
 | `LICENSE`, `Binary/GPL-3.0.txt` | `license.txt`, `gpl3.txt` | Upstream RomWBW license texts. |
@@ -234,9 +234,9 @@ For a release check, point `Z80CTRL_CARD` at the extracted package’s
 | --- | --- |
 | ROM startup or HBIOS disk driver | The [boot replay] checks discovery of `Z8CDSK0:`, boots CP/M 2.2 and banked CP/M 3, and relaunches the ROM. It also exercises `old-rom`, `mounts`, `debug-halt`, and `iowait-00-3f` (checking `Z8CDSK0:`, `Z8CRTC`, timer and CP/NET under `J4 = 00h–3Fh`). On the companion board, [boot both slices] in one session. |
 | CP/NET requester | Run the suite after an incremental build. The `share22` and `share3` cases read `K:HELLO.TXT` through a mapped drive, and `bad-{count,revision}-{22,3}` verify SYSINFO rejection. Run `python3 -B docs/review.py clients` to compare installed `SNIOS.SPR`/`NDOS3.COM` against the user-4 libraries. |
-| AVR file handling | The [record I/O regression] checks for extra filesystem operations in the copy loop. To measure throughput on Rev 6, [time a CP/M file copy]. |
+| AVR file handling | The [record I/O regression] checks for extra filesystem operations in the copy loop. To measure throughput on hardware, [time a CP/M file copy]. |
 | System timer | The `clock` replay verifies polling with interrupts disabled, advancing tick and seconds counters, and that `TIMER /Z` clears seconds while ticks keep increasing. `CPUSPD H` leaves the speed at 10 MHz. |
-| RTC | The `zsdos-clock` replay boots ZSDOS and installs the DateStamper clock driver using `LDDS`. On Rev 6 with the DS1302 fitted, compare the monitor’s `date` with `WDATE` on CP/M 2.2. |
+| RTC | The `zsdos-clock` replay boots ZSDOS and installs the DateStamper clock driver using `LDDS`. On hardware with the DS1302 fitted, compare the monitor’s `date` with `WDATE` on CP/M 2.2. |
 
 [RomWBW boot guide]: ../guides/romwbw.md
 [disk update procedure]: ../guides/sd-card.md#upgrade-a-romwbw-disk

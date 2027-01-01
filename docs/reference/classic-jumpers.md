@@ -43,7 +43,7 @@ disk services), and Altair disk ports while disabling `FDh`, `FEh`, and
 check that it stays inside the waited quadrant.
 
 - [Default I/O port assignments]
-- [Boot RomWBW on Rev 6]
+- [Boot RomWBW]
 
 ## JP1 and JP2 on Rev 1 to Rev 4
 
@@ -133,7 +133,7 @@ boards use that pin.
 - [Initial setup for Rev 6]
 
 [Default I/O port assignments]: io-ports.md#default-ports
-[Boot RomWBW on Rev 6]: ../guides/romwbw.md
+[Boot RomWBW]: ../guides/romwbw.md
 [Known Rev 1 hardware issues]: ../hardware/known-issues.md#rev1-board
 [SPI headers]: ../hardware/io-expander.md#reserve-populated-spi-headers
 [I/O expander initial jumper settings]:

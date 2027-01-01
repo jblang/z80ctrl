@@ -1,7 +1,7 @@
 # RomWBW on z80ctrl
 
 RomWBW gives you a choice of CP/M systems on one disk image, along with
-BASIC, Forth and a game in ROM. You'll need a Rev 6 z80ctrl with the [512 KiB
+BASIC, Forth and a game in ROM. You'll need a z80ctrl with the [512 KiB
 CPU/RAM/RTC companion board], the current [monitor firmware] and a [prepared
 SD card]. Check that `/ROMWBW/ROMWBW.ROM` and `/ROMWBW/HD0.IMG` are on it.
 
