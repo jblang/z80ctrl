@@ -84,7 +84,7 @@ See the [license and third-party attribution].
 [Command cheat sheet for builds and tests]: docs/developer/cheat-sheet.md
 [Project blog]: docs/blog/README.md
 [Download the latest package]:
-  https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+  https://jblang.github.io/z80ctrl/downloads/z80ctrl.zip
 [prepare a new SD card]: docs/guides/sd-card.md
 [upgrade the one you have]:
   docs/guides/sd-card.md#upgrade-an-existing-card

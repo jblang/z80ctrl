@@ -10,9 +10,11 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 
 MANIFEST = "manifest.json"
+FIRMWARE_ENVS = ("rev6", "rev4")
 COMPONENTS = ("firmware", "guest", "romwbw")
-REQUIRED = {"firmware/rev6.hex", "firmware/rev4.hex", "sd_card/romwbw/source.txt",
-            "sd_card/romwbw/romwbw.rom", "sd_card/romwbw/hd0.img"}
+REQUIRED = {*(f"firmware/{env}.hex" for env in FIRMWARE_ENVS),
+            "sd_card/romwbw/source.txt", "sd_card/romwbw/romwbw.rom",
+            "sd_card/romwbw/hd0.img"}
 
 
 def git(*args):
@@ -24,14 +26,16 @@ def sha256(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def firmware_record(hex_file, rev4_hex=None):
+def firmware_record(hex_files):
     """Capture settings on the machine that actually built the firmware."""
+    if not hex_files:
+        raise ValueError("Expected at least one firmware HEX file")
     core = Path(os.getenv("PLATFORMIO_CORE_DIR", Path.home() / ".platformio"))
     packages = Path(os.getenv("PLATFORMIO_PACKAGES_DIR", core / "packages"))
     compiler = packages / "toolchain-atmelavr/bin/avr-gcc"
     config = json.loads(subprocess.check_output(["pio", "project", "config", "--json-output"], text=True))
     settings = dict(config)
-    rev6 = dict(settings["env:rev6"])
+    first_env = next(iter(hex_files))
     record = {
         "checkout_revision": git("rev-parse", "HEAD"),
         "changes": git("status", "--short", "--untracked-files=all"),
@@ -39,24 +43,21 @@ def firmware_record(hex_file, rev4_hex=None):
         "flags": os.getenv("PLATFORMIO_BUILD_FLAGS", ""),
         "avr_ini_sha256": sha256(Path("firmware/avr.ini")),
         "platformio_version": subprocess.check_output(["pio", "--version"], text=True).strip(),
-        "platformio_packages": subprocess.check_output(["pio", "pkg", "list", "-e", "rev6"], text=True).strip(),
-        "rev6_settings": {key: value for key, value in rev6.items()
-                          if key.startswith(("build_", "board", "platform", "lib_"))},
-        "hex_sha256": sha256(hex_file),
+        "platformio_packages": subprocess.check_output(["pio", "pkg", "list", "-e", first_env], text=True).strip(),
         "ci_run_id": os.getenv("GITHUB_RUN_ID"),
         "ci_run_attempt": os.getenv("GITHUB_RUN_ATTEMPT"),
     }
-    if rev4_hex is not None:
-        rev4 = dict(settings["env:rev4"])
-        record["rev4_settings"] = {key: value for key, value in rev4.items()
-                                   if key.startswith(("build_", "board", "platform", "lib_"))}
-        record["rev4_hex_sha256"] = sha256(rev4_hex)
+    for env, hex_file in hex_files.items():
+        env_settings = dict(settings[f"env:{env}"])
+        record[f"{env}_settings"] = {key: value for key, value in env_settings.items()
+                                     if key.startswith(("build_", "board", "platform", "lib_"))}
+        record[f"{env}_hex_sha256"] = sha256(hex_file)
     return record
 
 
-def write_package(archive, firmware_hex, rev4_hex, card, firmware_build, component_runs=None):
+def write_package(archive, firmware_hexes, card, firmware_build, component_runs=None):
     """Keep the producing firmware revision even when CI reuses the artifact."""
-    files = {"firmware/rev6.hex": firmware_hex, "firmware/rev4.hex": rev4_hex}
+    files = {f"firmware/{env}.hex": path for env, path in firmware_hexes.items()}
     for path in sorted(card.rglob("*")):
         if path.is_file():
             files["sd_card/" + path.relative_to(card).as_posix()] = path
@@ -101,10 +102,9 @@ def check_manifest(manifest, expected_fork, expected_revision):
     if any(manifest["sha256"][name] == hashlib.sha256(b"").hexdigest() for name in REQUIRED):
         raise ValueError("Empty required package file")
     build = manifest["firmware_build"]
-    if build["hex_sha256"] != manifest["sha256"]["firmware/rev6.hex"]:
-        raise ValueError("Firmware build record digest differs from the packaged HEX")
-    if build["rev4_hex_sha256"] != manifest["sha256"]["firmware/rev4.hex"]:
-        raise ValueError("Rev 4 firmware build record digest differs from the packaged HEX")
+    for env in FIRMWARE_ENVS:
+        if build[f"{env}_hex_sha256"] != manifest["sha256"][f"firmware/{env}.hex"]:
+            raise ValueError(f"{env} firmware build record digest differs from the packaged HEX")
     runs = manifest["component_runs"]
     if runs is None:
         if build["checkout_revision"] != manifest["checkout_revision"]:
@@ -150,13 +150,14 @@ def main():
     args = parser.parse_args()
     try:
         if args.command == "firmware":
-            record = firmware_record(args.directory / "rev6.hex", args.directory / "rev4.hex")
+            record = firmware_record({env: args.directory / f"{env}.hex" for env in FIRMWARE_ENVS})
             (args.directory / "build.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
         elif args.command == "create":
             firmware_dir = args.directory / "firmware"
             record = json.loads((firmware_dir / "build.json").read_text(encoding="utf-8"))
             runs = {component: getattr(args, component + "_run") for component in COMPONENTS}
-            write_package(args.archive, firmware_dir / "rev6.hex", firmware_dir / "rev4.hex",
+            write_package(args.archive,
+                          {env: firmware_dir / f"{env}.hex" for env in FIRMWARE_ENVS},
                           args.directory / "sd_card", record, runs)
         else:
             verify(args.directory, git("rev-parse", ":guest/RomWBW"),

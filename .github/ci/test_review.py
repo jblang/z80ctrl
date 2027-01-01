@@ -121,7 +121,7 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "flags"):
             review.compare(build, dict(build, flags="-O2"))
 
-    def test_snapshot_includes_rev4_only_when_requested(self):
+    def test_snapshot_supports_rev6_and_rev4(self):
         build_dir = self.root / "pio-build"
         for env, data in (("rev6", b"rev6 hex"), ("rev4", b"rev4 hex")):
             out = build_dir / env
@@ -134,15 +134,41 @@ class ReviewTests(unittest.TestCase):
                 patch.object(review.release_package, "firmware_record",
                              side_effect=lambda *args: {"changes": ""}) as record, \
                 redirect_stdout(StringIO()):
-            size_dir = self.root / "size"
-            review.snapshot(size_dir)
-            self.assertEqual(pio.call_args_list, [((("rev6"),),)])
-            self.assertEqual(record.call_args.args, (size_dir / "firmware.hex", None))
-            self.assertFalse((size_dir / "rev4.hex").exists())
+            for env in ("rev6", "rev4"):
+                size_dir = self.root / f"size-{env}"
+                pio.reset_mock()
+                review.snapshot(size_dir, env)
+                self.assertEqual(pio.call_args_list, [((env,),)])
+                self.assertEqual(record.call_args.args, ({env: size_dir / "firmware.hex"},))
+                self.assertEqual((size_dir / "firmware.hex").read_bytes(), f"{env} hex".encode())
 
-            pio.reset_mock()
-            pkg_dir = self.root / "pkg"
-            review.snapshot(pkg_dir, include_rev4=True)
-            self.assertEqual(pio.call_args_list, [((("rev6"),),), ((("rev4"),),)])
-            self.assertEqual(record.call_args.args, (pkg_dir / "firmware.hex", pkg_dir / "rev4.hex"))
-            self.assertEqual((pkg_dir / "rev4.hex").read_bytes(), b"rev4 hex")
+    def test_package_builds_rev6_and_rev4_into_z80ctrl_zip(self):
+        build_dir = self.root / "pio-build"
+        for env, data in (("rev6", b"rev6 hex"), ("rev4", b"rev4 hex")):
+            out = build_dir / env
+            out.mkdir(parents=True)
+            (out / "firmware.hex").write_bytes(data)
+        pkg_dir = self.root / "pkg"
+        fork = self.root / "guest/RomWBW"
+        (fork / ".git").mkdir(parents=True)
+        with patch.dict("os.environ", {"PLATFORMIO_BUILD_DIR": str(build_dir)}), \
+                patch.object(review, "FORK", fork), \
+                patch.object(review, "git", side_effect=lambda *args, repo=".": (
+                    "" if args[0] == "status" else "a" * 40)), \
+                patch.object(review, "pio") as pio, \
+                patch.object(review.release_package, "firmware_record",
+                             return_value={"changes": ""}) as record, \
+                patch.object(review.release_package, "write_package") as write_pkg, \
+                patch.object(review.release_package, "verify"), \
+                patch.object(review, "verify_clients"), \
+                patch.object(review, "ZipFile"), \
+                patch.object(review.release_package, "sha256", return_value="deadbeef"), \
+                redirect_stdout(StringIO()):
+            review.package(pkg_dir)
+        expected = {env: pkg_dir / f"{env}.hex" for env in ("rev6", "rev4")}
+        self.assertEqual(pio.call_args_list[:2], [(("rev6",),), (("rev4",),)])
+        self.assertEqual(record.call_args.args, (expected,))
+        self.assertEqual(write_pkg.call_args.args[0], pkg_dir / "z80ctrl.zip")
+        self.assertEqual(write_pkg.call_args.args[1], expected)
+        for env, path in expected.items():
+            self.assertEqual(path.read_bytes(), f"{env} hex".encode())

@@ -94,17 +94,17 @@ def register_avr_headers(env, firmware, standalone):
     return env.AddCustomTarget("avr-headers", sources, action, title="Check AVR device headers")
 
 
-def configure_rev6(rev6, firmware):
-    if rev6["PIOPLATFORM"] == "windows_x86":
+def configure_mock(mock_env, firmware):
+    if mock_env["PIOPLATFORM"] == "windows_x86":
         # Use GCC's packed mailbox layout. Exclude multimedia macros that
         # conflict with the CP/M DRV_FREE opcode in the FatFs Windows port.
         # MinGW needs LTO to discard unused functions with unresolved AVR
         # symbols. Use the same optimization level at compile and link time.
-        rev6.Append(CCFLAGS=["-flto", "-mno-ms-bitfields"], LINKFLAGS=["-flto", "-O1"],
-                    CPPDEFINES=["WIN32_LEAN_AND_MEAN"])
+        mock_env.Append(CCFLAGS=["-flto", "-mno-ms-bitfields"], LINKFLAGS=["-flto", "-O1"],
+                        CPPDEFINES=["WIN32_LEAN_AND_MEAN"])
     mock = firmware / "test/memory_transfer_mock"
-    compat = rev6.File(str(mock / "stdio_compat.h"))
-    rev6.Append(
+    compat = mock_env.File(str(mock / "stdio_compat.h"))
+    mock_env.Append(
         CCFLAGS=["-std=gnu11", "-ffunction-sections", "-fdata-sections", "-include", compat],
         LINKFLAGS=["-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections"],
         CPPDEFINES=[("BOARD_REV", 6)],
@@ -136,8 +136,8 @@ def register(env, firmware, build, sanitize):
             nodes.extend(add_test(peripheral_env, firmware, checks, f"{device}-{peripheral}",
                                   (f"{mock}_test.c",)))
 
-    rev6 = env.Clone()
-    compat = configure_rev6(rev6, firmware)
+    mock_env = env.Clone()
+    compat = configure_mock(mock_env, firmware)
     is_clang = "clang" in Path(env.subst("$CC")).name.lower()
 
     warnings = GCC_WARNINGS.copy()
@@ -145,8 +145,8 @@ def register(env, firmware, build, sanitize):
         # GCC 4.9 lacks the specific incompatible-pointer-types switch.
         warnings["-Werror=incompatible-function-pointer-types"] = "-Werror"
 
-    def run_rev6_mock(name, sources, flags=(), test_args=(), board_rev=6):
-        variant = rev6.Clone()
+    def run_mock(name, sources, flags=(), test_args=(), board_rev=6):
+        variant = mock_env.Clone()
         if board_rev != 6:
             variant["CPPDEFINES"] = [
                 ("BOARD_REV", board_rev) if item == ("BOARD_REV", 6) else item
@@ -157,5 +157,5 @@ def register(env, firmware, build, sanitize):
         variant.MergeFlags(" ".join(flags))
         nodes.extend(add_test(variant, firmware, checks, name, sources, test_args, compat))
 
-    register_cases(run_rev6_mock, firmware)
+    register_cases(run_mock, firmware)
     return nodes

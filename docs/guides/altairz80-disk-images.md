@@ -136,7 +136,7 @@ you’ve resolved the error and unmounted the disk successfully.
 
 [AltairZ80 collection]: https://schorn.ch/altair.html
 [SIMH]: https://opensimh.org/
-[latest package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+[latest package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl.zip
 [512 KiB CPU/RAM/RTC board]: ../hardware/cpu-ram-rtc.md
 [close the disks]: #finish-and-close-the-disks
 [AltairZ80 simulator and software collection]: https://schorn.ch/altair_4.php

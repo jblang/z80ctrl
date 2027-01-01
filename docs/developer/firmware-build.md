@@ -41,13 +41,13 @@ pio run -e host -t check
 Use `-t sanitize` for a separate ASan and UBSan build on supported hosts.
 This target fails if the compiler lacks sanitizer support. Both targets
 rerun the tests on every invocation. AVR header checks require Clang with
-AVR support and the AVR headers installed by the Rev 6 build. If Clang
+AVR support and the AVR headers installed by an AVR firmware build. If Clang
 doesn't recognize a device such as AVR128DB64, the peripheral checks
 skip just that device and print a warning. Linux CI sets
 `Z80CTRL_REQUIRE_AVR_HEADERS=1` to require both devices. You can set the
 same variable locally.
 
-Build Rev 6 first so PlatformIO installs the AVR headers. To use a
+Build either AVR environment first so PlatformIO installs the AVR headers. To use a
 toolchain installed elsewhere, set `AVR_INCLUDE_DIR` to the directory
 containing `avr/io.h`. To run only the GPIO and peripheral syntax checks
 and require both devices, run `pio run -e host -t avr-headers`. When

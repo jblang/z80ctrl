@@ -44,8 +44,8 @@ def pio(environment, *targets, **settings):
 
 
 def check():
-    pio("rev6")
-    pio("rev4")
+    for env in release_package.FIRMWARE_ENVS:
+        pio(env)
     pio(HOST, "check")
     pio(HOST, "integration")
     subprocess.run([sys.executable, "-B", "docs/check_links.py"], check=True)
@@ -55,27 +55,22 @@ def check():
     print(git("status", "--short", "--untracked-files=all") or "Clean worktree")
 
 
-def snapshot(folder, *, include_rev4=False):
+def snapshot(folder, env="rev6"):
     """Keep each linked image and the source state that produced it."""
     folder.mkdir(parents=True)
-    pio("rev6")
+    pio(env)
     build_root = Path(os.getenv("PLATFORMIO_BUILD_DIR", "firmware/.pio/build"))
-    build = build_root / "rev6"
+    build = build_root / env
     for name in ("firmware.hex", "firmware.elf"):
         shutil.copyfile(build / name, folder / name)
-    rev4_hex = None
-    if include_rev4:
-        pio("rev4")
-        rev4_hex = folder / "rev4.hex"
-        shutil.copyfile(build_root / "rev4/firmware.hex", rev4_hex)
     core = Path(os.getenv("PLATFORMIO_CORE_DIR", Path.home() / ".platformio"))
     packages = Path(os.getenv("PLATFORMIO_PACKAGES_DIR", core / "packages"))
     tools = packages / "toolchain-atmelavr/bin"
     flash, ram, digest = measurement(folder, tools)
-    record = release_package.firmware_record(folder / "firmware.hex", rev4_hex)
+    record = release_package.firmware_record({env: folder / "firmware.hex"})
     record.update(flash=flash, static_sram=ram)
     (folder / "build.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    print(f"{folder}: {flash} flash, {ram} static SRAM, HEX SHA-256 {digest}")
+    print(f"{folder} ({env}): {flash} flash, {ram} static SRAM, HEX SHA-256 {digest}")
     if record["changes"]:
         print("Local changes recorded in build.json. Treat HEAD as a baseline.")
     return record
@@ -132,11 +127,20 @@ def package(folder):
     revision = git("rev-parse", "HEAD", repo=FORK)
     if git("status", "--porcelain", repo=FORK) or revision != git("rev-parse", ":guest/RomWBW"):
         raise ValueError("Check RomWBW changes and the staged submodule pin before packaging")
-    build = snapshot(folder, include_rev4=True)
+    folder.mkdir(parents=True)
+    build_root = Path(os.getenv("PLATFORMIO_BUILD_DIR", "firmware/.pio/build"))
+    hex_files = {}
+    for env in release_package.FIRMWARE_ENVS:
+        pio(env)
+        dest = folder / f"{env}.hex"
+        shutil.copyfile(build_root / env / "firmware.hex", dest)
+        hex_files[env] = dest
+    build = release_package.firmware_record(hex_files)
+    (folder / "build.json").write_text(json.dumps(build, indent=2) + "\n", encoding="utf-8")
     card = folder / "sd_card"
     pio(HOST, "sd-card", "romwbw", Z80CTRL_SD_CARD_DIR=str(card.resolve()))
-    archive = folder / "z80ctrl-rev6.zip"
-    release_package.write_package(archive, folder / "firmware.hex", folder / "rev4.hex", card, build)
+    archive = folder / "z80ctrl.zip"
+    release_package.write_package(archive, hex_files, card, build)
     with ZipFile(archive) as source:
         source.extractall(folder / "extracted")
     extracted = folder / "extracted/sd_card"
@@ -305,11 +309,13 @@ def main():
     clients = commands.add_parser("clients", help="compare staged CP/NET clients and archives with the fork build")
     clients.add_argument("card", type=Path, help="staged SD card directory")
     clients.add_argument("folder", type=Path, help="new extraction directory under scratch/")
-    for name, help_text in (("size", "save Rev 6 image, sizes and hash"),
+    for name, help_text in (("size", "save firmware image, sizes and hash"),
                             ("package", "build a ZIP, extract and run package integration twice")):
         command = commands.add_parser(name, help=help_text)
         command.add_argument("folder", type=Path, help="new output directory under scratch/")
         if name == "size":
+            command.add_argument("--env", choices=release_package.FIRMWARE_ENVS, default="rev6",
+                                 help="firmware environment to measure (default: rev6)")
             command.add_argument("--against", type=Path, help="previous size directory")
     timing = commands.add_parser("reports", help="summarize related run_board.py reports")
     timing.add_argument("paths", nargs="+", type=Path, help="run directories or report.json files")
@@ -330,7 +336,7 @@ def main():
             verify_clients(args.card / "romwbw/hd0.img", args.folder)
         elif args.command == "size":
             before = json.loads((args.against / "build.json").read_text(encoding="utf-8")) if args.against else None
-            after = snapshot(args.folder)
+            after = snapshot(args.folder, args.env)
             if before:
                 compare(before, after)
         else:

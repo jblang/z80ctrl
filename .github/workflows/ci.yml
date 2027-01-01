@@ -96,7 +96,7 @@ jobs:
           persist-credentials: false
       - *python
       - *pio
-      - name: Install Clang and the Rev 6 AVR headers
+      - name: Install Clang and the AVR headers
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang-22 libclang-rt-22-dev
@@ -168,20 +168,20 @@ jobs:
           GUEST_RUN: ${{ fromJSON(needs.plan.outputs.tasks).reuse.guest || github.run_id }}
           ROMWBW_RUN: ${{ fromJSON(needs.plan.outputs.tasks).reuse.romwbw || github.run_id }}
         run: |
-          python -B .github/ci/package.py create "$RUNNER_TEMP/package" "$RUNNER_TEMP/z80ctrl-rev6.zip" \
+          python -B .github/ci/package.py create "$RUNNER_TEMP/package" "$RUNNER_TEMP/z80ctrl.zip" \
             --firmware-run "$FIRMWARE_RUN" --guest-run "$GUEST_RUN" --romwbw-run "$ROMWBW_RUN"
       - name: Get unchanged ZIP for harness tests
         if: fromJSON(needs.plan.outputs.tasks).reuse.package
         uses: actions/download-artifact@v8
         with:
-          name: z80ctrl-rev6.zip
+          name: z80ctrl.zip
           path: ${{ runner.temp }}
           skip-decompress: true
           github-token: ${{ github.token }}
           run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.package }}
       - name: Test the extracted package
         run: |
-          python -m zipfile -e "$RUNNER_TEMP/z80ctrl-rev6.zip" "$RUNNER_TEMP/extracted"
+          python -m zipfile -e "$RUNNER_TEMP/z80ctrl.zip" "$RUNNER_TEMP/extracted"
           python -B .github/ci/package.py verify "$RUNNER_TEMP/extracted"
           export Z80CTRL_CARD="$RUNNER_TEMP/extracted/sd_card"
           pio run -e host -t integration-all
@@ -190,7 +190,7 @@ jobs:
         if: fromJSON(needs.plan.outputs.tasks).package
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ runner.temp }}/z80ctrl-rev6.zip
+          path: ${{ runner.temp }}/z80ctrl.zip
           archive: false
           if-no-files-found: error
 
@@ -249,12 +249,12 @@ jobs:
           run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.docs || github.run_id }}
       - uses: actions/download-artifact@v8
         with:
-          name: z80ctrl-rev6.zip
+          name: z80ctrl.zip
           path: ${{ runner.temp }}/site/downloads
           skip-decompress: true
           github-token: ${{ github.token }}
           run-id: ${{ fromJSON(needs.plan.outputs.tasks).reuse.package || github.run_id }}
-      - run: python3 -m zipfile -t "$RUNNER_TEMP/site/downloads/z80ctrl-rev6.zip"
+      - run: python3 -m zipfile -t "$RUNNER_TEMP/site/downloads/z80ctrl.zip"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site

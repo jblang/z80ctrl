@@ -14,7 +14,7 @@ in the manual [cross-platform workflow].
 | [changes.py](../../.github/ci/changes.py) and [test_changes.py](../../.github/ci/test_changes.py) | Maps changed Git paths to build, test, and publish outputs. |
 | [plan.py](../../.github/ci/plan.py) and [test_plan.py](../../.github/ci/test_plan.py) | Selects tasks against the last successful `master` push, locates reusable artifacts, and builds the `--native` matrix. |
 | [edits.py](../../.github/ci/edits.py) and [test_edits.py](../../.github/ci/test_edits.py) | Checks style on changed lines (`--base` in CI) and local agent task scopes (`--start`/`--task`). |
-| [package.py](../../.github/ci/package.py) and [test_package.py](../../.github/ci/test_package.py) | Records firmware provenance (`firmware`), assembles `z80ctrl-rev6.zip` with `manifest.json` (`create`), and checks extracted files (`verify`). |
+| [package.py](../../.github/ci/package.py) and [test_package.py](../../.github/ci/test_package.py) | Records firmware provenance (`firmware`), assembles `z80ctrl.zip` with `manifest.json` (`create`), and checks extracted files (`verify`). |
 | [test_review.py](../../.github/ci/test_review.py) | Unit tests for `docs/review.py`. |
 
 Linux jobs run on `ubuntu-24.04` and `ubuntu-26.04` with pinned tool versions:
@@ -42,14 +42,14 @@ Selected Linux jobs then fan out in parallel:
 
 - **`components` matrix.** Builds `firmware` (`rev6.hex`, `rev4.hex`, and
   `build.json`), staged `guest` files, and `romwbw` independently.
-- **`checks`.** Installs Clang `22` and the Rev 6 AVR headers, then runs
+- **`checks`.** Installs Clang `22` and the AVR headers, then runs
   `pio run -e host -t check -t sanitize` with `Z80CTRL_REQUIRE_AVR_HEADERS=1`.
 - **`compare`.** Builds SjASMPlus `1.21.1` and runs `guest-compare` across all
   13 guest binaries.
 - **`audit`.** Runs `audit-doxygen` across all firmware profiles.
 - **`docs`.** Runs `pio run -e host -t pages`, uploading the `documentation`
   artifact on pushes.
-- **`package`.** Assembles or downloads `z80ctrl-rev6.zip`, runs
+- **`package`.** Assembles or downloads `z80ctrl.zip`, runs
   `package.py verify`, then runs `integration-all` against the extracted
   `sd_card/` twice: default seed `0`, and `Z80CTRL_SUITE=romwbw` at
   `Z80CTRL_SEED=42`.
@@ -130,7 +130,7 @@ flowchart LR
         guest(["Staged guest files"])
         rom(["RomWBW ROM + combo disk"])
     end
-    fw & guest & rom --> zip[("z80ctrl-rev6.zip")]
+    fw & guest & rom --> zip[("z80ctrl.zip")]
     zip --> test["Verify manifest &<br/>boot extracted sd_card/"]
     test -->|"Tested or reused ZIP"| pages["Assemble Pages<br/>(ZIP in downloads/)"]
     docs(["Built docs + Doxygen"]) --> pages
@@ -157,7 +157,7 @@ ZIP. Use these fields to identify the build and check the files.
 - `firmware_build`, the firmware-producing revision, AVR compiler,
   PlatformIO version and installed packages, Rev 6 and Rev 4 build
   configurations (`rev6_settings`, `rev4_settings`), and both firmware HEX
-  digests (`hex_sha256`, `rev4_hex_sha256`).
+  digests (`rev6_hex_sha256`, `rev4_hex_sha256`).
 - `ci_run_id` and `ci_run_attempt`, plus `component_runs` identifying the
   Actions runs that supplied firmware, guests and RomWBW. A reused firmware
   record can have an earlier parent revision because its build inputs

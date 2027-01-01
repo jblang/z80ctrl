@@ -13,7 +13,7 @@ ARTIFACTS = {
     "firmware": "firmware",
     "guest": "guest",
     "romwbw": "romwbw",
-    "package": "z80ctrl-rev6.zip",
+    "package": "z80ctrl.zip",
     "docs": "documentation",
 }
 COMPONENTS = ("firmware", "guest", "romwbw")

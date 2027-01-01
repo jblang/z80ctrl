@@ -396,7 +396,7 @@ z80ctrl:/>
 
 [working serial console]: firmware-installation.md#open-the-serial-console
 [Monitor command reference]: ../reference/monitor-commands.md
-[latest package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl-rev6.zip
+[latest package]: https://jblang.github.io/z80ctrl/downloads/z80ctrl.zip
 [Classic jumper settings]: ../reference/classic-jumpers.md#j4-io-wait-address
 [Console and SD card troubleshooting]:
   firmware-installation.md#installation-troubleshooting
