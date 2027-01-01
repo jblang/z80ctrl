@@ -24,11 +24,11 @@ place of the package's `sd_card/` directory.
 Run the supplied CP/M test program to check the card.
 
 ```text
-z80ctrl:/>cd /TESTS
-z80ctrl:/TESTS>cpmtest.com
+z80ctrl:\>cd /TESTS
+z80ctrl:\TESTS>cpmtest.com
 CP/M BDOS is ready.
 
-z80ctrl:/TESTS>
+z80ctrl:\TESTS>
 ```
 
 ## Edit, assemble and run a program
@@ -39,24 +39,24 @@ edit the message with `ZDE` (**Ctrl+Q** then `A` opens Find/Replace; **Ctrl+K**
 then `X` saves and exits), then rebuild and run it again.
 
 ```text
-z80ctrl:/>cd /DEV/DRASM
-z80ctrl:/DEV/DRASM>ASM HELLO
+z80ctrl:\>cd /DEV/DRASM
+z80ctrl:\DEV\DRASM>ASM HELLO
 ...
-z80ctrl:/DEV/DRASM>LOAD HELLO
+z80ctrl:\DEV\DRASM>LOAD HELLO
 ...
-z80ctrl:/DEV/DRASM>HELLO.COM
+z80ctrl:\DEV\DRASM>HELLO.COM
 Hello World from CP/M!
 
-z80ctrl:/DEV/DRASM>ZDE HELLO.ASM
+z80ctrl:\DEV\DRASM>ZDE HELLO.ASM
 (press Ctrl+Q then A, Find: World, Change to: z80ctrl, Chg? Y, Ctrl+K then X)
-z80ctrl:/DEV/DRASM>ASM HELLO
+z80ctrl:\DEV\DRASM>ASM HELLO
 ...
-z80ctrl:/DEV/DRASM>LOAD HELLO
+z80ctrl:\DEV\DRASM>LOAD HELLO
 ...
-z80ctrl:/DEV/DRASM>HELLO.COM
+z80ctrl:\DEV\DRASM>HELLO.COM
 Hello z80ctrl from CP/M!
 
-z80ctrl:/DEV/DRASM>
+z80ctrl:\DEV\DRASM>
 ```
 
 ## What's on the card
@@ -190,10 +190,10 @@ Press **Ctrl+]** to return to the monitor, then close both disks. Move the
 new disk out of `/ROMWBW` so it isn't mounted next time.
 
 ```text
-z80ctrl:/>reset
-z80ctrl:/>unmount C:
-z80ctrl:/>unmount B:
-z80ctrl:/>ren /ROMWBW/HD1.IMG /NEWDISK.IMG
+z80ctrl:\>reset
+z80ctrl:\>unmount C:
+z80ctrl:\>unmount B:
+z80ctrl:\>ren /ROMWBW/HD1.IMG /NEWDISK.IMG
 ```
 
 [Start CP/NET] on `1.0` and `1.3` to check both clients. If one prints
@@ -203,11 +203,15 @@ backup and upload the old firmware.
 
 ## Update older scripts
 
+Run `sync` before removing an SD card while the board is powered; when you
+insert another card, the monitor detects the change, drops stale mounts and
+shares without writing, and remounts automatically.
+
 If a script stops working after an upgrade, look for these commands.
 
 | In the older script | Use instead |
 | --- | --- |
-| `do INIT.Z8C` | `INIT.Z8C`. Rename scripts that used another extension to `.Z8C`. |
+| `do INIT.Z8C` | Works as written with `FEAT_SCRIPT_FLOW=1`, and `.Z8C`/`.SUB`/`.BAT` scripts also run directly without `do`. Rename scripts that use other extensions. |
 | `haltkey` | `break key`. If your shortcut was a printable character, choose a control code. Leave the command out to use the default key. |
 | `haltsig halt` | `break halt on`, then `break reset off` |
 | `haltsig reset` or `haltsig off` | `break reset on`, then `break halt off` |

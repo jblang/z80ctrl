@@ -1,12 +1,12 @@
 # Monitor enhancements
 
-**Open · 2027-01-01.** Milestones 1–6 complete on branch
-`monitor-enhancements`; baseline and Checkpoints 1–5 verified on host and
-AVR.
+**Open · 2027-01-01.** Milestones 1–6 and all software, doc, and host
+verification in Milestone 7 are complete on branch `monitor-enhancements`
+(Checkpoints 1–6). Pending only physical Rev 6 disposable-card spot-checks.
 
-**Next.** Complete Milestone 7 (final Rev 6 size table, user/reference doc
-updates, remove `DF.PRG` from Phase 3 of [SD card software distribution],
-final automated checks, and note pending Rev 6 disposable-card spot-checks).
+**Next.** Run Rev 6 disposable-card spot-checks (`sync` → card swap →
+automatic remount, empty-socket boot/pull recovery, live-insertion brownout
+check, and sequential record I/O spot-check), then close this plan.
 
 ## Original plan
 
@@ -192,13 +192,29 @@ Milestone 3), HEX SHA-256
 | `FEAT_VOL_LABEL` | `0` | ~1,000–1,350 B | 0 B | ~50 B | `FF_USE_LABEL` in [ffconf.h], plus `vol` and `label` |
 | `FEAT_SCRIPT_FLOW` | `1` | ~650–950 B | 0 B | ~40 B | `do`, single-line `if` (`exist`, `==`/`!=`, `not`), `goto`, `:label`, `exit`/`return` (when `0`, `.Z8C` keeps args, `echo`/`pause`/`defecho`/`echo_on`/`echo_off`, and `rem`/`;`) |
 
-### Estimated `rev6` totals
+### Measured `rev6` sizes (`e1ca100` vs. baseline `5ddaf70`)
 
-- **All flags off** (always-on only): **+3.4–4.9 KB** flash
-- **Stock defaults** (`DIR_SORT=1`, `DELTREE=1`, `SCRIPT_FLOW=1`;
-  `FORCE_DELETE=0`, `VOL_LABEL=0`): **+5.3–7.7 KB** flash (~32+ KB free)
-- **All flags on**: **+6.4–9.1 KB** flash (~31+ KB free)
-- **Static SRAM delta:** **1 B** across all configurations (`defecho` state).
+| Configuration | Flash | vs. Baseline | vs. Stock | Static SRAM | vs. Baseline |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Baseline (`5ddaf70`, `before`) | `89,760 B` | — | — | `4,770 B` | — |
+| All flags off (`DIR_SORT=0`, `DELTREE=0`, `SCRIPT_FLOW=0`) | `96,954 B` | `+7,194 B` | `-4,174 B` | `4,772 B` | `+2 B` |
+| Stock (`DIR_SORT=1`, `DELTREE=1`, `SCRIPT_FLOW=1`) | `101,128 B` | `+11,368 B` | `0 B` | `4,772 B` | `+2 B` |
+| All flags on (`FORCE_DELETE=1`, `VOL_LABEL=1`) | `102,306 B` | `+12,546 B` | `+1,178 B` | `4,790 B` | `+20 B` |
+
+Stock `rev6` leaves **29,944 B** flash free (77.2% of 131,072 B), HEX SHA-256
+`00b629006d069a214f933482774f5c395ff23241b2b6f3aad2361147c87510cb`. All flags
+on leaves **28,766 B** flash free (78.1%). Stock static SRAM rose `+2 B`
+(`media_state` + `script_state`).
+
+### Isolated per-flag `rev6` deltas
+
+| Flag | Default | Measured Flash | Static SRAM |
+| --- | :---: | ---: | ---: |
+| `FEAT_DIR_SORT` | `1` | `+1,628 B` | `0 B` |
+| `FEAT_DELTREE` | `1` | `+1,202 B` | `0 B` |
+| `FEAT_SCRIPT_FLOW` | `1` | `+1,332 B` | `0 B` |
+| `FEAT_FORCE_DELETE` | `0` | `+48 B` | `0 B` |
+| `FEAT_VOL_LABEL` | `0` | `+1,132 B` | `+18 B` |
 
 ## Milestones and acceptance checks
 
@@ -277,15 +293,14 @@ Milestone 3), HEX SHA-256
    `rev4` (`100,434 B` flash, `4,769 B` SRAM), `host -t check`, and
    `host -t integration` (including `scripts`, `startup`, `hex`, and
    `terminal`).
-7. **Size, build, docs, and Rev 6 verification:** Record Rev 6 flash and
-   static SRAM deltas per flag configuration, run
-   `python3 -B docs/review.py check` and `python3 -B docs/check_links.py`,
-   update [monitor-commands.md], [monitor.md], [custom-firmware.md], and
-   [sd-card.md] (plus removing `DF.PRG` from Phase 3 candidates in
-   [SD card software distribution] once `df` lands), and spot-check on Rev 6
-   with a disposable SD card (including
-   physical card swap via `sync` → swap → automatic remount, empty-socket
-   boot/pull recovery, and checking for live-insertion brownout).
+7. **Size, build, docs, and Rev 6 verification (software & docs done; hardware
+   pending):** Measured isolated per-flag Rev 6 deltas (above), updated
+   [monitor-commands.md], [monitor.md], [custom-firmware.md], and [sd-card.md],
+   removed `DF.PRG` from Phase 3 candidates in [SD card software distribution],
+   and ran `docs/review.py check` and `docs/check_links.py`. Still pending:
+   physical Rev 6 disposable-card spot-checks (`sync` → card swap → automatic
+   remount, empty-socket boot/pull recovery, live-insertion brownout check, and
+   sequential record I/O spot-check).
 
 ## Finished when
 

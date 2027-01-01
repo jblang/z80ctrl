@@ -1,31 +1,37 @@
 # Monitor commands
 
-Enter commands at the `z80ctrl:/>` prompt. See the [monitor guide] for worked
+Enter commands at the `z80ctrl:\>` prompt. See the [monitor guide] for worked
 examples and [firmware installation] for upload instructions.
 
 ## Command lines and paths
 
-- On the board, **Ctrl+C** stops `type`, `cat`, `dir`, `ls`, `help`, `dump`,
-  `d`, `tmsdump`, `disasm` and console output from `savehex`. It also stops any
-  enclosing scripts. The [host monitor] finishes the output before reading
-  **Ctrl+C** at the next prompt. Running Z80 programs and serial transfers
-  handle their own input.
+- On the board, **Ctrl+C** stops `type`, `cat`, `more`, `dir`, `ls`,
+  `deltree`, `rm -r`, `help`, `dump`, `d`, `tmsdump`, `disasm`, `goto` scan
+  loops, and console output from `savehex`. It also stops any enclosing
+  scripts. The [host monitor] finishes the output before reading **Ctrl+C** at
+  the next prompt. Running Z80 programs and serial transfers handle their own
+  input.
 - The monitor matches command names without regard to case. It splits arguments
   on spaces, tabs, or line endings. Use names without spaces. Console lines can
   contain up to 79 characters. Script lines can contain up to 255 characters
   and 127 tokens including the command name. The monitor discards overlong
   lines in full.
 - Built-in commands take precedence. For a bare name, the monitor tries `.COM`,
-  `.PRG` and `.Z8C` in the current directory, then in that order in each
-  directory listed by [`path`]. The first matching file wins, even if it fails
-  to load.
+  `.PRG`, `.Z8C`, `.SUB`, and `.BAT` in the current directory, then in that
+  order in each directory listed by [`path`]. The first matching file wins,
+  even if it fails to load.
 - Include the extension to select a file type or bypass a built-in. Include a
   directory, such as `./` or `/TOOLS/`, to bypass the search path. With
   `FEAT_BDOS_FAT=0`, the monitor skips `.COM` files. With `FEAT_SEARCH_PATH=0`,
   it only checks the current or specified directory.
-- Use 8.3 names on the SD card. Leading `/` means the SD root. Relative paths
-  begin at the monitor's current directory. Use `.` for the current directory
-  and `..` for its parent.
+- Use 8.3 names on the SD card. Input accepts either `/` or `\` as a directory
+  separator; display output uses `\`. Leading `/` or `\` means the SD root.
+  Relative paths begin at the monitor's current directory. Use `.` for the
+  current directory and `..` for its parent.
+- On Windows-style commands (`dir`, `type`, `copy`, `deltree`), bare `/`,
+  tokens containing another `/`, `\`, `.`, `*`, or `?`, and unrecognized
+  `/NAME` tokens stay paths. Use `--` to end option parsing before an unusual
+  filename.
 - Angle brackets mark required arguments. Square brackets mark optional
   arguments. A dagger (†) marks an entry omitted from `help`, including
   aliases. With `FEAT_HELP_DESCRIPTIONS=0`, help lists names and arguments
@@ -35,24 +41,41 @@ examples and [firmware installation] for upload instructions.
 
 | Syntax | Behavior |
 | --- | --- |
-| `dir [path]`, `ls [path]` | List names in columns with `/` after directories. Both use the same handler and output. Give a directory or a file pattern such as `/TESTS/*.PRG`. |
-| `cd <path>`, `chdir <path>`† | Change the current SD directory. |
+| `dir [/w] [/a] [/p] [/o[:][-]n\|e\|s\|d\|g] [path]` | List entries in detailed format (ISO date/time, `drhsa` attributes, `<DIR>` or byte size, totals, and KiB free) in FAT order. `/w` selects wide columns, `/a` shows hidden/system entries, `/p` pages every screen, and `/o` sorts (`FEAT_DIR_SORT`; `g` groups directories first, `-` reverses). Append `\` to directories. |
+| `ls [-l] [-a] [-m] [-S\|-t\|-U] [-r] [path]` | List entries in wide columns, sorted by name when `FEAT_DIR_SORT=1`. `-l` selects detailed format (without KiB free), `-a` shows hidden/system entries, `-m` pages, `-S` sorts by size, `-t` by time, `-U` unsorted FAT order, and `-r` reverses sort order. |
+| `pwd`, `cd [path]`, `chdir [path]`† | Print the current SD directory (`pwd`, or `cd`/`chdir` with no path) using `\`, or change to `path`. |
 | `mkdir <path> [path ...]`, `md`† | Create each specified directory. |
-| `type <file> [file ...]`, `cat`† | Display files in order without adding separators or a final newline. CR, LF and CRLF each produce one CRLF on the console. Other bytes, including terminal escape sequences, pass through unchanged. |
-| `copy <source> [source ...] <dest>`, `cp`† | Copy files to new destinations. An existing destination file produces an error. |
+| `type [/p] <file> [file ...]`, `cat [-m]`†, `more` | Display files in order without adding separators or a final newline. CR, LF and CRLF each produce one CRLF on the console. Other bytes, including terminal escape sequences, pass through unchanged. `type /p`, `cat -m`, and `more` pause every screen (`Enter` advances one line, `q` or **Ctrl+C** quits, any other key advances a page). |
+| `copy [/y] <source> [source ...] <dest>`, `cp [-f]`† | Copy files and preserve source modification timestamps. Existing destinations fail unless `/y` or `-f` is given. Overwrite guards mounted/open files and refuses self-copy. |
 | `ren <source> [source ...] <dest>`, `move`†, `mv`† | Rename or move files or directories. |
-| `del <path> [path ...]`, `era`†, `rm`†, `rd`†, `rmdir`† | Delete files or empty directories. All aliases use the same deletion handler. |
-| `path [/dir1;/dir2;...]` (`FEAT_SEARCH_PATH`) | Display or replace the search path for programs and scripts. Supply up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
-| `<script>[.Z8C]` | Echo and execute commands from a [monitor script]. Scripts take no arguments. Startup tries `AUTOEXEC.Z8C` at the SD root. |
+| `del <path> [path ...]`, `era`†, `rm [-r[f]]`† | Delete regular files (rejects directories). With `FEAT_DELTREE=1`, `rm -r` deletes trees after confirmation (`-f` requires `FEAT_FORCE_DELETE=1`). |
+| `rmdir <path> [path ...]`, `rd`† | Delete empty directories only (rejects regular files). |
+| `deltree [/y] <path> [path ...]` (`FEAT_DELTREE`) | Recursively delete trees using constant stack space. Prompts `(y/N)` unless `/y` is given (`FEAT_FORCE_DELETE=1`). Refuses root, cwd, and ancestors of cwd; stops on read-only or active files. |
+| `attrib [+|-r\|h\|s\|a ...] [path ...]`, `chmod`† | View or modify FAT read-only, hidden, system, and archive attributes. Modify mode guards mounted/open files. Hidden `chmod` directs users to `attrib`. |
+| `touch <file> [file ...]` | Create an empty file if missing, or stamp its modification time from the RTC (or fallback time). |
+| `df` | Display FAT volume total, used, and free space in KiB. |
+| `sync` | Flush dirty disk images, CP/M file caches, native FAT handles, ACIA file outputs, and SD media without ending a suspended session, unmounting images, or dropping shares. Swap SD cards safely after `sync`; on reinsertion the monitor automatically detects media changes (`CMD13`), drops stale handles without writing, and remounts. |
+| `vol`, `label [name\|-]` (optional, `FEAT_VOL_LABEL=1`) | Display the FAT volume label and serial number (`vol` or `label`), set a new label, or clear it with `-`. Requires `FF_USE_LABEL`. |
+| `path [\dir1;\dir2;...]` (`FEAT_SEARCH_PATH`) | Display or replace the search path for programs and scripts. Supply up to four absolute FAT directories of up to 39 characters each. The path starts empty. Use `path ;` to clear it. |
+| `<script>[.Z8C\|.SUB\|.BAT] [args...]` | Execute commands from a [monitor script], expanding `$0`–`$9` and `%0`–`$9` (`$$`/`%%` literal, empty if unset). Startup tries `AUTOEXEC.Z8C` at the SD root. |
+| `do <script> [args...]` (`FEAT_SCRIPT_FLOW`) | Resolve and execute a script file with optional arguments. |
+| `echo [text ...]`, `pause [text ...]`, `rem [comment]`, `;...` | Print text verbatim (`pause` waits for a keypress before the final newline) or ignore comment lines both interactively and in scripts. |
+| `defecho [on\|off]` | Query or set the default script command echo state (initially `off`). Inside scripts, script-only `echo_on` and `echo_off` override echo locally until the script returns. |
 
-`dir`, `ls`, `copy`, `ren`, and `del` use FatFs patterns in the final path
-component. Use `*` for a run of characters and `?` for one character. For
-multiple sources, use an existing destination directory to keep each source
-name. Match a trailing separator to an actual directory.
+`dir`, `ls`, `attrib`, `copy`, `ren`, `del`, and `rmdir` use FatFs patterns in
+the final path component. Use `*` for a run of characters and `?` for one
+character. Unmatched patterns report `file not found`. For multiple sources,
+use an existing destination directory to keep each source name. Match a
+trailing separator to an actual directory.
 
-Put one command on each script line. Whitespace-only lines are skipped. The
-script uses the current directory for relative paths, even when the script file
-is elsewhere. Command errors can print a message while the script continues.
+Put one command on each script line. Whitespace-only lines and `;`/`rem`
+comments are skipped. Scripts nest up to four levels deep and use the current
+directory for relative paths, even when the script file is elsewhere. Command
+errors print a message while the script continues. With `FEAT_SCRIPT_FLOW=1`,
+scripts also support `:label` (starting with `[A-Za-z_]` so Intel HEX `:...`
+records still load), `goto <label>`, single-line
+`if [not] exist <path> <cmd>`, `if [not] <a> ==|!= <b> <cmd>`, and
+`exit`/`return`.
 
 - [File handlers]
 - [Path and wildcard helpers]

@@ -224,7 +224,7 @@ dropped without blocking completion.
 | Category | Idea(s) | Notes |
 | --- | --- | --- |
 | Benchmarks | Shared *Byte* Sieve and/or ASCII Mandelbrot | Timed via `UPTIME_MS` (`12h`) across languages. |
-| Native `.PRG` utilities | `DF.PRG` (`GETFREE` `3Ah`), `TREE.PRG` (`OPENDIR`/`READDIR`), paginated `HEXDUMP.PRG`, `FIND.PRG`, `COMPARE.PRG` | Keeps the monitor command set tight in AVR flash. |
+| Native `.PRG` utilities | `TREE.PRG` (`OPENDIR`/`READDIR`), paginated `HEXDUMP.PRG`, `FIND.PRG`, `COMPARE.PRG` | Keeps the monitor command set tight in AVR flash. |
 | Modern Z-machine IF | *Curses*, *Anchorhead*, *Bronze* | Free stories paired with `VEZZA`. |
 | Hardware demos | `/EXAMPLES/HW/` for TMS9918A (`FONT.BIN`), SN76489, MSX keyboard, MCP23S17 IOX | Optional showcase programs. |
 | Community survey | Standout Z80, CP/M, and RCBus modern-retro projects | Adopt only well-maintained, high-value pieces. |

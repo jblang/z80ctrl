@@ -30,7 +30,7 @@ versus effort (1 = highest).
 | Plan | Next step |
 | --- | --- |
 | [Memory-wait debugging](firmware-features/mwait-debugging.md) | Capture bus handoffs with memory waits on Rev 6 before adding the `mwait` command. |
-| [Monitor enhancements](firmware-features/monitor-enhancements.md) | Complete Milestone 7: final size table, user/reference doc updates, and Rev 6 disposable-card spot-checks (Milestones 1–6 done on `monitor-enhancements`). |
+| [Monitor enhancements](firmware-features/monitor-enhancements.md) | Run Rev 6 disposable-card spot-checks (`sync`/swap/remount, empty socket, brownout, sequential I/O); Milestones 1–6 and docs/host checks done on `monitor-enhancements`. |
 
 ## Guest software and storage
 
