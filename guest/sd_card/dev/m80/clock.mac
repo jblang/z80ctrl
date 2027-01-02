@@ -1,0 +1,87 @@
+; Read z80ctrl's RTC via native GET_RTC (13h) and print
+; YYYY-MM-DD HH:MM:SS via CP/M BDOS function 9.
+; Build: m80make clock
+
+        .Z80
+        ASEG
+        ORG     0100H
+
+        INCLUDE Z80CTRL.MAC
+
+START:
+        LD      A, Z8SINF
+        OUT     (Z8CTRL), A
+        IN      A, (Z8CTRL)
+        CP      16
+        JR      NZ, CANCEL
+        IN      A, (Z8DATA)
+        CP      5AH             ; 'Z'
+        JR      NZ, CANCEL
+        IN      A, (Z8DATA)
+        CP      38H             ; '8'
+        JR      NZ, CANCEL
+        IN      A, (Z8DATA)
+        CP      2               ; control interface rev 2
+        JR      NZ, CANCEL
+        IN      A, (Z8DATA)     ; feature byte low
+        LD      C, A
+        LD      B, 12           ; drain remaining 12 bytes
+DRAIN:
+        IN      A, (Z8DATA)
+        DJNZ    DRAIN
+
+        LD      A, C
+        AND     Z8FRTC
+        JR      Z, FAIL
+
+        LD      A, Z8GRTC
+        OUT     (Z8CTRL), A
+        IN      A, (Z8DATA)
+        OR      A
+        JR      NZ, FAIL
+        LD      HL, RTCBUF
+        LD      BC, 0600H + Z8DATA
+        INIR
+
+FMT:
+        LD      HL, RTCBUF
+        LD      DE, TIMBUF + 2
+        LD      B, 6
+FMTLP:
+        LD      A, (HL)
+        RRCA
+        RRCA
+        RRCA
+        RRCA
+        AND     0FH
+        ADD     A, '0'
+        LD      (DE), A
+        INC     DE
+        LD      A, (HL)
+        AND     0FH
+        ADD     A, '0'
+        LD      (DE), A
+        INC     DE
+        INC     DE
+        INC     HL
+        DJNZ    FMTLP
+
+        LD      DE, TIMBUF
+        LD      C, 9
+        CALL    0005H
+        RET
+
+CANCEL:
+        LD      A, Z8CNCL
+        OUT     (Z8CTRL), A
+FAIL:
+        LD      DE, ERRMSG
+        LD      C, 9
+        CALL    0005H
+        RET
+
+RTCBUF: DS      6
+TIMBUF: DB      '2000-00-00 00:00:00', 0DH, 0AH, '$'
+ERRMSG: DB      'Cannot read the clock.', 0DH, 0AH, '$'
+
+        END

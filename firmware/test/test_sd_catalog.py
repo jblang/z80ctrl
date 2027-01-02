@@ -416,6 +416,7 @@ class SdCatalogTests(unittest.TestCase):
             "dev/drasm/rmacmake.z8c",
             "dev/bascom/basmake.z8c",
             "dev/hitechc/cmake.z8c",
+            "dev/hitechc/z8clib.z8c",
         }
         entries = {dest: (src, mode) for dest, src, mode in
                    sd_catalog.iter_staged_entries(self.manifest, ROOT, self.romwbw)}
@@ -510,6 +511,46 @@ class SdCatalogTests(unittest.TestCase):
             )
         self.assertEqual(len(binaries), len(guest_build.PROGRAMS))
         self.assertEqual(staged, [])
+
+    def test_native_language_bindings_staged_and_valid(self):
+        import re
+
+        expected = {
+            "dev/tpascal/z80ctrl.inc": "crlf",
+            "dev/hitechc/z80ctrl.h": "crlf",
+            "dev/hitechc/z80ctrl.c": "crlf",
+            "dev/hitechc/sysinfo.c": "crlf",
+            "dev/hitechc/libz8c.lib": "binary",
+            "dev/hitechc/z8clib.z8c": "crlf",
+            "dev/z80asm/z80ctrl.inc": "crlf",
+            "dev/z80asm/clock.z80": "crlf",
+            "dev/m80/z80ctrl.mac": "crlf",
+            "dev/m80/clock.mac": "crlf",
+            "dev/drasm/z80ctrl.lib": "crlf",
+            "dev/drasm/clock.asm": "crlf",
+        }
+        entries = {dest: (src, mode) for dest, src, mode in
+                   sd_catalog.iter_staged_entries(self.manifest, ROOT, self.romwbw)}
+        for dest, mode in expected.items():
+            self.assertIn(dest, entries, f"Missing binding entry: {dest}")
+            src, actual_mode = entries[dest]
+            self.assertEqual(actual_mode, mode, f"Wrong mode for {dest}")
+            self.assertGreater(src.stat().st_size, 0, f"Empty binding file: {dest}")
+
+        # M80 truncates symbols to 6 characters and rejects colons on EQU.
+        mac_text = (ROOT / "guest/sd_card/dev/m80/z80ctrl.mac").read_text(encoding="ascii")
+        seen = {}
+        for line in mac_text.splitlines():
+            match = re.match(r"^([A-Za-z0-9_:$]+)\s+EQU\b", line, re.I)
+            if not match:
+                continue
+            sym = match.group(1)
+            self.assertNotIn(":", sym, f"Colon on M80 EQU: {sym}")
+            self.assertLessEqual(len(sym), 6, f"M80 symbol > 6 chars: {sym}")
+            key = sym[:6].upper()
+            self.assertNotIn(key, seen, f"M80 6-char collision: {sym} vs {seen.get(key)}")
+            seen[key] = sym
+        self.assertGreater(len(seen), 50)
 
 
 if __name__ == "__main__":

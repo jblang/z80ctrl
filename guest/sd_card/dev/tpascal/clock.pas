@@ -1,15 +1,22 @@
 program Clock;
-var t: array[1..6] of byte;
-    i: integer;
+{$I Z80CTRL.INC}
+var
+  dt: TZ8cDateTime;
+
+procedure Write2(n: Byte);
 begin
-  Port[$FE] := 7;
-  for i := 1 to 6 do t[i] := Port[$FE];
-  if t[2] = 0 then WriteLn('Cannot read the clock.')
-  else begin
-    for i := 4 to 6 do begin
-      if i > 4 then Write(':');
-      Write(t[i] div 16, t[i] mod 16)
+  Write(n div 10, n mod 10);
+end;
+
+begin
+  if not Z8cGetDateTime(dt) then
+    WriteLn('Cannot read the clock.')
+  else
+    with dt do
+    begin
+      Write(Year:4, '-'); Write2(Month); Write('-'); Write2(Day);
+      Write(' ');
+      Write2(Hour); Write(':'); Write2(Minute); Write(':'); Write2(Second);
+      WriteLn;
     end;
-    WriteLn
-  end
 end.

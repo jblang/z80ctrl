@@ -1,0 +1,103 @@
+; z80ctrl control-interface constants for SLR Z80ASM
+; Matches guest/lib/z80ctrl.asm and control interface revision 2.
+
+; Control pair and ACIA serial ports
+Z8C_CTRL_SEL    EQU     05h
+Z8C_CTRL_DAT    EQU     06h
+Z8C_IOX_BASE    EQU     80h
+
+Z8C_ACIA0_CTL   EQU     10h
+Z8C_ACIA0_DAT   EQU     11h
+Z8C_ACIA1_CTL   EQU     12h
+Z8C_ACIA1_DAT   EQU     13h
+Z8C_ACIA2_CTL   EQU     14h
+Z8C_ACIA2_DAT   EQU     15h
+Z8C_ACIA3_CTL   EQU     16h
+Z8C_ACIA3_DAT   EQU     17h
+
+; Native control commands
+Z8C_CMD_CANCEL  EQU     00h
+Z8C_CMD_SYSINFO EQU     01h
+Z8C_CMD_DSKINFO EQU     02h
+Z8C_CMD_SPIXFER EQU     03h
+Z8C_CMD_GETSPD  EQU     04h
+Z8C_CMD_SETSPD  EQU     05h
+Z8C_CMD_GETTCK  EQU     10h
+Z8C_CMD_GETSEC  EQU     11h
+Z8C_CMD_UPTIME  EQU     12h
+Z8C_CMD_GETRTC  EQU     13h
+Z8C_CMD_SETTCK  EQU     14h
+Z8C_CMD_SETSEC  EQU     15h
+Z8C_CMD_SETRTC  EQU     17h
+
+; Native FatFs commands
+Z8C_CMD_FOPEN   EQU     30h
+Z8C_CMD_FCLSA   EQU     31h
+Z8C_CMD_FBUF    EQU     32h
+Z8C_CMD_FLEN    EQU     33h
+Z8C_CMD_FSEEK   EQU     34h
+Z8C_CMD_FTRUNC  EQU     35h
+Z8C_CMD_FSYNC   EQU     36h
+Z8C_CMD_FSTAT   EQU     37h
+Z8C_CMD_FOPNDIR EQU     38h
+Z8C_CMD_FCHMOD  EQU     39h
+Z8C_CMD_FGETFRE EQU     3ah
+Z8C_CMD_FMKDIR  EQU     3bh
+Z8C_CMD_FUNLINK EQU     3ch
+Z8C_CMD_FRENAME EQU     3dh
+Z8C_CMD_FCHDIR  EQU     3eh
+Z8C_CMD_FGETCWD EQU     3fh
+Z8C_CMD_FREAD   EQU     40h
+Z8C_CMD_FWRITE  EQU     44h
+Z8C_CMD_FCLOSE  EQU     48h
+Z8C_CMD_FRDDIR  EQU     4ch
+Z8C_CMD_FCLSDIR EQU     4eh
+Z8C_CMD_BDOS    EQU     50h
+
+; SYSINFO feature bits (low byte)
+Z8C_FEAT_FAT    EQU     01h
+Z8C_FEAT_BDOS   EQU     02h
+Z8C_FEAT_CPNET  EQU     04h
+Z8C_FEAT_DISK   EQU     08h
+Z8C_FEAT_FLOPPY EQU     10h
+Z8C_FEAT_SIMH   EQU     20h
+Z8C_FEAT_SPI    EQU     40h
+Z8C_FEAT_RTC    EQU     80h
+
+; FatFs open flags
+FA_READ         EQU     01h
+FA_WRITE        EQU     02h
+FA_OPEN_EXIST   EQU     00h
+FA_CREATE_NEW   EQU     04h
+FA_CREATE_ALW   EQU     08h
+FA_OPEN_ALWAYS  EQU     10h
+FA_OPEN_APPEND  EQU     30h
+
+; FatFs attribute bits
+AM_RDO          EQU     01h
+AM_HID          EQU     02h
+AM_SYS          EQU     04h
+AM_DIR          EQU     10h
+AM_ARC          EQU     20h
+
+; FatFs result codes
+FR_OK           EQU     00h
+FR_DISK_ERR     EQU     01h
+FR_INT_ERR      EQU     02h
+FR_NOT_READY    EQU     03h
+FR_NO_FILE      EQU     04h
+FR_NO_PATH      EQU     05h
+FR_INVALID_NAME EQU     06h
+FR_DENIED       EQU     07h
+FR_EXIST        EQU     08h
+FR_INVALID_OBJ  EQU     09h
+FR_WRITE_PROT   EQU     0ah
+FR_INVALID_DRV  EQU     0bh
+FR_NOT_ENABLED  EQU     0ch
+FR_NO_FS        EQU     0dh
+FR_MKFS_ABORTED EQU     0eh
+FR_TIMEOUT      EQU     0fh
+FR_LOCKED       EQU     10h
+FR_NO_CORE      EQU     11h
+FR_TOO_MANY_OP  EQU     12h
+FR_INVALID_PARM EQU     13h

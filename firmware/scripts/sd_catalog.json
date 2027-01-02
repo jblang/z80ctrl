@@ -135,6 +135,16 @@
           "crlf": true
         },
         {
+          "dest": "dev/z80asm/z80ctrl.inc",
+          "repo": "guest/sd_card/dev/z80asm/z80ctrl.inc",
+          "crlf": true
+        },
+        {
+          "dest": "dev/z80asm/clock.z80",
+          "repo": "guest/sd_card/dev/z80asm/clock.z80",
+          "crlf": true
+        },
+        {
           "dest": "dev/z80asm/readme.txt",
           "repo": "guest/sd_card/dev/z80asm/readme.txt",
           "crlf": true
@@ -244,6 +254,16 @@
         {
           "dest": "dev/m80/hello.mac",
           "repo": "guest/sd_card/dev/m80/hello.mac",
+          "crlf": true
+        },
+        {
+          "dest": "dev/m80/z80ctrl.mac",
+          "repo": "guest/sd_card/dev/m80/z80ctrl.mac",
+          "crlf": true
+        },
+        {
+          "dest": "dev/m80/clock.mac",
+          "repo": "guest/sd_card/dev/m80/clock.mac",
           "crlf": true
         },
         {
@@ -458,6 +478,16 @@
         {
           "dest": "dev/drasm/hello.asm",
           "romwbw": "Source/Images/Common/CPM22/HELLO.ASM"
+        },
+        {
+          "dest": "dev/drasm/z80ctrl.lib",
+          "repo": "guest/sd_card/dev/drasm/z80ctrl.lib",
+          "crlf": true
+        },
+        {
+          "dest": "dev/drasm/clock.asm",
+          "repo": "guest/sd_card/dev/drasm/clock.asm",
+          "crlf": true
         },
         {
           "dest": "dev/drasm/readme.txt",
@@ -1470,6 +1500,25 @@
           "romwbw": "Source/Images/d_hitechc/u0/ZAS.COM"
         },
         {
+          "dest": "dev/hitechc/z80ctrl.h",
+          "repo": "guest/sd_card/dev/hitechc/z80ctrl.h",
+          "crlf": true
+        },
+        {
+          "dest": "dev/hitechc/z80ctrl.c",
+          "repo": "guest/sd_card/dev/hitechc/z80ctrl.c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/hitechc/sysinfo.c",
+          "repo": "guest/sd_card/dev/hitechc/sysinfo.c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/hitechc/libz8c.lib",
+          "repo": "guest/sd_card/dev/hitechc/libz8c.lib"
+        },
+        {
           "dest": "dev/hitechc/readme.txt",
           "repo": "guest/sd_card/dev/hitechc/readme.txt",
           "crlf": true
@@ -1550,6 +1599,11 @@
         {
           "dest": "dev/tpascal/turbomsg.ovr",
           "romwbw": "Source/Images/d_tpascal/u0/TURBOMSG.OVR"
+        },
+        {
+          "dest": "dev/tpascal/z80ctrl.inc",
+          "repo": "guest/sd_card/dev/tpascal/z80ctrl.inc",
+          "crlf": true
         },
         {
           "dest": "dev/tpascal/readme.txt",
@@ -2035,6 +2089,11 @@
         {
           "dest": "dev/hitechc/cmake.z8c",
           "repo": "guest/sd_card/dev/hitechc/cmake.z8c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/hitechc/z8clib.z8c",
+          "repo": "guest/sd_card/dev/hitechc/z8clib.z8c",
           "crlf": true
         }
       ],

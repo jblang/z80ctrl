@@ -34,7 +34,7 @@ BASLIB.REL    Standard static runtime library for compiled programs.
 BASMAKE.Z8C   Build script: runs BASCOM and L80 (uppercase <NAME>).
 BCLOAD        Compiler overlay/loader data used by BASCOM.COM.
 BRUN.COM      Shared runtime module for smaller compiled executables.
-CLOCK.BAS     Reads z80ctrl's RTC via SIMH port FEh and prints HH:MM:SS.
+CLOCK.BAS     Reads z80ctrl's RTC via ports 05h/06h (YYYY-MM-DD HH:MM:SS).
 HELLO.BAS     Sample BASIC program (prints 10 lines).
 OBSLIB.REL    Supplemental runtime library for BASIC-80 programs.
 README.TXT    This file.

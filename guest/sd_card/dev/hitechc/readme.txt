@@ -17,6 +17,14 @@ C.COM or C309. At the monitor prompt, compile and run the sample.
 Or run "C.COM -V HELLO.C" directly. The compiler lists its passes.
 HELLO.COM prints ten numbered greetings.
 
+Build and run the z80ctrl control-interface sample (uses Z80CTRL.H and
+LIBZ8C.LIB):
+
+  cmake sysinfo -lz8c
+  SYSINFO.COM
+
+Rebuild LIBZ8C.LIB from Z80CTRL.C with "z8clib".
+
 Compiler driver, passes, and tools
 ----------------------------------
 $EXEC.COM     Command-list executor used by C.COM to chain passes.
@@ -45,6 +53,7 @@ LIB9511.LIB   AMD Am9511 math library.
 LIBC.LIB      Standard C runtime library.
 LIBF.LIB      Software floating-point library (-LF).
 LIBOVR.LIB    Overlay support library.
+LIBZ8C.LIB    z80ctrl control-interface library (-LZ8C, from Z80CTRL.C).
 
 Header files (.H)
 -----------------
@@ -71,11 +80,15 @@ STRING.H      String and memory function declarations.
 SYS.H         System-dependent function declarations.
 TIME.H        Date and time declarations.
 UNIXIO.H      Unix-style low-level file I/O declarations.
+Z80CTRL.H     z80ctrl control-interface declarations (ports 05h/06h).
 
-Sample and documentation
-------------------------
+Samples and scripts
+-------------------
 CMAKE.Z8C     Build script: runs C.COM -V <name>.C [flags...].
 HELLO.C       Sample C program (prints 10 lines with printf).
+SYSINFO.C     Probes z80ctrl via LIBZ8C.LIB and prints capabilities.
+Z80CTRL.C     Source for LIBZ8C.LIB (control-interface client library).
+Z8CLIB.Z8C    Build script: compiles Z80CTRL.C and updates LIBZ8C.LIB.
 README.TXT    This file.
 
 More information

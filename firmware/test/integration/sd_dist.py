@@ -3,6 +3,7 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import select
 import shutil
 import subprocess
@@ -144,6 +145,18 @@ def run(workdir, runner, card):
         "dev/drasm/rmacmake.z8c",
         "dev/bascom/basmake.z8c",
         "dev/hitechc/cmake.z8c",
+        "dev/hitechc/z8clib.z8c",
+        "dev/hitechc/z80ctrl.h",
+        "dev/hitechc/z80ctrl.c",
+        "dev/hitechc/sysinfo.c",
+        "dev/hitechc/libz8c.lib",
+        "dev/tpascal/z80ctrl.inc",
+        "dev/z80asm/z80ctrl.inc",
+        "dev/z80asm/clock.z80",
+        "dev/m80/z80ctrl.mac",
+        "dev/m80/clock.mac",
+        "dev/drasm/z80ctrl.lib",
+        "dev/drasm/clock.asm",
         "games/readme.txt",
         "games/ccgames/readme.txt",
         "games/ccgames/ccgames.txt",
@@ -217,6 +230,8 @@ def run(workdir, runner, card):
         (b"cd /dev/z80asm\r", PROMPT),
         (b"z80make hello\r", PROMPT),
         (b"hello.com\r", PROMPT),
+        (b"z80make clock\r", PROMPT),
+        (b"clock.com\r", PROMPT),
         (b"cd /examples\r", PROMPT),
         (b"prgmake\r", PROMPT),
         (b"prgmake greet\r", PROMPT),
@@ -233,9 +248,15 @@ def run(workdir, runner, card):
         (b"macmake hello\r", PROMPT),
         (b"rmacmake hello\r", PROMPT),
         (b"hello.com\r", PROMPT),
+        (b"macmake clock\r", PROMPT),
+        (b"clock.com\r", PROMPT),
+        (b"rmacmake clock\r", PROMPT),
+        (b"clock.com\r", PROMPT),
         (b"cd /dev/m80\r", PROMPT),
         (b"m80make hello\r", PROMPT),
         (b"hello.com\r", PROMPT),
+        (b"m80make clock\r", PROMPT),
+        (b"clock.com\r", PROMPT),
         (b"cd /work\r", PROMPT),
         (b"z80make hello\r", PROMPT),
         (b"hello.com\r", PROMPT),
@@ -251,17 +272,22 @@ def run(workdir, runner, card):
         (b"zsid\r", b"#"),
         (b"G0\r", PROMPT),
     ])
+    clock_re = r"20\d\d-\d\d-\d\d \d\d:\d\d:\d\d"
     require("Hello from Z80ASM!" in res[2][1], tools_img, "z80make output", res[2][1])
-    require("Usage: prgmake <name>" in res[4][1], tools_img, "prgmake usage", res[4][1])
-    require("Hello from my program!" in res[6][1], tools_img, "prgmake greet.prg output", res[6][1])
+    require(re.search(clock_re, res[4][1]) is not None, tools_img, "z80asm clock output", res[4][1])
+    require("Usage: prgmake <name>" in res[6][1], tools_img, "prgmake usage", res[6][1])
+    require("Hello from my program!" in res[8][1], tools_img, "prgmake greet.prg output", res[8][1])
     for marker in ("Args: 2", "0: red", "1: blue"):
-        require(marker in res[8][1], tools_img, f"prgmake args.prg {marker}", res[8][1])
-    require("hello world" in res[10][1], tools_img, "prgmake cat.prg output", res[10][1])
-    for idx, name in ((11, "clock"), (12, "ticks"), (13, "iox")):
+        require(marker in res[10][1], tools_img, f"prgmake args.prg {marker}", res[10][1])
+    require("hello world" in res[12][1], tools_img, "prgmake cat.prg output", res[12][1])
+    for idx, name in ((13, "clock"), (14, "ticks"), (15, "iox")):
         require("0 Error(s) Detected." in res[idx][1], tools_img, f"prgmake {name}", res[idx][1])
-    require("Hello World from CP/M!" in res[18][1], tools_img, "drasm make scripts output", res[18][1])
-    require("Hello from M80!" in res[21][1], tools_img, "m80make output", res[21][1])
-    require("Hello from Z80ASM!" in res[24][1], tools_img, "z80make via path in /work", res[24][1])
+    require("Hello World from CP/M!" in res[20][1], tools_img, "drasm make scripts output", res[20][1])
+    require(re.search(clock_re, res[22][1]) is not None, tools_img, "drasm macmake clock output", res[22][1])
+    require(re.search(clock_re, res[24][1]) is not None, tools_img, "drasm rmacmake clock output", res[24][1])
+    require("Hello from M80!" in res[27][1], tools_img, "m80make output", res[27][1])
+    require(re.search(clock_re, res[29][1]) is not None, tools_img, "m80make clock output", res[29][1])
+    require("Hello from Z80ASM!" in res[32][1], tools_img, "z80make via path in /work", res[32][1])
 
     # 3. /dev/ compiler smoke tests.
     dev_img = workdir / "sd-dist-dev.img"
@@ -270,19 +296,37 @@ def run(workdir, runner, card):
         (b"cd /dev/hitechc\r", PROMPT),
         (b"cmake hello\r", PROMPT, 45.0),
         (b"hello.com\r", PROMPT),
+        (b"z8clib\r", PROMPT, 60.0),
+        (b"cmake sysinfo -lz8c\r", PROMPT, 60.0),
+        (b"sysinfo.com\r", PROMPT),
         (b"cd /dev/tpascal\r", PROMPT),
         (b"turbo\r", b"(Y/N)?"),
         (b"N", b">"),
         (b"W", b"file name:"),
         (b"hello.pas\r", b">"),
         (b"R", b"Line 10"),
+        (b"W", b"file name:"),
+        (b"clock.pas\r", b">"),
+        (b"R", b">"),
         (b"Q", PROMPT),
         (b"cd /dev/bascom\r", PROMPT),
         (b"basmake HELLO\r", PROMPT),
         (b"hello.com\r", PROMPT),
+        (b"mbasic clock.bas\r", PROMPT),
+        (b"basmake CLOCK\r", PROMPT),
+        (b"clock.com\r", PROMPT),
     ])
+    clock_re = r"20\d\d-\d\d-\d\d \d\d:\d\d:\d\d"
     require("HiTech C line 10" in res[2][1], dev_img, "cmake HI-TECH C output", res[2][1])
-    require("Hello World from BASIC, line 10" in res[12][1], dev_img, "basmake BASCOM output", res[12][1])
+    for marker in ("z80ctrl rev 2, features=0x", "Speed:", "Uptime:", "RTC: 20", "CWD:", "Free:"):
+        require(marker in res[5][1], dev_img, f"HI-TECH C sysinfo {marker}", res[5][1])
+    require(re.search(clock_re, res[14][1]) is not None,
+            dev_img, "Turbo Pascal CLOCK.PAS output", res[14][1])
+    require("Hello World from BASIC, line 10" in res[18][1], dev_img, "basmake BASCOM output", res[18][1])
+    require(re.search(clock_re, res[19][1]) is not None,
+            dev_img, "MBASIC CLOCK.BAS output", res[19][1])
+    require(re.search(clock_re, res[21][1]) is not None,
+            dev_img, "BASCOM CLOCK.COM output", res[21][1])
 
     # 4. /games/ccgames/ MBASIC smoke test.
     games_img = workdir / "sd-dist-games.img"

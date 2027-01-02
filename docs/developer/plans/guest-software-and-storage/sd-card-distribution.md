@@ -17,7 +17,7 @@ compilers, launcher scripts, or native z80ctrl language bindings).
 | Phase | Scope | Status |
 | --- | --- | --- |
 | Phase 1 | RomWBW and in-repo baseline: `/TOOLS/`, `/DEV/`, `/SIMH/`, `/DOCS/`, `romwbw/simh.rom`, `README.TXT` files, staging, tests, docs | Complete (Linux + Rev 6 verified; confirm `native.yml` on push) |
-| Phase 2 | Curated examples and user documentation for included Phase 1 tools/toolchains, deferred RomWBW compilers (`BBC BASIC`, `FORTRAN-80`), SHA-256-pinned external packages, `.Z8C` launchers, native language bindings | Not started |
+| Phase 2 | Curated examples and user documentation for included Phase 1 tools/toolchains, native language bindings (`HI-TECH C`, `Turbo Pascal`, assemblers), `BBC BASIC` (from SIMH disks), and launcher/tour `.Z8C` scripts | In progress (native C/Pascal/assembler bindings done; launcher scripts and `BBC BASIC` next) |
 | Phase 3 | Optional `/GAMES/`, benchmarks, native `.PRG` utilities, modern Z-machine fiction, hardware demos, fenced upstream source patches | In progress (`/GAMES/CCGAMES/` done; rest optional) |
 
 ## Phase 1 — Completed baseline
@@ -185,28 +185,28 @@ following [host_tools.py], with a local cache override for offline builds.
 
 | Area | Package / item | Source | Notes |
 | --- | --- | --- | --- |
-| `/TOOLS/` | `QL.COM` (viewer) | External (SHA-256-pinned) | Deferred due to external source. |
-| `/DEV/BBCBASIC/` | BBC BASIC (Z80) | Generic CP/M build (non-HBIOS) | RomWBW's build requires HBIOS at `0040h`. |
-| `/DEV/FORTRAN/` | Microsoft FORTRAN-80 | RomWBW `d_fortran` | Pairs with `M80`/`L80`; deferred to keep baseline lean. |
-| `/DEV/PLI/` | Digital Research PL/I-80 | External (SHA-256-pinned) | Notable exception: used by DR to build CP/M 3 utilities. |
-| `/DEV/FORTH/` | DX-Forth | External (SHA-256-pinned) | Best-in-class CP/M Forth (CamelForth stays in RomWBW ROM). |
-| `/DEV/SPL/` | SPL (Simple Programming Language) | `guest/assets/APP.DSK` or external `spl.zip` | Self-hosting language for SIMH utilities and `PROLOGZ`. |
-| Scripts | `CPM2.Z8C`, `CPM3.Z8C`, `TOUR.Z8C` | In-repo | One-word launcher and card tour scripts. |
+| `/DEV/BBCBASIC/` | BBC BASIC (Z80) | SIMH distribution | Planned: generic CP/M build (non-HBIOS). RomWBW's build requires HBIOS at `0040h`. |
+| Scripts | `CPM2.Z8C`, `CPM3.Z8C`, `TOUR.Z8C` | In-repo | Planned: one-word launcher and card tour scripts. |
+| `/TOOLS/` | `QL.COM` (viewer) | External | Deferred/dropped (not selected for Phase 2). |
+| `/DEV/FORTRAN/` | Microsoft FORTRAN-80 | RomWBW `d_fortran` | Deferred/dropped (not selected for Phase 2). |
+| `/DEV/PLI/` | Digital Research PL/I-80 | External | Deferred/dropped (not selected for Phase 2). |
+| `/DEV/FORTH/` | DX-Forth | External | Deferred/dropped (not selected for Phase 2). |
+| `/DEV/SPL/` | SPL (Simple Programming Language) | External / `APP.DSK` | Deferred/dropped (not selected for Phase 2). |
 
 ### Native z80ctrl language bindings
 
-Every enhanced CP/M `.COM` must probe `SYSINFO` (`01h` — `Z8`, control
-interface revision 2, and capability bits) via the
+Every enhanced CP/M `.COM` probes `SYSINFO` (`01h` — `Z8`, control interface
+revision 2, and capability bits) via the
 [control interface][control-interface.md] (`CTRL`/`DATA` on `05h/06h`) and
-fall back cleanly to standard CP/M behavior when a native feature is absent.
+falls back cleanly to standard CP/M behavior when a native feature is absent.
 
-| Package | Binding / library | Native features exposed |
+| Package | Binding / library | Status & native features exposed |
 | --- | --- | --- |
-| HI-TECH Z80 C (`/DEV/HITECHC/`) | `Z80CTRL.H` + `LIBZ8C.LIB` | `SYSINFO` (`01h`), timers (`10h–12h`), RTC (`13h`/`17h`), CPU speed (`04h`/`05h`), native FAT (`30h–4Fh`), IOX GPIO/SPI (`88h–BFh`, `03h`). |
-| DX-Forth (`/DEV/FORTH/`) | `Z80CTRL.FTH` wordset | `SYSINFO`, `MS`/`UPTIME-MS` (`12h`), `RTC@`/`RTC!`, `SPEED@`/`SPEED!`, native FAT, IOX GPIO/SPI. |
-| SPL (`/DEV/SPL/`) | `Z80CTRL.SPL` / runtime module | `05h/06h` wrappers for `SYSINFO`, RTC, timers, speed, native FAT, IOX GPIO/SPI (works even with `FEh` disabled under J4 `00h–3Fh`). |
-| Turbo Pascal 3.01A (`/DEV/TPASCAL/`) | `Z80CTRL.INC` | `Port[$05]`/`Port[$06]` wrappers (upgrades `CLOCK.PAS` from `FEh` pokes to native `13h` `GET_RTC`, plus timer, speed, GPIO). |
-| Assemblers (`/DEV/Z80ASM/`, `/DEV/DRASM/`) | `Z80CTRL.INC` / `Z80CTRL.MAC` / `Z80CTRL.LIB` | Port and command constants matching [guest/lib/z80ctrl.asm] for `Z80ASM`, `M80`, and `MAC`/`RMAC`. |
+| HI-TECH Z80 C (`/DEV/HITECHC/`) | `Z80CTRL.H`, `Z80CTRL.C`, `LIBZ8C.LIB`, `Z8CLIB.Z8C`, `SYSINFO.C` | Implemented: `SYSINFO` (`01h`), timers (`10h–12h`), RTC (`13h`/`17h`), CPU speed (`04h`/`05h`), native FAT (`30h–4Fh`), IOX GPIO/SPI (`88h–BFh`, `03h`). Build with `cmake sysinfo -lz8c`; rebuild lib with `z8clib`. |
+| Turbo Pascal 3.01A (`/DEV/TPASCAL/`) | `Z80CTRL.INC`, `CLOCK.PAS` | Implemented: `Port[$05]`/`Port[$06]` wrappers (`Z8cProbe`, `Z8cRtcGet`/`Set`, `Z8cGetDateTime`/`SetDateTime`, speed, `uptime_ms`, IOX GPIO); `CLOCK.PAS` uses native `13h` `GET_RTC` via `TZ8cDateTime`. |
+| Assemblers (`/DEV/Z80ASM/`, `/DEV/M80/`, `/DEV/DRASM/`) | `Z80CTRL.INC`/`CLOCK.Z80`, `Z80CTRL.MAC`/`CLOCK.MAC`, `Z80CTRL.LIB`/`CLOCK.ASM` | Implemented: port, command, feature, and FatFs constants matching [guest/lib/z80ctrl.asm] (6-char symbols for `M80`, `$` identifiers for `MAC`/`RMAC`), each with a `CLOCK` sample using native `13h` `GET_RTC`. |
+| DX-Forth (`/DEV/FORTH/`) | `Z80CTRL.FTH` wordset | Deferred with DX-Forth. |
+| SPL (`/DEV/SPL/`) | `Z80CTRL.SPL` / runtime module | Deferred with SPL. |
 
 **Accepted when:** Each adopted Phase 2 item builds reproducibly, passes host
 integration smoke tests on the staged card, and preserves `SYSINFO` fallback

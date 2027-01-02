@@ -1,0 +1,14 @@
+; Build LIBZ8C.LIB from Z80CTRL.C with HI-TECH Z80 C 3.09.
+if not exist z80ctrl.c goto missing
+if exist z80ctrl.obj del z80ctrl.obj
+if exist libz8c.lib del libz8c.lib
+c.com -v -c -o z80ctrl.c
+if not exist z80ctrl.obj goto failed
+libr r libz8c.lib z80ctrl.obj
+del z80ctrl.obj
+exit
+:missing
+echo File not found: z80ctrl.c
+exit
+:failed
+echo Failed to compile z80ctrl.c

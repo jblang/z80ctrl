@@ -16,13 +16,14 @@ Start Turbo Pascal at the monitor prompt.
 3. Press R to run it. You should see ten numbered greetings.
 4. Press Q to return to the monitor.
 
-To try the clock or the art viewer, choose CLOCK.PAS or SA.PAS in step 2.
-Run TINST to reconfigure Turbo Pascal for another terminal.
+To try the clock (using Z80CTRL.INC native GET_RTC) or the art viewer,
+choose CLOCK.PAS or SA.PAS in step 2. Run TINST to reconfigure Turbo
+Pascal for another terminal.
 
 Files
 -----
 ART.TXT       ASCII art data file displayed by SA.PAS.
-CLOCK.PAS     Reads z80ctrl's RTC via SIMH port FEh and prints HH:MM:SS.
+CLOCK.PAS     Reads z80ctrl's RTC via Z80CTRL.INC native GET_RTC.
 HELLO.PAS     Sample program (clears screen and prints 10 lines).
 README.TXT    This file.
 SA.PAS        Sample ANSI screen art viewer (reads ART.TXT).
@@ -33,6 +34,7 @@ TURBO.COM     Turbo Pascal 3.01A IDE and compiler.
 TURBO.MSG     Compiler error message text file.
 TURBO.OVR     Compiler overlay file.
 TURBOMSG.OVR  Message overlay file for TURBO.COM.
+Z80CTRL.INC   Native z80ctrl control-interface include (ports 05h/06h).
 
 More information
 ----------------

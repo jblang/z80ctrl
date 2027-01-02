@@ -1,0 +1,94 @@
+; z80ctrl control-interface constants for Microsoft M80
+; All symbol names are <= 6 characters and unique (M80 truncates at 6).
+
+; Control pair and expander base
+Z8CTRL  EQU     05H             ; CTRL selector port
+Z8DATA  EQU     06H             ; DATA port
+Z8IOX   EQU     80H             ; External MCP23S17 base (chips 1-7)
+
+; System, timer, and RTC commands
+Z8CNCL  EQU     00H             ; Cancel pending command
+Z8SINF  EQU     01H             ; SYSINFO (16 bytes)
+Z8DSKI  EQU     02H             ; DISK_INFO
+Z8SPIX  EQU     03H             ; SPI_XFER
+Z8GSPD  EQU     04H             ; GET_SPEED
+Z8SSPD  EQU     05H             ; SET_SPEED
+Z8GTCK  EQU     10H             ; GET_TICKS
+Z8GSEC  EQU     11H             ; GET_SECS
+Z8UPMS  EQU     12H             ; UPTIME_MS
+Z8GRTC  EQU     13H             ; GET_RTC
+Z8STCK  EQU     14H             ; SET_TICKS
+Z8SSEC  EQU     15H             ; SET_SECS
+Z8SRTC  EQU     17H             ; SET_RTC
+
+; Native FatFs commands
+Z8FOPN  EQU     30H             ; FOPEN
+Z8FCLA  EQU     31H             ; FCLOSE_ALL
+Z8FBUF  EQU     32H             ; FBUFFER
+Z8FLEN  EQU     33H             ; FLENGTH
+Z8FSEK  EQU     34H             ; FSEEK
+Z8FTRN  EQU     35H             ; FTRUNC
+Z8FSYN  EQU     36H             ; FSYNC
+Z8FSTA  EQU     37H             ; FSTAT
+Z8FODR  EQU     38H             ; FOPENDIR
+Z8FCHM  EQU     39H             ; FCHMOD
+Z8FFRE  EQU     3AH             ; FGETFREE
+Z8FMKD  EQU     3BH             ; FMKDIR
+Z8FUNL  EQU     3CH             ; FUNLINK
+Z8FREN  EQU     3DH             ; FRENAME
+Z8FCHD  EQU     3EH             ; FCHDIR
+Z8FCWD  EQU     3FH             ; FGETCWD
+Z8FRD   EQU     40H             ; FREAD (+ handle 0-3)
+Z8FWR   EQU     44H             ; FWRITE (+ handle 0-3)
+Z8FCLS  EQU     48H             ; FCLOSE (+ handle 0-3)
+Z8FRDR  EQU     4CH             ; FREADDIR (+ handle 0-1)
+Z8FCDR  EQU     4EH             ; FCLOSDIR (+ handle 0-1)
+Z8BDOS  EQU     50H             ; Shared BDOS / CP/NET service
+
+; SYSINFO feature bits (low byte)
+Z8FFAT  EQU     01H             ; Native FAT (30h-4Fh)
+Z8FBDS  EQU     02H             ; Standalone BDOS FAT
+Z8FCPN  EQU     04H             ; CP/NET FAT
+Z8FDSK  EQU     08H             ; Raw block disk (20h-2Fh)
+Z8FFLP  EQU     10H             ; Altair floppy
+Z8FSMH  EQU     20H             ; SIMH pseudo-device (FEh)
+Z8FSPI  EQU     40H             ; External IOX SPI
+Z8FRTC  EQU     80H             ; Board RTC
+
+; FatFs open flags
+FARD    EQU     01H             ; FA_READ
+FAWR    EQU     02H             ; FA_WRITE
+FAEXST  EQU     00H             ; FA_OPEN_EXISTING
+FACNEW  EQU     04H             ; FA_CREATE_NEW
+FACALW  EQU     08H             ; FA_CREATE_ALWAYS
+FAOALW  EQU     10H             ; FA_OPEN_ALWAYS
+FAAPP   EQU     30H             ; FA_OPEN_APPEND
+
+; FatFs attribute bits
+AMRDO   EQU     01H             ; AM_RDO
+AMHID   EQU     02H             ; AM_HID
+AMSYS   EQU     04H             ; AM_SYS
+AMDIR   EQU     10H             ; AM_DIR
+AMARC   EQU     20H             ; AM_ARC
+
+; FatFs result codes
+FROK    EQU     00H             ; FR_OK
+FRDSK   EQU     01H             ; FR_DISK_ERR
+FRINT   EQU     02H             ; FR_INT_ERR
+FRNRDY  EQU     03H             ; FR_NOT_READY
+FRNOF   EQU     04H             ; FR_NO_FILE
+FRNOP   EQU     05H             ; FR_NO_PATH
+FRINAM  EQU     06H             ; FR_INVALID_NAME
+FRDENY  EQU     07H             ; FR_DENIED
+FREXST  EQU     08H             ; FR_EXIST
+FRIOBJ  EQU     09H             ; FR_INVALID_OBJECT
+FRWPRO  EQU     0AH             ; FR_WRITE_PROTECTED
+FRIDRV  EQU     0BH             ; FR_INVALID_DRIVE
+FRNENA  EQU     0CH             ; FR_NOT_ENABLED
+FRNOFS  EQU     0DH             ; FR_NO_FILESYSTEM
+FRMKFS  EQU     0EH             ; FR_MKFS_ABORTED
+FRTMOT  EQU     0FH             ; FR_TIMEOUT
+FRLOCK  EQU     10H             ; FR_LOCKED
+FRNCOR  EQU     11H             ; FR_NOT_ENOUGH_CORE
+FRTMOF  EQU     12H             ; FR_TOO_MANY_OPEN_FILES
+FRIPRM  EQU     13H             ; FR_INVALID_PARAMETER
