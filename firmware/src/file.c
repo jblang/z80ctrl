@@ -206,7 +206,6 @@ static bool parse_dir_unix_opt(char flag, void* ctx)
     switch (flag) {
     case 'l': opts->long_fmt = true; return true;
     case 'a': opts->show_all = true; return true;
-    case 'm': opts->paged = true; return true;
 #if FEAT_DIR_SORT
     case 'S': opts->sort_key = SORT_SIZE; opts->sort_rev = true; return true;
     case 't': opts->sort_key = SORT_DATE; opts->sort_rev = true; return true;
@@ -525,18 +524,6 @@ void cli_dir(int argc, char* argv[])
 void cli_type(int argc, char* argv[])
 {
     bool paged = argv[0][0] == 'm';
-    if (argv[0][0] == 't' || argv[0][0] == 'c') {
-        uint8_t mask;
-        bool dos = argv[0][0] == 't';
-        argc = parse_flag_opts(argc, argv, dos, dos ? PSTR("p") : PSTR("m"), &mask);
-        if (argc < 0)
-            return;
-        paged = mask != 0;
-    }
-    if (argc < 2) {
-        printf_P(PSTR("usage: %s <file> [file ...]\n"), argv[0]);
-        return;
-    }
 
     FIL fil;
     uint8_t buf[128];

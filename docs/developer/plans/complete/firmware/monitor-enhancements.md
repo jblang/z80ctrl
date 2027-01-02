@@ -7,7 +7,7 @@ live UART0 monitor verification passing. Archived under `complete/firmware/`.
 ## Outcome
 
 - **Delivered:** MS-DOS `dir` and Unix `ls`/`ls -l` (wide 5-column and
-  detailed, always-on paging via `/p`, `-m`, `more`, optional sorting via
+  detailed, always-on paging via `dir /p` and `more`, optional sorting via
   `FEAT_DIR_SORT`), `attrib` + hidden `chmod` stub, `touch`, `copy`/`cp` with
   timestamp preservation and overwrite guards, typed `del`/`era`/`rm` vs.
   `rmdir`/`rd`, constant-stack `deltree`/`rm -r`/`copy /s`/`cp -r`
@@ -17,11 +17,11 @@ live UART0 monitor verification passing. Archived under `complete/firmware/`.
   volume mapping on `DRV_MMC=0` (reserving `C:` / `DRV_CFC=1` for future CF
   support), `help [command]` with explicit options, and `.Z8C`/`.SUB`/`.BAT`
   script args, `echo`/`pause`/`defecho`, and `FEAT_SCRIPT_FLOW`.
-- **Final sizes:** `rev6` stock `102,074 B` flash (`77.9%`, `28,998 B` free) /
+- **Final sizes:** `rev6` stock `101,994 B` flash (`77.8%`, `29,078 B` free) /
   `4,782 B` static SRAM (HEX SHA-256
-  `d3ab49ce09faca1f77493a21dca92bd684a044edd22a11a2bfa07bd1070a0c3f`); `rev4`
-  stock `101,380 B` flash (`77.3%`) / `4,779 B` static SRAM (HEX SHA-256
-  `ae5a369ac042489328fda5a0a7399867bf751f16bb8b0baa91b674d7ba29a797`).
+  `91af01ee2adb92261a2ae6bc97d0bc135ee53ee96bcf429e10b676b9c8b08388`); `rev4`
+  stock `101,300 B` flash (`77.3%`) / `4,779 B` static SRAM (HEX SHA-256
+  `058466d6b9c08912156bb64fcb8412ea6d1c2600218d47cf735cbb23d9abe08d`).
 - **Host & CI checks:** `pio run -e rev6 -e rev4`, 8-config `rev6` feature flag
   matrix, `pio run -e host -t check` (86 Python tests + C mocks),
   `pio run -e host -t integration`, `test_board.py` (61/61 after updating stale
@@ -73,7 +73,7 @@ within Rev 6 flash and SRAM budgets.
 | --- | --- | --- |
 | FatFs wrappers & CLI | In scope | Reusable `ffw_*` primitives in [ffwrap.c] / [ffwrap.h] with thin `cli_*` wrappers in [file.c] for syntax, formatting, and prompts. |
 | Prompt, paths & help | In scope | `Z:<path>>` prompt, `/` and `\` accepted on input, `\` displayed across the monitor UI, `/switch` vs. `/path` disambiguation on Windows-variant commands, and `help` (`command\tdescription`) plus `help <command>` with explicit options. |
-| File & volume commands | In scope | MS-DOS `dir` and Unix `ls`/`ls -l`, paged `type`/`cat`/`more`, `attrib` plus hidden `chmod` stub, `touch`, `copy`/`cp` (including recursive `/s`/`-r`), typed `del`/`era`/`rm` and `rmdir`/`rd`, `deltree` (directories only), `pwd`, `cd`/`chdir`, `df`, SD `sync` and automatic card-swap recovery, and optional volume labels. |
+| File & volume commands | In scope | MS-DOS `dir` and Unix `ls`/`ls -l`, `type`/`cat` and paged `more`, `attrib` plus hidden `chmod` stub, `touch`, `copy`/`cp` (including recursive `/s`/`-r`), typed `del`/`era`/`rm` and `rmdir`/`rd`, `deltree` (directories only), `pwd`, `cd`/`chdir`, `df`, SD `sync` and automatic card-swap recovery, and optional volume labels. |
 | `.Z8C` scripting | In scope | Treat `.SUB` and `.BAT` the same as `.Z8C` in lookup (`.COM` → `.PRG` → `.Z8C` → `.SUB` → `.BAT` per directory; `AUTOEXEC.Z8C` stays the boot script). Positional parameter expansion (`$0`–`$9`, `%0`–`%9`), `echo`, `pause`, `defecho [on\|off]` (default `off`), script-only `echo_on`/`echo_off`, `rem`/`;` comments, and optional `do`, `:label`, `goto`, single-line `if`, and `exit`/`return`. |
 | Feature flags | In scope | Five targeted flags in [emulation_config.h] (`FEAT_DIR_SORT`, `FEAT_RECURSIVE`, `FEAT_FORCE_DELETE`, `FEAT_VOL_LABEL`, `FEAT_SCRIPT_FLOW`), exposed via `cli_features` in [cli.c], wired into `firmware/Doxyfile`, `docs/audit_doxygen.py`, and `firmware/test/host_cases.py`, and documented in [avr.ini] and [custom-firmware.md]. |
 | Verification & docs | In scope | Host unit/integration tests, conditional builds, Rev 6 size deltas, disposable-card spot-checks (including physical card swap), and user/reference doc updates. |
@@ -117,8 +117,8 @@ within Rev 6 flash and SRAM budgets.
 
 | Area | Windows (`/`) | Unix (`-`) | FatFs API | Feature flag | Behavior |
 | --- | --- | --- | --- | --- | --- |
-| Listing | `dir` (`/w`, `/a`, `/p`, `/o[:][-]n\|e\|s\|d\|g`) | `ls` (`-l`, `-a`, `-m`, `-S`, `-t`, `-r`, `-U`) | `f_findfirst`/`next`, `f_getfree` | Core & `/p`/`-m` always-on; sorting behind `FEAT_DIR_SORT` | `dir` defaults to MS-DOS format (`Directory of Z:\...` header, volume label/serial when `FEAT_VOL_LABEL=1`, 8+3 split names, `<DIR>` or size, `MM-DD-YY` 12-hour `a`/`p` time, no attributes, `file(s)`/`dir(s)`/`KiB free` footer), sorted by name when `FEAT_DIR_SORT=1`. `ls` defaults to wide, sorted by name when `FEAT_DIR_SORT=1`, with no footer. `ls -l` uses Unix-style rows (`drhsa`, size, ISO `YYYY-MM-DD HH:MM`, filename, no footer). Both hide `AM_HID`/`AM_SYS` unless `/a`/`-a`. Wide modes show 5 columns per 80-column row, appending `/` on `ls` and wrapping `[NAME]` on `dir /w`. |
-| View | `type` (`/p`), `more` | `cat` (`-m`), `more` | `f_open`/`read` | Always-on | Display files; `/p` and `-m` pause every `screenheight` lines via the shared paging/keypress-wait helper. `more` aliases `type /p` (always paged, sharing `cli_type`). |
+| Listing | `dir` (`/w`, `/a`, `/p`, `/o[:][-]n\|e\|s\|d\|g`) | `ls` (`-l`, `-a`, `-S`, `-t`, `-r`, `-U`) | `f_findfirst`/`next`, `f_getfree` | Core & `/p` always-on; sorting behind `FEAT_DIR_SORT` | `dir` defaults to MS-DOS format (`Directory of Z:\...` header, volume label/serial when `FEAT_VOL_LABEL=1`, 8+3 split names, `<DIR>` or size, `MM-DD-YY` 12-hour `a`/`p` time, no attributes, `file(s)`/`dir(s)`/`KiB free` footer), sorted by name when `FEAT_DIR_SORT=1`. `ls` defaults to wide, sorted by name when `FEAT_DIR_SORT=1`, with no footer. `ls -l` uses Unix-style rows (`drhsa`, size, ISO `YYYY-MM-DD HH:MM`, filename, no footer). Both hide `AM_HID`/`AM_SYS` unless `/a`/`-a`. Wide modes show 5 columns per 80-column row, appending `/` on `ls` and wrapping `[NAME]` on `dir /w`. |
+| View | `type`, `more` | `cat`, `more` | `f_open`/`read` | Always-on | Display files; `more` pauses every `screenheight` lines via the shared paging/keypress-wait helper (sharing `cli_type`). |
 | Navigation | `cd`, `chdir` (0 args prints cwd) | `pwd` | `f_chdir`, `f_getcwd` | Always-on | Print cwd as `Z:\...`; change directory accepting `/` and `\`. |
 | Copy | `copy` (`/s`, `/y`) | `cp` (`-r`/`-R`, `-f`) | `f_open`/`read`/`write`, `f_stat`, `f_utime`, `f_mkdir` | Always-on (`/s`, `-r`/`-R` behind `FEAT_RECURSIVE`) | Preserves source `fdate`/`ftime` via `f_stat` + `f_utime` after `f_close(&fdst)`. Overwrite is guarded by `fat_guard_mutation()`. With `FEAT_RECURSIVE=1`, `/s` and `-r`/`-R` copy directory trees using constant stack space (`ffw_copy_tree()`), copying files into existing destination directories and refusing self/descendant copies. |
 | Delete | `del`, `era` (files); `rd` (empty dirs) | `rm` (files; `-r`/`-R` recursive); `rmdir` (empty dirs) | `f_unlink` | Always-on (`rm -r` behind `FEAT_RECURSIVE`) | `del`/`rm` reject directories (unless `rm -r`); `rmdir`/`rd` reject non-directories. |
@@ -133,8 +133,8 @@ within Rev 6 flash and SRAM budgets.
   stack-local bounded entry buffer (`DIR_SORT_MAX = 192`, ~22 B/entry, 0 B
   static SRAM) and an iterative Shell sort (avoids linking avr-libc
   `malloc`/`free` and `qsort`). Fall back to unsorted streaming when a
-  directory exceeds the cap. `/p` (DOS `dir`, `type`), `-m` (Unix `ls`, `cat`),
-  and `more` paging are always-on, pause every `screenheight` lines, and share
+  directory exceeds the cap. `/p` (DOS `dir`) and `more` paging are
+  always-on, pause every `screenheight` lines, and share
   `term_wait_key()`/`term_page()` with `pause`. When `FEAT_DIR_SORT=0`, `dir`
   and `ls` stream in FAT order.
 - **Constant-stack recursive helpers (`FEAT_RECURSIVE`):** Keep path buffers
@@ -176,7 +176,7 @@ within Rev 6 flash and SRAM budgets.
 | Feature | Syntax | Flag | Behavior |
 | --- | --- | --- | --- |
 | Invocation & args | `<script>[.Z8C\|.SUB\|.BAT] [args...]` | Always-on | `find_in_path()` in [cli.c] tries `.Z8C`, `.SUB`, and `.BAT` (after `.COM` and `.PRG`) per directory and dispatches all three to `cli_exec()`; `AUTOEXEC.Z8C` remains the boot script. Expands `$0`–`$9` and `%0`–`%9` (`$$`/`%%` literal, empty if unset); replaces `"scripts take no arguments"`. |
-| Echo, pause & comments | `echo [text...]`, `pause [text...]`, `rem [text...]`, `;...` | Always-on | Normal commands usable interactively and in scripts: `echo` and `pause` share `cli_echo()` printing arguments verbatim (or blank); `pause` waits for a keypress (via the helper shared with `dir /p`, `type /p`, `ls -m`, and `cat -m`) before printing the final newline. `rem` and `;` (with or without following space) are comments. |
+| Echo, pause & comments | `echo [text...]`, `pause [text...]`, `rem [text...]`, `;...` | Always-on | Normal commands usable interactively and in scripts: `echo` and `pause` share `cli_echo()` printing arguments verbatim (or blank); `pause` waits for a keypress (via the helper shared with `dir /p` and `more`) before printing the final newline. `rem` and `;` (with or without following space) are comments. |
 | Script echo | `defecho [on\|off]`, `echo_on`, `echo_off` | Always-on | `defecho` queries or sets the default script echo state (initially `off`, 1 B static SRAM). `echo_on` and `echo_off` are script-only overrides inside `cli_exec()`, initialized from `defecho` on entry and restored when a nested script returns. |
 | Control flow | `do <script> [args...]`, `:label`, `goto <label>`, `if`, `exit`/`return` | `FEAT_SCRIPT_FLOW` | Single-line `if [not] exist <path> <cmd>` and `if [not] <a> == <b> <cmd>` (plus `!=`). |
 
@@ -212,7 +212,10 @@ flash / `4,770 B` SRAM) with FatFs named volume `Z:` mapping for the SD card
 future CF support). Printing `Z:` in `cli_pwd()` adds `+16 B` flash (`0 B`
 SRAM), bringing stock `rev6` to **`102,074 B`** flash (`77.9%`, **`28,998 B`**
 free; HEX SHA-256
-`d3ab49ce09faca1f77493a21dca92bd684a044edd22a11a2bfa07bd1070a0c3f`).
+`d3ab49ce09faca1f77493a21dca92bd684a044edd22a11a2bfa07bd1070a0c3f`). Removing
+`type /p`, `cat -m`, and `ls -m` saved `80 B` flash (`0 B` SRAM), bringing
+stock `rev6` to **`101,994 B`** flash (`77.8%`, **`29,078 B`** free; HEX
+SHA-256 `91af01ee2adb92261a2ae6bc97d0bc135ee53ee96bcf429e10b676b9c8b08388`).
 
 ### Build configurations (optimized working tree vs. baseline `5ddaf70`)
 
@@ -359,7 +362,10 @@ Disabled-by-default flags add `+40 B` (`FEAT_FORCE_DELETE`) and `+1,410 B` /
    `host -t integration`, `docs/check_links.py`, `git diff --check`, and **Rev
    4** hardware verification (`run_board.py run` `20270101-173836-636756749`:
    `UART0 passed in 255.181 s`, plus live UART0 monitor spot-checks; see
-   **Outcome**). Remaining non-blocking follow-ups:
+   **Outcome**). A follow-up removed `type /p`, `cat -m`, and `ls -m` (keeping
+   `dir /p` and `more`), saving `80 B` flash (`0 B` SRAM) and bringing stock
+   `rev6` to `101,994 B` flash (`77.8%`, `29,078 B` free) and `rev4` to
+   `101,300 B` flash (`77.3%`). Remaining non-blocking follow-ups:
    - Physical Rev 6 live card-swap and empty-socket boot/brownout spot-checks
      (bench board tested here is Rev 4).
    - `doxygen` and `mkdocs` strict builds (neither tool is installed locally;

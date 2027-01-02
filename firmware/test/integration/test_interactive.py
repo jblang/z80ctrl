@@ -93,27 +93,24 @@ def check_halt_io(workdir, card, execute):
 
 
 def check_paging(workdir, card, execute):
-    # Create a 30-line file and verify /p, -m, and more pause at screenheight - 1.
+    # Create a 30-line file and verify more pauses at screenheight - 1.
     long_text = "".join(f"line {i:02d}\r\n" for i in range(1, 31)).encode("ascii")
     (card / "LONG.TXT").write_bytes(long_text)
     image = workdir / "paging.img"
     seed(card, image)
     keys = (b"more LONG.TXT\rq"
-            b"type /p LONG.TXT\r "
-            b"cat -m LONG.TXT\rq"
+            b"more LONG.TXT\r "
             b"dir /p\r"
-            b"ls -m\r"
             b"quit\r")
     output = execute(image, "interactive", keys=keys).replace("\r", "")
-    require(output.count("-- more --") == 3, image, "pager prompt shown 3 times", output)
-    more_part = output.partition("type /p")[0]
-    require("line 23\n" in more_part and "line 24\n" not in more_part,
-            image, "more pauses at line 23 and quits on q", more_part)
-    type_part = output.partition("type /p")[2].partition("cat -m")[0]
-    require("line 30\n" in type_part, image, "type /p continues to line 30 on space", type_part)
-    cat_part = output.partition("cat -m")[2].partition("dir /p")[0]
-    require("line 23\n" in cat_part and "line 24\n" not in cat_part,
-            image, "cat -m pauses at line 23 and quits on q", cat_part)
+    require(output.count("-- more --") == 2, image, "pager prompt shown twice", output)
+    parts = output.split("more LONG.TXT\n")
+    require(len(parts) == 3, image, "both more invocations echoed", output)
+    quit_part = parts[1]
+    require("line 23\n" in quit_part and "line 24\n" not in quit_part,
+            image, "more pauses at line 23 and quits on q", quit_part)
+    cont_part = parts[2].partition("dir /p")[0]
+    require("line 30\n" in cont_part, image, "more continues to line 30 on space", cont_part)
     require(output.endswith("Z:\\>quit\n"), image, "clean exit after paging", output)
     (card / "LONG.TXT").unlink()
 

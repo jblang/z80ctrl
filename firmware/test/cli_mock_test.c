@@ -1394,7 +1394,7 @@ int main(void)
     assert(!strcmp(help_copy_usage, FEAT_RECURSIVE ? "[/s] [/y] <from> <to>" : "[/y] <from> <to>"));
     assert(!strcmp(help_del_usage, "<filename>"));
     assert(!strcmp(help_dump_usage, "[addr] [end]"));
-    assert(!strcmp(help_type_usage, "[/p] <file> [file ...]"));
+    assert(!strcmp(help_type_usage, "<file> [file ...]"));
     assert(!strcmp(help_loadbin_usage, "<from> <filename> [offset] [length]"));
 #endif
     assert(!strcmp(last_message, FEAT_HELP_DESCRIPTIONS ? "%S\t%S\n" : "%S %S\n"));
@@ -1407,10 +1407,10 @@ int main(void)
           FEAT_DIR_SORT ? "dir [/w] [/a] [/p] [/o[:][-]n|e|s|d|g] [path]"
                         : "dir [/w] [/a] [/p] [path]" },
         { "help ls",
-          FEAT_DIR_SORT ? "ls [-l] [-a] [-m] [-S|-t|-U] [-r] [path]" : "ls [-l] [-a] [-m] [path]" },
+          FEAT_DIR_SORT ? "ls [-l] [-a] [-S|-t|-U] [-r] [path]" : "ls [-l] [-a] [path]" },
         { "help del", "del <filename>" },
         { "help dump", "dump [addr] [end]" },
-        { "help type", "type [/p] <file> [file ...]" },
+        { "help type", "type <file> [file ...]" },
         { "help loadbin", "loadbin <from> <filename> [offset] [length]" },
     };
     for (unsigned i = 0; i < sizeof help_checks / sizeof help_checks[0]; i++) {
@@ -1431,7 +1431,7 @@ int main(void)
 #endif
     reset();
     dispatch("help cat");
-    assert(!strcmp(help_detail_usage, "cat [-m] <file> [file ...]"));
+    assert(!strcmp(help_detail_usage, "cat <file> [file ...]"));
     assert(help_detail_lines == 1);
     reset();
     dispatch("help bogus");
@@ -1475,8 +1475,8 @@ int main(void)
         { "tmslbin 0", "tmslbin <from> <filename> [offset] [length]", FEAT_TMS9918 },
         { "step 1 2", "step [count]", true },
         { "s 1 2", "s [count]", true },
-        { "cat", "cat [-m] <file> [file ...]", true },
-        { "type", "type [/p] <file> [file ...]", true },
+        { "cat", "cat <file> [file ...]", true },
+        { "type", "type <file> [file ...]", true },
     };
     for (unsigned i = 0; i < sizeof usage_checks / sizeof usage_checks[0]; i++) {
         reset();

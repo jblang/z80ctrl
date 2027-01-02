@@ -217,7 +217,7 @@ void cli_mkdir(int argc, char* argv[]);
 /** @brief Print FAT directory entries in detailed (dir) or wide (ls) format.
  *
  * Defaults to the current directory. Supports `/w`, `/a`, `/p`, and `/o...` on
- * `dir`, and `-l`, `-a`, `-m`, `-S`, `-t`, `-r`, `-U` on `ls`. Sorting requires
+ * `dir`, and `-l`, `-a`, `-S`, `-t`, `-r`, `-U` on `ls`. Sorting requires
  * FEAT_DIR_SORT.
  * @param argc Argument count including the command name.
  * @param argv Command name followed by optional switches and an optional path
@@ -226,10 +226,9 @@ void cli_mkdir(int argc, char* argv[]);
 void cli_dir(int argc, char* argv[]);
 /** @brief Display FAT files on stdout, treating CR, LF and CRLF as newlines.
  *
- * Supports `/p` on `type`, `-m` on `cat`, and always pages for `more`.
+ * Always pages for `more`; `type` and `cat` write unpaged.
  * @param argc Argument count including the command name.
- * @param argv Command name followed by optional paging flag and one or more
- *     file paths.
+ * @param argv Command name followed by one or more file paths.
  */
 void cli_type(int argc, char* argv[]);
 /** @brief Copy FAT files, expanding wildcards in the source arguments.

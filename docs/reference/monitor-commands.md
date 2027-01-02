@@ -29,9 +29,9 @@ examples and [firmware installation] for upload instructions.
   addresses the SD card volume. Leading `/` or `\` means the SD root.
   Relative paths begin at the monitor's current directory. Use `.` for the
   current directory and `..` for its parent.
-- On Windows-style commands (`dir`, `type`, `copy`, `deltree`), bare `/`,
-  tokens containing another `/`, `\`, `.`, `*`, or `?`, and unrecognized
-  `/NAME` tokens stay paths. Use `--` to end option parsing before an unusual
+- On Windows-style commands (`dir`, `copy`, `deltree`), bare `/`, tokens
+  containing another `/`, `\`, `.`, `*`, or `?`, and unrecognized `/NAME`
+  tokens stay paths. Use `--` to end option parsing before an unusual
   filename.
 - Angle brackets mark required arguments. Square brackets mark optional
   arguments. A dagger (†) marks an entry omitted from `help`, including
@@ -43,10 +43,10 @@ examples and [firmware installation] for upload instructions.
 | Syntax | Behavior |
 | --- | --- |
 | `dir [/w] [/a] [/p] [/o[:][-]n\|e\|s\|d\|g] [path]` | List entries in MS-DOS format (`Directory of Z:\...` header, plus volume label/serial when `FEAT_VOL_LABEL=1`; 8+3 split names, `<DIR>` or byte size, `MM-DD-YY` 12-hour `a`/`p` time, and `file(s)`/`dir(s)`/`KiB free` footer), sorted by name when `FEAT_DIR_SORT=1`. `/w` selects wide columns (5 per 80-column row, `[NAME]` for directories), `/a` shows hidden/system entries, `/p` pages every screen, and `/o` sorts (`FEAT_DIR_SORT`; `g` groups directories first, `-` reverses). |
-| `ls [-l] [-a] [-m] [-S\|-t\|-U] [-r] [path]` | List entries in wide columns (5 per 80-column row, `NAME/` for directories), sorted by name when `FEAT_DIR_SORT=1`. `-l` selects Unix-style detailed format (`drhsa` attributes, byte size, ISO `YYYY-MM-DD HH:MM`, filename), `-a` shows hidden/system entries, `-m` pages, `-S` sorts by size, `-t` by time, `-U` unsorted FAT order, and `-r` reverses sort order. |
+| `ls [-l] [-a] [-S\|-t\|-U] [-r] [path]` | List entries in wide columns (5 per 80-column row, `NAME/` for directories), sorted by name when `FEAT_DIR_SORT=1`. `-l` selects Unix-style detailed format (`drhsa` attributes, byte size, ISO `YYYY-MM-DD HH:MM`, filename), `-a` shows hidden/system entries, `-S` sorts by size, `-t` by time, `-U` unsorted FAT order, and `-r` reverses sort order. |
 | `pwd`, `cd [path]`, `chdir [path]`† | Print the current SD directory (`pwd`, or `cd`/`chdir` with no path) as `Z:\...`, or change to `path`. |
 | `mkdir <path> [path ...]`, `md`† | Create each specified directory. |
-| `type [/p] <file> [file ...]`, `cat [-m]`†, `more` | Display files in order without adding separators or a final newline. CR, LF and CRLF each produce one CRLF on the console. Other bytes, including terminal escape sequences, pass through unchanged. `type /p`, `cat -m`, and `more` pause every screen (`Enter` advances one line, `q` or **Ctrl+C** quits, any other key advances a page). |
+| `type <file> [file ...]`, `cat`†, `more` | Display files in order without adding separators or a final newline. CR, LF and CRLF each produce one CRLF on the console. Other bytes, including terminal escape sequences, pass through unchanged. `more` pauses every screen (`Enter` advances one line, `q` or **Ctrl+C** quits, any other key advances a page). |
 | `copy [/s] [/y] <source> [source ...] <dest>`, `cp [-r] [-f]`† | Copy files and preserve source modification timestamps. With `FEAT_RECURSIVE=1`, `/s` and `-r` recursively copy directory trees (existing destination directories receive the source basename; refuses self/descendant copies). Existing destinations fail unless `/y` or `-f` is given. Overwrite guards mounted/open files and refuses self-copy. |
 | `ren <source> [source ...] <dest>`, `move`†, `mv`† | Rename or move files or directories. |
 | `del <path> [path ...]`, `era`†, `rm [-r[f]]`† | Delete regular files (rejects directories). With `FEAT_RECURSIVE=1`, `rm -r` deletes files or directory trees after confirmation (`-f` requires `FEAT_FORCE_DELETE=1`). |

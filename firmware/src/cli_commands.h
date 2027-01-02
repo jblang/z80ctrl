@@ -33,7 +33,7 @@ CMD("boot", 1, 8, CLI_U_FILES, "boot from disk images", cli_boot)
 CMD("bus", 0, 0, "", "display low-level bus status", cli_bus)
 CMD("break", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | key [value] | off]", "configure breakpoints, stop signals and the halt key", cli_break)
 CMD("c", 0, 1, CLI_U_ADDR_OPT, "", cli_debug)
-CMD("cat", 1, CLI_ANY, "[-m] <file> [file ...]", "", cli_type)
+CMD("cat", 1, CLI_ANY, CLI_U_FILES, "", cli_type)
 CMD("cd", 0, 1, CLI_U_PATH_OPT, "change or display directory", cli_chdir)
 CMD("chdir", 0, 1, CLI_U_PATH_OPT, "", cli_chdir)
 CMD("chmod", 0, CLI_ANY, "", "", cli_chmod)
@@ -98,9 +98,9 @@ CMD("loadbin", 2, 4, CLI_U_LOAD, "load binary file to memory", cli_loadbin)
 CMD("loadhex", 0, 1, CLI_U_FILENAME_OPT, "load intel hex file to memory", cli_loadhex)
 #endif
 #if FEAT_DIR_SORT
-CMD("ls", 0, CLI_ANY, "[-l] [-a] [-m] [-S|-t|-U] [-r] [path]", "shows directory listing in Unix format", cli_dir)
+CMD("ls", 0, CLI_ANY, "[-l] [-a] [-S|-t|-U] [-r] [path]", "shows directory listing in Unix format", cli_dir)
 #else
-CMD("ls", 0, CLI_ANY, "[-l] [-a] [-m] [path]", "shows directory listing in Unix format", cli_dir)
+CMD("ls", 0, CLI_ANY, "[-l] [-a] [path]", "shows directory listing in Unix format", cli_dir)
 #endif
 CMD("md", 1, CLI_ANY, CLI_U_PATH, "", cli_mkdir)
 CMD("mkdir", 1, CLI_ANY, CLI_U_PATH, "create a subdirectory (alias md)", cli_mkdir)
@@ -170,7 +170,7 @@ CMD("tmsfill", 3, 3, CLI_U_FILL, "fill tms memory with byte", cli_tmsfill)
 CMD("tmslbin", 2, 4, CLI_U_LOAD, "load binary file to tms memory", cli_tmslbin)
 #endif
 CMD("touch", 1, CLI_ANY, CLI_U_FILES, "create file or update timestamp", cli_touch)
-CMD("type", 1, CLI_ANY, "[/p] <file> [file ...]", "display file contents (alias cat, more)", cli_type)
+CMD("type", 1, CLI_ANY, CLI_U_FILES, "display file contents (alias cat)", cli_type)
 #if FEAT_VOL_LABEL
 CMD("vol", 0, 0, "", "display volume label and serial number", cli_vol)
 #endif
