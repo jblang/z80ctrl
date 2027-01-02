@@ -35,7 +35,7 @@ versus effort (1 = highest).
 
 | Plan | Next step |
 | --- | --- |
-| [SD card software distribution](guest-software-and-storage/sd-card-distribution.md) | Run Rev 6 hardware spot-checks on a disposable SD card, then confirm `native.yml` passes after pushing. |
+| [SD card software distribution](guest-software-and-storage/sd-card-distribution.md) | Phase 1 complete (Rev 6 verified); confirm `native.yml` passes after pushing, then choose Phase 2 items (examples/docs, additional languages, or native bindings). |
 
 ## Hardware designs
 

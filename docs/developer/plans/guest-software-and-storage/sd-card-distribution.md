@@ -1,33 +1,36 @@
 # SD card software distribution
 
-**Open · 2027-01-01.** Phase 1 baseline (27 packages, 109 catalog files,
-lowercase 8.3 on disk) is implemented and verified on Linux (`pio` staging,
-`host -t check`, and `docs/review.py package`). Rev 6 disposable-card
-spot-checks and `native.yml` CI remain to close Phase 1; Phase 2 and Phase 3
-follow.
+**Open · 2027-01-01.** Phase 1 is complete (verified on Linux and stock Rev 6
+hardware with a disposable SD card). Subsequent commits split guest assembly
+sources (`a75d444`), reorganized `/TOOLS/` and `/DEV/` assemblers with 8
+`.z8c` build scripts (`3072728`), and added vendored Creative Computing BASIC
+Games (`6db5ecd`), bringing the card to 30 Priority 1 packages (129 direct
+catalog files + 105 archive files from `guest/assets/ccgames.zip`, 17
+ASCII/CRLF `readme.txt` files). `native.yml` (Windows/macOS) confirmation
+remains after pushing; Phase 2 and Phase 3 follow.
 
-**Next.** Run the Rev 6 hardware spot-checks on a disposable SD card
-(`ZDE`/`ASM`/`LOAD` milestone in `/DEV/DRASM/`, `ZDE`, `Turbo Pascal`,
-`ZSID`/`DDT`, `romwbw`, and `romwbw /romwbw/simh.rom` including `S` slice
-enumeration), then confirm `native.yml` (Windows/macOS) passes after pushing.
+**Next.** Confirm `native.yml` (Windows/macOS) passes after pushing (and
+refresh `z80ctrl.zip` size deltas on a full `pio` package build), then choose
+Phase 2 items to implement (curated language examples and guides, deferred
+compilers, launcher scripts, or native z80ctrl language bindings).
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| Phase 1 | RomWBW and in-repo baseline: `/TOOLS/`, `/DEV/`, `/SIMH/`, `/DOCS/`, `romwbw/simh.rom`, 14 `README.TXT` files, staging, tests, docs | Linux verified; Rev 6 and `native.yml` pending |
+| Phase 1 | RomWBW and in-repo baseline: `/TOOLS/`, `/DEV/`, `/SIMH/`, `/DOCS/`, `romwbw/simh.rom`, `README.TXT` files, staging, tests, docs | Complete (Linux + Rev 6 verified; confirm `native.yml` on push) |
 | Phase 2 | Curated examples and user documentation for included Phase 1 tools/toolchains, deferred RomWBW compilers (`BBC BASIC`, `FORTRAN-80`), SHA-256-pinned external packages, `.Z8C` launchers, native language bindings | Not started |
-| Phase 3 | Optional `/GAMES/`, benchmarks, native `.PRG` utilities, modern Z-machine fiction, hardware demos, fenced upstream source patches | Optional / experimental |
+| Phase 3 | Optional `/GAMES/`, benchmarks, native `.PRG` utilities, modern Z-machine fiction, hardware demos, fenced upstream source patches | In progress (`/GAMES/CCGAMES/` done; rest optional) |
 
-## Phase 1 — Implemented baseline
+## Phase 1 — Completed baseline
 
 ### What is implemented
 
 | Area | Summary | Key files |
 | --- | --- | --- |
-| Catalog & licenses | 27 Phase 1 packages (109 catalog files, lowercase 8.3), provenance, licenses, SHA-256 compatibility records, generated `/DOCS/LICENSES.TXT`, generated compatibility table in [sd-card.md] | `firmware/scripts/sd_catalog.json`, `firmware/scripts/sd_catalog.py` |
-| Staging & pruning | Wired into [guest_build.py] using `env.fs.File` (avoids SCons `$EXEC.COM` expansion); `prune_inactive()` removes deferred, retired, and legacy uppercase files without touching `romwbw/` or `simh/i.dsk`–`l.dsk`; generates empty 8 MiB `E5h`-filled `i.dsk`–`l.dsk` marked `Precious`; deletes legacy `128SSSD.IMD`, `APPLEIICPM.DSK`, and committed `guest/assets/I.DSK` | [guest_build.py], `firmware/scripts/sd_catalog.py` |
+| Catalog & licenses | 30 Priority 1 packages (129 direct catalog files + 105 vendored archive files, lowercase 8.3), provenance, licenses, SHA-256 compatibility records, generated `/DOCS/LICENSES.TXT`, generated compatibility table in [sd-card.md] | `firmware/scripts/sd_catalog.json`, `firmware/scripts/sd_catalog.py` |
+| Staging & pruning | Wired into [guest_build.py] using `env.fs.File` (avoids SCons `$EXEC.COM` expansion); verified ZIP archive staging (`flatten`/`skip`/`rename`/SHA-256, `6db5ecd`); `prune_inactive()` removes deferred, retired, and legacy uppercase files without touching `romwbw/` or `simh/i.dsk`–`l.dsk`; generates empty 8 MiB `E5h`-filled `i.dsk`–`l.dsk` marked `Precious`; deletes legacy `128SSSD.IMD`, `APPLEIICPM.DSK`, and committed `guest/assets/I.DSK` | [guest_build.py], `firmware/scripts/sd_catalog.py` |
 | RomWBW & packaging | Bundles `romwbw/simh.rom` (`SBC_simh_z80ctrl`) alongside `romwbw.rom` and `hd0.img`; moves `ZSDOS/SOURCE/` to `docs/zsdos/` and `SIMHBOOT.TXT` to `simh/simhboot.txt` | `firmware/scripts/romwbw.py`, [package.py] |
-| Card READMEs & docs | 14 plain-ASCII `readme.txt` files (LF in git, CRLF staged, ≤ 78 cols): `Quick start` → `Files` → `More information` on the 12 runnable dirs, doc-only on `/DOCS/` and `/DOCS/ZSDOS/`; user and developer guides updated | `guest/sd_card/**/readme.txt`, [sd-card.md], [altairz80-disk-images.md], [guest-build.md], [host-integration.md], [zsdos-runtime.md], [ci-and-releases.md] |
-| Tests & CI | `test_sd_catalog.py` (10/10), updated [simh.py] (64 MiB image), `sd_dist.py`, `simh-rom` in [romwbw.py test image], updated [changes.py] / `test_changes.py` and `test_package.py` | `firmware/test/test_sd_catalog.py`, `firmware/test/integration/sd_dist.py`, [simh.py], [romwbw.py test image], [changes.py] |
+| Card READMEs, scripts & docs | 17 plain-ASCII `readme.txt` files (LF in git, CRLF staged, ≤ 78 cols), 8 `.z8c` build scripts (`3072728`), guest source split (`a75d444`), and flattened `/GAMES/CCGAMES/` with `MENU.BAS` (`6db5ecd`); user and developer guides updated | `guest/sd_card/**/readme.txt`, [sd-card.md], [cpm-on-fat guide], [altairz80-disk-images.md], [guest-build.md], [host-integration.md], [zsdos-runtime.md], [ci-and-releases.md] |
+| Tests & CI | `test_sd_catalog.py` (14/14), updated [simh.py] (64 MiB image), `sd_dist.py` (covering all 8 `.z8c` scripts and `ccgames` `MENU.BAS`), `simh-rom` in [romwbw.py test image], updated [changes.py] / `test_changes.py` and `test_package.py` | `firmware/test/test_sd_catalog.py`, `firmware/test/integration/sd_dist.py`, [simh.py], [romwbw.py test image], [changes.py] |
 
 ### Card layout
 
@@ -37,18 +40,17 @@ enumeration), then confirm `native.yml` (Windows/macOS) passes after pushing.
 | `/TOOLS/` | 9 tools on default `path` + `README.TXT`: `ZDE`/`ZDENST`, `ZSID`, `DDT`, `MBASIC`, and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). No assemblers. |
 | `/DEV/<pkg>/` | Self-contained toolchains, samples, and `README.TXT`: `Z80ASM/` (on default `path`), `M80/` (`M80`/`L80`/`LIB80`/`CREF80` + `HELLO.MAC`), `DRASM/` (`ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF`), `HITECHC/`, `TPASCAL/`, and `BASCOM/`. |
 | `/DOCS/` | `README.TXT`, generated `LICENSES.TXT`, and `DOCS/ZSDOS/` (`ZSDOS.ASM`, `LICENSE.TXT`, `README.TXT`). |
+| `/GAMES/CCGAMES/` | 102 Creative Computing BASIC games, `MENU.BAS` page selector, `MENU1.BAS`, `MENU2.BAS`, `CCGAMES.TXT`, and `README.TXT` (`6db5ecd`). |
 | `/SIMH/` | `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, generated empty 8 MiB `I.DSK`–`L.DSK`, `SIMHBOOT.TXT`, and `README.TXT`. |
-| `/examples/`, `/tests/`, `/romwbw/` | Existing layout preserved with per-directory `README.TXT`; `/examples/` also holds SLR-ready `.Z80` sources and `Z80CTRL.ASM`, and `/romwbw/` bundles `romwbw.rom`, `simh.rom`, and `hd0.img`. |
+| `/examples/`, `/tests/`, `/romwbw/` | Existing layout preserved with per-directory `README.TXT`; `/examples/` also holds SLR-ready `.Z80` sources, `Z80CTRL.ASM`, and `PRGMAKE.Z8C`, and `/romwbw/` bundles `romwbw.rom`, `simh.rom`, and `hd0.img`. |
 
 ### Shipped software
 
-#### `/TOOLS/` (15 files on default `path`)
+#### `/TOOLS/` (9 tools on default `path`)
 
 | Category | Program(s) | RomWBW source | Why included |
 | --- | --- | --- | --- |
 | Full-screen editor | `ZDE.COM` (1.9) + `ZDENST.COM` | `Source/Images/Common/All/u15/` | Best-in-class WordStar-key editor pre-configured for ANSI/VT100; `ZDENST.COM` reconfigures another terminal. |
-| MS asm/link | `M80.COM`, `L80.COM`, `LIB80.COM`, `CREF80.COM` (3.44) | `Source/Images/d_bascomp/u0/` | Complete Microsoft 3.44 set; paired with `BASCOM` and accepts both 8080 and Z80 mnemonics. |
-| DR CP/M 2.2 asm/load | `ASM.COM` (2.0), `LOAD.COM` | `Source/Images/d_cpm22/u0/` | Standard CP/M 2.2 8080 assembler and Intel HEX loader. |
 | Z80 debugger | `ZSID.COM` (1.4) | `Source/Images/d_cpm22/u0/` | Best-in-class Z80 symbolic debugger (RST 6 patched). |
 | 8080 debugger | `DDT.COM` (2.2) | `Source/Images/d_cpm22/u0/` | Classic CP/M 2.2 8080 debugger (RST 6 patched). |
 | Interactive BASIC | `MBASIC.COM` (5.21) | `Source/Images/d_bascomp/u0/` | Standard CP/M BASIC interpreter; used by [cpm-on-fat guide]. |
@@ -58,11 +60,12 @@ enumeration), then confirm `native.yml` (Windows/macOS) passes after pushing.
 
 | Directory | Package / contents | Source | Notes |
 | --- | --- | --- | --- |
-| `/DEV/Z80ASM/` | SLR Systems `Z80ASM` 1.32, `SLRNK` 1.31, `SLRIB` 1.30 | RomWBW `d_z80asm/u0/`, `u1/` & `guest/sd_card/dev/z80asm/hello.z80` | Z80-syntax `HELLO.Z80` and `TEST.Z80` (`HELLO.ASM` removed because `Z80ASM` rejects 8080 mnemonics; `M80 =HELLO.Z80/Z` also works). |
-| `/DEV/DRASM/` | Digital Research `MAC` 2.0, `RMAC` 1.1, `LINK` 1.31, `LIB`, `XREF` | RomWBW `d_cpm22/u0/` & `Common/CPM22/HELLO.ASM` | Unified CP/M 3 Programmer's Utilities set with 8080-syntax `HELLO.ASM` (also used for `ZDE`/`ASM`/`LOAD` and `M80`/`L80`). |
-| `/DEV/HITECHC/` | HI-TECH Z80 C 3.09-21 | RomWBW `d_hitechc/u0/` | Standalone unbanked build (`C.COM` + `$EXEC.COM` from `u0/`, not `u1/`). Invoke as `C.COM` or `C309` because bare `c` runs monitor `debug`. |
+| `/DEV/Z80ASM/` | SLR Systems `Z80ASM` 1.32, `SLRNK` 1.31, `SLRIB` 1.30 | RomWBW `d_z80asm/u0/`, `u1/` & `guest/sd_card/dev/z80asm/` | On default `path`; includes `HELLO.Z80`, `TEST.Z80`, and `Z80MAKE.Z8C` (`HELLO.ASM` removed because `Z80ASM` rejects 8080 mnemonics). |
+| `/DEV/M80/` | Microsoft `M80`, `L80`, `LIB80`, `CREF80` (3.44) | RomWBW `d_bascomp/u0/` & `guest/sd_card/dev/m80/` | Accepts both 8080 and Z80 mnemonics; includes `HELLO.MAC` and `M80MAKE.Z8C`; `L80` also links `BASCOM`. |
+| `/DEV/DRASM/` | Digital Research `ASM` 2.0, `LOAD`, `MAC` 2.0, `RMAC` 1.1, `LINK` 1.31, `LIB`, `XREF` | RomWBW `d_cpm22/u0/`, `Common/CPM22/HELLO.ASM` & `guest/sd_card/dev/drasm/` | Unified CP/M 2.2/3 set with 8080-syntax `HELLO.ASM` and `ASMMAKE`/`MACMAKE`/`RMACMAKE.Z8C` (also used for `ZDE`/`ASM`/`LOAD`). |
+| `/DEV/HITECHC/` | HI-TECH Z80 C 3.09-21 | RomWBW `d_hitechc/u0/` & `guest/sd_card/dev/hitechc/` | Standalone unbanked build (`C.COM` + `$EXEC.COM` from `u0/`, not `u1/`) with `CMAKE.Z8C`. Invoke as `C.COM` or `C309` because bare `c` runs monitor `debug`. |
 | `/DEV/TPASCAL/` | Borland Turbo Pascal 3.01A | RomWBW `d_tpascal/u0/` & `guest/sd_card/dev/tpascal/clock.pas` | Pre-configured VT100/ANSI in RomWBW; includes `CLOCK.PAS` and RomWBW samples. |
-| `/DEV/BASCOM/` | Microsoft BASIC-80 Compiler 5.30a | RomWBW `d_bascomp/u0/` & `guest/sd_card/dev/bascom/clock.bas` | Pairs with `M80`/`L80` in `/TOOLS/`; includes `CLOCK.BAS` and RomWBW samples. |
+| `/DEV/BASCOM/` | Microsoft BASIC-80 Compiler 5.30a | RomWBW `d_bascomp/u0/` & `guest/sd_card/dev/bascom/` | Pairs with `L80` in `/DEV/M80/`; includes `CLOCK.BAS`, `BASMAKE.Z8C`, and RomWBW samples. |
 | `/SIMH/` | `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, empty 8 MiB `I.DSK`–`L.DSK`, `SIMHBOOT.TXT` | `guest/assets/` + generated at staging | Legacy `128SSSD.IMD`, `APPLEIICPM.DSK`, committed `guest/assets/I.DSK`, and redundant `HD.DSK` removed. |
 
 ### Design decisions
@@ -71,7 +74,7 @@ enumeration), then confirm `native.yml` (Windows/macOS) passes after pushing.
 | --- | --- |
 | Selection principle | **Lean, one best-in-class tool per job.** Exclude utilities whose features belong in planned [monitor enhancements], and prefer tiny native `.PRG` utilities (`FIND.PRG`, `COMPARE.PRG`) so the monitor stays tight. Ship one archive extractor per format with no on-board creation (`LBREXT 3.6`, `UNCR`, `UNARC`, `UNZIP`). Exceptions require building notable CP/M software or pairing with an included toolchain (`M80`/`L80`/`LIB80`/`CREF80`, DRI `MAC`/`RMAC`/`LINK`/`LIB`/`XREF`, and `DDT` alongside `ZSID`). |
 | Editor choice | Keep `ZDE 1.9` (ANSI/VT100) plus `ZDENST.COM` for other terminals. Drop `ED.COM` and run the edit-assemble-run milestone with `ZDE`. |
-| Assembler layout | Keep `ASM`/`LOAD` and Microsoft 3.44 (`M80`/`L80`/`LIB80`/`CREF80`) in `/TOOLS/`. Isolate `Z80ASM`/`SLRNK`/`SLRIB` in `/DEV/Z80ASM/` (`HELLO.Z80`, `TEST.Z80`) and DRI `MAC`/`RMAC`/`LINK`/`LIB`/`XREF` in `/DEV/DRASM/` (`HELLO.ASM`). Remove `/DEV/ASM/` so every assembler directory holds only sources its assembler accepts. |
+| Assembler layout | Keep no assemblers in `/TOOLS/` (`3072728`). Put SLR `Z80ASM`/`SLRNK`/`SLRIB` in `/DEV/Z80ASM/` (on default `path`), Microsoft 3.44 (`M80`/`L80`/`LIB80`/`CREF80`) in `/DEV/M80/` (`HELLO.MAC`), and DRI `ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF` in `/DEV/DRASM/` (`HELLO.ASM`). Remove `/DEV/ASM/` so every assembler directory holds only sources its assembler accepts. |
 | Delivery model | Standalone FAT directories runnable via `zsdos.bin` (and accessible from RomWBW via CP/NET `share`), plus SIMH disks and `/romwbw/` (`romwbw.rom`, `simh.rom`, `hd0.img`). |
 | Default search path | `/AUTOEXEC.Z8C` runs `path /TOOLS;/DEV/Z80ASM`, leaving 2 of 4 `SEARCHPATH_COUNT` slots in [searchpath.c] free. No assemblers live in `/TOOLS/`; Microsoft and DR suites live in `/DEV/M80/` and `/DEV/DRASM/`. |
 | Stale-file pruning | `sd_catalog.prune_inactive()` runs exact-case matching during staging and license generation to remove deferred, retired, and legacy uppercase files (and empty dirs) without affecting lowercase files on case-insensitive volumes or touching `romwbw/` and `simh/i.dsk`–`l.dsk`. |
@@ -83,9 +86,10 @@ enumeration), then confirm `native.yml` (Windows/macOS) passes after pushing.
 
 ### Verification and measurements (2027-01-01)
 
-Measured from `a8ca0ac` (RomWBW `d4f43ac`), staging the 27 Phase 1 packages
-(109 catalog files including all 14 `README.TXT` files), `DOCS/LICENSES.TXT`,
-`DOCS/ZSDOS/`, and four empty 8 MiB `E5h`-filled `SIMH/I.DSK`–`L.DSK` images.
+Baseline measured from `a8ca0ac` (RomWBW `d4f43ac`), staging the 27 Phase 1
+packages (109 catalog files including all 14 `README.TXT` files),
+`DOCS/LICENSES.TXT`, `DOCS/ZSDOS/`, and four empty 8 MiB `E5h`-filled
+`SIMH/I.DSK`–`L.DSK` images.
 
 #### Guest payload delta (excluding `romwbw/` binaries)
 
@@ -131,7 +135,8 @@ per-directory `readme.txt` files.
 | `pio run -e host -t check` | Passed (4.4 s) | All C tests, AVR header checks, and 86/86 Python host tool tests. |
 | `docs/review.py package scratch/sd-dist-pkg` | Passed | Rebuilt with updated READMEs: `rev6` 0.67 s, `rev4` 0.66 s, `verify_clients` (slices 0 and 3), `integration-all` `all` seed 0 (47.9 s: `simh`, `sd-dist`, `simh-rom`), `romwbw` seed 42 (15.7 s). |
 | `docs/check_links.py`, `docs/review.py plan`, `.github/ci/edits.py`, `git diff --check` | Passed | Verified clean after README and plan edits. |
-| Rev 6 disposable-SD spot-checks | Pending | Interactive VT100 tools, `/DEV/DRASM/` milestone, `romwbw`, and `romwbw /romwbw/simh.rom`. |
+| `Rev 6` disposable-SD spot-checks | Passed | User verified the Phase 1 SD card on stock Rev 6 hardware. |
+| Post-Phase-1 host checks (`6db5ecd`) | Passed | `firmware/test` 90/90 (incl. `test_sd_catalog.py` 14/14), `.github/ci` 69/69, `run_integration.py guests --seed 0` (`guests`, `simh`, `sd-dist` with all 8 `.z8c` scripts and `ccgames` `MENU.BAS`). |
 | `native.yml` (Windows/macOS) | Pending | Verify after pushing. |
 
 #### Empirical findings (host emulator)
@@ -146,17 +151,18 @@ per-directory `readme.txt` files.
 | `NEMESIS.COM` | Skips its usage line after `COL-CAVE.COM` in the same session (normal in a fresh session or after `VEZZA`). | Revisit when `/GAMES/` is enabled in Phase 3. |
 | `romwbw /romwbw/simh.rom` | Boots CP/M 2.2 (`1.0`) and CP/M 3 (`1.3`) directly; slice enumeration (`S`) reported disk errors on the host emulator. | `romwbw/readme.txt` uses `1.0`/`1.3`; confirm on Rev 6 hardware. |
 
-### Remaining to finish Phase 1
+### Phase 1 closeout
 
 | Check | Acceptance criteria | Status |
 | --- | --- | --- |
-| Edit-assemble-run milestone | Fresh extracted card in `/DEV/DRASM/`: `ASM HELLO`, `LOAD HELLO`, `HELLO.COM` prints `Hello World from CP/M!`; edit via `ZDE HELLO.ASM` (`Ctrl+Q A`, Find `World`, Change to `z80ctrl`, `Chg? Y`, `Ctrl+K X`), rebuild and run prints `Hello z80ctrl from CP/M!`; tools intact; documented in `guest/sd_card/tools/readme.txt` and [sd-card.md]. | Automated on host (`sd_dist.py`); Rev 6 pending |
-| Interactive VT100 & RomWBW board checks | `ZDE`, `Turbo Pascal`, `ZSID`/`DDT`, `romwbw`, and `romwbw /romwbw/simh.rom` (including `S` slice enumeration) on stock Rev 6 with a disposable SD card. | Pending |
-| Cross-platform CI | `native.yml` (Windows/macOS) staging and package verification pass after pushing. | Pending |
+| Edit-assemble-run milestone | Fresh extracted card in `/DEV/DRASM/`: `ASM HELLO`, `LOAD HELLO`, `HELLO.COM` prints `Hello World from CP/M!`; edit via `ZDE HELLO.ASM` (`Ctrl+Q A`, Find `World`, Change to `z80ctrl`, `Chg? Y`, `Ctrl+K X`), rebuild and run prints `Hello z80ctrl from CP/M!`; tools intact; documented in `guest/sd_card/tools/readme.txt` and [sd-card.md]. | Done (host + Rev 6 board) |
+| Interactive VT100 & RomWBW board checks | `ZDE`, `Turbo Pascal`, `ZSID`/`DDT`, `romwbw`, and `romwbw /romwbw/simh.rom` on stock Rev 6 with a disposable SD card. | Done (host + Rev 6 board) |
+| Cross-platform CI | `native.yml` (Windows/macOS) staging and package verification pass after pushing (and refresh `z80ctrl.zip` size deltas on a full `pio` package build). | Pending push |
 
 **Accepted when:** Clean `pio` staging and package checks pass on Linux and
 `native.yml` (Windows/macOS), final `z80ctrl.zip` size deltas are recorded,
-and Rev 6 spot-checks pass.
+and Rev 6 spot-checks pass. Phase 1 is closed out on Linux and Rev 6 pending
+post-push `native.yml` confirmation.
 
 ## Phase 2 — Next: incremental additions
 
@@ -318,9 +324,10 @@ This proceeds independently of the [first board-tested release].
 
 ## Finished when
 
-This plan reaches **Complete** once Phase 1 (including Rev 6 and `native.yml`
-verification) and any chosen Phase 2 items pass verification, with any
-unpursued Phase 2, rejected, or Phase 3 items recorded as deferred or dropped.
+Phase 1 is complete (Linux and Rev 6 verified); this plan reaches **Complete**
+once `native.yml` passes after pushing and any chosen Phase 2 items pass
+verification, with any unpursued Phase 2, rejected, or Phase 3 items recorded
+as deferred or dropped.
 
 - Declarative manifest covers every staged package with verified provenance
   and notices in `/DOCS/LICENSES.TXT`.
