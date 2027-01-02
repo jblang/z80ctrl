@@ -2,16 +2,21 @@
 ================================================
 
 Compiles BASIC-80 source files to .REL object modules for linking with
-L80.COM from /TOOLS/. MBASIC.COM is also in /TOOLS/ for interactive use.
+/DEV/M80/L80.COM. MBASIC.COM is in /TOOLS/ for interactive use.
 
 Quick start
 -----------
-At the monitor prompt, compile and link the sample. Use uppercase for
-the BASCOM command.
+At the monitor prompt, compile and link the sample. Pass the filename
+stem in UPPERCASE (BASCOM rejects lowercase).
 
   cd /DEV/BASCOM
+  basmake HELLO
+  HELLO.COM
+
+Or run the steps manually:
+
   BASCOM =HELLO
-  L80 HELLO,BASLIB/S,HELLO/N/E
+  /DEV/M80/L80 HELLO,BASLIB/S,HELLO/N/E
   HELLO.COM
 
 HELLO.COM prints ten numbered greetings and returns to the monitor.
@@ -26,6 +31,7 @@ BASCOM.COM    Microsoft BASIC-80 compiler (v5.30a).
 BASCOM.HLP    BASIC-80 compiler help text file.
 BASCOM2.HLP   Additional BASIC-80 compiler help text file.
 BASLIB.REL    Standard static runtime library for compiled programs.
+BASMAKE.Z8C   Build script: runs BASCOM and L80 (uppercase <NAME>).
 BCLOAD        Compiler overlay/loader data used by BASCOM.COM.
 BRUN.COM      Shared runtime module for smaller compiled executables.
 CLOCK.BAS     Reads z80ctrl's RTC via SIMH port FEh and prints HH:MM:SS.

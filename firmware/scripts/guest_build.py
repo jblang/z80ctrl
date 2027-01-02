@@ -50,6 +50,11 @@ def copy_text_crlf(target, source, env):
     sd_catalog.copy_with_eol(source[0].get_abspath(), target[0].get_abspath(), crlf=True)
 
 
+def copy_z80asm_source(target, source, env):
+    sd_catalog.copy_with_eol(source[0].get_abspath(), target[0].get_abspath(),
+                             crlf=True, unquote_include=True)
+
+
 def write_licenses(target, source, env):
     output = Path(target[0].get_abspath())
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -142,11 +147,13 @@ def register(env, firmware, assembler, card):
 
     manifest = sd_catalog.load_manifest()
     copy_crlf = Action(copy_text_crlf, "Stage $TARGET")
-    for relative, source, crlf in sd_catalog.iter_staged_entries(manifest, firmware.parent, romwbw):
+    copy_z80asm = Action(copy_z80asm_source, "Stage $TARGET")
+    actions = {"binary": copy, "crlf": copy_crlf, "z80asm": copy_z80asm}
+    for relative, source, mode in sd_catalog.iter_staged_entries(manifest, firmware.parent, romwbw):
         # Use fs.File so SCons does not expand '$' in filenames like $exec.com.
         card_nodes.extend(env.Command(env.fs.File(str(card / relative)),
                                       env.fs.File(str(source)),
-                                      copy_crlf if crlf else copy))
+                                      actions[mode]))
     card_nodes.extend(env.Command(
         str(card / "docs/licenses.txt"),
         [str(sd_catalog.DEFAULT_MANIFEST), str(Path(sd_catalog.__file__).resolve())],

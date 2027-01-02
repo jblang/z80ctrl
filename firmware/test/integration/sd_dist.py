@@ -81,11 +81,16 @@ def run(workdir, runner, card):
     require(not (card / "dev/fortran").exists(), card, "deferred dev/fortran absent", str(card))
     require(not (card / "dev/asm").exists(), card, "removed dev/asm absent", str(card))
     require(not (card / "dev/z80asm/hello.asm").exists(), card, "removed dev/z80asm/hello.asm absent", str(card))
+    require(not (card / "dev/z80asm/greet.prg").exists(), card, "moved dev/z80asm/greet.prg absent", str(card))
+    require(not (card / "dev/z80asm/greet.z80").exists(), card, "moved dev/z80asm/greet.z80 absent", str(card))
+    require(not (card / "dev/z80asm/z80ctrl.asm").exists(), card, "moved dev/z80asm/z80ctrl.asm absent", str(card))
     require(not (card / "zsdos").exists(), card, "moved zsdos/ absent", str(card))
     require(not (card / "simhboot.txt").exists(), card, "moved root simhboot.txt absent", str(card))
     require(not (card / "tools/z80asm.com").exists(), card, "moved tools/z80asm.com absent", str(card))
     require(not (card / "tools/mac.com").exists(), card, "moved tools/mac.com absent", str(card))
-    for dropped in ("tools/ed.com", "tools/zxd.com", "tools/pip.com",
+    for dropped in ("tools/m80.com", "tools/l80.com", "tools/lib80.com", "tools/cref80.com",
+                    "tools/asm.com", "tools/load.com",
+                    "tools/ed.com", "tools/zxd.com", "tools/pip.com",
                     "tools/nulu.com", "tools/crunch.com", "tools/lbrext36.cfg"):
         require(not (card / dropped).exists(), card, f"dropped {dropped} absent", str(card))
     require(not (card / "games").exists(), card, "deferred games absent", str(card))
@@ -95,6 +100,12 @@ def run(workdir, runner, card):
         "tools/readme.txt",
         "dev/readme.txt",
         "dev/z80asm/readme.txt",
+        "dev/m80/readme.txt",
+        "dev/m80/hello.mac",
+        "dev/m80/m80.com",
+        "dev/m80/l80.com",
+        "dev/drasm/asm.com",
+        "dev/drasm/load.com",
         "dev/drasm/readme.txt",
         "dev/hitechc/readme.txt",
         "dev/tpascal/readme.txt",
@@ -109,11 +120,32 @@ def run(workdir, runner, card):
         "examples/readme.txt",
         "tests/readme.txt",
         "romwbw/readme.txt",
+        "examples/z80ctrl.asm",
+        "examples/greet.z80",
+        "examples/args.z80",
+        "examples/cat.z80",
+        "examples/ticks.z80",
+        "examples/clock.z80",
+        "examples/iox.z80",
+        "examples/greet.prg",
+        "examples/args.prg",
+        "examples/cat.prg",
+        "examples/ticks.prg",
+        "examples/clock.prg",
+        "examples/iox.prg",
+        "examples/prgmake.z8c",
+        "dev/z80asm/z80make.z8c",
+        "dev/m80/m80make.z8c",
+        "dev/drasm/asmmake.z8c",
+        "dev/drasm/macmake.z8c",
+        "dev/drasm/rmacmake.z8c",
+        "dev/bascom/basmake.z8c",
+        "dev/hitechc/cmake.z8c",
     ):
         path = card / rel
         require(path.is_file() and path.stat().st_size > 0, path, f"staged {rel}", str(card))
-    require("path /tools" in (card / "autoexec.z8c").read_text(encoding="ascii"),
-            card / "autoexec.z8c", "default /tools path in autoexec.z8c", "")
+    require("path /tools;/dev/z80asm" in (card / "autoexec.z8c").read_text(encoding="ascii"),
+            card / "autoexec.z8c", "default /tools;/dev/z80asm path in autoexec.z8c", "")
 
     if os.name != "posix":
         return
@@ -123,7 +155,7 @@ def run(workdir, runner, card):
     mtools("mformat", template, "-C", "-T", "32768", "::")
     mtools("mcopy", template, card / "zsdos.bin", "::/zsdos.bin")
     mtools("mcopy", template, card / "autoexec.z8c", "::/autoexec.z8c")
-    for directory in ("tools", "dev", "docs"):
+    for directory in ("tools", "dev", "docs", "examples"):
         mtools("mcopy", template, "-s", card / directory, "::/")
     mtools("mmd", template, "::/work")
     sample_a = workdir / "a.txt"
@@ -153,7 +185,7 @@ def run(workdir, runner, card):
         (b"load hello\r", PROMPT),
         (b"hello.com\r", PROMPT),
     ])
-    require("\\tools" in res[0][1].lower(), milestone_img, "autoexec path \\tools", res[0][1])
+    require("\\tools;\\dev\\z80asm" in res[0][1].lower(), milestone_img, "autoexec path \\tools;\\dev\\z80asm", res[0][1])
     require("Hello World from CP/M!" in res[4][1], milestone_img, "first hello.com output", res[4][1])
     require("Hello z80ctrl from CP/M!" in res[13][1], milestone_img, "edited hello.com output", res[13][1])
     require(b"Hello z80ctrl from CP/M!" in mtools("mtype", milestone_img, "::/dev/drasm/hello.asm"),
@@ -161,26 +193,41 @@ def run(workdir, runner, card):
     for artifact in ("hello.hex", "hello.prn", "hello.com"):
         data = mtools("mtype", milestone_img, f"::/dev/drasm/{artifact}")
         require(len(data) > 0, milestone_img, f"generated {artifact}", "")
-    for tool in ("zde.com", "asm.com", "load.com"):
-        orig = _sha256_bytes((card / "tools" / tool).read_bytes())
-        after = _sha256_bytes(mtools("mtype", milestone_img, f"::/tools/{tool}"))
-        require(after == orig, milestone_img, f"unchanged /tools/{tool} digest", f"{after} != {orig}")
+    for tool in ("tools/zde.com", "dev/drasm/asm.com", "dev/drasm/load.com"):
+        orig = _sha256_bytes((card / tool).read_bytes())
+        after = _sha256_bytes(mtools("mtype", milestone_img, f"::/{tool}"))
+        require(after == orig, milestone_img, f"unchanged /{tool} digest", f"{after} != {orig}")
 
     # 2. Core /tools/ and assembler directory smoke tests.
     tools_img = workdir / "sd-dist-tools.img"
     shutil.copyfile(template, tools_img)
+    mtools("mcopy", tools_img, card / "dev/z80asm/hello.z80", "::/work/hello.z80")
     res = _run_raw_pty(runner, tools_img, [
         (b"cd /dev/z80asm\r", PROMPT),
-        (b"z80asm hello/r\r", PROMPT),
-        (b"slrnk /p:100,hello,hello/n/e\r", PROMPT),
+        (b"z80make hello\r", PROMPT),
         (b"hello.com\r", PROMPT),
+        (b"cd /examples\r", PROMPT),
+        (b"prgmake\r", PROMPT),
+        (b"prgmake greet\r", PROMPT),
+        (b"greet.prg\r", PROMPT),
+        (b"prgmake args\r", PROMPT),
+        (b"args.prg red blue\r", PROMPT),
+        (b"prgmake cat\r", PROMPT),
+        (b"cat.prg /work/a.txt\r", PROMPT),
+        (b"prgmake clock\r", PROMPT),
+        (b"prgmake ticks\r", PROMPT),
+        (b"prgmake iox\r", PROMPT),
         (b"cd /dev/drasm\r", PROMPT),
-        (b"mac hello\r", PROMPT),
-        (b"rmac hello\r", PROMPT),
-        (b"link hello\r", PROMPT),
-        (b"m80 =hello.asm\r", PROMPT),
-        (b"l80 hello,hello/n/e\r", PROMPT),
+        (b"asmmake hello\r", PROMPT),
+        (b"macmake hello\r", PROMPT),
+        (b"rmacmake hello\r", PROMPT),
+        (b"hello.com\r", PROMPT),
+        (b"cd /dev/m80\r", PROMPT),
+        (b"m80make hello\r", PROMPT),
+        (b"hello.com\r", PROMPT),
         (b"cd /work\r", PROMPT),
+        (b"z80make hello\r", PROMPT),
+        (b"hello.com\r", PROMPT),
         (b"lbrext\r", PROMPT),
         (b"uncr\r", PROMPT),
         (b"unarc\r", PROMPT),
@@ -193,14 +240,24 @@ def run(workdir, runner, card):
         (b"zsid\r", b"#"),
         (b"G0\r", PROMPT),
     ])
-    require("Hello from Z80ASM!" in res[3][1], tools_img, "z80asm+slrnk output", res[3][1])
+    require("Hello from Z80ASM!" in res[2][1], tools_img, "z80make output", res[2][1])
+    require("Usage: prgmake <name>" in res[4][1], tools_img, "prgmake usage", res[4][1])
+    require("Hello from my program!" in res[6][1], tools_img, "prgmake greet.prg output", res[6][1])
+    for marker in ("Args: 2", "0: red", "1: blue"):
+        require(marker in res[8][1], tools_img, f"prgmake args.prg {marker}", res[8][1])
+    require("hello world" in res[10][1], tools_img, "prgmake cat.prg output", res[10][1])
+    for idx, name in ((11, "clock"), (12, "ticks"), (13, "iox")):
+        require("0 Error(s) Detected." in res[idx][1], tools_img, f"prgmake {name}", res[idx][1])
+    require("Hello World from CP/M!" in res[18][1], tools_img, "drasm make scripts output", res[18][1])
+    require("Hello from M80!" in res[21][1], tools_img, "m80make output", res[21][1])
+    require("Hello from Z80ASM!" in res[24][1], tools_img, "z80make via path in /work", res[24][1])
 
     # 3. /dev/ compiler smoke tests.
     dev_img = workdir / "sd-dist-dev.img"
     shutil.copyfile(template, dev_img)
     res = _run_raw_pty(runner, dev_img, [
         (b"cd /dev/hitechc\r", PROMPT),
-        (b"c.com -v hello.c\r", PROMPT, 45.0),
+        (b"cmake hello\r", PROMPT, 45.0),
         (b"hello.com\r", PROMPT),
         (b"cd /dev/tpascal\r", PROMPT),
         (b"turbo\r", b"(Y/N)?"),
@@ -210,9 +267,8 @@ def run(workdir, runner, card):
         (b"R", b"Line 10"),
         (b"Q", PROMPT),
         (b"cd /dev/bascom\r", PROMPT),
-        (b"bascom =HELLO\r", PROMPT),
-        (b"l80 hello,baslib/s,hello/n/e\r", PROMPT),
+        (b"basmake HELLO\r", PROMPT),
         (b"hello.com\r", PROMPT),
     ])
-    require("HiTech C line 10" in res[2][1], dev_img, "HI-TECH C output", res[2][1])
-    require("Hello World from BASIC, line 10" in res[13][1], dev_img, "BASCOM output", res[13][1])
+    require("HiTech C line 10" in res[2][1], dev_img, "cmake HI-TECH C output", res[2][1])
+    require("Hello World from BASIC, line 10" in res[12][1], dev_img, "basmake BASCOM output", res[12][1])

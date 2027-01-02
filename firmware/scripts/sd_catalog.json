@@ -12,7 +12,7 @@
       "version": "1",
       "license": "MIT (z80ctrl project)",
       "provenance": "guest/sd_card/autoexec.z8c",
-      "notes": "Sets default search path to /TOOLS.",
+      "notes": "Sets default search path to /TOOLS;/DEV/Z80ASM.",
       "files": [
         {
           "dest": "autoexec.z8c",
@@ -230,16 +230,26 @@
       "name": "Microsoft M80",
       "category": "assembler",
       "priority": 1,
-      "dest_dir": "/tools/",
-      "primary": "tools/m80.com",
+      "dest_dir": "/dev/m80/",
+      "primary": "dev/m80/m80.com",
       "version": "3.44",
       "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
-      "provenance": "RomWBW Source/Images/d_bascomp/u0/M80.COM",
-      "notes": "Paired with BASCOM and FORTRAN-80.",
+      "provenance": "RomWBW Source/Images/d_bascomp/u0/M80.COM and guest/sd_card/dev/m80/hello.mac",
+      "notes": "Microsoft MACRO-80 assembler (8080 and Z80 syntax) with HELLO.MAC sample.",
       "files": [
         {
-          "dest": "tools/m80.com",
+          "dest": "dev/m80/m80.com",
           "romwbw": "Source/Images/d_bascomp/u0/M80.COM"
+        },
+        {
+          "dest": "dev/m80/hello.mac",
+          "repo": "guest/sd_card/dev/m80/hello.mac",
+          "crlf": true
+        },
+        {
+          "dest": "dev/m80/readme.txt",
+          "repo": "guest/sd_card/dev/m80/readme.txt",
+          "crlf": true
         }
       ],
       "compat": {
@@ -265,15 +275,15 @@
       "name": "Microsoft L80",
       "category": "assembler",
       "priority": 1,
-      "dest_dir": "/tools/",
-      "primary": "tools/l80.com",
+      "dest_dir": "/dev/m80/",
+      "primary": "dev/m80/l80.com",
       "version": "3.44",
       "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
       "provenance": "RomWBW Source/Images/d_bascomp/u0/L80.COM",
       "notes": "Link-80 linker for M80, BASCOM, and FORTRAN-80.",
       "files": [
         {
-          "dest": "tools/l80.com",
+          "dest": "dev/m80/l80.com",
           "romwbw": "Source/Images/d_bascomp/u0/L80.COM"
         }
       ],
@@ -300,15 +310,15 @@
       "name": "Microsoft LIB80",
       "category": "assembler",
       "priority": 1,
-      "dest_dir": "/tools/",
-      "primary": "tools/lib80.com",
+      "dest_dir": "/dev/m80/",
+      "primary": "dev/m80/lib80.com",
       "version": "3.44",
       "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
       "provenance": "RomWBW Source/Images/d_bascomp/u0/LIB80.COM",
       "notes": "Microsoft .REL librarian.",
       "files": [
         {
-          "dest": "tools/lib80.com",
+          "dest": "dev/m80/lib80.com",
           "romwbw": "Source/Images/d_bascomp/u0/LIB80.COM"
         }
       ],
@@ -332,15 +342,15 @@
       "name": "Microsoft CREF80",
       "category": "assembler",
       "priority": 1,
-      "dest_dir": "/tools/",
-      "primary": "tools/cref80.com",
+      "dest_dir": "/dev/m80/",
+      "primary": "dev/m80/cref80.com",
       "version": "3.44",
       "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
       "provenance": "RomWBW Source/Images/d_bascomp/u0/CREF80.COM",
       "notes": "Microsoft cross-reference generator.",
       "files": [
         {
-          "dest": "tools/cref80.com",
+          "dest": "dev/m80/cref80.com",
           "romwbw": "Source/Images/d_bascomp/u0/CREF80.COM"
         }
       ],
@@ -364,15 +374,15 @@
       "name": "Digital Research ASM",
       "category": "assembler",
       "priority": 1,
-      "dest_dir": "/tools/",
-      "primary": "tools/asm.com",
+      "dest_dir": "/dev/drasm/",
+      "primary": "dev/drasm/asm.com",
       "version": "2.0",
       "license": "Digital Research CP/M 2.2 binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
       "provenance": "RomWBW Source/Images/d_cpm22/u0/ASM.COM",
       "notes": "Standard CP/M 2.2 8080 assembler.",
       "files": [
         {
-          "dest": "tools/asm.com",
+          "dest": "dev/drasm/asm.com",
           "romwbw": "Source/Images/d_cpm22/u0/ASM.COM"
         }
       ],
@@ -399,15 +409,15 @@
       "name": "Digital Research LOAD",
       "category": "assembler",
       "priority": 1,
-      "dest_dir": "/tools/",
-      "primary": "tools/load.com",
+      "dest_dir": "/dev/drasm/",
+      "primary": "dev/drasm/load.com",
       "version": "CP/M 2.2",
       "license": "Digital Research CP/M 2.2 binary (RomWBW redistribution; see Source/Images/d_cpm22/ReadMe.txt)",
       "provenance": "RomWBW Source/Images/d_cpm22/u0/LOAD.COM",
       "notes": "Converts Intel HEX output from ASM/MAC to .COM.",
       "files": [
         {
-          "dest": "tools/load.com",
+          "dest": "dev/drasm/load.com",
           "romwbw": "Source/Images/d_cpm22/u0/LOAD.COM"
         }
       ],
@@ -1576,7 +1586,7 @@
       "version": "5.30a",
       "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_bascomp/ReadMe.txt)",
       "provenance": "RomWBW Source/Images/d_bascomp/u0/ and guest/sd_card/dev/bascom/clock.bas",
-      "notes": "Pairs with M80/L80 in /TOOLS/.",
+      "notes": "Pairs with L80 in /DEV/M80/.",
       "files": [
         {
           "dest": "dev/bascom/bascom.com",
@@ -1693,7 +1703,7 @@
       "version": "3.44",
       "license": "Microsoft vintage CP/M binary (RomWBW redistribution; see Source/Images/d_fortran/ReadMe.txt)",
       "provenance": "RomWBW Source/Images/d_fortran/u0/",
-      "notes": "Pairs with M80/L80 in /TOOLS/.",
+      "notes": "Pairs with L80 in /DEV/M80/.",
       "files": [
         {
           "dest": "dev/fortran/f80.com",
@@ -1900,6 +1910,137 @@
           "status": "passed",
           "target": "host",
           "workload": "Start Sargon banner"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "z80ctrl_examples",
+      "name": "z80ctrl native Z80 library and examples",
+      "category": "examples",
+      "priority": 1,
+      "dest_dir": "/examples/",
+      "primary": null,
+      "version": "1",
+      "license": "MIT (z80ctrl project)",
+      "provenance": "guest/lib/z80ctrl.asm and guest/examples/*.asm",
+      "notes": "Native .PRG example sources (.Z80) and shared z80ctrl.asm library formatted for SLR Z80ASM.",
+      "files": [
+        {
+          "dest": "examples/z80ctrl.asm",
+          "repo": "guest/lib/z80ctrl.asm",
+          "z80asm": true
+        },
+        {
+          "dest": "examples/greet.z80",
+          "repo": "guest/examples/greet.asm",
+          "z80asm": true
+        },
+        {
+          "dest": "examples/args.z80",
+          "repo": "guest/examples/args.asm",
+          "z80asm": true
+        },
+        {
+          "dest": "examples/cat.z80",
+          "repo": "guest/examples/cat.asm",
+          "z80asm": true
+        },
+        {
+          "dest": "examples/ticks.z80",
+          "repo": "guest/examples/ticks.asm",
+          "z80asm": true
+        },
+        {
+          "dest": "examples/clock.z80",
+          "repo": "guest/examples/clock.asm",
+          "z80asm": true
+        },
+        {
+          "dest": "examples/iox.z80",
+          "repo": "guest/examples/iox.asm",
+          "z80asm": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "build_scripts",
+      "name": "Build helper scripts (.Z8C)",
+      "category": "config",
+      "priority": 1,
+      "dest_dir": "/examples/, /dev/z80asm/, /dev/m80/, /dev/drasm/, /dev/bascom/, /dev/hitechc/",
+      "primary": null,
+      "version": "1",
+      "license": "MIT (z80ctrl project)",
+      "provenance": "guest/sd_card/ .Z8C build scripts",
+      "notes": "One-command build scripts for native .PRG examples and CP/M toolchains.",
+      "files": [
+        {
+          "dest": "examples/prgmake.z8c",
+          "repo": "guest/sd_card/examples/prgmake.z8c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/z80asm/z80make.z8c",
+          "repo": "guest/sd_card/dev/z80asm/z80make.z8c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/m80/m80make.z8c",
+          "repo": "guest/sd_card/dev/m80/m80make.z8c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/drasm/asmmake.z8c",
+          "repo": "guest/sd_card/dev/drasm/asmmake.z8c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/drasm/macmake.z8c",
+          "repo": "guest/sd_card/dev/drasm/macmake.z8c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/drasm/rmacmake.z8c",
+          "repo": "guest/sd_card/dev/drasm/rmacmake.z8c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/bascom/basmake.z8c",
+          "repo": "guest/sd_card/dev/bascom/basmake.z8c",
+          "crlf": true
+        },
+        {
+          "dest": "dev/hitechc/cmake.z8c",
+          "repo": "guest/sd_card/dev/hitechc/cmake.z8c",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
         },
         "romwbw_cpm22": {
           "status": "untested"

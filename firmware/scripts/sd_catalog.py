@@ -36,6 +36,25 @@ RETIRED_FILES = (
     "zsdos/source/zsdos.asm",
     "zsdos/source/license.txt",
     "simhboot.txt",
+    "dev/z80asm/z80ctrl.asm",
+    "dev/z80asm/greet.prg",
+    "dev/z80asm/greet.z80",
+    "dev/z80asm/args.prg",
+    "dev/z80asm/args.z80",
+    "dev/z80asm/cat.prg",
+    "dev/z80asm/cat.z80",
+    "dev/z80asm/ticks.prg",
+    "dev/z80asm/ticks.z80",
+    "dev/z80asm/clock.prg",
+    "dev/z80asm/clock.z80",
+    "dev/z80asm/iox.prg",
+    "dev/z80asm/iox.z80",
+    "tools/m80.com",
+    "tools/l80.com",
+    "tools/lib80.com",
+    "tools/cref80.com",
+    "tools/asm.com",
+    "tools/load.com",
 )
 # Legacy uppercase paths removed safely on case-sensitive filesystems without
 # affecting lowercase files on case-insensitive macOS/Windows volumes.
@@ -63,11 +82,18 @@ LEGACY_UPPER_FILES = (
     "DOCS/ZSDOS/README.TXT",
     "DOCS/ZSDOS/ZSDOS.ASM",
     "examples/README.TXT",
+    "EXAMPLES/README.TXT",
     "tests/README.TXT",
     "romwbw/README.TXT",
     "TOOLS/Z80ASM.COM",
     "TOOLS/SLRNK.COM",
     "TOOLS/SLRIB.COM",
+    "TOOLS/M80.COM",
+    "TOOLS/L80.COM",
+    "TOOLS/LIB80.COM",
+    "TOOLS/CREF80.COM",
+    "TOOLS/ASM.COM",
+    "TOOLS/LOAD.COM",
     "TOOLS/MAC.COM",
     "TOOLS/RMAC.COM",
     "TOOLS/LINK.COM",
@@ -84,6 +110,7 @@ HARD_DISK_SIZE = 8 * 1024 * 1024
 ENVIRONMENTS = ("standalone_zsdos", "romwbw_cpm22", "romwbw_cpm3", "altairz80")
 VALID_STATUSES = {"passed", "limited", "failed", "untested"}
 FAT_PART = re.compile(r"^[a-z0-9$!#%&'()@^_`{}~-]{1,8}(?:\.[a-z0-9$!#%&'()@^_`{}~-]{1,3})?$")
+INCLUDE_QUOTED = re.compile(rb'^([ \t]*include[ \t]+)"([^"\r\n]+)"', re.I | re.M)
 TABLE_BEGIN = "<!-- BEGIN GENERATED COMPATIBILITY TABLE -->"
 TABLE_END = "<!-- END GENERATED COMPATIBILITY TABLE -->"
 
@@ -117,7 +144,7 @@ def resolve_entry_source(entry, repo_root, romwbw_root):
 
 
 def iter_staged_entries(manifest, repo_root, romwbw_root):
-    """Yield (dest_rel, src_path, crlf) for all Priority 1 packages with validation."""
+    """Yield (dest_rel, src_path, mode) for all Priority 1 packages with validation."""
     seen = {}
     for pkg in manifest["packages"]:
         if pkg.get("priority") != 1:
@@ -132,7 +159,13 @@ def iter_staged_entries(manifest, repo_root, romwbw_root):
             if not src.is_file():
                 raise ValueError(f"Missing catalog source for {dest!r}: {src}")
             seen[key] = dest
-            yield dest, src, bool(entry.get("crlf", False))
+            if entry.get("z80asm"):
+                mode = "z80asm"
+            elif entry.get("crlf"):
+                mode = "crlf"
+            else:
+                mode = "binary"
+            yield dest, src, mode
 
 
 def iter_staged_files(manifest, repo_root, romwbw_root):
@@ -146,11 +179,15 @@ def sha256_file(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def copy_with_eol(src, dest, crlf=False):
+def copy_with_eol(src, dest, crlf=False, unquote_include=False):
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if crlf:
-        raw = Path(src).read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    if crlf or unquote_include:
+        raw = Path(src).read_bytes()
+        if unquote_include:
+            raw = INCLUDE_QUOTED.sub(rb"\1\2", raw)
+        if crlf:
+            raw = raw.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
         dest.write_bytes(raw)
     else:
         shutil.copyfile(src, dest)
@@ -356,9 +393,9 @@ def stage_card(card_dir, repo_root, romwbw_root, manifest=None, generated_disks=
         manifest = load_manifest()
     prune_inactive(card_dir, manifest)
     staged = []
-    for dest, src, crlf in iter_staged_entries(manifest, repo_root, romwbw_root):
+    for dest, src, mode in iter_staged_entries(manifest, repo_root, romwbw_root):
         out = card_dir / dest
-        copy_with_eol(src, out, crlf=crlf)
+        copy_with_eol(src, out, crlf=mode in ("crlf", "z80asm"), unquote_include=(mode == "z80asm"))
         staged.append(out)
     licenses = card_dir / "docs/licenses.txt"
     licenses.parent.mkdir(parents=True, exist_ok=True)

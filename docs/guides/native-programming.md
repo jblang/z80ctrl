@@ -53,8 +53,9 @@ pio run -e host -t guest
 ```
 
 The build puts `greet.prg` and the other examples in `guest/build/platformio/`.
-Copy the examples you want to try to `/EXAMPLES` on the card. At the monitor,
-change to that directory and type `greet`.
+Copy the examples you want to try to `/EXAMPLES` on the card (the prepared
+card already puts them there). At the monitor, change to that directory and
+type `greet`.
 
 ```text
 Z:\>cd /EXAMPLES
@@ -62,6 +63,12 @@ Z:\EXAMPLES>greet
 Hello from my program!
 Z:\EXAMPLES>
 ```
+
+The prepared card also places SLR-ready `.Z80` copies, `Z80CTRL.ASM`, and
+`prgmake.z8c` in `/EXAMPLES`, so you can reassemble them on the board with SLR
+`Z80ASM` (already on the default search path from `/DEV/Z80ASM`): run
+`prgmake greet` (which runs `z80asm greet`, removes the old `greet.prg`, and
+renames `greet.com` to `greet.prg`).
 
 To assemble your own program, save the example above as `hello.asm` in the
 repository root. The build also produced z80asm. Point it at `guest/lib/` so

@@ -2,14 +2,21 @@
 ============================================
 
 Relocating Zilog/Mostek Z80 macro assembler, linker, and librarian by
-SLR Systems, with Z80-syntax sample programs.
+SLR Systems, with CP/M .COM sample programs. /AUTOEXEC.Z8C adds
+/DEV/Z80ASM to the monitor search path so Z80ASM, SLRNK, and SLRIB are
+runnable from any directory.
 
 Quick start
 -----------
-At the monitor prompt, assemble HELLO.Z80 with Z80ASM and link it
-with SLRNK.
+Assemble and link HELLO.Z80 with Z80MAKE (also on the default path
+from any directory):
 
   cd /DEV/Z80ASM
+  z80make hello
+  HELLO.COM
+
+Or run the steps manually:
+
   Z80ASM HELLO/R
   SLRNK /P:100,HELLO,HELLO/N/E
   HELLO.COM
@@ -18,7 +25,10 @@ You should see "Hello from Z80ASM!" and the monitor prompt again.
 TEST.Z80 builds the same way (replace HELLO with TEST). Use SLRIB to
 manage .REL object libraries.
 
-Note: M80 and L80 from /TOOLS/ also build HELLO.Z80 with the /Z option
+For native z80ctrl .PRG examples and their .Z80 sources (rebuilt with
+Z80ASM from /EXAMPLES/), see /EXAMPLES/README.TXT.
+
+Note: M80 and L80 from /DEV/M80/ also build HELLO.Z80 with /Z
 ("M80 =HELLO.Z80/Z" then "L80 HELLO,HELLO/N/E"). TEST.Z80 uses ORG 100H
 without ASEG, so link it with SLRNK rather than L80.
 
@@ -30,6 +40,7 @@ SLRIB.COM     SLR Systems SuperLibrarian (v1.30) for .REL libraries.
 SLRNK.COM     SLR Systems SuperLinker (v1.31) for SLR and MS .REL files.
 TEST.Z80      Minimal Z80-syntax test program (prints '*' via BDOS).
 Z80ASM.COM    SLR Systems Z80 relocating macro assembler (v1.32).
+Z80MAKE.Z8C   Build script: runs Z80ASM /R and SLRNK on <name>.Z80.
 
 More information
 ----------------

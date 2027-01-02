@@ -1,0 +1,14 @@
+; Assemble and load an 8080 .ASM program with DR ASM and LOAD.
+if x$1 == x goto usage
+if not exist $1.asm goto missing
+if exist $1.hex del $1.hex
+if exist $1.com del $1.com
+/dev/drasm/asm $1
+if not exist $1.hex exit
+/dev/drasm/load $1
+exit
+:missing
+echo File not found: $1.asm
+exit
+:usage
+echo Usage: asmmake <name>

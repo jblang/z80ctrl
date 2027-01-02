@@ -1,33 +1,15 @@
 /TOOLS/ - Core CP/M tools on default path
 =========================================
 
-/AUTOEXEC.Z8C adds /TOOLS to the monitor search path so these utilities
-are runnable from any directory at the monitor. Support files found via
+/AUTOEXEC.Z8C adds /TOOLS and /DEV/Z80ASM to the monitor search path so
+these utilities are runnable from any directory. Support files found via
 the monitor search path open read-only.
 
 Quick start
 -----------
-Edit, assemble, and run (ZDE, ASM, LOAD):
-  cd /DEV/DRASM
-  ASM HELLO
-  LOAD HELLO
-  HELLO.COM                  (prints "Hello World from CP/M!")
-
-  Edit with ZDE (Ctrl+Q A opens Find/Replace; Ctrl+K X saves and exits):
+Edit files with ZDE (Ctrl+Q A opens Find/Replace; Ctrl+K X saves/exits):
   ZDE HELLO.ASM
-  Find: World    Change to: z80ctrl    Chg? Y
-  ASM HELLO
-  LOAD HELLO
-  HELLO.COM                  (prints "Hello z80ctrl from CP/M!")
-
   Run ZDENST from /TOOLS/ to reconfigure ZDE for another terminal.
-
-Microsoft macro assembler and linker (M80, L80, LIB80, CREF80):
-  M80 =HELLO.ASM             (add /Z for Z80 syntax, e.g. HELLO.Z80/Z)
-  L80 HELLO,HELLO/N/E
-  HELLO.COM
-
-  Use LIB80 to manage .REL libraries and CREF80 for cross-references.
 
 Debuggers (ZSID, DDT):
   ZSID HELLO.COM             (Z80 mnemonics)
@@ -46,17 +28,14 @@ Archive extractors (LBREXT, UNCR, UNARC, UNZIP):
   UNARC ARCHIVE.ARC
   UNZIP ARCHIVE.ZIP
 
+For assemblers, see /DEV/Z80ASM/README.TXT (on path),
+/DEV/M80/README.TXT, and /DEV/DRASM/README.TXT.
+
 Files
 -----
-ASM.COM       Digital Research CP/M 2.2 8080 assembler (outputs .HEX).
-CREF80.COM    Microsoft cross-reference generator (v3.44).
 DDT.COM       Digital Research 8080 debugger (v2.2, RST 6 patched).
-L80.COM       Microsoft Link-80 linker (v3.44) for .REL object files.
 LBREXT.COM    .LBR extractor (v3.6); extracts compressed members and
               restores ZSDOS timestamps.
-LIB80.COM     Microsoft .REL object librarian (v3.44).
-LOAD.COM      Digital Research loader (converts .HEX output to .COM).
-M80.COM       Microsoft MACRO-80 assembler (v3.44, 8080 and Z80 syntax).
 MBASIC.COM    Microsoft BASIC-80 interpreter (Rev. 5.21).
 README.TXT    This file.
 UNARC.COM     .ARC and .ARK archive extractor (v1.1).

@@ -1,0 +1,14 @@
+; Assemble a native .Z80 program to .PRG using SLR Z80ASM.
+if x$1 == x goto usage
+if not exist $1.z80 goto missing
+if exist $1.com del $1.com
+z80asm $1
+if not exist $1.com exit
+if exist $1.prg del $1.prg
+ren $1.com $1.prg
+exit
+:missing
+echo File not found: $1.z80
+exit
+:usage
+echo Usage: prgmake <name>

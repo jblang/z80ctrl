@@ -33,10 +33,11 @@ Z:\TESTS>
 
 ## Edit, assemble and run a program
 
-The prepared card puts `path /TOOLS` in `/AUTOEXEC.Z8C`, so `ZDE`, `ASM` and
-`LOAD` are ready from any directory. Run the starter program in `/DEV/DRASM`,
-edit the message with `ZDE` (**Ctrl+Q** then `A` opens Find/Replace; **Ctrl+K**
-then `X` saves and exits), then rebuild and run it again.
+The prepared card puts `path /TOOLS;/DEV/Z80ASM` in `/AUTOEXEC.Z8C`, so `ZDE`,
+`Z80ASM`, `SLRNK` and `SLRIB` are ready from any directory. Run the starter
+program in `/DEV/DRASM` with `ASM` and `LOAD`, edit the message with `ZDE`
+(**Ctrl+Q** then `A` opens Find/Replace; **Ctrl+K** then `X` saves and exits),
+then rebuild and run it again.
 
 ```text
 Z:\>cd /DEV/DRASM
@@ -63,11 +64,11 @@ Z:\DEV\DRASM>
 
 | Path | What it's for |
 | --- | --- |
-| `AUTOEXEC.Z8C` | Sets the default `path /TOOLS` search path at startup. |
-| `TOOLS/` | `ZDE`/`ZDENST`, `M80`/`L80`/`LIB80`/`CREF80`, `ASM`/`LOAD`, `ZSID`, `DDT`, `MBASIC` and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). |
-| `DEV/` | Compilers, toolchains and sample programs: `Z80ASM/`, `DRASM/`, `HITECHC/`, `TPASCAL/` and `BASCOM/`. |
+| `AUTOEXEC.Z8C` | Sets the default `path /TOOLS;/DEV/Z80ASM` search path at startup. |
+| `TOOLS/` | `ZDE`/`ZDENST`, `ZSID`, `DDT`, `MBASIC` and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). |
+| `DEV/` | Compilers, assemblers and sample programs: `Z80ASM/` (on default path), `M80/` (`M80`/`L80`/`LIB80`/`CREF80`), `DRASM/` (`ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF`), `HITECHC/`, `TPASCAL/` and `BASCOM/`. |
 | `DOCS/` | Third-party notices (`LICENSES.TXT`), `README.TXT`, and `DOCS/ZSDOS/` (source and license for `zsdos.bin`). |
-| `examples/` | Sample programs from the [native programming guide]. |
+| `examples/` | Native `.PRG` examples from the [native programming guide], their SLR-ready `.Z80` sources and `Z80CTRL.ASM`. |
 | `tests/` | Programs that check the board and firmware. |
 | `romwbw/` | The [RomWBW] ROMs (`romwbw.rom`, `simh.rom`) and combo disk (`hd0.img`). They go together. |
 | `SIMH/` | [AltairZ80 disk images], including CP/M 2.2, CP/M 3, `APP.DSK` and empty 8 MiB hard disks (`I.DSK`–`L.DSK`). |
@@ -93,12 +94,12 @@ changes.
 | `DEV/Z80ASM/Z80ASM.COM` | 1.32 (`40c84951`) | passed (host) | untested | untested | untested | Zilog/Mostek Z80 relocating macro assembler with sample sources. |
 | `DEV/Z80ASM/SLRNK.COM` | 1.31 (`344d061c`) | passed (host) | untested | untested | untested | Linker for Z80ASM and Microsoft .REL files. |
 | `DEV/Z80ASM/SLRIB.COM` | 1.30 (`cf82a2d1`) | untested | untested | untested | untested | SLR librarian utility. |
-| `TOOLS/M80.COM` | 3.44 (`8729b411`) | passed (host) | untested | untested | untested | Paired with BASCOM and FORTRAN-80. |
-| `TOOLS/L80.COM` | 3.44 (`7407f61e`) | passed (host) | untested | untested | untested | Link-80 linker for M80, BASCOM, and FORTRAN-80. |
-| `TOOLS/LIB80.COM` | 3.44 (`28f5af4a`) | untested | untested | untested | untested | Microsoft .REL librarian. |
-| `TOOLS/CREF80.COM` | 3.44 (`2e616ed6`) | untested | untested | untested | untested | Microsoft cross-reference generator. |
-| `TOOLS/ASM.COM` | 2.0 (`ef403388`) | passed (host) | untested | untested | untested | Standard CP/M 2.2 8080 assembler. |
-| `TOOLS/LOAD.COM` | CP/M 2.2 (`c885d061`) | passed (host) | untested | untested | untested | Converts Intel HEX output from ASM/MAC to .COM. |
+| `DEV/M80/M80.COM` | 3.44 (`8729b411`) | passed (host) | untested | untested | untested | Microsoft MACRO-80 assembler (8080 and Z80 syntax) with HELLO.MAC sample. |
+| `DEV/M80/L80.COM` | 3.44 (`7407f61e`) | passed (host) | untested | untested | untested | Link-80 linker for M80, BASCOM, and FORTRAN-80. |
+| `DEV/M80/LIB80.COM` | 3.44 (`28f5af4a`) | untested | untested | untested | untested | Microsoft .REL librarian. |
+| `DEV/M80/CREF80.COM` | 3.44 (`2e616ed6`) | untested | untested | untested | untested | Microsoft cross-reference generator. |
+| `DEV/DRASM/ASM.COM` | 2.0 (`ef403388`) | passed (host) | untested | untested | untested | Standard CP/M 2.2 8080 assembler. |
+| `DEV/DRASM/LOAD.COM` | CP/M 2.2 (`c885d061`) | passed (host) | untested | untested | untested | Converts Intel HEX output from ASM/MAC to .COM. |
 | `DEV/DRASM/MAC.COM` | 2.0 (`aad715f6`) | passed (host) | untested | untested | untested | 8080 macro assembler with sample HELLO.ASM. |
 | `DEV/DRASM/RMAC.COM` | 1.1 (`5c012921`) | passed (host) | untested | untested | untested | Relocating 8080 macro assembler. |
 | `DEV/DRASM/LINK.COM` | 1.31 (`71411591`) | passed (host) | untested | untested | untested | Digital Research linker for RMAC .REL files. |
@@ -113,7 +114,7 @@ changes.
 | `TOOLS/UNZIP.COM` | 0.4-1 (`9875a7c8`) | passed (host) | untested | untested | untested | Extracts .ZIP archives on CP/M. |
 | `DEV/HITECHC/C.COM` | 3.09-21 (`ccdf409a`) | limited (host) | untested | untested | untested | Invoke as C.COM or C309; monitor alias c shadows bare C |
 | `DEV/TPASCAL/TURBO.COM` | 3.01A (`f869b77f`) | passed (host) | untested | untested | untested | ANSI/VT100 terminal |
-| `DEV/BASCOM/BASCOM.COM` | 5.30a (`9080222f`) | passed (host) | untested | untested | untested | Pairs with M80/L80 in /TOOLS/. |
+| `DEV/BASCOM/BASCOM.COM` | 5.30a (`9080222f`) | passed (host) | untested | untested | untested | Pairs with L80 in /DEV/M80/. |
 
 <!-- END GENERATED COMPATIBILITY TABLE -->
 

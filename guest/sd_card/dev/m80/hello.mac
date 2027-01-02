@@ -1,0 +1,19 @@
+        ; Print a greeting via CP/M BDOS function 9 and exit.
+        ; Assemble and link with:
+        ;   M80 =HELLO
+        ;   L80 HELLO,HELLO/N/E
+        ;   HELLO.COM
+
+        .Z80
+BDOS    EQU     0005H
+BOOT    EQU     0000H
+
+        CSEG
+START:  LD      C,9             ; BDOS print string
+        LD      DE,MSG
+        CALL    BDOS
+        JP      BOOT
+
+MSG:    DB      13,10,'Hello from M80!',13,10,'$'
+
+        END     START

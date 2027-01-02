@@ -1,0 +1,15 @@
+; Compile and link a BASIC-80 program with BASCOM and L80.
+; Pass the filename stem in UPPERCASE (BASCOM rejects lowercase).
+if x$1 == x goto usage
+if not exist $1.bas goto missing
+if exist $1.rel del $1.rel
+if exist $1.com del $1.com
+bascom =$1
+if not exist $1.rel exit
+/dev/m80/l80 $1,baslib/s,$1/n/e
+exit
+:missing
+echo File not found: $1.bas
+exit
+:usage
+echo Usage: basmake <NAME> (uppercase)

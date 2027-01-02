@@ -15,8 +15,8 @@ Type "help" to list commands or "dir /" to see what's on the card.
 
 Choose what to try next. Enter the command on the left to read the guide.
 
-  cat /EXAMPLES/README.TXT   Run native z80ctrl .PRG examples.
-  cat /TOOLS/README.TXT      Edit, assemble, debug, BASIC, and archives.
+  cat /EXAMPLES/README.TXT   Run or rebuild native .PRG examples.
+  cat /TOOLS/README.TXT      Edit, debug, BASIC, and archive extractors.
   cat /DEV/README.TXT        Choose a compiler or assembler suite.
   cat /SIMH/README.TXT       Boot CP/M 2.2 or CP/M 3 from a floppy image.
   cat /ROMWBW/README.TXT     Boot CP/M from the RomWBW combo disk.
@@ -27,7 +27,7 @@ Press Ctrl+C to stop a long listing.
 
 Root files
 ----------
-AUTOEXEC.Z8C  Startup monitor script (sets "path /TOOLS").
+AUTOEXEC.Z8C  Startup monitor script (sets "path /TOOLS;/DEV/Z80ASM").
 FONT.BIN      2,048-byte font for TMS9918A text and tile modes.
 README.TXT    This file.
 SIMHBOOT.BIN  256-byte bootstrap loader for AltairZ80 floppy images.
@@ -37,7 +37,7 @@ Directories
 -----------
 DEV/          Compilers, assembler suites, and language sample programs.
 DOCS/         Third-party license notices and ZSDOS runtime source.
-EXAMPLES/     Native z80ctrl .PRG example programs.
+EXAMPLES/     Native z80ctrl .PRG examples, .Z80 sources, and Z80CTRL.ASM.
 ROMWBW/       RomWBW ROM images and combo disk (HD0.IMG).
 SIMH/         AltairZ80 system, application, and empty hard disk images.
 TESTS/        Board and firmware verification programs.

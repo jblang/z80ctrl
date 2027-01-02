@@ -45,7 +45,7 @@ class SdCatalogTests(unittest.TestCase):
 
     def test_compat_table_matches_recorded_milestone_tools_and_shows_untested(self):
         rows = {row["dest"]: row for row in sd_catalog.evaluate_compat(self.manifest, ROOT, self.romwbw)}
-        for tool in ("tools/zde.com", "tools/asm.com", "tools/load.com"):
+        for tool in ("tools/zde.com", "dev/drasm/asm.com", "dev/drasm/load.com"):
             self.assertIn(tool, rows)
             self.assertEqual(rows[tool]["compat"]["standalone_zsdos"]["status"], "passed")
             for env in ("romwbw_cpm22", "romwbw_cpm3", "altairz80"):
@@ -57,6 +57,14 @@ class SdCatalogTests(unittest.TestCase):
             "dev/z80asm/slrib.com",
             "dev/z80asm/hello.z80",
             "dev/z80asm/test.z80",
+            "dev/m80/m80.com",
+            "dev/m80/l80.com",
+            "dev/m80/lib80.com",
+            "dev/m80/cref80.com",
+            "dev/m80/hello.mac",
+            "dev/m80/readme.txt",
+            "dev/drasm/asm.com",
+            "dev/drasm/load.com",
             "dev/drasm/mac.com",
             "dev/drasm/rmac.com",
             "dev/drasm/link.com",
@@ -66,6 +74,8 @@ class SdCatalogTests(unittest.TestCase):
         ):
             self.assertIn(moved, staged_dests)
         for old_loc in ("tools/z80asm.com", "tools/slrnk.com", "tools/slrib.com",
+                        "tools/m80.com", "tools/l80.com", "tools/lib80.com",
+                        "tools/cref80.com", "tools/asm.com", "tools/load.com",
                         "tools/mac.com", "tools/rmac.com", "tools/link.com",
                         "tools/lib.com", "tools/xref.com",
                         "dev/asm/hello.asm", "dev/asm/hello.z80", "dev/asm/test.z80",
@@ -97,8 +107,10 @@ class SdCatalogTests(unittest.TestCase):
             self.assertNotIn(deferred, rows)
         table = sd_catalog.render_compat_table(self.manifest, ROOT, self.romwbw)
         self.assertIn("`TOOLS/ZDE.COM`", table)
-        self.assertIn("`TOOLS/ASM.COM`", table)
-        self.assertIn("`TOOLS/LOAD.COM`", table)
+        self.assertIn("`DEV/DRASM/ASM.COM`", table)
+        self.assertIn("`DEV/DRASM/LOAD.COM`", table)
+        self.assertIn("`DEV/M80/M80.COM`", table)
+        self.assertIn("`DEV/M80/L80.COM`", table)
         self.assertIn("untested", table)
 
     def test_replaced_binary_resets_compat_to_untested(self):
@@ -137,12 +149,16 @@ class SdCatalogTests(unittest.TestCase):
                 "dev/bbcbasic/bbcbasic.com",
                 "dev/fortran/f80.com",
                 "tools/z80asm.com",
+                "tools/m80.com",
+                "tools/asm.com",
                 "tools/mac.com",
                 "tools/ed.com",
                 "tools/zxd.com",
                 "tools/lbrext36.cfg",
                 "dev/asm/hello.asm",
                 "dev/z80asm/hello.asm",
+                "dev/z80asm/greet.prg",
+                "dev/z80asm/z80ctrl.asm",
                 "zsdos/readme.txt",
                 "zsdos/source/zsdos.asm",
                 "simhboot.txt",
@@ -160,13 +176,17 @@ class SdCatalogTests(unittest.TestCase):
                 p.write_bytes(b"data")
 
             removed = sd_catalog.prune_inactive(card, self.manifest)
-            self.assertEqual(len(removed), 20)
+            self.assertEqual(len(removed), 24)
             self.assertFalse((card / "games").exists())
             self.assertFalse((card / "dev/asm").exists())
+            self.assertFalse((card / "dev/z80asm/greet.prg").exists())
+            self.assertFalse((card / "dev/z80asm/z80ctrl.asm").exists())
             self.assertFalse((card / "zsdos").exists())
             self.assertFalse((card / "dev/bbcbasic").exists())
             self.assertFalse((card / "dev/fortran").exists())
             self.assertFalse((card / "tools/z80asm.com").exists())
+            self.assertFalse((card / "tools/m80.com").exists())
+            self.assertFalse((card / "tools/asm.com").exists())
             self.assertFalse((card / "tools/mac.com").exists())
             self.assertFalse((card / "tools/ed.com").exists())
             self.assertFalse((card / "tools/zxd.com").exists())
@@ -266,7 +286,7 @@ class SdCatalogTests(unittest.TestCase):
             self.assertEqual(rel.as_posix(), rel.as_posix().lower(),
                              f"Expected lowercase staged path: {rel}")
             dirs.update(rel.parents)
-        self.assertGreaterEqual(len(dirs), 14)
+        self.assertGreaterEqual(len(dirs), 15)
         for rel_dir in sorted(dirs):
             readme = card / rel_dir / "readme.txt"
             self.assertIn(readme, staged, f"Missing readme.txt for {rel_dir}")
@@ -326,7 +346,7 @@ class SdCatalogTests(unittest.TestCase):
             fs = FakeFS()
 
             def Scanner(self, **kwargs):
-                scanners.append(kwargs["function"])
+                scanners.append(kwargs)
                 return kwargs
 
             def Command(self, target, source, action, **kwargs):
@@ -344,11 +364,68 @@ class SdCatalogTests(unittest.TestCase):
             guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", Path(td) / "sd-card")
 
         self.assertEqual(len(scanners), 1)
-        deps = scanners[0](FakeNode(guest / "test/bdostest.asm"), FakeEnv(), ())
+        self.assertIn(".asm", scanners[0]["skeys"])
+        scan = scanners[0]["function"]
+        deps = scan(FakeNode(guest / "test/bdostest.asm"), FakeEnv(), ())
         self.assertEqual(deps, [
             ("FS_FILE", str(guest / "lib/z80ctrl.asm")),
             ("DIR_FILE", str(guest / "test/test_fixture.asm")),
         ])
+        example_deps = scan(FakeNode(guest / "examples/greet.asm"), FakeEnv(), ())
+        self.assertEqual(example_deps, [("FS_FILE", str(guest / "lib/z80ctrl.asm"))])
+
+    def test_z80ctrl_examples_staged_for_slr_z80asm(self):
+        expected = {
+            "examples/z80ctrl.asm",
+            "examples/greet.z80",
+            "examples/args.z80",
+            "examples/cat.z80",
+            "examples/ticks.z80",
+            "examples/clock.z80",
+            "examples/iox.z80",
+        }
+        entries = {dest: (src, mode) for dest, src, mode in
+                   sd_catalog.iter_staged_entries(self.manifest, ROOT, self.romwbw)}
+        self.assertTrue(expected <= entries.keys())
+        for dest in expected:
+            src, mode = entries[dest]
+            self.assertEqual(mode, "z80asm", f"{dest} should use z80asm mode")
+            with tempfile.TemporaryDirectory() as td:
+                out = Path(td) / Path(dest).name
+                sd_catalog.copy_with_eol(src, out, crlf=True, unquote_include=True)
+                raw = out.read_bytes()
+                self.assertIn(b"\r\n", raw, f"Expected CRLF in {dest}")
+                self.assertNotIn(b"\n", raw.replace(b"\r\n", b""), f"Lone LF in {dest}")
+                self.assertNotIn(b'include "z80ctrl.asm"', raw.lower())
+                if dest != "examples/z80ctrl.asm":
+                    self.assertIn(b"include z80ctrl.asm", raw.lower())
+
+    def test_build_scripts_staged_with_crlf_and_trailing_newline(self):
+        expected = {
+            "examples/prgmake.z8c",
+            "dev/z80asm/z80make.z8c",
+            "dev/m80/m80make.z8c",
+            "dev/drasm/asmmake.z8c",
+            "dev/drasm/macmake.z8c",
+            "dev/drasm/rmacmake.z8c",
+            "dev/bascom/basmake.z8c",
+            "dev/hitechc/cmake.z8c",
+        }
+        entries = {dest: (src, mode) for dest, src, mode in
+                   sd_catalog.iter_staged_entries(self.manifest, ROOT, self.romwbw)}
+        self.assertTrue(expected <= entries.keys())
+        for dest in sorted(expected):
+            src, mode = entries[dest]
+            self.assertEqual(mode, "crlf", f"{dest} should use crlf mode")
+            text = Path(src).read_text(encoding="ascii")
+            self.assertTrue(text.endswith("\n"), f"{dest} must end with newline")
+            self.assertNotIn("\r", text, f"Expected LF in repo source: {dest}")
+            with tempfile.TemporaryDirectory() as td:
+                out = Path(td) / Path(dest).name
+                sd_catalog.copy_with_eol(src, out, crlf=True)
+                raw = out.read_bytes()
+                self.assertIn(b"\r\n", raw, f"Expected CRLF in {dest}")
+                self.assertNotIn(b"\n", raw.replace(b"\r\n", b""), f"Lone LF in {dest}")
 
 
 if __name__ == "__main__":

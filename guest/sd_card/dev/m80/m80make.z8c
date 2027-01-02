@@ -1,0 +1,14 @@
+; Assemble and link a .MAC program with Microsoft M80 and L80.
+if x$1 == x goto usage
+if not exist $1.mac goto missing
+if exist $1.rel del $1.rel
+if exist $1.com del $1.com
+/dev/m80/m80 =$1
+if not exist $1.rel exit
+/dev/m80/l80 $1,$1/n/e
+exit
+:missing
+echo File not found: $1.mac
+exit
+:usage
+echo Usage: m80make <name>

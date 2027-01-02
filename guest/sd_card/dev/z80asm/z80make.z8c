@@ -1,0 +1,14 @@
+; Assemble and link a CP/M .Z80 program with SLR Z80ASM and SLRNK.
+if x$1 == x goto usage
+if not exist $1.z80 goto missing
+if exist $1.rel del $1.rel
+if exist $1.com del $1.com
+z80asm $1/r
+if not exist $1.rel exit
+slrnk /p:100,$1,$1/n/e
+exit
+:missing
+echo File not found: $1.z80
+exit
+:usage
+echo Usage: z80make <name>

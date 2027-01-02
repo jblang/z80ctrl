@@ -36,8 +36,8 @@ already includes `MBASIC.COM` (Rev. 5.21) in `/TOOLS`. Download the
 
 Unpack the games into `/CCGAMES` on the card. Keep the
 `DISK1` and `DISK2` directories separate because each has its own
-`MENU.BAS`. With `/AUTOEXEC.Z8C` setting `path /TOOLS`, you can launch
-`mbasic` from either directory.
+`MENU.BAS`. With `/AUTOEXEC.Z8C` setting `path /TOOLS;/DEV/Z80ASM`, you can
+launch `mbasic` from either directory.
 
 At the monitor, start MBASIC. When the prompt changes to `Ok`, enter the
 `RUN` command. Answer `YES` for the rules or `NO` to start guessing.
@@ -134,8 +134,8 @@ Support files found through the search path open read-only. An explicit
 drive letter, such as `B:BASNOTE.TXT`, selects that drive directly.
 
 To keep the default utilities available after power-on, the prepared card
-ships `/AUTOEXEC.Z8C` with `path /TOOLS`. Enter `path` to see the list or
-`path ;` to clear it.
+ships `/AUTOEXEC.Z8C` with `path /TOOLS;/DEV/Z80ASM`. Enter `path` to see the
+list or `path ;` to clear it.
 
 ## Program compatibility
 

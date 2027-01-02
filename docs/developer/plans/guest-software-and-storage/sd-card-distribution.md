@@ -33,12 +33,12 @@ enumeration), then confirm `native.yml` (Windows/macOS) passes after pushing.
 
 | Path | Contents |
 | --- | --- |
-| `/` | `zsdos.bin`, `FONT.BIN`, `SIMHBOOT.BIN`, `README.TXT`, and `AUTOEXEC.Z8C` (`path /TOOLS`). |
-| `/TOOLS/` | 15 tools on default `path` + `README.TXT`: `ZDE`/`ZDENST`, `M80`/`L80`/`LIB80`/`CREF80`, `ASM`/`LOAD`, `ZSID`, `DDT`, `MBASIC`, and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). |
-| `/DEV/<pkg>/` | Self-contained toolchains, samples, and `README.TXT`: `Z80ASM/`, `DRASM/`, `HITECHC/`, `TPASCAL/`, and `BASCOM/`. |
+| `/` | `zsdos.bin`, `FONT.BIN`, `SIMHBOOT.BIN`, `README.TXT`, and `AUTOEXEC.Z8C` (`path /TOOLS;/DEV/Z80ASM`). |
+| `/TOOLS/` | 9 tools on default `path` + `README.TXT`: `ZDE`/`ZDENST`, `ZSID`, `DDT`, `MBASIC`, and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). No assemblers. |
+| `/DEV/<pkg>/` | Self-contained toolchains, samples, and `README.TXT`: `Z80ASM/` (on default `path`), `M80/` (`M80`/`L80`/`LIB80`/`CREF80` + `HELLO.MAC`), `DRASM/` (`ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF`), `HITECHC/`, `TPASCAL/`, and `BASCOM/`. |
 | `/DOCS/` | `README.TXT`, generated `LICENSES.TXT`, and `DOCS/ZSDOS/` (`ZSDOS.ASM`, `LICENSE.TXT`, `README.TXT`). |
 | `/SIMH/` | `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, generated empty 8 MiB `I.DSK`–`L.DSK`, `SIMHBOOT.TXT`, and `README.TXT`. |
-| `/examples/`, `/tests/`, `/romwbw/` | Existing layout preserved with per-directory `README.TXT`; `/romwbw/` bundles `romwbw.rom`, `simh.rom`, and `hd0.img`. |
+| `/examples/`, `/tests/`, `/romwbw/` | Existing layout preserved with per-directory `README.TXT`; `/examples/` also holds SLR-ready `.Z80` sources and `Z80CTRL.ASM`, and `/romwbw/` bundles `romwbw.rom`, `simh.rom`, and `hd0.img`. |
 
 ### Shipped software
 
@@ -73,7 +73,7 @@ enumeration), then confirm `native.yml` (Windows/macOS) passes after pushing.
 | Editor choice | Keep `ZDE 1.9` (ANSI/VT100) plus `ZDENST.COM` for other terminals. Drop `ED.COM` and run the edit-assemble-run milestone with `ZDE`. |
 | Assembler layout | Keep `ASM`/`LOAD` and Microsoft 3.44 (`M80`/`L80`/`LIB80`/`CREF80`) in `/TOOLS/`. Isolate `Z80ASM`/`SLRNK`/`SLRIB` in `/DEV/Z80ASM/` (`HELLO.Z80`, `TEST.Z80`) and DRI `MAC`/`RMAC`/`LINK`/`LIB`/`XREF` in `/DEV/DRASM/` (`HELLO.ASM`). Remove `/DEV/ASM/` so every assembler directory holds only sources its assembler accepts. |
 | Delivery model | Standalone FAT directories runnable via `zsdos.bin` (and accessible from RomWBW via CP/NET `share`), plus SIMH disks and `/romwbw/` (`romwbw.rom`, `simh.rom`, `hd0.img`). |
-| Default search path | `/AUTOEXEC.Z8C` runs `path /TOOLS`, leaving 3 of 4 `SEARCHPATH_COUNT` slots in [searchpath.c] free. Larger compilers and assembler suites live in `/DEV/<pkg>/`. |
+| Default search path | `/AUTOEXEC.Z8C` runs `path /TOOLS;/DEV/Z80ASM`, leaving 2 of 4 `SEARCHPATH_COUNT` slots in [searchpath.c] free. No assemblers live in `/TOOLS/`; Microsoft and DR suites live in `/DEV/M80/` and `/DEV/DRASM/`. |
 | Stale-file pruning | `sd_catalog.prune_inactive()` runs exact-case matching during staging and license generation to remove deferred, retired, and legacy uppercase files (and empty dirs) without affecting lowercase files on case-insensitive volumes or touching `romwbw/` and `simh/i.dsk`–`l.dsk`. |
 | Filename casing | Lowercase 8.3 names for all staged SD card files/dirs and under `guest/sd_card/`; `guest/assets/` and `guest/RomWBW/` keep their original names; docs and READMEs may show uppercase names. |
 | Licensing policy | Match RomWBW's retro-distribution policy minus high-risk commercial games; omit proprietary Infocom titles (include *Zork I–III* in Phase 3 only via MIT ZIL builds + GPLv2 `VEZZA`). Record provenance and notices in `/DOCS/LICENSES.TXT`. |

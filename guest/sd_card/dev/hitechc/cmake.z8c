@@ -1,0 +1,11 @@
+; Compile and link a C program with HI-TECH Z80 C 3.09.
+if x$1 == x goto usage
+if not exist $1.c goto missing
+if exist $1.com del $1.com
+c.com -v $1.c $2 $3 $4
+exit
+:missing
+echo File not found: $1.c
+exit
+:usage
+echo Usage: cmake <name> [flags...]

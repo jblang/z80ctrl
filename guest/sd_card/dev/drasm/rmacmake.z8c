@@ -1,0 +1,14 @@
+; Assemble and link an 8080 .ASM program with DR RMAC and LINK.
+if x$1 == x goto usage
+if not exist $1.asm goto missing
+if exist $1.rel del $1.rel
+if exist $1.com del $1.com
+/dev/drasm/rmac $1
+if not exist $1.rel exit
+/dev/drasm/link $1
+exit
+:missing
+echo File not found: $1.asm
+exit
+:usage
+echo Usage: rmacmake <name>

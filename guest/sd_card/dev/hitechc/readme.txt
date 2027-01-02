@@ -11,10 +11,11 @@ Bare "c" invokes the monitor debugger alias, so invoke the compiler as
 C.COM or C309. At the monitor prompt, compile and run the sample.
 
   cd /DEV/HITECHC
-  C.COM -V HELLO.C
+  cmake hello
   HELLO.COM
 
-The compiler lists its passes. HELLO.COM prints ten numbered greetings.
+Or run "C.COM -V HELLO.C" directly. The compiler lists its passes.
+HELLO.COM prints ten numbered greetings.
 
 Compiler driver, passes, and tools
 ----------------------------------
@@ -73,6 +74,7 @@ UNIXIO.H      Unix-style low-level file I/O declarations.
 
 Sample and documentation
 ------------------------
+CMAKE.Z8C     Build script: runs C.COM -V <name>.C [flags...].
 HELLO.C       Sample C program (prints 10 lines with printf).
 README.TXT    This file.
 
