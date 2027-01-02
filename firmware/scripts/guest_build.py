@@ -97,7 +97,7 @@ def compare(target, source, env):
     return 0
 
 
-def register(env, firmware, assembler, card):
+def register(env, firmware, assembler, card, stage_card=True):
     """Register the host assembler, guest binaries and SD-card files."""
     from SCons.Action import Action
 
@@ -129,6 +129,8 @@ def register(env, firmware, assembler, card):
         main = guest / PROGRAM_SOURCES[program]
         binaries[program] = env.Command(str(output / program), [str(main), assembler],
                                         assemble_action, source_scanner=scanner)[0]
+    if not stage_card:
+        return list(binaries.values()), []
 
     copy = Action(copy_file, "Stage $TARGET")
     staging = [(f"examples/{name}", binaries[name]) for name in EXAMPLES]

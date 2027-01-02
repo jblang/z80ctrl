@@ -100,6 +100,7 @@ void search_forget_drive(void)
     search_drive = UINT8_MAX;
 }
 
+/** @brief Discard the active directory search state without closing its handle. */
 void search_drop(void)
 {
     bdos_invalidate_search();

@@ -108,6 +108,10 @@ FRESULT f_copy(
     return fr;
 }
 
+/** @brief Check whether a character is a forward or backward path separator.
+ * @param c Character to test.
+ * @return True for `/` or `\`.
+ */
 static inline bool is_sep(char c)
 {
     return c == '/' || c == '\\';
@@ -174,6 +178,11 @@ void ffw_print_path(const char* path)
         putchar(*path == '/' ? '\\' : *path);
 }
 
+/** @brief Convert a FatFs cluster count to KiB assuming 512-byte sectors.
+ * @param clust Cluster count.
+ * @param csize Sectors per cluster.
+ * @return Capacity in KiB.
+ */
 static uint32_t clust_to_kib(DWORD clust, WORD csize)
 {
     return csize >= 2 ? clust * (csize / 2) : clust / 2;
@@ -261,14 +270,6 @@ int fatfs_getchar(FILE* stream)
     return br == 0 ? _FDEV_EOF : c;
 }
 
-/** @brief Print a diagnostic for a failed FatFs operation.
- * @param fr Result to test.
- * @param fmt Program-memory format expecting the supplied path arguments followed by the
- * status text.
- * @param arg1 First path argument, or NULL.
- * @param arg2 Second path argument, or NULL.
- * @return Original FatFs result.
- */
 NOINLINE FRESULT ffw_check(FRESULT fr, PGM_P op, const char* arg1, const char* arg2)
 {
     if (fr != FR_OK) {
@@ -342,6 +343,12 @@ void ffw_del_type_err(const char* path, bool want_dir)
              path, want_dir ? PSTR("not") : PSTR("is"));
 }
 
+/** @brief Print a formatted copy diagnostic when fr is not FR_OK.
+ * @param fr FatFs result to check.
+ * @param src Source path.
+ * @param dst Destination path.
+ * @return Original FatFs result.
+ */
 static FRESULT copy_err(FRESULT fr, const char* src, const char* dst)
 {
     return ffw_check(fr, PSTR("copying"), src, dst);
@@ -354,6 +361,11 @@ FRESULT ffw_delete(const TCHAR* path, const TCHAR* dummy)
     return ffw_del_err(fr == FR_OK ? f_unlink(path) : fr, path);
 }
 
+/** @brief Delete a path after verifying whether it is a directory or a file.
+ * @param path Target FAT path.
+ * @param want_dir True to require a directory, false to require a regular file.
+ * @return FatFs result, with a diagnostic on failure or type mismatch.
+ */
 static FRESULT delete_typed(const TCHAR* path, bool want_dir)
 {
     FILINFO fno;
@@ -380,11 +392,20 @@ FRESULT ffw_delete_dir(const TCHAR* path, const TCHAR* dummy)
 }
 
 #if FEAT_RECURSIVE
+/** @brief Recognize the `.` and `..` directory entries.
+ * @param name Entry filename.
+ * @return True for `.` or `..`.
+ */
 static bool is_dot_entry(const char* name)
 {
     return name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'));
 }
 
+/** @brief Test whether child equals parent or lies beneath it.
+ * @param parent Normalized absolute parent path.
+ * @param child Normalized absolute candidate path.
+ * @return True when child is the same path or a descendant of parent.
+ */
 static bool is_same_or_descendant(const char* parent, const char* child)
 {
     size_t plen = strlen(parent);
@@ -395,6 +416,9 @@ static bool is_same_or_descendant(const char* parent, const char* child)
     return strncasecmp(child, parent, plen) == 0 && child[plen] == '/';
 }
 
+/** @brief Remove the last path component from an absolute path in place.
+ * @param[in,out] path Writable normalized absolute path.
+ */
 static void strip_last_component(char* path)
 {
     char* slash = strrchr(path, '/');
@@ -402,6 +426,10 @@ static void strip_last_component(char* path)
         slash[slash == path ? 1 : 0] = '\0';
 }
 
+/** @brief Check whether abs_path is the current working directory or an ancestor of it.
+ * @param abs_path Normalized absolute FAT path.
+ * @return True if deleting abs_path would affect the current working directory.
+ */
 static NOINLINE bool is_cwd_or_ancestor(const char* abs_path)
 {
     char cwd[128];
@@ -411,6 +439,11 @@ static NOINLINE bool is_cwd_or_ancestor(const char* abs_path)
 }
 
 /* Constant-stack iterative post-order deleter. Keeps the 128 B path buffer in the caller. */
+/** @brief Iteratively delete a directory tree using the caller's path buffer.
+ * @param[in,out] cur Mutable 128-byte buffer initialized to the absolute root path.
+ * @param cancelled Optional cancellation flag polled between entries.
+ * @return FR_OK on completion or cancellation, or the first FatFs error.
+ */
 static NOINLINE FRESULT deltree_run(char cur[128], const volatile bool* cancelled)
 {
     FILINFO fno;
@@ -485,6 +518,13 @@ NOINLINE FRESULT ffw_deltree(const TCHAR* path, const volatile bool* cancelled)
 }
 
 /* Constant-stack iterative depth-first directory copier. Path buffers live in caller. */
+/** @brief Iteratively copy a directory tree using caller-supplied path buffers.
+ * @param[in,out] src Mutable 128-byte buffer initialized to the absolute source path.
+ * @param[in,out] dst Mutable 128-byte buffer initialized to the absolute destination path.
+ * @param overwrite True to overwrite existing destination files.
+ * @param cancelled Optional cancellation flag polled between entries.
+ * @return FR_OK on completion or cancellation, or the first FatFs error.
+ */
 static NOINLINE FRESULT copy_tree_run(char src[128], char dst[128], bool overwrite,
                                       const volatile bool* cancelled)
 {
@@ -710,6 +750,7 @@ static bool join_path(char* dst, size_t cap, const char* dir, const char* name)
 /** @brief Enumerate wildcard arguments using caller-supplied path buffers.
  * Kept NOINLINE so the 256 bytes of path buffers stay off this frame.
  * @param operation Callback invoked for each matching path pair.
+ * @param ctx Caller-owned state forwarded to operation.
  * @param count Number of source arguments.
  * @param file Mutable wildcard source arguments.
  * @param dest Optional destination file or directory path.
@@ -776,6 +817,12 @@ static NOINLINE void iterate_paths(ffw_ctx_op_t operation, void* ctx, int count,
     }
 }
 
+/** @brief Adapt a context-free @ref operation_t callback for @ref ffw_iterate_ctx.
+ * @param path_old Matched source path.
+ * @param path_new Resolved destination path, or NULL.
+ * @param ctx Function pointer cast from @ref operation_t.
+ * @return Result returned by the wrapped callback.
+ */
 static FRESULT invoke_op(const TCHAR* path_old, const TCHAR* path_new, void* ctx)
 {
     return ((operation_t)ctx)(path_old, path_new);

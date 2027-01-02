@@ -114,11 +114,12 @@ seed_image = interactive and not (image and Path(image).exists())
 stage_guests = not supplied and (seed_image or (integration and suite in ("both", "guests", "all", "benchmark")))
 test_disasm = integration and (suite == "disasm" or (not supplied and suite in ("both", "all")))
 guest_targets = {"guest", "guest-compare", "sd-card"}.intersection(COMMAND_LINE_TARGETS)
+need_card = stage_guests or "sd-card" in COMMAND_LINE_TARGETS
 assembler, guests, staged = [], [], []
 if test_disasm or stage_guests or guest_targets or "z80asm" in COMMAND_LINE_TARGETS:
     assembler = host_tools.z80asm(host, firmware, build)
-if stage_guests or guest_targets:
-    guests, staged = guest_build.register(host, firmware, assembler, card)
+if need_card or guest_targets:
+    guests, staged = guest_build.register(host, firmware, assembler, card, stage_card=need_card)
 env.AddCustomTarget("z80asm", assembler, None, title="Build z80asm", always_build=False)
 env.AddCustomTarget("guest", guests, None, title="Assemble guest software", always_build=False)
 env.AddCustomTarget("guest-compare", guests, env.Action(guest_build.compare, "Compare guest binaries"),

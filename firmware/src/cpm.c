@@ -375,13 +375,16 @@ void cli_unshare(int argc, char* argv[])
 }
 #endif
 
+/** @brief SD media tracking flags for @ref media_state. */
 enum {
-    MEDIA_MOUNTED = 1,
-    MEDIA_CHANGED = 2,
+    MEDIA_MOUNTED = 1, /**< Card was observed mounted and ready. */
+    MEDIA_CHANGED = 2, /**< Card was dropped and awaits remount notice. */
 };
 
+/** @brief Current SD card mount/change state flags. */
 static uint8_t media_state;
 
+/** @brief Discard all cached disk, CP/M, native FAT, and ACIA handles without flushing. */
 static void drop_stale_media(void)
 {
     simh_image_drop_all();
@@ -393,6 +396,9 @@ static void drop_stale_media(void)
     acia_drop_files();
 }
 
+/** @brief Poll SD card readiness and drop stale state or announce remount.
+ * @param probe True to issue CTRL_PROBE when the card appears initialized.
+ */
 static void check_media(bool probe)
 {
     DSTATUS st = disk_status(DRV_MMC);

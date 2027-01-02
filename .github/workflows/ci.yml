@@ -90,10 +90,10 @@ jobs:
     if: fromJSON(needs.plan.outputs.tasks).checks
     runs-on: ubuntu-26.04
     steps:
-      - &checkout
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          submodules: true
       - *python
       - *pio
       - name: Install Clang and the AVR headers
@@ -113,7 +113,10 @@ jobs:
     if: fromJSON(needs.plan.outputs.tasks).compare
     runs-on: ubuntu-26.04
     steps:
-      - *checkout
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - *python
       - *pio
       - run: |

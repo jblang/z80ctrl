@@ -172,6 +172,15 @@ int8_t find_pgm_string(const char* text, PGM_P packed_list, uint8_t count)
     return -1;
 }
 
+/** @brief Partition argv into option flags and positional arguments in place.
+ * @param argc Argument count including the command name.
+ * @param[in,out] argv Argument vector compacted to command name plus non-option entries.
+ * @param dos True for DOS `/` option syntax, false for Unix `-` option syntax.
+ * @param ufn Callback invoked for each Unix flag character (when dos is false).
+ * @param dfn Callback invoked for each DOS option token (when dos is true).
+ * @param ctx Caller-owned state passed to ufn or dfn.
+ * @return Remaining argument count, or -1 on an unrecognized Unix option.
+ */
 static int parse_opts_core(int argc, char* argv[], bool dos,
                            opt_unix_fn ufn, opt_dos_fn dfn, void* ctx)
 {
@@ -214,11 +223,17 @@ int parse_dos_opts(int argc, char* argv[], opt_dos_fn match, void* ctx)
     return parse_opts_core(argc, argv, true, NULL, match, ctx);
 }
 
+/** @brief Context used by @ref parse_flag_opts callbacks. */
 typedef struct {
-    PGM_P flags;
-    uint8_t* mask;
+    PGM_P flags;   /**< Program-memory string of accepted single-character flags. */
+    uint8_t* mask; /**< Output bitmask indexed by position in flags. */
 } flag_opt_ctx_t;
 
+/** @brief Match a Unix single-character option flag and set its bit in ctx.
+ * @param flag Option character without the leading `-`.
+ * @param ctx Pointer to @ref flag_opt_ctx_t.
+ * @return True if flag matched an entry in flags, otherwise false.
+ */
 static bool match_flag_unix(char flag, void* ctx)
 {
     flag_opt_ctx_t* fc = ctx;
@@ -233,6 +248,11 @@ static bool match_flag_unix(char flag, void* ctx)
     }
 }
 
+/** @brief Match a single-character DOS option token (case-insensitive).
+ * @param spec Option text without the leading `/`.
+ * @param ctx Pointer to @ref flag_opt_ctx_t.
+ * @return True if spec matched a single allowed flag, otherwise false.
+ */
 static bool match_flag_dos(const char* spec, void* ctx)
 {
     if (spec[1] != '\0')

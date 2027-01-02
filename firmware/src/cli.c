@@ -441,6 +441,12 @@ static program_t find_in_path(const char* name, char* filename, FILINFO* info, u
     }
 }
 
+/** @brief Look up a program or script on the current directory and search path.
+ * @param name Requested command name or path.
+ * @param[out] filename Destination buffer receiving the resolved path (size MAXBUF).
+ * @param[out] info Metadata for the matched file.
+ * @return Matched program type, or PROGRAM_NONE when not found.
+ */
 static program_t find_program(const char* name, char* filename, FILINFO* info)
 {
     return find_in_path(name, filename, info, FEAT_BDOS_FAT ? PROGRAM_COM : PROGRAM_PRG);
@@ -453,7 +459,7 @@ typedef union {
         char script[MAXBUF]; /**< Resolved script name for nested dispatch. */
         char* args[10];      /**< Up to ten positional arguments (`$0`-`$9`). */
         uint8_t argc;        /**< Number of valid entries in args. */
-    } exec;
+    } exec; /**< Resolved script path and positional arguments. */
 } command_t;
 
 /** @brief Launch a program or hand a resolved script back to the dispatcher.
@@ -571,6 +577,7 @@ void cli_dispatch(char* buf)
     dispatch_line(buf, &scratch);
 }
 
+/** @brief Print the overlong command-line diagnostic. */
 static NOINLINE void line_too_long(void)
 {
     puts_P(PSTR("command line is too long"));

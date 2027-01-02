@@ -480,6 +480,37 @@ class SdCatalogTests(unittest.TestCase):
             sd_catalog.extract_archive(src, Path(td), members, expected_sha256="0" * 64)
         self.assertIsNotNone(expected_sha)
 
+    def test_guest_build_register_without_stage_card_skips_catalog(self):
+        import types
+        from unittest.mock import patch
+
+        class FakeEnv:
+            def Scanner(self, **kwargs):
+                return kwargs
+
+            def Command(self, target, source, action, **kwargs):
+                return target if isinstance(target, list) else [target]
+
+            def Precious(self, nodes):
+                pass
+
+        def fail_catalog(*args, **kwargs):
+            raise AssertionError("should not read catalog")
+
+        fake_scons = types.ModuleType("SCons")
+        fake_action_mod = types.ModuleType("SCons.Action")
+        fake_action_mod.Action = lambda fn, desc=None: (fn, desc)
+        with tempfile.TemporaryDirectory() as td, patch.dict(
+            sys.modules, {"SCons": fake_scons, "SCons.Action": fake_action_mod}
+        ), patch.object(sd_catalog, "iter_staged_entries", fail_catalog), patch.object(
+            sd_catalog, "iter_staged_archives", fail_catalog
+        ):
+            binaries, staged = guest_build.register(
+                FakeEnv(), ROOT / "firmware", "z80asm", Path(td) / "sd-card", stage_card=False
+            )
+        self.assertEqual(len(binaries), len(guest_build.PROGRAMS))
+        self.assertEqual(staged, [])
+
 
 if __name__ == "__main__":
     unittest.main()

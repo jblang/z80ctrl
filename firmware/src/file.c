@@ -125,6 +125,10 @@ typedef struct {
     bool stopped;         /**< Set when the user quits the pager. */
 } dir_state_t;
 
+/** @brief Copy display and sort fields from a FatFs FILINFO record.
+ * @param[out] dst Compact destination entry.
+ * @param src Source FatFs file information.
+ */
 static void copy_dir_entry(dir_entry_t* dst, const FILINFO* src)
 {
     memcpy(dst->fname, src->fname, sizeof dst->fname);
@@ -134,6 +138,11 @@ static void copy_dir_entry(dir_entry_t* dst, const FILINFO* src)
     dst->fattrib = src->fattrib;
 }
 
+/** @brief Parse one DOS `dir` option switch (`/w`, `/a`, `/p`, `/o...`).
+ * @param spec Option text without the leading `/`.
+ * @param ctx Pointer to @ref dir_opts_t.
+ * @return True if the option was recognized and applied.
+ */
 static bool parse_dir_dos_opt(const char* spec, void* ctx)
 {
     dir_opts_t* opts = ctx;
@@ -200,6 +209,11 @@ static bool parse_dir_dos_opt(const char* spec, void* ctx)
     return false;
 }
 
+/** @brief Parse one Unix `ls` option flag.
+ * @param flag Option character without the leading `-`.
+ * @param ctx Pointer to @ref dir_opts_t.
+ * @return True if the flag was recognized and applied.
+ */
 static bool parse_dir_unix_opt(char flag, void* ctx)
 {
     dir_opts_t* opts = ctx;
@@ -216,12 +230,18 @@ static bool parse_dir_unix_opt(char flag, void* ctx)
     }
 }
 
+/** @brief Write a NUL-terminated string followed by a newline to stdout.
+ * @param s String to print.
+ */
 static void put_line(const char* s)
 {
     fputs(s, stdout);
     putchar('\n');
 }
 
+/** @brief Print a five-character `drhsa` attribute string for a FAT entry.
+ * @param fattrib FatFs attribute bitmask.
+ */
 static void print_attrs(BYTE fattrib)
 {
     static const uint8_t attr_bits[5] PROGMEM = { AM_DIR, AM_RDO, AM_HID, AM_SYS, AM_ARC };
@@ -234,6 +254,10 @@ static void print_attrs(BYTE fattrib)
 }
 
 /* Keep MAXBUF off cli_dir()'s frame before dir_run_sorted() allocates its buffer. */
+/** @brief Print the DOS `dir` volume and directory header lines.
+ * @param dir_path Directory path being listed.
+ * @return Number of header lines printed (for pagination).
+ */
 static NOINLINE uint8_t print_dos_dir_header(const char* dir_path)
 {
     uint8_t lines = 0;
@@ -260,6 +284,12 @@ static NOINLINE uint8_t print_dos_dir_header(const char* dir_path)
     return lines;
 }
 
+/** @brief Format and print one directory entry, updating totals and pagination.
+ * @param e Entry to display.
+ * @param opts Active listing options.
+ * @param[in,out] st Counters, column position, and pager state.
+ * @return False if the user cancelled pagination, otherwise true.
+ */
 static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_state_t* st)
 {
     bool is_dir = (e->fattrib & AM_DIR) != 0;
@@ -341,12 +371,22 @@ static bool print_dir_entry(const dir_entry_t* e, const dir_opts_t* opts, dir_st
 }
 
 #if FEAT_DIR_SORT
+/** @brief Return the extension suffix of a filename, or its trailing NUL.
+ * @param name Filename to inspect.
+ * @return Pointer into name at the character after the last `.`, or the end of name.
+ */
 static const char* dir_ext(const char* name)
 {
     const char* dot = strrchr(name, '.');
     return dot ? dot + 1 : name + strlen(name);
 }
 
+/** @brief Compare two directory entries according to the active sort options.
+ * @param a First entry.
+ * @param b Second entry.
+ * @param opts Sort key, direction, and directory-grouping options.
+ * @return Negative, zero, or positive ordering result.
+ */
 static int dir_cmp(const dir_entry_t* a, const dir_entry_t* b, const dir_opts_t* opts)
 {
     if (opts->dirs_first) {
@@ -381,6 +421,14 @@ static int dir_cmp(const dir_entry_t* a, const dir_entry_t* b, const dir_opts_t*
 }
 
 /* Keep the 4.2 KB sort buffer out of cli_dir() so unsorted streaming stays small on stack. */
+/** @brief Buffer, sort, and print matching directory entries on a dedicated frame.
+ * @param dir Open FatFs search directory.
+ * @param[in,out] finfo First matching entry on entry; updated as iteration proceeds.
+ * @param opts Active listing and sort options.
+ * @param[in,out] st Listing counters and pagination state.
+ * @param[out] overflow Set to true if the directory exceeded DIR_SORT_MAX entries.
+ * @return FatFs result from reading the directory.
+ */
 static NOINLINE FRESULT dir_run_sorted(DIR* dir, FILINFO* finfo, const dir_opts_t* opts,
                                        dir_state_t* st, bool* overflow)
 {
@@ -594,6 +642,10 @@ void cli_ren(int argc, char* argv[])
 }
 
 #if FEAT_RECURSIVE
+/** @brief Prompt the user to confirm recursive deletion of a path.
+ * @param path Target path displayed in the confirmation prompt.
+ * @return True if the user answered `y` or `Y`.
+ */
 static bool confirm_delete(const char* path)
 {
     fputs_P(PSTR("delete "), stdout);
@@ -606,6 +658,12 @@ static bool confirm_delete(const char* path)
     return c == 'y' || c == 'Y';
 }
 
+/** @brief Delete one or more paths recursively with optional confirmation.
+ * @param count Number of paths to process.
+ * @param paths Target FAT paths.
+ * @param force True to skip confirmation prompts.
+ * @param dir_only True to require each top-level target to be a directory.
+ */
 static void run_deltree(int count, char* paths[], bool force, bool dir_only)
 {
     for (int i = 0; i < count && !term_cancelled; i++) {
@@ -700,11 +758,18 @@ void cli_label(int argc, char* argv[])
 }
 #endif
 
+/** @brief Attribute bitmask and change mask passed to `attrib_apply()`. */
 typedef struct {
-    BYTE attr;
-    BYTE mask;
+    BYTE attr; /**< Target bit values for bits selected by mask. */
+    BYTE mask; /**< Attribute bits to modify. */
 } attrib_ctx_t;
 
+/** @brief Callback that prints attributes and path for a matched file.
+ * @param path Matched FAT path.
+ * @param dummy Unused second argument for @ref ffw_ctx_op_t.
+ * @param ctx Unused caller context.
+ * @return FatFs result from f_stat().
+ */
 static FRESULT attrib_show(const TCHAR* path, const TCHAR* dummy, void* ctx)
 {
     (void)dummy;
@@ -720,6 +785,12 @@ static FRESULT attrib_show(const TCHAR* path, const TCHAR* dummy, void* ctx)
     return FR_OK;
 }
 
+/** @brief Callback that applies masked attribute changes to a matched file.
+ * @param path Matched FAT path.
+ * @param dummy Unused second argument for @ref ffw_ctx_op_t.
+ * @param ctx Pointer to @ref attrib_ctx_t.
+ * @return FatFs result from ffw_chmod().
+ */
 static FRESULT attrib_apply(const TCHAR* path, const TCHAR* dummy, void* ctx)
 {
     (void)dummy;
@@ -967,6 +1038,11 @@ void cli_sx(int argc, char* argv[])
 #ifndef __AVR__
 /* Host stdio cannot wrap a FatFs handle with avr-libc's fdev_setup_stream.
  * Match cli_readline's 255-byte limit, including a full line before CRLF. */
+/** @brief Read one line from a script file on the host build.
+ * @param fil Open FatFs file handle.
+ * @param[out] buf Destination line buffer (size MAXBUF).
+ * @return 1 when a line was read, 0 at EOF or error, or -1 if the line exceeded MAXBUF.
+ */
 static int host_script_line(FIL* fil, char buf[MAXBUF])
 {
     size_t len = 0;
@@ -994,12 +1070,14 @@ static int host_script_line(FIL* fil, char buf[MAXBUF])
 }
 #endif
 
+/** @brief Bit layout and nesting limit for @ref script_state. */
 enum {
-    SCRIPT_ECHO_BIT = 0x01,
-    SCRIPT_DEPTH_SHIFT = 1,
-    SCRIPT_MAX_DEPTH = 4,
+    SCRIPT_ECHO_BIT = 0x01,  /**< Default echo-on flag for newly opened scripts. */
+    SCRIPT_DEPTH_SHIFT = 1,  /**< Bit offset of the active script nesting counter. */
+    SCRIPT_MAX_DEPTH = 4,    /**< Maximum simultaneous nested script executions. */
 };
 
+/** @brief Packed default echo flag and active script nesting depth. */
 static uint8_t script_state;
 
 void cli_echo(int argc, char* argv[])
@@ -1037,6 +1115,10 @@ void cli_rem(int argc, char* argv[])
     (void)argv;
 }
 
+/** @brief Advance past spaces and tabs.
+ * @param p Input string pointer.
+ * @return Pointer to the first non-whitespace character or terminating NUL.
+ */
 static char* skip_ws(char* p)
 {
     while (*p == ' ' || *p == '\t')
@@ -1044,6 +1126,9 @@ static char* skip_ws(char* p)
     return p;
 }
 
+/** @brief Strip trailing CR and LF characters from a buffer in place.
+ * @param[in,out] buf NUL-terminated line buffer to trim.
+ */
 static void strip_eol(char* buf)
 {
     size_t len = strlen(buf);
@@ -1051,6 +1136,12 @@ static void strip_eol(char* buf)
         buf[--len] = '\0';
 }
 
+/** @brief Read one script line using AVR stdio or the host FatFs reader.
+ * @param fil Open FatFs handle (used on host builds).
+ * @param stream Open AVR stdio stream (used on AVR builds).
+ * @param[out] buf Destination line buffer (size MAXBUF).
+ * @return 1 on success, 0 at EOF, or -1 when a line exceeds MAXBUF.
+ */
 static int read_script_line(FIL* fil, FILE* stream, char buf[MAXBUF])
 {
 #ifdef __AVR__
@@ -1062,18 +1153,20 @@ static int read_script_line(FIL* fil, FILE* stream, char buf[MAXBUF])
 #endif
 }
 
+/** @brief Script directive indices matching @ref script_dirs. */
 enum {
-    SDIR_ECHO_ON,
-    SDIR_ECHO_OFF,
+    SDIR_ECHO_ON,  /**< Enable command echoing (`echo_on`). */
+    SDIR_ECHO_OFF, /**< Disable command echoing (`echo_off`). */
 #if FEAT_SCRIPT_FLOW
-    SDIR_IF,
-    SDIR_GOTO,
-    SDIR_EXIT,
-    SDIR_RETURN,
+    SDIR_IF,       /**< Conditional execution (`if`). */
+    SDIR_GOTO,     /**< Jump to label (`goto`). */
+    SDIR_EXIT,     /**< Exit the current script (`exit`). */
+    SDIR_RETURN,   /**< Return from the current script (`return`). */
 #endif
-    SDIR_COUNT
+    SDIR_COUNT     /**< Total number of recognized directives. */
 };
 
+/** @brief Packed program-memory names of script directives ordered by `SDIR_*`. */
 static const char script_dirs[] PROGMEM =
     "echo_on\0"
     "echo_off\0"
@@ -1085,6 +1178,11 @@ static const char script_dirs[] PROGMEM =
 #endif
     ;
 
+/** @brief Match the leading directive keyword on a script line.
+ * @param line Mutable script line starting at the first non-whitespace byte.
+ * @param[out] rest Optional output receiving the trailing arguments after whitespace.
+ * @return Matching `SDIR_*` index, or -1 if the line is not a directive.
+ */
 static int8_t match_script_dir(char* line, char** rest)
 {
     char* p = line;
@@ -1099,6 +1197,13 @@ static int8_t match_script_dir(char* line, char** rest)
     return idx;
 }
 
+/** @brief Expand `$0`-`$9` and `%0`-`%9` placeholders (and doubled escapes) in place.
+ * @param[in,out] buf Line buffer to expand (size MAXBUF).
+ * @param script Script path used for `$0` when argv is empty.
+ * @param argc Number of entries in argv.
+ * @param argv Positional script arguments.
+ * @return True on success, or false if expansion exceeded MAXBUF.
+ */
 static NOINLINE bool expand_script_line(char buf[MAXBUF], const char* script, int argc, char* argv[])
 {
     char tmp[MAXBUF];
@@ -1134,16 +1239,25 @@ too_long:
 }
 
 #if FEAT_SCRIPT_FLOW
+/** @brief Test whether a trimmed script line defines a `:label`.
+ * @param line Trimmed script line.
+ * @return True if line begins with `:` followed by a letter or underscore.
+ */
 static bool is_label_line(const char* line)
 {
     return line[0] == ':' && (isalpha((unsigned char)line[1]) || line[1] == '_');
 }
 
+/** @brief Non-owning whitespace-delimited token slice inside a script line. */
 typedef struct {
-    char* ptr;
-    size_t len;
+    char* ptr;  /**< Start of the token in the mutable line buffer. */
+    size_t len; /**< Token length in bytes. */
 } script_tok_t;
 
+/** @brief Extract the next whitespace-delimited token and advance the cursor.
+ * @param[in,out] p Cursor updated to point immediately after the token.
+ * @return Token slice (len is zero at end of line).
+ */
 static script_tok_t next_script_tok(char** p)
 {
     char* start = skip_ws(*p);
@@ -1154,6 +1268,13 @@ static script_tok_t next_script_tok(char** p)
     return (script_tok_t){ start, (size_t)(end - start) };
 }
 
+/** @brief Rewind a script and position it immediately after the named `:label`.
+ * @param fil Open FatFs handle for the script.
+ * @param stream Open AVR stdio stream (used on AVR builds).
+ * @param target Label name with or without a leading `:`.
+ * @param buf Scratch line buffer (size MAXBUF).
+ * @return True if the label was found, false on error, cancel, or missing label.
+ */
 static bool seek_script_label(FIL* fil, FILE* stream, const char* target, char buf[MAXBUF])
 {
     if (*target == ':')
@@ -1199,6 +1320,11 @@ static bool seek_script_label(FIL* fil, FILE* stream, const char* target, char b
     return found;
 }
 
+/** @brief Compare a token slice case-insensitively against a program-memory literal.
+ * @param tok Mutable token slice temporarily NUL-terminated during comparison.
+ * @param lit Program-memory NUL-terminated keyword to compare against.
+ * @return True if tok matches lit.
+ */
 static bool tok_is_P(script_tok_t tok, PGM_P lit)
 {
     char saved = tok.ptr[tok.len];
@@ -1208,6 +1334,11 @@ static bool tok_is_P(script_tok_t tok, PGM_P lit)
     return eq;
 }
 
+/** @brief Evaluate a script `if` condition and locate the conditional command.
+ * @param args Mutable argument text following the `if` keyword.
+ * @param[out] tail Receives the command text to run when the condition holds.
+ * @return True if the condition holds and a non-empty command follows.
+ */
 static bool eval_script_if(char* args, char** tail)
 {
     bool negate = false;
