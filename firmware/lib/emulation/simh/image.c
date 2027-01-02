@@ -208,13 +208,14 @@ static bool floppy_blocks(uint32_t blocks)
 /** @brief Identify media addressable by a controller in the selected slot.
  * @param slot Newly opened image with its cursor at the start.
  * @param unit Monitor drive number (0–7 for A–H, 8–11 for I–L).
- * @param mode Mount mode: zero to auto-detect, SIMH_MOUNT_AUTO for numbered
- * discovery, SIMH_MOUNT_128 for 128-byte AltairZ80 HDSK, or SIMH_MOUNT_512
- * for raw 512-byte hard disk geometry.
+ * @param mode Mount mode: zero to auto-detect, SIMH_MOUNT_128 for 128-byte
+ * AltairZ80 HDSK, or SIMH_MOUNT_512 for raw 512-byte hard disk geometry,
+ * optionally OR'd with SIMH_MOUNT_AUTO for quiet automatic discovery.
  * @return FatFs result. An unsupported layout leaves the format unknown.
  */
 static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, uint8_t mode)
 {
+    uint8_t geom = mode & ~SIMH_MOUNT_AUTO;
     FSIZE_t size = f_size(&slot->fp);
     if (unit < SIMH_DRIVE_COUNT) {
 #if FEAT_SIMH_FLOPPY
@@ -232,22 +233,24 @@ static NOINLINE FRESULT detect_format(simh_image_t* slot, uint8_t unit, uint8_t 
         }
 #endif
 #if FEAT_BLOCK_DISK
-        if (mode != SIMH_MOUNT_128 && size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE))
+        if (geom != SIMH_MOUNT_128 && size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE))
             slot->format = SIMH_IMAGE_HDSK;
 #endif
 #if !FEAT_SIMH_FLOPPY && !FEAT_BLOCK_DISK
         (void)mode;
+        (void)geom;
 #endif
     } else {
 #if FEAT_SIMH_HDSK
         if (size && size % SIMH_BLOCK_SIZE == 0 && !floppy_blocks(size / SIMH_BLOCK_SIZE)) {
-            if (mode == SIMH_MOUNT_128 && size != SIMH_HDSK_BYTES)
+            if (geom == SIMH_MOUNT_128 && size != SIMH_HDSK_BYTES)
                 return FR_OK;
             slot->format = SIMH_IMAGE_HDSK;
-            slot->hdsk_simh = mode == SIMH_MOUNT_128 || (!mode && size == SIMH_HDSK_BYTES);
+            slot->hdsk_simh = geom == SIMH_MOUNT_128 || (!mode && size == SIMH_HDSK_BYTES);
         }
 #else
         (void)mode;
+        (void)geom;
 #endif
     }
     return FR_OK;
@@ -260,7 +263,7 @@ void simh_invalid_drive_error(uint8_t max_drive)
 
 bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
 {
-    bool automatic = FEAT_HARD_DISK && mode == SIMH_MOUNT_AUTO;
+    bool automatic = FEAT_HARD_DISK && (mode & SIMH_MOUNT_AUTO);
     if (unit >= SIMH_IMAGE_COUNT) {
         if (!automatic)
             simh_invalid_drive_error(SIMH_IMAGE_COUNT - 1);
@@ -308,28 +311,39 @@ bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode)
 }
 
 #if FEAT_HARD_DISK
-NOINLINE void simh_image_discover(bool simh)
+NOINLINE void simh_image_discover(uint8_t mode)
 {
     uint8_t first = 0, count = SIMH_DRIVE_COUNT;
+    PGM_P tmpl = PSTR("/ROMWBW/HD0.IMG");
+    uint8_t pos = sizeof "/ROMWBW/HD" - 1;
+    char base = '0';
+    uint8_t mount_mode = SIMH_MOUNT_AUTO;
 #if FEAT_SIMH_HDSK
-    if (simh) {
+    if (mode == SIMH_DISCOVER_ROMWBW_SIMH) {
         first = SIMH_HDSK_FIRST;
         count = 2; /* RomWBW hdsk.asm defines HDSK0 and HDSK1 (I: and J:). */
+    } else if (mode == SIMH_DISCOVER_ALTAIR) {
+        first = SIMH_HDSK_FIRST;
+        count = SIMH_HDSK_COUNT;
+        tmpl = PSTR("/SIMH/I.DSK");
+        pos = sizeof "/SIMH/" - 1;
+        base = 'I';
+        mount_mode = SIMH_MOUNT_AUTO | SIMH_MOUNT_128;
     }
-    /* Release automatic mounts from the other mode so numbered files can move. */
+    /* Release automatic mounts from other modes so automatic images can move. */
     for (uint8_t unit = 0; unit < SIMH_IMAGE_COUNT; ++unit)
         if ((unit < first || unit >= first + count) && slots[unit].mounted && slots[unit].automatic)
             simh_image_unmount(unit);
 #else
-    (void)simh;
+    (void)mode;
 #endif
     char path[sizeof "/ROMWBW/HD0.IMG"];
-    strcpy_P(path, PSTR("/ROMWBW/HD0.IMG"));
+    strcpy_P(path, tmpl);
     for (uint8_t i = 0; i < count; ++i) {
         const simh_image_t* slot = &slots[first + i];
         if (!slot->mounted || slot->automatic) {
-            path[sizeof "/ROMWBW/HD" - 1] = '0' + i;
-            simh_image_mount(first + i, path, SIMH_MOUNT_AUTO);
+            path[pos] = base + i;
+            simh_image_mount(first + i, path, mount_mode);
         }
     }
 }

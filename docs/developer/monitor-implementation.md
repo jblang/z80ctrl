@@ -48,8 +48,8 @@ Console and script input share one pipeline in [cli.c](../../firmware/src/cli.c)
 | --- | --- | --- |
 | Native `.PRG` | [dma.c](../../firmware/lib/emulation/dma.c) (via `cli.c`) | Reads the 6-byte `A5h` header, selects banks, loads payload, writes the optional 257-byte argument area, writes `JP entry` when entry ≥ `0003h`, and starts the Z80. |
 | Standalone `.COM` | `cli_runcom()` in [cpm.c] | Loads the `.COM` at `0100h`, loads `zsdos.bin` above it, fills default FCBs and the `0080h` command tail, and resets to `F0FDh` (see [standalone ZSDOS runtime]). |
-| AltairZ80 floppy | `cli_boot()` in [cpm.c] | Mounts slot 0 if specified, loads 137-byte interleaved sectors via `simh_floppy_bootload()`, loads `/SIMHBOOT.BIN` for SIMH images, and resets to `0000h`. |
-| RomWBW | `cli_romwbw()` in [cpm.c] | Classifies the ROM via `identify_rom()` (`ROM_NATIVE` `Z8CI\x02` vs `ROM_SIMH` `SBC_simh_z80ctrl`), checks memory size (`384 KiB` on `MEM_512K_RAM`, `512 KiB` on `MEM_512K_ROM_RAM`), calls `simh_image_discover()`, streams the ROM via `NOINLINE stream_rom()`, resets to `0000h`, and calls `simh_image_lock(true)` (see [RomWBW port]). |
+| AltairZ80 floppy | `cli_boot()` in [cpm.c] | Mounts 1–8 images on slots 0–7 (`A:`–`H:`), loads 137-byte interleaved sectors via `simh_floppy_bootload()`, loads `/SIMHBOOT.BIN` for SIMH images, calls `simh_image_discover(SIMH_DISCOVER_ALTAIR)` when `FEAT_SIMH_HDSK=1`, and resets to `0000h`. |
+| RomWBW | `cli_romwbw()` in [cpm.c] | Classifies the ROM via `identify_rom()` (`ROM_NATIVE` `Z8CI\x02` vs `ROM_SIMH` `SBC_simh_z80ctrl`), checks memory size (`384 KiB` on `MEM_512K_RAM`, `512 KiB` on `MEM_512K_ROM_RAM`), calls `simh_image_discover()` with `SIMH_DISCOVER_ROMWBW` or `SIMH_DISCOVER_ROMWBW_SIMH`, streams the ROM via `NOINLINE stream_rom()`, resets to `0000h`, and calls `simh_image_lock(true)` (see [RomWBW port]). |
 
 Loaders call `z80_end_session()` to release prior guest handles before starting
 a new session. RomWBW keeps disk mounts locked across pause/resume until an
@@ -58,8 +58,8 @@ explicit `reset` or guest exit. `stream_rom()` is marked `NOINLINE` so its
 
 ### AltairZ80 floppy boot
 
-With `FEAT_SIMH_FLOPPY` enabled, `cli_boot()` in [cpm.c] mounts the requested
-image in slot 0 or uses the image already there. The [disk image layer]
+With `FEAT_SIMH_FLOPPY` enabled, `cli_boot()` in [cpm.c] mounts one to eight
+requested images starting at slot 0 (`A:`–`H:`). The [disk image layer]
 identifies the format, and the [floppy controller] accepts original Altair and
 SIMH AltairZ80 images.
 
@@ -72,7 +72,10 @@ Original Altair disks start at sector 0. SIMH skips four records on track 0,
 so the first read is sector 8. The SIMH BIOS also expects a 256-byte
 bootstrap at `FF00h`. If loading `/SIMHBOOT.BIN` fails, the monitor returns
 before copying any records. Only after a successful load does `cli_boot()`
-reset the Z80 to address zero and start execution.
+call `simh_image_discover(SIMH_DISCOVER_ALTAIR)` (when `FEAT_SIMH_HDSK=1`) to
+auto-mount `/SIMH/I.DSK` through `L.DSK` on unmounted `I:`–`L:` slots, reset
+the Z80 to address zero, and start execution. Automatic mounts from RomWBW
+are released, while manual mounts on `I:`–`L:` are preserved.
 
 After changing the controller or image layer, [check disk writes across a
 reboot].

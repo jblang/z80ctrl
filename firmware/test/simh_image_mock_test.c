@@ -176,7 +176,7 @@ static void test_numbered_images(void)
     add_vfile("/ROMWBW/HD7.IMG", 1024 * 512UL, 0);
     add_vfile("/MANUAL.IMG", 512, 0);
     assert(simh_image_mount(2, "/MANUAL.IMG", 0));
-    simh_image_discover(false);
+    simh_image_discover(SIMH_DISCOVER_ROMWBW);
     assert(simh_image_get(0)->mounted && simh_image_get(1)->mounted &&
            simh_image_get(2)->mounted && simh_image_get(7)->mounted);
     assert(simh_image_get(0)->automatic && simh_image_get(1)->automatic &&
@@ -185,7 +185,7 @@ static void test_numbered_images(void)
 #if FEAT_SIMH_HDSK
     assert(!simh_image_get(8)->mounted && !simh_image_get(9)->mounted &&
            !simh_image_get(10)->mounted && !simh_image_get(11)->mounted);
-    simh_image_discover(true);
+    simh_image_discover(SIMH_DISCOVER_ROMWBW_SIMH);
     assert(!simh_image_get(0)->mounted && !simh_image_get(1)->mounted &&
            simh_image_get(2)->mounted && !simh_image_get(7)->mounted);
     assert(!simh_image_get(2)->automatic && f_size(&simh_image_get(2)->fp) == 512);
@@ -194,10 +194,51 @@ static void test_numbered_images(void)
     assert(simh_image_get(9)->mounted && simh_image_get(9)->automatic &&
            simh_image_get(9)->format == SIMH_IMAGE_HDSK && !simh_image_get(9)->hdsk_simh);
     assert(!simh_image_get(10)->mounted && !simh_image_get(11)->mounted);
-    simh_image_discover(false);
+    simh_image_discover(SIMH_DISCOVER_ROMWBW);
     assert(simh_image_get(0)->mounted && simh_image_get(1)->mounted &&
            simh_image_get(2)->mounted && simh_image_get(7)->mounted);
     assert(!simh_image_get(8)->mounted && !simh_image_get(9)->mounted);
+
+    add_vfile("/SIMH/I.DSK", SIMH_HDSK_BYTES, 0);
+    add_vfile("/SIMH/J.DSK", SIMH_HDSK_BYTES, 0);
+    add_vfile("/SIMH/K.DSK", 4096, 0);
+    add_vfile("/SIMH/L.DSK", SIMH_HDSK_BYTES, 0);
+    add_vfile("/CUSTOM.DSK", SIMH_HDSK_BYTES, 0);
+    simh_image_discover(SIMH_DISCOVER_ALTAIR);
+    assert(!simh_image_get(0)->mounted && !simh_image_get(1)->mounted &&
+           simh_image_get(2)->mounted && !simh_image_get(7)->mounted);
+    assert(!simh_image_get(2)->automatic && f_size(&simh_image_get(2)->fp) == 512);
+    assert(simh_image_get(8)->mounted && simh_image_get(8)->automatic &&
+           simh_image_get(8)->format == SIMH_IMAGE_HDSK && simh_image_get(8)->hdsk_simh);
+    assert(simh_image_get(9)->mounted && simh_image_get(9)->automatic &&
+           simh_image_get(9)->format == SIMH_IMAGE_HDSK && simh_image_get(9)->hdsk_simh);
+    assert(!simh_image_get(10)->mounted);
+    assert(simh_image_get(11)->mounted && simh_image_get(11)->automatic &&
+           simh_image_get(11)->format == SIMH_IMAGE_HDSK && simh_image_get(11)->hdsk_simh);
+
+    /* A manual mount on J: survives discovery across all three modes. */
+    assert(simh_image_mount(9, "/CUSTOM.DSK", 0));
+    simh_image_discover(SIMH_DISCOVER_ALTAIR);
+    assert(simh_image_get(8)->mounted && simh_image_get(8)->automatic && simh_image_get(8)->hdsk_simh);
+    assert(simh_image_get(9)->mounted && !simh_image_get(9)->automatic && simh_image_get(9)->hdsk_simh);
+    assert(!simh_image_get(10)->mounted);
+    assert(simh_image_get(11)->mounted && simh_image_get(11)->automatic && simh_image_get(11)->hdsk_simh);
+
+    simh_image_discover(SIMH_DISCOVER_ROMWBW_SIMH);
+    assert(simh_image_get(8)->mounted && simh_image_get(8)->automatic && !simh_image_get(8)->hdsk_simh);
+    assert(simh_image_get(9)->mounted && !simh_image_get(9)->automatic && simh_image_get(9)->hdsk_simh);
+    assert(!simh_image_get(11)->mounted);
+
+    simh_image_discover(SIMH_DISCOVER_ALTAIR);
+    assert(simh_image_get(8)->mounted && simh_image_get(8)->automatic && simh_image_get(8)->hdsk_simh);
+    assert(simh_image_get(9)->mounted && !simh_image_get(9)->automatic && simh_image_get(9)->hdsk_simh);
+    assert(simh_image_get(11)->mounted && simh_image_get(11)->automatic && simh_image_get(11)->hdsk_simh);
+
+    simh_image_discover(SIMH_DISCOVER_ROMWBW);
+    assert(simh_image_get(0)->mounted && simh_image_get(1)->mounted &&
+           simh_image_get(2)->mounted && simh_image_get(7)->mounted);
+    assert(!simh_image_get(8)->mounted && simh_image_get(9)->mounted && !simh_image_get(9)->automatic &&
+           !simh_image_get(11)->mounted);
 #endif
     reset_vfiles();
 }
@@ -270,7 +311,7 @@ static void test_image_formats(void)
     const uint32_t sizes[] = { 368640UL, 737280UL, 1182720UL, 1228800UL, 1474560UL };
     for (unsigned i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
         add_vfile("/ROMWBW/HD0.IMG", sizes[i], 0);
-        simh_image_discover(false);
+        simh_image_discover(SIMH_DISCOVER_ROMWBW);
         assert(!simh_image_get(0)->mounted);
         assert(!simh_image_mount(0, "/ROMWBW/HD0.IMG", 0));
         reset_vfiles();

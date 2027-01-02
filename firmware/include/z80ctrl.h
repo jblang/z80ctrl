@@ -118,12 +118,14 @@ void cli_coleco(int argc, char* argv[]);
 
 /* cpm.c */
 #if FEAT_SIMH_FLOPPY
-/** @brief Boot the mounted AltairZ80 or original Altair floppy in unit 0.
+/** @brief Mount 1–8 floppy images starting at unit 0 (A–H) and boot unit 0.
  *
- * A failed mount or bootstrap load leaves execution in the monitor.
- * @param argc Argument count including the command name.
- * @param argv Command name followed by an optional image path to mount in unit
- *     0 first.
+ * When `FEAT_SIMH_HDSK` is enabled, a successful bootload refreshes
+ * `/SIMH/I.DSK` through `L.DSK` on unmounted `I:`–`L:` slots (preserving manual
+ * mounts and releasing automatic RomWBW mounts). A failed mount or bootstrap
+ * load leaves execution in the monitor.
+ * @param argc Argument count including the command name (2–9).
+ * @param argv Command name followed by 1–8 image paths to mount on units 0–7.
  */
 void cli_boot(int argc, char* argv[]);
 #endif

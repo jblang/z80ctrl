@@ -7,7 +7,7 @@ from .fixtures import mtools, require
 
 # The disk builder and the package check use the same portable console.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from cpm3_image import CPM_A, GuestConsole
+from cpm3_image import CPM_A, GuestConsole, MONITOR
 
 
 def run(workdir, runner, card):
@@ -35,9 +35,10 @@ def run(workdir, runner, card):
 
     with image.with_suffix(".log").open("w", encoding="utf-8") as log:
         with GuestConsole(runner, image) as guest:
-            log.write(guest.command("mount B: /simh/app.dsk"))
-            log.write(guest.command("mount J: /simh/j.dsk"))
-            boot = guest.command("boot /simh/cpm2.dsk", CPM_A)
+            usage = guest.command("boot")
+            log.write(usage)
+            require("usage: boot <file> [file ...]" in usage, image, "boot requires an image", usage)
+            boot = guest.command("boot /simh/cpm2.dsk /simh/app.dsk", CPM_A)
             log.write(boot)
             require("CP/M Version 2.2" in boot, image, "CP/M 2.2 boot", boot)
             listing = guest.command("DIR J:", CPM_A)
@@ -49,10 +50,25 @@ def run(workdir, runner, card):
             require("120" in result.split(), image, "5! = 120", result)
             guest.send(b"\x03")
             guest.expect(CPM_A)
-            guest.finish()
+            guest.send(b"\x1d")
+            guest.expect(MONITOR)
+            mounts = guest.command("mount")
+            log.write(mounts)
+            for entry in (
+                "A: CPM2.DSK (R/W)",
+                "B: APP.DSK (R/W)",
+                "I: I.DSK (R/W) HDSK SIMH",
+                "J: J.DSK (R/W) HDSK SIMH",
+                "K: K.DSK (R/W) HDSK SIMH",
+                "L: L.DSK (R/W) HDSK SIMH",
+            ):
+                require(entry in mounts, image, f"mounted {entry}", mounts)
+            log.write(guest.command("unmount A:"))
+            log.write(guest.command("unmount B:"))
+            guest.send(b"quit\r")
+            require(guest.proc.wait(timeout=15) == 0, image, "host runner exit", "")
 
         with GuestConsole(runner, image) as guest:
-            log.write(guest.command("mount I: /simh/i.dsk"))
             guest.send(b"boot /simh/cpm3.dsk\r")
             boot = guest.expect(rb"Date format used").decode("latin1")
             log.write(boot)
@@ -68,6 +84,24 @@ def run(workdir, runner, card):
                 log.write(guest.command(command, CPM_A))
                 log.flush()
             guest.finish()
+
+        with GuestConsole(runner, image) as guest:
+            log.write(guest.command("mount I: /simh/l.dsk"))
+            boot = guest.command("boot /simh/cpm2.dsk", CPM_A)
+            log.write(boot)
+            guest.send(b"\x1d")
+            guest.expect(MONITOR)
+            mounts = guest.command("mount")
+            log.write(mounts)
+            for entry in (
+                "I: L.DSK (R/W) HDSK SIMH",
+                "J: J.DSK (R/W) HDSK SIMH",
+                "K: K.DSK (R/W) HDSK SIMH",
+            ):
+                require(entry in mounts, image, f"manual override {entry}", mounts)
+            require("L:" not in mounts, image, "L: unmounted when L.DSK is on I:", mounts)
+            guest.send(b"quit\r")
+            require(guest.proc.wait(timeout=15) == 0, image, "host runner exit", "")
 
     require(mtools("mtype", image, "::/BACK.BIN") == payload, image,
             "byte-exact CP/M 3 file copy", image.with_suffix(".log").read_text())

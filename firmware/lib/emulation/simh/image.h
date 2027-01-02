@@ -78,12 +78,12 @@
 /** @brief Length of an AltairZ80 HDSK image. */
 #define SIMH_HDSK_BYTES 8388608UL
 
-/** @brief Discover a numbered image quietly and refresh it on the next launch. */
-#define SIMH_MOUNT_AUTO 1
 /** @brief Mount as 128-byte AltairZ80 HDSK (slots I–L, exact 8 MiB). */
-#define SIMH_MOUNT_128 2
+#define SIMH_MOUNT_128  1
 /** @brief Mount as 512-byte raw hard disk (skips floppy and 128-byte auto-detection). */
-#define SIMH_MOUNT_512 3
+#define SIMH_MOUNT_512  2
+/** @brief Discover an image quietly and refresh it on the next launch (combinable with 128 or 512). */
+#define SIMH_MOUNT_AUTO 4
 
 /** @brief Live state for one image slot. The table owns the file handle. */
 typedef struct {
@@ -96,7 +96,7 @@ typedef struct {
     bool hdsk_simh : 1; /**< AltairZ80 128-byte HDSK geometry on I–L (default for exact 8 MiB). */
 #endif
 #if FEAT_HARD_DISK
-    bool automatic : 1; /**< Whether the next RomWBW launch refreshes this numbered image. */
+    bool automatic : 1; /**< Whether the next RomWBW or AltairZ80 boot refreshes this automatic image. */
 #endif
 } simh_image_t;
 
@@ -142,20 +142,30 @@ void simh_invalid_drive_error(uint8_t max_drive);
  * Access falls back to read-only if a read/write open is denied.
  * @param unit Slot number, 0 through SIMH_IMAGE_COUNT - 1.
  * @param filename Image path on FAT.
- * @param mode Zero to auto-detect, SIMH_MOUNT_AUTO for numbered discovery,
- * SIMH_MOUNT_128 for 128-byte AltairZ80 HDSK, or SIMH_MOUNT_512 for 512-byte
- * raw hard disk geometry.
+ * @param mode Zero to auto-detect, SIMH_MOUNT_128 for 128-byte AltairZ80 HDSK,
+ * or SIMH_MOUNT_512 for 512-byte raw hard disk geometry. May be OR'd with
+ * SIMH_MOUNT_AUTO for quiet automatic discovery.
  * @return True when a controller can use the mounted image.
  */
 bool simh_image_mount(uint8_t unit, const char* filename, uint8_t mode);
 #if FEAT_HARD_DISK
-/** @brief Refresh numbered RomWBW hard disk images, preserving manual mounts.
- * Native mode refreshes /ROMWBW/HD0.IMG through HD7.IMG in slots A–H.
- * SIMH mode refreshes /ROMWBW/HD0.IMG through HD1.IMG in slots I–J as
- * 512-byte hard disks. Automatic mounts from the other mode are unmounted.
- * @param simh True for a SIMH z80ctrl RomWBW ROM; false for a native ROM.
+/** @brief Discover native RomWBW hard disks (/ROMWBW/HD0.IMG–HD7.IMG in A–H). */
+#define SIMH_DISCOVER_ROMWBW      0
+/** @brief Discover SIMH RomWBW hard disks (/ROMWBW/HD0.IMG–HD1.IMG in I–J, 512-byte). */
+#define SIMH_DISCOVER_ROMWBW_SIMH 1
+/** @brief Discover AltairZ80 hard disks (/SIMH/I.DSK–L.DSK in I–L, 128-byte). */
+#define SIMH_DISCOVER_ALTAIR      2
+
+/** @brief Refresh automatic hard disk images, preserving manual mounts.
+ * SIMH_DISCOVER_ROMWBW refreshes /ROMWBW/HD0.IMG through HD7.IMG in slots A–H.
+ * SIMH_DISCOVER_ROMWBW_SIMH refreshes /ROMWBW/HD0.IMG through HD1.IMG in slots
+ * I–J as 512-byte hard disks. SIMH_DISCOVER_ALTAIR refreshes /SIMH/I.DSK
+ * through L.DSK in slots I–L as 128-byte AltairZ80 hard disks. Automatic
+ * mounts from other modes are unmounted.
+ * @param mode One of SIMH_DISCOVER_ROMWBW, SIMH_DISCOVER_ROMWBW_SIMH, or
+ * SIMH_DISCOVER_ALTAIR.
  */
-void simh_image_discover(bool simh);
+void simh_image_discover(uint8_t mode);
 /** @brief Control mount changes during a RomWBW session.
  * @param locked True to freeze mounts while the guest runs or is paused.
  */

@@ -234,7 +234,7 @@ empty.
 | --- | --- |
 | `mount [drive filename [128\|512]]` | List mounted disk images by letter, FAT short filename and access mode, or mount an existing image. Slots A–H (0–7) accept floppies or RomWBW 512-byte block images; slots I–L (8–11, when `FEAT_SIMH_HDSK=1`) accept SIMH `FDh` hard disks (default: 8 MiB = 128-byte AltairZ80, other sizes = 512-byte). Append `128` (I–L, exact 8 MiB only) or `512` to override sector size. Each file can occupy only one slot. Drive letters accept an optional colon in either case. |
 | `unmount <drive>` | Flush and close the image. Accepts the same letters and numbers as `mount`. |
-| `boot [file]` | Optionally mount a file in slot 0, then boot the floppy in that slot. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats. |
+| `boot <file> [file ...]` | Mount one to eight floppy images starting at `A:` (`A:`–`H:`), auto-mount `/SIMH/I.DSK` through `L.DSK` on unmounted `I:`–`L:` slots (when `FEAT_SIMH_HDSK=1`), and boot `A:`. Manual mounts on `I:`–`L:` take precedence; automatic RomWBW mounts are released. AltairZ80 images require `/SIMHBOOT.BIN`. Original Altair disks boot directly. The loader rejects 512-byte block images and unknown formats in `A:`. |
 | `romwbw [file]` | Load and start a native RomWBW ROM with a matching control interface revision, or an `SBC_simh_z80ctrl` SIMH ROM (when `FEAT_SIMH_HDSK=1`). Defaults to `/ROMWBW/ROMWBW.ROM`. End the session before changing disk mounts. |
 | `share [drive] [directory] [ro]` | List exports if no arguments. A single drive exports the current directory. A single directory exports it as `A:`. Drive takes `A`–`H`, optionally with a colon, or decimal 0–7. Append `ro` after an explicit drive and directory for a read-only export. |
 | `unshare <drive\|all>` | Remove a directory export or all exports. |
@@ -251,11 +251,11 @@ empty.
 Each time you run `romwbw`, the monitor checks `/ROMWBW/HD0.IMG` through
 `HD7.IMG` for slots A–H (block disk units 0–7) when loading a native ROM.
 For an `SBC_simh_z80ctrl` SIMH ROM, it checks `/ROMWBW/HD0.IMG` and `HD1.IMG`
-for slots I–J (512-byte HDSK units 0–1). Switching between native and SIMH
-ROMs unmounts automatic images from the other range while keeping manual
-mounts. The ROM queries the mounted images and registers usable hard disks
-with 512-byte sectors. Floppies in A–H and hard disks in I–L appear as empty
-drives to native RomWBW without warnings.
+for slots I–J (512-byte HDSK units 0–1). Switching between native `romwbw`, SIMH `romwbw` and `boot` unmounts automatic
+images from the other ranges while keeping manual mounts. The ROM queries the
+mounted images and registers usable hard disks with 512-byte sectors. Floppies
+in A–H and hard disks in I–L appear as empty drives to native RomWBW without
+warnings.
 
 To use a different filename, mount it in the monitor before running
 `romwbw`. A manual mount takes precedence over the numbered file in

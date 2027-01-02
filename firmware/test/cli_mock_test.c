@@ -36,7 +36,8 @@ uint8_t screenheight = 24;
 const char z80ctrl_banner[] = "test";
 const char z80ctrl_copyright[] = "test";
 
-static bool com_present, prg_present, mount_ok;
+static bool com_present, prg_present, mount_ok, bootload_ok;
+static int8_t fail_mount_drive;
 static unsigned probes, launches, loads, reads, writes, bootloads, discoveries, session_ends;
 static unsigned builtins, builtin_argc;
 static unsigned net_mounts, net_unmounts, net_unmount_alls, net_lists;
@@ -65,7 +66,7 @@ static bool stale_runtime, shadow_dirs, rom_open;
 enum { ROM_MOCK_NATIVE, ROM_MOCK_BAD, ROM_MOCK_SIMH };
 static bool fail_rom_close;
 static uint8_t rom_mock;
-static bool last_discover_simh;
+static uint8_t last_discover_mode;
 static const char* library_com;
 static const char* library_prg;
 static const char* script;
@@ -85,6 +86,8 @@ static void reset(void)
     term_cancelled = false;
     com_present = prg_present = false;
     mount_ok = true;
+    bootload_ok = true;
+    fail_mount_drive = -1;
     probes = launches = loads = reads = writes = bootloads = discoveries = session_ends = 0;
     builtins = builtin_argc = 0;
     net_mounts = net_unmounts = net_unmount_alls = net_lists = 0;
@@ -105,7 +108,7 @@ static void reset(void)
     rom_size = 384UL * 1024;
     fail_rom_close = false;
     rom_mock = ROM_MOCK_NATIVE;
-    last_discover_simh = false;
+    last_discover_mode = UINT8_MAX;
     stale_runtime = false;
     library_com = library_prg = script = NULL;
     shadow_dirs = false;
@@ -374,7 +377,7 @@ void z80_run(void)
         }
     }
 }
-void simh_image_discover(bool simh) { discoveries++; last_discover_simh = simh; }
+void simh_image_discover(uint8_t mode) { discoveries++; last_discover_mode = mode; }
 const simh_image_t* simh_image_get(uint8_t drive) { return &image_slots[drive]; }
 
 FRESULT f_getshortname(const FIL* fp, TCHAR name[13])
@@ -395,14 +398,15 @@ bool simh_image_mount(uint8_t drive, const char* name, uint8_t flags)
     assert(flags == 0);
 #endif
     assert(drive < SIMH_IMAGE_COUNT);
-    if (mount_ok) {
+    if (mount_ok && (int8_t)drive != fail_mount_drive) {
         image_slots[drive].mounted = 1;
 #if FEAT_SIMH_HDSK
         image_slots[drive].hdsk_simh = flags == SIMH_MOUNT_128 || (!flags && drive >= SIMH_HDSK_FIRST);
 #endif
         snprintf(image_names[drive], sizeof image_names[drive], "%s", name);
+        return true;
     }
-    return mount_ok;
+    return false;
 }
 uint8_t simh_floppy_mount(uint8_t drive, const char* name)
 {
@@ -415,7 +419,7 @@ FRESULT simh_image_unmount(uint8_t drive)
     return FR_OK;
 }
 void simh_floppy_unmount(uint8_t drive) { simh_image_unmount(drive); }
-int simh_floppy_bootload(void) { bootloads++; return 0; }
+int simh_floppy_bootload(void) { bootloads++; return bootload_ok; }
 static unsigned listed, attached;
 void acia_list(void) { listed++; }
 bool acia_attach(uint8_t port, uint8_t dir, uint8_t mode, const char* filename)
@@ -917,22 +921,76 @@ static void check_search_path(void)
 static void check_programs(void)
 {
     reset();
-    mount_ok = false;
-    dispatch("boot replacement.dsk");
-    assert(bootloads == 0 && launches == 0);
-    mount_ok = true;
-    dispatch("boot replacement.dsk");
-    assert(bootloads == FEAT_SIMH_FLOPPY);
-    if (!FEAT_SIMH_FLOPPY)
+    last_usage[0] = '\0';
+    dispatch("boot");
+    assert(bootloads == 0 && discoveries == 0 && launches == 0);
+    if (FEAT_SIMH_FLOPPY)
+        assert(!strncmp(last_usage, "boot ", 5));
+    else
         assert(!strncmp(last_message, "unknown command", 15));
+    reset();
+    last_usage[0] = '\0';
+    dispatch("boot a b c d e f g h i");
+    assert(bootloads == 0 && discoveries == 0 && launches == 0);
+    if (FEAT_SIMH_FLOPPY)
+        assert(!strncmp(last_usage, "boot ", 5));
+    else
+        assert(!strncmp(last_message, "unknown command", 15));
+    reset();
+    mount_ok = false;
+    dispatch("boot repl.dsk");
+    assert(bootloads == 0 && discoveries == 0 && launches == 0);
+    reset();
+    fail_mount_drive = 1;
+    dispatch("boot a.dsk b.dsk");
+    assert(bootloads == 0 && discoveries == 0 && launches == 0);
+    reset();
+    bootload_ok = false;
+    dispatch("boot repl.dsk");
+    assert(bootloads == FEAT_SIMH_FLOPPY && discoveries == 0 && launches == 0);
+    reset();
+    memset(image_names, 0, sizeof image_names);
+    dispatch("boot repl.dsk");
+    assert(bootloads == FEAT_SIMH_FLOPPY && launches == FEAT_SIMH_FLOPPY);
+    if (FEAT_SIMH_FLOPPY) {
+        assert(!strcmp(image_names[0], "repl.dsk"));
+        assert(discoveries == FEAT_SIMH_HDSK);
+#if FEAT_SIMH_HDSK
+        assert(last_discover_mode == SIMH_DISCOVER_ALTAIR);
+#endif
+    } else {
+        assert(discoveries == 0 && !strncmp(last_message, "unknown command", 15));
+    }
+    reset();
+    memset(image_names, 0, sizeof image_names);
+    dispatch("boot a.dsk b.dsk c.dsk");
+    if (FEAT_SIMH_FLOPPY) {
+        assert(bootloads == 1 && launches == 1 && discoveries == FEAT_SIMH_HDSK);
+        assert(!strcmp(image_names[0], "a.dsk") && !strcmp(image_names[1], "b.dsk") &&
+               !strcmp(image_names[2], "c.dsk"));
+#if FEAT_SIMH_HDSK
+        assert(last_discover_mode == SIMH_DISCOVER_ALTAIR);
+#endif
+    }
+    reset();
+    memset(image_names, 0, sizeof image_names);
+    dispatch("boot a.dsk b.dsk c.dsk d.dsk e.dsk f.dsk g.dsk h.dsk");
+    if (FEAT_SIMH_FLOPPY) {
+        assert(bootloads == 1 && launches == 1 && discoveries == FEAT_SIMH_HDSK);
+        for (uint8_t i = 0; i < 8; i++)
+            assert(image_names[i][0] == 'a' + i && !strcmp(image_names[i] + 1, ".dsk"));
+#if FEAT_SIMH_HDSK
+        assert(last_discover_mode == SIMH_DISCOVER_ALTAIR);
+#endif
+    }
 
     reset();
     memset(image_slots, 0, sizeof image_slots);
     dispatch("romwbw");
     assert(discoveries == FEAT_HARD_DISK);
-    if (FEAT_HARD_DISK) {
+#if FEAT_HARD_DISK
         assert(launches == 1 && session_ends == 1 && !strcmp(loaded, "/romwbw/romwbw.rom"));
-        assert(!last_discover_simh);
+        assert(last_discover_mode == SIMH_DISCOVER_ROMWBW);
         assert(image_bytes == rom_size);
         image_slots[1] = (simh_image_t){ .mounted = 1, .format = SIMH_IMAGE_HDSK };
         dispatch("romwbw custom.rom");
@@ -951,7 +1009,7 @@ static void check_programs(void)
         assert(launches == prev_launches);
         fail_rom_close = false;
     rom_mock = ROM_MOCK_NATIVE;
-    last_discover_simh = false;
+    last_discover_mode = UINT8_MAX;
         fail_program_load = true;
         dispatch("romwbw");
         assert(launches == prev_launches);
@@ -974,7 +1032,8 @@ static void check_programs(void)
         dispatch("romwbw simh.rom");
 #if FEAT_SIMH_HDSK
         assert(launches == prev_launches + 1 && discoveries == prev_discoveries + 1 &&
-               session_ends == prev_ends + 1 && !strcmp(loaded, "simh.rom") && last_discover_simh);
+               session_ends == prev_ends + 1 && !strcmp(loaded, "simh.rom") &&
+               last_discover_mode == SIMH_DISCOVER_ROMWBW_SIMH);
         rom_size = 256;
         prev_launches = launches;
         prev_discoveries = discoveries;
@@ -989,9 +1048,9 @@ static void check_programs(void)
         last_usage[0] = '\0';
         dispatch("romwbw custom.rom extra");
         assert(launches == prev_launches && !strncmp(last_usage, "romwbw ", 7));
-    } else {
+#else
         assert(!launches && !loads && !strncmp(last_message, "unknown command", 15));
-    }
+#endif
 
     reset();
     com_present = prg_present = true;
@@ -1387,6 +1446,7 @@ int main(void)
         const char* expected;
         bool enabled;
     } usage_checks[] = {
+        { "boot", "boot <file> [file ...]", FEAT_SIMH_FLOPPY },
         { "del", "del <filename>", true },
         { "era", "era <filename>", true },
         { "rm",

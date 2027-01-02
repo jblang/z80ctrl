@@ -8,17 +8,17 @@ any files stored inside.
 
 Quick start
 -----------
-CP/M 2.2 with APP.DSK and J.DSK:
-  mount B: /SIMH/APP.DSK
-  mount J: /SIMH/J.DSK
-  boot /SIMH/CPM2.DSK
+The boot command mounts one or more floppy images starting at A: and
+automatically mounts I.DSK-L.DSK on any unmounted I:-L: drives.
 
-Banked CP/M 3 with I.DSK:
-  mount I: /SIMH/I.DSK
+CP/M 2.2 with APP.DSK:
+  boot /SIMH/CPM2.DSK /SIMH/APP.DSK
+
+Banked CP/M 3:
   boot /SIMH/CPM3.DSK
 
-Press Ctrl+] to return to the monitor, then run "unmount" for each open
-drive before removing the SD card.
+Press Ctrl+] to return to the monitor, run "mount" to see open drives,
+and run "unmount" for each open drive before removing the SD card.
 
 Files
 -----

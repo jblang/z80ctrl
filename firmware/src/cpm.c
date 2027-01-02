@@ -29,7 +29,7 @@
  *
  * | Entry point | Preparation |
  * | --- | --- |
- * | cli_boot() | Boot the AltairZ80 or original Altair image mounted in unit 0 |
+ * | cli_boot() | Mount 1–8 floppies on A–H, discover I–L, and boot unit 0 |
  * | cli_romwbw() | Load the ROM image at address zero |
  * | cli_runcom() | Load a CP/M program at 0100h and prepare its command tail and FCBs |
  *
@@ -71,9 +71,13 @@
 void cli_boot(int argc, char* argv[])
 {
     z80_end_session();
-    if (argc == 2 && !simh_floppy_mount(0, argv[1]))
-        return;
+    for (uint8_t i = 1; i < argc; ++i)
+        if (!simh_floppy_mount(i - 1, argv[i]))
+            return;
     if (simh_floppy_bootload()) {
+#if FEAT_SIMH_HDSK
+        simh_image_discover(SIMH_DISCOVER_ALTAIR);
+#endif
         z80_reset_loaded(0);
         z80_run();
     }
@@ -167,7 +171,7 @@ void cli_romwbw(int argc, char* argv[])
         return;
     }
     z80_end_session();
-    simh_image_discover(kind == ROM_SIMH);
+    simh_image_discover(kind == ROM_SIMH ? SIMH_DISCOVER_ROMWBW_SIMH : SIMH_DISCOVER_ROMWBW);
     FRESULT fr = stream_rom(&file, size);
     FRESULT closed = ffw_close(&file);
     if (fr == FR_OK && closed == FR_OK) {

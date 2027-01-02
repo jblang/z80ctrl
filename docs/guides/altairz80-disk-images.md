@@ -10,21 +10,24 @@ the application disk or boot CP/M 3 with four empty 8 MiB hard disks
 
 ## Boot an AltairZ80 image
 
-Choose a system disk below. The monitor mounts the disk you boot as
-drive `A:`. Changes you make in CP/M stay in the disk image. Back up
-your images before you update the card. Replacing `I.DSK`–`L.DSK` with the
-empty copies from the package erases the files you saved there.
+Choose a system disk below. The monitor mounts the first disk you give to
+`boot` as drive `A:` and any additional disks on `B:` through `H:` in order.
+When `FEAT_SIMH_HDSK` is enabled, a successful boot also mounts `/SIMH/I.DSK`
+through `L.DSK` automatically on any unmounted `I:`–`L:` drives. Manual
+mounts on `I:`–`L:` take precedence over the automatic files. Changes you make
+in CP/M stay in the disk image. Back up your images before you update the
+card. Replacing `I.DSK`–`L.DSK` with the empty copies from the package erases
+the files you saved there.
 
 Before you switch images or remove the card, [close the disks].
 
 ### Boot CP/M 2.2 and run a program from a second disk
 
-Mount the supplied application disk as `B:`, then boot CP/M 2.2.
-Use `DIR` to look for `FAC.COM` on the application disk.
+Boot CP/M 2.2 with the supplied application disk as `B:`. Use `DIR` to look
+for `FAC.COM` on the application disk.
 
 ```text
-Z:\>mount B: /SIMH/APP.DSK
-Z:\>boot /SIMH/CPM2.DSK
+Z:\>boot /SIMH/CPM2.DSK /SIMH/APP.DSK
 ...
 A>DIR B:FAC.COM
 B: FAC      COM
@@ -51,20 +54,20 @@ If CP/M reports `Bad Sector` on `B:`, press **Ctrl+]** to return to the
 monitor. Enter `mount` to check which file is on `B:`. If you mounted the
 wrong file, enter `unmount B:` and repeat the boot steps with `APP.DSK`.
 
-To use a hard disk with CP/M 2.2, enter `mount J: /SIMH/J.DSK` before
-booting. CP/M sees that hard disk as `J:`.
+To use a different hard disk image on `I:`–`L:`, mount it before booting (for
+example, `mount J: /SIMH/CUSTOM.DSK`). Otherwise, `/SIMH/I.DSK` through
+`L.DSK` mount automatically when present.
 
 ### Boot banked CP/M 3
 
 Use the supplied `/SIMH/CPM3.DSK` with the [512 KiB CPU/RAM/RTC board].
 This version of CP/M 3 uses the z80ctrl banking scheme.
 
-Mount the hard disk as `I:` at the monitor, then boot the system disk.
-Look for `z80ctrl banking` in the startup message. At the `A>` prompt,
-enter `DIR` to list the files on the system disk.
+Boot the system disk. `/SIMH/I.DSK` through `L.DSK` mount automatically on
+any unmounted `I:`–`L:` drives. Look for `z80ctrl banking` in the startup
+message. At the `A>` prompt, enter `DIR` to list the files on the system disk.
 
 ```text
-Z:\>mount I: /SIMH/I.DSK
 Z:\>boot /SIMH/CPM3.DSK
 ...
 A>DIR
@@ -115,12 +118,16 @@ After you [close the disks], check the copy in `/OUT` on your computer.
 ## Finish and close the disks
 
 Wait for the CP/M prompt, then press **Ctrl+]** to return to the monitor.
-Enter `mount` to see which images are open. Unmount each one before
-removing the card. If you booted with just the system disk, skip
-`unmount B:`.
+Enter `mount` to see which images are open, including any automatically
+mounted `I:`–`L:` hard disks. Unmount each open drive before removing the
+card.
 
 ```text
 Z:\>unmount I:
+Z:\>unmount J:
+Z:\>unmount K:
+Z:\>unmount L:
+Z:\>unmount B:
 Z:\>unmount A:
 Z:\>
 ```

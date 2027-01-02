@@ -28,7 +28,7 @@ CMD("bdosdbg", 0, 1, "[on|off]", "", cli_bdosdbg)
 CMD("bench", 0, 1, "[micro|debug|records|bdos|floppy|report]", "", cli_bench)
 #endif
 #if FEAT_SIMH_FLOPPY
-CMD("boot", 0, 1, CLI_U_FILENAME_OPT, "boot from specified disk image", cli_boot)
+CMD("boot", 1, 8, CLI_U_FILES, "boot from disk images", cli_boot)
 #endif
 CMD("bus", 0, 0, "", "display low-level bus status", cli_bus)
 CMD("break", 0, 3, "[type [from] [to] | (halt|reset|int|nmi) [on|off] | key [value] | off]", "configure breakpoints, stop signals and the halt key", cli_break)
