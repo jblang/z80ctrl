@@ -4,10 +4,13 @@
 hardware with a disposable SD card). Subsequent commits split guest assembly
 sources (`a75d444`), reorganized `/TOOLS/` and `/DEV/` assemblers with 8
 `.z8c` build scripts (`3072728`), and added vendored Creative Computing BASIC
-Games (`6db5ecd`), bringing the card to 30 Priority 1 packages (129 direct
-catalog files + 105 archive files from `guest/assets/ccgames.zip`, 17
-ASCII/CRLF `readme.txt` files). `native.yml` (Windows/macOS) confirmation
-remains after pushing; Phase 2 and Phase 3 follow.
+Games (`6db5ecd`), added the 5 Infocom games from RomWBW `d_games/u0/`
+in `/GAMES/INFOCOM/`, and integrated the `guest/bbcbasic` submodule to build
+native `BBCBASIC.PRG` in `/DEV/BBCBASIC/`, bringing the card to 32 Priority 1
+packages (152 direct catalog files + 105 archive files from
+`guest/assets/ccgames.zip`, 19 ASCII/CRLF `readme.txt` files, plus
+`BBCBASIC.PRG` assembled by `guest_build.py`). `native.yml` (Windows/macOS)
+confirmation remains after pushing; Phase 2 and Phase 3 follow.
 
 **Next.** Confirm `native.yml` (Windows/macOS) passes after pushing (and
 refresh `z80ctrl.zip` size deltas on a full `pio` package build), then choose
@@ -17,8 +20,8 @@ compilers, launcher scripts, or native z80ctrl language bindings).
 | Phase | Scope | Status |
 | --- | --- | --- |
 | Phase 1 | RomWBW and in-repo baseline: `/TOOLS/`, `/DEV/`, `/SIMH/`, `/DOCS/`, `romwbw/simh.rom`, `README.TXT` files, staging, tests, docs | Complete (Linux + Rev 6 verified; confirm `native.yml` on push) |
-| Phase 2 | Curated examples and user documentation for included Phase 1 tools/toolchains, native language bindings (`HI-TECH C`, `Turbo Pascal`, assemblers), `BBC BASIC` (from SIMH disks), and launcher/tour `.Z8C` scripts | In progress (native C/Pascal/assembler bindings done; launcher scripts and `BBC BASIC` next) |
-| Phase 3 | Optional `/GAMES/`, benchmarks, native `.PRG` utilities, modern Z-machine fiction, hardware demos, fenced upstream source patches | In progress (`/GAMES/CCGAMES/` done; rest optional) |
+| Phase 2 | Curated examples and user documentation for included Phase 1 tools/toolchains, native language bindings (`HI-TECH C`, `Turbo Pascal`, assemblers), `BBC BASIC` (native `.PRG`), and launcher/tour `.Z8C` scripts | In progress (native C/Pascal/assembler bindings and `BBC BASIC` done; launcher scripts next) |
+| Phase 3 | Optional `/GAMES/`, benchmarks, native `.PRG` utilities, modern Z-machine fiction, hardware demos, fenced upstream source patches | In progress (`/GAMES/CCGAMES/` and `/GAMES/INFOCOM/` done; rest optional) |
 
 ## Phase 1 — Completed baseline
 
@@ -38,9 +41,10 @@ compilers, launcher scripts, or native z80ctrl language bindings).
 | --- | --- |
 | `/` | `zsdos.bin`, `FONT.BIN`, `SIMHBOOT.BIN`, `README.TXT`, and `AUTOEXEC.Z8C` (`path /TOOLS;/DEV/Z80ASM`). |
 | `/TOOLS/` | 9 tools on default `path` + `README.TXT`: `ZDE`/`ZDENST`, `ZSID`, `DDT`, `MBASIC`, and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). No assemblers. |
-| `/DEV/<pkg>/` | Self-contained toolchains, samples, and `README.TXT`: `Z80ASM/` (on default `path`), `M80/` (`M80`/`L80`/`LIB80`/`CREF80` + `HELLO.MAC`), `DRASM/` (`ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF`), `HITECHC/`, `TPASCAL/`, and `BASCOM/`. |
+| `/DEV/<pkg>/` | Self-contained toolchains, samples, and `README.TXT`: `Z80ASM/` (on default `path`), `M80/` (`M80`/`L80`/`LIB80`/`CREF80` + `HELLO.MAC`), `DRASM/` (`ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF`), `HITECHC/`, `TPASCAL/`, `BASCOM/`, and `BBCBASIC/`. |
 | `/DOCS/` | `README.TXT`, generated `LICENSES.TXT`, and `DOCS/ZSDOS/` (`ZSDOS.ASM`, `LICENSE.TXT`, `README.TXT`). |
 | `/GAMES/CCGAMES/` | 102 Creative Computing BASIC games, `MENU.BAS` page selector, `MENU1.BAS`, `MENU2.BAS`, `CCGAMES.TXT`, and `README.TXT` (`6db5ecd`). |
+| `/GAMES/INFOCOM/` | 5 Infocom games from RomWBW `d_games/u0/` (`ZORK1`–`ZORK3`, `PLANET`, `HITCH`, `.COM` + `.DAT`, 524,800 B raw / 366,551 B deflated) and `README.TXT`. |
 | `/SIMH/` | `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, generated empty 8 MiB `I.DSK`–`L.DSK`, `SIMHBOOT.TXT`, and `README.TXT`. |
 | `/examples/`, `/tests/`, `/romwbw/` | Existing layout preserved with per-directory `README.TXT`; `/examples/` also holds SLR-ready `.Z80` sources, `Z80CTRL.ASM`, and `PRGMAKE.Z8C`, and `/romwbw/` bundles `romwbw.rom`, `simh.rom`, and `hd0.img`. |
 
@@ -66,6 +70,7 @@ compilers, launcher scripts, or native z80ctrl language bindings).
 | `/DEV/HITECHC/` | HI-TECH Z80 C 3.09-21 | RomWBW `d_hitechc/u0/` & `guest/sd_card/dev/hitechc/` | Standalone unbanked build (`C.COM` + `$EXEC.COM` from `u0/`, not `u1/`) with `CMAKE.Z8C`. Invoke as `C.COM` or `C309` because bare `c` runs monitor `debug`. |
 | `/DEV/TPASCAL/` | Borland Turbo Pascal 3.01A | RomWBW `d_tpascal/u0/` & `guest/sd_card/dev/tpascal/clock.pas` | Pre-configured VT100/ANSI in RomWBW; includes `CLOCK.PAS` and RomWBW samples. |
 | `/DEV/BASCOM/` | Microsoft BASIC-80 Compiler 5.30a | RomWBW `d_bascomp/u0/` & `guest/sd_card/dev/bascom/` | Pairs with `L80` in `/DEV/M80/`; includes `CLOCK.BAS`, `BASMAKE.Z8C`, and RomWBW samples. |
+| `/DEV/BBCBASIC/` | BBC BASIC (Z80) v5.00 (native `.PRG`) | Submodule `guest/bbcbasic` (`bbcbasic-z80ctrl`) & `guest/sd_card/dev/bbcbasic/` | Built to `BBCBASIC.PRG` with SLR `Z80ASM` + `SLRNK` via `zxcc` (`Z8CDIST.Z80` + `Z8COS.Z80` + untouched core): ACIA0 console, native FatFs `30h–4Fh`, 50 Hz timer `10h/14h`, VT100 `CLS`/`TAB`, 9 `.BBC` tests. |
 | `/SIMH/` | `CPM2.DSK`, `CPM3.DSK`, `APP.DSK`, empty 8 MiB `I.DSK`–`L.DSK`, `SIMHBOOT.TXT` | `guest/assets/` + generated at staging | Legacy `128SSSD.IMD`, `APPLEIICPM.DSK`, committed `guest/assets/I.DSK`, and redundant `HD.DSK` removed. |
 
 ### Design decisions
@@ -79,7 +84,7 @@ compilers, launcher scripts, or native z80ctrl language bindings).
 | Default search path | `/AUTOEXEC.Z8C` runs `path /TOOLS;/DEV/Z80ASM`, leaving 2 of 4 `SEARCHPATH_COUNT` slots in [searchpath.c] free. No assemblers live in `/TOOLS/`; Microsoft and DR suites live in `/DEV/M80/` and `/DEV/DRASM/`. |
 | Stale-file pruning | `sd_catalog.prune_inactive()` runs exact-case matching during staging and license generation to remove deferred, retired, and legacy uppercase files (and empty dirs) without affecting lowercase files on case-insensitive volumes or touching `romwbw/` and `simh/i.dsk`–`l.dsk`. |
 | Filename casing | Lowercase 8.3 names for all staged SD card files/dirs and under `guest/sd_card/`; `guest/assets/` and `guest/RomWBW/` keep their original names; docs and READMEs may show uppercase names. |
-| Licensing policy | Match RomWBW's retro-distribution policy minus high-risk commercial games; omit proprietary Infocom titles (include *Zork I–III* in Phase 3 only via MIT ZIL builds + GPLv2 `VEZZA`). Record provenance and notices in `/DOCS/LICENSES.TXT`. |
+| Licensing policy | Match RomWBW's retro-distribution policy. Record provenance and notices in `/DOCS/LICENSES.TXT`. |
 | Sourcing & reproducibility | Stage Phase 1 solely from pinned `guest/RomWBW` (`d4f43ac`) and in-repo `guest/sd_card/` (no repo bloat). External archives move to Phase 2 with SHA-256-pinned downloads following [host_tools.py] and an offline cache override. |
 | Terminal defaults | Pre-configure screen-oriented tools (`ZDE 1.9`, `Turbo Pascal 3.01A`, and Phase 3 terminal games) for VT100/ANSI (80×24). |
 | SIMH disk cleanup | Remove `128SSSD.IMD`, `APPLEIICPM.DSK`, committed `guest/assets/I.DSK`, and redundant `HD.DSK`. Generate empty 8 MiB `E5h`-filled `I.DSK`–`L.DSK` at staging time (marked `Precious` so local re-staging never clobbers user data). |
@@ -185,7 +190,7 @@ following [host_tools.py], with a local cache override for offline builds.
 
 | Area | Package / item | Source | Notes |
 | --- | --- | --- | --- |
-| `/DEV/BBCBASIC/` | BBC BASIC (Z80) | SIMH distribution | Planned: generic CP/M build (non-HBIOS). RomWBW's build requires HBIOS at `0040h`. |
+| `/DEV/BBCBASIC/` | BBC BASIC (Z80) | Submodule (`guest/bbcbasic`) | Implemented: native `BBCBASIC.PRG` v5.00 built with SLR `Z80ASM` + `SLRNK` via `zxcc` (ACIA0 console, native FatFs, 50 Hz timer, VT100 `CLS`/`TAB`). |
 | Scripts | `CPM2.Z8C`, `CPM3.Z8C`, `TOUR.Z8C` | In-repo | Planned: one-word launcher and card tour scripts. |
 | `/TOOLS/` | `QL.COM` (viewer) | External | Deferred/dropped (not selected for Phase 2). |
 | `/DEV/FORTRAN/` | Microsoft FORTRAN-80 | RomWBW `d_fortran` | Deferred/dropped (not selected for Phase 2). |
@@ -222,7 +227,8 @@ dropped without blocking completion.
 | Directory | Game(s) | Source | Notes |
 | --- | --- | --- | --- |
 | `/GAMES/CCGAMES/` | Creative Computing BASIC games (102 games + `MENU.BAS` / `MENU1.BAS` / `MENU2.BAS`) | Vendored (`guest/assets/ccgames.zip`) | Implemented: DEFLATE repack of `ccgames.zip` (upstream SHA-256 `864a981d...`, vendored SHA-256 `cbead9f1...`, 171,953 B) flattened into `/GAMES/CCGAMES/` with `MENU.BAS` page selector; matches walkthrough in [cpm-on-fat guide]. |
-| `/GAMES/ADV/` | *Colossal Cave*, MIT *Zork I–III* (`.Z3`), standalone VT100 `VEZZA.COM` | RomWBW `d_games` + `d_infocom/u15` + MIT ZIL (`historicalsource/zork{1,2,3}`) | Use generic CP/M VT100 `VEZZA` (not `VEZZA-RW.COM`); GPLv2. |
+| `/GAMES/INFOCOM/` | *Zork I–III*, *Planetfall*, *Hitchhiker's Guide to the Galaxy* (original CP/M `.COM` + `.DAT`) | RomWBW `d_games/u0/` | Implemented: 5 games (524,800 B raw / 366,551 B deflated in ZIP) plus `README.TXT`; verified launch and clean exit under standalone `zsdos.bin`. |
+| `/GAMES/ADV/` | *Colossal Cave*, standalone VT100 `VEZZA.COM` | RomWBW `d_games` + `d_infocom/u15` | Optional; generic CP/M VT100 `VEZZA` (not `VEZZA-RW.COM`); GPLv2. |
 | `/GAMES/ARCADE/` | *Nemesis*/*DM*, *Sargon*, *Ladder* | RomWBW `d_games` + external (`Ladder`) | Configure VT100/ANSI 80×24; resolve `COL-CAVE` session quirk. |
 
 ### Candidate additions
@@ -295,7 +301,7 @@ Trimmed during Phase 1 curation to keep `/TOOLS/` focused. Entries remain in
 | `STAT.COM`, `DUMP.COM`, `HELP.COM`/`HELP.HLP`, `TD.COM`, `TESTCLOK.COM` | `STAT` reports fake 8 MiB free space under `zsdos.bin` and transient `IOBYTE`; `DUMP`/`HELP`/`TD`/`TESTCLOK` are shadowed by monitor built-ins. |
 | `SUBMIT`, `XSUB`, `SYSGEN`, `MOVCPM`, and CP/M 3 utilities (`DATE`, `DEVICE`, `DIR`, `ERASE`, `GENCOM`, `GET`, `INITDIR`, `PATCH`, `PUT`, `RENAME`, `SAVE`, `SET`, `SETDEF`, `SHOW`, `TYPE`) | Incompatible with standalone `zsdos.bin` (no CCP for `$$$.SUB`, no boot tracks, BDOS `0022h`). CP/M 3 utilities remain on `CPM3.DSK` and RomWBW slice 3. |
 | Incompatible ZSDOS utilities (`FILEDATE`, `DATSWEEP`, `INITDIR`, `LDDS`, `PUTDS`, `LDP2D`, `LDNZT`, `DSCONFIG`, `ZSVSTAMP`, `ZSCONFIG`, `SETUPZST`, `PUTBG`, `ZPATH`, `RELOG`, `SETTERM`) | Require DateStamper `!!!TIME&.DAT`, resident on-disk patching, or ZSDOS features disabled in standalone [zsdos-runtime.md]. |
-| Proprietary Infocom titles & original interpreters | Only *Zork I–III* ZIL sources are MIT-licensed; other titles and 1980s CP/M `ZORK*.COM` interpreters remain excluded. |
+| Full RomWBW `d_infocom` disk & `VEZZA` | `/GAMES/INFOCOM/` includes only the 5 original CP/M `.COM` + `.DAT` games from `d_games/u0/` (`ZORK1`–`ZORK3`, `PLANET`, `HITCH`); the 35-game `d_infocom` disk and `VEZZA` builds remain excluded. |
 | `128SSSD.IMD`, `APPLEIICPM.DSK` | Unwanted legacy assets; removed from `guest/assets/`, [guest_build.py], [simh.py], and [ci-and-releases.md]. |
 | `Write Hand Man`, `XCCP`, `EPEX` | Require a full CP/M 3 / disk OS rather than standalone `zsdos.bin`; defer for optional SIMH/RomWBW disk evaluation. |
 
@@ -318,7 +324,7 @@ This proceeds independently of the [first board-tested release].
   in `firmware/scripts/`, CI/packaging integration, host smoke tests, user and
   developer docs, native language bindings, and optional fenced upstream
   enhancements.
-- **Out of scope:** Proprietary Infocom titles beyond MIT *Zork I–III*,
+- **Out of scope:** The full 35-game `d_infocom` disk and `VEZZA` builds,
   bulky PDF manuals in `z80ctrl.zip`, firmware changes to [searchpath.c], and
   expanding `romwbw/hd0.img` beyond the 6-slice `hd1k_combo.img`.
 

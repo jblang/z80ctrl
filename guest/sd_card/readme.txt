@@ -18,7 +18,7 @@ Choose what to try next. Enter the command on the left to read the guide.
   cat /EXAMPLES/README.TXT   Run or rebuild native .PRG examples.
   cat /TOOLS/README.TXT      Edit, debug, BASIC, and archive extractors.
   cat /DEV/README.TXT        Choose a compiler or assembler suite.
-  cat /GAMES/README.TXT      Play classic BASIC text games.
+  cat /GAMES/README.TXT      Play classic BASIC and Infocom text games.
   cat /SIMH/README.TXT       Boot CP/M 2.2 or CP/M 3 from a floppy image.
   cat /ROMWBW/README.TXT     Boot CP/M from the RomWBW combo disk.
   cat /TESTS/README.TXT      Check the board and CP/M runtime.
@@ -39,7 +39,7 @@ Directories
 DEV/          Compilers, assembler suites, and language sample programs.
 DOCS/         Third-party license notices and ZSDOS runtime source.
 EXAMPLES/     Native z80ctrl .PRG examples, .Z80 sources, and Z80CTRL.ASM.
-GAMES/        Classic CP/M games (Creative Computing BASIC Games).
+GAMES/        Classic CP/M games (Creative Computing BASIC, Infocom).
 ROMWBW/       RomWBW ROM images and combo disk (HD0.IMG).
 SIMH/         AltairZ80 system, application, and empty hard disk images.
 TESTS/        Board and firmware verification programs.

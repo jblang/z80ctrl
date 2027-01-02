@@ -78,9 +78,10 @@ def _sha256_bytes(data):
 
 def run(workdir, runner, card):
     card = Path(card)
-    require(not (card / "dev/bbcbasic").exists(), card, "deferred dev/bbcbasic absent", str(card))
     require(not (card / "dev/fortran").exists(), card, "deferred dev/fortran absent", str(card))
     require(not (card / "dev/asm").exists(), card, "removed dev/asm absent", str(card))
+    require(not (card / "dev/bbcbasic/bbcbasic.com").exists(), card, "no bbcbasic.com staged", str(card))
+    require(not (card / "dev/bbcbasic/bbctube.com").exists(), card, "no bbctube.com staged", str(card))
     require(not (card / "dev/z80asm/hello.asm").exists(), card, "removed dev/z80asm/hello.asm absent", str(card))
     require(not (card / "dev/z80asm/greet.prg").exists(), card, "moved dev/z80asm/greet.prg absent", str(card))
     require(not (card / "dev/z80asm/greet.z80").exists(), card, "moved dev/z80asm/greet.z80 absent", str(card))
@@ -114,6 +115,12 @@ def run(workdir, runner, card):
         "dev/hitechc/readme.txt",
         "dev/tpascal/readme.txt",
         "dev/bascom/readme.txt",
+        "dev/bbcbasic/readme.txt",
+        "dev/bbcbasic/bbcbasic.prg",
+        "dev/bbcbasic/licence.txt",
+        "dev/bbcbasic/whatsnew.txt",
+        "dev/bbcbasic/byreftst.bbc",
+        "dev/bbcbasic/filetest.bbc",
         "docs/readme.txt",
         "docs/licenses.txt",
         "simh/readme.txt",
@@ -165,6 +172,17 @@ def run(workdir, runner, card):
         "games/ccgames/menu2.bas",
         "games/ccgames/bagels.bas",
         "games/ccgames/yahtzee.bas",
+        "games/infocom/zork1.com",
+        "games/infocom/zork1.dat",
+        "games/infocom/zork2.com",
+        "games/infocom/zork2.dat",
+        "games/infocom/zork3.com",
+        "games/infocom/zork3.dat",
+        "games/infocom/planet.com",
+        "games/infocom/planetfa.dat",
+        "games/infocom/hitch.com",
+        "games/infocom/hitchhik.dat",
+        "games/infocom/readme.txt",
     ):
         path = card / rel
         require(path.is_file() and path.stat().st_size > 0, path, f"staged {rel}", str(card))
@@ -315,6 +333,19 @@ def run(workdir, runner, card):
         (b"mbasic clock.bas\r", PROMPT),
         (b"basmake CLOCK\r", PROMPT),
         (b"clock.com\r", PROMPT),
+        (b"cd /dev/bbcbasic\r", b"Z:\\DEV\\BBCBASIC>"),
+        (b"bbcbasic.prg\r", b"\r\n>"),
+        (b"PRINT 6*7\r", b"\r\n>"),
+        (b"*MKDIR TMP\r", b"\r\n>"),
+        (b"*CD TMP\r", b"\r\n>"),
+        (b"*PWD\r", b"\r\n>"),
+        (b'F=OPENOUT("T.$$$") : PRINT#F,123 : CLOSE#F\r', b"\r\n>"),
+        (b'F=OPENIN("T.$$$") : INPUT#F,X : PRINT "X=";X;" EXT=";EXT#F;" EOF=";EOF#F : CLOSE#F\r', b"\r\n>"),
+        (b"*ERA T.$$$\r", b"\r\n>"),
+        (b"*CD ..\r", b"\r\n>"),
+        (b"*ERA TMP\r", b"\r\n>"),
+        (b'CHAIN "BYREFTST"\r', b"\r\n>"),
+        (b"QUIT\r", b"Z:\\DEV\\BBCBASIC>"),
     ])
     clock_re = r"20\d\d-\d\d-\d\d \d\d:\d\d:\d\d"
     require("HiTech C line 10" in res[2][1], dev_img, "cmake HI-TECH C output", res[2][1])
@@ -327,10 +358,18 @@ def run(workdir, runner, card):
             dev_img, "MBASIC CLOCK.BAS output", res[19][1])
     require(re.search(clock_re, res[21][1]) is not None,
             dev_img, "BASCOM CLOCK.COM output", res[21][1])
+    require("BBC BASIC (Z80) Version 5.00" in res[23][1],
+            dev_img, "BBC BASIC v5.00 banner", res[23][1])
+    require("42" in res[24][1], dev_img, "BBC BASIC PRINT 6*7", res[24][1])
+    require("/DEV/BBCBASIC/TMP" in res[27][1], dev_img, "BBC BASIC *PWD", res[27][1])
+    require("X=123 EXT=5 EOF=-1" in res[29][1], dev_img, "BBC BASIC native FatFs I/O", res[29][1])
+    require("Byref tests completed." in res[33][1],
+            dev_img, "BBC BASIC BYREFTST", res[33][1])
 
-    # 4. /games/ccgames/ MBASIC smoke test.
+    # 4. /games/ccgames/ MBASIC and /games/infocom/ smoke tests.
     games_img = workdir / "sd-dist-games.img"
     shutil.copyfile(template, games_img)
+    infocom_prompt = b"Z:\\GAMES\\INFOCOM>"
     res = _run_raw_pty(runner, games_img, [
         (b"cd /games/ccgames\r", PROMPT),
         (b"mbasic menu.bas\r", b"Select page (1, 2, Q) or game name: "),
@@ -343,6 +382,24 @@ def run(workdir, runner, card):
         (b"2\r", b"Enter the name of your selection: "),
         (b"MENU\r", b"Select page (1, 2, Q) or game name: "),
         (b"Q\r", PROMPT),
+        (b"cd /games/infocom\r", infocom_prompt),
+        (b"zork1\r", b">"),
+        (b"quit\r", b"(Y is affirmative): >"),
+        (b"y\r", infocom_prompt),
+        (b"zork2\r", b">"),
+        (b"quit\r", b"(Y is affirmative): >"),
+        (b"y\r", infocom_prompt),
+        (b"zork3\r", b"More"),
+        (b"\r", b">"),
+        (b"quit\r", b"(Y is affirmative): >"),
+        (b"y\r", infocom_prompt),
+        (b"planet\r", b">"),
+        (b"quit\r", b"(Y is affirmative): >"),
+        (b"y\r", infocom_prompt),
+        (b"hitch\r", b">"),
+        (b"quit\r", b"ENTER when ready.) >"),
+        (b"\r", b"(Y is affirmative): >"),
+        (b"y\r", infocom_prompt),
     ])
     require("CREATIVE COMPUTING BASIC GAMES" in res[1][1], games_img, "MENU.BAS header", res[1][1])
     require("Page 1" in res[1][1] and "Page 2" in res[1][1], games_img, "MENU.BAS pages", res[1][1])
@@ -350,3 +407,8 @@ def run(workdir, runner, card):
     require("CREATIVE COMPUTING" in res[3][1], games_img, "BAGELS.BAS banner", res[3][1])
     require("GUESS # 2" in res[5][1], games_img, "BAGELS.BAS second guess prompt", res[5][1])
     require("GAMES MENU" in res[8][1] and "YAHTZEE" in res[8][1], games_img, "MENU2.BAS list", res[8][1])
+    require("West of House" in res[12][1], games_img, "ZORK1 intro", res[12][1])
+    require("Inside the Barrow" in res[15][1], games_img, "ZORK2 intro", res[15][1])
+    require("brass lantern" in res[19][1], games_img, "ZORK3 intro", res[19][1])
+    require("PLANETFALL" in res[22][1], games_img, "PLANET intro", res[22][1])
+    require("HITCHHIKER'S GUIDE" in res[25][1], games_img, "HITCH intro", res[25][1])

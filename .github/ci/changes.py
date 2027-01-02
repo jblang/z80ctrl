@@ -63,6 +63,7 @@ def classify_paths(paths):
         }:
             tasks.update(compare=True, guest=True, integration=True)
         if (path.startswith("guest/assets/") or path.startswith("guest/sd_card/")
+                or path == "guest/bbcbasic"
                 or path in {"firmware/scripts/sd_catalog.py", "firmware/scripts/sd_catalog.json"}):
             tasks.update(guest=True, integration=True)
         if path == "guest/assets/SIMHBOOT.BIN":

@@ -115,11 +115,15 @@ stage_guests = not supplied and (seed_image or (integration and suite in ("both"
 test_disasm = integration and (suite == "disasm" or (not supplied and suite in ("both", "all")))
 guest_targets = {"guest", "guest-compare", "sd-card"}.intersection(COMMAND_LINE_TARGETS)
 need_card = stage_guests or "sd-card" in COMMAND_LINE_TARGETS
-assembler, guests, staged = [], [], []
+assembler, zxcc, guests, staged = [], None, [], []
 if test_disasm or stage_guests or guest_targets or "z80asm" in COMMAND_LINE_TARGETS:
     assembler = host_tools.z80asm(host, firmware, build)
+if (need_card and (firmware.parent / "guest/bbcbasic/src/Z8CDIST.Z80").is_file()
+        and (firmware.parent / "guest/RomWBW/Tools/cpm/bin80/Z80ASM.COM").is_file()):
+    zxcc = host_tools.zxcc(host, firmware, build)
 if need_card or guest_targets:
-    guests, staged = guest_build.register(host, firmware, assembler, card, stage_card=need_card)
+    guests, staged = guest_build.register(host, firmware, assembler, card,
+                                          stage_card=need_card, zxcc=zxcc)
 env.AddCustomTarget("z80asm", assembler, None, title="Build z80asm", always_build=False)
 env.AddCustomTarget("guest", guests, None, title="Assemble guest software", always_build=False)
 env.AddCustomTarget("guest-compare", guests, env.Action(guest_build.compare, "Compare guest binaries"),

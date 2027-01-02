@@ -1710,31 +1710,70 @@
     {
       "id": "bbcbasic",
       "name": "BBC BASIC (Z80)",
-      "category": "compiler",
-      "priority": 2,
+      "category": "language",
+      "priority": 1,
       "dest_dir": "/dev/bbcbasic/",
-      "primary": "dev/bbcbasic/bbcbasic.com",
-      "version": "RomWBW",
-      "license": "zlib-style permissive license (R. T. Russell; see RomWBW Source/Apps/BBCBASIC/licence.txt)",
-      "provenance": "RomWBW Binary/Apps/bbcbasic.com",
-      "notes": "Requires RomWBW HBIOS at 0040h.",
+      "primary": null,
+      "version": "5.00",
+      "license": "zlib license (Copyright R. T. Russell 2024; see /DEV/BBCBASIC/LICENCE.TXT)",
+      "provenance": "Submodule guest/bbcbasic (https://github.com/jblang/bbcbasic-z80ctrl) built to BBCBASIC.PRG with SLR Z80ASM + SLRNK via zxcc, plus guest/sd_card/dev/bbcbasic/readme.txt",
+      "notes": "Native z80ctrl .PRG build of BBC BASIC (Z80) v5 using ACIA0 console, native FatFs (30h-4Fh), native 50 Hz timer (10h/14h), and VT100 CLS/TAB.",
       "files": [
         {
-          "dest": "dev/bbcbasic/bbcbasic.com",
-          "romwbw": "Binary/Apps/bbcbasic.com"
+          "dest": "dev/bbcbasic/licence.txt",
+          "repo": "guest/bbcbasic/licence.txt",
+          "crlf": true
         },
         {
-          "dest": "dev/bbcbasic/bbcbasic.txt",
-          "romwbw": "Binary/Apps/bbcbasic.txt"
+          "dest": "dev/bbcbasic/whatsnew.txt",
+          "repo": "guest/bbcbasic/WHATSNEW.TXT",
+          "crlf": true
+        },
+        {
+          "dest": "dev/bbcbasic/alltests.bbc",
+          "repo": "guest/bbcbasic/tests/ALLTESTS.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/arraytst.bbc",
+          "repo": "guest/bbcbasic/tests/ARRAYTST.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/byreftst.bbc",
+          "repo": "guest/bbcbasic/tests/BYREFTST.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/errortst.bbc",
+          "repo": "guest/bbcbasic/tests/ERRORTST.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/exittest.bbc",
+          "repo": "guest/bbcbasic/tests/EXITTEST.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/filetest.bbc",
+          "repo": "guest/bbcbasic/tests/FILETEST.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/fortest.bbc",
+          "repo": "guest/bbcbasic/tests/FORTEST.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/int32tst.bbc",
+          "repo": "guest/bbcbasic/tests/INT32TST.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/slicetst.bbc",
+          "repo": "guest/bbcbasic/tests/SLICETST.BBC"
+        },
+        {
+          "dest": "dev/bbcbasic/readme.txt",
+          "repo": "guest/sd_card/dev/bbcbasic/readme.txt",
+          "crlf": true
         }
       ],
       "compat": {
         "standalone_zsdos": {
-          "sha256": "45cd637ca6c4592e9f8a42ce574d7fcbec2983b34085cbb818dafe8a17f6e2f6",
-          "status": "failed",
-          "target": "host",
-          "workload": "Launch BBCBASIC.COM",
-          "setup": "Requires RomWBW HBIOS (CP/M w/ HBIOS required); run from RomWBW via CP/NET share"
+          "status": "untested"
         },
         "romwbw_cpm22": {
           "status": "untested"
@@ -1855,7 +1894,7 @@
       "version": "250209",
       "license": "GPLv2 (Shawn Sijnstra, https://gitlab.com/sijnstra1/vezza)",
       "provenance": "RomWBW Source/Images/d_infocom/u15/VEZZA-AV.COM",
-      "notes": "Generic CP/M 2.2 80x24 VT100 build. No proprietary story files included.",
+      "notes": "Generic CP/M 2.2 80x24 VT100 build.",
       "files": [
         {
           "dest": "games/adv/vezza.com",
@@ -2232,6 +2271,82 @@
       "compat": {
         "standalone_zsdos": {
           "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
+    },
+    {
+      "id": "infocom",
+      "name": "Infocom Interactive Fiction Games",
+      "category": "games",
+      "priority": 1,
+      "dest_dir": "/games/infocom/",
+      "primary": "games/infocom/zork1.com",
+      "version": "CP/M",
+      "license": "Infocom vintage CP/M binaries and data files (RomWBW redistribution; see Source/Images/d_games/ReadMe.txt)",
+      "provenance": "RomWBW Source/Images/d_games/u0/ (ZORK1-3, PLANET, HITCH) and guest/sd_card/games/infocom/readme.txt",
+      "notes": "Zork I-III, Planetfall, and Hitchhiker's Guide to the Galaxy (original CP/M .COM + .DAT).",
+      "files": [
+        {
+          "dest": "games/infocom/zork1.com",
+          "romwbw": "Source/Images/d_games/u0/ZORK1.COM"
+        },
+        {
+          "dest": "games/infocom/zork1.dat",
+          "romwbw": "Source/Images/d_games/u0/ZORK1.DAT"
+        },
+        {
+          "dest": "games/infocom/zork2.com",
+          "romwbw": "Source/Images/d_games/u0/ZORK2.COM"
+        },
+        {
+          "dest": "games/infocom/zork2.dat",
+          "romwbw": "Source/Images/d_games/u0/ZORK2.DAT"
+        },
+        {
+          "dest": "games/infocom/zork3.com",
+          "romwbw": "Source/Images/d_games/u0/ZORK3.COM"
+        },
+        {
+          "dest": "games/infocom/zork3.dat",
+          "romwbw": "Source/Images/d_games/u0/ZORK3.DAT"
+        },
+        {
+          "dest": "games/infocom/planet.com",
+          "romwbw": "Source/Images/d_games/u0/PLANET.COM"
+        },
+        {
+          "dest": "games/infocom/planetfa.dat",
+          "romwbw": "Source/Images/d_games/u0/PLANETFA.DAT"
+        },
+        {
+          "dest": "games/infocom/hitch.com",
+          "romwbw": "Source/Images/d_games/u0/HITCH.COM"
+        },
+        {
+          "dest": "games/infocom/hitchhik.dat",
+          "romwbw": "Source/Images/d_games/u0/HITCHHIK.DAT"
+        },
+        {
+          "dest": "games/infocom/readme.txt",
+          "repo": "guest/sd_card/games/infocom/readme.txt",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "sha256": "edca41f905dbd2613400336bc561155ea8124c7d199b779715977f1157e62de4",
+          "status": "passed",
+          "target": "host",
+          "workload": "Launch ZORK1-3, PLANET, and HITCH and quit cleanly"
         },
         "romwbw_cpm22": {
           "status": "untested"

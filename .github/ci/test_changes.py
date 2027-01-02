@@ -80,6 +80,9 @@ class ClassifyPathsTests(unittest.TestCase):
         self.assertEqual(enabled(["guest/RomWBW"]), {
             "romwbw", "native_romwbw", "package", "test_package", "guest",
         })
+        self.assertEqual(enabled(["guest/bbcbasic"]), {
+            "guest", "integration", "package", "test_package",
+        })
 
     def test_primary_workflow_and_classifier_changes_run_everything(self):
         for path in (".github/workflows/ci.yml", ".github/ci/changes.py"):

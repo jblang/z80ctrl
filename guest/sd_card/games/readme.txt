@@ -12,9 +12,17 @@ on the default search path from /TOOLS):
   cd /GAMES/CCGAMES
   mbasic menu.bas
 
+Or launch an Infocom text adventure:
+
+  cat /GAMES/INFOCOM/README.TXT
+  cd /GAMES/INFOCOM
+  zork1
+
 Directories and files
 ---------------------
 CCGAMES/      Creative Computing BASIC Games (102 games + MENU.BAS).
+INFOCOM/      5 classic Infocom games (Zork I-III, Planetfall,
+              Hitchhiker's Guide).
 README.TXT    This file.
 
 More information

@@ -66,9 +66,9 @@ Z:\DEV\DRASM>
 | --- | --- |
 | `AUTOEXEC.Z8C` | Sets the default `path /TOOLS;/DEV/Z80ASM` search path at startup. |
 | `TOOLS/` | `ZDE`/`ZDENST`, `ZSID`, `DDT`, `MBASIC` and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). |
-| `DEV/` | Compilers, assemblers and sample programs: `Z80ASM/` (on default path), `M80/` (`M80`/`L80`/`LIB80`/`CREF80`), `DRASM/` (`ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF`), `HITECHC/`, `TPASCAL/` and `BASCOM/`. |
+| `DEV/` | Compilers, assemblers and sample programs: `Z80ASM/` (on default path), `M80/` (`M80`/`L80`/`LIB80`/`CREF80`), `DRASM/` (`ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF`), `HITECHC/`, `TPASCAL/`, `BASCOM/` and `BBCBASIC/`. |
 | `DOCS/` | Third-party notices (`LICENSES.TXT`), `README.TXT`, and `DOCS/ZSDOS/` (source and license for `zsdos.bin`). |
-| `GAMES/` | Creative Computing BASIC Games (`CCGAMES/`, 102 games with `MENU.BAS`), run with `MBASIC` from `TOOLS/`. |
+| `GAMES/` | Creative Computing BASIC Games (`CCGAMES/`, 102 games with `MENU.BAS`, run with `MBASIC` from `TOOLS/`) and Infocom interactive fiction (`INFOCOM/`: *Zork I–III*, *Planetfall*, and *The Hitchhiker's Guide to the Galaxy*). |
 | `examples/` | Native `.PRG` examples from the [native programming guide], their SLR-ready `.Z80` sources and `Z80CTRL.ASM`. |
 | `tests/` | Programs that check the board and firmware. |
 | `romwbw/` | The [RomWBW] ROMs (`romwbw.rom`, `simh.rom`) and combo disk (`hd0.img`). They go together. |
@@ -116,6 +116,7 @@ changes.
 | `DEV/HITECHC/C.COM` | 3.09-21 (`ccdf409a`) | limited (host) | untested | untested | untested | Invoke as C.COM or C309; monitor alias c shadows bare C |
 | `DEV/TPASCAL/TURBO.COM` | 3.01A (`f869b77f`) | passed (host) | untested | untested | untested | ANSI/VT100 terminal |
 | `DEV/BASCOM/BASCOM.COM` | 5.30a (`9080222f`) | passed (host) | untested | untested | untested | Pairs with L80 in /DEV/M80/. |
+| `GAMES/INFOCOM/ZORK1.COM` | CP/M (`edca41f9`) | passed (host) | untested | untested | untested | Zork I-III, Planetfall, and Hitchhiker's Guide to the Galaxy (original CP/M .COM + .DAT). |
 
 <!-- END GENERATED COMPATIBILITY TABLE -->
 

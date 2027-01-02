@@ -5,6 +5,7 @@ from http.client import HTTPException
 from io import BytesIO
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -21,6 +22,10 @@ Z80ASM = (
 MTOOLS = (
     "https://ftp.gnu.org/gnu/mtools/mtools-4.0.50.tar.gz",
     "7f078accae7551c6b3a316ccd8296357329f7bbbc09583dcd1a2bbaeb081a7a4",
+)
+ZXCC_SOURCES = (
+    "zxcc", "cpmdrv", "cpmglob", "cpmparse", "cpmredir", "drdos",
+    "util", "xlt", "zxbdos", "zxcbdos", "zxdbdos", "z80", "track",
 )
 
 
@@ -112,3 +117,34 @@ def mtools(env, firmware, build):
     if not windows:
         tool.Depends(objects, config)
     return tool.Program(str(output / "mtools"), objects)[0]
+
+
+def copy_tool_file(target, source, env):
+    destination = Path(target[0].get_abspath())
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source[0].get_abspath(), destination)
+
+
+def zxcc(env, firmware, build):
+    """Build or select RomWBW's zxcc CP/M emulator for SLR Z80ASM/SLRNK."""
+    romwbw_tools = firmware.parent / "guest/RomWBW/Tools"
+    if env["PIOPLATFORM"] == "windows_x86":
+        return env.fs.File(str(romwbw_tools / "zxcc/zxcc.exe"))
+
+    source = romwbw_tools / "unix/zxcc"
+    output = build / "zxcc"
+    suffix = "darwin" if sys.platform == "darwin" else "linux"
+    tool = env.Clone()
+    # Do not add source to CPPPATH: unix/zxcc/dirent.h is a Windows-only shim
+    # that includes <io.h> and would shadow the system <dirent.h>.
+    tool.Replace(CCFLAGS=["-O2"], CPPPATH=[str(output)], CPPDEFINES=[])
+    copy_action = tool.Action(copy_tool_file, "Copy $TARGET")
+    config = tool.Command(str(output / "config.h"), str(source / f"config.h.{suffix}"), copy_action)
+    bios = tool.Command(str(output / "bios.bin"), str(source / "cpm/bios.bin"), copy_action)
+    objects = []
+    for name in ZXCC_SOURCES:
+        objects.extend(tool.Object(str(output / name), str(source / (name + ".c"))))
+    tool.Depends(objects, config)
+    program = tool.Program(str(output / "zxcc"), objects)[0]
+    tool.Depends(program, bios)
+    return program

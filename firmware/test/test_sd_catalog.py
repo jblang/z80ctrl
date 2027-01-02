@@ -45,7 +45,8 @@ class SdCatalogTests(unittest.TestCase):
 
     def test_compat_table_matches_recorded_milestone_tools_and_shows_untested(self):
         rows = {row["dest"]: row for row in sd_catalog.evaluate_compat(self.manifest, ROOT, self.romwbw)}
-        for tool in ("tools/zde.com", "dev/drasm/asm.com", "dev/drasm/load.com"):
+        for tool in ("tools/zde.com", "dev/drasm/asm.com", "dev/drasm/load.com",
+                     "games/infocom/zork1.com"):
             self.assertIn(tool, rows)
             self.assertEqual(rows[tool]["compat"]["standalone_zsdos"]["status"], "passed")
             for env in ("romwbw_cpm22", "romwbw_cpm3", "altairz80"):
@@ -71,6 +72,22 @@ class SdCatalogTests(unittest.TestCase):
             "dev/drasm/lib.com",
             "dev/drasm/xref.com",
             "dev/drasm/hello.asm",
+            "games/infocom/zork1.com",
+            "games/infocom/zork1.dat",
+            "games/infocom/zork2.com",
+            "games/infocom/zork2.dat",
+            "games/infocom/zork3.com",
+            "games/infocom/zork3.dat",
+            "games/infocom/planet.com",
+            "games/infocom/planetfa.dat",
+            "games/infocom/hitch.com",
+            "games/infocom/hitchhik.dat",
+            "games/infocom/readme.txt",
+            "dev/bbcbasic/readme.txt",
+            "dev/bbcbasic/licence.txt",
+            "dev/bbcbasic/whatsnew.txt",
+            "dev/bbcbasic/filetest.bbc",
+            "dev/bbcbasic/byreftst.bbc",
         ):
             self.assertIn(moved, staged_dests)
         for old_loc in ("tools/z80asm.com", "tools/slrnk.com", "tools/slrib.com",
@@ -96,7 +113,6 @@ class SdCatalogTests(unittest.TestCase):
             "tools/crunch.com",
             "tools/lbrext36.cfg",
             "tools/unarcu11.cfg",
-            "dev/bbcbasic/bbcbasic.com",
             "dev/fortran/f80.com",
             "games/adv/col-cave.com",
             "games/adv/vezza.com",
@@ -111,6 +127,8 @@ class SdCatalogTests(unittest.TestCase):
         self.assertIn("`DEV/DRASM/LOAD.COM`", table)
         self.assertIn("`DEV/M80/M80.COM`", table)
         self.assertIn("`DEV/M80/L80.COM`", table)
+        self.assertIn("`GAMES/INFOCOM/ZORK1.COM`", table)
+        self.assertNotIn("`DEV/BBCBASIC/BBCBASIC.COM`", table)
         self.assertIn("untested", table)
 
     def test_replaced_binary_resets_compat_to_untested(self):
@@ -146,7 +164,6 @@ class SdCatalogTests(unittest.TestCase):
                 "games/adv/col-cave.com",
                 "games/adv/vezza.com",
                 "games/arcade/nemesis.com",
-                "dev/bbcbasic/bbcbasic.com",
                 "dev/fortran/f80.com",
                 "tools/z80asm.com",
                 "tools/m80.com",
@@ -176,13 +193,12 @@ class SdCatalogTests(unittest.TestCase):
                 p.write_bytes(b"data")
 
             removed = sd_catalog.prune_inactive(card, self.manifest)
-            self.assertEqual(len(removed), 24)
+            self.assertEqual(len(removed), 23)
             self.assertFalse((card / "games").exists())
             self.assertFalse((card / "dev/asm").exists())
             self.assertFalse((card / "dev/z80asm/greet.prg").exists())
             self.assertFalse((card / "dev/z80asm/z80ctrl.asm").exists())
             self.assertFalse((card / "zsdos").exists())
-            self.assertFalse((card / "dev/bbcbasic").exists())
             self.assertFalse((card / "dev/fortran").exists())
             self.assertFalse((card / "tools/z80asm.com").exists())
             self.assertFalse((card / "tools/m80.com").exists())
@@ -237,7 +253,7 @@ class SdCatalogTests(unittest.TestCase):
             sys.modules, {"SCons": fake_scons, "SCons.Action": fake_action_mod}
         ):
             card = Path(td) / "sd-card"
-            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", card)
+            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", card, zxcc="zxcc")
 
         exec_matches = [
             (target, source) for target, source in commands
@@ -284,15 +300,16 @@ class SdCatalogTests(unittest.TestCase):
             sys.modules, {"SCons": fake_scons, "SCons.Action": fake_action_mod}
         ):
             card = Path(td) / "sd-card"
-            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", card)
+            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", card, zxcc="zxcc")
 
         card_files = [p.relative_to(card) for p in staged if card in p.parents]
+        self.assertIn(Path("dev/bbcbasic/bbcbasic.prg"), card_files)
         dirs = {Path(".")}
         for rel in card_files:
             self.assertEqual(rel.as_posix(), rel.as_posix().lower(),
                              f"Expected lowercase staged path: {rel}")
             dirs.update(rel.parents)
-        self.assertGreaterEqual(len(dirs), 17)
+        self.assertGreaterEqual(len(dirs), 19)
         for rel_dir in sorted(dirs):
             readme = card / rel_dir / "readme.txt"
             self.assertIn(readme, staged, f"Missing readme.txt for {rel_dir}")
@@ -324,6 +341,7 @@ class SdCatalogTests(unittest.TestCase):
         self.assertTrue((guest / "zsdos.asm").is_file())
 
         scanners = []
+        commands = []
 
         class FakeFS:
             def File(self, path):
@@ -356,6 +374,7 @@ class SdCatalogTests(unittest.TestCase):
                 return kwargs
 
             def Command(self, target, source, action, **kwargs):
+                commands.append((target, source, action))
                 return target if isinstance(target, list) else [target]
 
             def Precious(self, nodes):
@@ -367,10 +386,11 @@ class SdCatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td, patch.dict(
             sys.modules, {"SCons": fake_scons, "SCons.Action": fake_action_mod}
         ):
-            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", Path(td) / "sd-card")
+            card = Path(td) / "sd-card"
+            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", card, zxcc="zxcc")
 
         self.assertEqual(len(scanners), 1)
-        self.assertIn(".asm", scanners[0]["skeys"])
+        self.assertEqual(scanners[0]["skeys"], [".asm"])
         scan = scanners[0]["function"]
         deps = scan(FakeNode(guest / "test/bdostest.asm"), FakeEnv(), ())
         self.assertEqual(deps, [
@@ -379,6 +399,20 @@ class SdCatalogTests(unittest.TestCase):
         ])
         example_deps = scan(FakeNode(guest / "examples/greet.asm"), FakeEnv(), ())
         self.assertEqual(example_deps, [("FS_FILE", str(guest / "lib/z80ctrl.asm"))])
+
+        bbc_out = str(guest / "build/bbcbasic/bbcbasic.prg")
+        bbc_cmd = next(cmd for cmd in commands if cmd[0] == bbc_out)
+        expected_sources = [
+            *[("FS_FILE", str(guest / "bbcbasic/src" / f"{mod}.Z80"))
+              for mod in guest_build.BBCBASIC_MODULES],
+            "zxcc",
+            ("FS_FILE", str(guest / "RomWBW/Tools/cpm/bin80/Z80ASM.COM")),
+            ("FS_FILE", str(guest / "RomWBW/Tools/cpm/bin80/SLRNK.COM")),
+        ]
+        self.assertEqual(bbc_cmd[1], expected_sources)
+        self.assertEqual(bbc_cmd[2][0], guest_build.assemble_bbcbasic)
+        staged_bbc = next(cmd for cmd in commands if cmd[0] == str(card / "dev/bbcbasic/bbcbasic.prg"))
+        self.assertEqual(staged_bbc[1], bbc_out)
 
     def test_z80ctrl_examples_staged_for_slr_z80asm(self):
         expected = {
@@ -464,11 +498,18 @@ class SdCatalogTests(unittest.TestCase):
                 "games/ccgames/ccgames.txt",
                 "games/ccgames/bagels.bas",
                 "games/ccgames/yahtzee.bas",
+                "dev/bbcbasic/licence.txt",
+                "dev/bbcbasic/whatsnew.txt",
+                "dev/bbcbasic/filetest.bbc",
+                "dev/bbcbasic/readme.txt",
             ):
                 self.assertTrue((card / dest).is_file(), f"Missing staged file: {dest}")
             menu_raw = (card / "games/ccgames/menu.bas").read_bytes()
             self.assertIn(b"\r\n", menu_raw)
             self.assertNotIn(b"\n", menu_raw.replace(b"\r\n", b""))
+            bbc_readme = (card / "dev/bbcbasic/readme.txt").read_bytes()
+            self.assertIn(b"\r\n", bbc_readme)
+            self.assertNotIn(b"\n", bbc_readme.replace(b"\r\n", b""))
             self.assertFalse((card / "games/ccgames/file_id.diz").exists())
             self.assertFalse((card / "games/ccgames/disk1").exists())
             self.assertFalse((card / "games/ccgames/disk2").exists())

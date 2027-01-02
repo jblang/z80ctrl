@@ -15,6 +15,7 @@ At the monitor prompt, choose a language and read its build instructions.
   cat /DEV/HITECHC/README.TXT   C
   cat /DEV/TPASCAL/README.TXT   Pascal
   cat /DEV/BASCOM/README.TXT    BASIC
+  cat /DEV/BBCBASIC/README.TXT  BBC BASIC (Z80) v5.00 (native .PRG)
 
 Each directory has a HELLO sample. Build it in that directory so the
 compiler can find its files. The prepared card puts /TOOLS and
@@ -23,6 +24,7 @@ compiler can find its files. The prepared card puts /TOOLS and
 Directories and files
 ---------------------
 BASCOM/       Microsoft BASIC-80 Compiler 5.30a and sample .BAS files.
+BBCBASIC/     BBC BASIC (Z80) 5.00 native BBCBASIC.PRG and .BBC tests.
 DRASM/        Digital Research ASM, LOAD, MAC, RMAC, LINK, LIB, XREF.
 HITECHC/      HI-TECH Z80 C 3.09-21 (unbanked CP/M 2.2 build) + HELLO.C.
 M80/          Microsoft M80, L80, LIB80, CREF80 + HELLO.MAC.
