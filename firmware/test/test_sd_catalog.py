@@ -283,6 +283,73 @@ class SdCatalogTests(unittest.TestCase):
                 self.assertIn(b"\r\n", raw, f"Expected CRLF output: {rel_dir}")
                 self.assertNotIn(b"\n", raw.replace(b"\r\n", b""), f"Lone LF in output: {rel_dir}")
 
+    def test_guest_program_sources_and_include_scanner(self):
+        import types
+        from unittest.mock import patch
+
+        guest = ROOT / "guest"
+        for name in guest_build.EXAMPLES:
+            self.assertEqual(guest_build.PROGRAM_SOURCES[name], Path("examples") / Path(name).with_suffix(".asm"))
+            self.assertTrue((guest / guest_build.PROGRAM_SOURCES[name]).is_file())
+        for name in guest_build.TESTS:
+            self.assertEqual(guest_build.PROGRAM_SOURCES[name], Path("test") / Path(name).with_suffix(".asm"))
+            self.assertTrue((guest / guest_build.PROGRAM_SOURCES[name]).is_file())
+        self.assertEqual(guest_build.PROGRAM_SOURCES[guest_build.RUNTIME], Path("zsdos.asm"))
+        self.assertTrue((guest / "zsdos.asm").is_file())
+
+        scanners = []
+
+        class FakeFS:
+            def File(self, path):
+                return ("FS_FILE", path)
+
+        class FakeDir:
+            def __init__(self, path):
+                self.path = Path(path)
+
+            def get_abspath(self):
+                return str(self.path)
+
+            def File(self, name):
+                return ("DIR_FILE", str(self.path / name))
+
+        class FakeNode:
+            def __init__(self, path):
+                self.path = Path(path)
+                self.name = self.path.name
+                self.dir = FakeDir(self.path.parent)
+
+            def get_text_contents(self):
+                return self.path.read_text(encoding="utf-8")
+
+        class FakeEnv:
+            fs = FakeFS()
+
+            def Scanner(self, **kwargs):
+                scanners.append(kwargs["function"])
+                return kwargs
+
+            def Command(self, target, source, action, **kwargs):
+                return [target]
+
+            def Precious(self, nodes):
+                pass
+
+        fake_scons = types.ModuleType("SCons")
+        fake_action_mod = types.ModuleType("SCons.Action")
+        fake_action_mod.Action = lambda fn, desc=None: (fn, desc)
+        with tempfile.TemporaryDirectory() as td, patch.dict(
+            sys.modules, {"SCons": fake_scons, "SCons.Action": fake_action_mod}
+        ):
+            guest_build.register(FakeEnv(), ROOT / "firmware", "z80asm", Path(td) / "sd-card")
+
+        self.assertEqual(len(scanners), 1)
+        deps = scanners[0](FakeNode(guest / "test/bdostest.asm"), FakeEnv(), ())
+        self.assertEqual(deps, [
+            ("FS_FILE", str(guest / "lib/z80ctrl.asm")),
+            ("DIR_FILE", str(guest / "test/test_fixture.asm")),
+        ])
+
 
 if __name__ == "__main__":
     unittest.main()

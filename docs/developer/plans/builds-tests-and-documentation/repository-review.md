@@ -735,7 +735,7 @@ eaa2f1432d577c25ae58b89d48914f57ced9ed4ba5b2037d6eae9258277a217a  rev4/firmware.
 ```
 
 [altairz80-disk-images.md]: ../../../guides/altairz80-disk-images.md
-[ARGS]: ../../../../guest/args.asm
+[ARGS]: ../../../../guest/examples/args.asm
 [audit_doxygen.py]: ../../../audit_doxygen.py
 [avr.ini]: ../../../../firmware/avr.ini
 [avr_flags.py]: ../../../../firmware/scripts/avr_flags.py
@@ -759,7 +759,7 @@ eaa2f1432d577c25ae58b89d48914f57ced9ed4ba5b2037d6eae9258277a217a  rev4/firmware.
 [control handler]: ../../../../firmware/lib/emulation/control.c
 [control reference]: ../../../reference/control-interface.md
 [control-interface-plan]: ../complete/firmware/control-interface.md
-[cpntest.asm]: ../../../../guest/cpntest.asm
+[cpntest.asm]: ../../../../guest/test/cpntest.asm
 [custom-firmware.md]: ../../../guides/custom-firmware.md
 [debugging example]: ../../../guides/monitor.md#debugging
 [development download]: ../../../../README.md#latest-development-build
@@ -774,7 +774,7 @@ eaa2f1432d577c25ae58b89d48914f57ced9ed4ba5b2037d6eae9258277a217a  rev4/firmware.
 [file open code]: ../../../../firmware/lib/emulation/bdos/metadata.c
 [firmware-architecture.md]: ../../firmware-architecture.md
 [glossary.md]: ../../../reference/glossary.md
-[GREET]: ../../../../guest/greet.asm
+[GREET]: ../../../../guest/examples/greet.asm
 [guest FAT rename]: ../../../../firmware/lib/emulation/fat/path.c
 [guest README]: ../../../../guest/README.md
 [guest tests]: ../../../../firmware/test/integration/guests.py
@@ -833,6 +833,6 @@ eaa2f1432d577c25ae58b89d48914f57ced9ed4ba5b2037d6eae9258277a217a  rev4/firmware.
 [verify the package]: ../../ci-and-releases.md#verify-a-guest-release
 [z80ctrl.h]: ../../../../firmware/include/z80ctrl.h
 [z8crtc.asm]: https://github.com/jblang/RomWBW/blob/d4f43ac9c4b1c532adc5ab31f9d1be6b18297b01/Source/HBIOS/z8crtc.asm
-[z8ctest.asm]: ../../../../guest/z8ctest.asm
+[z8ctest.asm]: ../../../../guest/test/z8ctest.asm
 [ZSDOS guide]: ../../zsdos-runtime.md
 [ZSDOS source]: ../../../../guest/zsdos.asm

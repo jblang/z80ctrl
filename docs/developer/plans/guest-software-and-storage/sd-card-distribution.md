@@ -200,7 +200,7 @@ fall back cleanly to standard CP/M behavior when a native feature is absent.
 | DX-Forth (`/DEV/FORTH/`) | `Z80CTRL.FTH` wordset | `SYSINFO`, `MS`/`UPTIME-MS` (`12h`), `RTC@`/`RTC!`, `SPEED@`/`SPEED!`, native FAT, IOX GPIO/SPI. |
 | SPL (`/DEV/SPL/`) | `Z80CTRL.SPL` / runtime module | `05h/06h` wrappers for `SYSINFO`, RTC, timers, speed, native FAT, IOX GPIO/SPI (works even with `FEh` disabled under J4 `00h–3Fh`). |
 | Turbo Pascal 3.01A (`/DEV/TPASCAL/`) | `Z80CTRL.INC` | `Port[$05]`/`Port[$06]` wrappers (upgrades `CLOCK.PAS` from `FEh` pokes to native `13h` `GET_RTC`, plus timer, speed, GPIO). |
-| Assemblers (`/DEV/Z80ASM/`, `/DEV/DRASM/`) | `Z80CTRL.INC` / `Z80CTRL.MAC` / `Z80CTRL.LIB` | Port and command constants matching [guest/z80ctrl.asm] for `Z80ASM`, `M80`, and `MAC`/`RMAC`. |
+| Assemblers (`/DEV/Z80ASM/`, `/DEV/DRASM/`) | `Z80CTRL.INC` / `Z80CTRL.MAC` / `Z80CTRL.LIB` | Port and command constants matching [guest/lib/z80ctrl.asm] for `Z80ASM`, `M80`, and `MAC`/`RMAC`. |
 
 **Accepted when:** Each adopted Phase 2 item builds reproducibly, passes host
 integration smoke tests on the staged card, and preserves `SYSINFO` fallback
@@ -367,4 +367,4 @@ unpursued Phase 2, rejected, or Phase 3 items recorded as deferred or dropped.
 [CP/M FAT directory enhancements]: ../complete/guest-software-and-storage/zsdos-cpnet-fat.md
 [control-interface.md]: ../../../reference/control-interface.md
 [io-ports.md]: ../../../reference/io-ports.md
-[guest/z80ctrl.asm]: ../../../../guest/z80ctrl.asm
+[guest/lib/z80ctrl.asm]: ../../../../guest/lib/z80ctrl.asm

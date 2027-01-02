@@ -285,7 +285,7 @@ file service.
 [combo disk]: ../developer/romwbw-port.md#cpnet-client-archives
 [Resident driver]: https://github.com/jblang/RomWBW/blob/860bd9e2969a3dbe47c06a99e360d0d5e6f3855e/Source/CPNET/z80ctrl/snios.asm
 [BDOS command declarations]: ../../firmware/lib/emulation/bdos/bdos.h
-[Guest export test]: ../../guest/cpntest.asm
+[Guest export test]: ../../guest/test/cpntest.asm
 [CP/NET reference manual]: https://electrickery.hosting.philpem.me.uk/comp/tf20/doc/Unofficial_CP-NET_Documentation.pdf
 [NDOS3 source]: https://github.com/durgadas311/cpnet-z80/blob/master/src/ndos3.asm
 [standalone ZSDOS runtime]: ../developer/zsdos-runtime.md

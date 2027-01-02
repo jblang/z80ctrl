@@ -215,12 +215,12 @@ before reusing a fixture. Z8CTEST creates and cleans up its own `/_Z8CTST`.
 [default port assignments]: ../reference/guest-assembly.md#console-and-byte-io
 [prepared card files]: ../guides/sd-card.md#whats-on-the-card
 [stage a card from source]: guest-build.md#stage-an-sd-card
-[z8ctest suite]: ../../guest/z8ctest.asm
+[z8ctest suite]: ../../guest/test/z8ctest.asm
 [diagnostic build]: measuring-performance.md#time-bus-operations
-[bdostest suite]: ../../guest/bdostest.asm
-[cpntest suite]: ../../guest/cpntest.asm
-[aciatest suite]: ../../guest/aciatest.asm
-[dsktest]: ../../guest/dsktest.asm
-[test program]: ../../guest/cpmtest.asm
+[bdostest suite]: ../../guest/test/bdostest.asm
+[cpntest suite]: ../../guest/test/cpntest.asm
+[aciatest suite]: ../../guest/test/aciatest.asm
+[dsktest]: ../../guest/test/dsktest.asm
+[test program]: ../../guest/test/cpmtest.asm
 [BDOS runtime]: ../../guest/zsdos.asm
 [standalone runtime]: zsdos-runtime.md#from-the-monitor-to-0100h

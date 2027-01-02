@@ -2,7 +2,7 @@
 =========================================
 
 Native Z80 programs using z80ctrl's control interface (CTRL/DATA ports
-05h/06h) and guest assembly library (guest/z80ctrl.asm). Run them
+05h/06h) and guest assembly library (guest/lib/z80ctrl.asm). Run them
 directly from the monitor prompt.
 
 Quick start
@@ -38,4 +38,4 @@ Native z80ctrl programming guide:
   https://jblang.github.io/z80ctrl/docs/guides/native-programming.html
 
 Guest assembly source files:
-  https://github.com/jblang/z80ctrl/tree/master/guest
+  https://github.com/jblang/z80ctrl/tree/master/guest/examples

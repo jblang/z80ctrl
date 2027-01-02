@@ -8,6 +8,15 @@ same package or source revision.
 - To write your own, start with [native programming] and look up routines in
   the [assembly library reference].
 
+Directories:
+
+- `lib/` — shared Z80 assembly library (`z80ctrl.asm`).
+- `examples/` — native `.PRG` example programs.
+- `test/` — guest test suites, `test_fixture.asm`, and `dskbench.asm`.
+- `zsdos.asm` — standalone ZSDOS 1.1 runtime source.
+- `assets/` — packaged binary assets and SIMH disk images.
+- `sd_card/` — source files staged onto the SD card.
+
 The standalone ZSDOS runtime adapts the ZSDOS 1.1 console and record routines
 from [RomWBW revision `be6c5154`]. The staged card includes its source and GPL
 license in `/DOCS/ZSDOS`.

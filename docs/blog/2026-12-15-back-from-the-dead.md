@@ -222,8 +222,8 @@ think. Find me over on [retro-comp].
   2019-12-22-new-features.md#seamless-cpm-integration
 [BASIC games]: ../guides/cpm-on-fat.md#basic-games-from-the-sd-card
 [working directory]: ../guides/cpm-on-fat.md#drive-letters-and-fat-directories
-[assembly language program]: ../../guest/cat.asm
-[assembly library]: ../../guest/z80ctrl.asm
+[assembly language program]: ../../guest/examples/cat.asm
+[assembly library]: ../../guest/lib/z80ctrl.asm
 [ZMODEM]: ../guides/monitor.md#transfer-a-file-over-serial
 [download the Rev 6 development build]:
   https://jblang.github.io/z80ctrl/downloads/z80ctrl.zip

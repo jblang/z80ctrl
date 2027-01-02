@@ -38,7 +38,7 @@ finding the right [jumpers](../reference/classic-jumpers.md) and
 [running GREET.PRG](../guides/monitor.md#run-your-first-program).
 Show that greeting on the board.
 
-Then follow one line of output back through [greet.asm](../../guest/greet.asm),
+Then follow one line of output back through [greet.asm](../../guest/examples/greet.asm),
 the [console calls](../reference/guest-assembly.md#console-and-byte-io)
 and the ACIA handler in the [generated firmware reference](../developer/build-docs.md#generate-the-firmware-reference).
 Show search and the source links for the revision that built the site.
@@ -308,7 +308,7 @@ on the expander.
 
 Save initials and the best time in a file on the SD card. Show that
 the score survives a power cycle. The game works without an RTC.
-[Timer example](../../guest/ticks.asm) · [Console polling](../reference/guest-assembly.md#console-and-byte-io) · [Native SD files](../reference/guest-assembly.md#native-sd-files).
+[Timer example](../../guest/examples/ticks.asm) · [Console polling](../reference/guest-assembly.md#console-and-byte-io) · [Native SD files](../reference/guest-assembly.md#native-sd-files).
 
 - **2018-05-21** — Added run-time clock selection. [`3c08d9a`](https://github.com/jblang/z80ctrl/commit/3c08d9a26c8978dbf1e240b4bfa26d14159a214f)
 - **2026-12-07** — Exposed RTC RAM to guests and added a 50 Hz timer, then moved the timer to the shared DMA port. Authored on 2026-12-05 and 2026-12-06 respectively. [`1b67be5`](https://github.com/jblang/z80ctrl/commit/1b67be5ced48bca3732c822bb775a6d89f661ec4) [`adc68f6`](https://github.com/jblang/z80ctrl/commit/adc68f6444079546d2d73c51fc42e0358428028c)
@@ -321,7 +321,7 @@ beside [the Rev 6 settings](../../firmware/avr.ini). Pick a familiar
 option, such as which RTC to use, and show where it moved. Build the
 [firmware HEX](../developer/firmware-build.md#build-the-firmware) from the repository root.
 
-Then personalize the greeting in [greet.asm](../../guest/greet.asm)
+Then personalize the greeting in [greet.asm](../../guest/examples/greet.asm)
 in a scratch checkout. Follow the change through the [`guest` and
 `sd-card` targets](../developer/guest-build.md#assemble-the-programs)
 to the serial console on Rev 6. Show which outputs changed, check that
@@ -510,7 +510,7 @@ hardware readers already saw in the archive.
 
 ### A fortune cookie program for the native DMA interface
 
-Start from [CAT.PRG](../../guest/cat.asm). Write a `FORTUNE.PRG`
+Start from [CAT.PRG](../../guest/examples/cat.asm). Write a `FORTUNE.PRG`
 that checks the interface revision and takes a file of fixed-width
 fortunes as its argument. Use the file size to count complete entries,
 choose one using the timer, seek straight to it and print just that

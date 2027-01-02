@@ -112,8 +112,8 @@ automatically on every push or pull request.
   cross-platform jobs use `z80ctrl checkout`.
 - **Guest task checks.** Beyond building guests and `mtools`, the `guest` job
   verifies incremental rebuilds (a no-op preserves all 13 mtimes; editing
-  `test_fixture.asm` rebuilds only `bdostest.com` and `cpntest.prg`; editing
-  `z80ctrl.asm` rebuilds everything except `cpmtest.com` and `zsdos.bin`) and
+  `guest/test/test_fixture.asm` rebuilds only `bdostest.com` and `cpntest.prg`; editing
+  `guest/lib/z80ctrl.asm` rebuilds everything except `cpmtest.com` and `zsdos.bin`) and
   confirms that damaged `z80asm`/`mtools` archives fail with `SHA-256 mismatch`.
 
 ## Publish to GitHub Pages

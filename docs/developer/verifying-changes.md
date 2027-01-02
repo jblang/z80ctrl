@@ -126,7 +126,7 @@ index have been authorized and prepared.
 [reference]: ../reference/monitor-commands.md
 [dispatch mock]: ../../firmware/test/cli_mock_test.c
 [service headers and handlers]: ../../firmware/lib/emulation
-[guest library]: ../../guest/z80ctrl.asm
+[guest library]: ../../guest/lib/z80ctrl.asm
 [wire format]: ../reference/control-interface.md
 [calling conventions]: ../reference/guest-assembly.md
 [mocks]: ../../firmware/test

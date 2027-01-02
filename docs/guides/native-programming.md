@@ -64,11 +64,11 @@ Z:\EXAMPLES>
 ```
 
 To assemble your own program, save the example above as `hello.asm` in the
-repository root. The build also produced z80asm. Point it at `guest/` so it
-can find `z80ctrl.asm`.
+repository root. The build also produced z80asm. Point it at `guest/lib/` so
+it can find `z80ctrl.asm`.
 
 ```sh
-firmware/.pio/build/host/z80asm/z80asm -I guest -o hello.prg hello.asm
+firmware/.pio/build/host/z80asm/z80asm -I guest/lib -o hello.prg hello.asm
 ```
 
 On Windows the executable is `firmware/.pio/build/host-win/z80asm/z80asm.exe`.
@@ -276,18 +276,18 @@ bytes and receives three bytes under one continuous select. Check for
 samples near 0 with channel 0 at ground and near 1023 at the reference
 voltage.
 
-[z80ctrl.asm]: ../../guest/z80ctrl.asm
+[z80ctrl.asm]: ../../guest/lib/z80ctrl.asm
 [PRG header]: ../reference/control-interface.md#native-prg-abi
-[greet.asm]: ../../guest/greet.asm
+[greet.asm]: ../../guest/examples/greet.asm
 [raw control calls]: ../reference/guest-assembly.md#raw-control-calls
 [latest package]: ../../README.md#latest-development-build
 [Building the guest software]: ../developer/guest-build.md#stage-an-sd-card
-[args example]: ../../guest/args.asm
-[cat.asm]: ../../guest/cat.asm
-[ticks example]: ../../guest/ticks.asm
+[args example]: ../../guest/examples/args.asm
+[cat.asm]: ../../guest/examples/cat.asm
+[ticks example]: ../../guest/examples/ticks.asm
 [timer port access]: ../reference/control-interface.md#timer-and-rtc-commands-10h17h
-[clock.asm]: ../../guest/clock.asm
+[clock.asm]: ../../guest/examples/clock.asm
 [RTC calls]: ../reference/guest-assembly.md#native-rtc-and-cpu-speed-calls
 [I/O expander board assembly and hardware details]: ../hardware/io-expander.md
-[iox.asm]: ../../guest/iox.asm
+[iox.asm]: ../../guest/examples/iox.asm
 [GPIO port routines]: ../reference/guest-assembly.md#console-and-byte-io

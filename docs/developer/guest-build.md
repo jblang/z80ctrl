@@ -108,7 +108,7 @@ replacing the asset. The downloaded source disks are preserved.
 [PlatformIO Core]: https://docs.platformio.org/en/latest/core/installation/index.html
 [z80asm 1.8 from Savannah]: https://download.savannah.nongnu.org/releases/z80asm/z80asm-1.8.tar.gz
 [host tool cache]: host-integration.md#build-the-host-tools
-[shared library]: ../../guest/z80ctrl.asm
+[shared library]: ../../guest/lib/z80ctrl.asm
 [RomWBW ROM and disk image]: romwbw-port.md#build-the-rom-and-disk-image
 [SjASMPlus]: https://github.com/z00m128/sjasmplus/blob/master/INSTALL.md
 [Windows ZIP]: https://github.com/z00m128/sjasmplus/releases/latest

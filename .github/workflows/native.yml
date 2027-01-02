@@ -121,8 +121,8 @@ jobs:
                   source.write_bytes(original)
               subprocess.run(command, check=True)
 
-          check_include("test_fixture.asm", {"bdostest.com", "cpntest.prg"})
-          check_include("z80ctrl.asm", set(before) - {"cpmtest.com", "zsdos.bin"})
+          check_include("test/test_fixture.asm", {"bdostest.com", "cpntest.prg"})
+          check_include("lib/z80ctrl.asm", set(before) - {"cpmtest.com", "zsdos.bin"})
           for target in ("z80asm", "mtools"):
               archive, = Path("firmware/.pio/downloads").glob(f"{target}-*.tar.gz")
               original = archive.read_bytes()

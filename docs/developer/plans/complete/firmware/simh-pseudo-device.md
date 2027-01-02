@@ -506,7 +506,7 @@ None of these needed a firmware change.
 
 [2018 FDh handler]: https://github.com/jblang/z80ctrl/blob/3ae06b93c8daf5d972f7973047983883bcfda46e/diskemu.c#L452-L650
 [artifact hashes]: simh-pseudo-device/artifacts.csv
-[benchmark guest]: ../../../../../guest/dskbench.asm
+[benchmark guest]: ../../../../../guest/test/dskbench.asm
 [builds.csv]: simh-pseudo-device/builds.csv
 [card staging]: ../../../../../firmware/scripts/guest_build.py
 [control interface]: control-interface.md
@@ -520,7 +520,7 @@ None of these needed a firmware change.
 [FEh reference]: ../../../../reference/io-ports.md#simh-pseudo-device-feh
 [fixed-port dispatch]: iorq-optimization.md#phase-2-fixed-port-dispatch-survey-autodetection-and-gpior0-flags
 [full plan]: https://github.com/jblang/z80ctrl/blob/af6af7ee1049e06b10f9e85bcf66216cee62d32e/docs/developer/plans/complete/firmware/simh-pseudo-device.md
-[guest assembly source]: ../../../../../guest/z80ctrl.asm
+[guest assembly source]: ../../../../../guest/lib/z80ctrl.asm
 [guest library]: ../../../../reference/guest-assembly.md#native-rtc-and-cpu-speed-calls
 [Host scenarios]: ../../../../../firmware/test/integration/simh.py
 [io.c]: ../../../../../firmware/lib/bus/io.c

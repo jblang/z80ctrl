@@ -74,8 +74,8 @@ def rehearsal(args):
 
 def assemble(assembler, binary):
     require(assembler.is_file(), "Build z80asm with 'pio run -e host -t z80asm' or supply --assembler")
-    subprocess.run([str(assembler.resolve()), "-I", ".", "-o", str(binary.resolve()),
-                    "dskbench.asm"], cwd=ROOT / "guest", check=True)
+    subprocess.run([str(assembler.resolve()), "-I", ".", "-I", str(ROOT / "guest/lib"),
+                    "-o", str(binary.resolve()), "dskbench.asm"], cwd=ROOT / "guest/test", check=True)
 
 
 def chmod_image(smoke, path, readonly):

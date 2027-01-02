@@ -252,17 +252,17 @@ modification stamps in the fourth directory entry. Native programs can read FAT
 modification dates through `z8c_fat_stat` and `z8c_fat_readdir`. [Standalone
 clock interface]
 
-[z80ctrl.asm]: ../../guest/z80ctrl.asm
+[z80ctrl.asm]: ../../guest/lib/z80ctrl.asm
 [native program]: ../guides/native-programming.md
 [native PRG ABI]: control-interface.md#native-prg-abi
 [control bits and reset behavior]: io-ports.md#acia-serial-ports
 [selector table]: control-interface.md#external-expanders
 [timer polling]: control-interface.md#timer-and-rtc-commands-10h17h
-[timer example]: ../../guest/ticks.asm
+[timer example]: ../../guest/examples/ticks.asm
 [22-byte result buffer]: ../../firmware/lib/emulation/fat/fat.h
-[File-reading example]: ../../guest/cat.asm
+[File-reading example]: ../../guest/examples/cat.asm
 [control transactions]: control-interface.md#control-transactions
-[guest test]: ../../guest/z8ctest.asm
+[guest test]: ../../guest/test/z8ctest.asm
 [shared BDOS service]: bdos-service.md#shared-bdos-service-50h57h
 [standalone runtime]: ../developer/zsdos-runtime.md
 [runtime interface]: bdos-service.md#standalone-zsdos

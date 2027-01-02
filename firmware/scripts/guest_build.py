@@ -17,6 +17,11 @@ RUNTIME = "zsdos.bin"
 SIMH_DISKS = ("cpm2.dsk", "app.dsk", "cpm3.dsk")
 EMPTY_HARD_DISKS = sd_catalog.EMPTY_HARD_DISKS
 PROGRAMS = (*EXAMPLES, *TESTS, RUNTIME)
+PROGRAM_SOURCES = {
+    **{name: Path("examples") / Path(name).with_suffix(".asm") for name in EXAMPLES},
+    **{name: Path("test") / Path(name).with_suffix(".asm") for name in TESTS},
+    RUNTIME: Path("zsdos.asm"),
+}
 INCLUDE = re.compile(r'^\s*include\s+"([^"]+)"', re.I | re.M)
 
 
@@ -24,11 +29,12 @@ def assemble(target, source, env):
     output = Path(target[0].get_abspath())
     program = Path(source[0].get_abspath())
     assembler = source[1].get_abspath()
+    guest_lib = Path(env.subst("$PROJECT_TEST_DIR")).parents[1] / "guest/lib"
     output.parent.mkdir(parents=True, exist_ok=True)
     # Publish only complete binaries, even on a failed incremental build.
     with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
         binary = Path(scratch) / output.name
-        result = subprocess.run([assembler, "-I", ".", "-o", str(binary), program.name],
+        result = subprocess.run([assembler, "-I", ".", "-I", str(guest_lib), "-o", str(binary), program.name],
                                 cwd=program.parent,
                                 env={**os.environ, **env["ENV"]})
         if result.returncode == 0:
@@ -68,9 +74,10 @@ def compare(target, source, env):
     with tempfile.TemporaryDirectory() as scratch:
         for node in source:
             binary = Path(node.get_abspath())
+            program = guest / PROGRAM_SOURCES[binary.name]
             other = Path(scratch) / binary.name
-            result = subprocess.run([assembler, "--nologo", "-I", ".", f"--raw={other}",
-                                     binary.with_suffix(".asm").name], cwd=guest)
+            result = subprocess.run([assembler, "--nologo", "-I", ".", "-I", str(guest / "lib"),
+                                     f"--raw={other}", program.name], cwd=program.parent)
             if result.returncode:
                 return result.returncode
             if other.read_bytes() != binary.read_bytes():
@@ -87,16 +94,28 @@ def register(env, firmware, assembler, card):
     romwbw = guest / "RomWBW"
     output = guest / "build/platformio"
 
+    guest_lib = guest / "lib"
+
     def includes(node, env, path):
         if not node.name.endswith(".asm"):
             return []
-        return [node.dir.File(name) for name in INCLUDE.findall(node.get_text_contents())]
+        found = []
+        for name in INCLUDE.findall(node.get_text_contents()):
+            local = Path(node.dir.get_abspath()) / name
+            shared = guest_lib / name
+            if local.is_file():
+                found.append(node.dir.File(name))
+            elif shared.is_file():
+                found.append(env.fs.File(str(shared)))
+            else:
+                found.append(node.dir.File(name))
+        return found
 
     scanner = env.Scanner(function=includes, skeys=[".asm"], recursive=True)
     assemble_action = Action(assemble, "Assemble $TARGET")
     binaries = {}
     for program in PROGRAMS:
-        main = (guest / program).with_suffix(".asm")
+        main = guest / PROGRAM_SOURCES[program]
         binaries[program] = env.Command(str(output / program), [str(main), assembler],
                                         assemble_action, source_scanner=scanner)[0]
 

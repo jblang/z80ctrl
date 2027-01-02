@@ -18,7 +18,7 @@ its own line above the instructions it covers.
 Introduce a callable routine with its purpose. Document the registers and
 flags its caller relies on, including the meaning of success and failure.
 Inside the routine, explain choices that are easy to miss. For example,
-the [guest test fixture](../../guest/test_fixture.asm) explains why it
+the [guest test fixture](../../guest/test/test_fixture.asm) explains why it
 pops a saved result into BC so the flags from cleanup survive. In a test,
 describe the observable behavior and how it restores any state it changes.
 
