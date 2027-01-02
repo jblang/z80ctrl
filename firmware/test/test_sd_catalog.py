@@ -222,8 +222,10 @@ class SdCatalogTests(unittest.TestCase):
                 return kwargs
 
             def Command(self, target, source, action, **kwargs):
-                commands.append((target, source))
-                return [target]
+                targets = target if isinstance(target, list) else [target]
+                for t_node in targets:
+                    commands.append((t_node, source))
+                return list(targets)
 
             def Precious(self, nodes):
                 pass
@@ -263,10 +265,14 @@ class SdCatalogTests(unittest.TestCase):
                 return kwargs
 
             def Command(self, target, source, action, **kwargs):
-                t_path = target[1] if isinstance(target, tuple) else target
-                s_path = source[1] if isinstance(source, tuple) else source
-                staged[Path(t_path)] = (s_path, action)
-                return [target]
+                targets = target if isinstance(target, list) else [target]
+                sources = source if isinstance(source, list) else [source]
+                s_node = sources[0] if sources else None
+                s_path = s_node[1] if isinstance(s_node, tuple) else s_node
+                for t_node in targets:
+                    t_path = t_node[1] if isinstance(t_node, tuple) else t_node
+                    staged[Path(t_path)] = (s_path, action)
+                return list(targets)
 
             def Precious(self, nodes):
                 pass
@@ -286,7 +292,7 @@ class SdCatalogTests(unittest.TestCase):
             self.assertEqual(rel.as_posix(), rel.as_posix().lower(),
                              f"Expected lowercase staged path: {rel}")
             dirs.update(rel.parents)
-        self.assertGreaterEqual(len(dirs), 15)
+        self.assertGreaterEqual(len(dirs), 17)
         for rel_dir in sorted(dirs):
             readme = card / rel_dir / "readme.txt"
             self.assertIn(readme, staged, f"Missing readme.txt for {rel_dir}")
@@ -350,7 +356,7 @@ class SdCatalogTests(unittest.TestCase):
                 return kwargs
 
             def Command(self, target, source, action, **kwargs):
-                return [target]
+                return target if isinstance(target, list) else [target]
 
             def Precious(self, nodes):
                 pass
@@ -426,6 +432,53 @@ class SdCatalogTests(unittest.TestCase):
                 raw = out.read_bytes()
                 self.assertIn(b"\r\n", raw, f"Expected CRLF in {dest}")
                 self.assertNotIn(b"\n", raw.replace(b"\r\n", b""), f"Lone LF in {dest}")
+
+    def test_vendored_ccgames_archive_stages_and_rejects_bad_sha256(self):
+        archives = list(sd_catalog.iter_staged_archives(self.manifest, ROOT))
+        self.assertEqual(len(archives), 1)
+        src, members, expected_sha = archives[0]
+        self.assertEqual(src, ROOT / "guest/assets/ccgames.zip")
+        self.assertEqual(len(members), 105)
+        dests = {dest for dest, _ in members}
+        self.assertNotIn("games/ccgames/file_id.diz", dests)
+        self.assertFalse(any(d.startswith("games/ccgames/disk1/") or d.startswith("games/ccgames/disk2/")
+                             for d in dests))
+        self.assertIn("games/ccgames/ccgames.txt", dests)
+        self.assertIn("games/ccgames/menu1.bas", dests)
+        self.assertIn("games/ccgames/menu2.bas", dests)
+        self.assertIn("games/ccgames/bagels.bas", dests)
+        self.assertIn("games/ccgames/yahtzee.bas", dests)
+        for dest in dests:
+            sd_catalog.validate_fat_path(dest)
+            self.assertEqual(dest, dest.lower())
+        with tempfile.TemporaryDirectory() as td:
+            card = Path(td)
+            sd_catalog.stage_card(card, ROOT, self.romwbw, self.manifest, generated_disks=False)
+            for dest in (
+                "games/readme.txt",
+                "games/ccgames/readme.txt",
+                "games/ccgames/menu.bas",
+                "games/ccgames/menu1.bas",
+                "games/ccgames/menu2.bas",
+                "games/ccgames/ccgames.txt",
+                "games/ccgames/bagels.bas",
+                "games/ccgames/yahtzee.bas",
+            ):
+                self.assertTrue((card / dest).is_file(), f"Missing staged file: {dest}")
+            menu_raw = (card / "games/ccgames/menu.bas").read_bytes()
+            self.assertIn(b"\r\n", menu_raw)
+            self.assertNotIn(b"\n", menu_raw.replace(b"\r\n", b""))
+            self.assertFalse((card / "games/ccgames/file_id.diz").exists())
+            self.assertFalse((card / "games/ccgames/disk1").exists())
+            self.assertFalse((card / "games/ccgames/disk2").exists())
+        bad_manifest = copy.deepcopy(self.manifest)
+        cc_pkg = next(p for p in bad_manifest["packages"] if p["id"] == "ccgames")
+        cc_pkg["archives"][0]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            list(sd_catalog.iter_staged_archives(bad_manifest, ROOT))
+        with tempfile.TemporaryDirectory() as td, self.assertRaisesRegex(ValueError, "SHA-256"):
+            sd_catalog.extract_archive(src, Path(td), members, expected_sha256="0" * 64)
+        self.assertIsNotNone(expected_sha)
 
 
 if __name__ == "__main__":

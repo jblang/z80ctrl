@@ -93,7 +93,10 @@ def run(workdir, runner, card):
                     "tools/ed.com", "tools/zxd.com", "tools/pip.com",
                     "tools/nulu.com", "tools/crunch.com", "tools/lbrext36.cfg"):
         require(not (card / dropped).exists(), card, f"dropped {dropped} absent", str(card))
-    require(not (card / "games").exists(), card, "deferred games absent", str(card))
+    require(not (card / "games/adv").exists(), card, "deferred games/adv absent", str(card))
+    require(not (card / "games/arcade").exists(), card, "deferred games/arcade absent", str(card))
+    require(not (card / "games/ccgames/disk1").exists(), card, "flattened games/ccgames/disk1 absent", str(card))
+    require(not (card / "games/ccgames/disk2").exists(), card, "flattened games/ccgames/disk2 absent", str(card))
     for rel in (
         "autoexec.z8c",
         "readme.txt",
@@ -141,6 +144,14 @@ def run(workdir, runner, card):
         "dev/drasm/rmacmake.z8c",
         "dev/bascom/basmake.z8c",
         "dev/hitechc/cmake.z8c",
+        "games/readme.txt",
+        "games/ccgames/readme.txt",
+        "games/ccgames/ccgames.txt",
+        "games/ccgames/menu.bas",
+        "games/ccgames/menu1.bas",
+        "games/ccgames/menu2.bas",
+        "games/ccgames/bagels.bas",
+        "games/ccgames/yahtzee.bas",
     ):
         path = card / rel
         require(path.is_file() and path.stat().st_size > 0, path, f"staged {rel}", str(card))
@@ -155,7 +166,7 @@ def run(workdir, runner, card):
     mtools("mformat", template, "-C", "-T", "32768", "::")
     mtools("mcopy", template, card / "zsdos.bin", "::/zsdos.bin")
     mtools("mcopy", template, card / "autoexec.z8c", "::/autoexec.z8c")
-    for directory in ("tools", "dev", "docs", "examples"):
+    for directory in ("tools", "dev", "docs", "examples", "games"):
         mtools("mcopy", template, "-s", card / directory, "::/")
     mtools("mmd", template, "::/work")
     sample_a = workdir / "a.txt"
@@ -272,3 +283,26 @@ def run(workdir, runner, card):
     ])
     require("HiTech C line 10" in res[2][1], dev_img, "cmake HI-TECH C output", res[2][1])
     require("Hello World from BASIC, line 10" in res[12][1], dev_img, "basmake BASCOM output", res[12][1])
+
+    # 4. /games/ccgames/ MBASIC smoke test.
+    games_img = workdir / "sd-dist-games.img"
+    shutil.copyfile(template, games_img)
+    res = _run_raw_pty(runner, games_img, [
+        (b"cd /games/ccgames\r", PROMPT),
+        (b"mbasic menu.bas\r", b"Select page (1, 2, Q) or game name: "),
+        (b"1\r", b"Enter the name of your selection: "),
+        (b"BAGELS\r", b"RULES (YES OR NO)? "),
+        (b"NO\r", b"GUESS # 1     ? "),
+        (b"123\r", b"GUESS # 2"),
+        (b"\x03", b"Ok\r\n"),
+        (b'RUN "MENU"\r', b"Select page (1, 2, Q) or game name: "),
+        (b"2\r", b"Enter the name of your selection: "),
+        (b"MENU\r", b"Select page (1, 2, Q) or game name: "),
+        (b"Q\r", PROMPT),
+    ])
+    require("CREATIVE COMPUTING BASIC GAMES" in res[1][1], games_img, "MENU.BAS header", res[1][1])
+    require("Page 1" in res[1][1] and "Page 2" in res[1][1], games_img, "MENU.BAS pages", res[1][1])
+    require("GAMES MENU" in res[2][1] and "BAGELS" in res[2][1], games_img, "MENU1.BAS list", res[2][1])
+    require("CREATIVE COMPUTING" in res[3][1], games_img, "BAGELS.BAS banner", res[3][1])
+    require("GUESS # 2" in res[5][1], games_img, "BAGELS.BAS second guess prompt", res[5][1])
+    require("GAMES MENU" in res[8][1] and "YAHTZEE" in res[8][1], games_img, "MENU2.BAS list", res[8][1])

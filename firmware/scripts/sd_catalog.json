@@ -2125,6 +2125,65 @@
           "status": "untested"
         }
       }
+    },
+    {
+      "id": "ccgames",
+      "name": "Creative Computing BASIC Games",
+      "category": "games",
+      "priority": 1,
+      "dest_dir": "/games/ccgames/",
+      "primary": null,
+      "version": "2000-06-10",
+      "license": "Classic BASIC game collection (Creative Computing / David Ahl; retro CP/M redistribution)",
+      "provenance": "Vendored DEFLATE repack at guest/assets/ccgames.zip from http://www.retroarchive.org/cpm/games/ccgames.zip (upstream SHA-256 864a981d170d52d5247333d3530ffc0cbf8f7a20ba0d6eb576d47a649a7c624d)",
+      "notes": "102 MBASIC text games with MENU.BAS page selector (MENU1.BAS and MENU2.BAS).",
+      "archives": [
+        {
+          "repo": "guest/assets/ccgames.zip",
+          "dest_prefix": "games/ccgames",
+          "flatten": true,
+          "sha256": "cbead9f15ee91cd3c1f11271fe5417ecc665a815a02e04d9ec65dd869a80d2fa",
+          "skip": [
+            "FILE_ID.DIZ"
+          ],
+          "rename": {
+            "README.TXT": "ccgames.txt",
+            "DISK1/MENU.BAS": "menu1.bas",
+            "DISK2/MENU.BAS": "menu2.bas"
+          }
+        }
+      ],
+      "files": [
+        {
+          "dest": "games/readme.txt",
+          "repo": "guest/sd_card/games/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "games/ccgames/readme.txt",
+          "repo": "guest/sd_card/games/ccgames/readme.txt",
+          "crlf": true
+        },
+        {
+          "dest": "games/ccgames/menu.bas",
+          "repo": "guest/sd_card/games/ccgames/menu.bas",
+          "crlf": true
+        }
+      ],
+      "compat": {
+        "standalone_zsdos": {
+          "status": "untested"
+        },
+        "romwbw_cpm22": {
+          "status": "untested"
+        },
+        "romwbw_cpm3": {
+          "status": "untested"
+        },
+        "altairz80": {
+          "status": "untested"
+        }
+      }
     }
   ]
 }

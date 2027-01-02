@@ -55,6 +55,12 @@ def copy_z80asm_source(target, source, env):
                              crlf=True, unquote_include=True)
 
 
+def make_extract_archive(card_dir, members, expected_sha256):
+    def extract(target, source, env):
+        sd_catalog.extract_archive(source[0].get_abspath(), card_dir, members, expected_sha256)
+    return extract
+
+
 def write_licenses(target, source, env):
     output = Path(target[0].get_abspath())
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -154,6 +160,13 @@ def register(env, firmware, assembler, card):
         card_nodes.extend(env.Command(env.fs.File(str(card / relative)),
                                       env.fs.File(str(source)),
                                       actions[mode]))
+    for src, members, expected_sha in sd_catalog.iter_staged_archives(manifest, firmware.parent):
+        targets = [env.fs.File(str(card / dest)) for dest, _ in members]
+        card_nodes.extend(env.Command(
+            targets,
+            [env.fs.File(str(src))],
+            Action(make_extract_archive(card, members, expected_sha), f"Extract {src.name}"),
+        ))
     card_nodes.extend(env.Command(
         str(card / "docs/licenses.txt"),
         [str(sd_catalog.DEFAULT_MANIFEST), str(Path(sd_catalog.__file__).resolve())],

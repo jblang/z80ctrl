@@ -31,21 +31,19 @@ the card] to match.
 ## BASIC games from the SD card
 
 Try Bagels, a number-guessing game from Creative Computing. The prepared card
-already includes `MBASIC.COM` (Rev. 5.21) in `/TOOLS`. Download the
-[BASIC games collection] to your computer.
-
-Unpack the games into `/CCGAMES` on the card. Keep the
-`DISK1` and `DISK2` directories separate because each has its own
-`MENU.BAS`. With `/AUTOEXEC.Z8C` setting `path /TOOLS;/DEV/Z80ASM`, you can
-launch `mbasic` from either directory.
+already includes `MBASIC.COM` (Rev. 5.21) in `/TOOLS` and the bundled
+[BASIC games collection] in `/GAMES/CCGAMES`. All 102 games share that
+directory, with `MENU.BAS` selecting page 1 (`MENU1.BAS`, 52 games) or page 2
+(`MENU2.BAS`, 50 games). With `/AUTOEXEC.Z8C` setting
+`path /TOOLS;/DEV/Z80ASM`, you can launch `mbasic` from `/GAMES/CCGAMES`.
 
 At the monitor, start MBASIC. When the prompt changes to `Ok`, enter the
 `RUN` command. Answer `YES` for the rules or `NO` to start guessing.
 
 ```text
-Z:\>cd /CCGAMES/DISK1
-Z:\CCGAMES\DISK1>mbasic.com
-BASIC-85 Rev. 5.29
+Z:\>cd /GAMES/CCGAMES
+Z:\GAMES\CCGAMES>mbasic.com
+BASIC-80 Rev. 5.21
 ...
 Ok
 RUN "BAGELS.BAS"
@@ -60,9 +58,9 @@ PICO PICO
 ```
 
 In this round, two digits are correct and both are in the wrong places.
-When you finish, answer `NO` to playing again. At the games menu, enter
-another game’s name or type `SYSTEM` to return to z80ctrl. Next time,
-`RUN "MENU.BAS"` takes you straight to the menu.
+When you finish, answer `NO` to playing again. At the games menu, choose a
+page (`1` or `2`), enter another game’s name, or enter `Q` (or `SYSTEM`) to
+return to z80ctrl. Next time, `RUN "MENU.BAS"` takes you straight to the menu.
 
 ### Write an SD card file from MBASIC
 
@@ -71,7 +69,7 @@ line, and close the file before returning to the monitor. Pick a new
 filename if you already have a note you want to keep.
 
 ```text
-Z:\CCGAMES\DISK1>mbasic.com
+Z:\GAMES\CCGAMES>mbasic.com
 ...
 Ok
 OPEN "O",1,"BASNOTE.TXT"
@@ -82,8 +80,8 @@ CLOSE 1
 Ok
 SYSTEM
 
-Z:\CCGAMES\DISK1>dir BASNOTE.TXT
- Directory of Z:\CCGAMES\DISK1
+Z:\GAMES\CCGAMES>dir BASNOTE.TXT
+ Directory of Z:\GAMES\CCGAMES
 
 BASNOTE  TXT      ... 01-01-26 12:00p
       1 file(s)      ... bytes
@@ -100,10 +98,10 @@ drive letter from `B:` through `H:`. For example, create `/WORK` if needed,
 then share it as `B:` before starting MBASIC.
 
 ```text
-Z:\CCGAMES\DISK1>mkdir /WORK
-Z:\CCGAMES\DISK1>share B /WORK
+Z:\GAMES\CCGAMES>mkdir /WORK
+Z:\GAMES\CCGAMES>share B /WORK
 mounted B: -> /WORK
-Z:\CCGAMES\DISK1>share
+Z:\GAMES\CCGAMES>share
 B: /WORK (R/W)
 ```
 
@@ -118,18 +116,18 @@ you want separate sets of files.
 
 ## Find shared utilities
 
-To use one copy of MBASIC with both games directories, move `MBASIC.COM`
-from `/CCGAMES/DISK1` to `/TOOLS`. Set the [monitor search path] and
-start the second disk’s menu.
+The prepared card already keeps `MBASIC.COM` in `/TOOLS` and sets the
+[monitor search path] in `/AUTOEXEC.Z8C`, so you can run the games menu
+without copying `MBASIC.COM` into `/GAMES/CCGAMES`.
 
 ```text
 Z:\>path /TOOLS
-Z:\>cd /CCGAMES/DISK2
-Z:\CCGAMES\DISK2>mbasic menu.bas
+Z:\>cd /GAMES/CCGAMES
+Z:\GAMES\CCGAMES>mbasic menu.bas
 ```
 
 The monitor finds MBASIC in `/TOOLS`, but drive `A:` is still
-`/CCGAMES/DISK2`. Programs look for files in the current drive first.
+`/GAMES/CCGAMES`. Programs look for files in the current drive first.
 Support files found through the search path open read-only. An explicit
 drive letter, such as `B:BASNOTE.TXT`, selects that drive directly.
 

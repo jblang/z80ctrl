@@ -9,6 +9,7 @@ import re
 import shutil
 import sys
 import tempfile
+import zipfile
 
 
 DEFAULT_MANIFEST = Path(__file__).with_name("sd_catalog.json")
@@ -172,6 +173,82 @@ def iter_staged_files(manifest, repo_root, romwbw_root):
     """Yield (dest_rel, src_path) for all Priority 1 packages with validation."""
     for dest, src, _ in iter_staged_entries(manifest, repo_root, romwbw_root):
         yield dest, src
+
+
+def iter_staged_archives(manifest, repo_root):
+    """Yield (src_path, members, expected_sha256) for Priority 1 ZIP archives."""
+    seen = {}
+    for pkg in manifest["packages"]:
+        if pkg.get("priority") != 1:
+            continue
+        for entry in pkg.get("files", ()):
+            dest = entry["dest"]
+            seen[dest.upper()] = dest
+    for pkg in manifest["packages"]:
+        if pkg.get("priority") != 1:
+            continue
+        for archive in pkg.get("archives", ()):
+            src = Path(repo_root) / archive["repo"]
+            if not src.is_file():
+                raise ValueError(f"Missing catalog archive: {src}")
+            expected_sha = archive.get("sha256")
+            if expected_sha:
+                actual_sha = sha256_file(src)
+                if actual_sha != expected_sha:
+                    raise ValueError(
+                        f"SHA-256 mismatch for archive {archive['repo']!r}: "
+                        f"expected {expected_sha}, got {actual_sha}"
+                    )
+            prefix = archive.get("dest_prefix", "").strip("/")
+            flatten = bool(archive.get("flatten", False))
+            skip = {name.lower() for name in archive.get("skip", ())}
+            rename = {key.lower(): val for key, val in archive.get("rename", {}).items()}
+            members = []
+            with zipfile.ZipFile(src, "r") as zf:
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    member = info.filename
+                    if member.startswith("/") or ".." in PurePosixPath(member).parts:
+                        raise ValueError(f"Invalid archive member path: {member!r} in {src}")
+                    lower_member = member.lower()
+                    if lower_member in skip:
+                        continue
+                    if lower_member in rename:
+                        mapped = rename[lower_member]
+                    elif flatten:
+                        mapped = PurePosixPath(member).name
+                    else:
+                        mapped = member
+                    dest = f"{prefix}/{mapped}".lower() if prefix else mapped.lower()
+                    validate_fat_path(dest)
+                    key = dest.upper()
+                    if key in seen:
+                        raise ValueError(
+                            f"Duplicate SD card destination {dest!r} (conflicts with {seen[key]!r})"
+                        )
+                    seen[key] = dest
+                    members.append((dest, member))
+            members.sort(key=lambda item: item[0])
+            yield src, members, expected_sha
+
+
+def extract_archive(archive_path, card_dir, members, expected_sha256=None):
+    """Verify and extract selected ZIP members into card_dir."""
+    archive_path = Path(archive_path)
+    if expected_sha256:
+        actual_sha = sha256_file(archive_path)
+        if actual_sha != expected_sha256:
+            raise ValueError(
+                f"SHA-256 mismatch for archive {archive_path!r}: "
+                f"expected {expected_sha256}, got {actual_sha}"
+            )
+    card_dir = Path(card_dir)
+    with zipfile.ZipFile(archive_path, "r") as zf:
+        for dest, member in members:
+            out = card_dir / dest
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(zf.read(member))
 
 
 def sha256_file(path):
@@ -397,6 +474,9 @@ def stage_card(card_dir, repo_root, romwbw_root, manifest=None, generated_disks=
         out = card_dir / dest
         copy_with_eol(src, out, crlf=mode in ("crlf", "z80asm"), unquote_include=(mode == "z80asm"))
         staged.append(out)
+    for src, members, expected_sha in iter_staged_archives(manifest, repo_root):
+        extract_archive(src, card_dir, members, expected_sha)
+        staged.extend(card_dir / dest for dest, _ in members)
     licenses = card_dir / "docs/licenses.txt"
     licenses.parent.mkdir(parents=True, exist_ok=True)
     licenses.write_text(render_licenses(manifest), encoding="utf-8")

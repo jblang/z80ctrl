@@ -3,6 +3,7 @@
 
 # Archives
 *.zip
+!guest/assets/*.zip
 
 # Temporary files
 /scratch/

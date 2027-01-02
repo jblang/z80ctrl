@@ -215,7 +215,7 @@ dropped without blocking completion.
 
 | Directory | Game(s) | Source | Notes |
 | --- | --- | --- | --- |
-| `/GAMES/CCGAMES/` | Creative Computing BASIC games (`DISK1/`, `DISK2/`) | External (`ccgames.zip`) | Matches walkthrough in [cpm-on-fat guide]. |
+| `/GAMES/CCGAMES/` | Creative Computing BASIC games (102 games + `MENU.BAS` / `MENU1.BAS` / `MENU2.BAS`) | Vendored (`guest/assets/ccgames.zip`) | Implemented: DEFLATE repack of `ccgames.zip` (upstream SHA-256 `864a981d...`, vendored SHA-256 `cbead9f1...`, 171,953 B) flattened into `/GAMES/CCGAMES/` with `MENU.BAS` page selector; matches walkthrough in [cpm-on-fat guide]. |
 | `/GAMES/ADV/` | *Colossal Cave*, MIT *Zork I–III* (`.Z3`), standalone VT100 `VEZZA.COM` | RomWBW `d_games` + `d_infocom/u15` + MIT ZIL (`historicalsource/zork{1,2,3}`) | Use generic CP/M VT100 `VEZZA` (not `VEZZA-RW.COM`); GPLv2. |
 | `/GAMES/ARCADE/` | *Nemesis*/*DM*, *Sargon*, *Ladder* | RomWBW `d_games` + external (`Ladder`) | Configure VT100/ANSI 80×24; resolve `COL-CAVE` session quirk. |
 

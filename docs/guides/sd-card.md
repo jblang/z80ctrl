@@ -16,7 +16,7 @@ place of the package's `sd_card/` directory.
    formatting tool, and choose FAT32. The firmware can't read exFAT. Some
    formatting tools only offer FAT32 on cards of 32 GB or less.
 2. Extract the ZIP and copy **the contents of `sd_card/`** to the root of the
-   card. You should see `AUTOEXEC.Z8C`, `TOOLS/`, `DEV/`, `DOCS/`,
+   card. You should see `AUTOEXEC.Z8C`, `TOOLS/`, `DEV/`, `DOCS/`, `GAMES/`,
    `examples/`, `tests/`, `SIMH/`, `romwbw/` and `zsdos.bin` there.
 3. Put the card in the board and switch it on. If you haven't installed the
    monitor yet, [upload the firmware] first.
@@ -68,6 +68,7 @@ Z:\DEV\DRASM>
 | `TOOLS/` | `ZDE`/`ZDENST`, `ZSID`, `DDT`, `MBASIC` and archive extractors (`LBREXT`, `UNCR`, `UNARC`, `UNZIP`). |
 | `DEV/` | Compilers, assemblers and sample programs: `Z80ASM/` (on default path), `M80/` (`M80`/`L80`/`LIB80`/`CREF80`), `DRASM/` (`ASM`/`LOAD`/`MAC`/`RMAC`/`LINK`/`LIB`/`XREF`), `HITECHC/`, `TPASCAL/` and `BASCOM/`. |
 | `DOCS/` | Third-party notices (`LICENSES.TXT`), `README.TXT`, and `DOCS/ZSDOS/` (source and license for `zsdos.bin`). |
+| `GAMES/` | Creative Computing BASIC Games (`CCGAMES/`, 102 games with `MENU.BAS`), run with `MBASIC` from `TOOLS/`. |
 | `examples/` | Native `.PRG` examples from the [native programming guide], their SLR-ready `.Z80` sources and `Z80CTRL.ASM`. |
 | `tests/` | Programs that check the board and firmware. |
 | `romwbw/` | The [RomWBW] ROMs (`romwbw.rom`, `simh.rom`) and combo disk (`hd0.img`). They go together. |
